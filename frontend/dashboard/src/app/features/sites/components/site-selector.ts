@@ -26,6 +26,7 @@ import { SiteSelectOption } from '@features/sites/components/site-select-option'
                     [options]="sites()"
                     [formControl]="siteForm.selectedSite().control()"
                     [filter]="true"
+                    [autofocusFilter]="finePointer.matches"
                     filterBy="domain"
                     dataKey="id"
                     (onChange)="onSiteChange($event.value)"
@@ -66,6 +67,7 @@ import { SiteSelectOption } from '@features/sites/components/site-select-option'
     `
 })
 export class SiteSelector {
+    protected readonly finePointer = window.matchMedia('(pointer: fine)');
     private readonly siteFormModel = signal({
         selectedSite: new FormControl<Site | null>(null)
     });

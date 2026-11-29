@@ -117,6 +117,61 @@ test("Focus preserves the active page while resizing, collapsing and restoring n
     await expect(page.getByRole("tab", { name: "Analytics", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
+test.describe("Mobile site selection", () => {
+    test.use({ isMobile: true, hasTouch: true });
+
+    for (const viewport of [
+        { width: 390, height: 844 },
+        { width: 568, height: 240 }
+    ]) {
+        test(`scrolls to and selects the last site at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+            await page.setViewportSize(viewport);
+            await login(page, "/dashboard");
+            await selectSeededSite(page);
+            await siteControl(page).tap();
+
+            const options = page.getByRole("listbox").getByRole("option");
+            const last = options.last();
+            const domain = (await last.innerText()).trim();
+            const list = page.locator(".p-select-list-container:visible");
+            const box = await list.boundingBox();
+            expect(box).not.toBeNull();
+            // Opening the list to browse should leave the soft keyboard closed.
+            const popup = page.locator(".p-select-overlay:visible");
+            await expect(popup).toBeInViewport({ ratio: 0.99 });
+            await expect(popup.getByRole("searchbox")).not.toBeFocused();
+            const x = box.x + box.width / 2;
+            const bottom = Math.min(box.y + box.height, viewport.height) - 12;
+            const top = Math.max(box.y, 0) + 12;
+            expect(bottom - top).toBeGreaterThan(24);
+            const cdp = await page.context().newCDPSession(page);
+            await expect(async () => {
+                await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: bottom }] });
+                for (let step = 1; step <= 8; step++) {
+                    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: bottom - ((bottom - top) * step) / 8 }] });
+                }
+                await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+                await expect(last).toBeInViewport({ ratio: 0.99, timeout: 500 });
+            }).toPass({ timeout: 10000 });
+            await cdp.detach();
+            expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+
+            // A locator tap would scroll the option into view and mask a clipped popup.
+            const target = await last.boundingBox();
+            await page.touchscreen.tap(target.x + target.width / 2, target.y + target.height / 2);
+            await expect(siteControl(page)).toContainText(domain);
+            await expect(page.getByRole("listbox")).toHaveCount(0);
+
+            await siteControl(page).tap();
+            const search = popup.getByRole("searchbox");
+            await search.tap();
+            await search.fill(domain);
+            await expect(options).toHaveCount(1);
+            await expect(options.first()).toContainText(domain);
+        });
+    }
+});
+
 test("Focus keeps context and Ask AI usable at mobile widths, breakpoints and 200% zoom", async ({ page }, info) => {
     await enableAskAIForBootstrap(page);
     await page.setViewportSize({ width: 360, height: 800 });
