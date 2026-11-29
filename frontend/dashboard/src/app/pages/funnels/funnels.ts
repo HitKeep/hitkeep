@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
@@ -215,7 +215,19 @@ export class Funnels {
         ];
     });
     protected pathSuggestions = computed(() => (this.stats()?.top_pages ?? []).map((item) => item.name).filter(Boolean));
-    protected eventSuggestions = computed(() => [...new Set(this.funnels().flatMap((funnel) => funnel.steps.filter((step) => step.type === 'event').map((step) => step.value)))]);
+    protected readonly starterSuggestions = rxResource({
+        params: () => {
+            const site = this.siteService.activeSite();
+            const range = this.reportRange.currentDateRange();
+            return this.editorVisible() && !this.editingFunnel() && site && range ? { siteId: site.id, ...range } : undefined;
+        },
+        stream: ({ params }) =>
+            forkJoin({
+                goals: this.analytics.getGoals(params.siteId).pipe(catchError(() => of([]))),
+                events: this.analytics.getEventNames(params.siteId, params.from, params.to).pipe(catchError(() => of([])))
+            })
+    });
+    protected eventSuggestions = computed(() => [...new Set([...(this.starterSuggestions.value()?.events ?? []), ...this.funnels().flatMap((funnel) => funnel.steps.filter((step) => step.type === 'event').map((step) => step.value))])]);
 
     constructor() {
         this.destroyRef.onDestroy(() => {

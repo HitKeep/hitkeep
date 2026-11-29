@@ -25,6 +25,7 @@ var hitFilterTypes = map[string]struct{}{
 	"ai_bot":          {},
 	"ai_bot_category": {},
 	"ai_source":       {},
+	"entry_source":    {},
 	"hostname":        {},
 	"referrer":        {},
 	"referrer_host":   {},

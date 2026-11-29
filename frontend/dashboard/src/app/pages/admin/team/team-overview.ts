@@ -22,13 +22,14 @@ import { billingStateUntilExpiry, BillingInterval, CloudService } from '@service
 import { cloudPurchaseIntent, type CloudPurchaseIntent } from '@core/utils/cloud-purchase-intent';
 
 import { CloudPlanTier, TeamPlan, TeamRole } from '@models/analytics.types';
+import { TeamDpaCard } from './team-dpa-card';
 import { AdminItemList, type AdminItemListEntry } from '../components/admin-item-list';
 
 const PLAN_RANK: Record<string, number> = { free: 0, pro: 1, business: 2 };
 
 @Component({
     selector: 'app-team-overview',
-    imports: [NgTemplateOutlet, InputText, PromotionPriceDisplay, AdminItemList, ButtonModule, CardModule, FormsModule, ProgressBarModule, RouterLink, SelectButtonModule, SettingsCard, TagModule, TranslocoPipe],
+    imports: [TeamDpaCard, NgTemplateOutlet, InputText, PromotionPriceDisplay, AdminItemList, ButtonModule, CardModule, FormsModule, ProgressBarModule, RouterLink, SelectButtonModule, SettingsCard, TagModule, TranslocoPipe],
     templateUrl: './team-overview.html',
     styleUrl: './team-overview.css',
     changeDetection: ChangeDetectionStrategy.OnPush

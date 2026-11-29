@@ -1,0 +1,109 @@
+import { HttpClient } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { TranslocoPipe } from '@jsverse/transloco';
+import { ButtonModule } from '@openng/optimus-ui/button';
+import { MessageModule } from '@openng/optimus-ui/message';
+import { SkeletonModule } from '@openng/optimus-ui/skeleton';
+import { TagModule } from '@openng/optimus-ui/tag';
+import { ToggleSwitchModule } from '@openng/optimus-ui/toggleswitch';
+import { finalize } from 'rxjs';
+import { SettingsCard } from '@features/settings/components/settings-card';
+import { SiteService } from '@features/sites/services/site.service';
+
+const fields = ['enabled', 'spike_enabled', 'drop_enabled', 'outage_enabled', 'notify_email', 'notify_webhook'] as const;
+type Rule = Record<(typeof fields)[number], boolean>;
+interface Settings {
+    allowed: boolean;
+    rule: Rule;
+}
+
+@Component({
+    selector: 'app-site-alerts-settings',
+    imports: [ButtonModule, FormsModule, MessageModule, RouterLink, SettingsCard, SkeletonModule, TagModule, ToggleSwitchModule, TranslocoPipe],
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: `
+        <app-settings-card [title]="'sites.settings.tabs.alerts' | transloco" icon="pi pi-bell">
+            @if (settings.hasValue() && !settings.value().allowed) {
+                <div settings-card-header>
+                    <p-tag severity="secondary" value="Pro" />
+                </div>
+            }
+
+            <div settings-card-body class="grid gap-4">
+                @if (settings.isLoading() && !settings.hasValue()) {
+                    <div class="grid gap-3" role="status" [attr.aria-label]="'common.loading' | transloco">
+                        <p-skeleton height="2.25rem" />
+                        <p-skeleton height="2.25rem" />
+                        <p-skeleton height="2.25rem" />
+                    </div>
+                } @else if (settings.hasValue()) {
+                    @let data = settings.value();
+                    @if (data.allowed) {
+                        <div class="site-settings-toggle-list">
+                            @for (field of fields; track field) {
+                                <div class="site-settings-toggle-row" [class.opacity-65]="field !== 'enabled' && !data.rule.enabled">
+                                    <div class="site-settings-toggle-row__text">
+                                        <label [id]="'alert-' + field + '-label'" [for]="'alert-' + field + '-switch'" class="site-settings-toggle-row__title">
+                                            {{ 'dashboard.alerts.' + field | transloco }}
+                                        </label>
+                                    </div>
+                                    <p-toggleswitch
+                                        [inputId]="'alert-' + field + '-switch'"
+                                        [ariaLabelledBy]="'alert-' + field + '-label'"
+                                        styleClass="shrink-0"
+                                        [ngModel]="data.rule[field]"
+                                        [ngModelOptions]="{ standalone: true }"
+                                        [disabled]="saving()"
+                                        (ngModelChange)="toggle(field, data.rule)"
+                                    />
+                                </div>
+                            }
+                        </div>
+                    } @else {
+                        <a pButton routerLink="/admin/team/overview" severity="secondary" size="small" class="justify-self-start">
+                            <span pButtonLabel>{{ 'cloud.dpa.upgrade' | transloco }}</span>
+                            <i class="pi pi-arrow-right" aria-hidden="true"></i>
+                        </a>
+                    }
+                }
+                @if (settings.error() || failed()) {
+                    <p-message severity="error" styleClass="w-full">{{ 'dashboard.onboarding.intents.failed' | transloco }}</p-message>
+                }
+            </div>
+        </app-settings-card>
+    `
+})
+export class SiteAlertsSettings {
+    protected readonly fields = fields;
+    private readonly site = inject(SiteService).activeSite;
+    private readonly http = inject(HttpClient);
+    private readonly destroyRef = inject(DestroyRef);
+    protected readonly saving = signal(false);
+    protected readonly failed = signal(false);
+    protected readonly settings = rxResource({ params: () => this.site()?.id, stream: ({ params }) => this.http.get<Settings>(`/api/sites/${params}/traffic-alerts`) });
+
+    protected toggle(field: keyof Rule, rule: Rule): void {
+        const id = this.site()?.id;
+        if (!id || this.saving()) return;
+        this.failed.set(false);
+        this.saving.set(true);
+        this.http
+            .put<Settings>(`/api/sites/${id}/traffic-alerts`, { ...rule, [field]: !rule[field] })
+            .pipe(
+                takeUntilDestroyed(this.destroyRef),
+                finalize(() => this.saving.set(false))
+            )
+            .subscribe({
+                next: (data) => {
+                    if (id === this.site()?.id) this.settings.set(data);
+                },
+                error: () => {
+                    this.failed.set(true);
+                    this.settings.reload();
+                }
+            });
+    }
+}

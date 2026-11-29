@@ -4,7 +4,7 @@ import { defer, finalize, tap } from 'rxjs';
 import { TeamService } from '@services/team.service';
 
 export interface OnboardingStep {
-    key: 'create_site' | 'verify_tracking' | 'automatic_events' | 'invite_teammate' | 'schedule_report';
+    key: 'create_site' | 'verify_tracking' | 'automatic_events' | 'invite_teammate' | 'schedule_report' | 'import_plausible' | 'create_goal';
     complete: boolean;
     current?: number;
     target?: number;
@@ -13,6 +13,7 @@ export interface OnboardingStep {
 }
 
 export interface UserOnboarding {
+    intent?: string;
     dismissed: boolean;
     complete: boolean;
     steps: OnboardingStep[];
@@ -50,6 +51,10 @@ export class OnboardingService {
                 })
             );
         });
+    }
+
+    chooseIntent(intent: string) {
+        return this.http.put('/api/user/preferences', { onboarding_intent: intent });
     }
 
     dismiss() {

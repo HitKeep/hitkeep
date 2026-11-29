@@ -1,4 +1,4 @@
-<div class="flex flex-col h-full w-full bg-[var(--p-surface-ground)] transition-colors duration-200">
+<div class="flex flex-col min-h-full w-full bg-[var(--p-surface-ground)] transition-colors duration-200">
     <app-report-range-toolbar [loading]="isRefreshing()" (refresh)="refreshStats()" />
 
     @if (siteService.isLoading()) {
@@ -31,21 +31,8 @@
         </p-card>
     </div>
 
-    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
-        <div class="flex flex-wrap items-center gap-2">
-            @if (hasFilters()) { @for (filter of filterChips(); track filter.type) {
-            <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[var(--p-primary-color)] text-sm">
-                <span class="font-medium text-[var(--p-text-color)]">{{ filter.label }}</span>
-                <button type="button" class="text-muted-color hover:text-[var(--p-text-color)]" (click)="removeFilter(filter.type, filter.value)" [attr.aria-label]="'common.removeFilterAria' | transloco">
-                    <i class="pi pi-times" aria-hidden="true"></i>
-                </button>
-            </span>
-            }
-            <button type="button" class="text-xs text-muted-color hover:text-[var(--p-text-color)] underline" (click)="clearFilter()">{{ "common.actions.clearAll" | transloco }}</button>
-            } @else {
-            <span class="text-sm text-[var(--p-text-muted-color)]">{{ "common.noActiveFilter" | transloco }}</span>
-            }
-        </div>
+    <div class="mb-6 -mx-4 border-y border-[var(--p-content-border-color)] bg-[color-mix(in_srgb,var(--p-surface-ground)_92%,transparent)] px-4 py-3 backdrop-blur-sm md:sticky md:-top-4 md:z-20 md:-mx-8 md:px-8">
+        <app-filter-chip-row [scopeChips]="scopeChips()" [chips]="filterChips()" (clearAll)="clearFilter()" />
     </div>
 
     <p-card class="mb-6" data-testid="utm-paid-signals">
@@ -74,7 +61,7 @@
         </div>
     </p-card>
 
-    <app-metric-card-group class="mb-6" [tabs]="metricCardTabs()" (rowClicked)="onMetricCardClick($event)" />
+    <app-metric-card-group class="mb-6" [tabs]="metricCardTabs()" [breakdownRequest]="breakdownRequest()" [filterChips]="filterChips()" [scopeChips]="scopeChips()" (clearFilters)="clearFilter()" (rowClicked)="onMetricCardClick($event)" />
     } @else {
     <app-page-state titleKey="common.noSiteSelected" messageKey="utm.noSiteDescription" icon="pi pi-globe" />
     }

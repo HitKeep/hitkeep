@@ -18,7 +18,7 @@
             <p-select
                 #rangeSelect="ngModel"
                 class="range-toolbar__more-select"
-                styleClass="range-toolbar__more-select-control"
+                [styleClass]="isDropdownPresetActive() ? 'range-toolbar__more-select-control range-toolbar__more-select-control--active' : 'range-toolbar__more-select-control'"
                 panelStyleClass="range-toolbar__more-select-panel"
                 [options]="translatedTimeRanges()"
                 [ngModel]="dropdownPreset()"
@@ -57,6 +57,81 @@
             }
         </div>
 
+        <div class="range-toolbar__actions">
+            @if (showComparison()) {
+            <p-button
+                type="button"
+                icon="pi pi-arrow-right-arrow-left"
+                [label]="comparisonLabel()"
+                severity="secondary"
+                size="small"
+                styleClass="range-toolbar__compare-button cursor-pointer"
+                [class.range-toolbar__compare-button--active]="comparison().mode !== 'previous'"
+                (onClick)="editComparison($event, comparePopover)"
+            />
+            <p-popover #comparePopover appendTo="body" [focusOnShow]="false">
+                <div class="range-toolbar__popover flex w-[min(23rem,calc(100vw-3rem))] flex-col gap-3.5">
+                    <div class="flex flex-col gap-0.5">
+                        <h3 id="compare-popover-title" class="m-0 text-base font-semibold text-[var(--p-text-color)]">{{ 'comparison.compare' | transloco }}</h3>
+                        @if (currentPeriodPreview(); as currentPreview) {
+                        <p class="m-0 text-xs tabular-nums text-[var(--p-text-muted-color)]">{{ 'comparison.currentPeriod' | transloco }} · {{ currentPreview }}</p>
+                        }
+                    </div>
+
+                    <div class="flex flex-col gap-2" role="radiogroup" aria-labelledby="compare-popover-title">
+                        @for (option of comparisonModeOptions(); track option.mode) {
+                        <label
+                            [for]="'compare-mode-' + option.mode"
+                            class="flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors"
+                            [class]="
+                                draftMode() === option.mode
+                                    ? 'border-[var(--p-primary-color)] bg-[color-mix(in_srgb,var(--p-primary-color)_8%,transparent)] text-[var(--p-text-color)]'
+                                    : 'border-[var(--p-content-border-color)] bg-[var(--p-content-background)] text-[var(--p-text-color)] hover:bg-[var(--p-content-hover-background)]'
+                            "
+                        >
+                            <p-radiobutton class="mt-0.5 shrink-0" [inputId]="'compare-mode-' + option.mode" name="comparison-mode" [value]="option.mode" [ngModel]="draftMode()" (ngModelChange)="draftMode.set($event)" />
+                            <span class="flex min-w-0 flex-col gap-0.5">
+                                <span class="font-medium leading-snug">{{ option.labelKey | transloco }}</span>
+                                @if (option.preview) {
+                                <span class="text-xs tabular-nums text-[var(--p-text-muted-color)]">{{ option.preview }}</span>
+                                }
+                            </span>
+                        </label>
+                        }
+                    </div>
+
+                    @if (draftMode() === 'custom') {
+                    <div class="overflow-hidden rounded-lg border border-[var(--p-content-border-color)] bg-[var(--p-content-background)]">
+                        <p-datepicker selectionMode="range" [inline]="true" styleClass="range-toolbar__compare-calendar w-full" [ngModel]="draftDates()" (ngModelChange)="draftDates.set($event)" />
+                    </div>
+                    }
+
+                    <div class="flex items-center justify-between gap-2 border-t border-[var(--p-content-border-color)] pt-3">
+                        <p-button [label]="'comparison.reset' | transloco" severity="secondary" [text]="true" styleClass="cursor-pointer" size="small" (onClick)="applyComparison(comparePopover, 'previous')" />
+                        <div class="flex items-center gap-2">
+                            <p-button [label]="'common.actions.cancel' | transloco" severity="secondary" [outlined]="true" styleClass="cursor-pointer" size="small" (onClick)="cancelComparison(comparePopover)" />
+                            <p-button [label]="'common.actions.apply' | transloco" styleClass="cursor-pointer" size="small" [disabled]="draftMode() === 'custom' && !draftDates()?.[0]" (onClick)="applyComparison(comparePopover)" />
+                        </div>
+                    </div>
+                </div>
+            </p-popover>
+            <span class="range-toolbar__divider" aria-hidden="true"></span>
+            }
+            <p-button
+                type="button"
+                icon="pi pi-refresh"
+                (onClick)="refresh.emit()"
+                [loading]="loading()"
+                class="range-toolbar__refresh"
+                [ariaLabel]="'common.actions.refresh' | transloco"
+                [pTooltip]="'common.actions.refresh' | transloco"
+                tooltipPosition="bottom"
+                severity="secondary"
+                size="small"
+                styleClass="range-toolbar__refresh-button cursor-pointer"
+            />
+        </div>
+
         @if (customRangeSummary(); as summary) {
         <div
             class="range-toolbar__summary inline-flex min-h-[2.35rem] items-center whitespace-nowrap px-1.5 text-sm font-semibold tabular-nums text-[var(--p-text-muted-color)] max-md:w-full max-md:px-0"
@@ -66,16 +141,16 @@
         </div>
         }
 
-        <p-popover #customPopover>
+        <p-popover #customPopover [focusOnShow]="false">
             <div class="range-toolbar__popover flex w-[min(34rem,calc(100vw-3rem))] flex-col gap-4">
-                <div class="flex flex-col gap-1">
-                    <h3 class="m-0 text-base font-bold text-[var(--p-text-color)]">{{ "common.selectDateRange" | transloco }}</h3>
-                    <p class="m-0 text-sm text-[var(--p-text-muted-color)]">{{ "common.timeRanges.customRangeHint" | transloco }}</p>
+                <div class="flex flex-col gap-0.5">
+                    <h3 class="m-0 text-base font-semibold text-[var(--p-text-color)]">{{ "common.selectDateRange" | transloco }}</h3>
+                    <p class="m-0 text-xs text-[var(--p-text-muted-color)]">{{ "common.timeRanges.customRangeHint" | transloco }}</p>
                 </div>
 
                 <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
                     <div class="flex flex-col gap-2">
-                        <label for="range-custom-start" class="text-sm font-semibold text-[var(--p-text-color)]">{{ "common.timeRanges.customStart" | transloco }}</label>
+                        <label for="range-custom-start" class="text-sm font-medium text-[var(--p-text-color)]">{{ "common.timeRanges.customStart" | transloco }}</label>
                         <p-datepicker
                             inputId="range-custom-start"
                             [formControl]="rangeForm.customStart().control()"
@@ -89,7 +164,7 @@
                     </div>
 
                     <div class="flex flex-col gap-2">
-                        <label for="range-custom-end" class="text-sm font-semibold text-[var(--p-text-color)]">{{ "common.timeRanges.customEnd" | transloco }}</label>
+                        <label for="range-custom-end" class="text-sm font-medium text-[var(--p-text-color)]">{{ "common.timeRanges.customEnd" | transloco }}</label>
                         <p-datepicker
                             inputId="range-custom-end"
                             [formControl]="rangeForm.customEnd().control()"
@@ -103,26 +178,12 @@
                     </div>
                 </div>
 
-                <div class="flex justify-end gap-2">
-                    <p-button [label]="'common.actions.cancel' | transloco" severity="secondary" styleClass="cursor-pointer p-button-text" size="small" (onClick)="cancelCustomRange(customPopover)" />
-                    <p-button [label]="'common.actions.apply' | transloco" styleClass="cursor-pointer" size="small" [disabled]="!canApplyCustomRange()" (onClick)="applyCustomRange(customPopover)" />
+                <div class="flex justify-end gap-2 border-t border-[var(--p-content-border-color)] pt-3">
+                    <p-button [label]="'common.actions.cancel' | transloco" severity="secondary" [outlined]="true" styleClass="cursor-pointer" size="small" (onClick)="cancelCustomRange(customPopover)" />
+                    <p-button [label]="'common.actions.apply' | transloco" styleClass="cursor-pointer" size="small" [disabled]="!customRangeSelection()" (onClick)="applyCustomRange(customPopover)" />
                 </div>
             </div>
         </p-popover>
-
-        <p-button
-            type="button"
-            icon="pi pi-refresh"
-            (onClick)="refresh.emit()"
-            [loading]="loading()"
-            class="range-toolbar__refresh"
-            [ariaLabel]="'common.actions.refresh' | transloco"
-            [pTooltip]="'common.actions.refresh' | transloco"
-            tooltipPosition="bottom"
-            [outlined]="true"
-            severity="secondary"
-            styleClass="range-toolbar__refresh-button cursor-pointer"
-        />
     </div>
 
     <ng-content select="[toolbar-right]" />

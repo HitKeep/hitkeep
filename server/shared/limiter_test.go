@@ -3,6 +3,8 @@ package shared
 import (
 	"net/http/httptest"
 	"net/netip"
+	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -49,5 +51,26 @@ func TestGetRealIPUsesAllForwardedHeaderOccurrences(t *testing.T) {
 	ip := GetRealIP(req, []netip.Prefix{proxyNet})
 	if ip != "203.0.113.10" {
 		t.Fatalf("expected client ip from all X-Forwarded-For values, got %q", ip)
+	}
+}
+
+func TestConcurrentRequestsShareOneRateLimitBurst(t *testing.T) {
+	limiter := NewIPRateLimiter(0, 1)
+	t.Cleanup(limiter.Stop)
+	var allowed atomic.Int32
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for range 64 {
+		wg.Go(func() {
+			<-start
+			if limiter.GetLimiter("192.0.2.1").Allow() {
+				allowed.Add(1)
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+	if got := allowed.Load(); got != 1 {
+		t.Fatalf("granted %d requests from one burst, want 1", got)
 	}
 }

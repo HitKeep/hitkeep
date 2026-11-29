@@ -14,6 +14,7 @@ import (
 	"hitkeep/api"
 	"hitkeep/appurl"
 	authcore "hitkeep/auth"
+	"hitkeep/database"
 	"hitkeep/exportfmt"
 	opportunitysvc "hitkeep/opportunities"
 	"hitkeep/server/filterparams"
@@ -46,9 +47,17 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 		RateLimiter: ctx.ApiLimiter,
 	}, h.handleGetShareSite()))
 
+	mux.HandleFunc("GET /api/share/{token}/sites/{id}/entry-journeys", ctx.Handler(shared.HandlerConfig{RateLimiter: ctx.ApiLimiter}, func(w http.ResponseWriter, r *http.Request) {
+		if site, ok := h.loadShareSite(w, r); ok && h.ensureSiteMatch(w, r, site) {
+			ctx.ServeEntryJourneys(w, r, site.ID)
+		}
+	}))
 	mux.HandleFunc("GET /api/share/{token}/sites/{id}/stats", ctx.Handler(shared.HandlerConfig{
 		RateLimiter: ctx.ApiLimiter,
 	}, h.handleGetShareSiteStats()))
+	mux.HandleFunc("GET /api/share/{token}/sites/{id}/breakdown", ctx.Handler(shared.HandlerConfig{
+		RateLimiter: ctx.ApiLimiter,
+	}, h.handleGetShareSiteStatsReport(true)))
 
 	mux.HandleFunc("GET /api/share/{token}/sites/{id}/opportunities", ctx.Handler(shared.HandlerConfig{
 		RateLimiter: ctx.ApiLimiter,
@@ -258,6 +267,10 @@ func (h *handler) handleGetShareSite() http.HandlerFunc {
 }
 
 func (h *handler) handleGetShareSiteStats() http.HandlerFunc {
+	return h.handleGetShareSiteStatsReport(false)
+}
+
+func (h *handler) handleGetShareSiteStatsReport(breakdown bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		site, ok := h.loadShareSite(w, r)
 		if !ok {
@@ -305,7 +318,17 @@ func (h *handler) handleGetShareSiteStats() http.HandlerFunc {
 			return
 		}
 
-		stats, err := analyticsStore.GetSiteStats(r.Context(), params)
+		if breakdown {
+			shared.WriteDimensionBreakdown(w, r, analyticsStore, params)
+			return
+		}
+		params.CompareStart, params.CompareEnd = filterparams.ParseComparisonRange(q.Get("compare_from"), q.Get("compare_to"))
+		sections := database.AllSiteStatsSections
+		sections.VisibleTime = false
+		if params.UTMOverview {
+			sections = database.SiteStatsSections{Chart: true}
+		}
+		stats, err := analyticsStore.GetSiteStatsSections(r.Context(), params, sections)
 		if err != nil {
 			//nolint:gosec // site_id comes from a validated share-site association and is logged for diagnostics.
 			shared.LoggerFromContext(r.Context()).Error("Failed to get share stats", "error", err, "site_id", site.ID)

@@ -25,6 +25,9 @@ var Now = time.Date(2026, time.September, 29, 8, 0, 0, 0, time.UTC)
 const appURL = "https://app.hitkeep.example"
 
 var fixtures = []Fixture{
+	{ID: "traffic_alert", Build: func(locale string) mailer.Mailable {
+		return mailables.TrafficAlert{LocaleCode: locale, Domain: "shop.example", Kind: "drop", Observed: 30, Expected: 90}
+	}},
 	{ID: "site_report_weekly", Build: func(locale string) mailer.Mailable {
 		return siteReport(locale, "weekly", "shop.example", fullStats(), previousStats(), []int{5200, 6100, 7400, 8100, 7900, 6200, 7313})
 	}},

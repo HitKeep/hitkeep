@@ -75,12 +75,13 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 		"VisibleTimePage": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"path":           map[string]any{"type": "string"},
-				"avg_visible_ms": map[string]any{"type": []string{"number", "null"}, "minimum": 0, "description": "Mean visible milliseconds across measured pageviews. Null when no pageview on this path has a sample."},
-				"measured_views": map[string]any{"type": "integer", "minimum": 0, "description": "Tracked pageviews with a stored sample."},
-				"tracked_views":  map[string]any{"type": "integer", "minimum": 1, "description": "All tracked pageviews for this path in the selected scope."},
+				"path":              map[string]any{"type": "string"},
+				"median_visible_ms": map[string]any{"type": []string{"number", "null"}, "minimum": 0, "description": "Median visible milliseconds across measured pageviews."},
+				"avg_visible_ms":    map[string]any{"type": []string{"number", "null"}, "minimum": 0, "description": "Mean visible milliseconds across measured pageviews. Null when no pageview on this path has a sample."},
+				"measured_views":    map[string]any{"type": "integer", "minimum": 0, "description": "Tracked pageviews with a stored sample."},
+				"tracked_views":     map[string]any{"type": "integer", "minimum": 1, "description": "All tracked pageviews for this path in the selected scope."},
 			},
-			"required": []string{"path", "avg_visible_ms", "measured_views", "tracked_views"},
+			"required": []string{"path", "avg_visible_ms", "median_visible_ms", "measured_views", "tracked_views"},
 		},
 		"Error": map[string]any{
 			"type": "object",
@@ -815,6 +816,10 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 				"paid_signal_measured_sessions": paidSignalMeasuredSessions,
 			},
 		},
+		"DimensionBreakdownPage": map[string]any{"type": "object", "required": []string{"items", "total"}, "properties": map[string]any{
+			"total": map[string]any{"type": "integer"},
+			"items": map[string]any{"type": "array", "items": map[string]any{"type": "object", "required": []string{"name", "pageviews", "visitors"}, "properties": map[string]any{"name": map[string]any{"type": "string"}, "pageviews": map[string]any{"type": "integer"}, "visitors": map[string]any{"type": "integer"}}}},
+		}},
 		"SiteStats": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -825,6 +830,8 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 				"avg_session_duration":    map[string]any{"type": "number"},
 				"pages_per_session":       map[string]any{"type": "number"},
 				"chart_data":              map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/ChartDataPoint"}},
+				"median_visible_ms":       map[string]any{"type": "number", "minimum": 0, "description": "Median visible milliseconds over all measured pageviews in the selected scope. Omitted when unavailable."},
+				"top_visible_time_pages":  map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/VisibleTimePage"}},
 				"top_pages":               map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/MetricStat"}},
 				"top_landing_pages":       map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/MetricStat"}},
 				"top_exit_pages":          map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/MetricStat"}},

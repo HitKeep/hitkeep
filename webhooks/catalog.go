@@ -15,6 +15,9 @@ const (
 )
 
 const (
+	EventTrafficSpike      = "traffic.spike"
+	EventTrafficDrop       = "traffic.drop"
+	EventTrackingOutage    = "tracking.outage"
 	EventSiteCreated       = "site.created"
 	EventSiteUpdated       = "site.updated"
 	EventSiteDeleted       = "site.deleted"
@@ -49,6 +52,9 @@ var catalog = []EventDescriptor{
 	{Type: EventGoalCreated, SiteScoped: true, Scopes: []Scope{ScopeInstance, ScopeSite}},
 	{Type: EventGoalUpdated, SiteScoped: true, Scopes: []Scope{ScopeInstance, ScopeSite}},
 	{Type: EventGoalDeleted, SiteScoped: true, Scopes: []Scope{ScopeInstance, ScopeSite}},
+	{Type: EventTrafficSpike, SiteScoped: true, Scopes: []Scope{ScopeSite, ScopeInstance}},
+	{Type: EventTrafficDrop, SiteScoped: true, Scopes: []Scope{ScopeSite, ScopeInstance}},
+	{Type: EventTrackingOutage, SiteScoped: true, Scopes: []Scope{ScopeSite, ScopeInstance}},
 	{Type: EventGoalConverted, SiteScoped: true, Scopes: []Scope{ScopeInstance, ScopeSite}},
 	{Type: EventImportCompleted, SiteScoped: true, Scopes: []Scope{ScopeInstance, ScopeSite}},
 	{Type: EventImportFailed, SiteScoped: true, Scopes: []Scope{ScopeInstance, ScopeSite}},

@@ -1773,3 +1773,53 @@ func mustNewTestSpamFilter(t *testing.T, data blocking.SpamFeedData) *blocking.S
 
 	return filter
 }
+
+func TestBrowserPageviewAndEventShareVisitorSession(t *testing.T) {
+	producer := &capturingProducer{}
+	h, cleanup := setupIngestHandler(t, func(ctx *shared.Context) { ctx.Producer = producer })
+	defer cleanup()
+	page := newIngestRequest(t, "https://example.com", "192.0.2.7:1200", map[string]any{
+		"session_id": uuid.New(), "page_id": uuid.New(), "path": "/", "ua": "ExampleBrowser/1",
+	})
+	event := newIngestEventRequest(t, "https://example.com", "192.0.2.7:1201", map[string]any{
+		"sid": uuid.New(), "n": "signup", "ua": "ExampleBrowser/1",
+	})
+	h.handleIngestLeader(httptest.NewRecorder(), page)
+	h.handleIngestEventLeader(httptest.NewRecorder(), event)
+	var hit api.Hit
+	var action api.Event
+	if err := json.Unmarshal(producer.onlyMessage(t, "hits"), &hit); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(producer.onlyMessage(t, "events"), &action); err != nil {
+		t.Fatal(err)
+	}
+	if hit.SessionID == uuid.Nil || hit.SessionID != action.SessionID {
+		t.Fatalf("pageview and event sessions differ: %v, %v", hit.SessionID, action.SessionID)
+	}
+}
+
+func TestVisitorSessionLifetimeAndIsolation(t *testing.T) {
+	var visitors visitorSessions
+	start := time.Date(2026, 11, 28, 22, 29, 0, 0, time.UTC)
+	site := uuid.New()
+	resolve := func(at time.Time) uuid.UUID {
+		return visitors.resolve(site, "192.0.2.1", "Browser", uuid.New(), at)
+	}
+	first := resolve(start)
+	if resolve(start.Add(29*time.Minute)) != first || resolve(start.Add(58*time.Minute)) != first {
+		t.Fatal("active tabs did not retain their session")
+	}
+	if visitors.resolve(site, "192.0.2.1", "Other Browser", uuid.New(), start) == first ||
+		visitors.resolve(uuid.New(), "192.0.2.1", "Browser", uuid.New(), start) == first {
+		t.Fatal("unrelated visitors shared a session")
+	}
+	next := resolve(start.Add(89 * time.Minute))
+	if next == first || resolve(start.Add(91*time.Minute)) == next {
+		t.Fatal("session survived inactivity or UTC midnight")
+	}
+	fallback := uuid.New()
+	if visitors.resolve(site, "", "Browser", fallback, start) != fallback || visitors.resolve(site, "192.0.2.1", "", fallback, start) != fallback {
+		t.Fatal("missing visitor context must preserve supplied ID")
+	}
+}

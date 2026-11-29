@@ -28,6 +28,7 @@ import (
 )
 
 type handler struct {
+	visitors     visitorSessions
 	monthlyQuota monthlyQuota
 	ctx          *shared.Context
 }
@@ -644,7 +645,7 @@ func (h *handler) handleIngestLeader(w http.ResponseWriter, r *http.Request) {
 
 	trustedProxyNets := h.ctx.Config.GetTrustedProxyNetworks()
 	userIP := shared.GetRealIP(r, trustedProxyNets)
-	countryCode := shared.CountryCodeFromRequest(r, trustedProxyNets)
+	countryCode := shared.CountryCodeFromRequestWithIP(r, trustedProxyNets, userIP)
 	if h.ctx.IPFilter != nil && h.ctx.IPFilter.Evaluate(site.ID, userIP, countryCode).Blocked {
 		h.recordRejection()
 		w.WriteHeader(http.StatusAccepted)
@@ -661,11 +662,10 @@ func (h *handler) handleIngestLeader(w http.ResponseWriter, r *http.Request) {
 	if payload.Referrer != nil {
 		payload.Referrer = stringPtrIfNotEmpty(stripQueryAndFragment(*payload.Referrer))
 	}
+	resolvedUA := trafficUserAgent(payload.UserAgent, r.UserAgent())
 	if h.ctx.IPFilter != nil && h.ctx.IPFilter.EvaluateTraffic(site.ID, blocking.TrafficExclusionContext{
-		IP:          userIP,
-		CountryCode: countryCode,
-		UserAgent:   trafficUserAgent(payload.UserAgent, r.UserAgent()),
-		Path:        payload.Path,
+		UserAgent: resolvedUA,
+		Path:      payload.Path,
 	}).Blocked {
 		h.recordRejection()
 		w.WriteHeader(http.StatusAccepted)
@@ -688,11 +688,12 @@ func (h *handler) handleIngestLeader(w http.ResponseWriter, r *http.Request) {
 	}
 	countryCodePtr := stringPtrIfNotEmpty(countryCode)
 
+	now := time.Now().UTC()
 	hit := api.Hit{
 		SiteID:         site.ID,
-		SessionID:      payload.SessionID,
+		SessionID:      h.visitors.resolve(site.ID, userIP, resolvedUA, payload.SessionID, now),
 		PageID:         payload.PageID,
-		Timestamp:      time.Now().UTC(),
+		Timestamp:      now,
 		Path:           payload.Path,
 		Hostname:       &domain,
 		Referrer:       payload.Referrer,
@@ -839,7 +840,7 @@ func (h *handler) handleIngestWebVitalsLeader(w http.ResponseWriter, r *http.Req
 
 	trustedProxyNets := h.ctx.Config.GetTrustedProxyNetworks()
 	userIP := shared.GetRealIP(r, trustedProxyNets)
-	countryCode := shared.CountryCodeFromRequest(r, trustedProxyNets)
+	countryCode := shared.CountryCodeFromRequestWithIP(r, trustedProxyNets, userIP)
 	if h.ctx.IPFilter != nil && h.ctx.IPFilter.Evaluate(site.ID, userIP, countryCode).Blocked {
 		h.recordRejection()
 		w.WriteHeader(http.StatusAccepted)
@@ -861,11 +862,10 @@ func (h *handler) handleIngestWebVitalsLeader(w http.ResponseWriter, r *http.Req
 		http.Error(w, "Bad request body", http.StatusBadRequest)
 		return
 	}
+	resolvedUA := trafficUserAgent(payload.UserAgent, r.UserAgent())
 	if h.ctx.IPFilter != nil && h.ctx.IPFilter.EvaluateTraffic(site.ID, blocking.TrafficExclusionContext{
-		IP:          userIP,
-		CountryCode: countryCode,
-		UserAgent:   trafficUserAgent(payload.UserAgent, r.UserAgent()),
-		Path:        payload.Path,
+		UserAgent: resolvedUA,
+		Path:      payload.Path,
 	}).Blocked {
 		h.recordRejection()
 		w.WriteHeader(http.StatusAccepted)
@@ -879,6 +879,7 @@ func (h *handler) handleIngestWebVitalsLeader(w http.ResponseWriter, r *http.Req
 		return
 	}
 
+	vital.SessionID = h.visitors.resolve(site.ID, userIP, resolvedUA, vital.SessionID, vital.Timestamp)
 	if err := h.publishJSON("web_vitals", vital); err != nil {
 		shared.LoggerFromContext(r.Context()).Error("Failed to publish web vital to NSQ", "error", err, "site_id", site.ID)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
@@ -1004,7 +1005,7 @@ func (h *handler) handleIngestEventLeader(w http.ResponseWriter, r *http.Request
 
 	trustedProxyNets := h.ctx.Config.GetTrustedProxyNetworks()
 	userIP := shared.GetRealIP(r, trustedProxyNets)
-	countryCode := shared.CountryCodeFromRequest(r, trustedProxyNets)
+	countryCode := shared.CountryCodeFromRequestWithIP(r, trustedProxyNets, userIP)
 	if h.ctx.IPFilter != nil && h.ctx.IPFilter.Evaluate(site.ID, userIP, countryCode).Blocked {
 		h.recordRejection()
 		w.WriteHeader(http.StatusAccepted)
@@ -1028,11 +1029,10 @@ func (h *handler) handleIngestEventLeader(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Bad request body", http.StatusBadRequest)
 		return
 	}
+	resolvedUA := trafficUserAgent(payload.UserAgent, r.UserAgent())
 	if h.ctx.IPFilter != nil && h.ctx.IPFilter.EvaluateTraffic(site.ID, blocking.TrafficExclusionContext{
-		IP:          userIP,
-		CountryCode: countryCode,
-		UserAgent:   trafficUserAgent(payload.UserAgent, r.UserAgent()),
-		Path:        payload.Path,
+		UserAgent: resolvedUA,
+		Path:      payload.Path,
 	}).Blocked {
 		h.recordRejection()
 		w.WriteHeader(http.StatusAccepted)
@@ -1049,12 +1049,13 @@ func (h *handler) handleIngestEventLeader(w http.ResponseWriter, r *http.Request
 		}
 	}
 
+	now := time.Now().UTC()
 	event := api.Event{
 		SiteID:         site.ID,
-		SessionID:      payload.SessionID,
+		SessionID:      h.visitors.resolve(site.ID, userIP, resolvedUA, payload.SessionID, now),
 		Name:           payload.Name,
 		Properties:     payload.Properties,
-		Timestamp:      time.Now().UTC(),
+		Timestamp:      now,
 		TrackerSource:  payload.TrackerSource,
 		TrackerVersion: payload.TrackerVersion,
 	}

@@ -35,10 +35,11 @@ describe('TrafficRecordsCard', () => {
         const fixture = TestBed.createComponent(TrafficRecordsCard);
         fixture.componentRef.setInput('siteId', 'site-1');
         fixture.componentRef.setInput('siteDomain', 'example.com');
+        fixture.componentRef.setInput('segmentable', true);
         fixture.componentRef.setInput('window', { from: '2026-07-01', to: '2026-07-29' });
         fixture.detectChanges();
         const hits = () => http.expectOne((req) => req.url === '/api/sites/site-1/hits');
-        const result = (path: string) => ({ data: [{ id: path, path, timestamp: '2026-07-01T12:00:00Z' }], total: 25 });
+        const result = (path: string) => ({ data: [{ id: path, path, referrer: 'https://search.example/guide', viewport_width: 768, timestamp: '2026-07-01T12:00:00Z' }], total: 25 });
         const element: HTMLElement = fixture.nativeElement;
         const tick = (key: number) => {
             fixture.componentRef.setInput('refreshKey', key);
@@ -57,6 +58,16 @@ describe('TrafficRecordsCard', () => {
         const refresh = hits();
         expect(element.querySelector('.p-datatable-mask')).toBeNull();
         const link = element.querySelector<HTMLAnchorElement>('a[href="https://example.com/second"]')!;
+        const row = link.closest('tr')!;
+        expect(row.querySelectorAll('a[target="_blank"]').length).toBe(2);
+        const selected = vi.fn();
+        fixture.componentInstance.filterSelected.subscribe(selected);
+        for (const button of row.querySelectorAll<HTMLButtonElement>('button[aria-label="dashboard.filterBy"]')) button.click();
+        expect(selected.mock.calls.map(([filter]) => filter)).toEqual([
+            { type: 'path', value: '/second' },
+            { type: 'referrer', value: 'search.example' },
+            { type: 'device', value: 'Tablet' }
+        ]);
         link.focus();
         expect(document.activeElement).toBe(link);
         expect(refresh.request.params.get('offset')).toBe('10');

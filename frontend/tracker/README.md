@@ -116,7 +116,7 @@ init({
     declarativeEvents: false, // named clicks and submits from HTML attributes
     enablePaidSignals: false, // report the presence of a paid click signal on pageviews
     webVitals: false, // load the Web Vitals bundle from `${host}/hk-vitals.js`
-    visibleTime: false, // measure time the page is visible
+    visibleTime: true, // measure time the page is visible
     useBeacon: true, // prefer navigator.sendBeacon
     respectDoNotTrack: true, // drop tracking when DNT is enabled
     captureOnLocalhost: false, // localhost is blocked by default
@@ -132,11 +132,15 @@ Call `cleanup()` when a component that owns the tracker unmounts, then call `ini
 
 Web Vitals observers register once per document. Samples go to the currently active tracker only while it has `webVitals: true`.
 
+### Browser sessions
+
+Open tabs on the same origin can share a session through BroadcastChannel. Each pageview gets a separate page ID. Browser ingest groups requests from the same site, IP address and normalized user agent until 30 minutes of inactivity or UTC midnight. The server uses a random daily salt per site and keeps the digest and session mapping in memory. Visitors sharing an address and user agent can be grouped together. Server ingest retains caller-supplied session IDs. A server event carrying the tracker’s client-side ID can therefore belong to a separate session from its browser pageview.
+
 ### Visible time
 
-Set `visibleTime: true` in `init()`, or add `data-enable-visible-time="true"` to your `hk.js` script tag. HitKeep measures how long each tracked pageview is visible, up to 24 hours. Timing pauses when the page is hidden, and a back/forward cache restore continues the original pageview.
+Visible time is enabled by default. Set `visibleTime: false` in `init()`, or add `data-disable-visible-time="true"` to your `hk.js` script tag to disable it. HitKeep measures how long each tracked pageview is visible, up to 24 hours. Timing pauses when the page is hidden, and a back/forward cache restore continues the original pageview.
 
-Each pageview can send up to two checkpoints when the page is hidden or cached, plus a final sample when navigation ends the view. Each sample contains the pageview ID and cumulative milliseconds. Unchanged values are skipped, and SDK `cleanup()` discards any pending measurement. An interrupted exit or failed request can leave a pageview with a partial measurement or no measurement.
+Each pageview can send up to two checkpoints when the page is hidden or cached, plus a final sample when navigation ends the view. Each sample contains the pageview ID and cumulative milliseconds. Unchanged values are skipped, and SDK `cleanup()` discards any pending measurement. An interrupted exit or failed request can leave a pageview with a partial measurement or no measurement. Average session duration uses the sum of available page measurements. Sessions without measurements use the elapsed time between their first and last pageviews. On the dashboard, Content also shows the median for measured pageviews across the selected range and filters, with a breakdown by page.
 
 ### Named clicks and submits in HTML
 

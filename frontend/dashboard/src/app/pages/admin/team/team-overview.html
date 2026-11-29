@@ -109,7 +109,9 @@
         </div>
     </app-settings-card>
 
-    @if (cloudPlan(); as cloudPlan) {
+    @if (systemStatus()?.cloud?.hosted && (t.role === 'owner' || t.role === 'admin')) { @for (team of [t]; track team.id) {
+    <app-team-dpa-card [teamId]="team.id" [plan]="billingState()?.plan_code ?? team.plan?.code" />
+    } } @if (cloudPlan(); as cloudPlan) {
     <app-settings-card [title]="'admin.team.overview.cloud.title' | transloco" [subtitle]="cloudPlanDescription(cloudPlan.plan)" icon="pi pi-cloud">
         <div settings-card-header>
             <p-tag [value]="'admin.team.overview.cloud.managed' | transloco" severity="info" [rounded]="true" />

@@ -179,7 +179,7 @@ export class OpportunitiesService {
     private normalizeOpportunity(opportunity: OpportunityPayload): Opportunity {
         return {
             ...opportunity,
-            copy_params: normalizeRecord(opportunity.copy_params),
+            copy_params: normalizeCopyParams(opportunity.copy_params),
             score_breakdown: opportunity.score_breakdown ?? emptyScoreBreakdown(),
             route_params: normalizeRecord(opportunity.route_params),
             evidence: Array.isArray(opportunity.evidence) ? opportunity.evidence : [],
@@ -193,7 +193,7 @@ export class OpportunitiesService {
         }
         return items.filter(isPayloadObject).map((item) => ({
             ...item,
-            copy_params: normalizeRecord(item.copy_params),
+            copy_params: normalizeCopyParams(item.copy_params),
             score_breakdown: item.score_breakdown ?? emptyScoreBreakdown(),
             route_params: normalizeRecord(item.route_params),
             evidence: Array.isArray(item.evidence) ? item.evidence : [],
@@ -204,6 +204,15 @@ export class OpportunitiesService {
 
 function isPayloadObject<T extends object>(value: T | null | undefined): value is T {
     return typeof value === 'object' && value !== null;
+}
+
+function normalizeCopyParams(value: Record<string, unknown> | null | undefined): Record<string, unknown> {
+    const params = normalizeRecord(value);
+    // Saved traffic opportunities predate the percentage field.
+    if (params['share_pct'] == null && typeof params['source_hits'] === 'number' && typeof params['total_pageviews'] === 'number' && params['total_pageviews'] > 0) {
+        return { ...params, share_pct: Math.round((100 * params['source_hits']) / params['total_pageviews']) };
+    }
+    return params;
 }
 
 function normalizeRecord(value: Record<string, unknown> | null | undefined): Record<string, unknown> {

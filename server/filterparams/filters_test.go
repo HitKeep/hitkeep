@@ -150,7 +150,7 @@ func TestAllowedHitFilterTypesIsTheSortedCanonicalSet(t *testing.T) {
 	got := AllowedHitFilterTypes()
 	want := []string{
 		"ai_bot", "ai_bot_category", "ai_source", "asn", "browser", "city", "country", "device",
-		"hostname", "language", "path", "provider", "qr_code_id", "referrer", "referrer_host",
+		"entry_source", "hostname", "language", "path", "provider", "qr_code_id", "referrer", "referrer_host",
 		"utm_campaign", "utm_content", "utm_medium", "utm_source", "utm_term",
 	}
 	if !slices.Equal(got, want) {

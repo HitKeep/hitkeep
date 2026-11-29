@@ -51,11 +51,26 @@ func (s *Store) GetUserOnboardingWithResolver(ctx context.Context, userID uuid.U
 		firstSiteDomain = sites[0].Domain
 	}
 
+	intent := ""
+	if prefs != nil && prefs.OnboardingIntent != nil {
+		intent = *prefs.OnboardingIntent
+	}
+	var imported, hasGoal bool
 	receivedFirstHit, automaticEventSeen := false, false
 	for _, site := range sites {
 		analyticsStore, err := resolve(ctx, site.ID)
 		if err != nil {
 			return nil, fmt.Errorf("resolve onboarding analytics store: %w", err)
+		}
+		if intent == "plausible_migration" && !imported {
+			if err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM site_imports WHERE site_id=? AND provider='plausible' AND status='completed')", site.ID).Scan(&imported); err != nil {
+				return nil, err
+			}
+		}
+		if intent == "conversions" && !hasGoal {
+			if err := analyticsStore.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM goals WHERE site_id=?)", site.ID).Scan(&hasGoal); err != nil {
+				return nil, err
+			}
 		}
 		status, err := analyticsStore.GetSiteTrackingStatus(ctx, site.ID, nowUTC())
 		if err != nil {
@@ -104,9 +119,16 @@ func (s *Store) GetUserOnboardingWithResolver(ctx context.Context, userID uuid.U
 	steps := []api.OnboardingStep{
 		{Key: "create_site", Complete: len(sites) > 0, Current: len(sites), Target: 1, SiteID: firstSiteID, SiteDomain: firstSiteDomain},
 		{Key: "verify_tracking", Complete: receivedFirstHit, Current: boolInt(receivedFirstHit), Target: 1, SiteID: firstSiteID, SiteDomain: firstSiteDomain},
-		{Key: "automatic_events", Complete: automaticEventSeen, Current: boolInt(automaticEventSeen), Target: 1, SiteID: firstSiteID, SiteDomain: firstSiteDomain},
-		{Key: "invite_teammate", Complete: memberCount > 1 || pendingInviteCount > 0, Current: memberCount + pendingInviteCount, Target: 2},
-		{Key: "schedule_report", Complete: reportScheduled, Current: boolInt(reportScheduled), Target: 1},
+	}
+	if intent == "plausible_migration" {
+		steps = append(steps, api.OnboardingStep{Key: "import_plausible", Complete: imported, SiteID: firstSiteID, SiteDomain: firstSiteDomain, Current: boolInt(imported), Target: 1})
+	}
+	if intent == "conversions" {
+		steps = append(steps, api.OnboardingStep{Key: "create_goal", Complete: hasGoal, SiteID: firstSiteID, SiteDomain: firstSiteDomain, Current: boolInt(hasGoal), Target: 1})
+	}
+	steps = append(steps, api.OnboardingStep{Key: "schedule_report", Complete: reportScheduled, Current: boolInt(reportScheduled), Target: 1}, api.OnboardingStep{Key: "automatic_events", Complete: automaticEventSeen, Current: boolInt(automaticEventSeen), Target: 1, SiteID: firstSiteID, SiteDomain: firstSiteDomain})
+	if intent == "portfolio" || memberCount > 1 {
+		steps = append(steps, api.OnboardingStep{Key: "invite_teammate", Complete: memberCount > 1 || pendingInviteCount > 0, Current: memberCount + pendingInviteCount, Target: 2})
 	}
 
 	complete := true
@@ -118,6 +140,7 @@ func (s *Store) GetUserOnboardingWithResolver(ctx context.Context, userID uuid.U
 	}
 
 	return &api.UserOnboarding{
+		Intent:    intent,
 		Dismissed: prefs != nil && prefs.DismissedOnboardingAt != nil,
 		Complete:  complete,
 		Steps:     steps,

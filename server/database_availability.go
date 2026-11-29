@@ -27,14 +27,15 @@ func (s *Server) databaseAvailabilityStatus() database.DatabaseStatus {
 	if s == nil || s.store == nil {
 		return database.DatabaseStatus{State: database.DatabaseStateFailed}
 	}
-	status := s.store.DatabaseStatus()
-	if status.State != database.DatabaseStateHealthy || s.ctx == nil || s.ctx.TenantStores == nil {
-		return status
+	if !s.store.IsDatabaseHealthy() {
+		return s.store.DatabaseStatus()
 	}
-	if tenantStatus, unavailable := s.ctx.TenantStores.UnavailableDatabaseStatus(); unavailable {
-		return tenantStatus
+	if s.ctx != nil && s.ctx.TenantStores != nil {
+		if tenantStatus, unavailable := s.ctx.TenantStores.UnavailableDatabaseStatus(); unavailable {
+			return tenantStatus
+		}
 	}
-	return status
+	return database.DatabaseStatus{State: database.DatabaseStateHealthy}
 }
 
 func databaseIndependentRoute(path string) bool {

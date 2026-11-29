@@ -14,78 +14,141 @@ import (
 // CreateHitsBulkIdempotent inserts only source IDs that are not already
 // durable. It is used by the NSQ ingest path so a post-persist outbox failure
 // can safely requeue the original message batch.
+//
+// Rows arriving with a nil ID are minted a fresh UUIDv4 on the spot and skip
+// the existence scan against hits (which has no ART index on id); only rows
+// carrying a pre-assigned ID query DuckDB for duplicates.
 func (s *Store) CreateHitsBulkIdempotent(ctx context.Context, hits []*api.Hit) ([]*api.Hit, error) {
-	for _, hit := range hits {
-		if hit == nil {
-			continue
-		}
-		if hit.ID == uuid.Nil {
-			hit.ID = uuid.New()
-		}
-		if hit.Timestamp.IsZero() {
-			hit.Timestamp = time.Now()
-		}
-	}
-	missing, err := filterMissingIngestRows(ctx, s, "hits", hits, func(hit *api.Hit) uuid.UUID {
-		if hit == nil {
-			return uuid.Nil
-		}
-		return hit.ID
-	})
-	if err != nil {
-		return nil, err
-	}
-	if err := s.CreateHitsBulk(ctx, missing); err != nil {
-		return nil, err
-	}
-	return missing, nil
+	return createRowsBulkIdempotent(ctx, s, "hits", hits,
+		func(hit *api.Hit) (*uuid.UUID, *time.Time, uuid.UUID) {
+			if hit == nil {
+				return nil, nil, uuid.Nil
+			}
+			return &hit.ID, &hit.Timestamp, hit.SiteID
+		},
+		s.CreateHitsBulk,
+	)
 }
 
 func (s *Store) CreateEventsBulkIdempotent(ctx context.Context, events []*api.Event) ([]*api.Event, error) {
-	for _, event := range events {
-		if event == nil {
+	return createRowsBulkIdempotent(ctx, s, "events", events,
+		func(event *api.Event) (*uuid.UUID, *time.Time, uuid.UUID) {
+			if event == nil {
+				return nil, nil, uuid.Nil
+			}
+			return &event.ID, &event.Timestamp, event.SiteID
+		},
+		s.CreateEventsBulk,
+	)
+}
+
+func (s *Store) CreateWebVitalsBulkIdempotent(ctx context.Context, vitals []*api.WebVital) ([]*api.WebVital, error) {
+	return createRowsBulkIdempotent(ctx, s, "web_vitals", vitals,
+		func(vital *api.WebVital) (*uuid.UUID, *time.Time, uuid.UUID) {
+			if vital == nil {
+				return nil, nil, uuid.Nil
+			}
+			return &vital.ID, &vital.Timestamp, vital.SiteID
+		},
+		s.CreateWebVitalsBulk,
+	)
+}
+
+func createRowsBulkIdempotent[T any](
+	ctx context.Context,
+	store *Store,
+	table string,
+	rows []T,
+	fields func(T) (id *uuid.UUID, ts *time.Time, siteID uuid.UUID),
+	persist func(context.Context, []T) error,
+) ([]T, error) {
+	var preAssigned, fresh []T
+	for _, row := range rows {
+		id, ts, _ := fields(row)
+		if id == nil {
 			continue
 		}
-		if event.ID == uuid.Nil {
-			event.ID = uuid.New()
+		if ts.IsZero() {
+			*ts = time.Now()
 		}
-		if event.Timestamp.IsZero() {
-			event.Timestamp = time.Now()
+		if *id == uuid.Nil {
+			*id = uuid.New()
+			fresh = append(fresh, row)
+			continue
+		}
+		preAssigned = append(preAssigned, row)
+	}
+	var missing []T
+	if len(preAssigned) > 0 {
+		var err error
+		missing, err = filterMissingIngestRows(ctx, store, table, preAssigned,
+			func(row T) uuid.UUID {
+				id, _, _ := fields(row)
+				return *id
+			},
+			func(row T) uuid.UUID {
+				_, _, siteID := fields(row)
+				return siteID
+			},
+		)
+		if err != nil {
+			return nil, err
 		}
 	}
-	missing, err := filterMissingIngestRows(ctx, s, "events", events, func(event *api.Event) uuid.UUID {
-		if event == nil {
-			return uuid.Nil
-		}
-		return event.ID
-	})
-	if err != nil {
-		return nil, err
+	if len(fresh) > 0 {
+		missing = append(missing, fresh...)
 	}
-	if err := s.CreateEventsBulk(ctx, missing); err != nil {
+	if len(missing) == 0 {
+		return []T{}, nil
+	}
+	if err := persist(ctx, missing); err != nil {
 		return nil, err
 	}
 	return missing, nil
 }
 
-func filterMissingIngestRows[T any](ctx context.Context, store *Store, table string, rows []T, id func(T) uuid.UUID) ([]T, error) {
+func filterMissingIngestRows[T any](ctx context.Context, store *Store, table string, rows []T, id, siteID func(T) uuid.UUID) ([]T, error) {
 	ids := make([]uuid.UUID, 0, len(rows))
+	seenIDs := make(map[uuid.UUID]struct{}, len(rows))
+	siteIDs := make([]uuid.UUID, 0, 4)
+	seenSites := make(map[uuid.UUID]struct{}, 4)
+	allHaveSite := true
 	for _, row := range rows {
-		if value := id(row); value != uuid.Nil {
-			ids = append(ids, value)
+		value := id(row)
+		if value == uuid.Nil {
+			continue
+		}
+		if _, dup := seenIDs[value]; dup {
+			continue
+		}
+		seenIDs[value] = struct{}{}
+		ids = append(ids, value)
+		sid := siteID(row)
+		if sid == uuid.Nil {
+			allHaveSite = false
+		} else if _, dupSite := seenSites[sid]; !dupSite {
+			seenSites[sid] = struct{}{}
+			siteIDs = append(siteIDs, sid)
 		}
 	}
 	if len(ids) == 0 {
 		return []T{}, nil
 	}
-	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
-	args := make([]any, len(ids))
-	for index, value := range ids {
-		args[index] = value
+	idPlaceholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	args := make([]any, 0, len(ids)+len(siteIDs))
+	// #nosec G202 -- table is selected only by the three typed bulk ingestion methods; placeholders are local "?" tokens.
+	query := "SELECT id FROM " + table + " WHERE id IN (" + idPlaceholders + ")"
+	for _, value := range ids {
+		args = append(args, value)
 	}
-	// table is selected only by CreateHitsBulkIdempotent and CreateEventsBulkIdempotent;
-	// placeholders are generated locally and values remain bound parameters.
-	existingRows, err := store.db.QueryContext(ctx, "SELECT id FROM "+table+" WHERE id IN ("+placeholders+")", args...) //nolint:gosec
+	if allHaveSite && len(siteIDs) > 0 {
+		sitePlaceholders := strings.TrimSuffix(strings.Repeat("?,", len(siteIDs)), ",")
+		query += " AND site_id IN (" + sitePlaceholders + ")"
+		for _, sid := range siteIDs {
+			args = append(args, sid)
+		}
+	}
+	existingRows, err := store.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("load existing %s ingest IDs: %w", table, err)
 	}

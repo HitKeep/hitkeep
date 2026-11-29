@@ -411,6 +411,7 @@ describe('tracker core', () => {
         script.setAttribute('data-enable-paid-signals', 'true');
         script.setAttribute('data-enable-web-vitals', 'true');
 
+        script.setAttribute('data-disable-visible-time', 'true');
         expect(readTrackerOptions(script)).toEqual({
             collectDnt: true,
             disableBeacon: true,
@@ -537,6 +538,7 @@ describe('tracker core', () => {
         harness.script.setAttribute('data-enable-paid-signals', 'true');
         harness.script.setAttribute('data-enable-declarative-events', 'true');
         harness.script.setAttribute('data-enable-web-vitals', 'true');
+        harness.script.setAttribute('data-disable-visible-time', 'true');
         bootstrapTracker(harness.win);
 
         const button = document.createElement('button');
@@ -828,7 +830,7 @@ describe('tracker core', () => {
         bootstrapTracker(harness.win);
 
         expect(harness.sendBeacon).toHaveBeenCalledTimes(1);
-        expect(harness.windowListeners['pagehide']?.length).toBe(1);
+        expect(harness.windowListeners['pagehide']?.length).toBe(2);
     });
 
     it('keeps landing attribution in memory across SPA views and limits sessionStorage to the session tuple', async () => {
@@ -837,6 +839,7 @@ describe('tracker core', () => {
         const harness = trackerHarness('/signup?utm_source=launch&utm_medium=email&hk_qr=qr-123&msclkid=private');
         harness.script.setAttribute('data-enable-paid-signals', 'true');
 
+        harness.script.setAttribute('data-disable-visible-time', 'true');
         bootstrapTracker(harness.win);
         harness.history.pushState({}, '', '/dashboard?utm_source=changed&utm_medium=social');
         harness.history.pushState({}, '', '/dashboard#details');
@@ -878,9 +881,76 @@ describe('tracker core', () => {
         };
     }
 
+    it('renews an idle SPA session and provides the new ID to events and vitals', () => {
+        vi.useFakeTimers();
+        try {
+            const harness = trackerHarness();
+            vi.mocked(harness.win.crypto.randomUUID).mockImplementation(() => crypto.randomUUID());
+            createTracker(harness.win, runtimeConfig());
+            const first = harness.win.hk?.getSessionId?.();
+            vi.advanceTimersByTime(29 * 60_000);
+            harness.history.pushState({}, '', '/two');
+            expect(harness.win.hk?.getSessionId?.()).toBe(first);
+            vi.advanceTimersByTime(31 * 60_000);
+            harness.history.pushState({}, '', '/three');
+            const next = harness.win.hk?.getSessionId?.();
+            expect(next).toBeTruthy();
+            expect(next).not.toBe(first);
+            expect(harness.win.hk?._webVitals?.sessionId).toBe(next);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('adopts an active peer session before delivering the first view with its own page ID', async () => {
+        const first = trackerHarness();
+        const next = trackerHarness();
+        for (const tab of [first, next]) {
+            tab.win.BroadcastChannel = BroadcastChannel;
+            vi.mocked(tab.win.crypto.randomUUID).mockImplementation(() => crypto.randomUUID());
+        }
+        const id = crypto.randomUUID();
+        first.sessionStorage.setItem('hk_session', `${id}|${Date.now()}`);
+        const a = createTracker(first.win, runtimeConfig());
+        const b = createTracker(next.win, runtimeConfig());
+        try {
+            await vi.waitFor(() => expect(next.sendBeacon).toHaveBeenCalledTimes(1));
+            const page = async (tab: typeof first) => JSON.parse(await (tab.sendBeacon.mock.calls[0]![1] as Blob).text());
+            const left = await page(first);
+            const right = await page(next);
+            expect(right.session_id).toBe(left.session_id);
+            expect(right.page_id).not.toBe(left.page_id);
+        } finally {
+            a?.cleanup();
+            b?.cleanup();
+        }
+    });
+
+    it('flushes a pending BroadcastChannel handshake immediately on form submission', async () => {
+        const harness = trackerHarness('/signup');
+        harness.win.BroadcastChannel = BroadcastChannel;
+        const handle = createTracker(harness.win, runtimeConfig());
+        try {
+            expect(harness.sendBeacon).not.toHaveBeenCalled();
+            const form = document.createElement('form');
+            form.setAttribute('action', '/complete');
+            form.setAttribute('method', 'get');
+            form.setAttribute('id', 'quick-form');
+            const submitListener = harness.documentListeners['submit']?.[0];
+            submitListener?.({ target: form } as unknown as Event);
+
+            expect(harness.sendBeacon).toHaveBeenCalledTimes(2);
+            expect(harness.sendBeacon.mock.calls.map(([url]) => url)).toEqual(['https://stats.example.com/ingest', 'https://stats.example.com/ingest/event']);
+            const eventPayload = JSON.parse(await (harness.sendBeacon.mock.calls[1]![1] as Blob).text());
+            expect(eventPayload.n).toBe('form_submit');
+            expect(eventPayload.p.form_id).toBe('quick-form');
+        } finally {
+            handle?.cleanup();
+        }
+    });
+
     it('counts visible intervals across BFCache and reserves a third attempt for the final sample', async () => {
         const harness = trackerHarness('/signup', 'https://stats.example.com/prefix/hk.js');
-        harness.script.setAttribute('data-enable-visible-time', 'true');
         harness.script.setAttribute('data-enable-web-vitals', 'true');
         let nextId = 0;
         vi.mocked(harness.win.crypto.randomUUID).mockImplementation(() => `10000000-0000-4000-8000-${String(++nextId).padStart(12, '0')}`);

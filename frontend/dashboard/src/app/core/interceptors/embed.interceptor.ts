@@ -6,7 +6,7 @@ import { EmbedService } from '@services/embed.service';
 import { browserBasePath, prefixBrowserBasePath } from './base-path.interceptor';
 
 const ANALYTICS_PATH =
-    /^(?:stats|ai-activity|goals(?:\/timeseries)?|funnels(?:\/timeseries|\/[a-f0-9-]+\/stats)?|events\/(?:names|properties|breakdown|timeseries|audience)|ecommerce(?:\/(?:timeseries|products|sources))?|web-vitals\/(?:summary|timeseries|pages|breakdown))$/;
+    /^(?:stats|breakdown|entry-journeys|ai-activity|goals(?:\/timeseries)?|funnels(?:\/timeseries|\/[a-f0-9-]+\/stats)?|events\/(?:names|properties|breakdown|timeseries|audience)|ecommerce(?:\/(?:timeseries|products|sources))?|web-vitals\/(?:summary|timeseries|pages|breakdown))$/;
 
 export const embedInterceptor: HttpInterceptorFn = (request, next) => {
     const embed = inject(EmbedService);

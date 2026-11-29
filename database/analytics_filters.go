@@ -9,6 +9,8 @@ import (
 	"hitkeep/api"
 )
 
+const entrySourceSQL = `COALESCE(NULLIF(TRIM(h.utm_source), ''), hk_external_referrer(h.referrer, h.site_id), '(Direct)')`
+
 func buildHitFilters(filters []api.Filter, alias string) (string, []any) {
 	return buildReportHitFilters(filters, alias, false)
 }
@@ -43,6 +45,21 @@ func buildHitFilter(filterType, filterValue, alias string, literalUTM bool) (str
 	}
 
 	switch filterType {
+	case "entry_source":
+		// The dashboard drill-down includes every hit from sessions acquired through this source.
+		// Wrap nullable columns in a struct so arg_min preserves NULLs on the earliest hit
+		// and DuckDB can hash-aggregate per site instead of globally sorting hits.
+		return fmt.Sprintf(` AND (%[1]ssite_id, %[1]ssession_id) IN (
+			SELECT h.site_id, h.session_id FROM (
+				SELECT site_id, session_id, first_hit.referrer AS referrer, first_hit.utm_source AS utm_source
+				FROM (
+					SELECT site_id, session_id,
+						arg_min({'referrer': referrer, 'utm_source': utm_source}, (timestamp, page_id, id)) AS first_hit
+					FROM hits
+					GROUP BY site_id, session_id
+				)
+			) h WHERE `+entrySourceSQL+` = ?
+		)`, prefix), []any{filterValue}
 	case "path":
 		return fmt.Sprintf(" AND %spath = ?", prefix), []any{filterValue}
 	case "hostname":

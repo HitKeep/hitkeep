@@ -719,6 +719,7 @@ func openAPIV1AccountSchemas() map[string]any {
 			"type": "object",
 			"properties": map[string]any{
 				"default_locale":          map[string]any{"type": "string"},
+				"onboarding_intent":       map[string]any{"type": "string", "enum": []string{"", "referrals", "conversions", "portfolio", "plausible_migration"}},
 				"dismissed_onboarding_at": map[string]any{"type": "string", "format": "date-time"},
 			},
 		},
@@ -904,7 +905,7 @@ func openAPIV1AccountSchemas() map[string]any {
 		"OnboardingStep": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"key":         map[string]any{"type": "string", "enum": []string{"create_site", "verify_tracking", "automatic_events", "invite_teammate", "schedule_report"}},
+				"key":         map[string]any{"type": "string", "enum": []string{"create_site", "verify_tracking", "automatic_events", "invite_teammate", "schedule_report", "import_plausible", "create_goal"}},
 				"complete":    map[string]any{"type": "boolean"},
 				"current":     map[string]any{"type": "integer"},
 				"target":      map[string]any{"type": "integer"},
@@ -915,6 +916,7 @@ func openAPIV1AccountSchemas() map[string]any {
 		"UserOnboarding": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
+				"intent":    map[string]any{"type": "string"},
 				"dismissed": map[string]any{"type": "boolean"},
 				"complete":  map[string]any{"type": "boolean"},
 				"steps":     map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/OnboardingStep"}},

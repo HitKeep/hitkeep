@@ -125,7 +125,7 @@ describe('OpportunitiesPage', () => {
                                     pageviews: 'Pageviews',
                                     sessions: 'Sessions',
                                     top_source: 'Top source',
-                                    source_hits: 'Source visits',
+                                    source_hits: 'Pageviews from source',
                                     total_pageviews: 'Total pageviews',
                                     tracked_events: 'Tracked events',
                                     suggested_goal_event: 'Suggested goal event',
@@ -156,10 +156,10 @@ describe('OpportunitiesPage', () => {
                                         digest: 'AI crawlers focused on {{top_path}}.'
                                     },
                                     traffic_quality: {
-                                        title: 'Review traffic from {{source}}',
-                                        summary: '{{source}} produced {{source_hits}} visits out of {{total_pageviews}} pageviews in this window.',
-                                        action: 'Review the landing paths and conversion setup for this source.',
-                                        digest: 'Review traffic signals from {{source}}.'
+                                        title: 'Pageviews from {{source}}',
+                                        summary: '{{source}} accounts for {{share_pct}}% of pageviews ({{source_hits}} of {{total_pageviews}}).',
+                                        action: 'See where visitors from {{source}} land.',
+                                        digest: 'Pageviews from {{source}}.'
                                     },
                                     web_vitals_performance: {
                                         title: 'Review {{metric}} performance on {{path}}',
@@ -338,12 +338,12 @@ describe('OpportunitiesPage', () => {
                                     ai_requests: 'KI-Crawler-Anfragen',
                                     ai_paths: 'Einzigartige gecrawlte Pfade',
                                     top_ai_path: 'Wichtigster KI-Pfad',
-                                    ai_referrals: 'KI-Referral-Besuche',
+                                    ai_referrals: 'Seitenaufrufe über KI-Verweise',
                                     ai_path_pageviews: 'Seitenaufrufe auf KI-berührtem Pfad',
                                     pageviews: 'Seitenaufrufe',
                                     sessions: 'Sitzungen',
                                     top_source: 'Wichtigste Quelle',
-                                    source_hits: 'Quellenbesuche',
+                                    source_hits: 'Seitenaufrufe aus der Quelle',
                                     total_pageviews: 'Gesamte Seitenaufrufe',
                                     tracked_events: 'Erfasste Ereignisse',
                                     web_vital_metric: 'Web-Vital-Metrik',
@@ -368,10 +368,10 @@ describe('OpportunitiesPage', () => {
                                         digest: 'KI-Crawler konzentrieren sich auf {{top_path}}.'
                                     },
                                     traffic_quality: {
-                                        title: 'Traffic von {{source}} prüfen',
-                                        summary: '{{source}} erzeugte {{source_hits}} Besuche bei {{total_pageviews}} Seitenaufrufen in diesem Zeitraum.',
-                                        action: 'Prüfe Landingpages und Conversion-Setup für diese Quelle.',
-                                        digest: 'Prüfe Traffic-Signale von {{source}}.'
+                                        title: 'Seitenaufrufe über {{source}}',
+                                        summary: '{{share_pct}} % der Seitenaufrufe kommen über {{source}} ({{source_hits}} von {{total_pageviews}}).',
+                                        action: 'Einstiegsseiten für {{source}} ansehen.',
+                                        digest: 'Seitenaufrufe über {{source}}.'
                                     },
                                     web_vitals_performance: {
                                         title: '{{metric}}-Performance auf {{path}} prüfen',
@@ -555,7 +555,8 @@ describe('OpportunitiesPage', () => {
         expect(inbox?.querySelectorAll('app-opportunity-card').length).toBe(4);
         expect(inbox?.textContent).toContain('Review AI crawler attention');
         expect(inbox?.textContent).toContain('Review checkout drop-off');
-        expect(inbox?.textContent).toContain('Review traffic from Open Alternative');
+        expect(inbox?.textContent).toContain('Pageviews from Open Alternative');
+        expect(inbox?.textContent).toContain('Open Alternative accounts for 20% of pageviews (240 of 1200).');
         expect(inbox?.textContent).toContain('Collect enough signal for recommendations');
         expect(inbox?.textContent).not.toContain('Top 3 actions');
         expect(inbox?.textContent).not.toContain('dismissed-setup');
@@ -636,7 +637,7 @@ describe('OpportunitiesPage', () => {
                     summary_key: 'opportunities.catalog.traffic_quality.summary',
                     action_key: 'opportunities.catalog.traffic_quality.action',
                     digest_key: 'opportunities.catalog.traffic_quality.digest',
-                    copy_params: { source: 'Google', source_hits: '1,200', total_pageviews: '4,000' },
+                    copy_params: { source: 'Google', source_hits: '1,200', total_pageviews: '4,000', share_pct: 30 },
                     impact_value: '1,200'
                 })
             ],
@@ -644,7 +645,7 @@ describe('OpportunitiesPage', () => {
         });
         fixture.detectChanges();
 
-        expect(fixture.nativeElement.textContent).toContain('Review traffic from Google');
+        expect(fixture.nativeElement.textContent).toContain('Pageviews from Google');
         expect(fixture.nativeElement.textContent).toContain('1,200');
     });
 

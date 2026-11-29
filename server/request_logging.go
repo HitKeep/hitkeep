@@ -17,11 +17,12 @@ const maxRequestIDLength = 128
 func (s *Server) requestLoggingMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestID := requestIDFromRequest(r)
+		safePath := safeRequestPath(r.URL.Path)
 		logger := s.logger.With("request_id", requestID)
 		requestLogger := logger.With(slog.Group(
 			"http",
 			"method", r.Method,
-			"path", safeRequestPath(r.URL.Path),
+			"path", safePath,
 		))
 		w.Header().Set("X-Request-ID", requestID)
 
@@ -35,13 +36,15 @@ func (s *Server) requestLoggingMiddleware(next http.Handler) http.Handler {
 		if status >= http.StatusInternalServerError {
 			level = slog.LevelError
 		}
-		logger.Log(request.Context(), level, "HTTP request completed", slog.Group(
-			"http",
-			"method", r.Method,
-			"path", safeRequestPath(r.URL.Path),
-			"status", status,
-			"duration_ms", time.Since(started).Milliseconds(),
-		))
+		if logger.Enabled(request.Context(), level) {
+			logger.Log(request.Context(), level, "HTTP request completed", slog.Group(
+				"http",
+				"method", r.Method,
+				"path", safePath,
+				"status", status,
+				"duration_ms", time.Since(started).Milliseconds(),
+			))
+		}
 	})
 }
 
@@ -54,6 +57,9 @@ func requestIDFromRequest(r *http.Request) string {
 }
 
 func safeRequestPath(rawPath string) string {
+	if !pathNeedsRedaction(rawPath) {
+		return rawPath
+	}
 	leadingSlash := strings.HasPrefix(rawPath, "/")
 	segments := strings.Split(strings.TrimPrefix(rawPath, "/"), "/")
 	for index := 1; index < len(segments); index++ {
@@ -67,6 +73,21 @@ func safeRequestPath(rawPath string) string {
 		return "/" + path
 	}
 	return path
+}
+
+func pathNeedsRedaction(rawPath string) bool {
+	return strings.Contains(rawPath, "/share/") ||
+		strings.Contains(rawPath, "/qr-share/") ||
+		strings.Contains(rawPath, "/q/") ||
+		strings.Contains(rawPath, "/on-demand-tls/") ||
+		strings.Contains(rawPath, "/report-recipient-confirmations/") ||
+		strings.Contains(rawPath, "/unsubscribe/") ||
+		strings.HasPrefix(rawPath, "share/") ||
+		strings.HasPrefix(rawPath, "qr-share/") ||
+		strings.HasPrefix(rawPath, "q/") ||
+		strings.HasPrefix(rawPath, "on-demand-tls/") ||
+		strings.HasPrefix(rawPath, "report-recipient-confirmations/") ||
+		strings.HasPrefix(rawPath, "unsubscribe/")
 }
 
 type statusResponseWriter struct {

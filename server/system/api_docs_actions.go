@@ -6,6 +6,9 @@ import "strings"
 func addOAuthActionSecurity(paths map[string]any) {
 	scopes := map[string]string{
 		"GET /api/sites":                                      "sites:read",
+		"GET /api/sites/{id}/breakdown":                       "analytics:read",
+		"GET /api/sites/{id}/early-warning":                   "analytics:read",
+		"GET /api/sites/{id}/entry-journeys":                  "analytics:read",
 		"GET /api/sites/{id}/stats":                           "analytics:read",
 		"GET /api/sites/{id}/visible-time":                    "analytics:read",
 		"GET /api/sites/{id}/setup-state":                     "analytics:read",

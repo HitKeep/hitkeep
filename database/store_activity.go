@@ -14,6 +14,7 @@ import (
 )
 
 const (
+	activityCountWindow  = 31 * 24 * time.Hour
 	activityDormantAfter = 7 * 24 * time.Hour
 
 	// Pruning is garbage collection only — readers already filter by bucket
@@ -98,13 +99,19 @@ func (s *Store) RecordHitActivity(ctx context.Context, hits []*api.Hit) error {
 		counts[activityCountKey{siteID: hit.SiteID, bucketUnix: ts.Truncate(time.Hour).Unix()}]++
 	}
 
-	for siteID, agg := range summaries {
-		if err := s.upsertSiteHitActivity(ctx, siteID, agg); err != nil {
+	if len(summaries) > 0 || len(counts) > 0 {
+		tenants, err := s.resolveActivityTenants(ctx, summaries, nil, counts)
+		if err != nil {
 			return err
 		}
-	}
-	if err := s.flushSiteActivityCounts(ctx, counts, true); err != nil {
-		return err
+		if err := s.Transact(ctx, func(tx *sql.Tx) error {
+			if err := upsertSiteHitActivitiesTx(ctx, tx, summaries, tenants); err != nil {
+				return err
+			}
+			return flushSiteActivityCountsTx(ctx, tx, counts, tenants, true)
+		}); err != nil {
+			return err
+		}
 	}
 	// Legacy shared stores own both analytics and billing tables. Preserve the
 	// direct-call behavior there; tenant-local stores defer this control write
@@ -197,29 +204,76 @@ func (s *Store) RecordEventActivity(ctx context.Context, events []*api.Event) er
 		counts[activityCountKey{siteID: event.SiteID, bucketUnix: ts.Truncate(time.Hour).Unix()}]++
 	}
 
-	for siteID, agg := range summaries {
-		if err := s.upsertSiteEventActivity(ctx, siteID, agg); err != nil {
+	if len(summaries) > 0 || len(counts) > 0 {
+		tenants, err := s.resolveActivityTenants(ctx, nil, summaries, counts)
+		if err != nil {
 			return err
 		}
-	}
-	if err := s.flushSiteActivityCounts(ctx, counts, false); err != nil {
-		return err
+		if err := s.Transact(ctx, func(tx *sql.Tx) error {
+			if err := upsertSiteEventActivitiesTx(ctx, tx, summaries, tenants); err != nil {
+				return err
+			}
+			return flushSiteActivityCountsTx(ctx, tx, counts, tenants, false)
+		}); err != nil {
+			return err
+		}
 	}
 	return s.maybePruneSiteActivityCounts(ctx)
 }
 
-func (s *Store) upsertSiteHitActivity(ctx context.Context, siteID uuid.UUID, agg *siteHitActivity) error {
-	tenantID, err := s.GetSiteTenantID(ctx, siteID)
-	if err != nil {
-		return fmt.Errorf("resolve site tenant for hit activity: %w", err)
+func (s *Store) resolveActivityTenants(
+	ctx context.Context,
+	hitSummaries map[uuid.UUID]*siteHitActivity,
+	eventSummaries map[uuid.UUID]*siteEventActivity,
+	counts map[activityCountKey]int,
+) (map[uuid.UUID]uuid.UUID, error) {
+	tenants := make(map[uuid.UUID]uuid.UUID, max(len(hitSummaries), len(eventSummaries)))
+	resolve := func(siteID uuid.UUID) error {
+		if _, ok := tenants[siteID]; ok {
+			return nil
+		}
+		tenantID, err := s.GetSiteTenantID(ctx, siteID)
+		if err != nil {
+			return fmt.Errorf("resolve site tenant for activity: %w", err)
+		}
+		tenants[siteID] = tenantID
+		return nil
+	}
+	for siteID := range hitSummaries {
+		if err := resolve(siteID); err != nil {
+			return nil, err
+		}
+	}
+	for siteID := range eventSummaries {
+		if err := resolve(siteID); err != nil {
+			return nil, err
+		}
+	}
+	for key := range counts {
+		if err := resolve(key.siteID); err != nil {
+			return nil, err
+		}
+	}
+	return tenants, nil
+}
+
+func upsertSiteHitActivitiesTx(ctx context.Context, tx *sql.Tx, summaries map[uuid.UUID]*siteHitActivity, tenants map[uuid.UUID]uuid.UUID) error {
+	if len(summaries) == 0 {
+		return nil
 	}
 	now := time.Now().UTC()
-	if err := s.Exec(ctx, `
+	args := make([]any, 0, len(summaries)*8)
+	for siteID, agg := range summaries {
+		args = append(args, siteID, tenants[siteID], agg.firstAt, agg.lastAt, agg.hostname, agg.source, agg.version, now)
+	}
+	placeholders := strings.Repeat(", (?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?)", len(summaries))[2:]
+	// #nosec G202 -- placeholders only repeats fixed bound-parameter tuples.
+	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO site_activity_summary (
 			site_id, tenant_id, first_hit_at, last_hit_at, last_hostname,
 			tracker_source, tracker_version, updated_at
 		)
-		VALUES (?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?)
+		VALUES `+placeholders+`
 		ON CONFLICT (site_id) DO UPDATE SET
 			tenant_id = excluded.tenant_id,
 			first_hit_at = CASE
@@ -240,34 +294,36 @@ func (s *Store) upsertSiteHitActivity(ctx context.Context, siteID uuid.UUID, agg
 			tracker_source = COALESCE(excluded.tracker_source, site_activity_summary.tracker_source),
 			tracker_version = COALESCE(excluded.tracker_version, site_activity_summary.tracker_version),
 			updated_at = excluded.updated_at
-	`, siteID, tenantID, agg.firstAt, agg.lastAt, agg.hostname, agg.source, agg.version, now); err != nil {
+	`, args...); err != nil {
 		return fmt.Errorf("upsert site hit activity: %w", err)
 	}
-
 	return nil
 }
 
-func (s *Store) upsertSiteEventActivity(ctx context.Context, siteID uuid.UUID, agg *siteEventActivity) error {
-	tenantID, err := s.GetSiteTenantID(ctx, siteID)
-	if err != nil {
-		return fmt.Errorf("resolve site tenant for event activity: %w", err)
+func upsertSiteEventActivitiesTx(ctx context.Context, tx *sql.Tx, summaries map[uuid.UUID]*siteEventActivity, tenants map[uuid.UUID]uuid.UUID) error {
+	if len(summaries) == 0 {
+		return nil
 	}
 	now := time.Now().UTC()
-
-	var automaticAt any
-	var automaticName any
-	if agg.hasAuto {
-		automaticAt = agg.autoAt
-		automaticName = agg.autoName
+	args := make([]any, 0, len(summaries)*9)
+	for siteID, agg := range summaries {
+		var automaticAt any
+		var automaticName any
+		if agg.hasAuto {
+			automaticAt = agg.autoAt
+			automaticName = agg.autoName
+		}
+		args = append(args, siteID, tenants[siteID], agg.lastAt, agg.lastName, automaticAt, automaticName, agg.source, agg.version, now)
 	}
-
-	if err := s.Exec(ctx, `
+	placeholders := strings.Repeat(", (?, ?, ?, NULLIF(?, ''), ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?)", len(summaries))[2:]
+	// #nosec G202 -- placeholders only repeats fixed bound-parameter tuples.
+	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO site_activity_summary (
 			site_id, tenant_id, last_event_at, last_event_name,
 			last_automatic_event_at, last_automatic_event_name,
 			tracker_source, tracker_version, updated_at
 		)
-		VALUES (?, ?, ?, NULLIF(?, ''), ?, NULLIF(?, ''), NULLIF(?, ''), NULLIF(?, ''), ?)
+		VALUES `+placeholders+`
 		ON CONFLICT (site_id) DO UPDATE SET
 			tenant_id = excluded.tenant_id,
 			last_event_at = CASE
@@ -295,34 +351,37 @@ func (s *Store) upsertSiteEventActivity(ctx context.Context, siteID uuid.UUID, a
 			tracker_source = COALESCE(excluded.tracker_source, site_activity_summary.tracker_source),
 			tracker_version = COALESCE(excluded.tracker_version, site_activity_summary.tracker_version),
 			updated_at = excluded.updated_at
-	`, siteID, tenantID, agg.lastAt, agg.lastName, automaticAt, automaticName, agg.source, agg.version, now); err != nil {
+	`, args...); err != nil {
 		return fmt.Errorf("upsert site event activity: %w", err)
 	}
-
 	return nil
 }
 
-func (s *Store) flushSiteActivityCounts(ctx context.Context, counts map[activityCountKey]int, asHits bool) error {
+func flushSiteActivityCountsTx(ctx context.Context, tx *sql.Tx, counts map[activityCountKey]int, tenants map[uuid.UUID]uuid.UUID, asHits bool) error {
+	if len(counts) == 0 {
+		return nil
+	}
+	now := time.Now().UTC()
+	args := make([]any, 0, len(counts)*6)
 	for key, count := range counts {
-		tenantID, err := s.GetSiteTenantID(ctx, key.siteID)
-		if err != nil {
-			return fmt.Errorf("resolve site tenant for activity counts: %w", err)
-		}
 		hits, events := count, 0
 		if !asHits {
 			hits, events = 0, count
 		}
-		if err := s.Exec(ctx, `
-			INSERT INTO site_activity_hourly_counts (site_id, tenant_id, bucket, hits, events, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?)
-			ON CONFLICT (site_id, bucket) DO UPDATE SET
-				tenant_id = excluded.tenant_id,
-				hits = site_activity_hourly_counts.hits + excluded.hits,
-				events = site_activity_hourly_counts.events + excluded.events,
-				updated_at = excluded.updated_at
-		`, key.siteID, tenantID, time.Unix(key.bucketUnix, 0).UTC(), hits, events, time.Now().UTC()); err != nil {
-			return fmt.Errorf("increment site activity counts: %w", err)
-		}
+		args = append(args, key.siteID, tenants[key.siteID], time.Unix(key.bucketUnix, 0).UTC(), hits, events, now)
+	}
+	placeholders := strings.Repeat(", (?, ?, ?, ?, ?, ?)", len(counts))[2:]
+	// #nosec G202 -- placeholders only repeats fixed bound-parameter tuples.
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO site_activity_hourly_counts (site_id, tenant_id, bucket, hits, events, updated_at)
+		VALUES `+placeholders+`
+		ON CONFLICT (site_id, bucket) DO UPDATE SET
+			tenant_id = excluded.tenant_id,
+			hits = site_activity_hourly_counts.hits + excluded.hits,
+			events = site_activity_hourly_counts.events + excluded.events,
+			updated_at = excluded.updated_at
+	`, args...); err != nil {
+		return fmt.Errorf("increment site activity counts: %w", err)
 	}
 	return nil
 }

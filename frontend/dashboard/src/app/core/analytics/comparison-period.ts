@@ -3,12 +3,49 @@ export interface ComparisonPeriod {
     to: string;
 }
 
+export type ComparisonMode = 'previous' | 'same_weekday' | 'custom';
+
+export interface ComparisonSelection {
+    mode: ComparisonMode;
+    customCompareDates: Date[] | null;
+}
+
+export function sameWeekdayLastWeek(from: string, to: string): ComparisonPeriod {
+    function shift(iso: string): string {
+        const date = new Date(iso);
+        date.setDate(date.getDate() - 7);
+        return date.toISOString();
+    }
+    return { from: shift(from), to: shift(to) };
+}
+
+export function resolveComparison(period: ComparisonPeriod, selection: ComparisonSelection, today: boolean): ComparisonPeriod {
+    if (selection.mode === 'same_weekday') return sameWeekdayLastWeek(period.from, period.to);
+    const dates = selection.customCompareDates;
+    if (selection.mode !== 'custom' || !dates?.[0]) return previousPeriod(period.from, period.to);
+    const start = new Date(dates[0]);
+    const end = new Date(dates[1] ?? start);
+    start.setHours(0, 0, 0, 0);
+    end.setHours(23, 59, 59, 999);
+    if (today && end.toDateString() === start.toDateString()) {
+        const elapsed = new Date(period.to);
+        end.setHours(elapsed.getHours(), elapsed.getMinutes(), elapsed.getSeconds(), elapsed.getMilliseconds());
+    }
+    return { from: start.toISOString(), to: end.toISOString() };
+}
+
 /** Both endpoints are inclusive. Resolve calendar presets before calling this. */
 export function previousPeriod(from: string, to: string): ComparisonPeriod {
     const start = Date.parse(from);
     const duration = Date.parse(to) - start;
     const end = start - 1;
     return { from: new Date(end - duration).toISOString(), to: new Date(end).toISOString() };
+}
+
+export function isPreviousPeriod(current: ComparisonPeriod | null, comparison: ComparisonPeriod | null): boolean {
+    if (!current || !comparison) return false;
+    const expected = previousPeriod(current.from, current.to);
+    return Date.parse(expected.from) === Date.parse(comparison.from) && Date.parse(expected.to) === Date.parse(comparison.to);
 }
 
 export function isIntradayPeriod(period: ComparisonPeriod | null): boolean {

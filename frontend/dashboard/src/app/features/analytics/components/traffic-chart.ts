@@ -17,6 +17,7 @@ import { SeriesChart, SeriesChartPoint, SeriesDefinition } from './series-chart'
         <app-series-chart
             [data]="chartPoints()"
             [series]="seriesDefinitions()"
+            [explicitComparison]="explicitComparison()"
             [comparisonData]="comparisonPoints()"
             [isLoading]="isLoading()"
             [isShortRange]="isShortRange()"
@@ -30,6 +31,7 @@ import { SeriesChart, SeriesChartPoint, SeriesDefinition } from './series-chart'
 })
 export class TrafficChart {
     data = input.required<ChartDataPoint[]>();
+    explicitComparison = input(false);
     comparisonData = input<ChartDataPoint[]>([]);
     isLoading = input<boolean>(false);
     isShortRange = input<boolean>(false);

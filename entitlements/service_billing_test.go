@@ -118,3 +118,11 @@ func TestCloudPlanEntitlementsGateExternalReportRecipientsToPaidPlans(t *testing
 		t.Fatalf("expected Business to include external report recipients, got %+v", business)
 	}
 }
+
+func TestTrafficAlertEntitlement(t *testing.T) {
+	for plan, allowed := range map[string]bool{database.CloudPlanFree: false, database.CloudPlanPro: true, database.CloudPlanBusiness: true} {
+		if got := CloudPlanEntitlements(plan).AllowTrafficAlerts; got != allowed {
+			t.Errorf("traffic alerts for %s = %v, want %v", plan, got, allowed)
+		}
+	}
+}

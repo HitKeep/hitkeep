@@ -133,6 +133,7 @@ func run(ctx context.Context, fs afero.Fs, logger *slog.Logger, args []string, c
 		reportWorker := worker.NewReportWorker(tenantMgr, mailSvc, conf.PublicURL, conf.JWTSecret).
 			WithEntitlements(entitlements.NewService(store, ent, conf))
 		go reportWorker.Start(gCtx)
+		go worker.RunTrafficAlerts(gCtx, tenantMgr, mailSvc, webhookdispatcher.NewEmitter(store, producer, conf.Version, logger), entitlements.NewService(store, ent, conf))
 
 		// Start cloud lifecycle email worker. The worker is a no-op in non-billing builds.
 		cloudLifecycleWorker := worker.NewCloudLifecycleWorker(tenantMgr, mailSvc, conf)

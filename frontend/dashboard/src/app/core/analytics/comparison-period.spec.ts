@@ -1,6 +1,18 @@
-import { formatCompactComparisonPeriod, formatComparisonPeriod, previousPeriod } from '@core/analytics/comparison-period';
+import { sameWeekdayLastWeek, resolveComparison, formatCompactComparisonPeriod, formatComparisonPeriod, previousPeriod } from '@core/analytics/comparison-period';
 
 describe('report comparison periods', () => {
+    it('compares calendar days across offset changes and unrelated dates', () => {
+        const from = new Date(2026, 2, 31),
+            to = new Date(2026, 2, 31, 14, 30);
+        const period = { from: from.toISOString(), to: to.toISOString() };
+        expect(sameWeekdayLastWeek(period.from, period.to)).toEqual({ from: new Date(2026, 2, 24).toISOString(), to: new Date(2026, 2, 24, 14, 30).toISOString() });
+        const custom = { mode: 'custom' as const, customCompareDates: [new Date(2026, 1, 11)] };
+        expect(resolveComparison(period, custom, true).to).toBe(new Date(2026, 1, 11, 14, 30).toISOString());
+        expect(resolveComparison(period, custom, false).to).toBe(new Date(2026, 1, 11, 23, 59, 59, 999).toISOString());
+        custom.customCompareDates.push(new Date(2026, 1, 14));
+        expect(resolveComparison(period, custom, true)).toEqual({ from: new Date(2026, 1, 11).toISOString(), to: new Date(2026, 1, 14, 23, 59, 59, 999).toISOString() });
+    });
+
     it('places a 30-minute baseline immediately before the selected window', () => {
         const previous = previousPeriod('2027-01-01T00:10:00.000Z', '2027-01-01T00:40:00.000Z');
         expect(previous).toEqual({ from: '2026-12-31T23:39:59.999Z', to: '2027-01-01T00:09:59.999Z' });

@@ -35,6 +35,7 @@ func (f FilterSet) filterInputs() []FilterInput { return f.Filters }
 // excludedFilterTypes names the canonical hit filter types the tools
 // deliberately withhold:
 //
+//   - entry_source: dashboard drill-down from a first-touch journey row.
 //   - qr_code_id: a dashboard-only drill-down. The values are opaque QR code
 //     UUIDs a model cannot discover through any exposed aggregate tool, so
 //     accepting them would only invite failed guesses.
@@ -43,7 +44,8 @@ func (f FilterSet) filterInputs() []FilterInput { return f.Filters }
 // filter type reaches the tools automatically and removing one takes a
 // deliberate edit here.
 var excludedFilterTypes = map[string]struct{}{
-	"qr_code_id": {},
+	"qr_code_id":   {},
+	"entry_source": {},
 }
 
 // FilterTypes is the sorted tool filter allowlist, derived from the canonical

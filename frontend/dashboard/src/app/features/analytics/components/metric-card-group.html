@@ -7,7 +7,18 @@
                 <div class="metric-card-group__title-wrap">
                     <h3 class="metric-card-group__title">{{ cardHeading(group) }}</h3>
                 </div>
-                @if (activeCard(group); as card) { @if (card.actionLabel && card.actionId) {
+                @if (activeCard(group); as card) { @if (breakdownRequest() && card.dimension) {
+                <p-button
+                    type="button"
+                    icon="pi pi-expand"
+                    size="small"
+                    severity="secondary"
+                    [text]="true"
+                    [rounded]="true"
+                    [ariaLabel]="'dashboard.expandMetric' | transloco: {metric: card.title}"
+                    (onClick)="expanded.set({groupId: group.id, cardId: card.id})"
+                />
+                } @if (card.actionLabel && card.actionId) {
                 <p-button [label]="card.actionLabel" [ariaLabel]="card.actionAriaLabel ?? card.actionLabel" [icon]="card.actionIcon ?? 'pi pi-plus'" size="small" [text]="true" (onClick)="handleAction(group, card)" />
                 } }
             </div>
@@ -83,4 +94,14 @@
         }
     </div>
 </section>
-}
+@if (expandedDetails(); as details) {
+<app-metric-card-details-dialog
+    [card]="details.card"
+    [request]="details.request"
+    [filterChips]="filterChips()"
+    [scopeChips]="scopeChips()"
+    (clearFilters)="clearFilters.emit()"
+    (closed)="expanded.set(null)"
+    (selected)="handleRowClick(details.group, details.card, $event)"
+/>
+} }

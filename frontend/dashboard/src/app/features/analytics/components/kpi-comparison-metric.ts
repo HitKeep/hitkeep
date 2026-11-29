@@ -9,6 +9,7 @@ interface KpiBaseline {
 
 export interface KpiComparisonCard extends KpiCardModel {
     id: string;
+    toggle?: { pressed: boolean; activate: () => void };
     description?: string;
     /** Omit for live metrics. A null baseline still allows a comparison to be inspected. */
     previous?: KpiBaseline | null;

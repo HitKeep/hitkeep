@@ -72,6 +72,7 @@ var siteStatsResetAnalyticsSteps = []siteStatsResetStep{
 }
 
 var siteStatsResetSharedSteps = []siteStatsResetStep{
+	{table: "site_alert_incidents", family: "activity", query: "DELETE FROM site_alert_incidents WHERE site_id = ?"},
 	{table: "opportunities", family: "ai", query: "DELETE FROM opportunities WHERE site_id = ?"},
 	{table: "ai_runs", family: "ai", query: "DELETE FROM ai_runs WHERE site_id = ?"},
 	{table: "site_activity_hourly_counts", family: "activity", query: "DELETE FROM site_activity_hourly_counts WHERE site_id = ?"},
@@ -127,6 +128,7 @@ func deleteSiteAnalyticsOnly(ctx context.Context, store *Store, siteID uuid.UUID
 		if _, err := store.db.ExecContext(ctx, "DELETE FROM sites WHERE id = ?", siteID); err != nil {
 			return fmt.Errorf("could not delete mirrored site row: %w", err)
 		}
+		store.invalidateSiteTenantID(siteID)
 	}
 	return nil
 }

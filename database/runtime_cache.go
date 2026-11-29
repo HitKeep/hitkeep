@@ -38,9 +38,17 @@ const (
 	customTrackingDomainCacheSize = 4096
 	customTrackingDomainTTL       = 30 * time.Second
 
+	webhookSubscriberCacheSize = 8192
+	webhookSubscriberTTL       = 30 * time.Second
+
 	cloudConversionMilestoneCacheSize = 32768
 	cloudConversionMilestoneTTL       = 24 * time.Hour
 )
+
+type webhookSubscriberCacheKey struct {
+	siteID    uuid.UUID
+	eventType string
+}
 
 type passwordResetEntry struct {
 	Email     string
@@ -62,7 +70,7 @@ type PendingSignupEntry struct {
 }
 
 type apiClientAuthCacheEntry struct {
-	Auth      APIClientAuth
+	ClientID  uuid.UUID
 	ExpiresAt time.Time
 }
 
@@ -91,6 +99,10 @@ type runtimeCache struct {
 	customTrackingByHost *lru.LRU[string, *api.CustomTrackingDomain]
 	customTrackingSF     singleflight.Group
 
+	webhookSubscribersMu sync.RWMutex
+	webhookSubscribers   *lru.LRU[webhookSubscriberCacheKey, bool]
+	webhookSubscribersSF singleflight.Group
+
 	cloudConversionMilestones *lru.LRU[string, bool]
 }
 
@@ -105,24 +117,13 @@ func newRuntimeCache() *runtimeCache {
 		siteTenantIDs:             lru.NewLRU[uuid.UUID, uuid.UUID](siteTenantCacheSize, nil, siteTenantTTL),
 		sitesByDomain:             lru.NewLRU[string, *api.Site](siteDomainCacheSize, nil, siteDomainTTL),
 		customTrackingByHost:      lru.NewLRU[string, *api.CustomTrackingDomain](customTrackingDomainCacheSize, nil, customTrackingDomainTTL),
+		webhookSubscribers:        lru.NewLRU[webhookSubscriberCacheKey, bool](webhookSubscriberCacheSize, nil, webhookSubscriberTTL),
 		cloudConversionMilestones: lru.NewLRU[string, bool](cloudConversionMilestoneCacheSize, nil, cloudConversionMilestoneTTL),
 	}
 }
 
 func normalizeEmailCacheKey(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
-}
-
-func cloneAPIClientAuth(input APIClientAuth) *APIClientAuth {
-	cloned := input
-	if len(input.SiteRoles) == 0 {
-		cloned.SiteRoles = map[uuid.UUID]auth.SiteRole{}
-		return &cloned
-	}
-
-	cloned.SiteRoles = make(map[uuid.UUID]auth.SiteRole, len(input.SiteRoles))
-	maps.Copy(cloned.SiteRoles, input.SiteRoles)
-	return &cloned
 }
 
 func cloneSiteRoleMap(input map[uuid.UUID]auth.SiteRole) map[uuid.UUID]auth.SiteRole {
@@ -208,7 +209,7 @@ func (s *Store) deletePasswordResetTokenForEmail(email string) {
 	s.runtime.passwordResetTokenIndex.Remove(emailKey)
 }
 
-func (s *Store) cacheAPIClientAuth(tokenHash string, authz APIClientAuth, expiresAt time.Time) {
+func (s *Store) cacheAPIClientUsage(tokenHash string, clientID uuid.UUID, expiresAt time.Time) {
 	if s == nil || s.runtime == nil || strings.TrimSpace(tokenHash) == "" {
 		return
 	}
@@ -217,15 +218,15 @@ func (s *Store) cacheAPIClientAuth(tokenHash string, authz APIClientAuth, expire
 	defer s.runtime.apiClientAuthMu.Unlock()
 
 	s.runtime.apiClientAuthByToken.Add(strings.TrimSpace(tokenHash), apiClientAuthCacheEntry{
-		Auth:      *cloneAPIClientAuth(authz),
+		ClientID:  clientID,
 		ExpiresAt: expiresAt.UTC(),
 	})
-	s.runtime.apiClientTokenByClient.Add(authz.ClientID, strings.TrimSpace(tokenHash))
+	s.runtime.apiClientTokenByClient.Add(clientID, strings.TrimSpace(tokenHash))
 }
 
-func (s *Store) getCachedAPIClientAuth(tokenHash string) (*APIClientAuth, bool) {
+func (s *Store) apiClientRecentlyUsed(tokenHash string) bool {
 	if s == nil || s.runtime == nil || strings.TrimSpace(tokenHash) == "" {
-		return nil, false
+		return false
 	}
 
 	s.runtime.apiClientAuthMu.Lock()
@@ -233,14 +234,14 @@ func (s *Store) getCachedAPIClientAuth(tokenHash string) (*APIClientAuth, bool) 
 
 	entry, ok := s.runtime.apiClientAuthByToken.Get(strings.TrimSpace(tokenHash))
 	if !ok {
-		return nil, false
+		return false
 	}
 	if !entry.ExpiresAt.IsZero() && time.Now().UTC().After(entry.ExpiresAt.UTC()) {
 		s.runtime.apiClientAuthByToken.Remove(strings.TrimSpace(tokenHash))
-		s.runtime.apiClientTokenByClient.Remove(entry.Auth.ClientID)
-		return nil, false
+		s.runtime.apiClientTokenByClient.Remove(entry.ClientID)
+		return false
 	}
-	return cloneAPIClientAuth(entry.Auth), true
+	return true
 }
 
 func (s *Store) invalidateAPIClientAuthCache(clientID uuid.UUID) {
@@ -430,6 +431,29 @@ func (s *Store) invalidateCustomTrackingDomainHost(hostname string) {
 		return
 	}
 	s.runtime.customTrackingByHost.Remove(hostname)
+}
+
+func (s *Store) getCachedWebhookSubscribers(key webhookSubscriberCacheKey) (bool, bool) {
+	if s == nil || s.runtime == nil || s.runtime.webhookSubscribers == nil {
+		return false, false
+	}
+	return s.runtime.webhookSubscribers.Get(key)
+}
+
+func (s *Store) cacheWebhookSubscribers(key webhookSubscriberCacheKey, has bool) {
+	if s == nil || s.runtime == nil || s.runtime.webhookSubscribers == nil {
+		return
+	}
+	s.runtime.webhookSubscribers.Add(key, has)
+}
+
+func (s *Store) invalidateWebhookSubscribers() {
+	if s == nil || s.runtime == nil || s.runtime.webhookSubscribers == nil {
+		return
+	}
+	s.runtime.webhookSubscribersMu.Lock()
+	defer s.runtime.webhookSubscribersMu.Unlock()
+	s.runtime.webhookSubscribers.Purge()
 }
 
 func (s *Store) CacheInstanceRoleSize() int {

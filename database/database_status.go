@@ -3,6 +3,7 @@ package database
 import (
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -30,8 +31,9 @@ type DatabaseStatus struct {
 }
 
 type databaseStatusTracker struct {
-	mu     sync.RWMutex
-	status DatabaseStatus
+	mu          sync.RWMutex
+	healthyFlag atomic.Bool
+	status      DatabaseStatus
 }
 
 func newDatabaseStatusTracker(recoveryEnabled, automaticWALRecoveryEnabled bool, checkpointInterval time.Duration) *databaseStatusTracker {
@@ -39,12 +41,21 @@ func newDatabaseStatusTracker(recoveryEnabled, automaticWALRecoveryEnabled bool,
 	if checkpointInterval > 0 {
 		intervalMinutes = max(1, int(checkpointInterval/time.Minute))
 	}
-	return &databaseStatusTracker{status: DatabaseStatus{
+	t := &databaseStatusTracker{status: DatabaseStatus{
 		State:                       DatabaseStateHealthy,
 		RecoveryEnabled:             recoveryEnabled,
 		AutomaticWALRecoveryEnabled: automaticWALRecoveryEnabled,
 		CheckpointIntervalMinutes:   intervalMinutes,
 	}}
+	t.healthyFlag.Store(true)
+	return t
+}
+
+func (t *databaseStatusTracker) isHealthy() bool {
+	if t == nil {
+		return true
+	}
+	return t.healthyFlag.Load()
 }
 
 func (t *databaseStatusTracker) snapshot() DatabaseStatus {
@@ -62,6 +73,7 @@ func (t *databaseStatusTracker) recovering(phase, trigger string) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.healthyFlag.Store(false)
 	t.status.State = DatabaseStateRecovering
 	t.status.Phase = strings.TrimSpace(phase)
 	t.status.Trigger = strings.TrimSpace(trigger)
@@ -74,6 +86,7 @@ func (t *databaseStatusTracker) recovered(removedUnsafeIndexes int) {
 	now := time.Now().UTC()
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.healthyFlag.Store(true)
 	t.status.State = DatabaseStateHealthy
 	t.status.Phase = ""
 	t.status.Trigger = ""
@@ -87,6 +100,7 @@ func (t *databaseStatusTracker) healthy() {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.healthyFlag.Store(true)
 	t.status.State = DatabaseStateHealthy
 	t.status.Phase = ""
 	t.status.Trigger = ""
@@ -98,6 +112,7 @@ func (t *databaseStatusTracker) recoveryFailed(trigger, phase string) {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.healthyFlag.Store(false)
 	t.status.State = DatabaseStateNeedsAttention
 	t.status.Trigger = strings.TrimSpace(trigger)
 	t.status.Phase = strings.TrimSpace(phase)

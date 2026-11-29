@@ -32,18 +32,30 @@
         [totalRecords]="hitService.total()"
         [loading]="hitService.isLoading()"
         [defaultSort]="{ field: 'timestamp', order: -1 }"
+        [selectable]="segmentable()"
+        [rowSelected]="isHitRowSelected"
+        (rowSelect)="onRowSelect($event)"
         [exportable]="false"
         emptyTextKey="trafficRecords.empty"
         data-testid="traffic-records-table"
     >
         <ng-template appTableCell="path" let-hit>
-            <div class="flex min-w-0 items-center gap-2">
+            <div class="flex min-w-0 items-center gap-1.5">
                 @if (siteDomain(); as domain) {
                 <app-site-favicon [site]="{ domain }" />
-                }
-                <span class="truncate" [title]="hit.path">{{ hit.path }}</span>
-                @if (buildSiteUrl(hit.path); as pageUrl) {
-                <a class="shrink-0 text-muted-color hover:text-[var(--p-text-color)]" [href]="pageUrl" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'dashboard.openPageInNewTabAria' | transloco">
+                } @if (segmentable()) {
+                <button
+                    type="button"
+                    [class]="filterButtonClass('path', hit.path) + ' -mx-2 -my-0.5'"
+                    [title]="hit.path"
+                    [attr.aria-label]="'dashboard.filterBy' | transloco: {value: hit.path}"
+                    [attr.aria-pressed]="isFilterActive('path', hit.path)"
+                    (click)="emitCellFilter($event, 'path', hit.path)"
+                >
+                    <span class="truncate">{{ hit.path }}</span>
+                </button>
+                } @else { <span class="truncate" [title]="hit.path">{{ hit.path }}</span> } @if (buildSiteUrl(hit.path); as pageUrl) {
+                <a class="shrink-0 text-muted-color hover:text-[var(--p-primary-color)]" [href]="pageUrl" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'dashboard.openPageInNewTabAria' | transloco" (click)="$event.stopPropagation()">
                     <i class="pi pi-external-link text-xs" aria-hidden="true"></i>
                 </a>
                 }
@@ -51,24 +63,57 @@
         </ng-template>
         <ng-template appTableCell="referrer" let-hit>
             @if (hit.referrer) {
-            <div class="flex min-w-0 items-center gap-2">
-                @if (referrerDomain(hit.referrer); as domain) { <app-site-favicon [site]="{ domain }" /> }
-                <span class="truncate" [title]="hit.referrer">{{ displayReferrerUrl(hit.referrer) }}</span>
-                @if (buildReferrerUrl(hit.referrer); as referrerUrl) {
-                <a class="shrink-0 text-muted-color hover:text-[var(--p-text-color)]" [href]="referrerUrl" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'dashboard.openReferrerInNewTabAria' | transloco">
+            <div class="flex min-w-0 items-center gap-1.5">
+                @if (referrerDomain(hit.referrer); as domain) { <app-site-favicon [site]="{ domain }" /> } @if (segmentable() && referrerFilter(hit.referrer); as value) {
+                <button
+                    type="button"
+                    [class]="filterButtonClass('referrer', value) + ' -mx-2 -my-0.5'"
+                    [title]="hit.referrer"
+                    [attr.aria-label]="'dashboard.filterBy' | transloco: {value: value}"
+                    [attr.aria-pressed]="isFilterActive('referrer', value)"
+                    (click)="emitCellFilter($event, 'referrer', value)"
+                >
+                    <span class="truncate">{{ displayReferrerUrl(hit.referrer) }}</span>
+                </button>
+                } @else { <span class="truncate" [title]="hit.referrer">{{ displayReferrerUrl(hit.referrer) }}</span> } @if (buildReferrerUrl(hit.referrer); as referrerUrl) {
+                <a
+                    class="shrink-0 text-muted-color hover:text-[var(--p-primary-color)]"
+                    [href]="referrerUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    [attr.aria-label]="'dashboard.openReferrerInNewTabAria' | transloco"
+                    (click)="$event.stopPropagation()"
+                >
                     <i class="pi pi-external-link text-xs" aria-hidden="true"></i>
                 </a>
                 }
             </div>
-            } @else {
-            <span>{{ 'common.direct' | transloco }}</span>
-            }
+            } @else { @if (segmentable()) {
+            <button
+                type="button"
+                [class]="filterButtonClass('referrer', '(Direct)') + ' -mx-2 -my-0.5'"
+                [attr.aria-label]="'dashboard.filterBy' | transloco: {value: ('common.direct' | transloco)}"
+                [attr.aria-pressed]="isFilterActive('referrer', '(Direct)')"
+                (click)="emitCellFilter($event, 'referrer', '(Direct)')"
+            >
+                <span class="truncate">{{ 'common.direct' | transloco }}</span>
+            </button>
+            } @else { <span>{{ 'common.direct' | transloco }}</span> } }
         </ng-template>
         <ng-template appTableCell="device" let-hit>
-            <div class="inline-flex items-center gap-1.5 rounded border border-surface-200 bg-surface-100 px-2 py-1 text-xs dark:border-surface-700 dark:bg-surface-800">
-                <i [class]="(hit.viewport_width ?? 0) > 768 ? 'pi pi-desktop' : 'pi pi-mobile'" aria-hidden="true"></i>
-                {{ (hit.viewport_width ?? 0) > 768 ? ('common.devices.desktop' | transloco) : ('common.devices.mobile' | transloco) }}
-            </div>
+            @let label = ('common.devices.' + hit.device) | transloco; @let deviceValue = deviceFilterValue(hit.device); @if (segmentable()) {
+            <button
+                type="button"
+                [class]="filterButtonClass('device', deviceValue) + ' -mx-2 -my-0.5 text-xs'"
+                [attr.aria-label]="'dashboard.filterBy' | transloco: {value: label}"
+                [attr.aria-pressed]="isFilterActive('device', deviceValue)"
+                (click)="emitCellFilter($event, 'device', deviceValue)"
+            >
+                <i [class]="'pi pi-' + hit.device + ' text-xs text-muted-color'" aria-hidden="true"></i>
+                <span class="truncate">{{ label }}</span>
+            </button>
+            } @else {
+            <span class="inline-flex items-center gap-1.5 text-xs"><i [class]="'pi pi-' + hit.device + ' text-muted-color'" aria-hidden="true"></i>{{ label }}</span> }
         </ng-template>
     </app-table>
     }

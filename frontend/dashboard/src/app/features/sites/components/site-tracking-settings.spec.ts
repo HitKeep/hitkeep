@@ -223,7 +223,7 @@ describe('SiteTrackingSettings', () => {
         expect(defaultSnippet).toContain('/hitkeep/hk.js');
         expect(defaultSnippet).not.toContain('data-enable-declarative-events');
         expect(defaultSnippet).toContain('referrerpolicy="no-referrer"');
-        expect(defaultSnippet).not.toContain('data-enable-visible-time');
+        expect(defaultSnippet).not.toContain('data-disable-visible-time');
         getButton()?.click();
         expect(copy).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`\n\n${defaultSnippet}\n\n`));
         expect(copy.mock.calls[0][0]).toContain('on example.com.');
@@ -237,7 +237,7 @@ describe('SiteTrackingSettings', () => {
         internals.trackingForm.trackForms().control().setValue(false);
         internals.trackingForm.enableDeclarativeEvents().control().setValue(true);
         internals.trackingForm.enablePaidSignals().control().setValue(true);
-        internals.trackingForm.enableVisibleTime().control().setValue(true);
+        internals.trackingForm.enableVisibleTime().control().setValue(false);
         await fixture.whenStable();
 
         const customSnippet = getShownSnippet();
@@ -245,7 +245,7 @@ describe('SiteTrackingSettings', () => {
         expect(customSnippet).toContain('data-disable-form-tracking="true"');
         expect(customSnippet).toContain('data-enable-declarative-events="true"');
         expect(customSnippet).toContain('data-enable-paid-signals="true"');
-        expect(customSnippet).toContain('data-enable-visible-time="true"');
+        expect(customSnippet).toContain('data-disable-visible-time="true"');
         expect(customSnippet).toContain('referrerpolicy="no-referrer"');
         expect(internals.changedOptionCount()).toBe(5);
         getButton()?.click();
@@ -314,25 +314,25 @@ describe('SiteTrackingSettings', () => {
         const getNpmSnippet = () => testId('tracking-npm-init')?.querySelector('pre')?.textContent;
         expect(getNpmSnippet()).not.toMatch(/enablePaidSignals|visibleTime/);
 
-        internals.trackingForm.enableVisibleTime().control().setValue(true);
+        internals.trackingForm.enableVisibleTime().control().setValue(false);
         await fixture.whenStable();
-        expect(getNpmSnippet()).toContain('visibleTime: true');
+        expect(getNpmSnippet()).toContain('visibleTime: false');
         expect(getNpmSnippet()).not.toContain('enablePaidSignals');
-        expect(internals.snippetCode()).toContain('data-enable-visible-time="true"');
+        expect(internals.snippetCode()).toContain('data-disable-visible-time="true"');
         expect(internals.snippetCode()).not.toContain('data-enable-paid-signals');
         expect(internals.changedOptionCount()).toBe(1);
 
         internals.trackingForm.enablePaidSignals().control().setValue(true);
         await fixture.whenStable();
-        expect(getNpmSnippet()).toContain('enablePaidSignals: true, visibleTime: true');
+        expect(getNpmSnippet()).toContain('enablePaidSignals: true, visibleTime: false');
         expect(internals.changedOptionCount()).toBe(2);
 
-        internals.trackingForm.enableVisibleTime().control().setValue(false);
+        internals.trackingForm.enableVisibleTime().control().setValue(true);
         await fixture.whenStable();
         expect(getNpmSnippet()).toContain('enablePaidSignals: true');
         expect(getNpmSnippet()).not.toContain('visibleTime');
         expect(internals.snippetCode()).toContain('data-enable-paid-signals="true"');
-        expect(internals.snippetCode()).not.toContain('data-enable-visible-time');
+        expect(internals.snippetCode()).not.toContain('data-disable-visible-time');
     });
 
     it('counts only non-default snippet options', () => {

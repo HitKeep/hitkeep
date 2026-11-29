@@ -60,27 +60,6 @@ const (
 		GROUP BY bucket
 		ORDER BY bucket
 	`
-	funnelRollupsHourlyQuery = `
-		SELECT bucket, SUM(entries) as entries, SUM(completions) as completions
-		FROM funnel_rollups_hourly
-		WHERE site_id = ? AND bucket >= ? AND bucket <= ?
-		GROUP BY bucket
-		ORDER BY bucket
-	`
-	funnelRollupsDailyQuery = `
-		SELECT bucket, SUM(entries) as entries, SUM(completions) as completions
-		FROM funnel_rollups_daily
-		WHERE site_id = ? AND bucket >= ? AND bucket <= ?
-		GROUP BY bucket
-		ORDER BY bucket
-	`
-	funnelRollupsMonthlyQuery = `
-		SELECT bucket, SUM(entries) as entries, SUM(completions) as completions
-		FROM funnel_rollups_monthly
-		WHERE site_id = ? AND bucket >= ? AND bucket <= ?
-		GROUP BY bucket
-		ORDER BY bucket
-	`
 	hitSeriesHourlyQuery = `
 		SELECT date_trunc('hour', timestamp) AS bucket, COUNT(*) AS pageviews, COUNT(DISTINCT session_id) AS visitors
 		FROM hits
@@ -102,69 +81,21 @@ const (
 		GROUP BY bucket
 		ORDER BY bucket
 	`
-	funnelStepHitsPathHourlyQuery = `
-		SELECT date_trunc('hour', timestamp) AS bucket, COUNT(DISTINCT session_id) AS conversions
-		FROM hits
-		WHERE site_id = ? AND timestamp >= ? AND timestamp < ? AND path = ?
-		GROUP BY bucket
-		ORDER BY bucket
-	`
-	funnelStepHitsPathDailyQuery = `
-		SELECT date_trunc('day', timestamp) AS bucket, COUNT(DISTINCT session_id) AS conversions
-		FROM hits
-		WHERE site_id = ? AND timestamp >= ? AND timestamp < ? AND path = ?
-		GROUP BY bucket
-		ORDER BY bucket
-	`
-	funnelStepHitsPathMonthlyQuery = `
-		SELECT date_trunc('month', timestamp) AS bucket, COUNT(DISTINCT session_id) AS conversions
-		FROM hits
-		WHERE site_id = ? AND timestamp >= ? AND timestamp < ? AND path = ?
-		GROUP BY bucket
-		ORDER BY bucket
-	`
-	funnelStepEventsNameHourlyQuery = `
-		SELECT date_trunc('hour', timestamp) AS bucket, COUNT(DISTINCT session_id) AS conversions
-		FROM events
-		WHERE site_id = ? AND timestamp >= ? AND timestamp < ? AND name = ?
-		GROUP BY bucket
-		ORDER BY bucket
-	`
-	funnelStepEventsNameDailyQuery = `
-		SELECT date_trunc('day', timestamp) AS bucket, COUNT(DISTINCT session_id) AS conversions
-		FROM events
-		WHERE site_id = ? AND timestamp >= ? AND timestamp < ? AND name = ?
-		GROUP BY bucket
-		ORDER BY bucket
-	`
-	funnelStepEventsNameMonthlyQuery = `
-		SELECT date_trunc('month', timestamp) AS bucket, COUNT(DISTINCT session_id) AS conversions
-		FROM events
-		WHERE site_id = ? AND timestamp >= ? AND timestamp < ? AND name = ?
-		GROUP BY bucket
-		ORDER BY bucket
-	`
 )
 
 type analyticsStatements struct {
-	hitRollupsHourly            *sql.Stmt
-	hitRollupsDaily             *sql.Stmt
-	hitRollupsMonthly           *sql.Stmt
-	goalRollupsHourly           *sql.Stmt
-	goalRollupsDaily            *sql.Stmt
-	goalRollupsMonthly          *sql.Stmt
-	funnelRollupsHourly         *sql.Stmt
-	funnelRollupsDaily          *sql.Stmt
-	funnelRollupsMonthly        *sql.Stmt
-	hitSeriesHourly             *sql.Stmt
-	hitSeriesDaily              *sql.Stmt
-	hitSeriesMonthly            *sql.Stmt
-	funnelStepHitsPathHourly    *sql.Stmt
-	funnelStepHitsPathDaily     *sql.Stmt
-	funnelStepHitsPathMonthly   *sql.Stmt
-	funnelStepEventsNameHourly  *sql.Stmt
-	funnelStepEventsNameDaily   *sql.Stmt
-	funnelStepEventsNameMonthly *sql.Stmt
+	hitRollupsHourly   *sql.Stmt
+	hitRollupsDaily    *sql.Stmt
+	hitRollupsMonthly  *sql.Stmt
+	goalRollupsHourly  *sql.Stmt
+	goalRollupsDaily   *sql.Stmt
+	goalRollupsMonthly *sql.Stmt
+
+	hitSeriesHourly  *sql.Stmt
+	hitSeriesDaily   *sql.Stmt
+	hitSeriesMonthly *sql.Stmt
+
+	named map[string]*sql.Stmt
 }
 
 func (a *analyticsStatements) close() error {
@@ -176,19 +107,19 @@ func (a *analyticsStatements) close() error {
 		a.goalRollupsHourly,
 		a.goalRollupsDaily,
 		a.goalRollupsMonthly,
-		a.funnelRollupsHourly,
-		a.funnelRollupsDaily,
-		a.funnelRollupsMonthly,
+
 		a.hitSeriesHourly,
 		a.hitSeriesDaily,
 		a.hitSeriesMonthly,
-		a.funnelStepHitsPathHourly,
-		a.funnelStepHitsPathDaily,
-		a.funnelStepHitsPathMonthly,
-		a.funnelStepEventsNameHourly,
-		a.funnelStepEventsNameDaily,
-		a.funnelStepEventsNameMonthly,
 	} {
+		if stmt == nil {
+			continue
+		}
+		if err := stmt.Close(); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	for _, stmt := range a.named {
 		if stmt == nil {
 			continue
 		}
@@ -223,18 +154,6 @@ func (a *analyticsStatements) goalRollupStmt(kind rollupKind) *sql.Stmt {
 	return a.goalRollupsHourly
 }
 
-func (a *analyticsStatements) funnelRollupStmt(kind rollupKind) *sql.Stmt {
-	switch kind {
-	case rollupHourly:
-		return a.funnelRollupsHourly
-	case rollupDaily:
-		return a.funnelRollupsDaily
-	case rollupMonthly:
-		return a.funnelRollupsMonthly
-	}
-	return a.funnelRollupsHourly
-}
-
 func (a *analyticsStatements) hitSeriesStmt(truncUnit string) *sql.Stmt {
 	switch truncUnit {
 	case "hour":
@@ -243,27 +162,6 @@ func (a *analyticsStatements) hitSeriesStmt(truncUnit string) *sql.Stmt {
 		return a.hitSeriesMonthly
 	default:
 		return a.hitSeriesDaily
-	}
-}
-
-func (a *analyticsStatements) funnelStepStmt(stepType string, truncUnit string) *sql.Stmt {
-	useHits := stepType == "path"
-	switch truncUnit {
-	case "hour":
-		if useHits {
-			return a.funnelStepHitsPathHourly
-		}
-		return a.funnelStepEventsNameHourly
-	case "month":
-		if useHits {
-			return a.funnelStepHitsPathMonthly
-		}
-		return a.funnelStepEventsNameMonthly
-	default:
-		if useHits {
-			return a.funnelStepHitsPathDaily
-		}
-		return a.funnelStepEventsNameDaily
 	}
 }
 
@@ -303,22 +201,6 @@ func prepareAnalyticsStatements(ctx context.Context, db *sql.DB) (*analyticsStat
 		return nil, err
 	}
 
-	stmts.funnelRollupsHourly, err = db.PrepareContext(ctx, funnelRollupsHourlyQuery)
-	if err != nil {
-		_ = stmts.close()
-		return nil, err
-	}
-	stmts.funnelRollupsDaily, err = db.PrepareContext(ctx, funnelRollupsDailyQuery)
-	if err != nil {
-		_ = stmts.close()
-		return nil, err
-	}
-	stmts.funnelRollupsMonthly, err = db.PrepareContext(ctx, funnelRollupsMonthlyQuery)
-	if err != nil {
-		_ = stmts.close()
-		return nil, err
-	}
-
 	stmts.hitSeriesHourly, err = db.PrepareContext(ctx, hitSeriesHourlyQuery)
 	if err != nil {
 		_ = stmts.close()
@@ -335,45 +217,13 @@ func prepareAnalyticsStatements(ctx context.Context, db *sql.DB) (*analyticsStat
 		return nil, err
 	}
 
-	stmts.funnelStepHitsPathHourly, err = db.PrepareContext(ctx, funnelStepHitsPathHourlyQuery)
-	if err != nil {
-		_ = stmts.close()
-		return nil, err
-	}
-	stmts.funnelStepHitsPathDaily, err = db.PrepareContext(ctx, funnelStepHitsPathDailyQuery)
-	if err != nil {
-		_ = stmts.close()
-		return nil, err
-	}
-	stmts.funnelStepHitsPathMonthly, err = db.PrepareContext(ctx, funnelStepHitsPathMonthlyQuery)
-	if err != nil {
-		_ = stmts.close()
-		return nil, err
-	}
-
-	stmts.funnelStepEventsNameHourly, err = db.PrepareContext(ctx, funnelStepEventsNameHourlyQuery)
-	if err != nil {
-		_ = stmts.close()
-		return nil, err
-	}
-	stmts.funnelStepEventsNameDaily, err = db.PrepareContext(ctx, funnelStepEventsNameDailyQuery)
-	if err != nil {
-		_ = stmts.close()
-		return nil, err
-	}
-	stmts.funnelStepEventsNameMonthly, err = db.PrepareContext(ctx, funnelStepEventsNameMonthlyQuery)
-	if err != nil {
-		_ = stmts.close()
-		return nil, err
-	}
-
 	return stmts, nil
 }
 
 func (s *Store) ensureAnalyticsStatements(ctx context.Context) (*analyticsStatements, error) {
 	s.analyticsMu.Lock()
 	defer s.analyticsMu.Unlock()
-	if s.analyticsStatements != nil {
+	if s.analyticsStatements != nil && s.analyticsStatements.hitRollupsHourly != nil {
 		return s.analyticsStatements, nil
 	}
 
@@ -381,8 +231,60 @@ func (s *Store) ensureAnalyticsStatements(ctx context.Context) (*analyticsStatem
 	if err != nil {
 		return nil, err
 	}
+	if s.analyticsStatements != nil {
+		stmts.named = s.analyticsStatements.named
+	}
 	s.analyticsStatements = stmts
 	return stmts, nil
+}
+
+// cachedAnalyticsStmt lazily prepares and caches a fixed unfiltered analytics
+// statement on the Store so steady-state dashboard reads skip DuckDB parsing,
+// macro expansion, and query planning. Cached statements are closed by
+// Store.Close via analyticsStatements.close.
+func (s *Store) cachedAnalyticsStmt(ctx context.Context, key, query string) (*sql.Stmt, error) {
+	s.analyticsMu.Lock()
+	defer s.analyticsMu.Unlock()
+	if s.analyticsStatements != nil {
+		if stmt := s.analyticsStatements.named[key]; stmt != nil {
+			return stmt, nil
+		}
+	}
+
+	stmt, err := s.db.PrepareContext(ctx, query) //nolint:sqlclosecheck // cached statement is closed by analyticsStatements.close.
+	if err != nil {
+		return nil, err
+	}
+	if s.analyticsStatements == nil {
+		s.analyticsStatements = &analyticsStatements{}
+	}
+	if s.analyticsStatements.named == nil {
+		s.analyticsStatements.named = make(map[string]*sql.Stmt)
+	}
+	s.analyticsStatements.named[key] = stmt
+	return stmt, nil
+}
+
+func (s *Store) queryAnalyticsRows(ctx context.Context, cacheKey, query string, args ...any) (*sql.Rows, error) {
+	if cacheKey != "" {
+		stmt, err := s.cachedAnalyticsStmt(ctx, cacheKey, query) //nolint:sqlclosecheck // closed by analyticsStatements.close.
+		if err != nil {
+			return nil, err
+		}
+		return stmt.QueryContext(ctx, args...)
+	}
+	return s.db.QueryContext(ctx, query, args...)
+}
+
+func (s *Store) queryAnalyticsRow(ctx context.Context, cacheKey, query string, args []any, dest ...any) error {
+	if cacheKey != "" {
+		stmt, err := s.cachedAnalyticsStmt(ctx, cacheKey, query) //nolint:sqlclosecheck // closed by analyticsStatements.close.
+		if err != nil {
+			return err
+		}
+		return stmt.QueryRowContext(ctx, args...).Scan(dest...)
+	}
+	return s.db.QueryRowContext(ctx, query, args...).Scan(dest...)
 }
 
 func rollupKindFromTruncUnit(truncUnit string) rollupKind {

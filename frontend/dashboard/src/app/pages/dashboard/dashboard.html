@@ -1,4 +1,4 @@
-<div class="flex flex-col h-full w-full bg-[var(--p-surface-ground)] transition-colors duration-200">
+<div class="flex flex-col min-h-full w-full bg-[var(--p-surface-ground)] transition-colors duration-200">
     @if (showOnboarding()) {
     <section class="mb-4 rounded-lg border border-[var(--p-content-border-color)] bg-[var(--p-content-background)] px-4 py-3" aria-labelledby="dashboard-onboarding-title">
         <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -12,21 +12,45 @@
             <p-button [label]="onboardingStepAction(step)" size="small" (onClick)="runOnboardingAction(step)" />
             }
         </div>
+        <div class="mt-2.5 flex flex-wrap items-center gap-2" role="group" aria-labelledby="dashboard-onboarding-intent-prompt">
+            <span id="dashboard-onboarding-intent-prompt" class="text-xs font-medium text-muted-color">{{ 'dashboard.onboarding.intents.prompt' | transloco }}</span>
+            @for (intent of intents; track intent) {
+            <button
+                type="button"
+                class="cursor-pointer rounded-full border border-[var(--p-content-border-color)] px-3 py-1 text-xs font-medium text-color transition-colors hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-contrast"
+                [disabled]="savingIntent()"
+                [attr.aria-pressed]="onboarding.onboarding()?.intent === intent"
+                (click)="chooseIntent(intent)"
+            >
+                {{ ('dashboard.onboarding.intents.' + intent) | transloco }}
+            </button>
+            }
+        </div>
+        @if (intentFailed()) {
+        <p-message severity="error" styleClass="mt-2 w-full">{{ 'dashboard.onboarding.intents.failed' | transloco }}</p-message>
+        }
         <details class="mt-1">
             <summary class="w-fit cursor-pointer rounded py-1 text-sm text-muted-color">{{ 'dashboard.onboarding.checklist' | transloco }}</summary>
             <app-workflow-progress class="my-3 block" [steps]="onboardingRailSteps()" [ariaLabel]="'dashboard.onboarding.title' | transloco" />
             <button type="button" class="min-h-9 rounded text-sm text-muted-color underline" [attr.aria-label]="'dashboard.onboarding.dismiss' | transloco" (click)="dismissOnboarding()">{{ 'dashboard.onboarding.dismiss' | transloco }}</button>
         </details>
     </section>
-    } @if (siteService.activeSite()) {
-    <app-report-range-toolbar [loading]="isStatsLoading()" (refresh)="refreshAll()" />
-    } @if (siteService.isLoading()) {
+    } @if (siteService.activeSite()) { @if (liveMonitor()) {
+    <div class="mb-6 flex items-center gap-3">
+        <span role="status" class="inline-flex items-center gap-2 font-medium"><span aria-hidden="true" class="size-2 rounded-full bg-green-500 motion-safe:animate-pulse"></span>{{ 'dashboard.liveWindow' | transloco }}</span>
+        <p-button data-testid="exit-live-monitor" type="button" size="small" severity="secondary" [outlined]="true" [label]="'dashboard.exitLive' | transloco" (onClick)="liveMonitor.set(false)" />
+    </div>
+    } @else {
+    <app-report-range-toolbar [showComparison]="true" [loading]="isStatsLoading()" (refresh)="refreshAll()" />
+    } } @if (siteService.isLoading()) {
     <div class="flex items-center gap-2 text-sm text-[var(--p-text-muted-color)]">
         <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
         <span>{{ "common.loadingSiteData" | transloco }}</span>
     </div>
-    } @else if (siteService.activeSite()) {
-    <app-kpi-comparison-cards [cards]="kpiCards()" [currentPeriod]="seriesRange()" gridClass="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6" class="mb-4" />
+    } @else if (siteService.activeSite()) { @if (!isShareMode() && siteService.activeSite(); as site) {
+    <app-early-warning-strip [site]="site.id" (filter)="filterDimension('path', $event)" />
+    }
+    <app-kpi-comparison-cards [cards]="kpiCards()" [currentPeriod]="liveMonitor() ? null : seriesRange()" gridClass="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6" class="mb-4" />
 
     <!-- Traffic Chart -->
     <div class="mb-6">
@@ -41,6 +65,7 @@
             </div>
             <app-traffic-chart
                 [data]="stats()?.chart_data || []"
+                [explicitComparison]="explicitComparison()"
                 [comparisonData]="stats()?.comparison?.chart_data || []"
                 [isLoading]="isStatsLoading()"
                 [isShortRange]="isShortRange()"
@@ -50,32 +75,43 @@
         </p-card>
     </div>
 
-    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
-        <app-filter-chip-row [chips]="filterChips()" (clearAll)="clearFilter()" />
-        @if (!embed.isEmbedMode()) {
-        <app-export-split-button [isExporting]="isExportingFiltered()" [disabled]="!reportRequest() || isExportingFiltered()" (export)="exportFiltered($event)" />
-        }
+    <div class="mb-6 -mx-4 border-y border-[var(--p-content-border-color)] bg-[color-mix(in_srgb,var(--p-surface-ground)_92%,transparent)] px-4 py-3 backdrop-blur-sm md:sticky md:-top-4 md:z-20 md:-mx-8 md:px-8">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <app-filter-chip-row [scopeChips]="scopeChips()" [chips]="filterChips()" (clearAll)="clearFilter()" />
+            @if (!embed.isEmbedMode()) {
+            <app-export-split-button [isExporting]="isExportingFiltered()" [disabled]="!reportRequest() || isExportingFiltered()" (export)="exportFiltered($event)" />
+            }
+        </div>
     </div>
     <app-export-status-banner [state]="filteredExportState()" successKey="dashboard.exportStatus.success" errorKey="dashboard.exportStatus.error" />
 
-    @if (stats()) {
-    <p class="mb-2 text-sm text-muted-color">{{ 'comparison.currentOnlyBreakdowns' | transloco }}</p>
-    }
-    <app-metric-card-group class="mb-6" [tabs]="metricCardTabs()" (rowClicked)="onMetricCardClick($event)" (actionClicked)="onMetricCardAction($event)" />
+    <app-metric-card-group
+        class="mb-6"
+        [tabs]="metricCardTabs()"
+        [breakdownRequest]="breakdownRequest()"
+        [filterChips]="filterChips()"
+        [scopeChips]="scopeChips()"
+        (clearFilters)="clearFilter()"
+        (rowClicked)="onMetricCardClick($event)"
+        (actionClicked)="onMetricCardAction($event)"
+    />
 
-    @if (visibleTimeRequest(); as request) {
-    <app-visible-time-report [scope]="request" [refreshKey]="trafficRefreshKey()" />
-    } @if (!embed.isEmbedMode()) {
+    @if (!embed.isEmbedMode()) {
     <app-traffic-records-card
+        class="mb-6 block"
+        [segmentable]="true"
+        (filterSelected)="onRecentHitFilter($event)"
         [siteId]="siteService.activeSite()?.id || null"
         [siteDomain]="siteDomain()"
-        [window]="reportRange.window()"
+        [window]="dashboardWindow()"
         [filters]="activeFilters()"
         [goalIds]="trafficGoalIds()"
         [funnelIds]="trafficFunnelIds()"
         [refreshKey]="trafficRefreshKey()"
         [shareToken]="trafficShareToken()"
     />
+    } @if (reportRequest(); as scope) {
+    <app-entry-journeys-card [scope]="scope" [goals]="stats()?.goals ?? []" [refreshKey]="trafficRefreshKey()" (filter)="filterDimension($event.type, $event.value)" />
     } @if (searchConsoleDateRange(); as searchConsoleRange) {
     <app-search-console-drilldown
         class="mt-6 block"

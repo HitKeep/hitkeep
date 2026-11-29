@@ -6,55 +6,128 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
-	lru "github.com/hashicorp/golang-lru/v2/expirable"
+	"github.com/hashicorp/golang-lru/v2/simplelru"
 	"golang.org/x/time/rate"
 )
 
 const (
 	rateLimiterCacheSize = 10000
+	rateLimiterShards    = 32
+	rateLimiterShardCap  = (rateLimiterCacheSize + rateLimiterShards - 1) / rateLimiterShards
 	rateLimiterEntryTTL  = 3 * time.Minute
 )
 
-// IPRateLimiter manages rate limiters for individual IPs.
+// IPRateLimiter manages rate limiters for individual IPs across sharded
+// bounded LRUs to avoid global lock contention under concurrent ingest.
 type IPRateLimiter struct {
-	ips   *lru.LRU[string, *rate.Limiter]
-	rate  rate.Limit
-	burst int
+	shards   [rateLimiterShards]limiterShard
+	rate     rate.Limit
+	burst    int
+	stop     chan struct{}
+	stopOnce sync.Once
 }
 
-// NewIPRateLimiter creates a limiter backed by a bounded expiring LRU.
+type limiterShard struct {
+	mu      sync.Mutex
+	entries *simplelru.LRU[string, limiterEntry]
+}
+
+type limiterEntry struct {
+	limiter *rate.Limiter
+	expires time.Time
+}
+
+// NewIPRateLimiter creates a limiter backed by sharded bounded expiring LRUs.
 // r: requests per second
 // b: burst size (allow short spikes of this many requests)
 func NewIPRateLimiter(r rate.Limit, b int) *IPRateLimiter {
-	return &IPRateLimiter{
-		ips:   lru.NewLRU[string, *rate.Limiter](rateLimiterCacheSize, nil, rateLimiterEntryTTL),
+	rl := &IPRateLimiter{
 		rate:  r,
 		burst: b,
+		stop:  make(chan struct{}),
 	}
+	for i := range rl.shards {
+		rl.shards[i].entries, _ = simplelru.NewLRU[string, limiterEntry](rateLimiterShardCap, nil)
+	}
+	go rl.expireEntries()
+	return rl
+}
+
+func rateLimiterShardIndex(key string) uint32 {
+	const (
+		offset32 = 2166136261
+		prime32  = 16777619
+	)
+	var h uint32 = offset32
+	for i := range len(key) {
+		h ^= uint32(key[i])
+		h *= prime32
+	}
+	return h & (rateLimiterShards - 1)
 }
 
 // GetLimiter returns the rate limiter for the provided IP.
 func (i *IPRateLimiter) GetLimiter(ip string) *rate.Limiter {
-	if limiter, ok := i.ips.Get(ip); ok && limiter != nil {
-		return limiter
+	shard := &i.shards[rateLimiterShardIndex(ip)]
+	shard.mu.Lock()
+	defer shard.mu.Unlock()
+	now := time.Now()
+	if entry, ok := shard.entries.Get(ip); ok && now.Before(entry.expires) {
+		return entry.limiter
 	}
 
 	limiter := rate.NewLimiter(i.rate, i.burst)
-	i.ips.Add(ip, limiter)
+	shard.entries.Add(ip, limiterEntry{limiter: limiter, expires: now.Add(rateLimiterEntryTTL)})
 	return limiter
 }
 
 func (i *IPRateLimiter) Len() int {
-	if i == nil || i.ips == nil {
+	if i == nil {
 		return 0
 	}
-	return i.ips.Len()
+	total := 0
+	for j := range i.shards {
+		shard := &i.shards[j]
+		shard.mu.Lock()
+		if shard.entries != nil {
+			total += shard.entries.Len()
+		}
+		shard.mu.Unlock()
+	}
+	return total
+}
+
+// Sweep idle IPs even when the server receives no further traffic.
+func (i *IPRateLimiter) expireEntries() {
+	ticker := time.NewTicker(rateLimiterEntryTTL / 100)
+	defer ticker.Stop()
+	for {
+		select {
+		case now := <-ticker.C:
+			for n := range i.shards {
+				shard := &i.shards[n]
+				shard.mu.Lock()
+				for _, ip := range shard.entries.Keys() {
+					entry, _ := shard.entries.Peek(ip)
+					if !now.Before(entry.expires) {
+						shard.entries.Remove(ip)
+					}
+				}
+				shard.mu.Unlock()
+			}
+		case <-i.stop:
+			return
+		}
+	}
 }
 
 func (i *IPRateLimiter) Stop() {
-	// expirable.LRU manages its own bounded lifecycle; nothing to stop here.
+	if i != nil && i.stop != nil {
+		i.stopOnce.Do(func() { close(i.stop) })
+	}
 }
 
 // GetRealIP extracts the real client IP using trusted proxy configuration.
@@ -128,15 +201,17 @@ func ParseAddr(value string) (netip.Addr, bool) {
 		return netip.Addr{}, false
 	}
 
-	if host, _, err := net.SplitHostPort(trimmed); err == nil {
-		trimmed = host
+	if addr, err := netip.ParseAddr(trimmed); err == nil {
+		return addr.Unmap(), true
 	}
 
-	addr, err := netip.ParseAddr(trimmed)
-	if err != nil {
-		return netip.Addr{}, false
+	if host, _, err := net.SplitHostPort(trimmed); err == nil {
+		if addr, err := netip.ParseAddr(host); err == nil {
+			return addr.Unmap(), true
+		}
 	}
-	return addr.Unmap(), true
+
+	return netip.Addr{}, false
 }
 
 // IsTrustedProxy reports if an IP belongs to any of the provided networks.

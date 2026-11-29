@@ -89,7 +89,9 @@ test("goal workspace supports create, update, selection, and delete", async ({ p
     await page.getByRole("button", { name: "Create goal" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByText("Add new goal", { exact: true })).toBeVisible();
-    await dialog.getByLabel("Name").fill(name);
+    const nameInput = dialog.getByLabel("Name");
+    await expect(nameInput).toBeFocused();
+    await nameInput.fill(name);
     await dialog.getByRole("button", { name: "Event", exact: true }).click();
     await dialog.getByLabel("Event", { exact: true }).fill(`lifecycle_goal_${suffix}`);
     await dialog.getByRole("button", { name: "Create goal" }).click();

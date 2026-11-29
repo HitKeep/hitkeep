@@ -186,10 +186,12 @@ func (s *Store) queryKpis(
 }
 
 type sessionKpiTotals struct {
-	TotalPageviews     int
-	UniqueSessions     int
-	BouncedSessions    int
-	DurationSumSeconds float64
+	TotalPageviews             int
+	UniqueSessions             int
+	BouncedSessions            int
+	DurationSumSeconds         float64
+	PaidSignalSessions         int
+	PaidSignalMeasuredSessions int
 }
 
 func (s *Store) queryRawSessionKpis(
@@ -198,31 +200,50 @@ func (s *Store) queryRawSessionKpis(
 	filterSQL string,
 	filterArgs []any,
 ) (sessionKpiTotals, error) {
+	// Keep page_visible_time unmaterialized so DuckDB eliminates the join when
+	// the site has no samples, and fold paid_click session flags into the
+	// existing per-session aggregation instead of running two extra
+	// COUNT(DISTINCT session_id) scans.
 	//nolint:gosec // filterSQL is derived from a fixed allowlist
 	kpiQuery := fmt.Sprintf(`
-	WITH session_metrics AS (
-		SELECT 
-			session_id,
-			count(*) as pvs,
-			(MAX(timestamp) - MIN(timestamp)) as duration
+	WITH pages AS (
+		SELECT h.site_id, h.session_id, h.page_id, COUNT(*) AS pvs,
+			MIN(h.timestamp) AS first_hit, MAX(h.timestamp) AS last_hit,
+			BOOL_OR(h.paid_click IS TRUE) AS has_paid,
+			BOOL_OR(h.paid_click IS NOT NULL) AS has_paid_measured
 		FROM hits h
 		WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?%s
-		GROUP BY session_id
+		GROUP BY h.site_id, h.session_id, h.page_id
+	), session_metrics AS (
+		SELECT h.session_id, SUM(h.pvs) AS pvs,
+			COALESCE(SUM(least(v.visible_ms, %d)) FILTER (WHERE v.visible_ms IS NOT NULL) / 1000.0,
+				epoch(MAX(h.last_hit) - MIN(h.first_hit))) AS duration,
+			BOOL_OR(h.has_paid) AS has_paid,
+			BOOL_OR(h.has_paid_measured) AS has_paid_measured
+		FROM pages h
+		LEFT JOIN page_visible_time v ON v.site_id = h.site_id AND v.page_id = h.page_id
+		GROUP BY h.session_id
 	)
-	SELECT 
-		COALESCE(SUM(pvs), 0) as total_pageviews,
-		COUNT(session_id) as unique_sessions,
-		COALESCE(SUM(CASE WHEN pvs = 1 THEN 1 ELSE 0 END), 0) as bounced_sessions,
-		COALESCE(SUM(EXTRACT('epoch' FROM duration)), 0) as duration_sum_seconds
-	FROM session_metrics;
-	`, filterSQL)
+	SELECT COALESCE(SUM(pvs), 0), COUNT(session_id), COUNT(*) FILTER (WHERE pvs = 1),
+		COALESCE(SUM(duration), 0),
+		COUNT(*) FILTER (WHERE has_paid),
+		COUNT(*) FILTER (WHERE has_paid_measured)
+	FROM session_metrics
+	`, filterSQL, api.MaxPageVisibleTimeMS)
 
+	cacheKey := ""
+	if filterSQL == "" {
+		cacheKey = "raw_session_kpis"
+	}
 	var totals sessionKpiTotals
-	err := s.db.QueryRowContext(ctx, kpiQuery, append([]any{params.SiteID, params.Start, params.End}, filterArgs...)...).Scan(
+	args := append([]any{params.SiteID, params.Start, params.End}, filterArgs...)
+	err := s.queryAnalyticsRow(ctx, cacheKey, kpiQuery, args,
 		&totals.TotalPageviews,
 		&totals.UniqueSessions,
 		&totals.BouncedSessions,
 		&totals.DurationSumSeconds,
+		&totals.PaidSignalSessions,
+		&totals.PaidSignalMeasuredSessions,
 	)
 	return totals, err
 }
@@ -234,89 +255,94 @@ func (s *Store) queryUTMKpis(
 	filterArgs []any,
 	stats *api.SiteStats,
 ) error {
-	//nolint:gosec // filterSQL is derived from a fixed allowlist
-	query := fmt.Sprintf(`
+	//nolint:gosec // filterSQL and utmHasValueSQL come from fixed allowlists
+	utmQuery := fmt.Sprintf(`
 		SELECT
-			COUNT(%s) AS utm_campaign_hits,
-			COUNT(%s) AS utm_content_hits,
-			COUNT(%s) AS utm_medium_hits,
-			COUNT(%s) AS utm_source_hits,
-			COUNT(%s) AS utm_term_hits,
-			COUNT(DISTINCT h.session_id) FILTER (WHERE h.paid_click IS TRUE) AS paid_signal_sessions,
-			COUNT(DISTINCT h.session_id) FILTER (WHERE h.paid_click IS NOT NULL) AS paid_signal_measured_sessions
+			COUNT(*) FILTER (WHERE %s),
+			COUNT(*) FILTER (WHERE %s),
+			COUNT(*) FILTER (WHERE %s),
+			COUNT(*) FILTER (WHERE %s),
+			COUNT(*) FILTER (WHERE %s)
 		FROM hits h
 		WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?%s
-	`, utmValueSQL("h.utm_campaign"), utmValueSQL("h.utm_content"), utmValueSQL("h.utm_medium"), utmValueSQL("h.utm_source"), utmValueSQL("h.utm_term"), filterSQL)
-
-	return s.db.QueryRowContext(ctx, query, append([]any{params.SiteID, params.Start, params.End}, filterArgs...)...).Scan(
+	`,
+		utmHasValueSQL("h.utm_campaign"),
+		utmHasValueSQL("h.utm_content"),
+		utmHasValueSQL("h.utm_medium"),
+		utmHasValueSQL("h.utm_source"),
+		utmHasValueSQL("h.utm_term"),
+		filterSQL,
+	)
+	cacheKey := ""
+	if filterSQL == "" {
+		cacheKey = "utm_kpis"
+	}
+	args := append([]any{params.SiteID, params.Start, params.End}, filterArgs...)
+	return s.queryAnalyticsRow(ctx, cacheKey, utmQuery, args,
 		&stats.UTMCampaignHits,
 		&stats.UTMContentHits,
 		&stats.UTMMediumHits,
 		&stats.UTMSourceHits,
 		&stats.UTMTermHits,
-		&stats.PaidSignalSessions,
-		&stats.PaidSignalMeasuredSessions,
 	)
 }
 
-// agentsCTE classifies each distinct user agent of a "scoped" CTE once. The
-// ~200-branch pattern walk behind the browser, AI agent, and category names
-// dominates any query that runs it per hit, and sites repeat few agents.
-// Keep filters on its columns inside aggregates: a WHERE or HAVING on them is
-// pushed down to the hit scan and classifies every hit again.
-const agentsCTE = `agents AS (
-			SELECT
-				named.*,
-				hk_ai_bot_category_from_name(named.ai_bot) AS ai_bot_category
-			FROM (
-				SELECT
-					user_agent,
-					hk_browser(user_agent) AS browser,
-					hk_ai_bot(user_agent) AS ai_bot
-				FROM (SELECT DISTINCT user_agent FROM scoped)
-			) named
-		)`
-
-// referrersCTE classifies each distinct referrer of the scoped CTE once, for
-// the same reason and with the same pushdown caveat as agentsCTE.
-const referrersCTE = `referrers AS (
-			SELECT
-				referrer,
-				hk_external_referrer(referrer, site_id) AS referrer_name,
-				hk_ai_source(referrer) AS ai_source
-			FROM (SELECT DISTINCT referrer, site_id FROM scoped)
-		)`
-
-// queryAIKpis aggregates the AI traffic KPIs for one window. It mirrors the
-// summary row of the GetSiteStats top-list query so comparison windows carry
-// the same numbers without running a second full stats query.
+// queryAIKpis computes AI bot hits and AI referral visits for comparison
+// windows where querySiteDimensionLists does not run.
 func (s *Store) queryAIKpis(
 	ctx context.Context,
 	params api.AnalyticsParams,
 	filterSQL string,
 	filterArgs []any,
-	aiBotHits *int,
-	aiSourceVisits *int,
+	stats *api.SiteStats,
 ) error {
+	// Group raw agents and referrers first so classification runs once per
+	// distinct value and the distinct-session join touches only AI referrals.
 	//nolint:gosec // filterSQL is derived from a fixed allowlist
-	query := fmt.Sprintf(`
-		WITH scoped AS (
-			SELECT h.*
+	aiQuery := fmt.Sprintf(`
+		WITH raw_agg AS MATERIALIZED (
+			SELECT
+				CASE WHEN GROUPING(user_agent) = 0 THEN 'ua' ELSE 'ref' END AS kind,
+				user_agent,
+				referrer,
+				COUNT(*) AS cnt
 			FROM hits h
 			WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?%s
+			GROUP BY GROUPING SETS ((user_agent), (referrer))
 		),
-		%s
+		ai_refs AS MATERIALIZED (
+			SELECT referrer
+			FROM (
+				SELECT referrer, hk_ai_source(referrer) AS ai_source
+				FROM raw_agg
+				WHERE kind = 'ref' AND referrer IS NOT NULL AND referrer <> ''
+			)
+			WHERE ai_source IS NOT NULL
+		)
 		SELECT
-			COUNT(*) FILTER (WHERE a.ai_bot IS NOT NULL) AS ai_bot_hits,
-			COUNT(DISTINCT h.session_id) FILTER (WHERE hk_ai_source(h.referrer) IS NOT NULL) AS ai_source_visits
-		FROM scoped h
-		LEFT JOIN agents a ON a.user_agent IS NOT DISTINCT FROM h.user_agent
-	`, filterSQL, agentsCTE)
+			(
+				SELECT COALESCE(SUM(cnt), 0)::BIGINT
+				FROM raw_agg
+				WHERE kind = 'ua' AND hk_ai_bot(user_agent) IS NOT NULL
+			) AS ai_bot_hits,
+			(
+				SELECT COUNT(DISTINCT h.session_id)::BIGINT
+				FROM hits h
+				SEMI JOIN ai_refs r ON r.referrer = h.referrer
+				WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?%s
+			) AS ai_source_visits
+	`, filterSQL, filterSQL)
 
-	return s.db.QueryRowContext(ctx, query, append([]any{params.SiteID, params.Start, params.End}, filterArgs...)...).Scan(
-		aiBotHits,
-		aiSourceVisits,
-	)
+	cacheKey := ""
+	if filterSQL == "" {
+		cacheKey = "ai_kpis"
+	}
+	args := make([]any, 0, 6+len(filterArgs)*2)
+	args = append(args, params.SiteID, params.Start, params.End)
+	args = append(args, filterArgs...)
+	args = append(args, params.SiteID, params.Start, params.End)
+	args = append(args, filterArgs...)
+	return s.queryAnalyticsRow(ctx, cacheKey, aiQuery, args, &stats.AIBotHits, &stats.AISourceVisits)
 }
 
 func buildPlaceholders(count int) string {

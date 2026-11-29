@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"hitkeep/api"
 )
@@ -47,65 +48,127 @@ func BreakdownDimensions() []string {
 // dimension, largest first. It reads tracked hits only; imported history is
 // not broken down.
 func (s *Store) GetDimensionBreakdown(ctx context.Context, params api.AnalyticsParams, dimension string, limit int) ([]api.DimensionStat, error) {
-	expr, isHit := breakdownDimensions[dimension]
-	classify, isAgent := agentDimensions[dimension]
-	if !isHit && !isAgent {
-		return nil, fmt.Errorf("unknown breakdown dimension %q", dimension)
+	page, err := s.GetDimensionBreakdownPage(ctx, params, dimension, "", "", "", limit, 0)
+	return page.Items, err
+}
+
+// IsReportDimension includes the dashboard-only session and category breakdowns.
+func IsReportDimension(dimension string) bool {
+	return breakdownDimensions[dimension] != "" || agentDimensions[dimension] != "" || dimension == "landing" || dimension == "exit" || dimension == "ai_bot_category"
+}
+
+func breakdownOrderBy(dimension, sortField, sortOrder string) string {
+	dir := "DESC"
+	if strings.EqualFold(sortOrder, "asc") {
+		dir = "ASC"
 	}
-	filterSQL, filterArgs := buildHitFilters(params.Filters, "h")
+	switch sortField {
+	case "name":
+		return "name " + dir + ", pageviews DESC"
+	case "visitors":
+		return "visitors " + dir + ", name ASC"
+	case "share":
+		if dimension == "landing" || dimension == "exit" {
+			return "visitors " + dir + ", name ASC"
+		}
+		return "pageviews " + dir + ", name ASC"
+	default:
+		return "pageviews " + dir + ", name ASC"
+	}
+}
+
+func (s *Store) GetDimensionBreakdownPage(ctx context.Context, params api.AnalyticsParams, dimension, search, sortField, sortOrder string, limit, offset int) (api.DimensionBreakdownPage, error) {
+	result := api.DimensionBreakdownPage{Items: []api.DimensionStat{}}
+	if !IsReportDimension(dimension) || limit < 1 || offset < 0 {
+		return result, fmt.Errorf("invalid breakdown parameters")
+	}
+	filterSQL, filterArgs := buildReportHitFilters(params.Filters, "h", params.UTMOverview)
 	sessionSQL, sessionArgs, err := s.buildSessionFilter(ctx, params, "h")
 	if err != nil {
-		return nil, err
+		return result, err
 	}
-	//nolint:gosec // expr comes from breakdownDimensions and the filters from a fixed allowlist
-	query := fmt.Sprintf(`
-		SELECT %s AS name, COUNT(*) AS pageviews, COUNT(DISTINCT h.session_id) AS visitors
-		FROM hits h
-		WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?%s%s
-		GROUP BY name
-		HAVING name IS NOT NULL
-		ORDER BY pageviews DESC, name
-		LIMIT ?`, expr, filterSQL, sessionSQL)
-	if isAgent {
-		// A cookieless session belongs to one agent, so visitors sum exactly.
-		//nolint:gosec // classify comes from agentDimensions and the filters from a fixed allowlist
-		query = fmt.Sprintf(`
-			WITH per_agent AS (
-				SELECT h.user_agent, COUNT(*) AS pageviews, COUNT(DISTINCT h.session_id) AS visitors
-				FROM hits h
-				WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?%s%s
-				GROUP BY h.user_agent
-			)
-			SELECT %s(user_agent) AS name, CAST(SUM(pageviews) AS BIGINT) AS pageviews, CAST(SUM(visitors) AS BIGINT) AS visitors
-			FROM per_agent
-			GROUP BY name
-			ORDER BY pageviews DESC, name
-			LIMIT ?`, filterSQL, sessionSQL, classify)
-		// DuckDB pushes a filter on the classified name down to the hit scan,
-		// which classifies every hit again, so the NULL group is dropped in Go.
-		limit++
-	}
+	filters := filterSQL + sessionSQL
 	args := append([]any{params.SiteID, params.Start, params.End}, filterArgs...)
-	args = append(append(args, sessionArgs...), limit)
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	args = append(args, sessionArgs...)
+	classify := agentDimensions[dimension]
+	if dimension == "ai_bot_category" {
+		classify = "hk_ai_bot_category"
+	}
+	var grouped string
+	switch {
+	case dimension == "landing" || dimension == "exit":
+		agg := "arg_min"
+		if dimension == "exit" {
+			agg = "arg_max"
+		}
+		//nolint:gosec // agg and filters are allowlisted.
+		grouped = fmt.Sprintf(`WITH endpoints AS (
+			SELECT %s(h.path, (h.timestamp, h.path, COALESCE(h.page_id, '00000000-0000-0000-0000-000000000000'::UUID))) AS path
+			FROM hits h
+			SEMI JOIN (
+				SELECT h.session_id
+				FROM hits h
+				WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?%s
+			) ms ON ms.session_id = h.session_id
+			WHERE h.site_id = ?
+			GROUP BY h.session_id
+		) SELECT path AS name, COUNT(*) AS pageviews, COUNT(*) AS visitors FROM endpoints GROUP BY path`, agg, filters)
+		args = append(args, params.SiteID)
+	case classify != "" || dimension == "referrer" || dimension == "ai_source":
+		column, expr := "referrer", breakdownDimensions[dimension]
+		if classify != "" {
+			column, expr = "user_agent", classify+"(h.user_agent)"
+		}
+		// Classify distinct inputs once, then count sessions across all inputs with the same label.
+		//nolint:gosec // column, expr and filters are allowlisted.
+		grouped = fmt.Sprintf(`WITH classified AS MATERIALIZED (
+		    SELECT h.%[1]s AS raw_value, %[2]s AS name
+		    FROM (
+		        SELECT DISTINCT h.%[1]s, h.site_id FROM hits h
+		        WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?%[3]s
+		    ) h
+		)
+		SELECT c.name, COUNT(*) AS pageviews, COUNT(DISTINCT h.session_id) AS visitors
+		FROM hits h JOIN classified c ON c.raw_value IS NOT DISTINCT FROM h.%[1]s
+		WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?%[3]s AND c.name IS NOT NULL
+		GROUP BY c.name`, column, expr, filters)
+		args = append(args, params.SiteID, params.Start, params.End)
+		args = append(args, filterArgs...)
+		args = append(args, sessionArgs...)
+	default:
+		expr := breakdownDimensions[dimension]
+		if params.UTMOverview && strings.HasPrefix(dimension, "utm_") {
+			expr = utmValueSQL("h." + dimension)
+		}
+		//nolint:gosec // expression and filters are allowlisted.
+		grouped = fmt.Sprintf(`SELECT %s AS name, COUNT(*) AS pageviews, COUNT(DISTINCT h.session_id) AS visitors
+            FROM hits h WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?%s GROUP BY name`, expr, filters)
+	}
+	pattern := "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(search) + "%"
+	orderBy := breakdownOrderBy(dimension, sortField, sortOrder)
+	// The count row survives offsets past the last matching row.
+	//nolint:gosec // grouped and orderBy contain only allowlisted SQL, all values are parameters.
+	query := `WITH grouped AS (` + grouped + `),
+        matched AS MATERIALIZED (SELECT * FROM grouped WHERE name ILIKE ? ESCAPE '!'),
+        page AS (SELECT * FROM matched ORDER BY ` + orderBy + ` LIMIT ? OFFSET ?)
+        SELECT total, name, coalesce(pageviews, 0), coalesce(visitors, 0)
+        FROM (SELECT count(*) AS total FROM matched) counts LEFT JOIN page ON true
+        ORDER BY ` + orderBy
+	rows, err := s.db.QueryContext(ctx, query, append(args, pattern, limit, offset)...)
 	if err != nil {
-		return nil, fmt.Errorf("query %s breakdown: %w", dimension, err)
+		return result, fmt.Errorf("query %s breakdown: %w", dimension, err)
 	}
 	defer rows.Close()
-	stats := []api.DimensionStat{}
 	for rows.Next() {
 		var name sql.NullString
 		var stat api.DimensionStat
-		if err := rows.Scan(&name, &stat.Pageviews, &stat.Visitors); err != nil {
-			return nil, err
+		if err := rows.Scan(&result.Total, &name, &stat.Pageviews, &stat.Visitors); err != nil {
+			return result, err
 		}
 		if name.Valid {
 			stat.Name = name.String
-			stats = append(stats, stat)
+			result.Items = append(result.Items, stat)
 		}
 	}
-	if isAgent {
-		stats = stats[:min(len(stats), limit-1)]
-	}
-	return stats, rows.Err()
+	return result, rows.Err()
 }

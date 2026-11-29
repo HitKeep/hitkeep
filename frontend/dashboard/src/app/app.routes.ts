@@ -284,6 +284,12 @@ export const routes: Routes = [
                         }
                     },
                     {
+                        path: 'alerts',
+                        loadComponent: () => import('@features/sites/components/site-alerts-settings').then((m) => m.SiteAlertsSettings),
+                        canActivate: [siteSettingsSectionGuard],
+                        data: { ...titleData('sites.settings.tabs.alerts', 'site'), siteSettingsSection: 'alerts' }
+                    },
+                    {
                         path: 'retention',
                         loadComponent: () => import('@pages/site-settings/site-retention-settings-page').then((m) => m.SiteRetentionSettingsPage),
                         canActivate: [siteSettingsSectionGuard],

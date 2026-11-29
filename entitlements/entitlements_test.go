@@ -26,6 +26,9 @@ func TestDefaultProviderReturnsUnlimited(t *testing.T) {
 	if ent.MaxTeamMembers != 0 {
 		t.Fatalf("expected MaxTeamMembers=0 (unlimited), got %d", ent.MaxTeamMembers)
 	}
+	if !ent.AllowTrafficAlerts {
+		t.Fatal("expected self-hosted traffic alerts")
+	}
 	if !ent.AllowSSO {
 		t.Fatal("expected AllowSSO=true")
 	}

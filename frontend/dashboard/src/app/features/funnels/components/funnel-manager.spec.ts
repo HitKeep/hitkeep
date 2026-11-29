@@ -37,6 +37,7 @@ describe('FunnelManager', () => {
                                     saveAction: 'Save',
                                     namePlaceholder: 'Name',
                                     stepsTitle: 'Steps',
+                                    templates: { landingGoal: 'Landing → Goal', keyPage: 'Page → Key page', pageEvent: 'Page → Event' },
                                     reorderHelp: 'Reorder',
                                     addStep: 'Add step',
                                     typePagePath: 'Path',
@@ -73,6 +74,29 @@ describe('FunnelManager', () => {
         expect((document.body.querySelector('#funnel-name') as HTMLInputElement).value).toBe('Checkout');
         expect(document.body.querySelectorAll('.p-dialog').length).toBe(1);
         expect(document.body.querySelectorAll('.cdk-drag').length).toBe(2);
+    });
+
+    it.each([
+        ['Landing → Goal', '/home', 'event', 'purchase'],
+        ['Page → Key page', '/pricing', 'path', '/plans'],
+        ['Page → Event', '/pricing', 'event', 'subscribe']
+    ])('creates an editable %s funnel from site suggestions', async (label, first, type, value) => {
+        fixture.componentRef.setInput('landingPage', '/home');
+        fixture.componentRef.setInput('goalSuggestion', { type: 'event', value: 'purchase' });
+        fixture.componentRef.setInput('pathSuggestions', ['/pricing', '/plans']);
+        fixture.componentRef.setInput('eventSuggestions', ['subscribe']);
+        fixture.detectChanges();
+        const button = [...document.body.querySelectorAll('button')].find((el) => el.textContent?.trim() === label);
+        expect(button).toBeDefined();
+        button!.click();
+        fixture.componentInstance['saveFunnel']();
+        expect(analytics.createFunnel).toHaveBeenCalledWith('site-1', {
+            name: label,
+            steps: [
+                { type: 'path', value: first },
+                { type, value }
+            ]
+        });
     });
 
     it('keeps a failed form open with local feedback', async () => {

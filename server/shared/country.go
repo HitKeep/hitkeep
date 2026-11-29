@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"sync"
 
 	"golang.org/x/text/language"
 
@@ -20,7 +21,17 @@ func CountryCodeFromRequest(r *http.Request, trustedProxies []netip.Prefix) stri
 	return CountryCodeFromRequestWithResolver(r, trustedProxies, DefaultCountryCodeResolver)
 }
 
+// CountryCodeFromRequestWithIP avoids re-resolving GetRealIP when the caller
+// already extracted the client IP for rate limiting or filtering.
+func CountryCodeFromRequestWithIP(r *http.Request, trustedProxies []netip.Prefix, userIP string) string {
+	return countryCodeFromRequest(r, trustedProxies, userIP, true, DefaultCountryCodeResolver)
+}
+
 func CountryCodeFromRequestWithResolver(r *http.Request, trustedProxies []netip.Prefix, resolver CountryCodeResolver) string {
+	return countryCodeFromRequest(r, trustedProxies, "", false, resolver)
+}
+
+func countryCodeFromRequest(r *http.Request, trustedProxies []netip.Prefix, userIP string, hasUserIP bool, resolver CountryCodeResolver) string {
 	if resolver == nil {
 		resolver = DefaultCountryCodeResolver
 	}
@@ -34,7 +45,9 @@ func CountryCodeFromRequestWithResolver(r *http.Request, trustedProxies []netip.
 		}
 	}
 
-	userIP := GetRealIP(r, trustedProxies)
+	if !hasUserIP {
+		userIP = GetRealIP(r, trustedProxies)
+	}
 	parsedIP, ok := ParseAddr(userIP)
 	if !ok || isPrivateCountryIP(parsedIP) {
 		return ""
@@ -97,19 +110,39 @@ func validAuditCountryCode(code string) string {
 	return NormalizeCountryCode(code)
 }
 
+var (
+	validCountryCodesOnce sync.Once
+	validCountryCodes     [26][26]string
+)
+
+func initValidCountryCodes() {
+	var buf [2]byte
+	for i := range 26 {
+		buf[0] = byte('A' + i)
+		for j := range 26 {
+			buf[1] = byte('A' + j)
+			if region, err := language.ParseRegion(string(buf[:])); err == nil && region.IsCountry() {
+				validCountryCodes[i][j] = region.String()
+			}
+		}
+	}
+}
+
 func NormalizeCountryCode(code string) string {
-	code = strings.ToUpper(strings.TrimSpace(code))
+	code = strings.TrimSpace(code)
 	if len(code) != 2 {
 		return ""
 	}
-	for _, r := range code {
-		if r < 'A' || r > 'Z' {
-			return ""
-		}
+	c0, c1 := code[0], code[1]
+	if c0 >= 'a' && c0 <= 'z' {
+		c0 -= 'a' - 'A'
 	}
-	region, err := language.ParseRegion(code)
-	if err != nil || !region.IsCountry() {
+	if c1 >= 'a' && c1 <= 'z' {
+		c1 -= 'a' - 'A'
+	}
+	if c0 < 'A' || c0 > 'Z' || c1 < 'A' || c1 > 'Z' {
 		return ""
 	}
-	return region.String()
+	validCountryCodesOnce.Do(initValidCountryCodes)
+	return validCountryCodes[c0-'A'][c1-'A']
 }

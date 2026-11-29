@@ -114,10 +114,11 @@ func TestVisibleTimeReportRoute(t *testing.T) {
 
 		q := url.Values{"from": {start.Format(time.RFC3339)}, "to": {end.Format(time.RFC3339)}}
 		type reportRow struct {
-			Path          string   `json:"path"`
-			AvgVisibleMS  *float64 `json:"avg_visible_ms"`
-			MeasuredViews int      `json:"measured_views"`
-			TrackedViews  int      `json:"tracked_views"`
+			Path            string   `json:"path"`
+			AvgVisibleMS    *float64 `json:"avg_visible_ms"`
+			MedianVisibleMS *float64 `json:"median_visible_ms"`
+			MeasuredViews   int      `json:"measured_views"`
+			TrackedViews    int      `json:"tracked_views"`
 		}
 		load := func() []reportRow {
 			t.Helper()
@@ -136,10 +137,10 @@ func TestVisibleTimeReportRoute(t *testing.T) {
 			t.Fatalf("want four site paths, got %+v", rows)
 		}
 		pricing, missing, zero := rows[0], rows[1], rows[3]
-		if pricing.Path != "/pricing" || pricing.TrackedViews != 3 || pricing.MeasuredViews != 2 || pricing.AvgVisibleMS == nil || *pricing.AvgVisibleMS != 2500 {
+		if pricing.Path != "/pricing" || pricing.TrackedViews != 3 || pricing.MeasuredViews != 2 || pricing.AvgVisibleMS == nil || *pricing.AvgVisibleMS != 2500 || pricing.MedianVisibleMS == nil || *pricing.MedianVisibleMS != 2500 {
 			t.Fatalf("unexpected pricing row: %+v", pricing)
 		}
-		if missing.Path != "/without-sample" || missing.TrackedViews != 3 || missing.MeasuredViews != 0 || missing.AvgVisibleMS != nil {
+		if missing.Path != "/without-sample" || missing.TrackedViews != 3 || missing.MeasuredViews != 0 || missing.AvgVisibleMS != nil || missing.MedianVisibleMS != nil {
 			t.Fatalf("unexpected missing row: %+v", missing)
 		}
 		if zero.Path != "/zero" || zero.MeasuredViews != 1 || zero.AvgVisibleMS == nil || *zero.AvgVisibleMS != 0 {

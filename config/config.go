@@ -143,6 +143,7 @@ type Config struct {
 	CloudSignupEnabled                 bool   `env:"HITKEEP_CLOUD_SIGNUP_ENABLED"           default:"false" desc:"Enable hosted self-serve onboarding surfaces"                      cloud:"true"`
 	CloudJurisdiction                  string `env:"HITKEEP_CLOUD_JURISDICTION"             default:""      desc:"Managed cloud jurisdiction label"                                   cloud:"true"`
 	CloudRegion                        string `env:"HITKEEP_CLOUD_REGION"                   default:""      desc:"Managed cloud region label"                                        cloud:"true"`
+	CloudDPAFile                       string `env:"HITKEEP_CLOUD_DPA_FILE" default:"" desc:"Private regional JSON file containing the version, edition date, processor details and localized Cloud DPA terms" cloud:"true"`
 	CloudUpgradeURL                    string `env:"HITKEEP_CLOUD_UPGRADE_URL"              default:""      desc:"Managed cloud upgrade URL"                                         cloud:"true"`
 	CloudSupportURL                    string `env:"HITKEEP_CLOUD_SUPPORT_URL"              default:""      desc:"Managed cloud support URL"                                         cloud:"true"`
 	CloudPlanCode                      string `env:"HITKEEP_CLOUD_PLAN_CODE"                default:"free"  desc:"Managed cloud plan code"                                           cloud:"true"`

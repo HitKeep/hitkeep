@@ -11,9 +11,13 @@ export interface DateRange {
 }
 
 /** A closed interval, or a live preset whose bounds are resolved when the request starts. */
-export type ReportWindow = DateRange | Exclude<RangeValue, 'custom' | 'yesterday' | 'lastWeek' | 'lastMonth'>;
+export type ReportWindow = DateRange | '5m' | Exclude<RangeValue, 'custom' | 'yesterday' | 'lastWeek' | 'lastMonth'>;
 
 export function reportWindowBounds(window: ReportWindow): DateRange {
+    if (window === '5m') {
+        const end = Date.now();
+        return { from: new Date(end - 5 * 60_000).toISOString(), to: new Date(end).toISOString() };
+    }
     return typeof window === 'string' ? resolveDateRange({ value: window })! : window;
 }
 
@@ -22,23 +26,23 @@ export const DEFAULT_RANGE_VALUE: RangeValue = 'today';
 export const DEFAULT_RANGE_OPTIONS: RangeOption[] = [
     { value: 'today' },
     { value: 'yesterday' },
-    { value: '24h' },
-    { value: '7d' },
-    { value: '28d' },
-    { value: '30m' },
-    { value: '1h' },
-    { value: '6h' },
-    { value: '3d' },
-    { value: '14d' },
-    { value: '30d' },
-    { value: '60d' },
-    { value: '90d' },
-    { value: '180d' },
     { value: 'thisWeek' },
     { value: 'lastWeek' },
     { value: 'thisMonth' },
     { value: 'lastMonth' },
     { value: 'thisYear' },
+    { value: '30m' },
+    { value: '1h' },
+    { value: '6h' },
+    { value: '24h' },
+    { value: '3d' },
+    { value: '7d' },
+    { value: '14d' },
+    { value: '28d' },
+    { value: '30d' },
+    { value: '60d' },
+    { value: '90d' },
+    { value: '180d' },
     { value: '1y' },
     { value: 'custom' }
 ];

@@ -23,7 +23,6 @@ import { ReportRangePreferencesService } from '@services/report-range-preference
 import { resolveDateRange } from '@components/range-toolbar/range-options';
 import { TakeoutDownloadService } from '@services/takeout-download.service';
 import { AccessService } from '@services/access.service';
-import { ShareService } from '@services/share.service';
 import type { SiteStats } from '@models/analytics.types';
 import { emptySiteStats } from '@testing/empty-site-stats';
 
@@ -83,7 +82,13 @@ describe('Dashboard', () => {
                 TranslocoTestingModule.forRoot({
                     langs: {
                         en: {
-                            common: { loadingSiteData: 'Loading site data', actions: { close: 'Close' }, durationMinutesSeconds: '{{minutes}}m {{seconds}}s', durationSeconds: '{{seconds}}s' },
+                            common: {
+                                metrics: { allMatchingPages: 'All matching pages', medianVisibleTime: 'Visible time (median)' },
+                                loadingSiteData: 'Loading site data',
+                                actions: { close: 'Close' },
+                                durationMinutesSeconds: '{{minutes}}m {{seconds}}s',
+                                durationSeconds: '{{seconds}}s'
+                            },
                             dashboard: { kpis: { pageviews: 'Pageviews', bounceRate: 'Bounce rate', avgDuration: 'Avg. duration' } },
                             comparison: {
                                 openMetric: 'Compare {{metric}}',
@@ -163,25 +168,6 @@ describe('Dashboard', () => {
 
     it('should create', () => {
         expect(component).toBeTruthy();
-    });
-
-    it('shows the visible time disclosure only in an authorized private dashboard', () => {
-        vi.spyOn(TestBed.inject(HitService), 'loadHits').mockImplementation(() => undefined);
-        const access = vi.spyOn(TestBed.inject(AccessService), 'canSite').mockReturnValue(false);
-        const disclosure = () => fixture.nativeElement.querySelector('[data-testid="visible-time-report"]');
-        const siteService = TestBed.inject(SiteService);
-        siteService.activeSite.set({ id: 'site-1', user_id: 'user-1', domain: 'example.com', created_at: '2026-01-01T00:00:00Z' });
-        fixture.detectChanges();
-        expect(disclosure()).toBeNull();
-
-        access.mockReturnValue(true);
-        siteService.activeSite.set({ id: 'site-2', user_id: 'user-1', domain: 'other.example.com', created_at: '2026-01-01T00:00:00Z' });
-        fixture.detectChanges();
-        expect(disclosure()?.open).toBe(false);
-
-        TestBed.inject(ShareService).setToken('read-only');
-        fixture.detectChanges();
-        expect(disclosure()).toBeNull();
     });
 
     it('opens one KPI at a time and distinguishes signed changes, zero and missing values', async () => {
@@ -532,6 +518,49 @@ describe('Dashboard', () => {
         }
     });
 
+    it('opens a rolling five-minute monitor, filters and refreshes it, then restores both periods', async () => {
+        vi.useFakeTimers();
+        try {
+            vi.setSystemTime(new Date(2026, 5, 15, 12));
+            initialOnboarding.flush({ complete: true, steps: [] });
+            const ranges = TestBed.inject(ReportRangePreferencesService);
+            ranges.selectRange({ value: { value: 'yesterday' } });
+            ranges.comparison.set({ mode: 'same_weekday', customCompareDates: null });
+            const fetch = vi.mocked(TestBed.inject(StatsService).fetchStats).mockReturnValue(of(emptyStats()));
+            startTrackingSite();
+            const saved = fetch.mock.lastCall!;
+            const live = fixture.nativeElement.querySelector('app-kpi-comparison-cards button[aria-pressed]') as HTMLButtonElement;
+            expect(live.getAttribute('aria-pressed')).toBe('false');
+            live.click();
+            fixture.detectChanges();
+            expect(live.getAttribute('aria-pressed')).toBe('true');
+            expect(component['reportRequest']()?.window).toBe('5m');
+            const verifyLive = () => {
+                const call = fetch.mock.lastCall!;
+                expect(Date.parse(call[2]) - Date.parse(call[1])).toBe(300_000);
+                expect(Date.parse(call[2])).toBe(Date.now());
+                expect(call[7]).toBeNull();
+            };
+            verifyLive();
+            component['onRecentHitFilter']({ type: 'path', value: '/pricing' });
+            fixture.detectChanges();
+            await vi.advanceTimersByTimeAsync(15_000);
+            fixture.detectChanges();
+            verifyLive();
+            expect(fetch.mock.lastCall![3]).toEqual([{ type: 'path', value: '/pricing' }]);
+            await deliverHit();
+            fixture.detectChanges();
+            verifyLive();
+            fixture.nativeElement.querySelector('[data-testid="exit-live-monitor"] button').click();
+            fixture.detectChanges();
+            expect(component['liveMonitor']()).toBe(false);
+            expect(fetch.mock.lastCall!.slice(1, 3)).toEqual(saved.slice(1, 3));
+            expect(fetch.mock.lastCall![7]).toEqual(saved[7]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it.each(['today', '24h', 'yesterday', 'custom'] as const)('refreshes the selected %s bounds for every dashboard report without resetting pagination', async (preset) => {
         vi.useFakeTimers();
         try {
@@ -548,14 +577,9 @@ describe('Dashboard', () => {
             component['applyMetricFilter']('path', { name: '/first', value: 1 });
             initialOnboarding.flush({ complete: true, steps: [] });
             startTrackingSite();
-            const details = fixture.nativeElement.querySelector('app-visible-time-report details') as HTMLDetailsElement;
-            details.open = true;
-            details.dispatchEvent(new Event('toggle'));
-            fixture.detectChanges();
             const take = (report: string) => http.expectOne((req) => req.url === '/api/sites/site-1/' + report);
             const page = { data: [{ id: 'one', path: '/first' }], total: 25 };
             take('hits').flush(page);
-            take('visible-time').flush([]);
             await Promise.resolve();
             fixture.detectChanges();
             fixture.nativeElement.querySelector('app-traffic-records-card .p-paginator-next').click();
@@ -568,10 +592,8 @@ describe('Dashboard', () => {
             fixture.detectChanges();
             const expected = preset === 'today' || preset === '24h' ? resolveDateRange({ value: preset })! : initial;
             const hits = take('hits');
-            const visible = take('visible-time');
             expect(hits.request.params.get('offset')).toBe('10');
             expect.soft([hits.request.params.get('from'), hits.request.params.get('to')]).toEqual([expected.from, expected.to]);
-            expect.soft([visible.request.params.get('from'), visible.request.params.get('to')]).toEqual([expected.from, expected.to]);
             expect.soft(vi.mocked(TestBed.inject(StatsService).fetchStats).mock.lastCall?.slice(1, 3)).toEqual([expected.from, expected.to]);
             expect.soft(vi.mocked(TestBed.inject(AnalyticsService).getAIActivity).mock.lastCall?.slice(1, 3)).toEqual([expected.from, expected.to]);
             component['exportFiltered']('csv');
@@ -580,7 +602,6 @@ describe('Dashboard', () => {
             expect(exported.searchParams.getAll('filter')).toEqual(['path:/first']);
             expect([exported.searchParams.get('from'), exported.searchParams.get('to')]).toEqual([expected.from, expected.to]);
             hits.flush(page);
-            visible.flush([]);
         } finally {
             vi.useRealTimers();
         }
@@ -645,6 +666,8 @@ describe('Dashboard', () => {
             top_pages: [{ name: '/pricing', value: 4 }],
             top_landing_pages: [{ name: '/blog', value: 3 }],
             top_exit_pages: [{ name: '/signup', value: 2 }],
+            median_visible_ms: 42000,
+            top_visible_time_pages: [{ path: '/pricing', median_visible_ms: 72000 }],
             top_referrers: [],
             top_devices: [],
             top_countries: [],
@@ -682,13 +705,23 @@ describe('Dashboard', () => {
         ).metricCardTabs();
         const content = tabs.find((tab) => tab.id === 'content');
 
-        expect(content?.cards.map((card) => card.id)).toEqual(['top-pages', 'landing-pages', 'exit-pages']);
+        expect(content?.cards.map((card) => card.id)).toEqual(['top-pages', 'landing-pages', 'exit-pages', 'visible-time']);
         expect(content?.cards.find((card) => card.id === 'top-pages')?.data).toEqual([{ name: '/pricing', value: 4 }]);
         expect(content?.cards.find((card) => card.id === 'landing-pages')?.data).toEqual([{ name: '/blog', value: 3 }]);
         expect(content?.cards.find((card) => card.id === 'exit-pages')?.data).toEqual([{ name: '/signup', value: 2 }]);
+        expect(content?.cards.find((card) => card.id === 'visible-time')?.data).toEqual([
+            { name: 'All matching pages', value: 42, valueLabel: '42s' },
+            { name: '/pricing', value: 72, valueLabel: '1m 12s' }
+        ]);
+        setDashboardStats(emptyStats());
+        expect(
+            component['metricCardTabs']()
+                .find((tab) => tab.id === 'content')
+                ?.cards.find((card) => card.id === 'visible-time')?.data
+        ).toEqual([]);
     });
 
-    it('should show only AI categories with traffic as tabs of the bots group', () => {
+    it('should condense AI agents, categories, and sources into one AI card group', () => {
         const siteService = TestBed.inject(SiteService);
         const statsService = TestBed.inject(StatsService);
         const hitService = TestBed.inject(HitService);
@@ -719,6 +752,7 @@ describe('Dashboard', () => {
                     { name: 'ai_training_crawler', value: 4 },
                     { name: 'ai_assistant', value: 2 }
                 ],
+                top_ai_sources: [{ name: 'ChatGPT', value: 3 }],
                 top_ai_bots_by_category: {
                     ai_training_crawler: [{ name: 'GPTBot', value: 4 }],
                     ai_assistant: [{ name: 'ChatGPT-User', value: 2 }]
@@ -735,10 +769,19 @@ describe('Dashboard', () => {
                 }[];
             }
         ).metricCardTabs();
-        const bots = tabs.find((tab) => tab.id === 'bots');
+        const ai = tabs.find((tab) => tab.id === 'ai');
 
-        expect(bots?.cards.map((card) => card.id)).toEqual(['bots-ai_training_crawler', 'bots-ai_assistant']);
-        expect(bots?.cards.find((card) => card.id === 'bots-ai_training_crawler')?.data).toEqual([{ name: 'GPTBot', value: 4 }]);
+        expect(tabs.find((tab) => tab.id === 'bots')).toBeUndefined();
+        expect(ai?.cards.map((card) => card.id)).toEqual(['ai-bots', 'ai-bot-categories', 'ai-sources']);
+        expect(ai?.cards.find((card) => card.id === 'ai-bots')?.data).toEqual([
+            { name: 'GPTBot', value: 4 },
+            { name: 'ChatGPT-User', value: 2 }
+        ]);
+        expect(ai?.cards.find((card) => card.id === 'ai-bot-categories')?.data).toEqual([
+            { name: 'ai_training_crawler', value: 4 },
+            { name: 'ai_assistant', value: 2 }
+        ]);
+        expect(ai?.cards.find((card) => card.id === 'ai-sources')?.data).toEqual([{ name: 'ChatGPT', value: 3 }]);
     });
 
     it('should group countries and cities under location and providers and ASNs under network', () => {

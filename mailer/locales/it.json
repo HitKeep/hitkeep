@@ -1,5 +1,9 @@
 {
   "messages": {
+    "traffic.spike": "Picco di traffico",
+    "traffic.drop": "Calo del traffico",
+    "traffic.outage": "Interruzione del tracciamento",
+    "traffic.counts": "%d visualizzazioni, %g previste",
     "footer.powered_by": "Offerto da",
     "footer.tagline": "La piattaforma di analitica privacy-first in un unico binario.",
     "footer.imprint": "Note legali",

@@ -1,0 +1,79 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { TranslocoTestingModule } from '@jsverse/transloco';
+import { provideTranslocoLocale } from '@jsverse/transloco-locale';
+import { MetricCardDetailsDialog } from './metric-card-details-dialog';
+
+describe('MetricCardDetailsDialog', () => {
+    beforeEach(() => {
+        localStorage.clear();
+    });
+
+    it('uses the shared dialog shell and table, keeps rows visible while searching, and returns to page one', async () => {
+        TestBed.configureTestingModule({
+            imports: [MetricCardDetailsDialog, TranslocoTestingModule.forRoot({ langs: { en: {} }, translocoConfig: { availableLangs: ['en'], defaultLang: 'en' } })],
+            providers: [provideHttpClient(), provideHttpClientTesting(), provideTranslocoLocale({ defaultLocale: 'en-US', langToLocaleMapping: { en: 'en-US' } })]
+        });
+        const fixture = TestBed.createComponent(MetricCardDetailsDialog);
+        const removeDevice = vi.fn();
+        fixture.componentRef.setInput('request', { siteId: 's', from: 'from', to: 'to', filters: [{ type: 'device', value: 'Mobile' }], goalIds: ['g'] });
+        fixture.componentRef.setInput('card', { id: 'landing', dimension: 'landing', title: 'Landing pages', activeValue: '/home', data: [] });
+        fixture.componentRef.setInput('filterChips', [{ key: 'device:Mobile', label: 'Device: Mobile', remove: removeDevice }]);
+        const http = TestBed.inject(HttpTestingController);
+        const selected = vi.fn();
+        fixture.componentInstance.selected.subscribe(selected);
+        fixture.detectChanges();
+
+        const next = () => http.expectOne((req) => req.url === '/api/sites/s/breakdown' && req.params.get('dimension') === 'landing' && req.params.get('filter') === 'device:Mobile' && req.params.get('goal_id') === 'g');
+        expect(document.querySelector('.dialog-shell-body')).not.toBeNull();
+        expect(document.querySelector('.p-dialog .app-table__chips')?.textContent).toContain('Device: Mobile');
+        const initial = next();
+        expect(initial.request.params.get('sort')).toBe('visitors');
+        expect(initial.request.params.get('order')).toBe('desc');
+        initial.flush({ items: [{ name: '/home', visitors: 3, pageviews: 3 }], total: 51 });
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        expect(document.querySelector('.p-dialog tbody tr.app-table__row--selected')).not.toBeNull();
+
+        document.querySelector<HTMLButtonElement>('.p-dialog .p-paginator-next')!.click();
+        fixture.detectChanges();
+        const second = next();
+        expect(second.request.params.get('offset')).toBe('50');
+        second.flush({ items: [{ name: '/last', visitors: 1, pageviews: 1 }], total: 51 });
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        document.querySelector<HTMLTableCellElement>('.p-dialog th[data-field="name"]')!.click();
+        fixture.detectChanges();
+        const sorted = next();
+        expect(sorted.request.params.get('offset')).toBe('0');
+        expect(sorted.request.params.get('sort')).toBe('name');
+        expect(sorted.request.params.get('order')).toBe('asc');
+        sorted.flush({ items: [{ name: '/alpha', visitors: 2, pageviews: 2 }], total: 51 });
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        const input = document.querySelector<HTMLInputElement>('.p-dialog [data-testid="table-search"]')!;
+        input.value = 'home';
+        input.dispatchEvent(new Event('input'));
+        await vi.waitFor(() => {
+            const search = next();
+            expect(search.request.params.get('offset')).toBe('0');
+            expect(search.request.params.get('search')).toBe('home');
+            // Existing row stays mounted while the search query is in flight.
+            expect(document.querySelector('.p-dialog tbody')?.textContent).toContain('/alpha');
+            search.flush({ items: [{ name: '/home', pageviews: 3, visitors: 3 }], total: 1 });
+        });
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        document.querySelector<HTMLButtonElement>('.p-dialog .app-table__chips button[aria-label="common.removeFilterAria"]')!.click();
+        expect(removeDevice).toHaveBeenCalledOnce();
+
+        document.querySelector<HTMLTableRowElement>('.p-dialog tbody tr.app-table__row')!.click();
+        expect(selected).toHaveBeenCalledWith({ name: '/home', value: 3 });
+        http.verify();
+    });
+});

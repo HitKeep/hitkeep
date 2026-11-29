@@ -197,7 +197,7 @@ describe('RangeToolbar', () => {
         fixture = TestBed.createComponent(RangeToolbar);
         component = fixture.componentInstance;
         fixture.componentRef.setInput('timeRanges', DEFAULT_RANGE_OPTIONS);
-        fixture.componentRef.setInput('selectedRange', DEFAULT_RANGE_OPTIONS[2] as RangeOption);
+        fixture.componentRef.setInput('selectedRange', DEFAULT_RANGE_OPTIONS.find((range) => range.value === '24h') as RangeOption);
         fixture.detectChanges();
     });
 
@@ -323,23 +323,23 @@ describe('RangeToolbar', () => {
         expect(translatedLabels(component)).toEqual([
             'Today',
             'Yesterday',
-            'Last 24 hours',
-            'Last 7 days',
-            'Last 28 days',
-            'Last 30 minutes',
-            'Last hour',
-            'Last 6 hours',
-            'Last 3 days',
-            'Last 14 days',
-            'Last 30 days',
-            'Last 60 days',
-            'Last 90 days',
-            'Last 180 days',
             'This week',
             'Last week',
             'This month',
             'Last month',
             'This year',
+            'Last 30 minutes',
+            'Last hour',
+            'Last 6 hours',
+            'Last 24 hours',
+            'Last 3 days',
+            'Last 7 days',
+            'Last 14 days',
+            'Last 28 days',
+            'Last 30 days',
+            'Last 60 days',
+            'Last 90 days',
+            'Last 180 days',
             'Last year',
             'Custom range'
         ]);
@@ -353,23 +353,23 @@ describe('RangeToolbar', () => {
         expect(translatedLabels(component)).toEqual([
             'Heute',
             'Gestern',
-            'Letzte 24 Stunden',
-            'Letzte 7 Tage',
-            'Letzte 28 Tage',
-            'Letzte 30 Minuten',
-            'Letzte Stunde',
-            'Letzte 6 Stunden',
-            'Letzte 3 Tage',
-            'Letzte 14 Tage',
-            'Letzte 30 Tage',
-            'Letzte 60 Tage',
-            'Letzte 90 Tage',
-            'Letzte 180 Tage',
             'Diese Woche',
             'Letzte Woche',
             'Dieser Monat',
             'Letzter Monat',
             'Dieses Jahr',
+            'Letzte 30 Minuten',
+            'Letzte Stunde',
+            'Letzte 6 Stunden',
+            'Letzte 24 Stunden',
+            'Letzte 3 Tage',
+            'Letzte 7 Tage',
+            'Letzte 14 Tage',
+            'Letzte 28 Tage',
+            'Letzte 30 Tage',
+            'Letzte 60 Tage',
+            'Letzte 90 Tage',
+            'Letzte 180 Tage',
             'Letztes Jahr',
             'Benutzerdefiniert'
         ]);
@@ -380,7 +380,7 @@ describe('RangeToolbar', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        expect(translatedShortLabels(component)).toEqual(['Hoje', 'Ontem', '24h', '7d', '28d', '30m', '1h', '6h', '3d', '14d', '30d', '60d', '90d', '180d', 'Esta sem.', 'Sem. passada', 'Este mês', 'Mês passado', 'Este ano', '1a', 'Personalizado']);
+        expect(translatedShortLabels(component)).toEqual(['Hoje', 'Ontem', 'Esta sem.', 'Sem. passada', 'Este mês', 'Mês passado', 'Este ano', '30m', '1h', '6h', '24h', '3d', '7d', '14d', '28d', '30d', '60d', '90d', '180d', '1a', 'Personalizado']);
     });
 
     it('emits range changes when a visible preset is selected', () => {
@@ -476,7 +476,9 @@ describe('RangeToolbar', () => {
         await fixture.whenStable();
 
         const select = fixture.debugElement.query(By.directive(Select)).componentInstance as Select;
+        const overflowSelect = fixture.nativeElement.querySelector('.range-toolbar__more-select-control') as HTMLElement;
         expect(select.value).toBe(value);
+        expect(overflowSelect.classList.contains('range-toolbar__more-select-control--active')).toBe(value === '90d');
     });
 
     it('keeps the segmented toolbar on dark content surfaces in dark mode', () => {
@@ -533,5 +535,16 @@ describe('RangeToolbar', () => {
         expect(OptimusUI.translation.monthNames?.[0]).toBe('Januar');
         expect(OptimusUI.translation.firstDayOfWeek).toBe(1);
         expect(OptimusUI.translation.aria?.firstPageLabel).toBe('Erste Seite');
+    });
+
+    it('computes resolved previews for the comparison options', () => {
+        fixture.componentRef.setInput('showComparison', true);
+        fixture.detectChanges();
+
+        const options = (component as unknown as { comparisonModeOptions: Signal<{ mode: string; preview: string | null }[]> }).comparisonModeOptions();
+        expect(options.map((option) => option.mode)).toEqual(['previous', 'same_weekday', 'custom']);
+        expect(options[0].preview).toBeTruthy();
+        expect(options[1].preview).toBeTruthy();
+        expect(options[2].preview).toBeNull();
     });
 });

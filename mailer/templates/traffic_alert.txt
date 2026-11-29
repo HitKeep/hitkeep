@@ -1,0 +1,5 @@
+{{ define "content" -}}
+{{ .Subject }}
+
+{{ tf "traffic.counts" .Observed .Expected }}
+{{- end }}

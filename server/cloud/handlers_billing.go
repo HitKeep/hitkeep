@@ -161,6 +161,7 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 	}
 
 	h.registerCommerce(mux)
+	h.registerDPA(mux)
 
 	mux.HandleFunc("POST /api/cloud/signup", ctx.Handler(shared.HandlerConfig{
 		RateLimiter: ctx.AuthLimiter,

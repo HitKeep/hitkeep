@@ -222,3 +222,61 @@ func getWebhookSecretForTest(t *testing.T, store *Store, ctx context.Context, we
 	}
 	return secret
 }
+
+func TestHasEnabledWebhookSubscribersCacheInvalidatesOnMutations(t *testing.T) {
+	store, _, site := setupAppenderStore(t)
+	defer store.Close()
+	ctx := context.Background()
+
+	assertHas := func(step string, want bool) {
+		t.Helper()
+		got, err := store.HasEnabledWebhookSubscribers(ctx, &site.ID, webhooks.EventGoalConverted)
+		if err != nil {
+			t.Fatalf("%s: HasEnabledWebhookSubscribers: %v", step, err)
+		}
+		if got != want {
+			t.Fatalf("%s: HasEnabledWebhookSubscribers = %v, want %v", step, got, want)
+		}
+	}
+
+	assertHas("initial empty", false)
+
+	created, _, err := store.CreateWebhook(ctx, &site.ID, api.WebhookInput{
+		Name: "goal hook", URL: "https://hooks.example.com/goals", Enabled: true, Events: []string{webhooks.EventGoalConverted},
+	})
+	if err != nil {
+		t.Fatalf("create webhook: %v", err)
+	}
+	assertHas("after create", true)
+
+	if _, err := store.UpdateWebhook(ctx, created.ID, &site.ID, api.WebhookInput{
+		Name: "goal hook", URL: "https://hooks.example.com/goals", Enabled: false, Events: []string{webhooks.EventGoalConverted},
+	}); err != nil {
+		t.Fatalf("disable webhook: %v", err)
+	}
+	assertHas("after disable", false)
+
+	if _, err := store.UpdateWebhook(ctx, created.ID, &site.ID, api.WebhookInput{
+		Name: "goal hook", URL: "https://hooks.example.com/goals", Enabled: true, Events: []string{webhooks.EventGoalConverted},
+	}); err != nil {
+		t.Fatalf("re-enable webhook: %v", err)
+	}
+	assertHas("after re-enable", true)
+
+	if err := store.DeleteWebhook(ctx, created.ID, &site.ID); err != nil {
+		t.Fatalf("delete webhook: %v", err)
+	}
+	assertHas("after delete", false)
+
+	if _, _, err := store.CreateWebhook(ctx, &site.ID, api.WebhookInput{
+		Name: "site delete hook", URL: "https://hooks.example.com/goals", Enabled: true, Events: []string{webhooks.EventGoalConverted},
+	}); err != nil {
+		t.Fatalf("create second webhook: %v", err)
+	}
+	assertHas("before site delete", true)
+
+	if err := store.DeleteSite(ctx, site.ID); err != nil {
+		t.Fatalf("delete site: %v", err)
+	}
+	assertHas("after site delete", false)
+}

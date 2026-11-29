@@ -123,3 +123,108 @@ func BenchmarkApplyPageVisibleTime(b *testing.B) {
 		}
 	})
 }
+
+func TestSessionKpiUsesVisibleTimeWithLegacyFallback(t *testing.T) {
+	ctx := t.Context()
+	store, _, site := setupAppenderStore(t)
+	start := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
+	hit := api.Hit{SiteID: site.ID, SessionID: uuid.New(), PageID: uuid.New(), Path: "/", Timestamp: start}
+	if err := store.CreateHit(ctx, &hit); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.applyPageVisibleTime(ctx, []api.PageVisibleTimeSample{{SiteID: site.ID, PageID: hit.PageID, VisibleMS: 45000}}); err != nil {
+		t.Fatal(err)
+	}
+	params := api.AnalyticsParams{SiteID: site.ID, Start: start, End: start.Add(time.Hour), CompareStart: start, CompareEnd: start.Add(time.Hour)}
+	check := func(want float64, n int) {
+		t.Helper()
+		stats, err := store.GetSiteStats(ctx, params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		previous, err := store.GetComparisonStats(ctx, params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stats.TotalPageviews != n || stats.AvgSessionDuration != want || previous.AvgSessionDuration != want {
+			t.Fatalf("pageviews=%d current=%v comparison=%v", stats.TotalPageviews, stats.AvgSessionDuration, previous.AvgSessionDuration)
+		}
+	}
+	check(45, 1)
+	hit.ID = uuid.Nil
+	hit.Timestamp = start.Add(time.Minute)
+	if err := store.CreateHit(ctx, &hit); err != nil {
+		t.Fatal(err)
+	}
+	check(45, 2)
+	hit.SessionID = uuid.New()
+	hit.PageID = uuid.New()
+	for _, at := range []time.Time{start, start.Add(15 * time.Second)} {
+		hit.ID = uuid.Nil
+		hit.Timestamp = at
+		if err := store.CreateHit(ctx, &hit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(30, 4)
+}
+
+func TestVisibleTimeMediansUseIndividualFilteredViews(t *testing.T) {
+	ctx := t.Context()
+	store, _, site := setupAppenderStore(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	session := uuid.New()
+	add := func(path string, age time.Duration, ms int) {
+		t.Helper()
+		hit := api.Hit{SiteID: site.ID, PageID: uuid.New(), SessionID: session, Path: path, Timestamp: now.Add(-age)}
+		if err := store.CreateHit(ctx, &hit); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.applyPageVisibleTime(ctx, []api.PageVisibleTimeSample{{SiteID: site.ID, PageID: hit.PageID, VisibleMS: ms}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("/article", time.Minute, 0)
+	add("/article", time.Minute, 42_000)
+	add("/article", time.Minute, 43_000)
+	session = uuid.New()
+	add("/other", time.Minute, 72_000)
+	add("/article", 6*time.Minute, 999_000)
+	params := api.AnalyticsParams{SiteID: site.ID, Start: now.Add(-5 * time.Minute), End: now}
+	stats, err := store.GetSiteStats(ctx, params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.MedianVisibleMS == nil || *stats.MedianVisibleMS != 42_500 || len(stats.TopVisibleTimePages) != 2 ||
+		stats.TopVisibleTimePages[0].Path != "/other" || *stats.TopVisibleTimePages[1].MedianVisibleMS != 42_000 {
+		t.Fatalf("unexpected five-minute medians: %v %+v", stats.MedianVisibleMS, stats.TopVisibleTimePages)
+	}
+	params.Filters = []api.Filter{{Type: "path", Value: "/article"}}
+	stats, err = store.GetSiteStats(ctx, params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.MedianVisibleMS == nil || *stats.MedianVisibleMS != 42_000 || len(stats.TopVisibleTimePages) != 1 {
+		t.Fatalf("unexpected path-filtered medians: %v %+v", stats.MedianVisibleMS, stats.TopVisibleTimePages)
+	}
+
+	goal := api.Goal{SiteID: site.ID, Name: "Read article", Type: "path", Value: "/article"}
+	funnel := api.Funnel{SiteID: site.ID, Name: "Article journey", Steps: []api.FunnelStep{{Type: "path", Value: "/article"}, {Type: "path", Value: "/end"}}}
+	if err := store.CreateGoal(ctx, &goal); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CreateFunnel(ctx, &funnel); err != nil {
+		t.Fatal(err)
+	}
+	params.Filters = nil
+	for _, cohort := range []struct{ goals, funnels []uuid.UUID }{{goals: []uuid.UUID{goal.ID}}, {funnels: []uuid.UUID{funnel.ID}}} {
+		params.GoalIDs, params.FunnelIDs = cohort.goals, cohort.funnels
+		stats, err := store.GetSiteStats(ctx, params)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if stats.MedianVisibleMS == nil || *stats.MedianVisibleMS != 42_000 || len(stats.TopVisibleTimePages) != 1 {
+			t.Fatalf("unexpected cohort medians for %+v: %v %+v", cohort, stats.MedianVisibleMS, stats.TopVisibleTimePages)
+		}
+	}
+}

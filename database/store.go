@@ -74,6 +74,7 @@ type Store struct {
 
 	hitColumnsMu sync.Mutex
 	hitColumns   []string
+	hitColumnFns []hitAppenderValueFunc
 }
 
 // StoreOption configures a Store before Connect.
@@ -600,6 +601,12 @@ func (s *Store) DatabaseStatus() DatabaseStatus {
 		return DatabaseStatus{State: DatabaseStateFailed}
 	}
 	return s.status.snapshot()
+}
+
+// IsDatabaseHealthy returns true without taking the status RWMutex when the
+// store is healthy, avoiding per-request lock contention in HTTP middleware.
+func (s *Store) IsDatabaseHealthy() bool {
+	return s != nil && s.status.isHealthy()
 }
 
 // RecoveredDuringConnect reports whether this Store.Connect call completed an

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -163,160 +164,20 @@ func (s *Store) GetFunnelTimeseries(ctx context.Context, params api.AnalyticsPar
 		}
 	}
 
-	entryPaths := make(map[string]bool)
-	entryEvents := make(map[string]bool)
-	completionPaths := make(map[string]bool)
-	completionEvents := make(map[string]bool)
-
+	// Bucket aggregates cannot establish progression across bucket boundaries.
+	truncUnit := truncUnitForRange(params.Start, params.End)
+	entryCounts := make(map[time.Time]int)
+	completionCounts := make(map[time.Time]int)
 	for _, funnel := range funnels {
 		if len(funnel.Steps) == 0 {
 			continue
 		}
-		first := funnel.Steps[0]
-		last := funnel.Steps[len(funnel.Steps)-1]
-
-		if first.Type == "path" {
-			entryPaths[first.Value] = true
-		} else {
-			entryEvents[first.Value] = true
-		}
-
-		if last.Type == "path" {
-			completionPaths[last.Value] = true
-		} else {
-			completionEvents[last.Value] = true
-		}
-	}
-
-	if len(entryPaths) == 0 && len(entryEvents) == 0 && len(completionPaths) == 0 && len(completionEvents) == 0 {
-		return []api.FunnelSeriesPoint{}, nil
-	}
-
-	truncUnit := truncUnitForRange(params.Start, params.End)
-	rollupKind := rollupKindFromTruncUnit(truncUnit)
-	window := buildRollupWindow(params.Start, params.End, truncUnit)
-	entryCounts := make(map[time.Time]int)
-	completionCounts := make(map[time.Time]int)
-
-	entryPathValues := make([]string, 0, len(entryPaths))
-	for v := range entryPaths {
-		entryPathValues = append(entryPathValues, v)
-	}
-	entryEventValues := make([]string, 0, len(entryEvents))
-	for v := range entryEvents {
-		entryEventValues = append(entryEventValues, v)
-	}
-	completionPathValues := make([]string, 0, len(completionPaths))
-	for v := range completionPaths {
-		completionPathValues = append(completionPathValues, v)
-	}
-	completionEventValues := make([]string, 0, len(completionEvents))
-	for v := range completionEvents {
-		completionEventValues = append(completionEventValues, v)
-	}
-
-	if window.UseRollup {
-		if err := s.ensureFunnelRollups(ctx, rollupKind, params.SiteID, window.FullStart, window.FullEnd); err != nil {
+		if err := s.accumulateOrderedFunnelSeries(ctx, params, funnel.Steps, truncUnit, entryCounts, completionCounts); err != nil {
 			return nil, err
 		}
-		rollupEntries, rollupCompletions, err := s.queryFunnelRollupCounts(ctx, rollupKind, params.SiteID, window.FullStart, window.FullEnd, funnelIDs)
-		if err != nil {
-			return nil, err
-		}
-		for bucket, count := range rollupEntries {
-			entryCounts[bucket] += count
-		}
-		for bucket, count := range rollupCompletions {
-			completionCounts[bucket] += count
-		}
 	}
 
-	if window.Leading != nil {
-		edgeParams := params
-		edgeParams.Start = params.Start
-		edgeParams.End = *window.Leading
-		if len(entryPathValues) > 0 {
-			pathCounts, err := s.querySeriesCounts(ctx, "hits", "path", entryPathValues, edgeParams, truncUnit)
-			if err != nil {
-				return nil, err
-			}
-			for bucket, count := range pathCounts {
-				entryCounts[bucket] += count
-			}
-		}
-		if len(entryEventValues) > 0 {
-			eventCounts, err := s.querySeriesCounts(ctx, "events", "name", entryEventValues, edgeParams, truncUnit)
-			if err != nil {
-				return nil, err
-			}
-			for bucket, count := range eventCounts {
-				entryCounts[bucket] += count
-			}
-		}
-		if len(completionPathValues) > 0 {
-			pathCounts, err := s.querySeriesCounts(ctx, "hits", "path", completionPathValues, edgeParams, truncUnit)
-			if err != nil {
-				return nil, err
-			}
-			for bucket, count := range pathCounts {
-				completionCounts[bucket] += count
-			}
-		}
-		if len(completionEventValues) > 0 {
-			eventCounts, err := s.querySeriesCounts(ctx, "events", "name", completionEventValues, edgeParams, truncUnit)
-			if err != nil {
-				return nil, err
-			}
-			for bucket, count := range eventCounts {
-				completionCounts[bucket] += count
-			}
-		}
-	}
-
-	if window.Trailing != nil {
-		edgeStart := *window.Trailing
-		edgeParams := params
-		edgeParams.Start = edgeStart
-		edgeParams.End = params.End
-		if len(entryPathValues) > 0 {
-			pathCounts, err := s.querySeriesCounts(ctx, "hits", "path", entryPathValues, edgeParams, truncUnit)
-			if err != nil {
-				return nil, err
-			}
-			for bucket, count := range pathCounts {
-				entryCounts[bucket] += count
-			}
-		}
-		if len(entryEventValues) > 0 {
-			eventCounts, err := s.querySeriesCounts(ctx, "events", "name", entryEventValues, edgeParams, truncUnit)
-			if err != nil {
-				return nil, err
-			}
-			for bucket, count := range eventCounts {
-				entryCounts[bucket] += count
-			}
-		}
-		if len(completionPathValues) > 0 {
-			pathCounts, err := s.querySeriesCounts(ctx, "hits", "path", completionPathValues, edgeParams, truncUnit)
-			if err != nil {
-				return nil, err
-			}
-			for bucket, count := range pathCounts {
-				completionCounts[bucket] += count
-			}
-		}
-		if len(completionEventValues) > 0 {
-			eventCounts, err := s.querySeriesCounts(ctx, "events", "name", completionEventValues, edgeParams, truncUnit)
-			if err != nil {
-				return nil, err
-			}
-			for bucket, count := range eventCounts {
-				completionCounts[bucket] += count
-			}
-		}
-	}
-
-	buckets := buildSeriesBuckets(params.Start, params.End, truncUnit)
+	buckets := buildSeriesBuckets(params.Start.UTC(), params.End.UTC(), truncUnit)
 	series := make([]api.FunnelSeriesPoint, 0, len(buckets))
 	for _, bucket := range buckets {
 		series = append(series, api.FunnelSeriesPoint{
@@ -345,31 +206,12 @@ func (s *Store) GetFunnelStats(ctx context.Context, funnelID uuid.UUID, params a
 		Steps:    make([]api.FunnelStepStats, len(funnel.Steps)),
 	}
 
-	var previousStepSessions []uuid.UUID
-	var firstStepCount int
-
+	counts, err := s.queryOrderedFunnelStepCounts(ctx, params, funnel.Steps)
+	if err != nil {
+		return nil, err
+	}
 	for i, step := range funnel.Steps {
-		var currentSessions []uuid.UUID
-
-		stepSessionMap, err := s.queryFunnelStepSessions(ctx, params, step)
-		if err != nil {
-			return nil, err
-		}
-
-		if i == 0 {
-			for sid := range stepSessionMap {
-				currentSessions = append(currentSessions, sid)
-			}
-			firstStepCount = len(currentSessions)
-		} else {
-			for _, prevSid := range previousStepSessions {
-				if stepSessionMap[prevSid] {
-					currentSessions = append(currentSessions, prevSid)
-				}
-			}
-		}
-
-		count := len(currentSessions)
+		count := counts[i]
 		dropoff := 0
 		conversionRate := 0.0
 
@@ -390,12 +232,9 @@ func (s *Store) GetFunnelStats(ctx context.Context, funnelID uuid.UUID, params a
 			Dropoff:        dropoff,
 			ConversionRate: conversionRate,
 		}
-
-		previousStepSessions = currentSessions
 	}
-
-	stats.TotalEntries = firstStepCount
 	if len(stats.Steps) > 0 {
+		stats.TotalEntries = stats.Steps[0].Visitors
 		stats.TotalCompletions = stats.Steps[len(stats.Steps)-1].Visitors
 	}
 	if stats.TotalEntries > 0 {
@@ -471,7 +310,7 @@ func (s *Store) queryGoalConversions(
 		//nolint:gosec // filterSQL comes from allowlisted analytics filters
 		query += fmt.Sprintf(`
 			AND g.session_id IN (
-				SELECT DISTINCT h.session_id
+				SELECT h.session_id
 				FROM hits h
 				WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?%s
 			)
@@ -513,35 +352,157 @@ func (s *Store) addGoalConversionCounts(ctx context.Context, column, aggregate, 
 	return rows.Err()
 }
 
-func (s *Store) queryFunnelStepSessions(ctx context.Context, params api.AnalyticsParams, step api.FunnelStep) (map[uuid.UUID]bool, error) {
-	var query string
-	var args []any
-
-	if step.Type == "path" {
-		query = "SELECT DISTINCT session_id FROM hits WHERE site_id = ? AND timestamp >= ? AND timestamp <= ? AND path = ?"
-		args = []any{params.SiteID, params.Start, params.End, step.Value}
-	} else {
-		query = "SELECT DISTINCT session_id FROM events WHERE site_id = ? AND timestamp >= ? AND timestamp <= ? AND name = ?"
-		args = []any{params.SiteID, params.Start, params.End, step.Value}
+// buildOrderedFunnelCTEs chains one CTE per funnel step so each step retains the
+// earliest matching timestamp at or after the previous step inside DuckDB.
+// When multiple steps read the same table, a single materialized scan filters
+// the table once for all step values.
+func buildOrderedFunnelCTEs(params api.AnalyticsParams, steps []api.FunnelStep) (string, []any) {
+	var hitSteps, eventSteps int
+	var hitValues, eventValues []string
+	seenHits := make(map[string]struct{}, len(steps))
+	seenEvents := make(map[string]struct{}, len(steps))
+	for _, step := range steps {
+		if step.Type == "path" {
+			hitSteps++
+			if _, ok := seenHits[step.Value]; !ok {
+				seenHits[step.Value] = struct{}{}
+				hitValues = append(hitValues, step.Value)
+			}
+		} else {
+			eventSteps++
+			if _, ok := seenEvents[step.Value]; !ok {
+				seenEvents[step.Value] = struct{}{}
+				eventValues = append(eventValues, step.Value)
+			}
+		}
 	}
+
+	ctes := make([]string, 0, len(steps)+2)
+	args := make([]any, 0, len(steps)*4)
+
+	sharedHits := hitSteps >= 2
+	if sharedHits {
+		ctes = append(ctes, fmt.Sprintf(
+			"funnel_hits AS MATERIALIZED (SELECT session_id, path, timestamp FROM hits WHERE site_id = ? AND timestamp BETWEEN ? AND ? AND path IN (%s))",
+			buildPlaceholders(len(hitValues)),
+		))
+		args = append(args, params.SiteID, params.Start, params.End)
+		for _, v := range hitValues {
+			args = append(args, v)
+		}
+	}
+
+	sharedEvents := eventSteps >= 2
+	if sharedEvents {
+		ctes = append(ctes, fmt.Sprintf(
+			"funnel_events AS MATERIALIZED (SELECT session_id, name, timestamp FROM events WHERE site_id = ? AND timestamp BETWEEN ? AND ? AND name IN (%s))",
+			buildPlaceholders(len(eventValues)),
+		))
+		args = append(args, params.SiteID, params.Start, params.End)
+		for _, v := range eventValues {
+			args = append(args, v)
+		}
+	}
+
+	for i, step := range steps {
+		table, col, shared := "events", "name", sharedEvents
+		if step.Type == "path" {
+			table, col, shared = "hits", "path", sharedHits
+		}
+		if shared {
+			src := "funnel_" + table
+			if i == 0 {
+				ctes = append(ctes, fmt.Sprintf(
+					"step_0 AS MATERIALIZED (SELECT session_id, MIN(timestamp) AS ts FROM %s WHERE %s = ? GROUP BY session_id)",
+					src, col,
+				))
+			} else {
+				ctes = append(ctes, fmt.Sprintf(
+					"step_%d AS MATERIALIZED (SELECT t.session_id, MIN(t.timestamp) AS ts FROM %s t INNER JOIN step_%d p ON p.session_id = t.session_id AND t.timestamp >= p.ts WHERE t.%s = ? GROUP BY t.session_id)",
+					i, src, i-1, col,
+				))
+			}
+			args = append(args, step.Value)
+			continue
+		}
+		if i == 0 {
+			ctes = append(ctes, fmt.Sprintf(
+				"step_0 AS MATERIALIZED (SELECT session_id, MIN(timestamp) AS ts FROM %s WHERE site_id = ? AND timestamp BETWEEN ? AND ? AND %s = ? GROUP BY session_id)",
+				table, col,
+			))
+		} else {
+			ctes = append(ctes, fmt.Sprintf(
+				"step_%d AS MATERIALIZED (SELECT t.session_id, MIN(t.timestamp) AS ts FROM %s t INNER JOIN step_%d p ON p.session_id = t.session_id AND t.timestamp >= p.ts WHERE t.site_id = ? AND t.timestamp BETWEEN ? AND ? AND t.%s = ? GROUP BY t.session_id)",
+				i, table, i-1, col,
+			))
+		}
+		args = append(args, params.SiteID, params.Start, params.End, step.Value)
+	}
+	return "WITH " + strings.Join(ctes, ", "), args
+}
+
+func (s *Store) queryOrderedFunnelStepCounts(ctx context.Context, params api.AnalyticsParams, steps []api.FunnelStep) ([]int, error) {
+	counts := make([]int, len(steps))
+	if len(steps) == 0 {
+		return counts, nil
+	}
+	cte, args := buildOrderedFunnelCTEs(params, steps)
+	var b strings.Builder
+	b.WriteString(cte)
+	b.WriteString(" ")
+	for i := range steps {
+		if i > 0 {
+			b.WriteString(" UNION ALL ")
+		}
+		fmt.Fprintf(&b, "SELECT %d AS idx, COUNT(*)::BIGINT AS cnt FROM step_%d", i, i)
+	}
+	b.WriteString(" ORDER BY idx")
+
+	rows, err := s.db.QueryContext(ctx, b.String(), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var idx, cnt int
+		if err := rows.Scan(&idx, &cnt); err != nil {
+			return nil, err
+		}
+		if idx >= 0 && idx < len(counts) {
+			counts[idx] = cnt
+		}
+	}
+	return counts, rows.Err()
+}
+
+func (s *Store) accumulateOrderedFunnelSeries(ctx context.Context, params api.AnalyticsParams, steps []api.FunnelStep, truncUnit string, entryCounts, completionCounts map[time.Time]int) error {
+	cte, args := buildOrderedFunnelCTEs(params, steps)
+	bucketExpr := bucketSQL("ts", truncUnit)
+	lastIdx := len(steps) - 1
+	//nolint:gosec // cte and bucketExpr contain only fixed allowlisted SQL tokens.
+	query := fmt.Sprintf(`%s
+		SELECT bucket, SUM(entries)::BIGINT, SUM(completions)::BIGINT
+		FROM (
+			SELECT %s AS bucket, COUNT(*)::BIGINT AS entries, 0::BIGINT AS completions FROM step_0 GROUP BY 1
+			UNION ALL
+			SELECT %s AS bucket, 0::BIGINT AS entries, COUNT(*)::BIGINT AS completions FROM step_%d GROUP BY 1
+		)
+		GROUP BY bucket`, cte, bucketExpr, bucketExpr, lastIdx)
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("failed to query funnel step sessions: %w", err)
+		return err
 	}
 	defer rows.Close()
-
-	stepSessionMap := make(map[uuid.UUID]bool)
 	for rows.Next() {
-		var sid uuid.UUID
-		if err := rows.Scan(&sid); err != nil {
-			return nil, fmt.Errorf("failed to scan funnel session: %w", err)
+		var bucket time.Time
+		var entries, completions int
+		if err := rows.Scan(&bucket, &entries, &completions); err != nil {
+			return err
 		}
-		stepSessionMap[sid] = true
+		key := truncToUnit(bucket.UTC(), truncUnit)
+		entryCounts[key] += entries
+		completionCounts[key] += completions
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to read funnel session rows: %w", err)
-	}
-
-	return stepSessionMap, nil
+	return rows.Err()
 }

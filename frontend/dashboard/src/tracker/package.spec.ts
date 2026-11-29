@@ -42,7 +42,7 @@ describe('@hitkeep/tracker package entry', () => {
         const harness = packageHarness();
         const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>().mockResolvedValue(new Response(null, { status: 202 }));
         vi.stubGlobal('fetch', fetch);
-        const handle = init({ host: 'https://www.example.net/hitkeep', autoCapturePageviews: false, visibleTime: true, useBeacon: false }, harness.win);
+        const handle = init({ host: 'https://www.example.net/hitkeep', autoCapturePageviews: false, useBeacon: false }, harness.win);
         const hide = () => {
             for (const listener of harness.windowListeners['pagehide'] ?? []) {
                 listener(new PageTransitionEvent('pagehide'));
@@ -227,12 +227,12 @@ describe('@hitkeep/tracker package entry', () => {
         const harness = packageHarness();
 
         init({ host: 'https://stats.example.com' }, harness.win);
-        expect(harness.windowListeners['pagehide']?.length).toBe(1);
+        expect(harness.windowListeners['pagehide']?.length).toBe(2);
         cleanup();
         expect(harness.windowListeners['pagehide']?.length).toBe(0);
 
         init({ host: 'https://stats.example.com' }, harness.win);
-        expect(harness.windowListeners['pagehide']?.length).toBe(1);
+        expect(harness.windowListeners['pagehide']?.length).toBe(2);
         expect(harness.sendBeacon).toHaveBeenCalledTimes(2);
     });
 });

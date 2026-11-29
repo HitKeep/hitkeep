@@ -110,6 +110,7 @@ func (s *Service) TeamEntitlements(ctx context.Context, teamID uuid.UUID) *Entit
 		AllowSSO:                      true,
 		AllowCustomBranding:           true,
 		AllowExternalReportRecipients: true,
+		AllowTrafficAlerts:            !s.cloudHosted(),
 	}
 }
 
@@ -276,4 +277,8 @@ func (s *Service) userMaxTeams(ctx context.Context, userID uuid.UUID) int {
 		return 0
 	}
 	return ent.MaxTeams
+}
+
+func (s *Service) AllowsTrafficAlerts(ctx context.Context, actor, team uuid.UUID) bool {
+	return !s.cloudHosted() || s.BypassesCloudLimits(ctx, actor) || s.TeamBypassesCloudLimits(ctx, team) || s.TeamEntitlements(ctx, team).AllowTrafficAlerts
 }

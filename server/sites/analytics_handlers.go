@@ -113,6 +113,10 @@ func overviewStatsError(siteID uuid.UUID) api.SiteOverviewStats {
 }
 
 func (h *handler) handleGetSiteStats() http.HandlerFunc {
+	return h.handleGetSiteStatsReport(false)
+}
+
+func (h *handler) handleGetSiteStatsReport(breakdown bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		userID := shared.GetUserIDFromContext(r)
 		if userID == uuid.Nil {
@@ -179,6 +183,10 @@ func (h *handler) handleGetSiteStats() http.HandlerFunc {
 			return
 		}
 
+		if breakdown {
+			shared.WriteDimensionBreakdown(w, r, analyticsStore, params)
+			return
+		}
 		stats, err := analyticsStore.GetSiteStats(r.Context(), params)
 		if err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to get site stats", "error", err, "site_id", siteID)
