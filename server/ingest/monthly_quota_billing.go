@@ -31,6 +31,10 @@ type quotaDecision struct {
 }
 
 func (h *handler) dropMonthlyHit(ctx context.Context, siteID uuid.UUID) bool {
+	return h.dropMonthlyHitAt(ctx, siteID, time.Now().UTC())
+}
+
+func (h *handler) dropMonthlyHitAt(ctx context.Context, siteID uuid.UUID, now time.Time) bool {
 	if h.ctx.Config == nil || !h.ctx.Config.CloudHosted || h.ctx.Store == nil {
 		return false
 	}
@@ -40,7 +44,6 @@ func (h *handler) dropMonthlyHit(ctx context.Context, siteID uuid.UUID) bool {
 	}
 	q := &h.monthlyQuota
 	q.once.Do(func() { q.cache, _ = lru.New[uuid.UUID, *quotaDecision](8192) })
-	now := time.Now().UTC()
 	generation := h.ctx.Store.MonthlyQuotaGeneration()
 	if cached, ok := q.cache.Get(team); ok && now.Before(cached.until) && cached.generation == generation {
 		return cached.consume()
@@ -64,6 +67,13 @@ func (h *handler) dropMonthlyHit(ctx context.Context, siteID uuid.UUID) bool {
 				return false, err
 			}
 			if !operator {
+				expired, err := h.ctx.Store.MonthlyHitGraceExpired(ctx, team, now)
+				if err != nil {
+					return nil, err
+				}
+				entry.limited = expired
+			}
+			if entry.limited {
 				store := h.ctx.Store
 				if h.ctx.TenantStores != nil {
 					store, err = h.ctx.TenantStores.ForTenant(ctx, team)
@@ -75,7 +85,6 @@ func (h *handler) dropMonthlyHit(ctx context.Context, siteID uuid.UUID) bool {
 				if err != nil {
 					return false, err
 				}
-				entry.limited = true
 				entry.remaining.Store(database.CloudFreePlanMonthlyHitLimit*12/10 - hits)
 			}
 		}
@@ -91,7 +100,7 @@ func (h *handler) dropMonthlyHit(ctx context.Context, siteID uuid.UUID) bool {
 		return false
 	}
 	entry := result.(*quotaDecision)
-	return entry.generation == h.ctx.Store.MonthlyQuotaGeneration() && entry.consume()
+	return now.Before(entry.until) && entry.generation == h.ctx.Store.MonthlyQuotaGeneration() && entry.consume()
 }
 
 func (q *quotaDecision) consume() bool { return q.limited && q.remaining.Add(-1) < 0 }

@@ -4442,7 +4442,7 @@
             "upgradeAction": "Passer à Pro",
             "dismissAction": "Fermer l’avis",
             "hitsNear": "Vous avez utilisé {{current}} hits sur {{limit}} ce mois-ci.",
-            "hitsFull": "Votre limite mensuelle de hits est atteinte ({{current}} sur {{limit}}). Passez au forfait supérieur pour l’augmenter."
+            "hitsFull": "Vous avez utilisé {{current}} hits sur {{limit}} ce mois-ci. Avec Free, la collecte se met en pause uniquement au-delà de 120 % et au moins sept jours après l’envoi de notre e-mail au propriétaire de l’équipe."
         },
         "promotion": {
             "saving": "{{percent}} de réduction sur une facture",

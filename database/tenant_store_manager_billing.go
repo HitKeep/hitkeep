@@ -29,7 +29,7 @@ func (m *TenantStoreManager) ListEligibleCloudLifecycleRecipients(ctx context.Co
 		limit = 100
 	}
 	switch kind {
-	case CloudLifecycleMessageWelcome, CloudLifecycleMessageZeroHitDay2, CloudLifecycleMessageZeroHitDay6, CloudLifecycleMessageFreeRetentionReminder, CloudLifecycleMessageFreeRetentionPreTrim, CloudLifecycleMessageFreeLimitReminder:
+	case CloudLifecycleMessageWelcome, CloudLifecycleMessageZeroHitDay2, CloudLifecycleMessageZeroHitDay6, CloudLifecycleMessageFreeRetentionReminder, CloudLifecycleMessageFreeRetentionPreTrim, CloudLifecycleMessageFreeLimitReminder, CloudLifecycleMessageMonthlyHitWarning:
 	default:
 		return nil, fmt.Errorf("unsupported cloud lifecycle message kind %q", kind)
 	}
@@ -46,7 +46,7 @@ func (m *TenantStoreManager) ListEligibleCloudLifecycleRecipients(ctx context.Co
  LEFT JOIN cloud_lifecycle_messages clm ON clm.tenant_id=t.id AND clm.user_id=u.id AND clm.kind=?
  WHERE NOT EXISTS(SELECT 1 FROM tenant_archives WHERE tenant_id=t.id)
  AND clm.sent_at IS NULL AND COALESCE(clm.status,'')<>? AND COALESCE(clm.attempts,0)<?
- `, CloudConversionFirstHitReceived, kind, CloudLifecycleMessageStatusSent, CloudLifecycleMessageMaxAttempts)
+ `, CloudConversionFirstHitReceived, CloudLifecycleDeliveryKey(kind, now), CloudLifecycleMessageStatusSent, CloudLifecycleMessageMaxAttempts)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +91,7 @@ func (m *TenantStoreManager) ListEligibleCloudLifecycleRecipients(ctx context.Co
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return nil, err
 			}
-			if kind == CloudLifecycleMessageFreeLimitReminder {
+			if kind == CloudLifecycleMessageMonthlyHitWarning {
 				monthly, err = store.CurrentMonthlyHits(ctx, c.TenantID, now)
 				if err != nil {
 					return nil, err
@@ -103,16 +103,12 @@ func (m *TenantStoreManager) ListEligibleCloudLifecycleRecipients(ctx context.Co
 			if !c.FirstHitAt.IsZero() {
 				continue
 			}
-		case CloudLifecycleMessageFreeLimitReminder:
-			c.MonthlyLimitNear = monthly >= CloudFreePlanMonthlyHitLimit*8/10
-			if c.sites < CloudFreePlanSiteLimit && c.members < CloudFreePlanMemberLimit && !c.MonthlyLimitNear {
+		case CloudLifecycleMessageMonthlyHitWarning:
+			if monthly < CloudFreePlanMonthlyHitLimit*8/10 {
 				continue
 			}
-			exempt, err := m.shared.IsTeamOwnedByOperator(ctx, c.TenantID)
-			if err != nil {
-				return nil, err
-			}
-			if exempt {
+		case CloudLifecycleMessageFreeLimitReminder:
+			if c.sites < CloudFreePlanSiteLimit && c.members < CloudFreePlanMemberLimit {
 				continue
 			}
 		case CloudLifecycleMessageFreeRetentionReminder:
@@ -121,6 +117,15 @@ func (m *TenantStoreManager) ListEligibleCloudLifecycleRecipients(ctx context.Co
 			}
 		case CloudLifecycleMessageFreeRetentionPreTrim:
 			if c.FirstHitAt.After(now.AddDate(0, 0, -(CloudFreePlanRetentionDays-CloudRetentionPreTrimLeadDays))) || !c.FirstHitAt.After(now.AddDate(0, 0, -CloudFreePlanRetentionDays)) {
+				continue
+			}
+		}
+		if kind == CloudLifecycleMessageMonthlyHitWarning || kind == CloudLifecycleMessageFreeLimitReminder {
+			exempt, err := m.shared.IsTeamOwnedByOperator(ctx, c.TenantID)
+			if err != nil {
+				return nil, err
+			}
+			if exempt {
 				continue
 			}
 		}

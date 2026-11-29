@@ -1,8 +1,8 @@
-Subject: Your workspace has used 80% of its monthly hits
+Subject: Plano Free: aviso de consumo mensal
 
-Your workspace has used 80% of its monthly hits
+Plano Free: aviso de consumo mensal
 
-Your Free plan includes 10,000 hits per calendar month. Open the dashboard to check your usage and review upgrade options.
+Sua equipe usou pelo menos 80% dos 10.000 hits mensais. A coleta só é pausada se vocês ultrapassarem 12.000 hits neste mês civil (UTC) e já tiverem passado pelo menos sete dias desde o envio deste e-mail. A coleta é retomada no início do mês seguinte ou ao mudar para um plano pago. Nos planos Pro e Business, a coleta continua mesmo acima da cota mensal.
 
 Abrir painel: https://app.hitkeep.example/dashboard
 

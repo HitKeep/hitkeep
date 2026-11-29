@@ -103,6 +103,8 @@
     "cloud.retention_pretrim.heading": "Je oudste gegevens worden binnenkort verwijderd",
     "cloud.retention_pretrim.body": "Het Free-abonnement bewaart %d dagen aan data. Vanaf %s worden de oudste hits van %s verwijderd.",
     "cloud.retention_pretrim.reason": "Upgrade vóór die tijd om je volledige historie te bewaren voor trendvergelijkingen, audits en rapportages.",
+    "subject.cloud_monthly_hit_warning": "Free-abonnement: waarschuwing over je maandverbruik",
+    "cloud.monthly_hit_warning.body": "Je team heeft minstens 80% van de 10.000 maandelijkse hits verbruikt. De meting pauzeert pas als jullie deze kalendermaand (UTC) meer dan 12.000 hits bereiken én er minstens zeven dagen zijn verstreken sinds deze e-mail is verzonden. De meting wordt hervat aan het begin van de volgende maand of zodra je upgradet. Bij Pro en Business loopt de meting ook boven de maandlimiet door.",
     "subject.cloud_free_limit_reminder": "Je hebt de limieten van het gratis abonnement bereikt",
     "cloud.limit.heading": "Je team zit aan de limiet van het gratis abonnement",
     "cloud.limit.body": "%s heeft de capaciteit van het gratis abonnement bereikt (%d sites, %d teamleden).",

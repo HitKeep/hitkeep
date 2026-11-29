@@ -345,7 +345,7 @@ func TestZeroHitRescueStopsAfterActivation(t *testing.T) {
 	if err := store.Exec(t.Context(), "UPDATE site_activity_hourly_counts SET events=7999 WHERE site_id=?", site.ID); err != nil {
 		t.Fatal(err)
 	}
-	check(CloudLifecycleMessageFreeLimitReminder, now, 1)
+	check(CloudLifecycleMessageMonthlyHitWarning, now, 1)
 	used, err := store.CurrentMonthlyHits(t.Context(), buyer.TenantID, now)
 	if err != nil || used != 8000 {
 		t.Fatalf("monthly usage %d %v", used, err)
@@ -377,8 +377,8 @@ func TestSplitTeamUsageAndLifecycleAfterSiteTransfer(t *testing.T) {
 	}
 	mgr := NewTenantStoreManager(control, t.TempDir(), WithTenantDataPlane(true))
 	mgr.stores[team.TenantID] = analytics
-	recipients, err := mgr.ListEligibleCloudLifecycleRecipients(t.Context(), CloudLifecycleMessageFreeLimitReminder, now, 5)
-	if err != nil || len(recipients) != 1 || recipients[0].SiteDomain != site.Domain || !recipients[0].MonthlyLimitNear {
+	recipients, err := mgr.ListEligibleCloudLifecycleRecipients(t.Context(), CloudLifecycleMessageMonthlyHitWarning, now, 5)
+	if err != nil || len(recipients) != 1 || recipients[0].SiteDomain != site.Domain {
 		t.Fatalf("transferred activity: %+v %v", recipients, err)
 	}
 	usage, err := control.BuildTeamUsageSummary(t.Context(), team.TenantID, analytics)

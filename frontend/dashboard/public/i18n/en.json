@@ -4442,7 +4442,7 @@
             "upgradeAction": "Upgrade to Pro",
             "dismissAction": "Dismiss retention notice",
             "hitsNear": "You’ve used {{current}} of {{limit}} hits this month.",
-            "hitsFull": "You’ve reached your monthly hit limit ({{current}} of {{limit}}). Upgrade for more capacity."
+            "hitsFull": "You’ve used {{current}} of {{limit}} monthly hits. Free tracking pauses only above 120% and at least seven days after we email your team owner."
         },
         "promotion": {
             "saving": "{{percent}} off one invoice",

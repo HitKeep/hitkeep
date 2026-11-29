@@ -4442,7 +4442,7 @@
             "upgradeAction": "Passa a Pro",
             "dismissAction": "Chiudi avviso",
             "hitsNear": "Questo mese hai utilizzato {{current}} hit su {{limit}}.",
-            "hitsFull": "Hai raggiunto il limite mensile di hit ({{current}} su {{limit}}). Passa a un piano superiore per aumentarlo."
+            "hitsFull": "Questo mese hai utilizzato {{current}} hit su {{limit}}. Con Free, il monitoraggio si interrompe solo oltre il 120% e almeno sette giorni dopo l’invio dell’avviso al titolare del team."
         },
         "promotion": {
             "saving": "{{percent}} di sconto su una fattura",

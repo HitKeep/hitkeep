@@ -103,6 +103,8 @@
     "cloud.retention_pretrim.heading": "I tuoi dati più vecchi verranno presto rimossi",
     "cloud.retention_pretrim.body": "Il piano Free conserva %d giorni di dati. A partire dal %s, gli hit più vecchi di %s verranno rimossi.",
     "cloud.retention_pretrim.reason": "Fai upgrade prima di allora per conservare tutto lo storico per confronti di trend, audit e report.",
+    "subject.cloud_monthly_hit_warning": "Piano Free: avviso sul consumo mensile",
+    "cloud.monthly_hit_warning.body": "Il tuo team ha utilizzato almeno l’80% dei 10.000 hit mensili inclusi. Il monitoraggio si interrompe solo se superate 12.000 hit nel mese di calendario corrente (UTC) e sono trascorsi almeno sette giorni dall’invio di questa email. Riprende all’inizio del mese successivo o con il passaggio a un piano a pagamento. Con Pro e Business il monitoraggio continua anche oltre la quota mensile.",
     "subject.cloud_free_limit_reminder": "Hai raggiunto i limiti del piano gratuito",
     "cloud.limit.heading": "Il tuo team è al limite del piano gratuito",
     "cloud.limit.body": "%s ha raggiunto la capacità del piano gratuito (%d siti, %d membri).",

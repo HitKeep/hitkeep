@@ -78,6 +78,7 @@ func (w *CloudLifecycleWorker) RunAt(ctx context.Context, now time.Time) {
 	w.processKind(ctx, database.CloudLifecycleMessageFreeRetentionReminder, now.UTC())
 	w.processKind(ctx, database.CloudLifecycleMessageFreeRetentionPreTrim, now.UTC())
 	w.processKind(ctx, database.CloudLifecycleMessageFreeLimitReminder, now.UTC())
+	w.processKind(ctx, database.CloudLifecycleMessageMonthlyHitWarning, now.UTC())
 }
 
 func (w *CloudLifecycleWorker) processKind(ctx context.Context, kind string, now time.Time) {
@@ -95,6 +96,7 @@ func (w *CloudLifecycleWorker) processKind(ctx context.Context, kind string, now
 	}
 
 	links := cloudLifecycleLinks(w.conf)
+	deliveryKey := database.CloudLifecycleDeliveryKey(kind, now)
 	for _, recipient := range recipients {
 		if ctx.Err() != nil {
 			hklog.LoggerFromContext(ctx).Warn("CloudLifecycleWorker: context cancelled, halting sends", "kind", kind)
@@ -118,7 +120,7 @@ func (w *CloudLifecycleWorker) processKind(ctx context.Context, kind string, now
 			if markErr := store.MarkCloudLifecycleMessageFailed(ctx, database.CloudLifecycleMessageUpdate{
 				TenantID: recipient.TenantID,
 				UserID:   recipient.UserID,
-				Kind:     kind,
+				Kind:     deliveryKey,
 				Error:    details.Message,
 				Now:      now,
 			}); markErr != nil {
@@ -130,8 +132,7 @@ func (w *CloudLifecycleWorker) processKind(ctx context.Context, kind string, now
 		if err := store.MarkCloudLifecycleMessageSent(ctx, database.CloudLifecycleMessageUpdate{
 			TenantID: recipient.TenantID,
 			UserID:   recipient.UserID,
-			Kind:     kind,
-			Now:      now,
+			Kind:     deliveryKey,
 		}); err != nil {
 			hklog.LoggerFromContext(ctx).Error("CloudLifecycleWorker: failed to record sent email", "kind", kind, "tenant_id", recipient.TenantID, "user_id", recipient.UserID, "error", err)
 			continue
@@ -142,6 +143,8 @@ func (w *CloudLifecycleWorker) processKind(ctx context.Context, kind string, now
 
 func cloudLifecycleMailable(kind string, recipient database.CloudLifecycleRecipient, links mailables.CloudLifecycleLinks) mailer.Mailable {
 	switch kind {
+	case database.CloudLifecycleMessageMonthlyHitWarning:
+		return mailables.NewMonthlyHitReminder(recipient.Locale, links)
 	case database.CloudLifecycleMessageZeroHitDay2, database.CloudLifecycleMessageZeroHitDay6:
 		return mailables.NewCloudSetupReminder(recipient.Locale, kind == database.CloudLifecycleMessageZeroHitDay6, links)
 	case database.CloudLifecycleMessageWelcome:
@@ -171,9 +174,6 @@ func cloudLifecycleMailable(kind string, recipient database.CloudLifecycleRecipi
 			links,
 		)
 	case database.CloudLifecycleMessageFreeLimitReminder:
-		if recipient.MonthlyLimitNear {
-			return mailables.NewMonthlyHitReminder(recipient.Locale, links)
-		}
 		return mailables.NewCloudFreeLimitReminder(
 			recipient.Locale,
 			cloudLifecycleTeamName(recipient),

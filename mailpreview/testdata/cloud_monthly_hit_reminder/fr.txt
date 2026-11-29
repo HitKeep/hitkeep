@@ -1,8 +1,8 @@
-Subject: Your workspace has used 80% of its monthly hits
+Subject: Offre Free : utilisation du quota mensuel
 
-Your workspace has used 80% of its monthly hits
+Offre Free : utilisation du quota mensuel
 
-Your Free plan includes 10,000 hits per calendar month. Open the dashboard to check your usage and review upgrade options.
+Votre équipe a utilisé au moins 80 % de ses 10 000 hits mensuels. La collecte se met en pause uniquement si vous dépassez 12 000 hits ce mois civil (UTC) et qu’au moins sept jours se sont écoulés depuis l’envoi de cet e-mail. Elle reprend au début du mois suivant ou dès le passage à une offre payante. Avec Pro et Business, la collecte continue au-delà du quota mensuel.
 
 Ouvrir le tableau de bord: https://app.hitkeep.example/dashboard
 

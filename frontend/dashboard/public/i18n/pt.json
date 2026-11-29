@@ -4442,7 +4442,7 @@
             "upgradeAction": "Fazer upgrade para Pro",
             "dismissAction": "Dispensar aviso",
             "hitsNear": "Você usou {{current}} de {{limit}} hits neste mês.",
-            "hitsFull": "Você atingiu o limite mensal de hits ({{current}} de {{limit}}). Faça upgrade para aumentar a capacidade."
+            "hitsFull": "Você usou {{current}} de {{limit}} hits neste mês. No Free, a coleta só é pausada acima de 120% e pelo menos sete dias após o envio do aviso por e-mail ao proprietário da equipe."
         },
         "promotion": {
             "saving": "{{percent}} de desconto em uma fatura",

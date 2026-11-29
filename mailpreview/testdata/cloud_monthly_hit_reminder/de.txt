@@ -1,8 +1,8 @@
-Subject: Dein Workspace hat 80 % des monatlichen Kontingents erreicht
+Subject: Free-Tarif: Hinweis zu deinem Monatskontingent
 
-Dein Workspace hat 80 % des monatlichen Kontingents erreicht
+Free-Tarif: Hinweis zu deinem Monatskontingent
 
-Dein Free-Tarif umfasst 10.000 Hits pro Kalendermonat. Im Dashboard siehst du deinen Verbrauch und die verfügbaren Tarife.
+Dein Team hat mindestens 80 % der 10.000 monatlichen Hits verbraucht. Das Tracking pausiert erst, wenn ihr in diesem Kalendermonat (UTC) mehr als 12.000 Hits erreicht und seit dem Versand dieser E-Mail mindestens sieben Tage vergangen sind. Zum Monatswechsel oder mit einem Upgrade läuft das Tracking wieder. Bei Pro und Business läuft es auch über das Monatskontingent hinaus weiter.
 
 Dashboard öffnen: https://app.hitkeep.example/dashboard
 
