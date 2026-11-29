@@ -520,7 +520,7 @@ func (h *handler) handleUpdateUserPreferences() http.HandlerFunc {
 			return
 		}
 
-		prefs, err := validateUserPreferences(payload.DefaultLocale)
+		prefs, err := validateUserPreferences(payload)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
@@ -532,7 +532,12 @@ func (h *handler) handleUpdateUserPreferences() http.HandlerFunc {
 			return
 		}
 
-		shared.WriteJSON(r.Context(), w, http.StatusOK, prefs)
+		saved, err := h.ctx.Store.GetUserPreferences(r.Context(), userID)
+		if err != nil {
+			http.Error(w, "Internal server error", 500)
+			return
+		}
+		shared.WriteJSON(r.Context(), w, http.StatusOK, saved)
 	}
 }
 

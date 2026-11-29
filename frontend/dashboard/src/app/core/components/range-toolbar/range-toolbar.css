@@ -1,4 +1,5 @@
-.range-toolbar__range-group {
+.range-toolbar__range-group,
+.range-toolbar__actions {
     --p-selectbutton-border-radius: 0.8rem;
     --p-togglebutton-background: transparent;
     --p-togglebutton-border-color: transparent;
@@ -41,7 +42,15 @@
     padding: 0.2rem;
 }
 
-:host-context(.p-dark) .range-toolbar__range-group {
+.range-toolbar__actions {
+    --p-button-secondary-background: transparent;
+    --p-button-secondary-color: var(--p-text-muted-color);
+    --p-button-secondary-hover-background: var(--p-content-background);
+    --p-button-secondary-hover-color: var(--p-text-color);
+}
+
+:host-context(.p-dark) .range-toolbar__range-group,
+:host-context(.p-dark) .range-toolbar__actions {
     --p-togglebutton-content-checked-background: var(--p-surface-950);
     --p-togglebutton-content-checked-shadow: none;
     --p-button-secondary-background: var(--p-surface-950);
@@ -52,6 +61,37 @@
     --p-select-dropdown-color: var(--p-surface-400);
     border-color: var(--p-surface-700);
     background: var(--p-surface-800);
+}
+
+:host-context(.p-dark) .range-toolbar__actions {
+    --p-button-secondary-background: transparent;
+    --p-button-secondary-color: var(--p-surface-300);
+    --p-button-secondary-hover-background: var(--p-surface-950);
+    --p-button-secondary-hover-color: var(--p-surface-0);
+}
+
+.range-toolbar__divider {
+    width: 1px;
+    height: 1.25rem;
+    background: var(--p-content-border-color);
+    margin-inline: 0.125rem;
+}
+
+:host ::ng-deep .range-toolbar__compare-button {
+    min-height: 2.1rem;
+    white-space: nowrap;
+}
+
+:host ::ng-deep .range-toolbar__compare-button--active .p-button {
+    background: var(--p-content-background);
+    color: var(--p-text-color);
+    box-shadow: 0 4px 12px -6px color-mix(in srgb, var(--p-surface-950) 28%, transparent);
+}
+
+:host-context(.p-dark) ::ng-deep .range-toolbar__compare-button--active .p-button {
+    background: var(--p-surface-950);
+    color: var(--p-surface-0);
+    box-shadow: none;
 }
 
 :host ::ng-deep .range-toolbar__preset-select.p-selectbutton {
@@ -74,7 +114,13 @@
     max-width: min(12rem, 44vw);
 }
 
-:host ::ng-deep .range-toolbar__more-select-control.p-select.p-inputwrapper-filled {
+:host ::ng-deep .range-toolbar__more-select-control.p-select:hover {
+    --p-select-color: var(--p-text-color);
+    --p-select-placeholder-color: var(--p-text-color);
+    --p-select-dropdown-color: var(--p-text-color);
+}
+
+:host ::ng-deep .range-toolbar__more-select-control--active.p-select {
     --p-select-background: var(--p-content-background);
     --p-select-color: var(--p-text-color);
     --p-select-placeholder-color: var(--p-text-color);
@@ -82,7 +128,7 @@
     --p-select-shadow: 0 4px 12px -6px color-mix(in srgb, var(--p-surface-950) 28%, transparent);
 }
 
-:host-context(.p-dark) ::ng-deep .range-toolbar__more-select-control.p-select.p-inputwrapper-filled {
+:host-context(.p-dark) ::ng-deep .range-toolbar__more-select-control--active.p-select {
     --p-select-background: var(--p-surface-950);
     --p-select-shadow: none;
 }
@@ -96,17 +142,29 @@
 }
 
 :host ::ng-deep .range-toolbar__refresh-button {
-    width: 2.35rem;
-    min-width: 2.35rem;
-    min-height: 2.35rem;
+    width: 2.1rem;
+    min-width: 2.1rem;
+    min-height: 2.1rem;
     padding-inline: 0;
+}
+
+:host ::ng-deep .range-toolbar__compare-calendar .p-datepicker-panel {
+    width: 100%;
+    border: 0;
+    box-shadow: none;
+    padding: 0.5rem;
+}
+
+:host ::ng-deep .range-toolbar__compare-calendar .p-datepicker-calendar-container,
+:host ::ng-deep .range-toolbar__compare-calendar .p-datepicker-calendar {
+    width: 100%;
 }
 
 @media (max-width: 640px) {
     .range-toolbar__controls {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) max-content;
-        align-items: start;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
         gap: 0.5rem;
     }
 
@@ -114,8 +172,6 @@
         --p-togglebutton-content-sm-padding: 0.34rem 0.42rem;
         --p-button-sm-padding-x: 0.62rem;
         --p-select-sm-padding-x: 0.62rem;
-        grid-column: 1;
-        grid-row: 1;
         min-width: 0;
         width: 100%;
         flex-wrap: wrap;
@@ -149,16 +205,11 @@
     }
 
     .range-toolbar__summary {
-        grid-column: 1 / -1;
+        flex-basis: 100%;
     }
 
-    .range-toolbar__refresh {
-        grid-column: 2;
-        grid-row: 1;
-        display: inline-flex;
-        width: max-content;
-        margin-left: 0;
-        justify-self: end;
+    .range-toolbar__actions {
+        margin-left: auto;
     }
 }
 

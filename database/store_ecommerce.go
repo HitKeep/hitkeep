@@ -374,54 +374,85 @@ func (s *Store) loadEcommerceDataset(ctx context.Context, params api.EcommercePa
 	return dataset, nil
 }
 
+// Matches ecommerceSignalEventNames — view_item/add_to_cart/product_viewed are
+// never consumed by loadEcommerceDataset, so excluding them avoids fetching and
+// JSON-unmarshaling high-volume browsing events.
+const ecommerceEventsFilterSQL = `('purchase', 'order_completed', 'refund', 'begin_checkout', 'checkout_started')`
+
 func (s *Store) listEcommerceEvents(ctx context.Context, params api.EcommerceParams) ([]ecommerceEventRecord, error) {
 	filterSQL, filterArgs := buildHitFilters(params.Filters, "h")
 
-	withParts := []string{`event_scope AS (
-		SELECT DISTINCT session_id FROM events WHERE site_id = ? AND timestamp >= ? AND timestamp <= ?
-	)`}
+	withParts := []string{
+		`scoped_events AS MATERIALIZED (
+			SELECT session_id, name, timestamp, properties
+			FROM events
+			WHERE site_id = ? AND timestamp >= ? AND timestamp <= ?
+				AND name IN ` + ecommerceEventsFilterSQL + `
+		)`,
+		`event_scope AS MATERIALIZED (
+			SELECT DISTINCT session_id FROM scoped_events
+		)`,
+	}
 	args := []any{params.SiteID, params.Start, params.End}
 
+	hitScopeCTE := "event_scope"
+	joinScope := ""
 	if len(params.Filters) > 0 {
 		withParts = append(withParts, fmt.Sprintf(`
-		session_scope AS (
+		session_scope AS MATERIALIZED (
 			SELECT DISTINCT h.session_id
 			FROM hits h
-			INNER JOIN event_scope es ON es.session_id = h.session_id
+			SEMI JOIN event_scope es ON es.session_id = h.session_id
 			WHERE h.site_id = ? AND h.timestamp <= ?%s
-		)
-	`, filterSQL))
+		)`, filterSQL))
 		args = append(args, params.SiteID, params.End)
 		args = append(args, filterArgs...)
+		hitScopeCTE = "session_scope"
+		joinScope = "SEMI JOIN session_scope ss ON ss.session_id = e.session_id"
 	}
 
-	withParts = append(withParts, `
+	withParts = append(withParts, fmt.Sprintf(`
+		scoped_hits AS MATERIALIZED (
+			SELECT
+				h.site_id,
+				h.session_id,
+				h.timestamp,
+				h.utm_source,
+				h.utm_medium,
+				h.utm_campaign,
+				h.referrer,
+				h.viewport_width,
+				h.country_code,
+				h.city,
+				h.provider,
+				h.asn,
+				h.asn_org
+			FROM hits h
+			SEMI JOIN %s hs ON hs.session_id = h.session_id
+			WHERE h.site_id = ? AND h.timestamp <= ?
+		),
+		hit_referrers AS MATERIALIZED (
+			SELECT referrer, hk_external_referrer(referrer, site_id) AS referrer_name
+			FROM (SELECT DISTINCT referrer, site_id FROM scoped_hits)
+		),
 		session_attrs AS (
 			SELECT
 				h.session_id,
 				arg_min(COALESCE(NULLIF(TRIM(h.utm_source), ''), '(Unspecified)'), h.timestamp) AS utm_source,
 				arg_min(COALESCE(NULLIF(TRIM(h.utm_medium), ''), '(Unspecified)'), h.timestamp) AS utm_medium,
 				arg_min(COALESCE(NULLIF(TRIM(h.utm_campaign), ''), '(Unspecified)'), h.timestamp) AS utm_campaign,
-				arg_min(hk_external_referrer(h.referrer, h.site_id), h.timestamp) AS referrer,
+				arg_min(r.referrer_name, h.timestamp) AS referrer,
 				arg_min(hk_device(h.viewport_width), h.timestamp) AS device,
 				arg_min(hk_country(h.country_code), h.timestamp) AS country,
 				arg_min(COALESCE(NULLIF(TRIM(h.city), ''), '(Unknown)'), h.timestamp) AS city,
 				arg_min(COALESCE(NULLIF(TRIM(h.provider), ''), '(Unknown)'), h.timestamp) AS provider,
 				arg_min(hk_asn(h.asn, h.asn_org), h.timestamp) AS asn
-			FROM hits h
-			INNER JOIN event_scope es ON es.session_id = h.session_id
-			WHERE h.site_id = ? AND h.timestamp <= ?
+			FROM scoped_hits h
+			LEFT JOIN hit_referrers r ON r.referrer IS NOT DISTINCT FROM h.referrer
 			GROUP BY h.session_id
-		)
-	`)
+		)`, hitScopeCTE))
 	args = append(args, params.SiteID, params.End)
 
-	joinScope := ""
-	if len(params.Filters) > 0 {
-		joinScope = "INNER JOIN session_scope ss ON ss.session_id = e.session_id"
-	}
-
-	args = append(args, params.SiteID, params.Start, params.End)
 	// #nosec G201 -- query fragments are assembled from fixed internal SQL templates plus parameterized filter clauses.
 	query := fmt.Sprintf(`
 		WITH %s
@@ -438,11 +469,9 @@ func (s *Store) listEcommerceEvents(ctx context.Context, params api.EcommercePar
 			sa.city,
 			sa.provider,
 			sa.asn
-		FROM events e
+		FROM scoped_events e
 		%s
 		LEFT JOIN session_attrs sa ON sa.session_id = e.session_id
-		WHERE e.site_id = ? AND e.timestamp >= ? AND e.timestamp <= ?
-			AND e.name IN ('purchase', 'refund', 'begin_checkout', 'view_item', 'add_to_cart', 'product_viewed', 'checkout_started', 'order_completed')
 		ORDER BY e.timestamp
 	`, strings.Join(withParts, ","), joinScope)
 

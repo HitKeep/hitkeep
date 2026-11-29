@@ -139,3 +139,69 @@ func TestRecordEventActivityAggregatesBatchPerSite(t *testing.T) {
 		t.Fatalf("expected 3 counted events, got %d", totalEvents)
 	}
 }
+
+func TestRecordHitActivityMultiSiteBatchesAccumulateAcrossTransactions(t *testing.T) {
+	store := setupTenantStore(t)
+	ctx := context.Background()
+
+	userID, err := store.CreateUser(ctx, "activity-multi@example.com", "hash")
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	siteA, err := store.CreateSite(ctx, userID, "alpha.activity-multi.test")
+	if err != nil {
+		t.Fatalf("create siteA: %v", err)
+	}
+	siteB, err := store.CreateSite(ctx, userID, "beta.activity-multi.test")
+	if err != nil {
+		t.Fatalf("create siteB: %v", err)
+	}
+
+	base := time.Now().UTC().Truncate(time.Hour).Add(-2 * time.Hour)
+	if err := store.RecordHitActivity(ctx, []*api.Hit{
+		{SiteID: siteA.ID, Timestamp: base.Add(10 * time.Minute), Hostname: new("a1.test")},
+		{SiteID: siteB.ID, Timestamp: base.Add(5 * time.Minute), Hostname: new("b1.test")},
+		{SiteID: siteA.ID, Timestamp: base.Add(20 * time.Minute), Hostname: new("a2.test")},
+	}); err != nil {
+		t.Fatalf("first multi-site batch: %v", err)
+	}
+	if err := store.RecordHitActivity(ctx, []*api.Hit{
+		{SiteID: siteA.ID, Timestamp: base.Add(2 * time.Minute), Hostname: new("a-older.test")},
+		{SiteID: siteB.ID, Timestamp: base.Add(time.Hour), Hostname: new("b2.test")},
+	}); err != nil {
+		t.Fatalf("second multi-site batch: %v", err)
+	}
+
+	statusA, err := store.GetSiteTrackingStatus(ctx, siteA.ID, base.Add(2*time.Hour))
+	if err != nil || statusA == nil {
+		t.Fatalf("statusA: %+v err=%v", statusA, err)
+	}
+	if !statusA.FirstHitAt.Equal(base.Add(2*time.Minute)) || !statusA.LastHitAt.Equal(base.Add(20*time.Minute)) {
+		t.Fatalf("unexpected siteA timestamps: first=%v last=%v", statusA.FirstHitAt, statusA.LastHitAt)
+	}
+	if statusA.LastHostname != "a2.test" {
+		t.Fatalf("siteA hostname = %q, want a2.test", statusA.LastHostname)
+	}
+
+	statusB, err := store.GetSiteTrackingStatus(ctx, siteB.ID, base.Add(2*time.Hour))
+	if err != nil || statusB == nil {
+		t.Fatalf("statusB: %+v err=%v", statusB, err)
+	}
+	if !statusB.FirstHitAt.Equal(base.Add(5*time.Minute)) || !statusB.LastHitAt.Equal(base.Add(time.Hour)) {
+		t.Fatalf("unexpected siteB timestamps: first=%v last=%v", statusB.FirstHitAt, statusB.LastHitAt)
+	}
+	if statusB.LastHostname != "b2.test" {
+		t.Fatalf("siteB hostname = %q, want b2.test", statusB.LastHostname)
+	}
+
+	var hitsA, hitsB int
+	if err := store.DB().QueryRowContext(ctx, "SELECT COALESCE(SUM(hits), 0) FROM site_activity_hourly_counts WHERE site_id = ?", siteA.ID).Scan(&hitsA); err != nil {
+		t.Fatalf("sum siteA hits: %v", err)
+	}
+	if err := store.DB().QueryRowContext(ctx, "SELECT COALESCE(SUM(hits), 0) FROM site_activity_hourly_counts WHERE site_id = ?", siteB.ID).Scan(&hitsB); err != nil {
+		t.Fatalf("sum siteB hits: %v", err)
+	}
+	if hitsA != 3 || hitsB != 2 {
+		t.Fatalf("unexpected accumulated hourly hits: siteA=%d siteB=%d", hitsA, hitsB)
+	}
+}

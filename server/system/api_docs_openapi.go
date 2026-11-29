@@ -8,9 +8,15 @@ import (
 	"hitkeep/server/shared"
 )
 
+// Billing builds register the hosted-only dashboard contract.
+var hostedOpenAPI func(map[string]any)
+
 func OpenAPISpecV1(publicURL string) map[string]any {
 	spec := openAPIDiscoverySpecV1(publicURL)
 	addAgentRegistrationOpenAPI(spec)
+	if hostedOpenAPI != nil {
+		hostedOpenAPI(spec["paths"].(map[string]any))
+	}
 	return spec
 }
 
@@ -58,6 +64,9 @@ func OpenAPISpecV1ForRuntime(publicURL string, ctx *shared.Context) map[string]a
 	if !ctx.A2AAvailable() {
 		delete(paths, "/.well-known/agent-card.json")
 		delete(paths, "/api/a2a/message:send")
+	}
+	if hostedOpenAPI != nil && ctx != nil && ctx.Config != nil && ctx.Config.CloudHosted {
+		hostedOpenAPI(paths)
 	}
 	commerce := ctx != nil && cloud.CommerceAvailable(ctx.Config) && ctx.Store != nil && (ctx.Cluster == nil || ctx.Cluster.IsLeader())
 	if !commerce {

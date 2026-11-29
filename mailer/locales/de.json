@@ -1,5 +1,9 @@
 {
   "messages": {
+    "traffic.spike": "Traffic-Anstieg",
+    "traffic.drop": "Traffic-Rückgang",
+    "traffic.outage": "Tracking-Ausfall",
+    "traffic.counts": "%d Seitenaufrufe, %g erwartet",
     "footer.powered_by": "Bereitgestellt von",
     "footer.tagline": "Die datenschutzfreundliche Analytics-Plattform als Single Binary.",
     "footer.imprint": "Impressum",

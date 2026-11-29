@@ -56,7 +56,7 @@ type dirtyRollupBucketKey struct {
 	bucketUnix int64
 }
 
-func (s *Store) markDirtyRollupBuckets(ctx context.Context, buckets []dirtyRollupBucket) error {
+func markDirtyRollupBucketsExec(ctx context.Context, exec sqlExecContext, buckets []dirtyRollupBucket) error {
 	if len(buckets) == 0 {
 		return nil
 	}
@@ -89,7 +89,7 @@ func (s *Store) markDirtyRollupBuckets(ctx context.Context, buckets []dirtyRollu
 
 	placeholders := strings.Repeat(", (?, ?, ?, ?, ?)", len(args)/5)[2:]
 	// #nosec G202 -- placeholders is only repeated "(?, ?, ?, ?, ?)" groups; every value is a bound arg.
-	if _, err := s.db.ExecContext(ctx, `
+	if _, err := exec.ExecContext(ctx, `
 		INSERT INTO rollup_dirty_buckets (site_id, rollup_type, bucket_unit, bucket, updated_at)
 		VALUES `+placeholders+`
 		ON CONFLICT (site_id, rollup_type, bucket_unit, bucket) DO UPDATE SET

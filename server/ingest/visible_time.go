@@ -131,7 +131,7 @@ func (h *handler) handleVisibleTime(quota *visibleTimeQuota) http.HandlerFunc {
 		userIP := shared.GetRealIP(r, trustedProxies)
 		if h.ctx.IPFilter != nil && h.ctx.IPFilter.EvaluateTraffic(site.ID, blocking.TrafficExclusionContext{
 			IP:          userIP,
-			CountryCode: shared.CountryCodeFromRequest(r, trustedProxies),
+			CountryCode: shared.CountryCodeFromRequestWithIP(r, trustedProxies, userIP),
 			UserAgent:   r.UserAgent(),
 		}).Blocked {
 			h.recordRejection()

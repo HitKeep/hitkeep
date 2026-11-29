@@ -3,11 +3,13 @@ import { toggleDimensionFilter } from '@core/analytics/filter-utils';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { isIntradayPeriod } from '@core/analytics/comparison-period';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { TranslocoDecimalPipe } from '@jsverse/transloco-locale';
+import { TranslocoDecimalPipe, TranslocoLocaleService } from '@jsverse/transloco-locale';
 import { CardModule } from '@openng/optimus-ui/card';
 import { SiteService } from '@features/sites/services/site.service';
 import { injectStatsQuery, type StatsQueryMode } from '@features/analytics/services/stats-query';
+import { FilterChipItem, FilterChipRow, type FilterScopeChip } from '@components/filter-chip-row/filter-chip-row';
 import { PageState } from '@components/page-state/page-state';
+import { translateRangeLabel } from '@components/range-toolbar/range-labels';
 import { KpiComparisonCards } from '@features/analytics/components/kpi-comparison-cards';
 import { kpiBaseline, type KpiComparisonCard } from '@features/analytics/components/kpi-comparison-metric';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
@@ -26,7 +28,7 @@ interface MetricFilter {
 @Component({
     selector: 'app-utm-analytics',
     standalone: true,
-    imports: [TranslocoPipe, TranslocoDecimalPipe, CardModule, PageState, ReportRangeToolbar, KpiComparisonCards, MetricCardGroup, SeriesChart],
+    imports: [TranslocoPipe, TranslocoDecimalPipe, CardModule, FilterChipRow, PageState, ReportRangeToolbar, KpiComparisonCards, MetricCardGroup, SeriesChart],
     templateUrl: './utm-analytics.html',
     styleUrl: './utm-analytics.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -34,11 +36,13 @@ interface MetricFilter {
 export class UtmAnalytics {
     protected siteService = inject(SiteService);
     private transloco = inject(TranslocoService);
+    private localeService = inject(TranslocoLocaleService);
     private destroyRef = inject(DestroyRef);
     private realtimeRefresh = inject(RealtimeRefreshCoordinator);
     private readonly reportRange = injectReportRange();
     private readonly activeLanguage = injectActiveLang();
     private statsQuery = injectStatsQuery();
+    protected readonly breakdownRequest = this.statsQuery.reportRequest;
 
     protected stats = this.statsQuery.stats;
     protected isStatsLoading = this.statsQuery.isLoading;
@@ -55,10 +59,23 @@ export class UtmAnalytics {
     protected isRefreshing = computed(() => this.isStatsLoading());
     protected readonly isShortRange = computed(() => isIntradayPeriod(this.statsQuery.currentRange()));
     protected activeFilters = signal<MetricFilter[]>([]);
-    protected hasFilters = computed(() => this.activeFilters().length > 0);
-    protected filterChips = computed(() => {
+    protected readonly scopeChips = computed<FilterScopeChip[]>(() => {
         this.activeLanguage();
-        return this.activeFilters().map((filter) => ({ ...filter, label: this.filterLabel(filter) }));
+        const selected = this.reportRange.selectedRange();
+        const customDates = this.reportRange.customRangeDates();
+        const label =
+            selected.value === 'custom' && customDates?.[0] && customDates?.[1]
+                ? new Intl.DateTimeFormat(this.localeService.getLocale(), { month: 'short', day: 'numeric' }).formatRange(customDates[0], customDates[1])
+                : translateRangeLabel(this.transloco, selected.value);
+        return [{ key: 'window:range', label, icon: 'pi-calendar' }];
+    });
+    protected readonly filterChips = computed<FilterChipItem[]>(() => {
+        this.activeLanguage();
+        return this.activeFilters().map((filter) => ({
+            key: `${filter.type}:${filter.value}`,
+            label: this.filterLabel(filter),
+            remove: () => this.removeFilter(filter.type, filter.value)
+        }));
     });
 
     protected readonly utmSeriesData = computed<SeriesChartPoint[]>(() => {
@@ -171,6 +188,7 @@ export class UtmAnalytics {
                         isLoading: loading,
                         isRowClickable: true,
                         activeValue: this.activeFilterValue('utm_campaign'),
+                        dimension: 'utm_campaign',
                         filterType: 'utm_campaign'
                     },
                     {
@@ -182,6 +200,7 @@ export class UtmAnalytics {
                         isLoading: loading,
                         isRowClickable: true,
                         activeValue: this.activeFilterValue('utm_source'),
+                        dimension: 'utm_source',
                         filterType: 'utm_source'
                     },
                     {
@@ -193,6 +212,7 @@ export class UtmAnalytics {
                         isLoading: loading,
                         isRowClickable: true,
                         activeValue: this.activeFilterValue('utm_medium'),
+                        dimension: 'utm_medium',
                         filterType: 'utm_medium'
                     },
                     {
@@ -204,6 +224,7 @@ export class UtmAnalytics {
                         isLoading: loading,
                         isRowClickable: true,
                         activeValue: this.activeFilterValue('utm_content'),
+                        dimension: 'utm_content',
                         filterType: 'utm_content'
                     },
                     {
@@ -215,6 +236,7 @@ export class UtmAnalytics {
                         isLoading: loading,
                         isRowClickable: true,
                         activeValue: this.activeFilterValue('utm_term'),
+                        dimension: 'utm_term',
                         filterType: 'utm_term'
                     }
                 ]

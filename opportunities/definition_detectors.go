@@ -2,6 +2,7 @@ package opportunities
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -468,19 +469,22 @@ func formatWebVitalRating(rating api.WebVitalRating) string {
 }
 
 func trafficQualityOpportunity(definition OpportunityDefinition, input DetectorInput, source trafficSourceEvidence, generatedAt time.Time) database.OpportunityInput {
+	share := int(math.Round(100 * float64(source.Hits) / float64(source.TotalPageviews)))
 	copyParams := map[string]any{
 		"source":          source.Name,
 		"source_hits":     source.Hits,
+		"share_pct":       share,
 		"total_pageviews": source.TotalPageviews,
 		"sessions":        source.Sessions,
 	}
 	evidence := []api.OpportunityEvidence{
 		{ID: "top_source", LabelKey: "opportunities.evidence.top_source", Value: source.Name},
+		{ID: "share_pct", LabelKey: "opportunities.evidence.share_pct", Value: fmt.Sprintf("%d%%", share)},
 		{ID: "source_hits", LabelKey: "opportunities.evidence.source_hits", Value: fmt.Sprintf("%d", source.Hits)},
 		{ID: "total_pageviews", LabelKey: "opportunities.evidence.total_pageviews", Value: fmt.Sprintf("%d", source.TotalPageviews)},
 		{ID: "sessions", LabelKey: "opportunities.evidence.sessions", Value: fmt.Sprintf("%d", source.Sessions)},
 	}
-	citedEvidenceIDs := []string{"top_source", "source_hits", "total_pageviews", "sessions"}
+	citedEvidenceIDs := []string{"top_source", "share_pct", "source_hits", "total_pageviews", "sessions"}
 	appendGeoEvidence := func(id, labelKey, value string) {
 		value = strings.TrimSpace(value)
 		if value == "" || value == "(Unknown)" {

@@ -548,7 +548,7 @@ func (s *Store) RevalidateAPIClientAuth(ctx context.Context, previous *APIClient
 
 func (s *Store) getAPIClientAuth(ctx context.Context, tokenHash string) (*APIClientAuth, error) {
 	// Cached values track usage only; revocation and grants are resolved below.
-	_, recentlyUsed := s.getCachedAPIClientAuth(tokenHash)
+	recentlyUsed := s.apiClientRecentlyUsed(tokenHash)
 
 	authz := APIClientAuth{tokenHash: tokenHash}
 	var userIDRaw sql.NullString
@@ -669,7 +669,7 @@ func (s *Store) getAPIClientAuth(ctx context.Context, tokenHash string) (*APICli
 	now := time.Now().UTC()
 	if !recentlyUsed {
 		_, _ = s.db.ExecContext(ctx, "UPDATE api_clients SET last_used_at = ?, updated_at = ? WHERE id = ?", now, now, authz.ClientID)
-		s.cacheAPIClientAuth(tokenHash, authz, expiresAt.Time)
+		s.cacheAPIClientUsage(tokenHash, authz.ClientID, expiresAt.Time)
 	}
 
 	return &authz, nil

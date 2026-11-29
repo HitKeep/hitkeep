@@ -12,6 +12,13 @@ func utmValueSQL(column string) string {
 	return `NULLIF(regexp_replace(` + column + `, '^[[:space:]\p{Z}\x85\x{FEFF}]+|[[:space:]\p{Z}\x85\x{FEFF}]+$', '', 'g'), '')`
 }
 
+// utmHasValueSQL checks whether a UTM column contains any non-whitespace
+// character without allocating a trimmed copy via regexp_replace. CASE WHEN
+// lets DuckDB short-circuit NULL/empty vectors via SelectionVector.
+func utmHasValueSQL(column string) string {
+	return `CASE WHEN ` + column + ` IS NULL OR ` + column + ` = '' THEN FALSE ELSE regexp_matches(` + column + `, '[^[:space:]\p{Z}\x85\x{FEFF}]') END`
+}
+
 func (s *Store) queryUTMRankings(ctx context.Context, params api.AnalyticsParams, truncUnit, filterSQL string, filterArgs []any, stats *api.SiteStats) error {
 	// Rank after combining all eligible tracked and imported counts for each named value.
 	//nolint:gosec // filterSQL and value expressions come from fixed columns and allowed filters.

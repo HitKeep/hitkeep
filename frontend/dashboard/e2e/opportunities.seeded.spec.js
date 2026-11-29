@@ -73,6 +73,7 @@ const generatedOpportunity = {
     digest_key: "opportunities.catalog.traffic_quality.digest",
     copy_params: {
         source: "google / cpc",
+        share_pct: 10,
         source_hits: 240,
         total_pageviews: 2400,
         sessions: 1100,
@@ -89,6 +90,7 @@ const generatedOpportunity = {
     },
     evidence: [
         { id: "top_source", label_key: "opportunities.evidence.top_source", value: "google / cpc" },
+        { id: "share_pct", label_key: "opportunities.evidence.share_pct", value: "10%" },
         { id: "top_city", label_key: "opportunities.evidence.top_city", value: "Berlin" },
         { id: "top_provider", label_key: "opportunities.evidence.top_provider", value: "Hetzner Online GmbH" },
         { id: "top_asn", label_key: "opportunities.evidence.top_asn", value: "AS24940 Hetzner Online GmbH" },
@@ -96,7 +98,7 @@ const generatedOpportunity = {
         { id: "total_pageviews", label_key: "opportunities.evidence.total_pageviews", value: "2400" },
         { id: "sessions", label_key: "opportunities.evidence.sessions", value: "1100" }
     ],
-    cited_evidence_ids: ["top_source", "top_city", "top_provider", "top_asn", "source_hits", "total_pageviews", "sessions"]
+    cited_evidence_ids: ["top_source", "share_pct", "top_city", "top_provider", "top_asn", "source_hits", "total_pageviews", "sessions"]
 };
 
 const webVitalsOpportunity = {
@@ -205,14 +207,14 @@ test("opportunities inbox supports localized read and manage workflow", async ({
     await expect(page.getByText("Self-hosted AI: openai gpt-test")).toBeVisible();
 
     await page.getByRole("button", { name: /refresh opportunities/i }).click();
-    await expect(inbox.getByRole("button", { name: "Review traffic from google / cpc" })).toBeVisible();
+    await expect(inbox.getByRole("button", { name: "Pageviews from google / cpc" })).toBeVisible();
 
-    const generatedCard = page.locator(".opportunity-card").filter({ hasText: "Review traffic from google / cpc" }).first();
+    const generatedCard = page.locator(".opportunity-card").filter({ hasText: "Pageviews from google / cpc" }).first();
     await generatedCard.getByRole("button", { name: /save/i }).click();
     await expect(page.getByText("Saved").first()).toBeVisible();
 
     await generatedCard.getByRole("button", { name: /inspect/i }).click();
-    await expect(page.getByText("Inspect the landing pages and intent for visitors from google / cpc.")).toBeVisible();
+    await expect(page.getByText("See where visitors from google / cpc land.")).toBeVisible();
     await expect(page.getByText("Top city: Berlin").first()).toBeVisible();
     await expect(page.getByText("Top provider: Hetzner Online GmbH").first()).toBeVisible();
     await expect(page.getByText("Top ASN: AS24940 Hetzner Online GmbH").first()).toBeVisible();

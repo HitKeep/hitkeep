@@ -1,6 +1,10 @@
 package database
 
-import "time"
+import (
+	"time"
+
+	"hitkeep/api"
+)
 
 func kindToTruncUnit(kind rollupKind) string {
 	switch kind {
@@ -22,9 +26,18 @@ func monthOnly(value time.Time) time.Time {
 	return time.Date(value.Year(), value.Month(), 1, 0, 0, 0, 0, value.Location())
 }
 
+func chartTruncUnit(params api.AnalyticsParams) string {
+	return truncUnitForSpan(max(params.ChartSpan, params.End.Sub(params.Start)))
+}
+
 func truncUnitForRange(start time.Time, end time.Time) string {
-	duration := end.Sub(start)
+	return truncUnitForSpan(end.Sub(start))
+}
+
+func truncUnitForSpan(duration time.Duration) string {
 	switch {
+	case duration <= 15*time.Minute:
+		return "minute"
 	case duration <= time.Hour:
 		return "5minute"
 	case duration <= 6*time.Hour:
@@ -40,6 +53,8 @@ func truncUnitForRange(start time.Time, end time.Time) string {
 
 func addUnit(value time.Time, truncUnit string, delta int) time.Time {
 	switch truncUnit {
+	case "minute":
+		return value.Add(time.Duration(delta) * time.Minute)
 	case "5minute":
 		return value.Add(time.Duration(delta) * 5 * time.Minute)
 	case "15minute":
@@ -59,6 +74,8 @@ func addUnit(value time.Time, truncUnit string, delta int) time.Time {
 
 func truncToUnit(value time.Time, truncUnit string) time.Time {
 	switch truncUnit {
+	case "minute":
+		return value.Truncate(time.Minute)
 	case "5minute":
 		return value.Truncate(5 * time.Minute)
 	case "15minute":
@@ -155,6 +172,8 @@ func canUseRollupsForTruncUnit(truncUnit string) bool {
 
 func bucketIntervalSQL(truncUnit string) string {
 	switch truncUnit {
+	case "minute":
+		return "INTERVAL '1 minute'"
 	case "5minute":
 		return "INTERVAL '5 minutes'"
 	case "15minute":
@@ -172,6 +191,8 @@ func bucketIntervalSQL(truncUnit string) string {
 
 func bucketSQL(column string, truncUnit string) string {
 	switch truncUnit {
+	case "minute":
+		return "date_trunc('minute', " + column + ")"
 	case "5minute":
 		return "time_bucket(INTERVAL '5 minutes', " + column + ")"
 	case "15minute":

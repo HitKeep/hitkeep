@@ -652,6 +652,7 @@ type UserProfile struct {
 }
 
 type UserPreferences struct {
+	OnboardingIntent      *string    `json:"onboarding_intent,omitempty"`
 	DefaultLocale         string     `json:"default_locale"`
 	DismissedOnboardingAt *time.Time `json:"dismissed_onboarding_at,omitempty"`
 }
@@ -723,6 +724,7 @@ type OnboardingStep struct {
 }
 
 type UserOnboarding struct {
+	Intent    string           `json:"intent"`
 	Dismissed bool             `json:"dismissed"`
 	Complete  bool             `json:"complete"`
 	Steps     []OnboardingStep `json:"steps"`
@@ -777,6 +779,8 @@ type UserRecoveryCodesResponse struct {
 }
 
 type AnalyticsParams struct {
+	// ChartSpan is the longer duration shared by both windows when comparing ranges of different lengths.
+	ChartSpan    time.Duration `json:"-"`
 	UTMOverview  bool
 	SiteID       uuid.UUID
 	UserID       uuid.UUID
@@ -860,6 +864,11 @@ type DimensionStat struct {
 	Visitors  int    `json:"visitors"`
 }
 
+type DimensionBreakdownPage struct {
+	Items []DimensionStat `json:"items"`
+	Total int             `json:"total"`
+}
+
 type ImportExclusionReason struct {
 	Reason string `json:"reason"`
 	Detail string `json:"detail,omitempty"`
@@ -868,24 +877,26 @@ type ImportExclusionReason struct {
 type SiteStats struct {
 	LiveVisitors int `json:"live_visitors"`
 
-	TotalPageviews     int              `json:"total_pageviews"`
-	UniqueSessions     int              `json:"unique_sessions"`
-	BounceRate         float64          `json:"bounce_rate"`
-	AvgSessionDuration float64          `json:"avg_session_duration"`
-	PagesPerSession    float64          `json:"pages_per_session"`
-	ChartData          []ChartDataPoint `json:"chart_data"`
-	TopPages           []MetricStat     `json:"top_pages"`
-	TopLandingPages    []MetricStat     `json:"top_landing_pages"`
-	TopExitPages       []MetricStat     `json:"top_exit_pages"`
-	TopReferrers       []MetricStat     `json:"top_referrers"`
-	TopDevices         []MetricStat     `json:"top_devices"`
-	TopCountries       []MetricStat     `json:"top_countries"`
-	TopCities          []MetricStat     `json:"top_cities"`
-	TopProviders       []MetricStat     `json:"top_providers"`
-	TopASNs            []MetricStat     `json:"top_asns"`
-	TopBrowsers        []MetricStat     `json:"top_browsers"`
-	TopAIBots          []MetricStat     `json:"top_ai_bots"`
-	TopAIBotCategories []MetricStat     `json:"top_ai_bot_categories"`
+	TotalPageviews      int               `json:"total_pageviews"`
+	UniqueSessions      int               `json:"unique_sessions"`
+	BounceRate          float64           `json:"bounce_rate"`
+	AvgSessionDuration  float64           `json:"avg_session_duration"`
+	PagesPerSession     float64           `json:"pages_per_session"`
+	ChartData           []ChartDataPoint  `json:"chart_data"`
+	TopPages            []MetricStat      `json:"top_pages"`
+	TopLandingPages     []MetricStat      `json:"top_landing_pages"`
+	TopExitPages        []MetricStat      `json:"top_exit_pages"`
+	TopVisibleTimePages []VisibleTimePage `json:"top_visible_time_pages,omitempty"`
+	MedianVisibleMS     *float64          `json:"median_visible_ms,omitempty"`
+	TopReferrers        []MetricStat      `json:"top_referrers"`
+	TopDevices          []MetricStat      `json:"top_devices"`
+	TopCountries        []MetricStat      `json:"top_countries"`
+	TopCities           []MetricStat      `json:"top_cities"`
+	TopProviders        []MetricStat      `json:"top_providers"`
+	TopASNs             []MetricStat      `json:"top_asns"`
+	TopBrowsers         []MetricStat      `json:"top_browsers"`
+	TopAIBots           []MetricStat      `json:"top_ai_bots"`
+	TopAIBotCategories  []MetricStat      `json:"top_ai_bot_categories"`
 	// TopAIBotsByCategory lists the top AI agents within each category
 	// (keys are the ai_bot_category identifiers).
 	TopAIBotsByCategory map[string][]MetricStat `json:"top_ai_bots_by_category,omitempty"`
@@ -2145,4 +2156,16 @@ type SystemMailStatus struct {
 type SystemActionResponse struct {
 	Status  string `json:"status"`
 	Message string `json:"message,omitempty"`
+}
+
+type EntryJourney struct {
+	EntrySource string  `json:"entry_source"`
+	LandingPath string  `json:"landing_path"`
+	NextPath    *string `json:"next_path"`
+	Sessions    int     `json:"sessions"`
+	Completions int     `json:"completions"`
+	Rate        float64 `json:"conversion_rate"`
+}
+type EntryJourneysResponse struct {
+	Rows []EntryJourney `json:"rows"`
 }

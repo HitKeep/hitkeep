@@ -54,6 +54,7 @@ describe('UtmAnalytics', () => {
                                 noActiveFilter: 'No active filter',
                                 removeFilterAria: 'Remove filter',
                                 selectDateRange: 'Select date range',
+                                timeRanges: en.common.timeRanges,
                                 actions: { apply: 'Apply', cancel: 'Cancel', clearAll: 'Clear all' },
                                 metricGroups: { acquisition: 'Acquisition' }
                             },
@@ -153,7 +154,7 @@ describe('UtmAnalytics', () => {
 
         expect(component.activeFilters()).toEqual([{ type: 'utm_source', value: 'google' }]);
         expect(component.activeFilterValue('utm_source')).toBe('google');
-        expect(statsServiceStub.fetchStats).toHaveBeenLastCalledWith('site-1', expect.any(String), expect.any(String), [{ type: 'utm_source', value: 'google' }], [], [], 'utm');
+        expect(statsServiceStub.fetchStats).toHaveBeenLastCalledWith('site-1', expect.any(String), expect.any(String), [{ type: 'utm_source', value: 'google' }], [], [], 'utm', undefined);
         expect(paidSignalsCard().textContent).toContain('Loading...');
         expect(paidSignalsCard().textContent).not.toContain('4 of 15 measured');
 

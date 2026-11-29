@@ -1,4 +1,4 @@
-import { Component, effect, inject, signal, computed, ChangeDetectionStrategy, DestroyRef, untracked } from '@angular/core';
+import { Component, DOCUMENT, effect, inject, signal, computed, ChangeDetectionStrategy, DestroyRef, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toggleDimensionFilter } from '@core/analytics/filter-utils';
@@ -10,6 +10,7 @@ import { TranslocoLocaleService } from '@jsverse/transloco-locale';
 // OptimusUI
 import { CardModule } from '@openng/optimus-ui/card';
 import { ButtonModule } from '@openng/optimus-ui/button';
+import { MessageModule } from '@openng/optimus-ui/message';
 import { TooltipModule } from '@openng/optimus-ui/tooltip';
 // Features
 import { SiteService } from '@features/sites/services/site.service';
@@ -21,12 +22,11 @@ import { REALTIME_ALL_ANALYTICS_KINDS } from '@services/realtime.service';
 import { TrafficChart } from '@features/analytics/components/traffic-chart';
 import { MetricCardGroup, MetricCardGroupAction, MetricCardGroupRowClick, MetricCardGroupTab } from '@features/analytics/components/metric-card-group';
 import { SearchConsoleDrilldown } from '@features/analytics/components/search-console-drilldown';
-import { VisibleTimeReport } from '@features/analytics/components/visible-time-report';
-import type { Funnel, GoalStats, MetricStat } from '@models/analytics.types';
+import type { Funnel, GoalStats, MetricStat, SiteStats } from '@models/analytics.types';
 import type { ConversionSubject } from '@features/analytics/models/conversion-subject';
 import { WorkflowProgress, type WorkflowProgressStep } from '@components/workflow-progress/workflow-progress';
 import { ExportSplitButton, ExportStatusBanner } from '@components/export-split-button/export-split-button';
-import { FilterChipItem, FilterChipRow } from '@components/filter-chip-row/filter-chip-row';
+import { FilterChipItem, FilterChipRow, type FilterScopeChip } from '@components/filter-chip-row/filter-chip-row';
 import { KPI_PERCENT_FORMAT, KPI_SHORT_DECIMAL_FORMAT } from '@features/analytics/components/kpi-card';
 import { KpiComparisonCards } from '@features/analytics/components/kpi-comparison-cards';
 import { kpiBaseline, type KpiComparisonCard } from '@features/analytics/components/kpi-comparison-metric';
@@ -34,7 +34,7 @@ import { ShareService } from '@services/share.service';
 import { EmbedService } from '@services/embed.service';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { buildTakeoutExportFilename, DEFAULT_HITS_EXPORT_FORMAT, TakeoutExportFormat, withTakeoutExportFormat } from '@core/export/export-formats';
-import { isIntradayPeriod } from '@core/analytics/comparison-period';
+import { isIntradayPeriod, isPreviousPeriod, resolveComparison } from '@core/analytics/comparison-period';
 import { aiFilterChipLabel } from '@features/analytics/ai-category-labels';
 import { buildAIMetricCardTabs } from '@features/analytics/ai-metric-cards';
 import { TakeoutDownloadService } from '@services/takeout-download.service';
@@ -42,12 +42,15 @@ import { AddSiteDialog } from '@features/sites/components/add-site-dialog';
 import { TeamService } from '@services/team.service';
 import { OnboardingService, OnboardingStep } from '@services/onboarding.service';
 import { injectReportRange } from '@services/report-range-preferences.service';
+import { translateRangeLabel } from '@components/range-toolbar/range-labels';
 import { type ReportWindow, reportWindowBounds } from '@components/range-toolbar/range-options';
 import { AccessService } from '@services/access.service';
 import { SITE_CAPABILITIES } from '@core/access/capabilities';
 import { NavigationNoticeService } from '@services/navigation-notice.service';
 
-type MetricFilterType = 'path' | 'referrer' | 'device' | 'country' | 'city' | 'provider' | 'asn' | 'browser' | 'language' | 'ai_bot' | 'ai_bot_category' | 'ai_source';
+import { EntryJourneysCard } from '@features/analytics/components/entry-journeys-card';
+import { EarlyWarningStrip } from '@features/analytics/components/early-warning-strip';
+type MetricFilterType = 'entry_source' | 'path' | 'referrer' | 'device' | 'country' | 'city' | 'provider' | 'asn' | 'browser' | 'language' | 'ai_bot' | 'ai_bot_category' | 'ai_source';
 type DashboardMetricAction = MetricFilterType | ConversionSubject['kind'];
 interface MetricFilter {
     type: MetricFilterType;
@@ -71,6 +74,7 @@ interface KpiCardData extends KpiComparisonCard {
         TranslocoPipe,
         CardModule,
         ButtonModule,
+        MessageModule,
         TooltipModule,
         WorkflowProgress,
         ReportRangeToolbar,
@@ -81,7 +85,8 @@ interface KpiCardData extends KpiComparisonCard {
         TrafficChart,
         MetricCardGroup,
         SearchConsoleDrilldown,
-        VisibleTimeReport,
+        EntryJourneysCard,
+        EarlyWarningStrip,
         AddSiteDialog,
         TrafficRecordsCard
     ],
@@ -100,14 +105,18 @@ export class Dashboard {
     private destroyRef = inject(DestroyRef);
     private router = inject(Router);
     private route = inject(ActivatedRoute);
-    private onboarding = inject(OnboardingService);
+    protected onboarding = inject(OnboardingService);
     private realtimeRefresh = inject(RealtimeRefreshCoordinator);
     private access = inject(AccessService);
     private navigationNotice = inject(NavigationNoticeService);
     protected readonly reportRange = injectReportRange();
+    private readonly document = inject(DOCUMENT);
+    protected readonly liveMonitor = signal(false);
+    protected readonly dashboardWindow = computed<ReportWindow | null>(() => (this.liveMonitor() ? '5m' : this.reportRange.window()));
     private reportLinkApplied = false;
     private readonly activeLanguage = injectActiveLang();
     private statsQuery = injectStatsQuery();
+    protected readonly breakdownRequest = this.statsQuery.reportRequest;
     private aiActivityQuery = injectAIActivityQuery();
     private validationRequestKey: string | null = null;
     private validationAfterResultSequence = 0;
@@ -119,6 +128,7 @@ export class Dashboard {
     protected isAIActivityLoading = this.aiActivityQuery.isLoading;
     protected readonly seriesRange = this.statsQuery.currentRange;
     protected readonly comparisonRange = this.statsQuery.comparisonRange;
+    protected readonly explicitComparison = computed(() => !!this.comparisonRange() && !isPreviousPeriod(this.seriesRange(), this.comparisonRange()));
     protected readonly kpiUpdateKey = signal(0);
     protected selectedConversion = signal<ConversionSubject | null>(null, {
         equal: (a, b) => a?.kind === b?.kind && a?.id === b?.id && a?.name === b?.name
@@ -129,7 +139,7 @@ export class Dashboard {
     private conversionSiteId: string | null = null;
     protected searchConsoleRefreshKey = signal(0);
     protected isAddSiteVisible = signal(false);
-    protected searchConsoleDateRange = computed(() => this.getCurrentDateRange());
+    protected searchConsoleDateRange = computed(() => (this.liveMonitor() ? null : this.getCurrentDateRange()));
     protected searchConsoleFilters = computed(() => ({
         path: this.activeFilterValue('path'),
         country: this.activeFilterValue('country'),
@@ -151,7 +161,7 @@ export class Dashboard {
     protected readonly reportRequest = computed<DashboardReportRequest | null>(
         () => {
             const site = this.siteService.activeSite();
-            const window = this.reportRange.window();
+            const window = this.dashboardWindow();
             if (!site || !window) return null;
             return {
                 siteId: site.id,
@@ -162,11 +172,6 @@ export class Dashboard {
         },
         { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) }
     );
-    protected readonly visibleTimeRequest = computed(() => {
-        if (this.isShareMode()) return null;
-        const request = this.reportRequest();
-        return request && this.access.canSite(request.siteId, SITE_CAPABILITIES.view) ? request : null;
-    });
     protected hasFilters = computed(() => this.activeFilters().length > 0 || this.selectedConversion() !== null);
     protected canManageConversions = computed(() => {
         const site = this.siteService.activeSite();
@@ -174,6 +179,32 @@ export class Dashboard {
     });
     protected isExportingFiltered = signal(false);
     protected filteredExportState = signal<'idle' | 'success' | 'error'>('idle');
+    protected scopeChips = computed<FilterScopeChip[]>(() => {
+        this.activeLanguage();
+        if (this.liveMonitor()) {
+            return [{ key: 'window:live', label: this.transloco.translate('dashboard.liveWindow'), live: true }];
+        }
+        const chips: FilterScopeChip[] = [];
+        const selected = this.reportRange.selectedRange();
+        const customDates = this.reportRange.customRangeDates();
+        let rangeLabel: string;
+        if (selected.value === 'custom' && customDates?.[0] && customDates?.[1]) {
+            const formatter = new Intl.DateTimeFormat(this.localeService.getLocale(), { month: 'short', day: 'numeric' });
+            rangeLabel = formatter.formatRange(customDates[0], customDates[1]);
+        } else {
+            rangeLabel = translateRangeLabel(this.transloco, selected.value);
+        }
+        chips.push({ key: 'window:range', label: rangeLabel, icon: 'pi-calendar' });
+        const cmp = this.reportRange.comparison();
+        if (cmp.mode === 'same_weekday') {
+            chips.push({ key: 'window:compare', label: `${this.transloco.translate('comparison.vsLabel')} ${this.transloco.translate('comparison.same_weekday')}`, icon: 'pi-arrow-right-arrow-left' });
+        } else if (cmp.mode === 'custom' && cmp.customCompareDates?.[0]) {
+            const formatter = new Intl.DateTimeFormat(this.localeService.getLocale(), { month: 'short', day: 'numeric' });
+            const range = formatter.formatRange(cmp.customCompareDates[0], cmp.customCompareDates[1] ?? cmp.customCompareDates[0]);
+            chips.push({ key: 'window:compare', label: `${this.transloco.translate('comparison.vsLabel')} ${range}`, icon: 'pi-arrow-right-arrow-left' });
+        }
+        return chips;
+    });
     protected filterChips = computed<FilterChipItem[]>(() => {
         this.activeLanguage();
         const chips = this.activeFilters().map((filter) => ({
@@ -212,6 +243,8 @@ export class Dashboard {
                         isLoading: loading,
                         isRowClickable: true,
                         activeValue: this.activeFilterValue('path'),
+                        breakdownTotal: stats?.total_pageviews,
+                        dimension: 'page',
                         filterType: 'path'
                     },
                     {
@@ -224,6 +257,8 @@ export class Dashboard {
                         isLoading: loading,
                         isRowClickable: true,
                         activeValue: this.activeFilterValue('path'),
+                        breakdownTotal: stats?.unique_sessions,
+                        dimension: 'landing',
                         filterType: 'path'
                     },
                     {
@@ -236,8 +271,11 @@ export class Dashboard {
                         isLoading: loading,
                         isRowClickable: true,
                         activeValue: this.activeFilterValue('path'),
+                        breakdownTotal: stats?.unique_sessions,
+                        dimension: 'exit',
                         filterType: 'path'
-                    }
+                    },
+                    ...this.visibleTimeCards(stats, loading)
                 ]
             },
             {
@@ -254,6 +292,8 @@ export class Dashboard {
                         isLoading: loading,
                         isRowClickable: true,
                         activeValue: this.activeFilterValue('referrer'),
+                        breakdownTotal: stats?.total_pageviews,
+                        dimension: 'referrer',
                         filterType: 'referrer'
                     }
                 ]
@@ -272,6 +312,8 @@ export class Dashboard {
                         isLoading: loading,
                         isRowClickable: true,
                         activeValue: this.activeFilterValue('device'),
+                        breakdownTotal: stats?.total_pageviews,
+                        dimension: 'device',
                         filterType: 'device'
                     },
                     {
@@ -283,6 +325,8 @@ export class Dashboard {
                         isRowClickable: true,
                         activeValue: this.activeFilterValue('browser'),
                         showBrowserIcons: true,
+                        breakdownTotal: stats?.total_pageviews,
+                        dimension: 'browser',
                         filterType: 'browser'
                     },
                     {
@@ -295,6 +339,8 @@ export class Dashboard {
                         activeValue: this.activeFilterValue('language'),
                         showLanguageFlags: true,
                         showLanguageNames: true,
+                        breakdownTotal: stats?.total_pageviews,
+                        dimension: 'language',
                         filterType: 'language'
                     }
                 ]
@@ -314,6 +360,8 @@ export class Dashboard {
                         activeValue: this.activeFilterValue('country'),
                         showCountryFlags: true,
                         showCountryNames: true,
+                        breakdownTotal: stats?.total_pageviews,
+                        dimension: 'country',
                         filterType: 'country'
                     },
                     {
@@ -324,6 +372,8 @@ export class Dashboard {
                         isLoading: loading,
                         isRowClickable: true,
                         activeValue: this.activeFilterValue('city'),
+                        breakdownTotal: stats?.total_pageviews,
+                        dimension: 'city',
                         filterType: 'city'
                     }
                 ]
@@ -341,6 +391,8 @@ export class Dashboard {
                         isLoading: loading,
                         isRowClickable: true,
                         activeValue: this.activeFilterValue('provider'),
+                        breakdownTotal: stats?.total_pageviews,
+                        dimension: 'provider',
                         filterType: 'provider'
                     },
                     {
@@ -351,6 +403,8 @@ export class Dashboard {
                         isLoading: loading,
                         isRowClickable: true,
                         activeValue: this.activeFilterValue('asn'),
+                        breakdownTotal: stats?.total_pageviews,
+                        dimension: 'asn',
                         filterType: 'asn'
                     }
                 ]
@@ -461,6 +515,7 @@ export class Dashboard {
         return [
             {
                 id: 'live_visitors',
+                toggle: { pressed: this.liveMonitor(), activate: () => this.liveMonitor.update((active) => !active) },
                 label: this.transloco.translate('dashboard.kpis.liveVisitors'),
                 value: stats ? liveVisitors : '—',
                 loading,
@@ -526,7 +581,26 @@ export class Dashboard {
         void this.router.navigate(['/sites', site.id, 'settings', 'tracking']);
     }
 
-    protected readonly isShortRange = computed(() => isIntradayPeriod(this.statsQuery.currentRange()));
+    protected readonly isShortRange = computed(() => isIntradayPeriod(this.statsQuery.currentRange()) && (!this.comparisonRange() || isIntradayPeriod(this.comparisonRange())));
+
+    private visibleTimeCards(stats: SiteStats | null, loading: boolean) {
+        if (this.isShareMode()) return [];
+        const data = [];
+        if (stats?.median_visible_ms != null) {
+            data.push(this.visibleDurationRow(this.transloco.translate('common.metrics.allMatchingPages'), stats.median_visible_ms));
+            for (const page of stats.top_visible_time_pages ?? []) {
+                if (page.median_visible_ms != null) data.push(this.visibleDurationRow(page.path, page.median_visible_ms));
+            }
+        }
+        return [{ id: 'visible-time', title: this.transloco.translate('common.metrics.medianVisibleTime'), data, showShare: false, isLoading: loading }];
+    }
+
+    private visibleDurationRow(name: string, milliseconds: number) {
+        const value = Math.round(milliseconds / 1000);
+        const minutes = Math.floor(value / 60);
+        const valueLabel = this.transloco.translate(minutes > 0 ? 'common.durationMinutesSeconds' : 'common.durationSeconds', { minutes, seconds: value % 60 });
+        return { name, value, valueLabel };
+    }
     constructor() {
         this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
             const goalId = params.get('goal');
@@ -567,6 +641,7 @@ export class Dashboard {
         effect(() => {
             const site = this.siteService.activeSite();
             const request = this.reportRequest();
+            this.reportRange.comparison();
             const siteId = site?.id ?? null;
             if (this.conversionSiteId && siteId !== this.conversionSiteId) {
                 const hadConversion = this.requestedConversion() !== null;
@@ -615,6 +690,14 @@ export class Dashboard {
             if (selected?.kind !== request.kind || selected.id !== request.id || selected.name !== subject.name) {
                 this.selectedConversion.set({ kind: request.kind, id: request.id, name: subject.name });
             }
+        });
+
+        effect((onCleanup) => {
+            if (!this.liveMonitor() || !this.siteService.activeSite()) return;
+            const tick = setInterval(() => {
+                if (this.document.visibilityState !== 'hidden') this.refreshRealtimeData();
+            }, 15_000);
+            onCleanup(() => clearInterval(tick));
         });
 
         refreshWhenIdle(
@@ -674,6 +757,21 @@ export class Dashboard {
         return label === key ? this.transloco.translate('common.actions.open') : label;
     }
 
+    protected readonly intents = ['referrals', 'conversions', 'portfolio', 'plausible_migration'];
+    protected readonly savingIntent = signal(false);
+    protected chooseIntent(intent: string) {
+        this.savingIntent.set(true);
+        this.onboarding
+            .chooseIntent(this.onboarding.onboarding()?.intent === intent ? '' : intent)
+            .pipe(
+                takeUntilDestroyed(this.destroyRef),
+                finalize(() => this.savingIntent.set(false))
+            )
+            .subscribe({ next: () => this.refreshOnboarding(), error: () => this.intentFailed.set(true) });
+        this.intentFailed.set(false);
+    }
+    protected readonly intentFailed = signal(false);
+
     protected runOnboardingAction(step: OnboardingStep) {
         switch (step.key) {
             case 'create_site':
@@ -689,6 +787,13 @@ export class Dashboard {
                 }
                 this.openTrackingSettings();
                 break;
+            case 'import_plausible':
+            case 'create_goal': {
+                const site = this.siteService.sites().find((item) => item.id === step.site_id);
+                if (site) this.siteService.selectSite(site);
+                void this.router.navigate([step.key === 'create_goal' ? '/goals' : '/import-export/import']);
+                break;
+            }
             case 'invite_teammate':
                 void this.router.navigate(['/admin/team/members/invite']);
                 break;
@@ -696,6 +801,10 @@ export class Dashboard {
                 void this.router.navigate(['/settings/reports']);
                 break;
         }
+    }
+
+    protected onRecentHitFilter({ type, value }: MetricFilter) {
+        this.activeFilters.update((filters) => toggleDimensionFilter(filters, type, value));
     }
 
     protected onMetricCardClick(event: MetricCardGroupRowClick): void {
@@ -721,7 +830,7 @@ export class Dashboard {
     private refreshRealtimeData() {
         this.realtimeRefreshKey.update((key) => key + 1);
         this.trafficRefreshKey.update((key) => key + 1);
-        if (this.onboarding.onboarding() === null || this.showOnboarding()) {
+        if (!this.liveMonitor() && (this.onboarding.onboarding() === null || this.showOnboarding())) {
             this.refreshOnboarding();
         }
     }
@@ -745,9 +854,11 @@ export class Dashboard {
         this.validationRequestKey = request.subject ? `${request.subject.kind}:${request.subject.id}` : null;
         this.validationAfterResultSequence = this.statsQuery.lastResult()?.sequence ?? 0;
         const effectiveMode = mode === 'background' && this.stats() && !this.isStatsLoading() ? 'background' : 'blocking';
+        const period = reportWindowBounds(request.window);
         this.statsQuery.load({
             siteId: request.siteId,
-            ...reportWindowBounds(request.window),
+            ...period,
+            comparison: request.window === '5m' ? null : resolveComparison(period, this.reportRange.comparison(), request.window === 'today'),
             filters: request.filters,
             goalIds: request.subject?.kind === 'goal' ? [request.subject.id] : [],
             funnelIds: request.subject?.kind === 'funnel' ? [request.subject.id] : [],
@@ -771,7 +882,8 @@ export class Dashboard {
     }
 
     protected getCurrentDateRange() {
-        return this.reportRange.currentDateRange();
+        const window = this.dashboardWindow();
+        return window && reportWindowBounds(window);
     }
 
     protected toggleGoal(goal: GoalStats) {
@@ -808,8 +920,11 @@ export class Dashboard {
         void this.router.navigate([], { relativeTo: this.route, queryParams: { goal: null, funnel: null }, queryParamsHandling: 'merge', replaceUrl: true });
     }
 
+    protected filterDimension(type: MetricFilterType, value: string) {
+        this.activeFilters.update((filters) => toggleDimensionFilter(filters, type, value));
+    }
     protected applyMetricFilter(type: MetricFilterType, metric: MetricStat) {
-        this.activeFilters.update((filters) => toggleDimensionFilter(filters, type, metric.name));
+        this.filterDimension(type, metric.name);
     }
 
     protected clearFilter() {
@@ -833,6 +948,7 @@ export class Dashboard {
                     value: filter.value
                 });
                 break;
+            case 'entry_source':
             case 'referrer':
                 label = this.transloco.translate('common.filters.source', {
                     value: filter.value

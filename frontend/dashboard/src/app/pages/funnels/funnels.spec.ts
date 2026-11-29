@@ -58,6 +58,8 @@ describe('Funnels', () => {
         fetchStats: vi.fn(() => of(stats()))
     };
     const analyticsServiceStub = {
+        getGoals: () => of([]),
+        getEventNames: () => of([]),
         getFunnels: vi.fn<AnalyticsService['getFunnels']>(() => of([])),
         deleteFunnel: vi.fn<AnalyticsService['deleteFunnel']>(() => of(undefined)),
         getFunnelTimeseries: vi.fn<() => Observable<FunnelSeriesPoint[]>>(() => of<FunnelSeriesPoint[]>([])),

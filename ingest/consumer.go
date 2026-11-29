@@ -76,10 +76,11 @@ func NewConsumer(tenantMgr *database.TenantStoreManager, logger *slog.Logger, le
 		return consumer.emitEventGoalConversions(ctx, store, events)
 	})
 	consumer.vitalBatcher = newStoreBatcher("web_vital", logger, ingestBatchSize, ingestBatchFlushInterval, ingestPersistTimeout, func(store *database.Store, ctx context.Context, vitals []*api.WebVital) error {
-		if err := store.CreateWebVitalsBulk(ctx, vitals); err != nil {
+		created, err := store.CreateWebVitalsBulkIdempotent(ctx, vitals)
+		if err != nil {
 			return err
 		}
-		consumer.publishWebVitalsChanged(vitals)
+		consumer.publishWebVitalsChanged(created)
 		return nil
 	})
 	consumer.visibleTimeBatcher = newStoreBatcher("page_visible_time", logger, ingestBatchSize, ingestBatchFlushInterval, ingestPersistTimeout, consumer.writeVisibleTimeBatch)
@@ -302,20 +303,20 @@ func (c *Consumer) Stop() {
 }
 
 func (c *Consumer) handleHit(m *nsq.Message) error {
-	return processMessage(m, c, c.hitBatcher, func(v *api.Hit) (uuid.UUID, []any) {
-		return v.SiteID, []any{"path", v.Path}
+	return processMessage(m, c, c.hitBatcher, func(v *api.Hit) (uuid.UUID, *uuid.UUID, []any) {
+		return v.SiteID, &v.ID, []any{"path", v.Path}
 	}, "hit")
 }
 
 func (c *Consumer) handleEvent(m *nsq.Message) error {
-	return processMessage(m, c, c.eventBatcher, func(v *api.Event) (uuid.UUID, []any) {
-		return v.SiteID, []any{"name", v.Name}
+	return processMessage(m, c, c.eventBatcher, func(v *api.Event) (uuid.UUID, *uuid.UUID, []any) {
+		return v.SiteID, &v.ID, []any{"name", v.Name}
 	}, "event")
 }
 
 func (c *Consumer) handleWebVital(m *nsq.Message) error {
-	return processMessage(m, c, c.vitalBatcher, func(v *api.WebVital) (uuid.UUID, []any) {
-		return v.SiteID, []any{"metric", v.Metric, "path", v.Path}
+	return processMessage(m, c, c.vitalBatcher, func(v *api.WebVital) (uuid.UUID, *uuid.UUID, []any) {
+		return v.SiteID, &v.ID, []any{"metric", v.Metric, "path", v.Path}
 	}, "web vital")
 }
 
@@ -327,7 +328,7 @@ func processMessage[T siteIdentifiable](
 	m *nsq.Message,
 	c *Consumer,
 	batcher *storeBatcher[*T],
-	identify func(*T) (uuid.UUID, []any),
+	identify func(*T) (uuid.UUID, *uuid.UUID, []any),
 	kind string,
 ) error {
 	m.DisableAutoResponse()
@@ -342,7 +343,11 @@ func processMessage[T siteIdentifiable](
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	siteID, logAttrs := identify(&v)
+	siteID, id, logAttrs := identify(&v)
+	// NSQ redelivers the original bytes even when the previous attempt committed.
+	if *id == uuid.Nil {
+		*id = uuid.NewSHA1(siteID, []byte(kind+":"+string(m.ID[:])))
+	}
 
 	store, err := c.resolveStore(ctx, siteID)
 	if err != nil {
@@ -371,7 +376,9 @@ func processMessage[T siteIdentifiable](
 	}
 
 	m.Finish()
-	c.logger.Debug("Successfully processed "+kind, append([]any{"site_id", siteID}, logAttrs...)...)
+	if c.logger.Enabled(context.Background(), slog.LevelDebug) {
+		c.logger.Debug("Successfully processed "+kind, append([]any{"site_id", siteID}, logAttrs...)...)
+	}
 	return nil
 }
 

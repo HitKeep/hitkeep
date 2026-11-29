@@ -178,7 +178,7 @@ export function readTrackerOptions(scriptEl: Element): TrackerOptions {
         enableDeclarativeEvents: scriptEl.getAttribute('data-enable-declarative-events') === 'true',
         enablePaidSignals: scriptEl.getAttribute('data-enable-paid-signals') === 'true',
         enableWebVitals: scriptEl.getAttribute('data-enable-web-vitals') === 'true',
-        enableVisibleTime: scriptEl.getAttribute('data-enable-visible-time') === 'true',
+        enableVisibleTime: scriptEl.getAttribute('data-disable-visible-time') !== 'true',
         trackerSource: source,
         trackerVersion: version
     };
@@ -353,7 +353,7 @@ function formSubmitEvent(form: HTMLFormElement, currentUrl: URL): HitKeepEvent |
 }
 
 export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig): TrackerHandle | null {
-    const { document, location, navigator, screen, history, sessionStorage, crypto } = win;
+    const { document, location, navigator, screen, history, crypto } = win;
     const prerenderDocument = document as PrerenderDocument;
 
     const hk = (win.hk ??= {});
@@ -395,36 +395,29 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
         return '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (value) => (Number(value) ^ (crypto.getRandomValues(new Uint8Array(1))[0]! & (15 >> (Number(value) / 4)))).toString(16));
     };
 
-    const getSessionId = () => {
+    let sessionId = '';
+    let lastActive = 0;
+    try {
+        const [id, timestamp] = (win.sessionStorage.getItem(SESSION_KEY) ?? '').split('|');
+        if (id && Date.now() - Number(timestamp) < SESSION_EXPIRY) {
+            sessionId = id;
+            lastActive = Number(timestamp);
+        }
+    } catch (error) {
+        ignoreError(error);
+    }
+    const resumedSession = !!sessionId;
+    const refreshSessionId = () => {
         const now = Date.now();
-        let sessionId: string | null = null;
-
+        if (!sessionId || now - lastActive >= SESSION_EXPIRY) sessionId = generateUUID();
+        lastActive = now;
         try {
-            const stored = sessionStorage.getItem(SESSION_KEY);
-            if (stored) {
-                const [id, lastActive] = stored.split('|');
-                if (id && lastActive && now - parseInt(lastActive, 10) < SESSION_EXPIRY) {
-                    sessionId = id;
-                }
-            }
+            win.sessionStorage.setItem(SESSION_KEY, `${sessionId}|${now}`);
         } catch (error) {
             ignoreError(error);
         }
-
-        if (!sessionId) {
-            sessionId = generateUUID();
-        }
-
-        try {
-            sessionStorage.setItem(SESSION_KEY, `${sessionId}|${now}`);
-        } catch (error) {
-            ignoreError(error);
-        }
-
-        return sessionId;
     };
-
-    const sessionId = getSessionId();
+    refreshSessionId();
     const initialReferrer = document.referrer.split(/[?#]/, 1)[0];
     const initialHost = location.hostname;
     let awaitingActivation = prerenderDocument.prerendering === true || (document.visibilityState as string) === 'prerender';
@@ -589,12 +582,62 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
             });
     };
 
+    const openingRequests: PendingRequest[] = [];
+    let handshake: ReturnType<typeof setTimeout> | undefined;
+    const finishHandshake = () => {
+        clearTimeout(handshake);
+        handshake = undefined;
+        for (const request of openingRequests.splice(0)) {
+            const payload = JSON.parse(request.body);
+            payload['session_id' in payload ? 'session_id' : 'sid'] = sessionId;
+            request.body = JSON.stringify(payload);
+            if (!isTrackingOptedOut(win)) sendRequest(request);
+        }
+    };
+    try {
+        if (win.BroadcastChannel) {
+            const channel = new win.BroadcastChannel('hk-session:' + config.pageEndpoint);
+            removers.push(() => {
+                clearTimeout(handshake);
+                channel.close();
+            });
+            const validId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
+            channel.onmessage = ({ data }) => {
+                if (isTrackingOptedOut(win) || awaitingActivation) return;
+                if (validId(data?.request) && Date.now() - lastActive < SESSION_EXPIRY) {
+                    // Simultaneous opens agree on a candidate while established tabs take precedence.
+                    if (handshake !== undefined && data.request < sessionId) {
+                        sessionId = data.request;
+                        refreshSessionId();
+                    }
+                    channel.postMessage(handshake === undefined ? sessionId : { candidate: sessionId });
+                } else if (handshake !== undefined && validId(data?.candidate) && data.candidate < sessionId) {
+                    sessionId = data.candidate;
+                    refreshSessionId();
+                } else if (handshake !== undefined && validId(data)) {
+                    sessionId = data;
+                    refreshSessionId();
+                    finishHandshake();
+                }
+            };
+            if (!resumedSession) {
+                handshake = setTimeout(finishHandshake, 40);
+                channel.postMessage({ request: sessionId });
+                on(win, 'pagehide', finishHandshake);
+            }
+        }
+    } catch (error) {
+        finishHandshake();
+        ignoreError(error);
+    }
     const sendJson = (endpoint: string, payload: object, respectOptOut?: boolean) => {
-        sendRequest({
-            endpoint,
-            body: JSON.stringify(payload),
-            respectOptOut
-        });
+        const request = { endpoint, body: JSON.stringify(payload), respectOptOut };
+        if (handshake !== undefined) {
+            openingRequests.push(request);
+            if (openingRequests.length >= MAX_PENDING_REQUESTS) finishHandshake();
+        } else {
+            sendRequest(request);
+        }
     };
 
     const currentReferrer = () => {
@@ -605,6 +648,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
     };
 
     const emitEvent = (name: string, properties: EventProperties = {}, declarative?: boolean) => {
+        refreshSessionId();
         const payload: EventPayload = {
             n: name,
             p: properties,
@@ -635,7 +679,9 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
                 sendJson(config.webVitalsEndpoint, payload);
             },
             getPath: () => location.pathname || '/',
-            sessionId,
+            get sessionId() {
+                return sessionId;
+            },
             pageId: () => currentPageId,
             trackerSource: config.trackerSource,
             trackerVersion: config.trackerVersion,
@@ -652,11 +698,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
         const currentPath = location.pathname;
         const now = Date.now();
 
-        try {
-            sessionStorage.setItem(SESSION_KEY, `${sessionId}|${now}`);
-        } catch (error) {
-            ignoreError(error);
-        }
+        refreshSessionId();
 
         if (currentPath === lastPageviewPath && now - lastPageviewAt < DUPLICATE_PAGEVIEW_WINDOW_MS) {
             lastPath = currentPath;
@@ -815,7 +857,12 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
         sendPageView();
     }
 
-    bindAutoTracking(document, () => new URL(location.href), config, emitEvent, on);
+    // Flush a pending BroadcastChannel handshake before user interactions that may navigate immediately.
+    const emitInteraction: InteractionEventSender = (name, properties, declarative) => {
+        if (handshake !== undefined) finishHandshake();
+        emitEvent(name, properties, declarative);
+    };
+    bindAutoTracking(document, () => new URL(location.href), config, emitInteraction, on);
 
     const track: EventSender = (name, properties) => emitEvent(name, properties ?? {});
     const currentSessionId = () => (active && !awaitingActivation && !isTrackingOptedOut(win) ? sessionId : undefined);

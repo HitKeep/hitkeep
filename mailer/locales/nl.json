@@ -1,5 +1,9 @@
 {
   "messages": {
+    "traffic.spike": "Verkeerspiek",
+    "traffic.drop": "Verkeersdaling",
+    "traffic.outage": "Tracking onderbroken",
+    "traffic.counts": "%d paginaweergaven, %g verwacht",
     "footer.powered_by": "Gemaakt met",
     "footer.tagline": "Het privacyvriendelijke single-binary analyticsplatform.",
     "footer.imprint": "Colofon",

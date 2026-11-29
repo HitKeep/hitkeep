@@ -12,23 +12,34 @@ import { type KpiComparisonCard, kpiDelta } from './kpi-comparison-metric';
     template: `
         <div class="rounded-lg border border-[var(--p-content-border-color)] bg-[var(--p-content-background)]" [class]="gridClass()">
             @for (card of cards(); track card.id) {
-                <app-kpi-card
-                    [flat]="true"
-                    [label]="card.label"
-                    [value]="card.value"
-                    [loading]="card.loading"
-                    [updateKey]="card.updateKey ?? 0"
-                    [valueClass]="card.valueClass ?? ''"
-                    [format]="card.format"
-                    [prefix]="card.prefix"
-                    [suffix]="card.suffix"
-                    [duration]="card.duration ?? false"
-                    [invertDelta]="card.invertDelta ?? false"
-                    [description]="card.description ?? ''"
-                    [delta]="deltaFor(card)"
-                    [comparable]="currentPeriod() !== null && card.previous !== undefined"
-                    (compare)="comparison.show(card.id, $event)"
-                />
+                <div class="relative">
+                    <app-kpi-card
+                        [flat]="true"
+                        [label]="card.label"
+                        [value]="card.value"
+                        [loading]="card.loading"
+                        [updateKey]="card.updateKey ?? 0"
+                        [valueClass]="card.valueClass ?? ''"
+                        [format]="card.format"
+                        [prefix]="card.prefix"
+                        [suffix]="card.suffix"
+                        [duration]="card.duration ?? false"
+                        [invertDelta]="card.invertDelta ?? false"
+                        [description]="card.description ?? ''"
+                        [delta]="deltaFor(card)"
+                        [comparable]="currentPeriod() !== null && card.previous !== undefined"
+                        (compare)="comparison.show(card.id, $event)"
+                    />
+                    @if (card.toggle; as toggle) {
+                        <button
+                            type="button"
+                            class="absolute inset-0 cursor-pointer rounded hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary"
+                            [attr.aria-label]="card.label"
+                            [attr.aria-pressed]="toggle.pressed"
+                            (click)="toggle.activate()"
+                        ></button>
+                    }
+                </div>
             }
         </div>
         <app-kpi-comparison-dialog #comparison [cards]="cards()" [currentPeriod]="currentPeriod()" />

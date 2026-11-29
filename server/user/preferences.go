@@ -39,15 +39,23 @@ func defaultPreferencesFromHeader(header string) api.UserPreferences {
 	}
 }
 
-func validateUserPreferences(defaultLocale string) (api.UserPreferences, error) {
-	normalizedDefault := normalizeLocaleTag(defaultLocale)
-	base := baseLocaleTag(normalizedDefault)
-	if base == "" {
-		return api.UserPreferences{}, errors.New("default locale is required")
+func validateUserPreferences(payload api.UserPreferences) (api.UserPreferences, error) {
+	prefs := api.UserPreferences{OnboardingIntent: payload.OnboardingIntent}
+	if prefs.OnboardingIntent != nil {
+		switch *prefs.OnboardingIntent {
+		case "", "referrals", "conversions", "portfolio", "plausible_migration":
+		default:
+			return prefs, errors.New("invalid onboarding intent")
+		}
+		if payload.DefaultLocale == "" {
+			return prefs, nil
+		}
 	}
-	return api.UserPreferences{
-		DefaultLocale: base,
-	}, nil
+	prefs.DefaultLocale = baseLocaleTag(normalizeLocaleTag(payload.DefaultLocale))
+	if prefs.DefaultLocale == "" {
+		return prefs, errors.New("default locale is required")
+	}
+	return prefs, nil
 }
 
 func normalizeLocaleTag(tag string) string {

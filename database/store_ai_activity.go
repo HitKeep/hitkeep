@@ -24,12 +24,13 @@ const aiActivityTopListLimit = 10
 const aiActivitySummaryDim = "__summary__"
 
 type aiActivityFilterSet struct {
-	hitSQL       string
-	hitArgs      []any
-	fetchSQL     string
-	fetchArgs    []any
-	pageviewSQL  string
-	pageviewArgs []any
+	hitSQL            string
+	hitArgs           []any
+	fetchSQL          string
+	fetchArgs         []any
+	pageviewSQL       string
+	pageviewArgs      []any
+	samePageviewScope bool
 }
 
 // GetAIActivity returns the unified AI activity report for one site: a single
@@ -86,24 +87,17 @@ func (s *Store) GetAIActivity(ctx context.Context, params api.AnalyticsParams) (
 		args = append(args, filterSet.hitArgs...)
 		args = append(args, params.SiteID, start, end)
 		args = append(args, filterSet.fetchArgs...)
-		args = append(args, params.SiteID, start, end)
-		args = append(args, filterSet.pageviewArgs...)
+		if !filterSet.samePageviewScope {
+			args = append(args, params.SiteID, start, end)
+			args = append(args, filterSet.pageviewArgs...)
+		}
 		return args
 	}
 
-	ctes := aiActivityCTEs(filters.hitSQL, filters.fetchSQL, filters.pageviewSQL)
+	ctes := aiActivityCTEs(filters.hitSQL, filters.fetchSQL, filters.pageviewSQL, filters.samePageviewScope)
 
 	//nolint:gosec // ctes is assembled from fixed SQL fragments; every filter clause is parameterized.
 	mainQuery := `WITH ` + ctes + `,
-		ranked AS (
-			SELECT
-				dim,
-				name,
-				tracked,
-				fetched,
-				ROW_NUMBER() OVER (PARTITION BY dim ORDER BY (tracked + fetched) DESC, name ASC) AS rn
-			FROM merged
-		),
 		results AS (
 			SELECT
 				'` + aiActivitySummaryDim + `' AS dim,
@@ -133,13 +127,20 @@ func (s *Store) GetAIActivity(ctx context.Context, params api.AnalyticsParams) (
 				CAST(NULL AS DOUBLE),
 				CAST(NULL AS BIGINT),
 				CAST(NULL AS BIGINT)
-			FROM ranked
-			WHERE rn <= ` + fmt.Sprint(aiActivityTopListLimit) + `
+			FROM (
+				SELECT dim, name, tracked, fetched
+				FROM merged
+				QUALIFY ROW_NUMBER() OVER (PARTITION BY dim ORDER BY (tracked + fetched) DESC, name ASC) <= ` + fmt.Sprint(aiActivityTopListLimit) + `
+			)
 		)
 		SELECT * FROM results
 		ORDER BY CASE WHEN dim = '` + aiActivitySummaryDim + `' THEN 0 ELSE 1 END, dim, (tracked + fetched) DESC, name ASC`
 
-	rows, err := s.db.QueryContext(ctx, mainQuery, rangeArgs(filters, params.Start, params.End)...)
+	mainCacheKey := ""
+	if filters.hitSQL == "" && filters.fetchSQL == "" && filters.samePageviewScope {
+		mainCacheKey = "ai_activity_main"
+	}
+	rows, err := s.queryAnalyticsRows(ctx, mainCacheKey, mainQuery, rangeArgs(filters, params.Start, params.End)...)
 	if err != nil {
 		return nil, fmt.Errorf("query ai activity report: %w", err)
 	}
@@ -232,7 +233,7 @@ func (s *Store) GetAIActivity(ctx context.Context, params api.AnalyticsParams) (
 			return nil, err
 		}
 		//nolint:gosec // ctes is assembled from fixed SQL fragments; every filter clause is parameterized.
-		comparisonQuery := `WITH ` + aiActivityCTEs(comparisonFilters.hitSQL, comparisonFilters.fetchSQL, comparisonFilters.pageviewSQL) + `
+		comparisonQuery := `WITH ` + aiActivityComparisonCTEs(comparisonFilters.hitSQL, comparisonFilters.fetchSQL, comparisonFilters.pageviewSQL, comparisonFilters.samePageviewScope) + `
 			SELECT tracked_hits, fetch_count, referral_visits, paths_crawled, unique_agents, pageviews
 			FROM summary`
 
@@ -244,7 +245,11 @@ func (s *Store) GetAIActivity(ctx context.Context, params api.AnalyticsParams) (
 			uniqueAgents   int64
 			pageviews      int64
 		)
-		if err := s.db.QueryRowContext(ctx, comparisonQuery, rangeArgs(comparisonFilters, params.CompareStart, params.CompareEnd)...).Scan(
+		compareCacheKey := ""
+		if comparisonFilters.hitSQL == "" && comparisonFilters.fetchSQL == "" && comparisonFilters.samePageviewScope {
+			compareCacheKey = "ai_activity_compare"
+		}
+		if err := s.queryAnalyticsRow(ctx, compareCacheKey, comparisonQuery, rangeArgs(comparisonFilters, params.CompareStart, params.CompareEnd),
 			&trackedHits, &fetchCount, &referralVisits, &pathsCrawled, &uniqueAgents, &pageviews,
 		); err != nil {
 			return nil, fmt.Errorf("query ai activity comparison: %w", err)
@@ -273,30 +278,47 @@ func (s *Store) buildAIActivityFilterSet(ctx context.Context, params api.Analyti
 	hitArgs = append(hitArgs, sessionArgs...)
 
 	fetchSQL, fetchArgs := buildAIActivityFetchFilters(params.Filters, "f")
-	pageviewSQL, pageviewArgs := buildHitFilters(nonAIHitFilters(params.Filters), "h")
-	pageviewSQL += sessionSQL
-	pageviewArgs = append(pageviewArgs, sessionArgs...)
+	samePageviewScope := !hasAIActivityHitFilter(params.Filters)
+	var pageviewSQL string
+	var pageviewArgs []any
+	if !samePageviewScope {
+		pageviewSQL, pageviewArgs = buildHitFilters(nonAIHitFilters(params.Filters), "h")
+		pageviewSQL += sessionSQL
+		pageviewArgs = append(pageviewArgs, sessionArgs...)
+	}
 
 	return aiActivityFilterSet{
-		hitSQL:       hitSQL,
-		hitArgs:      hitArgs,
-		fetchSQL:     fetchSQL,
-		fetchArgs:    fetchArgs,
-		pageviewSQL:  pageviewSQL,
-		pageviewArgs: pageviewArgs,
+		hitSQL:            hitSQL,
+		hitArgs:           hitArgs,
+		fetchSQL:          fetchSQL,
+		fetchArgs:         fetchArgs,
+		pageviewSQL:       pageviewSQL,
+		pageviewArgs:      pageviewArgs,
+		samePageviewScope: samePageviewScope,
 	}, nil
 }
 
 // aiActivityCTEs builds the shared CTE prelude. Placeholders appear in CTE
-// order: hit_rows, then fetch_rows, then pageview_rows — callers must bind
-// their arguments in exactly that order.
+// order: scoped hits, then fetch_rows, then (when an AI hit filter narrows
+// scoped) pageview_scalars.
 //
-// hit_rows classifies each distinct user agent and referrer once (see
-// agentsCTE) instead of walking the pattern macros for every hit.
-func aiActivityCTEs(hitFilterSQL, fetchFilterSQL, pageviewFilterSQL string) string {
+// hit_rows classifies each distinct user agent and referrer once and retains
+// only AI-classified hits before aggregating across dimensions.
+func aiActivityCTEs(hitFilterSQL, fetchFilterSQL, pageviewFilterSQL string, samePageviewScope bool) string {
+	pageviewCTE := `pageview_scalars AS (
+			SELECT CAST(COUNT(*) AS BIGINT) AS pageviews FROM scoped
+		)`
+	if !samePageviewScope {
+		pageviewCTE = fmt.Sprintf(`pageview_scalars AS (
+			SELECT CAST(COUNT(*) AS BIGINT) AS pageviews
+			FROM hits h
+			WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?%s
+		)`, pageviewFilterSQL)
+	}
+
 	return fmt.Sprintf(`
 		%s,
-		hit_rows AS (
+		hit_rows AS MATERIALIZED (
 			SELECT
 				a.ai_bot AS agent,
 				a.ai_bot_category AS category,
@@ -304,10 +326,11 @@ func aiActivityCTEs(hitFilterSQL, fetchFilterSQL, pageviewFilterSQL string) stri
 				h.path,
 				h.session_id
 			FROM scoped h
-			LEFT JOIN agents a ON a.user_agent IS NOT DISTINCT FROM h.user_agent
-			LEFT JOIN referrers r ON r.referrer IS NOT DISTINCT FROM h.referrer
+			LEFT JOIN ai_agents a ON a.user_agent IS NOT DISTINCT FROM h.user_agent
+			LEFT JOIN ai_refs r ON r.referrer IS NOT DISTINCT FROM h.referrer
+			WHERE a.ai_bot IS NOT NULL OR r.ai_source IS NOT NULL
 		),
-		fetch_rows AS (
+		fetch_rows AS MATERIALIZED (
 			SELECT
 				f.assistant_name AS agent,
 				COALESCE(NULLIF(TRIM(f.assistant_category), ''), hk_ai_bot_category_from_name(f.assistant_name)) AS category,
@@ -315,64 +338,76 @@ func aiActivityCTEs(hitFilterSQL, fetchFilterSQL, pageviewFilterSQL string) stri
 				f.path AS path,
 				f.resource_type AS resource_type,
 				f.status_code AS status_code,
+				CASE WHEN f.status_code >= 400 THEN f.path ELSE NULL END AS error_path,
 				f.response_ms AS response_ms,
 				f.bytes_served AS bytes_served
 			FROM ai_fetches f
 			WHERE f.site_id = ? AND f.timestamp >= ? AND f.timestamp <= ?%s
 		),
-		pageview_rows AS (
-			SELECT 1 AS counted
-			FROM hits h
-			WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?%s
-		),
+		%s,
 		dim_rows AS (
-			SELECT 'agent' AS dim, agent AS name, CAST(1 AS BIGINT) AS tracked, CAST(0 AS BIGINT) AS fetched
-			FROM hit_rows WHERE agent IS NOT NULL
+			SELECT
+				CASE
+					WHEN GROUPING(agent) = 0 AND GROUPING(category) = 1 THEN 'agent'
+					WHEN GROUPING(category) = 0 AND GROUPING(agent) = 1 THEN 'category'
+					WHEN GROUPING(path) = 0 THEN 'path'
+					ELSE '%s' || category
+				END AS dim,
+				CASE
+					WHEN GROUPING(agent) = 0 THEN agent
+					WHEN GROUPING(category) = 0 THEN category
+					ELSE path
+				END AS name,
+				CAST(COUNT(*) AS BIGINT) AS tracked,
+				CAST(0 AS BIGINT) AS fetched
+			FROM hit_rows
+			WHERE agent IS NOT NULL
+			GROUP BY GROUPING SETS ((agent), (category), (path), (category, agent))
+			HAVING dim IS NOT NULL AND name IS NOT NULL
 			UNION ALL
-			SELECT 'category', category, 1, 0 FROM hit_rows WHERE agent IS NOT NULL AND category IS NOT NULL
+			-- Referral surfaces are measured in distinct sessions.
+			SELECT
+				'source' AS dim,
+				source AS name,
+				CAST(COUNT(DISTINCT session_id) AS BIGINT) AS tracked,
+				CAST(0 AS BIGINT) AS fetched
+			FROM hit_rows
+			WHERE source IS NOT NULL
+			GROUP BY source
 			UNION ALL
-			SELECT 'path', path, 1, 0 FROM hit_rows WHERE agent IS NOT NULL AND path IS NOT NULL
-			UNION ALL
-			SELECT '%s' || category, agent, 1, 0 FROM hit_rows WHERE agent IS NOT NULL AND category IS NOT NULL
-			UNION ALL
-			-- Referral surfaces are measured in distinct sessions, so they are
-			-- de-duplicated before entering the shared per-row merge.
-			SELECT 'source', source, 1, 0
-			FROM (SELECT DISTINCT source, session_id FROM hit_rows WHERE source IS NOT NULL)
-			UNION ALL
-			SELECT 'agent', agent, 0, 1 FROM fetch_rows WHERE agent IS NOT NULL
-			UNION ALL
-			SELECT 'category', category, 0, 1 FROM fetch_rows WHERE category IS NOT NULL
-			UNION ALL
-			SELECT 'path', path, 0, 1 FROM fetch_rows WHERE path IS NOT NULL
-			UNION ALL
-			SELECT '%s' || category, agent, 0, 1 FROM fetch_rows WHERE agent IS NOT NULL AND category IS NOT NULL
-			UNION ALL
-			SELECT 'family', family, 0, 1 FROM fetch_rows WHERE family IS NOT NULL
-			UNION ALL
-			SELECT 'resource_type', resource_type, 0, 1 FROM fetch_rows WHERE resource_type IS NOT NULL
-			UNION ALL
-			SELECT 'error_path', path, 0, 1 FROM fetch_rows WHERE status_code >= 400 AND path IS NOT NULL
+			SELECT
+				CASE
+					WHEN GROUPING(agent) = 0 AND GROUPING(category) = 1 THEN 'agent'
+					WHEN GROUPING(category) = 0 AND GROUPING(agent) = 1 THEN 'category'
+					WHEN GROUPING(path) = 0 THEN 'path'
+					WHEN GROUPING(category) = 0 AND GROUPING(agent) = 0 THEN '%s' || category
+					WHEN GROUPING(family) = 0 THEN 'family'
+					WHEN GROUPING(resource_type) = 0 THEN 'resource_type'
+					ELSE 'error_path'
+				END AS dim,
+				CASE
+					WHEN GROUPING(agent) = 0 THEN agent
+					WHEN GROUPING(category) = 0 THEN category
+					WHEN GROUPING(path) = 0 THEN path
+					WHEN GROUPING(family) = 0 THEN family
+					WHEN GROUPING(resource_type) = 0 THEN resource_type
+					ELSE error_path
+				END AS name,
+				CAST(0 AS BIGINT) AS tracked,
+				CAST(COUNT(*) AS BIGINT) AS fetched
+			FROM fetch_rows
+			GROUP BY GROUPING SETS ((agent), (category), (path), (category, agent), (family), (resource_type), (error_path))
+			HAVING dim IS NOT NULL AND name IS NOT NULL
 		),
-		merged AS (
+		merged AS MATERIALIZED (
 			SELECT
 				dim,
 				name,
 				CAST(SUM(tracked) AS BIGINT) AS tracked,
 				CAST(SUM(fetched) AS BIGINT) AS fetched
 			FROM dim_rows
-			-- The single null guard for the dimension rows: it also keeps a NULL
-			-- name out of merged_scalars, where it would inflate the cardinality
-			-- counts. Scanning downstream therefore never sees a NULL name except
-			-- on the summary row, which carries one by construction.
-			WHERE name IS NOT NULL
 			GROUP BY dim, name
 		),
-		-- Every scalar below is aggregated in ONE pass per source CTE. Splitting
-		-- them into per-scalar subqueries let the optimizer clone the whole
-		-- classification pipeline once per subquery — with a ~200-branch macro
-		-- inside it, that grew the plan to hundreds of thousands of nodes and
-		-- turned a 0.1s scan into seconds of planning.
 		hit_scalars AS (
 			SELECT
 				CAST(COUNT(*) FILTER (WHERE agent IS NOT NULL) AS BIGINT) AS tracked_hits,
@@ -396,9 +431,6 @@ func aiActivityCTEs(hitFilterSQL, fetchFilterSQL, pageviewFilterSQL string) stri
 				CAST(COUNT(*) FILTER (WHERE dim = 'agent') AS BIGINT) AS unique_agents
 			FROM merged
 		),
-		pageview_scalars AS (
-			SELECT CAST(COUNT(*) AS BIGINT) AS pageviews FROM pageview_rows
-		),
 		summary AS (
 			SELECT
 				hit_scalars.tracked_hits,
@@ -413,26 +445,114 @@ func aiActivityCTEs(hitFilterSQL, fetchFilterSQL, pageviewFilterSQL string) stri
 				fetch_scalars.total_bytes
 			FROM hit_scalars, fetch_scalars, merged_scalars, pageview_scalars
 		)`,
-		aiHitCTEs(hitFilterSQL),
+		aiHitCTEs(hitFilterSQL, ", h.path", true),
 		fetchFilterSQL,
-		pageviewFilterSQL,
+		pageviewCTE,
 		aiActivityCategoryDimPrefix,
 		aiActivityCategoryDimPrefix,
 	)
 }
 
-// aiHitCTEs scopes the site's hits for one window (placeholders: site, start,
-// end, then the filter args) and classifies each distinct user agent and
-// referrer once, since the pattern macros dominate any per-hit scan.
-func aiHitCTEs(hitFilterSQL string) string {
-	//nolint:gosec // hitFilterSQL is derived from a fixed allowlist; values are parameterized.
-	return `scoped AS (
-			SELECT h.*
+// aiActivityComparisonCTEs computes only the six comparison scalars without
+// building top-list dimensions, browser/category classifications, or response
+// latency percentiles.
+func aiActivityComparisonCTEs(hitFilterSQL, fetchFilterSQL, pageviewFilterSQL string, samePageviewScope bool) string {
+	pageviewCTE := `pageview_scalars AS (
+			SELECT CAST(COUNT(*) AS BIGINT) AS pageviews FROM scoped
+		)`
+	if !samePageviewScope {
+		pageviewCTE = fmt.Sprintf(`pageview_scalars AS (
+			SELECT CAST(COUNT(*) AS BIGINT) AS pageviews
+			FROM hits h
+			WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?%s
+		)`, pageviewFilterSQL)
+	}
+
+	return fmt.Sprintf(`
+		%s,
+		hit_rows AS MATERIALIZED (
+			SELECT
+				a.ai_bot AS agent,
+				r.ai_source AS source,
+				h.path,
+				h.session_id
+			FROM scoped h
+			LEFT JOIN ai_agents a ON a.user_agent IS NOT DISTINCT FROM h.user_agent
+			LEFT JOIN ai_refs r ON r.referrer IS NOT DISTINCT FROM h.referrer
+			WHERE a.ai_bot IS NOT NULL OR r.ai_source IS NOT NULL
+		),
+		fetch_rows AS MATERIALIZED (
+			SELECT f.assistant_name AS agent, f.path
+			FROM ai_fetches f
+			WHERE f.site_id = ? AND f.timestamp >= ? AND f.timestamp <= ?%s
+		),
+		%s,
+		hit_scalars AS (
+			SELECT
+				CAST(COUNT(*) FILTER (WHERE agent IS NOT NULL) AS BIGINT) AS tracked_hits,
+				CAST(COUNT(DISTINCT session_id) FILTER (WHERE source IS NOT NULL) AS BIGINT) AS referral_visits
+			FROM hit_rows
+		),
+		fetch_scalars AS (
+			SELECT CAST(COUNT(*) AS BIGINT) AS fetch_count FROM fetch_rows
+		),
+		card_scalars AS (
+			SELECT
+				(SELECT CAST(COUNT(DISTINCT path) AS BIGINT) FROM (
+					SELECT path FROM hit_rows WHERE agent IS NOT NULL AND path IS NOT NULL
+					UNION ALL
+					SELECT path FROM fetch_rows WHERE path IS NOT NULL
+				)) AS paths_crawled,
+				(SELECT CAST(COUNT(DISTINCT agent) AS BIGINT) FROM (
+					SELECT agent FROM hit_rows WHERE agent IS NOT NULL
+					UNION ALL
+					SELECT agent FROM fetch_rows WHERE agent IS NOT NULL
+				)) AS unique_agents
+		),
+		summary AS (
+			SELECT
+				hit_scalars.tracked_hits,
+				fetch_scalars.fetch_count,
+				hit_scalars.referral_visits,
+				card_scalars.paths_crawled,
+				card_scalars.unique_agents,
+				pageview_scalars.pageviews
+			FROM hit_scalars, fetch_scalars, card_scalars, pageview_scalars
+		)`,
+		aiHitCTEs(hitFilterSQL, ", h.path", false),
+		fetchFilterSQL,
+		pageviewCTE,
+	)
+}
+
+// aiHitCTEs scopes only the hit columns needed by AI activity queries and
+// classifies each distinct user agent and referrer once without invoking
+// browser or external-referrer macros.
+func aiHitCTEs(hitFilterSQL, extraCols string, includeCategory bool) string {
+	categoryExpr := ""
+	if includeCategory {
+		categoryExpr = `,
+				hk_ai_bot_category_from_name(ai_bot) AS ai_bot_category`
+	}
+	//nolint:gosec // hitFilterSQL and extraCols are derived from fixed allowlists; values are parameterized.
+	return `scoped AS MATERIALIZED (
+			SELECT h.session_id, h.referrer, h.user_agent` + extraCols + `
 			FROM hits h
 			WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?` + hitFilterSQL + `
 		),
-		` + agentsCTE + `,
-		` + referrersCTE
+		ai_agents AS MATERIALIZED (
+			SELECT
+				user_agent,
+				ai_bot` + categoryExpr + `
+			FROM (
+				SELECT user_agent, hk_ai_bot(user_agent) AS ai_bot
+				FROM (SELECT DISTINCT user_agent FROM scoped)
+			)
+		),
+		ai_refs AS MATERIALIZED (
+			SELECT referrer, hk_ai_source(referrer) AS ai_source
+			FROM (SELECT DISTINCT referrer FROM scoped)
+		)`
 }
 
 // aiActivitySeries buckets both sides on the same grid and merges them, so the
@@ -451,7 +571,7 @@ func (s *Store) aiActivitySeries(
 
 	//nolint:gosec // bucket expressions come from a fixed allowlist and every filter clause is parameterized.
 	query := `
-		WITH ` + aiHitCTEs(hitFilterSQL) + `,
+		WITH ` + aiHitCTEs(hitFilterSQL, ", h.timestamp", false) + `,
 		hit_buckets AS (
 			SELECT
 				` + bucketSQL("h.timestamp", truncUnit) + ` AS bucket,
@@ -459,8 +579,9 @@ func (s *Store) aiActivitySeries(
 				CAST(0 AS BIGINT) AS fetched,
 				COUNT(DISTINCT h.session_id) FILTER (WHERE r.ai_source IS NOT NULL) AS referral_visits
 			FROM scoped h
-			LEFT JOIN agents a ON a.user_agent IS NOT DISTINCT FROM h.user_agent
-			LEFT JOIN referrers r ON r.referrer IS NOT DISTINCT FROM h.referrer
+			LEFT JOIN ai_agents a ON a.user_agent IS NOT DISTINCT FROM h.user_agent
+			LEFT JOIN ai_refs r ON r.referrer IS NOT DISTINCT FROM h.referrer
+			WHERE a.ai_bot IS NOT NULL OR r.ai_source IS NOT NULL
 			GROUP BY bucket
 		),
 		fetch_buckets AS (
@@ -488,7 +609,11 @@ func (s *Store) aiActivitySeries(
 	args = append(args, params.SiteID, params.Start, params.End)
 	args = append(args, fetchFilterArgs...)
 
-	rows, err := s.db.QueryContext(ctx, query, args...)
+	seriesCacheKey := ""
+	if hitFilterSQL == "" && fetchFilterSQL == "" {
+		seriesCacheKey = "ai_activity_series_" + truncUnit
+	}
+	rows, err := s.queryAnalyticsRows(ctx, seriesCacheKey, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query ai activity series: %w", err)
 	}
@@ -572,6 +697,19 @@ func buildAIActivityFetchFilters(filters []api.Filter, alias string) (string, []
 	}
 
 	return sqlFilter.String(), args
+}
+
+func hasAIActivityHitFilter(filters []api.Filter) bool {
+	for _, filter := range filters {
+		if filter.Type == "" || filter.Value == "" {
+			continue
+		}
+		switch filter.Type {
+		case "ai_bot", "ai_bot_category", "ai_source":
+			return true
+		}
+	}
+	return false
 }
 
 // nonAIHitFilters drops the AI-specific dimensions so the pageviews denominator

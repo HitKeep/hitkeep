@@ -112,6 +112,7 @@ interface InspectedPeriod {
 export class SeriesChart {
     data = input.required<SeriesChartPoint[]>();
     series = input.required<SeriesDefinition[]>();
+    explicitComparison = input(false);
     comparisonData = input<SeriesChartPoint[]>([]);
     isLoading = input<boolean>(false);
     minInterval = input(1);
@@ -167,18 +168,27 @@ export class SeriesChart {
         };
     });
 
+    private readonly comparisonLabelKey = computed(() => (this.explicitComparison() ? 'comparison.baseline' : 'comparison.previousPeriod'));
     protected readonly pairedComparison = computed(() => {
         const current = this.data();
         const previous = this.comparisonData();
-        if (!previous.length || current.length !== previous.length) return [];
+        if (!current.length || !previous.length) return [];
+        if (current.length !== previous.length && !this.explicitComparison()) return [];
 
         const currentTimes = current.map((point) => Date.parse(point.time));
         const previousTimes = previous.map((point) => Date.parse(point.time));
         const offset = currentTimes[0] - previousTimes[0];
         if (!Number.isFinite(offset)) return [];
 
-        const hasSameIntervals = currentTimes.every((time, index) => time - previousTimes[index] === offset && (index === 0 || time > currentTimes[index - 1]));
+        const pairedLength = Math.min(current.length, previous.length);
+        const hasSameIntervals = currentTimes.slice(0, pairedLength).every((time, index) => time - previousTimes[index] === offset && (index === 0 || time > currentTimes[index - 1]));
         return hasSameIntervals || (isMonthlyGrid(currentTimes) && isMonthlyGrid(previousTimes)) ? previous : [];
+    });
+
+    private readonly axisPoints = computed(() => {
+        const current = this.data(),
+            previous = this.pairedComparison();
+        return previous.length > current.length ? [...current, ...previous.slice(current.length)] : current;
     });
 
     protected readonly hasComparableSeries = computed(() => this.series().some((series) => series.includeInComparison !== false));
@@ -208,13 +218,13 @@ export class SeriesChart {
 
     protected accessibilityLabel = computed(() => {
         const locale = localeForLanguage(this.activeLanguage());
-        const count = this.data()?.length || 0;
+        const count = this.axisPoints().length;
         const descriptions = [this.transloco.translate(this.ariaLabelKey(), { count })];
         const current = this.currentPeriod();
         const previous = this.previousPeriod();
         if (current) descriptions.push(`${this.transloco.translate('comparison.currentPeriod')}, ${formatComparisonPeriod(current, locale)}.`);
         if (previous && this.hasPairedComparison() && this.hasData()) {
-            descriptions.push(`${this.transloco.translate('comparison.previousPeriod')}, ${formatComparisonPeriod(previous, locale)}.`);
+            descriptions.push(`${this.transloco.translate(this.comparisonLabelKey())}, ${formatComparisonPeriod(previous, locale)}.`);
         } else if (this.hasComparableSeries() && this.comparisonData().length && !this.pairedComparison().length) {
             descriptions.push(this.transloco.translate('comparison.gridMismatch'));
         }
@@ -253,7 +263,10 @@ export class SeriesChart {
         const bucketLabel = this.bucketLabelFormatter(raw);
         const start = this.currentPeriod()?.from;
         const clippedStart = start && raw.length && Date.parse(start) > Date.parse(raw[0].time) ? start : null;
-        const labels = raw.map((point, index) => bucketLabel.format(new Date(index === 0 && clippedStart ? clippedStart : point.time)));
+        const labels = this.axisPoints().map((point, index) => {
+            const label = bucketLabel.format(new Date(index === 0 && clippedStart ? clippedStart : point.time));
+            return index < raw.length ? label : this.transloco.translate('comparison.vsLabel') + ' ' + label;
+        });
         const repeatedFirstDay = clippedStart && !this.isShortRange() && labels[0] === labels[1];
         return buildHitkeepChartMergeOptions({
             ariaLabel: this.accessibilityLabel(),
@@ -290,7 +303,7 @@ export class SeriesChart {
             const chart = this.chartInstance();
             const index = this.activeInspectionIndex();
             if (!chart || chart.isDisposed() || index === null) return;
-            const first = this.renderedSeries().findIndex(({ id, data }) => data[index] !== null && !this.hiddenSeries().has(id));
+            const first = this.renderedSeries().findIndex(({ id, data }) => data[index] != null && !this.hiddenSeries().has(id));
             if (first >= 0) chart.dispatchAction({ type: 'showTip', seriesIndex: first, dataIndex: index });
             else chart.dispatchAction({ type: 'hideTip' });
         });
@@ -320,7 +333,7 @@ export class SeriesChart {
 
     private readonly activeInspectionIndex = computed(() => {
         const index = this.inspectionIndex();
-        const length = this.data().length;
+        const length = this.axisPoints().length;
         return index === null || !length ? null : Math.min(index, length - 1);
     });
 
@@ -337,7 +350,7 @@ export class SeriesChart {
         const detail = this.pointDetails(index, visible)
             .flatMap(({ title, rows }) => [title, ...rows.map(({ label, value }) => `${label}: ${value}`)])
             .join('. ');
-        return detail || `${this.formatPointTime(this.data()[index].time)}. ${this.transloco.translate('comparison.pointUnavailable')}`;
+        return detail || `${this.formatPointTime(this.axisPoints()[index].time)}. ${this.transloco.translate('comparison.pointUnavailable')}`;
     });
 
     private readonly pointFormatters = computed(() => {
@@ -360,8 +373,9 @@ export class SeriesChart {
         const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
         if (!step) return;
         event.preventDefault();
-        const index = this.activeInspectionIndex() ?? (step > 0 ? -1 : this.data().length);
-        this.inspectionIndex.set(Math.max(0, Math.min(index + step, this.data().length - 1)));
+        const length = this.axisPoints().length;
+        const index = this.activeInspectionIndex() ?? (step > 0 ? -1 : length);
+        this.inspectionIndex.set(Math.max(0, Math.min(index + step, length - 1)));
     }
 
     protected closeInspection(): void {
@@ -372,7 +386,7 @@ export class SeriesChart {
     }
 
     private defaultVisible(item: HitkeepChartSeries, hasCurrent: boolean): boolean {
-        return item.muted ? !hasCurrent : !item.dashed;
+        return item.muted ? this.explicitComparison() || !hasCurrent : !item.dashed;
     }
 
     // A matched prior value remains available on inspection before its overlay is drawn.
@@ -401,7 +415,7 @@ export class SeriesChart {
             if (!rows.length) continue;
             const period = previous ? this.previousPeriod() : this.currentPeriod();
             const time = this.formatPointTime(point.time);
-            let title = `${this.transloco.translate(previous ? 'comparison.previousPeriod' : 'comparison.currentPeriod')} · ${time}`;
+            let title = `${this.transloco.translate(previous ? this.comparisonLabelKey() : 'comparison.currentPeriod')} · ${time}`;
             if (period && Date.parse(point.time) < Date.parse(period.from)) {
                 title += ` · ${this.transloco.translate('comparison.countedFrom', { time: this.formatPointTime(period.from) })}`;
             }
@@ -502,7 +516,7 @@ export class SeriesChart {
                 }
                 chartSeries.push({
                     id: `${s.key}-comparison`,
-                    label: this.transloco.translate('comparison.seriesLabel', { metric: s.label }),
+                    label: this.transloco.translate(this.explicitComparison() ? 'comparison.baselineSeries' : 'comparison.seriesLabel', { metric: s.label }),
                     data: cmp.map((d) => pointValue(d[s.key])),
                     color: resolveChartColor(s.color),
                     muted: true,

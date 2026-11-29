@@ -27,6 +27,7 @@ func WriteJSON(ctx context.Context, w http.ResponseWriter, status int, value any
 	header.Set("Content-Type", "application/json")
 	header.Set("Content-Length", strconv.Itoa(len(body)))
 	w.WriteHeader(status)
+	//nolint:gosec // Response body is JSON-encoded with an application/json Content-Type.
 	_, _ = w.Write(body)
 }
 

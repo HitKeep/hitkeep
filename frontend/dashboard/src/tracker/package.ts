@@ -25,7 +25,7 @@ export interface TrackerConfig {
     enablePaidSignals?: boolean;
     /** Load the Web Vitals bundle from `${host}/hk-vitals.js`. Default `false`. */
     webVitals?: boolean;
-    /** Measure cumulative time a pageview is visible. Default `false`. */
+    /** Measure cumulative time a pageview is visible. Default `true`. */
     visibleTime?: boolean;
     /** Prefer `navigator.sendBeacon` over keepalive fetch. Default `true`. */
     useBeacon?: boolean;
@@ -94,7 +94,7 @@ function resolveRuntimeConfig(config: TrackerConfig): TrackerRuntimeConfig {
         throw new Error('@hitkeep/tracker: init requires a host, e.g. init({ host: "https://stats.example.com" })');
     }
     const enableWebVitals = config.webVitals === true;
-    const enableVisibleTime = config.visibleTime === true;
+    const enableVisibleTime = config.visibleTime !== false;
     const endpoints = resolveTrackerEndpoints(new URL(`${host.replace(/\/+$/, '')}/`), enableWebVitals, enableVisibleTime);
     return {
         ...endpoints,

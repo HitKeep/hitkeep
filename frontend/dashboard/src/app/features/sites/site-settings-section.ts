@@ -1,1 +1,1 @@
-export type SiteSettingsSection = 'general' | 'tracking' | 'filtering' | 'retention' | 'access' | 'share' | 'danger-zone';
+export type SiteSettingsSection = 'general' | 'tracking' | 'filtering' | 'alerts' | 'retention' | 'access' | 'share' | 'danger-zone';

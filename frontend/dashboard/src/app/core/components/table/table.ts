@@ -15,7 +15,7 @@ import { SkeletonModule } from '@openng/optimus-ui/skeleton';
 import { Table, TableLazyLoadEvent, TableModule } from '@openng/optimus-ui/table';
 import { TooltipModule } from '@openng/optimus-ui/tooltip';
 
-import { FilterChipItem, FilterChipRow } from '@components/filter-chip-row/filter-chip-row';
+import { FilterChipItem, FilterChipRow, type FilterScopeChip } from '@components/filter-chip-row/filter-chip-row';
 import { RelativeDateTime } from '@components/relative-date-time/relative-date-time';
 import { TableRowActionItem, TableRowActions } from '@components/table-row-actions/table-row-actions';
 import { localeForLanguage } from '@core/i18n/duration-format';
@@ -111,10 +111,15 @@ export class AppTable<T = Row> implements OnInit {
     readonly lazy = input(false);
     readonly totalRecords = input(0);
     readonly first = input(0);
+    /** External filter chips rendered alongside the table's own search and column filter pills. */
+    readonly externalChips = input<readonly FilterChipItem[]>([]);
+    /** Read-only report scope chips rendered beside active filter pills. */
+    readonly externalScopeChips = input<readonly FilterScopeChip[]>([]);
 
     readonly lazyLoad = output<TableLazyLoadEvent>();
     readonly rowExpansionChange = output<{ row: T; expanded: boolean }>();
     readonly rowSelect = output<T>();
+    readonly clearExternalFilters = output<void>();
 
     protected readonly tableRef = viewChild<Table>('table');
     private readonly cellTemplates = contentChildren(AppTableCell);
@@ -226,6 +231,8 @@ export class AppTable<T = Row> implements OnInit {
         }
         return chips;
     });
+    protected readonly allChips = computed<FilterChipItem[]>(() => [...this.externalChips(), ...this.chips()]);
+    protected readonly showChipRow = computed(() => this.allChips().length > 0 || this.externalScopeChips().length > 0);
 
     constructor() {
         const filters = inject(FilterService);
@@ -281,6 +288,15 @@ export class AppTable<T = Row> implements OnInit {
         this.search.set('');
         this.table().clearFilterValues();
         this.table()._filter();
+    }
+
+    protected clearAllFilters(): void {
+        if (this.chips().length > 0) {
+            this.clearFilters();
+        }
+        if (this.externalChips().length > 0) {
+            this.clearExternalFilters.emit();
+        }
     }
 
     protected setGroupBy(field: string | null): void {

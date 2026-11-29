@@ -51,6 +51,7 @@ func CloudPlanEntitlements(code string) *Entitlements {
 			AllowSSO:                      true,
 			AllowCustomBranding:           true,
 			AllowExternalReportRecipients: true,
+			AllowTrafficAlerts:            true,
 		}
 	case database.CloudPlanPro:
 		return &Entitlements{
@@ -60,6 +61,7 @@ func CloudPlanEntitlements(code string) *Entitlements {
 			MaxAskAIAnswersPerDay:         100,
 			MaxMonthlyHits:                250_000,
 			AllowExternalReportRecipients: true,
+			AllowTrafficAlerts:            true,
 		}
 	case database.CloudPlanFree:
 		return &Entitlements{

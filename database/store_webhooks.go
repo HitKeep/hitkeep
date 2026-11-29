@@ -53,6 +53,7 @@ func (s *Store) createWebhook(ctx context.Context, siteID *uuid.UUID, input api.
 	}); err != nil {
 		return nil, "", err
 	}
+	s.invalidateWebhookSubscribers()
 
 	created, err := s.GetWebhook(ctx, id, siteID)
 	return created, secret, err
@@ -170,6 +171,7 @@ func (s *Store) updateWebhook(ctx context.Context, webhookID uuid.UUID, siteID *
 	if err != nil {
 		return nil, err
 	}
+	s.invalidateWebhookSubscribers()
 
 	updated, err := s.GetWebhook(ctx, webhookID, siteID)
 	if err != nil {
@@ -259,7 +261,7 @@ func (s *Store) deleteWebhook(ctx context.Context, webhookID uuid.UUID, siteID *
 	}
 	where, args := webhookScopeWhere(siteID)
 	queryArgs := append([]any{webhookID}, args...)
-	return s.Transact(ctx, func(tx *sql.Tx) error {
+	if err := s.Transact(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM webhook_event_subscriptions WHERE webhook_id = ?", webhookID); err != nil {
 			return fmt.Errorf("delete webhook subscriptions: %w", err)
 		}
@@ -269,7 +271,11 @@ func (s *Store) deleteWebhook(ctx context.Context, webhookID uuid.UUID, siteID *
 			return fmt.Errorf("delete webhook: %w", err)
 		}
 		return appendWebhookAuditTx(ctx, tx, audit, webhookID, found.Name)
-	})
+	}); err != nil {
+		return err
+	}
+	s.invalidateWebhookSubscribers()
+	return nil
 }
 
 func appendWebhookAuditTx(ctx context.Context, tx *sql.Tx, audit *AuditEntryParams, webhookID uuid.UUID, webhookName string) error {

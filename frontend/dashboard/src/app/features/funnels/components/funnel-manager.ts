@@ -12,6 +12,8 @@ import { injectActiveLang } from '@core/i18n/active-lang';
 import { Funnel, FunnelStep } from '@models/analytics.types';
 import { AnalyticsService } from '@services/analytics.service';
 
+const templates = ['landingGoal', 'keyPage', 'pageEvent'] as const;
+
 interface StepControl {
     key: number;
     type: FormControl<'path' | 'event'>;
@@ -26,6 +28,13 @@ interface StepControl {
     template: `
         <app-crud-dialog [title]="dialogTitle()" [visible]="visible()" (visibleChange)="onVisibleChange($event)" [submitLabel]="submitLabel()" [cancelLabel]="'common.actions.cancel' | transloco" [saving]="saving()" (submitted)="saveFunnel()">
             <form class="flex flex-col gap-5" (submit)="$event.preventDefault(); saveFunnel()">
+                @if (!funnel()) {
+                    <div class="flex flex-wrap gap-2">
+                        @for (template of templates; track template) {
+                            <p-button size="small" [outlined]="true" [rounded]="true" [label]="'funnels.manager.templates.' + template | transloco" (onClick)="applyTemplate(template)" />
+                        }
+                    </div>
+                }
                 <div class="flex flex-col gap-1">
                     <label for="funnel-name" class="text-sm font-medium">{{ 'common.columns.name' | transloco }}</label>
                     <input pInputText id="funnel-name" [formControl]="nameControl" [placeholder]="'funnels.manager.namePlaceholder' | transloco" autocomplete="off" />
@@ -83,6 +92,9 @@ export class FunnelManager {
     visible = model(false);
     siteId = input<string | null>(null);
     funnel = input<Funnel | null>(null);
+    protected readonly templates = templates;
+    goalSuggestion = input<FunnelStep>();
+    landingPage = input<string>();
     pathSuggestions = input<string[]>([]);
     eventSuggestions = input<string[]>([]);
     funnelsChanged = output<void>();
@@ -116,7 +128,7 @@ export class FunnelManager {
             if (!this.visible()) return;
             const funnel = this.funnel();
             this.errorKey.set(null);
-            this.nameControl.setValue(funnel?.name ?? '');
+            this.nameControl.reset(funnel?.name ?? '');
             const initialSteps: FunnelStep[] = funnel?.steps?.length
                 ? funnel.steps
                 : [
@@ -125,6 +137,16 @@ export class FunnelManager {
                   ];
             this.steps.set(initialSteps.map((step) => this.createStep(step)));
         });
+    }
+
+    protected applyTemplate(template: (typeof templates)[number]) {
+        const paths = this.pathSuggestions();
+        const first = (template === 'landingGoal' && this.landingPage()) || paths[0] || '/';
+        let target: FunnelStep = { type: 'path', value: paths.find((path) => path !== first) ?? '' };
+        if (template === 'landingGoal') target = this.goalSuggestion() ?? { type: 'path', value: '/thank-you' };
+        if (template === 'pageEvent') target = { type: 'event', value: this.eventSuggestions()[0] ?? '' };
+        if (this.nameControl.pristine || !this.nameControl.value.trim()) this.nameControl.setValue(this.transloco.translate('funnels.manager.templates.' + template));
+        this.steps.set([this.createStep({ type: 'path', value: first }), this.createStep(target)]);
     }
 
     private createStep(step: FunnelStep): StepControl {

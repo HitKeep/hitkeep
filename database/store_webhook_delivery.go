@@ -272,11 +272,58 @@ func prepareWebhookEventInput(input WebhookEventInput, now time.Time) (WebhookEv
 }
 
 func (s *Store) HasEnabledWebhookSubscribers(ctx context.Context, siteID *uuid.UUID, eventType string) (bool, error) {
-	subscribers, err := s.enabledWebhookSubscribers(ctx, siteID, nil, eventType)
+	key := webhookSubscriberCacheKey{eventType: eventType}
+	if siteID != nil {
+		key.siteID = *siteID
+	}
+	if cached, ok := s.getCachedWebhookSubscribers(key); ok {
+		return cached, nil
+	}
+	query := func() (bool, error) {
+		var exists bool
+		if siteID != nil {
+			err := s.db.QueryRowContext(ctx, `
+				SELECT EXISTS (
+					SELECT 1
+					FROM webhooks w
+					JOIN webhook_event_subscriptions sub ON sub.webhook_id = w.id
+					WHERE sub.event_type = ? AND w.enabled = TRUE AND (w.site_id IS NULL OR w.site_id = ?)
+				)
+			`, eventType, *siteID).Scan(&exists)
+			return exists, err
+		}
+		err := s.db.QueryRowContext(ctx, `
+			SELECT EXISTS (
+				SELECT 1
+				FROM webhooks w
+				JOIN webhook_event_subscriptions sub ON sub.webhook_id = w.id
+				WHERE sub.event_type = ? AND w.enabled = TRUE AND w.site_id IS NULL
+			)
+		`, eventType).Scan(&exists)
+		return exists, err
+	}
+	if s.runtime == nil {
+		return query()
+	}
+	// A completed mutation must purge any fills that started before it committed.
+	s.runtime.webhookSubscribersMu.RLock()
+	defer s.runtime.webhookSubscribersMu.RUnlock()
+	if cached, ok := s.getCachedWebhookSubscribers(key); ok {
+		return cached, nil
+	}
+	sfKey := key.siteID.String() + ":" + eventType
+	res, err, _ := s.runtime.webhookSubscribersSF.Do(sfKey, func() (any, error) {
+		has, err := query()
+		if err != nil {
+			return false, err
+		}
+		s.cacheWebhookSubscribers(key, has)
+		return has, nil
+	})
 	if err != nil {
 		return false, err
 	}
-	return len(subscribers) > 0, nil
+	return res.(bool), nil
 }
 
 func insertWebhookEventTx(ctx context.Context, tx *sql.Tx, input WebhookEventInput, storedSiteID *uuid.UUID, eventBody []byte, subscribers []webhookSubscriber, now time.Time) ([]WebhookDeliveryJob, error) {

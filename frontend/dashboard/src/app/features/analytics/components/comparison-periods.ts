@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { formatCompactComparisonPeriod, formatComparisonPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
+import { isPreviousPeriod, formatCompactComparisonPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { localeForLanguage } from '@core/i18n/duration-format';
 
@@ -10,37 +10,21 @@ import { localeForLanguage } from '@core/i18n/duration-format';
     imports: [TranslocoPipe],
     host: { class: 'block' },
     template: `
-        <dl class="m-0 divide-y divide-surface-200 dark:divide-surface-700">
-            @for (entry of periods(); track entry.label) {
-                <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
-                    <dt>
-                        <span class="block font-medium">{{ entry.label | transloco }}</span>
+        <dl class="m-0 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            @for (entry of periods(); track entry.label; let isCurrent = $first) {
+                <div class="flex flex-col justify-between gap-2 rounded-xl border border-[var(--p-content-border-color)] p-3.5" [class]="isCurrent ? 'bg-[var(--p-content-hover-background)]/50' : 'bg-[var(--p-content-background)]'">
+                    <dt class="flex flex-col gap-0.5">
+                        <span class="text-xs font-semibold text-[var(--p-text-muted-color)]">{{ entry.label | transloco }}</span>
                         @if (entry.compact) {
-                            <span class="block text-muted-color">{{ entry.compact }}</span>
+                            <span class="text-xs tabular-nums text-[var(--p-text-muted-color)]/85">{{ entry.compact }}</span>
                         }
                     </dt>
-                    <dd class="m-0 font-semibold tabular-nums" [class.text-muted-color]="entry.value === null">{{ entry.value ?? ('comparison.unavailable' | transloco) }}</dd>
+                    <dd class="m-0 tabular-nums tracking-tight" [class]="entry.value === null ? 'text-base font-medium text-[var(--p-text-muted-color)]' : 'text-2xl font-bold text-[var(--p-text-color)]'">
+                        {{ entry.value ?? ('comparison.unavailable' | transloco) }}
+                    </dd>
                 </div>
             }
         </dl>
-        @if (current() || previous()) {
-            <details class="mt-1 text-muted-color">
-                <summary class="w-fit cursor-pointer py-1.5">{{ 'comparison.exactTimes' | transloco }}</summary>
-                <dl class="m-0 grid gap-1 pb-1">
-                    @for (entry of periods(); track entry.label) {
-                        @if (entry.exact; as exact) {
-                            <div class="flex flex-wrap items-baseline gap-x-2">
-                                <dt class="font-medium">{{ entry.label | transloco }}</dt>
-                                <dd class="m-0">{{ exact }}</dd>
-                            </div>
-                        }
-                    }
-                </dl>
-                @if (current() && previous()) {
-                    <p>{{ 'comparison.sameElapsedTime' | transloco }}</p>
-                }
-            </details>
-        }
     `
 })
 export class ComparisonPeriods {
@@ -50,16 +34,16 @@ export class ComparisonPeriods {
     readonly previousValue = input<string | null>(null);
     private readonly activeLanguage = injectActiveLang();
 
+    protected readonly isPreviousPeriod = computed(() => isPreviousPeriod(this.current(), this.previous()));
     protected readonly periods = computed(() => {
         const locale = localeForLanguage(this.activeLanguage());
         return [
             { label: 'comparison.currentPeriod', period: this.current(), value: this.currentValue() },
-            { label: 'comparison.previousPeriod', period: this.previous(), value: this.previousValue() }
+            { label: this.previous() && !this.isPreviousPeriod() ? 'comparison.baseline' : 'comparison.previousPeriod', period: this.previous(), value: this.previousValue() }
         ].map(({ label, period, value }) => ({
             label,
             value,
-            compact: period ? formatCompactComparisonPeriod(period, locale) : null,
-            exact: period ? formatComparisonPeriod(period, locale) : null
+            compact: period ? formatCompactComparisonPeriod(period, locale) : null
         }));
     });
 }

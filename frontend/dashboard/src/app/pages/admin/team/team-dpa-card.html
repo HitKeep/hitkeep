@@ -1,0 +1,96 @@
+<app-settings-card [title]="'cloud.dpa.title' | transloco" icon="pi pi-file-pdf">
+    <div settings-card-body class="grid gap-4">
+        @if (state.error()) {
+        <p-message severity="error" styleClass="w-full">{{ 'cloud.dpa.error' | transloco }}</p-message>
+        <p-button severity="secondary" size="small" styleClass="cursor-pointer" class="justify-self-start" [label]="'cloud.dpa.retry' | transloco" (onClick)="state.reload()" />
+        } @else if (state.hasValue()) { @let data = state.value(); @if (!data.eligible) {
+        <p class="m-0 text-sm text-muted-color">{{ 'cloud.dpa.free' | transloco }}</p>
+        <a pButton [href]="plansHref" severity="secondary" size="small" class="justify-self-start">
+            <span pButtonLabel>{{ 'cloud.dpa.upgrade' | transloco }}</span>
+            <i class="pi pi-arrow-right" aria-hidden="true"></i>
+        </a>
+        } @else if (data.agreement && !editing()) {
+        <div class="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[var(--p-content-border-color)] bg-[var(--p-content-hover-background)]/40 p-4">
+            <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                    <strong class="text-base font-semibold text-color">{{ data.agreement.company_name }}</strong>
+                    <p-tag severity="secondary" [value]="('cloud.dpa.version' | transloco) + ' ' + data.agreement.version" />
+                    <p-tag severity="secondary" [value]="('cloud.dpa.' + data.agreement.language) | transloco" />
+                </div>
+                <p class="m-0 mt-1 text-sm text-muted-color">{{ date(data.agreement.accepted_at) }}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <p-button [loading]="busy()" icon="pi pi-download" size="small" styleClass="cursor-pointer" [label]="'cloud.dpa.download' | transloco" (onClick)="download(data.agreement)" />
+                <p-button [disabled]="busy()" severity="secondary" [outlined]="true" size="small" styleClass="cursor-pointer" [label]="'cloud.dpa.update' | transloco" (onClick)="edit(data.agreement)" />
+            </div>
+        </div>
+        } @else if (data.terms; as terms) {
+        <form #form="ngForm" class="grid gap-4" (ngSubmit)="form.valid && issue(data.current_version, data.revision)">
+            <div class="grid gap-3 sm:grid-cols-2">
+                @for (field of fields; track field) {
+                <label class="grid gap-1.5 text-sm font-medium text-color"
+                    >{{ ('cloud.dpa.' + field) | transloco }}
+                    <input pInputText [name]="field" [(ngModel)]="details[field]" required maxlength="160" class="w-full" />
+                </label>
+                }
+            </div>
+            <div class="grid gap-2" role="radiogroup" aria-labelledby="dpa-language-label">
+                <span id="dpa-language-label" class="text-sm font-medium text-color">{{ 'cloud.dpa.language' | transloco }}</span>
+                <div class="flex flex-wrap gap-2">
+                    @for (lang of ['de', 'en']; track lang) {
+                    <label
+                        [for]="'dpa-lang-' + lang"
+                        class="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors"
+                        [class]="
+                            details.language === lang
+                                ? 'border-[var(--p-primary-color)] bg-[color-mix(in_srgb,var(--p-primary-color)_8%,transparent)] text-[var(--p-text-color)]'
+                                : 'border-[var(--p-content-border-color)] bg-[var(--p-content-background)] text-[var(--p-text-color)] hover:bg-[var(--p-content-hover-background)]'
+                        "
+                    >
+                        <p-radiobutton [inputId]="'dpa-lang-' + lang" name="language" [value]="lang" [(ngModel)]="details.language" (ngModelChange)="acceptedRevision = null" />
+                        <span>{{ ('cloud.dpa.' + lang) | transloco }}</span>
+                    </label>
+                    }
+                </div>
+            </div>
+            <details class="rounded-lg border border-[var(--p-content-border-color)] bg-[var(--p-content-background)]">
+                <summary class="flex cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-medium text-primary">
+                    <span>{{ 'cloud.dpa.review' | transloco }}</span>
+                    <span class="text-xs font-medium text-muted-color">{{ 'cloud.dpa.version' | transloco }} {{ data.current_version }}</span>
+                </summary>
+                @let text = terms[details.language];
+                <div class="max-h-80 overflow-auto border-t border-[var(--p-content-border-color)] p-4 text-sm leading-relaxed text-color" tabindex="0" [attr.lang]="details.language" role="region" [attr.aria-label]="'cloud.dpa.review' | transloco">
+                    <p class="mt-0 whitespace-pre-line"><strong>{{ text.processor_name }}</strong><br />{{ text.processor_details }}</p>
+                    <p>{{ text.intro }}</p>
+                    @for (clause of text.clauses; track clause[0]) {
+                    <p><strong>§ {{ $index + 1 }} {{ clause[0] }}</strong><br />{{ clause[1] }}</p>
+                    } @for (annex of text.annexes; track annex.title) {
+                    <h3 class="mt-4 mb-2 text-sm font-semibold">{{ annex.title }}</h3>
+                    @for (row of annex.rows; track row[0]) {
+                    <p><strong>{{ row[0] }}</strong><br />{{ row[1] }}</p>
+                    } }
+                </div>
+            </details>
+            <label for="dpa-accepted" class="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[var(--p-content-border-color)] bg-[var(--p-content-hover-background)]/40 p-3 text-sm leading-snug text-color">
+                <p-checkbox inputId="dpa-accepted" name="accepted" [binary]="true" [ngModel]="acceptedRevision === data.revision" (ngModelChange)="acceptedRevision = $event ? data.revision : null" required class="mt-0.5 shrink-0" />
+                <span>{{ 'cloud.dpa.accept' | transloco }}</span>
+            </label>
+            <div class="flex flex-wrap items-center gap-2">
+                <p-button type="submit" icon="pi pi-file-pdf" size="small" styleClass="cursor-pointer" [loading]="busy()" [disabled]="!form.valid || acceptedRevision !== data.revision || busy()" [label]="'cloud.dpa.generate' | transloco" />
+                @if (editing()) {
+                <p-button [disabled]="busy()" [text]="true" severity="secondary" size="small" styleClass="cursor-pointer" [label]="'common.actions.cancel' | transloco" (onClick)="editing.set(false)" />
+                }
+            </div>
+        </form>
+        } @else {
+        <p-message severity="error" styleClass="w-full">{{ 'cloud.dpa.error' | transloco }}</p-message>
+        } } @else {
+        <div role="status" [attr.aria-label]="'cloud.dpa.loading' | transloco" class="grid gap-3">
+            <p-skeleton height="2rem" width="14rem" />
+            <p-skeleton height="4.5rem" />
+        </div>
+        } @if (failed()) {
+        <p-message severity="error" styleClass="w-full">{{ 'cloud.dpa.error' | transloco }}</p-message>
+        }
+    </div>
+</app-settings-card>

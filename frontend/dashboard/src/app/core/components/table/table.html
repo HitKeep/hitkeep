@@ -77,8 +77,8 @@
         </div>
     </div>
 
-    @if (chips().length > 0) {
-    <app-filter-chip-row class="app-table__chips" [chips]="chips()" (clearAll)="clearFilters()" />
+    @if (showChipRow()) {
+    <app-filter-chip-row class="app-table__chips" [scopeChips]="externalScopeChips()" [chips]="allChips()" (clearAll)="clearAllFilters()" />
     }
 
     <p-table
@@ -269,11 +269,11 @@
         </ng-template>
 
         <ng-template #emptymessage>
-            @if (chips().length > 0) {
+            @if (allChips().length > 0) {
             <tr>
                 <td [attr.colspan]="colspan()" class="app-table__empty">
                     <p>{{ "table.noResults" | transloco }}</p>
-                    <p-button [label]="'table.clearFilters' | transloco" icon="pi pi-filter-slash" [text]="true" size="small" (onClick)="clearFilters()" />
+                    <p-button [label]="'table.clearFilters' | transloco" icon="pi pi-filter-slash" [text]="true" size="small" (onClick)="clearAllFilters()" />
                 </td>
             </tr>
             } @else {

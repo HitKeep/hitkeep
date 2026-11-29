@@ -1,4 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output, signal } from '@angular/core';
+import { TranslocoPipe } from '@jsverse/transloco';
+import type { FilterChipItem, FilterScopeChip } from '@components/filter-chip-row/filter-chip-row';
+import { MetricCardDetailsDialog } from './metric-card-details-dialog';
+import type { StatsQueryRequest } from '../services/stats-query';
 import { CardModule } from '@openng/optimus-ui/card';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { TabsModule } from '@openng/optimus-ui/tabs';
@@ -27,6 +31,9 @@ export interface MetricCardConfig<TFilter extends string = string> {
     showShare?: boolean;
     shareTotal?: number;
     filterType?: TFilter;
+    dimension?: string;
+    breakdownTotal?: number;
+    dimensionFilters?: { type: string; value: string }[];
     actionId?: string;
     actionLabel?: string;
     actionAriaLabel?: string;
@@ -55,7 +62,7 @@ export interface MetricCardGroupAction {
 
 @Component({
     selector: 'app-metric-card-group',
-    imports: [ButtonModule, CardModule, TabsModule, MetricList],
+    imports: [ButtonModule, CardModule, TabsModule, MetricList, MetricCardDetailsDialog, TranslocoPipe],
     templateUrl: './metric-card-group.html',
     styleUrl: './metric-card-group.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -63,8 +70,25 @@ export interface MetricCardGroupAction {
 export class MetricCardGroup {
     tabs = input.required<MetricCardGroupTab[]>();
 
+    readonly breakdownRequest = input<StatsQueryRequest>();
+    readonly filterChips = input<readonly FilterChipItem[]>([]);
+    readonly scopeChips = input<readonly FilterScopeChip[]>([]);
+    protected readonly expanded = linkedSignal({
+        source: () => this.breakdownRequest()?.siteId,
+        computation: (): { groupId: string; cardId: string } | null => null
+    });
+    protected readonly expandedDetails = computed(() => {
+        const ref = this.expanded();
+        const request = this.breakdownRequest();
+        if (!ref || !request) return null;
+        const group = this.visibleGroups().find((candidate) => candidate.id === ref.groupId);
+        const card = group?.cards.find((candidate) => candidate.id === ref.cardId);
+        return group && card ? { group, card, request } : null;
+    });
+
     rowClicked = output<MetricCardGroupRowClick>();
     actionClicked = output<MetricCardGroupAction>();
+    clearFilters = output<void>();
 
     protected readonly requestedCards = signal<Record<string, string>>({});
     protected readonly visibleGroups = computed(() => this.tabs().filter((tab) => tab.cards.length > 0));

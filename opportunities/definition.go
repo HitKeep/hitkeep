@@ -134,7 +134,7 @@ var trafficQualityOpportunityDefinition = OpportunityDefinition{
 		ImpactLabel: "opportunities.impact.pageviews_to_route",
 		RouteLabel:  "opportunities.routes.source",
 	},
-	AllowedParams:       []string{"source", "source_hits", "total_pageviews", "sessions", "top_city", "top_provider", "top_asn"},
+	AllowedParams:       []string{"source", "source_hits", "share_pct", "total_pageviews", "sessions", "top_city", "top_provider", "top_asn"},
 	ActionTypes:         []string{"route_traffic", "improve_content"},
 	IdentityEvidenceIDs: []string{"top_source"},
 	RequiredSignals:     []OpportunitySignal{OpportunitySignalSiteStats},

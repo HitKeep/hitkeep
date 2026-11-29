@@ -6,7 +6,17 @@ import { ReportRangePreferencesService } from '@services/report-range-preference
     selector: 'app-report-range-toolbar',
     imports: [RangeToolbar],
     template: `
-        <app-range-toolbar [timeRanges]="timeRanges()" [selectedRange]="selectedRange()" [customRangeDates]="customRangeDates()" [loading]="loading()" (rangeChange)="selectRange($event)" (refresh)="refresh.emit()">
+        <app-range-toolbar
+            [timeRanges]="timeRanges()"
+            [selectedRange]="selectedRange()"
+            [customRangeDates]="customRangeDates()"
+            [loading]="loading()"
+            [showComparison]="showComparison()"
+            [comparison]="reportRange.comparison()"
+            (comparisonChange)="reportRange.comparison.set($event)"
+            (rangeChange)="selectRange($event)"
+            (refresh)="refresh.emit()"
+        >
             <div toolbar-right class="contents">
                 <ng-content select="[toolbar-right]" />
             </div>
@@ -15,9 +25,10 @@ import { ReportRangePreferencesService } from '@services/report-range-preference
     changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ReportRangeToolbar {
-    private readonly reportRange = inject(ReportRangePreferencesService);
+    protected readonly reportRange = inject(ReportRangePreferencesService);
 
     readonly timeRanges = input<RangeOption[]>(DEFAULT_RANGE_OPTIONS);
+    readonly showComparison = input(false);
     readonly loading = input(false);
 
     readonly rangeChange = output<RangeSelectEvent>();

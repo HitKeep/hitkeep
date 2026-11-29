@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { CardModule } from '@openng/optimus-ui/card';
 import { TableLazyLoadEvent } from '@openng/optimus-ui/table';
 import { finalize } from 'rxjs';
+import { tableFilterPillClass } from '@core/analytics/filter-utils';
 import { buildTakeoutExportFilename, DEFAULT_HITS_EXPORT_FORMAT, TakeoutExportFormat, withTakeoutExportFormat } from '@core/export/export-formats';
 import { ExportSplitButton, ExportStatusBanner } from '@components/export-split-button/export-split-button';
 import { PageState } from '@components/page-state/page-state';
@@ -40,6 +41,8 @@ export class TrafficRecordsCard {
     enabled = input(true);
     refreshKey = input(0);
     shareToken = input<string | null>(null);
+    readonly segmentable = input(false);
+    readonly filterSelected = output<{ type: 'path' | 'referrer' | 'device'; value: string }>();
     showExport = input(false);
     titleKey = input('dashboard.rawHitsTitle');
     descriptionKey = input<string | null>(null);
@@ -56,13 +59,16 @@ export class TrafficRecordsCard {
     protected readonly first = signal(0);
     protected readonly searchQuery = signal('');
     protected readonly isExporting = signal(false);
-    protected readonly hitRows = computed(() => this.hitService.hits().map((hit) => ({ ...hit, device: (hit.viewport_width ?? 0) > 768 ? 'desktop' : 'mobile' })));
+    protected readonly hitRows = computed(() =>
+        this.hitService.hits().map((hit) => ({ ...hit, device: hit.viewport_width != null && hit.viewport_width < 576 ? 'mobile' : hit.viewport_width != null && hit.viewport_width < 992 ? 'tablet' : 'desktop' }))
+    );
     protected readonly hitColumns: AppTableColumn[] = [
         { field: 'path', headerKey: 'common.columns.path', frozen: true },
         { field: 'timestamp', headerKey: 'common.columns.time', type: 'date' },
         { field: 'referrer', headerKey: 'common.columns.referrer', groupable: true },
-        { field: 'device', headerKey: 'common.columns.device', type: 'enum', groupable: true, sortable: false, labelKeyPrefix: 'common.devices.' }
+        { field: 'device', headerKey: 'common.columns.device', type: 'enum', groupable: true, labelKeyPrefix: 'common.devices.' }
     ];
+    protected readonly isHitRowSelected = (hit: { path: string }): boolean => this.segmentable() && this.isFilterActive('path', hit.path);
     protected readonly exportState = signal<'idle' | 'success' | 'error'>('idle');
     private readonly requestScope = computed(() =>
         JSON.stringify({
@@ -152,6 +158,30 @@ export class TrafficRecordsCard {
             });
     }
 
+    protected onRowSelect(hit: { path?: string }): void {
+        if (!this.segmentable() || !hit.path) return;
+        this.filterSelected.emit({ type: 'path', value: hit.path });
+    }
+
+    protected emitCellFilter(event: Event, type: 'path' | 'referrer' | 'device', value: string): void {
+        event.stopPropagation();
+        this.filterSelected.emit({ type, value });
+    }
+
+    protected deviceFilterValue(device: string): string {
+        if (device === 'mobile') return 'Mobile';
+        if (device === 'tablet') return 'Tablet';
+        return 'Desktop';
+    }
+
+    protected isFilterActive(type: 'path' | 'referrer' | 'device', value: string | null): boolean {
+        return Boolean(value) && this.filters().some((filter) => filter.type === type && filter.value === value);
+    }
+
+    protected filterButtonClass(type: 'path' | 'referrer' | 'device', value: string | null): string {
+        return tableFilterPillClass(this.isFilterActive(type, value), 'gap-1.5');
+    }
+
     protected buildSiteUrl(path: string | null | undefined): string | null {
         const domain = this.siteDomain();
         if (!domain || !path) return null;
@@ -164,6 +194,22 @@ export class TrafficRecordsCard {
 
     protected displayReferrerUrl(url: string | null | undefined): string {
         return url?.replace(/^https?:\/\//, '').replace(/^www\./, '') ?? '';
+    }
+
+    protected referrerFilter(raw: string | null | undefined): string | null {
+        if (!raw) return '(Direct)';
+        const host = this.referrerDomain(raw)
+            ?.toLowerCase()
+            .replace(/^www\./, '');
+        if (
+            host &&
+            host ===
+                this.siteDomain()
+                    ?.toLowerCase()
+                    .replace(/^www\./, '')
+        )
+            return null;
+        return raw.startsWith('http') ? (/^https?:\/\/([^/]+)/.exec(raw)?.[1] ?? null) : raw;
     }
 
     protected referrerDomain(referrer: string | null | undefined): string | null {

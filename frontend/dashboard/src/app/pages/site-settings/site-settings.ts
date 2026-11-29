@@ -57,6 +57,7 @@ export class SiteSettingsPage {
                 icon: 'pi pi-filter-slash',
                 visible: this.access.canSite(site.id, SITE_CAPABILITIES.manageData) || this.access.hasInstance(INSTANCE_CAPABILITIES.manageSiteExclusions)
             },
+            { label: this.transloco.translate('sites.settings.tabs.alerts'), route: 'alerts', icon: 'pi pi-bell', visible: this.access.canSite(site.id, SITE_CAPABILITIES.manageData) },
             { label: this.transloco.translate('sites.settings.tabs.retention'), route: 'retention', icon: 'pi pi-history', visible: this.access.canSite(site.id, SITE_CAPABILITIES.manageData) },
             { label: this.transloco.translate('sites.settings.tabs.access'), route: 'access', icon: 'pi pi-users', visible: this.access.canSite(site.id, SITE_CAPABILITIES.manageTeam) },
             { label: this.transloco.translate('sites.settings.tabs.share'), route: 'share', icon: 'pi pi-share-alt', visible: this.access.canSite(site.id, SITE_CAPABILITIES.manageTeam) },

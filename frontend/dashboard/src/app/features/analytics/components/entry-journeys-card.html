@@ -1,0 +1,83 @@
+@if (rows().length > 0) {
+<p-card class="mb-6 block shadow-sm border border-surface-200 dark:border-surface-700 surface-card" data-testid="entry-journeys-card">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 id="journeys-title" class="m-0 text-lg font-semibold">{{ 'dashboard.journeys.title' | transloco }}</h2>
+        @if (goals().length > 0) {
+        <div class="flex items-center gap-2">
+            <label for="entry-journeys-goal" class="text-sm text-muted-color">{{ 'dashboard.journeys.goal' | transloco }}</label>
+            <p-select inputId="entry-journeys-goal" [options]="goalOptions()" [ngModel]="goal()" (ngModelChange)="goal.set($event ?? '')" optionLabel="label" optionValue="value" size="small" appendTo="body" />
+        </div>
+        }
+    </div>
+
+    <app-table
+        [value]="rows()"
+        [columns]="columns()"
+        stateKey="entry-journeys"
+        dataKey="id"
+        [loading]="report.isLoading()"
+        [defaultSort]="{ field: 'sessions', order: -1 }"
+        [selectable]="true"
+        [rowSelected]="isRowSelected"
+        (rowSelect)="onRowSelect($event)"
+        ariaLabelKey="dashboard.journeys.title"
+        emptyTextKey="common.empty.noDataTitle"
+        data-testid="entry-journeys-table"
+    >
+        <ng-template appTableCell="entry_source" let-row>
+            <button
+                type="button"
+                [class]="filterButtonClass('entry_source', row.entry_source)"
+                [title]="row.entry_source"
+                [attr.aria-label]="'dashboard.filterBy' | transloco: { value: row.entry_source }"
+                [attr.aria-pressed]="isFilterActive('entry_source', row.entry_source)"
+                (click)="emitCellFilter($event, 'entry_source', row.entry_source)"
+            >
+                <span class="truncate">{{ row.entry_source }}</span>
+            </button>
+        </ng-template>
+
+        <ng-template appTableCell="landing_path" let-row>
+            <button
+                type="button"
+                [class]="filterButtonClass('path', row.landing_path)"
+                [title]="row.landing_path"
+                [attr.aria-label]="'dashboard.filterBy' | transloco: { value: row.landing_path }"
+                [attr.aria-pressed]="isFilterActive('path', row.landing_path)"
+                (click)="emitCellFilter($event, 'path', row.landing_path)"
+            >
+                <span class="truncate">{{ row.landing_path }}</span>
+            </button>
+        </ng-template>
+
+        <ng-template appTableCell="next_path" let-row>
+            @if (row.next_path) {
+            <button
+                type="button"
+                [class]="filterButtonClass('path', row.next_path)"
+                [title]="row.next_path"
+                [attr.aria-label]="'dashboard.filterBy' | transloco: { value: row.next_path }"
+                [attr.aria-pressed]="isFilterActive('path', row.next_path)"
+                (click)="emitCellFilter($event, 'path', row.next_path)"
+            >
+                <span class="truncate">{{ row.next_path }}</span>
+            </button>
+            } @else {
+            <span class="text-muted-color">{{ 'dashboard.journeys.exit' | transloco }}</span>
+            }
+        </ng-template>
+
+        <ng-template appTableCell="sessions" let-row>
+            <span class="tabular-nums">{{ counts().format(row.sessions) }}</span>
+        </ng-template>
+
+        <ng-template appTableCell="completions" let-row>
+            <span class="tabular-nums">{{ counts().format(row.completions) }}</span>
+        </ng-template>
+
+        <ng-template appTableCell="conversion_rate" let-row>
+            <span class="tabular-nums">{{ percent().format(row.conversion_rate / 100) }}</span>
+        </ng-template>
+    </app-table>
+</p-card>
+}

@@ -29,6 +29,10 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 	h := &handler{ctx: ctx}
 	requireExclusionAccess := ctx.RequireSiteOrInstancePermission(authcore.PermSiteManageData, authcore.PermInstanceManageSiteExclusions)
 
+	mux.HandleFunc("GET /api/sites/{id}/early-warning", ctx.Handler(shared.HandlerConfig{OAuthScope: "analytics:read", SitePerm: authcore.PermSiteView, RateLimiter: ctx.ApiLimiter}, h.earlyWarning))
+	for _, method := range []string{"GET", "PUT"} {
+		mux.HandleFunc(method+" /api/sites/{id}/traffic-alerts", ctx.Handler(shared.HandlerConfig{SitePerm: authcore.PermSiteManageData, RateLimiter: ctx.ApiLimiter}, h.trafficAlerts))
+	}
 	mux.HandleFunc("GET /api/sites", ctx.Handler(shared.HandlerConfig{
 		OAuthScope:  "sites:read",
 		RequireAuth: true,
@@ -53,6 +57,16 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 		SitePerm:    authcore.PermSiteView,
 		RateLimiter: ctx.ApiLimiter,
 	}, h.handleGetSiteStats()))
+	mux.HandleFunc("GET /api/sites/{id}/breakdown", ctx.Handler(shared.HandlerConfig{
+		OAuthScope:  "analytics:read",
+		SitePerm:    authcore.PermSiteView,
+		RateLimiter: ctx.ApiLimiter,
+	}, h.handleGetSiteStatsReport(true)))
+	mux.HandleFunc("GET /api/sites/{id}/entry-journeys", ctx.Handler(shared.HandlerConfig{OAuthScope: "analytics:read", SitePerm: authcore.PermSiteView, RateLimiter: ctx.ApiLimiter}, func(w http.ResponseWriter, r *http.Request) {
+		if id, ok := shared.PathUUID(w, r, "id", "Invalid site ID"); ok {
+			ctx.ServeEntryJourneys(w, r, id)
+		}
+	}))
 	mux.HandleFunc("GET /api/sites/{id}/visible-time", ctx.Handler(shared.HandlerConfig{
 		OAuthScope:  "analytics:read",
 		SitePerm:    authcore.PermSiteView,

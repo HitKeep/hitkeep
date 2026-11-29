@@ -251,15 +251,18 @@ func New(conf *config.Config, publicFS fs.FS, store *database.Store, tenantStore
 	mux := http.NewServeMux()
 	s.setupRoutes(mux, publicFS)
 	protected := newCrossOriginProtection().Handler(mux)
-	rootHandler := s.databaseAvailabilityMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, pattern := mux.Handler(r)
-		if conf.MCPEnabled && pattern == conf.MCPPath {
-			// Only the actual bearer-only MCP handler owns its Origin policy.
-			mux.ServeHTTP(w, r)
-			return
-		}
-		protected.ServeHTTP(w, r)
-	}))
+	var muxHandler http.Handler = protected
+	if conf.MCPEnabled {
+		muxHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if _, pattern := mux.Handler(r); pattern == conf.MCPPath {
+				// Only the actual bearer-only MCP handler owns its Origin policy.
+				mux.ServeHTTP(w, r)
+				return
+			}
+			protected.ServeHTTP(w, r)
+		})
+	}
+	rootHandler := s.databaseAvailabilityMiddleware(muxHandler)
 	handler := rootHandler
 	if s.publicBasePath != "/" {
 		handler = s.stripPublicBasePath(rootHandler)

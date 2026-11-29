@@ -10,6 +10,7 @@ export interface StatsQueryRequest {
     siteId: string;
     from: string;
     to: string;
+    comparison?: ComparisonPeriod | null;
     filters?: { type: string; value: string }[];
     goalIds?: string[];
     funnelIds?: string[];
@@ -26,7 +27,7 @@ export interface StatsQueryResult {
 }
 
 function cohortKey(request: StatsQueryRequest): string {
-    return JSON.stringify([request.siteId, request.view, request.filters ?? [], request.goalIds ?? [], request.funnelIds ?? []]);
+    return JSON.stringify([request.siteId, request.comparison === null ? 'live' : request.view, request.filters ?? [], request.goalIds ?? [], request.funnelIds ?? []]);
 }
 
 export class StatsQuery {
@@ -40,6 +41,7 @@ export class StatsQuery {
     readonly lastResult = signal<StatsQueryResult | null>(null);
 
     private readonly request = signal<StatsQueryRequest | undefined>(undefined);
+    readonly reportRequest = this.request.asReadonly();
     private readonly query;
     private resultSequence = 0;
 
@@ -50,7 +52,7 @@ export class StatsQuery {
         this.query = rxResource({
             params: () => this.request(),
             stream: ({ params }) =>
-                this.statsService.fetchStats(params.siteId, params.from, params.to, params.filters ?? [], params.goalIds ?? [], params.funnelIds ?? [], params.view).pipe(
+                this.statsService.fetchStats(params.siteId, params.from, params.to, params.filters ?? [], params.goalIds ?? [], params.funnelIds ?? [], params.view, params.comparison).pipe(
                     throwIfEmpty(),
                     tap({
                         next: (stats) => {
@@ -58,7 +60,7 @@ export class StatsQuery {
                             const result = { mode: params.mode ?? 'blocking', sequence: ++this.resultSequence };
                             const period = { from: params.from, to: params.to };
                             this.blockingFailed.set(false);
-                            this.loaded.set({ cohort: cohortKey(params), stats, period, comparison: stats.comparison ? previousPeriod(period.from, period.to) : null });
+                            this.loaded.set({ cohort: cohortKey(params), stats, period, comparison: stats.comparison && params.comparison !== null ? (params.comparison ?? previousPeriod(period.from, period.to)) : null });
                             this.lastResult.set(result);
                             params.onSuccess?.(stats, result);
                         },

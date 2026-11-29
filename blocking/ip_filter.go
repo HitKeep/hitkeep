@@ -9,7 +9,7 @@ import (
 	"net/url"
 	pathpkg "path"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,16 +42,23 @@ type compiledTrafficExclusions struct {
 	paths      []string
 }
 
-type IPFilter struct {
-	store  *database.Store
-	logger *slog.Logger
+func (c compiledTrafficExclusions) isEmpty() bool {
+	return len(c.cidrs) == 0 && len(c.countries) == 0 && len(c.userAgents) == 0 && len(c.paths) == 0
+}
 
+type ipFilterSnapshot struct {
 	instanceRules compiledTrafficExclusions
 	teamRules     map[uuid.UUID]compiledTrafficExclusions
 	siteRules     map[uuid.UUID]compiledTrafficExclusions
 	siteTeams     map[uuid.UUID]uuid.UUID
+	hasAny        bool
+}
 
-	mu sync.RWMutex
+type IPFilter struct {
+	store  *database.Store
+	logger *slog.Logger
+
+	snap atomic.Pointer[ipFilterSnapshot]
 }
 
 type TrafficExclusionContext struct {
@@ -70,14 +77,17 @@ func NewIPFilter(store *database.Store, logger *slog.Logger) *IPFilter {
 	if logger == nil {
 		panic("blocking: logger is required")
 	}
-	return &IPFilter{
-		store:         store,
-		logger:        logger,
+	filter := &IPFilter{
+		store:  store,
+		logger: logger,
+	}
+	filter.snap.Store(&ipFilterSnapshot{
 		instanceRules: newCompiledTrafficExclusions(),
 		teamRules:     make(map[uuid.UUID]compiledTrafficExclusions),
 		siteRules:     make(map[uuid.UUID]compiledTrafficExclusions),
 		siteTeams:     make(map[uuid.UUID]uuid.UUID),
-	}
+	})
+	return filter
 }
 
 func newCompiledTrafficExclusions() compiledTrafficExclusions {
@@ -156,12 +166,14 @@ func (f *IPFilter) Refresh(ctx context.Context) error {
 		siteTeams[mapping.SiteID] = mapping.TeamID
 	}
 
-	f.mu.Lock()
-	f.instanceRules = instanceRules
-	f.teamRules = teamRules
-	f.siteRules = siteRules
-	f.siteTeams = siteTeams
-	f.mu.Unlock()
+	hasAny := !instanceRules.isEmpty() || len(teamRules) > 0 || len(siteRules) > 0
+	f.snap.Store(&ipFilterSnapshot{
+		instanceRules: instanceRules,
+		teamRules:     teamRules,
+		siteRules:     siteRules,
+		siteTeams:     siteTeams,
+		hasAny:        hasAny,
+	})
 	return nil
 }
 
@@ -197,26 +209,58 @@ func (f *IPFilter) Evaluate(siteID uuid.UUID, ipStr, countryCode string) BlockDe
 }
 
 func (f *IPFilter) EvaluateTraffic(siteID uuid.UUID, traffic TrafficExclusionContext) BlockDecision {
-	ip := parseIP(traffic.IP)
-	countryCode := normalizeCountryCode(traffic.CountryCode)
-	userAgent := strings.ToLower(strings.TrimSpace(traffic.UserAgent))
-	exclusionPath, hasPath := NormalizeExclusionPath(traffic.Path)
-
-	f.mu.RLock()
-	defer f.mu.RUnlock()
-
-	if decision := evaluateCompiledRules(f.instanceRules, "instance", ip, countryCode, userAgent, exclusionPath, hasPath); decision.Blocked {
-		return decision
+	snap := f.snap.Load()
+	if snap == nil || !snap.hasAny {
+		return BlockDecision{}
 	}
-	if teamID, ok := f.siteTeams[siteID]; ok {
-		if rules, exists := f.teamRules[teamID]; exists {
-			if decision := evaluateCompiledRules(rules, "team", ip, countryCode, userAgent, exclusionPath, hasPath); decision.Blocked {
-				return decision
-			}
+
+	var teamRules compiledTrafficExclusions
+	hasTeamRules := false
+	if teamID, ok := snap.siteTeams[siteID]; ok {
+		teamRules, hasTeamRules = snap.teamRules[teamID]
+	}
+	siteRules, hasSiteRules := snap.siteRules[siteID]
+
+	hasInstanceRules := !snap.instanceRules.isEmpty()
+	if !hasInstanceRules && !hasTeamRules && !hasSiteRules {
+		return BlockDecision{}
+	}
+
+	needIP := len(snap.instanceRules.cidrs) > 0 || len(teamRules.cidrs) > 0 || len(siteRules.cidrs) > 0
+	needCountry := len(snap.instanceRules.countries) > 0 || len(teamRules.countries) > 0 || len(siteRules.countries) > 0
+	needUA := len(snap.instanceRules.userAgents) > 0 || len(teamRules.userAgents) > 0 || len(siteRules.userAgents) > 0
+	needPath := len(snap.instanceRules.paths) > 0 || len(teamRules.paths) > 0 || len(siteRules.paths) > 0
+
+	var ip netip.Addr
+	if needIP && traffic.IP != "" {
+		ip = parseIP(traffic.IP)
+	}
+	var countryCode string
+	if needCountry && traffic.CountryCode != "" {
+		countryCode = normalizeCountryCode(traffic.CountryCode)
+	}
+	var userAgent string
+	if needUA && traffic.UserAgent != "" {
+		userAgent = strings.ToLower(strings.TrimSpace(traffic.UserAgent))
+	}
+	var exclusionPath string
+	var hasPath bool
+	if needPath && traffic.Path != "" {
+		exclusionPath, hasPath = NormalizeExclusionPath(traffic.Path)
+	}
+
+	if hasInstanceRules {
+		if decision := evaluateCompiledRules(snap.instanceRules, "instance", ip, countryCode, userAgent, exclusionPath, hasPath); decision.Blocked {
+			return decision
 		}
 	}
-	if rules, ok := f.siteRules[siteID]; ok {
-		if decision := evaluateCompiledRules(rules, "site", ip, countryCode, userAgent, exclusionPath, hasPath); decision.Blocked {
+	if hasTeamRules {
+		if decision := evaluateCompiledRules(teamRules, "team", ip, countryCode, userAgent, exclusionPath, hasPath); decision.Blocked {
+			return decision
+		}
+	}
+	if hasSiteRules {
+		if decision := evaluateCompiledRules(siteRules, "site", ip, countryCode, userAgent, exclusionPath, hasPath); decision.Blocked {
 			return decision
 		}
 	}
@@ -301,14 +345,15 @@ func parseIP(value string) netip.Addr {
 	if trimmed == "" {
 		return netip.Addr{}
 	}
+	if addr, err := netip.ParseAddr(trimmed); err == nil {
+		return addr.Unmap()
+	}
 	if host, _, err := net.SplitHostPort(trimmed); err == nil {
-		trimmed = host
+		if addr, err := netip.ParseAddr(host); err == nil {
+			return addr.Unmap()
+		}
 	}
-	addr, err := netip.ParseAddr(trimmed)
-	if err != nil {
-		return netip.Addr{}
-	}
-	return addr.Unmap()
+	return netip.Addr{}
 }
 
 func normalizeCountryCode(value string) string {

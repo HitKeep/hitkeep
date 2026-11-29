@@ -82,25 +82,36 @@ var hitAppenderValueFns = map[string]hitAppenderValueFunc{
 }
 
 // availableHitAppenderColumns reports the intersection of hitAppenderColumns
-// and the live hits schema. The schema only changes through migrations at
-// startup, so the first successful result is cached for the store's lifetime.
-func (s *Store) availableHitAppenderColumns(ctx context.Context) ([]string, error) {
+// and the live hits schema alongside pre-resolved value extractors. The schema
+// only changes through migrations at startup, so the first successful result
+// is cached for the store's lifetime.
+func (s *Store) availableHitAppenderColumns(ctx context.Context) ([]string, []hitAppenderValueFunc, error) {
 	s.hitColumnsMu.Lock()
-	cached := s.hitColumns
+	cachedCols := s.hitColumns
+	cachedFns := s.hitColumnFns
 	s.hitColumnsMu.Unlock()
-	if cached != nil {
-		return cached, nil
+	if cachedCols != nil {
+		return cachedCols, cachedFns, nil
 	}
 
 	columns, err := s.queryAvailableHitAppenderColumns(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	fns := make([]hitAppenderValueFunc, len(columns))
+	for i, column := range columns {
+		fn, ok := hitAppenderValueFns[column]
+		if !ok {
+			return nil, nil, fmt.Errorf("unsupported hit appender column %q", column)
+		}
+		fns[i] = fn
 	}
 
 	s.hitColumnsMu.Lock()
 	s.hitColumns = columns
+	s.hitColumnFns = fns
 	s.hitColumnsMu.Unlock()
-	return columns, nil
+	return columns, fns, nil
 }
 
 func (s *Store) queryAvailableHitAppenderColumns(ctx context.Context) ([]string, error) {
@@ -139,14 +150,6 @@ func (s *Store) queryAvailableHitAppenderColumns(ctx context.Context) ([]string,
 	return columns, nil
 }
 
-func hitAppenderValue(hit *api.Hit, column string) (driver.Value, error) {
-	valueFn, ok := hitAppenderValueFns[column]
-	if !ok {
-		return nil, fmt.Errorf("unsupported hit appender column %q", column)
-	}
-	return valueFn(hit), nil
-}
-
 func nullableDuckDBUUIDPtr(value *uuid.UUID) any {
 	if value == nil || *value == uuid.Nil {
 		return nil
@@ -176,8 +179,9 @@ func (s *Store) createHitsBulk(ctx context.Context, hits []*api.Hit, skipDirtyBu
 		return nil
 	}
 
+	var dirtyBuckets []dirtyRollupBucket
 	if !skipDirtyBuckets {
-		dirtyBuckets := make([]dirtyRollupBucket, 0, len(hits)*6)
+		dirtyBuckets = make([]dirtyRollupBucket, 0, len(hits)*6)
 		for _, hit := range hits {
 			if hit == nil {
 				continue
@@ -189,9 +193,6 @@ func (s *Store) createHitsBulk(ctx context.Context, hits []*api.Hit, skipDirtyBu
 				hit.Timestamp = time.Now()
 			}
 			dirtyBuckets = append(dirtyBuckets, dirtyBucketsForHit(hit)...)
-		}
-		if err := s.markDirtyRollupBuckets(ctx, dirtyBuckets); err != nil {
-			return fmt.Errorf("mark dirty rollups before hit insert: %w", err)
 		}
 	} else {
 		for _, hit := range hits {
@@ -207,37 +208,51 @@ func (s *Store) createHitsBulk(ctx context.Context, hits []*api.Hit, skipDirtyBu
 		}
 	}
 
-	appenderColumns, err := s.availableHitAppenderColumns(ctx)
+	appenderColumns, valueFns, err := s.availableHitAppenderColumns(ctx)
 	if err != nil {
 		return err
 	}
 
-	if err := s.withAppenderColumns(ctx, "hits", appenderColumns, func(appender rowAppender) error {
+	appendHits := func(appender rowAppender) error {
+		values := make([]driver.Value, len(appenderColumns))
 		for _, hit := range hits {
 			if hit == nil {
 				continue
 			}
-
-			values := make([]driver.Value, 0, len(appenderColumns))
-			for _, column := range appenderColumns {
-				value, err := hitAppenderValue(hit, column)
-				if err != nil {
-					return err
-				}
-				values = append(values, value)
+			for i, fn := range valueFns {
+				values[i] = fn(hit)
 			}
-
 			if err := appender.AppendRow(values...); err != nil {
 				return fmt.Errorf("append hit row: %w", err)
 			}
 		}
-
 		return nil
-	}); err != nil {
-		return err
 	}
 
-	return nil
+	if len(dirtyBuckets) == 0 {
+		return s.withAppenderColumns(ctx, "hits", appenderColumns, appendHits)
+	}
+
+	// Mark dirty rollup buckets and append hits inside a single connection-local
+	// transaction so each ingest batch pays one DuckDB WAL commit instead of two.
+	return s.WithDuckDBSession(ctx, DuckDBSessionOptions{}, func(conn *sql.Conn) error {
+		tx, err := conn.BeginTx(ctx, nil)
+		if err != nil {
+			return fmt.Errorf("begin hit batch transaction: %w", err)
+		}
+		defer func() { _ = tx.Rollback() }()
+
+		if err := markDirtyRollupBucketsExec(ctx, tx, dirtyBuckets); err != nil {
+			return fmt.Errorf("mark dirty rollups before hit insert: %w", err)
+		}
+		if err := withAppenderOnConn(conn, "hits", appenderColumns, appendHits); err != nil {
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("commit hit batch transaction: %w", err)
+		}
+		return nil
+	})
 }
 
 // GetHits returns paginated, sorted, and filtered hits.
@@ -263,20 +278,7 @@ func (s *Store) GetHits(ctx context.Context, params api.HitQueryParams) (*api.Pa
 	args = append(args, cohortArgs...)
 
 	if params.Query != "" {
-		baseQuery += ` AND (
-			h.path ILIKE ?
-			OR h.hostname ILIKE ?
-			OR h.referrer ILIKE ?
-			OR h.user_agent ILIKE ?
-			OR h.utm_source ILIKE ?
-			OR h.utm_medium ILIKE ?
-			OR h.utm_campaign ILIKE ?
-			OR h.utm_term ILIKE ?
-			OR h.utm_content ILIKE ?
-			OR CAST(h.qr_code_id AS VARCHAR) ILIKE ?
-		)`
-		wildcard := "%" + params.Query + "%"
-		args = append(args, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard)
+		return s.getHitsSingleScan(ctx, baseQuery, args, params)
 	}
 
 	var total int
@@ -328,12 +330,107 @@ func (s *Store) GetHits(ctx context.Context, params api.HitQueryParams) (*api.Pa
 	}, nil
 }
 
+// getHitsSingleScan evaluates full-text search predicates once, materializes
+// only (rowid, sort_key) to compute total count and top-N pagination, then
+// late-materializes full hit columns only for the returned page rows.
+func (s *Store) getHitsSingleScan(ctx context.Context, baseQuery string, args []any, params api.HitQueryParams) (*api.PaginatedHits, error) {
+	baseQuery += ` AND (
+		h.path ILIKE ?
+		OR h.hostname ILIKE ?
+		OR h.referrer ILIKE ?
+		OR h.user_agent ILIKE ?
+		OR h.utm_source ILIKE ?
+		OR h.utm_medium ILIKE ?
+		OR h.utm_campaign ILIKE ?
+		OR h.utm_term ILIKE ?
+		OR h.utm_content ILIKE ?
+		OR CAST(h.qr_code_id AS VARCHAR) ILIKE ?
+	)`
+	wildcard := "%" + params.Query + "%"
+	args = append(args, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, params.Limit, params.Offset)
+
+	sortCol := hitSortColumn(params.SortField)
+	sortDir := hitSortDirection(params.SortOrder)
+	//nolint:gosec // baseQuery, sortCol, and sortDir are built from fixed allowlists with bound parameters.
+	query := fmt.Sprintf(`
+		WITH matched AS MATERIALIZED (
+			SELECT h.rowid AS rid, %s AS sort_key
+			%s
+		),
+		page AS (
+			SELECT rid, sort_key
+			FROM matched
+			ORDER BY sort_key %s
+			LIMIT ? OFFSET ?
+		)
+		SELECT
+			counts.total,
+			h.id, h.site_id, h.session_id, h.page_id, h.timestamp, h.path, h.hostname, h.referrer, h.user_agent,
+			h.viewport_width, h.viewport_height, h.screen_width, h.screen_height, h.language, h.country_code,
+			h.region, h.city, h.provider, h.asn, h.asn_org,
+			h.utm_source, h.utm_medium, h.utm_campaign, h.utm_term, h.utm_content, h.qr_code_id, h.is_unique, h.paid_click
+		FROM (SELECT COUNT(*) AS total FROM matched) counts
+		LEFT JOIN (
+			SELECT p.sort_key, h.*
+			FROM page p
+			JOIN hits h ON h.rowid = p.rid
+		) h ON true
+		ORDER BY h.sort_key %s
+	`, sortCol, baseQuery, sortDir, sortDir)
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to query hits: %w", err)
+	}
+	defer rows.Close()
+
+	var total int
+	hits := []api.Hit{}
+	for rows.Next() {
+		var (
+			hitID, siteID, sessionID, pageID uuid.NullUUID
+			ts                               sql.NullTime
+			path                             sql.NullString
+			hit                              api.Hit
+		)
+		if err := rows.Scan(
+			&total,
+			&hitID, &siteID, &sessionID, &pageID, &ts, &path, &hit.Hostname, &hit.Referrer,
+			&hit.UserAgent, &hit.ViewportWidth, &hit.ViewportHeight, &hit.ScreenWidth,
+			&hit.ScreenHeight, &hit.Language, &hit.CountryCode, &hit.Region, &hit.City, &hit.Provider, &hit.ASN, &hit.ASNOrg,
+			&hit.UTMSource, &hit.UTMMedium, &hit.UTMCampaign, &hit.UTMTerm, &hit.UTMContent, &hit.QRCodeID, &hit.IsUnique, &hit.PaidClick,
+		); err != nil {
+			return nil, err
+		}
+		if !hitID.Valid {
+			continue
+		}
+		hit.ID = hitID.UUID
+		hit.SiteID = siteID.UUID
+		hit.SessionID = sessionID.UUID
+		hit.PageID = pageID.UUID
+		hit.Timestamp = ts.Time
+		hit.Path = path.String
+		hits = append(hits, hit)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to read hit rows: %w", err)
+	}
+
+	return &api.PaginatedHits{
+		Data:  hits,
+		Total: total,
+	}, nil
+}
+
 func hitSortColumn(field string) string {
 	switch field {
 	case "path":
 		return "h.path"
 	case "referrer":
 		return "h.referrer"
+	case "device":
+		return "hk_device(h.viewport_width)"
 	default:
 		return "h.timestamp"
 	}

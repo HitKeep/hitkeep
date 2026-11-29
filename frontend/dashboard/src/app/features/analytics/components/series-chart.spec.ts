@@ -50,6 +50,8 @@ describe('SeriesChart', () => {
                     langs: {
                         en: {
                             comparison: {
+                                baseline: 'Comparison period',
+                                baselineSeries: '{{metric}} (comparison)',
                                 seriesLabel: '{{metric}} (previous)',
                                 currentPeriod: 'Current period',
                                 previousPeriod: 'Previous period',
@@ -273,6 +275,23 @@ describe('SeriesChart', () => {
             expect(document.activeElement).toBe(plot);
             expect(status.textContent).toBe('');
         });
+    });
+
+    it('overlays unrelated dates by position and retains the longer comparison tail', () => {
+        fixture.componentRef.setInput('explicitComparison', true);
+        fixture.componentRef.setInput('data', [{ time: '2026-11-22', count: 5 }]);
+        fixture.componentRef.setInput('comparisonData', [
+            { time: '2026-11-11', count: 7 },
+            { time: '2026-11-12', count: 3 }
+        ]);
+        fixture.componentRef.setInput('series', [{ key: 'count', label: 'Events', color: '#2563eb' }]);
+        fixture.detectChanges();
+        const options = component['chartMergeOptions']() as { xAxis: { data: string[] } };
+        expect(options.xAxis.data.length).toBe(2);
+        const inspect = (index: number) => tooltipFormatter()(['count', 'count-comparison'].map((seriesId) => ({ dataIndex: index, seriesId }))).textContent;
+        expect(inspect(0)).toContain('Nov 22, 2026');
+        expect(inspect(0)).toContain('Nov 11, 2026');
+        expect(inspect(1)).toContain('Nov 12, 2026');
     });
 
     it.each([

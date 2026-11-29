@@ -25,6 +25,7 @@ func NewProvider(conf *config.Config) Provider {
 		MaxRetentionDays:              conf.CloudMaxRetentionDays,
 		MaxTeamMembers:                conf.CloudMaxTeamMembers,
 		MaxAskAIAnswersPerDay:         planEntitlements.MaxAskAIAnswersPerDay,
+		AllowTrafficAlerts:            planEntitlements.AllowTrafficAlerts,
 		AllowSSO:                      conf.CloudAllowSSO,
 		AllowCustomBranding:           conf.CloudAllowCustomBranding,
 		AllowExternalReportRecipients: strings.TrimSpace(conf.CloudPlanCode) != "" && strings.TrimSpace(conf.CloudPlanCode) != PlanCodeFree,

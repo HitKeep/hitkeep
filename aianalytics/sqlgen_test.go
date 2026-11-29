@@ -38,9 +38,15 @@ func TestAIClassificationMacroStatements(t *testing.T) {
 	}
 
 	botMacro := statements[0]
+	if !strings.Contains(botMacro, "regexp_matches(lua, ") {
+		t.Errorf("bot macro must pre-filter non-bots via single-pass regexp_matches:\n%s", botMacro)
+	}
+	if strings.Contains(joined, "lambda ") {
+		t.Errorf("persisted macros must not use lambda syntax (breaks DuckDB 2.0 EXPORT/IMPORT DATABASE):\n%s", joined)
+	}
 	// Longest token first: chatgpt-user (12) before ias_crawler (11) before
 	// o'neil-bot (10) before gptbot (6).
-	order := []string{"chatgpt-user", "ias|_crawler", "o''neil-bot", "gptbot"}
+	order := []string{"contains(lua, 'chatgpt-user')", "contains(lua, 'ias_crawler')", "contains(lua, 'o''neil-bot')", "contains(lua, 'gptbot')"}
 	lastIndex := -1
 	for _, token := range order {
 		idx := strings.Index(botMacro, token)
@@ -53,10 +59,7 @@ func TestAIClassificationMacroStatements(t *testing.T) {
 		lastIndex = idx
 	}
 
-	if !strings.Contains(botMacro, "LIKE '%ias|_crawler%' ESCAPE '|'") {
-		t.Errorf("underscore token must be LIKE-escaped:\n%s", botMacro)
-	}
-	if !strings.Contains(botMacro, "THEN 'O''Neil Bot'") {
+	if !strings.Contains(botMacro, "'O''Neil Bot'") {
 		t.Errorf("names must be SQL-escaped:\n%s", botMacro)
 	}
 
@@ -66,19 +69,19 @@ func TestAIClassificationMacroStatements(t *testing.T) {
 	}
 
 	categoryFromNameMacro := statements[4]
-	if !strings.Contains(categoryFromNameMacro, "WHEN name = 'ChatGPT-User' THEN '"+CategoryAssistant+"'") {
+	if !strings.Contains(categoryFromNameMacro, "'ChatGPT-User': '"+CategoryAssistant+"'") {
 		t.Errorf("category-from-name macro must map agent names to categories:\n%s", categoryFromNameMacro)
 	}
-	if !strings.Contains(categoryFromNameMacro, "WHEN name = 'O''Neil Bot' THEN") {
+	if !strings.Contains(categoryFromNameMacro, "'O''Neil Bot': ") {
 		t.Errorf("category-from-name macro must SQL-escape names:\n%s", categoryFromNameMacro)
 	}
-	if strings.Count(categoryFromNameMacro, "WHEN name = ") != 4 {
-		t.Errorf("category-from-name macro must emit one branch per unique name:\n%s", categoryFromNameMacro)
+	if strings.Count(categoryFromNameMacro, ": '") != 4 {
+		t.Errorf("category-from-name macro must emit one map entry per unique name:\n%s", categoryFromNameMacro)
 	}
 
 	sourceMacro := statements[5]
-	pathRule := strings.Index(sourceMacro, "'%/chat%'")
-	plainRule := strings.Index(sourceMacro, "'chatgpt.com'")
+	pathRule := strings.Index(sourceMacro, "contains(lref, '/chat')")
+	plainRule := strings.Index(sourceMacro, "'chatgpt.com': 'ChatGPT'")
 	if pathRule < 0 || plainRule < 0 {
 		t.Fatalf("source macro is missing rules:\n%s", sourceMacro)
 	}
@@ -100,7 +103,7 @@ func TestEmbeddedAIClassificationMacroStatements(t *testing.T) {
 	if len(statements) != 7 {
 		t.Fatalf("expected 7 statements, got %d", len(statements))
 	}
-	for _, required := range []string{"%gptbot%", "%claudebot%", "%perplexitybot%"} {
+	for _, required := range []string{"contains(lua, 'gptbot')", "contains(lua, 'claudebot')", "contains(lua, 'perplexitybot')"} {
 		if !strings.Contains(statements[0], required) {
 			t.Errorf("embedded bot macro is missing %q", required)
 		}

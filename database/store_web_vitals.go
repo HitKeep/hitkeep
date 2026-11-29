@@ -223,7 +223,7 @@ func (s *Store) GetWebVitalsPages(ctx context.Context, params api.WebVitalsParam
 	args = append(args, allMetricArgs...)
 
 	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(`
-		WITH selected_paths AS (
+		WITH selected_paths AS MATERIALIZED (
 			SELECT
 				w.path,
 				COALESCE(quantile_cont(w.value, 0.75), 0) AS p75,
@@ -395,11 +395,11 @@ func buildWebVitalsWhereWithAlias(params api.WebVitalsParams, requireMetric bool
 }
 
 func (s *Store) GetWebVitalsBreakdown(ctx context.Context, params api.WebVitalsParams, dimension api.WebVitalDimension) ([]api.WebVitalDimensionRow, error) {
-	where, args, err := buildWebVitalsWhereWithAlias(params, true, "w")
+	where, whereArgs, err := buildWebVitalsWhereWithAlias(params, true, "w")
 	if err != nil {
 		return nil, err
 	}
-	expr, err := webVitalsDimensionExpr(dimension)
+	spec, err := webVitalsDimensionSpec(dimension)
 	if err != nil {
 		return nil, err
 	}
@@ -407,24 +407,31 @@ func (s *Store) GetWebVitalsBreakdown(ctx context.Context, params api.WebVitalsP
 	if limit <= 0 || limit > 50 {
 		limit = 25
 	}
-	args = append(args, limit)
+	args := make([]any, 0, len(whereArgs)+2)
+	args = append(args, whereArgs...)
+	args = append(args, params.SiteID, limit)
 
-	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(`
-		WITH hit_context AS (
+	//nolint:gosec // spec fields and where clause are built from fixed allowlists with parameterized values.
+	query := fmt.Sprintf(`
+		WITH scoped_vitals AS MATERIALIZED (
+			SELECT w.page_id, w.value, w.rating
+			FROM web_vitals w
+			%s
+		),
+		vital_pages AS MATERIALIZED (
+			SELECT DISTINCT page_id
+			FROM scoped_vitals
+			WHERE page_id IS NOT NULL
+		),
+		hit_context AS MATERIALIZED (
 			SELECT
-				site_id,
-				page_id,
-				arg_min(user_agent, timestamp) AS user_agent,
-				arg_min(viewport_width, timestamp) AS viewport_width,
-				arg_min(country_code, timestamp) AS country_code,
-				arg_min(city, timestamp) AS city,
-				arg_min(provider, timestamp) AS provider,
-				arg_min(asn, timestamp) AS asn,
-				arg_min(asn_org, timestamp) AS asn_org,
-				arg_min(language, timestamp) AS language
-			FROM hits
-			GROUP BY site_id, page_id
-		)
+				h.page_id,
+				%s
+			FROM hits h
+			SEMI JOIN vital_pages vp ON vp.page_id = h.page_id
+			WHERE h.site_id = ?
+			GROUP BY h.page_id
+		)%s
 		SELECT
 			%s AS name,
 			COALESCE(quantile_cont(w.value, 0.75), 0) AS p75,
@@ -432,13 +439,15 @@ func (s *Store) GetWebVitalsBreakdown(ctx context.Context, params api.WebVitalsP
 			COUNT(*) FILTER (WHERE w.rating = 'good') AS good,
 			COUNT(*) FILTER (WHERE w.rating = 'needs_improvement') AS needs_improvement,
 			COUNT(*) FILTER (WHERE w.rating = 'poor') AS poor
-		FROM web_vitals w
-		LEFT JOIN hit_context ctx ON ctx.site_id = w.site_id AND ctx.page_id = w.page_id
+		FROM scoped_vitals w
+		LEFT JOIN hit_context ctx ON ctx.page_id = w.page_id
 		%s
 		GROUP BY name
 		ORDER BY p75 DESC, samples DESC, name
 		LIMIT ?
-	`, expr, where), args...)
+	`, where, spec.hitContextSelect, spec.extraCTEs, spec.nameExpr, spec.extraJoin)
+
+	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query web vitals %s breakdown: %w", dimension, err)
 	}
@@ -465,24 +474,58 @@ func (s *Store) GetWebVitalsBreakdown(ctx context.Context, params api.WebVitalsP
 	return results, nil
 }
 
-func webVitalsDimensionExpr(dimension api.WebVitalDimension) (string, error) {
+type webVitalDimensionQuerySpec struct {
+	hitContextSelect string
+	extraCTEs        string
+	extraJoin        string
+	nameExpr         string
+}
+
+func webVitalsDimensionSpec(dimension api.WebVitalDimension) (webVitalDimensionQuerySpec, error) {
 	switch dimension {
 	case api.WebVitalDimensionCountry:
-		return "hk_country(ctx.country_code)", nil
+		return webVitalDimensionQuerySpec{
+			hitContextSelect: "arg_min(h.country_code, h.timestamp) AS country_code",
+			nameExpr:         "hk_country(ctx.country_code)",
+		}, nil
 	case api.WebVitalDimensionCity:
-		return "COALESCE(NULLIF(TRIM(ctx.city), ''), '(Unknown)')", nil
+		return webVitalDimensionQuerySpec{
+			hitContextSelect: "arg_min(h.city, h.timestamp) AS city",
+			nameExpr:         "COALESCE(NULLIF(TRIM(ctx.city), ''), '(Unknown)')",
+		}, nil
 	case api.WebVitalDimensionProvider:
-		return "COALESCE(NULLIF(TRIM(ctx.provider), ''), '(Unknown)')", nil
+		return webVitalDimensionQuerySpec{
+			hitContextSelect: "arg_min(h.provider, h.timestamp) AS provider",
+			nameExpr:         "COALESCE(NULLIF(TRIM(ctx.provider), ''), '(Unknown)')",
+		}, nil
 	case api.WebVitalDimensionASN:
-		return "hk_asn(ctx.asn, ctx.asn_org)", nil
+		return webVitalDimensionQuerySpec{
+			hitContextSelect: "arg_min(h.asn, h.timestamp) AS asn, arg_min(h.asn_org, h.timestamp) AS asn_org",
+			nameExpr:         "hk_asn(ctx.asn, ctx.asn_org)",
+		}, nil
 	case api.WebVitalDimensionLanguage:
-		return "CASE WHEN NULLIF(TRIM(ctx.language), '') IS NULL THEN '(Unspecified)' ELSE lower(split_part(TRIM(ctx.language), '-', 1)) END", nil
+		return webVitalDimensionQuerySpec{
+			hitContextSelect: "arg_min(h.language, h.timestamp) AS language",
+			nameExpr:         "CASE WHEN NULLIF(TRIM(ctx.language), '') IS NULL THEN '(Unspecified)' ELSE lower(split_part(TRIM(ctx.language), '-', 1)) END",
+		}, nil
 	case api.WebVitalDimensionBrowser:
-		return "hk_browser(ctx.user_agent)", nil
+		return webVitalDimensionQuerySpec{
+			hitContextSelect: "arg_min(h.user_agent, h.timestamp) AS user_agent",
+			extraCTEs: `,
+		browsers AS MATERIALIZED (
+			SELECT user_agent, hk_browser(user_agent) AS browser
+			FROM (SELECT DISTINCT user_agent FROM hit_context)
+		)`,
+			extraJoin: "LEFT JOIN browsers b ON b.user_agent IS NOT DISTINCT FROM ctx.user_agent",
+			nameExpr:  "COALESCE(b.browser, '(Unknown)')",
+		}, nil
 	case api.WebVitalDimensionDevice:
-		return "CASE WHEN ctx.viewport_width IS NULL THEN '(Unknown)' ELSE hk_device(ctx.viewport_width) END", nil
+		return webVitalDimensionQuerySpec{
+			hitContextSelect: "arg_min(h.viewport_width, h.timestamp) AS viewport_width",
+			nameExpr:         "CASE WHEN ctx.viewport_width IS NULL THEN '(Unknown)' ELSE hk_device(ctx.viewport_width) END",
+		}, nil
 	default:
-		return "", fmt.Errorf("unsupported web vital dimension %q", dimension)
+		return webVitalDimensionQuerySpec{}, fmt.Errorf("unsupported web vital dimension %q", dimension)
 	}
 }
 

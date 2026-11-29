@@ -1,5 +1,9 @@
 {
   "messages": {
+    "traffic.spike": "Traffic spike",
+    "traffic.drop": "Traffic drop",
+    "traffic.outage": "Tracking outage",
+    "traffic.counts": "%d pageviews, %g expected",
     "footer.powered_by": "Powered by",
     "footer.tagline": "The privacy-first, single-binary analytics platform.",
     "footer.imprint": "Imprint",

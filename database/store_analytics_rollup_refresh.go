@@ -86,19 +86,6 @@ func (s *Store) ensureGoalRollups(ctx context.Context, kind rollupKind, siteID u
 	}
 }
 
-func (s *Store) ensureFunnelRollups(ctx context.Context, kind rollupKind, siteID uuid.UUID, start time.Time, end time.Time) error {
-	switch kind {
-	case rollupHourly:
-		return s.ensureHourlyRollup(ctx, "funnel_rollups_hourly", siteID, start, end, s.insertHourlyFunnelRollups)
-	case rollupDaily:
-		return s.ensureDailyRollup(ctx, "funnel_rollups_daily", siteID, start, end, s.insertDailyFunnelRollups)
-	case rollupMonthly:
-		return s.ensureMonthlyRollup(ctx, "funnel_rollups_monthly", siteID, start, end, s.insertMonthlyFunnelRollups)
-	default:
-		return s.ensureDailyRollup(ctx, "funnel_rollups_daily", siteID, start, end, s.insertDailyFunnelRollups)
-	}
-}
-
 func (s *Store) ensureHourlySessionRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
 	return s.ensureHourlyRollup(ctx, "session_rollups_hourly", siteID, start, end, s.insertHourlySessionRollups)
 }
@@ -325,15 +312,6 @@ func (s *Store) BackfillRollups(ctx context.Context, siteID uuid.UUID) error {
 	if err := s.ensureGoalRollups(ctx, rollupMonthly, siteID, start, end); err != nil {
 		return err
 	}
-	if err := s.ensureFunnelRollups(ctx, rollupHourly, siteID, start, end); err != nil {
-		return err
-	}
-	if err := s.ensureFunnelRollups(ctx, rollupDaily, siteID, start, end); err != nil {
-		return err
-	}
-	if err := s.ensureFunnelRollups(ctx, rollupMonthly, siteID, start, end); err != nil {
-		return err
-	}
 
 	return nil
 }
@@ -468,92 +446,6 @@ func (s *Store) insertMonthlyGoalRollups(ctx context.Context, siteID uuid.UUID, 
 	`, siteID, start, endExclusive, siteID, start, endExclusive)
 	if err != nil {
 		return fmt.Errorf("failed to insert monthly goal rollups: %w", err)
-	}
-	return nil
-}
-
-func (s *Store) insertHourlyFunnelRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
-	return s.insertFunnelRollups(ctx, "funnel_rollups_hourly", "hour", siteID, start, end.Add(time.Hour))
-}
-
-func (s *Store) insertDailyFunnelRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
-	return s.insertFunnelRollups(ctx, "funnel_rollups_daily", "day", siteID, start, end.AddDate(0, 0, 1))
-}
-
-func (s *Store) insertMonthlyFunnelRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
-	return s.insertFunnelRollups(ctx, "funnel_rollups_monthly", "month", siteID, start, end.AddDate(0, 1, 0))
-}
-
-func (s *Store) insertFunnelRollups(ctx context.Context, table string, truncUnit string, siteID uuid.UUID, start time.Time, endExclusive time.Time) error {
-	if endExclusive.Before(start) {
-		return nil
-	}
-
-	funnels, err := s.GetFunnels(ctx, siteID)
-	if err != nil {
-		return fmt.Errorf("failed to fetch funnels: %w", err)
-	}
-	if len(funnels) == 0 {
-		return nil
-	}
-
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	//nolint:gosec // table is selected from fixed allowlist
-	stmt, err := tx.PrepareContext(ctx, fmt.Sprintf(`
-		INSERT INTO %s (site_id, funnel_id, bucket, entries, completions)
-		VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (site_id, funnel_id, bucket) DO UPDATE SET
-			entries = EXCLUDED.entries,
-			completions = EXCLUDED.completions
-	`, table))
-	if err != nil {
-		return err
-	}
-	defer stmt.Close()
-
-	for _, funnel := range funnels {
-		if len(funnel.Steps) == 0 {
-			continue
-		}
-		first := funnel.Steps[0]
-		last := funnel.Steps[len(funnel.Steps)-1]
-
-		entryCounts, err := s.queryFunnelStepCounts(ctx, siteID, start, endExclusive, truncUnit, first)
-		if err != nil {
-			return err
-		}
-		completionCounts, err := s.queryFunnelStepCounts(ctx, siteID, start, endExclusive, truncUnit, last)
-		if err != nil {
-			return err
-		}
-
-		buckets := make(map[time.Time]bool)
-		for bucket := range entryCounts {
-			buckets[bucket] = true
-		}
-		for bucket := range completionCounts {
-			buckets[bucket] = true
-		}
-
-		for bucket := range buckets {
-			entries := entryCounts[bucket]
-			completions := completionCounts[bucket]
-			if entries == 0 && completions == 0 {
-				continue
-			}
-			if _, err := stmt.ExecContext(ctx, siteID, funnel.ID, bucket, entries, completions); err != nil {
-				return fmt.Errorf("failed to insert funnel rollup: %w", err)
-			}
-		}
-	}
-
-	if err := tx.Commit(); err != nil {
-		return err
 	}
 	return nil
 }

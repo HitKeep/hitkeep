@@ -19,8 +19,6 @@ type cloudRuntimeState struct {
 
 func (s *Store) MonthlyQuotaGeneration() uint64 { return s.cloudState.quotaGeneration.Load() }
 
-const activityCountWindow = 31 * 24 * time.Hour
-
 func (s *Store) CurrentMonthlyHits(ctx context.Context, teamID uuid.UUID, now time.Time) (int64, error) {
 	start := monthStart(now)
 	query := `SELECT COALESCE(SUM(hits + events),0) FROM site_activity_hourly_counts WHERE bucket>=? AND bucket<?`

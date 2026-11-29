@@ -225,6 +225,27 @@ func measureReclaimableSpace(ctx context.Context, path string, opts CompactionOp
 	return freeBlocks * blockSize, float64(freeBlocks) / float64(totalBlocks), nil
 }
 
+// compactionTableOrder clusters high-volume analytics tables by their primary
+// query filter keys during compaction so DuckDB row-group zonemaps prune
+// out-of-range scans and columnar compression tightens file size.
+var compactionTableOrder = map[string][]string{
+	"hits":                 {"site_id", "timestamp"},
+	"events":               {"site_id", "timestamp"},
+	"web_vitals":           {"site_id", "timestamp"},
+	"ai_fetches":           {"site_id", "timestamp"},
+	"page_visible_time":    {"site_id", "page_id"},
+	"search_console_facts": {"site_id", "date"},
+}
+
+func hasAllColumns(columns, required []string) bool {
+	for _, col := range required {
+		if !slices.Contains(columns, col) {
+			return false
+		}
+	}
+	return true
+}
+
 // rewriteDatabaseFile creates target with the current embedded schema and
 // copies every table's rows from source in foreign-key order.
 func rewriteDatabaseFile(ctx context.Context, source, target string, prepare SchemaPreparer, opts CompactionOptions) error {
@@ -328,8 +349,12 @@ func rewriteDatabaseFile(ctx context.Context, source, target string, prepare Sch
 			return fmt.Errorf("table %s has diverging columns between source and compaction target", table)
 		}
 		columnList := strings.Join(columns, ", ")
+		orderBy := ""
+		if orderCols, ok := compactionTableOrder[table]; ok && hasAllColumns(columns, orderCols) {
+			orderBy = " ORDER BY " + strings.Join(orderCols, ", ")
+		}
 		// #nosec G201 -- identifiers come from the live catalogs and pass isSafeIdentifier in listCatalog helpers.
-		query := fmt.Sprintf("INSERT INTO compact_target.%s (%s) SELECT %s FROM compact_source.%s", table, columnList, columnList, table)
+		query := fmt.Sprintf("INSERT INTO compact_target.%s (%s) SELECT %s FROM compact_source.%s%s", table, columnList, columnList, table, orderBy)
 		if _, err := worker.ExecContext(ctx, query); err != nil {
 			return fmt.Errorf("copy table %s during compaction: %w", table, err)
 		}

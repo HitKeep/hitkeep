@@ -9,10 +9,13 @@ import { TranslocoLocaleService } from '@jsverse/transloco-locale';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { DatePickerModule } from '@openng/optimus-ui/datepicker';
 import { Popover, PopoverModule } from '@openng/optimus-ui/popover';
+import { RadioButtonModule } from '@openng/optimus-ui/radiobutton';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { SelectButtonModule } from '@openng/optimus-ui/selectbutton';
 import { TooltipModule } from '@openng/optimus-ui/tooltip';
+import { formatCompactComparisonPeriod, previousPeriod, sameWeekdayLastWeek, type ComparisonMode, type ComparisonSelection } from '@core/analytics/comparison-period';
 import { injectActiveLang } from '@core/i18n/active-lang';
+import { localeForLanguage } from '@core/i18n/duration-format';
 import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
 import { ShareService } from '@services/share.service';
 import { TeamService } from '@services/team.service';
@@ -34,11 +37,12 @@ interface ToolbarRangeOption extends RangeOption {
     quick: boolean;
 }
 
-const VISIBLE_PRESET_VALUES = new Set<RangeValue>(['today', 'yesterday', '24h', '7d', '28d']);
+const VISIBLE_PRESET_ORDER: readonly RangeValue[] = ['today', 'yesterday', '24h', '7d', '28d'];
+const VISIBLE_PRESET_VALUES = new Set<RangeValue>(VISIBLE_PRESET_ORDER);
 
 @Component({
     selector: 'app-range-toolbar',
-    imports: [PromotionPriceDisplay, FormsModule, ReactiveFormsModule, RouterLink, DatePickerModule, PopoverModule, ButtonModule, SelectButtonModule, SelectModule, TooltipModule, TranslocoPipe],
+    imports: [PromotionPriceDisplay, FormsModule, ReactiveFormsModule, RouterLink, DatePickerModule, PopoverModule, RadioButtonModule, ButtonModule, SelectButtonModule, SelectModule, TooltipModule, TranslocoPipe],
     templateUrl: './range-toolbar.html',
     styleUrl: './range-toolbar.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -55,6 +59,76 @@ export class RangeToolbar {
     timeRanges = input.required<RangeOption[]>();
     selectedRange = input.required<RangeOption>();
     customRangeDates = input<Date[] | null>(null);
+    readonly showComparison = input(false);
+    readonly comparison = input<ComparisonSelection>({ mode: 'previous', customCompareDates: null });
+    readonly comparisonChange = output<ComparisonSelection>();
+    protected readonly draftMode = signal<ComparisonMode>('previous');
+    protected readonly draftDates = signal<Date[] | null>(null);
+    protected readonly currentPeriodPreview = computed(() => {
+        const locale = localeForLanguage(this.activeLanguage());
+        const current = resolveDateRange(this.selectedRange(), this.customRangeDates());
+        return current ? formatCompactComparisonPeriod(current, locale) : null;
+    });
+    protected readonly comparisonModeOptions = computed(() => {
+        const locale = localeForLanguage(this.activeLanguage());
+        const current = resolveDateRange(this.selectedRange(), this.customRangeDates());
+        const draft = this.draftDates()?.filter(Boolean) ?? [];
+        let customPreview: string | null = null;
+        if (draft[0]) {
+            const start = new Date(draft[0]);
+            const end = new Date(draft[1] ?? draft[0]);
+            start.setHours(0, 0, 0, 0);
+            end.setHours(23, 59, 59, 999);
+            customPreview = formatCompactComparisonPeriod({ from: start.toISOString(), to: end.toISOString() }, locale);
+        }
+        return [
+            {
+                mode: 'previous' as const,
+                labelKey: 'comparison.previousPeriod',
+                preview: current ? formatCompactComparisonPeriod(previousPeriod(current.from, current.to), locale) : null
+            },
+            {
+                mode: 'same_weekday' as const,
+                labelKey: 'comparison.same_weekday',
+                preview: current ? formatCompactComparisonPeriod(sameWeekdayLastWeek(current.from, current.to), locale) : null
+            },
+            {
+                mode: 'custom' as const,
+                labelKey: 'comparison.custom',
+                preview: customPreview
+            }
+        ];
+    });
+    protected readonly comparisonLabel = computed(() => {
+        this.activeLanguage();
+        const { mode, customCompareDates } = this.comparison();
+        if (mode === 'same_weekday') return this.transloco.translate('comparison.same_weekday');
+        if (mode === 'custom' && customCompareDates?.[0]) {
+            const dates = new Intl.DateTimeFormat(this.localeService.getLocale(), { month: 'short', day: 'numeric' });
+            return this.transloco.translate('comparison.vsLabel') + ' ' + dates.formatRange(customCompareDates[0], customCompareDates[1] ?? customCompareDates[0]);
+        }
+        return this.transloco.translate('comparison.compare');
+    });
+
+    protected editComparison(event: Event, popover: Popover): void {
+        this.draftMode.set(this.comparison().mode);
+        this.draftDates.set(this.comparison().customCompareDates);
+        popover.toggle(event);
+    }
+
+    protected cancelComparison(popover: Popover): void {
+        this.draftMode.set(this.comparison().mode);
+        this.draftDates.set(this.comparison().customCompareDates);
+        popover.hide();
+    }
+
+    protected applyComparison(popover: Popover, mode = this.draftMode()): void {
+        const customCompareDates = mode === 'custom' ? (this.draftDates()?.filter(Boolean) ?? null) : null;
+        if (mode === 'custom' && !customCompareDates?.length) return;
+        this.comparisonChange.emit({ mode, customCompareDates });
+        popover.hide();
+    }
+
     loading = input<boolean>(false);
 
     selectedRangeChange = output<RangeOption>();
@@ -76,7 +150,10 @@ export class RangeToolbar {
             quick: VISIBLE_PRESET_VALUES.has(option.value)
         })) satisfies ToolbarRangeOption[];
     });
-    protected readonly visiblePresetRanges = computed(() => this.translatedTimeRanges().filter((option) => option.quick));
+    protected readonly visiblePresetRanges = computed(() => {
+        const byValue = new Map(this.translatedTimeRanges().map((option) => [option.value, option]));
+        return VISIBLE_PRESET_ORDER.map((value) => byValue.get(value)).filter((option): option is ToolbarRangeOption => option !== undefined);
+    });
     protected readonly customOption = computed(() => this.translatedTimeRanges().find((option) => option.value === 'custom'));
     protected readonly customRangeSummary = computed(() => {
         this.activeLanguage();
@@ -120,15 +197,23 @@ export class RangeToolbar {
         this.activeLanguage();
         return this.uses12HourClock(this.localeService.getLocale()) ? '12' : '24';
     });
-    protected readonly canApplyCustomRange = computed(() => {
+    protected readonly customRangeSelection = computed(() => {
         const start = this.rangeForm.customStart().value();
         const end = this.rangeForm.customEnd().value();
-        return Boolean(start && end && start.getTime() <= end.getTime());
+        if (!start) return null;
+        if (end) return end >= start ? [start, end] : null;
+        if (!this.showComparison()) return null;
+        const from = new Date(start),
+            to = new Date(start);
+        from.setHours(0, 0, 0, 0);
+        to.setHours(23, 59, 59, 999);
+        return [from, to];
     });
     protected readonly isCustomActive = computed(() => this.selectedRange().value === 'custom');
 
     // Custom opens the editor on every activation, even when its dates are already applied.
     protected readonly dropdownPreset = computed(() => (this.isCustomActive() ? null : this.selectedRange().value));
+    protected readonly isDropdownPresetActive = computed(() => !this.isCustomActive() && !VISIBLE_PRESET_VALUES.has(this.selectedRange().value));
 
     /** Free-plan retention cap in days when the selected range reaches past it, else null. */
     protected readonly retentionHintDays = computed(() => {
@@ -185,14 +270,9 @@ export class RangeToolbar {
     }
 
     protected applyCustomRange(popover: Popover) {
-        const start = this.rangeForm.customStart().value();
-        const end = this.rangeForm.customEnd().value();
         const selected = this.customOption();
-        if (!selected || !start || !end || start.getTime() > end.getTime()) {
-            return;
-        }
-
-        const customRange = [start, end];
+        const customRange = this.customRangeSelection();
+        if (!selected || !customRange) return;
         this.customRangeDatesChange.emit(customRange);
         this.selectedRangeChange.emit(selected);
         this.rangeChange.emit({ value: selected, customRange });

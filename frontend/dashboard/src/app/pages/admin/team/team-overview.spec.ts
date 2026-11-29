@@ -1,5 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
+import { TeamDpaCard } from './team-dpa-card';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
@@ -234,6 +236,8 @@ describe('TeamOverviewPage', () => {
                         watchBillingState: vi.fn(() => of(billingState)),
                         refreshBillingState: vi.fn(),
                         getBillingState: vi.fn().mockImplementation(() => of(billingState)),
+                        acceptDpa: vi.fn(),
+                        dpaState: vi.fn(() => of({ eligible: false, current_version: '1.0', agreement: null })),
                         getPlans: vi.fn().mockImplementation(() =>
                             of([
                                 {
@@ -285,6 +289,23 @@ describe('TeamOverviewPage', () => {
         fixture.detectChanges();
         await fixture.whenStable();
         fixture.detectChanges();
+    });
+
+    it('shows an upgrade link for a Free Cloud owner and hides the DPA card from members', async () => {
+        const card = () => fixture.nativeElement.querySelector('app-team-dpa-card');
+        expect(card().querySelector('a').hash).toBe('#team-plan-comparison-title');
+        expect(card().querySelector('form')).toBeNull();
+        activeTeam.set({ ...createActiveTeam(), role: 'member' });
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(card()).toBeNull();
+    });
+
+    it('requires fresh consent when the displayed agreement revision changes', () => {
+        const card: TeamDpaCard = fixture.debugElement.query(By.directive(TeamDpaCard)).componentInstance;
+        card['acceptedRevision'] = 'reviewed';
+        card['issue']('1.0', 'updated');
+        expect(TestBed.inject(CloudService).acceptDpa).not.toHaveBeenCalled();
     });
 
     it('renders usage cards for the active team', () => {

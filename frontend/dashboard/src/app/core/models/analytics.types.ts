@@ -301,6 +301,7 @@ export interface WebVitalSeriesPoint {
 export interface VisibleTimePage {
     path: string;
     avg_visible_ms: number | null;
+    median_visible_ms: number | null;
     measured_views: number;
     tracked_views: number;
 }
@@ -640,6 +641,8 @@ export interface ComparisonStats {
 }
 
 export interface SiteStats {
+    median_visible_ms?: number;
+    top_visible_time_pages?: VisibleTimePage[];
     live_visitors: number;
     total_pageviews: number;
     unique_sessions: number;

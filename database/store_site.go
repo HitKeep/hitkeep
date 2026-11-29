@@ -581,6 +581,7 @@ func (s *Store) DeleteSite(ctx context.Context, siteID uuid.UUID) error {
 	}
 	s.invalidateSiteTenantID(siteID)
 	s.invalidateSiteDomain(domain)
+	s.invalidateWebhookSubscribers()
 	return nil
 }
 

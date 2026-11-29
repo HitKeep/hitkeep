@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -103,22 +104,26 @@ func TestConsumerRetryAfterConversionOutboxFailureDoesNotDuplicateSourceEvent(t 
 	if err := store.CreateGoal(ctx, &api.Goal{SiteID: site.ID, Name: "Signup", Type: "event", Value: "signup"}); err != nil {
 		t.Fatalf("create goal: %v", err)
 	}
-	source := api.Event{ID: uuid.New(), SiteID: site.ID, SessionID: uuid.New(), Name: "signup", Timestamp: time.Now().UTC()}
+	source := api.Event{SiteID: site.ID, SessionID: uuid.New(), Name: "signup", Timestamp: time.Now().UTC()}
 	expected := errors.New("outbox unavailable")
 	emitter := &conversionBatchEmitter{hasSubscribers: true, err: expected}
 	consumer := NewConsumer(mgr, testBatchLogger(), slog.LevelWarn, nil)
 	consumer.SetWebhookEmitter(emitter)
 	t.Cleanup(consumer.Stop)
 
-	if err := consumer.eventBatcher.persist(store, ctx, []*api.Event{&source}); !errors.Is(err, expected) {
-		t.Fatalf("expected first attempt to requeue: %v", err)
+	body, err := json.Marshal(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := consumer.handleEvent(newConsumerTestMessage(body)); err != nil {
+		t.Fatal(err)
 	}
 	emitter.err = nil
-	if err := consumer.eventBatcher.persist(store, ctx, []*api.Event{&source}); err != nil {
-		t.Fatalf("retry event: %v", err)
+	if err := consumer.handleEvent(newConsumerTestMessage(body)); err != nil {
+		t.Fatal(err)
 	}
 	var count int
-	if err := store.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM events WHERE id = ?", source.ID).Scan(&count); err != nil || count != 1 {
+	if err := store.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM events WHERE site_id = ?", site.ID).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("source retry was not idempotent: count=%d err=%v", count, err)
 	}
 	if emitter.batchCalls != 2 || len(emitter.events) != 2 || emitter.events[0].ID != emitter.events[1].ID {
@@ -172,9 +177,12 @@ func TestStoreBatcherFlushesByStore(t *testing.T) {
 		storeA := &database.Store{}
 		storeB := &database.Store{}
 
+		var mu sync.Mutex
 		flushed := make(map[*database.Store]int)
 		batcher := newStoreBatcher("hit", testBatchLogger(), 3, time.Hour, time.Second, func(store *database.Store, _ context.Context, hits []*api.Hit) error {
+			mu.Lock()
 			flushed[store] += len(hits)
+			mu.Unlock()
 			return nil
 		})
 		defer batcher.Stop()
@@ -230,6 +238,78 @@ func TestStoreBatcherFlushesOnIntervalAndPropagatesError(t *testing.T) {
 	})
 }
 
+func TestStoreBatcherFlushesStoresConcurrentlyAndCoalesces(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		storeA := &database.Store{}
+		storeB := &database.Store{}
+
+		storeAStarted := make(chan struct{}, 1)
+		releaseStoreA := make(chan struct{})
+		var mu sync.Mutex
+		storeABatches := []int{}
+
+		batcher := newStoreBatcher("hit", testBatchLogger(), 2, time.Hour, time.Second, func(store *database.Store, _ context.Context, hits []*api.Hit) error {
+			if store == storeA {
+				mu.Lock()
+				call := len(storeABatches)
+				storeABatches = append(storeABatches, len(hits))
+				mu.Unlock()
+				if call == 0 {
+					storeAStarted <- struct{}{}
+					<-releaseStoreA
+				}
+			}
+			return nil
+		})
+		defer batcher.Stop()
+
+		resA1, err := batcher.Enqueue(batchItem[*api.Hit]{store: storeA, siteID: uuid.New(), value: &api.Hit{Path: "/a1"}})
+		if err != nil {
+			t.Fatalf("enqueue a1: %v", err)
+		}
+		resB1, err := batcher.Enqueue(batchItem[*api.Hit]{store: storeB, siteID: uuid.New(), value: &api.Hit{Path: "/b1"}})
+		if err != nil {
+			t.Fatalf("enqueue b1: %v", err)
+		}
+
+		<-storeAStarted
+
+		// storeB must finish while storeA is still blocked.
+		if err := <-resB1; err != nil {
+			t.Fatalf("storeB flush failed: %v", err)
+		}
+
+		// Dispatch two more full batches for storeA while its first flush is blocked;
+		// they must coalesce into a single follow-up persist call.
+		var pendingA []<-chan error
+		for i := range 4 {
+			res, err := batcher.Enqueue(batchItem[*api.Hit]{store: storeA, siteID: uuid.New(), value: &api.Hit{Path: "/coalesce"}})
+			if err != nil {
+				t.Fatalf("enqueue coalesce %d: %v", i, err)
+			}
+			pendingA = append(pendingA, res)
+		}
+		synctest.Wait()
+		close(releaseStoreA)
+
+		if err := <-resA1; err != nil {
+			t.Fatalf("storeA first flush error: %v", err)
+		}
+		for i, res := range pendingA {
+			if err := <-res; err != nil {
+				t.Fatalf("storeA coalesced item %d error: %v", i, err)
+			}
+		}
+
+		mu.Lock()
+		got := append([]int(nil), storeABatches...)
+		mu.Unlock()
+		if len(got) != 2 || got[0] != 1 || got[1] != 4 {
+			t.Fatalf("expected storeA batches [1 4] via coalescing, got %v", got)
+		}
+	})
+}
+
 func TestConsumerPersistsHitCanonicalTimestampFromMessage(t *testing.T) {
 	ctx := context.Background()
 	store := setupConsumerStore(t)
@@ -260,6 +340,9 @@ func TestConsumerPersistsHitCanonicalTimestampFromMessage(t *testing.T) {
 
 	consumer := NewConsumer(mgr, testBatchLogger(), slog.LevelWarn, nil)
 	t.Cleanup(consumer.Stop)
+	if err := consumer.handleHit(newConsumerTestMessage(body)); err != nil {
+		t.Fatalf("handleHit: %v", err)
+	}
 	if err := consumer.handleHit(newConsumerTestMessage(body)); err != nil {
 		t.Fatalf("handleHit: %v", err)
 	}
@@ -420,6 +503,9 @@ func TestConsumerPersistsWebVitalCanonicalTimestampFromMessage(t *testing.T) {
 
 	consumer := NewConsumer(mgr, testBatchLogger(), slog.LevelWarn, nil)
 	t.Cleanup(consumer.Stop)
+	if err := consumer.handleWebVital(newConsumerTestMessage(body)); err != nil {
+		t.Fatalf("handleWebVital: %v", err)
+	}
 	if err := consumer.handleWebVital(newConsumerTestMessage(body)); err != nil {
 		t.Fatalf("handleWebVital: %v", err)
 	}

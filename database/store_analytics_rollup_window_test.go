@@ -58,6 +58,7 @@ func TestTruncUnitForRangeUsesDenseShortBuckets(t *testing.T) {
 		from time.Time
 		want string
 	}{
+		{name: "live five minutes", from: end.Add(-5 * time.Minute), want: "minute"},
 		{name: "last hour", from: end.Add(-time.Hour), want: "5minute"},
 		{name: "six hours", from: end.Add(-6 * time.Hour), want: "15minute"},
 		{name: "three days", from: end.Add(-72 * time.Hour), want: "day"},

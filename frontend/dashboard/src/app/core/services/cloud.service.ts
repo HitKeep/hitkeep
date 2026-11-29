@@ -2,10 +2,35 @@ import { inject, Service } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { concat, map, Observable, of, ReplaySubject, share, shareReplay, startWith, Subject, switchMap, tap, timer } from 'rxjs';
 
+import { TakeoutDownloadService } from './takeout-download.service';
 import { CloudPlanTier } from '@models/analytics.types';
 
 export type CloudPlanCode = 'free' | 'pro' | 'business';
 export type BillingInterval = 'monthly' | 'annual';
+
+export interface DpaDetails {
+    company_name: string;
+    street: string;
+    postal_code: string;
+    city: string;
+    country: string;
+    contact_name: string;
+    language: 'de' | 'en';
+}
+
+export interface DpaAgreement extends DpaDetails {
+    id: string;
+    version: string;
+    accepted_at: string;
+}
+
+interface DpaTerms {
+    processor_name: string;
+    processor_details: string;
+    intro: string;
+    clauses: [string, string][];
+    annexes: { title: string; rows: [string, string][] }[];
+}
 
 export interface CloudSignupRequest {
     return_url?: string;
@@ -84,6 +109,20 @@ export function billingStateUntilExpiry(source: Observable<CloudBillingState>): 
 @Service()
 export class CloudService {
     private readonly http = inject(HttpClient);
+
+    private readonly downloads = inject(TakeoutDownloadService);
+
+    dpaState(team_id: string) {
+        return this.http.get<{ eligible: boolean; current_version: string; revision: string; agreement: DpaAgreement | null; terms?: Record<'de' | 'en', DpaTerms> }>('/api/cloud/dpa', { params: { team_id } });
+    }
+
+    acceptDpa(team_id: string, details: DpaDetails, version: string, revision: string) {
+        return this.http.post<DpaAgreement>('/api/cloud/dpa', { ...details, version, revision, accepted: true }, { params: { team_id } });
+    }
+
+    downloadDpa(team_id: string, id: string) {
+        return this.downloads.downloadFromUrl('/api/cloud/dpa/pdf?' + new URLSearchParams({ team_id, id }), 'hitkeep-dpa.pdf');
+    }
 
     // Share the regional catalog for the same five-minute window as its origin.
     private readonly plans = this.http.get<CloudPlanTier[]>('/api/cloud/plans').pipe(share({ connector: () => new ReplaySubject<CloudPlanTier[]>(1), resetOnComplete: () => timer(5 * 60_000) }));

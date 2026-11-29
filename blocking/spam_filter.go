@@ -2,13 +2,16 @@ package blocking
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"log/slog"
 	"net/netip"
 	"net/url"
 	"os"
+	"slices"
+	"sort"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -19,17 +22,33 @@ type SpamDecision struct {
 	Reason  string
 }
 
+type ipv4Range struct {
+	start uint32
+	end   uint32
+}
+
+type ipv6Range struct {
+	startHi uint64
+	startLo uint64
+	endHi   uint64
+	endLo   uint64
+}
+
+type spamSnapshot struct {
+	data          SpamFeedData
+	referrerHosts map[string]struct{}
+	v4Ranges      []ipv4Range
+	v6Ranges      []ipv6Range
+	networkCount  int
+}
+
 type SpamFilter struct {
 	path       string
 	logger     *slog.Logger
 	fetch      func(context.Context) (SpamFeedData, error)
 	transition chan struct{}
 
-	mu sync.RWMutex
-
-	data          SpamFeedData
-	referrerHosts map[string]struct{}
-	networks      []netip.Prefix
+	snap atomic.Pointer[spamSnapshot]
 }
 
 func NewSpamFilter(path string, logger *slog.Logger) *SpamFilter {
@@ -168,7 +187,11 @@ func (f *SpamFilter) saveAndApply(ctx context.Context, data SpamFeedData) error 
 }
 
 func (f *SpamFilter) Evaluate(siteDomain, userIP string, referrer *string) SpamDecision {
-	if f.isBlockedIP(userIP) {
+	snap := f.snap.Load()
+	if snap == nil {
+		return SpamDecision{}
+	}
+	if snap.isBlockedIP(userIP) {
 		return SpamDecision{Blocked: true, Reason: "spamhaus_drop"}
 	}
 
@@ -177,45 +200,63 @@ func (f *SpamFilter) Evaluate(siteDomain, userIP string, referrer *string) SpamD
 		return SpamDecision{}
 	}
 
-	f.mu.RLock()
-	_, blocked := f.referrerHosts[referrerHost]
-	f.mu.RUnlock()
-	if blocked {
+	if _, blocked := snap.referrerHosts[referrerHost]; blocked {
 		return SpamDecision{Blocked: true, Reason: "matomo_referrer_spam"}
 	}
 
 	return SpamDecision{}
 }
 
-func (f *SpamFilter) isBlockedIP(value string) bool {
+func (s *spamSnapshot) isBlockedIP(value string) bool {
+	if s == nil || (len(s.v4Ranges) == 0 && len(s.v6Ranges) == 0) {
+		return false
+	}
 	addr := parseIP(value)
 	if !addr.IsValid() {
 		return false
 	}
-
-	f.mu.RLock()
-	defer f.mu.RUnlock()
-	for _, prefix := range f.networks {
-		if prefix.Contains(addr) {
-			return true
+	if addr.Is4() {
+		if len(s.v4Ranges) == 0 {
+			return false
 		}
+		raw := addr.As4()
+		v := binary.BigEndian.Uint32(raw[:])
+		idx := sort.Search(len(s.v4Ranges), func(i int) bool {
+			return s.v4Ranges[i].start > v
+		}) - 1
+		return idx >= 0 && v <= s.v4Ranges[idx].end
 	}
-	return false
+	if len(s.v6Ranges) == 0 {
+		return false
+	}
+	raw := addr.As16()
+	hi := binary.BigEndian.Uint64(raw[:8])
+	lo := binary.BigEndian.Uint64(raw[8:])
+	idx := sort.Search(len(s.v6Ranges), func(i int) bool {
+		r := s.v6Ranges[i]
+		return r.startHi > hi || (r.startHi == hi && r.startLo > lo)
+	}) - 1
+	if idx < 0 {
+		return false
+	}
+	r := s.v6Ranges[idx]
+	return hi < r.endHi || (hi == r.endHi && lo <= r.endLo)
 }
 
 func (f *SpamFilter) RuleCount() int {
-	f.mu.RLock()
-	defer f.mu.RUnlock()
-	return len(f.referrerHosts) + len(f.networks)
+	snap := f.snap.Load()
+	if snap == nil {
+		return 0
+	}
+	return len(snap.referrerHosts) + snap.networkCount
 }
 
 func (f *SpamFilter) LastRefresh() *time.Time {
-	f.mu.RLock()
-	defer f.mu.RUnlock()
-	if f.data.GeneratedAt.IsZero() {
+	snap := f.snap.Load()
+	if snap == nil || snap.data.GeneratedAt.IsZero() {
 		return nil
 	}
-	lastRefresh := f.data.GeneratedAt
+	lastRefresh := snap.data.GeneratedAt
 	return &lastRefresh
 }
 
@@ -225,21 +266,125 @@ func (f *SpamFilter) apply(data SpamFeedData) {
 		referrerHosts[host] = struct{}{}
 	}
 
-	networks := make([]netip.Prefix, 0, len(data.NetworkDenylist))
+	var v4 []ipv4Range
+	var v6 []ipv6Range
+	networkCount := 0
 	for _, cidr := range data.NetworkDenylist {
 		prefix, err := netip.ParsePrefix(cidr)
 		if err != nil {
 			f.logger.Warn("Skipping invalid spam network prefix", "cidr", cidr, "error", err)
 			continue
 		}
-		networks = append(networks, prefix.Masked())
+		prefix = prefix.Masked()
+		addr := prefix.Addr()
+		networkCount++
+		if addr.Is4() {
+			raw := addr.As4()
+			start := binary.BigEndian.Uint32(raw[:])
+			bits := prefix.Bits()
+			var mask uint32
+			if bits < 32 {
+				mask = (uint32(1) << (32 - bits)) - 1
+			}
+			v4 = append(v4, ipv4Range{start: start, end: start | mask})
+		} else {
+			raw := addr.As16()
+			startHi := binary.BigEndian.Uint64(raw[:8])
+			startLo := binary.BigEndian.Uint64(raw[8:])
+			bits := prefix.Bits()
+			endHi, endLo := startHi, startLo
+			switch {
+			case bits == 0:
+				endHi, endLo = ^uint64(0), ^uint64(0)
+			case bits < 64:
+				endHi = startHi | ((uint64(1) << (64 - bits)) - 1)
+				endLo = ^uint64(0)
+			case bits < 128:
+				endLo = startLo | ((uint64(1) << (128 - bits)) - 1)
+			}
+			v6 = append(v6, ipv6Range{startHi: startHi, startLo: startLo, endHi: endHi, endLo: endLo})
+		}
 	}
 
-	f.mu.Lock()
-	f.data = data
-	f.referrerHosts = referrerHosts
-	f.networks = networks
-	f.mu.Unlock()
+	f.snap.Store(&spamSnapshot{
+		data:          data,
+		referrerHosts: referrerHosts,
+		v4Ranges:      mergeIPv4Ranges(v4),
+		v6Ranges:      mergeIPv6Ranges(v6),
+		networkCount:  networkCount,
+	})
+}
+
+func mergeIPv4Ranges(ranges []ipv4Range) []ipv4Range {
+	if len(ranges) <= 1 {
+		return ranges
+	}
+	slices.SortFunc(ranges, func(a, b ipv4Range) int {
+		if a.start != b.start {
+			if a.start < b.start {
+				return -1
+			}
+			return 1
+		}
+		if a.end < b.end {
+			return -1
+		}
+		if a.end > b.end {
+			return 1
+		}
+		return 0
+	})
+	merged := ranges[:1]
+	for _, r := range ranges[1:] {
+		last := &merged[len(merged)-1]
+		if r.start <= last.end || (last.end < ^uint32(0) && r.start == last.end+1) {
+			if r.end > last.end {
+				last.end = r.end
+			}
+			continue
+		}
+		merged = append(merged, r)
+	}
+	return merged
+}
+
+func mergeIPv6Ranges(ranges []ipv6Range) []ipv6Range {
+	if len(ranges) <= 1 {
+		return ranges
+	}
+	cmp128 := func(aHi, aLo, bHi, bLo uint64) int {
+		if aHi < bHi {
+			return -1
+		}
+		if aHi > bHi {
+			return 1
+		}
+		if aLo < bLo {
+			return -1
+		}
+		if aLo > bLo {
+			return 1
+		}
+		return 0
+	}
+	slices.SortFunc(ranges, func(a, b ipv6Range) int {
+		if c := cmp128(a.startHi, a.startLo, b.startHi, b.startLo); c != 0 {
+			return c
+		}
+		return cmp128(a.endHi, a.endLo, b.endHi, b.endLo)
+	})
+	merged := ranges[:1]
+	for _, r := range ranges[1:] {
+		last := &merged[len(merged)-1]
+		if cmp128(r.startHi, r.startLo, last.endHi, last.endLo) <= 0 {
+			if cmp128(r.endHi, r.endLo, last.endHi, last.endLo) > 0 {
+				last.endHi, last.endLo = r.endHi, r.endLo
+			}
+			continue
+		}
+		merged = append(merged, r)
+	}
+	return merged
 }
 
 func normalizeReferrerHost(referrer *string) string {
@@ -251,14 +396,39 @@ func normalizeReferrerHost(referrer *string) string {
 		return ""
 	}
 
-	if strings.HasPrefix(value, "http://") || strings.HasPrefix(value, "https://") {
-		u, err := url.Parse(value)
-		if err == nil {
+	if rest, ok := strings.CutPrefix(value, "https://"); ok {
+		if host, fast := fastExtractURLHost(rest); fast {
+			return stripWWW(host)
+		}
+		if u, err := url.Parse(value); err == nil {
+			return stripWWW(strings.ToLower(u.Hostname()))
+		}
+	} else if rest, ok := strings.CutPrefix(value, "http://"); ok {
+		if host, fast := fastExtractURLHost(rest); fast {
+			return stripWWW(host)
+		}
+		if u, err := url.Parse(value); err == nil {
 			return stripWWW(strings.ToLower(u.Hostname()))
 		}
 	}
 
 	return stripWWW(strings.Trim(value, "/"))
+}
+
+func fastExtractURLHost(rest string) (string, bool) {
+	if end := strings.IndexAny(rest, "/?#"); end >= 0 {
+		rest = rest[:end]
+	}
+	if rest == "" {
+		return "", false
+	}
+	for i := 0; i < len(rest); i++ {
+		c := rest[i]
+		if c <= 0x20 || c == 0x7f || c == '@' || c == ':' || c == '[' || c == '%' || c == '\\' {
+			return "", false
+		}
+	}
+	return rest, true
 }
 
 func normalizeHostname(value string) string {

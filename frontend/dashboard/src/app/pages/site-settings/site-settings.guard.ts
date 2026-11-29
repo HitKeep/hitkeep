@@ -40,6 +40,7 @@ export const siteSettingsSectionGuard: CanActivateFn = (route) => {
         switch (section) {
             case 'filtering':
                 return access.canSite(site.id, SITE_CAPABILITIES.manageData) || access.hasInstance(INSTANCE_CAPABILITIES.manageSiteExclusions);
+            case 'alerts':
             case 'retention':
                 return access.canSite(site.id, SITE_CAPABILITIES.manageData);
             case 'access':

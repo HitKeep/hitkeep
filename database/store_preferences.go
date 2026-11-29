@@ -17,11 +17,12 @@ const defaultUserLocale = "en"
 // GetUserPreferences returns stored preferences or nil if none exist.
 func (s *Store) GetUserPreferences(ctx context.Context, userID uuid.UUID) (*api.UserPreferences, error) {
 	var defaultLocale sql.NullString
+	var intent *string
 	var dismissedOnboardingAt sql.NullTime
 	err := s.QueryRowOrNil(
 		ctx,
-		"SELECT default_locale, dismissed_onboarding_at FROM user_preferences WHERE user_id = ?",
-		[]any{&defaultLocale, &dismissedOnboardingAt},
+		"SELECT default_locale, onboarding_intent, dismissed_onboarding_at FROM user_preferences WHERE user_id = ?",
+		[]any{&defaultLocale, &intent, &dismissedOnboardingAt},
 		userID,
 	)
 	if err != nil {
@@ -32,7 +33,7 @@ func (s *Store) GetUserPreferences(ctx context.Context, userID uuid.UUID) (*api.
 	}
 
 	return &api.UserPreferences{
-		DefaultLocale:         defaultLocale.String,
+		DefaultLocale: defaultLocale.String, OnboardingIntent: intent,
 		DismissedOnboardingAt: nullTimePtr(dismissedOnboardingAt),
 	}, nil
 }
@@ -52,12 +53,13 @@ func (s *Store) GetUserLocale(ctx context.Context, userID uuid.UUID) (string, er
 func (s *Store) UpsertUserPreferences(ctx context.Context, userID uuid.UUID, prefs api.UserPreferences) error {
 	now := time.Now().UTC()
 	err := s.Exec(ctx, `
-		INSERT INTO user_preferences (user_id, default_locale, updated_at)
-		VALUES (?, ?, ?)
+		INSERT INTO user_preferences (user_id, default_locale, onboarding_intent, updated_at)
+		VALUES (?, COALESCE(NULLIF(?, ''), ?), NULLIF(?, ''), ?)
 		ON CONFLICT (user_id) DO UPDATE SET
-			default_locale = excluded.default_locale,
+			default_locale = CASE WHEN ? THEN excluded.default_locale ELSE user_preferences.default_locale END,
+ onboarding_intent = CASE WHEN ? THEN excluded.onboarding_intent ELSE user_preferences.onboarding_intent END,
 			updated_at = excluded.updated_at
-	`, userID, prefs.DefaultLocale, now)
+	`, userID, prefs.DefaultLocale, defaultUserLocale, prefs.OnboardingIntent, now, prefs.DefaultLocale != "", prefs.OnboardingIntent != nil)
 	if err != nil {
 		return fmt.Errorf("could not upsert user preferences: %w", err)
 	}

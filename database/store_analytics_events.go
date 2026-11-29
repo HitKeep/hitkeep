@@ -138,15 +138,19 @@ func (s *Store) GetEventPropertyBreakdown(ctx context.Context, params api.EventB
 	jsonPath := "$." + params.PropertyKey
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT
-			json_extract_string(properties, ?) AS prop_value,
+			prop_value,
 			COUNT(DISTINCT session_id) AS cnt
-		FROM events
-		WHERE site_id = ? AND timestamp >= ? AND timestamp <= ? AND name = ?
-			AND json_extract_string(properties, ?) IS NOT NULL
+		FROM (
+			SELECT session_id, json_extract_string(properties, ?) AS prop_value
+			FROM events
+			WHERE site_id = ? AND timestamp >= ? AND timestamp <= ? AND name = ?
+				AND properties IS NOT NULL
+		)
+		WHERE prop_value IS NOT NULL
 		GROUP BY prop_value
 		ORDER BY cnt DESC
 		LIMIT 20
-	`, jsonPath, params.SiteID, params.Start, params.End, params.EventName, jsonPath)
+	`, jsonPath, params.SiteID, params.Start, params.End, params.EventName)
 	if err != nil {
 		return nil, err
 	}
@@ -239,24 +243,42 @@ func (s *Store) GetEventAudience(ctx context.Context, params api.EventAudiencePa
 
 	//nolint:gosec // propClause and filterSQL are fixed literal SQL fragments with no user content interpolated
 	query := fmt.Sprintf(`
-		WITH event_sessions AS (
-			SELECT DISTINCT session_id
-			FROM events
-			WHERE site_id = ? AND timestamp >= ? AND timestamp <= ? AND name = ?%s
+		WITH scoped AS MATERIALIZED (
+			SELECT
+				h.site_id,
+				h.session_id,
+				h.path,
+				h.referrer,
+				h.viewport_width,
+				h.country_code,
+				h.city,
+				h.provider,
+				h.asn,
+				h.asn_org
+			FROM hits h
+			SEMI JOIN (
+				SELECT session_id
+				FROM events
+				WHERE site_id = ? AND timestamp >= ? AND timestamp <= ? AND name = ?%s
+			) es ON h.session_id = es.session_id
+			WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?%s
 		),
-		base AS (
+		hit_referrers AS MATERIALIZED (
+			SELECT referrer, hk_external_referrer(referrer, site_id) AS referrer_name
+			FROM (SELECT DISTINCT referrer, site_id FROM scoped)
+		),
+		base AS MATERIALIZED (
 			SELECT
 				h.path                      AS path,
-				hk_external_referrer(h.referrer, h.site_id)     AS referrer,
+				r.referrer_name             AS referrer,
 				hk_device(h.viewport_width) AS device,
 				hk_country(h.country_code)  AS country,
 				COALESCE(NULLIF(TRIM(h.city), ''), '(Unknown)') AS city,
 				COALESCE(NULLIF(TRIM(h.provider), ''), '(Unknown)') AS provider,
 				hk_asn(h.asn, h.asn_org) AS asn,
 				h.session_id                AS session_id
-			FROM hits h
-			INNER JOIN event_sessions es ON h.session_id = es.session_id
-			WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?%s
+			FROM scoped h
+			LEFT JOIN hit_referrers r ON r.referrer IS NOT DISTINCT FROM h.referrer
 		),
 		agg AS (
 			SELECT
@@ -273,14 +295,12 @@ func (s *Store) GetEventAudience(ctx context.Context, params api.EventAudiencePa
 				COUNT(DISTINCT session_id) AS val
 			FROM base
 			GROUP BY GROUPING SETS ((path),(referrer),(device),(country),(city),(provider),(asn))
-		),
-		ranked AS (
-			SELECT dim, name, val,
-				ROW_NUMBER() OVER (PARTITION BY dim ORDER BY val DESC) AS rn
-			FROM agg
-			WHERE name IS NOT NULL
 		)
-		SELECT dim, name, val FROM ranked WHERE rn <= 10 ORDER BY dim, val DESC
+		SELECT dim, name, val
+		FROM agg
+		WHERE name IS NOT NULL
+		QUALIFY ROW_NUMBER() OVER (PARTITION BY dim ORDER BY val DESC) <= 10
+		ORDER BY dim, val DESC
 	`, propClause, filterSQL)
 
 	hitsArgs := append([]any{params.SiteID, params.Start, params.End}, filterArgs...)
@@ -529,7 +549,7 @@ func (s *Store) GetEventTimeseries(ctx context.Context, params api.EventTimeseri
 	filterSQL, filterArgs := buildHitFilters(eventDimensionFilters(params.Filters, params.DimensionKey, params.DimensionValue), "")
 	if filterSQL != "" {
 		//nolint:gosec // filterSQL is built from fixed allowlisted filter fragments with parameterized values
-		dimClause = fmt.Sprintf(" AND session_id IN (SELECT DISTINCT session_id FROM hits WHERE site_id = ? AND timestamp >= ? AND timestamp <= ?%s)", filterSQL)
+		dimClause = fmt.Sprintf(" AND session_id IN (SELECT session_id FROM hits WHERE site_id = ? AND timestamp >= ? AND timestamp <= ?%s)", filterSQL)
 		args = append(args, params.SiteID, params.Start, params.End)
 		args = append(args, filterArgs...)
 	}

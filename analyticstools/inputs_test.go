@@ -43,14 +43,14 @@ func TestParseFiltersAllowsAIVisibilityDimensions(t *testing.T) {
 	}
 }
 
-// TestFilterAllowlistDerivesFromCanonicalSet pins the one deliberate
-// difference between the REST filter set and the tool one. A new canonical filter
+// TestFilterAllowlistDerivesFromCanonicalSet pins the deliberate
+// differences between the REST filter set and the tool one. A new canonical filter
 // type reaches the tools automatically; dropping it needs an explicit exclusion.
 func TestFilterAllowlistDerivesFromCanonicalSet(t *testing.T) {
 	canonical := filterparams.AllowedHitFilterTypes()
 	want := make([]string, 0, len(canonical))
 	for _, filterType := range canonical {
-		if filterType == "qr_code_id" {
+		if filterType == "qr_code_id" || filterType == "entry_source" {
 			continue
 		}
 		want = append(want, filterType)

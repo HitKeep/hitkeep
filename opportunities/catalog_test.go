@@ -141,13 +141,13 @@ func TestDefaultDetectorCatalogUsesSourceSpecificTrafficEvidence(t *testing.T) {
 	if opportunity == nil {
 		t.Fatalf("expected traffic opportunity, got %#v", opportunities)
 	}
-	if opportunity.CopyParams["source"] != "openalternative" || opportunity.CopyParams["source_hits"] != 240 || opportunity.CopyParams["total_pageviews"] != 2000 {
+	if opportunity.CopyParams["source"] != "openalternative" || opportunity.CopyParams["share_pct"] != 12 || opportunity.CopyParams["source_hits"] != 240 || opportunity.CopyParams["total_pageviews"] != 2000 {
 		t.Fatalf("expected source-specific traffic params, got %#v", opportunity.CopyParams)
 	}
 	if opportunity.ImpactValue != "240" {
 		t.Fatalf("expected source-specific impact value, got %q", opportunity.ImpactValue)
 	}
-	for _, evidenceID := range []string{"top_source", "source_hits", "total_pageviews", "sessions", "top_city", "top_provider", "top_asn"} {
+	for _, evidenceID := range []string{"top_source", "source_hits", "share_pct", "total_pageviews", "sessions", "top_city", "top_provider", "top_asn"} {
 		if !hasEvidenceID(opportunity.Evidence, evidenceID) {
 			t.Fatalf("expected evidence %q in %#v", evidenceID, opportunity.Evidence)
 		}

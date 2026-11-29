@@ -159,6 +159,9 @@ func (m *TenantStoreManager) UnavailableDatabaseStatus() (DatabaseStatus, bool) 
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	for _, store := range m.stores {
+		if store.IsDatabaseHealthy() {
+			continue
+		}
 		if status := store.DatabaseStatus(); status.State != DatabaseStateHealthy {
 			return status, true
 		}

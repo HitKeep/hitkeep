@@ -21,5 +21,6 @@ func (p *DefaultProvider) ForTenant(_ context.Context, _ uuid.UUID) (*Entitlemen
 		AllowSSO:                      true,
 		AllowCustomBranding:           true,
 		AllowExternalReportRecipients: true,
+		AllowTrafficAlerts:            true,
 	}, nil
 }

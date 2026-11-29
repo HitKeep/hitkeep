@@ -1,8 +1,32 @@
 package system
 
+var trafficAlertRuleSchema = map[string]any{"type": "object", "properties": map[string]any{"enabled": map[string]any{"type": "boolean"}, "notify_email": map[string]any{"type": "boolean"}, "notify_webhook": map[string]any{"type": "boolean"}, "spike_enabled": map[string]any{"type": "boolean"}, "drop_enabled": map[string]any{"type": "boolean"}, "outage_enabled": map[string]any{"type": "boolean"}}}
+
+func entryJourneyOperation(shared bool) map[string]any {
+	params := eventRangeParams(paramRef("#/components/parameters/siteID"))
+	params = append(params, paramRef("#/components/parameters/filter"), paramRef("#/components/parameters/goalIDQuery"), paramRef("#/components/parameters/funnelIDQuery"), map[string]any{"name": "cohort_goal_id", "in": "query", "schema": map[string]any{"type": "string", "format": "uuid"}}, map[string]any{"name": "limit", "in": "query", "schema": map[string]any{"type": "integer", "default": 20, "maximum": 100}})
+	security := secAnyAuth()
+	if shared {
+		security = nil
+		params = append(params, paramRef("#/components/parameters/token"))
+	}
+	return op([]string{"Sites"}, "Get entry journeys", "Groups native sessions by first-touch source and landing page. Without a goal, the rate is the share taking each next page, including exits. With goal_id, it is the percentage completing that goal after entry.", security, params, nil, map[string]any{"200": jsonSchemaResp("Entry journeys", map[string]any{"type": "object", "properties": map[string]any{"rows": map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": map[string]any{"entry_source": map[string]any{"type": "string"}, "landing_path": map[string]any{"type": "string"}, "next_path": map[string]any{"type": []string{"string", "null"}}, "sessions": map[string]any{"type": "integer"}, "completions": map[string]any{"type": "integer"}, "conversion_rate": map[string]any{"type": "number"}}}}}})})
+}
+
 func eventRangeParams(prefix ...any) []any {
 	params := append([]any{}, prefix...)
 	return append(params, paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"))
+}
+
+func breakdownOperation(tag string, security []any, prefix ...any) map[string]any {
+	params := append(eventRangeParams(prefix...), paramRef("#/components/parameters/filter"), paramRef("#/components/parameters/goalIDQuery"), paramRef("#/components/parameters/funnelIDQuery"), paramRef("#/components/parameters/statsView"),
+		map[string]any{"name": "dimension", "in": "query", "required": true, "schema": map[string]any{"type": "string"}},
+		map[string]any{"name": "search", "in": "query", "schema": map[string]any{"type": "string"}},
+		map[string]any{"name": "sort", "in": "query", "schema": map[string]any{"type": "string", "enum": []string{"name", "pageviews", "visitors", "share"}}},
+		map[string]any{"name": "order", "in": "query", "schema": map[string]any{"type": "string", "enum": []string{"asc", "desc"}}},
+		map[string]any{"name": "limit", "in": "query", "schema": map[string]any{"type": "integer", "default": 50, "minimum": 1, "maximum": 500}},
+		map[string]any{"name": "offset", "in": "query", "schema": map[string]any{"type": "integer", "default": 0, "minimum": 0}})
+	return map[string]any{"get": op([]string{tag}, "Search a site breakdown", "Returns matching tracked dimension values ordered by count, and the total number of matching values. Landing and exit count sessions.", security, params, nil, map[string]any{"200": jsonRefResp("Breakdown page", "#/components/schemas/DimensionBreakdownPage"), "400": errResp("Invalid parameters")})}
 }
 
 func eventNameParams(prefix ...any) []any {
@@ -289,6 +313,7 @@ func openAPIV1AdminSitePaths() map[string]any {
 				"409": jsonRefResp("Ask AI unavailable", "#/components/schemas/AskAIStatus"),
 			}),
 		},
+		"/api/sites/{id}/breakdown": breakdownOperation("Sites", secAnyAuth(), paramRef("#/components/parameters/siteID")),
 		"/api/sites/{id}/stats": map[string]any{
 			"get": op([]string{"Sites"}, "Get site stats", "Aggregated site metrics and charts.", secAnyAuth(), []any{
 				paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"),
@@ -297,6 +322,11 @@ func openAPIV1AdminSitePaths() map[string]any {
 				paramRef("#/components/parameters/goalIDQuery"), paramRef("#/components/parameters/funnelIDQuery"),
 			}, nil, map[string]any{"200": jsonRefResp("Site stats", "#/components/schemas/SiteStats")}),
 		},
+		"/api/sites/{id}/entry-journeys":               map[string]any{"get": entryJourneyOperation(false)},
+		"/api/share/{token}/sites/{id}/entry-journeys": map[string]any{"get": entryJourneyOperation(true)},
+		"/api/sites/{id}/early-warning":                map[string]any{"get": op([]string{"Sites"}, "Get traffic warning", "Compares completed hours with comparable weeks. A measured page delta compares the selected window with the same window one week earlier.", secAnyAuth(), []any{paramRef("#/components/parameters/siteID")}, nil, map[string]any{"200": jsonSchemaResp("Traffic warning", map[string]any{"type": "object", "properties": map[string]any{"status": map[string]any{"type": "string"}, "observed": map[string]any{"type": "integer"}, "expected": map[string]any{"type": "number"}, "window_start": map[string]any{"type": "string"}, "window_end": map[string]any{"type": "string"}, "driver": map[string]any{"type": "string"}, "driver_delta": map[string]any{"type": "integer"}}})})},
+		"/api/sites/{id}/traffic-alerts": map[string]any{"get": op([]string{"Sites"}, "Get traffic alert settings", "Requires site.manage_data.", secCookie(), []any{paramRef("#/components/parameters/siteID")}, nil, map[string]any{"200": jsonSchemaResp("Alert settings", map[string]any{"type": "object", "properties": map[string]any{"allowed": map[string]any{"type": "boolean"}, "rule": trafficAlertRuleSchema}})}),
+			"put": op([]string{"Sites"}, "Update traffic alert settings", "Opt into hourly checks. Requires site.manage_data and traffic alert entitlement.", secCookie(), []any{paramRef("#/components/parameters/siteID")}, jsonBody(trafficAlertRuleSchema), map[string]any{"200": jsonSchemaResp("Alert settings", map[string]any{"type": "object", "properties": map[string]any{"allowed": map[string]any{"type": "boolean"}, "rule": trafficAlertRuleSchema}})})},
 		"/api/sites/{id}/visible-time": map[string]any{
 			"get": op([]string{"Sites"}, "Get visible time by page", "Returns up to ten paths ranked by tracked pageviews in the selected range and filters. The average uses views with a visible-time sample, including zero values. Requires site.view.", secAnyAuth(), []any{
 				paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"),
@@ -711,6 +741,7 @@ func openAPIV1AdminSitePaths() map[string]any {
 		"/api/share/{token}/site": map[string]any{
 			"get": op([]string{"Share"}, "Get shared site", "Gets site metadata from share token.", nil, []any{paramRef("#/components/parameters/token")}, nil, map[string]any{"200": jsonRefResp("Site", "#/components/schemas/Site")}),
 		},
+		"/api/share/{token}/sites/{id}/breakdown": breakdownOperation("Share", nil, paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID")),
 		"/api/share/{token}/sites/{id}/stats": map[string]any{
 			"get": op([]string{"Share"}, "Shared site stats", "Returns stats through share token.", nil, []any{paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"), paramRef("#/components/parameters/statsView"), paramRef("#/components/parameters/filter"), paramRef("#/components/parameters/filterType"), paramRef("#/components/parameters/filterValue"), paramRef("#/components/parameters/goalIDQuery"), paramRef("#/components/parameters/funnelIDQuery")}, nil, map[string]any{"200": jsonRefResp("Site stats", "#/components/schemas/SiteStats")}),
 		},

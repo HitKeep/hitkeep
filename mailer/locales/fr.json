@@ -1,5 +1,9 @@
 {
   "messages": {
+    "traffic.spike": "Pic de trafic",
+    "traffic.drop": "Baisse du trafic",
+    "traffic.outage": "Interruption du suivi",
+    "traffic.counts": "%d pages vues, %g attendues",
     "footer.powered_by": "Propulsé par",
     "footer.tagline": "La plateforme d'analytique respectueuse de la vie privée en binaire unique.",
     "footer.imprint": "Mentions légales",

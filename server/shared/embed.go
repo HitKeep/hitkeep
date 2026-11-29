@@ -31,7 +31,7 @@ func EmbedAnalyticsRoute(r *http.Request) bool {
 		return false
 	}
 	switch suffix {
-	case "stats", "realtime", "goals", "goals/timeseries", "funnels", "funnels/timeseries", "events/names", "events/properties", "events/breakdown", "events/timeseries", "events/audience", "ecommerce", "ecommerce/timeseries", "ecommerce/products", "ecommerce/sources", "ai-activity", "web-vitals/summary", "web-vitals/timeseries", "web-vitals/pages", "web-vitals/breakdown":
+	case "stats", "breakdown", "entry-journeys", "realtime", "goals", "goals/timeseries", "funnels", "funnels/timeseries", "events/names", "events/properties", "events/breakdown", "events/timeseries", "events/audience", "ecommerce", "ecommerce/timeseries", "ecommerce/products", "ecommerce/sources", "ai-activity", "web-vitals/summary", "web-vitals/timeseries", "web-vitals/pages", "web-vitals/breakdown":
 		return true
 	}
 	parts := strings.Split(suffix, "/")

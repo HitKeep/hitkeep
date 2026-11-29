@@ -113,5 +113,14 @@
     </p-card>
     }
 
-    <app-funnel-manager [(visible)]="editorVisible" [siteId]="siteService.activeSite()?.id || null" [funnel]="editingFunnel()" [pathSuggestions]="pathSuggestions()" [eventSuggestions]="eventSuggestions()" (funnelsChanged)="onDefinitionsChanged()" />
+    <app-funnel-manager
+        [(visible)]="editorVisible"
+        [siteId]="siteService.activeSite()?.id || null"
+        [funnel]="editingFunnel()"
+        [goalSuggestion]="starterSuggestions.value()?.goals?.[0]"
+        [landingPage]="stats()?.top_landing_pages?.[0]?.name"
+        [pathSuggestions]="pathSuggestions()"
+        [eventSuggestions]="eventSuggestions()"
+        (funnelsChanged)="onDefinitionsChanged()"
+    />
 </div>

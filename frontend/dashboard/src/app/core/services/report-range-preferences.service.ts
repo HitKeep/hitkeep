@@ -6,6 +6,8 @@ import { distinctUntilChanged, map, of } from 'rxjs';
 import { PreferenceStorage } from '@services/preference-storage';
 import { type ReportWindow, reportWindowBounds } from '@components/range-toolbar/range-options';
 
+import type { ComparisonSelection } from '@core/analytics/comparison-period';
+
 interface StoredReportRange {
     customRange?: string[];
     value?: RangeValue;
@@ -26,6 +28,7 @@ export class ReportRangePreferencesService {
     private readonly customRangeDatesState = signal<Date[] | null>(null);
     private initializedFromStorage = false;
 
+    readonly comparison = signal<ComparisonSelection>({ mode: 'previous', customCompareDates: null });
     readonly selectedRange = this.selectedRangeState.asReadonly();
     readonly customRangeDates = this.customRangeDatesState.asReadonly();
     readonly window = computed<ReportWindow | null>(() => {

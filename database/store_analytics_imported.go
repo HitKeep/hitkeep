@@ -23,6 +23,7 @@ func (s *Store) augmentImportedSiteStats(ctx context.Context, params api.Analyti
 		}
 		return s.addImportedSiteStatsExclusion(ctx, params, stats, "aggregate_filter", "The active filters require relationships aggregate imports cannot prove.")
 	}
+	chartUnit := chartTruncUnit(params)
 	params.Start, params.End = fullImportedDates(params.Start, params.End)
 	if params.End.Before(params.Start) {
 		return nil
@@ -91,7 +92,7 @@ func (s *Store) augmentImportedSiteStats(ctx context.Context, params api.Analyti
 	}
 
 	if sections.Chart {
-		if err := s.mergeImportedChartData(ctx, params, truncUnit, stats); err != nil {
+		if err := s.mergeImportedChartData(ctx, params, chartUnit, stats); err != nil {
 			return err
 		}
 	}

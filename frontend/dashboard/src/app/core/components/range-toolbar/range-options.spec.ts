@@ -12,7 +12,7 @@ describe('range options', () => {
 
     it('keeps common report presets available while defaulting to today first', () => {
         const values = DEFAULT_RANGE_OPTIONS.map((range) => range.value);
-        expect(values).toEqual(['today', 'yesterday', '24h', '7d', '28d', '30m', '1h', '6h', '3d', '14d', '30d', '60d', '90d', '180d', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth', 'thisYear', '1y', 'custom']);
+        expect(values).toEqual(['today', 'yesterday', 'thisWeek', 'lastWeek', 'thisMonth', 'lastMonth', 'thisYear', '30m', '1h', '6h', '24h', '3d', '7d', '14d', '28d', '30d', '60d', '90d', '180d', '1y', 'custom']);
     });
 
     it('resolves today from local midnight to now', () => {

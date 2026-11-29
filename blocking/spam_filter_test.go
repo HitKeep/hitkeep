@@ -672,9 +672,7 @@ func TestSpamFilterSerializesWholeUpdateGeneration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load final cache: %v", err)
 	}
-	filter.mu.RLock()
-	inMemory := filter.data
-	filter.mu.RUnlock()
+	inMemory := filter.snap.Load().data
 	expected := second
 	expected.Normalize()
 	if diff := cmp.Diff(expected, fromDisk); diff != "" {
@@ -815,5 +813,79 @@ func TestSpamFilterInitialRefreshIsAsyncAndCancellationAware(t *testing.T) {
 	case <-stopped:
 	case <-time.After(time.Second):
 		t.Fatal("cancellation did not reach initial refresh")
+	}
+}
+
+func TestSpamFilterCIDRRangeMergingAndBoundaries(t *testing.T) {
+	t.Parallel()
+
+	filter := NewSpamFilter("", testBlockingLogger())
+	filter.apply(SpamFeedData{
+		NetworkDenylist: []string{
+			"10.0.0.0/24",
+			"10.0.1.0/24",     // adjacent to 10.0.0.0/24
+			"10.0.0.128/25",   // fully contained
+			"192.0.2.42/32",   // single IPv4 host
+			"2001:db8:1::/64", // IPv6 /64
+			"2001:db8:1::/48", // superset of /64
+			"2001:db8:2::9/128",
+		},
+	})
+
+	snap := filter.snap.Load()
+	if len(snap.v4Ranges) != 2 {
+		t.Fatalf("expected 2 merged IPv4 ranges, got %+v", snap.v4Ranges)
+	}
+	if len(snap.v6Ranges) != 2 {
+		t.Fatalf("expected 2 merged IPv6 ranges, got %+v", snap.v6Ranges)
+	}
+
+	cases := []struct {
+		ip      string
+		blocked bool
+	}{
+		{"9.255.255.255", false},
+		{"10.0.0.0", true},
+		{"10.0.0.255", true},
+		{"10.0.1.0", true},
+		{"10.0.1.255", true},
+		{"10.0.2.0", false},
+		{"192.0.2.41", false},
+		{"192.0.2.42", true},
+		{"192.0.2.43", false},
+		{"2001:db8:0:ffff:ffff:ffff:ffff:ffff", false},
+		{"2001:db8:1::", true},
+		{"2001:db8:1:ffff:ffff:ffff:ffff:ffff", true},
+		{"2001:db8:2::", false},
+		{"2001:db8:2::8", false},
+		{"2001:db8:2::9", true},
+		{"2001:db8:2::a", false},
+	}
+	for _, tc := range cases {
+		if got := filter.Evaluate("example.com", tc.ip, nil).Blocked; got != tc.blocked {
+			t.Errorf("Evaluate(ip=%q).Blocked = %v, want %v", tc.ip, got, tc.blocked)
+		}
+	}
+}
+
+func TestNormalizeReferrerHostFastAndFallbackPaths(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		input string
+		want  string
+	}{
+		{"https://www.Example.COM/path?q=1#top", "example.com"},
+		{"http://sub.example.com:8080/page", "sub.example.com"},
+		{"https://user:pass@www.example.com/a", "example.com"},
+		{"https://[2001:db8::1]:443/path", "2001:db8::1"},
+		{"https://bad host.example/path", "https://bad host.example/path"},
+		{"www.bare.example/", "bare.example"},
+	}
+	for _, tc := range cases {
+		raw := tc.input
+		if got := normalizeReferrerHost(&raw); got != tc.want {
+			t.Errorf("normalizeReferrerHost(%q) = %q, want %q", tc.input, got, tc.want)
+		}
 	}
 }
