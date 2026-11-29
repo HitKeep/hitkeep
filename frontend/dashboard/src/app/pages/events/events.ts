@@ -25,15 +25,10 @@ import { REALTIME_EVENT_KINDS } from '@services/realtime.service';
 import { injectReportRange } from '@services/report-range-preferences.service';
 import { injectSkeletonGate } from '@services/report-subject.service';
 import { SetupStateService } from '@services/setup-state.service';
+import { FilterChipRow, type FilterChipItem } from '@components/filter-chip-row/filter-chip-row';
 import { AnimatedNumber } from '@components/animated-number/animated-number';
 import { NoSiteSelected } from '@components/no-site-selected/no-site-selected';
 import { SetupCallout } from '@components/setup-callout/setup-callout';
-
-interface EventFilterChip {
-    key: string;
-    label: string;
-    remove: () => void;
-}
 
 type EventDimensionFilterType = 'path' | 'referrer' | 'device' | 'country' | 'city' | 'provider' | 'asn';
 type EventMetricFilterType = 'propertyValue' | EventDimensionFilterType;
@@ -64,6 +59,7 @@ const AUTOMATIC_EVENT_NAMES = Object.keys(AUTOMATIC_EVENT_META);
         ButtonModule,
         MessageModule,
         MetricCardGroup,
+        FilterChipRow,
         ReportRangeToolbar,
         SeriesChart,
         AnimatedNumber,
@@ -170,9 +166,9 @@ export class Events {
     });
 
     // Unified filter chips — property value + audience dimension filter
-    protected readonly filterChips = computed<EventFilterChip[]>(() => {
+    protected readonly filterChips = computed<FilterChipItem[]>(() => {
         this.activeLanguage();
-        const chips: EventFilterChip[] = [];
+        const chips: FilterChipItem[] = [];
         const propKey = this.selectedPropertyKey();
         const propValue = this.selectedPropertyValue();
         if (propKey && propValue) {
@@ -289,14 +285,7 @@ export class Events {
                         isRowClickable: true,
                         activeValue: this.activeDimensionFilterValue('city'),
                         filterType: 'city'
-                    }
-                ]
-            },
-            {
-                id: 'network',
-                label: this.transloco.translate('common.metricGroups.network'),
-                icon: 'pi-server',
-                cards: [
+                    },
                     {
                         id: 'providers',
                         title: this.transloco.translate('common.metrics.providers'),
@@ -439,6 +428,12 @@ export class Events {
             signal: this.realtimeRefreshKey,
             debounceMs: 700
         });
+    }
+
+    protected selectEvent(name: string | null) {
+        this.selectedEvent.set(name);
+        this.selectedPropertyKey.set(null);
+        this.selectedPropertyValue.set(null);
     }
 
     protected clearAllFilters() {

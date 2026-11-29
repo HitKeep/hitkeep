@@ -1112,6 +1112,15 @@
         }
     },
     "trafficRecords": {
+        "qrCodeId": "ID du code QR",
+        "hitDetails": "Détails de la requête",
+        "inspectHit": "Examiner la requête sur {{value}}",
+        "hitId": "ID de la requête",
+        "sessionId": "ID de session",
+        "pageId": "ID de page",
+        "language": "Langue",
+        "viewport": "Zone d’affichage (px)",
+        "screen": "Écran (px)",
         "unavailableTitle": "Aucun trafic de conversion pour le moment",
         "unavailableDescription": "Créez un objectif ou un entonnoir pour définir le trafic affiché ici.",
         "errorTitle": "Trafic indisponible",
@@ -1135,7 +1144,7 @@
             "convertingSessions": "Sessions converties"
         },
         "subject": {
-            "label": "Sujet du rapport",
+            "label": "Objectif",
             "all": "Tous les objectifs"
         },
         "traffic": {
@@ -1227,7 +1236,7 @@
             "completionRate": "Taux de finalisation"
         },
         "subject": {
-            "label": "Sujet du rapport",
+            "label": "Entonnoir",
             "all": "Tous les entonnoirs"
         },
         "traffic": {

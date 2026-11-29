@@ -1,4 +1,4 @@
-<div class="flex flex-col h-full w-full bg-[var(--p-surface-ground)] transition-colors duration-200">
+<div class="flex flex-col min-h-full w-full bg-[var(--p-surface-ground)] transition-colors duration-200">
     <app-report-range-toolbar [loading]="isLoading()" (refresh)="refreshData()">
         <div toolbar-right class="flex items-center gap-2">
             <a
@@ -74,7 +74,7 @@
         </p-card>
     </div>
 
-    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+    <div class="hk-report-filter-bar mb-6 flex flex-wrap items-center justify-between gap-3">
         <app-filter-chip-row [chips]="filterChips()" (clearAll)="clearFilters()" />
         @if (!embed.isEmbedMode()) {
         <app-export-split-button [isExporting]="isExporting()" [disabled]="!exportUrl() || isExporting()" (export)="exportFiltered($event)" />

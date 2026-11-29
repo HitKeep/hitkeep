@@ -1,4 +1,4 @@
-<div class="flex flex-col h-full w-full bg-[var(--p-surface-ground)] transition-colors duration-200">
+<div class="flex flex-col min-h-full w-full bg-[var(--p-surface-ground)] transition-colors duration-200">
     <app-report-range-toolbar [loading]="isLoading()">
         <a
             toolbar-right
@@ -20,66 +20,84 @@
     } @else if (needsSetup()) {
     <app-setup-callout testId="events-setup-callout" icon="pi pi-bolt" titleKey="events.setup.title" descriptionKey="events.setup.description" docsActionKey="events.setup.docsAction" [docsUrl]="customEventsDocsUrl" />
     } @else {
-    <!-- Selectors — placed first so the user picks context before the chart renders -->
-    <p-card class="shadow-sm border border-surface-200 dark:border-surface-700 surface-card mb-6">
-        <div class="events-filter-panel">
-            <div class="events-filter-grid">
-                <div class="events-filter-field">
-                    <label for="event-name-select" class="events-filter-field__label">{{ 'events.eventNameLabel' | transloco }}</label>
-                    <p-select
-                        inputId="event-name-select"
-                        [options]="eventOptions()"
-                        [ngModel]="selectedEvent()"
-                        (ngModelChange)="selectedEvent.set($event)"
-                        optionLabel="label"
-                        optionValue="value"
-                        [placeholder]="'events.eventNamePlaceholder' | transloco"
-                        [loading]="isLoadingNames()"
-                        [disabled]="isLoadingNames()"
-                        class="w-full"
-                    >
-                        <ng-template #selectedItem let-option>
-                            <span class="events-event-option">
-                                @if (option.isAutomatic) {
-                                <i class="pi pi-bolt events-event-option__auto-icon" aria-hidden="true"></i>
-                                }
-                                <span class="events-event-option__name">{{ option.label }}</span>
-                                @if (option.isAutomatic) {
-                                <span class="events-event-option__badge">{{ 'events.automatic.badge' | transloco }}</span>
-                                }
-                            </span>
-                        </ng-template>
-                        <ng-template #item let-option>
-                            <span class="events-event-option">
-                                @if (option.isAutomatic) {
-                                <i class="pi pi-bolt events-event-option__auto-icon" aria-hidden="true"></i>
-                                }
-                                <span class="events-event-option__name">{{ option.label }}</span>
-                                @if (option.isAutomatic) {
-                                <span class="events-event-option__badge">{{ 'events.automatic.badge' | transloco }}</span>
-                                }
-                            </span>
-                        </ng-template>
-                    </p-select>
-                </div>
-                <div class="events-filter-field">
-                    <label for="property-key-select" class="events-filter-field__label">{{ 'events.propertyKeyLabel' | transloco }}</label>
-                    <p-select
-                        inputId="property-key-select"
-                        [options]="propertyOptions()"
-                        [ngModel]="selectedPropertyKey()"
-                        (ngModelChange)="selectedPropertyKey.set($event)"
-                        optionLabel="label"
-                        optionValue="value"
-                        [placeholder]="'events.propertyKeyPlaceholder' | transloco"
-                        [loading]="isLoadingKeys()"
-                        [disabled]="isLoadingKeys() || !selectedEvent()"
-                        class="w-full"
-                    />
-                </div>
+    <div class="hk-report-filter-bar mb-6">
+        <div class="events-filter-grid">
+            <div class="events-filter-field">
+                <label id="event-name-label" for="event-name-select" class="events-filter-field__label">{{ 'events.eventNameLabel' | transloco }}</label>
+                <p-select
+                    inputId="event-name-select"
+                    ariaLabelledBy="event-name-label"
+                    [options]="eventOptions()"
+                    [ngModel]="selectedEvent()"
+                    (ngModelChange)="selectEvent($event)"
+                    optionLabel="label"
+                    optionValue="value"
+                    size="small"
+                    [filter]="true"
+                    filterBy="label"
+                    [filterPlaceholder]="'common.searchPlaceholder' | transloco"
+                    [ariaFilterLabel]="'events.eventNameLabel' | transloco"
+                    [resetFilterOnHide]="true"
+                    [checkmark]="true"
+                    [showClear]="true"
+                    appendTo="body"
+                    [placeholder]="'events.eventNamePlaceholder' | transloco"
+                    [loading]="isLoadingNames()"
+                    [disabled]="isLoadingNames()"
+                    class="w-full"
+                >
+                    <ng-template #selectedItem let-option>
+                        <span class="events-event-option">
+                            @if (option.isAutomatic) {
+                            <i class="pi pi-bolt events-event-option__auto-icon" aria-hidden="true"></i>
+                            }
+                            <span class="events-event-option__name">{{ option.label }}</span>
+                            @if (option.isAutomatic) {
+                            <span class="events-event-option__badge">{{ 'events.automatic.badge' | transloco }}</span>
+                            }
+                        </span>
+                    </ng-template>
+                    <ng-template #item let-option>
+                        <span class="events-event-option">
+                            @if (option.isAutomatic) {
+                            <i class="pi pi-bolt events-event-option__auto-icon" aria-hidden="true"></i>
+                            }
+                            <span class="events-event-option__name">{{ option.label }}</span>
+                            @if (option.isAutomatic) {
+                            <span class="events-event-option__badge">{{ 'events.automatic.badge' | transloco }}</span>
+                            }
+                        </span>
+                    </ng-template>
+                </p-select>
+            </div>
+            <div class="events-filter-field">
+                <label id="property-key-label" for="property-key-select" class="events-filter-field__label">{{ 'events.propertyKeyLabel' | transloco }}</label>
+                <p-select
+                    inputId="property-key-select"
+                    ariaLabelledBy="property-key-label"
+                    [options]="propertyOptions()"
+                    [ngModel]="selectedPropertyKey()"
+                    (ngModelChange)="selectedPropertyKey.set($event)"
+                    optionLabel="label"
+                    optionValue="value"
+                    size="small"
+                    [filter]="true"
+                    filterBy="label"
+                    [filterPlaceholder]="'common.searchPlaceholder' | transloco"
+                    [ariaFilterLabel]="'events.propertyKeyLabel' | transloco"
+                    [resetFilterOnHide]="true"
+                    [checkmark]="true"
+                    [showClear]="true"
+                    appendTo="body"
+                    [placeholder]="'events.propertyKeyPlaceholder' | transloco"
+                    [loading]="isLoadingKeys()"
+                    [disabled]="isLoadingKeys() || !selectedEvent()"
+                    class="w-full"
+                />
             </div>
         </div>
-    </p-card>
+        <app-filter-chip-row class="mt-2" [chips]="filterChips()" (clearAll)="clearAllFilters()" />
+    </div>
 
     <!-- Event timeseries chart — inline KPI stat replaces the separate card row -->
     <div class="mb-6">
@@ -123,22 +141,6 @@
     </div>
 
     <app-kpi-comparison-dialog #eventComparison [cards]="[totalEventKpi()]" [currentPeriod]="seriesRange()" />
-
-    <!-- Active filter chips — matches dashboard / goals / funnels / UTM pattern -->
-    <div class="flex flex-wrap items-center gap-2 mb-6">
-        @if (hasActiveFilters()) { @for (chip of filterChips(); track chip.key) {
-        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-[var(--p-primary-color)] text-sm">
-            <span class="font-medium text-[var(--p-text-color)]">{{ chip.label }}</span>
-            <button type="button" class="text-muted-color hover:text-[var(--p-text-color)]" (click)="chip.remove()" [attr.aria-label]="'common.removeFilterAria' | transloco">
-                <i class="pi pi-times" aria-hidden="true"></i>
-            </button>
-        </span>
-        }
-        <button type="button" class="text-xs text-muted-color hover:text-[var(--p-text-color)] underline" (click)="clearAllFilters()">{{ "common.actions.clearAll" | transloco }}</button>
-        } @else {
-        <span class="text-sm text-[var(--p-text-muted-color)]">{{ "common.noActiveFilter" | transloco }}</span>
-        }
-    </div>
 
     <!-- Metric cards — property breakdown and audience panels share one card system -->
     @if (!selectedEvent()) {

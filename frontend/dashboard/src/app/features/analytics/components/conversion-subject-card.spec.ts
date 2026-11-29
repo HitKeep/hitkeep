@@ -1,5 +1,4 @@
 import { FormControl } from '@angular/forms';
-import { By } from '@angular/platform-browser';
 import { TestBed } from '@angular/core/testing';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { ConversionSubjectCard } from './conversion-subject-card';
@@ -12,7 +11,8 @@ describe('ConversionSubjectCard', () => {
                 TranslocoTestingModule.forRoot({
                     langs: {
                         en: {
-                            subject: { label: 'Reporting subject' }
+                            subject: { label: 'Funnel' },
+                            common: { searchPlaceholder: 'Search...' }
                         }
                     },
                     translocoConfig: { availableLangs: ['en'], defaultLang: 'en' }
@@ -21,7 +21,7 @@ describe('ConversionSubjectCard', () => {
         }).compileComponents();
     });
 
-    it('groups report context and subject selection in one card', () => {
+    it('shows and clears the current selection in the searchable report filter bar', async () => {
         const fixture = TestBed.createComponent(ConversionSubjectCard);
         fixture.componentRef.setInput('labelKey', 'subject.label');
         fixture.componentRef.setInput('description', '4 steps · / → /pricing → /signup → trial_started');
@@ -34,15 +34,19 @@ describe('ConversionSubjectCard', () => {
         fixture.componentRef.setInput('headingId', 'funnel-subject-heading');
         fixture.detectChanges();
 
-        expect(fixture.debugElement.queryAll(By.css('p-card')).length).toBe(1);
-        expect(fixture.nativeElement.textContent).toContain('Reporting subject');
-        expect(fixture.nativeElement.textContent).toContain('4 steps · / → /pricing → /signup → trial_started');
+        await fixture.whenStable();
+        const bar = fixture.nativeElement as HTMLElement;
+        const selector = bar.querySelector<HTMLElement>('[role="combobox"]')!;
+        expect(bar.classList.contains('hk-report-filter-bar')).toBe(true);
+        expect(bar.textContent).toContain('4 steps · / → /pricing → /signup → trial_started');
+        expect(selector.textContent).toContain('Acquisition Funnel');
+        expect(selector.getAttribute('aria-labelledby')).toBe('funnel-subject-heading');
 
         let selected: string | null | undefined;
         fixture.componentInstance.subjectChanged.subscribe((value) => (selected = value));
-        fixture.debugElement.query(By.css('p-select')).triggerEventHandler('onChange', { value: null });
-
+        selector.dispatchEvent(new KeyboardEvent('keydown', { code: 'Delete', bubbles: true }));
+        fixture.detectChanges();
         expect(selected).toBeNull();
-        expect(fixture.debugElement.query(By.css('p-button'))).toBeNull();
+        expect(selector.textContent).toContain('All funnels');
     });
 });

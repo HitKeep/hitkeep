@@ -375,14 +375,7 @@ export class Dashboard {
                         breakdownTotal: stats?.total_pageviews,
                         dimension: 'city',
                         filterType: 'city'
-                    }
-                ]
-            },
-            {
-                id: 'network',
-                label: this.transloco.translate('common.metricGroups.network'),
-                icon: 'pi-server',
-                cards: [
+                    },
                     {
                         id: 'providers',
                         title: this.transloco.translate('common.metrics.providers'),

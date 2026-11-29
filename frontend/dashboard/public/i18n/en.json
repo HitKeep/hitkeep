@@ -1112,6 +1112,15 @@
         }
     },
     "trafficRecords": {
+        "qrCodeId": "QR code ID",
+        "hitDetails": "Hit details",
+        "inspectHit": "Inspect hit on {{value}}",
+        "hitId": "Hit ID",
+        "sessionId": "Session ID",
+        "pageId": "Page ID",
+        "language": "Language",
+        "viewport": "Viewport (px)",
+        "screen": "Screen (px)",
         "unavailableTitle": "No conversion traffic yet",
         "unavailableDescription": "Create a goal or funnel to define the traffic shown here.",
         "errorTitle": "Traffic unavailable",
@@ -1135,7 +1144,7 @@
             "convertingSessions": "Converting sessions"
         },
         "subject": {
-            "label": "Reporting subject",
+            "label": "Goal",
             "all": "All goals"
         },
         "traffic": {
@@ -1227,7 +1236,7 @@
             "completionRate": "Completion rate"
         },
         "subject": {
-            "label": "Reporting subject",
+            "label": "Funnel",
             "all": "All funnels"
         },
         "traffic": {

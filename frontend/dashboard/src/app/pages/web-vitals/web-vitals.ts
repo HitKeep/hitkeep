@@ -13,6 +13,7 @@ import { TagModule } from '@openng/optimus-ui/tag';
 import { SiteService } from '@features/sites/services/site.service';
 import { AnalyticsService } from '@core/services/analytics.service';
 import { injectActiveLang } from '@core/i18n/active-lang';
+import { FilterChipItem, FilterChipRow } from '@components/filter-chip-row/filter-chip-row';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { NoSiteSelected } from '@components/no-site-selected/no-site-selected';
 import { SetupCallout } from '@components/setup-callout/setup-callout';
@@ -27,12 +28,6 @@ import { SetupStateService } from '@services/setup-state.service';
 interface SelectOption<T> {
     label: string;
     value: T;
-}
-
-interface FilterChip {
-    key: 'rating' | 'path';
-    label: string;
-    removable: boolean;
 }
 
 interface PathOption {
@@ -69,7 +64,7 @@ const WEB_VITAL_THRESHOLDS: Record<WebVitalMetric, { good: number; poor: number 
 };
 @Component({
     selector: 'app-web-vitals',
-    imports: [SiteFavicon, FormsModule, TranslocoPipe, ButtonModule, CardModule, SelectModule, TabsModule, AppTable, AppTableCell, TagModule, ReportRangeToolbar, SeriesChart, NoSiteSelected, SetupCallout],
+    imports: [SiteFavicon, FormsModule, TranslocoPipe, ButtonModule, CardModule, SelectModule, TabsModule, AppTable, AppTableCell, TagModule, FilterChipRow, ReportRangeToolbar, SeriesChart, NoSiteSelected, SetupCallout],
     templateUrl: './web-vitals.html',
     styleUrl: './web-vitals.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -259,26 +254,28 @@ export class WebVitalsPage {
         const metric = this.selectedMetric();
         return (value: number) => this.formatMetricValue(metric, value);
     });
-    protected readonly filterChips = computed<FilterChip[]>(() => {
+    protected readonly pathChip = computed(() => {
         this.activeLanguage();
-        const chips: FilterChip[] = [
-            {
-                key: 'path',
-                label: this.transloco.translate('webVitals.filters.pathChip', { path: this.pathFilter() }),
-                removable: this.pathFilter() !== DEFAULT_WEB_VITAL_PATH
-            }
-        ];
+        return { key: 'path', label: this.transloco.translate('webVitals.filters.pathChip', { path: this.pathFilter() }) };
+    });
+    protected readonly filterChips = computed<FilterChipItem[]>(() => {
+        this.activeLanguage();
+        const chips: FilterChipItem[] = [];
+        if (this.pathFilter() !== DEFAULT_WEB_VITAL_PATH) {
+            chips.push({ ...this.pathChip(), remove: () => this.clearPathFilter() });
+        }
         const rating = this.selectedRating();
         if (rating) {
             chips.push({
                 key: 'rating',
                 label: this.transloco.translate('webVitals.filters.ratingChip', { rating: this.transloco.translate(`webVitals.ratings.${rating}`) }),
-                removable: true
+                remove: () => this.clearRatingFilter()
             });
         }
         return chips;
     });
-    protected readonly hasCustomFilters = computed(() => this.selectedRating() !== null || this.pathFilter() !== DEFAULT_WEB_VITAL_PATH);
+    protected readonly defaultScope = computed(() => (this.pathFilter() === DEFAULT_WEB_VITAL_PATH ? [this.pathChip()] : []));
+    protected readonly hasCustomFilters = computed(() => this.filterChips().length > 0);
     private readonly refreshKey = signal(0);
     private readonly reportParams = computed(() => {
         this.refreshKey();
@@ -337,11 +334,6 @@ export class WebVitalsPage {
 
     protected clearRatingFilter() {
         this.selectedRating.set(null);
-    }
-
-    protected clearFilterChip(chip: FilterChip) {
-        if (chip.key === 'rating') this.clearRatingFilter();
-        if (chip.key === 'path') this.clearPathFilter();
     }
 
     protected clearAllFilters() {

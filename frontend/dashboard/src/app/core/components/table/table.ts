@@ -412,7 +412,7 @@ export class AppTable<T = Row> implements OnInit {
     }
 
     protected selectRow(row: T, event?: Event): void {
-        if (!this.selectable()) return;
+        if (!this.selectable() || (event && event.target !== event.currentTarget)) return;
         event?.preventDefault();
         this.rowSelect.emit(row);
     }

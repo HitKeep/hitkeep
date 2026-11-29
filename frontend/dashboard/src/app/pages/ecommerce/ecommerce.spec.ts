@@ -549,6 +549,7 @@ describe('EcommercePage', () => {
     });
 
     it('renders ecommerce-specific geo and network aggregates', () => {
+        clickTab('common.metrics.providers');
         expect(fixture.nativeElement.textContent).toContain('Hetzner Online GmbH');
         expect(fixture.nativeElement.textContent).not.toContain('Google LLC');
 

@@ -1,4 +1,4 @@
-<div class="flex flex-col h-full w-full bg-[var(--p-surface-ground)] transition-colors duration-200">
+<div class="flex flex-col min-h-full w-full bg-[var(--p-surface-ground)] transition-colors duration-200">
     <app-report-range-toolbar [loading]="isLoading()" (refresh)="refreshData()">
         <a
             toolbar-right
@@ -52,59 +52,46 @@
         }
     </div>
 
-    <details class="mb-3">
-        <summary class="w-fit cursor-pointer rounded py-1.5 text-sm font-medium text-muted-color">{{ 'common.filtersLabel' | transloco }} @if (!hasCustomFilters()) { · {{ 'webVitals.filters.pathChip' | transloco: { path: pathFilter() } }} }</summary>
-        <div class="mt-2 grid gap-3 sm:grid-cols-2">
-            <div class="flex min-w-0 flex-col gap-1.5 text-[0.8125rem] font-semibold text-[var(--p-text-muted-color)]">
-                <label for="web-vitals-rating-select" class="truncate">{{ "webVitals.filters.rating" | transloco }}</label>
-                <p-select
-                    inputId="web-vitals-rating-select"
-                    [options]="ratingOptions()"
-                    [ngModel]="selectedRating()"
-                    (ngModelChange)="selectRatingFilter($event)"
-                    optionLabel="label"
-                    optionValue="value"
-                    class="w-full"
-                    [attr.aria-label]="'webVitals.filters.rating' | transloco"
-                />
+    <div class="hk-report-filter-bar mb-4">
+        <details>
+            <summary class="w-fit cursor-pointer rounded py-1.5 text-sm font-medium text-muted-color">{{ 'common.filtersLabel' | transloco }} @if (!hasCustomFilters()) { · {{ pathChip().label }} }</summary>
+            <div class="mt-2 grid gap-3 sm:grid-cols-2">
+                <div class="flex min-w-0 flex-col gap-1.5 text-[0.8125rem] font-semibold text-[var(--p-text-muted-color)]">
+                    <label for="web-vitals-rating-select" class="truncate">{{ "webVitals.filters.rating" | transloco }}</label>
+                    <p-select
+                        inputId="web-vitals-rating-select"
+                        [options]="ratingOptions()"
+                        [ngModel]="selectedRating()"
+                        (ngModelChange)="selectRatingFilter($event)"
+                        optionLabel="label"
+                        optionValue="value"
+                        class="w-full"
+                        [attr.aria-label]="'webVitals.filters.rating' | transloco"
+                    />
+                </div>
+                <div class="flex min-w-0 flex-col gap-1.5 text-[0.8125rem] font-semibold text-[var(--p-text-muted-color)]">
+                    <label for="web-vitals-path-select" class="truncate">{{ "webVitals.filters.path" | transloco }}</label>
+                    <p-select
+                        inputId="web-vitals-path-select"
+                        [options]="pathOptions()"
+                        [ngModel]="pathFilter()"
+                        (ngModelChange)="selectPathFilter($event)"
+                        optionLabel="label"
+                        optionValue="value"
+                        [filter]="true"
+                        filterBy="label,value"
+                        class="w-full"
+                        [attr.aria-label]="'webVitals.filters.path' | transloco"
+                    />
+                </div>
             </div>
-            <div class="flex min-w-0 flex-col gap-1.5 text-[0.8125rem] font-semibold text-[var(--p-text-muted-color)]">
-                <label for="web-vitals-path-select" class="truncate">{{ "webVitals.filters.path" | transloco }}</label>
-                <p-select
-                    inputId="web-vitals-path-select"
-                    [options]="pathOptions()"
-                    [ngModel]="pathFilter()"
-                    (ngModelChange)="selectPathFilter($event)"
-                    optionLabel="label"
-                    optionValue="value"
-                    [filter]="true"
-                    filterBy="label,value"
-                    class="w-full"
-                    [attr.aria-label]="'webVitals.filters.path' | transloco"
-                />
-            </div>
-        </div>
-    </details>
+        </details>
 
-    @if (hasCustomFilters()) {
-    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div class="flex flex-wrap items-center gap-2">
-            @for (chip of filterChips(); track chip.key) {
-            <span class="inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-1 text-sm" [style.border-color]="chip.removable ? 'var(--p-primary-color)' : 'var(--p-content-border-color)'">
-                <span class="truncate font-medium text-[var(--p-text-color)]">{{ chip.label }}</span>
-                @if (chip.removable) {
-                <button type="button" class="text-muted-color hover:text-[var(--p-text-color)]" (click)="clearFilterChip(chip)" [attr.aria-label]="'common.removeFilterAria' | transloco">
-                    <i class="pi pi-times" aria-hidden="true"></i>
-                </button>
-                }
-            </span>
-            } @if (hasCustomFilters()) {
-            <button type="button" class="text-xs text-muted-color hover:text-[var(--p-text-color)] underline" (click)="clearAllFilters()">{{ "common.actions.clearAll" | transloco }}</button>
-            }
-        </div>
+        @if (hasCustomFilters()) {
+        <app-filter-chip-row class="mt-2" [scopeChips]="defaultScope()" [chips]="filterChips()" (clearAll)="clearAllFilters()" />
+        }
     </div>
 
-    }
     <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4 mb-6">
         <p-card class="shadow-sm border border-surface-200 dark:border-surface-700 surface-card">
             <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4 mb-4">

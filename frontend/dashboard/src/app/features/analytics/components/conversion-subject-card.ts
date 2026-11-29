@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { CardModule } from '@openng/optimus-ui/card';
 import { SelectModule } from '@openng/optimus-ui/select';
 
 export interface ConversionSubjectOption {
@@ -12,36 +11,33 @@ export interface ConversionSubjectOption {
 @Component({
     selector: 'app-conversion-subject-card',
     standalone: true,
-    imports: [CardModule, ReactiveFormsModule, SelectModule, TranslocoPipe],
+    imports: [ReactiveFormsModule, SelectModule, TranslocoPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
+    host: { class: 'hk-report-filter-bar mb-6 block' },
     template: `
-        <p-card styleClass="mb-6 border border-surface-200 shadow-none dark:border-surface-700">
-            <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-                <div class="min-w-0 flex-1">
-                    <h2 [id]="headingId()" class="text-base font-semibold">
-                        {{ labelKey() | transloco }}
-                    </h2>
-                    <p class="mt-1 text-sm text-muted-color break-words">
-                        {{ description() }}
-                    </p>
-                </div>
-
-                <div class="w-full sm:w-80 lg:shrink-0">
-                    <label class="sr-only" [for]="controlId()">{{ labelKey() | transloco }}</label>
-                    <p-select
-                        [inputId]="controlId()"
-                        [options]="options()"
-                        [formControl]="control()"
-                        optionLabel="label"
-                        optionValue="value"
-                        [filter]="options().length > 6"
-                        filterBy="label"
-                        class="w-full"
-                        (onChange)="subjectChanged.emit($event.value)"
-                    />
-                </div>
-            </div>
-        </p-card>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <label [id]="headingId()" [for]="controlId()" class="text-sm font-medium">{{ labelKey() | transloco }}</label>
+            <p-select
+                [inputId]="controlId()"
+                [ariaLabelledBy]="headingId()"
+                [options]="options()"
+                [formControl]="control()"
+                optionLabel="label"
+                optionValue="value"
+                size="small"
+                [filter]="true"
+                filterBy="label"
+                [filterPlaceholder]="'common.searchPlaceholder' | transloco"
+                [ariaFilterLabel]="labelKey() | transloco"
+                [resetFilterOnHide]="true"
+                [checkmark]="true"
+                [showClear]="true"
+                appendTo="body"
+                class="w-full sm:w-64"
+                (onChange)="subjectChanged.emit($event.value)"
+            />
+            <span class="min-w-0 break-words text-sm text-muted-color md:flex-1 md:truncate" [title]="description()">{{ description() }}</span>
+        </div>
     `
 })
 export class ConversionSubjectCard {

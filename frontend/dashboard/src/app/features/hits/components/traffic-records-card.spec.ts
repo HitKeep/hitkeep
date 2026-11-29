@@ -9,6 +9,7 @@ describe('TrafficRecordsCard', () => {
     let http: HttpTestingController;
 
     beforeEach(async () => {
+        localStorage.removeItem('hitkeep.table.v1.traffic-records');
         await TestBed.configureTestingModule({
             imports: [
                 TrafficRecordsCard,
@@ -100,6 +101,63 @@ describe('TrafficRecordsCard', () => {
         filtered.flush('', { status: 403, statusText: 'Forbidden' });
         await fixture.whenStable();
         expect(element.textContent).toContain('trafficRecords.errorTitle');
+    });
+
+    it('inspects individual hits on the same path without applying a path filter', async () => {
+        const fixture = TestBed.createComponent(TrafficRecordsCard);
+        fixture.componentRef.setInput('siteId', 'site-1');
+        fixture.componentRef.setInput('segmentable', true);
+        fixture.componentRef.setInput('shareToken', 'shared');
+        fixture.componentRef.setInput('window', { from: '2026-07-01', to: '2026-07-29' });
+        const filtered = vi.fn();
+        fixture.componentInstance.filterSelected.subscribe(filtered);
+        fixture.detectChanges();
+        const hit = { path: '/guide', timestamp: '2026-07-01T12:00:00Z' };
+        http.expectOne((req) => req.url === '/api/share/shared/sites/site-1/hits').flush({
+            data: [
+                { ...hit, id: 'hit-one', user_agent: 'First browser' },
+                { ...hit, id: 'hit-two', user_agent: 'Second browser', utm_campaign: 'summer', qr_code_id: 'poster-qr' }
+            ],
+            total: 2
+        });
+        await fixture.whenStable();
+
+        const element: HTMLElement = fixture.nativeElement;
+        const first = element.querySelector<HTMLTableRowElement>('[data-row-key="hit-one"]')!;
+        const second = element.querySelector<HTMLTableRowElement>('[data-row-key="hit-two"]')!;
+        const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+        const close = async () => {
+            dialog()!.querySelector<HTMLButtonElement>('button')!.click();
+            await fixture.whenStable();
+        };
+        first.click();
+        await fixture.whenStable();
+        expect(dialog()?.textContent).toContain('hit-one');
+        expect(dialog()?.textContent).toContain('First browser');
+        expect(dialog()?.textContent).not.toContain('Second browser');
+        await close();
+
+        for (const key of ['Enter', ' ']) {
+            second.focus();
+            second.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+            await fixture.whenStable();
+            expect(dialog()?.textContent).toContain('hit-two');
+            expect(dialog()?.textContent).toContain('Second browser');
+            expect(dialog()?.textContent).toContain('summer');
+            expect(dialog()?.textContent).toContain('poster-qr');
+            expect(dialog()?.textContent).not.toContain('First browser');
+            await close();
+            expect(document.activeElement).toBe(second);
+        }
+        expect(filtered).not.toHaveBeenCalled();
+
+        const filter = second.querySelector<HTMLButtonElement>('button[aria-label="dashboard.filterBy"]')!;
+        const keydown = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+        expect(filter.dispatchEvent(keydown)).toBe(true);
+        filter.click();
+        await fixture.whenStable();
+        expect(filtered).toHaveBeenCalledExactlyOnceWith({ type: 'path', value: '/guide' });
+        expect(dialog()).toBeNull();
     });
 
     it('loads a union cohort with dimension filters in isolated table state', () => {

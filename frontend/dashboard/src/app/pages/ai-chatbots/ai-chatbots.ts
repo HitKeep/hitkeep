@@ -350,14 +350,7 @@ export class AIChatbots {
                         isRowClickable: true,
                         activeValue: this.activeDimensionFilterValue('city'),
                         filterType: 'city'
-                    }
-                ]
-            },
-            {
-                id: 'network',
-                label: this.transloco.translate('common.metricGroups.network'),
-                icon: 'pi-server',
-                cards: [
+                    },
                     {
                         id: 'network-providers',
                         title: this.transloco.translate('common.metrics.providers'),

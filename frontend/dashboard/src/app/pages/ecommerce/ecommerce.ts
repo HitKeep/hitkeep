@@ -17,6 +17,7 @@ import { AnalyticsService } from '@core/services/analytics.service';
 import { NoSiteSelected } from '@components/no-site-selected/no-site-selected';
 import { SetupCallout } from '@components/setup-callout/setup-callout';
 import { KPI_MONEY_FALLBACK_FORMAT, KPI_PERCENT_FORMAT, KpiCard, KpiCardModel } from '@features/analytics/components/kpi-card';
+import { FilterChipRow } from '@components/filter-chip-row/filter-chip-row';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { MetricCardGroup, MetricCardGroupRowClick, MetricCardGroupTab } from '@features/analytics/components/metric-card-group';
 import { SeriesChart, SeriesChartPoint, SeriesDefinition } from '@features/analytics/components/series-chart';
@@ -57,6 +58,7 @@ type DataLoadMode = 'blocking' | 'background';
         AppTableCell,
         TabsModule,
         ReportRangeToolbar,
+        FilterChipRow,
         KpiCard,
         MetricCardGroup,
         SeriesChart,
@@ -118,7 +120,6 @@ export class EcommercePage {
 
     protected readonly activeFilters = signal<MetricFilter[]>([]);
     protected readonly selectedProduct = signal<ProductFilter | null>(null);
-    protected readonly hasFilters = computed(() => this.activeFilters().length > 0 || this.selectedProduct() !== null);
     protected readonly summaryCurrency = computed(() => this.resolveCurrency(this.summary()?.currency));
     protected readonly selectedChartMetric = signal<EcommerceChartMetric>('revenue');
 
@@ -298,14 +299,7 @@ export class EcommercePage {
                         isRowClickable: true,
                         activeValue: this.activeFilterValue('city'),
                         filterType: 'city'
-                    }
-                ]
-            },
-            {
-                id: 'network',
-                label: this.transloco.translate('common.metricGroups.network'),
-                icon: 'pi-server',
-                cards: [
+                    },
                     {
                         id: 'providers',
                         title: this.transloco.translate('common.metrics.providers'),

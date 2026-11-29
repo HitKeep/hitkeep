@@ -47,7 +47,7 @@ test("dashboard goal and funnel rows replace the active conversion cohort", asyn
     await expect(page.getByText("No active filter", { exact: true })).toBeVisible();
 });
 
-test("conversion workspaces present report scope as a shared subject card", async ({ page }) => {
+test("conversion workspaces support subject search, row selection, and returning to all", async ({ page }) => {
     const allGoalTraffic = page.waitForRequest((request) => {
         const url = new URL(request.url());
         return url.pathname.endsWith("/hits") && url.searchParams.getAll("goal_id").length > 1;
@@ -55,13 +55,24 @@ test("conversion workspaces present report scope as a shared subject card", asyn
     await login(page, "/goals");
     await selectSeededSite(page);
     await allGoalTraffic;
-    await page.getByRole("row").filter({ hasText: "Newsletter Signup" }).click();
-    const goalSubject = page.locator("app-conversion-subject-card");
+    const goalSubject = page.getByRole("combobox", { name: "Goal", exact: true });
     const goalTraffic = page.locator("app-traffic-records-card");
-    await expect(goalSubject).toContainText("Reporting subject");
-    await expect(goalSubject).toContainText("Newsletter Signup");
+    await expect(goalSubject).toHaveText("All goals");
+    await goalSubject.press("Enter");
+    const search = page.getByRole("searchbox", { name: "Goal", exact: true });
+    await search.fill("newsletter");
+    await expect(page.getByRole("option", { name: "Newsletter Signup", exact: true })).toBeVisible();
+    await search.press("ArrowDown");
+    await search.press("Enter");
+    await expect(goalSubject).toHaveText("Newsletter Signup");
+    await expect(page).toHaveURL(/goal=[0-9a-f-]+/);
     await expect(goalTraffic).toContainText("Page views from sessions that completed this goal.");
-    await expect(page.getByRole("button", { name: "View matching traffic" })).toHaveCount(0);
+    await goalSubject.press("Delete");
+    await expect(goalSubject).toHaveText("All goals");
+    await expect(page).not.toHaveURL(/goal=/);
+    await goalSubject.press("Enter");
+    await expect(search).toHaveValue("");
+    await search.press("Escape");
 
     const allFunnelTraffic = page.waitForRequest((request) => {
         const url = new URL(request.url());
@@ -70,11 +81,10 @@ test("conversion workspaces present report scope as a shared subject card", asyn
     await page.goto("/funnels");
     await allFunnelTraffic;
     await page.getByRole("row").filter({ hasText: "Acquisition Funnel" }).click();
-    const funnelSubject = page.locator("app-conversion-subject-card");
+    const funnelSubject = page.getByRole("combobox", { name: "Funnel", exact: true });
     const funnelTraffic = page.locator("app-traffic-records-card");
-    await expect(funnelSubject).toContainText("Reporting subject");
     await expect(funnelSubject).toContainText("Acquisition Funnel");
-    await expect(funnelSubject).toContainText("4 steps");
+    await expect(page.locator("app-conversion-subject-card")).toContainText("4 steps");
     await expect(funnelTraffic).toContainText("Page views from sessions that entered this funnel.");
 });
 

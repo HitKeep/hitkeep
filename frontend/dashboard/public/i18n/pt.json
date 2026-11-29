@@ -1112,6 +1112,15 @@
         }
     },
     "trafficRecords": {
+        "qrCodeId": "ID do código QR",
+        "hitDetails": "Detalhes do acesso",
+        "inspectHit": "Inspecionar o acesso a {{value}}",
+        "hitId": "ID do acesso",
+        "sessionId": "ID da sessão",
+        "pageId": "ID da página",
+        "language": "Idioma",
+        "viewport": "Área visível (px)",
+        "screen": "Tela (px)",
         "unavailableTitle": "Ainda não há tráfego de conversão",
         "unavailableDescription": "Crie uma meta ou funil para definir o tráfego mostrado aqui.",
         "errorTitle": "Tráfego indisponível",
@@ -1135,7 +1144,7 @@
             "convertingSessions": "Sessões com conversão"
         },
         "subject": {
-            "label": "Assunto do relatório",
+            "label": "Meta",
             "all": "Todas as metas"
         },
         "traffic": {
@@ -1227,7 +1236,7 @@
             "completionRate": "Taxa de conclusão"
         },
         "subject": {
-            "label": "Assunto do relatório",
+            "label": "Funil",
             "all": "Todos os funis"
         },
         "traffic": {
