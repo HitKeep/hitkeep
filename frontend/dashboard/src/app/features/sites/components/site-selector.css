@@ -58,3 +58,14 @@
 :host ::ng-deep .site-selector__select .p-select-option > * {
     min-width: 0;
 }
+
+:host ::ng-deep .site-selector__select .p-select-overlay {
+    display: flex;
+    flex-direction: column;
+    max-height: 100dvh;
+}
+
+:host ::ng-deep .site-selector__select .p-select-list-container {
+    min-height: 0;
+    overscroll-behavior-y: contain;
+}
