@@ -1,8 +1,8 @@
-Subject: Your workspace has used 80% of its monthly hits
+Subject: Free-abonnement: waarschuwing over je maandverbruik
 
-Your workspace has used 80% of its monthly hits
+Free-abonnement: waarschuwing over je maandverbruik
 
-Your Free plan includes 10,000 hits per calendar month. Open the dashboard to check your usage and review upgrade options.
+Je team heeft minstens 80% van de 10.000 maandelijkse hits verbruikt. De meting pauzeert pas als jullie deze kalendermaand (UTC) meer dan 12.000 hits bereiken én er minstens zeven dagen zijn verstreken sinds deze e-mail is verzonden. De meting wordt hervat aan het begin van de volgende maand of zodra je upgradet. Bij Pro en Business loopt de meting ook boven de maandlimiet door.
 
 Dashboard openen: https://app.hitkeep.example/dashboard
 

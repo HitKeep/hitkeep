@@ -224,12 +224,7 @@ func (m *CloudFreeLimitReminder) Data() any {
 func (m *CloudFreeLimitReminder) Locale() string { return m.LocaleCode }
 
 func NewMonthlyHitReminder(locale string, links CloudLifecycleLinks) mailer.Mailable {
-	m := &CloudSetupReminder{locale: locale, Links: links, title: "Your workspace has used 80% of its monthly hits", Body: "Your Free plan includes 10,000 hits per calendar month. Open the dashboard to check your usage and review upgrade options."}
-	if mailer.NormalizeLocale(locale) == "de" {
-		m.title = "Dein Workspace hat 80 % des monatlichen Kontingents erreicht"
-		m.Body = "Dein Free-Tarif umfasst 10.000 Hits pro Kalendermonat. Im Dashboard siehst du deinen Verbrauch und die verfügbaren Tarife."
-	}
-	return m
+	return &CloudSetupReminder{locale: locale, Links: links, title: mailer.Translate(locale, "subject.cloud_monthly_hit_warning"), Body: mailer.Translate(locale, "cloud.monthly_hit_warning.body")}
 }
 
 type CloudSetupReminder struct {

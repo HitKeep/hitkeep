@@ -4442,7 +4442,7 @@
             "upgradeAction": "Upgrade naar Pro",
             "dismissAction": "Melding sluiten",
             "hitsNear": "Je hebt deze maand {{current}} van de {{limit}} hits gebruikt.",
-            "hitsFull": "Je maandelijkse hitlimiet is bereikt ({{current}} van {{limit}}). Upgrade voor meer capaciteit."
+            "hitsFull": "Je hebt deze maand {{current}} van de {{limit}} hits verbruikt. Bij Free pauzeert de meting pas boven 120% en minstens zeven dagen nadat we de teameigenaar per e-mail hebben gewaarschuwd."
         },
         "promotion": {
             "saving": "{{percent}} korting op één factuur",

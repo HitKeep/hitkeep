@@ -263,3 +263,30 @@ func TestCloudLifecycleIsFreePlanTreatsLapsedStatusesAsFree(t *testing.T) {
 		t.Error("expected active pro subscription to count as paid")
 	}
 }
+
+func TestCloudMonthlyHitWarningPerMonth(t *testing.T) {
+	store, mgr := setupCloudLifecycleWorkerStore(t)
+	now := time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC)
+	team := seedWorkerCloudLifecycleTeam(t, store, "quota@example.test", "quota.example", database.CloudPlanFree, database.CloudSubscriptionStatusFree, nil)
+	if err := store.MarkCloudLifecycleMessageSent(t.Context(), database.CloudLifecycleMessageUpdate{TenantID: team.TenantID, UserID: team.UserID, Kind: database.CloudLifecycleMessageFreeLimitReminder, Now: now}); err != nil {
+		t.Fatal(err)
+	}
+	driver := &cloudLifecycleWorkerMailDriver{}
+	worker := NewCloudLifecycleWorker(mgr, mailer.NewWithDriver(driver, nil), cloudLifecycleWorkerConfig())
+	for month := range 2 {
+		when := now.AddDate(0, month, 0)
+		if err := store.Exec(t.Context(), `INSERT INTO site_activity_hourly_counts(site_id, tenant_id, bucket, hits, events) SELECT site_id, tenant_id, ?, 8000, 0 FROM site_tenants WHERE tenant_id=?`, when, team.TenantID); err != nil {
+			t.Fatal(err)
+		}
+		worker.processKind(t.Context(), database.CloudLifecycleMessageMonthlyHitWarning, when)
+		worker.processKind(t.Context(), database.CloudLifecycleMessageMonthlyHitWarning, when.Add(time.Hour))
+		if len(driver.sends) != month+1 || !strings.Contains(driver.sends[month].textBody, "seven days") {
+			t.Fatalf("expected one specific quota warning per month, got %d messages", len(driver.sends))
+		}
+		key := database.CloudLifecycleDeliveryKey(database.CloudLifecycleMessageMonthlyHitWarning, when)
+		message, err := store.GetCloudLifecycleMessage(t.Context(), team.TenantID, team.UserID, key)
+		if err != nil || message.SentAt == nil || message.Attempts != 1 {
+			t.Fatalf("missing successful delivery for %s: %+v %v", key, message, err)
+		}
+	}
+}

@@ -4442,7 +4442,7 @@
             "upgradeAction": "Auf Pro upgraden",
             "dismissAction": "Hinweis ausblenden",
             "hitsNear": "Du hast diesen Monat {{current}} von {{limit}} Hits genutzt.",
-            "hitsFull": "Dein monatliches Hit-Limit ist erreicht ({{current}} von {{limit}}). Mit einem Upgrade erhältst du mehr Kapazität."
+            "hitsFull": "Diesen Monat sind {{current}} von {{limit}} Hits verbraucht. Im Free-Tarif pausiert das Tracking erst oberhalb von 120 % und frühestens sieben Tage nach unserer Warnmail an den Teaminhaber."
         },
         "promotion": {
             "saving": "{{percent}} Rabatt auf eine Rechnung",

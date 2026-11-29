@@ -19,6 +19,24 @@ type cloudRuntimeState struct {
 
 func (s *Store) MonthlyQuotaGeneration() uint64 { return s.cloudState.quotaGeneration.Load() }
 
+// CloudLifecycleDeliveryKey scopes recurring quota warnings to their UTC usage month.
+func CloudLifecycleDeliveryKey(kind string, now time.Time) string {
+	if kind == CloudLifecycleMessageMonthlyHitWarning {
+		return kind + "_" + now.UTC().Format("2006-01")
+	}
+	return kind
+}
+
+// MonthlyHitGraceExpired only recognizes a successfully sent, quota-specific warning.
+func (s *Store) MonthlyHitGraceExpired(ctx context.Context, teamID uuid.UUID, now time.Time) (bool, error) {
+	var expired bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (
+        SELECT 1 FROM cloud_lifecycle_messages
+        WHERE tenant_id = ? AND kind = ? AND status = ? AND sent_at <= ?
+    )`, teamID, CloudLifecycleDeliveryKey(CloudLifecycleMessageMonthlyHitWarning, now), CloudLifecycleMessageStatusSent, now.Add(-7*24*time.Hour)).Scan(&expired)
+	return expired, err
+}
+
 func (s *Store) CurrentMonthlyHits(ctx context.Context, teamID uuid.UUID, now time.Time) (int64, error) {
 	start := monthStart(now)
 	query := `SELECT COALESCE(SUM(hits + events),0) FROM site_activity_hourly_counts WHERE bucket>=? AND bucket<?`

@@ -4442,7 +4442,7 @@
             "upgradeAction": "Mejorar a Pro",
             "dismissAction": "Descartar aviso",
             "hitsNear": "Has utilizado {{current}} de {{limit}} hits este mes.",
-            "hitsFull": "Has alcanzado el límite mensual de hits ({{current}} de {{limit}}). Amplía tu plan para aumentar la capacidad."
+            "hitsFull": "Has utilizado {{current}} de {{limit}} hits este mes. En Free, el seguimiento solo se pausa al superar el 120 % y una vez transcurridos siete días desde el envío del aviso al propietario del equipo."
         },
         "promotion": {
             "saving": "{{percent}} de descuento en una factura",

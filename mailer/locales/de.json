@@ -103,6 +103,8 @@
     "cloud.retention_pretrim.heading": "Deine ältesten Daten laufen bald ab",
     "cloud.retention_pretrim.body": "Der Free-Plan speichert %d Tage an Daten. Ab dem %s werden die ältesten Hits von %s entfernt.",
     "cloud.retention_pretrim.reason": "Upgrade vorher, um deine gesamte Historie für Trendvergleiche, Audits und Berichte zu behalten.",
+    "subject.cloud_monthly_hit_warning": "Free-Tarif: Hinweis zu deinem Monatskontingent",
+    "cloud.monthly_hit_warning.body": "Dein Team hat mindestens 80 % der 10.000 monatlichen Hits verbraucht. Das Tracking pausiert erst, wenn ihr in diesem Kalendermonat (UTC) mehr als 12.000 Hits erreicht und seit dem Versand dieser E-Mail mindestens sieben Tage vergangen sind. Zum Monatswechsel oder mit einem Upgrade läuft das Tracking wieder. Bei Pro und Business läuft es auch über das Monatskontingent hinaus weiter.",
     "subject.cloud_free_limit_reminder": "Du hast die Limits des kostenlosen Tarifs erreicht",
     "cloud.limit.heading": "Dein Team ist am Limit des kostenlosen Tarifs",
     "cloud.limit.body": "%s hat die Kapazität des kostenlosen Tarifs erreicht (%d Websites, %d Team-Mitglieder).",

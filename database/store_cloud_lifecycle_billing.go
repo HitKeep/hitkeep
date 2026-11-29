@@ -20,6 +20,7 @@ const (
 	CloudLifecycleMessageFreeRetentionReminder = "cloud_free_retention_reminder"
 	CloudLifecycleMessageFreeRetentionPreTrim  = "cloud_free_retention_pretrim"
 	CloudLifecycleMessageFreeLimitReminder     = "cloud_free_limit_reminder"
+	CloudLifecycleMessageMonthlyHitWarning     = "cloud_monthly_hit_warning"
 	CloudLifecycleMessageStatusSent            = "sent"
 	CloudLifecycleMessageStatusFailed          = "failed"
 	CloudLifecycleMessageMaxAttempts           = 3
@@ -35,7 +36,6 @@ const (
 var ErrCloudLifecycleMessageNotFound = errors.New("cloud lifecycle message not found")
 
 type CloudLifecycleRecipient struct {
-	MonthlyLimitNear   bool
 	TenantID           uuid.UUID
 	TenantName         string
 	UserID             uuid.UUID

@@ -103,6 +103,8 @@
     "cloud.retention_pretrim.heading": "Vos données les plus anciennes seront bientôt supprimées",
     "cloud.retention_pretrim.body": "L'offre Free conserve %d jours de données. À partir du %s, les hits les plus anciens de %s seront supprimés.",
     "cloud.retention_pretrim.reason": "Passez à une offre supérieure avant cette date pour conserver tout votre historique pour les comparaisons de tendances, les audits et les rapports.",
+    "subject.cloud_monthly_hit_warning": "Offre Free : utilisation du quota mensuel",
+    "cloud.monthly_hit_warning.body": "Votre équipe a utilisé au moins 80 % de ses 10 000 hits mensuels. La collecte se met en pause uniquement si vous dépassez 12 000 hits ce mois civil (UTC) et qu’au moins sept jours se sont écoulés depuis l’envoi de cet e-mail. Elle reprend au début du mois suivant ou dès le passage à une offre payante. Avec Pro et Business, la collecte continue au-delà du quota mensuel.",
     "subject.cloud_free_limit_reminder": "Vous avez atteint les limites de l'offre gratuite",
     "cloud.limit.heading": "Votre équipe a atteint la limite de l'offre gratuite",
     "cloud.limit.body": "%s a atteint la capacité de l'offre gratuite (%d sites, %d membres d'équipe).",
