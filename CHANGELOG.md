@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.20.0](https://github.com/HitKeep/hitkeep/compare/v2.19.0...v2.20.0) (2026-11-29)
+
+
+### Features
+
+* **analytics:** expand dashboard reporting and improve ingestion ([231b87a](https://github.com/HitKeep/hitkeep/commit/231b87a3e7531fb758e183b7940fd7e6fda6ce08))
+* **dashboard:** unify report filters and inspect individual hits ([4b4e24d](https://github.com/HitKeep/hitkeep/commit/4b4e24d6fad8b8e3bd58f86a1ef28a9c7313a122))
+
+
+### Bug Fixes
+
+* **cloud:** give teams seven days after a monthly hit warning ([2291a58](https://github.com/HitKeep/hitkeep/commit/2291a582e60495abe46fb4471b0550686e33ae78))
+* **dashboard:** keep the mobile site picker scrollable ([6432485](https://github.com/HitKeep/hitkeep/commit/6432485e7d895df05e7ef277fc1a6eacf784bf2c)), closes [#314](https://github.com/HitKeep/hitkeep/issues/314)
+
 ## [2.19.0](https://github.com/HitKeep/hitkeep/compare/v2.18.3...v2.19.0) (2026-11-28)
 
 
