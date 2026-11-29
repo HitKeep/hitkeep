@@ -27,20 +27,20 @@ export interface FilterScopeChip {
     host: { class: 'flex flex-wrap items-center gap-2' },
     template: `
         @for (scope of scopeChips(); track scope.key) {
-            <span class="inline-flex items-center gap-1.5 rounded-full border border-[var(--p-content-border-color)] bg-[var(--p-content-background)] px-3 py-1 text-sm text-[var(--p-text-color)]">
+            <span class="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--p-content-border-color)] bg-[var(--p-content-background)] px-3 py-1 text-sm text-[var(--p-text-color)]">
                 @if (scope.live) {
                     <span aria-hidden="true" class="size-2 rounded-full bg-green-500 motion-safe:animate-pulse"></span>
                 } @else if (scope.icon) {
                     <i [class]="'pi ' + scope.icon + ' text-xs text-muted-color'" aria-hidden="true"></i>
                 }
-                <span class="font-medium">{{ scope.label }}</span>
+                <span class="truncate font-medium" [title]="scope.label">{{ scope.label }}</span>
             </span>
         }
         @if (chips().length > 0) {
             @for (chip of chips(); track chip.key) {
-                <span class="inline-flex items-center gap-2 rounded-full border border-[var(--p-primary-color)] bg-[var(--p-content-background)] px-3 py-1 text-sm">
-                    <span class="font-medium text-[var(--p-text-color)]">{{ chip.label }}</span>
-                    <button type="button" class="cursor-pointer text-muted-color hover:text-[var(--p-text-color)]" (click)="chip.remove()" [attr.aria-label]="'common.removeFilterAria' | transloco">
+                <span class="inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--p-primary-color)] bg-[var(--p-content-background)] px-3 py-1 text-sm">
+                    <span class="truncate font-medium text-[var(--p-text-color)]" [title]="chip.label">{{ chip.label }}</span>
+                    <button type="button" class="shrink-0 cursor-pointer text-muted-color hover:text-[var(--p-text-color)]" (click)="chip.remove()" [attr.aria-label]="'common.removeFilterAria' | transloco" [attr.aria-description]="chip.label">
                         <i class="pi pi-times" aria-hidden="true"></i>
                     </button>
                 </span>

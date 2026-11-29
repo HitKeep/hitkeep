@@ -213,10 +213,13 @@ export interface Hit {
     page_id: string;
     timestamp: string;
     path: string;
+    hostname?: string;
     referrer?: string;
     user_agent?: string;
     viewport_width?: number;
     viewport_height?: number;
+    screen_width?: number;
+    screen_height?: number;
     language?: string;
     country_code?: string;
     region?: string;

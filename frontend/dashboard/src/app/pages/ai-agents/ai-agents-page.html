@@ -1,4 +1,4 @@
-<div class="flex flex-col h-full w-full gap-4">
+<div class="flex flex-col min-h-full w-full gap-4">
     <app-report-range-toolbar [loading]="isLoading()" (refresh)="refresh('background')" />
 
     @if (noSite()) {
@@ -17,7 +17,7 @@
         <app-series-chart data-testid="ai-agents-hero-chart" [data]="heroChartData()" [series]="chartConfig()" [isLoading]="isLoading()" [isShortRange]="isShortRange()" />
     </p-card>
 
-    <app-filter-chip-row data-testid="ai-agents-page-chips" [chips]="filterChips()" (clearAll)="clearAllFilters()" />
+    <app-filter-chip-row class="hk-report-filter-bar" data-testid="ai-agents-page-chips" [chips]="filterChips()" (clearAll)="clearAllFilters()" />
 
     <app-metric-card-group [tabs]="cardGroups()" (rowClicked)="onCardRowClick($event)" />
 

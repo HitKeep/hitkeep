@@ -1112,6 +1112,15 @@
         }
     },
     "trafficRecords": {
+        "qrCodeId": "ID del código QR",
+        "hitDetails": "Detalles de la visita",
+        "inspectHit": "Inspeccionar la visita a {{value}}",
+        "hitId": "ID de visita",
+        "sessionId": "ID de sesión",
+        "pageId": "ID de página",
+        "language": "Idioma",
+        "viewport": "Área visible (px)",
+        "screen": "Pantalla (px)",
         "unavailableTitle": "Aún no hay tráfico de conversión",
         "unavailableDescription": "Crea un objetivo o embudo para definir el tráfico que se muestra aquí.",
         "errorTitle": "Tráfico no disponible",
@@ -1135,7 +1144,7 @@
             "convertingSessions": "Sesiones con conversión"
         },
         "subject": {
-            "label": "Objeto del informe",
+            "label": "Objetivo",
             "all": "Todos los objetivos"
         },
         "traffic": {
@@ -1227,7 +1236,7 @@
             "completionRate": "Tasa de completación"
         },
         "subject": {
-            "label": "Objeto del informe",
+            "label": "Embudo",
             "all": "Todos los embudos"
         },
         "traffic": {

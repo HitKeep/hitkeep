@@ -9,6 +9,12 @@
     --font-sans: "Lexend Variable", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 }
 
+@layer components {
+    .hk-report-filter-bar {
+        @apply -mx-4 shrink-0 border-y border-[var(--p-content-border-color)] bg-[var(--p-surface-ground)] px-4 py-3 md:sticky md:-top-4 md:z-20 md:-mx-8 md:px-8;
+    }
+}
+
 .p-datatable-mask {
     @apply backdrop-blur-sm! bg-surface-0/20! dark:bg-surface-900/20!;
 }

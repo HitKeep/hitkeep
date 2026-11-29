@@ -111,6 +111,7 @@ describe('Events', () => {
                                 filteredBadge: 'Filtered'
                             },
                             common: {
+                                searchPlaceholder: 'Search...',
                                 noSiteSelected: 'No site selected',
                                 noActiveFilter: 'No active filter',
                                 removeFilterAria: 'Remove filter',
@@ -261,6 +262,31 @@ describe('Events', () => {
 
         expect(outboundOption?.isAutomatic).toBeTruthy();
         expect(outboundOption?.icon).toBe('pi pi-external-link');
+    });
+
+    it('resets the property breakdown and its filter when the event selector changes', async () => {
+        await fixture.whenStable();
+        const events = fixture.componentInstance;
+        const bar = fixture.nativeElement.querySelector('.hk-report-filter-bar') as HTMLElement;
+        const select = async (id: string, value: string) => {
+            bar.querySelector<HTMLElement>(`#${id}`)!.click();
+            await fixture.whenStable();
+            document.querySelector<HTMLElement>(`[role="option"][aria-label="${value}"]`)!.click();
+            await fixture.whenStable();
+        };
+
+        await select('event-name-select', 'outbound_click');
+        await select('property-key-select', 'target_host');
+        events['togglePropertyValueFilter']('external.example.com');
+        fixture.detectChanges();
+        expect(bar.textContent).toContain('target_host: external.example.com');
+
+        await select('event-name-select', 'newsletter_signup');
+        expect(events['selectedPropertyKey']()).toBeNull();
+        expect(events['selectedPropertyValue']()).toBeNull();
+        expect(bar.querySelector('#event-name-select')?.textContent).toContain('newsletter_signup');
+        expect(bar.querySelector('#property-key-select')?.textContent).toContain('Select a property');
+        expect(bar.textContent).toContain('No active filter');
     });
 
     it('keeps automatic events available even without data in the selected range', async () => {
@@ -434,11 +460,10 @@ describe('Events', () => {
 
         const tabs = events.metricCardTabs();
 
-        expect(tabs.map((tab) => tab.id)).toEqual(['content', 'acquisition', 'audience', 'location', 'network']);
+        expect(tabs.map((tab) => tab.id)).toEqual(['content', 'acquisition', 'audience', 'location']);
         expect(tabs.find((tab) => tab.id === 'content')?.cards.map((card) => card.id)).toEqual(['property-breakdown', 'top-pages']);
         expect(tabs.find((tab) => tab.id === 'content')?.cards[0]?.filterType).toBe('propertyValue');
-        expect(tabs.find((tab) => tab.id === 'location')?.cards.map((card) => card.id)).toEqual(['countries', 'cities']);
-        expect(tabs.find((tab) => tab.id === 'network')?.cards.map((card) => card.id)).toEqual(['providers', 'asns']);
+        expect(tabs.find((tab) => tab.id === 'location')?.cards.map((card) => card.id)).toEqual(['countries', 'cities', 'providers', 'asns']);
 
         events.onMetricCardClick({
             tabId: 'content',
@@ -450,7 +475,7 @@ describe('Events', () => {
         expect(events.selectedPropertyValue()).toBe('external.example.com');
 
         events.onMetricCardClick({
-            tabId: 'network',
+            tabId: 'location',
             cardId: 'providers',
             filterType: 'provider',
             metric: { name: 'Hetzner Online GmbH', value: 2 }

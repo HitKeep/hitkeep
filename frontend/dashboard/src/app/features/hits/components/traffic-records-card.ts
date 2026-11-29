@@ -1,12 +1,15 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, linkedSignal, output, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoDatePipe } from '@jsverse/transloco-locale';
 import { CardModule } from '@openng/optimus-ui/card';
 import { TableLazyLoadEvent } from '@openng/optimus-ui/table';
 import { finalize } from 'rxjs';
 import { tableFilterPillClass } from '@core/analytics/filter-utils';
 import { buildTakeoutExportFilename, DEFAULT_HITS_EXPORT_FORMAT, TakeoutExportFormat, withTakeoutExportFormat } from '@core/export/export-formats';
 import { ExportSplitButton, ExportStatusBanner } from '@components/export-split-button/export-split-button';
+import { DialogShell } from '@components/dialog-shell/dialog-shell';
+import type { Hit } from '@models/analytics.types';
 import { PageState } from '@components/page-state/page-state';
 import { AppTable, AppTableCell, AppTableColumn } from '@components/table/table';
 import { HitService } from '@features/hits/services/hit.service';
@@ -26,7 +29,7 @@ export interface TrafficRecordFilter {
 @Component({
     selector: 'app-traffic-records-card',
     standalone: true,
-    imports: [CardModule, ExportSplitButton, ExportStatusBanner, PageState, AppTable, AppTableCell, SiteFavicon, TranslocoPipe],
+    imports: [CardModule, DialogShell, TranslocoDatePipe, ExportSplitButton, ExportStatusBanner, PageState, AppTable, AppTableCell, SiteFavicon, TranslocoPipe],
     providers: [HitService],
     templateUrl: './traffic-records-card.html',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -52,6 +55,7 @@ export class TrafficRecordsCard {
     protected readonly hitService = inject(HitService);
     private readonly takeoutDownload = inject(TakeoutDownloadService);
     private readonly destroyRef = inject(DestroyRef);
+    private hitOpener: HTMLElement | null = null;
     private lastTableEvent: TableLazyLoadEvent | null = null;
     private lastLoadedScope = '';
     private lastRefreshKey = 0;
@@ -68,7 +72,6 @@ export class TrafficRecordsCard {
         { field: 'referrer', headerKey: 'common.columns.referrer', groupable: true },
         { field: 'device', headerKey: 'common.columns.device', type: 'enum', groupable: true, labelKeyPrefix: 'common.devices.' }
     ];
-    protected readonly isHitRowSelected = (hit: { path: string }): boolean => this.segmentable() && this.isFilterActive('path', hit.path);
     protected readonly exportState = signal<'idle' | 'success' | 'error'>('idle');
     private readonly requestScope = computed(() =>
         JSON.stringify({
@@ -81,6 +84,36 @@ export class TrafficRecordsCard {
             shareToken: this.shareToken()
         })
     );
+    protected readonly selectedHit = linkedSignal<Hit | null>(() => {
+        this.requestScope();
+        this.hitService.hasError();
+        return null;
+    });
+    protected readonly isHitRowSelected = (hit: Hit): boolean => this.selectedHit()?.id === hit.id;
+    protected readonly hitDetails = computed(() => {
+        const hit = this.selectedHit();
+        if (!hit) return [];
+        return [
+            { label: 'trafficRecords.hitId', value: hit.id },
+            { label: 'common.columns.path', value: hit.path },
+            { label: 'common.columns.domain', value: hit.hostname },
+            { label: 'common.columns.referrer', value: hit.referrer },
+            { label: 'common.metricGroups.location', value: [hit.city, hit.region, hit.country_code].filter(Boolean).join(', ') },
+            { label: 'common.metricGroups.network', value: [hit.provider, hit.asn != null && `AS${hit.asn}`, hit.asn_org].filter(Boolean).join(' · ') },
+            { label: 'trafficRecords.language', value: hit.language },
+            { label: 'trafficRecords.viewport', value: hit.viewport_width && hit.viewport_height && `${hit.viewport_width} × ${hit.viewport_height}` },
+            { label: 'trafficRecords.screen', value: hit.screen_width && hit.screen_height && `${hit.screen_width} × ${hit.screen_height}` },
+            { label: 'auditTable.evidence.userAgent', value: hit.user_agent },
+            { label: 'utm.kpis.source', value: hit.utm_source },
+            { label: 'utm.kpis.medium', value: hit.utm_medium },
+            { label: 'utm.kpis.campaign', value: hit.utm_campaign },
+            { label: 'utm.kpis.term', value: hit.utm_term },
+            { label: 'utm.kpis.content', value: hit.utm_content },
+            { label: 'trafficRecords.qrCodeId', value: hit.qr_code_id },
+            { label: 'trafficRecords.sessionId', value: hit.session_id },
+            { label: 'trafficRecords.pageId', value: hit.page_id }
+        ].filter((detail) => detail.value);
+    });
     protected readonly exportUrl = computed(() => {
         const siteId = this.siteId();
         const window = this.window();
@@ -158,9 +191,15 @@ export class TrafficRecordsCard {
             });
     }
 
-    protected onRowSelect(hit: { path?: string }): void {
-        if (!this.segmentable() || !hit.path) return;
-        this.filterSelected.emit({ type: 'path', value: hit.path });
+    protected openHit(hit: Hit): void {
+        this.hitOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        this.selectedHit.set(hit);
+    }
+
+    protected closeHit(): void {
+        this.selectedHit.set(null);
+        this.hitOpener?.focus({ preventScroll: true });
+        this.hitOpener = null;
     }
 
     protected emitCellFilter(event: Event, type: 'path' | 'referrer' | 'device', value: string): void {

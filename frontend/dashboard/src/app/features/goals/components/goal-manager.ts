@@ -27,7 +27,7 @@ import { injectActiveLang } from '@core/i18n/active-lang';
                 </div>
                 <div class="flex flex-col gap-1">
                     <span id="goal-type-label" class="text-sm font-medium">{{ 'common.columns.type' | transloco }}</span>
-                    <p-selectbutton [options]="types()" [formControl]="form.type().control()" optionLabel="label" optionValue="value" ariaLabelledBy="goal-type-label" />
+                    <p-selectbutton [options]="types()" [formControl]="form.type().control()" optionLabel="label" optionValue="value" [allowEmpty]="false" ariaLabelledBy="goal-type-label" />
                 </div>
                 <div class="flex flex-col gap-1">
                     <label for="goal-value" class="text-sm font-medium">

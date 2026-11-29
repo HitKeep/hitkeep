@@ -1,4 +1,4 @@
-<div class="flex flex-col h-full w-full bg-[var(--p-surface-ground)]">
+<div class="flex flex-col min-h-full w-full bg-[var(--p-surface-ground)]">
     <p-confirmdialog />
     <app-report-range-toolbar [loading]="isRefreshing()" (refresh)="refresh()">
         @if (canManage()) {

@@ -2,8 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, injec
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { TranslocoLocaleService } from '@jsverse/transloco-locale';
-import { finalize, Subscription } from 'rxjs';
+import { catchError, combineLatest, finalize, of, startWith, Subscription } from 'rxjs';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
 import { IconFieldModule } from '@openng/optimus-ui/iconfield';
@@ -12,6 +11,10 @@ import { InputTextModule } from '@openng/optimus-ui/inputtext';
 import { MessageModule } from '@openng/optimus-ui/message';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { SkeletonModule } from '@openng/optimus-ui/skeleton';
+import { previousPeriod } from '@core/analytics/comparison-period';
+import { calcDelta } from '@core/analytics/delta-utils';
+import { KPI_DELTA_FORMAT, kpiDeltaClass } from '@features/analytics/components/kpi-comparison-metric';
+import { localeForLanguage } from '@core/i18n/duration-format';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { DateRange } from '@components/range-toolbar/range-toolbar';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
@@ -29,6 +32,7 @@ type OverviewSiteStatus = 'loading' | 'ready' | 'error';
 interface SiteStatsState {
     status: OverviewSiteStatus;
     stats: SiteOverviewStats | null;
+    previous?: SiteOverviewStats;
 }
 
 interface OverviewSortOption {
@@ -42,10 +46,9 @@ interface OverviewSiteRow {
     site: Site;
     status: OverviewSiteStatus;
     pageviews: number;
-    pageviewsLabel: string;
     visitors: number;
-    visitorsLabel: string;
-    bounceRateLabel: string;
+    hasBaseline: boolean;
+    metrics: { label: string; value: string; delta: string | null; deltaClass: string }[];
     sparkline: OverviewSparkline | null;
     sparklineAria: string;
     hasTraffic: boolean;
@@ -68,7 +71,15 @@ const OVERVIEW_SORT_KEYS: readonly OverviewSortKey[] = ['domain', 'pageviews', '
 export class OverviewPage {
     protected readonly siteService = inject(SiteService);
     private readonly transloco = inject(TranslocoService);
-    private readonly localeService = inject(TranslocoLocaleService);
+    private readonly formats = computed(() => {
+        const locale = localeForLanguage(this.activeLanguage());
+        return {
+            number: new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }),
+            percent: new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }),
+            relative: new Intl.NumberFormat(locale, KPI_DELTA_FORMAT),
+            signed: new Intl.NumberFormat(locale, { signDisplay: 'exceptZero', maximumFractionDigits: 1 })
+        };
+    });
     private readonly statsService = inject(StatsService);
     private readonly destroyRef = inject(DestroyRef);
     protected readonly layoutContext = inject(MainLayoutContextService);
@@ -88,7 +99,7 @@ export class OverviewPage {
         return [
             { label: this.transloco.translate('overview.sort.domain'), value: 'domain' },
             { label: this.transloco.translate('overview.sort.pageviews'), value: 'pageviews' },
-            { label: this.transloco.translate('overview.sort.visitors'), value: 'visitors' }
+            { label: this.transloco.translate('dashboard.kpis.uniqueSessions'), value: 'visitors' }
         ];
     });
 
@@ -163,8 +174,14 @@ export class OverviewPage {
             )
         );
 
-        this.statsRequest = this.statsService
-            .fetchSitesOverviewStats(range.from, range.to)
+        const baseline = previousPeriod(range.from, range.to);
+        this.statsRequest = combineLatest({
+            current: this.statsService.fetchSitesOverviewStats(range.from, range.to),
+            previous: this.statsService.fetchSitesOverviewStats(baseline.from, baseline.to).pipe(
+                startWith(null),
+                catchError(() => of(null))
+            )
+        })
             .pipe(
                 takeUntilDestroyed(this.destroyRef),
                 finalize(() => {
@@ -174,12 +191,13 @@ export class OverviewPage {
                 })
             )
             .subscribe({
-                next: (response) => {
+                next: ({ current, previous }) => {
                     if (this.loadSequence !== sequence) {
                         return;
                     }
 
-                    const statsBySite = new Map(response.sites.map((stats) => [stats.site_id, stats]));
+                    const statsBySite = new Map(current.sites.map((stats) => [stats.site_id, stats]));
+                    const previousBySite = new Map(previous?.sites.filter((stats) => stats.status === 'ready').map((stats) => [stats.site_id, stats]));
                     this.siteStates.set(
                         Object.fromEntries(
                             sites.map((site) => {
@@ -187,7 +205,7 @@ export class OverviewPage {
                                 if (!stats || stats.status === 'error') {
                                     return [site.id, { status: 'error', stats: null } satisfies SiteStatsState];
                                 }
-                                return [site.id, { status: 'ready', stats } satisfies SiteStatsState];
+                                return [site.id, { status: 'ready', stats, previous: previousBySite.get(site.id) } satisfies SiteStatsState];
                             })
                         )
                     );
@@ -202,24 +220,45 @@ export class OverviewPage {
     }
 
     private buildSiteRow(site: Site, state: SiteStatsState): OverviewSiteRow {
-        const stats = state.stats;
+        const { stats, previous } = state;
         const chartData = stats?.chart_data ?? [];
         const pageviews = stats?.total_pageviews ?? 0;
         const visitors = stats?.unique_sessions ?? 0;
+        const pagesPerSession = stats && visitors > 0 ? pageviews / visitors : null;
+        const previousPagesPerSession = previous?.unique_sessions ? previous.total_pageviews / previous.unique_sessions : null;
         const hasTraffic = pageviews > 0 || visitors > 0 || chartData.some((point) => point.pageviews > 0 || point.visitors > 0);
         return {
             site,
             status: state.status,
             pageviews,
-            pageviewsLabel: state.status === 'loading' ? '' : this.localeService.localizeNumber(pageviews, 'decimal'),
             visitors,
-            visitorsLabel: state.status === 'loading' ? '' : this.localeService.localizeNumber(visitors, 'decimal'),
-            bounceRateLabel: state.status === 'ready' && stats ? `${this.localeService.localizeNumber(stats.bounce_rate, 'decimal', undefined, { maximumFractionDigits: 1 })}%` : '-',
+            hasBaseline: !!previous,
+            metrics: [
+                this.metric('overview.metrics.pageviews', stats?.total_pageviews, previous?.total_pageviews),
+                this.metric('dashboard.kpis.uniqueSessions', stats?.unique_sessions, previous?.unique_sessions),
+                this.metric('dashboard.kpis.bounceRate', stats?.unique_sessions ? stats.bounce_rate : null, previous?.unique_sessions ? previous.bounce_rate : null, true),
+                this.metric('dashboard.kpis.pagesPerSession', pagesPerSession, previousPagesPerSession)
+            ],
             sparkline: hasTraffic ? this.buildSparkline(chartData) : null,
             sparklineAria: this.transloco.translate('overview.chartAria', { site: site.domain }),
             hasTraffic,
             searchText: site.domain.toLowerCase()
         };
+    }
+
+    private metric(label: string, current: number | null | undefined, previous: number | null | undefined, bounceRate = false) {
+        const format = this.formats();
+        const value = current == null ? '—' : bounceRate ? format.percent.format(current / 100) : format.number.format(current);
+        if (current == null || previous == null) return { label, value, delta: null, deltaClass: '' };
+
+        if (bounceRate) {
+            const points = current - previous;
+            return { label, value, delta: this.transloco.translate('comparison.percentagePoints', { value: format.signed.format(points) }), deltaClass: kpiDeltaClass(points, true) };
+        }
+        const change = calcDelta(current, previous);
+        // A zero baseline supports an absolute change only.
+        const delta = change === null ? format.signed.format(current - previous) : format.relative.format(change / 100);
+        return { label, value, delta, deltaClass: kpiDeltaClass(change ?? current - previous, false) };
     }
 
     private compareRows(left: OverviewSiteRow, right: OverviewSiteRow): number {

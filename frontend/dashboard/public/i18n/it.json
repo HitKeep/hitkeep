@@ -1112,6 +1112,15 @@
         }
     },
     "trafficRecords": {
+        "qrCodeId": "ID del codice QR",
+        "hitDetails": "Dettagli della richiesta",
+        "inspectHit": "Esamina la richiesta a {{value}}",
+        "hitId": "ID richiesta",
+        "sessionId": "ID sessione",
+        "pageId": "ID pagina",
+        "language": "Lingua",
+        "viewport": "Area visibile (px)",
+        "screen": "Schermo (px)",
         "unavailableTitle": "Nessun traffico di conversione",
         "unavailableDescription": "Crea un obiettivo o un funnel per definire il traffico mostrato qui.",
         "errorTitle": "Traffico non disponibile",
@@ -1135,7 +1144,7 @@
             "convertingSessions": "Sessioni convertite"
         },
         "subject": {
-            "label": "Soggetto del report",
+            "label": "Obiettivo",
             "all": "Tutti gli obiettivi"
         },
         "traffic": {
@@ -1227,7 +1236,7 @@
             "completionRate": "Tasso di completamento"
         },
         "subject": {
-            "label": "Soggetto del report",
+            "label": "Funnel",
             "all": "Tutti i funnel"
         },
         "traffic": {

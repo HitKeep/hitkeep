@@ -1,7 +1,7 @@
 <div class="hk-overview-page">
     <app-report-range-toolbar [loading]="isStatsLoading()" (refresh)="refreshOverview()" />
 
-    <section class="hk-overview-toolbar" [attr.aria-label]="'overview.toolbarAria' | transloco">
+    <section class="hk-overview-toolbar hk-report-filter-bar" [attr.aria-label]="'overview.toolbarAria' | transloco">
         <label class="sr-only" for="overview-site-search">{{ "overview.searchLabel" | transloco }}</label>
         <p-iconfield class="hk-overview-search">
             <p-inputicon class="pi pi-search" />
@@ -36,6 +36,7 @@
                 [attr.tabindex]="layoutContext.isContextPending() ? -1 : 0"
                 [attr.aria-disabled]="layoutContext.isContextPending()"
                 [attr.aria-label]="'overview.actions.openDashboardFor' | transloco: { site: row.site.domain }"
+                [attr.aria-describedby]="'overview-metrics-' + row.site.id"
                 (click)="openDashboard(row.site)"
                 (keydown)="openDashboardFromKeyboard($event, row.site)"
             >
@@ -70,34 +71,29 @@
                     }
                 </div>
 
-                <dl class="hk-overview-card__metrics">
+                <dl class="hk-overview-card__metrics" [id]="'overview-metrics-' + row.site.id">
+                    @for (metric of row.metrics; track metric.label) {
                     <div>
-                        <dt>{{ "overview.metrics.pageviews" | transloco }}</dt>
+                        <dt>{{ metric.label | transloco }}</dt>
                         <dd>
                             @if (row.status === "loading") {
                             <p-skeleton width="4rem" height="1.5rem" />
-                            } @else { {{ row.pageviewsLabel }} }
+                            } @else {
+                            <span>{{ metric.value }}</span>
+                            @if (metric.delta !== null) {
+                            <span [class]="metric.deltaClass">{{ metric.delta }}</span>
+                            } }
                         </dd>
                     </div>
-                    <div>
-                        <dt>{{ "overview.metrics.visitors" | transloco }}</dt>
-                        <dd>
-                            @if (row.status === "loading") {
-                            <p-skeleton width="4rem" height="1.5rem" />
-                            } @else { {{ row.visitorsLabel }} }
-                        </dd>
-                    </div>
-                    <div>
-                        <dt>{{ "overview.metrics.bounceRate" | transloco }}</dt>
-                        <dd>
-                            @if (row.status === "loading") {
-                            <p-skeleton width="4rem" height="1.5rem" />
-                            } @else { {{ row.bounceRateLabel }} }
-                        </dd>
-                    </div>
+                    }
                 </dl>
 
                 <footer class="hk-overview-card__footer">
+                    @if (row.hasBaseline) {
+                    <span class="text-xs text-muted-color" [title]="'comparison.sameElapsedTime' | transloco">{{ 'comparison.vsLabel' | transloco }} {{ 'comparison.previousPeriod' | transloco }}</span>
+                    } @else if (row.status === 'ready' && !isStatsLoading()) {
+                    <span class="text-xs text-muted-color">{{ 'comparison.previousPeriod' | transloco }} · {{ 'comparison.unavailable' | transloco }}</span>
+                    }
                     <span class="hk-overview-card__cta" aria-hidden="true">
                         <span>{{ "overview.actions.openDashboard" | transloco }}</span>
                         <i class="pi pi-arrow-right" aria-hidden="true"></i>

@@ -54,7 +54,20 @@ interface StepControl {
                                 <button type="button" cdkDragHandle class="min-w-11 min-h-11 text-muted-color cursor-grab" [attr.aria-label]="'funnels.manager.dragStepAria' | transloco: { index: index + 1 }">
                                     <i class="pi pi-bars" aria-hidden="true"></i>
                                 </button>
-                                <p-select [options]="types()" [formControl]="step.type" optionLabel="label" optionValue="value" appendTo="body" />
+                                <p-select
+                                    [options]="types()"
+                                    [formControl]="step.type"
+                                    optionLabel="label"
+                                    optionValue="value"
+                                    [ariaLabel]="'common.columns.type' | transloco"
+                                    [filter]="true"
+                                    filterBy="label"
+                                    [filterPlaceholder]="'common.searchPlaceholder' | transloco"
+                                    [ariaFilterLabel]="'common.columns.type' | transloco"
+                                    [resetFilterOnHide]="true"
+                                    [checkmark]="true"
+                                    appendTo="body"
+                                />
                                 <input
                                     pInputText
                                     [formControl]="step.value"

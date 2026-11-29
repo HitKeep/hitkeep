@@ -2,12 +2,6 @@
     display: block;
 }
 
-.events-filter-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-}
-
 .events-event-option {
     align-items: center;
     display: inline-flex;

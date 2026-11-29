@@ -784,7 +784,7 @@ describe('Dashboard', () => {
         expect(ai?.cards.find((card) => card.id === 'ai-sources')?.data).toEqual([{ name: 'ChatGPT', value: 3 }]);
     });
 
-    it('should group countries and cities under location and providers and ASNs under network', () => {
+    it('groups countries, cities, providers and ASNs under Location', () => {
         const siteService = TestBed.inject(SiteService);
         const statsService = TestBed.inject(StatsService);
         const hitService = TestBed.inject(HitService);
@@ -844,8 +844,7 @@ describe('Dashboard', () => {
             }
         ).metricCardTabs();
 
-        expect(tabs.find((tab) => tab.id === 'location')?.cards.map((card) => card.id)).toEqual(['countries', 'cities']);
-        expect(tabs.find((tab) => tab.id === 'network')?.cards.map((card) => card.id)).toEqual(['providers', 'asns']);
+        expect(tabs.find((tab) => tab.id === 'location')?.cards.map((card) => card.id)).toEqual(['countries', 'cities', 'providers', 'asns']);
     });
 
     it('should expose countries and languages from stats as separate data sources', () => {

@@ -1112,6 +1112,15 @@
         }
     },
     "trafficRecords": {
+        "qrCodeId": "QR-code-ID",
+        "hitDetails": "Hitdetails",
+        "inspectHit": "Hit op {{value}} bekijken",
+        "hitId": "Hit-ID",
+        "sessionId": "Sessie-ID",
+        "pageId": "Pagina-ID",
+        "language": "Taal",
+        "viewport": "Weergavegebied (px)",
+        "screen": "Scherm (px)",
         "unavailableTitle": "Nog geen conversieverkeer",
         "unavailableDescription": "Maak een doel of funnel om het verkeer te bepalen dat hier wordt getoond.",
         "errorTitle": "Verkeer niet beschikbaar",
@@ -1135,7 +1144,7 @@
             "convertingSessions": "Converterende sessies"
         },
         "subject": {
-            "label": "Rapportonderwerp",
+            "label": "Doel",
             "all": "Alle doelen"
         },
         "traffic": {
@@ -1227,7 +1236,7 @@
             "completionRate": "Voltooiingspercentage"
         },
         "subject": {
-            "label": "Rapportonderwerp",
+            "label": "Funnel",
             "all": "Alle funnels"
         },
         "traffic": {

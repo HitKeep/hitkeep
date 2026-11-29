@@ -221,15 +221,15 @@ describe('AIChatbots', () => {
 
         const tabs = chatbots.metricCardTabs();
         const contentCards = tabs.find((tab) => tab.id === 'content')?.cards ?? [];
-        const networkCards = tabs.find((tab) => tab.id === 'network')?.cards ?? [];
+        const locationCards = tabs.find((tab) => tab.id === 'location')?.cards ?? [];
         const chatbotProviderCard = contentCards.find((card) => card.id === 'chatbot-providers');
-        const networkProviderCard = networkCards.find((card) => card.id === 'network-providers');
+        const networkProviderCard = locationCards.find((card) => card.id === 'network-providers');
 
         expect(chatbotProviderCard?.title).toBe('Chatbot providers');
         expect(chatbotProviderCard?.data).toEqual([{ name: 'OpenAI', value: 5 }]);
         expect(networkProviderCard?.title).toBe('Network providers');
         expect(networkProviderCard?.data).toEqual([{ name: 'Google LLC', value: 2 }]);
-        expect(networkCards.map((card) => card.id)).toEqual(['network-providers', 'asns']);
+        expect(locationCards.map((card) => card.id)).toEqual(['countries', 'cities', 'network-providers', 'asns']);
     });
 
     it('should reload the report in blocking mode when the toolbar requests a refresh', () => {

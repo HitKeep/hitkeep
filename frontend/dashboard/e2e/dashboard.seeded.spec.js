@@ -38,18 +38,12 @@ async function selectComboboxOption(page, name, optionName) {
     }
 
     await select.click();
-    // PrimeNG only materializes the visible option window. Use the select's
-    // keyboard typeahead to focus an option below that window, then click the
-    // materialized active descendant to commit the selection.
-    await expect(page.getByRole("listbox").last()).toBeVisible();
-    await select.press(optionName[0]);
-    await expect.poll(() => select.getAttribute("aria-activedescendant")).not.toBeNull();
-    const activeOptionId = await select.getAttribute("aria-activedescendant");
-    expect(activeOptionId).not.toBeNull();
-    const activeOption = page.locator(`[id="${activeOptionId}"]`);
-    await expect(activeOption).toHaveAttribute("aria-label", optionName);
-    await activeOption.click();
-    await expect(page.getByRole("combobox", { name: optionName, exact: true }).first()).toBeVisible();
+    const search = page.getByRole("searchbox", { name, exact: true });
+    await search.fill(optionName);
+    await expect(page.getByRole("option", { name: optionName, exact: true })).toBeVisible();
+    await search.press("ArrowDown");
+    await search.press("Enter");
+    await expect(select).toContainText(optionName);
     return optionName;
 }
 
@@ -115,6 +109,10 @@ async function expectSeededMetricValue(page, title, valuePattern) {
 }
 
 async function expectSeededGeoNetworkMetrics(page) {
+    const location = page.getByTestId("metric-card-group-location");
+    await expect(location.getByRole("tab")).toHaveCount(4);
+    await expect(location.getByRole("tab", { name: "Providers", exact: true })).toHaveCount(1);
+    await expect(location.getByRole("tab", { name: "ASNs", exact: true })).toHaveCount(1);
     await expectSeededMetricValue(page, "Cities", SEEDED_CITY_RE);
     await expectSeededMetricValue(page, "Providers", SEEDED_PROVIDER_RE);
     await expectSeededMetricValue(page, "ASNs", SEEDED_ASN_RE);
@@ -144,7 +142,7 @@ async function readStatStripValue(page, containerSelector, label) {
     return Number(text.replace(/^[^\d]*/, "").replace(/[^\d]/g, "") || "0");
 }
 
-async function expectMetricCardGroupPolish(page, expectedCardCount = 5) {
+async function expectMetricCardGroupPolish(page, expectedCardCount = 4) {
     await expect(page.locator(".metric-card-group")).toBeVisible();
 
     await expect
@@ -487,9 +485,22 @@ test("secondary analytics metric cards keep equal-height tabbed surfaces and cha
     await expectMetricCardGroupPolish(page);
     await expectMetricCardScrollChaining(page);
 
+    const filters = page.locator(".hk-report-filter-bar");
+    await expect(filters).toHaveCSS("position", "sticky");
+    const content = page.getByRole("main").locator(":scope > .overflow-y-auto");
+    await content.evaluate((element) => (element.scrollTop = element.scrollHeight));
+    await expect
+        .poll(async () => {
+            const frame = await content.boundingBox();
+            const bar = await filters.boundingBox();
+            return frame && bar && Math.abs(frame.y - bar.y);
+        })
+        .toBeLessThanOrEqual(1);
+
     await page.setViewportSize({ width: 390, height: 900 });
     await login(page, "/ai-chatbots");
     await selectRange(page, SEEDED_EVENT_RANGE);
+    await expect(page.locator(".hk-report-filter-bar")).toHaveCSS("position", "static");
     await expectMetricCardGroupPolish(page);
 });
 

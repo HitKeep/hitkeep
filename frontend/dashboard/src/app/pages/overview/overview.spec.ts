@@ -5,7 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { By } from '@angular/platform-browser';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
-import { of } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { OverviewPage } from '@pages/overview/overview';
@@ -63,6 +63,8 @@ describe('OverviewPage', () => {
                                     siteStatsFailed: 'Stats unavailable'
                                 }
                             },
+                            dashboard: { kpis: { pagesPerSession: 'Pages / session', uniqueSessions: 'Unique sessions', bounceRate: 'Bounce rate' } },
+                            comparison: { previousPeriod: 'Previous period', vsLabel: 'vs.', percentagePoints: '{{value}} pp', unavailable: 'Unavailable' },
                             common: {
                                 empty: { noDataTitle: 'No data yet' },
                                 timeRanges: {
@@ -132,7 +134,7 @@ describe('OverviewPage', () => {
         fixture.detectChanges();
 
         const text = fixture.nativeElement.textContent;
-        expect(fetchOverview).toHaveBeenCalledTimes(1);
+        expect(fetchOverview).toHaveBeenCalledTimes(2);
         expect(text).toContain('alpha.example.com');
         expect(text).toContain('beta.example.com');
         expect(text).toContain('120');
@@ -166,6 +168,56 @@ describe('OverviewPage', () => {
         expect(text).toContain('120');
         expect(text).toContain('beta.example.com');
         expect(text).toContain('Stats unavailable');
+    });
+
+    it('shows signed changes for matching sites as the previous period arrives', () => {
+        const current = { ...statsWithTraffic('alpha', 12, 4), bounce_rate: 25 };
+        const previous = new Subject<SitesOverviewStatsResponse>();
+        const fetch = vi
+            .spyOn(statsService, 'fetchSitesOverviewStats')
+            .mockReturnValueOnce(of(overviewResponse(current)))
+            .mockReturnValueOnce(previous);
+        siteService.applySites([{ id: 'alpha', user_id: 'owner', domain: 'alpha.example.com', created_at: '' }]);
+        fixture = TestBed.createComponent(OverviewPage);
+        fixture.detectChanges();
+        const metrics = fixture.nativeElement.querySelector('.hk-overview-card__metrics') as HTMLElement;
+        expect(metrics.textContent).toContain('12');
+        expect(metrics.textContent).toContain('Pages / session');
+
+        const [[from, to], [previousFrom, previousTo]] = fetch.mock.calls;
+        expect(Date.parse(previousTo)).toBe(Date.parse(from) - 1);
+        expect(Date.parse(previousTo) - Date.parse(previousFrom)).toBe(Date.parse(to) - Date.parse(from));
+
+        previous.next(overviewResponse(statsWithTraffic('other', 100, 100), { ...statsWithTraffic('alpha', 6, 6), bounce_rate: 50 }));
+        fixture.detectChanges();
+        expect(metrics.textContent).toContain('+100.0%');
+        expect(metrics.textContent).toContain('-33.3%');
+        expect(metrics.textContent).toContain('-25 pp');
+        expect(metrics.textContent).toContain('+200.0%');
+    });
+
+    it('keeps current stats when the baseline fails and distinguishes zero traffic from undefined rates', () => {
+        const current = { ...statsWithTraffic('alpha', 0, 0), bounce_rate: 0, chart_data: [] };
+        vi.spyOn(statsService, 'fetchSitesOverviewStats')
+            .mockReturnValueOnce(of(overviewResponse(current)))
+            .mockReturnValueOnce(throwError(() => new Error('unavailable')));
+        siteService.applySites([{ id: 'alpha', user_id: 'owner', domain: 'alpha.example.com', created_at: '' }]);
+        fixture = TestBed.createComponent(OverviewPage);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('Previous period · Unavailable');
+        const values = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.hk-overview-card__metrics dd'));
+        expect(values.map((value) => value.textContent.trim())).toEqual(['0', '0', '—', '—']);
+    });
+
+    it('shows absolute growth when a site gains its first traffic', () => {
+        vi.spyOn(statsService, 'fetchSitesOverviewStats')
+            .mockReturnValueOnce(of(overviewResponse(statsWithTraffic('alpha', 8, 2))))
+            .mockReturnValueOnce(of(overviewResponse({ ...statsWithTraffic('alpha', 0, 0), bounce_rate: 0, chart_data: [] })));
+        siteService.applySites([{ id: 'alpha', user_id: 'owner', domain: 'alpha.example.com', created_at: '' }]);
+        fixture = TestBed.createComponent(OverviewPage);
+        fixture.detectChanges();
+        const deltas = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.hk-overview-card__metrics dd span:nth-child(2)'));
+        expect(deltas.map((delta) => delta.textContent.trim())).toEqual(['+8', '+2']);
     });
 
     it('filters site cards by domain', () => {
@@ -485,8 +537,8 @@ describe('OverviewPage', () => {
             vi.setSystemTime(new Date('2026-07-02T12:00:00.000Z'));
             (fixture.componentInstance as unknown as { refreshOverview: () => void }).refreshOverview();
 
-            expect(fetchOverview).toHaveBeenCalledTimes(2);
-            expect(fetchOverview.mock.calls[1]?.[1]).toBe('2026-07-02T12:00:00.000Z');
+            expect(fetchOverview).toHaveBeenCalledTimes(4);
+            expect(fetchOverview.mock.calls[2]?.[1]).toBe('2026-07-02T12:00:00.000Z');
         } finally {
             vi.useRealTimers();
         }
