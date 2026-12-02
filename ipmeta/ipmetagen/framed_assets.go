@@ -13,7 +13,7 @@ const (
 	framedAssetVersion       = 2
 	framedAssetHeaderSize    = 32
 	framedDirectoryEntrySize = 32
-	framedRangeBlockTarget   = 1 << 20
+	framedRangeBlockTarget   = framedMaxBlockRawSize
 	framedCompressionLevel   = 19
 	framedMaxBlockRawSize    = 2 << 20
 	framedMaxMetadataRawSize = 16 << 20
