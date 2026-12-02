@@ -333,6 +333,7 @@ func (h *handler) createBillingCheckout(w http.ResponseWriter, r *http.Request, 
 		}
 	}
 	session, err := h.reuseOrCreateCheckout(r.Context(), createCheckoutSessionInput{
+		AvouchClickID:                account.AvouchClickID,
 		PaymentMethodConfigurationID: strings.TrimSpace(h.ctx.Config.StripePaymentMethodConfigurationID),
 		AllowPromotionCodes:          entry != nil,
 		CustomerID:                   customerID,

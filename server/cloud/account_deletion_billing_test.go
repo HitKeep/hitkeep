@@ -27,6 +27,9 @@ func TestAccountDeletionClosedWebhookDoesNotRecreateAuthorityOrBilling(t *testin
 	if err := store.Exec(ctx, `UPDATE closed_cloud_accounts SET removal_started=TRUE WHERE original_team_id=?`, account.TenantID); err != nil {
 		t.Fatal(err)
 	}
+	if err := store.Exec(ctx, `DELETE FROM cloud_billing_accounts WHERE tenant_id=?`, account.TenantID); err != nil {
+		t.Fatal(err)
+	}
 	event := stripe.Event{ID: "evt_closed_account", Type: "customer.subscription.updated", Data: &stripe.EventData{Raw: []byte(fmt.Sprintf(`{"id":"sub_closed","customer":"cus_closed","status":"active","metadata":{"tenant_id":%q}}`, account.TenantID.String()))}}
 	for range 2 {
 		if err := h.handleStripeEvent(ctx, event); err != nil {

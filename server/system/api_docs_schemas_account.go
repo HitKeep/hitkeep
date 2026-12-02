@@ -141,6 +141,7 @@ func openAPIV1AccountSchemas() map[string]any {
 				"billing":          map[string]any{"type": "string", "enum": []string{"monthly", "annual"}},
 				"jurisdiction":     map[string]any{"type": "string", "enum": []string{"EU", "US"}},
 				"locale":           map[string]any{"type": "string"},
+				"sc_click":         map[string]any{"type": "string", "maxLength": 200, "pattern": "^[A-Za-z0-9._~-]+$", "description": "Optional Avouch creator click ID for the new team."},
 				"accepted_tos":     map[string]any{"type": "boolean"},
 			},
 			"required": []string{"completion_token", "team_name", "plan_code", "billing", "jurisdiction", "locale", "accepted_tos"},

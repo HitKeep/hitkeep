@@ -18,6 +18,7 @@ func TestPreparePendingSignupVerificationResendReusesEligibleSignup(t *testing.T
 		HashedPassword: "hashed",
 		TeamName:       "Test Team",
 		Locale:         "de",
+		AvouchClickID:  "creator-01",
 	})
 	if err != nil {
 		t.Fatalf("create pending signup: %v", err)
@@ -57,6 +58,10 @@ func TestPreparePendingSignupVerificationResendReusesEligibleSignup(t *testing.T
 	}
 	if !gotExpiresAt.Equal(expiresAt) {
 		t.Fatalf("expires_at changed from %s to %s", expiresAt, gotExpiresAt)
+	}
+	entry, err := store.CompletePendingSignup(ctx, token)
+	if err != nil || entry.AvouchClickID != "creator-01" {
+		t.Fatalf("complete resent signup: entry=%+v err=%v", entry, err)
 	}
 }
 

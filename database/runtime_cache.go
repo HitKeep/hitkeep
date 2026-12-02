@@ -65,6 +65,7 @@ type PendingSignupEntry struct {
 	Locale          string
 	PlanCode        string
 	BillingInterval string
+	AvouchClickID   string
 	AcceptedTosAt   time.Time
 	ExpiresAt       time.Time
 }

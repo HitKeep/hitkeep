@@ -70,6 +70,7 @@ export interface SocialCompleteResponse {
 
 export interface SocialSignupCompleteRequest {
     completion_token: string;
+    sc_click?: string;
     email?: string;
     team_name: string;
     plan_code: string;

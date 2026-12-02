@@ -18,6 +18,7 @@ import { AuthService, SocialPreviewResponse } from '@services/auth.service';
 import { OAuthService } from '@services/oauth.service';
 import { BillingInterval, CloudPlanCode } from '@services/cloud.service';
 import { cloudPurchaseIntent } from '@core/utils/cloud-purchase-intent';
+import { signupClickQuery } from '@core/utils/signup-click';
 import { CloudSignupTrackingService } from '@services/cloud-signup-tracking.service';
 
 type Jurisdiction = 'EU' | 'US';
@@ -95,7 +96,8 @@ export class SocialSignup {
                 billing: this.selectedBilling(),
                 jurisdiction: this.jurisdiction(),
                 locale: this.activeLanguage(),
-                accepted_tos: true
+                accepted_tos: true,
+                ...signupClickQuery(this.route.snapshot.queryParamMap)
             })
             .pipe(finalize(() => this.isLoading.set(false)))
             .subscribe({

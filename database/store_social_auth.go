@@ -62,6 +62,7 @@ type PendingSocialConfirmation struct {
 	Locale          string
 	PlanCode        string
 	BillingInterval string
+	AvouchClickID   string
 	AcceptedTosAt   time.Time
 	ReturnPath      string
 	RememberMe      bool
@@ -81,6 +82,7 @@ type CreateManagedSocialAccountInput struct {
 	PlanCode                    string
 	PlanName                    string
 	BillingInterval             string
+	AvouchClickID               string
 }
 
 type ManagedSocialAccount struct {
@@ -372,10 +374,6 @@ func (s *Store) CreateManagedSocialAccount(ctx context.Context, input CreateMana
 	if locale == "" {
 		locale = defaultLocaleCode
 	}
-	billingInterval := strings.ToLower(strings.TrimSpace(input.BillingInterval))
-	if billingInterval != "annual" {
-		billingInterval = "monthly"
-	}
 	result := &ManagedSocialAccount{UserID: uuid.New(), TenantID: uuid.New()}
 	err = s.Transact(ctx, func(tx *sql.Tx) error {
 		var duplicateCount int
@@ -424,14 +422,7 @@ func (s *Store) CreateManagedSocialAccount(ctx context.Context, input CreateMana
 		`, uuid.New(), result.UserID, provider, subject, strings.ToLower(strings.TrimSpace(input.ObservedEmail)), now, now, now, input.AppleClientID, input.AppleRefreshTokenCiphertext); err != nil {
 			return fmt.Errorf("link managed social identity: %w", err)
 		}
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO cloud_billing_accounts (
-				tenant_id, plan_code, plan_name, billing_interval, subscription_status, created_at, updated_at
-			) VALUES (?, ?, ?, ?, 'free', ?, ?)
-		`, result.TenantID, "free", "Free", billingInterval, now, now); err != nil {
-			return fmt.Errorf("initialize managed social billing: %w", err)
-		}
-		return nil
+		return createManagedBillingAccount(ctx, tx, result.TenantID, input.BillingInterval, input.AvouchClickID, now)
 	})
 	if err != nil {
 		return nil, err
@@ -485,13 +476,13 @@ func (s *Store) CreatePendingSocialConfirmation(ctx context.Context, entry Pendi
 			INSERT INTO pending_social_confirmations (
 				id, token_hash, provider, subject, observed_email, target_email, target_user_id,
 				team_name, jurisdiction, locale, plan_code, billing_interval, accepted_tos_at,
-				return_path, remember_me, expires_at, created_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				return_path, remember_me, expires_at, created_at, avouch_click_id
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''))
 		`, uuid.New(), tokenHash, provider, strings.TrimSpace(entry.Subject), strings.ToLower(strings.TrimSpace(entry.ObservedEmail)),
 			strings.ToLower(strings.TrimSpace(entry.TargetEmail)), targetUserID, strings.TrimSpace(entry.TeamName),
 			strings.ToUpper(strings.TrimSpace(entry.Jurisdiction)), strings.TrimSpace(entry.Locale), strings.ToLower(strings.TrimSpace(entry.PlanCode)),
 			strings.ToLower(strings.TrimSpace(entry.BillingInterval)), acceptedTOS, strings.TrimSpace(entry.ReturnPath), entry.RememberMe,
-			entry.ExpiresAt, now)
+			entry.ExpiresAt, now, NormalizeAvouchClickID(entry.AvouchClickID))
 		if err != nil {
 			return fmt.Errorf("insert pending social confirmation: %w", err)
 		}
@@ -524,11 +515,11 @@ func (s *Store) ConsumePendingSocialConfirmation(ctx context.Context, token stri
 		WHERE token_hash = ?
 		RETURNING provider, subject, observed_email, target_email, CAST(target_user_id AS VARCHAR),
 		          team_name, jurisdiction, locale, plan_code, billing_interval, accepted_tos_at,
-		          return_path, remember_me, expires_at
+		          return_path, remember_me, expires_at, COALESCE(avouch_click_id, '')
 	`, tokenHash).Scan(
 		&entry.Provider, &entry.Subject, &entry.ObservedEmail, &entry.TargetEmail, &targetUserID,
 		&entry.TeamName, &entry.Jurisdiction, &entry.Locale, &entry.PlanCode, &entry.BillingInterval,
-		&acceptedTOS, &entry.ReturnPath, &entry.RememberMe, &entry.ExpiresAt,
+		&acceptedTOS, &entry.ReturnPath, &entry.RememberMe, &entry.ExpiresAt, &entry.AvouchClickID,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrSocialConfirmationInvalid

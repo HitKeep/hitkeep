@@ -199,6 +199,7 @@ describe('Signup', () => {
         expect(payload?.['jurisdiction']).toBe('EU');
         expect(payload?.['locale']).toBe('en');
         expect(payload?.['accepted_tos']).toBe(true);
+        expect(payload).not.toHaveProperty('sc_click');
         expect(signupTrackingMock.trackEvent).toHaveBeenCalledWith('signup_started', {
             jurisdiction: 'EU',
             plan: 'free',
@@ -334,7 +335,8 @@ describe('Signup', () => {
     it('hydrates and submits paid annual intent from query params', () => {
         queryParams = {
             plan: 'business',
-            billing: 'annual'
+            billing: 'annual',
+            sc_click: 'A_b-3.9~Z'
         };
         cloudServiceMock.signup.mockReturnValue(
             of({
@@ -357,10 +359,13 @@ describe('Signup', () => {
         const payload = cloudServiceMock.signup.mock.calls.at(-1)?.[0] as Record<string, unknown> | undefined;
         expect(payload?.['plan_code']).toBe('business');
         expect(payload?.['billing']).toBe('annual');
+        expect(payload?.['sc_click']).toBe('A_b-3.9~Z');
+        expect(JSON.stringify(signupTrackingMock.trackEvent.mock.calls)).not.toContain('A_b-3.9~Z');
         expect(signupTrackingMock.trackEvent.mock.calls.some(([name, properties]) => name === 'signup_started' && properties?.plan === 'business' && properties?.interval === 'annual')).toBe(true);
     });
 
     it('starts social signup after region selection and records provider-only growth metadata', () => {
+        queryParams = { lang: 'en', sc_click: 'click_123' };
         authServiceMock.startSocial.mockReturnValue(of({ auth_url: 'https://accounts.example.com/authorize' }));
         component['socialProviders'].set([{ id: 'github', display_name: 'GitHub' }]);
         component['selectedPlan'].set('pro');
@@ -370,7 +375,7 @@ describe('Signup', () => {
 
         expect(authServiceMock.startSocial).toHaveBeenCalledWith('github', {
             flow: 'signup',
-            return_url: '/signup/social/complete?plan=pro&billing=annual&region=EU'
+            return_url: '/signup/social/complete?plan=pro&billing=annual&region=EU&sc_click=click_123&lang=en'
         });
         expect(signupTrackingMock.trackEvent).toHaveBeenCalledWith('signup_started', {
             jurisdiction: 'EU',
@@ -432,6 +437,7 @@ describe('Signup', () => {
             lang: 'de',
             utm_source: 'hitkeep_docs',
             utm_campaign: 'agency_pilot',
+            sc_click: 'click_123',
             plan: 'business',
             billing: 'annual',
             error: 'exists'
@@ -452,6 +458,7 @@ describe('Signup', () => {
         expect(href).toContain('email=user%40example.com');
         expect(href).toContain('utm_source=hitkeep_docs');
         expect(href).toContain('utm_campaign=agency_pilot');
+        expect(new URL(href).searchParams.get('sc_click')).toBe('click_123');
         expect(href).toContain('plan=business');
         expect(href).toContain('billing=annual');
         expect(href).not.toContain('region=');

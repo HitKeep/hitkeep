@@ -231,6 +231,7 @@ func openAPIV1CorePaths() map[string]any {
 						"team_name":    map[string]any{"type": "string"},
 						"plan_code":    map[string]any{"type": "string", "enum": []string{"free", "pro", "business"}},
 						"billing":      map[string]any{"type": "string", "enum": []string{"monthly", "annual"}},
+						"sc_click":     map[string]any{"type": "string", "maxLength": 200, "pattern": "^[A-Za-z0-9._~-]+$", "description": "Optional Avouch creator click ID for the new team."},
 						"accepted_tos": map[string]any{"type": "boolean"},
 						"jurisdiction": map[string]any{"type": "string"},
 						"locale":       map[string]any{"type": "string"},
