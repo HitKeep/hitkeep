@@ -84,6 +84,7 @@ type createCustomerInput struct {
 }
 
 type createCheckoutSessionInput struct {
+	CampaignClickID              string
 	PaymentMethodConfigurationID string
 	AllowPromotionCodes          bool
 	IdempotencyKey               string
@@ -199,6 +200,7 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 }
 
 type signupRequest struct {
+	CampaignClickID string `json:"sc_click,omitempty"`
 	ReturnURL       string `json:"return_url,omitempty"`
 	Email           string `json:"email"`
 	Password        string `json:"password"`
@@ -315,6 +317,7 @@ func (h *handler) handleSignup() http.HandlerFunc {
 		}
 
 		token, err := h.ctx.Store.CreatePendingSignup(r.Context(), database.PendingSignupEntry{
+			CampaignClickID: req.CampaignClickID,
 			Email:           req.Email,
 			HashedPassword:  hashedPassword,
 			GivenName:       req.GivenName,
@@ -445,12 +448,14 @@ func (h *handler) handleVerifySignup() http.HandlerFunc {
 		}
 
 		account, err := h.ctx.Store.CreateManagedCloudAccount(r.Context(), database.CreateManagedCloudAccountInput{
-			Email:          entry.Email,
-			HashedPassword: entry.HashedPassword,
-			GivenName:      entry.GivenName,
-			LastName:       entry.LastName,
-			TeamName:       teamName,
-			Locale:         entry.Locale,
+			CampaignClickID: entry.CampaignClickID,
+			BillingInterval: entry.BillingInterval,
+			Email:           entry.Email,
+			HashedPassword:  entry.HashedPassword,
+			GivenName:       entry.GivenName,
+			LastName:        entry.LastName,
+			TeamName:        teamName,
+			Locale:          entry.Locale,
 		})
 		if errors.Is(err, database.ErrUserEmailAlreadyExists) {
 			http.Redirect(w, r, signupURL("exists"), http.StatusFound)
@@ -462,17 +467,6 @@ func (h *handler) handleVerifySignup() http.HandlerFunc {
 			return
 		}
 
-		if err := h.ctx.Store.UpsertCloudBillingAccount(r.Context(), database.CloudBillingAccount{
-			TenantID:           account.TenantID,
-			PlanCode:           database.CloudPlanFree,
-			PlanName:           planNameForCode(database.CloudPlanFree),
-			BillingInterval:    normalizeBillingInterval(entry.BillingInterval),
-			SubscriptionStatus: database.CloudSubscriptionStatusFree,
-		}); err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to initialize cloud billing account", "error", err, "team_id", account.TenantID)
-			http.Redirect(w, r, signupURL("expired"), http.StatusFound)
-			return
-		}
 		if _, err := h.ctx.Store.RecordCloudConversionEvent(r.Context(), database.CloudConversionEvent{
 			TenantID:        account.TenantID,
 			EventName:       database.CloudConversionSignupVerified,

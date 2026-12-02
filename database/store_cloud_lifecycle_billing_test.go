@@ -254,28 +254,9 @@ func seedCloudLifecycleTeamWithoutSite(t *testing.T, store *Store, email string,
 
 func seedCloudLifecycleTeamWithoutBilling(t *testing.T, store *Store, email string, domain string, firstHitAt *time.Time) *ManagedCloudAccount {
 	t.Helper()
-	ctx := context.Background()
-	account, err := store.CreateManagedCloudAccount(ctx, CreateManagedCloudAccountInput{
-		Email:          email,
-		HashedPassword: "hashed",
-		TeamName:       email,
-		Locale:         "en",
-	})
-	if err != nil {
-		t.Fatalf("create unmanaged account for %s: %v", email, err)
-	}
-	site, err := store.CreateSite(ctx, account.UserID, domain)
-	if err != nil {
-		t.Fatalf("create unmanaged site for %s: %v", email, err)
-	}
-	if firstHitAt != nil {
-		if err := store.RecordHitActivity(ctx, []*api.Hit{{
-			SiteID:    site.ID,
-			Timestamp: firstHitAt.UTC(),
-			Path:      "/",
-		}}); err != nil {
-			t.Fatalf("record unmanaged hit activity for %s: %v", email, err)
-		}
+	account := seedCloudLifecycleTeam(t, store, email, domain, CloudPlanFree, CloudSubscriptionStatusFree, firstHitAt)
+	if err := store.Exec(t.Context(), `DELETE FROM cloud_billing_accounts WHERE tenant_id = ?`, account.TenantID); err != nil {
+		t.Fatalf("remove billing from unmanaged team fixture: %v", err)
 	}
 	return account
 }

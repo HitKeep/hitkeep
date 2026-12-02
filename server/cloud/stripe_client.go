@@ -101,6 +101,9 @@ func (c *stripeSDKClient) CreateCheckoutSession(ctx context.Context, input creat
 	}
 	setStripeVersionHeader(&params.Params)
 	setStripeIdempotencyKey(&params.Params, input.IdempotencyKey)
+	if input.CampaignClickID != "" {
+		params.SubscriptionData.Metadata["sc_click"] = input.CampaignClickID
+	}
 	if input.AllowPromotionCodes {
 		params.AllowPromotionCodes = new(true)
 	}

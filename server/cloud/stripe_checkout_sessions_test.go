@@ -75,6 +75,9 @@ func TestStripeCheckoutSessionWireContract(t *testing.T) {
 			if err := r.ParseForm(); err != nil {
 				t.Error(err)
 			}
+			if r.Form.Get("subscription_data[metadata][sc_click]") != "creator.wire~1" || r.Form.Get("subscription_data[metadata][tenant_id]") != teamID.String() {
+				t.Fatal("subscription metadata lost the creator or team")
+			}
 			if r.Form.Get("payment_method_configuration") != "pmc_example" || r.Form.Has("payment_method_types[0]") || r.Form.Get("billing_address_collection") != "required" || r.Form.Get("name_collection[business][optional]") != "true" || r.Form.Has("automatic_tax[enabled]") || r.Form.Has("tax_id_collection[enabled]") || r.Form.Get("consent_collection[terms_of_service]") != "required" || !strings.HasPrefix(r.Form.Get("custom_text[submit][message]"), "Endpreis") {
 				t.Errorf("unexpected checkout fields: %v", r.Form)
 			}
@@ -111,7 +114,7 @@ func TestStripeCheckoutSessionWireContract(t *testing.T) {
 	defer server.Close()
 	backend := stripe.GetBackendWithConfig(stripe.APIBackend, &stripe.BackendConfig{URL: new(server.URL), HTTPClient: server.Client(), MaxNetworkRetries: new(int64(0))})
 	client := &stripeSDKClient{client: stripe.NewClient("sk_fixture", stripe.WithBackends(&stripe.Backends{API: backend}))}
-	session, err := client.CreateCheckoutSession(t.Context(), createCheckoutSessionInput{PaymentMethodConfigurationID: "pmc_example", Locale: "de", AllowPromotionCodes: true, IdempotencyKey: "wire-key", CustomerID: "cus_wire", PriceID: "price_wire", TenantID: teamID, PlanCode: "pro", BillingInterval: "annual"})
+	session, err := client.CreateCheckoutSession(t.Context(), createCheckoutSessionInput{CampaignClickID: "creator.wire~1", PaymentMethodConfigurationID: "pmc_example", Locale: "de", AllowPromotionCodes: true, IdempotencyKey: "wire-key", CustomerID: "cus_wire", PriceID: "price_wire", TenantID: teamID, PlanCode: "pro", BillingInterval: "annual"})
 	if err != nil {
 		t.Fatal(err)
 	}

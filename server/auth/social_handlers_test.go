@@ -173,6 +173,30 @@ func TestSocialOAuthStateIsBoundToTheBrowserThatStartedAuthorization(t *testing.
 	}
 }
 
+func TestSocialSignupRetryPreservesIntentAndOnlyOneValidCreatorClick(t *testing.T) {
+	h, store := setupAuthTestEnv(t)
+	defer store.Close()
+	handle := strings.Repeat("A", 43)
+	for _, tc := range []struct{ query, want string }{
+		{"sc_click=creator.retry", "creator.retry"},
+		{"sc_click=one&sc_click=two", ""},
+		{"sc_click=invalid%2Fvalue", ""},
+	} {
+		state := shared.SocialOAuthState{Flow: "signup", ReturnPath: "/signup/social/complete?plan=pro&billing=annual&region=EU&lang=de&token=discard&native=" + handle + "&" + tc.query}
+		redirect, err := url.Parse(h.socialErrorRedirectURL(state, "social_provider_cancelled", true))
+		if err != nil || redirect.Path != "/signup" {
+			t.Fatalf("signup retry = %v, err=%v", redirect, err)
+		}
+		want := url.Values{"error": {"social_provider_cancelled"}, "plan": {"pro"}, "billing": {"annual"}, "region": {"EU"}, "lang": {"de"}, "returnUrl": {shared.NativeAuthReturnPath(handle)}, "oauth": {"1"}}
+		if tc.want != "" {
+			want.Set("sc_click", tc.want)
+		}
+		if redirect.Query().Encode() != want.Encode() {
+			t.Errorf("retry query = %v, want %v", redirect.Query(), want)
+		}
+	}
+}
+
 func TestSocialCloudSignupCreatesFreeAndPaidAccounts(t *testing.T) {
 	for _, testCase := range []struct {
 		name               string
@@ -514,6 +538,7 @@ func TestMicrosoftSocialSignupCreatesAccountOnlyAfterHitKeepConfirmation(t *test
 	body, _ := json.Marshal(map[string]any{
 		"completion_token": completionToken,
 		"email":            "new-owner@example.com",
+		"sc_click":         "creator.microsoft",
 		"team_name":        "Confirmed Team",
 		"plan_code":        "business",
 		"billing":          "annual",
@@ -551,6 +576,10 @@ func TestMicrosoftSocialSignupCreatesAccountOnlyAfterHitKeepConfirmation(t *test
 	user, err := store.GetUserByEmail(context.Background(), "new-owner@example.com")
 	if err != nil || user == nil || user.PasswordLoginEnabled {
 		t.Fatalf("unexpected confirmed Microsoft user: user=%+v err=%v", user, err)
+	}
+	var click string
+	if err := store.DB().QueryRowContext(t.Context(), `SELECT campaign_click_id FROM cloud_billing_accounts WHERE tenant_id = (SELECT active_tenant_id FROM user_preferences WHERE user_id=?)`, user.ID).Scan(&click); err != nil || click != "creator.microsoft" {
+		t.Fatalf("Microsoft confirmation lost referral: %q, %v", click, err)
 	}
 	identity, err := store.GetSocialIdentity(context.Background(), "microsoft", subject)
 	if err != nil || identity == nil || identity.UserID != user.ID {

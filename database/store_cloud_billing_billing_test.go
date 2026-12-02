@@ -41,14 +41,20 @@ func TestUpsertCloudBillingAccountRoundTrips(t *testing.T) {
 	store := newSharedTestFixtureStore(t)
 
 	account, err := store.CreateManagedCloudAccount(context.Background(), CreateManagedCloudAccountInput{
-		Email:          "billing-owner@example.com",
-		HashedPassword: "hashed",
-		TeamName:       "Billing Team",
+		Email:           "billing-owner@example.com",
+		HashedPassword:  "hashed",
+		TeamName:        "Billing Team",
+		BillingInterval: CloudBillingIntervalAnnual,
+		CampaignClickID: "a.b_c~D-42",
 	})
 	if err != nil {
 		t.Fatalf("create managed cloud account: %v", err)
 	}
 
+	initial, err := store.GetCloudBillingAccount(t.Context(), account.TenantID)
+	if err != nil || initial.PlanCode != CloudPlanFree || initial.BillingInterval != CloudBillingIntervalAnnual || initial.CampaignClickID != "a.b_c~D-42" {
+		t.Fatalf("initial billing account = %+v, err=%v", initial, err)
+	}
 	err = store.UpsertCloudBillingAccount(context.Background(), CloudBillingAccount{
 		TenantID:             account.TenantID,
 		PlanCode:             CloudPlanPro,
@@ -57,6 +63,7 @@ func TestUpsertCloudBillingAccountRoundTrips(t *testing.T) {
 		StripeCustomerID:     "cus_123",
 		StripeSubscriptionID: "sub_123",
 		StripePriceID:        "price_123",
+		CampaignClickID:      "replacement",
 	})
 	if err != nil {
 		t.Fatalf("upsert cloud billing account: %v", err)
@@ -87,6 +94,11 @@ func TestUpsertCloudBillingAccountRoundTrips(t *testing.T) {
 	}
 	if bySubscription.TenantID != account.TenantID {
 		t.Fatalf("expected subscription lookup tenant %s, got %s", account.TenantID, bySubscription.TenantID)
+	}
+	for _, account := range []*CloudBillingAccount{got, byCustomer, bySubscription} {
+		if account.CampaignClickID != "a.b_c~D-42" {
+			t.Fatalf("billing update changed creator click ID to %q", account.CampaignClickID)
+		}
 	}
 }
 
