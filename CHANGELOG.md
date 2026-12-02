@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.20.1 (2026-12-02)
+
+## What's Changed
+* fix(cloud): preserve creator campaign attribution through subscription checkout by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/517
+* chore(data): refresh AI agents and spam detection lists by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/518
+* chore(data): refresh embedded IP location and ASN metadata by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/520
+* ci(release): credit pull request authors and first-time contributors by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/522
+* chore(security): refresh default spam filter data by @hitkeep-automation[bot] in https://github.com/HitKeep/hitkeep/pull/523
+
+
+**Full Changelog**: https://github.com/HitKeep/hitkeep/compare/v2.20.0...v2.20.1
+
 ## [2.20.0](https://github.com/HitKeep/hitkeep/compare/v2.19.0...v2.20.0) (2026-11-29)
 
 
