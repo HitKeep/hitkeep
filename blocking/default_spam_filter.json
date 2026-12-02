@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-02T12:29:32.199473Z",
+  "generated_at": "2026-12-02T15:41:21.771056481Z",
   "sources": {
     "matomo_referrer_spam_list": "https://raw.githubusercontent.com/matomo-org/referrer-spam-list/master/spammers.txt",
     "spamhaus_drop": "https://www.spamhaus.org/drop/drop_v4.json",
@@ -7,7 +7,7 @@
   },
   "source_metadata": {
     "spamhaus_drop": {
-      "timestamp": 1796203604,
+      "timestamp": 1796223404,
       "copyright": "(c) 2026 The Spamhaus Project SLU",
       "terms": "https://www.spamhaus.org/drop/terms/"
     },
@@ -3817,6 +3817,7 @@
     "31.57.184.0/24",
     "31.57.185.0/24",
     "31.59.163.0/24",
+    "31.76.118.0/24",
     "31.76.32.0/24",
     "36.0.128.0/17",
     "36.0.8.0/21",
@@ -3989,6 +3990,7 @@
     "61.11.224.0/19",
     "61.45.251.0/24",
     "62.204.41.0/24",
+    "62.233.51.0/24",
     "62.60.130.0/24",
     "62.60.131.0/24",
     "62.60.134.0/24",
