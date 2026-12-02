@@ -1024,13 +1024,32 @@ func (h *handler) socialErrorRedirectURL(state shared.SocialOAuthState, code str
 	case "link":
 		return appurl.Path(h.ctx.Config.PublicURL, "/settings?tab=security&social="+url.QueryEscape(code))
 	case "signup":
-		retry := "/signup?error=" + url.QueryEscape(code) + oauthQuery
-		if u, err := url.Parse(state.ReturnPath); err == nil && u.Path == "/signup/social/complete" {
-			if clicks := u.Query()["sc_click"]; len(clicks) == 1 && database.NormalizeAvouchClickID(clicks[0]) != "" {
-				retry += "&sc_click=" + url.QueryEscape(clicks[0])
+		retry := url.Values{"error": {code}}
+		if continueOAuth {
+			retry.Set("oauth", "1")
+		}
+		if u, err := url.ParseRequestURI(state.ReturnPath); err == nil && u.Path == "/signup/social/complete" {
+			query := u.Query()
+			if plan := normalizeSocialPlan(query.Get("plan")); plan != "" {
+				retry.Set("plan", plan)
+			}
+			if billing := normalizeSocialBilling(query.Get("billing")); billing != "" {
+				retry.Set("billing", billing)
+			}
+			if region := query.Get("region"); region == "EU" || region == "US" {
+				retry.Set("region", region)
+			}
+			if lang := query.Get("lang"); lang != "" {
+				retry.Set("lang", localization.NormalizeLocale(lang))
+			}
+			if clicks := query["sc_click"]; len(clicks) == 1 && database.NormalizeAvouchClickID(clicks[0]) != "" {
+				retry.Set("sc_click", clicks[0])
+			}
+			if path := nativeSignupReturnPath(state.ReturnPath); shared.NativeAuthHandle(path) != "" {
+				retry.Set("returnUrl", path)
 			}
 		}
-		return appurl.Path(h.ctx.Config.PublicURL, retry)
+		return appurl.Path(h.ctx.Config.PublicURL, "/signup?"+retry.Encode())
 	case "invite":
 		query := url.Values{"token": {state.InviteToken}, "error": {code}}
 		return appurl.Path(h.ctx.Config.PublicURL, "/accept-invite?"+query.Encode())
