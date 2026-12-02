@@ -59,14 +59,14 @@ describe('Login verified-primary MFA continuation with the real router', () => {
     });
 
     it.each([`/settings?deletion_attempt=${'a'.repeat(43)}`, `/auth/native/consent?request=${'b'.repeat(43)}`, `/auth/native/manage?request=${'c'.repeat(43)}`])('keeps %s after fragment cleanup and successful MFA', async (target) => {
-        const harness = await RouterTestingHarness.create(`/login?returnUrl=${encodeURIComponent(target)}#mfa_challenge=${challenge}`);
+        const harness = await RouterTestingHarness.create();
+        const login = await harness.navigate(['/login'], { queryParams: { returnUrl: target }, fragment: `mfa_challenge=${challenge}` }, Login);
         await harness.fixture.whenStable();
         const router = TestBed.inject(Router);
         expect(router.parseUrl(router.url).fragment).toBeNull();
         expect(router.parseUrl(router.url).queryParams['returnUrl']).toBe(target);
         expect(auth.resumeMfa).toHaveBeenCalledWith(challenge);
 
-        const login = harness.routeDebugElement!.componentInstance as Login;
         const assign = vi.fn();
         vi.spyOn(TestBed.inject(DOCUMENT), 'defaultView', 'get').mockReturnValue({ location: { assign } } as unknown as Document['defaultView']);
         login['loginForm'].mfaCode().control().setValue('123456');
