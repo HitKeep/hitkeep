@@ -57,12 +57,12 @@ func (s *Store) CreatePendingSignup(ctx context.Context, entry PendingSignupEntr
 	}
 
 	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO pending_signups (token, email, hashed_password, given_name, last_name, team_name, jurisdiction, locale, plan_code, billing_interval, accepted_tos_at, expires_at, verification_sent_at, avouch_click_id)
+		INSERT INTO pending_signups (token, email, hashed_password, given_name, last_name, team_name, jurisdiction, locale, plan_code, billing_interval, accepted_tos_at, expires_at, verification_sent_at, campaign_click_id)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''))`,
 		token, entry.Email, entry.HashedPassword, entry.GivenName, entry.LastName,
 		entry.TeamName, entry.Jurisdiction, entry.Locale, entry.PlanCode, entry.BillingInterval,
 		sql.NullTime{Time: entry.AcceptedTosAt, Valid: !entry.AcceptedTosAt.IsZero()}, entry.ExpiresAt, now,
-		NormalizeAvouchClickID(entry.AvouchClickID),
+		NormalizeCampaignClickID(entry.CampaignClickID),
 	); err != nil {
 		return "", fmt.Errorf("insert pending signup: %w", err)
 	}
@@ -118,10 +118,10 @@ func (s *Store) CompletePendingSignup(ctx context.Context, token string) (*Pendi
 	var entry PendingSignupEntry
 	var acceptedTosAt sql.NullTime
 	err := s.db.QueryRowContext(ctx, `
-		SELECT email, hashed_password, given_name, last_name, team_name, jurisdiction, locale, plan_code, billing_interval, accepted_tos_at, expires_at, COALESCE(avouch_click_id, '')
+		SELECT email, hashed_password, given_name, last_name, team_name, jurisdiction, locale, plan_code, billing_interval, accepted_tos_at, expires_at, COALESCE(campaign_click_id, '')
 		FROM pending_signups WHERE token = ?`, token,
 	).Scan(&entry.Email, &entry.HashedPassword, &entry.GivenName, &entry.LastName,
-		&entry.TeamName, &entry.Jurisdiction, &entry.Locale, &entry.PlanCode, &entry.BillingInterval, &acceptedTosAt, &entry.ExpiresAt, &entry.AvouchClickID)
+		&entry.TeamName, &entry.Jurisdiction, &entry.Locale, &entry.PlanCode, &entry.BillingInterval, &acceptedTosAt, &entry.ExpiresAt, &entry.CampaignClickID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrPendingSignupInvalid
 	}

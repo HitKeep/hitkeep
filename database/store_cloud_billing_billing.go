@@ -85,7 +85,7 @@ type CreateManagedCloudAccountInput struct {
 	TeamName        string
 	Locale          string
 	BillingInterval string
-	AvouchClickID   string
+	CampaignClickID string
 }
 
 type ManagedCloudAccount struct {
@@ -102,7 +102,7 @@ type CloudBillingAccount struct {
 	StripeCustomerID     string
 	StripeSubscriptionID string
 	StripePriceID        string
-	AvouchClickID        string `json:"-"`
+	CampaignClickID      string `json:"-"`
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 }
@@ -176,7 +176,7 @@ func (s *Store) CreateManagedCloudAccount(ctx context.Context, input CreateManag
 			return fmt.Errorf("could not initialize managed cloud user preferences: %w", err)
 		}
 
-		return createManagedBillingAccount(ctx, tx, result.TenantID, input.BillingInterval, input.AvouchClickID, now)
+		return createManagedBillingAccount(ctx, tx, result.TenantID, input.BillingInterval, input.CampaignClickID, now)
 	})
 	if err != nil {
 		return nil, err
@@ -270,7 +270,7 @@ func (s *Store) GetCloudBillingAccount(ctx context.Context, tenantID uuid.UUID) 
 	err := s.db.QueryRowContext(ctx, `
 			SELECT tenant_id, plan_code, plan_name, billing_interval, subscription_status,
 		       COALESCE(stripe_customer_id, ''), COALESCE(stripe_subscription_id, ''), COALESCE(stripe_price_id, ''),
-		       created_at, updated_at, COALESCE(avouch_click_id, '')
+		       created_at, updated_at, COALESCE(campaign_click_id, '')
 		FROM cloud_billing_accounts
 		WHERE tenant_id = ?
 	`, tenantID).Scan(
@@ -284,7 +284,7 @@ func (s *Store) GetCloudBillingAccount(ctx context.Context, tenantID uuid.UUID) 
 		&priceID,
 		&account.CreatedAt,
 		&account.UpdatedAt,
-		&account.AvouchClickID,
+		&account.CampaignClickID,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrCloudBillingAccountNotFound
@@ -476,7 +476,7 @@ func (s *Store) getCloudBillingAccountByField(ctx context.Context, field string,
 	query := fmt.Sprintf(`
 			SELECT tenant_id, plan_code, plan_name, billing_interval, subscription_status,
 		       COALESCE(stripe_customer_id, ''), COALESCE(stripe_subscription_id, ''), COALESCE(stripe_price_id, ''),
-		       created_at, updated_at, COALESCE(avouch_click_id, '')
+		       created_at, updated_at, COALESCE(campaign_click_id, '')
 		FROM cloud_billing_accounts
 		WHERE %s = ?
 	`, queryField)
@@ -492,7 +492,7 @@ func (s *Store) getCloudBillingAccountByField(ctx context.Context, field string,
 		&priceID,
 		&account.CreatedAt,
 		&account.UpdatedAt,
-		&account.AvouchClickID,
+		&account.CampaignClickID,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrCloudBillingAccountNotFound

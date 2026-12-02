@@ -578,7 +578,7 @@ func TestMicrosoftSocialSignupCreatesAccountOnlyAfterHitKeepConfirmation(t *test
 		t.Fatalf("unexpected confirmed Microsoft user: user=%+v err=%v", user, err)
 	}
 	var click string
-	if err := store.DB().QueryRowContext(t.Context(), `SELECT avouch_click_id FROM cloud_billing_accounts WHERE tenant_id = (SELECT active_tenant_id FROM user_preferences WHERE user_id=?)`, user.ID).Scan(&click); err != nil || click != "creator.microsoft" {
+	if err := store.DB().QueryRowContext(t.Context(), `SELECT campaign_click_id FROM cloud_billing_accounts WHERE tenant_id = (SELECT active_tenant_id FROM user_preferences WHERE user_id=?)`, user.ID).Scan(&click); err != nil || click != "creator.microsoft" {
 		t.Fatalf("Microsoft confirmation lost referral: %q, %v", click, err)
 	}
 	identity, err := store.GetSocialIdentity(context.Background(), "microsoft", subject)

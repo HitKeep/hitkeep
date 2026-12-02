@@ -68,7 +68,7 @@ func TestPendingSocialConfirmationIsHashedExpiringAndOneTime(t *testing.T) {
 	token, err := store.CreatePendingSocialConfirmation(ctx, PendingSocialConfirmation{
 		Provider: "microsoft", Subject: "tenant:object", ObservedEmail: "claim@example.com",
 		TargetEmail: "owner@example.com", TeamName: "Social Team", Jurisdiction: "EU", Locale: "en",
-		PlanCode: "pro", BillingInterval: "annual", AcceptedTosAt: time.Now().UTC(), AvouchClickID: "social.click",
+		PlanCode: "pro", BillingInterval: "annual", AcceptedTosAt: time.Now().UTC(), CampaignClickID: "social.click",
 	})
 	if err != nil {
 		t.Fatalf("create confirmation: %v", err)
@@ -85,7 +85,7 @@ func TestPendingSocialConfirmationIsHashedExpiringAndOneTime(t *testing.T) {
 	if err != nil {
 		t.Fatalf("consume confirmation: %v", err)
 	}
-	if entry.Subject != "tenant:object" || entry.TargetEmail != "owner@example.com" || entry.PlanCode != "pro" || entry.AvouchClickID != "social.click" {
+	if entry.Subject != "tenant:object" || entry.TargetEmail != "owner@example.com" || entry.PlanCode != "pro" || entry.CampaignClickID != "social.click" {
 		t.Fatalf("unexpected confirmation intent: %+v", entry)
 	}
 	if _, err := store.ConsumePendingSocialConfirmation(ctx, token); !errors.Is(err, ErrSocialConfirmationInvalid) {
@@ -149,13 +149,13 @@ func TestManagedSocialAccountStartsPasswordDisabledAndCountsSoleProvider(t *test
 	ctx := context.Background()
 	account, err := store.CreateManagedSocialAccount(ctx, CreateManagedSocialAccountInput{
 		Email: "new@social.test", HashedPassword: "inaccessible-placeholder", TeamName: "New Social Team", Locale: "en",
-		Provider: "github", Subject: "12345", ObservedEmail: "new@social.test", PlanCode: "business", BillingInterval: "annual", AvouchClickID: "creator~42",
+		Provider: "github", Subject: "12345", ObservedEmail: "new@social.test", PlanCode: "business", BillingInterval: "annual", CampaignClickID: "creator~42",
 	})
 	if err != nil {
 		t.Fatalf("create managed social account: %v", err)
 	}
 	var clickID string
-	if err := store.db.QueryRowContext(ctx, "SELECT avouch_click_id FROM cloud_billing_accounts WHERE tenant_id = ?", account.TenantID).Scan(&clickID); err != nil || clickID != "creator~42" {
+	if err := store.db.QueryRowContext(ctx, "SELECT campaign_click_id FROM cloud_billing_accounts WHERE tenant_id = ?", account.TenantID).Scan(&clickID); err != nil || clickID != "creator~42" {
 		t.Fatalf("managed social billing click ID = %q, err=%v", clickID, err)
 	}
 	user, err := store.GetUserByID(ctx, account.UserID)

@@ -114,7 +114,7 @@ func TestStripeCheckoutSessionWireContract(t *testing.T) {
 	defer server.Close()
 	backend := stripe.GetBackendWithConfig(stripe.APIBackend, &stripe.BackendConfig{URL: new(server.URL), HTTPClient: server.Client(), MaxNetworkRetries: new(int64(0))})
 	client := &stripeSDKClient{client: stripe.NewClient("sk_fixture", stripe.WithBackends(&stripe.Backends{API: backend}))}
-	session, err := client.CreateCheckoutSession(t.Context(), createCheckoutSessionInput{AvouchClickID: "creator.wire~1", PaymentMethodConfigurationID: "pmc_example", Locale: "de", AllowPromotionCodes: true, IdempotencyKey: "wire-key", CustomerID: "cus_wire", PriceID: "price_wire", TenantID: teamID, PlanCode: "pro", BillingInterval: "annual"})
+	session, err := client.CreateCheckoutSession(t.Context(), createCheckoutSessionInput{CampaignClickID: "creator.wire~1", PaymentMethodConfigurationID: "pmc_example", Locale: "de", AllowPromotionCodes: true, IdempotencyKey: "wire-key", CustomerID: "cus_wire", PriceID: "price_wire", TenantID: teamID, PlanCode: "pro", BillingInterval: "annual"})
 	if err != nil {
 		t.Fatal(err)
 	}

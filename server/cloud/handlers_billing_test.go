@@ -453,7 +453,7 @@ func TestCreatorSignupCreditsVerifiedTeamAtCheckout(t *testing.T) {
 			h.ctx.Mailer = mailer.NewWithDriver(mail, h.ctx.Config)
 			fake := h.stripe.(*fakeStripeClient)
 
-			body, err := json.Marshal(signupRequest{Email: tc.email, Password: "password123", PlanCode: "free", AcceptedTos: true, AvouchClickID: tc.click})
+			body, err := json.Marshal(signupRequest{Email: tc.email, Password: "password123", PlanCode: "free", AcceptedTos: true, CampaignClickID: tc.click})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -473,8 +473,8 @@ func TestCreatorSignupCreditsVerifiedTeamAtCheckout(t *testing.T) {
 					t.Fatalf("checkout: %d %s", w.Code, w.Body.String())
 				}
 			}
-			if fake.checkoutCalls != 1 || fake.lastCheckoutInput.AvouchClickID != tc.want {
-				t.Fatalf("%s checkout calls=%d, referral=%q", tc.email, fake.checkoutCalls, fake.lastCheckoutInput.AvouchClickID)
+			if fake.checkoutCalls != 1 || fake.lastCheckoutInput.CampaignClickID != tc.want {
+				t.Fatalf("%s checkout calls=%d, referral=%q", tc.email, fake.checkoutCalls, fake.lastCheckoutInput.CampaignClickID)
 			}
 		})
 	}

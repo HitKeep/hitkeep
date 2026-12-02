@@ -14,11 +14,11 @@ func TestPreparePendingSignupVerificationResendReusesEligibleSignup(t *testing.T
 	store := newSharedTestFixtureStore(t)
 	ctx := context.Background()
 	token, err := store.CreatePendingSignup(ctx, PendingSignupEntry{
-		Email:          "Mixed.Case@Example.com",
-		HashedPassword: "hashed",
-		TeamName:       "Test Team",
-		Locale:         "de",
-		AvouchClickID:  "creator-01",
+		Email:           "Mixed.Case@Example.com",
+		HashedPassword:  "hashed",
+		TeamName:        "Test Team",
+		Locale:          "de",
+		CampaignClickID: "creator-01",
 	})
 	if err != nil {
 		t.Fatalf("create pending signup: %v", err)
@@ -60,7 +60,7 @@ func TestPreparePendingSignupVerificationResendReusesEligibleSignup(t *testing.T
 		t.Fatalf("expires_at changed from %s to %s", expiresAt, gotExpiresAt)
 	}
 	entry, err := store.CompletePendingSignup(ctx, token)
-	if err != nil || entry.AvouchClickID != "creator-01" {
+	if err != nil || entry.CampaignClickID != "creator-01" {
 		t.Fatalf("complete resent signup: entry=%+v err=%v", entry, err)
 	}
 }

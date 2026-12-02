@@ -84,7 +84,7 @@ type createCustomerInput struct {
 }
 
 type createCheckoutSessionInput struct {
-	AvouchClickID                string
+	CampaignClickID              string
 	PaymentMethodConfigurationID string
 	AllowPromotionCodes          bool
 	IdempotencyKey               string
@@ -200,7 +200,7 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 }
 
 type signupRequest struct {
-	AvouchClickID   string `json:"sc_click,omitempty"`
+	CampaignClickID string `json:"sc_click,omitempty"`
 	ReturnURL       string `json:"return_url,omitempty"`
 	Email           string `json:"email"`
 	Password        string `json:"password"`
@@ -317,7 +317,7 @@ func (h *handler) handleSignup() http.HandlerFunc {
 		}
 
 		token, err := h.ctx.Store.CreatePendingSignup(r.Context(), database.PendingSignupEntry{
-			AvouchClickID:   req.AvouchClickID,
+			CampaignClickID: req.CampaignClickID,
 			Email:           req.Email,
 			HashedPassword:  hashedPassword,
 			GivenName:       req.GivenName,
@@ -448,7 +448,7 @@ func (h *handler) handleVerifySignup() http.HandlerFunc {
 		}
 
 		account, err := h.ctx.Store.CreateManagedCloudAccount(r.Context(), database.CreateManagedCloudAccountInput{
-			AvouchClickID:   entry.AvouchClickID,
+			CampaignClickID: entry.CampaignClickID,
 			BillingInterval: entry.BillingInterval,
 			Email:           entry.Email,
 			HashedPassword:  entry.HashedPassword,
