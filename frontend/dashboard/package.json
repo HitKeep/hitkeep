@@ -24,21 +24,21 @@
     },
     "private": true,
     "dependencies": {
-        "@angular/cdk": "~22.3.0",
-        "@angular/common": "^22.2.6",
-        "@angular/compiler": "^22.2.6",
-        "@angular/core": "^22.2.6",
-        "@angular/forms": "^22.2.6",
-        "@angular/platform-browser": "^22.2.6",
-        "@angular/router": "^22.2.6",
+        "@angular/cdk": "~22.3.2",
+        "@angular/common": "^22.3.2",
+        "@angular/compiler": "^22.3.2",
+        "@angular/core": "^22.3.2",
+        "@angular/forms": "^22.3.2",
+        "@angular/platform-browser": "^22.3.2",
+        "@angular/router": "^22.3.2",
         "@fontsource-variable/lexend": "^5.3.0",
         "@jsverse/transloco-locale": "^8.4.0",
         "@openng/icons": "^1.0.0",
-        "@openng/optimus-ui": "^2.1.0",
-        "@openng/optimus-ui-locale": "^2.1.0",
-        "@openng/optimus-ui-tailwindcss": "^2.1.0",
-        "@openng/optimus-ui-themes": "^2.1.0",
-        "@scalar/api-reference": "^1.81.0",
+        "@openng/optimus-ui": "^2.2.0",
+        "@openng/optimus-ui-locale": "^2.2.0",
+        "@openng/optimus-ui-tailwindcss": "^2.2.0",
+        "@openng/optimus-ui-themes": "^2.2.0",
+        "@scalar/api-reference": "^1.86.1",
         "@tailwindcss/postcss": "^4.3.5",
         "circle-flags": "^2.8.3",
         "echarts": "^6.1.0",
@@ -53,29 +53,29 @@
         "web-vitals": "^6.2.3"
     },
     "devDependencies": {
-        "@angular-devkit/schematics": "^22.2.7",
+        "@angular-devkit/schematics": "^22.3.0",
         "@angular-eslint/builder": "^22.8.0",
-        "@angular/build": "^22.2.7",
-        "@angular/cli": "^22.2.7",
-        "@angular/compiler-cli": "^22.2.6",
+        "@angular/build": "^22.3.0",
+        "@angular/cli": "^22.3.0",
+        "@angular/compiler-cli": "^22.3.2",
         "@eslint/js": "^10.0.1",
         "@jsverse/transloco": "^8.4.0",
         "@jsverse/transloco-optimize": "^8.4.0",
-        "@playwright/test": "^1.65.1",
+        "@playwright/test": "^1.65.2",
         "@types/markdown-it": "14.2.0",
-        "@vitest/browser-playwright": "^5.1.1",
-        "@vitest/coverage-v8": "^5.1.1",
+        "@vitest/browser-playwright": "^5.1.2",
+        "@vitest/coverage-v8": "^5.1.2",
         "angular-eslint": "22.8.0",
-        "baseline-browser-mapping": "^2.11.38",
+        "baseline-browser-mapping": "^2.11.41",
         "esbuild": "0.28.2",
-        "eslint": "^10.15.0",
+        "eslint": "^10.16.0",
         "jsdom": "^31.0.1",
-        "oxfmt": "^0.79.0",
-        "playwright": "^1.65.1",
-        "postcss": "^8.5.33",
+        "oxfmt": "^0.81.0",
+        "playwright": "^1.65.2",
+        "postcss": "^8.5.34",
         "typescript": "~6.0.3",
-        "typescript-eslint": "8.73.0",
-        "vitest": "^5.1.1"
+        "typescript-eslint": "8.74.0",
+        "vitest": "^5.1.2"
     },
     "engines": {
         "node": "26.13.1",
@@ -96,10 +96,10 @@
     "overrides": {
         "vite": "8.3.8",
         "@jsverse/transloco-optimize": {
-            "glob": "^14.0.6"
+            "glob": "^15.0.0"
         },
         "@scalar/json-magic": {
-            "undici": "^8.12.4"
+            "undici": "^8.14.0"
         },
         "zod": "4.6.7"
     },
@@ -114,12 +114,12 @@
         "@parcel/watcher@2.6.0": true,
         "fsevents@2.3.2": true,
         "fsevents@2.3.3": true,
-        "lmdb@3.5.6": true,
+        "lmdb@3.5.9": true,
         "vue-demi@0.14.10": true,
         "esbuild@0.28.2": true,
         "msgpackr-extract@3.0.7": true
     },
     "patchedDependencies": {
-        "@openng/optimus-ui@2.1.0": "patches/@openng/optimus-ui@2.1.0.patch"
+        "@openng/optimus-ui@2.2.0": "patches/@openng/optimus-ui@2.2.0.patch"
     }
 }
