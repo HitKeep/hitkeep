@@ -35,7 +35,29 @@ func (h *handler) handleGetSitesOverviewStats() http.HandlerFunc {
 			return
 		}
 
-		sites, err := h.listAccessibleSites(r.Context(), userID, apiClientAuth)
+		var (
+			sites []api.Site
+			teams []api.TeamSites
+			err   error
+		)
+		switch scope := r.URL.Query().Get("scope"); scope {
+		case "", "team":
+			sites, err = h.listAccessibleSites(r.Context(), userID, apiClientAuth)
+		case "teams":
+			// Cross-team overview is a dashboard view for people. API clients stay
+			// bound to the team their credential belongs to.
+			if userID == uuid.Nil || apiClientAuth != nil {
+				http.Error(w, "scope=teams requires a user session", http.StatusBadRequest)
+				return
+			}
+			teams, err = h.ctx.Store.GetSitesByTeam(r.Context(), userID)
+			for _, team := range teams {
+				sites = append(sites, team.Sites...)
+			}
+		default:
+			http.Error(w, "Invalid scope", http.StatusBadRequest)
+			return
+		}
 		if err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to get overview sites", "error", err, "user_id", userID, "tenant_id", apiClientAuthTenantID(apiClientAuth))
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
@@ -45,6 +67,7 @@ func (h *handler) handleGetSitesOverviewStats() http.HandlerFunc {
 		start, end := filterparams.ParseLenientAnalyticsRange(r.URL.Query())
 		response := api.SitesOverviewStatsResponse{
 			Sites: make([]api.SiteOverviewStats, 0, len(sites)),
+			Teams: teams,
 		}
 
 		for _, site := range sites {

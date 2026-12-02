@@ -1607,6 +1607,40 @@ describe('MainLayout', () => {
         expect(layoutContext.isContextPending()).toBe(false);
     });
 
+    it('switches team and opens the remembered site when a site from another team is opened', () => {
+        seedActiveSite();
+        const teams = TestBed.inject(TeamService);
+        const siteService = TestBed.inject(SiteService);
+        const next = teams.teams()[1];
+        const otherTeamSite = { id: '00000000-0000-0000-0000-0000000000dd', user_id: 'owner', domain: 'other-team.example.com', created_at: '' };
+        const neighbour = { ...otherTeamSite, id: '00000000-0000-0000-0000-0000000000ee', domain: 'aaa.example.com' };
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+        layoutContext.openSiteInTeam(next.id, otherTeamSite);
+
+        expect(navigate).toHaveBeenCalledWith(['/dashboard']);
+        httpMock.expectOne('/api/user/teams/active').flush({ active_team_id: next.id });
+        httpMock.expectOne('/api/user/teams').flush({ teams: teams.teams(), active_team_id: next.id });
+        httpMock.expectOne('/api/user/permissions').flush({ instance_role: 'user', permissions: {} });
+        httpMock.expectOne('/api/sites').flush([neighbour, otherTeamSite]);
+        expect(teams.activeTeamId()).toBe(next.id);
+        expect(siteService.activeSite()?.id).toBe(otherTeamSite.id);
+        expect(layoutContext.isContextPending()).toBe(false);
+    });
+
+    it('opens a site of the active team without switching team', () => {
+        const site = seedActiveSite();
+        const teams = TestBed.inject(TeamService);
+        const setActiveTeam = vi.spyOn(teams, 'setActiveTeam');
+        vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+        layoutContext.openSiteInTeam(teams.activeTeamId(), site);
+
+        expect(setActiveTeam).not.toHaveBeenCalled();
+        expect(TestBed.inject(SiteService).activeSite()?.id).toBe(site.id);
+        httpMock.expectNone('/api/user/teams/active');
+    });
+
     it('keeps the current settings section when selecting another site', () => {
         const siteService = TestBed.inject(SiteService);
         const firstSite = seedActiveSite();

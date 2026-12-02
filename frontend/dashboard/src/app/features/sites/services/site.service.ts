@@ -79,6 +79,11 @@ export class SiteService {
         localStorage.setItem(LAST_SITE_KEY, site.id);
     }
 
+    /** Remembers a site to restore on the next site load, for example after a team switch. */
+    rememberSite(siteId: string) {
+        localStorage.setItem(LAST_SITE_KEY, siteId);
+    }
+
     createSite(domain: string) {
         return this.http.post<Site>('/api/sites', { domain }).pipe(
             tap((newSite) => {

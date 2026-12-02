@@ -201,6 +201,13 @@
         },
         "errors": {
             "siteStatsFailed": "Statistiques indisponibles"
+        },
+        "teams": {
+            "siteCountOne": "1 site",
+            "siteCountMany": "{{count}} sites",
+            "activeTeam": "Équipe active",
+            "switchToTeam": "Passer à l'équipe",
+            "switchToTeamAria": "Passer à l'équipe {{team}}"
         }
     },
     "applicationError": {

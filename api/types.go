@@ -839,6 +839,17 @@ type SiteOverviewStats struct {
 
 type SitesOverviewStatsResponse struct {
 	Sites []SiteOverviewStats `json:"sites"`
+	// Teams is only set when the overview is requested with scope=teams. It lists
+	// every team the user belongs to with the sites they can open there.
+	Teams []TeamSites `json:"teams,omitempty"`
+}
+
+// TeamSites groups the sites a user can open in one team.
+type TeamSites struct {
+	ID      uuid.UUID `json:"id"`
+	Name    string    `json:"name"`
+	LogoURL string    `json:"logo_url"`
+	Sites   []Site    `json:"sites"`
 }
 
 type GoalSeriesPoint struct {

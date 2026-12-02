@@ -815,6 +815,49 @@ func TestHandleGetSitesOverviewStats(t *testing.T) {
 	if len(response.Sites) != 1 || response.Sites[0].SiteID != siteBeta.ID {
 		t.Fatalf("expected API client response to be scoped to beta, got %+v", response.Sites)
 	}
+	if len(response.Teams) != 0 {
+		t.Fatalf("expected no team groups without scope=teams, got %+v", response.Teams)
+	}
+
+	teamsURL := statsURL + "&scope=teams"
+	req = httptest.NewRequest(http.MethodGet, teamsURL, nil)
+	req = req.WithContext(context.WithValue(req.Context(), shared.UserIDKey, userID))
+	w = httptest.NewRecorder()
+	h.handleGetSitesOverviewStats().ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected scope=teams status %d, got %d: %s", http.StatusOK, w.Code, w.Body.String())
+	}
+	response = api.SitesOverviewStatsResponse{}
+	if err := json.UnmarshalRead(w.Body, &response); err != nil {
+		t.Fatalf("decode scope=teams overview response: %v", err)
+	}
+	if len(response.Teams) == 0 {
+		t.Fatalf("expected team groups with scope=teams, got none")
+	}
+	grouped := 0
+	for _, team := range response.Teams {
+		grouped += len(team.Sites)
+	}
+	if grouped != len(response.Sites) || findOverviewStats(response.Sites, siteAlpha.ID) == nil || findOverviewStats(response.Sites, siteBeta.ID) == nil {
+		t.Fatalf("expected one stats row per grouped site, got teams %+v and stats %+v", response.Teams, response.Sites)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, teamsURL, nil)
+	req = req.WithContext(context.WithValue(req.Context(), shared.UserIDKey, userID))
+	req = req.WithContext(context.WithValue(req.Context(), shared.APIClientAuthKey, apiClientAuth))
+	w = httptest.NewRecorder()
+	h.handleGetSitesOverviewStats().ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected API client scope=teams status %d, got %d", http.StatusBadRequest, w.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, statsURL+"&scope=everything", nil)
+	req = req.WithContext(context.WithValue(req.Context(), shared.UserIDKey, userID))
+	w = httptest.NewRecorder()
+	h.handleGetSitesOverviewStats().ServeHTTP(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected invalid scope status %d, got %d", http.StatusBadRequest, w.Code)
+	}
 }
 
 func findOverviewStats(rows []api.SiteOverviewStats, siteID uuid.UUID) *api.SiteOverviewStats {

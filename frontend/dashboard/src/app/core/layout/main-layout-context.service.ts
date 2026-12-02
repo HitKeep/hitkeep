@@ -129,11 +129,28 @@ export class MainLayoutContextService {
     }
 
     onTeamSelected(team: Team): void {
-        if (this.shareService.isShareMode() || this.isContextPending() || team.id === this.teamService.activeTeamId()) return;
+        this.switchTeam(team.id, '/overview');
+    }
+
+    /**
+     * Opens a site's dashboard. A site from another team switches the active team
+     * first, since every other page works on the active team only.
+     */
+    openSiteInTeam(teamId: string, site: Site): void {
+        if (teamId === this.teamService.activeTeamId()) {
+            this.onSiteSelected(site);
+            return;
+        }
+        this.switchTeam(teamId, '/dashboard', site);
+    }
+
+    private switchTeam(teamId: string, target: '/overview' | '/dashboard', site?: Site): void {
+        if (this.shareService.isShareMode() || this.isContextPending() || teamId === this.teamService.activeTeamId()) return;
+        if (site) this.siteService.rememberSite(site.id);
         this.isTeamSwitchPending.set(true);
-        void this.router.navigate(['/overview']);
+        void this.router.navigate([target]);
         this.teamService
-            .setActiveTeam(team.id)
+            .setActiveTeam(teamId)
             .pipe(
                 tap(() => {
                     this.siteService.sites.set([]);

@@ -50,6 +50,44 @@ app-report-range-toolbar + .hk-overview-toolbar {
     white-space: nowrap;
 }
 
+.hk-overview-team {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.hk-overview-team + .hk-overview-team {
+    margin-top: 0.75rem;
+}
+
+.hk-overview-team__header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+}
+
+.hk-overview-team__name {
+    margin: 0;
+    color: var(--p-text-color);
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.hk-overview-team__count,
+.hk-overview-team__active {
+    color: var(--p-text-muted-color);
+    font-size: 0.8125rem;
+}
+
+.hk-overview-team__active {
+    font-weight: 600;
+}
+
+.hk-overview-team__switch {
+    margin-left: auto;
+}
+
 .hk-overview-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));

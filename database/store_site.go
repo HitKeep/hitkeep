@@ -220,20 +220,60 @@ func (s *Store) GetSites(ctx context.Context, userID uuid.UUID) ([]api.Site, err
 		return nil, fmt.Errorf("could not resolve default tenant: %w", err)
 	}
 
-	canManageActiveTenantSites := false
-	if tenantRole, err := s.GetTenantRole(ctx, activeTenantID, userID); err == nil {
-		_, canManageActiveTenantSites = tenantRoleSiteRole(tenantRole)
+	return s.getSitesForTenant(ctx, userID, activeTenantID, defaultTenantID, instanceRole)
+}
+
+// GetSitesByTeam returns the sites the user can open in every team they belong to,
+// grouped by team. Each team applies the same access rule as GetSites does for the
+// active team, so the result equals what the user would see after switching to it.
+func (s *Store) GetSitesByTeam(ctx context.Context, userID uuid.UUID) ([]api.TeamSites, error) {
+	instanceRole, err := s.GetInstanceRole(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("could not get instance role: %w", err)
+	}
+	defaultTenantID, err := s.GetDefaultTenantID(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("could not resolve default tenant: %w", err)
+	}
+	teams, _, err := s.ListUserTeams(ctx, userID)
+	if err != nil {
+		return nil, err
 	}
 
-	var rows *sql.Rows
-	if instanceRole.HasPermission(auth.PermInstanceViewAllSites) || canManageActiveTenantSites {
+	grouped := make([]api.TeamSites, 0, len(teams))
+	for _, team := range teams {
+		sites, err := s.getSitesForTenant(ctx, userID, team.ID, defaultTenantID, instanceRole)
+		if err != nil {
+			return nil, err
+		}
+		grouped = append(grouped, api.TeamSites{
+			ID:      team.ID,
+			Name:    team.Name,
+			LogoURL: team.LogoURL,
+			Sites:   sites,
+		})
+	}
+	return grouped, nil
+}
+
+func (s *Store) getSitesForTenant(ctx context.Context, userID, tenantID, defaultTenantID uuid.UUID, instanceRole auth.InstanceRole) ([]api.Site, error) {
+	canManageTenantSites := false
+	if tenantRole, err := s.GetTenantRole(ctx, tenantID, userID); err == nil {
+		_, canManageTenantSites = tenantRoleSiteRole(tenantRole)
+	}
+
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if instanceRole.HasPermission(auth.PermInstanceViewAllSites) || canManageTenantSites {
 		rows, err = s.db.QueryContext(ctx, `
 			SELECT s.id, s.user_id, s.domain, s.data_retention_days, s.created_at
 			FROM sites s
 			LEFT JOIN site_tenants st ON st.site_id = s.id
 			WHERE COALESCE(st.tenant_id, ?) = ?
 			ORDER BY s.created_at DESC
-		`, defaultTenantID, activeTenantID)
+		`, defaultTenantID, tenantID)
 	} else {
 		rows, err = s.db.QueryContext(ctx, `
 			SELECT DISTINCT s.id, s.user_id, s.domain, s.data_retention_days, s.created_at
@@ -244,7 +284,7 @@ func (s *Store) GetSites(ctx context.Context, userID uuid.UUID) ([]api.Site, err
 				AND (s.user_id = ? OR sm.user_id IS NOT NULL)
 			ORDER BY s.created_at DESC
 		`,
-			userID, defaultTenantID, activeTenantID, userID,
+			userID, defaultTenantID, tenantID, userID,
 		)
 	}
 	if err != nil {
