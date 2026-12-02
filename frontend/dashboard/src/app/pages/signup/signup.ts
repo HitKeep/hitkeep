@@ -27,6 +27,7 @@ import { OAuthService } from '@services/oauth.service';
 import { CloudSignupTrackingService } from '@services/cloud-signup-tracking.service';
 import { BillingInterval, CloudPlanCode, CloudService, CloudSignupRequest } from '@services/cloud.service';
 import { cloudBillingReviewUrl, cloudPurchaseIntent, cloudPurchaseQuery } from '@core/utils/cloud-purchase-intent';
+import { signupClickQuery } from '@core/utils/signup-click';
 import { AUTH_FIELDSET_DESIGN_TOKENS, AUTH_SELECT_BUTTON_DESIGN_TOKENS } from '@core/theme/hitkeep-preset';
 import { AuthService, SocialProvider, SocialProviderID } from '@services/auth.service';
 
@@ -213,6 +214,7 @@ export class Signup {
             jurisdiction: this.currentJurisdiction(),
             locale: this.activeLanguage(),
             accepted_tos: true,
+            ...signupClickQuery(this.route.snapshot.queryParamMap),
             ...(this.nativeReturn ? { return_url: this.nativeReturn } : {})
         };
 
@@ -303,7 +305,8 @@ export class Signup {
         const query = new URLSearchParams({
             plan: this.selectedPlan(),
             billing: this.selectedBilling(),
-            region: this.currentJurisdiction()
+            region: this.currentJurisdiction(),
+            ...signupClickQuery(this.route.snapshot.queryParamMap)
         });
         if (this.route.snapshot.queryParamMap.has('lang')) query.set('lang', this.activeLanguage());
         if (this.isOAuthSignup) query.set('oauth', '1');
@@ -332,6 +335,8 @@ export class Signup {
         const url = new URL('/signup', Signup.REGION_BASE_URLS[jurisdiction]);
 
         this.appendPreservedQueryParams(url);
+        const { sc_click } = signupClickQuery(this.route.snapshot.queryParamMap);
+        if (sc_click) url.searchParams.set('sc_click', sc_click);
         const email = this.signupForm.email().value().trim().toLowerCase();
         const teamName = this.signupForm.teamName().value().trim();
         if (email !== '') {

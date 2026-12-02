@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -122,7 +123,7 @@ func TestCentralDeveloperMCPForwardsJSONProgressToken(t *testing.T) {
 }
 
 func TestCentralDeveloperMCPRejectsUncataloguedWorkspace(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	fallback := testRepository(t)
 	other := testRepository(t)
 	t.Setenv("HK_STATE_DIR", filepath.Join(t.TempDir(), "state"))
@@ -144,8 +145,18 @@ func TestCentralDeveloperMCPRejectsUncataloguedWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !result.IsError || !strings.Contains(result.StructuredContent.(map[string]any)["error"].(string), "configured fallback clone") {
-		t.Fatalf("uncatalogued workspace was accepted: %#v", result.StructuredContent)
+	structured, ok := result.StructuredContent.(map[string]any)
+	errorMessage, _ := structured["error"].(string)
+	if !result.IsError || !ok || !strings.Contains(errorMessage, "configured fallback clone") {
+		t.Fatalf("unexpected workspace rejection: %#v", result)
+	}
+	if len(result.Content) != 1 {
+		t.Fatalf("expected one text error envelope, got %#v", result.Content)
+	}
+	text, ok := result.Content[0].(*mcp.TextContent)
+	var fallbackEnvelope map[string]any
+	if !ok || json.Unmarshal([]byte(text.Text), &fallbackEnvelope) != nil || !reflect.DeepEqual(fallbackEnvelope, structured) {
+		t.Fatalf("text error envelope differs from structured content: %#v, %#v", result.Content[0], structured)
 	}
 }
 

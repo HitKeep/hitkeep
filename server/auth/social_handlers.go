@@ -62,6 +62,7 @@ type socialCompleteResponse struct {
 }
 
 type socialCloudSignupRequest struct {
+	CampaignClickID string `json:"sc_click,omitempty"`
 	CompletionToken string `json:"completion_token"`
 	Email           string `json:"email,omitempty"`
 	TeamName        string `json:"team_name"`
@@ -762,7 +763,8 @@ func (h *handler) sendSocialConfirmation(r *http.Request, completion shared.Soci
 		return errors.New("mailer is unavailable")
 	}
 	entry := database.PendingSocialConfirmation{
-		Provider: completion.Provider, Subject: completion.Subject, ObservedEmail: completion.ObservedEmail,
+		CampaignClickID: signup.CampaignClickID,
+		Provider:        completion.Provider, Subject: completion.Subject, ObservedEmail: completion.ObservedEmail,
 		TargetEmail: targetEmail, TargetUserID: targetUserID, TeamName: signup.TeamName,
 		Jurisdiction: signup.Jurisdiction, Locale: signup.Locale, PlanCode: signup.PlanCode,
 		BillingInterval: signup.BillingInterval, ReturnPath: nativeSignupReturnPath(completion.ReturnPath),
@@ -871,7 +873,8 @@ func (h *handler) handleSocialConfirmation() http.HandlerFunc {
 			Provider: entry.Provider, Subject: entry.Subject, ObservedEmail: entry.ObservedEmail,
 		}
 		signup := socialCloudSignupRequest{
-			TeamName: entry.TeamName, PlanCode: entry.PlanCode, BillingInterval: entry.BillingInterval,
+			CampaignClickID: entry.CampaignClickID,
+			TeamName:        entry.TeamName, PlanCode: entry.PlanCode, BillingInterval: entry.BillingInterval,
 			Jurisdiction: entry.Jurisdiction, Locale: entry.Locale, AcceptedTOS: true,
 		}
 		account, err := h.createSocialCloudAccount(r, completion, entry.TargetEmail, signup)
@@ -906,7 +909,8 @@ func (h *handler) createSocialCloudAccount(r *http.Request, completion shared.So
 		return nil, err
 	}
 	account, err := h.ctx.Store.CreateManagedSocialAccount(r.Context(), database.CreateManagedSocialAccountInput{
-		Email: email, HashedPassword: passwordHash, TeamName: req.TeamName, Locale: req.Locale,
+		CampaignClickID: req.CampaignClickID,
+		Email:           email, HashedPassword: passwordHash, TeamName: req.TeamName, Locale: req.Locale,
 		Provider: completion.Provider, Subject: completion.Subject, ObservedEmail: completion.ObservedEmail,
 		AppleClientID: completion.AppleClientID, AppleRefreshTokenCiphertext: completion.AppleRefreshTokenCiphertext,
 		PlanCode: req.PlanCode, BillingInterval: req.BillingInterval,
@@ -1020,7 +1024,32 @@ func (h *handler) socialErrorRedirectURL(state shared.SocialOAuthState, code str
 	case "link":
 		return appurl.Path(h.ctx.Config.PublicURL, "/settings?tab=security&social="+url.QueryEscape(code))
 	case "signup":
-		return appurl.Path(h.ctx.Config.PublicURL, "/signup?error="+url.QueryEscape(code)+oauthQuery)
+		retry := url.Values{"error": {code}}
+		if continueOAuth {
+			retry.Set("oauth", "1")
+		}
+		if u, err := url.ParseRequestURI(state.ReturnPath); err == nil && u.Path == "/signup/social/complete" {
+			query := u.Query()
+			if plan := normalizeSocialPlan(query.Get("plan")); plan != "" {
+				retry.Set("plan", plan)
+			}
+			if billing := normalizeSocialBilling(query.Get("billing")); billing != "" {
+				retry.Set("billing", billing)
+			}
+			if region := query.Get("region"); region == "EU" || region == "US" {
+				retry.Set("region", region)
+			}
+			if lang := query.Get("lang"); lang != "" {
+				retry.Set("lang", localization.NormalizeLocale(lang))
+			}
+			if clicks := query["sc_click"]; len(clicks) == 1 && database.NormalizeCampaignClickID(clicks[0]) != "" {
+				retry.Set("sc_click", clicks[0])
+			}
+			if path := nativeSignupReturnPath(state.ReturnPath); shared.NativeAuthHandle(path) != "" {
+				retry.Set("returnUrl", path)
+			}
+		}
+		return appurl.Path(h.ctx.Config.PublicURL, "/signup?"+retry.Encode())
 	case "invite":
 		query := url.Values{"token": {state.InviteToken}, "error": {code}}
 		return appurl.Path(h.ctx.Config.PublicURL, "/accept-invite?"+query.Encode())

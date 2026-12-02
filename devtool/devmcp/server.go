@@ -15,6 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"hitkeep/devtool"
+	json "hitkeep/jsonapi"
 )
 
 const (
@@ -333,12 +334,11 @@ func screenshotHandler(resolver appResolver) func(context.Context, *mcp.CallTool
 			Routes: input.Routes, Viewport: input.Viewport, Theme: input.Theme, Scale: input.Scale,
 			WaitMS: input.WaitMS, FullPage: input.FullPage, Selector: input.Selector, Anonymous: input.Anonymous,
 		})
-		toolResult, envelope, _ := output(app, "screenshot", result, captureErr)
-		if captureErr != nil {
-			return toolResult, envelope, nil
+		toolResult, envelope, err := output(app, "screenshot", result, captureErr)
+		if captureErr == nil {
+			appendScreenshotResourceLinks(toolResult, result)
 		}
-		appendScreenshotResourceLinks(toolResult, result)
-		return toolResult, envelope, nil
+		return toolResult, envelope, err
 	}
 }
 
@@ -371,13 +371,20 @@ func output(app *devtool.App, command string, data any, err error) (*mcp.CallToo
 	if app != nil {
 		workspaceID = app.WorkspaceID()
 	}
-	var envelope devtool.Envelope
-	if err != nil {
-		envelope = devtool.ErrorEnvelope(command, workspaceID, err)
-	} else {
-		envelope = devtool.SuccessEnvelope(command, workspaceID, data)
+	if err == nil {
+		return &mcp.CallToolResult{}, envelopeOutput{Envelope: devtool.SuccessEnvelope(command, workspaceID, data)}, nil
 	}
-	return &mcp.CallToolResult{IsError: err != nil}, envelopeOutput{Envelope: envelope}, nil
+	envelope := envelopeOutput{Envelope: devtool.ErrorEnvelope(command, workspaceID, err)}
+	// The SDK skips typed output and its text fallback for error results.
+	raw, marshalErr := json.Marshal(envelope)
+	if marshalErr != nil {
+		return nil, envelope, fmt.Errorf("marshal tool error envelope: %w", marshalErr)
+	}
+	return &mcp.CallToolResult{
+		IsError:           true,
+		StructuredContent: json.RawMessage(raw),
+		Content:           []mcp.Content{&mcp.TextContent{Text: string(raw)}},
+	}, envelope, nil
 }
 
 func tool(name, description string, annotation *mcp.ToolAnnotations) *mcp.Tool {

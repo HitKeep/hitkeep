@@ -65,7 +65,7 @@ describe('SocialSignup', () => {
                     provide: ActivatedRoute,
                     useValue: {
                         snapshot: {
-                            queryParamMap: convertToParamMap({ plan: 'pro', billing: 'monthly', region: 'EU' })
+                            queryParamMap: convertToParamMap({ plan: 'pro', billing: 'monthly', region: 'EU', sc_click: 'click_123' })
                         }
                     }
                 }
@@ -96,12 +96,14 @@ describe('SocialSignup', () => {
             billing: 'monthly',
             jurisdiction: 'EU',
             locale: 'en',
-            accepted_tos: true
+            accepted_tos: true,
+            sc_click: 'click_123'
         });
         const signupStarted = trackingMock.trackEvent.mock.calls.find(([name]) => name === 'signup_started');
         const signupProperties = signupStarted?.[1] as Record<string, unknown> | undefined;
         expect(signupProperties?.['auth_method']).toBe('social');
         expect(signupProperties?.['provider']).toBe('google');
+        expect(JSON.stringify(trackingMock.trackEvent.mock.calls)).not.toContain('click_123');
         expect(routerMock.navigateByUrl).toHaveBeenCalledWith('/signup/verified?plan=pro&billing=monthly');
     });
     it('does not install marketing tracking or emit callback events for Apple', () => {

@@ -440,6 +440,46 @@ func TestHandleSignupSendsVerificationEmail(t *testing.T) {
 	}
 }
 
+func TestCreatorSignupCreditsVerifiedTeamAtCheckout(t *testing.T) {
+	for _, tc := range []struct{ email, click, want string }{
+		{"creator@example.test", "creator.a~1-2_3", "creator.a~1-2_3"},
+		{"organic@example.test", "", ""},
+		{"invalid@example.test", "https://example.test", ""},
+	} {
+		t.Run(tc.email, func(t *testing.T) {
+			h, store := setupCloudTestHandler(t)
+			defer store.Close()
+			mail := &captureMailDriver{}
+			h.ctx.Mailer = mailer.NewWithDriver(mail, h.ctx.Config)
+			fake := h.stripe.(*fakeStripeClient)
+
+			body, err := json.Marshal(signupRequest{Email: tc.email, Password: "password123", PlanCode: "free", AcceptedTos: true, CampaignClickID: tc.click})
+			if err != nil {
+				t.Fatal(err)
+			}
+			w := httptest.NewRecorder()
+			h.handleSignup().ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/cloud/signup", bytes.NewReader(body)))
+			if w.Code != http.StatusCreated {
+				t.Fatalf("signup: %d %s", w.Code, w.Body.String())
+			}
+			verifySignupToken(t, h, extractCloudSignupToken(t, mail.textBody))
+			user := requireCloudSignupUser(t, store, tc.email)
+			for range 2 {
+				req := httptest.NewRequest(http.MethodPost, "/api/cloud/billing/checkout", strings.NewReader(`{"plan_code":"pro","billing":"monthly"}`))
+				req = req.WithContext(context.WithValue(req.Context(), shared.UserIDKey, user))
+				w = httptest.NewRecorder()
+				h.handleCreateBillingCheckoutSession().ServeHTTP(w, req)
+				if w.Code != http.StatusOK {
+					t.Fatalf("checkout: %d %s", w.Code, w.Body.String())
+				}
+			}
+			if fake.checkoutCalls != 1 || fake.lastCheckoutInput.CampaignClickID != tc.want {
+				t.Fatalf("%s checkout calls=%d, referral=%q", tc.email, fake.checkoutCalls, fake.lastCheckoutInput.CampaignClickID)
+			}
+		})
+	}
+}
+
 func TestHandleSignupDoesNotLogRawVerificationMailError(t *testing.T) {
 	h, store := setupCloudTestHandler(t)
 	defer store.Close()
