@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.20.2 (2026-12-02)
+
+## What's Changed
+* fix(cloud): carry creator referrals on Stripe Checkout Sessions by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/524
+
+
+**Full Changelog**: https://github.com/HitKeep/hitkeep/compare/v2.20.1...v2.20.2
+
 ## 2.20.1 (2026-12-02)
 
 ## What's Changed
