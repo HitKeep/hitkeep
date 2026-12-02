@@ -6,6 +6,7 @@
   "packages": {
     ".": {
       "changelog-path": "CHANGELOG.md",
+      "changelog-type": "github",
       "release-type": "go",
       "extra-files": [
         {
