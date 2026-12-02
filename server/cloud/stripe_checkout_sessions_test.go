@@ -62,7 +62,7 @@ func TestReuseCheckoutChecksAllCustomerSessions(t *testing.T) {
 func TestStripeCheckoutSessionWireContract(t *testing.T) {
 	teamID := uuid.New()
 	calls := 0
-	fixture := fmt.Sprintf(`{"id":"cs_wire","object":"checkout.session","url":"https://checkout.stripe.test/wire","mode":"subscription","status":"open","payment_status":"unpaid","customer":"cus_wire","currency":"eur","amount_subtotal":1200,"amount_total":1200,"metadata":{"tenant_id":%q,"plan_code":"pro","billing_interval":"monthly","price_id":"price_wire"}}`, teamID.String())
+	fixture := fmt.Sprintf(`{"id":"cs_wire","object":"checkout.session","client_reference_id":"creator.wire~1","url":"https://checkout.stripe.test/wire","mode":"subscription","status":"open","payment_status":"unpaid","customer":"cus_wire","currency":"eur","amount_subtotal":1200,"amount_total":1200,"metadata":{"tenant_id":%q,"plan_code":"pro","billing_interval":"monthly","price_id":"price_wire"}}`, teamID.String())
 	historical := strings.Replace(fixture, `"status":"open"`, `"status":"complete","subscription":{"id":"sub_old","object":"subscription","status":"canceled"}`, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
@@ -74,6 +74,9 @@ func TestStripeCheckoutSessionWireContract(t *testing.T) {
 		case "POST /v1/checkout/sessions":
 			if err := r.ParseForm(); err != nil {
 				t.Error(err)
+			}
+			if r.Form.Get("client_reference_id") != "creator.wire~1" {
+				t.Error("checkout session lost the referral click ID")
 			}
 			if r.Form.Get("subscription_data[metadata][sc_click]") != "creator.wire~1" || r.Form.Get("subscription_data[metadata][tenant_id]") != teamID.String() {
 				t.Fatal("subscription metadata lost the creator or team")
@@ -118,7 +121,7 @@ func TestStripeCheckoutSessionWireContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if session.CustomerID != "cus_wire" || session.TenantID != teamID.String() || session.Status != "open" || session.PriceID != "price_wire" || session.AmountTotal != 1200 {
+	if session.CampaignClickID != "creator.wire~1" || session.CustomerID != "cus_wire" || session.TenantID != teamID.String() || session.Status != "open" || session.PriceID != "price_wire" || session.AmountTotal != 1200 {
 		t.Fatalf("bad session projection: %+v", session)
 	}
 	sessions, err := client.ListCheckoutSessions(t.Context(), "cus_wire")
@@ -145,7 +148,7 @@ func TestStripeCheckoutSessionWireContract(t *testing.T) {
 }
 
 func TestReplaceOpenCheckout(t *testing.T) {
-	for _, change := range []string{"plan", "interval", "price", "locale", "promo-enabled", "promo-disabled"} {
+	for _, change := range []string{"plan", "interval", "price", "locale", "referral", "promo-enabled", "promo-disabled"} {
 		t.Run(change, func(t *testing.T) {
 			h, f := planCatalogTestHandler()
 			team := uuid.New()
@@ -162,6 +165,8 @@ func TestReplaceOpenCheckout(t *testing.T) {
 				input.BillingInterval = "monthly"
 			case "price":
 				input.PriceID = "price_new"
+			case "referral":
+				input.CampaignClickID = "creator.wire~1"
 			case "locale":
 				input.Locale = "de"
 			default:

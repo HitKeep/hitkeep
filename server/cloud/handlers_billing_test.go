@@ -65,7 +65,7 @@ func (f *fakeStripeClient) CreateCheckoutSession(_ context.Context, input create
 	if f.createCheckoutErr != nil {
 		return nil, f.createCheckoutErr
 	}
-	session := &checkoutSessionOutput{Locale: input.Locale, AllowPromotionCodes: input.AllowPromotionCodes, PriceID: input.PriceID, ID: "cs_test", URL: "https://checkout.stripe.test/session", Status: "open", PaymentStatus: "unpaid", CustomerID: input.CustomerID, TenantID: input.TenantID.String(), PlanCode: input.PlanCode, BillingInterval: input.BillingInterval, Currency: "eur", AmountSubtotal: 1200, AmountTotal: 1200}
+	session := &checkoutSessionOutput{CampaignClickID: input.CampaignClickID, Locale: input.Locale, AllowPromotionCodes: input.AllowPromotionCodes, PriceID: input.PriceID, ID: "cs_test", URL: "https://checkout.stripe.test/session", Status: "open", PaymentStatus: "unpaid", CustomerID: input.CustomerID, TenantID: input.TenantID.String(), PlanCode: input.PlanCode, BillingInterval: input.BillingInterval, Currency: "eur", AmountSubtotal: 1200, AmountTotal: 1200}
 	if f.checkoutCalls > 1 {
 		session.ID = fmt.Sprintf("cs_test_%d", f.checkoutCalls)
 	}

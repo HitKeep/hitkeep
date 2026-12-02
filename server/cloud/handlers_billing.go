@@ -102,6 +102,7 @@ type createCheckoutSessionInput struct {
 }
 
 type checkoutSessionOutput struct {
+	CampaignClickID     string
 	Locale              string
 	Jurisdiction        string
 	AllowPromotionCodes bool
