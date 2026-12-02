@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-16T15:56:24.163426Z",
+  "generated_at": "2026-12-02T12:31:36.457924Z",
   "sources": {
     "ai_robots_txt": "https://raw.githubusercontent.com/ai-robots-txt/ai.robots.txt/main/robots.json",
     "crawler_user_agents": "https://raw.githubusercontent.com/monperrus/crawler-user-agents/master/crawler-user-agents.json",
@@ -1038,6 +1038,16 @@
         "ai_robots_txt",
         "crawler_user_agents",
         "device_detector_bots"
+      ]
+    },
+    {
+      "token": "generalretrievalbot",
+      "name": "GeneralRetrievalBot",
+      "family": "AxionOrbital Space Inc.",
+      "category": "ai_search_indexer",
+      "respects_robots_txt": "yes",
+      "sources": [
+        "ai_robots_txt"
       ]
     },
     {
@@ -2364,6 +2374,17 @@
       "url": "https://scry.io/",
       "sources": [
         "ai_robots_txt"
+      ]
+    },
+    {
+      "token": "seltzsitemapfetcher",
+      "name": "SeltzSitemapFetcher",
+      "family": "SeltzSitemapFetcher",
+      "category": "other_ai",
+      "respects_robots_txt": "unclear",
+      "url": "https://seltz.ai/",
+      "sources": [
+        "crawler_user_agents"
       ]
     },
     {
