@@ -66,14 +66,10 @@ type PaidPlan = 'pro' | 'business';
                                 <p class="m-0 text-xs text-muted-color">{{ 'cloud.billing.priceNotice' | transloco }}</p>
                             } @else {
                                 <p-message severity="warn">{{ 'signup.verified.checkoutFailed' | transloco }}</p-message>
-                                <a pButton routerLink="/admin/team/overview" severity="secondary"
-                                    ><span pButtonLabel>{{ 'nav.teamOverview' | transloco }}</span></a
-                                >
+                                <a pButton routerLink="/admin/team/overview" severity="secondary"><span pButtonLabel>{{ 'nav.teamOverview' | transloco }}</span></a>
                             }
                             @if (alreadyPaid()) {
-                                <a pButton routerLink="/dashboard"
-                                    ><span pButtonLabel>{{ 'signup.recovery.dashboard' | transloco }}</span></a
-                                >
+                                <a pButton routerLink="/dashboard"><span pButtonLabel>{{ 'signup.recovery.dashboard' | transloco }}</span></a>
                             } @else {
                                 <p-button
                                     [label]="'signup.verified.continueFree' | transloco"
