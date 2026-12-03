@@ -13,13 +13,20 @@
         </div>
     </section>
 
-    @if (isGroupedByTeam() && teamGroups() === null) {
+    @if (isGroupedByTeam() && teamGroups() === null) { @if (loadFailed()) {
+    <section class="hk-overview-empty" aria-labelledby="overview-load-failed-title" aria-live="polite">
+        <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
+        <h2 id="overview-load-failed-title">{{ "overview.errors.loadFailedTitle" | transloco }}</h2>
+        <p>{{ "overview.errors.loadFailedDescription" | transloco }}</p>
+        <p-button [label]="'common.actions.retry' | transloco" icon="pi pi-refresh" [loading]="isStatsLoading()" (onClick)="refreshOverview()" />
+    </section>
+    } @else {
     <section class="hk-overview-grid" aria-busy="true" [attr.aria-label]="'overview.gridAria' | transloco">
         @for (placeholder of [1, 2, 3]; track placeholder) {
         <p-skeleton width="100%" height="14rem" />
         }
     </section>
-    } @else if (hasNoSites()) {
+    } } @else if (hasNoSites()) {
     <section class="hk-overview-empty" aria-labelledby="overview-no-sites-title" aria-live="polite">
         <i class="pi pi-globe" aria-hidden="true"></i>
         <h2 id="overview-no-sites-title">{{ "overview.empty.noSitesTitle" | transloco }}</h2>
@@ -32,7 +39,7 @@
         <h2 id="overview-no-matches-title">{{ "overview.empty.noMatchesTitle" | transloco }}</h2>
         <p>{{ "overview.empty.noMatchesDescription" | transloco }}</p>
     </section>
-    } @else if (isGroupedByTeam()) { @for (team of teamRows(); track team.id) { @if (team.rows.length > 0) {
+    } @else if (isGroupedByTeam()) { @for (team of teamRows(); track team.id) { @if (team.rows.length > 0 || !isSearching()) {
     <section class="hk-overview-team" [attr.aria-labelledby]="'overview-team-' + team.id">
         <header class="hk-overview-team__header">
             <h2 class="hk-overview-team__name" [id]="'overview-team-' + team.id">{{ team.name }}</h2>
@@ -53,11 +60,15 @@
             />
             }
         </header>
+        @if (team.rows.length > 0) {
         <div class="hk-overview-grid">
             @for (row of team.rows; track row.site.id) {
             <ng-container [ngTemplateOutlet]="siteCard" [ngTemplateOutletContext]="{ $implicit: row }" />
             }
         </div>
+        } @else {
+        <p class="hk-overview-team__empty">{{ "overview.teams.noSites" | transloco }}</p>
+        }
     </section>
     } } } @else {
     <section class="hk-overview-grid" [attr.aria-label]="'overview.gridAria' | transloco">

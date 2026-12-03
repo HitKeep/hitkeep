@@ -200,14 +200,17 @@
             "noTraffic": "Geen verkeer"
         },
         "errors": {
-            "siteStatsFailed": "Statistieken niet beschikbaar"
+            "siteStatsFailed": "Statistieken niet beschikbaar",
+            "loadFailedTitle": "Je teams konden niet worden geladen",
+            "loadFailedDescription": "Controleer je verbinding en probeer het opnieuw."
         },
         "teams": {
             "siteCountOne": "1 site",
             "siteCountMany": "{{count}} sites",
             "activeTeam": "Actief team",
             "switchToTeam": "Naar team wisselen",
-            "switchToTeamAria": "Naar team {{team}} wisselen"
+            "switchToTeamAria": "Naar team {{team}} wisselen",
+            "noSites": "Dit team heeft nog geen sites."
         }
     },
     "applicationError": {

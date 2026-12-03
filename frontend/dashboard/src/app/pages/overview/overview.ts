@@ -108,6 +108,9 @@ export class OverviewPage {
     /** Sites grouped by team, filled from the cross-team overview when the user belongs to several teams. */
     protected readonly teamGroups = signal<TeamSites[] | null>(null);
     protected readonly isGroupedByTeam = this.teamService.hasMultipleTeams;
+    /** Set when the grouped overview could not be loaded and there is no earlier result to show. */
+    protected readonly loadFailed = signal(false);
+    protected readonly isSearching = computed(() => this.searchTerm().trim() !== '');
 
     /** Every site shown on the page: all teams when grouped, otherwise the active team. */
     protected readonly overviewSites = computed<Site[]>(() => (this.isGroupedByTeam() ? (this.teamGroups()?.flatMap((team) => team.sites) ?? []) : this.siteService.sites()));
@@ -139,9 +142,10 @@ export class OverviewPage {
         return [...groups.filter((group) => group.isActive), ...groups.filter((group) => !group.isActive)];
     });
 
-    protected readonly hasVisibleRows = computed(() => (this.isGroupedByTeam() ? this.teamRows().some((group) => group.rows.length > 0) : this.siteRows().length > 0));
+    /** Grouped mode lists every team, empty ones included, unless a search hides the groups without matches. */
+    protected readonly hasVisibleRows = computed(() => (this.isGroupedByTeam() ? this.teamRows().some((group) => group.rows.length > 0) || (!this.isSearching() && this.teamRows().length > 0) : this.siteRows().length > 0));
 
-    protected readonly hasNoSites = computed(() => (this.isGroupedByTeam() ? this.teamGroups() !== null && this.overviewSites().length === 0 : this.siteService.sites().length === 0));
+    protected readonly hasNoSites = computed(() => (this.isGroupedByTeam() ? this.teamGroups()?.length === 0 : this.siteService.sites().length === 0));
 
     constructor() {
         effect(() => {
@@ -200,6 +204,7 @@ export class OverviewPage {
         const sequence = ++this.loadSequence;
         this.statsRequest?.unsubscribe();
         const scope = grouped ? 'teams' : 'team';
+        this.loadFailed.set(false);
         // Grouped mode learns the site list from the response; until then it shows the last known one.
         const sites = grouped ? this.overviewSitesUntracked() : untracked(() => this.siteService.sites());
         if (!grouped) this.teamGroups.set(null);
@@ -266,6 +271,8 @@ export class OverviewPage {
                         return;
                     }
                     this.siteStates.set(Object.fromEntries(sites.map((site) => [site.id, { status: 'error', stats: null } satisfies SiteStatsState])));
+                    // Without an earlier grouped result there are no cards to mark as failed.
+                    if (grouped && untracked(() => this.teamGroups()) === null) this.loadFailed.set(true);
                 }
             });
     }

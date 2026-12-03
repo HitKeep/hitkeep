@@ -235,9 +235,13 @@ func openAPIV1AdminSitePaths() map[string]any {
 				map[string]any{"200": jsonRefResp("Site", "#/components/schemas/Site"), "400": errResp("Invalid domain"), "409": errResp("Domain exists")}),
 		},
 		"/api/sites/overview": map[string]any{
-			"get": op([]string{"Sites"}, "Get sites overview stats", "Returns lightweight overview metrics and chart data for all sites visible to the caller.", secAnyAuth(), []any{
+			"get": op([]string{"Sites"}, "Get sites overview stats", "Returns lightweight overview metrics and chart data for the sites visible to the caller. The default team scope covers the active team, or the API key's team. The teams scope covers every team the signed-in user belongs to and also returns the sites grouped by team.", secAnyAuth(), []any{
 				paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"),
-			}, nil, map[string]any{"200": jsonRefResp("Sites overview stats", "#/components/schemas/SitesOverviewStatsResponse")}),
+				map[string]any{"name": "scope", "in": "query", "description": "team (default) returns the active team's sites. teams returns the sites of every team the user belongs to, grouped in the teams field; it requires a dashboard session and is rejected for API keys.", "schema": map[string]any{"type": "string", "enum": []string{"team", "teams"}, "default": "team"}},
+			}, nil, map[string]any{
+				"200": jsonRefResp("Sites overview stats", "#/components/schemas/SitesOverviewStatsResponse"),
+				"400": errResp("Invalid scope, or scope=teams without a user session"),
+			}),
 		},
 		"/api/sites/{id}": map[string]any{
 			"delete": op([]string{"Sites"}, "Delete site", "Deletes a site and associated analytics data.", secCookie(), []any{paramRef("#/components/parameters/siteID")}, nil, map[string]any{"200": jsonRefResp("Status", "#/components/schemas/Status")}),

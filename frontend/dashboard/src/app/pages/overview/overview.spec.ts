@@ -60,14 +60,17 @@ describe('OverviewPage', () => {
                                     noTraffic: 'No traffic'
                                 },
                                 errors: {
-                                    siteStatsFailed: 'Stats unavailable'
+                                    siteStatsFailed: 'Stats unavailable',
+                                    loadFailedTitle: 'Could not load your teams',
+                                    loadFailedDescription: 'Check your connection and try again.'
                                 },
                                 teams: {
                                     siteCountOne: '1 site',
                                     siteCountMany: '{{count}} sites',
                                     activeTeam: 'Active team',
                                     switchToTeam: 'Switch to team',
-                                    switchToTeamAria: 'Switch to team {{team}}'
+                                    switchToTeamAria: 'Switch to team {{team}}',
+                                    noSites: 'No sites in this team yet.'
                                 }
                             },
                             dashboard: { kpis: { pagesPerSession: 'Pages / session', uniqueSessions: 'Unique sessions', bounceRate: 'Bounce rate' } },
@@ -86,6 +89,7 @@ describe('OverviewPage', () => {
                                 },
                                 actions: {
                                     refresh: 'Refresh',
+                                    retry: 'Retry',
                                     apply: 'Apply',
                                     cancel: 'Cancel'
                                 }
@@ -519,6 +523,99 @@ describe('OverviewPage', () => {
 
         expect(openSiteInTeam).toHaveBeenCalledWith(first.id, clientSite);
         expect(onSiteSelected).not.toHaveBeenCalled();
+    });
+
+    it('shows an error with retry when the first grouped load fails, then recovers on refresh', () => {
+        const teams = TestBed.inject(TeamService);
+        const first = { id: 'team-a', name: 'Client A', role: 'owner' as const, logo_url: '', created_at: '' };
+        const second = { ...first, id: 'team-b', name: 'Main team' };
+        teams.applyTeams({ teams: [first, second], active_team_id: second.id });
+        let failing = true;
+        vi.spyOn(statsService, 'fetchSitesOverviewStats').mockImplementation(() =>
+            failing
+                ? throwError(() => new Error('unavailable'))
+                : of({
+                      sites: [statsWithTraffic('site-client', 30, 10)],
+                      teams: [
+                          { id: first.id, name: first.name, logo_url: '', sites: [site('site-client', 'client.example.test')] },
+                          { id: second.id, name: second.name, logo_url: '', sites: [] }
+                      ]
+                  })
+        );
+
+        fixture = TestBed.createComponent(OverviewPage);
+        fixture.detectChanges();
+
+        const element = fixture.nativeElement as HTMLElement;
+        expect(element.querySelector('[aria-busy="true"]')).toBeNull();
+        expect(element.querySelector('#overview-load-failed-title')?.textContent).toContain('Could not load your teams');
+        const retry = Array.from(element.querySelectorAll('button')).find((button) => button.textContent?.includes('Retry'));
+        expect(retry).toBeDefined();
+
+        failing = false;
+        retry!.click();
+        fixture.detectChanges();
+
+        expect(element.querySelector('#overview-load-failed-title')).toBeNull();
+        expect(element.querySelectorAll('.hk-overview-team').length).toBe(2);
+        expect(element.textContent).toContain('client.example.test');
+    });
+
+    it('keeps empty teams visible on an unfiltered overview and hides them while searching', () => {
+        const teams = TestBed.inject(TeamService);
+        const first = { id: 'team-a', name: 'Client A', role: 'owner' as const, logo_url: '', created_at: '' };
+        const second = { ...first, id: 'team-b', name: 'Main team' };
+        teams.applyTeams({ teams: [first, second], active_team_id: second.id });
+        vi.spyOn(statsService, 'fetchSitesOverviewStats').mockReturnValue(
+            of({
+                sites: [statsWithTraffic('site-client', 30, 10)],
+                teams: [
+                    { id: first.id, name: first.name, logo_url: '', sites: [site('site-client', 'client.example.test')] },
+                    { id: second.id, name: second.name, logo_url: '', sites: [] }
+                ]
+            })
+        );
+
+        fixture = TestBed.createComponent(OverviewPage);
+        fixture.detectChanges();
+
+        const element = fixture.nativeElement as HTMLElement;
+        const teamNames = () => Array.from(element.querySelectorAll('.hk-overview-team__name')).map((name) => name.textContent?.trim());
+        expect(teamNames()).toEqual(['Main team', 'Client A']);
+        const emptyTeam = element.querySelectorAll('.hk-overview-team')[0];
+        expect(emptyTeam.querySelector('.hk-overview-team__empty')?.textContent).toContain('No sites in this team yet.');
+        expect(emptyTeam.querySelector('.hk-overview-card')).toBeNull();
+
+        const search = element.querySelector('#overview-site-search') as HTMLInputElement;
+        search.value = 'client';
+        search.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+
+        expect(teamNames()).toEqual(['Client A']);
+    });
+
+    it('keeps every team heading visible when all teams are empty', () => {
+        const teams = TestBed.inject(TeamService);
+        const first = { id: 'team-a', name: 'Client A', role: 'owner' as const, logo_url: '', created_at: '' };
+        const second = { ...first, id: 'team-b', name: 'Main team' };
+        teams.applyTeams({ teams: [first, second], active_team_id: second.id });
+        vi.spyOn(statsService, 'fetchSitesOverviewStats').mockReturnValue(
+            of({
+                sites: [],
+                teams: [
+                    { id: first.id, name: first.name, logo_url: '', sites: [] },
+                    { id: second.id, name: second.name, logo_url: '', sites: [] }
+                ]
+            })
+        );
+
+        fixture = TestBed.createComponent(OverviewPage);
+        fixture.detectChanges();
+
+        const element = fixture.nativeElement as HTMLElement;
+        expect(element.querySelectorAll('.hk-overview-team').length).toBe(2);
+        expect(element.querySelector('.hk-overview-team__switch')).not.toBeNull();
+        expect(element.querySelector('#overview-no-sites-title')).toBeNull();
     });
 
     it('keeps the single-team overview when the user has one team', () => {

@@ -200,14 +200,17 @@
             "noTraffic": "Nessun traffico"
         },
         "errors": {
-            "siteStatsFailed": "Statistiche non disponibili"
+            "siteStatsFailed": "Statistiche non disponibili",
+            "loadFailedTitle": "Impossibile caricare i tuoi team",
+            "loadFailedDescription": "Controlla la connessione e riprova."
         },
         "teams": {
             "siteCountOne": "1 sito",
             "siteCountMany": "{{count}} siti",
             "activeTeam": "Team attivo",
             "switchToTeam": "Passa al team",
-            "switchToTeamAria": "Passa al team {{team}}"
+            "switchToTeamAria": "Passa al team {{team}}",
+            "noSites": "Questo team non ha ancora siti."
         }
     },
     "applicationError": {

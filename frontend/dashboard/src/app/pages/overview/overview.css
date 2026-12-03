@@ -342,3 +342,9 @@ app-report-range-toolbar + .hk-overview-toolbar {
         min-height: auto;
     }
 }
+
+.hk-overview-team__empty {
+    margin: 0;
+    color: var(--p-text-muted-color);
+    font-size: 0.875rem;
+}
