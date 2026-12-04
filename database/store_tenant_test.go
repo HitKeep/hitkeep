@@ -329,6 +329,130 @@ func TestTeamAdminsGetEffectiveSiteAccessForActiveTeam(t *testing.T) {
 	}
 }
 
+func TestGetSitesByTeamAppliesEachTeamAccessRule(t *testing.T) {
+	store := setupTenantStore(t)
+	ctx := context.Background()
+
+	ownerID, err := store.CreateUser(ctx, "by-team-owner@tenant.test", "hash")
+	if err != nil {
+		t.Fatalf("create owner: %v", err)
+	}
+	memberID, err := store.CreateUser(ctx, "by-team-member@tenant.test", "hash")
+	if err != nil {
+		t.Fatalf("create member: %v", err)
+	}
+	outsiderID, err := store.CreateUser(ctx, "by-team-outsider@tenant.test", "hash")
+	if err != nil {
+		t.Fatalf("create outsider: %v", err)
+	}
+
+	clients, err := store.CreateTenant(ctx, ownerID, "Client A", "")
+	if err != nil {
+		t.Fatalf("create first team: %v", err)
+	}
+	agency, err := store.CreateTenant(ctx, ownerID, "Main team", "")
+	if err != nil {
+		t.Fatalf("create second team: %v", err)
+	}
+	foreign, err := store.CreateTenant(ctx, outsiderID, "Someone else", "")
+	if err != nil {
+		t.Fatalf("create foreign team: %v", err)
+	}
+	if err := store.AddTeamMember(ctx, clients.ID, memberID, TenantRoleMember, ownerID); err != nil {
+		t.Fatalf("add member: %v", err)
+	}
+
+	if err := store.SetActiveTenantID(ctx, ownerID, clients.ID); err != nil {
+		t.Fatalf("activate first team: %v", err)
+	}
+	assigned, err := store.CreateSite(ctx, ownerID, "by-team-assigned.test")
+	if err != nil {
+		t.Fatalf("create assigned site: %v", err)
+	}
+	hidden, err := store.CreateSite(ctx, ownerID, "by-team-hidden.test")
+	if err != nil {
+		t.Fatalf("create hidden site: %v", err)
+	}
+	if err := store.AddSiteMember(ctx, assigned.ID, memberID, auth.SiteViewer, ownerID); err != nil {
+		t.Fatalf("add site member: %v", err)
+	}
+	if err := store.SetActiveTenantID(ctx, ownerID, agency.ID); err != nil {
+		t.Fatalf("activate second team: %v", err)
+	}
+	agencySite, err := store.CreateSite(ctx, ownerID, "by-team-agency.test")
+	if err != nil {
+		t.Fatalf("create agency site: %v", err)
+	}
+	if err := store.SetActiveTenantID(ctx, outsiderID, foreign.ID); err != nil {
+		t.Fatalf("activate foreign team: %v", err)
+	}
+	foreignSite, err := store.CreateSite(ctx, outsiderID, "by-team-foreign.test")
+	if err != nil {
+		t.Fatalf("create foreign site: %v", err)
+	}
+
+	siteIDs := func(groups []api.TeamSites, teamID uuid.UUID) (map[uuid.UUID]bool, bool) {
+		for _, group := range groups {
+			if group.ID != teamID {
+				continue
+			}
+			ids := make(map[uuid.UUID]bool, len(group.Sites))
+			for _, site := range group.Sites {
+				ids[site.ID] = true
+			}
+			return ids, true
+		}
+		return nil, false
+	}
+
+	ownerGroups, err := store.GetSitesByTeam(ctx, ownerID)
+	if err != nil {
+		t.Fatalf("get owner sites by team: %v", err)
+	}
+	clientSites, ok := siteIDs(ownerGroups, clients.ID)
+	if !ok || len(clientSites) != 2 || !clientSites[assigned.ID] || !clientSites[hidden.ID] {
+		t.Fatalf("expected owner to see both sites of the first team, got %+v", ownerGroups)
+	}
+	agencySites, ok := siteIDs(ownerGroups, agency.ID)
+	if !ok || len(agencySites) != 1 || !agencySites[agencySite.ID] {
+		t.Fatalf("expected owner to see the second team site, got %+v", ownerGroups)
+	}
+	if _, ok := siteIDs(ownerGroups, foreign.ID); ok {
+		t.Fatalf("expected a team the owner does not belong to to be left out, got %+v", ownerGroups)
+	}
+	for _, group := range ownerGroups {
+		for _, site := range group.Sites {
+			if site.ID == foreignSite.ID {
+				t.Fatalf("foreign site leaked into owner overview: %+v", ownerGroups)
+			}
+		}
+	}
+
+	memberGroups, err := store.GetSitesByTeam(ctx, memberID)
+	if err != nil {
+		t.Fatalf("get member sites by team: %v", err)
+	}
+	memberSites, ok := siteIDs(memberGroups, clients.ID)
+	if !ok || len(memberSites) != 1 || !memberSites[assigned.ID] {
+		t.Fatalf("expected team member to see only the assigned site, got %+v", memberGroups)
+	}
+	if _, ok := siteIDs(memberGroups, agency.ID); ok {
+		t.Fatalf("expected member to see only teams they belong to, got %+v", memberGroups)
+	}
+
+	// The active team does not change what the cross-team list returns.
+	if err := store.SetActiveTenantID(ctx, ownerID, clients.ID); err != nil {
+		t.Fatalf("switch owner back: %v", err)
+	}
+	again, err := store.GetSitesByTeam(ctx, ownerID)
+	if err != nil {
+		t.Fatalf("get owner sites by team again: %v", err)
+	}
+	if again2, ok := siteIDs(again, agency.ID); !ok || !again2[agencySite.ID] {
+		t.Fatalf("expected the same groups regardless of the active team, got %+v", again)
+	}
+}
+
 func TestArchiveTenantHidesArchivedTeamAndResetsActiveTeam(t *testing.T) {
 	store := setupTenantStore(t)
 	ctx := context.Background()

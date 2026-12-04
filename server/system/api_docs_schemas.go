@@ -782,8 +782,19 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 			"type": "object",
 			"properties": map[string]any{
 				"sites": map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/SiteOverviewStats"}},
+				"teams": map[string]any{"type": "array", "description": "Present only with scope=teams: every team the user belongs to, including teams without sites, with the sites the user can open there.", "items": map[string]any{"$ref": "#/components/schemas/TeamSites"}},
 			},
 			"required": []string{"sites"},
+		},
+		"TeamSites": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"id":       map[string]any{"type": "string", "format": "uuid"},
+				"name":     map[string]any{"type": "string"},
+				"logo_url": map[string]any{"type": "string"},
+				"sites":    map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/Site"}},
+			},
+			"required": []string{"id", "name", "logo_url", "sites"},
 		},
 		"GoalStats": map[string]any{
 			"type": "object",

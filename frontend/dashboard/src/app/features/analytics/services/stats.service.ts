@@ -70,8 +70,9 @@ export class StatsService {
         return params;
     }
 
-    fetchSitesOverviewStats(from: string, to: string): Observable<SitesOverviewStatsResponse> {
-        const params = new HttpParams().set('from', from).set('to', to);
+    fetchSitesOverviewStats(from: string, to: string, scope: 'team' | 'teams' = 'team'): Observable<SitesOverviewStatsResponse> {
+        let params = new HttpParams().set('from', from).set('to', to);
+        if (scope === 'teams') params = params.set('scope', 'teams');
         return this.http.get<SitesOverviewStatsResponse>('/api/sites/overview', { params });
     }
 }

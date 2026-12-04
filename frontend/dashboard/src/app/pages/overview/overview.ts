@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
@@ -21,9 +22,10 @@ import { ReportRangeToolbar } from '@components/report-range-toolbar/report-rang
 import { SiteFavicon } from '@features/sites/components/site-favicon';
 import { SiteService } from '@features/sites/services/site.service';
 import { StatsService } from '@features/analytics/services/stats.service';
-import { ChartDataPoint, Site, SiteOverviewStats } from '@models/analytics.types';
+import { ChartDataPoint, Site, SiteOverviewStats, TeamSites } from '@models/analytics.types';
 import { MainLayoutContextService } from '@layout/main-layout-context.service';
 import { PreferenceStorage } from '@services/preference-storage';
+import { TeamService } from '@services/team.service';
 import { injectReportRange } from '@services/report-range-preferences.service';
 
 type OverviewSortKey = 'domain' | 'pageviews' | 'visitors';
@@ -44,6 +46,7 @@ type OverviewSparkline = { kind: 'dot'; y: number } | { kind: 'line'; points: st
 
 interface OverviewSiteRow {
     site: Site;
+    teamId: string;
     status: OverviewSiteStatus;
     pageviews: number;
     visitors: number;
@@ -55,6 +58,14 @@ interface OverviewSiteRow {
     searchText: string;
 }
 
+interface OverviewTeamGroup {
+    id: string;
+    name: string;
+    isActive: boolean;
+    siteCountLabel: string;
+    rows: OverviewSiteRow[];
+}
+
 const SPARKLINE_WIDTH = 160;
 const SPARKLINE_HEIGHT = 56;
 
@@ -63,13 +74,14 @@ const OVERVIEW_SORT_KEYS: readonly OverviewSortKey[] = ['domain', 'pageviews', '
 
 @Component({
     selector: 'app-overview-page',
-    imports: [FormsModule, ButtonModule, CardModule, IconFieldModule, InputIconModule, InputTextModule, MessageModule, ReportRangeToolbar, SelectModule, SiteFavicon, SkeletonModule, TranslocoPipe],
+    imports: [FormsModule, NgTemplateOutlet, ButtonModule, CardModule, IconFieldModule, InputIconModule, InputTextModule, MessageModule, ReportRangeToolbar, SelectModule, SiteFavicon, SkeletonModule, TranslocoPipe],
     templateUrl: './overview.html',
     styleUrl: './overview.css',
     changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class OverviewPage {
     protected readonly siteService = inject(SiteService);
+    protected readonly teamService = inject(TeamService);
     private readonly transloco = inject(TranslocoService);
     private readonly formats = computed(() => {
         const locale = localeForLanguage(this.activeLanguage());
@@ -93,6 +105,15 @@ export class OverviewPage {
     protected readonly sortValue = signal<OverviewSortKey>(this.initialSort());
     protected readonly siteStates = signal<Record<string, SiteStatsState>>({});
     protected readonly isStatsLoading = signal(false);
+    /** Sites grouped by team, filled from the cross-team overview when the user belongs to several teams. */
+    protected readonly teamGroups = signal<TeamSites[] | null>(null);
+    protected readonly isGroupedByTeam = this.teamService.hasMultipleTeams;
+    /** Set when the grouped overview could not be loaded and there is no earlier result to show. */
+    protected readonly loadFailed = signal(false);
+    protected readonly isSearching = computed(() => this.searchTerm().trim() !== '');
+
+    /** Every site shown on the page: all teams when grouped, otherwise the active team. */
+    protected readonly overviewSites = computed<Site[]>(() => (this.isGroupedByTeam() ? (this.teamGroups()?.flatMap((team) => team.sites) ?? []) : this.siteService.sites()));
 
     protected readonly sortOptions = computed<OverviewSortOption[]>(() => {
         this.activeLanguage();
@@ -104,16 +125,34 @@ export class OverviewPage {
     });
 
     protected readonly siteRows = computed<OverviewSiteRow[]>(() => {
-        this.activeLanguage();
-        const term = this.searchTerm().trim().toLowerCase();
-        const states = this.siteStates();
-        const rows = this.siteService.sites().map((site) => this.buildSiteRow(site, states[site.id] ?? { status: 'loading', stats: null }));
-        return rows.filter((row) => !term || row.searchText.includes(term)).sort((left, right) => this.compareRows(left, right));
+        const activeTeamId = this.teamService.activeTeamId();
+        return this.filterAndSort(this.siteService.sites().map((site) => this.buildRowFromState(site, activeTeamId)));
     });
+
+    protected readonly teamRows = computed<OverviewTeamGroup[]>(() => {
+        const activeTeamId = this.teamService.activeTeamId();
+        const groups = (this.teamGroups() ?? []).map((team) => ({
+            id: team.id,
+            name: team.name,
+            isActive: team.id === activeTeamId,
+            siteCountLabel: this.siteCountLabel(team.sites.length),
+            rows: this.filterAndSort(team.sites.map((site) => this.buildRowFromState(site, team.id)))
+        }));
+        // The active team comes first; the rest keep the order of the team switcher.
+        return [...groups.filter((group) => group.isActive), ...groups.filter((group) => !group.isActive)];
+    });
+
+    /** Grouped mode lists every team, empty ones included, unless a search hides the groups without matches. */
+    protected readonly hasVisibleRows = computed(() => (this.isGroupedByTeam() ? this.teamRows().some((group) => group.rows.length > 0) || (!this.isSearching() && this.teamRows().length > 0) : this.siteRows().length > 0));
+
+    protected readonly hasNoSites = computed(() => (this.isGroupedByTeam() ? this.teamGroups()?.length === 0 : this.siteService.sites().length === 0));
 
     constructor() {
         effect(() => {
-            this.loadSiteStats(this.siteService.sites(), this.currentDateRange());
+            // Site changes in the active team (added, renamed, removed) also refresh the grouped view.
+            this.siteService.sites();
+            this.teamService.teams();
+            this.loadSiteStats(this.isGroupedByTeam(), this.currentDateRange());
         });
 
         this.destroyRef.onDestroy(() => this.statsRequest?.unsubscribe());
@@ -131,31 +170,46 @@ export class OverviewPage {
     }
 
     protected refreshOverview(): void {
-        this.loadSiteStats(this.siteService.sites(), this.currentDateRange());
+        this.loadSiteStats(this.isGroupedByTeam(), this.currentDateRange());
+    }
+
+    protected switchToTeam(teamId: string): void {
+        const team = this.teamService.teams().find((candidate) => candidate.id === teamId);
+        if (team) this.layoutContext.onTeamSelected(team);
     }
 
     protected openAddSite(): void {
         this.layoutContext.openAddSite();
     }
 
-    protected openDashboard(site: Site): void {
+    /** Opens a site's dashboard; a site from another team switches to that team first. */
+    protected openDashboard(site: Site, teamId?: string): void {
+        if (teamId && teamId !== this.teamService.activeTeamId()) {
+            this.layoutContext.openSiteInTeam(teamId, site);
+            return;
+        }
         this.layoutContext.onSiteSelected(site);
     }
 
-    protected openDashboardFromKeyboard(event: KeyboardEvent, site: Site): void {
+    protected openDashboardFromKeyboard(event: KeyboardEvent, site: Site, teamId?: string): void {
         if (event.key !== 'Enter' && event.key !== ' ') {
             return;
         }
 
         event.preventDefault();
-        this.openDashboard(site);
+        this.openDashboard(site, teamId);
     }
 
-    private loadSiteStats(sites: Site[], range: DateRange | null): void {
+    private loadSiteStats(grouped: boolean, range: DateRange | null): void {
         const sequence = ++this.loadSequence;
         this.statsRequest?.unsubscribe();
+        const scope = grouped ? 'teams' : 'team';
+        this.loadFailed.set(false);
+        // Grouped mode learns the site list from the response; until then it shows the last known one.
+        const sites = grouped ? this.overviewSitesUntracked() : untracked(() => this.siteService.sites());
+        if (!grouped) this.teamGroups.set(null);
 
-        if (!range || sites.length === 0) {
+        if (!range || (!grouped && sites.length === 0)) {
             this.siteStates.set({});
             this.isStatsLoading.set(false);
             return;
@@ -176,8 +230,8 @@ export class OverviewPage {
 
         const baseline = previousPeriod(range.from, range.to);
         this.statsRequest = combineLatest({
-            current: this.statsService.fetchSitesOverviewStats(range.from, range.to),
-            previous: this.statsService.fetchSitesOverviewStats(baseline.from, baseline.to).pipe(
+            current: this.statsService.fetchSitesOverviewStats(range.from, range.to, scope),
+            previous: this.statsService.fetchSitesOverviewStats(baseline.from, baseline.to, scope).pipe(
                 startWith(null),
                 catchError(() => of(null))
             )
@@ -196,11 +250,13 @@ export class OverviewPage {
                         return;
                     }
 
+                    if (grouped) this.teamGroups.set(current.teams ?? []);
                     const statsBySite = new Map(current.sites.map((stats) => [stats.site_id, stats]));
                     const previousBySite = new Map(previous?.sites.filter((stats) => stats.status === 'ready').map((stats) => [stats.site_id, stats]));
+                    const responseSites = grouped ? (current.teams ?? []).flatMap((team) => team.sites) : sites;
                     this.siteStates.set(
                         Object.fromEntries(
-                            sites.map((site) => {
+                            responseSites.map((site) => {
                                 const stats = statsBySite.get(site.id);
                                 if (!stats || stats.status === 'error') {
                                     return [site.id, { status: 'error', stats: null } satisfies SiteStatsState];
@@ -215,11 +271,32 @@ export class OverviewPage {
                         return;
                     }
                     this.siteStates.set(Object.fromEntries(sites.map((site) => [site.id, { status: 'error', stats: null } satisfies SiteStatsState])));
+                    // Without an earlier grouped result there are no cards to mark as failed.
+                    if (grouped && untracked(() => this.teamGroups()) === null) this.loadFailed.set(true);
                 }
             });
     }
 
-    private buildSiteRow(site: Site, state: SiteStatsState): OverviewSiteRow {
+    private siteCountLabel(count: number): string {
+        this.activeLanguage();
+        return count === 1 ? this.transloco.translate('overview.teams.siteCountOne') : this.transloco.translate('overview.teams.siteCountMany', { count });
+    }
+
+    private overviewSitesUntracked(): Site[] {
+        return untracked(() => this.teamGroups()?.flatMap((team) => team.sites) ?? []);
+    }
+
+    private buildRowFromState(site: Site, teamId: string): OverviewSiteRow {
+        this.activeLanguage();
+        return this.buildSiteRow(site, teamId, this.siteStates()[site.id] ?? { status: 'loading', stats: null });
+    }
+
+    private filterAndSort(rows: OverviewSiteRow[]): OverviewSiteRow[] {
+        const term = this.searchTerm().trim().toLowerCase();
+        return rows.filter((row) => !term || row.searchText.includes(term)).sort((left, right) => this.compareRows(left, right));
+    }
+
+    private buildSiteRow(site: Site, teamId: string, state: SiteStatsState): OverviewSiteRow {
         const { stats, previous } = state;
         const chartData = stats?.chart_data ?? [];
         const pageviews = stats?.total_pageviews ?? 0;
@@ -229,6 +306,7 @@ export class OverviewPage {
         const hasTraffic = pageviews > 0 || visitors > 0 || chartData.some((point) => point.pageviews > 0 || point.visitors > 0);
         return {
             site,
+            teamId,
             status: state.status,
             pageviews,
             visitors,

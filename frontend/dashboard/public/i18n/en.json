@@ -200,7 +200,17 @@
             "noTraffic": "No traffic"
         },
         "errors": {
-            "siteStatsFailed": "Stats unavailable"
+            "siteStatsFailed": "Stats unavailable",
+            "loadFailedTitle": "Could not load your teams",
+            "loadFailedDescription": "Check your connection and try again."
+        },
+        "teams": {
+            "siteCountOne": "1 site",
+            "siteCountMany": "{{count}} sites",
+            "activeTeam": "Active team",
+            "switchToTeam": "Switch to team",
+            "switchToTeamAria": "Switch to team {{team}}",
+            "noSites": "No sites in this team yet."
         }
     },
     "applicationError": {

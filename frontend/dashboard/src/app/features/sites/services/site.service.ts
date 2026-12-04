@@ -50,9 +50,14 @@ export class SiteService {
         effect(() => this.reportSubject.set(this.activeSite()?.id ?? null));
     }
 
+    /** Fetches the active team's sites without touching the current selection. */
+    fetchSites() {
+        return this.http.get<Site[]>('/api/sites');
+    }
+
     loadSites() {
         this.isLoading.set(true);
-        this.http.get<Site[]>('/api/sites').subscribe({
+        this.fetchSites().subscribe({
             next: (data) => {
                 this.applySites(data);
                 this.isLoading.set(false);

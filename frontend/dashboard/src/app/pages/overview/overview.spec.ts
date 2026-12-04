@@ -11,7 +11,7 @@ import { vi } from 'vitest';
 import { OverviewPage } from '@pages/overview/overview';
 import { SiteService } from '@features/sites/services/site.service';
 import { StatsService } from '@features/analytics/services/stats.service';
-import { SiteOverviewStats, SitesOverviewStatsResponse } from '@models/analytics.types';
+import { Site, SiteOverviewStats, SitesOverviewStatsResponse } from '@models/analytics.types';
 import { DEFAULT_RANGE_OPTIONS, RangeOption, RangeToolbar } from '@components/range-toolbar/range-toolbar';
 import { ReportRangePreferencesService } from '@services/report-range-preferences.service';
 import { MainLayoutContextService } from '@layout/main-layout-context.service';
@@ -60,7 +60,17 @@ describe('OverviewPage', () => {
                                     noTraffic: 'No traffic'
                                 },
                                 errors: {
-                                    siteStatsFailed: 'Stats unavailable'
+                                    siteStatsFailed: 'Stats unavailable',
+                                    loadFailedTitle: 'Could not load your teams',
+                                    loadFailedDescription: 'Check your connection and try again.'
+                                },
+                                teams: {
+                                    siteCountOne: '1 site',
+                                    siteCountMany: '{{count}} sites',
+                                    activeTeam: 'Active team',
+                                    switchToTeam: 'Switch to team',
+                                    switchToTeamAria: 'Switch to team {{team}}',
+                                    noSites: 'No sites in this team yet.'
                                 }
                             },
                             dashboard: { kpis: { pagesPerSession: 'Pages / session', uniqueSessions: 'Unique sessions', bounceRate: 'Bounce rate' } },
@@ -79,6 +89,7 @@ describe('OverviewPage', () => {
                                 },
                                 actions: {
                                     refresh: 'Refresh',
+                                    retry: 'Retry',
                                     apply: 'Apply',
                                     cancel: 'Cancel'
                                 }
@@ -458,6 +469,169 @@ describe('OverviewPage', () => {
         expect(headings).toEqual(['beta.example.com', 'alpha.example.com']);
     });
 
+    it('groups sites from every team when the user belongs to several teams', () => {
+        const teams = TestBed.inject(TeamService);
+        const first = { id: 'team-a', name: 'Client A', role: 'owner' as const, logo_url: '', created_at: '' };
+        const second = { ...first, id: 'team-b', name: 'Main team' };
+        teams.applyTeams({ teams: [first, second], active_team_id: second.id });
+        siteService.applySites([site('site-main', 'main.example.test')]);
+        const fetchOverview = vi.spyOn(statsService, 'fetchSitesOverviewStats').mockReturnValue(
+            of({
+                sites: [statsWithTraffic('site-client', 30, 10), statsWithTraffic('site-main', 90, 40)],
+                teams: [
+                    { id: first.id, name: first.name, logo_url: '', sites: [site('site-client', 'client.example.test')] },
+                    { id: second.id, name: second.name, logo_url: '', sites: [site('site-main', 'main.example.test')] }
+                ]
+            })
+        );
+
+        fixture = TestBed.createComponent(OverviewPage);
+        fixture.detectChanges();
+
+        expect(fetchOverview.mock.calls.every((call) => call[2] === 'teams')).toBe(true);
+        const groups = Array.from(fixture.nativeElement.querySelectorAll('.hk-overview-team')) as HTMLElement[];
+        expect(groups.map((group) => group.querySelector('.hk-overview-team__name')?.textContent?.trim())).toEqual(['Main team', 'Client A']);
+        expect(groups[0].querySelector('.hk-overview-team__active')?.textContent).toContain('Active team');
+        expect(groups[0].querySelector('.hk-overview-team__count')?.textContent).toContain('1 site');
+        expect(groups[1].querySelector('.hk-overview-team__switch')).not.toBeNull();
+        expect(groups[1].textContent).toContain('client.example.test');
+        expect(groups[1].textContent).toContain('30');
+    });
+
+    it('switches to the site team before opening a site from another team', () => {
+        const teams = TestBed.inject(TeamService);
+        const context = TestBed.inject(MainLayoutContextService);
+        const first = { id: 'team-a', name: 'Client A', role: 'owner' as const, logo_url: '', created_at: '' };
+        const second = { ...first, id: 'team-b', name: 'Main team' };
+        teams.applyTeams({ teams: [first, second], active_team_id: second.id });
+        const clientSite = site('site-client', 'client.example.test');
+        vi.spyOn(statsService, 'fetchSitesOverviewStats').mockReturnValue(
+            of({
+                sites: [statsWithTraffic('site-client', 30, 10)],
+                teams: [
+                    { id: first.id, name: first.name, logo_url: '', sites: [clientSite] },
+                    { id: second.id, name: second.name, logo_url: '', sites: [] }
+                ]
+            })
+        );
+        const openSiteInTeam = vi.spyOn(context, 'openSiteInTeam').mockImplementation(() => undefined);
+        const onSiteSelected = vi.spyOn(context, 'onSiteSelected').mockImplementation(() => undefined);
+
+        fixture = TestBed.createComponent(OverviewPage);
+        fixture.detectChanges();
+        (fixture.nativeElement.querySelector('.hk-overview-team .hk-overview-card__content') as HTMLElement).click();
+
+        expect(openSiteInTeam).toHaveBeenCalledWith(first.id, clientSite);
+        expect(onSiteSelected).not.toHaveBeenCalled();
+    });
+
+    it('shows an error with retry when the first grouped load fails, then recovers on refresh', () => {
+        const teams = TestBed.inject(TeamService);
+        const first = { id: 'team-a', name: 'Client A', role: 'owner' as const, logo_url: '', created_at: '' };
+        const second = { ...first, id: 'team-b', name: 'Main team' };
+        teams.applyTeams({ teams: [first, second], active_team_id: second.id });
+        let failing = true;
+        vi.spyOn(statsService, 'fetchSitesOverviewStats').mockImplementation(() =>
+            failing
+                ? throwError(() => new Error('unavailable'))
+                : of({
+                      sites: [statsWithTraffic('site-client', 30, 10)],
+                      teams: [
+                          { id: first.id, name: first.name, logo_url: '', sites: [site('site-client', 'client.example.test')] },
+                          { id: second.id, name: second.name, logo_url: '', sites: [] }
+                      ]
+                  })
+        );
+
+        fixture = TestBed.createComponent(OverviewPage);
+        fixture.detectChanges();
+
+        const element = fixture.nativeElement as HTMLElement;
+        expect(element.querySelector('[aria-busy="true"]')).toBeNull();
+        expect(element.querySelector('#overview-load-failed-title')?.textContent).toContain('Could not load your teams');
+        const retry = Array.from(element.querySelectorAll('button')).find((button) => button.textContent?.includes('Retry'));
+        expect(retry).toBeDefined();
+
+        failing = false;
+        retry!.click();
+        fixture.detectChanges();
+
+        expect(element.querySelector('#overview-load-failed-title')).toBeNull();
+        expect(element.querySelectorAll('.hk-overview-team').length).toBe(2);
+        expect(element.textContent).toContain('client.example.test');
+    });
+
+    it('keeps empty teams visible on an unfiltered overview and hides them while searching', () => {
+        const teams = TestBed.inject(TeamService);
+        const first = { id: 'team-a', name: 'Client A', role: 'owner' as const, logo_url: '', created_at: '' };
+        const second = { ...first, id: 'team-b', name: 'Main team' };
+        teams.applyTeams({ teams: [first, second], active_team_id: second.id });
+        vi.spyOn(statsService, 'fetchSitesOverviewStats').mockReturnValue(
+            of({
+                sites: [statsWithTraffic('site-client', 30, 10)],
+                teams: [
+                    { id: first.id, name: first.name, logo_url: '', sites: [site('site-client', 'client.example.test')] },
+                    { id: second.id, name: second.name, logo_url: '', sites: [] }
+                ]
+            })
+        );
+
+        fixture = TestBed.createComponent(OverviewPage);
+        fixture.detectChanges();
+
+        const element = fixture.nativeElement as HTMLElement;
+        const teamNames = () => Array.from(element.querySelectorAll('.hk-overview-team__name')).map((name) => name.textContent?.trim());
+        expect(teamNames()).toEqual(['Main team', 'Client A']);
+        const emptyTeam = element.querySelectorAll('.hk-overview-team')[0];
+        expect(emptyTeam.querySelector('.hk-overview-team__empty')?.textContent).toContain('No sites in this team yet.');
+        expect(emptyTeam.querySelector('.hk-overview-card')).toBeNull();
+
+        const search = element.querySelector('#overview-site-search') as HTMLInputElement;
+        search.value = 'client';
+        search.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+
+        expect(teamNames()).toEqual(['Client A']);
+    });
+
+    it('keeps every team heading visible when all teams are empty', () => {
+        const teams = TestBed.inject(TeamService);
+        const first = { id: 'team-a', name: 'Client A', role: 'owner' as const, logo_url: '', created_at: '' };
+        const second = { ...first, id: 'team-b', name: 'Main team' };
+        teams.applyTeams({ teams: [first, second], active_team_id: second.id });
+        vi.spyOn(statsService, 'fetchSitesOverviewStats').mockReturnValue(
+            of({
+                sites: [],
+                teams: [
+                    { id: first.id, name: first.name, logo_url: '', sites: [] },
+                    { id: second.id, name: second.name, logo_url: '', sites: [] }
+                ]
+            })
+        );
+
+        fixture = TestBed.createComponent(OverviewPage);
+        fixture.detectChanges();
+
+        const element = fixture.nativeElement as HTMLElement;
+        expect(element.querySelectorAll('.hk-overview-team').length).toBe(2);
+        expect(element.querySelector('.hk-overview-team__switch')).not.toBeNull();
+        expect(element.querySelector('#overview-no-sites-title')).toBeNull();
+    });
+
+    it('keeps the single-team overview when the user has one team', () => {
+        const teams = TestBed.inject(TeamService);
+        teams.applyTeams({ teams: [{ id: 'team-a', name: 'Only', role: 'owner', logo_url: '', created_at: '' }], active_team_id: 'team-a' });
+        siteService.applySites([site('site-alpha', 'alpha.example.test')]);
+        const fetchOverview = vi.spyOn(statsService, 'fetchSitesOverviewStats').mockReturnValue(of(overviewResponse(statsWithTraffic('site-alpha', 10, 5))));
+
+        fixture = TestBed.createComponent(OverviewPage);
+        fixture.detectChanges();
+
+        expect(fetchOverview.mock.calls.every((call) => call[2] === 'team')).toBe(true);
+        expect(fixture.nativeElement.querySelector('.hk-overview-team')).toBeNull();
+        expect(fixture.nativeElement.textContent).toContain('alpha.example.test');
+    });
+
     it('labels search and repeated dashboard actions for assistive technology', () => {
         vi.spyOn(statsService, 'fetchSitesOverviewStats').mockReturnValue(of(overviewResponse(statsWithTraffic('site-alpha', 120, 45), statsWithTraffic('site-beta', 30, 12))));
         siteService.applySites([
@@ -544,6 +718,10 @@ describe('OverviewPage', () => {
         }
     });
 });
+
+function site(id: string, domain: string): Site {
+    return { id, domain, user_id: 'owner', created_at: '' };
+}
 
 function overviewResponse(...sites: SiteOverviewStats[]): SitesOverviewStatsResponse {
     return { sites };

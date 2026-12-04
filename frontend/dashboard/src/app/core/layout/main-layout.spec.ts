@@ -1607,6 +1607,88 @@ describe('MainLayout', () => {
         expect(layoutContext.isContextPending()).toBe(false);
     });
 
+    it('switches team and opens a site from another team only after the switch succeeds', () => {
+        seedActiveSite();
+        const teams = TestBed.inject(TeamService);
+        const siteService = TestBed.inject(SiteService);
+        const next = teams.teams()[1];
+        const otherTeamSite = { id: '00000000-0000-0000-0000-0000000000dd', user_id: 'owner', domain: 'other-team.example.com', created_at: '' };
+        const neighbour = { ...otherTeamSite, id: '00000000-0000-0000-0000-0000000000ee', domain: 'aaa.example.com' };
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+        layoutContext.openSiteInTeam(next.id, otherTeamSite);
+
+        expect(navigate).not.toHaveBeenCalled();
+        httpMock.expectOne('/api/user/teams/active').flush({ active_team_id: next.id });
+        httpMock.expectOne('/api/user/teams').flush({ teams: teams.teams(), active_team_id: next.id });
+        httpMock.expectOne('/api/user/permissions').flush({ instance_role: 'user', permissions: {} });
+        expect(navigate).not.toHaveBeenCalled();
+        httpMock.expectOne('/api/sites').flush([neighbour, otherTeamSite]);
+        expect(teams.activeTeamId()).toBe(next.id);
+        expect(siteService.activeSite()?.id).toBe(otherTeamSite.id);
+        expect(localStorage.getItem('hk_last_site_id')).toBe(otherTeamSite.id);
+        expect(navigate).toHaveBeenCalledExactlyOnceWith(['/dashboard']);
+        expect(layoutContext.isContextPending()).toBe(false);
+    });
+
+    it('keeps the user on Overview with the original selection when the team switch fails', () => {
+        const site = seedActiveSite();
+        const teams = TestBed.inject(TeamService);
+        const siteService = TestBed.inject(SiteService);
+        siteService.selectSite(site);
+        const previousTeam = teams.activeTeamId();
+        const next = teams.teams()[1];
+        const otherTeamSite = { id: '00000000-0000-0000-0000-0000000000dd', user_id: 'owner', domain: 'other-team.example.com', created_at: '' };
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+        layoutContext.openSiteInTeam(next.id, otherTeamSite);
+        httpMock.expectOne('/api/user/teams/active').flush({}, { status: 500, statusText: 'Server Error' });
+
+        expect(navigate).not.toHaveBeenCalled();
+        expect(teams.activeTeamId()).toBe(previousTeam);
+        expect(siteService.activeSite()).toEqual(site);
+        expect(siteService.sites()).toEqual([site]);
+        expect(localStorage.getItem('hk_last_site_id')).toBe(site.id);
+        expect(TestBed.inject(NavigationNoticeService).key()).toBe('teams.switcher.switchError');
+        expect(layoutContext.isContextPending()).toBe(false);
+    });
+
+    it('stays on Overview when the requested site is no longer in the new team', () => {
+        const site = seedActiveSite();
+        const teams = TestBed.inject(TeamService);
+        const siteService = TestBed.inject(SiteService);
+        siteService.selectSite(site);
+        const next = teams.teams()[1];
+        const goneSite = { id: '00000000-0000-0000-0000-0000000000dd', user_id: 'owner', domain: 'gone.example.com', created_at: '' };
+        const remaining = { ...goneSite, id: '00000000-0000-0000-0000-0000000000ee', domain: 'remaining.example.com' };
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+        layoutContext.openSiteInTeam(next.id, goneSite);
+        httpMock.expectOne('/api/user/teams/active').flush({ active_team_id: next.id });
+        httpMock.expectOne('/api/user/teams').flush({ teams: teams.teams(), active_team_id: next.id });
+        httpMock.expectOne('/api/user/permissions').flush({ instance_role: 'user', permissions: {} });
+        httpMock.expectOne('/api/sites').flush([remaining]);
+
+        expect(navigate).not.toHaveBeenCalled();
+        expect(siteService.sites()).toEqual([remaining]);
+        expect(localStorage.getItem('hk_last_site_id')).toBe(site.id);
+        expect(TestBed.inject(NavigationNoticeService).key()).toBe('sites.settings.notices.siteUnavailable');
+        expect(layoutContext.isContextPending()).toBe(false);
+    });
+
+    it('opens a site of the active team without switching team', () => {
+        const site = seedActiveSite();
+        const teams = TestBed.inject(TeamService);
+        const setActiveTeam = vi.spyOn(teams, 'setActiveTeam');
+        vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+        layoutContext.openSiteInTeam(teams.activeTeamId(), site);
+
+        expect(setActiveTeam).not.toHaveBeenCalled();
+        expect(TestBed.inject(SiteService).activeSite()?.id).toBe(site.id);
+        httpMock.expectNone('/api/user/teams/active');
+    });
+
     it('keeps the current settings section when selecting another site', () => {
         const siteService = TestBed.inject(SiteService);
         const firstSite = seedActiveSite();
