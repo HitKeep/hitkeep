@@ -12,7 +12,7 @@ import (
 )
 
 func checkoutSessionFromStripe(s *stripe.CheckoutSession) *checkoutSessionOutput {
-	out := &checkoutSessionOutput{Locale: s.Locale, Jurisdiction: s.Metadata["jurisdiction"], AllowPromotionCodes: s.AllowPromotionCodes, PriceID: s.Metadata["price_id"], ID: s.ID, URL: s.URL, Status: string(s.Status), PaymentStatus: string(s.PaymentStatus), TenantID: s.Metadata["tenant_id"], PlanCode: s.Metadata["plan_code"], BillingInterval: s.Metadata["billing_interval"], Currency: string(s.Currency), AmountSubtotal: s.AmountSubtotal, AmountTotal: s.AmountTotal, ExpiresAt: s.ExpiresAt}
+	out := &checkoutSessionOutput{CampaignClickID: s.ClientReferenceID, Locale: s.Locale, Jurisdiction: s.Metadata["jurisdiction"], AllowPromotionCodes: s.AllowPromotionCodes, PriceID: s.Metadata["price_id"], ID: s.ID, URL: s.URL, Status: string(s.Status), PaymentStatus: string(s.PaymentStatus), TenantID: s.Metadata["tenant_id"], PlanCode: s.Metadata["plan_code"], BillingInterval: s.Metadata["billing_interval"], Currency: string(s.Currency), AmountSubtotal: s.AmountSubtotal, AmountTotal: s.AmountTotal, ExpiresAt: s.ExpiresAt}
 	if s.Customer != nil {
 		out.CustomerID = s.Customer.ID
 	}
@@ -85,7 +85,8 @@ func (h *handler) reuseOrCreateCheckout(ctx context.Context, input createCheckou
 		if s.Status != "open" {
 			continue
 		}
-		if pending == nil && s.PlanCode == input.PlanCode && s.BillingInterval == input.BillingInterval && s.PriceID == input.PriceID && normalizeStripeLocale(s.Locale) == normalizeStripeLocale(input.Locale) && s.AllowPromotionCodes == input.AllowPromotionCodes {
+		if pending == nil && s.PlanCode == input.PlanCode && s.BillingInterval == input.BillingInterval && s.PriceID == input.PriceID && normalizeStripeLocale(s.Locale) == normalizeStripeLocale(input.Locale) && s.AllowPromotionCodes == input.AllowPromotionCodes &&
+			s.CampaignClickID == input.CampaignClickID {
 			pending = s
 		} else {
 			superseded = append(superseded, s.ID)
