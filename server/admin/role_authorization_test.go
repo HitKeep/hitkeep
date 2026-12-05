@@ -13,6 +13,7 @@ import (
 )
 
 func TestRegisteredInstanceRoleMutationAuthority(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, actor, target string
 		role                auth.InstanceRole
@@ -81,6 +82,7 @@ func TestRegisteredInstanceRoleMutationAuthority(t *testing.T) {
 }
 
 func TestRegisteredInstanceOwnersCannotDemoteEachOtherToZeroOwners(t *testing.T) {
+	t.Parallel()
 	h, store, _, _, second, first := setupAdminTestEnv(t)
 	if err := store.UpdateInstanceRole(t.Context(), second, auth.InstanceOwner, first); err != nil {
 		t.Fatal(err)

@@ -14,6 +14,7 @@ import (
 )
 
 func TestAPIClientAuthReadsCurrentAuthority(t *testing.T) {
+	t.Parallel()
 	for _, mutation := range []struct {
 		name   string
 		query  string
@@ -54,6 +55,7 @@ func TestAPIClientAuthReadsCurrentAuthority(t *testing.T) {
 }
 
 func TestAPIClientAuthUsageHintDoesNotSlide(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID := setupAPIClientStore(t)
 	defer store.Close()
 	client, token, err := store.CreateAPIClient(t.Context(), userID, "usage", "", auth.InstanceUser, map[legacyuuid.UUID]auth.SiteRole{siteID: auth.SiteViewer}, nil)
@@ -80,6 +82,7 @@ func TestAPIClientAuthUsageHintDoesNotSlide(t *testing.T) {
 }
 
 func TestGetSiteRoleForTenantIgnoresDashboardSelectionAndReloadsMembership(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID := setupAPIClientStore(t)
 	defer store.Close()
 	teamID, err := store.GetSiteTenantID(t.Context(), siteID)
@@ -109,6 +112,7 @@ func TestGetSiteRoleForTenantIgnoresDashboardSelectionAndReloadsMembership(t *te
 }
 
 func TestPersonalAPIClientLosesCurrentActorRights(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID := setupAPIClientStore(t)
 	defer store.Close()
 	_, token, err := store.CreateAPIClient(t.Context(), userID, "current actor", "", auth.InstanceOwner, map[legacyuuid.UUID]auth.SiteRole{siteID: auth.SiteOwner}, nil)
@@ -142,6 +146,7 @@ func TestPersonalAPIClientLosesCurrentActorRights(t *testing.T) {
 }
 
 func TestPersonalAPIClientManySiteBindingsMatchCurrentRoles(t *testing.T) {
+	t.Parallel()
 	store, userID, firstSiteID := setupAPIClientStore(t)
 	defaultTeamID, err := store.GetDefaultTenantID(t.Context())
 	if err != nil {

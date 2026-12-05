@@ -26,6 +26,7 @@ import (
 	"hitkeep/ipmeta"
 	json "hitkeep/jsonapi"
 	"hitkeep/server/shared"
+	"hitkeep/testutil/testdb"
 )
 
 func TestGeoNetworkFromVisitorIPLooksUpMetadataOnce(t *testing.T) {
@@ -1523,13 +1524,7 @@ func TestHandleServerPageviewIngestUsesIngestLimiter(t *testing.T) {
 func setupIngestHandler(t *testing.T, mutateCtx func(*shared.Context)) (*handler, func()) {
 	t.Helper()
 
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect test db: %v", err)
-	}
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate test db: %v", err)
-	}
+	store := testdb.Shared(t)
 
 	userID, err := store.CreateUser(context.Background(), "ingest-test@example.com", "hashed_secret")
 	if err != nil {
@@ -1556,13 +1551,7 @@ func setupIngestHandler(t *testing.T, mutateCtx func(*shared.Context)) (*handler
 func setupServerIngestTestEnv(t *testing.T, siteRole auth.SiteRole, mutateCtx func(*shared.Context)) (*database.Store, *shared.Context, uuid.UUID, uuid.UUID, string) {
 	t.Helper()
 
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect test db: %v", err)
-	}
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate test db: %v", err)
-	}
+	store := testdb.Shared(t)
 	t.Cleanup(func() { _ = store.Close() })
 
 	userID, err := store.CreateUser(context.Background(), "server-ingest-test@example.com", "hashed_secret")

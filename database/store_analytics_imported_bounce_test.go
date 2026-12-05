@@ -12,6 +12,7 @@ import (
 )
 
 func TestImportedStatsPreserveNativeBounceCount(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := t.Context()
 	site, err := store.CreateSite(ctx, userID, "bounce.example.test")

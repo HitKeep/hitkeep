@@ -1,0 +1,1081 @@
+{
+  "schema_version": "hk.dev/v3",
+  "tools": {
+    "actionlint": "1.7.12",
+    "golangci_lint": "2.15.0",
+    "goreleaser": "2.20.3",
+    "govulncheck": "1.10.0",
+    "helm": "4.3.2",
+    "kind": "0.33.0",
+    "staticcheck": "0.8.2",
+    "zizmor": "1.33.1"
+  },
+  "tool_downloads": {
+    "actionlint": {
+      "linux_amd64": {
+        "url": "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz",
+        "sha256": "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8",
+        "archive_member": "actionlint"
+      },
+      "linux_arm64": {
+        "url": "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_arm64.tar.gz",
+        "sha256": "325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6",
+        "archive_member": "actionlint"
+      }
+    },
+    "goreleaser": {
+      "linux_amd64": {
+        "url": "https://github.com/goreleaser/goreleaser/releases/download/v2.20.3/goreleaser_Linux_x86_64.tar.gz",
+        "sha256": "a36d5d7d07a5e538e052cef2a9f93f1cd4af493cf5a3712b9177c1ebe360f0e7",
+        "archive_member": "goreleaser"
+      },
+      "linux_arm64": {
+        "url": "https://github.com/goreleaser/goreleaser/releases/download/v2.20.3/goreleaser_Linux_arm64.tar.gz",
+        "sha256": "cfce0afc7bcc14447df211cc10c0012cfc395646070bcf23e840b16cbce6d204",
+        "archive_member": "goreleaser"
+      }
+    },
+    "kind": {
+      "linux_amd64": {
+        "url": "https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-amd64",
+        "sha256": "aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d"
+      },
+      "linux_arm64": {
+        "url": "https://github.com/kubernetes-sigs/kind/releases/download/v0.33.0/kind-linux-arm64",
+        "sha256": "20022bee6cfcd5086cb7234d218e3454e6090022f2a8f55d1fa7fcf42c3867a2"
+      }
+    },
+    "staticcheck": {
+      "linux_amd64": {
+        "url": "https://github.com/dominikh/go-tools/releases/download/2026.2.2/staticcheck_linux_amd64.tar.gz",
+        "sha256": "14c081e0f0d05b5a4d4c53fd3d357d4a5af9d20501465fefc9024ee828d3aa5c",
+        "archive_member": "staticcheck/staticcheck"
+      },
+      "linux_arm64": {
+        "url": "https://github.com/dominikh/go-tools/releases/download/2026.2.2/staticcheck_linux_arm64.tar.gz",
+        "sha256": "ccbdaaf81c37eb246a6063f811ee3b89e02ff042cb068cd1ca73a7377e2f7045",
+        "archive_member": "staticcheck/staticcheck"
+      }
+    }
+  },
+  "variants": [
+    {
+      "id": "self-hosted",
+      "description": "Public self-hosted HitKeep build",
+      "build_tags": [
+        "timetzdata"
+      ],
+      "local_image": "ghcr.io/hitkeep/hitkeep:snapshot",
+      "publishable": true,
+      "production_image_only": false
+    },
+    {
+      "id": "cloud",
+      "description": "Managed-cloud parity build for local use",
+      "build_tags": [
+        "timetzdata",
+        "s3",
+        "billing",
+        "tenancy"
+      ],
+      "environment": {
+        "HITKEEP_CLOUD_CHECKOUT_CANCEL_URL": "http://localhost:4200/admin/team?checkout=cancelled",
+        "HITKEEP_CLOUD_CHECKOUT_SUCCESS_URL": "http://localhost:4200/admin/team?checkout=success",
+        "HITKEEP_CLOUD_HOSTED": "true",
+        "HITKEEP_CLOUD_JURISDICTION": "EU",
+        "HITKEEP_CLOUD_REGION": "eu-central-1",
+        "HITKEEP_CLOUD_SIGNUP_ENABLED": "true",
+        "HITKEEP_CLOUD_SUPPORT_URL": "https://hitkeep.com/support/help/",
+        "HITKEEP_CLOUD_UPGRADE_URL": "http://localhost:4200/admin/team"
+      },
+      "local_image": "hitkeep:cloud-local",
+      "publishable": false,
+      "production_image_only": true
+    }
+  ],
+  "race_shards": {
+    "order": [
+      "database",
+      "server",
+      "rest"
+    ],
+    "prefixes": {
+      "database": [
+        "hitkeep/database"
+      ],
+      "server": [
+        "hitkeep/server"
+      ]
+    }
+  },
+  "gates": [
+    {
+      "id": "go-format",
+      "description": "Check repository Go formatting without modifying files",
+      "ci_group": "go-checks",
+      "command": [
+        "./hk",
+        "fmt",
+        "check"
+      ],
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "*.go"
+      ],
+      "change_areas": [
+        "backend",
+        "database",
+        "api-contract",
+        "production-mcp",
+        "developer-platform",
+        "dependencies"
+      ],
+      "depth": "changed",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 1,
+      "timeout": "5m"
+    },
+    {
+      "id": "go-fix",
+      "description": "Check pinned Go source migrations without modifying files",
+      "ci_group": "go-checks",
+      "command": [
+        "./hk",
+        "fix",
+        "check"
+      ],
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "*.go",
+        "go.mod",
+        "go.sum"
+      ],
+      "change_areas": [
+        "backend",
+        "database",
+        "api-contract",
+        "production-mcp",
+        "developer-platform",
+        "dependencies"
+      ],
+      "depth": "changed",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 2,
+      "timeout": "10m"
+    },
+    {
+      "id": "go-lint",
+      "description": "Lint Go code with the pinned CI configuration",
+      "ci_group": "golangci",
+      "command": [
+        "go",
+        "run",
+        "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v{{tool:golangci_lint}}",
+        "run"
+      ],
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "*.go",
+        "go.mod",
+        "go.sum",
+        ".golangci.yml"
+      ],
+      "change_areas": [
+        "backend",
+        "database",
+        "api-contract",
+        "production-mcp",
+        "developer-platform",
+        "dependencies"
+      ],
+      "depth": "changed",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 2,
+      "timeout": "10m"
+    },
+    {
+      "id": "go-vet",
+      "description": "Run go vet with self-hosted tags",
+      "ci_group": "go-checks",
+      "command": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "*.go",
+        "go.mod",
+        "go.sum"
+      ],
+      "change_areas": [
+        "backend",
+        "database",
+        "api-contract",
+        "production-mcp",
+        "developer-platform",
+        "dependencies"
+      ],
+      "depth": "changed",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 2,
+      "timeout": "10m"
+    },
+    {
+      "id": "go-staticcheck",
+      "description": "Run pinned Staticcheck",
+      "ci_group": "go-checks",
+      "command": [
+        "go",
+        "run",
+        "honnef.co/go/tools/cmd/staticcheck@v{{tool:staticcheck}}",
+        "./..."
+      ],
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "*.go",
+        "go.mod",
+        "go.sum"
+      ],
+      "change_areas": [
+        "backend",
+        "database",
+        "api-contract",
+        "production-mcp",
+        "developer-platform",
+        "dependencies"
+      ],
+      "depth": "changed",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 2,
+      "timeout": "15m"
+    },
+    {
+      "id": "go-race-database",
+      "description": "Run race tests for database packages",
+      "ci_group": "go-race",
+      "command": [
+        "./hk",
+        "ci",
+        "race",
+        "--shard",
+        "database"
+      ],
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "*.go",
+        "*.sql",
+        "go.mod",
+        "go.sum"
+      ],
+      "change_areas": [
+        "database"
+      ],
+      "depth": "complete",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 4,
+      "timeout": "30m"
+    },
+    {
+      "id": "go-race-server",
+      "description": "Run race tests for server packages",
+      "ci_group": "go-race",
+      "command": [
+        "./hk",
+        "ci",
+        "race",
+        "--shard",
+        "server"
+      ],
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "*.go",
+        "*.sql",
+        "go.mod",
+        "go.sum"
+      ],
+      "change_areas": [
+        "backend",
+        "api-contract",
+        "production-mcp"
+      ],
+      "depth": "complete",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 4,
+      "timeout": "30m"
+    },
+    {
+      "id": "go-race-rest",
+      "description": "Run race tests for all remaining test-bearing Go packages",
+      "ci_group": "go-race",
+      "command": [
+        "./hk",
+        "ci",
+        "race",
+        "--shard",
+        "rest"
+      ],
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "*.go",
+        "*.sql",
+        "go.mod",
+        "go.sum"
+      ],
+      "change_areas": [
+        "backend",
+        "developer-platform"
+      ],
+      "depth": "complete",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 4,
+      "timeout": "30m"
+    },
+    {
+      "id": "goreleaser-check",
+      "description": "Validate the pinned GoReleaser artifact contract",
+      "ci_group": "delivery-checks",
+      "command": [
+        "go",
+        "run",
+        "github.com/goreleaser/goreleaser/v2@v{{tool:goreleaser}}",
+        "check",
+        "--config",
+        ".goreleaser.yaml"
+      ],
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        ".goreleaser.yaml",
+        "devtool/ci.go",
+        ".github/workflows/pipeline.yml"
+      ],
+      "change_areas": [
+        "delivery",
+        "dependencies"
+      ],
+      "depth": "changed",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 2,
+      "timeout": "10m"
+    },
+    {
+      "id": "default-tenant-migration-acceptance",
+      "description": "Run exhaustive default-tenant split fault and large-fingerprint acceptance tests",
+      "command": [
+        "env",
+        "HITKEEP_DEFAULT_TENANT_MIGRATION_ACCEPTANCE=1",
+        "go",
+        "test",
+        "-timeout=25m",
+        "./database",
+        "-run",
+        "Test(DefaultTenantSplitFaultBoundariesResume|SplitFingerprintSurvivesLargeParquetRoundTrip)$"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "watched_inputs": [
+        "database/",
+        "devtool/",
+        ".github/workflows/"
+      ],
+      "change_areas": [
+        "database"
+      ],
+      "depth": "complete",
+      "contract_version": "1",
+      "volatility": "integration",
+      "reuse_ttl": "2h",
+      "weight": 4,
+      "timeout": "30m"
+    },
+    {
+      "id": "cloud-email-render",
+      "description": "Render every email fixture in every locale with strict MJML validation, email lint, and golden files",
+      "ci_group": "email-checks",
+      "command": [
+        "go",
+        "test",
+        "./mailpreview"
+      ],
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "mailer/",
+        "mailables/",
+        "mailpreview/"
+      ],
+      "change_areas": [
+        "email"
+      ],
+      "depth": "changed",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 2,
+      "timeout": "10m"
+    },
+    {
+      "id": "email-clients",
+      "description": "Deliver every email fixture to the workspace Mailpit and check client compatibility against the baseline",
+      "ci_group": "email-checks",
+      "command": [
+        "./hk",
+        "ci",
+        "email-clients"
+      ],
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "mailer/",
+        "mailables/",
+        "mailpreview/",
+        "cmd/email-preview/",
+        "compose.dev.yaml"
+      ],
+      "change_areas": [
+        "email"
+      ],
+      "depth": "complete",
+      "contract_version": "1",
+      "volatility": "integration",
+      "reuse_ttl": "2h",
+      "weight": 2,
+      "timeout": "15m"
+    },
+    {
+      "id": "mcp-audit",
+      "description": "Audit the production MCP protocol surface",
+      "ci_group": "production-mcp",
+      "command": [
+        "go",
+        "test",
+        "./mcpserver",
+        "-run",
+        "TestMCP.*Audit"
+      ],
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "mcpserver/",
+        "analyticstools/",
+        "skills/",
+        "server.json"
+      ],
+      "change_areas": [
+        "production-mcp"
+      ],
+      "depth": "changed",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 2,
+      "timeout": "10m"
+    },
+    {
+      "id": "mcp-schema",
+      "description": "Validate MCP registry metadata",
+      "ci_group": "production-mcp",
+      "command": [
+        "tests/scripts/mcp-audit.sh",
+        "--schema-only"
+      ],
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "mcpserver/",
+        "tests/scripts/mcp-audit.sh",
+        "server.json"
+      ],
+      "change_areas": [
+        "production-mcp"
+      ],
+      "depth": "changed",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 1,
+      "timeout": "5m"
+    },
+    {
+      "id": "developer-mcp",
+      "description": "Validate the developer CLI/MCP contract and production binary boundary",
+      "ci_group": "go-checks",
+      "command": [
+        "go",
+        "test",
+        "./cmd/hk",
+        "./devtool/devmcp"
+      ],
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "cmd/hk/",
+        "cmd/hitkeep/",
+        "devtool/",
+        "hk",
+        "go.mod",
+        "go.sum"
+      ],
+      "change_areas": [
+        "developer-platform"
+      ],
+      "depth": "changed",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 1,
+      "timeout": "5m"
+    },
+    {
+      "id": "developer-docs",
+      "description": "Check CLI, release and configuration metadata, canonical skill packs, analytics procedures, and documentation drift",
+      "ci_group": "developer-docs",
+      "command": [
+        "go",
+        "test",
+        "./devtool",
+        "./skills"
+      ],
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "AGENTS.md",
+        "CONTRIBUTING.md",
+        "README.md",
+        "Dockerfile",
+        "compose.yaml",
+        "compose.cluster.yaml",
+        "compose.dev.yaml",
+        "examples/",
+        ".agents/",
+        ".codex/",
+        ".github/actions/",
+        ".github/workflows/",
+        ".release-please-manifest.json",
+        "release-please-config.json",
+        "server.json",
+        "skills/",
+        "config/",
+        "devtool/",
+        "frontend/dashboard/.npmrc",
+        "frontend/dashboard/.node-version",
+        "frontend/dashboard/package.json",
+        "frontend/dashboard/package-lock.json",
+        "frontend/dashboard/src/tracker/version.ts",
+        "frontend/tracker/package.json",
+        "charts/hitkeep/"
+      ],
+      "change_areas": [
+        "developer-platform",
+        "documentation",
+        "delivery",
+        "dependencies"
+      ],
+      "depth": "changed",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 1,
+      "timeout": "5m"
+    },
+    {
+      "id": "frontend-format",
+      "description": "Check dashboard formatting",
+      "ci_group": "frontend-static",
+      "command": [
+        "npm",
+        "run",
+        "fmt:check"
+      ],
+      "working_dir": "frontend/dashboard",
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "frontend/dashboard/"
+      ],
+      "change_areas": [
+        "dashboard"
+      ],
+      "depth": "changed",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 1,
+      "timeout": "5m"
+    },
+    {
+      "id": "frontend-audit",
+      "description": "Audit dashboard npm dependencies for high-severity vulnerabilities",
+      "ci_group": "frontend-static",
+      "command": [
+        "npm",
+        "audit",
+        "--audit-level=high",
+        "--no-fund"
+      ],
+      "working_dir": "frontend/dashboard",
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "frontend/dashboard/.npmrc",
+        "frontend/dashboard/package.json",
+        "frontend/dashboard/package-lock.json"
+      ],
+      "change_areas": [
+        "dashboard"
+      ],
+      "depth": "changed",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 1,
+      "timeout": "5m"
+    },
+    {
+      "id": "frontend-lint",
+      "description": "Lint the Angular dashboard",
+      "ci_group": "frontend-static",
+      "command": [
+        "npm",
+        "run",
+        "lint"
+      ],
+      "working_dir": "frontend/dashboard",
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "frontend/dashboard/"
+      ],
+      "change_areas": [
+        "dashboard"
+      ],
+      "depth": "changed",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 2,
+      "timeout": "10m"
+    },
+    {
+      "id": "frontend-i18n",
+      "description": "Validate all dashboard locales",
+      "ci_group": "frontend-static",
+      "command": [
+        "npm",
+        "run",
+        "i18n:check"
+      ],
+      "working_dir": "frontend/dashboard",
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "frontend/dashboard/public/i18n/",
+        "frontend/dashboard/src/"
+      ],
+      "change_areas": [
+        "dashboard"
+      ],
+      "depth": "changed",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 1,
+      "timeout": "5m"
+    },
+    {
+      "id": "tracker-package",
+      "description": "Build and verify the @hitkeep/tracker npm package",
+      "ci_group": "frontend-static",
+      "command": [
+        "npm",
+        "run",
+        "verify:tracker-package"
+      ],
+      "working_dir": "frontend/dashboard",
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "frontend/dashboard/src/tracker/",
+        "frontend/dashboard/scripts/",
+        "frontend/dashboard/tsconfig.tracker-package.json",
+        "frontend/tracker/"
+      ],
+      "change_areas": [
+        "tracker"
+      ],
+      "depth": "changed",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 2,
+      "timeout": "10m"
+    },
+    {
+      "id": "frontend-unit",
+      "description": "Run dashboard unit tests",
+      "ci_group": "frontend-unit",
+      "command": [
+        "npm",
+        "run",
+        "test:ci"
+      ],
+      "working_dir": "frontend/dashboard",
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "frontend/dashboard/"
+      ],
+      "change_areas": [
+        "dashboard"
+      ],
+      "depth": "changed",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 3,
+      "timeout": "20m"
+    },
+    {
+      "id": "frontend-e2e",
+      "description": "Run seeded Playwright end-to-end tests",
+      "ci_group": "frontend-e2e",
+      "command": [
+        "npm",
+        "run",
+        "e2e"
+      ],
+      "working_dir": "frontend/dashboard",
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "frontend/dashboard/",
+        "cmd/",
+        "*.go",
+        "tests/e2e/"
+      ],
+      "change_areas": [
+        "dashboard",
+        "api-contract"
+      ],
+      "depth": "complete",
+      "contract_version": "1",
+      "volatility": "integration",
+      "reuse_ttl": "2h",
+      "weight": 4,
+      "timeout": "30m"
+    },
+    {
+      "id": "govulncheck",
+      "description": "Scan Go dependencies for reachable vulnerabilities",
+      "ci_group": "govulncheck",
+      "command": [
+        "go",
+        "run",
+        "golang.org/x/vuln/cmd/govulncheck@v{{tool:govulncheck}}",
+        "./..."
+      ],
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "*.go",
+        "go.mod",
+        "go.sum"
+      ],
+      "change_areas": [
+        "backend",
+        "database",
+        "api-contract",
+        "production-mcp",
+        "developer-platform",
+        "dependencies"
+      ],
+      "depth": "complete",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 2,
+      "timeout": "15m"
+    },
+    {
+      "id": "zizmor",
+      "description": "Audit GitHub Actions workflows",
+      "ci_group": "zizmor",
+      "command": [
+        "zizmor",
+        ".github"
+      ],
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        ".github/actions/",
+        ".github/workflows/"
+      ],
+      "change_areas": [
+        "delivery"
+      ],
+      "depth": "complete",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 1,
+      "timeout": "10m"
+    },
+    {
+      "id": "actionlint",
+      "description": "Lint GitHub Actions workflows with pinned actionlint",
+      "ci_group": "delivery-checks",
+      "command": [
+        "go",
+        "run",
+        "github.com/rhysd/actionlint/cmd/actionlint@v{{tool:actionlint}}",
+        "-shellcheck=",
+        "-pyflakes=",
+        "-ignore",
+        "action \"\\$/",
+        "-ignore",
+        "workflow call \"\\$/"
+      ],
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        ".github/actions/",
+        ".github/workflows/"
+      ],
+      "change_areas": [
+        "delivery"
+      ],
+      "depth": "changed",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 1,
+      "timeout": "10m"
+    },
+    {
+      "id": "helm-lint",
+      "description": "Lint and render the Helm chart with pinned Helm",
+      "ci_group": "delivery-checks",
+      "command": [
+        "go",
+        "run",
+        "helm.sh/helm/v4/cmd/helm@v{{tool:helm}}",
+        "lint",
+        "--strict",
+        "charts/hitkeep"
+      ],
+      "profiles": [
+        "pr",
+        "full"
+      ],
+      "watched_inputs": [
+        "charts/"
+      ],
+      "change_areas": [
+        "delivery"
+      ],
+      "depth": "changed",
+      "contract_version": "1",
+      "volatility": "deterministic",
+      "reuse_ttl": "24h",
+      "weight": 2,
+      "timeout": "10m"
+    },
+    {
+      "id": "cloud-build",
+      "description": "Build the cloud-tagged binary",
+      "command": [
+        "./hk",
+        "ci",
+        "verify-build",
+        "--variant",
+        "cloud"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "watched_inputs": [
+        "*.go",
+        "go.mod",
+        "go.sum",
+        "Dockerfile"
+      ],
+      "change_areas": [
+        "delivery"
+      ],
+      "depth": "complete",
+      "contract_version": "1",
+      "volatility": "release",
+      "weight": 3,
+      "timeout": "20m"
+    },
+    {
+      "id": "cloud-test",
+      "description": "Run cloud-tagged tests for repository packages outside the developer platform",
+      "command": [
+        "./hk",
+        "ci",
+        "cloud-test"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "watched_inputs": [
+        "*.go",
+        "*.sql",
+        "go.mod",
+        "go.sum"
+      ],
+      "change_areas": [
+        "delivery"
+      ],
+      "depth": "complete",
+      "contract_version": "1",
+      "volatility": "release",
+      "weight": 4,
+      "timeout": "30m"
+    },
+    {
+      "id": "self-hosted-image",
+      "description": "Build, upgrade, recreate, and persistence-smoke the self-hosted production image",
+      "command": [
+        "docker",
+        "buildx",
+        "build",
+        ".",
+        "--target",
+        "local-image",
+        "--load"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "watched_inputs": [
+        "Dockerfile",
+        ".dockerignore",
+        "cmd/",
+        "*.go",
+        "frontend/",
+        "scripts/docker-smoke.sh",
+        "tests/fixtures/release-fixtures.json",
+        "HITKEEP_PREVIOUS_IMAGE"
+      ],
+      "change_areas": [
+        "delivery"
+      ],
+      "depth": "complete",
+      "contract_version": "1",
+      "volatility": "release",
+      "weight": 4,
+      "timeout": "35m"
+    },
+    {
+      "id": "cloud-image",
+      "description": "Build and smoke-test the local-only cloud production image",
+      "command": [
+        "docker",
+        "buildx",
+        "build",
+        ".",
+        "--target",
+        "local-image",
+        "--load"
+      ],
+      "profiles": [
+        "full"
+      ],
+      "watched_inputs": [
+        "Dockerfile",
+        ".dockerignore",
+        "cmd/",
+        "*.go",
+        "frontend/"
+      ],
+      "change_areas": [
+        "delivery"
+      ],
+      "depth": "complete",
+      "contract_version": "1",
+      "volatility": "release",
+      "weight": 4,
+      "timeout": "35m"
+    }
+  ]
+}

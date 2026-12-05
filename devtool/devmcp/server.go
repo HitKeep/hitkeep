@@ -20,6 +20,7 @@ import (
 
 const (
 	maxRequestedLogLines = 200
+	maxWaitSeconds       = 60
 	mcpListCacheTTL      = 24 * time.Hour
 )
 
@@ -274,8 +275,33 @@ func registerTools(server *mcp.Server, resolver appResolver) {
 		}
 		return app.StopDev(ctx)
 	}))
-	mcp.AddTool(server, tool("hk_run_start", "Start setup, QA, build, or smoke work asynchronously.", action), startHandler(freshResolver, "run start", func(input runStartInput) devtool.RunRequest {
-		return devtool.RunRequest{Kind: input.Kind, Profile: input.Profile, PlanID: input.PlanID, GateIDs: input.GateIDs, Variant: input.Variant, Target: input.Target}
+	mcp.AddTool(server, tool("hk_run_start", "Start setup, QA, build, or smoke work asynchronously (or wait briefly with wait_seconds).", action), routedHandler(freshResolver, "run start", func(ctx context.Context, app *devtool.App, input runStartInput) (any, error) {
+		if input.WaitSeconds < 0 || input.WaitSeconds > maxWaitSeconds {
+			return nil, fmt.Errorf("wait_seconds must be between 0 and %d", maxWaitSeconds)
+		}
+		request := devtool.RunRequest{Kind: input.Kind, Profile: input.Profile, PlanID: input.PlanID, GateIDs: input.GateIDs, Variant: input.Variant, Target: input.Target}
+		start, err := app.StartRun(devtool.WithAgentOutput(ctx), request)
+		if err != nil || input.WaitSeconds == 0 {
+			return start, err
+		}
+		waitCtx, cancel := context.WithTimeout(ctx, time.Duration(input.WaitSeconds)*time.Second)
+		defer cancel()
+		run, waitErr := app.WaitRunObserved(waitCtx, start.RunID, nil)
+		if waitErr != nil && errors.Is(waitErr, context.DeadlineExceeded) {
+			return run, nil
+		}
+		failureTails := map[string]devtool.LogTail{}
+		for _, gate := range run.GateResults {
+			if gate.Status == "failed" {
+				if tail, tailErr := app.TailGateLog(run.ID, gate.GateID, 40); tailErr == nil {
+					failureTails[gate.GateID] = tail
+				}
+			}
+		}
+		if len(failureTails) > 0 {
+			return map[string]any{"run": run, "failure_tails": failureTails}, nil
+		}
+		return run, nil
 	}))
 	mcp.AddTool(server, tool("hk_run_status", "Get one run and optionally retrieve bounded gate logs by cursor.", readOnly), routedHandler(resolver, "run status", func(_ context.Context, app *devtool.App, input runStatusInput) (any, error) {
 		if input.Cursor < 0 || input.Limit < 0 || input.Limit > maxRequestedLogLines {
@@ -360,12 +386,6 @@ func localFileURI(path string) string {
 	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String()
 }
 
-func startHandler[In workspaceScoped](resolver appResolver, command string, request func(In) devtool.RunRequest) func(context.Context, *mcp.CallToolRequest, In) (*mcp.CallToolResult, envelopeOutput, error) {
-	return routedHandler(resolver, command, func(ctx context.Context, app *devtool.App, input In) (any, error) {
-		return app.StartRun(devtool.WithAgentOutput(ctx), request(input))
-	})
-}
-
 func output(app *devtool.App, command string, data any, err error) (*mcp.CallToolResult, envelopeOutput, error) {
 	workspaceID := ""
 	if app != nil {
@@ -432,6 +452,7 @@ func inputSchema(name string) *jsonschema.Schema {
 		properties["gate_ids"] = &jsonschema.Schema{Type: "array", Items: gateEnum(), UniqueItems: true, MaxItems: new(len(devtool.CatalogSnapshot().Gates))}
 		properties["variant"] = enum("self-hosted", "cloud")
 		properties["target"] = enum("binary", "image")
+		properties["wait_seconds"] = &jsonschema.Schema{Type: "integer", Minimum: new(0.0), Maximum: new(float64(maxWaitSeconds))}
 		required = []string{"kind"}
 	case "hk_dev_start":
 		properties["variant"] = enum("self-hosted", "cloud")

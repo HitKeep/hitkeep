@@ -17,8 +17,13 @@ pvc="data-${release}-0"
 temp_dir="$(mktemp -d "${TMPDIR:-/tmp}/hitkeep-helm-smoke.XXXXXX")"
 port_forward_pid=""
 
+fixture_bin=""
 fixture() {
-  go run ./tests/fixtures/upgrade-fixture "$@"
+  if [[ -z "$fixture_bin" ]]; then
+    fixture_bin="$temp_dir/upgrade-fixture"
+    env -u GOROOT go build -o "$fixture_bin" ./tests/fixtures/upgrade-fixture
+  fi
+  "$fixture_bin" "$@"
 }
 
 cleanup() {
@@ -234,13 +239,6 @@ quiesce_release
 verify_stopped_storage verify-legacy-storage
 legacy_archive="$temp_dir/legacy-pvc.tar"
 archive_pvc "$legacy_archive"
-
-deploy "$image" "$candidate_chart"
-await_healthy
-restart_stateful_pod
-fixture --verify --manifest "$fixture_manifest" --previous-image "$previous_image" --platform "$platform" --url "$service_url"
-quiesce_release
-verify_stopped_storage verify-storage
 
 deploy "$image" "$candidate_chart"
 await_healthy

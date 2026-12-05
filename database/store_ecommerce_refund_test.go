@@ -11,6 +11,7 @@ import (
 )
 
 func TestRefundItemsDoNotInventRefundedUnits(t *testing.T) {
+	t.Parallel()
 	items := normalizeEcommerceRefundItems(map[string]any{"items": []any{
 		map[string]any{"item_id": "amount-only", "quantity": float64(0), "price": float64(5)},
 		map[string]any{"item_id": "missing-quantity", "price": float64(5)},
@@ -22,6 +23,7 @@ func TestRefundItemsDoNotInventRefundedUnits(t *testing.T) {
 }
 
 func TestEcommerceRefundsAdjustRevenueWithoutCreatingOrders(t *testing.T) {
+	t.Parallel()
 	store := newSharedTestFixtureStore(t)
 	ctx := t.Context()
 	user, err := store.CreateUser(ctx, "refunds@test.dev", "hash")

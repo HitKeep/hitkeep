@@ -11,6 +11,7 @@ import (
 )
 
 func TestIdempotentIngestBulkWritesReturnOnlyNewRows(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -42,6 +43,7 @@ func TestIdempotentIngestBulkWritesReturnOnlyNewRows(t *testing.T) {
 }
 
 func TestIdempotentIngestBulkMixedNilAndPreAssignedIDs(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()

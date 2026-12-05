@@ -63,6 +63,7 @@ func nativeUserCookie(t *testing.T, h *handler, id uuid.UUID) *http.Cookie {
 }
 
 func TestNativePasswordPinsSubjectBeforeConsent(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	hash, err := HashPassword("password123")
@@ -90,6 +91,7 @@ func TestNativePasswordPinsSubjectBeforeConsent(t *testing.T) {
 }
 
 func TestNativeConsentExchangeAndReplay(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	id, err := store.CreateUser(t.Context(), "native-consent@example.test", "unused")
@@ -178,6 +180,7 @@ func TestNativeConsentExchangeAndReplay(t *testing.T) {
 }
 
 func TestNativeStrictInputsOriginsAndBearer(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	_, mux := nativeStartFixture(t, h)
@@ -209,6 +212,7 @@ func TestNativeStrictInputsOriginsAndBearer(t *testing.T) {
 }
 
 func TestNativeEmailMFAInAnotherBrowserRequiresFreshConsent(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	id, err := store.CreateUser(t.Context(), "native-email@example.test", "unused")
@@ -264,6 +268,7 @@ func TestNativeEmailMFAInAnotherBrowserRequiresFreshConsent(t *testing.T) {
 }
 
 func TestNativeSocialCompletionsPreserveAllProviderSubjects(t *testing.T) {
+	t.Parallel()
 	for _, provider := range []string{"google", "github", "microsoft"} {
 		t.Run(provider, func(t *testing.T) {
 			h, store := setupAuthTestEnv(t)
@@ -295,6 +300,7 @@ func TestNativeSocialCompletionsPreserveAllProviderSubjects(t *testing.T) {
 }
 
 func TestNativeSSOVerifiedProviderContinuation(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	provider := newFakeOIDCProvider(t, "native-sso@example.com", true)
@@ -317,6 +323,7 @@ func TestNativeSSOVerifiedProviderContinuation(t *testing.T) {
 }
 
 func TestNativeLocalMFAFactorsRetainSubject(t *testing.T) {
+	t.Parallel()
 	for _, factor := range []string{"totp", "recovery_code", "passkey"} {
 		t.Run(factor, func(t *testing.T) {
 			h, store := setupAuthTestEnv(t)
@@ -388,6 +395,7 @@ func TestNativeLocalMFAFactorsRetainSubject(t *testing.T) {
 }
 
 func TestNativeRememberChoiceAndSecurityRecheck(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"remember", "session", "password-changed", "social-linked", "deleted", "logout"} {
 		t.Run(mode, func(t *testing.T) {
 			h, store := setupAuthTestEnv(t)
@@ -457,6 +465,7 @@ func TestNativeRememberChoiceAndSecurityRecheck(t *testing.T) {
 }
 
 func TestSessionExtendRechecksCurrentAccount(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"deleted", "unavailable"} {
 		t.Run(mode, func(t *testing.T) {
 			h, store := setupAuthTestEnv(t)
@@ -484,6 +493,7 @@ func TestSessionExtendRechecksCurrentAccount(t *testing.T) {
 }
 
 func TestNativeMicrosoftConfirmationInAnotherBrowser(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	id, err := store.CreateUser(t.Context(), "native-ms-confirm@example.test", "unused")
@@ -521,6 +531,7 @@ func TestNativeMicrosoftConfirmationInAnotherBrowser(t *testing.T) {
 }
 
 func TestNativeExchangeDatabaseFailureCannotIssueCookies(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	id, err := store.CreateUserWithoutDefaultTenant(t.Context(), "native-db-failure@example.test", "unused")
@@ -552,6 +563,7 @@ func TestNativeExchangeDatabaseFailureCannotIssueCookies(t *testing.T) {
 }
 
 func TestNativeRememberIssuanceFailureConsumesCode(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	id, err := store.CreateUserWithoutDefaultTenant(t.Context(), "native-issuance-failure@example.test", "unused")
@@ -581,6 +593,7 @@ func TestNativeRememberIssuanceFailureConsumesCode(t *testing.T) {
 }
 
 func TestNativeCanonicalHTTPSIssuesOnlySecureCookies(t *testing.T) {
+	t.Parallel()
 	for _, remember := range []bool{false, true} {
 		t.Run(fmt.Sprint(remember), func(t *testing.T) {
 			h, store := setupAuthTestEnv(t)
@@ -635,6 +648,7 @@ func TestNativeCanonicalHTTPSIssuesOnlySecureCookies(t *testing.T) {
 }
 
 func TestNativeSignupDestinationRebuildsOnlyValidatedReference(t *testing.T) {
+	t.Parallel()
 	handle := strings.Repeat("a", 43)
 	canonical := shared.NativeAuthReturnPath(handle)
 	for _, tc := range []struct{ input, want string }{

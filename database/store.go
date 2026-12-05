@@ -132,6 +132,14 @@ func WithCheckpointInterval(interval time.Duration) StoreOption {
 	}
 }
 
+// WithSkipCheckpointOnClose disables the shutdown CHECKPOINT on Close. Intended
+// for disposable test fixtures where the database directory is deleted at test exit.
+func WithSkipCheckpointOnClose() StoreOption {
+	return func(s *Store) {
+		s.skipCheckpointOnClose = true
+	}
+}
+
 // WithAutomaticRecovery enables narrowly classified DuckDB recovery procedures
 // and configures where their permission-restricted bundles are retained.
 func WithAutomaticRecovery(enabled bool, recoveryPath string) StoreOption {

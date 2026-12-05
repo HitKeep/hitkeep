@@ -14,6 +14,7 @@ import (
 )
 
 func TestSearchConsoleFactsTenantMigration(t *testing.T) {
+	t.Parallel()
 	store := newSearchConsoleTenantTestStore(t)
 
 	expectedColumns := map[string]bool{
@@ -77,6 +78,7 @@ func TestSearchConsoleFactsTenantMigration(t *testing.T) {
 }
 
 func TestReplaceSearchConsoleFactsIsIdempotentAndDropsStaleRows(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSearchConsoleTenantTestStore(t)
 	siteID := uuid.New()
@@ -126,6 +128,7 @@ func TestReplaceSearchConsoleFactsIsIdempotentAndDropsStaleRows(t *testing.T) {
 }
 
 func TestReplaceSearchConsoleFactsKeepsDistinctAggregationTypes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSearchConsoleTenantTestStore(t)
 	siteID := uuid.New()
@@ -167,6 +170,7 @@ func TestReplaceSearchConsoleFactsKeepsDistinctAggregationTypes(t *testing.T) {
 }
 
 func TestReplaceSearchConsoleFactsSupportsIndexedCompatibilitySchema(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := NewStore(":memory:")
 	if err := store.Connect(); err != nil {
@@ -214,6 +218,7 @@ func TestReplaceSearchConsoleFactsSupportsIndexedCompatibilitySchema(t *testing.
 }
 
 func TestReplaceSearchConsoleFactsValidatesBeforeDeleteAndKeepsOtherScopes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSearchConsoleTenantTestStore(t)
 	siteID := uuid.New()
@@ -258,6 +263,7 @@ func TestReplaceSearchConsoleFactsValidatesBeforeDeleteAndKeepsOtherScopes(t *te
 }
 
 func TestReplaceSearchConsoleFactsRollsBackDeleteWhenAppendFails(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSearchConsoleTenantTestStore(t)
 	siteID := uuid.New()
@@ -303,6 +309,7 @@ func TestReplaceSearchConsoleFactsRollsBackDeleteWhenAppendFails(t *testing.T) {
 }
 
 func TestDropSearchConsoleFactIndexesMigrationPreservesDataAndConstraints(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := NewStore(":memory:")
 	if err := store.Connect(); err != nil {
@@ -377,6 +384,7 @@ func TestDropSearchConsoleFactIndexesMigrationPreservesDataAndConstraints(t *tes
 }
 
 func TestReplaceSearchConsoleFactsMaximumDailyPageUnderLowMemoryLimit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := NewStore(":memory:", WithMemoryLimit("1GiB"), WithThreads(1))
 	if err := store.Connect(); err != nil {
@@ -417,6 +425,7 @@ func TestReplaceSearchConsoleFactsMaximumDailyPageUnderLowMemoryLimit(t *testing
 }
 
 func TestSearchConsoleReportsUseTotalsWithoutDoubleCountingQueryDetails(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSearchConsoleTenantTestStore(t)
 	siteID := uuid.New()
@@ -525,6 +534,7 @@ func TestSearchConsoleReportsUseTotalsWithoutDoubleCountingQueryDetails(t *testi
 }
 
 func TestSearchConsoleCompletedEmptyDaysFollowReplacementAndReset(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	store := newSearchConsoleTenantTestStore(t)
 	siteID := uuid.New()

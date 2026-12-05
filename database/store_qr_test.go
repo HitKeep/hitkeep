@@ -11,6 +11,7 @@ import (
 )
 
 func TestQRCodeStorePersistsDefinitionsAssetsSharesAndStats(t *testing.T) {
+	t.Parallel()
 	store, userID, site := setupAppenderStore(t)
 	ctx := context.Background()
 

@@ -24,6 +24,7 @@ func setupComparisonStore(t *testing.T) (*Store, uuid.UUID) {
 }
 
 func TestSiteStatsPaidSignalSessions(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := t.Context()
 	site, err := store.CreateSite(ctx, userID, "paid-signal.example.com")
@@ -109,6 +110,7 @@ func TestSiteStatsPaidSignalSessions(t *testing.T) {
 }
 
 func TestGetSiteStatsComparison(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 
@@ -178,6 +180,7 @@ func TestGetSiteStatsComparison(t *testing.T) {
 }
 
 func TestGetSiteStatsNoComparison(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 
@@ -204,6 +207,7 @@ func TestGetSiteStatsNoComparison(t *testing.T) {
 }
 
 func TestGetSiteStatsFiltersGoalConversionsToMatchingSessionCohort(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 
@@ -261,6 +265,7 @@ func TestGetSiteStatsFiltersGoalConversionsToMatchingSessionCohort(t *testing.T)
 }
 
 func TestGetSiteStatsComparisonCurrentPeriodEmpty(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 
@@ -312,6 +317,7 @@ func TestGetSiteStatsComparisonCurrentPeriodEmpty(t *testing.T) {
 }
 
 func TestGetSiteStatsComparisonBothPeriodsPopulated(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 
@@ -379,6 +385,7 @@ func TestGetSiteStatsComparisonBothPeriodsPopulated(t *testing.T) {
 }
 
 func TestGetSiteStatsIncludesLandingAndExitPages(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 
@@ -464,6 +471,7 @@ func TestGetSiteStatsIncludesLandingAndExitPages(t *testing.T) {
 }
 
 func TestGetSiteStatsIncludesConfiguredFunnels(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 
@@ -506,6 +514,7 @@ func TestGetSiteStatsIncludesConfiguredFunnels(t *testing.T) {
 }
 
 func TestGetSiteStatsLandingAndExitUseFullSessionBoundaries(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 
@@ -558,6 +567,7 @@ func TestGetSiteStatsLandingAndExitUseFullSessionBoundaries(t *testing.T) {
 }
 
 func TestGetSiteStatsIncludesAIDimensions(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 
@@ -742,6 +752,7 @@ func TestGetSiteStatsIncludesAIDimensions(t *testing.T) {
 }
 
 func TestGetSiteStatsIncludesGeoNetworkDimensions(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 

@@ -31,6 +31,7 @@ func setupExclusionStore(t *testing.T) (*Store, uuid.UUID, uuid.UUID) {
 }
 
 func TestExclusionCRUD(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID := setupExclusionStore(t)
 	defer store.Close()
 
@@ -124,6 +125,7 @@ func TestExclusionCRUD(t *testing.T) {
 }
 
 func TestInstanceCountryExclusionsAppearInMergedLists(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID := setupExclusionStore(t)
 	defer store.Close()
 
@@ -147,6 +149,7 @@ func TestInstanceCountryExclusionsAppearInMergedLists(t *testing.T) {
 }
 
 func TestSiteCountryExclusionsAppearInMergedLists(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID := setupExclusionStore(t)
 	defer store.Close()
 
@@ -164,6 +167,7 @@ func TestSiteCountryExclusionsAppearInMergedLists(t *testing.T) {
 }
 
 func TestCountryExclusionListsNormalizeCodes(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID := setupExclusionStore(t)
 	defer store.Close()
 
@@ -189,6 +193,7 @@ func TestCountryExclusionListsNormalizeCodes(t *testing.T) {
 }
 
 func TestCountryExclusionsDeleteThroughSharedDeletionMethods(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID := setupExclusionStore(t)
 	defer store.Close()
 
@@ -222,6 +227,7 @@ func TestCountryExclusionsDeleteThroughSharedDeletionMethods(t *testing.T) {
 }
 
 func TestTrafficExclusionMigrationPreservesLegacyRules(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := NewStore(filepath.Join(t.TempDir(), "traffic-exclusions-upgrade.db"))
 	if err := store.Connect(); err != nil {
@@ -304,6 +310,7 @@ func TestTrafficExclusionMigrationPreservesLegacyRules(t *testing.T) {
 }
 
 func TestTrafficExclusionScopesTypesAndEffectiveOrdering(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID := setupExclusionStore(t)
 	defer store.Close()
 	ctx := context.Background()

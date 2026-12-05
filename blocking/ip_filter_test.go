@@ -7,18 +7,13 @@ import (
 	"github.com/google/uuid"
 
 	"hitkeep/database"
+	"hitkeep/testutil/testdb"
 )
 
 func setupFilterStore(t *testing.T) (*database.Store, uuid.UUID, uuid.UUID, uuid.UUID) {
 	t.Helper()
 
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect store: %v", err)
-	}
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate store: %v", err)
-	}
+	store := testdb.Shared(t)
 
 	userID, err := store.CreateUser(context.Background(), "owner@example.com", "hashed-secret")
 	if err != nil {

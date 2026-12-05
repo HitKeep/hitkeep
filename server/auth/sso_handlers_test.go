@@ -30,6 +30,7 @@ import (
 )
 
 func TestSSOErrorKindUsesStableCategories(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name     string
 		err      error
@@ -49,6 +50,7 @@ func TestSSOErrorKindUsesStableCategories(t *testing.T) {
 }
 
 func TestSSOLoginUsesPKCENonceAndCreatesNormalSession(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	provider := newFakeOIDCProviderAtIssuerPath(t, "sso.user@example.com", true, "/realms/acme/")
@@ -104,6 +106,7 @@ func TestSSOLoginUsesPKCENonceAndCreatesNormalSession(t *testing.T) {
 }
 
 func TestSSOLoginRejectsUnverifiedEmail(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	provider := newFakeOIDCProvider(t, "unverified@example.com", false)
@@ -128,6 +131,7 @@ func TestSSOLoginRejectsUnverifiedEmail(t *testing.T) {
 }
 
 func TestSSOLoginRejectsIDTokenIssuerMismatch(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	provider := newFakeOIDCProviderAtIssuerPath(t, "issuer-mismatch@example.com", true, "/realms/acme/")
@@ -157,6 +161,7 @@ func TestSSOLoginRejectsIDTokenIssuerMismatch(t *testing.T) {
 }
 
 func TestSSOLoginEnforcesCloudEntitlementAtStartAndCallback(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	provider := newFakeOIDCProvider(t, "cloud-sso@example.com", true)
@@ -197,6 +202,7 @@ func TestSSOLoginEnforcesCloudEntitlementAtStartAndCallback(t *testing.T) {
 }
 
 func TestSSOLoginRejectsTrustedDomainWithoutTeamAuthorization(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	provider := newFakeOIDCProvider(t, "outsider@example.com", true)
@@ -214,6 +220,7 @@ func TestSSOLoginRejectsTrustedDomainWithoutTeamAuthorization(t *testing.T) {
 }
 
 func TestSSOLoginAutoProvisionsTrustedDomainUserAsMember(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	provider := newFakeOIDCProvider(t, "new-member@example.com", true)
@@ -270,6 +277,7 @@ func TestSSOLoginAutoProvisionsTrustedDomainUserAsMember(t *testing.T) {
 }
 
 func TestSSOLoginAutoProvisioningEnforcesCloudSeatLimit(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	provider := newFakeOIDCProvider(t, "over-limit@example.com", true)
@@ -294,6 +302,7 @@ func TestSSOLoginAutoProvisioningEnforcesCloudSeatLimit(t *testing.T) {
 }
 
 func TestSSOLoginAutoProvisioningEnforcesCloudTeamMembershipLimit(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	provider := newFakeOIDCProvider(t, "at-team-limit@example.com", true)
@@ -329,6 +338,7 @@ func TestSSOLoginAutoProvisioningEnforcesCloudTeamMembershipLimit(t *testing.T) 
 }
 
 func TestSSOInvitationFlowPreservesTokenAndRequestedRole(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	provider := newFakeOIDCProvider(t, "invited-admin@example.com", true)
@@ -388,6 +398,7 @@ func TestSSOInvitationFlowPreservesTokenAndRequestedRole(t *testing.T) {
 }
 
 func TestSSOInvitationProviderErrorReturnsToInvitationWithoutConsumingToken(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	provider := newFakeOIDCProvider(t, "invited-error@example.com", true)

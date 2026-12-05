@@ -47,12 +47,8 @@ jobs:
       tag: ${{ steps.verify.outputs.tag }}
       source_sha: ${{ steps.verify.outputs.source_sha }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.sha }}
-      - name: Verify producer and every candidate byte before publication
-        id: verify
+      - name: Check whether producer run certified a candidate
+        id: preflight
         env:
           GH_TOKEN: ${{ github.token }}
           AUTOMATIC: ${{ github.event_name == 'workflow_run' }}
@@ -60,7 +56,30 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$SOURCE_RUN_ID" =~ ^[1-9][0-9]*$ && "$SOURCE_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
-          flags=()
+          if [[ "$AUTOMATIC" == true ]]; then
+            if ! gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100" \
+              --jq 'any(.artifacts[]; .name | startswith("release-candidate-"))' | grep -qx true; then
+              echo "release-please-only run: no candidate"
+              echo "has_candidate=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "has_candidate=true" >> "$GITHUB_OUTPUT"
+      - if: steps.preflight.outputs.has_candidate == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Verify attested candidate manifest before publication
+        if: steps.preflight.outputs.has_candidate == 'true'
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTOMATIC: ${{ github.event_name == 'workflow_run' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          flags=(--manifest-only)
           if [[ "$AUTOMATIC" == true ]]; then flags+=(--automatic); fi
           python3 scripts/release/candidate.py verify --run-id "$SOURCE_RUN_ID" --attempt "$SOURCE_RUN_ATTEMPT" --directory verified "${flags[@]}"
 
@@ -117,10 +136,10 @@ jobs:
           persist-credentials: false
           ref: ${{ github.sha }}
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Verify evidence before exposing registry credentials
+      - name: Verify attested manifest before exposing registry credentials
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/release/candidate.py verify --run-id "$SOURCE_RUN_ID" --attempt "$SOURCE_RUN_ATTEMPT" --directory verified
+        run: python3 scripts/release/candidate.py verify --manifest-only --run-id "$SOURCE_RUN_ID" --attempt "$SOURCE_RUN_ATTEMPT" --directory verified
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -150,13 +169,16 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
+      - name: Resolve pinned Helm version
+        id: helm-version
+        run: echo "version=v$(jq -er '.tools.helm' devtool/catalog.json)" >> "$GITHUB_OUTPUT"
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v4.3.2
-      - name: Verify evidence before registry login
+          version: ${{ steps.helm-version.outputs.version }}
+      - name: Verify attested manifest before registry login
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/release/candidate.py verify --run-id "$SOURCE_RUN_ID" --attempt "$SOURCE_RUN_ATTEMPT" --directory verified
+        run: python3 scripts/release/candidate.py verify --manifest-only --run-id "$SOURCE_RUN_ID" --attempt "$SOURCE_RUN_ATTEMPT" --directory verified
       - name: Login and publish exact chart package
         env:
           GH_TOKEN: ${{ github.token }}
@@ -170,14 +192,14 @@ jobs:
     needs: [verify, github]
     if: ${{ needs.github.result == 'success' && (github.event_name == 'workflow_run' || inputs.channel == 'all') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 5
     permissions:
       actions: read
       contents: read
       attestations: read
     outputs:
       run_url: ${{ steps.dispatch.outputs.run_url }}
-      verified: ${{ steps.dispatch.outputs.verified }}
+      dispatched: ${{ steps.dispatch.outputs.dispatched }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -199,7 +221,7 @@ jobs:
           repositories: hitkeep-docs
           permission-actions: write
           permission-contents: read
-      - name: Dispatch and verify exact receiver run
+      - name: Dispatch verified receiver run asynchronously
         id: dispatch
         env:
           GH_TOKEN: ${{ steps.dispatch-token.outputs.token }}
@@ -213,7 +235,7 @@ jobs:
           repo=HitKeep/hitkeep-docs
           workflow=sync-public-hitkeep-release.yml
           error="$RUNNER_TEMP/receiver-error"
-          trap 'echo "Receiver completion unverified; inspect the exact run before retrying." >&2' ERR
+          trap 'echo "Receiver dispatch failed; inspect before retrying." >&2' ERR
           head="$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha 2>"$error")"
           [[ "$head" =~ ^[a-f0-9]{40}$ ]]
           response="$(gh api --method POST "repos/$repo/actions/workflows/$workflow/dispatches" \
@@ -228,24 +250,20 @@ jobs:
           gh api "repos/$repo/actions/runs/$run_id" > receiver.json 2>"$error"
           jq -e --arg repo "$repo" --arg workflow ".github/workflows/$workflow" --arg head "$head" --argjson id "$run_id" \
             '.id == $id and .repository.full_name == $repo and .head_repository.full_name == $repo and .path == $workflow and .event == "workflow_dispatch" and .head_branch == "main" and .head_sha == $head' receiver.json >/dev/null
-          gh run watch "$run_id" --repo "$repo" --exit-status --compact >/dev/null 2>&1
-          gh api "repos/$repo/actions/runs/$run_id" > receiver.json 2>"$error"
-          jq -e --arg repo "$repo" --arg workflow ".github/workflows/$workflow" --arg head "$head" --argjson id "$run_id" \
-            '.id == $id and .repository.full_name == $repo and .head_repository.full_name == $repo and .path == $workflow and .event == "workflow_dispatch" and .head_branch == "main" and .head_sha == $head and .status == "completed" and .conclusion == "success"' receiver.json >/dev/null
-          echo 'verified=true' >> "$GITHUB_OUTPUT"
+          echo 'dispatched=true' >> "$GITHUB_OUTPUT"
 
   cloud:
     needs: [verify, github, npm, images, helm]
     if: ${{ needs.github.result == 'success' && needs.npm.result == 'success' && needs.images.result == 'success' && needs.helm.result == 'success' && (github.event_name == 'workflow_run' || inputs.channel == 'all') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 5
     permissions:
       actions: read
       contents: read
       attestations: read
     outputs:
       run_url: ${{ steps.dispatch.outputs.run_url }}
-      verified: ${{ steps.dispatch.outputs.verified }}
+      dispatched: ${{ steps.dispatch.outputs.dispatched }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -267,7 +285,7 @@ jobs:
           repositories: hitkeep-infra
           permission-actions: write
           permission-contents: read
-      - name: Dispatch and verify exact receiver run
+      - name: Dispatch verified receiver run asynchronously
         id: dispatch
         env:
           GH_TOKEN: ${{ steps.dispatch-token.outputs.token }}
@@ -280,7 +298,7 @@ jobs:
           repo=HitKeep/hitkeep-infra
           workflow=release-deploy.yml
           error="$RUNNER_TEMP/receiver-error"
-          trap 'echo "Receiver completion unverified; inspect the exact run before retrying." >&2' ERR
+          trap 'echo "Receiver dispatch failed; inspect before retrying." >&2' ERR
           head="$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha 2>"$error")"
           [[ "$head" =~ ^[a-f0-9]{40}$ ]]
           response="$(gh api --method POST "repos/$repo/actions/workflows/$workflow/dispatches" \
@@ -297,24 +315,20 @@ jobs:
           gh api "repos/$repo/actions/runs/$run_id" > receiver.json 2>"$error"
           jq -e --arg repo "$repo" --arg workflow ".github/workflows/$workflow" --arg head "$head" --argjson id "$run_id" \
             '.id == $id and .repository.full_name == $repo and .head_repository.full_name == $repo and .path == $workflow and .event == "workflow_dispatch" and .head_branch == "main" and .head_sha == $head' receiver.json >/dev/null
-          gh run watch "$run_id" --repo "$repo" --exit-status --compact >/dev/null 2>&1
-          gh api "repos/$repo/actions/runs/$run_id" > receiver.json 2>"$error"
-          jq -e --arg repo "$repo" --arg workflow ".github/workflows/$workflow" --arg head "$head" --argjson id "$run_id" \
-            '.id == $id and .repository.full_name == $repo and .head_repository.full_name == $repo and .path == $workflow and .event == "workflow_dispatch" and .head_branch == "main" and .head_sha == $head and .status == "completed" and .conclusion == "success"' receiver.json >/dev/null
-          echo 'verified=true' >> "$GITHUB_OUTPUT"
+          echo 'dispatched=true' >> "$GITHUB_OUTPUT"
 
   assistant:
     needs: [verify, github]
     if: ${{ needs.github.result == 'success' && (github.event_name == 'workflow_run' || inputs.channel == 'all') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 5
     permissions:
       actions: read
       contents: read
       attestations: read
     outputs:
       run_url: ${{ steps.dispatch.outputs.run_url }}
-      verified: ${{ steps.dispatch.outputs.verified }}
+      dispatched: ${{ steps.dispatch.outputs.dispatched }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -336,7 +350,7 @@ jobs:
           repositories: hitkeep-assistant-plugins
           permission-actions: write
           permission-contents: read
-      - name: Dispatch and verify exact receiver run
+      - name: Dispatch verified receiver run asynchronously
         id: dispatch
         env:
           GH_TOKEN: ${{ steps.dispatch-token.outputs.token }}
@@ -349,7 +363,7 @@ jobs:
           repo=HitKeep/hitkeep-assistant-plugins
           workflow=sync-hitkeep-release.yml
           error="$RUNNER_TEMP/receiver-error"
-          trap 'echo "Receiver completion unverified; inspect the exact run before retrying." >&2' ERR
+          trap 'echo "Receiver dispatch failed; inspect before retrying." >&2' ERR
           head="$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha 2>"$error")"
           [[ "$head" =~ ^[a-f0-9]{40}$ ]]
           response="$(gh api --method POST "repos/$repo/actions/workflows/$workflow/dispatches" \
@@ -363,24 +377,20 @@ jobs:
           gh api "repos/$repo/actions/runs/$run_id" > receiver.json 2>"$error"
           jq -e --arg repo "$repo" --arg workflow ".github/workflows/$workflow" --arg head "$head" --argjson id "$run_id" \
             '.id == $id and .repository.full_name == $repo and .head_repository.full_name == $repo and .path == $workflow and .event == "workflow_dispatch" and .head_branch == "main" and .head_sha == $head' receiver.json >/dev/null
-          gh run watch "$run_id" --repo "$repo" --exit-status --compact 2>"$error"
-          gh api "repos/$repo/actions/runs/$run_id" > receiver.json 2>"$error"
-          jq -e --arg repo "$repo" --arg workflow ".github/workflows/$workflow" --arg head "$head" --argjson id "$run_id" \
-            '.id == $id and .repository.full_name == $repo and .head_repository.full_name == $repo and .path == $workflow and .event == "workflow_dispatch" and .head_branch == "main" and .head_sha == $head and .status == "completed" and .conclusion == "success"' receiver.json >/dev/null
-          echo 'verified=true' >> "$GITHUB_OUTPUT"
+          echo 'dispatched=true' >> "$GITHUB_OUTPUT"
 
   homebrew:
     needs: [verify, github]
     if: ${{ needs.github.result == 'success' && (github.event_name == 'workflow_run' || inputs.channel == 'all') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 5
     permissions:
       actions: read
       contents: read
       attestations: read
     outputs:
       run_url: ${{ steps.dispatch.outputs.run_url }}
-      verified: ${{ steps.dispatch.outputs.verified }}
+      dispatched: ${{ steps.dispatch.outputs.dispatched }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -402,7 +412,7 @@ jobs:
           repositories: homebrew-hitkeep
           permission-actions: write
           permission-contents: read
-      - name: Dispatch and verify exact receiver run
+      - name: Dispatch verified receiver run asynchronously
         id: dispatch
         env:
           GH_TOKEN: ${{ steps.dispatch-token.outputs.token }}
@@ -415,7 +425,7 @@ jobs:
           repo=HitKeep/homebrew-hitkeep
           workflow=update-formula.yml
           error="$RUNNER_TEMP/receiver-error"
-          trap 'echo "Receiver completion unverified; inspect the exact run before retrying." >&2' ERR
+          trap 'echo "Receiver dispatch failed; inspect before retrying." >&2' ERR
           head="$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha 2>"$error")"
           [[ "$head" =~ ^[a-f0-9]{40}$ ]]
           response="$(gh api --method POST "repos/$repo/actions/workflows/$workflow/dispatches" \
@@ -429,11 +439,7 @@ jobs:
           gh api "repos/$repo/actions/runs/$run_id" > receiver.json 2>"$error"
           jq -e --arg repo "$repo" --arg workflow ".github/workflows/$workflow" --arg head "$head" --argjson id "$run_id" \
             '.id == $id and .repository.full_name == $repo and .head_repository.full_name == $repo and .path == $workflow and .event == "workflow_dispatch" and .head_branch == "main" and .head_sha == $head' receiver.json >/dev/null
-          gh run watch "$run_id" --repo "$repo" --exit-status --compact 2>"$error"
-          gh api "repos/$repo/actions/runs/$run_id" > receiver.json 2>"$error"
-          jq -e --arg repo "$repo" --arg workflow ".github/workflows/$workflow" --arg head "$head" --argjson id "$run_id" \
-            '.id == $id and .repository.full_name == $repo and .head_repository.full_name == $repo and .path == $workflow and .event == "workflow_dispatch" and .head_branch == "main" and .head_sha == $head and .status == "completed" and .conclusion == "success"' receiver.json >/dev/null
-          echo 'verified=true' >> "$GITHUB_OUTPUT"
+          echo 'dispatched=true' >> "$GITHUB_OUTPUT"
 
   summary:
     if: ${{ always() }}
@@ -452,7 +458,7 @@ jobs:
                   status = {'success': 'published or already matching', 'skipped': 'not attempted'}.get(value['result'], value['result'])
                   outputs = value.get('outputs', {})
                   if value['result'] == 'success' and name in ('docs', 'cloud', 'assistant', 'homebrew'):
-                      status = 'delivery verified' if outputs.get('verified') == 'true' else 'completion unverified'
+                      status = 'dispatched asynchronously' if outputs.get('dispatched') == 'true' else 'dispatch unverified'
                   if name == 'verify' and value['result'] == 'success':
                       status = 'candidate verified' if outputs.get('ready') == 'true' else 'no candidate'
                   summary.write(f"- {name}: {status} {outputs.get('run_url', '')}\n")

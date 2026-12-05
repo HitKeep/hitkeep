@@ -304,10 +304,11 @@ type RaceShardResult struct {
 }
 
 type Catalog struct {
-	SchemaVersion string    `json:"schema_version"`
-	Variants      []Variant `json:"variants"`
-	Gates         []Gate    `json:"gates"`
-	Profiles      []string  `json:"profiles"`
+	SchemaVersion string            `json:"schema_version"`
+	Tools         map[string]string `json:"tools,omitempty"`
+	Variants      []Variant         `json:"variants"`
+	Gates         []Gate            `json:"gates"`
+	Profiles      []string          `json:"profiles"`
 }
 
 type Envelope struct {

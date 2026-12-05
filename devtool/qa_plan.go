@@ -32,56 +32,6 @@ const (
 	changeEmail         = "email"
 )
 
-func applyGateMetadata(gate *Gate) {
-	gate.ContractVersion = "1"
-	gate.Volatility = "deterministic"
-	gate.ReuseTTL = "24h"
-	gate.Depth = "complete"
-	switch gate.ID {
-	case "go-format", "go-fix", "go-lint", "go-vet", "go-staticcheck", "govulncheck":
-		gate.ChangeAreas = []string{changeBackend, changeDatabase, changeAPI, changeProductionMCP, changeDeveloper, changeDependencies}
-	case "go-race-database":
-		gate.ChangeAreas = []string{changeDatabase}
-	case "go-race-server":
-		gate.ChangeAreas = []string{changeBackend, changeAPI, changeProductionMCP}
-	case "go-race-rest":
-		gate.ChangeAreas = []string{changeBackend, changeDeveloper}
-	case "default-tenant-migration-acceptance":
-		gate.ChangeAreas = []string{changeDatabase}
-		gate.Volatility = "integration"
-		gate.ReuseTTL = "2h"
-	case "mcp-audit", "mcp-schema":
-		gate.ChangeAreas = []string{changeProductionMCP}
-	case "developer-mcp":
-		gate.ChangeAreas = []string{changeDeveloper}
-	case "developer-docs":
-		gate.ChangeAreas = []string{changeDeveloper, changeDocumentation, changeDelivery, changeDependencies}
-	case "frontend-format", "frontend-audit", "frontend-lint", "frontend-i18n", "frontend-unit":
-		gate.ChangeAreas = []string{changeDashboard}
-	case "tracker-package":
-		gate.ChangeAreas = []string{changeTracker}
-	case "cloud-email-render":
-		gate.ChangeAreas = []string{changeEmail}
-	case "email-clients":
-		gate.ChangeAreas = []string{changeEmail}
-		gate.Volatility = "integration"
-		gate.ReuseTTL = "2h"
-	case "frontend-e2e":
-		gate.ChangeAreas = []string{changeDashboard, changeAPI}
-		gate.Volatility = "integration"
-		gate.ReuseTTL = "2h"
-	case "zizmor":
-		gate.ChangeAreas = []string{changeDelivery}
-	case "cloud-build", "cloud-test", "self-hosted-image", "cloud-image":
-		gate.ChangeAreas = []string{changeDelivery}
-		gate.Volatility = "release"
-		gate.ReuseTTL = ""
-	}
-	if slices.Contains([]string{"go-format", "go-fix", "go-lint", "go-vet", "go-staticcheck", "developer-mcp", "developer-docs", "frontend-format", "frontend-audit", "frontend-lint", "frontend-i18n", "frontend-unit", "tracker-package", "mcp-audit", "mcp-schema", "cloud-email-render"}, gate.ID) {
-		gate.Depth = "changed"
-	}
-}
-
 func classifyChangedPath(path string) ([]string, bool) {
 	path = filepath.ToSlash(strings.TrimSpace(path))
 	switch {
@@ -221,6 +171,35 @@ func qaSourceSnapshot(root, head string, paths []string) (string, error) {
 }
 
 func (a *App) prepareQARequest(ctx context.Context, request RunRequest) (RunRequest, error) {
+	if request.PlanID == "" {
+		planProfile := request.Profile
+		if len(request.GateIDs) > 0 {
+			planProfile = "pr"
+			for _, gateID := range request.GateIDs {
+				gate, err := GateByID(gateID)
+				if err != nil {
+					return RunRequest{}, err
+				}
+				if !slices.Contains(gate.Profiles, "pr") && slices.Contains(gate.Profiles, "full") {
+					planProfile = "full"
+					break
+				}
+			}
+		}
+		plan, err := a.QAPlan(ctx, planProfile, "")
+		if err != nil {
+			return RunRequest{}, err
+		}
+		if plan.DecisionRequired {
+			return RunRequest{}, fmt.Errorf("decision_required: %s", plan.DecisionReason)
+		}
+		request.PlanID = plan.PlanID
+		request.Profile = plan.Profile
+		if len(request.GateIDs) == 0 {
+			request.GateIDs = slices.Clone(plan.GateIDs)
+		}
+		return request, nil
+	}
 	path := filepath.Join(a.workspace.StateDir, "qa-plans", request.PlanID+".json")
 	raw, err := os.ReadFile(path)
 	if err != nil {

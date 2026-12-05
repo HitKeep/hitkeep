@@ -11,6 +11,7 @@ import (
 )
 
 func TestGetInstanceRoleCacheInvalidatedOnUpdate(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -48,6 +49,7 @@ func TestGetInstanceRoleCacheInvalidatedOnUpdate(t *testing.T) {
 }
 
 func TestGetSiteRoleCacheInvalidatedOnActiveTenantSwitch(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -107,6 +109,7 @@ func TestGetSiteRoleCacheInvalidatedOnActiveTenantSwitch(t *testing.T) {
 }
 
 func TestInvalidateAllSiteRolesForUserClearsOnlyTargetUser(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 
 	userID := uuid.New()

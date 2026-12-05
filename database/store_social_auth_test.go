@@ -17,6 +17,7 @@ import (
 )
 
 func TestSocialIdentityUsesImmutableSubjectAndRejectsCrossAccountConflicts(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	firstID, err := store.CreateUser(ctx, "first@social.test", "hash")
@@ -63,6 +64,7 @@ func TestSocialIdentityUsesImmutableSubjectAndRejectsCrossAccountConflicts(t *te
 }
 
 func TestPendingSocialConfirmationIsHashedExpiringAndOneTime(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	token, err := store.CreatePendingSocialConfirmation(ctx, PendingSocialConfirmation{
@@ -107,6 +109,7 @@ func TestPendingSocialConfirmationIsHashedExpiringAndOneTime(t *testing.T) {
 }
 
 func TestPendingSocialConfirmationConcurrentConsumeHasOneWinner(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	token, err := store.CreatePendingSocialConfirmation(ctx, PendingSocialConfirmation{
@@ -145,6 +148,7 @@ func TestPendingSocialConfirmationConcurrentConsumeHasOneWinner(t *testing.T) {
 }
 
 func TestManagedSocialAccountStartsPasswordDisabledAndCountsSoleProvider(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	account, err := store.CreateManagedSocialAccount(ctx, CreateManagedSocialAccountInput{
@@ -179,6 +183,7 @@ func TestManagedSocialAccountStartsPasswordDisabledAndCountsSoleProvider(t *test
 }
 
 func TestConcurrentSocialUnlinksPreserveOnePrimaryMethod(t *testing.T) {
+	t.Parallel()
 	for _, pair := range [][2]string{{"google", "github"}, {"apple", "google"}} {
 		t.Run(pair[0]+"_"+pair[1], func(t *testing.T) {
 			store := setupTenantStore(t)
@@ -245,6 +250,7 @@ func TestConcurrentSocialUnlinksPreserveOnePrimaryMethod(t *testing.T) {
 }
 
 func TestConcurrentSocialAndPasskeyRemovalPreservesOnePrimaryMethod(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	userID, err := store.CreateUser(ctx, "concurrent-passkey-unlink@social.test", "inaccessible-placeholder")
@@ -304,6 +310,7 @@ func TestConcurrentSocialAndPasskeyRemovalPreservesOnePrimaryMethod(t *testing.T
 }
 
 func TestInvitePlaceholderPasswordStaysDisabledUntilPasswordSetup(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	userID, err := store.CreatePlaceholderUserWithoutDefaultTenant(ctx, "invited@social.test", "inaccessible-placeholder")
@@ -324,6 +331,7 @@ func TestInvitePlaceholderPasswordStaysDisabledUntilPasswordSetup(t *testing.T) 
 }
 
 func TestDeleteUserRemovesSocialIdentityAndPendingConfirmation(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	ownerID, err := store.CreateUser(ctx, "delete-social-owner@example.com", "hash")
@@ -369,6 +377,7 @@ func TestDeleteUserRemovesSocialIdentityAndPendingConfirmation(t *testing.T) {
 }
 
 func TestAppleIdentityTokenRetentionAndPublicDTO(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := t.Context()
 	userID, err := store.CreateUser(ctx, "apple@private.icloud.com", "hash")
@@ -398,6 +407,7 @@ func TestAppleIdentityTokenRetentionAndPublicDTO(t *testing.T) {
 }
 
 func TestAppleForwardMigrationPreservesLegacyRowsAndConstraints(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := t.Context()
 	userID, err := store.CreateUser(ctx, "legacy@migration.test", "hash")
@@ -456,6 +466,7 @@ func TestAppleForwardMigrationPreservesLegacyRowsAndConstraints(t *testing.T) {
 }
 
 func TestAppleMigratedTablesPermitRealParentDeletion(t *testing.T) {
+	t.Parallel()
 	assertAppleTablesPermitParentDeletion(t, setupTenantStore(t))
 }
 

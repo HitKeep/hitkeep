@@ -8,6 +8,7 @@ import (
 )
 
 func TestAgentPendingRotationCannotExtendWindowOrReuseOldAttempt(t *testing.T) {
+	t.Parallel()
 	store, _, _ := setupAPIClientStore(t)
 	t.Cleanup(func() { _ = store.Close() })
 	pending := OAuthPending{Signature: strings.Repeat("a", 64), BrowserSignature: strings.Repeat("b", 64), Payload: []byte(`{"type":"service_auth"}`), ExpiresAt: time.Now().UTC().Add(10 * time.Minute)}

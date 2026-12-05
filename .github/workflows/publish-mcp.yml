@@ -64,18 +64,10 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
-
       - uses: $/.github/actions/setup-node-npm
 
       - name: Validate MCP registry metadata
-        run: |
-          set -euo pipefail
-          plan_id="$(./hk qa plan pr --output json | jq -r '.data.plan_id')"
-          ./hk qa pr --plan-id "$plan_id" --gate mcp-schema
+        run: bash tests/scripts/mcp-audit.sh --schema-only
 
   publish:
     needs: validate

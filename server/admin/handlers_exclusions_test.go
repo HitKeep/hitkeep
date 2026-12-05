@@ -12,6 +12,7 @@ import (
 )
 
 func TestGlobalExclusionRoutesRequireInstanceExclusionPermission(t *testing.T) {
+	t.Parallel()
 	h, _, _, _, adminUserID, regularUserID := setupSystemTestEnv(t)
 	mux := http.NewServeMux()
 	Register(mux, h.ctx)

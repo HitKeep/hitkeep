@@ -17,13 +17,18 @@ jobs:
     permissions:
       pull-requests: read
     outputs:
-      selected: ${{ steps.paths.outputs.selected }}
+      run_cross_cgo: ${{ steps.paths.outputs.run_cross_cgo }}
+      run_helm: ${{ steps.paths.outputs.run_helm }}
+      run_homebrew: ${{ steps.paths.outputs.run_homebrew }}
+      cache_week: ${{ steps.paths.outputs.cache_week }}
     steps:
       - id: paths
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
           set -euo pipefail
           [[ "$CHANGED_FILES" =~ ^[0-9]+$ ]]
@@ -31,7 +36,9 @@ jobs:
             echo "pull request changes exceed the PR-files API limit" >&2
             exit 1
           fi
-          selected=false
+          run_cross_cgo=false
+          run_helm=false
+          run_homebrew=false
           observed=0
           page=1
           while :; do
@@ -51,9 +58,50 @@ jobs:
               echo "pull request file count exceeds event count" >&2
               exit 1
             fi
-            if jq -e 'any(.[]; .filename as $path | $path == ".github/workflows/release-validation.yml" or $path == ".github/workflows/pipeline.yml" or $path == "scripts/release/package-source.sh" or $path == ".goreleaser.yaml" or $path == "Dockerfile" or ($path | startswith("charts/hitkeep/")) or ($path | startswith("frontend/dashboard/")) or $path == "go.mod" or $path == "go.sum" or $path == "hitkeep.example.yaml" or $path == "scripts/helm-smoke.sh" or $path == "tests/fixtures/release-fixtures.json" or $path == ".release-please-manifest.json")' <<<"$files" >/dev/null; then
-              selected=true
-              break
+            if jq -e 'any(.[]; .filename as $p |
+              $p == ".github/workflows/release-validation.yml" or
+              $p == ".github/workflows/pipeline.yml" or
+              $p == ".goreleaser.yaml" or
+              $p == "go.mod" or
+              $p == "go.sum" or
+              $p == "hitkeep.example.yaml" or
+              $p == ".release-please-manifest.json" or
+              $p == "frontend/dashboard/package.json" or
+              $p == "frontend/dashboard/package-lock.json" or
+              $p == "frontend/dashboard/.node-version" or
+              ($p | startswith("config/")) or
+              ($p | startswith("cmd/config-export/")) or
+              ($p | startswith("duckdbextensions/"))
+            )' <<<"$files" >/dev/null; then
+              run_cross_cgo=true
+            fi
+            if jq -e 'any(.[]; .filename as $p |
+              $p == ".github/workflows/release-validation.yml" or
+              $p == ".github/workflows/pipeline.yml" or
+              $p == "Dockerfile" or
+              $p == "go.mod" or
+              $p == "go.sum" or
+              $p == "scripts/helm-smoke.sh" or
+              $p == "tests/fixtures/release-fixtures.json" or
+              $p == ".release-please-manifest.json" or
+              ($p | startswith("charts/hitkeep/")) or
+              ($p | startswith("tests/fixtures/upgrade-fixture/")) or
+              ($p | startswith("database/migrations/"))
+            )' <<<"$files" >/dev/null; then
+              run_helm=true
+            fi
+            if jq -e 'any(.[]; .filename as $p |
+              $p == ".github/workflows/release-validation.yml" or
+              $p == ".github/workflows/pipeline.yml" or
+              $p == "scripts/release/package-source.sh" or
+              $p == ".release-please-manifest.json" or
+              $p == "go.mod" or
+              $p == "go.sum" or
+              $p == "frontend/dashboard/package.json" or
+              $p == "frontend/dashboard/package-lock.json" or
+              $p == "frontend/dashboard/.node-version"
+            )' <<<"$files" >/dev/null; then
+              run_homebrew=true
             fi
             if (( observed == CHANGED_FILES )); then
               break
@@ -64,11 +112,25 @@ jobs:
             fi
             page=$((page + 1))
           done
-          if [[ "$selected" == false ]] && (( observed != CHANGED_FILES )); then
+          if (( observed != CHANGED_FILES )); then
             echo "pull request file list is incomplete" >&2
             exit 1
           fi
-          echo "selected=$selected" >> "$GITHUB_OUTPUT"
+          # Forks cannot use release credentials; validate on a maintainer branch before release.
+          if [[ "$HEAD_REPOSITORY" != "$GITHUB_REPOSITORY" ]]; then
+            run_cross_cgo=false
+            run_helm=false
+            run_homebrew=false
+          fi
+          if [[ "$HEAD_REF" != release-please--branches--main* ]]; then
+            run_homebrew=false
+          fi
+          {
+            echo "run_cross_cgo=$run_cross_cgo"
+            echo "run_helm=$run_helm"
+            echo "run_homebrew=$run_homebrew"
+            echo "cache_week=$(date -u +%G-W%V)"
+          } >> "$GITHUB_OUTPUT"
 
   required:
     name: Required release validation
@@ -86,8 +148,6 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}
-          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
-          HEAD_REF: ${{ github.head_ref }}
         run: |
           python3 - <<'PY'
           import json
@@ -99,21 +159,27 @@ jobs:
               raise SystemExit('Missing release validation dependencies')
           event = os.environ['EVENT_NAME']
           if event == 'pull_request':
-              selected = results['select'].get('outputs', {}).get('selected')
-              if results['select']['result'] != 'success' or selected not in ('true', 'false'):
-                  raise SystemExit('Selector must succeed with a boolean output')
-              # Forks cannot use release credentials; validate on a maintainer branch before release.
-              expensive = selected == 'true' and os.environ['HEAD_REPOSITORY'] == os.environ['GITHUB_REPOSITORY']
-              homebrew = expensive and os.environ['HEAD_REF'].startswith('release-please--branches--main')
+              if results['select']['result'] != 'success':
+                  raise SystemExit('Selector must succeed')
+              out = results['select'].get('outputs', {})
+              for key in ('run_cross_cgo', 'run_helm', 'run_homebrew'):
+                  if out.get(key) not in ('true', 'false'):
+                      raise SystemExit(f'Selector missing boolean {key}')
+              cross = out['run_cross_cgo'] == 'true'
+              helm = out['run_helm'] == 'true'
+              homebrew = out['run_homebrew'] == 'true'
               expected = {'select': 'success'}
           elif event == 'workflow_dispatch':
-              expensive = homebrew = True
+              cross = helm = homebrew = True
               expected = {'select': 'skipped'}
           else:
               raise SystemExit('Unexpected release validation event')
-          expected.update({job: 'success' if enabled else 'skipped' for job, enabled in (
-              ('cross-cgo', expensive), ('helm-lifecycle', expensive),
-              ('homebrew-source', homebrew), ('homebrew-candidate', homebrew))})
+          expected.update({
+              'cross-cgo': 'success' if cross else 'skipped',
+              'helm-lifecycle': 'success' if helm else 'skipped',
+              'homebrew-source': 'success' if homebrew else 'skipped',
+              'homebrew-candidate': 'success' if homebrew else 'skipped',
+          })
           for job, wanted in expected.items():
               result = results[job]['result']
               if result != wanted:
@@ -123,7 +189,7 @@ jobs:
   homebrew-source:
     needs: select
     if: >-
-      always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.select.outputs.selected == 'true' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'release-please--branches--main')))
+      always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.select.outputs.run_homebrew == 'true'))
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -134,16 +200,17 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
+      - uses: $/.github/actions/setup-node-npm
       - name: Build candidate dashboard assets
+        working-directory: frontend/dashboard
         run: |
-          ./hk ci build-dashboard
-          ./hk ci restore-dashboard --archive public-assets.tar.gz
-      - name: Package candidate source with built dashboard
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run build:prod
+      - name: Stage dashboard assets and package candidate source
         run: |
+          set -euo pipefail
+          cp -R frontend/dashboard/dist/dashboard/browser/. public/
           VERSION="v$(jq -er '."."' .release-please-manifest.json)" \
           SOURCE_SHA="$(git rev-parse HEAD)" \
             bash scripts/release/package-source.sh
@@ -159,7 +226,7 @@ jobs:
   homebrew-candidate:
     needs: [select, homebrew-source]
     if: >-
-      always() && needs.homebrew-source.result == 'success' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.select.outputs.selected == 'true' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'release-please--branches--main')))
+      always() && needs.homebrew-source.result == 'success' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.select.outputs.run_homebrew == 'true'))
     strategy:
       fail-fast: false
       matrix:
@@ -247,7 +314,7 @@ jobs:
   cross-cgo:
     needs: select
     if: >-
-      always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.select.outputs.selected == 'true' && github.event.pull_request.head.repo.full_name == github.repository))
+      always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.select.outputs.run_cross_cgo == 'true'))
     runs-on: ubuntu-22.04
     permissions:
       contents: read
@@ -260,45 +327,54 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: ${{ runner.os }}-go-mod-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-mod-
+      - name: Cache Go build artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-go-build-cgo22-${{ hashFiles('go.sum') }}-${{ needs.select.outputs.cache_week || 'dispatch' }}
+          restore-keys: |
+            ${{ runner.os }}-go-build-cgo22-${{ hashFiles('go.sum') }}-
+            ${{ runner.os }}-go-build-cgo22-
+      - uses: $/.github/actions/setup-node-npm
       - name: Build dashboard assets
+        working-directory: frontend/dashboard
         run: |
-          ./hk ci build-dashboard
-          ./hk ci restore-dashboard --archive public-assets.tar.gz
-      - name: Install arm64 cross compiler
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run build:prod
+      - name: Stage dashboard assets and install arm64 cross compiler
         run: |
+          set -euo pipefail
+          cp -R frontend/dashboard/dist/dashboard/browser/. public/
           sudo apt-get update
-          sudo apt-get install --yes gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+          sudo apt-get install --yes --no-install-recommends gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
+      - name: Install prebuilt GoReleaser
+        run: bash scripts/ci/install-tool.sh goreleaser
       - name: Prepare release configuration artifacts
         env:
           RELEASE_INPUTS_DIR: ${{ runner.temp }}/release-inputs
           RELEASE_TAG_NAME: v0.0.0-validation.${{ github.run_id }}.${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          release_version="${RELEASE_TAG_NAME#v}"
-          release_inputs="${RELEASE_INPUTS_DIR:?}"
-          mkdir -p "$release_inputs"
-          ./hk catalog configuration --output json \
-            | jq --arg tag "$RELEASE_TAG_NAME" --arg version "$release_version" \
-              '.data + {release_tag: $tag, release_version: $version}' \
-            > "$release_inputs/hitkeep-configuration.json"
-          env -u GOROOT go run ./cmd/hitkeep config init --output "$release_inputs/hitkeep.example.yaml"
-          cmp "$release_inputs/hitkeep.example.yaml" hitkeep.example.yaml
-          ./hk catalog configuration-manifest \
-            --catalog "$release_inputs/hitkeep-configuration.json" \
-            --example "$release_inputs/hitkeep.example.yaml" \
-            --output json \
-            | jq -c '.data' > "$release_inputs/hitkeep-configuration-manifest.json"
-          cp "$release_inputs"/hitkeep-configuration.json .
-          cp "$release_inputs"/hitkeep.example.yaml .
-          cp "$release_inputs"/hitkeep-configuration-manifest.json .
+          go run ./cmd/config-export --out-dir "$RELEASE_INPUTS_DIR" --release-tag "$RELEASE_TAG_NAME"
+          cmp "$RELEASE_INPUTS_DIR/hitkeep.example.yaml" hitkeep.example.yaml
+          cp "$RELEASE_INPUTS_DIR"/hitkeep-configuration.json .
+          cp "$RELEASE_INPUTS_DIR"/hitkeep.example.yaml .
+          cp "$RELEASE_INPUTS_DIR"/hitkeep-configuration-manifest.json .
       - name: Build and verify cross-CGO archives
         env:
           HITKEEP_VERSION: v0.0.0-validation.${{ github.run_id }}.${{ github.run_attempt }}
         run: |
           set -euo pipefail
           HITKEEP_ARCHIVE_VERSION="${HITKEEP_VERSION#v}" \
-            env -u GOROOT go run github.com/goreleaser/goreleaser/v2@v2.20.3 release \
-              --snapshot --clean --skip=publish --config .goreleaser.yaml
+            goreleaser release --snapshot --clean --skip=publish --config .goreleaser.yaml
           for arch in amd64 arm64; do
             mapfile -t archives < <(find dist -maxdepth 1 -type f -name "hitkeep_*_Linux_${arch}.tar.gz")
             test "${#archives[@]}" -eq 1
@@ -322,7 +398,7 @@ jobs:
   helm-lifecycle:
     needs: select
     if: >-
-      always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.select.outputs.selected == 'true' && github.event.pull_request.head.repo.full_name == github.repository))
+      always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.select.outputs.run_helm == 'true'))
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -335,28 +411,57 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: ${{ runner.os }}-go-mod-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-mod-
+      - name: Cache Go build artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-go-build-std-${{ hashFiles('go.sum') }}-${{ needs.select.outputs.cache_week || 'dispatch' }}
+          restore-keys: |
+            ${{ runner.os }}-go-build-std-${{ hashFiles('go.sum') }}-
+            ${{ runner.os }}-go-build-std-
+      - uses: $/.github/actions/setup-node-npm
+      - name: Resolve pinned Helm version
+        id: helm-version
+        run: echo "version=v$(jq -er '.tools.helm' devtool/catalog.json)" >> "$GITHUB_OUTPUT"
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v4.3.2
-      - name: Install Kind
-        run: env -u GOROOT go install sigs.k8s.io/kind@v0.33.0
+          version: ${{ steps.helm-version.outputs.version }}
+      - name: Install prebuilt Kind
+        run: bash scripts/ci/install-tool.sh kind
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
+      - name: Build candidate binary and release image with host cache
+        env:
+          CANDIDATE_VERSION: 0.0.0-validation.${{ github.run_id }}.${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          (cd frontend/dashboard && npm ci --no-audit --no-fund && npm run build:prod)
+          cp -R frontend/dashboard/dist/dashboard/browser/. public/
+          arch="$(go env GOARCH)"
+          export GOFLAGS="$(./scripts/go-build-tags.sh goflags)"
+          CGO_ENABLED=1 go build -ldflags "-s -w -X hitkeep/cmd.Version=${CANDIDATE_VERSION}" -o "hitkeep-linux-${arch}" ./cmd/hitkeep
+          docker buildx build . --target release --build-arg "HITKEEP_VARIANT=self-hosted" --tag "hitkeep-helm-candidate:${CANDIDATE_VERSION}" --load
       - name: Run disposable Helm lifecycle
         env:
           CANDIDATE_VERSION: 0.0.0-validation.${{ github.run_id }}.${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          kind_bin="$(go env GOPATH)/bin/kind"
           cluster="hitkeep-release-validation-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           registry="hitkeep-registry-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           registry_port=5001
           chart_dir="$(mktemp -d)"
           cleanup() {
-            "$kind_bin" delete cluster --name "$cluster" || true
+            kind delete cluster --name "$cluster" || true
             docker rm --force "$registry" >/dev/null 2>&1 || true
             rm -rf "$chart_dir"
           }
@@ -373,15 +478,11 @@ jobs:
               [plugins."io.containerd.grpc.v1.cri".registry.mirrors."localhost:${registry_port}"]
                 endpoint = ["http://${registry}:5000"]
           EOF
-          "$kind_bin" create cluster --name "$cluster" --config "$chart_dir/kind.yaml"
+          kind create cluster --name "$cluster" --config "$chart_dir/kind.yaml"
           docker network connect kind "$registry"
 
-          catalog="$(./hk catalog --output json)"
-          local_image="$(jq -r '.data.variants[] | select(.id == "self-hosted") | .local_image' <<< "$catalog")"
-          test -n "$local_image"
-          ./hk build image --variant self-hosted --output json
           candidate_tag="localhost:${registry_port}/hitkeep:${CANDIDATE_VERSION}"
-          docker tag "$local_image" "$candidate_tag"
+          docker tag "hitkeep-helm-candidate:${CANDIDATE_VERSION}" "$candidate_tag"
           push_output="$(docker push "$candidate_tag")"
           printf '%s\n' "$push_output"
           candidate_digest="$(sed -n 's/^.*digest: \(sha256:[a-f0-9]\{64\}\).*$/\1/p' <<< "$push_output" | tail -n 1)"

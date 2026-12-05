@@ -154,3 +154,30 @@ func TestFullProfileBypassesEvidenceReuse(t *testing.T) {
 		t.Fatal("full profile unexpectedly reused evidence")
 	}
 }
+
+func TestPrepareQARequestAutoPlansWhenPlanIDOmitted(t *testing.T) {
+	root := initTestRepository(t)
+	t.Setenv("HK_STATE_DIR", filepath.Join(t.TempDir(), "state"))
+	app, err := NewApp(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request, err := app.prepareQARequest(context.Background(), RunRequest{
+		Kind: "qa", Profile: "changed", GateIDs: []string{"go-vet"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if request.PlanID == "" || !slices.Equal(request.GateIDs, []string{"go-vet"}) {
+		t.Fatalf("auto-planned subset request = %+v", request)
+	}
+	fullRequest, err := app.prepareQARequest(context.Background(), RunRequest{
+		Kind: "qa", Profile: "changed", GateIDs: []string{"cloud-build"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fullRequest.PlanID == "" || fullRequest.Profile != "full" || !slices.Equal(fullRequest.GateIDs, []string{"cloud-build"}) {
+		t.Fatalf("auto-planned full gate request = %+v", fullRequest)
+	}
+}

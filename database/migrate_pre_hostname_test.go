@@ -29,6 +29,7 @@ func (m preHostnameMigrations) Open(name string) (fs.File, error) {
 }
 
 func TestAnalyticsIndexMigrationPreservesPreHostnameHits(t *testing.T) {
+	t.Parallel()
 	const hitColumns = `id, site_id, session_id, page_id, timestamp, path, hostname, referrer, user_agent,
 		viewport_width, viewport_height, screen_width, screen_height, language, is_unique, country_code,
 		utm_source, utm_medium, utm_campaign, utm_term, utm_content, region, city, provider, asn, asn_org, qr_code_id`

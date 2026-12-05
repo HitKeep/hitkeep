@@ -13,6 +13,7 @@ import (
 )
 
 func TestAnnotationCRUDAndSiteScope(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID := setupExclusionStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -60,6 +61,7 @@ func TestAnnotationCRUDAndSiteScope(t *testing.T) {
 }
 
 func TestListAnnotationsReturnsOverlappingNotes(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID := setupExclusionStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -96,6 +98,7 @@ func TestListAnnotationsReturnsOverlappingNotes(t *testing.T) {
 }
 
 func TestAnnotationSchemaRejectsInvalidRows(t *testing.T) {
+	t.Parallel()
 	store, _, siteID := setupExclusionStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -114,6 +117,7 @@ func TestAnnotationSchemaRejectsInvalidRows(t *testing.T) {
 }
 
 func TestDeleteSiteRemovesAnnotations(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID := setupExclusionStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -135,6 +139,7 @@ func TestDeleteSiteRemovesAnnotations(t *testing.T) {
 }
 
 func TestDeleteUserKeepsTheirAnnotations(t *testing.T) {
+	t.Parallel()
 	store, _, siteID := setupExclusionStore(t)
 	defer store.Close()
 	ctx := context.Background()

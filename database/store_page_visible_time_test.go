@@ -11,6 +11,7 @@ import (
 )
 
 func TestPageVisibleTimeRequiresScopedPageviewAndStoresMaximum(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	store, _, site := setupAppenderStore(t)
 	pageID := uuid.New()
@@ -125,6 +126,7 @@ func BenchmarkApplyPageVisibleTime(b *testing.B) {
 }
 
 func TestSessionKpiUsesVisibleTimeWithLegacyFallback(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	store, _, site := setupAppenderStore(t)
 	start := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
@@ -170,6 +172,7 @@ func TestSessionKpiUsesVisibleTimeWithLegacyFallback(t *testing.T) {
 }
 
 func TestVisibleTimeMediansUseIndividualFilteredViews(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	store, _, site := setupAppenderStore(t)
 	now := time.Now().UTC().Truncate(time.Second)

@@ -14,6 +14,7 @@ import (
 )
 
 func TestReportDefinitionMigrationPreservesLegacyUTC0800Subscriptions(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	store := NewStore(":memory:")
 	if err := store.Connect(); err != nil {
@@ -117,6 +118,7 @@ func TestReportDefinitionMigrationPreservesLegacyUTC0800Subscriptions(t *testing
 }
 
 func TestExternalRecipientMigrationPreservesMemberDeliveryIdentity(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	store := NewStore(":memory:")
 	if err := store.Connect(); err != nil {
@@ -275,6 +277,7 @@ func rebuildNamedReportTablesWithHistoricalForeignKeys(t *testing.T, store *Stor
 }
 
 func TestClaimDueReportRunsIsIdempotentAcrossConcurrentWorkers(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	userID, err := store.CreateUser(ctx, "concurrent-report@example.test", "hash")
@@ -336,6 +339,7 @@ func TestClaimDueReportRunsIsIdempotentAcrossConcurrentWorkers(t *testing.T) {
 }
 
 func TestExternalReportRecipientConsentLifecycleAndScopeVersion(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	managerID, err := store.CreateUser(ctx, "external-report-manager@example.test", "hash")
@@ -479,6 +483,7 @@ func TestExternalReportRecipientConsentLifecycleAndScopeVersion(t *testing.T) {
 }
 
 func TestPendingExternalRecipientIsNotBackfilledAfterConfirmation(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	managerID, err := store.CreateUser(ctx, "no-catchup-manager@example.test", "hash")
@@ -532,6 +537,7 @@ func TestPendingExternalRecipientIsNotBackfilledAfterConfirmation(t *testing.T) 
 }
 
 func TestRemovedExternalRecipientDoesNotLeaveEmailSnapshotInDeliveryHistory(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	managerID, err := store.CreateUser(ctx, "history-manager@example.test", "hash")
@@ -600,6 +606,7 @@ func TestRemovedExternalRecipientDoesNotLeaveEmailSnapshotInDeliveryHistory(t *t
 }
 
 func TestScheduleReportOnboardingRequiresDeliverableNamedRecipient(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	managerID, err := store.CreateUser(ctx, "onboarding-report-manager@example.test", "hash")
@@ -657,6 +664,7 @@ func onboardingStepComplete(onboarding *api.UserOnboarding, key string) bool {
 }
 
 func TestExternalReportScopeRequiresActiveTeamAndCurrentSiteOwnership(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	ownerID, err := store.CreateUser(ctx, "external-scope-owner@example.test", "hash")
@@ -715,6 +723,7 @@ func externalRecipientStatus(report *api.ReportDefinition) api.ReportRecipientSt
 }
 
 func TestNamedReportOptOutCanOnlyBeClearedForSameRecipient(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	userID, err := store.CreateUser(ctx, "report-owner@example.test", "hash")
@@ -766,6 +775,7 @@ func TestNamedReportOptOutCanOnlyBeClearedForSameRecipient(t *testing.T) {
 }
 
 func TestClaimDueReportRunsCatchesUpLatestOccurrenceOnceAndRetriesStably(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	userID, err := store.CreateUser(ctx, "report-delivery@example.test", "hash")
@@ -905,6 +915,7 @@ func TestClaimDueReportRunsCatchesUpLatestOccurrenceOnceAndRetriesStably(t *test
 }
 
 func TestTeamReportVisibilityRequiresManagementRoleOrRecipient(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	managerID, err := store.CreateUser(ctx, "report-manager@example.test", "hash")
@@ -965,6 +976,7 @@ func TestTeamReportVisibilityRequiresManagementRoleOrRecipient(t *testing.T) {
 }
 
 func TestTeamReportRemainsManageableAfterCreatorDeletion(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	creatorID, err := store.CreateUser(ctx, "report-creator@example.test", "hash")

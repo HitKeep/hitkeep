@@ -16,22 +16,23 @@ runs:
         key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('frontend/dashboard/.node-version', 'frontend/dashboard/package.json', 'frontend/dashboard/package-lock.json') }}
         restore-keys: |
           npm-${{ runner.os }}-${{ runner.arch }}-
-    - name: Install canonical npm
+    - name: Verify or install canonical npm
       shell: bash
       run: | # zizmor: ignore[adhoc-packages] npm is the bootstrapped tool and its exact version comes from repository policy.
         set -euo pipefail
-        toolchain="$(./hk ci toolchain --output json)"
-        expected_node="$(jq -r '.data.node' <<<"$toolchain")"
-        expected_npm="$(jq -r '.data.npm' <<<"$toolchain")"
+        expected_node="$(tr -d '[:space:]' < frontend/dashboard/.node-version)"
+        expected_npm="$(jq -er '.packageManager | ltrimstr("npm@")' frontend/dashboard/package.json)"
         actual_node="$(node --version)"
         actual_node="${actual_node#v}"
         if [[ "$actual_node" != "$expected_node" ]]; then
           echo "Node.js $actual_node does not match canonical version $expected_node" >&2
           exit 1
         fi
-        cd "$RUNNER_TEMP"
-        npm install --global "npm@${expected_npm}" --no-audit --no-fund
         actual_npm="$(npm --version)"
+        if [[ "$actual_npm" != "$expected_npm" ]]; then
+          (cd "$RUNNER_TEMP" && npm install --global "npm@${expected_npm}" --no-audit --no-fund)
+          actual_npm="$(npm --version)"
+        fi
         if [[ "$actual_npm" != "$expected_npm" ]]; then
           echo "npm $actual_npm does not match canonical version $expected_npm" >&2
           exit 1

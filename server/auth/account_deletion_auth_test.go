@@ -51,6 +51,7 @@ func responseSessionID(t *testing.T, h *handler, out *httptest.ResponseRecorder)
 	return ""
 }
 func TestAccountDeletionPasswordRequiresActualPrimaryAndNewJTI(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	password, err := HashPassword("password123")
@@ -96,6 +97,7 @@ func TestAccountDeletionPasswordRequiresActualPrimaryAndNewJTI(t *testing.T) {
 }
 
 func TestAccountDeletionNativeForcesPrimaryAndBindsOnlyExchangeJTI(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	password, err := HashPassword("password123")
@@ -212,6 +214,7 @@ func deletionJSONRequest(path string, body []byte) *http.Request {
 }
 
 func TestAccountDeletionSSOAppliesLocalMFAAndResumeNeverMints(t *testing.T) {
+	t.Parallel()
 	for _, publicURL := range []string{"https://example.test/prefix", "http://localhost:8080/prefix", "https://example.test/café", "http://localhost:8080/caf%c3%a9"} {
 		t.Run(publicURL, func(t *testing.T) {
 			h, store := setupAuthTestEnv(t)
@@ -338,6 +341,7 @@ func TestAccountDeletionSSOAppliesLocalMFAAndResumeNeverMints(t *testing.T) {
 }
 
 func TestAccountDeletionPrimaryRequiresConfiguredFactors(t *testing.T) {
+	t.Parallel()
 	for _, factor := range []string{"totp", "recovery_code", "email_link", "passkey"} {
 		t.Run(factor, func(t *testing.T) {
 			h, store := setupAuthTestEnv(t)
@@ -447,6 +451,7 @@ func TestAccountDeletionPrimaryRequiresConfiguredFactors(t *testing.T) {
 }
 
 func TestAccountDeletionPasskeyPrimaryRequiresUVAndFrozenAttempt(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	id, err := store.CreateUser(t.Context(), "delete-passkey@example.test", "unused")
@@ -493,6 +498,7 @@ func TestAccountDeletionPasskeyPrimaryRequiresUVAndFrozenAttempt(t *testing.T) {
 }
 
 func TestAccountDeletionPhaseGuardsEveryHumanIssuance(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{"removing", "complete", "database-fault"} {
 		t.Run(state, func(t *testing.T) {
 			h, store := setupAuthTestEnv(t)
@@ -569,6 +575,7 @@ func TestAccountDeletionPhaseGuardsEveryHumanIssuance(t *testing.T) {
 }
 
 func TestAccountDeletionNativeStartPurposeIsPairedAndLoginOnly(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	_, mux := nativeStartFixture(t, h)
@@ -587,6 +594,7 @@ func TestAccountDeletionNativeStartPurposeIsPairedAndLoginOnly(t *testing.T) {
 }
 
 func TestAccountDeletionPrimaryStartsRejectForeignOriginAndDelegatedHeaders(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	id, err := store.CreateUser(t.Context(), "delete-origin@example.test", "unused")
@@ -626,6 +634,7 @@ func TestAccountDeletionPrimaryStartsRejectForeignOriginAndDelegatedHeaders(t *t
 }
 
 func TestAccountDeletionHTTPBrowserProofDoesNotEnableNative(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.PublicURL = "http://localhost:8080"
@@ -663,6 +672,7 @@ func TestAccountDeletionHTTPBrowserProofDoesNotEnableNative(t *testing.T) {
 }
 
 func TestOrdinarySSONewIdentityInvalidatesExistingDeletionProof(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	provider := newFakeOIDCProvider(t, "sso-link@example.com", true)
@@ -706,6 +716,7 @@ func TestOrdinarySSONewIdentityInvalidatesExistingDeletionProof(t *testing.T) {
 }
 
 func TestPendingSSOLoginCannotRecreateDeletedAccount(t *testing.T) {
+	t.Parallel()
 	for _, clear := range []bool{false, true} {
 		t.Run(map[bool]string{false: "frozen_subject_without_cache_clear", true: "pending_state_cleared"}[clear], func(t *testing.T) {
 			h, store := setupAuthTestEnv(t)

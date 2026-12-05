@@ -21,6 +21,7 @@ import (
 )
 
 func TestGoogleSearchConsoleStatusReportsMissingSelfHostedCredentials(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.CloudHosted = false
@@ -60,6 +61,7 @@ func TestGoogleSearchConsoleStatusReportsMissingSelfHostedCredentials(t *testing
 }
 
 func TestGoogleSearchConsoleStatusRejectsUsersOutsideTeam(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -82,6 +84,7 @@ func TestGoogleSearchConsoleStatusRejectsUsersOutsideTeam(t *testing.T) {
 }
 
 func TestGoogleSearchConsoleConnectReturnsStateBoundOAuthURL(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.PublicURL = "https://www.example.net/hitkeep/"
@@ -122,6 +125,7 @@ func TestGoogleSearchConsoleConnectReturnsStateBoundOAuthURL(t *testing.T) {
 }
 
 func TestGoogleSearchConsolePropertiesUseConnectedTeamOnly(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	h.ctx.SearchConsole = &fakeSearchConsoleClient{
@@ -181,6 +185,7 @@ func TestGoogleSearchConsolePropertiesUseConnectedTeamOnly(t *testing.T) {
 }
 
 func TestGoogleSearchConsolePropertyListClassifiesDisabledAPI(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	h.ctx.SearchConsole = &fakeSearchConsoleClient{
@@ -229,6 +234,7 @@ func TestGoogleSearchConsolePropertyListClassifiesDisabledAPI(t *testing.T) {
 }
 
 func TestGoogleSearchConsoleCallbackStoresConnectionAndAudit(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.GoogleSearchConsoleClientID = "client-id"
@@ -281,6 +287,7 @@ func TestGoogleSearchConsoleCallbackStoresConnectionAndAudit(t *testing.T) {
 }
 
 func TestGoogleSearchConsoleAdminCanMapAndReadSiteProperty(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	teamID, site := seedGoogleSearchConsoleMappableSite(t, store, userID, "example.com", "sc-domain:example.com")
@@ -326,6 +333,7 @@ func TestGoogleSearchConsoleAdminCanMapAndReadSiteProperty(t *testing.T) {
 }
 
 func TestGoogleSearchConsoleMappingRequiresPropertyToMatchSite(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	teamID, site := seedGoogleSearchConsoleMappableSite(t, store, userID, "example.com", "sc-domain:other.example")
@@ -354,6 +362,7 @@ func TestGoogleSearchConsoleMappingRequiresPropertyToMatchSite(t *testing.T) {
 }
 
 func TestGoogleSearchConsoleMappingAllowsDomainAndURLPrefixMatches(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		siteDomain  string
@@ -393,6 +402,7 @@ func TestGoogleSearchConsoleMappingAllowsDomainAndURLPrefixMatches(t *testing.T)
 }
 
 func TestGoogleSearchConsoleViewerCannotMapOrUnmapSiteProperty(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	_, site := seedGoogleSearchConsoleMappableSite(t, store, ownerID, "viewer-map.example.com", "sc-domain:viewer-map.example.com")
@@ -421,6 +431,7 @@ func TestGoogleSearchConsoleViewerCannotMapOrUnmapSiteProperty(t *testing.T) {
 }
 
 func TestGoogleSearchConsoleMappingRejectsSiteOutsideActiveTeam(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	_, site := seedGoogleSearchConsoleMappableSite(t, store, userID, "wrong-team.example.com", "sc-domain:wrong-team.example.com")
@@ -445,6 +456,7 @@ func TestGoogleSearchConsoleMappingRejectsSiteOutsideActiveTeam(t *testing.T) {
 }
 
 func TestGoogleSearchConsoleMappingRequiresConnectedTeam(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	teamID, site := seedGoogleSearchConsoleMappableSite(t, store, userID, "disconnected-map.example.com", "sc-domain:disconnected-map.example.com")
@@ -465,6 +477,7 @@ func TestGoogleSearchConsoleMappingRequiresConnectedTeam(t *testing.T) {
 }
 
 func TestGoogleSearchConsoleMappingIgnoresStaleMappingFromPreviousTeam(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	currentTeamID, site := seedGoogleSearchConsoleMappableSite(t, store, userID, "current-team.example.com", "sc-domain:current-team.example.com")
@@ -486,6 +499,7 @@ func TestGoogleSearchConsoleMappingIgnoresStaleMappingFromPreviousTeam(t *testin
 }
 
 func TestGoogleSearchConsoleUnmapAuditsOldPropertyWithoutSecrets(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	teamID, site := seedGoogleSearchConsoleMappableSite(t, store, userID, "unmap-site.example.com", "sc-domain:unmap-site.example.com")
@@ -517,6 +531,7 @@ func TestGoogleSearchConsoleUnmapAuditsOldPropertyWithoutSecrets(t *testing.T) {
 }
 
 func TestGoogleSearchConsoleManualSyncRunsImmediatelyAndAudits(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	syncDateValue := time.Now().UTC().AddDate(0, 0, -2)
@@ -607,6 +622,7 @@ func TestGoogleSearchConsoleManualSyncRunsImmediatelyAndAudits(t *testing.T) {
 }
 
 func TestGoogleSearchConsoleManualSyncFailureDoesNotExposeUpstreamResponseBody(t *testing.T) {
+	t.Parallel()
 	responseBody := `{"error":{"code":400,"message":"Invalid Search Console request","status":"INVALID_ARGUMENT"}}`
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
@@ -661,6 +677,7 @@ func TestGoogleSearchConsoleManualSyncFailureDoesNotExposeUpstreamResponseBody(t
 }
 
 func TestGoogleSearchConsoleCallbackRejectsUserWhoLostTeamManagerRole(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.GoogleSearchConsoleClientID = "client-id"
@@ -705,6 +722,7 @@ func TestGoogleSearchConsoleCallbackRejectsUserWhoLostTeamManagerRole(t *testing
 }
 
 func TestGoogleSearchConsoleCallbackRejectsMissingRefreshToken(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.GoogleSearchConsoleClientID = "client-id"
@@ -745,6 +763,7 @@ func TestGoogleSearchConsoleCallbackRejectsMissingRefreshToken(t *testing.T) {
 }
 
 func TestGoogleSearchConsoleConnectAuditsMissingCredentials(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.GoogleSearchConsoleClientID = ""
@@ -770,6 +789,7 @@ func TestGoogleSearchConsoleConnectAuditsMissingCredentials(t *testing.T) {
 }
 
 func TestGoogleSearchConsoleCallbackAuditsExchangeFailureOutcome(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.GoogleSearchConsoleClientID = "client-id"
@@ -796,6 +816,7 @@ func TestGoogleSearchConsoleCallbackAuditsExchangeFailureOutcome(t *testing.T) {
 }
 
 func TestGoogleSearchConsoleDisconnectClearsTokensAndAudits(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 

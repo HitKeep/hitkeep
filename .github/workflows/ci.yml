@@ -1,18 +1,12 @@
 name: Continuous Integration
 
 on:
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - .release-please-manifest.json
-      - CHANGELOG.md
-      - server.json
-      - charts/hitkeep/Chart.yaml
-      - charts/hitkeep/README.md
   pull_request:
     branches:
       - main
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -26,12 +20,13 @@ jobs:
     name: Required CI
     if: always()
     needs:
-      - qa-contract
+      - changes
       - lint
+      - delivery-checks
+      - email-checks
       - test
       - mcp-audit
-      - lint-dashboard
-      - test-dashboard
+      - dashboard-checks
       - e2e-dashboard
       - email-review
     runs-on: ubuntu-latest
@@ -47,82 +42,97 @@ jobs:
           import os
 
           results = json.loads(os.environ['RESULTS'])
-          jobs = {'qa-contract', 'lint', 'test', 'mcp-audit', 'lint-dashboard',
-                  'test-dashboard', 'e2e-dashboard', 'email-review'}
           event = os.environ['EVENT_NAME']
-          if event not in ('pull_request', 'push') or set(results) != jobs:
-              raise SystemExit('Unexpected event or missing CI dependencies')
-          for job in sorted(jobs):
-              result = results[job]['result']
-              # Email review is PR-only; unrelated PRs still complete its detection step.
-              expected = 'skipped' if job == 'email-review' and event == 'push' else 'success'
-              if result != expected:
-                  raise SystemExit(f'{job}: expected {expected}, got {result!r}')
+          if event not in ('pull_request', 'schedule', 'workflow_dispatch'):
+              raise SystemExit(f'Unexpected event: {event!r}')
+          if results['changes']['result'] != 'success':
+              raise SystemExit(f"changes job did not succeed: {results['changes']['result']!r}")
+
+          out = results['changes'].get('outputs', {})
+          def flag(name: str) -> bool:
+              val = out.get(name)
+              if val not in ('true', 'false'):
+                  raise SystemExit(f'Missing boolean output {name!r}: {val!r}')
+              return val == 'true'
+
+          shards = json.loads(out.get('go_race_shards', '[]'))
+          if not isinstance(shards, list):
+              raise SystemExit('go_race_shards must be a JSON list')
+
+          expected = {
+              'lint': flag('go_lint'),
+              'delivery-checks': (
+                  flag('delivery_actionlint')
+                  or flag('delivery_helm')
+                  or flag('delivery_goreleaser')
+                  or flag('developer_docs')
+              ),
+              'email-checks': flag('email'),
+              'test': len(shards) > 0,
+              'mcp-audit': flag('mcp_schema') or flag('mcp_audit'),
+              'dashboard-checks': flag('dashboard') or flag('tracker_only'),
+              'e2e-dashboard': flag('e2e'),
+              'email-review': event == 'pull_request' and flag('email_review'),
+          }
+
+          if set(results) != set(expected) | {'changes'}:
+              raise SystemExit(f'Unexpected CI dependencies: {sorted(results)}')
+          if event in ('schedule', 'workflow_dispatch'):
+              for job, enabled in sorted(expected.items()):
+                  if job != 'email-review' and not enabled:
+                      raise SystemExit(f'{event} must not skip {job}')
+
+          for job, enabled in sorted(expected.items()):
+              want = 'success' if enabled else 'skipped'
+              got = results[job]['result']
+              if got != want:
+                  raise SystemExit(f'{job}: expected {want}, got {got!r}')
           PY
 
-  qa-contract:
-    name: Plan canonical QA contract
+  changes:
+    name: Classify changed paths
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      race_gates: ${{ steps.plan.outputs.race_gates }}
+      cache_week: ${{ steps.classify.outputs.cache_week }}
+      go_lint: ${{ steps.classify.outputs.go_lint }}
+      go_race_shards: ${{ steps.classify.outputs.go_race_shards }}
+      delivery_actionlint: ${{ steps.classify.outputs.delivery_actionlint }}
+      delivery_helm: ${{ steps.classify.outputs.delivery_helm }}
+      delivery_goreleaser: ${{ steps.classify.outputs.delivery_goreleaser }}
+      developer_docs: ${{ steps.classify.outputs.developer_docs }}
+      email: ${{ steps.classify.outputs.email }}
+      email_review: ${{ steps.classify.outputs.email_review }}
+      mcp_schema: ${{ steps.classify.outputs.mcp_schema }}
+      mcp_audit: ${{ steps.classify.outputs.mcp_audit }}
+      dashboard: ${{ steps.classify.outputs.dashboard }}
+      tracker_only: ${{ steps.classify.outputs.tracker_only }}
+      e2e: ${{ steps.classify.outputs.e2e }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
-      - name: Derive matrix from hk
-        id: plan
-        shell: bash
-        run: echo "race_gates=$(./hk ci qa-matrix --profile pr --group go-race --output json | jq -c '.data.gate_ids')" >> "$GITHUB_OUTPUT"
+      - name: Classify changes from catalog contract
+        id: classify
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+        run: python3 scripts/ci/classify-changes.py
 
   lint:
     name: Lint Golang codebase
+    # ci-group: golangci
+    # ci-group: go-checks
+    needs: changes
+    if: needs.changes.outputs.go_lint == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
-      - name: Resolve canonical Go build configuration
-        id: go-build-tags
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "goflags=$(./hk ci go-config goflags --output plain)" >> "$GITHUB_OUTPUT"
-          echo "golangci_args=$(./hk ci go-config golangci --output plain)" >> "$GITHUB_OUTPUT"
-          echo "golangci_version=v2.15.0" >> "$GITHUB_OUTPUT"
-          ./hk ci qa-matrix --profile pr --group golangci --output json >/dev/null
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: ${{ steps.go-build-tags.outputs.golangci_version }}
-          install-mode: goinstall
-          args: ${{ steps.go-build-tags.outputs.golangci_args }}
-      - name: Run canonical Go and developer-platform checks
-        run: |
-          gates="$(./hk ci qa-matrix --profile pr --group go-checks --output json | jq -r '.data.gate_ids | join(",")')"
-          plan_id="$(./hk qa plan pr --output json | jq -r '.data.plan_id')"
-          ./hk qa pr --plan-id "$plan_id" --gate "$gates"
-
-  test:
-    name: Test API (${{ matrix.gate }})
-    needs: qa-contract
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        gate: ${{ fromJSON(needs.qa-contract.outputs.race_gates) }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -132,121 +142,332 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Restore race shard Go cache
-        id: race-cache-restore
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: ${{ runner.os }}-hitkeep-go-race-${{ matrix.gate }}-${{ hashFiles('go.mod', 'go.sum', '**/*.go', '**/*.sql') }}
+          path: ~/go/pkg/mod
+          key: ${{ runner.os }}-go-mod-${{ hashFiles('go.sum') }}
           restore-keys: |
-            ${{ runner.os }}-hitkeep-go-race-${{ matrix.gate }}-
-      - name: Test API
-        env:
-          GATE_ID: ${{ matrix.gate }}
+            ${{ runner.os }}-go-mod-
+      - name: Cache Go build artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-go-build-std-${{ hashFiles('go.sum') }}-${{ needs.changes.outputs.cache_week }}
+          restore-keys: |
+            ${{ runner.os }}-go-build-std-${{ hashFiles('go.sum') }}-
+            ${{ runner.os }}-go-build-std-
+      - name: Resolve canonical Go lint contract
+        id: contract
         run: |
-          plan_id="$(./hk qa plan pr --output json | jq -r '.data.plan_id')"
-          ./hk qa pr --plan-id "$plan_id" --gate "$GATE_ID"
-      - name: Preserve failed race shard diagnostics
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          set -euo pipefail
+          {
+            echo "goflags=$(./scripts/go-build-tags.sh goflags)"
+            echo "golangci_args=$(./scripts/go-build-tags.sh golangci)"
+            echo "golangci_version=v$(jq -er '.tools.golangci_lint' devtool/catalog.json)"
+          } >> "$GITHUB_OUTPUT"
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          name: qa-${{ matrix.gate }}
-          path: ~/.cache/hitkeep/hk/workspaces/*/runs/*.${{ matrix.gate }}.log
-          include-hidden-files: true
-          if-no-files-found: ignore
-          retention-days: 1
-      - name: Save race shard Go cache
-        if: success() && steps.race-cache-restore.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          version: ${{ steps.contract.outputs.golangci_version }}
+          install-mode: binary
+          args: ${{ steps.contract.outputs.golangci_args }}
+      - name: Install prebuilt staticcheck
+        run: bash scripts/ci/install-tool.sh staticcheck
+      - name: Run Go formatting, fix, vet, and staticcheck
+        env:
+          GOFLAGS: ${{ steps.contract.outputs.goflags }}
+        run: |
+          set -euo pipefail
+          unformatted="$(find . -path ./.git -prune -o -path '*/node_modules' -prune -o -path ./vendor -prune -o -name '*.go' -print0 | xargs -0 gofmt -l)"
+          if [[ -n "$unformatted" ]]; then
+            printf 'Unformatted Go files:\n%s\n' "$unformatted" >&2
+            exit 1
+          fi
+          fix_diff="$(go fix -diff ./...)"
+          if [[ -n "$fix_diff" ]]; then
+            printf '%s\n' "$fix_diff" >&2
+            exit 1
+          fi
+          go vet ./...
+          staticcheck ./...
+          go test ./cmd/hk ./devtool/devmcp
+
+  delivery-checks:
+    name: Delivery and docs checks
+    # ci-group: delivery-checks
+    # ci-group: developer-docs
+    needs: changes
+    if: >-
+      needs.changes.outputs.delivery_actionlint == 'true' ||
+      needs.changes.outputs.delivery_helm == 'true' ||
+      needs.changes.outputs.delivery_goreleaser == 'true' ||
+      needs.changes.outputs.developer_docs == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: ${{ runner.os }}-hitkeep-go-race-${{ matrix.gate }}-${{ hashFiles('go.mod', 'go.sum', '**/*.go', '**/*.sql') }}
+          persist-credentials: false
+      - name: Resolve pinned Helm version
+        if: needs.changes.outputs.delivery_helm == 'true'
+        id: helm-version
+        run: echo "version=v$(jq -er '.tools.helm' devtool/catalog.json)" >> "$GITHUB_OUTPUT"
+      - name: Setup Helm
+        if: needs.changes.outputs.delivery_helm == 'true'
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: ${{ steps.helm-version.outputs.version }}
+      - name: Lint Helm chart
+        if: needs.changes.outputs.delivery_helm == 'true'
+        run: helm lint --strict charts/hitkeep
+      - name: Lint GitHub Actions workflows
+        if: needs.changes.outputs.delivery_actionlint == 'true'
+        run: |
+          set -euo pipefail
+          actionlint_bin="$(bash scripts/ci/install-tool.sh actionlint)"
+          "$actionlint_bin" -shellcheck= -pyflakes= -ignore 'action "\$/' -ignore 'workflow call "\$/'
+      - name: Validate GoReleaser contract
+        if: needs.changes.outputs.delivery_goreleaser == 'true'
+        run: |
+          set -euo pipefail
+          goreleaser_bin="$(bash scripts/ci/install-tool.sh goreleaser)"
+          "$goreleaser_bin" check --config .goreleaser.yaml
+      - name: Setup Go for developer-docs contract tests
+        if: needs.changes.outputs.developer_docs == 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Cache Go modules
+        if: needs.changes.outputs.developer_docs == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: ${{ runner.os }}-go-mod-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-mod-
+      - name: Cache Go build artifacts
+        if: needs.changes.outputs.developer_docs == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-go-build-std-${{ hashFiles('go.sum') }}-${{ needs.changes.outputs.cache_week }}
+          restore-keys: |
+            ${{ runner.os }}-go-build-std-${{ hashFiles('go.sum') }}-
+            ${{ runner.os }}-go-build-std-
+      - name: Run developer docs, skills, and CI script tests
+        if: needs.changes.outputs.developer_docs == 'true'
+        run: |
+          set -euo pipefail
+          export GOFLAGS="$(./scripts/go-build-tags.sh goflags)"
+          go test ./devtool ./skills ./cmd/config-export
+          python3 -B -m unittest discover -s scripts/ci -p 'test_*.py'
+          python3 -B -m unittest discover -s scripts/release -p 'test_*.py'
+
+  email-checks:
+    name: Email render and client checks
+    # ci-group: email-checks
+    needs: changes
+    if: needs.changes.outputs.email == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: ${{ runner.os }}-go-mod-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-mod-
+      - name: Cache Go build artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-go-build-std-${{ hashFiles('go.sum') }}-${{ needs.changes.outputs.cache_week }}
+          restore-keys: |
+            ${{ runner.os }}-go-build-std-${{ hashFiles('go.sum') }}-
+            ${{ runner.os }}-go-build-std-
+      - name: Render email fixtures and check client compatibility
+        run: |
+          set -euo pipefail
+          export GOFLAGS="$(./scripts/go-build-tags.sh goflags)"
+          go test ./mailpreview
+          ./hk ci email-clients
+
+  test:
+    name: Test API (${{ matrix.shard }})
+    # ci-group: go-race
+    needs: changes
+    if: needs.changes.outputs.go_race_shards != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.go_race_shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: ${{ runner.os }}-go-mod-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-mod-
+      - name: Cache Go race build artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-go-build-race-${{ hashFiles('go.sum') }}-${{ needs.changes.outputs.cache_week }}
+          restore-keys: |
+            ${{ runner.os }}-go-build-race-${{ hashFiles('go.sum') }}-
+            ${{ runner.os }}-go-build-race-
+      - name: Run race shard tests
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          export GOFLAGS="$(./scripts/go-build-tags.sh goflags)"
+          mapfile -t packages < <(
+            go list -json ./... | jq -rs --arg shard "$SHARD" --slurpfile cat devtool/catalog.json '
+              ($cat[0].race_shards.prefixes) as $prefixes |
+              [ .[]
+                | select(.ImportPath != "" and ((.ImportPath | contains("/node_modules/")) | not))
+                | select(((.TestGoFiles // []) | length) + ((.XTestGoFiles // []) | length) > 0)
+                | .ImportPath
+              ]
+              | unique
+              | map(
+                  . as $pkg |
+                  (
+                    ($prefixes | to_entries | map(select(any(.value[]; $pkg == . or ($pkg | startswith(. + "/"))))) | .[0].key)
+                    // "rest"
+                  ) as $assigned |
+                  select($assigned == $shard) | $pkg
+                )
+              | .[]
+            '
+          )
+          test "${#packages[@]}" -gt 0
+          echo "Running ${#packages[@]} packages in shard ${SHARD}"
+          go test -race -count=1 -timeout 20m "${packages[@]}"
 
   mcp-audit:
     name: Audit MCP surface
+    # ci-group: production-mcp
+    needs: changes
+    if: needs.changes.outputs.mcp_schema == 'true' || needs.changes.outputs.mcp_audit == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Setup Go
+      - if: needs.changes.outputs.mcp_schema == 'true'
+        uses: $/.github/actions/setup-node-npm
+      - name: Validate MCP registry schema
+        if: needs.changes.outputs.mcp_schema == 'true'
+        run: bash tests/scripts/mcp-audit.sh --schema-only
+      - name: Setup Go for standalone MCP audit
+        if: needs.changes.outputs.mcp_audit == 'true'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.sum
-      - uses: $/.github/actions/setup-node-npm
-      - name: Run canonical MCP contract gates
+          cache: false
+      - name: Cache Go modules
+        if: needs.changes.outputs.mcp_audit == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: ${{ runner.os }}-go-mod-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-mod-
+      - name: Cache Go build artifacts
+        if: needs.changes.outputs.mcp_audit == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-go-build-std-${{ hashFiles('go.sum') }}-${{ needs.changes.outputs.cache_week }}
+          restore-keys: |
+            ${{ runner.os }}-go-build-std-${{ hashFiles('go.sum') }}-
+            ${{ runner.os }}-go-build-std-
+      - name: Run production MCP audit tests
+        if: needs.changes.outputs.mcp_audit == 'true'
         run: |
-          gates="$(./hk ci qa-matrix --profile pr --group production-mcp --output json | jq -r '.data.gate_ids | join(",")')"
-          plan_id="$(./hk qa plan pr --output json | jq -r '.data.plan_id')"
-          ./hk qa pr --plan-id "$plan_id" --gate "$gates"
+          set -euo pipefail
+          export GOFLAGS="$(./scripts/go-build-tags.sh goflags)"
+          go test ./mcpserver -run 'TestMCP.*Audit'
 
-  lint-dashboard:
-    name: Lint Dashboard (Angular)
+  dashboard-checks:
+    name: Dashboard static and unit checks
+    # ci-group: frontend-static
+    # ci-group: frontend-unit
+    needs: changes
+    if: needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.tracker_only == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
-      - uses: $/.github/actions/setup-node-npm
-      - name: Install dependencies
-        working-directory: frontend/dashboard
-        run: npm ci --no-audit --no-fund
-      - name: Run canonical dashboard static checks
-        run: |
-          gates="$(./hk ci qa-matrix --profile pr --group frontend-static --output json | jq -r '.data.gate_ids | join(",")')"
-          plan_id="$(./hk qa plan pr --output json | jq -r '.data.plan_id')"
-          ./hk qa pr --plan-id "$plan_id" --gate "$gates"
-
-  test-dashboard:
-    name: Test Dashboard (Angular)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
       - uses: $/.github/actions/setup-node-npm
       - name: Restore Playwright browser cache
+        if: needs.changes.outputs.dashboard == 'true'
         id: playwright-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/dashboard/package-lock.json') }}
-      - name: Install dependencies
+      - name: Install dashboard dependencies
         working-directory: frontend/dashboard
         run: npm ci --no-audit --no-fund
+      - name: Verify @hitkeep/tracker package
+        if: needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.tracker_only == 'true'
+        working-directory: frontend/dashboard
+        run: npm run verify:tracker-package
+      - name: Run dashboard format, audit, lint, and i18n checks
+        if: needs.changes.outputs.dashboard == 'true'
+        working-directory: frontend/dashboard
+        run: |
+          set -euo pipefail
+          npm run fmt:check
+          npm audit --audit-level=high --no-fund
+          npm run lint
+          npm run i18n:check
       - name: Install Playwright system dependencies
+        if: needs.changes.outputs.dashboard == 'true'
         working-directory: frontend/dashboard
         run: npx playwright install-deps chromium
       - name: Install Playwright browser
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        if: needs.changes.outputs.dashboard == 'true' && steps.playwright-cache.outputs.cache-hit != 'true'
         working-directory: frontend/dashboard
         run: npx playwright install chromium
-      - name: Test dashboard
-        run: |
-          gates="$(./hk ci qa-matrix --profile pr --group frontend-unit --output json | jq -r '.data.gate_ids | join(",")')"
-          plan_id="$(./hk qa plan pr --output json | jq -r '.data.plan_id')"
-          ./hk qa pr --plan-id "$plan_id" --gate "$gates"
+      - name: Run dashboard unit tests
+        if: needs.changes.outputs.dashboard == 'true'
+        working-directory: frontend/dashboard
+        run: npm run test:ci
 
   e2e-dashboard:
     name: E2E Dashboard
+    # ci-group: frontend-e2e
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -257,7 +478,22 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.sum
+          cache: false
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: ${{ runner.os }}-go-mod-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-mod-
+      - name: Cache Go build artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-go-build-std-${{ hashFiles('go.sum') }}-${{ needs.changes.outputs.cache_week }}
+          restore-keys: |
+            ${{ runner.os }}-go-build-std-${{ hashFiles('go.sum') }}-
+            ${{ runner.os }}-go-build-std-
       - uses: $/.github/actions/setup-node-npm
       - name: Restore Playwright browser cache
         id: playwright-cache
@@ -276,24 +512,29 @@ jobs:
         working-directory: frontend/dashboard
         run: npx playwright install chromium
       - name: Run dashboard e2e suite
+        working-directory: frontend/dashboard
+        env:
+          HITKEEP_E2E_HTML_REPORT: ${{ runner.temp }}/e2e/report
+          HITKEEP_E2E_OUTPUT_DIR: ${{ runner.temp }}/e2e/results
         run: |
-          gates="$(./hk ci qa-matrix --profile pr --group frontend-e2e --output json | jq -r '.data.gate_ids | join(",")')"
-          plan_id="$(./hk qa plan pr --output json | jq -r '.data.plan_id')"
-          ./hk qa pr --plan-id "$plan_id" --gate "$gates"
-      - name: Upload Playwright artifacts
-        if: always()
+          set -euo pipefail
+          export GOFLAGS="$(../../scripts/go-build-tags.sh goflags)"
+          npm run e2e
+      - name: Upload Playwright failure artifacts
+        if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
           path: |
-            ~/.cache/hitkeep/hk/workspaces/*/e2e/report
-            ~/.cache/hitkeep/hk/workspaces/*/e2e/results
+            ${{ runner.temp }}/e2e/report
+            ${{ runner.temp }}/e2e/results
           if-no-files-found: ignore
           retention-days: 1
 
   email-review:
     name: Email visual review
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.email_review == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -301,43 +542,36 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Detect email changes
-        id: changes
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if git diff --name-only "$BASE_SHA" HEAD | grep -qE '^(mailer|mailables|mailpreview|cmd/email-preview)/|^frontend/dashboard/scripts/email-screenshots\.mjs$'; then
-            echo "email=true" >> "$GITHUB_OUTPUT"
-          fi
       - name: Setup Go
-        if: steps.changes.outputs.email == 'true'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.sum
-      - if: steps.changes.outputs.email == 'true'
-        uses: $/.github/actions/setup-node-npm
+          cache: false
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: ${{ runner.os }}-go-mod-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-mod-
+      - uses: $/.github/actions/setup-node-npm
       - name: Restore Playwright browser cache
-        if: steps.changes.outputs.email == 'true'
         id: playwright-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-${{ hashFiles('frontend/dashboard/package-lock.json') }}
       - name: Install dashboard dependencies
-        if: steps.changes.outputs.email == 'true'
         working-directory: frontend/dashboard
         run: npm ci --no-audit --no-fund
       - name: Install Playwright system dependencies
-        if: steps.changes.outputs.email == 'true'
         working-directory: frontend/dashboard
         run: npx playwright install-deps chromium
       - name: Install Playwright browser
-        if: steps.changes.outputs.email == 'true' && steps.playwright-cache.outputs.cache-hit != 'true'
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
         working-directory: frontend/dashboard
         run: npx playwright install chromium
       - name: Screenshot emails against the base branch
-        if: steps.changes.outputs.email == 'true'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -349,7 +583,6 @@ jobs:
             echo "Download the \`email-review\` artifact and open \`index.html\` for before/after/diff images."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload email review
-        if: steps.changes.outputs.email == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: email-review

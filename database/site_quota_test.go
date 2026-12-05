@@ -8,6 +8,7 @@ import (
 )
 
 func TestCreateSiteWithQuotaSerializesConcurrentCreates(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := setupTenantStore(t)
 	userID, err := store.CreateUser(ctx, "site-quota-create@test.dev", "hash")
@@ -52,6 +53,7 @@ func TestCreateSiteWithQuotaSerializesConcurrentCreates(t *testing.T) {
 }
 
 func TestSiteQuotaSerializesCreateAndTransfer(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	manager := NewTenantStoreManager(store, t.TempDir())
@@ -119,6 +121,7 @@ func TestSiteQuotaSerializesCreateAndTransfer(t *testing.T) {
 }
 
 func TestCreateSiteWithQuotaRejectsChangedActiveTeam(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := setupTenantStore(t)
 	userID, err := store.CreateUser(ctx, "site-quota-drift@test.dev", "hash")
@@ -144,6 +147,7 @@ func TestCreateSiteWithQuotaRejectsChangedActiveTeam(t *testing.T) {
 }
 
 func TestTransferSiteWithQuotaRejectsBeforeMovingData(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	manager := NewTenantStoreManager(store, t.TempDir())

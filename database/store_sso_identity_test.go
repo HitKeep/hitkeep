@@ -9,6 +9,7 @@ import (
 )
 
 func TestResolveSSOUserCreatesAndReusesIdentityWithoutGrantingTeamAccess(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	ownerID, _ := store.CreateUser(ctx, "owner@sso-identity.test", "hash")
@@ -45,6 +46,7 @@ func TestResolveSSOUserCreatesAndReusesIdentityWithoutGrantingTeamAccess(t *test
 }
 
 func TestResolveSSOUserRejectsLinkedSubjectForDifferentAuthorizedUserBeforeMutation(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	ownerID, _ := store.CreateUser(ctx, "owner@sso-expected-user.test", "hash")
@@ -81,6 +83,7 @@ func TestResolveSSOUserRejectsLinkedSubjectForDifferentAuthorizedUserBeforeMutat
 }
 
 func TestResolveSSOUserLinksExistingVerifiedEmail(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	ownerID, _ := store.CreateUser(ctx, "owner@sso-link.test", "hash")
@@ -112,6 +115,7 @@ func TestResolveSSOUserLinksExistingVerifiedEmail(t *testing.T) {
 }
 
 func TestResolveSSOUserDoesNotRelinkUserToDifferentSubject(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	ownerID, _ := store.CreateUser(ctx, "owner@sso-subject.test", "hash")

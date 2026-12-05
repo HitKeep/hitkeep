@@ -10,6 +10,7 @@ import (
 )
 
 func TestDeleteWebhookHistoryBeforeKeepsPendingAndRemovesOldTerminalRows(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()

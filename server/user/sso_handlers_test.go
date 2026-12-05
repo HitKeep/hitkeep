@@ -17,6 +17,7 @@ import (
 )
 
 func TestTeamSSOConfigurationIsValidatedEncryptedAndRedacted(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	teamID, err := store.GetActiveTenantID(context.Background(), userID)
@@ -105,6 +106,7 @@ func TestTeamSSOConfigurationIsValidatedEncryptedAndRedacted(t *testing.T) {
 }
 
 func TestTeamSSOConfigurationRejectsUnknownIssuer(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	teamID, _ := store.GetActiveTenantID(context.Background(), userID)
@@ -133,6 +135,7 @@ func TestTeamSSOConfigurationRejectsUnknownIssuer(t *testing.T) {
 }
 
 func TestTeamSSOSecretDecryptionFailureDoesNotLogRawError(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	teamID, err := store.GetActiveTenantID(context.Background(), userID)

@@ -17,6 +17,7 @@ import (
 )
 
 func TestHandleGetUserBootstrap(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -95,6 +96,7 @@ func TestHandleGetUserBootstrap(t *testing.T) {
 }
 
 func TestHandleGetUserBootstrapRequiresSession(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -125,6 +127,7 @@ func (c bootstrapClusterState) IsLeader() bool        { return bool(c) }
 func (c bootstrapClusterState) GetLeaderAddr() string { return "private-node.example:8080" }
 
 func TestAssistantConnectionResponse(t *testing.T) {
+	t.Parallel()
 	h, store, _ := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	provider := bootstrapOAuthProvider(t, h, true)
@@ -169,6 +172,7 @@ func TestAssistantConnectionResponse(t *testing.T) {
 }
 
 func TestHandleGetUserBootstrapRequiresUserAndStore(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	for _, tc := range []struct {

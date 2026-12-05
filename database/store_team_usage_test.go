@@ -6,6 +6,7 @@ import (
 )
 
 func TestBuildTeamUsageSummary(t *testing.T) {
+	t.Parallel()
 	store := newSharedTestFixtureStore(t)
 	ctx := context.Background()
 

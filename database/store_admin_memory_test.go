@@ -6,6 +6,7 @@ import (
 )
 
 func TestGetDuckDBMemoryStats(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 

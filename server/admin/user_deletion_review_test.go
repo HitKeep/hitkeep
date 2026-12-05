@@ -50,6 +50,7 @@ func adminDeletionRequest(t *testing.T, h *handler, actor, target uuid.UUID, for
 }
 
 func TestAdminUserDeletionRejectsChangedReviewedResources(t *testing.T) {
+	t.Parallel()
 	h, s, _, _, actor, target := setupAdminTestEnv(t)
 	ctx := t.Context()
 	mux := adminDeletionMux(t, h, actor, target)
@@ -93,6 +94,7 @@ func TestAdminUserDeletionRejectsChangedReviewedResources(t *testing.T) {
 }
 
 func TestAdminUserDeletionPreflightsDefaultTeam(t *testing.T) {
+	t.Parallel()
 	h, s, _, _, actor, target := setupAdminTestEnv(t)
 	mux := adminDeletionMux(t, h, actor, target)
 	site, err := s.CreateSite(t.Context(), target, "default-protected.example.test")
@@ -110,6 +112,7 @@ func TestAdminUserDeletionPreflightsDefaultTeam(t *testing.T) {
 }
 
 func TestTeamOwnerSurvivesAnotherOwnersInterruptedRemoval(t *testing.T) {
+	t.Parallel()
 	for _, operation := range []string{"admin", "personal", "leave", "demote", "remove"} {
 		t.Run(operation, func(t *testing.T) {
 			h, s, _, _, actor, survivor := setupAdminTestEnv(t)
@@ -262,6 +265,7 @@ func (g *adminDeletionBodyGate) Read(p []byte) (int, error) {
 }
 
 func TestAdminUserDeletionRechecksActorAfterMiddleware(t *testing.T) {
+	t.Parallel()
 	h, s, _, _, actor, target := setupAdminTestEnv(t)
 	ctx := t.Context()
 	mux := adminDeletionMux(t, h, actor, target)
@@ -305,6 +309,7 @@ func TestAdminUserDeletionRechecksActorAfterMiddleware(t *testing.T) {
 }
 
 func TestAdminUserDeletionSerializesMutualOwnerDeletion(t *testing.T) {
+	t.Parallel()
 	h, s, _, _, a, b := setupAdminTestEnv(t)
 	ctx := t.Context()
 	mux := adminDeletionMux(t, h, a, b)
@@ -363,6 +368,7 @@ func TestAdminUserDeletionSerializesMutualOwnerDeletion(t *testing.T) {
 }
 
 func TestAdminUserDeletionRequiresExactHashAndCommitsReviewedPlan(t *testing.T) {
+	t.Parallel()
 	h, s, _, _, actor, target := setupAdminTestEnv(t)
 	ctx := t.Context()
 	mux := adminDeletionMux(t, h, actor, target)

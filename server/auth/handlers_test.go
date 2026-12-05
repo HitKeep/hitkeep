@@ -87,6 +87,7 @@ func setupAuthTestEnv(t *testing.T) (*handler, *database.Store) {
 }
 
 func TestHandleCreateInitialUser(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -161,6 +162,7 @@ func TestHandleCreateInitialUser(t *testing.T) {
 }
 
 func TestHandleSSOAvailabilityReflectsEnabledTeamConfiguration(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	instanceOwnerID, err := store.CreateUser(context.Background(), "sso-instance-owner@example.com", "hash")
@@ -258,6 +260,7 @@ func TestHandleSSOAvailabilityReflectsEnabledTeamConfiguration(t *testing.T) {
 }
 
 func TestHandleCreateInitialUserUsesAcceptLanguageForDefaultTeamName(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -297,6 +300,7 @@ func TestHandleCreateInitialUserUsesAcceptLanguageForDefaultTeamName(t *testing.
 }
 
 func TestHandleCreateInitialUserRejectsManagedCloudBootstrap(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.CloudHosted = true
@@ -319,6 +323,7 @@ func TestHandleCreateInitialUserRejectsManagedCloudBootstrap(t *testing.T) {
 }
 
 func TestHandleLogin(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -376,6 +381,7 @@ func TestHandleLogin(t *testing.T) {
 }
 
 func TestHandleChangePassword(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -435,6 +441,7 @@ func TestHandleChangePassword(t *testing.T) {
 }
 
 func TestHandleLogout(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -472,6 +479,7 @@ func TestHandleLogout(t *testing.T) {
 }
 
 func TestHandleGetSession(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.AuthSessionMinutes = 30
@@ -508,6 +516,7 @@ func TestHandleGetSession(t *testing.T) {
 }
 
 func TestHandleGetSessionReflectsRememberMe(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.AuthRememberMeDays = 14
@@ -554,6 +563,7 @@ func TestHandleGetSessionReflectsRememberMe(t *testing.T) {
 }
 
 func TestHandleExtendSessionIssuesConfiguredCookie(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.AuthSessionMinutes = 30
@@ -594,6 +604,7 @@ func TestHandleExtendSessionIssuesConfiguredCookie(t *testing.T) {
 }
 
 func TestHandleExtendSessionRenewsRememberMeCookie(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.AuthRememberMeDays = 14
@@ -655,6 +666,7 @@ func TestHandleExtendSessionRenewsRememberMeCookie(t *testing.T) {
 }
 
 func TestHandleForgotPasswordFallsBackToAcceptLanguageLocale(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.PublicURL = "https://www.example.net/hitkeep/"
@@ -696,6 +708,7 @@ func TestHandleForgotPasswordFallsBackToAcceptLanguageLocale(t *testing.T) {
 }
 
 func TestHandleForgotPasswordDoesNotLogRawMailError(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -734,6 +747,7 @@ func TestHandleForgotPasswordDoesNotLogRawMailError(t *testing.T) {
 }
 
 func TestHandleForgotPasswordMailFailureMatchesUnknownEmail(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -781,6 +795,7 @@ func TestHandleForgotPasswordMailFailureMatchesUnknownEmail(t *testing.T) {
 }
 
 func TestHandleLoginIncludesEmailLinkFactorWhenMailerConfigured(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -819,6 +834,7 @@ func TestHandleLoginIncludesEmailLinkFactorWhenMailerConfigured(t *testing.T) {
 }
 
 func TestHandleMFAEmailLinkRequestAndVerify(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -921,6 +937,7 @@ func TestHandleMFAEmailLinkRequestAndVerify(t *testing.T) {
 }
 
 func TestHandleMFAEmailLinkRequestDoesNotLogRawMailError(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -963,6 +980,7 @@ func TestHandleMFAEmailLinkRequestDoesNotLogRawMailError(t *testing.T) {
 }
 
 func TestHandleMFAEmailLinkVerifyRedirectsInvalidLink(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -982,6 +1000,7 @@ func TestHandleMFAEmailLinkVerifyRedirectsInvalidLink(t *testing.T) {
 }
 
 func TestHandlePasskeyLogin(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -1059,6 +1078,7 @@ func TestHandlePasskeyLogin(t *testing.T) {
 }
 
 func TestHandlePasskeyLoginWithLegacyStoredCredential(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -1116,6 +1136,7 @@ func TestHandlePasskeyLoginWithLegacyStoredCredential(t *testing.T) {
 }
 
 func TestHandlePasskeyLoginWithLegacyStoredCredentialAndBackupFlags(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -1182,6 +1203,7 @@ func TestHandlePasskeyLoginWithLegacyStoredCredentialAndBackupFlags(t *testing.T
 }
 
 func TestHandlePasskeyLoginRejectsMissingUserVerification(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -1244,6 +1266,7 @@ func TestHandlePasskeyLoginRejectsMissingUserVerification(t *testing.T) {
 }
 
 func TestHandleLoginMFARequiredWithTOTPOnly(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -1298,6 +1321,7 @@ func TestHandleLoginMFARequiredWithTOTPOnly(t *testing.T) {
 }
 
 func TestHandleLoginMFARequiredWithPasskeyOnly(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -1356,6 +1380,7 @@ func TestHandleLoginMFARequiredWithPasskeyOnly(t *testing.T) {
 }
 
 func TestHandleMFATOTPVerify(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -1439,6 +1464,7 @@ func TestHandleMFATOTPVerify(t *testing.T) {
 }
 
 func TestHandleMFATOTPVerifyKeepsChallengeAfterInvalidCode(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -1516,6 +1542,7 @@ func TestHandleMFATOTPVerifyKeepsChallengeAfterInvalidCode(t *testing.T) {
 }
 
 func TestHandleMFAPasskeyLoginFinish(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -1611,6 +1638,7 @@ func TestHandleMFAPasskeyLoginFinish(t *testing.T) {
 }
 
 func TestHandleAcceptInviteActivatesPendingTeamInvite(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -1720,6 +1748,7 @@ func TestHandleAcceptInviteActivatesPendingTeamInvite(t *testing.T) {
 }
 
 func TestHandleAcceptInviteLetsExistingAuthenticatedUserAcceptWithoutPassword(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -1806,6 +1835,7 @@ func TestHandleAcceptInviteLetsExistingAuthenticatedUserAcceptWithoutPassword(t 
 }
 
 func TestHandleAcceptInviteRequiresLoginForExistingUserInvite(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -1884,6 +1914,7 @@ func TestHandleAcceptInviteRequiresLoginForExistingUserInvite(t *testing.T) {
 }
 
 func TestHandleAcceptInviteRejectsAuthenticatedEmailMismatch(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -1957,6 +1988,7 @@ func TestHandleAcceptInviteRejectsAuthenticatedEmailMismatch(t *testing.T) {
 }
 
 func TestHandleLoginIncludesRecoveryCodeFactor(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 
@@ -2020,6 +2052,7 @@ func TestHandleLoginIncludesRecoveryCodeFactor(t *testing.T) {
 }
 
 func TestHandleMFARecoveryCodeVerify(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 

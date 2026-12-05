@@ -40,7 +40,6 @@ require (
 	github.com/rs/cors v1.11.1
 	github.com/spf13/afero v1.16.0
 	github.com/spf13/cobra v1.10.2
-	github.com/spf13/fileflow v0.3.0
 	github.com/spf13/pflag v1.1.0
 	github.com/spf13/viper v1.21.0
 	github.com/stripe/stripe-go/v87 v87.2.0

@@ -16,6 +16,7 @@ import (
 )
 
 func TestCanonicalOpportunityJSONUsesRFC8785AndRejectsAmbiguity(t *testing.T) {
+	t.Parallel()
 	left, err := canonicalOpportunityJSON(`{"z":1.0,"a":{"b":2,"a":1}}`)
 	if err != nil {
 		t.Fatalf("canonicalize left: %v", err)
@@ -52,6 +53,7 @@ func setupAIStore(t *testing.T) (*Store, uuid.UUID, uuid.UUID, uuid.UUID) {
 }
 
 func TestOpportunitySchemaRemovesMoneyContract(t *testing.T) {
+	t.Parallel()
 	store, _, _, _ := setupAIStore(t)
 	assertNoOpportunityColumn(t, store, "monthly_upside")
 }
@@ -84,6 +86,7 @@ func assertNoOpportunityColumn(t *testing.T, store *Store, column string) {
 }
 
 func TestRemoveOpportunityMoneyContractMigrationHandlesIndexedLegacyTable(t *testing.T) {
+	t.Parallel()
 	// This test intentionally creates a legacy schema instead of using the
 	// current shared fixture.
 	store := NewStore(":memory:")
@@ -160,6 +163,7 @@ func TestRemoveOpportunityMoneyContractMigrationHandlesIndexedLegacyTable(t *tes
 }
 
 func TestAIRunSummaryAndUsage(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -226,6 +230,7 @@ func TestAIRunSummaryAndUsage(t *testing.T) {
 }
 
 func TestAIRunSummarySinceFiltersWindow(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -285,6 +290,7 @@ func TestAIRunSummarySinceFiltersWindow(t *testing.T) {
 }
 
 func TestAppendAIRunRejectsRawPromptAndProviderPayloadFields(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 
@@ -390,6 +396,7 @@ func TestAppendAIRunRejectsRawPromptAndProviderPayloadFields(t *testing.T) {
 }
 
 func TestAppendAskAIAIRunRequiresSafeOutputSummary(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 
@@ -460,6 +467,7 @@ func TestAppendAskAIAIRunRequiresSafeOutputSummary(t *testing.T) {
 }
 
 func TestListAskAIHistoryReturnsSafeSiteScopedSummaries(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -616,6 +624,7 @@ func TestListAskAIHistoryReturnsSafeSiteScopedSummaries(t *testing.T) {
 }
 
 func TestAppendAIRunRequiresStructuredObjectOutput(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 
@@ -641,6 +650,7 @@ func TestAppendAIRunRequiresStructuredObjectOutput(t *testing.T) {
 }
 
 func TestAppendOpportunityAIRunRejectsInventedCitedEvidence(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 
@@ -684,6 +694,7 @@ func TestAppendOpportunityAIRunRejectsInventedCitedEvidence(t *testing.T) {
 }
 
 func TestAppendOpportunityAIRunRejectsMalformedCitedEvidence(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 
@@ -710,6 +721,7 @@ func TestAppendOpportunityAIRunRejectsMalformedCitedEvidence(t *testing.T) {
 }
 
 func TestAppendAIRunRejectsUnsafeStatusAndErrorCategory(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 
@@ -756,6 +768,7 @@ func TestAppendAIRunRejectsUnsafeStatusAndErrorCategory(t *testing.T) {
 }
 
 func TestAppendAIRunRejectsUnsafeLifecycleEventMetadata(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 
@@ -786,6 +799,7 @@ func TestAppendAIRunRejectsUnsafeLifecycleEventMetadata(t *testing.T) {
 }
 
 func TestAppendOpportunityAIRunRejectsCustomerProseOutputFields(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 
@@ -831,6 +845,7 @@ func TestAppendOpportunityAIRunRejectsCustomerProseOutputFields(t *testing.T) {
 }
 
 func TestReserveAIRunSerializesBudgetAcrossConcurrentCallers(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 	const callers = 8
@@ -874,6 +889,7 @@ func TestReserveAIRunSerializesBudgetAcrossConcurrentCallers(t *testing.T) {
 }
 
 func TestReserveAIRunBudgetExhaustedAuditDoesNotConsumeBudget(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -921,6 +937,7 @@ func TestReserveAIRunBudgetExhaustedAuditDoesNotConsumeBudget(t *testing.T) {
 }
 
 func TestReserveAIRunBudgetIsGlobalAcrossTeams(t *testing.T) {
+	t.Parallel()
 	store, userID, firstSiteID, firstTeamID := setupAIStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -972,6 +989,7 @@ func TestReserveAIRunBudgetIsGlobalAcrossTeams(t *testing.T) {
 }
 
 func TestOpportunityPersistenceAndStatus(t *testing.T) {
+	t.Parallel()
 	store, _, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 	opportunityID := uuid.New()
@@ -1035,6 +1053,7 @@ func TestOpportunityPersistenceAndStatus(t *testing.T) {
 }
 
 func TestEncodeOpportunityJSONUsesEmptyCollections(t *testing.T) {
+	t.Parallel()
 	input := OpportunityInput{
 		CopyParams:       nil,
 		RouteParams:      nil,
@@ -1052,6 +1071,7 @@ func TestEncodeOpportunityJSONUsesEmptyCollections(t *testing.T) {
 }
 
 func TestUpsertOpportunitiesPreservesDismissedStatusForUnchangedEvidence(t *testing.T) {
+	t.Parallel()
 	for _, status := range []string{"dismissed", "done"} {
 		t.Run(status, func(t *testing.T) {
 			store, _, siteID, teamID := setupAIStore(t)
@@ -1082,6 +1102,7 @@ func TestUpsertOpportunitiesPreservesDismissedStatusForUnchangedEvidence(t *test
 }
 
 func TestUpsertOpportunitiesResurfacesDismissedStatusWhenEvidenceChanges(t *testing.T) {
+	t.Parallel()
 	store, _, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 	opportunityID := uuid.New()
@@ -1109,6 +1130,7 @@ func TestUpsertOpportunitiesResurfacesDismissedStatusWhenEvidenceChanges(t *test
 }
 
 func TestUpsertOpportunitiesRejectsCrossSiteIDCollision(t *testing.T) {
+	t.Parallel()
 	store, userID, firstSiteID, firstTeamID := setupAIStore(t)
 	ctx := context.Background()
 	secondSite, err := store.CreateSite(ctx, userID, "ai-store-second.example")
@@ -1149,6 +1171,7 @@ func TestUpsertOpportunitiesRejectsCrossSiteIDCollision(t *testing.T) {
 }
 
 func TestUpdateOpportunityStatusWithAuditRollsBackWhenAuditFails(t *testing.T) {
+	t.Parallel()
 	store, _, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 	opportunityID := uuid.New()
@@ -1174,6 +1197,7 @@ func TestUpdateOpportunityStatusWithAuditRollsBackWhenAuditFails(t *testing.T) {
 }
 
 func TestUpsertOpportunitiesWithAuditRollsBackWhenAuditFails(t *testing.T) {
+	t.Parallel()
 	store, _, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 	input := validOpportunityInput(siteID, teamID)
@@ -1192,6 +1216,7 @@ func TestUpsertOpportunitiesWithAuditRollsBackWhenAuditFails(t *testing.T) {
 }
 
 func TestOpportunityPersistenceRejectsFullTextLabelFields(t *testing.T) {
+	t.Parallel()
 	store, _, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 	input := validOpportunityInput(siteID, teamID)
@@ -1215,6 +1240,7 @@ func TestOpportunityPersistenceRejectsFullTextLabelFields(t *testing.T) {
 }
 
 func TestOpportunityPersistenceRejectsFullTextEvidenceKeys(t *testing.T) {
+	t.Parallel()
 	store, _, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 	input := validOpportunityInput(siteID, teamID)
@@ -1235,6 +1261,7 @@ func TestOpportunityPersistenceRejectsFullTextEvidenceKeys(t *testing.T) {
 }
 
 func TestOpportunityPersistenceRejectsMissingCitedEvidence(t *testing.T) {
+	t.Parallel()
 	store, _, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 	input := validOpportunityInput(siteID, teamID)
@@ -1250,6 +1277,7 @@ func TestOpportunityPersistenceRejectsMissingCitedEvidence(t *testing.T) {
 }
 
 func TestOpportunityPersistenceRequiresEvidenceCitations(t *testing.T) {
+	t.Parallel()
 	store, _, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 
@@ -1272,6 +1300,7 @@ func TestOpportunityPersistenceRequiresEvidenceCitations(t *testing.T) {
 }
 
 func TestOpportunityPersistenceRejectsRawPayloadFieldsInCustomerParams(t *testing.T) {
+	t.Parallel()
 	store, _, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 
@@ -1360,6 +1389,7 @@ func TestOpportunityPersistenceRejectsRawPayloadFieldsInCustomerParams(t *testin
 }
 
 func TestOpportunityPersistenceAllowsCredentialWordsInSafeCustomerRoutes(t *testing.T) {
+	t.Parallel()
 	store, _, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 	input := validOpportunityInput(siteID, teamID)
@@ -1371,6 +1401,7 @@ func TestOpportunityPersistenceAllowsCredentialWordsInSafeCustomerRoutes(t *test
 }
 
 func TestOpportunityPersistenceRejectsInvalidBatchWithoutPartialWrite(t *testing.T) {
+	t.Parallel()
 	store, _, siteID, teamID := setupAIStore(t)
 	ctx := context.Background()
 	valid := validOpportunityInput(siteID, teamID)

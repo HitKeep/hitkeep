@@ -9,6 +9,7 @@ import (
 )
 
 func TestGetCurrentIPIPv4(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -38,6 +39,7 @@ func TestGetCurrentIPIPv4(t *testing.T) {
 }
 
 func TestGetCurrentIPIPv6(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
