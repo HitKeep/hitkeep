@@ -8,6 +8,7 @@ import (
 )
 
 func TestStoreConnectInitializesConnectionSession(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := NewStore(filepath.Join(t.TempDir(), "session.db"))
 	if err := store.Connect(); err != nil {

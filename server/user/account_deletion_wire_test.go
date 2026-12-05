@@ -10,6 +10,7 @@ import (
 )
 
 func TestAccountDeletionBlockedWireNullability(t *testing.T) {
+	t.Parallel()
 	response := api.AccountDeletionPreparation{Teams: []api.AccountDeletionTeam{}, Blockers: []api.AccountDeletionBlocker{{Code: "last_operator"}}, Purpose: "delete-current-account", Phase: "blocked"}
 	response.Retention.BillingRecords = true
 	response.Retention.Cancellation = "period_end"
@@ -35,6 +36,7 @@ func TestAccountDeletionBlockedWireNullability(t *testing.T) {
 }
 
 func TestAccountDeletionResultAndErrorWire(t *testing.T) {
+	t.Parallel()
 	w := httptest.NewRecorder()
 	shared.WriteJSON(t.Context(), w, 200, api.AccountDeletionResult{Status: "deleted", ProviderRevocations: []api.AccountDeletionProviderRevocation{}})
 	var result struct {

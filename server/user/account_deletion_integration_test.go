@@ -18,6 +18,7 @@ import (
 )
 
 func TestAccountDeletionRoutedPasswordMFAAndCopiedSession(t *testing.T) {
+	t.Parallel()
 	for _, publicURL := range []string{"http://localhost:8080", "https://account.example.test", "HTTPS://ACCOUNT.example.test:443/prefix/"} {
 		t.Run(publicURL, func(t *testing.T) { testAccountDeletionRoutedPasswordMFAAndCopiedSession(t, publicURL) })
 	}

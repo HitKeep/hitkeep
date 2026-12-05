@@ -22,6 +22,7 @@ import (
 	"hitkeep/exportfmt"
 	"hitkeep/importables"
 	json "hitkeep/jsonapi"
+	"hitkeep/testutil/testdb"
 )
 
 func TestTakeoutWebhookExportsExcludeSecretsAndPayloadBodies(t *testing.T) {
@@ -71,15 +72,7 @@ func TestExportSiteDataCSVIncludesUTMFields(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "takeout.db")
 	exportDir := filepath.Join(t.TempDir(), "exports")
 
-	store := database.NewStore(dbPath)
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	store := testdb.SharedAt(t, dbPath)
 
 	userID, err := store.CreateUser(ctx, "takeout@example.com", "hash")
 	if err != nil {
@@ -176,15 +169,7 @@ func TestExportSiteDataCSVIncludesGeoNetworkFields(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "takeout.db")
 	exportDir := filepath.Join(t.TempDir(), "exports")
 
-	store := database.NewStore(dbPath)
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	store := testdb.SharedAt(t, dbPath)
 
 	userID, err := store.CreateUser(ctx, "geo-takeout@example.com", "hash")
 	if err != nil {
@@ -401,15 +386,7 @@ func TestExportUserDataCSVIncludesTenantManagedSites(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "takeout.db")
 	exportDir := filepath.Join(t.TempDir(), "exports")
 
-	store := database.NewStore(dbPath)
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	store := testdb.SharedAt(t, dbPath)
 
 	tenantOwnerID, err := store.CreateUser(ctx, "tenant-owner-takeout@example.com", "hash")
 	if err != nil {
@@ -483,15 +460,7 @@ func TestExportUserDataCSVIncludesAccessibleSitesOutsideActiveTenant(t *testing.
 	dbPath := filepath.Join(t.TempDir(), "takeout.db")
 	exportDir := filepath.Join(t.TempDir(), "exports")
 
-	store := database.NewStore(dbPath)
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	store := testdb.SharedAt(t, dbPath)
 
 	ownerID, err := store.CreateUser(ctx, "cross-tenant-owner-takeout@example.com", "hash")
 	if err != nil {
@@ -555,15 +524,7 @@ func TestExportSiteDataNDJSONIncludesUTMFields(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "takeout.db")
 	exportDir := filepath.Join(t.TempDir(), "exports")
 
-	store := database.NewStore(dbPath)
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	store := testdb.SharedAt(t, dbPath)
 
 	userID, err := store.CreateUser(ctx, "takeout@example.com", "hash")
 	if err != nil {
@@ -742,14 +703,7 @@ func TestExportUserDataWithTenantStoresIncludesCrossTenantRowsInAllFormats(t *te
 	dbPath := filepath.Join(tmpDir, "shared.db")
 	exportDir := filepath.Join(tmpDir, "exports")
 
-	store := database.NewStore(dbPath)
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect shared store: %v", err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate shared store: %v", err)
-	}
+	store := testdb.SharedAt(t, dbPath)
 
 	tenantStores := database.NewTenantStoreManager(store, filepath.Join(tmpDir, "tenants"))
 	t.Cleanup(func() { _ = tenantStores.Close() })
@@ -799,14 +753,7 @@ func TestExportUserDataWithTenantStoresCleansEmptyMergeFiles(t *testing.T) {
 	tmpDir := t.TempDir()
 	exportDir := filepath.Join(tmpDir, "exports")
 
-	store := database.NewStore(filepath.Join(tmpDir, "shared.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect shared store: %v", err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate shared store: %v", err)
-	}
+	store := testdb.SharedAt(t, filepath.Join(tmpDir, "shared.db"))
 	if err := os.MkdirAll(exportDir, 0755); err != nil {
 		t.Fatalf("create export dir: %v", err)
 	}
@@ -834,14 +781,7 @@ func TestExportUserDataWithTenantStoresPreservesParquetSchema(t *testing.T) {
 	tmpDir := t.TempDir()
 	exportDir := filepath.Join(tmpDir, "exports")
 
-	store := database.NewStore(filepath.Join(tmpDir, "shared.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect shared store: %v", err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate shared store: %v", err)
-	}
+	store := testdb.SharedAt(t, filepath.Join(tmpDir, "shared.db"))
 
 	userID, err := store.CreateUser(ctx, "schema-takeout@example.com", "hash")
 	if err != nil {
@@ -900,14 +840,7 @@ func TestExportSiteDataWithTenantStoresIncludesTeamSiteRowsInAllFormats(t *testi
 	tmpDir := t.TempDir()
 	exportDir := filepath.Join(tmpDir, "exports")
 
-	store := database.NewStore(filepath.Join(tmpDir, "shared.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect shared store: %v", err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate shared store: %v", err)
-	}
+	store := testdb.SharedAt(t, filepath.Join(tmpDir, "shared.db"))
 	tenantStores := database.NewTenantStoreManager(store, filepath.Join(tmpDir, "tenants"))
 	t.Cleanup(func() { _ = tenantStores.Close() })
 
@@ -1343,13 +1276,7 @@ func setupTakeoutFixture(t *testing.T) (context.Context, *database.Store, *Takeo
 	dbPath := filepath.Join(t.TempDir(), "takeout.db")
 	exportDir := filepath.Join(t.TempDir(), "exports")
 
-	store := database.NewStore(dbPath)
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	store := testdb.SharedAt(t, dbPath)
 
 	userID, err := store.CreateUser(ctx, "takeout@example.com", "hash")
 	if err != nil {
@@ -1782,14 +1709,7 @@ func takeoutString(value any) string {
 
 func TestExportSiteDataIncludesAnnotationsWithoutAuthor(t *testing.T) {
 	ctx := context.Background()
-	store := database.NewStore(filepath.Join(t.TempDir(), "takeout.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	store := testdb.Shared(t)
 	userID, err := store.CreateUser(ctx, "notes-takeout@example.com", "hash")
 	if err != nil {
 		t.Fatalf("create user: %v", err)

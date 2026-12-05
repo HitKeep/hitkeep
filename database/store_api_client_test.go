@@ -29,6 +29,7 @@ func setupAPIClientStore(t *testing.T) (*Store, uuid.UUID, uuid.UUID) {
 }
 
 func TestAPIClientLifecycle(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID := setupAPIClientStore(t)
 	defer store.Close()
 
@@ -119,6 +120,7 @@ func TestAPIClientLifecycle(t *testing.T) {
 }
 
 func TestDeleteAPIClientDoesNotRemoveGrantsForAnotherOwner(t *testing.T) {
+	t.Parallel()
 	store, userID, _ := setupAPIClientStore(t)
 	defer store.Close()
 
@@ -155,6 +157,7 @@ func TestDeleteAPIClientDoesNotRemoveGrantsForAnotherOwner(t *testing.T) {
 }
 
 func TestUpdateAPIClientPreservesExistingRevokedAtWhenAlreadyRevoked(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID := setupAPIClientStore(t)
 	defer store.Close()
 
@@ -193,6 +196,7 @@ func TestUpdateAPIClientPreservesExistingRevokedAtWhenAlreadyRevoked(t *testing.
 }
 
 func TestTeamAPIClientLifecycle(t *testing.T) {
+	t.Parallel()
 	store, userID, _ := setupAPIClientStore(t)
 	defer store.Close()
 
@@ -290,6 +294,7 @@ func TestTeamAPIClientLifecycle(t *testing.T) {
 }
 
 func TestAPIClientAuthHonorsExpiration(t *testing.T) {
+	t.Parallel()
 	store, userID, _ := setupAPIClientStore(t)
 	defer store.Close()
 
@@ -309,6 +314,7 @@ func TestAPIClientAuthHonorsExpiration(t *testing.T) {
 }
 
 func TestRotateAPIClientInvalidatesOldTokenAndPreservesGrants(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID := setupAPIClientStore(t)
 	defer store.Close()
 
@@ -370,6 +376,7 @@ func assertRotatedTokenAuth(t *testing.T, store *Store, ctx context.Context, old
 }
 
 func TestRotateAPIClientRejectsRevokedAndExpiredClients(t *testing.T) {
+	t.Parallel()
 	store, userID, siteID := setupAPIClientStore(t)
 	defer store.Close()
 

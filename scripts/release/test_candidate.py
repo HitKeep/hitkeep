@@ -241,9 +241,13 @@ class CandidateTests(unittest.TestCase):
     def test_source_archive_reuses_dashboard_and_keeps_exact_source(self):
         repo = Path(__file__).resolve().parents[2]
         workflow = (repo / '.github/workflows/pipeline.yml').read_text()
-        step = workflow.split('      - name: Package exact source with existing dashboard assets\n', 1)[1]
-        block = step.split('        run: |\n', 1)[1].split('\n      - ', 1)[0]
-        script = '\n'.join(line.removeprefix('          ') for line in block.splitlines())
+        job = workflow.split('\n  package-source:\n', 1)[1].split('\n  package-tracker:\n', 1)[0]
+        scripts = []
+        for name in ('Restore embedded public assets', 'Package exact source with existing dashboard assets'):
+            step = job.split(f'      - name: {name}\n', 1)[1]
+            block = step.split('        run: |\n', 1)[1].split('\n      - ', 1)[0]
+            scripts.append('\n'.join(line.removeprefix('          ') for line in block.splitlines()))
+        script = '\n'.join(scripts)
         source = self.root / 'source'
         source.mkdir()
         for name, data in {'go.mod': 'module example.test/source\n', 'go.sum': 'fixture\n', 'LICENSE': 'fixture\n',
@@ -266,9 +270,6 @@ class CandidateTests(unittest.TestCase):
                 info = tarfile.TarInfo(name)
                 info.size = len(payload)
                 archive.addfile(info, io.BytesIO(payload))
-        hk = source / 'hk'
-        hk.write_text('#!/bin/sh\nset -eu\ntest "$1 $2" = "ci restore-dashboard"\ntar -xzf "$4" -C public\n')
-        hk.chmod(0o755)
         env = dict(os.environ, VERSION='v2.10.0', SOURCE_SHA=sha, RUNNER_TEMP=str(self.root), GITHUB_OUTPUT=str(self.root / 'output'))
         def package():
             result = subprocess.run(['bash', '-euo', 'pipefail', '-c', script], cwd=source, env=env, capture_output=True, text=True)
@@ -339,6 +340,40 @@ class CandidateTests(unittest.TestCase):
                    SURFACE='helm', GITHUB_RUN_ID='12', GITHUB_RUN_ATTEMPT='2', GITHUB_REPOSITORY='hitkeep/hitkeep')
         result = subprocess.run(['bash', '-c', script], cwd=self.root, env=env, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_channel_artifact_plan_uses_minimal_split_artifacts(self):
+        split = [
+            {'name': 'release-candidate-manifest-12-2'},
+            {'name': 'release-candidate-tracker-12-2'},
+            {'name': 'release-candidate-chart-12-2'},
+            {'name': 'release-candidate-12-2'},
+        ]
+        self.assertEqual(candidate.channel_artifact_plan('manifest', 12, 2, split), (['release-candidate-manifest-12-2'], set()))
+        self.assertEqual(candidate.channel_artifact_plan('images', 12, 2, split), (['release-candidate-manifest-12-2'], set()))
+        self.assertEqual(candidate.channel_artifact_plan('npm', 12, 2, split), (['release-candidate-manifest-12-2', 'release-candidate-tracker-12-2'], {'verified-tracker.tgz'}))
+        self.assertEqual(candidate.channel_artifact_plan('helm', 12, 2, split), (['release-candidate-manifest-12-2', 'release-candidate-chart-12-2'], 'chart'))
+        self.assertEqual(candidate.channel_artifact_plan('github', 12, 2, split), (['release-candidate-12-2'], None))
+        # Legacy runs with only the monolithic bundle still fall back cleanly.
+        legacy = [{'name': 'release-candidate-12-2'}]
+        self.assertEqual(candidate.channel_artifact_plan('npm', 12, 2, legacy), (['release-candidate-12-2'], None))
+
+    def test_verify_github_asset_uses_server_digest_and_falls_back_on_missing(self):
+        from unittest.mock import patch
+        path = self.root / 'sample.bin'
+        data = b'verified-bytes'
+        path.write_bytes(data)
+        digest = hashlib.sha256(data).hexdigest()
+        # Server digest matches -> zero API byte download!
+        with patch.object(candidate, 'api') as mock_api:
+            candidate.verify_github_asset({'id': 1, 'name': 'sample.bin', 'digest': 'sha256:' + digest}, path, digest)
+            mock_api.assert_not_called()
+        # Server digest mismatch -> fails closed!
+        with self.assertRaises(ValueError):
+            candidate.verify_github_asset({'id': 1, 'name': 'sample.bin', 'digest': 'sha256:' + '0' * 64}, path, digest)
+        # Missing digest -> falls back to reading bytes from API.
+        with patch.object(candidate, 'api', return_value=data) as mock_api:
+            candidate.verify_github_asset({'id': 2, 'name': 'sample.bin'}, path, digest)
+            mock_api.assert_called_once()
 
 
 if __name__ == '__main__':

@@ -12,6 +12,7 @@ import (
 )
 
 func TestWebVitalsMetricIDMigrationUpgradesLegacyTable(t *testing.T) {
+	t.Parallel()
 	store := NewStore(":memory:")
 	if err := store.Connect(); err != nil {
 		t.Fatalf("connect: %v", err)
@@ -38,6 +39,7 @@ func TestWebVitalsMetricIDMigrationUpgradesLegacyTable(t *testing.T) {
 }
 
 func TestTenantWebVitalsMetricIDMigrationUpgradesLegacyTable(t *testing.T) {
+	t.Parallel()
 	store := NewStore(":memory:")
 	if err := store.Connect(); err != nil {
 		t.Fatalf("connect: %v", err)

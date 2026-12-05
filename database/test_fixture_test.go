@@ -2,11 +2,19 @@ package database
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
+
+	sharedmigrations "hitkeep/database/migrations"
+	tenantmigrations "hitkeep/database/migrations/tenant"
 )
 
 type databaseFixture struct {
@@ -20,27 +28,92 @@ var (
 	tenantDatabaseFixture databaseFixture
 )
 
-func (f *databaseFixture) build(t *testing.T, migrate func(*Store) error) {
+func (f *databaseFixture) build(t *testing.T, kind string, migrationFS fs.FS, migrate func(*Store) error) {
 	t.Helper()
 	f.once.Do(func() {
-		dir := t.TempDir()
+		f.data, f.err = loadOrCreateDatabaseFixture(kind, migrationFS, migrate)
+	})
+}
+
+func loadOrCreateDatabaseFixture(kind string, migrationFS fs.FS, migrate func(*Store) error) ([]byte, error) {
+	entries, err := fs.ReadDir(migrationFS, ".")
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			names = append(names, entry.Name())
+		}
+	}
+	slices.Sort(names)
+	hasher := sha256.New()
+	for _, name := range names {
+		raw, readErr := fs.ReadFile(migrationFS, name)
+		if readErr != nil {
+			return nil, readErr
+		}
+		_, _ = hasher.Write([]byte(name))
+		_, _ = hasher.Write([]byte{0})
+		_, _ = hasher.Write(raw)
+		_, _ = hasher.Write([]byte{0})
+	}
+	key := hex.EncodeToString(hasher.Sum(nil))[:16]
+	cacheDir := filepath.Join(os.TempDir(), "hitkeep-testdb-v1")
+	cachePath := filepath.Join(cacheDir, kind+"-"+key+".db")
+	if data, readErr := os.ReadFile(cachePath); readErr == nil && len(data) > 0 {
+		return data, nil
+	}
+	buildFresh := func() ([]byte, error) {
+		dir, mkErr := os.MkdirTemp("", "hitkeep-db-fixture-")
+		if mkErr != nil {
+			return nil, mkErr
+		}
+		defer os.RemoveAll(dir)
 		path := filepath.Join(dir, "fixture.db")
 		store := NewStore(path, WithThreads(1), WithCheckpointInterval(0))
 		if err := store.Connect(); err != nil {
-			f.err = err
-			return
+			return nil, err
 		}
 		if err := migrate(store); err != nil {
 			_ = store.Close()
-			f.err = err
-			return
+			return nil, err
 		}
 		if err := store.Close(); err != nil {
-			f.err = err
-			return
+			return nil, err
 		}
-		f.data, f.err = os.ReadFile(path)
-	})
+		return os.ReadFile(path)
+	}
+	if err := os.MkdirAll(cacheDir, 0o700); err != nil {
+		return buildFresh()
+	}
+	lockFile, err := os.OpenFile(cachePath+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return buildFresh()
+	}
+	defer lockFile.Close()
+	if err := syscall.Flock(int(lockFile.Fd()), syscall.LOCK_EX); err != nil {
+		return buildFresh()
+	}
+	defer func() { _ = syscall.Flock(int(lockFile.Fd()), syscall.LOCK_UN) }()
+
+	if data, readErr := os.ReadFile(cachePath); readErr == nil && len(data) > 0 {
+		return data, nil
+	}
+	data, err := buildFresh()
+	if err != nil {
+		return nil, err
+	}
+	if tmp, tmpErr := os.CreateTemp(cacheDir, ".fixture-*.db"); tmpErr == nil {
+		tmpName := tmp.Name()
+		if _, writeErr := tmp.Write(data); writeErr == nil && tmp.Close() == nil {
+			_ = os.Rename(tmpName, cachePath)
+		} else {
+			_ = tmp.Close()
+			_ = os.Remove(tmpName)
+		}
+	}
+	return data, nil
 }
 
 func (f *databaseFixture) clone(t *testing.T, name string, opts ...StoreOption) *Store {
@@ -68,10 +141,35 @@ func newSharedTestFixtureStore(t *testing.T) *Store {
 
 func newSharedTestFixtureStoreWithOptions(t *testing.T, opts ...StoreOption) *Store {
 	t.Helper()
-	sharedDatabaseFixture.build(t, func(store *Store) error {
+	sharedDatabaseFixture.build(t, "shared", sharedmigrations.Fs, func(store *Store) error {
 		return store.Migrate(context.Background())
 	})
 	return sharedDatabaseFixture.clone(t, "shared", opts...)
+}
+
+// newSharedTestFixtureStoreAt clones the migrated shared fixture to an explicit
+// path with shutdown checkpointing enabled, for tests that close and reopen the
+// database file (such as split/rebuild tests).
+func newSharedTestFixtureStoreAt(t *testing.T, path string, opts ...StoreOption) *Store {
+	t.Helper()
+	sharedDatabaseFixture.build(t, "shared", sharedmigrations.Fs, func(store *Store) error {
+		return store.Migrate(context.Background())
+	})
+	if sharedDatabaseFixture.err != nil {
+		t.Fatalf("build shared database fixture: %v", sharedDatabaseFixture.err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatalf("create shared fixture dir: %v", err)
+	}
+	if err := os.WriteFile(path, sharedDatabaseFixture.data, 0o600); err != nil {
+		t.Fatalf("clone shared database fixture: %v", err)
+	}
+	storeOptions := append([]StoreOption{WithThreads(1), WithCheckpointInterval(0)}, opts...)
+	store := NewStore(path, storeOptions...)
+	if err := store.Connect(); err != nil {
+		t.Fatalf("connect cloned shared database fixture: %v", err)
+	}
+	return store
 }
 
 func newSharedMaintenanceTestStore(t *testing.T) *Store {
@@ -93,7 +191,7 @@ func newTenantTestFixtureStore(t *testing.T) *Store {
 
 func newTenantTestFixtureStoreWithOptions(t *testing.T, opts ...StoreOption) *Store {
 	t.Helper()
-	tenantDatabaseFixture.build(t, func(store *Store) error {
+	tenantDatabaseFixture.build(t, "tenant", tenantmigrations.Fs, func(store *Store) error {
 		return store.MigrateTenant(context.Background())
 	})
 	return tenantDatabaseFixture.clone(t, "tenant", opts...)

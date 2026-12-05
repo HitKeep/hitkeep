@@ -13,6 +13,7 @@ import (
 )
 
 func TestCreateHitsBulkMarksDirtyRollupBuckets(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 
@@ -76,6 +77,7 @@ func TestCreateHitsBulkMarksDirtyRollupBuckets(t *testing.T) {
 }
 
 func TestAnalyticsReadsRefreshOnlyHitRollups(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := t.Context()
 
@@ -220,6 +222,7 @@ func TestAnalyticsReadsRefreshOnlyHitRollups(t *testing.T) {
 }
 
 func TestGetSiteStatsLast24HoursAcrossMonthBoundary(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 
@@ -288,6 +291,7 @@ func TestGetSiteStatsLast24HoursAcrossMonthBoundary(t *testing.T) {
 }
 
 func TestGetSiteStatsLastHourUsesFiveMinuteBuckets(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 
@@ -341,6 +345,7 @@ func TestGetSiteStatsLastHourUsesFiveMinuteBuckets(t *testing.T) {
 }
 
 func TestGetSiteStatsRefreshesStaleHourlyRollups(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 
@@ -420,6 +425,7 @@ func TestGetSiteStatsRefreshesStaleHourlyRollups(t *testing.T) {
 }
 
 func TestGetSiteStatsCountsCrossBucketSessionOnce(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 
@@ -478,6 +484,7 @@ func TestGetSiteStatsCountsCrossBucketSessionOnce(t *testing.T) {
 }
 
 func TestProcessDirtyRollupsRefreshesBucketsAndClearsState(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 
@@ -526,6 +533,7 @@ func TestProcessDirtyRollupsRefreshesBucketsAndClearsState(t *testing.T) {
 }
 
 func TestClearDirtyRollupBucketRangePreservesNewerMarkers(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 

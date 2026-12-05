@@ -21,6 +21,7 @@ import (
 )
 
 func TestSocialLoginFailureDoesNotLogRawError(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	if err := store.Close(); err != nil {
 		t.Fatalf("close store: %v", err)
@@ -46,6 +47,7 @@ func TestSocialLoginFailureDoesNotLogRawError(t *testing.T) {
 }
 
 func TestSocialProvidersExposeOnlyCompleteConfigurationAndGateSignup(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.SocialGoogleClientID = "google-id"
@@ -84,6 +86,7 @@ func TestSocialProvidersExposeOnlyCompleteConfigurationAndGateSignup(t *testing.
 }
 
 func TestSocialEndpointsReturnStableCodesForInvalidRequestsAndDisabledSignup(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.SocialGoogleClientID = "google-id"
@@ -106,6 +109,7 @@ func TestSocialEndpointsReturnStableCodesForInvalidRequestsAndDisabledSignup(t *
 }
 
 func TestSocialOAuthStateIsBoundToTheBrowserThatStartedAuthorization(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.PublicURL = "https://hitkeep.example/tools/hitkeep/"
@@ -174,6 +178,7 @@ func TestSocialOAuthStateIsBoundToTheBrowserThatStartedAuthorization(t *testing.
 }
 
 func TestSocialSignupRetryPreservesIntentAndOnlyOneValidCreatorClick(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	handle := strings.Repeat("A", 43)
@@ -198,6 +203,7 @@ func TestSocialSignupRetryPreservesIntentAndOnlyOneValidCreatorClick(t *testing.
 }
 
 func TestSocialCloudSignupCreatesFreeAndPaidAccounts(t *testing.T) {
+	t.Parallel()
 	for _, testCase := range []struct {
 		name               string
 		plan               string
@@ -274,6 +280,7 @@ func TestSocialCloudSignupCreatesFreeAndPaidAccounts(t *testing.T) {
 }
 
 func TestSocialCloudSignupRejectsValuesOutsideThePublicContract(t *testing.T) {
+	t.Parallel()
 	testCases := []struct {
 		name         string
 		billing      string
@@ -320,6 +327,7 @@ func TestSocialCloudSignupRejectsValuesOutsideThePublicContract(t *testing.T) {
 }
 
 func TestSocialLoginAutoLinksVerifiedEmailAndRequiresExistingMFA(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	hash, err := HashPassword("password123")
@@ -371,6 +379,7 @@ func TestSocialLoginAutoLinksVerifiedEmailAndRequiresExistingMFA(t *testing.T) {
 }
 
 func TestSocialInviteRequiresVerifiedMatchingGoogleEmailAndLetsInviteProveMicrosoftTarget(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	ownerID, err := store.CreateUser(context.Background(), "owner@example.com", "hash")
@@ -432,6 +441,7 @@ func TestSocialInviteRequiresVerifiedMatchingGoogleEmailAndLetsInviteProveMicros
 }
 
 func TestMicrosoftFirstAccountLinkSendsHitKeepConfirmation(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	if _, err := store.CreateUser(context.Background(), "owner@example.com", "hash"); err != nil {
@@ -473,6 +483,7 @@ func TestMicrosoftFirstAccountLinkSendsHitKeepConfirmation(t *testing.T) {
 }
 
 func TestSocialPreviewRequiresMicrosoftEmailConfirmationOnlyBeforeFirstLink(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.SocialMicrosoftClientID = "microsoft-id"
@@ -521,6 +532,7 @@ func TestSocialPreviewRequiresMicrosoftEmailConfirmationOnlyBeforeFirstLink(t *t
 }
 
 func TestMicrosoftSocialSignupCreatesAccountOnlyAfterHitKeepConfirmation(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.CloudHosted = true
@@ -588,6 +600,7 @@ func TestMicrosoftSocialSignupCreatesAccountOnlyAfterHitKeepConfirmation(t *test
 }
 
 func TestMicrosoftConfirmationResumesBoundLoginWithOneTimeCompletion(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	userID, err := store.CreateUser(context.Background(), "owner@example.com", "hash")
@@ -628,6 +641,7 @@ func TestMicrosoftConfirmationResumesBoundLoginWithOneTimeCompletion(t *testing.
 }
 
 func TestAuthenticatedMicrosoftLinkDoesNotAuthorizeByMutableEmail(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	firstID, err := store.CreateUser(context.Background(), "first@example.com", "hash")
@@ -651,6 +665,7 @@ func TestAuthenticatedMicrosoftLinkDoesNotAuthorizeByMutableEmail(t *testing.T) 
 }
 
 func TestSanitizeAuthReturnPathRejectsExternalAndAmbiguousURLs(t *testing.T) {
+	t.Parallel()
 	for _, unsafe := range []string{"https://evil.example/phish", "//evil.example/phish", "/\\\\evil.example/phish", "/%2f%2fevil.example/phish", "/%5cevil.example/phish", "/login?next=/dashboard", "/setup", "/events#fragment", "/events\r\nLocation: https://evil.example"} {
 		if got := sanitizeAuthReturnPath(unsafe); got != "/dashboard" {
 			t.Fatalf("unsafe return path %q resolved to %q", unsafe, got)
@@ -662,6 +677,7 @@ func TestSanitizeAuthReturnPathRejectsExternalAndAmbiguousURLs(t *testing.T) {
 }
 
 func TestSocialUnlinkRequiresAnotherUsablePrimaryMethod(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	hash, err := HashPassword("password123")
@@ -702,6 +718,7 @@ func TestSocialUnlinkRequiresAnotherUsablePrimaryMethod(t *testing.T) {
 }
 
 func TestDisabledPasswordLoginUsesGenericFailure(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	hash, err := HashPassword("password123")

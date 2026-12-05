@@ -16,8 +16,13 @@ data_volume=""
 archive_volume=""
 backups_volume=""
 
+fixture_bin=""
 fixture() {
-  env -u GOROOT go run ./tests/fixtures/upgrade-fixture "$@"
+  if [[ -z "$fixture_bin" ]]; then
+    fixture_bin="$temp_dir/upgrade-fixture"
+    env -u GOROOT go build -o "$fixture_bin" ./tests/fixtures/upgrade-fixture
+  fi
+  "$fixture_bin" "$@"
 }
 
 compose() {

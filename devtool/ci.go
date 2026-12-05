@@ -144,8 +144,8 @@ func raceTestArgs(shard string, packages []string) []string {
 	// not constrained by Go's 10-minute default.
 	args := []string{"go", "test", "-race", "-count=1", "-timeout", "20m"}
 	if shard == "rest" {
-		// Give race-instrumented application startup CPU headroom.
-		args = append(args, "-p="+strconv.Itoa(min(2, maxParallelism(), runtime.GOMAXPROCS(0))))
+		// Give race-instrumented application startup CPU headroom without stalling on 4+ core hosts.
+		args = append(args, "-p="+strconv.Itoa(min(4, maxParallelism(), runtime.GOMAXPROCS(0))))
 	}
 	return append(args, packages...)
 }
@@ -221,13 +221,6 @@ func cloudTestPackages(packages []string) []string {
 	return selected
 }
 
-var raceShardNames = []string{"database", "server", "rest"}
-
-var raceShardPrefixes = map[string][]string{
-	"database": {"hitkeep/database"},
-	"server":   {"hitkeep/server"},
-}
-
 func partitionRacePackages(packages []string, shard string) []string {
 	var selected []string
 	for _, packageName := range packages {
@@ -281,12 +274,15 @@ func (a *App) BuildReleaseBinaries(ctx context.Context, request ReleaseBuildRequ
 		"HITKEEP_VERSION=" + request.Version,
 	}
 	artifacts := make([]string, 0, len(builds))
+	goreleaserArgsPrefix := []string{"go", "run", "github.com/goreleaser/goreleaser/v2@v" + ToolVersion("goreleaser")}
+	if goreleaserPath, lookErr := exec.LookPath("goreleaser"); lookErr == nil && goreleaserPath != "" {
+		goreleaserArgsPrefix = []string{goreleaserPath}
+	}
 	for _, build := range builds {
-		args := []string{
-			"go", "run", "github.com/goreleaser/goreleaser/v2@v2.20.3",
+		args := append(slices.Clone(goreleaserArgsPrefix),
 			"build", "--config", ".goreleaser.yaml", "--snapshot", "--clean", "--single-target",
 			"--id", build.id, "--output", build.artifact,
-		}
+		)
 		if err := a.runCommand(ctx, writer, commandSpec{Args: args, Env: environment}); err != nil {
 			return ReleaseBuildResult{}, err
 		}

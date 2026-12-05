@@ -23,6 +23,7 @@ func newSharedTestStore(t *testing.T) *Store {
 }
 
 func TestForTenantDefaultReturnsShared(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(store, t.TempDir())
@@ -43,6 +44,7 @@ func TestForTenantDefaultReturnsShared(t *testing.T) {
 }
 
 func TestForTenantNilReturnsShared(t *testing.T) {
+	t.Parallel()
 	store := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(store, t.TempDir())
 	t.Cleanup(func() { _ = mgr.Close() })
@@ -57,6 +59,7 @@ func TestForTenantNilReturnsShared(t *testing.T) {
 }
 
 func TestForTenantCreatesNewDB(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	basePath := t.TempDir()
@@ -88,6 +91,7 @@ func TestForTenantCreatesNewDB(t *testing.T) {
 }
 
 func TestForTenantCacheHit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(store, t.TempDir())
@@ -117,6 +121,7 @@ func TestForTenantCacheHit(t *testing.T) {
 }
 
 func TestForTenantMigratesOnFirstAccess(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(store, t.TempDir())
@@ -153,6 +158,7 @@ func TestForTenantMigratesOnFirstAccess(t *testing.T) {
 }
 
 func TestCloseClosesAllTenantStores(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(store, t.TempDir())
@@ -182,6 +188,7 @@ func TestCloseClosesAllTenantStores(t *testing.T) {
 }
 
 func TestResolveTenantStore(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(store, t.TempDir())
@@ -212,6 +219,7 @@ func TestResolveTenantStore(t *testing.T) {
 }
 
 func TestResolveSiteStoreBackfillsLegacyAnalyticsConfig(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	var logs bytes.Buffer
 	store := newSharedTestFixtureStoreWithOptions(t, WithLogger(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))))
@@ -314,6 +322,7 @@ func TestResolveSiteStoreBackfillsLegacyAnalyticsConfig(t *testing.T) {
 }
 
 func TestDeleteSiteRemovesTenantAndSharedData(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	basePath := t.TempDir()
@@ -396,6 +405,7 @@ func TestDeleteSiteRemovesTenantAndSharedData(t *testing.T) {
 }
 
 func TestResetSiteStatsClearsTenantAnalyticsAndSharedMeasuredData(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	basePath := t.TempDir()
@@ -531,6 +541,7 @@ func TestResetSiteStatsClearsTenantAnalyticsAndSharedMeasuredData(t *testing.T) 
 }
 
 func TestDeleteSiteWithImportedUnattributedPropertiesDoesNotInvalidateTenantDB(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	basePath := t.TempDir()
@@ -591,6 +602,7 @@ func TestDeleteSiteWithImportedUnattributedPropertiesDoesNotInvalidateTenantDB(t
 }
 
 func TestTransferSiteMovesAnalyticsToDestinationTenant(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	basePath := t.TempDir()
@@ -810,6 +822,7 @@ func TestTransferSiteMovesAnalyticsToDestinationTenant(t *testing.T) {
 }
 
 func TestTransferSiteRequiresTransferAudit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(store, t.TempDir())
@@ -838,6 +851,7 @@ func TestTransferSiteRequiresTransferAudit(t *testing.T) {
 }
 
 func TestTransferSiteRequiresSearchConsoleAuditWhenMappingExists(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(store, t.TempDir())
@@ -925,6 +939,7 @@ func requireNoGoogleSearchConsoleSiteMapping(t *testing.T, store *Store, siteID 
 }
 
 func TestTransferSiteCopiesAIFetchRowsIntoTenantStore(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(store, t.TempDir())

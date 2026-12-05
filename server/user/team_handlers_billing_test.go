@@ -19,6 +19,7 @@ import (
 )
 
 func TestHandleGetTeamsIncludesPlanMetadata(t *testing.T) {
+	t.Parallel()
 	store := testdb.Shared(t)
 	defer store.Close()
 
@@ -103,6 +104,7 @@ func TestHandleGetTeamsIncludesPlanMetadata(t *testing.T) {
 }
 
 func TestHandleGetTeamsTreatsPendingCheckoutAsFreePlan(t *testing.T) {
+	t.Parallel()
 	store := testdb.Shared(t)
 	defer store.Close()
 

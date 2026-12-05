@@ -17,6 +17,7 @@ import (
 )
 
 func TestExportHitsCSVIncludesAttributionFields(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestFixtureStore(t)
 
@@ -105,6 +106,7 @@ func TestExportHitsCSVIncludesAttributionFields(t *testing.T) {
 }
 
 func TestExportHitsCSVIncludesGeoNetworkFields(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestFixtureStore(t)
 
@@ -183,6 +185,7 @@ func TestExportHitsCSVIncludesGeoNetworkFields(t *testing.T) {
 }
 
 func TestExportHitsFileSupportsAllFormats(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestFixtureStore(t)
 

@@ -17,19 +17,13 @@ import (
 	"hitkeep/database"
 	json "hitkeep/jsonapi"
 	"hitkeep/server/shared"
+	"hitkeep/testutil/testdb"
 	"hitkeep/webhookdispatcher"
 	webhookcore "hitkeep/webhooks"
 )
 
 func TestSiteWebhookHandlerLifecycleAndAudit(t *testing.T) {
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect store: %v", err)
-	}
-	defer store.Close()
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate store: %v", err)
-	}
+	store := testdb.Shared(t)
 	ownerID, err := store.CreateUser(context.Background(), "webhook-owner@example.test", "hash")
 	if err != nil {
 		t.Fatalf("create owner: %v", err)
@@ -133,14 +127,7 @@ type failingTestProducer struct{}
 func (*failingTestProducer) Publish(string, []byte) error { return context.DeadlineExceeded }
 
 func TestWebhookHandlerRejectsInvalidDestinationAndEventScope(t *testing.T) {
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect store: %v", err)
-	}
-	defer store.Close()
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate store: %v", err)
-	}
+	store := testdb.Shared(t)
 	ownerID, _ := store.CreateUser(context.Background(), "invalid-webhook@example.test", "hash")
 	site, _ := store.CreateSite(context.Background(), ownerID, "invalid-webhook.example.test")
 	h := &handler{ctx: &shared.Context{Store: store, Config: &config.Config{}}}

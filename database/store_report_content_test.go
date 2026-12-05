@@ -11,6 +11,7 @@ import (
 )
 
 func TestGetDailyPageviewsForPeriodRefreshesStaleDailyRollups(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 

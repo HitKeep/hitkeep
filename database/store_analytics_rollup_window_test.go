@@ -6,6 +6,7 @@ import (
 )
 
 func TestBuildRollupWindowSplitsPartialEdges(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 4, 20, 10, 15, 0, 0, time.UTC)
 	end := time.Date(2026, 4, 20, 13, 45, 0, 0, time.UTC)
 
@@ -30,6 +31,7 @@ func TestBuildRollupWindowSplitsPartialEdges(t *testing.T) {
 }
 
 func TestBuildSeriesBucketsIncludesBoundaryBuckets(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 4, 20, 10, 15, 0, 0, time.UTC)
 	end := time.Date(2026, 4, 20, 12, 0, 0, 0, time.UTC)
 
@@ -51,6 +53,7 @@ func TestBuildSeriesBucketsIncludesBoundaryBuckets(t *testing.T) {
 }
 
 func TestTruncUnitForRangeUsesDenseShortBuckets(t *testing.T) {
+	t.Parallel()
 	end := time.Date(2026, 4, 20, 12, 0, 0, 0, time.UTC)
 
 	cases := []struct {
@@ -76,6 +79,7 @@ func TestTruncUnitForRangeUsesDenseShortBuckets(t *testing.T) {
 }
 
 func TestBuildSeriesBucketsSupportsFiveMinuteBuckets(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 4, 20, 10, 0, 0, 0, time.UTC)
 	end := time.Date(2026, 4, 20, 11, 0, 0, 0, time.UTC)
 

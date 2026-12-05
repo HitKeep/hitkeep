@@ -65,6 +65,7 @@ func getRetentionTestSite(t *testing.T, ctx context.Context, store *Store, tenan
 }
 
 func TestSyncTeamRetentionClampsPlanManagedSiteAboveCap(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(store, t.TempDir())
@@ -88,6 +89,7 @@ func TestSyncTeamRetentionClampsPlanManagedSiteAboveCap(t *testing.T) {
 }
 
 func TestSyncTeamRetentionLeavesPlanManagedSiteAtCapUnchanged(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(store, t.TempDir())
@@ -106,6 +108,7 @@ func TestSyncTeamRetentionLeavesPlanManagedSiteAtCapUnchanged(t *testing.T) {
 }
 
 func TestSyncTeamRetentionRaisesPlanManagedSiteOnUpgrade(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(store, t.TempDir())
@@ -129,6 +132,7 @@ func TestSyncTeamRetentionRaisesPlanManagedSiteOnUpgrade(t *testing.T) {
 }
 
 func TestSyncTeamRetentionClampsManuallyCustomizedSiteAboveCap(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(store, t.TempDir())
@@ -155,6 +159,7 @@ func TestSyncTeamRetentionClampsManuallyCustomizedSiteAboveCap(t *testing.T) {
 }
 
 func TestSyncTeamRetentionLeavesManuallyCustomizedSiteUnchangedOnUpgrade(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(store, t.TempDir())
@@ -178,6 +183,7 @@ func TestSyncTeamRetentionLeavesManuallyCustomizedSiteUnchangedOnUpgrade(t *test
 }
 
 func TestSyncTeamRetentionUnlimitedCapSetsPlanManagedSiteUnlimited(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(store, t.TempDir())
@@ -201,6 +207,7 @@ func TestSyncTeamRetentionUnlimitedCapSetsPlanManagedSiteUnlimited(t *testing.T)
 }
 
 func TestSyncTeamRetentionUnlimitedCapLeavesManuallyCustomizedSiteUnchanged(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(store, t.TempDir())
@@ -219,6 +226,7 @@ func TestSyncTeamRetentionUnlimitedCapLeavesManuallyCustomizedSiteUnchanged(t *t
 }
 
 func TestSyncTeamRetentionIdempotentReRun(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(store, t.TempDir())
@@ -240,6 +248,7 @@ func TestSyncTeamRetentionIdempotentReRun(t *testing.T) {
 }
 
 func TestSyncTeamRetentionUnknownTeamReturnsZero(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(store, t.TempDir())
@@ -255,6 +264,7 @@ func TestSyncTeamRetentionUnknownTeamReturnsZero(t *testing.T) {
 }
 
 func TestSyncTeamRetentionMultiSiteTeamOnlyTouchesSitesAboveCap(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(store, t.TempDir())

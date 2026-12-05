@@ -7,6 +7,7 @@ import (
 )
 
 func TestTeamSSOConfigLifecycleAndAvailability(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	userID, err := store.CreateUser(ctx, "owner@sso.test", "hash")
@@ -87,6 +88,7 @@ func TestTeamSSOConfigLifecycleAndAvailability(t *testing.T) {
 }
 
 func TestTeamSSODomainsCannotRouteToMultipleTeams(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	userID, _ := store.CreateUser(ctx, "owner@domain-conflict.test", "hash")

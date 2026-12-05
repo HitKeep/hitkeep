@@ -35,6 +35,7 @@ func socialOAuthCookies(t *testing.T, h *handler, store *database.Store, ready *
 }
 
 func TestSocialSignupConfirmationResumesOAuth(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, plan, path string }{
 		{"ordinary", "free", "/dashboard"},
 		{"valid", "free", "/oauth/consent"},
@@ -87,6 +88,7 @@ func TestSocialSignupConfirmationResumesOAuth(t *testing.T) {
 }
 
 func TestSocialSignupCancellationKeepsValidatedOAuthMarker(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"ordinary", "valid", "forged"} {
 		t.Run(mode, func(t *testing.T) {
 			h, store := setupAuthTestEnv(t)

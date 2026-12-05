@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"path/filepath"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -18,6 +17,7 @@ import (
 	"hitkeep/database"
 	json "hitkeep/jsonapi"
 	"hitkeep/realtime"
+	"hitkeep/testutil/testdb"
 	"hitkeep/webhooks"
 )
 
@@ -549,13 +549,6 @@ func newConsumerTestMessage(body []byte) *nsq.Message {
 
 func setupConsumerStore(t *testing.T) *database.Store {
 	t.Helper()
-	store := database.NewStore(filepath.Join(t.TempDir(), "consumer.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	store := testdb.Shared(t)
 	return store
 }

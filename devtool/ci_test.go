@@ -175,7 +175,7 @@ func TestRaceTestArgsPreserveDeadlineAndBoundRestParallelism(t *testing.T) {
 	}{
 		{"database", "database", "8", "", 8, []string{"hitkeep/database"}},
 		{"server", "server", "8", "", 8, []string{"hitkeep/server"}},
-		{"rest", "rest", "8", "-p=2", 8, []string{"hitkeep/cmd/hitkeep", "hitkeep/mailer"}},
+		{"rest", "rest", "8", "-p=4", 8, []string{"hitkeep/cmd/hitkeep", "hitkeep/mailer"}},
 		{"one QA slot", "rest", "1", "-p=1", 8, []string{"hitkeep/cmd/hitkeep"}},
 		{"one Go processor", "rest", "8", "-p=1", 1, []string{"hitkeep/cmd/hitkeep"}},
 	} {

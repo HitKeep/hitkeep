@@ -16,6 +16,7 @@ import (
 	"hitkeep/database"
 	json "hitkeep/jsonapi"
 	"hitkeep/server/shared"
+	"hitkeep/testutil/testdb"
 	"hitkeep/webhooks"
 )
 
@@ -34,13 +35,7 @@ func setupTenantGoalsTestEnv(t *testing.T) (*handler, *database.Store, *database
 
 	ctx := context.Background()
 	basePath := t.TempDir()
-	store := database.NewStore(filepath.Join(basePath, "hitkeep.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect shared store: %v", err)
-	}
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate shared store: %v", err)
-	}
+	store := testdb.SharedAt(t, filepath.Join(basePath, "hitkeep.db"))
 
 	tenantMgr := database.NewTenantStoreManager(store, basePath)
 

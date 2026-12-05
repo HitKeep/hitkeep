@@ -18,6 +18,7 @@ import (
 )
 
 func TestPersonalRemovalPreparationOmitsUnassignedSharedSitesAndOwners(t *testing.T) {
+	t.Parallel()
 	s := setupTenantStore(t)
 	ctx := t.Context()
 	owner, err := s.CreateUser(ctx, "private-owner@example.test", "hash")
@@ -41,6 +42,7 @@ func TestPersonalRemovalPreparationOmitsUnassignedSharedSitesAndOwners(t *testin
 }
 
 func TestPersonalRemovalCanLeaveArchivedEmptyTeam(t *testing.T) {
+	t.Parallel()
 	s := setupTenantStore(t)
 	ctx := t.Context()
 	u, err := s.CreateUser(ctx, "archived-departing@example.test", "hash")
@@ -77,6 +79,7 @@ func TestPersonalRemovalCanLeaveArchivedEmptyTeam(t *testing.T) {
 }
 
 func TestPersonalRemovalRejectsOwnerFromDifferentTeam(t *testing.T) {
+	t.Parallel()
 	s := setupTenantStore(t)
 	ctx := t.Context()
 	u, err := s.CreateUser(ctx, "departing-cross@example.test", "hash")
@@ -124,6 +127,7 @@ func TestPersonalRemovalRejectsOwnerFromDifferentTeam(t *testing.T) {
 }
 
 func TestPersonalRemovalResumesAfterCommittedCleanupParentFailure(t *testing.T) {
+	t.Parallel()
 	s := setupTenantStore(t)
 	ctx := t.Context()
 	u, err := s.CreateUser(ctx, "partial@example.test", "hash")
@@ -227,6 +231,7 @@ func TestPersonalRemovalResumesAfterCommittedCleanupParentFailure(t *testing.T) 
 }
 
 func TestPersonalRemovalPreservesSharedSitesAndRequiresSameTeamOwner(t *testing.T) {
+	t.Parallel()
 	s := setupTenantStore(t)
 	ctx := t.Context()
 	departing, err := s.CreateUser(ctx, "departing@example.test", "hash")
@@ -382,6 +387,7 @@ func TestPersonalRemovalPreservesSharedSitesAndRequiresSameTeamOwner(t *testing.
 }
 
 func TestPersonalRemovalBlocksLastOperatorAndSharedSoleOwner(t *testing.T) {
+	t.Parallel()
 	s := setupTenantStore(t)
 	ctx := t.Context()
 	u, err := s.CreateUser(ctx, "operator@example.test", "hash")
@@ -422,6 +428,7 @@ func TestPersonalRemovalBlocksLastOperatorAndSharedSoleOwner(t *testing.T) {
 }
 
 func TestAccountDeletionSecurityFingerprintExcludesUsage(t *testing.T) {
+	t.Parallel()
 	s := setupTenantStore(t)
 	ctx := t.Context()
 	u, err := s.CreateUser(ctx, "credential-snapshot@example.test", "password")
@@ -473,6 +480,7 @@ func TestAccountDeletionSecurityFingerprintExcludesUsage(t *testing.T) {
 }
 
 func TestPersonalRemovalRejectsOwnershipAfterTenantSyncFailure(t *testing.T) {
+	t.Parallel()
 	for _, departingRole := range []string{TenantRoleMember, TenantRoleOwner} {
 		t.Run(departingRole, func(t *testing.T) {
 			s := setupTenantStore(t)

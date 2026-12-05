@@ -13,6 +13,7 @@ import (
 )
 
 func TestReferrerHostFilter(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := t.Context()
 	site, err := store.CreateSite(ctx, userID, "site.test")
@@ -72,6 +73,7 @@ func TestReferrerHostFilter(t *testing.T) {
 }
 
 func TestSelfReferrersExcludedFromReports(t *testing.T) {
+	t.Parallel()
 	for _, domain := range []string{"example.test", "www.example.test"} {
 		t.Run(domain, func(t *testing.T) {
 			store, userID := setupEventBreakdownStore(t)
@@ -193,6 +195,7 @@ func TestSelfReferrersExcludedFromReports(t *testing.T) {
 }
 
 func TestTenantSelfReferrerClassification(t *testing.T) {
+	t.Parallel()
 	store := newTenantTestFixtureStore(t)
 	ctx := t.Context()
 	siteID := uuid.New()
@@ -223,6 +226,7 @@ func TestTenantSelfReferrerClassification(t *testing.T) {
 }
 
 func TestEcommerceSourcesSkipInternalNavigation(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := t.Context()
 	site, err := store.CreateSite(ctx, userID, "example.test")

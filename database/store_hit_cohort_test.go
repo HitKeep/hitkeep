@@ -13,6 +13,7 @@ import (
 )
 
 func TestHitQueriesAndExportsUseConversionSessionCohorts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestFixtureStore(t)
 	userID, err := store.CreateUser(ctx, "cohorts@example.com", "hash")

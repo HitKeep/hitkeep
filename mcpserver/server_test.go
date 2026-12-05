@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,6 +27,7 @@ import (
 	json "hitkeep/jsonapi"
 	"hitkeep/mcptest"
 	"hitkeep/opportunities"
+	"hitkeep/testutil/testdb"
 )
 
 func TestMCPLogMiddlewareDoesNotLogRawErrors(t *testing.T) {
@@ -1689,14 +1689,7 @@ func TestMCPDocsToolsFetchMarkdown(t *testing.T) {
 func setupMCPStore(t *testing.T) (*database.Store, *api.Site, string) {
 	t.Helper()
 	ctx := context.Background()
-	store := database.NewStore(filepath.Join(t.TempDir(), "hitkeep.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatalf("Connect: %v", err)
-	}
-	t.Cleanup(func() { store.Close() })
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("Migrate: %v", err)
-	}
+	store := testdb.Shared(t)
 	userID, err := store.CreateUser(ctx, "mcp@example.com", "hash")
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
@@ -1766,14 +1759,7 @@ func setupMCPStore(t *testing.T) (*database.Store, *api.Site, string) {
 func setupMCPTenantSearchConsoleStore(t *testing.T) (*database.Store, *database.TenantStoreManager, *api.Site, string) {
 	t.Helper()
 	ctx := context.Background()
-	store := database.NewStore(filepath.Join(t.TempDir(), "hitkeep.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatalf("Connect: %v", err)
-	}
-	t.Cleanup(func() { store.Close() })
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("Migrate: %v", err)
-	}
+	store := testdb.Shared(t)
 	userID, err := store.CreateUser(ctx, "tenant-mcp@example.com", "hash")
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)

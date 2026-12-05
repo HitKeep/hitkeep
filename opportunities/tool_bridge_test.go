@@ -14,17 +14,12 @@ import (
 	"hitkeep/auth"
 	"hitkeep/database"
 	json "hitkeep/jsonapi"
+	"hitkeep/testutil/testdb"
 )
 
 func setupToolBridgeStore(t *testing.T) (*database.Store, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID) {
 	t.Helper()
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	store := testdb.Shared(t)
 	t.Cleanup(func() { _ = store.Close() })
 
 	ownerID, err := store.CreateUser(context.Background(), "owner-tools@example.com", "hashed")

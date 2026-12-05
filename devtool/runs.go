@@ -164,11 +164,11 @@ func (a *App) runTempRoot(runID string) string {
 }
 
 func runTempEnvironment(root string) []string {
+	// Keep temporary scratch isolated per run without wiping the shared Go build cache.
 	return []string{
 		"HK_RUN_TEMP_ROOT=" + root,
 		"TMPDIR=" + filepath.Join(root, "tmp"),
 		"GOTMPDIR=" + filepath.Join(root, "go-tmp"),
-		"GOCACHE=" + filepath.Join(root, "go-cache"),
 	}
 }
 
@@ -177,7 +177,7 @@ func (a *App) prepareRunTempEnvironment(runID string) ([]string, error) {
 		return nil, err
 	}
 	root := a.runTempRoot(runID)
-	for _, path := range append([]string{root}, filepath.Join(root, "tmp"), filepath.Join(root, "go-tmp"), filepath.Join(root, "go-cache")) {
+	for _, path := range []string{root, filepath.Join(root, "tmp"), filepath.Join(root, "go-tmp")} {
 		if err := os.MkdirAll(path, 0o700); err != nil {
 			return nil, err
 		}

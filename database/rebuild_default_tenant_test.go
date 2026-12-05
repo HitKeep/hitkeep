@@ -20,14 +20,7 @@ import (
 // site ID, default tenant ID, and tenant file path.
 func buildSplitTenantFixture(t *testing.T, ctx context.Context, sharedPath, dataPath string) (uuid.UUID, uuid.UUID, string) {
 	t.Helper()
-	shared := NewStore(sharedPath)
-	if err := shared.Connect(); err != nil {
-		t.Fatalf("connect shared: %v", err)
-	}
-	if err := shared.Migrate(ctx); err != nil {
-		_ = shared.Close()
-		t.Fatalf("migrate shared: %v", err)
-	}
+	shared := newSharedTestFixtureStoreAt(t, sharedPath)
 	userID, err := shared.CreateUser(ctx, "rebuild-fixture@example.test", "hashed")
 	if err != nil {
 		_ = shared.Close()
@@ -150,14 +143,7 @@ func TestRebuildDefaultTenantFileRequiresSplitMarker(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()
 	sharedPath := filepath.Join(root, "hitkeep.db")
-	shared := NewStore(sharedPath)
-	if err := shared.Connect(); err != nil {
-		t.Fatal(err)
-	}
-	if err := shared.Migrate(ctx); err != nil {
-		_ = shared.Close()
-		t.Fatal(err)
-	}
+	shared := newSharedTestFixtureStoreAt(t, sharedPath)
 	if err := shared.Close(); err != nil {
 		t.Fatal(err)
 	}

@@ -16,6 +16,7 @@ import (
 	"hitkeep/database"
 	json "hitkeep/jsonapi"
 	"hitkeep/server/shared"
+	"hitkeep/testutil/testdb"
 )
 
 func TestSearchConsoleOverviewReturnsMappedSiteMetrics(t *testing.T) {
@@ -528,14 +529,7 @@ func TestSearchConsoleReportsReadTenantScopedFacts(t *testing.T) {
 
 func setupSearchConsoleReportsTestEnv(t *testing.T) (*database.Store, *shared.Context, uuid.UUID, uuid.UUID, string) {
 	t.Helper()
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	store := testdb.Shared(t)
 
 	userID, err := store.CreateUser(context.Background(), "gsc-reports@example.com", "hashed")
 	if err != nil {

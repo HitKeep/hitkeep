@@ -9,6 +9,7 @@ import (
 )
 
 func TestCreateManagedCloudAccountDoesNotJoinDefaultTenant(t *testing.T) {
+	t.Parallel()
 	store := newSharedTestFixtureStore(t)
 
 	account, err := store.CreateManagedCloudAccount(context.Background(), CreateManagedCloudAccountInput{
@@ -38,6 +39,7 @@ func TestCreateManagedCloudAccountDoesNotJoinDefaultTenant(t *testing.T) {
 }
 
 func TestUpsertCloudBillingAccountRoundTrips(t *testing.T) {
+	t.Parallel()
 	store := newSharedTestFixtureStore(t)
 
 	account, err := store.CreateManagedCloudAccount(context.Background(), CreateManagedCloudAccountInput{
@@ -103,6 +105,7 @@ func TestUpsertCloudBillingAccountRoundTrips(t *testing.T) {
 }
 
 func TestRecordCloudConversionEventsPreservesIntentAndDeduplicatesMilestones(t *testing.T) {
+	t.Parallel()
 	store := newSharedTestFixtureStore(t)
 
 	account, err := store.CreateManagedCloudAccount(context.Background(), CreateManagedCloudAccountInput{
@@ -156,6 +159,7 @@ func TestRecordCloudConversionEventsPreservesIntentAndDeduplicatesMilestones(t *
 }
 
 func TestCloudBillingEventsAreIdempotentAndTrackStatus(t *testing.T) {
+	t.Parallel()
 	store := newSharedTestFixtureStore(t)
 
 	account, err := store.CreateManagedCloudAccount(context.Background(), CreateManagedCloudAccountInput{

@@ -11,15 +11,9 @@ import (
 )
 
 func TestSiteStatsSectionsAndAgentBreakdowns(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	store := NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	store := newSharedTestFixtureStore(t)
 	userID, err := store.CreateUser(ctx, "sections@example.com", "hash")
 	if err != nil {
 		t.Fatal(err)
@@ -83,15 +77,9 @@ func TestSiteStatsSectionsAndAgentBreakdowns(t *testing.T) {
 }
 
 func TestDimensionBreakdownPage(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
-	store := NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	store := newSharedTestFixtureStore(t)
 	user, err := store.CreateUser(ctx, "pages@example.com", "hash")
 	if err != nil {
 		t.Fatal(err)
@@ -149,15 +137,9 @@ func TestDimensionBreakdownPage(t *testing.T) {
 }
 
 func TestGetHitsSortByDevice(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
-	store := NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	store := newSharedTestFixtureStore(t)
 	user, err := store.CreateUser(ctx, "hitsort@example.com", "hash")
 	if err != nil {
 		t.Fatal(err)
@@ -183,15 +165,9 @@ func TestGetHitsSortByDevice(t *testing.T) {
 }
 
 func TestGetHitsSearchSingleScan(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
-	store := NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	store := newSharedTestFixtureStore(t)
 	user, err := store.CreateUser(ctx, "hitsearch@example.com", "hash")
 	if err != nil {
 		t.Fatal(err)

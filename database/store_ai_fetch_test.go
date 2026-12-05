@@ -11,6 +11,7 @@ import (
 )
 
 func TestAIFetchOverviewAndTimeseries(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 
@@ -147,6 +148,7 @@ func TestAIFetchOverviewAndTimeseries(t *testing.T) {
 }
 
 func TestAIFetchCorrelation(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 
@@ -245,6 +247,7 @@ func TestAIFetchCorrelation(t *testing.T) {
 //     per-pair rows falls outside the global top-10-by-yield cap, so a client
 //     that only ever sees citation_yield cannot show it at all.
 func TestAIFetchCorrelationCitationPaths(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 

@@ -124,6 +124,7 @@ func prepareEmptySystemTestDataPlane(t *testing.T, control *database.Store, data
 }
 
 func TestHandleGetSystem(t *testing.T) {
+	t.Parallel()
 	h, store, _, ownerID, _, regularUserID := setupSystemTestEnv(t)
 	h.ctx.Config.MCPEnabled = true
 	h.ctx.Config.MCPPath = "/agent"
@@ -215,6 +216,7 @@ func TestHandleGetSystem(t *testing.T) {
 }
 
 func TestHandleGetAIStatusIsNonSecret(t *testing.T) {
+	t.Parallel()
 	h, store, _, ownerID, _, _ := setupSystemTestEnv(t)
 	h.ctx.Config.AIEnabled = true
 	h.ctx.Config.AIProvider = "openai-compatible"
@@ -271,6 +273,7 @@ func TestHandleGetAIStatusIsNonSecret(t *testing.T) {
 }
 
 func TestHandleGetAIStatusIgnoresStaleProviderErrorsOutsideBudgetWindow(t *testing.T) {
+	t.Parallel()
 	h, store, _, ownerID, _, _ := setupSystemTestEnv(t)
 	h.ctx.Config.AIEnabled = true
 	h.ctx.Config.AIProvider = "bedrock"
@@ -314,6 +317,7 @@ func TestHandleGetAIStatusIgnoresStaleProviderErrorsOutsideBudgetWindow(t *testi
 }
 
 func TestHandleGetAIStatusReportsCloudManagedMode(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 	h.ctx.Config.CloudHosted = true
 	h.ctx.Config.AIEnabled = true
@@ -341,6 +345,7 @@ func TestHandleGetAIStatusReportsCloudManagedMode(t *testing.T) {
 }
 
 func TestHandleGetAIStatusReportsAskAIAvailability(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 	h.ctx.Config.AIEnabled = true
 	h.ctx.Config.AskAIEnabled = true
@@ -365,6 +370,7 @@ func TestHandleGetAIStatusReportsAskAIAvailability(t *testing.T) {
 }
 
 func TestAIStatusRejectsUnsupportedProviderConfig(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 	h.ctx.Config.AIEnabled = true
 	h.ctx.Config.AIProvider = "not-a-provider"
@@ -408,6 +414,7 @@ func TestAIStatusRejectsUnsupportedProviderConfig(t *testing.T) {
 }
 
 func TestAIStatusAllowsGoAIProviderCredentialEnvironment(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 	h.ctx.Config.AIEnabled = true
 	h.ctx.Config.AIProvider = "openai"
@@ -430,6 +437,7 @@ func TestAIStatusAllowsGoAIProviderCredentialEnvironment(t *testing.T) {
 }
 
 func TestAIStatusReportsMissingGatewayRouteAsNotConfigured(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 	h.ctx.Config.AIEnabled = true
 	h.ctx.Config.AIProvider = "openai-compatible"
@@ -456,6 +464,7 @@ func TestAIStatusReportsMissingGatewayRouteAsNotConfigured(t *testing.T) {
 }
 
 func TestAIStatusReportsBedrockMantleInstanceRoleMissingRegionAsNotConfigured(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 	h.ctx.Config.AIEnabled = true
 	h.ctx.Config.AskAIEnabled = true
@@ -480,6 +489,7 @@ func TestAIStatusReportsBedrockMantleInstanceRoleMissingRegionAsNotConfigured(t 
 }
 
 func TestAIStatusAllowsKeylessLocalProviderConfig(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 	h.ctx.Config.AIEnabled = true
 	h.ctx.Config.AIProvider = "ollama"
@@ -502,6 +512,7 @@ func TestAIStatusAllowsKeylessLocalProviderConfig(t *testing.T) {
 }
 
 func TestSystemRuntimeModeDefaultsToOSS(t *testing.T) {
+	t.Parallel()
 	conf := &config.Config{}
 	if mode := systemRuntimeMode(conf); mode != "oss" {
 		t.Fatalf("expected oss runtime mode, got %q", mode)
@@ -517,6 +528,7 @@ func featureStatusByKey(features []api.SystemFeatureStatus) map[string]api.Syste
 }
 
 func TestHandleGetHealth(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	req := withAdminTestUser(httptest.NewRequest(http.MethodGet, "/api/admin/system/health", nil), ownerID)
@@ -536,6 +548,7 @@ func TestHandleGetHealth(t *testing.T) {
 }
 
 func TestHandleGetSearchConsoleReportsCredentialAndSyncHealth(t *testing.T) {
+	t.Parallel()
 	h, store, _, ownerID, _, _ := setupSystemTestEnv(t)
 	h.ctx.Config.GoogleSearchConsoleClientID = "client-id"
 	h.ctx.Config.GoogleSearchConsoleClientSecret = "client-secret"
@@ -617,6 +630,7 @@ func upsertSearchConsoleSystemFixtures(t *testing.T, store *database.Store, team
 }
 
 func TestHandleGetSearchConsoleReportsMissingCredentialsWithoutSecrets(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	req := withAdminTestUser(httptest.NewRequest(http.MethodGet, "/api/admin/system/search-console", nil), ownerID)
@@ -647,6 +661,7 @@ func (p testPinger) Ping() error {
 }
 
 func TestWorkerHealthStatus(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		leader   bool
@@ -671,6 +686,7 @@ func TestWorkerHealthStatus(t *testing.T) {
 }
 
 func TestHandleGetStorage(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	req := withAdminTestUser(httptest.NewRequest(http.MethodGet, "/api/admin/system/storage", nil), ownerID)
@@ -709,6 +725,7 @@ func TestHandleGetStorage(t *testing.T) {
 }
 
 func TestHandleGetIngestStats(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	req := withAdminTestUser(httptest.NewRequest(http.MethodGet, "/api/admin/system/ingest", nil), ownerID)
@@ -729,6 +746,7 @@ func TestHandleGetIngestStats(t *testing.T) {
 }
 
 func TestHandleGetIngestStatsAggregatesTenantStores(t *testing.T) {
+	t.Parallel()
 	h, store, tenantStores, ownerID, _, _ := setupSystemTestEnv(t)
 	ctx := context.Background()
 
@@ -790,6 +808,7 @@ func TestHandleGetIngestStatsAggregatesTenantStores(t *testing.T) {
 }
 
 func TestHandleGetBackups(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	req := withAdminTestUser(httptest.NewRequest(http.MethodGet, "/api/admin/system/backups", nil), ownerID)
@@ -810,6 +829,7 @@ func TestHandleGetBackups(t *testing.T) {
 }
 
 func TestHandleGetDatabaseAndRunCheckpoint(t *testing.T) {
+	t.Parallel()
 	h, store, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	getReq := withAdminTestUser(httptest.NewRequest(http.MethodGet, "/api/admin/system/database", nil), ownerID)
@@ -838,6 +858,7 @@ func TestHandleGetDatabaseAndRunCheckpoint(t *testing.T) {
 }
 
 func TestHandleGetSpamFilter(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 	generatedAt := time.Date(2026, 4, 28, 12, 0, 0, 0, time.UTC)
 	spamPath := filepath.Join(t.TempDir(), "spam-filter.json")
@@ -878,6 +899,7 @@ func TestHandleGetSpamFilter(t *testing.T) {
 }
 
 func TestHandleGetCaches(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	req := withAdminTestUser(httptest.NewRequest(http.MethodGet, "/api/admin/system/caches", nil), ownerID)
@@ -897,6 +919,7 @@ func TestHandleGetCaches(t *testing.T) {
 }
 
 func TestHandleGetMail(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	req := withAdminTestUser(httptest.NewRequest(http.MethodGet, "/api/admin/system/mail", nil), ownerID)
@@ -927,6 +950,7 @@ func TestHandleGetMail(t *testing.T) {
 }
 
 func TestHandleSpamRefreshAction(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	// Without spam filter, should return 503
@@ -939,6 +963,7 @@ func TestHandleSpamRefreshAction(t *testing.T) {
 }
 
 func TestHandleGetImportStageCleanup(t *testing.T) {
+	t.Parallel()
 	h, store, _, ownerID, _, _ := setupSystemTestEnv(t)
 	ctx := context.Background()
 
@@ -988,6 +1013,7 @@ func TestHandleGetImportStageCleanup(t *testing.T) {
 }
 
 func TestHandleRunImportStageCleanup(t *testing.T) {
+	t.Parallel()
 	h, store, _, ownerID, _, _ := setupSystemTestEnv(t)
 	ctx := context.Background()
 
@@ -1059,6 +1085,7 @@ func TestHandleRunImportStageCleanup(t *testing.T) {
 }
 
 func TestHandleMailTestAction(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	// Without mailer, should return 503
@@ -1071,6 +1098,7 @@ func TestHandleMailTestAction(t *testing.T) {
 }
 
 func TestHandleListAudit(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	req := withAdminTestUser(httptest.NewRequest(http.MethodGet, "/api/admin/system/audit", nil), ownerID)
@@ -1091,6 +1119,7 @@ func TestHandleListAudit(t *testing.T) {
 }
 
 func TestHandleExportAuditJSON(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	req := withAdminTestUser(httptest.NewRequest(http.MethodGet, "/api/admin/system", nil), ownerID)
@@ -1118,6 +1147,7 @@ func TestHandleExportAuditJSON(t *testing.T) {
 }
 
 func TestHandleAuditRejectsInvalidFilters(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	tests := []struct {
@@ -1147,6 +1177,7 @@ func TestHandleAuditRejectsInvalidFilters(t *testing.T) {
 }
 
 func TestHandleAuditAppendsAndListsEntries(t *testing.T) {
+	t.Parallel()
 	h, store, _, ownerID, _, _ := setupSystemTestEnv(t)
 	ctx := context.Background()
 
@@ -1192,6 +1223,7 @@ func TestHandleAuditAppendsAndListsEntries(t *testing.T) {
 }
 
 func TestHandleExportAuditHonorsLimit(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	req := withAdminTestUser(httptest.NewRequest(http.MethodGet, "/api/admin/system", nil), ownerID)
@@ -1216,6 +1248,7 @@ func TestHandleExportAuditHonorsLimit(t *testing.T) {
 }
 
 func TestHandleExportAuditCSV(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	req := withAdminTestUser(httptest.NewRequest(http.MethodGet, "/api/admin/system", nil), ownerID)
@@ -1243,6 +1276,7 @@ func TestHandleExportAuditCSV(t *testing.T) {
 }
 
 func TestHandleMailTestSuccess(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	drv := &adminTestMailDriver{}
@@ -1271,6 +1305,7 @@ func TestHandleMailTestSuccess(t *testing.T) {
 }
 
 func TestHandleMailTestUsesRequestedRecipient(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	drv := &adminTestMailDriver{}
@@ -1290,6 +1325,7 @@ func TestHandleMailTestUsesRequestedRecipient(t *testing.T) {
 }
 
 func TestHandleMailTestRejectsInvalidRecipient(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	drv := &adminTestMailDriver{}
@@ -1317,6 +1353,7 @@ func (d *failMailDriver) Send(message mailer.Message) error {
 func (d *failMailDriver) Close() error { return nil }
 
 func TestHandleMailTestFailure(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	h.ctx.Mailer = mailer.NewWithDriver(&failMailDriver{}, h.ctx.Config)
@@ -1341,6 +1378,7 @@ func TestHandleMailTestFailure(t *testing.T) {
 }
 
 func TestSystemMailRedaction(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 
 	h.ctx.Config.MailUsername = "admin@example.com"

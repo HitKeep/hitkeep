@@ -15,6 +15,7 @@ func setupAdminListStore(t *testing.T) *Store {
 }
 
 func TestListUsersIncludesInstanceRole(t *testing.T) {
+	t.Parallel()
 	store := setupAdminListStore(t)
 	defer store.Close()
 
@@ -62,6 +63,7 @@ func TestListUsersIncludesInstanceRole(t *testing.T) {
 }
 
 func TestListAllSitesIncludesOwnerEmail(t *testing.T) {
+	t.Parallel()
 	store := setupAdminListStore(t)
 	defer store.Close()
 

@@ -22,6 +22,7 @@ func querySetting(t *testing.T, store *Store, name string) string {
 }
 
 func TestConnectAppliesMemoryLimitAndThreads(t *testing.T) {
+	t.Parallel()
 	store := NewStore(filepath.Join(t.TempDir(), "settings.db"), WithMemoryLimit("1GiB"), WithThreads(2))
 	if err := store.Connect(); err != nil {
 		t.Fatalf("connect: %v", err)
@@ -37,6 +38,7 @@ func TestConnectAppliesMemoryLimitAndThreads(t *testing.T) {
 }
 
 func TestConnectWithoutOptionsKeepsDuckDBDefaults(t *testing.T) {
+	t.Parallel()
 	store := NewStore(filepath.Join(t.TempDir(), "defaults.db"))
 	if err := store.Connect(); err != nil {
 		t.Fatalf("connect: %v", err)
@@ -49,6 +51,7 @@ func TestConnectWithoutOptionsKeepsDuckDBDefaults(t *testing.T) {
 }
 
 func TestConnectRejectsInvalidMemoryLimit(t *testing.T) {
+	t.Parallel()
 	store := NewStore(filepath.Join(t.TempDir(), "invalid.db"), WithMemoryLimit("512MB'; DROP TABLE hits;--"))
 	if err := store.Connect(); err == nil {
 		_ = store.Close()
@@ -57,6 +60,7 @@ func TestConnectRejectsInvalidMemoryLimit(t *testing.T) {
 }
 
 func TestConnectRejectsNegativeThreads(t *testing.T) {
+	t.Parallel()
 	store := NewStore(filepath.Join(t.TempDir(), "threads.db"), WithThreads(-3))
 	if err := store.Connect(); err == nil {
 		_ = store.Close()
@@ -65,16 +69,9 @@ func TestConnectRejectsNegativeThreads(t *testing.T) {
 }
 
 func TestTenantStoreInheritsDuckDBSettings(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	tmpDir := t.TempDir()
-	shared := NewStore(filepath.Join(tmpDir, "shared.db"), WithMemoryLimit("1GiB"))
-	if err := shared.Connect(); err != nil {
-		t.Fatalf("connect shared: %v", err)
-	}
-	t.Cleanup(func() { _ = shared.Close() })
-	if err := shared.Migrate(ctx); err != nil {
-		t.Fatalf("migrate shared: %v", err)
-	}
+	shared := newSharedTestFixtureStoreWithOptions(t, WithMemoryLimit("1GiB"))
 
 	mgr := NewTenantStoreManager(shared, t.TempDir())
 	t.Cleanup(func() { _ = mgr.Close() })

@@ -33,9 +33,7 @@ class SourceArchiveTests(unittest.TestCase):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content)
-        # The workflow restores already built assets; the fixture starts with them restored.
-        (self.root / 'hk').write_text('#!/bin/sh\nexit 0\n')
-        (self.root / 'hk').chmod(0o755)
+        # The workflow restores already built assets in the previous step; the fixture starts with them restored.
         shutil.copytree(ROOT / 'scripts/release', self.root / 'scripts/release', ignore=shutil.ignore_patterns('__pycache__'))
         for args in [('init', '-q'), ('config', 'user.name', 'Fixture'), ('config', 'user.email', 'fixture@example.invalid'),
                      ('add', '.'), ('commit', '-qm', 'fixture')]:

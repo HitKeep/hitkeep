@@ -15,6 +15,7 @@ import (
 )
 
 func TestListEligibleCloudLifecycleRecipientsForWelcome(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	now := time.Date(2026, 6, 24, 12, 0, 0, 0, time.UTC)
@@ -58,6 +59,7 @@ func TestListEligibleCloudLifecycleRecipientsForWelcome(t *testing.T) {
 }
 
 func TestListEligibleCloudLifecycleRecipientsForFreeRetentionReminder(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	now := time.Date(2026, 6, 24, 12, 0, 0, 0, time.UTC)
@@ -86,6 +88,7 @@ func TestListEligibleCloudLifecycleRecipientsForFreeRetentionReminder(t *testing
 }
 
 func TestListEligibleCloudLifecycleRecipientsForFreeRetentionPreTrim(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	now := time.Date(2026, 6, 24, 12, 0, 0, 0, time.UTC)
@@ -128,6 +131,7 @@ func TestListEligibleCloudLifecycleRecipientsForFreeRetentionPreTrim(t *testing.
 }
 
 func TestCloudLifecycleMessageFailureRetriesAndCapsAttempts(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	now := time.Date(2026, 6, 24, 12, 0, 0, 0, time.UTC)
@@ -166,6 +170,7 @@ func TestCloudLifecycleMessageFailureRetriesAndCapsAttempts(t *testing.T) {
 }
 
 func TestMarkCloudLifecycleMessageSentRecordsSentState(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	now := time.Date(2026, 6, 24, 12, 0, 0, 0, time.UTC)
@@ -266,6 +271,7 @@ func ptrTime(value time.Time) *time.Time {
 }
 
 func TestListEligibleCloudLifecycleRecipientsFreeLimitReminder(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	now := time.Now().UTC()
 
@@ -298,6 +304,7 @@ func TestListEligibleCloudLifecycleRecipientsFreeLimitReminder(t *testing.T) {
 }
 
 func TestZeroHitRescueStopsAfterActivation(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	now := time.Now().UTC()
 	buyer := seedCloudLifecycleTeamWithoutSite(t, store, "rescue@example.com", CloudPlanFree, CloudSubscriptionStatusFree)
@@ -338,6 +345,7 @@ func TestZeroHitRescueStopsAfterActivation(t *testing.T) {
 }
 
 func TestSplitTeamUsageAndLifecycleAfterSiteTransfer(t *testing.T) {
+	t.Parallel()
 	control := setupTenantStore(t)
 	team := seedCloudLifecycleTeamWithoutSite(t, control, "split-owner@example.com", CloudPlanFree, CloudSubscriptionStatusFree)
 	site, err := control.CreateSite(t.Context(), team.UserID, "transferred.example")

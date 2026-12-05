@@ -15,6 +15,7 @@ func setupAuthStore(t *testing.T) *Store {
 }
 
 func TestPasswordResetTokensAreReplacedAndConsumedFromCache(t *testing.T) {
+	t.Parallel()
 	store := setupAuthStore(t)
 	ctx := context.Background()
 
@@ -74,6 +75,7 @@ func TestPasswordResetTokensAreReplacedAndConsumedFromCache(t *testing.T) {
 }
 
 func TestValidateRememberMeSessionReturnsExpiry(t *testing.T) {
+	t.Parallel()
 	store := setupAuthStore(t)
 	ctx := context.Background()
 
@@ -99,6 +101,7 @@ func TestValidateRememberMeSessionReturnsExpiry(t *testing.T) {
 }
 
 func TestCreateRememberMeSessionWithDuration(t *testing.T) {
+	t.Parallel()
 	store := setupAuthStore(t)
 	ctx := context.Background()
 

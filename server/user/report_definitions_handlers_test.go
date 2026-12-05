@@ -39,6 +39,7 @@ func (d *reportCaptureDriver) Send(message mailer.Message) error {
 func (d *reportCaptureDriver) Close() error { return nil }
 
 func TestCreateReportValidatesQuarterHourAndMailAvailability(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	site, err := store.CreateSite(context.Background(), userID, "report-handler.example.test")
@@ -82,6 +83,7 @@ func TestCreateReportValidatesQuarterHourAndMailAvailability(t *testing.T) {
 }
 
 func TestCreateTeamReportRequiresRecipientAccessToEverySite(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -124,6 +126,7 @@ func TestCreateTeamReportRequiresRecipientAccessToEverySite(t *testing.T) {
 }
 
 func TestExternalReportRecipientsRequireTeamManagerAndCanonicalizeMembers(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -195,6 +198,7 @@ func TestExternalReportRecipientsRequireTeamManagerAndCanonicalizeMembers(t *tes
 }
 
 func TestExternalReportRecipientsRequirePaidCloudPlan(t *testing.T) {
+	t.Parallel()
 	h, store, _ := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -302,6 +306,7 @@ func TestExternalReportRecipientsRequirePaidCloudPlan(t *testing.T) {
 }
 
 func TestReportRecipientConfirmationGETDoesNotMutateAndPOSTIsSingleUse(t *testing.T) {
+	t.Parallel()
 	h, store, managerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -361,6 +366,7 @@ func TestReportRecipientConfirmationGETDoesNotMutateAndPOSTIsSingleUse(t *testin
 }
 
 func TestExternalReportInvitationFailureIsSafeAndResendable(t *testing.T) {
+	t.Parallel()
 	h, store, managerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	driver := &reportCaptureDriver{sendErr: errors.New("raw provider 550 response")}
@@ -461,6 +467,7 @@ func externalRecipientStatusForHandler(report *api.ReportDefinition) api.ReportR
 }
 
 func TestReportUnsubscribeTokenOptsOutOnlyItsRecipient(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -504,6 +511,7 @@ func TestReportUnsubscribeTokenOptsOutOnlyItsRecipient(t *testing.T) {
 }
 
 func TestReportPreviewUsesTheActualLocalizedReportContent(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -582,6 +590,7 @@ func previewReportAs(t *testing.T, h *handler, userID uuid.UUID, definitionReque
 }
 
 func TestReportTestSendSendsTheActualReportToTheCurrentUser(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	driver := &reportCaptureDriver{}

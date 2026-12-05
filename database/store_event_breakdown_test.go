@@ -23,6 +23,7 @@ func setupEventBreakdownStore(t *testing.T) (*Store, uuid.UUID) {
 }
 
 func TestGetEventNames(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 
@@ -78,6 +79,7 @@ func TestGetEventNames(t *testing.T) {
 }
 
 func TestEventQueriesIncludeImportedAggregates(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 
@@ -143,6 +145,7 @@ func TestEventQueriesIncludeImportedAggregates(t *testing.T) {
 }
 
 func TestGetEventCountsIncludesImportedAggregates(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 
@@ -172,6 +175,7 @@ func TestGetEventCountsIncludesImportedAggregates(t *testing.T) {
 }
 
 func TestGetEventNamesEmpty(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 
@@ -197,6 +201,7 @@ func TestGetEventNamesEmpty(t *testing.T) {
 }
 
 func TestGetEventNamesOutsideRange(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 
@@ -234,6 +239,7 @@ func TestGetEventNamesOutsideRange(t *testing.T) {
 }
 
 func TestGetEventPropertyKeys(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 
@@ -279,6 +285,7 @@ func TestGetEventPropertyKeys(t *testing.T) {
 }
 
 func TestGetEventPropertyKeysUnknownEvent(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 
@@ -304,6 +311,7 @@ func TestGetEventPropertyKeysUnknownEvent(t *testing.T) {
 }
 
 func TestGetEventPropertyBreakdown(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 
@@ -359,6 +367,7 @@ func TestGetEventPropertyBreakdown(t *testing.T) {
 }
 
 func TestGetEventPropertyBreakdownMultipleValues(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 
@@ -425,6 +434,7 @@ func TestGetEventPropertyBreakdownMultipleValues(t *testing.T) {
 }
 
 func TestGetEventAudience(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 
@@ -515,6 +525,7 @@ func TestGetEventAudience(t *testing.T) {
 }
 
 func TestGetEventAudienceWithPropertyFilter(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 
@@ -596,6 +607,7 @@ func TestGetEventAudienceWithPropertyFilter(t *testing.T) {
 }
 
 func TestEventQueriesApplyMultipleDimensionFilters(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 
@@ -679,6 +691,7 @@ func TestEventQueriesApplyMultipleDimensionFilters(t *testing.T) {
 }
 
 func TestGetEventAudienceEmpty(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 
@@ -707,6 +720,7 @@ func TestGetEventAudienceEmpty(t *testing.T) {
 }
 
 func TestGetEventPropertyBreakdownUnknownKey(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 

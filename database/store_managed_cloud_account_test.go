@@ -6,6 +6,7 @@ import (
 )
 
 func TestNormalizeCampaignClickID(t *testing.T) {
+	t.Parallel()
 	for _, valid := range []string{"A", "Abc0._~-z9", strings.Repeat("a", 200)} {
 		if got := NormalizeCampaignClickID(valid); got != valid {
 			t.Errorf("NormalizeCampaignClickID(%q) = %q", valid, got)

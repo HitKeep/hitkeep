@@ -53,6 +53,7 @@ func forceImportStageStatus(t *testing.T, store *Store, importID uuid.UUID, stat
 }
 
 func TestListStaleImportStageFilesFiltersStatusesAndCleanedFiles(t *testing.T) {
+	t.Parallel()
 	store, siteID, userID := setupImportStoreTest(t)
 	ctx := context.Background()
 	old := time.Now().UTC().AddDate(0, 0, -8)
@@ -91,6 +92,7 @@ func TestListStaleImportStageFilesFiltersStatusesAndCleanedFiles(t *testing.T) {
 }
 
 func TestMarkStaleImportExpiredOnlyTouchesResumableStatuses(t *testing.T) {
+	t.Parallel()
 	store, siteID, userID := setupImportStoreTest(t)
 	ctx := context.Background()
 	now := time.Now().UTC()

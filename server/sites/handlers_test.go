@@ -27,6 +27,7 @@ import (
 	"hitkeep/exportfmt"
 	json "hitkeep/jsonapi"
 	"hitkeep/server/shared"
+	"hitkeep/testutil/testdb"
 )
 
 // setupTestEnv initializes an in-memory database and a handler instance.
@@ -34,13 +35,7 @@ func setupTestEnv(t *testing.T) (*handler, *database.Store, uuid.UUID) {
 	t.Helper()
 
 	// Use in-memory DuckDB
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("failed to connect to test db: %v", err)
-	}
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("failed to migrate test db: %v", err)
-	}
+	store := testdb.Shared(t)
 
 	// Create a dummy user
 	userID, err := store.CreateUser(context.Background(), "test@example.com", "hashed_secret")
@@ -121,13 +116,7 @@ func setupFileBackedTransferEnv(t *testing.T) (*handler, *database.Store, *datab
 	t.Helper()
 
 	tmpDir := t.TempDir()
-	store := database.NewStore(filepath.Join(tmpDir, "hitkeep.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatalf("failed to connect to file-backed test db: %v", err)
-	}
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("failed to migrate file-backed test db: %v", err)
-	}
+	store := testdb.SharedAt(t, filepath.Join(tmpDir, "hitkeep.db"))
 
 	userID, err := store.CreateUser(context.Background(), "transfer@example.com", "hashed_secret")
 	if err != nil {

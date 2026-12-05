@@ -19,6 +19,7 @@ func setupTenantStore(t *testing.T) *Store {
 }
 
 func TestCreateUserAddsDefaultTenantMembership(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -68,6 +69,7 @@ func TestCreateUserAddsDefaultTenantMembership(t *testing.T) {
 }
 
 func TestGetPrimaryTenantIDFallsBackToDefault(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -94,6 +96,7 @@ func TestGetPrimaryTenantIDFallsBackToDefault(t *testing.T) {
 }
 
 func TestAddSiteMemberRequiresTenantMembership(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -162,6 +165,7 @@ func TestAddSiteMemberRequiresTenantMembership(t *testing.T) {
 }
 
 func TestSetActiveTenantIDAndScopedSites(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -253,6 +257,7 @@ func TestSetActiveTenantIDAndScopedSites(t *testing.T) {
 }
 
 func TestTeamAdminsGetEffectiveSiteAccessForActiveTeam(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -330,6 +335,7 @@ func TestTeamAdminsGetEffectiveSiteAccessForActiveTeam(t *testing.T) {
 }
 
 func TestArchiveTenantHidesArchivedTeamAndResetsActiveTeam(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -378,6 +384,7 @@ func TestArchiveTenantHidesArchivedTeamAndResetsActiveTeam(t *testing.T) {
 }
 
 func TestArchiveTenantFailsWhenTeamStillOwnsSites(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -404,6 +411,7 @@ func TestArchiveTenantFailsWhenTeamStillOwnsSites(t *testing.T) {
 }
 
 func TestDeleteArchivedTenantMetadataRemovesArchivedTeamRows(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -438,6 +446,7 @@ func TestDeleteArchivedTenantMetadataRemovesArchivedTeamRows(t *testing.T) {
 }
 
 func TestDeleteArchivedTenantMetadataRemovesCloudAndAPIClientRows(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -504,6 +513,7 @@ func TestDeleteArchivedTenantMetadataRemovesCloudAndAPIClientRows(t *testing.T) 
 }
 
 func TestDeleteArchivedTenantMetadataRemovesTenantScopedActivityRows(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -555,6 +565,7 @@ func TestDeleteArchivedTenantMetadataRemovesTenantScopedActivityRows(t *testing.
 }
 
 func TestDeleteArchivedTenantMetadataRequiresArchivedTeam(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -575,6 +586,7 @@ func TestDeleteArchivedTenantMetadataRequiresArchivedTeam(t *testing.T) {
 }
 
 func TestLeaveTeamReassignsActiveTenant(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -659,6 +671,7 @@ func TestLeaveTeamReassignsActiveTenant(t *testing.T) {
 }
 
 func TestRemoveTeamMemberRemovesTenantScopedSiteAccessAndReportRecipients(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -729,6 +742,7 @@ func TestRemoveTeamMemberRemovesTenantScopedSiteAccessAndReportRecipients(t *tes
 }
 
 func TestAppendAndListTeamAuditEntries(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -788,6 +802,7 @@ func TestAppendAndListTeamAuditEntries(t *testing.T) {
 }
 
 func TestAppendCentralAuditPersistsNetworkContext(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -837,6 +852,7 @@ func TestAppendCentralAuditPersistsNetworkContext(t *testing.T) {
 }
 
 func TestListTeamAuditEntriesFilteredReturnsCentralEvidence(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -928,6 +944,7 @@ func TestListTeamAuditEntriesFilteredReturnsCentralEvidence(t *testing.T) {
 }
 
 func TestCreateAndListTeamInvites(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -961,6 +978,7 @@ func TestCreateAndListTeamInvites(t *testing.T) {
 }
 
 func TestCreateTeamInviteRejectsDuplicatePendingInvite(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -982,6 +1000,7 @@ func TestCreateTeamInviteRejectsDuplicatePendingInvite(t *testing.T) {
 }
 
 func TestRevokeTeamInviteRemovesPendingInvite(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -1012,6 +1031,7 @@ func TestRevokeTeamInviteRemovesPendingInvite(t *testing.T) {
 }
 
 func TestAcceptTeamInvitesByEmailCreatesMembership(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -1065,6 +1085,7 @@ func TestAcceptTeamInvitesByEmailCreatesMembership(t *testing.T) {
 }
 
 func TestTransferTeamOwnership(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -1113,6 +1134,7 @@ func TestTransferTeamOwnership(t *testing.T) {
 }
 
 func TestCanAssignTenantRole(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		actor     string

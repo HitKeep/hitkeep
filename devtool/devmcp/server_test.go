@@ -544,6 +544,35 @@ func TestDeveloperMCPMarksApplicationErrorsAsToolErrors(t *testing.T) {
 	}
 }
 
+func TestWorkspaceRegistryUsesSinglePassRefreshAndPostLoadTimestamp(t *testing.T) {
+	fallback := testRepository(t)
+	other := testWorktree(t, fallback)
+	t.Setenv("HK_STATE_DIR", filepath.Join(t.TempDir(), "state"))
+	registry := newWorkspaceRegistry(fallback)
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	calls := 0
+	registry.now = func() time.Time {
+		calls++
+		// Simulate elapsed discovery time so loadedAt must come after discovery.
+		return now.Add(time.Duration(calls) * 2 * time.Second)
+	}
+	app, stale, err := registry.resolve(t.Context(), other, newHitKeepApp)
+	if err != nil || stale {
+		t.Fatalf("resolve worktree failed: stale=%v err=%v", stale, err)
+	}
+	resolvedOther, err := filepath.EvalSymlinks(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if app.Root() != resolvedOther {
+		t.Fatalf("resolved root = %q, want %q", app.Root(), resolvedOther)
+	}
+	health := registry.health()
+	if health.WorkspaceCount != 2 || health.RoutingStale || health.CatalogAgeMS > 5000 {
+		t.Fatalf("unexpected registry health after refresh: %+v", health)
+	}
+}
+
 func testRepository(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()

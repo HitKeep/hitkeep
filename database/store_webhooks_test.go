@@ -12,6 +12,7 @@ import (
 )
 
 func TestWebhookConfigurationLifecycle(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -89,6 +90,7 @@ func TestWebhookConfigurationLifecycle(t *testing.T) {
 }
 
 func TestWebhookConfigurationValidatesScopeAndCleansUpWithSite(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -114,6 +116,7 @@ func TestWebhookConfigurationValidatesScopeAndCleansUpWithSite(t *testing.T) {
 }
 
 func TestRotateWebhookSecretUpdatesOutstandingDeliveries(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -145,6 +148,7 @@ func TestRotateWebhookSecretUpdatesOutstandingDeliveries(t *testing.T) {
 }
 
 func TestCreateWebhookWithAuditRollsBackWhenAuditFails(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -165,6 +169,7 @@ func TestCreateWebhookWithAuditRollsBackWhenAuditFails(t *testing.T) {
 }
 
 func TestRotateWebhookSecretWithAuditRollsBackWhenAuditFails(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -185,6 +190,7 @@ func TestRotateWebhookSecretWithAuditRollsBackWhenAuditFails(t *testing.T) {
 }
 
 func TestUpdateAndDeleteWebhookWithAuditRollBackWhenAuditFails(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -224,6 +230,7 @@ func getWebhookSecretForTest(t *testing.T, store *Store, ctx context.Context, we
 }
 
 func TestHasEnabledWebhookSubscribersCacheInvalidatesOnMutations(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()

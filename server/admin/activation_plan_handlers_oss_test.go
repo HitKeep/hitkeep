@@ -9,6 +9,7 @@ import (
 )
 
 func TestHandleSetActivationTeamPlanNotImplementedOnOSSBuild(t *testing.T) {
+	t.Parallel()
 	h := &handler{}
 
 	req := httptest.NewRequest(http.MethodPost, "/api/admin/system/activation/00000000-0000-0000-0000-000000000000/plan", nil)

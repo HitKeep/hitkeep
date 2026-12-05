@@ -21,6 +21,7 @@ func reconnectingTestLogger() *slog.Logger {
 }
 
 func TestReconnectingConnectorRequiresLogger(t *testing.T) {
+	t.Parallel()
 	t.Helper()
 	defer func() {
 		if recover() == nil {
@@ -100,6 +101,7 @@ func (f *fakeFactory) instance(i int) *fakeInstance {
 }
 
 func TestReconnectingConnectorHealsAfterInvalidation(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	factory := &fakeFactory{}
 	db := sql.OpenDB(newReconnectingConnector("fake.db", factory.new, nil, reconnectingTestLogger()))
@@ -132,6 +134,7 @@ func TestReconnectingConnectorHealsAfterInvalidation(t *testing.T) {
 }
 
 func TestReconnectingConnectorRunsRecoveryAfterConnectionsDrain(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	factory := &fakeFactory{}
 	var recoveryCalls atomic.Int64
@@ -160,6 +163,7 @@ func TestReconnectingConnectorRunsRecoveryAfterConnectionsDrain(t *testing.T) {
 }
 
 func TestReconnectingConnectorRecoversInitialIndexFatalWithMutationTable(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	factory := &fakeFactory{}
 	var recoveryCalls atomic.Int64
@@ -191,6 +195,7 @@ func TestReconnectingConnectorRecoversInitialIndexFatalWithMutationTable(t *test
 }
 
 func TestReconnectingConnectorPrefersTargetedTriggerAfterGenericInvalidation(t *testing.T) {
+	t.Parallel()
 	connector := newReconnectingConnector("fake.db", nil, nil, reconnectingTestLogger())
 	connector.markDead(errors.New(fakeInvalidationMessage))
 	connector.markDead(&databaseOperationError{
@@ -204,6 +209,7 @@ func TestReconnectingConnectorPrefersTargetedTriggerAfterGenericInvalidation(t *
 }
 
 func TestReconnectingConnectorDoesNotReopenAfterRecoveryFailure(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	factory := &fakeFactory{}
 	recoveryErr := errors.New("synthetic recovery failure")
@@ -228,6 +234,7 @@ func TestReconnectingConnectorDoesNotReopenAfterRecoveryFailure(t *testing.T) {
 }
 
 func TestReconnectingConnectorFailsFastWhileDraining(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	factory := &fakeFactory{}
 	db := sql.OpenDB(newReconnectingConnector("fake.db", factory.new, nil, reconnectingTestLogger()))
@@ -265,6 +272,7 @@ func TestReconnectingConnectorFailsFastWhileDraining(t *testing.T) {
 }
 
 func TestReconnectingConnectorReportsDrainTimeout(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	factory := &fakeFactory{}
 	connector := newReconnectingConnector("fake.db", factory.new, nil, reconnectingTestLogger())
@@ -296,6 +304,7 @@ func TestReconnectingConnectorReportsDrainTimeout(t *testing.T) {
 }
 
 func TestIsInvalidatedDatabaseError(t *testing.T) {
+	t.Parallel()
 	if !isInvalidatedDatabaseError(errors.New(fakeInvalidationMessage)) {
 		t.Fatal("expected the real DuckDB message to match")
 	}
@@ -308,6 +317,7 @@ func TestIsInvalidatedDatabaseError(t *testing.T) {
 }
 
 func TestMutationTableExtraction(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		query string
