@@ -43,7 +43,7 @@ func run(outDir, releaseTag string) error {
 		runtimeconfig.ConfigurationReleaseManifestFilename: manifestBytes,
 	}
 	for name, data := range files {
-		if err := os.WriteFile(filepath.Join(outDir, name), data, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(outDir, name), data, 0o600); err != nil {
 			return fmt.Errorf("write %s: %w", name, err)
 		}
 	}

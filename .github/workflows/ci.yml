@@ -356,7 +356,7 @@ jobs:
               | map(
                   . as $pkg |
                   (
-                    ($prefixes | to_entries | map(select(any(.value[]; $pkg == . or ($pkg | startswith(. + "/"))))) | .[0].key)
+                    ($prefixes | to_entries | map(select(any(.value[]; . as $p | $pkg == $p or ($pkg | startswith($p + "/"))))) | .[0].key)
                     // "rest"
                   ) as $assigned |
                   select($assigned == $shard) | $pkg
