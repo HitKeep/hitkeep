@@ -263,6 +263,16 @@ export interface SiteOverviewStats {
 
 export interface SitesOverviewStatsResponse {
     sites: SiteOverviewStats[];
+    /** Present only when the overview is requested with `scope=teams`. */
+    teams?: TeamSites[];
+}
+
+/** Sites a user can open in one team, as returned by the cross-team overview. */
+export interface TeamSites {
+    id: string;
+    name: string;
+    logo_url: string;
+    sites: Site[];
 }
 
 export interface GoalSeriesPoint {

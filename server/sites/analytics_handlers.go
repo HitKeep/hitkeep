@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -35,7 +36,29 @@ func (h *handler) handleGetSitesOverviewStats() http.HandlerFunc {
 			return
 		}
 
-		sites, err := h.listAccessibleSites(r.Context(), userID, apiClientAuth)
+		var (
+			sites []api.Site
+			teams []api.TeamSites
+			err   error
+		)
+		switch scope := r.URL.Query().Get("scope"); scope {
+		case "", "team":
+			sites, err = h.listAccessibleSites(r.Context(), userID, apiClientAuth)
+		case "teams":
+			// Cross-team overview is a dashboard view for people. API clients stay
+			// bound to the team their credential belongs to.
+			if userID == uuid.Nil || apiClientAuth != nil {
+				http.Error(w, "scope=teams requires a user session", http.StatusBadRequest)
+				return
+			}
+			teams, err = h.ctx.Store.GetSitesByTeam(r.Context(), userID)
+			for _, team := range teams {
+				sites = append(sites, team.Sites...)
+			}
+		default:
+			http.Error(w, "Invalid scope", http.StatusBadRequest)
+			return
+		}
 		if err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to get overview sites", "error", err, "user_id", userID, "tenant_id", apiClientAuthTenantID(apiClientAuth))
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
@@ -44,33 +67,69 @@ func (h *handler) handleGetSitesOverviewStats() http.HandlerFunc {
 
 		start, end := filterparams.ParseLenientAnalyticsRange(r.URL.Query())
 		response := api.SitesOverviewStatsResponse{
-			Sites: make([]api.SiteOverviewStats, 0, len(sites)),
+			Sites: make([]api.SiteOverviewStats, len(sites)),
+			Teams: teams,
 		}
 
-		for _, site := range sites {
-			analyticsStore, err := h.ctx.AnalyticsStore(r.Context(), site.ID)
-			if err != nil {
-				shared.LoggerFromContext(r.Context()).Error("Failed to resolve overview analytics store", "error", err, "site_id", site.ID)
-				response.Sites = append(response.Sites, overviewStatsError(site.ID))
-				continue
+		const maxOverviewWorkers = 4
+		workers := min(len(sites), maxOverviewWorkers)
+		if workers <= 1 {
+			for i, site := range sites {
+				if r.Context().Err() != nil {
+					return
+				}
+				response.Sites[i] = h.fetchSiteOverviewStats(r.Context(), userID, site.ID, start, end)
 			}
+		} else {
+			jobs := make(chan int, len(sites))
+			for i := range sites {
+				jobs <- i
+			}
+			close(jobs)
 
-			stats, err := analyticsStore.GetSiteOverviewStats(r.Context(), api.AnalyticsParams{
-				SiteID: site.ID,
-				UserID: userID,
-				Start:  start,
-				End:    end,
-			})
-			if err != nil {
-				shared.LoggerFromContext(r.Context()).Error("Failed to get overview site stats", "error", err, "site_id", site.ID)
-				response.Sites = append(response.Sites, overviewStatsError(site.ID))
-				continue
+			var wg sync.WaitGroup
+			for range workers {
+				wg.Go(func() {
+					for idx := range jobs {
+						if r.Context().Err() != nil {
+							return
+						}
+						response.Sites[idx] = h.fetchSiteOverviewStats(r.Context(), userID, sites[idx].ID, start, end)
+					}
+				})
 			}
-			response.Sites = append(response.Sites, *stats)
+			wg.Wait()
+			if r.Context().Err() != nil {
+				return
+			}
 		}
 
 		shared.WriteJSON(r.Context(), w, http.StatusOK, response)
 	}
+}
+
+func (h *handler) fetchSiteOverviewStats(ctx context.Context, userID, siteID uuid.UUID, start, end time.Time) api.SiteOverviewStats {
+	analyticsStore, err := h.ctx.AnalyticsStore(ctx, siteID)
+	if err != nil {
+		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			shared.LoggerFromContext(ctx).Error("Failed to resolve overview analytics store", "error", err, "site_id", siteID)
+		}
+		return overviewStatsError(siteID)
+	}
+
+	stats, err := analyticsStore.GetSiteOverviewStats(ctx, api.AnalyticsParams{
+		SiteID: siteID,
+		UserID: userID,
+		Start:  start,
+		End:    end,
+	})
+	if err != nil {
+		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			shared.LoggerFromContext(ctx).Error("Failed to get overview site stats", "error", err, "site_id", siteID)
+		}
+		return overviewStatsError(siteID)
+	}
+	return *stats
 }
 
 func (h *handler) listAccessibleSites(ctx context.Context, userID uuid.UUID, apiClientAuth *database.APIClientAuth) ([]api.Site, error) {

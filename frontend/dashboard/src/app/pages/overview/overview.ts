@@ -1,33 +1,33 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { catchError, combineLatest, finalize, of, startWith, Subscription } from 'rxjs';
+import { catchError, combineLatest, of, startWith } from 'rxjs';
 import { ButtonModule } from '@openng/optimus-ui/button';
-import { CardModule } from '@openng/optimus-ui/card';
 import { IconFieldModule } from '@openng/optimus-ui/iconfield';
 import { InputIconModule } from '@openng/optimus-ui/inputicon';
 import { InputTextModule } from '@openng/optimus-ui/inputtext';
-import { MessageModule } from '@openng/optimus-ui/message';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { SkeletonModule } from '@openng/optimus-ui/skeleton';
+import { TagModule } from '@openng/optimus-ui/tag';
 import { previousPeriod } from '@core/analytics/comparison-period';
 import { calcDelta } from '@core/analytics/delta-utils';
 import { KPI_DELTA_FORMAT, kpiDeltaClass } from '@features/analytics/components/kpi-comparison-metric';
 import { localeForLanguage } from '@core/i18n/duration-format';
 import { injectActiveLang } from '@core/i18n/active-lang';
-import { DateRange } from '@components/range-toolbar/range-toolbar';
+import { type ReportWindow, reportWindowBounds } from '@components/range-toolbar/range-options';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
-import { SiteFavicon } from '@features/sites/components/site-favicon';
 import { SiteService } from '@features/sites/services/site.service';
 import { StatsService } from '@features/analytics/services/stats.service';
-import { ChartDataPoint, Site, SiteOverviewStats } from '@models/analytics.types';
+import { ChartDataPoint, Site, SiteOverviewStats, SitesOverviewStatsResponse, TeamSites } from '@models/analytics.types';
 import { MainLayoutContextService } from '@layout/main-layout-context.service';
 import { PreferenceStorage } from '@services/preference-storage';
+import { TeamService } from '@services/team.service';
+import { teamLogoUrl } from '@core/utils/team-avatar';
 import { injectReportRange } from '@services/report-range-preferences.service';
+import { OverviewSiteCard, OverviewSiteRow, OverviewSiteStatus, OverviewSparkline } from './overview-site-card';
 
 type OverviewSortKey = 'domain' | 'pageviews' | 'visitors';
-type OverviewSiteStatus = 'loading' | 'ready' | 'error';
 
 interface SiteStatsState {
     status: OverviewSiteStatus;
@@ -40,19 +40,25 @@ interface OverviewSortOption {
     value: OverviewSortKey;
 }
 
-type OverviewSparkline = { kind: 'dot'; y: number } | { kind: 'line'; points: string; areaPoints: string };
+interface OverviewTeamGroup {
+    id: string;
+    name: string;
+    avatarUrl: string;
+    isActive: boolean;
+    siteCountLabel: string;
+    rows: OverviewSiteRow[];
+}
 
-interface OverviewSiteRow {
-    site: Site;
-    status: OverviewSiteStatus;
-    pageviews: number;
-    visitors: number;
-    hasBaseline: boolean;
-    metrics: { label: string; value: string; delta: string | null; deltaClass: string }[];
-    sparkline: OverviewSparkline | null;
-    sparklineAria: string;
-    hasTraffic: boolean;
-    searchText: string;
+interface OverviewLoadParams {
+    scope: 'team' | 'teams';
+    window: ReportWindow;
+    teamsSignature: string;
+    sitesRevision: string | number;
+}
+
+interface OverviewLoadResult {
+    current: SitesOverviewStatsResponse;
+    previous: SitesOverviewStatsResponse | null;
 }
 
 const SPARKLINE_WIDTH = 160;
@@ -63,13 +69,14 @@ const OVERVIEW_SORT_KEYS: readonly OverviewSortKey[] = ['domain', 'pageviews', '
 
 @Component({
     selector: 'app-overview-page',
-    imports: [FormsModule, ButtonModule, CardModule, IconFieldModule, InputIconModule, InputTextModule, MessageModule, ReportRangeToolbar, SelectModule, SiteFavicon, SkeletonModule, TranslocoPipe],
+    imports: [FormsModule, ButtonModule, IconFieldModule, InputIconModule, InputTextModule, OverviewSiteCard, ReportRangeToolbar, SelectModule, SkeletonModule, TagModule, TranslocoPipe],
     templateUrl: './overview.html',
     styleUrl: './overview.css',
     changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class OverviewPage {
     protected readonly siteService = inject(SiteService);
+    protected readonly teamService = inject(TeamService);
     private readonly transloco = inject(TranslocoService);
     private readonly formats = computed(() => {
         const locale = localeForLanguage(this.activeLanguage());
@@ -81,18 +88,148 @@ export class OverviewPage {
         };
     });
     private readonly statsService = inject(StatsService);
-    private readonly destroyRef = inject(DestroyRef);
     protected readonly layoutContext = inject(MainLayoutContextService);
     private readonly preferenceStorage = inject(PreferenceStorage);
     private readonly reportRange = injectReportRange();
     private readonly activeLanguage = injectActiveLang();
-    private statsRequest: Subscription | null = null;
-    private loadSequence = 0;
 
+    protected readonly skeletonPlaceholders = [1, 2, 3] as const;
     protected readonly searchTerm = signal('');
     protected readonly sortValue = signal<OverviewSortKey>(this.initialSort());
-    protected readonly siteStates = signal<Record<string, SiteStatsState>>({});
-    protected readonly isStatsLoading = signal(false);
+    protected readonly openingSiteId = signal<string | null>(null);
+    protected readonly isGroupedByTeam = this.teamService.hasMultipleTeams;
+    protected readonly isSearching = computed(() => this.searchTerm().trim() !== '');
+
+    /** Tracks site mutations within the active team without incrementing on team switches. */
+    private readonly activeSitesRevision = linkedSignal<{ teamId: string; sitesKey: string }, number>({
+        source: () => ({
+            teamId: this.teamService.activeTeamId(),
+            sitesKey: this.siteService
+                .sites()
+                .map((site) => `${site.id}:${site.domain}`)
+                .join('|')
+        }),
+        computation: (current, previous) => {
+            if (!previous || current.teamId !== previous.source.teamId) {
+                return previous?.value ?? 0;
+            }
+            return current.sitesKey !== previous.source.sitesKey ? previous.value + 1 : previous.value;
+        }
+    });
+
+    /** Holds the last stable load params during team switches so rxResource does not refetch on reorder. */
+    private readonly loadParams = linkedSignal<{ pending: boolean; next: OverviewLoadParams | undefined }, OverviewLoadParams | undefined>({
+        source: () => {
+            if (this.layoutContext.isContextPending()) {
+                return { pending: true, next: undefined };
+            }
+            const grouped = this.isGroupedByTeam();
+            const window = this.reportRange.window();
+            if (!window) {
+                return { pending: false, next: undefined };
+            }
+            const sites = this.siteService.sites();
+            if (!grouped && sites.length === 0) {
+                return { pending: false, next: undefined };
+            }
+            const teamsSignature = this.teamService
+                .teams()
+                .map((team) => `${team.id}:${team.name}:${team.logo_url}`)
+                .join('|');
+            const sitesRevision = grouped ? this.activeSitesRevision() : sites.map((site) => `${site.id}:${site.domain}`).join('|');
+            return {
+                pending: false,
+                next: {
+                    scope: grouped ? 'teams' : 'team',
+                    window,
+                    teamsSignature,
+                    sitesRevision
+                }
+            };
+        },
+        computation: (current, previous) => {
+            if (current.pending) {
+                return previous?.value;
+            }
+            const prev = previous?.value;
+            const next = current.next;
+            if (prev && next && prev.scope === next.scope && prev.window === next.window && prev.teamsSignature === next.teamsSignature && prev.sitesRevision === next.sitesRevision) {
+                return prev;
+            }
+            return next;
+        }
+    });
+
+    private readonly overviewResource = rxResource<OverviewLoadResult, OverviewLoadParams | undefined>({
+        params: () => this.loadParams(),
+        stream: ({ params }) => {
+            const range = reportWindowBounds(params.window);
+            const baseline = previousPeriod(range.from, range.to);
+            return combineLatest({
+                current: this.statsService.fetchSitesOverviewStats(range.from, range.to, params.scope),
+                previous: this.statsService.fetchSitesOverviewStats(baseline.from, baseline.to, params.scope).pipe(
+                    startWith(null),
+                    catchError(() => of(null))
+                )
+            });
+        }
+    });
+
+    protected readonly isStatsLoading = computed(() => this.overviewResource.isLoading());
+
+    /** Sites grouped by team, retained across reloads until the user switches back to single-team mode. */
+    protected readonly teamGroups = linkedSignal<{ grouped: boolean; hasValue: boolean; teams: TeamSites[] | undefined }, TeamSites[] | null>({
+        source: () => ({
+            grouped: this.isGroupedByTeam(),
+            hasValue: this.overviewResource.hasValue(),
+            teams: this.overviewResource.hasValue() ? this.overviewResource.value().current.teams : undefined
+        }),
+        computation: (current, previous) => {
+            if (!current.grouped) {
+                return null;
+            }
+            if (current.hasValue) {
+                return current.teams ?? [];
+            }
+            return previous?.value ?? null;
+        }
+    });
+
+    /** Set when the grouped overview failed and there are no site cards to mark as errored. */
+    protected readonly loadFailed = computed(() => {
+        if (!this.isGroupedByTeam() || !this.overviewResource.error()) {
+            return false;
+        }
+        const groups = this.teamGroups();
+        return groups === null || groups.every((team) => team.sites.length === 0);
+    });
+
+    protected readonly siteStates = computed<Record<string, SiteStatsState>>(() => {
+        if (this.overviewResource.isLoading()) {
+            return {};
+        }
+        const grouped = this.isGroupedByTeam();
+        if (this.overviewResource.error()) {
+            const sites = grouped ? (this.teamGroups()?.flatMap((team) => team.sites) ?? []) : this.siteService.sites();
+            return Object.fromEntries(sites.map((site) => [site.id, { status: 'error', stats: null } satisfies SiteStatsState]));
+        }
+        if (!this.overviewResource.hasValue()) {
+            return {};
+        }
+        const { current, previous } = this.overviewResource.value();
+        const statsBySite = new Map(current.sites.map((stats) => [stats.site_id, stats]));
+        const previousBySite = new Map(previous?.sites.filter((stats) => stats.status === 'ready').map((stats) => [stats.site_id, stats]));
+        const responseSites = grouped ? (current.teams ?? []).flatMap((team) => team.sites) : this.siteService.sites();
+        return Object.fromEntries(
+            responseSites.map((site) => {
+                const stats = statsBySite.get(site.id);
+                if (!stats || stats.status === 'error') {
+                    return [site.id, { status: 'error', stats: null } satisfies SiteStatsState];
+                }
+                return [site.id, { status: 'ready', stats, previous: previousBySite.get(site.id) } satisfies SiteStatsState];
+            })
+        );
+    });
 
     protected readonly sortOptions = computed<OverviewSortOption[]>(() => {
         this.activeLanguage();
@@ -104,20 +241,31 @@ export class OverviewPage {
     });
 
     protected readonly siteRows = computed<OverviewSiteRow[]>(() => {
-        this.activeLanguage();
-        const term = this.searchTerm().trim().toLowerCase();
-        const states = this.siteStates();
-        const rows = this.siteService.sites().map((site) => this.buildSiteRow(site, states[site.id] ?? { status: 'loading', stats: null }));
-        return rows.filter((row) => !term || row.searchText.includes(term)).sort((left, right) => this.compareRows(left, right));
+        const activeTeamId = this.teamService.activeTeamId();
+        return this.filterAndSort(this.siteService.sites().map((site) => this.buildRowFromState(site, activeTeamId)));
     });
 
-    constructor() {
-        effect(() => {
-            this.loadSiteStats(this.siteService.sites(), this.currentDateRange());
+    protected readonly teamRows = computed<OverviewTeamGroup[]>(() => {
+        const activeTeamId = this.teamService.activeTeamId();
+        const groups = (this.teamGroups() ?? []).map((team) => {
+            const rows = this.filterAndSort(team.sites.map((site) => this.buildRowFromState(site, team.id, team.name)));
+            return {
+                id: team.id,
+                name: team.name,
+                avatarUrl: teamLogoUrl(team),
+                isActive: team.id === activeTeamId,
+                siteCountLabel: this.siteCountLabel(rows.length),
+                rows
+            };
         });
+        // The active team comes first; the rest keep the order of the team switcher.
+        return [...groups.filter((group) => group.isActive), ...groups.filter((group) => !group.isActive)];
+    });
 
-        this.destroyRef.onDestroy(() => this.statsRequest?.unsubscribe());
-    }
+    /** Grouped mode lists every team, empty ones included, unless a search hides the groups without matches. */
+    protected readonly hasVisibleRows = computed(() => (this.isGroupedByTeam() ? this.teamRows().some((group) => group.rows.length > 0) || (!this.isSearching() && this.teamRows().length > 0) : this.siteRows().length > 0));
+
+    protected readonly hasNoSites = computed(() => (this.isGroupedByTeam() ? this.teamGroups()?.length === 0 : this.siteService.sites().length === 0));
 
     protected onSearch(event: Event): void {
         this.searchTerm.set((event.target as HTMLInputElement | null)?.value ?? '');
@@ -131,95 +279,49 @@ export class OverviewPage {
     }
 
     protected refreshOverview(): void {
-        this.loadSiteStats(this.siteService.sites(), this.currentDateRange());
+        this.overviewResource.reload();
+    }
+
+    protected switchToTeam(teamId: string): void {
+        const team = this.teamService.teams().find((candidate) => candidate.id === teamId);
+        if (team) this.layoutContext.onTeamSelected(team);
     }
 
     protected openAddSite(): void {
         this.layoutContext.openAddSite();
     }
 
-    protected openDashboard(site: Site): void {
+    /** Opens a site's dashboard; a site from another team switches to that team first. */
+    protected openDashboard(site: Site, teamId?: string): void {
+        if (teamId && teamId !== this.teamService.activeTeamId()) {
+            this.openingSiteId.set(site.id);
+            this.layoutContext.openSiteInTeam(teamId, site);
+            return;
+        }
+        this.openingSiteId.set(null);
         this.layoutContext.onSiteSelected(site);
     }
 
-    protected openDashboardFromKeyboard(event: KeyboardEvent, site: Site): void {
-        if (event.key !== 'Enter' && event.key !== ' ') {
-            return;
-        }
-
-        event.preventDefault();
-        this.openDashboard(site);
+    protected isSitePending(siteId: string): boolean {
+        return this.layoutContext.isContextPending() && this.openingSiteId() === siteId;
     }
 
-    private loadSiteStats(sites: Site[], range: DateRange | null): void {
-        const sequence = ++this.loadSequence;
-        this.statsRequest?.unsubscribe();
-
-        if (!range || sites.length === 0) {
-            this.siteStates.set({});
-            this.isStatsLoading.set(false);
-            return;
-        }
-
-        this.isStatsLoading.set(true);
-        this.siteStates.set(
-            Object.fromEntries(
-                sites.map((site) => [
-                    site.id,
-                    {
-                        status: 'loading',
-                        stats: null
-                    } satisfies SiteStatsState
-                ])
-            )
-        );
-
-        const baseline = previousPeriod(range.from, range.to);
-        this.statsRequest = combineLatest({
-            current: this.statsService.fetchSitesOverviewStats(range.from, range.to),
-            previous: this.statsService.fetchSitesOverviewStats(baseline.from, baseline.to).pipe(
-                startWith(null),
-                catchError(() => of(null))
-            )
-        })
-            .pipe(
-                takeUntilDestroyed(this.destroyRef),
-                finalize(() => {
-                    if (this.loadSequence === sequence) {
-                        this.isStatsLoading.set(false);
-                    }
-                })
-            )
-            .subscribe({
-                next: ({ current, previous }) => {
-                    if (this.loadSequence !== sequence) {
-                        return;
-                    }
-
-                    const statsBySite = new Map(current.sites.map((stats) => [stats.site_id, stats]));
-                    const previousBySite = new Map(previous?.sites.filter((stats) => stats.status === 'ready').map((stats) => [stats.site_id, stats]));
-                    this.siteStates.set(
-                        Object.fromEntries(
-                            sites.map((site) => {
-                                const stats = statsBySite.get(site.id);
-                                if (!stats || stats.status === 'error') {
-                                    return [site.id, { status: 'error', stats: null } satisfies SiteStatsState];
-                                }
-                                return [site.id, { status: 'ready', stats, previous: previousBySite.get(site.id) } satisfies SiteStatsState];
-                            })
-                        )
-                    );
-                },
-                error: () => {
-                    if (this.loadSequence !== sequence) {
-                        return;
-                    }
-                    this.siteStates.set(Object.fromEntries(sites.map((site) => [site.id, { status: 'error', stats: null } satisfies SiteStatsState])));
-                }
-            });
+    private siteCountLabel(count: number): string {
+        this.activeLanguage();
+        return count === 1 ? this.transloco.translate('overview.teams.siteCountOne') : this.transloco.translate('overview.teams.siteCountMany', { count });
     }
 
-    private buildSiteRow(site: Site, state: SiteStatsState): OverviewSiteRow {
+    private buildRowFromState(site: Site, teamId: string, teamName = ''): OverviewSiteRow {
+        this.activeLanguage();
+        return this.buildSiteRow(site, teamId, teamName, this.siteStates()[site.id] ?? { status: 'loading', stats: null });
+    }
+
+    private filterAndSort(rows: OverviewSiteRow[]): OverviewSiteRow[] {
+        const term = this.searchTerm().trim().toLowerCase();
+        return rows.filter((row) => !term || row.searchText.includes(term)).sort((left, right) => this.compareRows(left, right));
+    }
+
+    private buildSiteRow(site: Site, teamId: string, teamName: string, state: SiteStatsState): OverviewSiteRow {
         const { stats, previous } = state;
         const chartData = stats?.chart_data ?? [];
         const pageviews = stats?.total_pageviews ?? 0;
@@ -229,6 +331,7 @@ export class OverviewPage {
         const hasTraffic = pageviews > 0 || visitors > 0 || chartData.some((point) => point.pageviews > 0 || point.visitors > 0);
         return {
             site,
+            teamId,
             status: state.status,
             pageviews,
             visitors,
@@ -242,7 +345,7 @@ export class OverviewPage {
             sparkline: hasTraffic ? this.buildSparkline(chartData) : null,
             sparklineAria: this.transloco.translate('overview.chartAria', { site: site.domain }),
             hasTraffic,
-            searchText: site.domain.toLowerCase()
+            searchText: teamName ? `${site.domain} ${teamName}`.toLowerCase() : site.domain.toLowerCase()
         };
     }
 
@@ -291,9 +394,5 @@ export class OverviewPage {
     private initialSort(): OverviewSortKey {
         const stored = this.preferenceStorage.read<OverviewSortKey>(OVERVIEW_SORT_STORAGE_KEY);
         return stored !== null && OVERVIEW_SORT_KEYS.includes(stored) ? stored : 'domain';
-    }
-
-    private currentDateRange(): DateRange | null {
-        return this.reportRange.currentDateRange();
     }
 }

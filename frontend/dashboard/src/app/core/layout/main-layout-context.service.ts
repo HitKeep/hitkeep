@@ -129,23 +129,11 @@ export class MainLayoutContextService {
     }
 
     onTeamSelected(team: Team): void {
-        if (this.shareService.isShareMode() || this.isContextPending() || team.id === this.teamService.activeTeamId()) return;
+        if (!this.canSwitchTo(team.id)) return;
         this.isTeamSwitchPending.set(true);
         void this.router.navigate(['/overview']);
-        this.teamService
-            .setActiveTeam(team.id)
+        this.activateTeam(team.id)
             .pipe(
-                tap(() => {
-                    this.siteService.sites.set([]);
-                    this.siteService.activeSite.set(null);
-                    this.perms.permissions.set(null);
-                }),
-                switchMap(() =>
-                    forkJoin({
-                        teams: this.teamService.loadTeams().pipe(catchError(() => of(null))),
-                        permissions: this.perms.loadPermissions().pipe(catchError(() => of(null)))
-                    })
-                ),
                 tap(() => {
                     this.siteService.loadSites();
                     this.redirectIfTeamAdminAccessWasLost();
@@ -154,6 +142,65 @@ export class MainLayoutContextService {
                 finalize(() => this.isTeamSwitchPending.set(false))
             )
             .subscribe({ error: () => this.navigationNotice.show('teams.switcher.switchError', { preserveNextNavigation: true }) });
+    }
+
+    /**
+     * Opens a site's dashboard. A site from another team switches the active team
+     * first, since every other page works on the active team only. The user stays
+     * on the current page, with the current selection, until both the team switch
+     * and the site lookup succeed.
+     */
+    openSiteInTeam(teamId: string, site: Site): void {
+        if (teamId === this.teamService.activeTeamId()) {
+            this.onSiteSelected(site);
+            return;
+        }
+        if (!this.canSwitchTo(teamId)) return;
+        this.isTeamSwitchPending.set(true);
+        this.activateTeam(teamId)
+            .pipe(
+                switchMap(() => this.siteService.fetchSites().pipe(catchError(() => of(null)))),
+                takeUntilDestroyed(this.destroyRef),
+                finalize(() => this.isTeamSwitchPending.set(false))
+            )
+            .subscribe({
+                next: (sites) => {
+                    if (sites === null) {
+                        this.navigationNotice.show('teams.switcher.switchError');
+                        return;
+                    }
+                    const target = sites.find((candidate) => candidate.id === site.id);
+                    this.siteService.applySites(sites);
+                    if (!target) {
+                        this.navigationNotice.show('sites.settings.notices.siteUnavailable');
+                        return;
+                    }
+                    this.siteService.selectSite(target);
+                    void this.router.navigate(['/dashboard']);
+                },
+                error: () => this.navigationNotice.show('teams.switcher.switchError')
+            });
+    }
+
+    private canSwitchTo(teamId: string): boolean {
+        return !this.shareService.isShareMode() && !this.isContextPending() && teamId !== this.teamService.activeTeamId();
+    }
+
+    /** Switches the active team on the server, then resets team-bound state and reloads teams and permissions. */
+    private activateTeam(teamId: string) {
+        return this.teamService.setActiveTeam(teamId).pipe(
+            tap(() => {
+                this.siteService.sites.set([]);
+                this.siteService.activeSite.set(null);
+                this.perms.permissions.set(null);
+            }),
+            switchMap(() =>
+                forkJoin({
+                    teams: this.teamService.loadTeams().pipe(catchError(() => of(null))),
+                    permissions: this.perms.loadPermissions().pipe(catchError(() => of(null)))
+                })
+            )
+        );
     }
 
     registerPageHeader(owner: symbol, left: TemplateRef<unknown> | null, right: TemplateRef<unknown> | null) {

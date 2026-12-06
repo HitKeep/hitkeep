@@ -13,94 +13,76 @@
         </div>
     </section>
 
-    @if (siteService.sites().length === 0) {
+    @if (loadFailed()) {
+    <section class="hk-overview-empty" aria-labelledby="overview-load-failed-title" aria-live="polite">
+        <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
+        <h2 id="overview-load-failed-title">{{ "overview.errors.loadFailedTitle" | transloco }}</h2>
+        <p>{{ "overview.errors.loadFailedDescription" | transloco }}</p>
+        <p-button [label]="'common.actions.retry' | transloco" icon="pi pi-refresh" [loading]="isStatsLoading()" (onClick)="refreshOverview()" />
+    </section>
+    } @else if (isGroupedByTeam() && teamGroups() === null) {
+    <section class="hk-overview-grid" aria-busy="true" [attr.aria-label]="'overview.gridAria' | transloco">
+        @for (placeholder of skeletonPlaceholders; track placeholder) {
+        <p-skeleton width="100%" height="14rem" />
+        }
+    </section>
+    } @else if (hasNoSites()) {
     <section class="hk-overview-empty" aria-labelledby="overview-no-sites-title" aria-live="polite">
         <i class="pi pi-globe" aria-hidden="true"></i>
         <h2 id="overview-no-sites-title">{{ "overview.empty.noSitesTitle" | transloco }}</h2>
         <p>{{ "overview.empty.noSitesDescription" | transloco }}</p>
         <p-button [label]="'overview.actions.addSite' | transloco" icon="pi pi-plus" [disabled]="layoutContext.isContextPending()" (onClick)="openAddSite()" />
     </section>
-    } @else if (siteRows().length === 0) {
+    } @else if (!hasVisibleRows()) {
     <section class="hk-overview-empty" aria-labelledby="overview-no-matches-title" aria-live="polite">
         <i class="pi pi-search" aria-hidden="true"></i>
         <h2 id="overview-no-matches-title">{{ "overview.empty.noMatchesTitle" | transloco }}</h2>
         <p>{{ "overview.empty.noMatchesDescription" | transloco }}</p>
     </section>
-    } @else {
+    } @else if (isGroupedByTeam()) { @for (team of teamRows(); track team.id) { @if (team.rows.length > 0 || !isSearching()) {
+    <section class="hk-overview-team" [attr.aria-labelledby]="'overview-team-' + team.id">
+        <header class="hk-overview-team__header">
+            <div class="hk-overview-team__identity">
+                <img [src]="team.avatarUrl" alt="" aria-hidden="true" class="hk-overview-team__avatar" />
+                <h2 class="hk-overview-team__name" [id]="'overview-team-' + team.id">{{ team.name }}</h2>
+                <span class="hk-overview-team__count">{{ team.siteCountLabel }}</span>
+                @if (team.isActive) {
+                <p-tag class="hk-overview-team__active" [value]="'overview.teams.activeTeam' | transloco" severity="success" [rounded]="true" />
+                }
+            </div>
+            @if (!team.isActive) {
+            <p-button
+                class="hk-overview-team__switch"
+                [label]="'overview.teams.switchToTeam' | transloco"
+                [ariaLabel]="'overview.teams.switchToTeamAria' | transloco: { team: team.name }"
+                icon="pi pi-arrow-right"
+                iconPos="right"
+                size="small"
+                [text]="true"
+                [disabled]="layoutContext.isContextPending()"
+                (onClick)="switchToTeam(team.id)"
+            />
+            }
+        </header>
+        @if (team.rows.length > 0) {
+        <div class="hk-overview-grid">
+            @for (row of team.rows; track row.site.id) {
+            <app-overview-site-card [row]="row" [grouped]="true" [disabled]="layoutContext.isContextPending()" [pending]="isSitePending(row.site.id)" [statsLoading]="isStatsLoading()" (openSite)="openDashboard(row.site, row.teamId)" />
+            }
+        </div>
+        } @else {
+        <div class="hk-overview-team__empty">
+            <p>{{ "overview.teams.noSites" | transloco }}</p>
+            @if (team.isActive) {
+            <p-button [label]="'overview.actions.addSite' | transloco" icon="pi pi-plus" size="small" [outlined]="true" [disabled]="layoutContext.isContextPending()" (onClick)="openAddSite()" />
+            }
+        </div>
+        }
+    </section>
+    } } } @else {
     <section class="hk-overview-grid" [attr.aria-label]="'overview.gridAria' | transloco">
         @for (row of siteRows(); track row.site.id) {
-        <p-card class="hk-overview-card" styleClass="hk-overview-card__surface h-full border border-surface-200 shadow-sm dark:border-surface-700 surface-card">
-            <article
-                class="hk-overview-card__content"
-                role="link"
-                [attr.tabindex]="layoutContext.isContextPending() ? -1 : 0"
-                [attr.aria-disabled]="layoutContext.isContextPending()"
-                [attr.aria-label]="'overview.actions.openDashboardFor' | transloco: { site: row.site.domain }"
-                [attr.aria-describedby]="'overview-metrics-' + row.site.id"
-                (click)="openDashboard(row.site)"
-                (keydown)="openDashboardFromKeyboard($event, row.site)"
-            >
-                <header class="hk-overview-card__header">
-                    <div class="hk-overview-card__site">
-                        <app-site-favicon [site]="row.site" />
-                        <div class="hk-overview-card__identity">
-                            <h2 [title]="row.site.domain">{{ row.site.domain }}</h2>
-                        </div>
-                    </div>
-                </header>
-
-                <div class="hk-overview-card__chart" [attr.role]="row.sparkline ? 'img' : null" [attr.aria-label]="row.sparkline ? row.sparklineAria : null">
-                    @if (row.status === "loading") {
-                    <p-skeleton width="100%" height="5rem" />
-                    } @else if (row.status === "error") {
-                    <p-message severity="error" [text]="'overview.errors.siteStatsFailed' | transloco" />
-                    } @else if (row.sparkline; as sparkline) {
-                    <svg viewBox="0 0 160 56" preserveAspectRatio="none" focusable="false" aria-hidden="true">
-                        @if (sparkline.kind === 'dot') {
-                        <circle cx="80" [attr.cy]="sparkline.y" r="2" />
-                        } @else {
-                        <polygon [attr.points]="sparkline.areaPoints" />
-                        <polyline [attr.points]="sparkline.points" />
-                        }
-                    </svg>
-                    } @else {
-                    <div class="hk-overview-card__no-traffic">
-                        <i class="pi pi-chart-line" aria-hidden="true"></i>
-                        <span>{{ (row.hasTraffic ? "common.empty.noDataTitle" : "overview.empty.noTraffic") | transloco }}</span>
-                    </div>
-                    }
-                </div>
-
-                <dl class="hk-overview-card__metrics" [id]="'overview-metrics-' + row.site.id">
-                    @for (metric of row.metrics; track metric.label) {
-                    <div>
-                        <dt>{{ metric.label | transloco }}</dt>
-                        <dd>
-                            @if (row.status === "loading") {
-                            <p-skeleton width="4rem" height="1.5rem" />
-                            } @else {
-                            <span>{{ metric.value }}</span>
-                            @if (metric.delta !== null) {
-                            <span [class]="metric.deltaClass">{{ metric.delta }}</span>
-                            } }
-                        </dd>
-                    </div>
-                    }
-                </dl>
-
-                <footer class="hk-overview-card__footer">
-                    @if (row.hasBaseline) {
-                    <span class="text-xs text-muted-color" [title]="'comparison.sameElapsedTime' | transloco">{{ 'comparison.vsLabel' | transloco }} {{ 'comparison.previousPeriod' | transloco }}</span>
-                    } @else if (row.status === 'ready' && !isStatsLoading()) {
-                    <span class="text-xs text-muted-color">{{ 'comparison.previousPeriod' | transloco }} · {{ 'comparison.unavailable' | transloco }}</span>
-                    }
-                    <span class="hk-overview-card__cta" aria-hidden="true">
-                        <span>{{ "overview.actions.openDashboard" | transloco }}</span>
-                        <i class="pi pi-arrow-right" aria-hidden="true"></i>
-                    </span>
-                </footer>
-            </article>
-        </p-card>
+        <app-overview-site-card [row]="row" [grouped]="false" [disabled]="layoutContext.isContextPending()" [pending]="isSitePending(row.site.id)" [statsLoading]="isStatsLoading()" (openSite)="openDashboard(row.site, row.teamId)" />
         }
     </section>
     }

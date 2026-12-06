@@ -1,0 +1,76 @@
+<p-card class="hk-overview-card" styleClass="hk-overview-card__surface h-full border border-surface-200 shadow-sm dark:border-surface-700 surface-card">
+    <article
+        class="hk-overview-card__content"
+        role="link"
+        [attr.tabindex]="disabled() ? -1 : 0"
+        [attr.aria-disabled]="disabled()"
+        [attr.aria-label]="'overview.actions.openDashboardFor' | transloco: { site: row().site.domain }"
+        [attr.aria-describedby]="'overview-metrics-' + row().site.id"
+        (click)="openSite.emit()"
+        (keydown)="onKeydown($event)"
+    >
+        <header class="hk-overview-card__header">
+            <div class="hk-overview-card__site">
+                <app-site-favicon [site]="row().site" />
+                <div class="hk-overview-card__identity">
+                    @if (grouped()) {
+                    <h3 [title]="row().site.domain">{{ row().site.domain }}</h3>
+                    } @else {
+                    <h2 [title]="row().site.domain">{{ row().site.domain }}</h2>
+                    }
+                </div>
+            </div>
+        </header>
+
+        <div class="hk-overview-card__chart" [attr.role]="row().sparkline ? 'img' : null" [attr.aria-label]="row().sparkline ? row().sparklineAria : null">
+            @if (row().status === "loading") {
+            <p-skeleton width="100%" height="5rem" />
+            } @else if (row().status === "error") {
+            <p-message severity="error" [text]="'overview.errors.siteStatsFailed' | transloco" />
+            } @else if (row().sparkline; as sparkline) {
+            <svg viewBox="0 0 160 56" preserveAspectRatio="none" focusable="false" aria-hidden="true">
+                @if (sparkline.kind === "dot") {
+                <circle cx="80" [attr.cy]="sparkline.y" r="2" />
+                } @else {
+                <polygon [attr.points]="sparkline.areaPoints" />
+                <polyline [attr.points]="sparkline.points" />
+                }
+            </svg>
+            } @else {
+            <div class="hk-overview-card__no-traffic">
+                <i class="pi pi-chart-line" aria-hidden="true"></i>
+                <span>{{ (row().hasTraffic ? "common.empty.noDataTitle" : "overview.empty.noTraffic") | transloco }}</span>
+            </div>
+            }
+        </div>
+
+        <dl class="hk-overview-card__metrics" [id]="'overview-metrics-' + row().site.id">
+            @for (metric of row().metrics; track metric.label) {
+            <div>
+                <dt>{{ metric.label | transloco }}</dt>
+                <dd>
+                    @if (row().status === "loading") {
+                    <p-skeleton width="4rem" height="1.5rem" />
+                    } @else {
+                    <span>{{ metric.value }}</span>
+                    @if (metric.delta !== null) {
+                    <span [class]="metric.deltaClass">{{ metric.delta }}</span>
+                    } }
+                </dd>
+            </div>
+            }
+        </dl>
+
+        <footer class="hk-overview-card__footer">
+            @if (row().hasBaseline) {
+            <span class="text-xs text-muted-color" [title]="'comparison.sameElapsedTime' | transloco">{{ "comparison.vsLabel" | transloco }} {{ "comparison.previousPeriod" | transloco }}</span>
+            } @else if (row().status === "ready" && !statsLoading()) {
+            <span class="text-xs text-muted-color">{{ "comparison.previousPeriod" | transloco }} · {{ "comparison.unavailable" | transloco }}</span>
+            }
+            <span class="hk-overview-card__cta" aria-hidden="true">
+                <span>{{ "overview.actions.openDashboard" | transloco }}</span>
+                <i [class]="pending() ? 'pi pi-spin pi-spinner' : 'pi pi-arrow-right'" aria-hidden="true"></i>
+            </span>
+        </footer>
+    </article>
+</p-card>
