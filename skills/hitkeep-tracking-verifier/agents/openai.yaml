@@ -1,4 +1,0 @@
-interface:
-  display_name: "Verify HitKeep Tracking"
-  short_description: "Check tracker and automatic event health"
-  default_prompt: "Use $hitkeep-tracking-verifier to verify this HitKeep installation or event-collection problem."

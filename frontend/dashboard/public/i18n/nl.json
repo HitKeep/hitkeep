@@ -19,6 +19,10 @@
         "codex": "Codex instellen",
         "availability": "Aangepaste verbindingen staan los van de optionele installatie van skills of plugins. De beschikbaarheid hangt af van je assistentaccount en netwerktoegang.",
         "registrationHint": "Als je assistent een geregistreerde client-ID vereist, vraag je beheerder dan de exacte callback-URL te registreren.",
+        "skillsTitle": "Optionele analyseskills",
+        "skillsDescription": "Installeer de officiële HitKeep-analyseskills via HitKeep/skills zodat externe assistenten dezelfde bewijs- en privacyregels volgen als Ask AI. Het installeren van skills geeft geen toegang tot gegevens.",
+        "skillsGuide": "Skills-handleiding",
+        "skillsRepo": "HitKeep/skills op GitHub",
         "starterTitle": "Probeer een vraag",
         "starter": "Vergelijk de laatste zeven volledige dagen van mijn website met de zeven dagen daarvoor. Wat is er veranderd en wat blijft onzeker?",
         "connections": "Toegang van assistenten controleren"

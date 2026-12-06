@@ -91,6 +91,7 @@ func TestMCPPublishedSurfaceAudit(t *testing.T) {
 		"hitkeep_get_breakdown":             true,
 		"hitkeep_get_opportunities":         true,
 		"hitkeep_get_funnel_stats":          true,
+		"hitkeep_get_entry_journeys":        true,
 		"hitkeep_get_qr_campaigns":          true,
 		"hitkeep_get_search_console_status": true,
 		"hitkeep_get_search_console":        true,
@@ -345,6 +346,23 @@ func TestMCPFunnelStatsAudit(t *testing.T) {
 	b := out.Stats.Breakdown
 	if out.Stats.TotalEntries != 1 || b == nil || b.Dimension != "landing" || b.Limit != 1 || len(b.Segments) != 1 || b.Segments[0].Value != "/" || b.Segments[0].TotalCompletions != 1 {
 		t.Fatalf("unexpected filtered breakdown: %+v", out.Stats)
+	}
+
+	journeysRes, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "hitkeep_get_entry_journeys", Arguments: map[string]any{
+		"site_id": site.ID.String(), "from": now.Add(-time.Hour).Format(time.RFC3339), "to": now.Add(time.Hour).Format(time.RFC3339), "limit": 5,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if journeysRes.IsError {
+		t.Fatal(mcpToolErrorText(journeysRes))
+	}
+	var journeys analyticstools.EntryJourneysOutput
+	if err := json.Unmarshal([]byte(marshalMCPStructuredContent(t, journeysRes)), &journeys); err != nil {
+		t.Fatal(err)
+	}
+	if journeys.SiteID != site.ID.String() || len(journeys.Rows) == 0 || journeys.Rows[0].LandingPath != "/" {
+		t.Fatalf("unexpected entry journeys output: %+v", journeys)
 	}
 }
 

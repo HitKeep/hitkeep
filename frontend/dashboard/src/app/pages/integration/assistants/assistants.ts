@@ -7,6 +7,7 @@ import { MessageModule } from '@openng/optimus-ui/message';
 
 import { PageFrame } from '@components/page-frame/page-frame';
 import { TEAM_CAPABILITIES } from '@core/access/capabilities';
+import { AGENT_SKILLS_REPO_URL, DOCS_LINKS } from '@core/config/docs-links';
 import { AccessService } from '@services/access.service';
 import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
 
@@ -20,6 +21,8 @@ export class AssistantsPage {
     private readonly bootstrap = inject(DashboardBootstrapService);
     private readonly access = inject(AccessService);
 
+    protected readonly skillsGuideUrl = DOCS_LINKS.agentSkills;
+    protected readonly skillsRepoUrl = AGENT_SKILLS_REPO_URL;
     protected readonly endpoint = computed(() => {
         const connection = this.bootstrap.assistants();
         return connection.enabled ? (connection.endpoint ?? '') : '';

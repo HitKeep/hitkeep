@@ -28,6 +28,15 @@
             <p class="text-sm text-muted-color">{{ 'assistants.availability' | transloco }}</p>
             <p class="text-sm text-muted-color">{{ 'assistants.registrationHint' | transloco }}</p>
         </section>
+        <section class="flex min-w-0 flex-col gap-3" aria-labelledby="assistant-skills-title">
+            <h2 id="assistant-skills-title" class="text-lg font-semibold">{{ 'assistants.skillsTitle' | transloco }}</h2>
+            <p>{{ 'assistants.skillsDescription' | transloco }}</p>
+            <pre class="overflow-x-auto rounded-border border border-surface bg-emphasis/40 px-3 py-2 font-mono text-xs sm:text-sm"><code>npx skills add HitKeep/skills</code></pre>
+            <ul class="flex flex-wrap gap-3">
+                <li><a pButton [outlined]="true" [href]="skillsGuideUrl" target="_blank" rel="noopener noreferrer">{{ 'assistants.skillsGuide' | transloco }}</a></li>
+                <li><a pButton [outlined]="true" [href]="skillsRepoUrl" target="_blank" rel="noopener noreferrer">{{ 'assistants.skillsRepo' | transloco }}</a></li>
+            </ul>
+        </section>
         <section class="flex flex-col gap-3" aria-labelledby="assistant-starter-title">
             <h2 id="assistant-starter-title" class="text-lg font-semibold">{{ 'assistants.starterTitle' | transloco }}</h2>
             <blockquote class="border-l-2 border-surface pl-4">{{ 'assistants.starter' | transloco }}</blockquote>

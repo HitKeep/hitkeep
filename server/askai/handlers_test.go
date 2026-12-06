@@ -258,7 +258,7 @@ func TestAskAIHumanSessionUsesScopedToolsAndSkills(t *testing.T) {
 	if len(ai.last.Tools) == 0 {
 		t.Fatal("expected read-only aggregate tools to be supplied")
 	}
-	if !strings.Contains(ai.last.SkillText, "HitKeep") {
+	if !strings.Contains(ai.last.SkillText, "General analytics procedure") {
 		t.Fatal("expected public HitKeep skills to be supplied")
 	}
 

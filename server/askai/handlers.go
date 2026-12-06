@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	publicskills "github.com/HitKeep/skills"
 	"github.com/google/uuid"
 
 	hitai "hitkeep/ai"
@@ -21,7 +22,6 @@ import (
 	json "hitkeep/jsonapi"
 	"hitkeep/opportunities"
 	"hitkeep/server/shared"
-	publicskills "hitkeep/skills"
 )
 
 const (

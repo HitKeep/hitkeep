@@ -9,8 +9,8 @@ publication job. Passing either source check does not prove publication succeede
 
 This is a new registry entry, not a transfer or redirect of
 `io.github.PascaleBeier/hitkeep`. The legacy entry remains available; this workflow
-does not update, deprecate, or delete it. The runtime MCP implementation continues
-to report `io.github.PascaleBeier/hitkeep` for compatibility. Existing `/mcp`
+does not update, deprecate, or delete it. The runtime MCP implementation also
+reports `io.github.HitKeep/hitkeep` to match `server.json`. Existing `/mcp`
 connection URLs, host substitution, and authorization requirements are unchanged.
 Clients connecting directly need no configuration change. Registry-based discovery
 and saved registry references can use the organization entry after its first

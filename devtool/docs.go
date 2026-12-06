@@ -49,7 +49,6 @@ func ValidateDevelopmentDocs(root string) error {
 			"private source for the public documentation website",
 			"separate from HitKeep's public MIT-licensed source",
 		},
-		"skills/README.md": {"Official HitKeep Analytics Skills", "transport-neutral procedure", "hitkeep-traffic-diagnosis", "Ask AI"},
 	}
 	for name, required := range files {
 		raw, err := os.ReadFile(filepath.Join(root, name))

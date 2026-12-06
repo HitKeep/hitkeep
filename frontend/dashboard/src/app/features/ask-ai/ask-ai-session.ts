@@ -23,6 +23,7 @@ const toolLabelKeys: Record<string, string> = {
     hitkeep_get_ai_visibility: 'askAi.tools.aiVisibility',
     hitkeep_get_annotations: 'askAi.tools.annotations',
     hitkeep_get_funnel_stats: 'askAi.tools.funnelStats',
+    hitkeep_get_entry_journeys: 'dashboard.journeys.title',
     hitkeep_get_qr_campaigns: 'askAi.tools.qrCampaigns',
     hitkeep_get_search_console_status: 'askAi.tools.searchConsole',
     hitkeep_get_search_console: 'askAi.tools.searchConsole',

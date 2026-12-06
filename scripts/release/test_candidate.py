@@ -49,8 +49,7 @@ class CandidateTests(unittest.TestCase):
                     'status': 'completed', 'conclusion': 'success'}
 
     def test_distribution_assets_and_checks_are_mandatory(self):
-        expected = {'hitkeep-analytics-2.10.0.zip': 'assistant-package',
-                    'hitkeep-source-2.10.0.tar.gz': 'source-archive'}
+        expected = {'hitkeep-source-2.10.0.tar.gz': 'source-archive'}
         for name, kind in expected.items():
             with self.subTest(name=name):
                 self.assertEqual(candidate.required_files('2.10.0').get(name), kind)

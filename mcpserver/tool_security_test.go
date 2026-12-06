@@ -68,7 +68,7 @@ func TestMCPToolSecurityWireDescriptors(t *testing.T) {
 					}
 					result := descriptorWireResult(t, descriptorRequest(t, handler, token, protocol, "tools/list", nil))
 					tools, ok := result["tools"].([]any)
-					if !ok || len(tools) != 18 {
+					if !ok || len(tools) != 19 {
 						t.Fatalf("published tool inventory changed: %T/%d", result["tools"], len(tools))
 					}
 					for _, value := range tools {

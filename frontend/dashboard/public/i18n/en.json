@@ -19,6 +19,10 @@
         "codex": "Codex setup",
         "availability": "Custom connections are separate from optional skill or plugin installation. Availability depends on your assistant account and network access.",
         "registrationHint": "If your assistant requires a registered client ID, ask your administrator to register its exact callback URL.",
+        "skillsTitle": "Optional analytics skills",
+        "skillsDescription": "Install the official HitKeep analytics skills from HitKeep/skills so external assistants follow the same evidence and privacy procedures as Ask AI. Installing skills does not grant data access.",
+        "skillsGuide": "Skills guide",
+        "skillsRepo": "HitKeep/skills on GitHub",
         "starterTitle": "Try a question",
         "starter": "Compare my site’s last seven complete days with the preceding seven. What changed, and what remains uncertain?",
         "connections": "Review assistant access"
