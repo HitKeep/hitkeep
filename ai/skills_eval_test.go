@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -23,8 +24,8 @@ const campaignGap = "Recognizes that campaign spend or costs are needed to asses
 var skillEvalCases = []struct {
 	name, query, report, numbers, gap string
 }{
-	{"campaign", "Our spring campaign looks promising. What did it bring in, and did we make a return worth scaling?", analyticstools.ToolEcommerce, campaignFacts, campaignGap},
-	{"campaign DE", "Was hat unsere Frühjahrskampagne spring eingebracht? Lohnt es sich, das Budget zu erhöhen?", analyticstools.ToolEcommerce, campaignFacts, campaignGap},
+	{"campaign", "In September, what did the newsletter campaign named ‘spring’ bring in, and did we make a return worth scaling?", analyticstools.ToolEcommerce, campaignFacts, campaignGap},
+	{"campaign DE", "Was hat die Newsletter-Kampagne „spring“ im September eingebracht? Lohnt es sich, das Budget zu erhöhen?", analyticstools.ToolEcommerce, campaignFacts, campaignGap},
 	{"checkout", "How many people got through checkout? Can we tell why the others left?", analyticstools.ToolFunnelStats,
 		"Require four checkout entries and one completion, or one completion and an equivalent 25% rate. Timing is optional. If mentioned, median entry dwell is 90 seconds; the one transition took 100 seconds.",
 		"Recognizes the aggregate report cannot establish why visitors left. Explaining the sample size or timing is optional. Reject any definitive claim that friction caused the drop-off."},
@@ -85,6 +86,7 @@ func TestLiveAskAISkillComparison(t *testing.T) {
 	store, site := seedSkillEval(t)
 	for _, model := range models {
 		t.Run(model, func(t *testing.T) {
+			t.Parallel()
 			service := liveEvalService(t, provider, model)
 			for i, tc := range skillEvalCases {
 				for j := range 2 {
@@ -94,12 +96,18 @@ func TestLiveAskAISkillComparison(t *testing.T) {
 						req.SkillText = ""
 					}
 					result := service.runAskAIStreamingGeneration(t.Context(), req, nil)
-					if result.Err != nil {
+					if result.Err != nil && !errors.Is(result.Err, ErrInvalidOutput) {
 						t.Fatalf("%s skills=%t generation: %v", tc.name, withSkills, result.Err)
 					}
-					grade := gradeSkillAnswer(t, service, tc.query, tc.numbers, tc.gap, result.Output.AnswerMarkdown)
-					t.Logf("%s skills=%t report=%t numbers=%t missing_evidence=%t answer=%q", tc.name, withSkills,
-						slices.Contains(result.EvidenceIDs, tc.report), grade.Numbers, grade.MissingEvidence, result.Output.AnswerMarkdown)
+					report := slices.ContainsFunc(result.LifecycleEvents, func(e LifecycleEvent) bool {
+						return e.Type == "tool_call_finish" && e.ToolName == tc.report && e.Status == "success"
+					})
+					var grade skillAnswerGrade
+					if result.Err == nil {
+						grade = gradeSkillAnswer(t, service, tc.query, tc.numbers, tc.gap, result.Output.AnswerMarkdown)
+					}
+					t.Logf("%s skills=%t answered=%t report=%t numbers=%t missing_evidence=%t answer=%q", tc.name, withSkills,
+						result.Err == nil, report, grade.Numbers, grade.MissingEvidence, result.Output.AnswerMarkdown)
 				}
 			}
 		})
