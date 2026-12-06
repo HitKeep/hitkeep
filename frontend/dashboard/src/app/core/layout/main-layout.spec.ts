@@ -1676,6 +1676,26 @@ describe('MainLayout', () => {
         expect(layoutContext.isContextPending()).toBe(false);
     });
 
+    it('shows a switch error without retrying when loading the new team sites fails', () => {
+        const site = seedActiveSite();
+        const teams = TestBed.inject(TeamService);
+        const next = teams.teams()[1];
+        const targetSite = { id: '00000000-0000-0000-0000-0000000000dd', user_id: 'owner', domain: 'other.example.com', created_at: '' };
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+        layoutContext.openSiteInTeam(next.id, targetSite);
+        httpMock.expectOne('/api/user/teams/active').flush({ active_team_id: next.id });
+        httpMock.expectOne('/api/user/teams').flush({ teams: teams.teams(), active_team_id: next.id });
+        httpMock.expectOne('/api/user/permissions').flush({ instance_role: 'user', permissions: {} });
+        httpMock.expectOne('/api/sites').flush({}, { status: 500, statusText: 'Server Error' });
+
+        expect(navigate).not.toHaveBeenCalled();
+        expect(TestBed.inject(NavigationNoticeService).key()).toBe('teams.switcher.switchError');
+        expect(layoutContext.isContextPending()).toBe(false);
+        expect(localStorage.getItem('hk_last_site_id')).not.toBe(targetSite.id);
+        expect(site.id).toBeTruthy();
+    });
+
     it('opens a site of the active team without switching team', () => {
         const site = seedActiveSite();
         const teams = TestBed.inject(TeamService);

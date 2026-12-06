@@ -5,6 +5,7 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { SkeletonModule } from '@openng/optimus-ui/skeleton';
 import { Team } from '@models/analytics.types';
+import { teamLogoUrl } from '@core/utils/team-avatar';
 
 @Component({
     selector: 'app-team-switcher',
@@ -81,13 +82,7 @@ export class TeamSwitcher {
     }
 
     protected teamLogoUrl(team: Team | null): string {
-        if (!team) {
-            return this.generateInitialsAvatar({ id: 'team', name: 'Team', logo_url: '', role: 'member', created_at: '' });
-        }
-        if (team.logo_url) {
-            return team.logo_url;
-        }
-        return this.generateInitialsAvatar(team);
+        return teamLogoUrl(team);
     }
 
     protected roleLabel(role: string): string {
@@ -101,64 +96,5 @@ export class TeamSwitcher {
         }
         const allowed = checker(nextTeam);
         return typeof (allowed as Promise<boolean>)?.then === 'function' ? await allowed : Boolean(allowed);
-    }
-
-    private generateInitialsAvatar(team: Team): string {
-        const initials = this.teamInitials(team.name);
-        const palette = this.paletteFromSeed(team.id || team.name || 'team');
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28" role="img" aria-label="${this.escapeAttr(team.name || 'Team')}"><rect width="28" height="28" rx="6" fill="${palette.background}"/><text x="14" y="19" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="11" font-weight="700" fill="${palette.foreground}">${this.escapeText(initials)}</text></svg>`;
-        return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-    }
-
-    private teamInitials(name: string): string {
-        const trimmed = (name || '').trim();
-        if (!trimmed) {
-            return 'T';
-        }
-        const parts = trimmed.split(/\s+/).filter(Boolean);
-        if (parts.length === 1) {
-            return parts[0].slice(0, 2).toUpperCase();
-        }
-        return `${parts[0].charAt(0)}${parts[1].charAt(0)}`.toUpperCase();
-    }
-
-    private paletteFromSeed(seed: string): { background: string; foreground: string } {
-        const palettes: { background: string; foreground: string }[] = [
-            { background: '#DCFCE7', foreground: '#065F46' },
-            { background: '#DBEAFE', foreground: '#1E3A8A' },
-            { background: '#FCE7F3', foreground: '#9D174D' },
-            { background: '#FEF3C7', foreground: '#92400E' },
-            { background: '#E0E7FF', foreground: '#3730A3' }
-        ];
-        let hash = 0;
-        for (let i = 0; i < seed.length; i++) {
-            hash = (hash << 5) - hash + seed.charCodeAt(i);
-            hash |= 0;
-        }
-        const index = Math.abs(hash) % palettes.length;
-        return palettes[index];
-    }
-
-    private escapeText(value: string): string {
-        return value.replace(/[&<>"']/g, (ch) => {
-            switch (ch) {
-                case '&':
-                    return '&amp;';
-                case '<':
-                    return '&lt;';
-                case '>':
-                    return '&gt;';
-                case '"':
-                    return '&quot;';
-                case "'":
-                    return '&#39;';
-                default:
-                    return ch;
-            }
-        });
-    }
-
-    private escapeAttr(value: string): string {
-        return this.escapeText(value);
     }
 }

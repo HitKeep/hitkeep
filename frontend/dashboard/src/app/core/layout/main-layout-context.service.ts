@@ -166,9 +166,7 @@ export class MainLayoutContextService {
             .subscribe({
                 next: (sites) => {
                     if (sites === null) {
-                        // The team is active now; load its sites the usual way and stay here.
-                        this.siteService.loadSites();
-                        this.navigationNotice.show('sites.settings.notices.siteUnavailable');
+                        this.navigationNotice.show('teams.switcher.switchError');
                         return;
                     }
                     const target = sites.find((candidate) => candidate.id === site.id);
