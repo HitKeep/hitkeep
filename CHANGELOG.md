@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.21.0 (2026-12-06)
+
+## What's Changed
+* ci: optimize workflows, release pipeline, hk tooling, and Go tests by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/527
+* feat(ingest): classify hit device and browser at ingest by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/529
+* feat(overview): group sites by team for users in several teams by @pablolopez-domatix in https://github.com/HitKeep/hitkeep/pull/521
+* feat(funnels): add step timing, per-dimension breakdowns, and DuckDB optimizations by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/530
+
+## New Contributors
+* @pablolopez-domatix made their first contribution in https://github.com/HitKeep/hitkeep/pull/521
+
+**Full Changelog**: https://github.com/HitKeep/hitkeep/compare/v2.20.2...v2.21.0
+
 ## 2.20.2 (2026-12-02)
 
 ## What's Changed
