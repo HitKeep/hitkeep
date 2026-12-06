@@ -21,7 +21,7 @@ type FilterInput struct {
 	// Keep this list in step with FilterTypes: struct tags are compile-time
 	// constants, so TestFilterInputSchemaDocumentsAllowedFilterTypes is what
 	// stops the two from drifting.
-	Type  string `json:"type" jsonschema:"Filter type: path, ai_bot, ai_bot_category, ai_source, hostname, referrer, referrer_host, device, country, city, provider, asn, browser, language, utm_campaign, utm_content, utm_medium, utm_source, or utm_term."`
+	Type  string `json:"type" jsonschema:"Filter type: path, landing, ai_bot, ai_bot_category, ai_source, hostname, referrer, referrer_host, device, country, city, provider, asn, browser, language, utm_campaign, utm_content, utm_medium, utm_source, or utm_term."`
 	Value string `json:"value" jsonschema:"Filter value, exactly as tools return it: country uses two-letter codes such as DE, and page uses paths such as /blog."`
 }
 

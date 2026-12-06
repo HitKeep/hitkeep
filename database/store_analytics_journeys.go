@@ -20,7 +20,7 @@ func (s *Store) GetEntryJourneys(ctx context.Context, p api.AnalyticsParams, goa
 	if err != nil {
 		return nil, err
 	}
-	selectCols := "h.site_id, h.session_id, h.timestamp, h.path, h.referrer, h.utm_source"
+	selectCols := "h.site_id, h.session_id, h.page_id, h.timestamp, h.path, h.referrer, h.utm_source"
 	if dimensions != "" {
 		selectCols = "h.*"
 	}
@@ -31,7 +31,7 @@ func (s *Store) GetEntryJourneys(ctx context.Context, p api.AnalyticsParams, goa
 	//nolint:gosec // SQL fragments are allowlisted constants and query values remain parameterized.
 	query := `
 		WITH first_hits AS (
-			SELECT ` + selectCols + `, ` + nextExpr + ` AS next_path
+			SELECT ` + selectCols + `, ` + nextExpr + ` AS next_path, LEAD(h.timestamp) OVER session_order AS next_ts
 			FROM hits h
 			ANTI JOIN (
 				SELECT session_id FROM hits
@@ -41,14 +41,15 @@ func (s *Store) GetEntryJourneys(ctx context.Context, p api.AnalyticsParams, goa
 			WINDOW session_order AS (PARTITION BY h.session_id ORDER BY h.timestamp, h.page_id, h.id)
 			QUALIFY ROW_NUMBER() OVER session_order = 1
 		), filtered_hits AS MATERIALIZED (
-			SELECT h.site_id, h.session_id, h.timestamp AS entry_ts, h.path AS landing_path, h.next_path, h.utm_source, h.referrer
-			FROM first_hits h
+			SELECT h.site_id, h.session_id, h.timestamp AS entry_ts, h.path AS landing_path, h.next_path, h.utm_source, h.referrer,
+			       ` + triangulatedPageDurationSQL("v.visible_ms", "h.timestamp", "h.next_ts") + ` AS duration_s
+			FROM first_hits h ` + pageVisibleTimeJoin + `
 			WHERE 1=1` + dimensions + cohort + `
 		), entry_refs AS MATERIALIZED (
 			SELECT referrer, hk_external_referrer(referrer, site_id) AS referrer_name
 			FROM (SELECT DISTINCT referrer, site_id FROM filtered_hits WHERE NULLIF(TRIM(utm_source), '') IS NULL)
 		), entries AS (
-			SELECT h.session_id, h.entry_ts, h.landing_path, h.next_path,
+			SELECT h.session_id, h.entry_ts, h.landing_path, h.next_path, h.duration_s,
 			       COALESCE(NULLIF(TRIM(h.utm_source), ''), r.referrer_name, '(Direct)') AS entry_source
 			FROM filtered_hits h
 			LEFT JOIN entry_refs r ON r.referrer IS NOT DISTINCT FROM h.referrer
@@ -58,7 +59,7 @@ func (s *Store) GetEntryJourneys(ctx context.Context, p api.AnalyticsParams, goa
 	if goalID == nil {
 		query += `
 			SELECT entry_source, landing_path, next_path, COUNT(*) AS sessions, 0,
-			       100.0 * COUNT(*) / SUM(COUNT(*)) OVER (PARTITION BY entry_source, landing_path)
+			       100.0 * COUNT(*) / SUM(COUNT(*)) OVER (PARTITION BY entry_source, landing_path), median(duration_s)
 			FROM entries
 			GROUP BY entry_source, landing_path, next_path`
 	} else {
@@ -76,7 +77,7 @@ func (s *Store) GetEntryJourneys(ctx context.Context, p api.AnalyticsParams, goa
 				GROUP BY e.session_id
 			)
 			SELECT entry_source, landing_path, NULL::VARCHAR AS next_path, COUNT(*) AS sessions,
-			       COUNT(m.session_id), 100.0 * COUNT(m.session_id) / COUNT(*)
+			       COUNT(m.session_id), 100.0 * COUNT(m.session_id) / COUNT(*), median(duration_s)
 			FROM entries e LEFT JOIN matches m ON m.session_id = e.session_id AND m.last_match >= e.entry_ts
 			GROUP BY ALL`
 		args = append(args, p.SiteID, *goalID, p.SiteID, p.Start, p.End, p.SiteID, p.Start, p.End)
@@ -90,7 +91,7 @@ func (s *Store) GetEntryJourneys(ctx context.Context, p api.AnalyticsParams, goa
 	result := &api.EntryJourneysResponse{Rows: []api.EntryJourney{}}
 	for rows.Next() {
 		var row api.EntryJourney
-		if err := rows.Scan(&row.EntrySource, &row.LandingPath, &row.NextPath, &row.Sessions, &row.Completions, &row.Rate); err != nil {
+		if err := rows.Scan(&row.EntrySource, &row.LandingPath, &row.NextPath, &row.Sessions, &row.Completions, &row.Rate, &row.MedianDurationSeconds); err != nil {
 			return nil, err
 		}
 		result.Rows = append(result.Rows, row)

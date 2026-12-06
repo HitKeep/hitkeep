@@ -898,7 +898,8 @@
             "language": "Language: {{value}}",
             "page": "Page: {{value}}",
             "source": "Source: {{value}}",
-            "browser": "Browser: {{value}}"
+            "browser": "Browser: {{value}}",
+            "landing": "Landing page: {{value}}"
         },
         "kpis": {
             "conversionRate": "Conversion rate"
@@ -1105,7 +1106,8 @@
             "completions": "Completions",
             "next": "Next page",
             "rate": "Rate",
-            "exit": "Session ended"
+            "exit": "Session ended",
+            "medianTime": "Median duration"
         },
         "alerts": {
             "spike": "Traffic spike",
@@ -1271,7 +1273,11 @@
         "steps": {
             "title": "Step performance",
             "retention": "{{rate}}% retained",
-            "dropoff": "{{count}} dropped"
+            "dropoff": "{{count}} dropped",
+            "completionTime": "Median completion time {{duration}}",
+            "transitionTime": "{{duration}} median to next step",
+            "dwellTime": "Median time on page {{duration}}",
+            "largestDropoff": "Largest drop-off"
         },
         "list": {
             "title": "Funnels",
@@ -1333,6 +1339,25 @@
             "droppedSuffix": "dropped",
             "retention": "retention",
             "entry": "Entry"
+        },
+        "breakdown": {
+            "label": "Breakdown",
+            "none": "None",
+            "segment": "Segment",
+            "other": "Other",
+            "step": "Step {{index}}",
+            "medianTime": "Median completion time",
+            "vsFunnel": "Difference from the overall funnel conversion rate",
+            "dimensions": {
+                "entry_source": "Entry source",
+                "landing": "Landing page",
+                "device": "Device",
+                "country": "Country",
+                "browser": "Browser",
+                "utm_source": "UTM source",
+                "utm_campaign": "UTM campaign",
+                "ai_source": "AI source"
+            }
         }
     },
     "utm": {

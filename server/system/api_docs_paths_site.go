@@ -1,5 +1,7 @@
 package system
 
+import "hitkeep/database"
+
 var trafficAlertRuleSchema = map[string]any{"type": "object", "properties": map[string]any{"enabled": map[string]any{"type": "boolean"}, "notify_email": map[string]any{"type": "boolean"}, "notify_webhook": map[string]any{"type": "boolean"}, "spike_enabled": map[string]any{"type": "boolean"}, "drop_enabled": map[string]any{"type": "boolean"}, "outage_enabled": map[string]any{"type": "boolean"}}}
 
 func entryJourneyOperation(shared bool) map[string]any {
@@ -10,7 +12,19 @@ func entryJourneyOperation(shared bool) map[string]any {
 		security = nil
 		params = append(params, paramRef("#/components/parameters/token"))
 	}
-	return op([]string{"Sites"}, "Get entry journeys", "Groups native sessions by first-touch source and landing page. Without a goal, the rate is the share taking each next page, including exits. With goal_id, it is the percentage completing that goal after entry.", security, params, nil, map[string]any{"200": jsonSchemaResp("Entry journeys", map[string]any{"type": "object", "properties": map[string]any{"rows": map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": map[string]any{"entry_source": map[string]any{"type": "string"}, "landing_path": map[string]any{"type": "string"}, "next_path": map[string]any{"type": []string{"string", "null"}}, "sessions": map[string]any{"type": "integer"}, "completions": map[string]any{"type": "integer"}, "conversion_rate": map[string]any{"type": "number"}}}}}})})
+	return op([]string{"Sites"}, "Get entry journeys", "Groups native sessions by first-touch source and landing page. Without a goal, the rate is the share taking each next page, including exits. With goal_id, it is the percentage completing that goal after entry.", security, params, nil, map[string]any{"200": jsonSchemaResp("Entry journeys", map[string]any{"type": "object", "properties": map[string]any{"rows": map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/EntryJourney"}}}})})
+}
+
+func funnelStatsOperation(tag, summary string, security []any, prefix ...any) map[string]any {
+	params := append(eventRangeParams(prefix...), paramRef("#/components/parameters/filter"),
+		paramRef("#/components/parameters/filterType"), paramRef("#/components/parameters/filterValue"),
+		paramRef("#/components/parameters/funnelIDQuery"),
+		map[string]any{"name": "cohort_goal_id", "in": "query", "description": "Repeatable goal cohort ID.", "schema": map[string]any{"type": "string", "format": "uuid"}},
+		map[string]any{"name": "breakdown", "in": "query", "description": "Group sessions by their first hit.", "schema": map[string]any{"type": "string", "enum": database.FunnelBreakdownDimensions()}},
+		map[string]any{"name": "breakdown_limit", "in": "query", "description": "Number of named segments ranked by entries. Remaining sessions form the Other segment.", "schema": map[string]any{"type": "integer", "minimum": 1, "default": database.DefaultFunnelBreakdownLimit, "maximum": database.MaxFunnelBreakdownLimit}},
+	)
+	return op([]string{tag}, summary, "Returns funnel conversion, median step and completion times, and median page dwell. Use filter=landing:/pricing to select sessions that started on /pricing.", security, params, nil,
+		map[string]any{"200": jsonRefResp("Funnel stats", "#/components/schemas/FunnelStats"), "400": errResp("Invalid parameters"), "404": errResp("Funnel not found")})
 }
 
 func eventRangeParams(prefix ...any) []any {
@@ -669,8 +683,7 @@ func openAPIV1AdminSitePaths() map[string]any {
 				map[string]any{"200": jsonSchemaResp("Funnel timeseries", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/FunnelSeriesPoint"}})}),
 		},
 		"/api/sites/{id}/funnels/{funnelID}/stats": map[string]any{
-			"get": op([]string{"Funnels"}, "Funnel stats", "Returns full funnel step stats.", secAnyAuth(), []any{paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/funnelID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to")}, nil,
-				map[string]any{"200": jsonRefResp("Funnel stats", "#/components/schemas/FunnelStats")}),
+			"get": funnelStatsOperation("Funnels", "Funnel stats", secAnyAuth(), paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/funnelID")),
 		},
 
 		"/api/user/takeout": map[string]any{
@@ -805,7 +818,7 @@ func openAPIV1AdminSitePaths() map[string]any {
 			"get": op([]string{"Share"}, "Shared funnel timeseries", "Returns funnel timeseries through share token.", nil, []any{paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"), paramRef("#/components/parameters/funnelIDQuery")}, nil, map[string]any{"200": jsonSchemaResp("Funnel timeseries", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/FunnelSeriesPoint"}})}),
 		},
 		"/api/share/{token}/sites/{id}/funnels/{funnelID}/stats": map[string]any{
-			"get": op([]string{"Share"}, "Shared funnel stats", "Returns funnel stats through share token.", nil, []any{paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/funnelID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to")}, nil, map[string]any{"200": jsonRefResp("Funnel stats", "#/components/schemas/FunnelStats")}),
+			"get": funnelStatsOperation("Share", "Shared funnel stats", nil, paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/funnelID")),
 		},
 	}
 }

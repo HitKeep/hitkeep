@@ -221,6 +221,8 @@ type funnelStats struct {
 	TotalEntries          int                   `json:"total_entries"`
 	TotalCompletions      int                   `json:"total_completions"`
 	OverallConversionRate float64               `json:"overall_conversion_rate"`
+	OverallMedianSeconds  *float64              `json:"overall_median_seconds,omitempty"`
+	Breakdown             *api.FunnelBreakdown  `json:"breakdown,omitempty"`
 }
 
 type QrCampaignsOutput struct {
@@ -406,6 +408,8 @@ func toFunnelStats(stats *api.FunnelStats) *funnelStats {
 		TotalEntries:          stats.TotalEntries,
 		TotalCompletions:      stats.TotalCompletions,
 		OverallConversionRate: stats.OverallConversionRate,
+		OverallMedianSeconds:  stats.OverallMedianSeconds,
+		Breakdown:             stats.Breakdown,
 	}
 }
 

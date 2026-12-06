@@ -893,7 +893,8 @@
             "language": "Sprache: {{value}}",
             "page": "Seite: {{value}}",
             "source": "Quelle: {{value}}",
-            "browser": "Browser: {{value}}"
+            "browser": "Browser: {{value}}",
+            "landing": "Einstiegsseite: {{value}}"
         },
         "kpis": {
             "conversionRate": "Conversion-Rate"
@@ -1105,7 +1106,8 @@
             "completions": "Abschlüsse",
             "next": "Nächste Seite",
             "rate": "Anteil",
-            "exit": "Sitzung beendet"
+            "exit": "Sitzung beendet",
+            "medianTime": "Mediane Dauer"
         },
         "alerts": {
             "spike": "Traffic-Anstieg",
@@ -1271,7 +1273,11 @@
         "steps": {
             "title": "Schrittleistung",
             "retention": "{{rate}} % gehalten",
-            "dropoff": "{{count}} abgesprungen"
+            "dropoff": "{{count}} abgesprungen",
+            "completionTime": "Mediane Abschlusszeit {{duration}}",
+            "transitionTime": "{{duration}} im Median bis zum nächsten Schritt",
+            "dwellTime": "Mediane Verweildauer {{duration}}",
+            "largestDropoff": "Größter Absprung"
         },
         "list": {
             "title": "Funnels",
@@ -1333,6 +1339,25 @@
             "droppedSuffix": "abgesprungen",
             "retention": "Bindung",
             "entry": "Einstieg"
+        },
+        "breakdown": {
+            "label": "Aufschlüsselung",
+            "none": "Keine",
+            "segment": "Segment",
+            "other": "Sonstige",
+            "step": "Schritt {{index}}",
+            "medianTime": "Mediane Abschlusszeit",
+            "vsFunnel": "Abweichung von der Conversion-Rate des gesamten Funnels",
+            "dimensions": {
+                "entry_source": "Einstiegsquelle",
+                "landing": "Einstiegsseite",
+                "device": "Gerät",
+                "country": "Land",
+                "browser": "Browser",
+                "utm_source": "UTM-Quelle",
+                "utm_campaign": "UTM-Kampagne",
+                "ai_source": "KI-Quelle"
+            }
         }
     },
     "utm": {

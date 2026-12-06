@@ -2,6 +2,7 @@ package database
 
 import (
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -44,6 +45,25 @@ func TestPageVisibleTimeRequiresScopedPageviewAndStoresMaximum(t *testing.T) {
 	if err := store.CreateHit(ctx, &hit); err != nil {
 		t.Fatalf("create hit: %v", err)
 	}
+	for _, invalid := range []api.PageVisibleTimeSample{
+		{PageID: pageID}, {SiteID: site.ID},
+		{SiteID: site.ID, PageID: pageID, VisibleMS: -1},
+		{SiteID: site.ID, PageID: pageID, VisibleMS: api.MaxPageVisibleTimeMS + 1},
+	} {
+		if _, err := store.applyPageVisibleTime(ctx, []api.PageVisibleTimeSample{sample, invalid}); err == nil {
+			t.Fatalf("accepted invalid sample %+v", invalid)
+		}
+	}
+	manager := &TenantStoreManager{shared: store}
+	for _, lock := range []*sync.Mutex{&store.lifecycleMu, &store.visibleTimeMu} {
+		lock.Lock()
+		matched, err := manager.ApplyPageVisibleTime(ctx, store, []api.PageVisibleTimeSample{sample})
+		lock.Unlock()
+		if err != nil || !slices.Equal(matched, []bool{false}) {
+			t.Fatalf("busy store returned %v, %v", matched, err)
+		}
+	}
+	assertCount(0)
 	otherSite, err := store.CreateSite(ctx, site.UserID, "other-visible.example")
 	if err != nil {
 		t.Fatalf("create another site: %v", err)
@@ -67,6 +87,7 @@ func TestPageVisibleTimeRequiresScopedPageviewAndStoresMaximum(t *testing.T) {
 }
 
 func BenchmarkApplyPageVisibleTime(b *testing.B) {
+	benchmarkMixedPageVisibleTime(b)
 	store := NewStore(":memory:")
 	if err := store.Connect(); err != nil {
 		b.Fatal(err)

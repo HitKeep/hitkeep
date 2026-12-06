@@ -898,7 +898,8 @@
             "language": "Taal:{{value}}",
             "page": "Pagina:{{value}}",
             "source": "Bron:{{value}}",
-            "browser": "Browser:{{value}}"
+            "browser": "Browser:{{value}}",
+            "landing": "Landingspagina: {{value}}"
         },
         "kpis": {
             "conversionRate": "Conversiepercentage"
@@ -1105,7 +1106,8 @@
             "completions": "Voltooide doelen",
             "next": "Volgende pagina",
             "rate": "Percentage",
-            "exit": "Einde sessie"
+            "exit": "Einde sessie",
+            "medianTime": "Mediane duur"
         },
         "alerts": {
             "spike": "Verkeerspiek",
@@ -1271,7 +1273,11 @@
         "steps": {
             "title": "Stapresultaten",
             "retention": "{{rate}}% behouden",
-            "dropoff": "{{count}} afgehaakt"
+            "dropoff": "{{count}} afgehaakt",
+            "completionTime": "Mediane tijd tot voltooiing: {{duration}}",
+            "transitionTime": "{{duration}} tot de volgende stap (mediaan)",
+            "dwellTime": "Mediane tijd op pagina: {{duration}}",
+            "largestDropoff": "Grootste uitval"
         },
         "list": {
             "title": "Funnels",
@@ -1333,6 +1339,25 @@
             "droppedSuffix": "gedaald",
             "retention": "behoud",
             "entry": "Binnenkomst"
+        },
+        "breakdown": {
+            "label": "Uitsplitsing",
+            "none": "Geen",
+            "segment": "Segment",
+            "other": "Overige",
+            "step": "Stap {{index}}",
+            "medianTime": "Mediane tijd tot voltooiing",
+            "vsFunnel": "Verschil met het conversiepercentage van de hele funnel",
+            "dimensions": {
+                "entry_source": "Verkeersbron bij binnenkomst",
+                "landing": "Landingspagina",
+                "device": "Apparaat",
+                "country": "Land",
+                "browser": "Browser",
+                "utm_source": "UTM-bron",
+                "utm_campaign": "UTM-campagne",
+                "ai_source": "AI-bron"
+            }
         }
     },
     "utm": {

@@ -454,17 +454,28 @@ var Annotations = Define(ToolAnnotations, "Get HitKeep Annotations",
 
 type funnelStatsInput struct {
 	Target
-	FunnelID string `json:"funnel_id" jsonschema:"Configured funnel UUID, from the goals section of hitkeep_get_site_overview."`
+	FilterSet
+	Breakdown      string `json:"breakdown,omitempty" jsonschema:"Optional first-touch dimension: entry_source, landing, device, country, browser, utm_source, utm_campaign, or ai_source."`
+	BreakdownLimit int    `json:"breakdown_limit,omitempty" jsonschema:"Maximum named segments. Defaults to 10 and is capped at 25; remaining entries form the Other segment."`
+	FunnelID       string `json:"funnel_id" jsonschema:"Configured funnel UUID, from the goals section of hitkeep_get_site_overview."`
 }
 
 var FunnelStats = Define(ToolFunnelStats, "Get HitKeep Funnel Stats",
-	"Read step visitors, drop-off, and conversion for one configured funnel in a range. Find funnel IDs in the goals section of hitkeep_get_site_overview.",
+	"Read step visitors, drop-off, conversion, median step and completion times, and triangulated page dwell for one configured funnel. Apply optional filters or request a first-touch dimension breakdown. Find funnel IDs in the goals section of hitkeep_get_site_overview.",
 	func(ctx context.Context, call Call, in funnelStatsInput) (FunnelStatsOutput, error) {
 		funnelID, err := uuid.Parse(strings.TrimSpace(in.FunnelID))
 		if err != nil {
 			return FunnelStatsOutput{}, InvalidInput("invalid funnel_id")
 		}
-		stats, err := call.Analytics.GetFunnelStats(ctx, funnelID, api.AnalyticsParams{SiteID: call.ID, Start: call.From, End: call.To})
+		breakdown := strings.TrimSpace(in.Breakdown)
+		if breakdown != "" && !database.IsFunnelBreakdownDimension(breakdown) {
+			return FunnelStatsOutput{}, InvalidInput("invalid breakdown dimension %q", in.Breakdown)
+		}
+		if in.BreakdownLimit < 0 {
+			return FunnelStatsOutput{}, InvalidInput("invalid breakdown_limit")
+		}
+		params := api.AnalyticsParams{SiteID: call.ID, UserID: call.UserID, Start: call.From, End: call.To, Filters: call.Filters}
+		stats, err := call.Analytics.GetFunnelStats(ctx, funnelID, params, database.FunnelStatsOptions{Breakdown: breakdown, BreakdownLimit: in.BreakdownLimit})
 		if err != nil {
 			return FunnelStatsOutput{}, err
 		}

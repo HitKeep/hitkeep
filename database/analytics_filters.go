@@ -3,8 +3,7 @@ package database
 import (
 	"fmt"
 	"strings"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"hitkeep/api"
 )
@@ -45,6 +44,11 @@ func buildHitFilter(filterType, filterValue, alias string, literalUTM bool) (str
 	}
 
 	switch filterType {
+	case "landing":
+		return fmt.Sprintf(` AND (%[1]ssite_id, %[1]ssession_id) IN (
+			SELECT site_id, session_id FROM hits GROUP BY site_id, session_id
+			HAVING COALESCE(NULLIF(TRIM(arg_min(path, (timestamp, page_id, id))), ''), '(Unknown)') = ?
+		)`, prefix), []any{normalizeUnknown(filterValue)}
 	case "entry_source":
 		// The dashboard drill-down includes every hit from sessions acquired through this source.
 		// Wrap nullable columns in a struct so arg_min preserves NULLs on the earliest hit
@@ -102,6 +106,10 @@ func buildHitFilter(filterType, filterValue, alias string, literalUTM bool) (str
 		expr := fmt.Sprintf("hk_ai_bot_category(%suser_agent)", prefix)
 		return " AND " + expr + " = ?", []any{filterValue}
 	case "ai_source":
+		switch strings.ToLower(strings.TrimSpace(filterValue)) {
+		case "none", "(none)":
+			return fmt.Sprintf(" AND hk_ai_source(%sreferrer) IS NULL", prefix), nil
+		}
 		expr := fmt.Sprintf("hk_ai_source(%sreferrer)", prefix)
 		return " AND " + expr + " = ?", []any{filterValue}
 	case "language":
@@ -128,7 +136,7 @@ func buildHitFilter(filterType, filterValue, alias string, literalUTM bool) (str
 		if err != nil {
 			return " AND 1=0", nil
 		}
-		return fmt.Sprintf(" AND %sqr_code_id = ?", prefix), []any{id}
+		return fmt.Sprintf(" AND %sqr_code_id = ?", prefix), []any{id.String()}
 	default:
 		return "", nil
 	}

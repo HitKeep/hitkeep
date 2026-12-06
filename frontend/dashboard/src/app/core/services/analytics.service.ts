@@ -13,6 +13,7 @@ import {
     EcommerceSourceStat,
     EcommerceSummary,
     FunnelSeriesPoint,
+    FunnelStats,
     GoalSeriesPoint,
     SiteStats as SiteStatsModel,
     SystemStatus,
@@ -138,22 +139,7 @@ export interface Funnel {
     created_at: string;
 }
 
-export interface FunnelStepStats {
-    step_index: number;
-    name: string;
-    visitors: number;
-    dropoff: number;
-    conversion_rate: number;
-}
-
-export interface FunnelStats {
-    funnel_id: string;
-    name: string;
-    steps: FunnelStepStats[];
-    total_entries: number;
-    total_completions: number;
-    overall_conversion_rate: number;
-}
+export type { FunnelStats, FunnelStepStats } from '@models/analytics.types';
 
 export interface AIFetchFilters {
     assistantName?: string | null;
@@ -442,10 +428,15 @@ export class AnalyticsService {
         return this.http.delete<void>(`/api/sites/${siteId}/funnels/${funnelId}`);
     }
 
-    getFunnelStats(siteId: string, funnelId: string, from?: string, to?: string): Observable<FunnelStats> {
+    getFunnelStats(siteId: string, funnelId: string, from?: string, to?: string, options?: { breakdown?: string | null; breakdownLimit?: number; filters?: EventDimensionFilter[] }): Observable<FunnelStats> {
         let params = new HttpParams();
         if (from) params = params.set('from', from);
         if (to) params = params.set('to', to);
+        if (options?.breakdown) {
+            params = params.set('breakdown', options.breakdown);
+            if (options.breakdownLimit != null) params = params.set('breakdown_limit', options.breakdownLimit);
+        }
+        for (const filter of options?.filters ?? []) params = params.append('filter', `${filter.type}:${filter.value}`);
         return this.http.get<FunnelStats>(`/api/sites/${siteId}/funnels/${funnelId}/stats`, { params });
     }
 }

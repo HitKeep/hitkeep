@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -33,7 +34,7 @@ func (e *recordingWebhookEmitter) Emit(_ context.Context, event webhooks.Event) 
 func setupTenantGoalsTestEnv(t *testing.T) (*handler, *database.Store, *database.Store, uuid.UUID) {
 	t.Helper()
 
-	ctx := context.Background()
+	ctx := t.Context()
 	basePath := t.TempDir()
 	store := testdb.SharedAt(t, filepath.Join(basePath, "hitkeep.db"))
 
@@ -80,7 +81,7 @@ func setupTenantGoalsTestEnv(t *testing.T) (*handler, *database.Store, *database
 
 func TestHandleGoalCRUDUsesTenantAnalyticsStore(t *testing.T) {
 	h, sharedStore, tenantStore, siteID := setupTenantGoalsTestEnv(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	emitter := &recordingWebhookEmitter{err: errors.New("webhook storage unavailable")}
 	h.ctx.Webhooks = emitter
 
@@ -190,7 +191,7 @@ func TestHandleGoalCRUDUsesTenantAnalyticsStore(t *testing.T) {
 
 func TestHandleGetFunnelsUsesTenantAnalyticsStore(t *testing.T) {
 	h, sharedStore, tenantStore, siteID := setupTenantGoalsTestEnv(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	err := tenantStore.CreateFunnel(ctx, &api.Funnel{
 		SiteID: siteID,
@@ -232,7 +233,7 @@ func TestHandleGetFunnelsUsesTenantAnalyticsStore(t *testing.T) {
 
 func TestHandleUpdateFunnelPreservesIdentityAndReturnsNotFound(t *testing.T) {
 	h, _, tenantStore, siteID := setupTenantGoalsTestEnv(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	funnel := api.Funnel{
 		SiteID: siteID,
 		Name:   "Checkout",
@@ -284,5 +285,87 @@ func TestHandleUpdateFunnelPreservesIdentityAndReturnsNotFound(t *testing.T) {
 	h.handleUpdateFunnel().ServeHTTP(missingResp, missingReq)
 	if missingResp.Code != http.StatusNotFound {
 		t.Fatalf("expected missing update status %d, got %d", http.StatusNotFound, missingResp.Code)
+	}
+}
+
+func TestHandleGetFunnelStats(t *testing.T) {
+	h, _, store, siteID := setupTenantGoalsTestEnv(t)
+	funnel := api.Funnel{SiteID: siteID, Name: "Checkout", Steps: []api.FunnelStep{
+		{Type: "path", Value: "/cart"}, {Type: "path", Value: "/done"},
+	}}
+	if err := store.CreateFunnel(t.Context(), &funnel); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().UTC().Truncate(time.Second)
+	for i, device := range []string{"Mobile", "Mobile", "Mobile", "Desktop", "Desktop", "Tablet"} {
+		session := uuid.New()
+		landing := "/home"
+		if i == 0 {
+			landing = "/pricing"
+		}
+		for step, path := range []string{landing, "/cart", "/done"} {
+			if err := store.Exec(t.Context(), "INSERT INTO hits(site_id, session_id, page_id, timestamp, path, device_type) VALUES(?,?,uuid(),?,?,?)", siteID, session, start.Add(time.Duration(step)*time.Second), path, device); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	request := func(query string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/?"+query, nil)
+		req.SetPathValue("id", siteID.String())
+		req.SetPathValue("funnelID", funnel.ID.String())
+		resp := httptest.NewRecorder()
+		h.handleGetFunnelStats()(resp, req)
+		return resp
+	}
+	for _, tc := range []struct {
+		query   string
+		entries int
+	}{
+		{"", 6}, {"filter=device:Mobile", 3}, {"filter=landing:/pricing", 1},
+		{"breakdown=device&breakdown_limit=2", 6},
+	} {
+		t.Run(tc.query, func(t *testing.T) {
+			resp := request(tc.query)
+			if resp.Code != http.StatusOK {
+				t.Fatalf("status %d: %s", resp.Code, resp.Body)
+			}
+			var got api.FunnelStats
+			if err := json.Unmarshal(resp.Body.Bytes(), &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.TotalEntries != tc.entries || got.TotalCompletions != tc.entries || len(got.Steps) != 2 {
+				t.Fatalf("unexpected counts: %+v", got)
+			}
+			for _, median := range []*float64{got.OverallMedianSeconds, got.Steps[0].MedianDwellSeconds, got.Steps[1].MedianSecondsFromPrevious} {
+				if median == nil || *median != 1 {
+					t.Fatalf("expected one second timing: %s", resp.Body)
+				}
+			}
+			if tc.query != "breakdown=device&breakdown_limit=2" {
+				if bytes.Contains(resp.Body.Bytes(), []byte(`"breakdown"`)) {
+					t.Fatalf("unexpected breakdown: %s", resp.Body)
+				}
+				return
+			}
+			b := got.Breakdown
+			if b == nil || b.Dimension != "device" || b.Limit != 2 || len(b.Segments) != 3 {
+				t.Fatalf("unexpected breakdown: %+v", b)
+			}
+			for i, value := range []string{"Mobile", "Desktop", ""} {
+				s := b.Segments[i]
+				if s.Value != value || s.TotalEntries != 3-i || s.IsOther != (i == 2) {
+					t.Errorf("segment %d: %+v", i, s)
+				}
+			}
+		})
+	}
+	for _, query := range []string{"breakdown=invalid", "breakdown_limit=0", "breakdown_limit=x", "filter=bad", "cohort_goal_id=bad", "funnel_id=bad"} {
+		if resp := request(query); resp.Code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, body %s", query, resp.Code, resp.Body)
+		}
+	}
+	funnel.ID = uuid.New()
+	if resp := request(""); resp.Code != http.StatusNotFound {
+		t.Fatalf("missing funnel: status %d, body %s", resp.Code, resp.Body)
 	}
 }

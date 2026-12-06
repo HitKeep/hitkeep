@@ -214,14 +214,16 @@ func (s *Store) queryRawSessionKpis(
 		FROM hits h
 		WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?%s
 		GROUP BY h.site_id, h.session_id, h.page_id
+	), ordered_pages AS (
+		SELECT *, COALESCE(LEAD(first_hit) OVER (PARTITION BY session_id ORDER BY first_hit, page_id),
+			last_hit) AS next_hit
+		FROM pages
 	), session_metrics AS (
 		SELECT h.session_id, SUM(h.pvs) AS pvs,
-			COALESCE(SUM(least(v.visible_ms, %d)) FILTER (WHERE v.visible_ms IS NOT NULL) / 1000.0,
-				epoch(MAX(h.last_hit) - MIN(h.first_hit))) AS duration,
+			SUM(COALESCE(%s, 0)) AS duration,
 			BOOL_OR(h.has_paid) AS has_paid,
 			BOOL_OR(h.has_paid_measured) AS has_paid_measured
-		FROM pages h
-		LEFT JOIN page_visible_time v ON v.site_id = h.site_id AND v.page_id = h.page_id
+		FROM ordered_pages h %s
 		GROUP BY h.session_id
 	)
 	SELECT COALESCE(SUM(pvs), 0), COUNT(session_id), COUNT(*) FILTER (WHERE pvs = 1),
@@ -229,7 +231,7 @@ func (s *Store) queryRawSessionKpis(
 		COUNT(*) FILTER (WHERE has_paid),
 		COUNT(*) FILTER (WHERE has_paid_measured)
 	FROM session_metrics
-	`, filterSQL, api.MaxPageVisibleTimeMS)
+	`, filterSQL, triangulatedPageDurationSQL("v.visible_ms", "h.first_hit", "h.next_hit"), pageVisibleTimeJoin)
 
 	cacheKey := ""
 	if filterSQL == "" {

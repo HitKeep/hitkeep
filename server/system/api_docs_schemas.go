@@ -988,14 +988,48 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 				"completions": map[string]any{"type": "integer"},
 			},
 		},
+		"EntryJourney": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"entry_source":            map[string]any{"type": "string"},
+				"landing_path":            map[string]any{"type": "string"},
+				"next_path":               map[string]any{"type": []string{"string", "null"}},
+				"sessions":                map[string]any{"type": "integer"},
+				"completions":             map[string]any{"type": "integer"},
+				"conversion_rate":         map[string]any{"type": "number"},
+				"median_duration_seconds": map[string]any{"type": "number", "minimum": 0, "description": "Median landing-page dwell among sessions with timing evidence."},
+			},
+		},
 		"FunnelStepStats": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"step_index":      map[string]any{"type": "integer"},
-				"name":            map[string]any{"type": "string"},
-				"visitors":        map[string]any{"type": "integer"},
-				"dropoff":         map[string]any{"type": "integer"},
-				"conversion_rate": map[string]any{"type": "number"},
+				"step_index":                   map[string]any{"type": "integer"},
+				"name":                         map[string]any{"type": "string"},
+				"visitors":                     map[string]any{"type": "integer"},
+				"dropoff":                      map[string]any{"type": "integer"},
+				"conversion_rate":              map[string]any{"type": "number"},
+				"median_seconds_from_previous": map[string]any{"type": "number", "minimum": 0, "description": "Median elapsed seconds since the previous step among sessions reaching this step."},
+				"median_dwell_seconds":         map[string]any{"type": "number", "minimum": 0, "description": "Median page dwell using visible time when measured, otherwise time to the next pageview."},
+			},
+		},
+		"FunnelBreakdownSegment": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"value":                   map[string]any{"type": "string"},
+				"is_other":                map[string]any{"type": "boolean", "description": "True for sessions outside the named segments."},
+				"steps":                   map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/FunnelStepStats"}},
+				"total_entries":           map[string]any{"type": "integer"},
+				"total_completions":       map[string]any{"type": "integer"},
+				"overall_conversion_rate": map[string]any{"type": "number"},
+				"overall_median_seconds":  map[string]any{"type": "number", "minimum": 0},
+			},
+		},
+		"FunnelBreakdown": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"dimension": map[string]any{"type": "string"},
+				"limit":     map[string]any{"type": "integer"},
+				"segments":  map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/FunnelBreakdownSegment"}},
 			},
 		},
 		"FunnelStats": map[string]any{
@@ -1007,6 +1041,8 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 				"total_entries":           map[string]any{"type": "integer"},
 				"total_completions":       map[string]any{"type": "integer"},
 				"overall_conversion_rate": map[string]any{"type": "number"},
+				"overall_median_seconds":  map[string]any{"type": "number", "minimum": 0, "description": "Median time from the first to the last step among completing sessions."},
+				"breakdown":               map[string]any{"$ref": "#/components/schemas/FunnelBreakdown"},
 			},
 		},
 	}

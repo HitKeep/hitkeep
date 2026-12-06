@@ -893,7 +893,8 @@
             "language": "Lingua: {{value}}",
             "page": "Pagina: {{value}}",
             "source": "Sorgente: {{value}}",
-            "browser": "Browser: {{value}}"
+            "browser": "Browser: {{value}}",
+            "landing": "Pagina di ingresso: {{value}}"
         },
         "kpis": {
             "conversionRate": "Tasso di conversione"
@@ -1105,7 +1106,8 @@
             "completions": "Completamenti",
             "next": "Pagina successiva",
             "rate": "Tasso",
-            "exit": "Fine sessione"
+            "exit": "Fine sessione",
+            "medianTime": "Durata mediana"
         },
         "alerts": {
             "spike": "Picco di traffico",
@@ -1271,7 +1273,11 @@
         "steps": {
             "title": "Prestazioni dei passaggi",
             "retention": "{{rate}}% mantenuto",
-            "dropoff": "{{count}} abbandoni"
+            "dropoff": "{{count}} abbandoni",
+            "completionTime": "Tempo mediano di completamento: {{duration}}",
+            "transitionTime": "{{duration}} di mediana fino al passaggio successivo",
+            "dwellTime": "Tempo mediano sulla pagina: {{duration}}",
+            "largestDropoff": "Abbandono maggiore"
         },
         "list": {
             "title": "Funnel",
@@ -1333,6 +1339,25 @@
             "droppedSuffix": "abbandonati",
             "retention": "retention",
             "entry": "Ingresso"
+        },
+        "breakdown": {
+            "label": "Suddivisione",
+            "none": "Nessuna",
+            "segment": "Segmento",
+            "other": "Altri",
+            "step": "Passaggio {{index}}",
+            "medianTime": "Tempo mediano di completamento",
+            "vsFunnel": "Differenza rispetto al tasso di conversione complessivo del funnel",
+            "dimensions": {
+                "entry_source": "Sorgente di ingresso",
+                "landing": "Pagina di ingresso",
+                "device": "Dispositivo",
+                "country": "Paese",
+                "browser": "Browser",
+                "utm_source": "Sorgente UTM",
+                "utm_campaign": "Campagna UTM",
+                "ai_source": "Sorgente IA"
+            }
         }
     },
     "utm": {

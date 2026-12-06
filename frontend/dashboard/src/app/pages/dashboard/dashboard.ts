@@ -22,7 +22,7 @@ import { REALTIME_ALL_ANALYTICS_KINDS } from '@services/realtime.service';
 import { TrafficChart } from '@features/analytics/components/traffic-chart';
 import { MetricCardGroup, MetricCardGroupAction, MetricCardGroupRowClick, MetricCardGroupTab } from '@features/analytics/components/metric-card-group';
 import { SearchConsoleDrilldown } from '@features/analytics/components/search-console-drilldown';
-import type { Funnel, GoalStats, MetricStat, SiteStats } from '@models/analytics.types';
+import { FUNNEL_BREAKDOWN_DIMENSIONS, type Funnel, type GoalStats, type MetricStat, type SiteStats } from '@models/analytics.types';
 import type { ConversionSubject } from '@features/analytics/models/conversion-subject';
 import { WorkflowProgress, type WorkflowProgressStep } from '@components/workflow-progress/workflow-progress';
 import { ExportSplitButton, ExportStatusBanner } from '@components/export-split-button/export-split-button';
@@ -50,7 +50,8 @@ import { NavigationNoticeService } from '@services/navigation-notice.service';
 
 import { EntryJourneysCard } from '@features/analytics/components/entry-journeys-card';
 import { EarlyWarningStrip } from '@features/analytics/components/early-warning-strip';
-type MetricFilterType = 'entry_source' | 'path' | 'referrer' | 'device' | 'country' | 'city' | 'provider' | 'asn' | 'browser' | 'language' | 'ai_bot' | 'ai_bot_category' | 'ai_source';
+const DASHBOARD_FILTER_TYPES = [...FUNNEL_BREAKDOWN_DIMENSIONS, 'path', 'referrer', 'city', 'provider', 'asn', 'language', 'ai_bot', 'ai_bot_category'] as const;
+type MetricFilterType = (typeof DASHBOARD_FILTER_TYPES)[number];
 type DashboardMetricAction = MetricFilterType | ConversionSubject['kind'];
 interface MetricFilter {
     type: MetricFilterType;
@@ -595,7 +596,21 @@ export class Dashboard {
         return { name, value, valueLabel };
     }
     constructor() {
+        let previousFilters: string[] = [];
         this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+            const rawFilters = params.getAll('filter');
+            if (rawFilters.length !== previousFilters.length || rawFilters.some((item, i) => item !== previousFilters[i])) {
+                const filters = new Map<MetricFilterType, string>();
+                for (const raw of rawFilters) {
+                    const separator = raw.indexOf(':');
+                    if (separator < 1) continue;
+                    const type = DASHBOARD_FILTER_TYPES.find((allowed) => allowed === raw.slice(0, separator));
+                    const value = raw.slice(separator + 1);
+                    if (type && value.trim()) filters.set(type, value);
+                }
+                this.activeFilters.set(Array.from(filters, ([type, value]) => ({ type, value })));
+                previousFilters = rawFilters;
+            }
             const goalId = params.get('goal');
             const funnelId = params.get('funnel');
             this.requestedConversion.set(goalId ? { kind: 'goal', id: goalId } : funnelId ? { kind: 'funnel', id: funnelId } : null);
@@ -907,10 +922,12 @@ export class Dashboard {
         });
     }
 
-    protected clearConversionSubject() {
+    protected clearConversionSubject(clearRouteFilters = false) {
         if (this.selectedConversion()) this.selectedConversion.set(null);
         if (this.requestedConversion()) this.requestedConversion.set(null);
-        void this.router.navigate([], { relativeTo: this.route, queryParams: { goal: null, funnel: null }, queryParamsHandling: 'merge', replaceUrl: true });
+        const queryParams: Record<string, null> = { goal: null, funnel: null };
+        if (clearRouteFilters && this.route.snapshot.queryParamMap.has('filter')) queryParams['filter'] = null;
+        void this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', replaceUrl: true });
     }
 
     protected filterDimension(type: MetricFilterType, value: string) {
@@ -922,11 +939,20 @@ export class Dashboard {
 
     protected clearFilter() {
         this.activeFilters.set([]);
-        this.clearConversionSubject();
+        this.clearConversionSubject(true);
     }
 
     protected removeFilter(type: MetricFilterType, value: string) {
-        this.activeFilters.update((filters) => filters.filter((filter) => !(filter.type === type && filter.value === value)));
+        const next = this.activeFilters().filter((filter) => !(filter.type === type && filter.value === value));
+        this.activeFilters.set(next);
+        if (!this.route.snapshot.queryParamMap.has('filter')) return;
+        const encoded = next.map((filter) => `${filter.type}:${filter.value}`);
+        void this.router.navigate([], {
+            relativeTo: this.route,
+            queryParams: { filter: encoded.length ? encoded : null },
+            queryParamsHandling: 'merge',
+            replaceUrl: true
+        });
     }
 
     protected activeFilterValue(type: MetricFilterType): string | null {
@@ -936,6 +962,15 @@ export class Dashboard {
     private filterLabel(filter: MetricFilter): string {
         let label: string;
         switch (filter.type) {
+            case 'landing':
+                label = this.transloco.translate('common.filters.landing', { value: filter.value });
+                break;
+            case 'utm_source':
+                label = this.transloco.translate('ecommerce.filters.utmSource', { value: filter.value });
+                break;
+            case 'utm_campaign':
+                label = this.transloco.translate('utm.filters.campaign', { value: filter.value });
+                break;
             case 'path':
                 label = this.transloco.translate('common.filters.page', {
                     value: filter.value

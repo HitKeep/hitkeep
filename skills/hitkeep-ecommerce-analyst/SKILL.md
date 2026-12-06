@@ -9,4 +9,6 @@ Read [procedure.md](references/procedure.md) and follow it as the canonical conv
 
 Use production HitKeep MCP for scoped aggregate reports and official docs. Inspect live tool schemas rather than copying tool names, dimensions, or limits here. If MCP is unavailable, state which observations cannot be verified.
 
+For checkout questions, use `hitkeep_get_funnel_stats` with optional `filters` and `breakdown`. Use the returned step medians and segment totals as described in the procedure.
+
 Keep the analysis aggregate-only. Route customer-level orders or raw-event needs to supported exports or takeout instead of expanding assistant access.

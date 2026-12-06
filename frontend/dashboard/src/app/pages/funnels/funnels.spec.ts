@@ -6,7 +6,7 @@ import { TranslocoTestingModule } from '@jsverse/transloco';
 import { TRANSLOCO_LOCALE_CONFIG, TRANSLOCO_LOCALE_LANG_MAPPING, TranslocoLocaleService } from '@jsverse/transloco-locale';
 import { Observable, of, Subject } from 'rxjs';
 import { vi } from 'vitest';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 
 import { AnalyticsService } from '@services/analytics.service';
 import { StatsService } from '@features/analytics/services/stats.service';
@@ -15,7 +15,10 @@ import { Funnels } from './funnels';
 import { AccessService } from '@services/access.service';
 import { ConfirmationService } from '@openng/optimus-ui/api';
 import { flushAnnotations } from '@testing/annotations';
-import { Funnel, FunnelSeriesPoint } from '@models/analytics.types';
+import { Funnel, FunnelSeriesPoint, FunnelStats } from '@models/analytics.types';
+
+import { ShareService } from '@services/share.service';
+import en from '../../../../public/i18n/en.json';
 
 describe('Funnels', () => {
     const stats = signal({
@@ -63,59 +66,21 @@ describe('Funnels', () => {
         getFunnels: vi.fn<AnalyticsService['getFunnels']>(() => of([])),
         deleteFunnel: vi.fn<AnalyticsService['deleteFunnel']>(() => of(undefined)),
         getFunnelTimeseries: vi.fn<() => Observable<FunnelSeriesPoint[]>>(() => of<FunnelSeriesPoint[]>([])),
-        getFunnelStats: vi.fn(() => of(null))
+        getFunnelStats: vi.fn<AnalyticsService['getFunnelStats']>()
     };
 
     const funnel: Funnel = { id: 'funnel-1', site_id: 'site-1', name: 'Signup', steps: [{ type: 'path', value: '/' }], created_at: '2026-01-01T00:00:00Z' };
 
     beforeEach(async () => {
         vi.clearAllMocks();
+        analyticsServiceStub.getFunnelStats.mockReset().mockReturnValue(of({ ...funnel, funnel_id: funnel.id, steps: [], total_entries: 0, total_completions: 0, overall_conversion_rate: 0 }));
         analyticsServiceStub.getFunnels.mockReset();
         analyticsServiceStub.getFunnelTimeseries.mockReset();
 
         await TestBed.configureTestingModule({
             imports: [
                 TranslocoTestingModule.forRoot({
-                    langs: {
-                        en: {
-                            nav: { funnels: 'Funnels' },
-                            common: {
-                                metricGroups: {
-                                    content: 'Content',
-                                    acquisition: 'Acquisition',
-                                    audience: 'Audience',
-                                    location: 'Location',
-                                    network: 'Network'
-                                },
-                                metrics: {
-                                    topPages: 'Top pages',
-                                    topSources: 'Top sources',
-                                    devices: 'Devices',
-                                    countries: 'Countries',
-                                    cities: 'Cities',
-                                    providers: 'Providers',
-                                    asns: 'ASNs'
-                                },
-                                filters: {
-                                    page: 'Page: {{value}}',
-                                    source: 'Source: {{value}}',
-                                    device: 'Device: {{value}}',
-                                    country: 'Country: {{value}}',
-                                    city: 'City: {{value}}',
-                                    provider: 'Provider: {{value}}',
-                                    asn: 'ASN: {{value}}'
-                                }
-                            },
-                            funnels: {
-                                kpis: {
-                                    funnels: 'Funnels',
-                                    entries: 'Entries',
-                                    completions: 'Completions',
-                                    completionRate: 'Completion rate'
-                                }
-                            }
-                        }
-                    },
+                    langs: { en },
                     translocoConfig: {
                         availableLangs: ['en'],
                         defaultLang: 'en'
@@ -224,10 +189,91 @@ describe('Funnels', () => {
         expect(page['subjectControl'].value).toBe(funnel.id);
         expect(page['trafficEnabled']()).toBe(true);
         expect(analyticsServiceStub.getFunnelTimeseries).toHaveBeenCalledTimes(2);
-        expect(analyticsServiceStub.getFunnelStats).toHaveBeenCalledWith('site-1', funnel.id, expect.any(String), expect.any(String));
+        expect(analyticsServiceStub.getFunnelStats).toHaveBeenCalledWith('site-1', funnel.id, expect.any(String), expect.any(String), undefined);
+    });
+
+    it('shows measured timings, the largest loss and a navigable segment comparison', async () => {
+        vi.spyOn(TestBed.inject(ActivatedRoute), 'queryParamMap', 'get').mockReturnValue(of(convertToParamMap({ funnel: funnel.id, breakdown: 'landing' })));
+        analyticsServiceStub.getFunnels.mockReturnValue(of([funnel]));
+        const steps = [
+            { step_index: 0, name: '/start', visitors: 20, dropoff: 0, conversion_rate: 100, median_seconds_from_previous: 999, median_dwell_seconds: 0 },
+            { step_index: 1, name: '/cart', visitors: 10, dropoff: 10, conversion_rate: 50, median_seconds_from_previous: 42, median_dwell_seconds: null },
+            { step_index: 2, name: 'purchase', visitors: 8, dropoff: 2, conversion_rate: 80, median_seconds_from_previous: null }
+        ];
+        const segment = { value: '/x:y', steps, total_entries: 10, total_completions: 3, overall_conversion_rate: 30, overall_median_seconds: 80 };
+        const otherSteps = steps.map((step, i) => (i === 0 ? { ...step, visitors: 50 } : step));
+        const stats: FunnelStats = {
+            funnel_id: funnel.id,
+            name: funnel.name,
+            steps,
+            total_entries: 20,
+            total_completions: 8,
+            overall_conversion_rate: 40,
+            overall_median_seconds: 120,
+            breakdown: { dimension: 'landing', limit: 10, segments: [{ ...segment, value: '', is_other: true, steps: otherSteps, total_entries: 50, overall_median_seconds: null }, segment] }
+        };
+        analyticsServiceStub.getFunnelStats.mockReturnValue(of(stats));
+        const fixture = TestBed.createComponent(Funnels);
+        const page = fixture.componentInstance;
+        TestBed.tick();
+        const element: HTMLElement = fixture.nativeElement;
+        await vi.waitFor(() => expect(element.querySelectorAll('ol > li')).toHaveLength(3));
+        const list = element.querySelector('ol')!;
+        expect(list.textContent).toContain('Median time on page 0s');
+        expect(list.textContent).toContain('42s median to next step');
+        expect(list.textContent?.match(/median to next step/g)).toHaveLength(1);
+        expect(list.children[1].textContent).toContain('Largest drop-off');
+        expect(list.textContent?.match(/Largest drop-off/g)).toHaveLength(1);
+        expect(element.textContent).toContain('Median completion time 2m');
+        const table = element.querySelector('[data-testid="funnel-breakdown-table"]')!;
+        const link = table.querySelector('a')!;
+        expect(table.querySelectorAll('a')).toHaveLength(1);
+        const url = new URL(link.href);
+        expect(url.pathname).toBe('/dashboard');
+        expect(url.searchParams.get('filter')).toBe('landing:/x:y');
+        expect(url.searchParams.get('funnel')).toBe(funnel.id);
+        const rowKeys = Array.from(table.querySelectorAll('[data-row-key]')).map((el) => el.getAttribute('data-row-key'));
+        expect(rowKeys).toEqual(['v:/x:y', '__other__']);
+        expect(table.querySelector('[data-row-key="v:/x:y"]')?.textContent).toContain('42s');
+        expect(table.textContent?.match(/-10.0 pp/g)).toHaveLength(1);
+        expect(table.querySelector('[data-row-key="__other__"]')?.textContent).toContain('—');
+        expect(analyticsServiceStub.getFunnelStats).toHaveBeenCalledWith('site-1', funnel.id, expect.any(String), expect.any(String), { breakdown: 'landing' });
+
+        TestBed.inject(ShareService).setToken('share');
+        fixture.detectChanges();
+        expect(table.querySelector('a')).toBeNull();
+        const navigation = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        page['selectBreakdown'](null);
+        expect(page['breakdown']()).toBe('');
+        expect(navigation).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: { breakdown: null } }));
+    });
+
+    it('encodes optional stats parameters while preserving four-argument requests', () => {
+        const service = TestBed.runInInjectionContext(() => new AnalyticsService());
+        const http = TestBed.inject(HttpTestingController);
+        service.getFunnelStats('s', 'f', 'from', 'to').subscribe();
+        http.expectOne('/api/sites/s/funnels/f/stats?from=from&to=to').flush({});
+        service
+            .getFunnelStats('s', 'f', undefined, undefined, {
+                breakdown: 'landing',
+                breakdownLimit: 5,
+                filters: [
+                    { type: 'device', value: 'Mobile' },
+                    { type: 'landing', value: '/x:y' }
+                ]
+            })
+            .subscribe();
+        const req = http.expectOne((request) => request.url.endsWith('/funnels/f/stats'));
+        expect(req.request.params.get('breakdown')).toBe('landing');
+        expect(req.request.params.get('breakdown_limit')).toBe('5');
+        expect(req.request.params.getAll('filter')).toEqual(['device:Mobile', 'landing:/x:y']);
+        req.flush({});
+        http.verify();
     });
 
     it('cancels the previous site lookup and reloads definitions after create and delete', async () => {
+        vi.spyOn(TestBed.inject(ActivatedRoute), 'queryParamMap', 'get').mockReturnValue(of(convertToParamMap({ funnel: funnel.id, breakdown: 'entry_source' })));
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
         const old = new Subject<Funnel[]>();
         const created = { ...funnel, site_id: 'site-2' };
         analyticsServiceStub.getFunnels
@@ -240,6 +286,8 @@ describe('Funnels', () => {
         const site = TestBed.inject(SiteService).activeSite;
         site.set({ ...site()!, id: 'site-2' });
         await TestBed.inject(ApplicationRef).whenStable();
+        expect(page['breakdown']()).toBe('');
+        expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: { funnel: null, breakdown: null } }));
         expect(old.observed).toBe(false);
         old.next([funnel]);
         expect(page['funnels']()).toEqual([]);

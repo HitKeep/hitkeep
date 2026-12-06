@@ -56,7 +56,7 @@ func TestBoundScopeReadsOnlyItsSite(t *testing.T) {
 		{StartsAt: time.Date(2026, 9, 10, 0, 0, 0, 0, time.UTC), Body: "Pricing launch"},
 		{StartsAt: time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC), Body: "Outside the window"},
 	} {
-		if _, err := store.CreateAnnotation(context.Background(), siteID, input, authorID); err != nil {
+		if _, err := store.CreateAnnotation(t.Context(), siteID, input, authorID); err != nil {
 			t.Fatalf("create annotation: %v", err)
 		}
 	}
@@ -75,7 +75,7 @@ func TestBoundScopeReadsOnlyItsSite(t *testing.T) {
 	}
 
 	// A model that names another site anyway still reads the bound one.
-	raw, err := tool.Execute(context.Background(), []byte(`{"site_id":"`+uuid.NewString()+`"}`))
+	raw, err := tool.Execute(t.Context(), []byte(`{"site_id":"`+uuid.NewString()+`"}`))
 	if err != nil {
 		t.Fatalf("execute annotations tool: %v", err)
 	}
@@ -145,7 +145,7 @@ func TestGoAIKeepsInternalErrorsFromTheModel(t *testing.T) {
 		{fmt.Errorf("query events: %w", errors.New(`duckdb: table "hits" is locked`)), false},
 	} {
 		tool := Define("probe", "Probe", "Probe.", func(context.Context, Call, Target) (struct{}, error) { return struct{}{}, tc.err })
-		_, err := goaiTool(t, scope, tool).Execute(context.Background(), []byte(`{}`))
+		_, err := goaiTool(t, scope, tool).Execute(t.Context(), []byte(`{}`))
 		if shown := err != nil && err.Error() == tc.err.Error(); shown != tc.wantShown {
 			t.Errorf("%v reached the model as %v", tc.err, err)
 		}
@@ -213,14 +213,14 @@ func TestBreakdownToolReadsTrackedHits(t *testing.T) {
 		if i < 3 {
 			hit.Referrer = &hn
 		}
-		if err := store.CreateHit(context.Background(), hit); err != nil {
+		if err := store.CreateHit(t.Context(), hit); err != nil {
 			t.Fatal(err)
 		}
 	}
 	scope := Scope{SiteID: siteID, Resolve: func(_ context.Context, id uuid.UUID) (Site, error) {
 		return Site{ID: id, Control: store, Analytics: store}, nil
 	}, From: time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC), To: time.Date(2026, 9, 30, 0, 0, 0, 0, time.UTC)}
-	raw, err := goaiTool(t, scope, Breakdown).Execute(context.Background(), []byte(`{"dimension":"referrer","compare_from":"2026-08-01T00:00:00Z","compare_to":"2026-08-31T00:00:00Z"}`))
+	raw, err := goaiTool(t, scope, Breakdown).Execute(t.Context(), []byte(`{"dimension":"referrer","compare_from":"2026-08-01T00:00:00Z","compare_to":"2026-08-31T00:00:00Z"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,7 @@ func TestBreakdownToolReadsTrackedHits(t *testing.T) {
 	if !strings.Contains(top.Name, "ycombinator") || top.Pageviews != 3 || *top.PageviewChange != 3 || *body.Data.PageviewChange != 5 {
 		t.Fatalf("breakdown = %+v, top = %+v", body.Data, top)
 	}
-	if _, err := goaiTool(t, scope, Breakdown).Execute(context.Background(), []byte(`{"dimension":"ip_address"}`)); err == nil || !strings.Contains(err.Error(), "invalid dimension") {
+	if _, err := goaiTool(t, scope, Breakdown).Execute(t.Context(), []byte(`{"dimension":"ip_address"}`)); err == nil || !strings.Contains(err.Error(), "invalid dimension") {
 		t.Fatalf("unknown dimension error = %v", err)
 	}
 }
@@ -251,11 +251,11 @@ func goaiTool(t *testing.T, scope Scope, tool Tool) goaisdk.Tool {
 func setupAnnotationsStore(t *testing.T) (*database.Store, uuid.UUID, uuid.UUID) {
 	t.Helper()
 	store := testdb.Shared(t)
-	userID, err := store.CreateUser(context.Background(), "notes@example.com", "hash")
+	userID, err := store.CreateUser(t.Context(), "notes@example.com", "hash")
 	if err != nil {
 		t.Fatalf("create user: %v", err)
 	}
-	site, err := store.CreateSite(context.Background(), userID, "notes.example")
+	site, err := store.CreateSite(t.Context(), userID, "notes.example")
 	if err != nil {
 		t.Fatalf("create site: %v", err)
 	}
@@ -443,5 +443,21 @@ func TestEventDiscoveryPreservesInclusiveDSTAndOffsetRanges(t *testing.T) {
 	}
 	if _, err := goaiTool(t, scope, EventBreakdown).Execute(t.Context(), []byte(`{"event_name":"edge","from":"2026-10-26T00:00:00Z","to":"2026-10-25T00:00:00Z"}`)); err == nil {
 		t.Fatal("inverted range accepted")
+	}
+}
+
+func TestFunnelStatsRejectsInvalidInputs(t *testing.T) {
+	siteID := uuid.New()
+	scope := Scope{SiteID: siteID, Resolve: func(context.Context, uuid.UUID) (Site, error) { return Site{ID: siteID}, nil }}
+	tool := goaiTool(t, scope, FunnelStats)
+	for _, tc := range []struct{ fields, message string }{
+		{`"breakdown":"invalid"`, "invalid breakdown dimension"},
+		{`"breakdown_limit":-1`, "invalid breakdown_limit"},
+		{`"filters":[{"type":"invalid","value":"x"}]`, "invalid filter type"},
+	} {
+		raw := fmt.Sprintf(`{"funnel_id":%q,%s}`, uuid.NewString(), tc.fields)
+		if _, err := tool.Execute(t.Context(), []byte(raw)); err == nil || !strings.Contains(err.Error(), tc.message) {
+			t.Errorf("%s: got %v, want %q", raw, err, tc.message)
+		}
 	}
 }

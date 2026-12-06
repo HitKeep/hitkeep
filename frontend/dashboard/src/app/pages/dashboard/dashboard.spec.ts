@@ -84,6 +84,7 @@ describe('Dashboard', () => {
                         en: {
                             common: {
                                 metrics: { allMatchingPages: 'All matching pages', medianVisibleTime: 'Visible time (median)' },
+                                filters: { landing: 'Landing page: {{value}}' },
                                 loadingSiteData: 'Loading site data',
                                 actions: { close: 'Close' },
                                 durationMinutesSeconds: '{{minutes}}m {{seconds}}s',
@@ -910,6 +911,27 @@ describe('Dashboard', () => {
         ).stats();
         expect(dashboardStats?.top_countries).toEqual([{ name: 'DE', value: 4 }]);
         expect(dashboardStats?.top_languages).toEqual([{ name: 'de', value: 3 }]);
+    });
+
+    it('loads a funnel and repeated dimension filters from the URL and preserves colons in values', async () => {
+        const router = TestBed.inject(Router);
+        await router.navigate([], { queryParams: { funnel: 'signup', filter: ['landing:/offers:a', 'utm_campaign:launch', 'country:', 'invalid', 'unknown:x'] } });
+        expect(component['requestedConversion']()).toEqual({ kind: 'funnel', id: 'signup' });
+        expect(component['activeFilters']()).toEqual([
+            { type: 'landing', value: '/offers:a' },
+            { type: 'utm_campaign', value: 'launch' }
+        ]);
+        expect(component['filterLabel'](component['activeFilters']()[0])).toContain('Landing page: /offers:a');
+        component['removeFilter']('landing', '/offers:a');
+        await fixture.whenStable();
+        expect(router.parseUrl(router.url).queryParamMap.getAll('filter')).toEqual(['utm_campaign:launch']);
+        await router.navigate([], { queryParams: { funnel: 'different' }, queryParamsHandling: 'merge' });
+        expect(component['activeFilters']()).toEqual([{ type: 'utm_campaign', value: 'launch' }]);
+        component['clearFilter']();
+        await fixture.whenStable();
+        expect(router.parseUrl(router.url).queryParamMap.getAll('filter')).toEqual([]);
+        expect(router.parseUrl(router.url).queryParamMap.get('funnel')).toBeNull();
+        expect(component['activeFilters']()).toEqual([]);
     });
 
     it('renders active filters and the takeout export through the shared toolbar atoms', () => {

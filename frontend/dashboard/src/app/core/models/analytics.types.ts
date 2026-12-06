@@ -747,12 +747,33 @@ export interface Funnel {
     created_at: string;
 }
 
+export const FUNNEL_BREAKDOWN_DIMENSIONS = ['entry_source', 'landing', 'device', 'country', 'browser', 'utm_source', 'utm_campaign', 'ai_source'] as const;
+export type FunnelBreakdownDimension = (typeof FUNNEL_BREAKDOWN_DIMENSIONS)[number];
+
 export interface FunnelStepStats {
     step_index: number;
     name: string;
     visitors: number;
     dropoff: number;
     conversion_rate: number;
+    median_seconds_from_previous?: number | null;
+    median_dwell_seconds?: number | null;
+}
+
+export interface FunnelBreakdownSegment {
+    value: string;
+    is_other?: boolean;
+    steps: FunnelStepStats[];
+    total_entries: number;
+    total_completions: number;
+    overall_conversion_rate: number;
+    overall_median_seconds?: number | null;
+}
+
+export interface FunnelBreakdown {
+    dimension: FunnelBreakdownDimension;
+    limit: number;
+    segments: FunnelBreakdownSegment[];
 }
 
 export interface FunnelStats {
@@ -762,6 +783,8 @@ export interface FunnelStats {
     total_entries: number;
     total_completions: number;
     overall_conversion_rate: number;
+    overall_median_seconds?: number | null;
+    breakdown?: FunnelBreakdown | null;
 }
 
 export interface AssistantConnection {

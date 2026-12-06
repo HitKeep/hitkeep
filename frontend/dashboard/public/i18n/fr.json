@@ -893,7 +893,8 @@
             "language": "Langue: {{value}}",
             "page": "Page: {{value}}",
             "source": "Source: {{value}}",
-            "browser": "Navigateur : {{value}}"
+            "browser": "Navigateur : {{value}}",
+            "landing": "Page d’entrée : {{value}}"
         },
         "kpis": {
             "conversionRate": "Taux de conversion"
@@ -1105,7 +1106,8 @@
             "completions": "Conversions",
             "next": "Page suivante",
             "rate": "Taux",
-            "exit": "Fin de session"
+            "exit": "Fin de session",
+            "medianTime": "Durée médiane"
         },
         "alerts": {
             "spike": "Pic de trafic",
@@ -1271,7 +1273,11 @@
         "steps": {
             "title": "Performance des étapes",
             "retention": "{{rate}} % retenus",
-            "dropoff": "{{count}} abandons"
+            "dropoff": "{{count}} abandons",
+            "completionTime": "Temps médian de conversion : {{duration}}",
+            "transitionTime": "{{duration}} en médiane jusqu’à l’étape suivante",
+            "dwellTime": "Temps médian sur la page : {{duration}}",
+            "largestDropoff": "Plus forte perte"
         },
         "list": {
             "title": "Entonnoirs",
@@ -1333,6 +1339,25 @@
             "droppedSuffix": "abandons",
             "retention": "rétention",
             "entry": "Entrée"
+        },
+        "breakdown": {
+            "label": "Ventilation",
+            "none": "Aucune",
+            "segment": "Segment",
+            "other": "Autres",
+            "step": "Étape {{index}}",
+            "medianTime": "Temps médian de conversion",
+            "vsFunnel": "Écart par rapport au taux de conversion global de l’entonnoir",
+            "dimensions": {
+                "entry_source": "Source d’entrée",
+                "landing": "Page d’entrée",
+                "device": "Appareil",
+                "country": "Pays",
+                "browser": "Navigateur",
+                "utm_source": "Source UTM",
+                "utm_campaign": "Campagne UTM",
+                "ai_source": "Source IA"
+            }
         }
     },
     "utm": {

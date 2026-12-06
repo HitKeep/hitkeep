@@ -1,12 +1,40 @@
 package database
 
 import (
+	"slices"
 	"testing"
+	"time"
 
-	"github.com/google/go-cmp/cmp"
+	"github.com/google/uuid"
 
 	"hitkeep/api"
 )
+
+func TestLandingFilterIncludesLaterHits(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, _, site := setupAppenderStore(t)
+	session := uuid.New()
+	start := time.Now().UTC()
+	for _, h := range []api.Hit{
+		{SessionID: session, Path: "/landing", Timestamp: start},
+		{SessionID: session, Path: "/later", Timestamp: start.Add(time.Minute)},
+		{SessionID: uuid.New(), Path: "/later", Timestamp: start},
+		{SessionID: uuid.New(), Path: " ", Timestamp: start},
+	} {
+		h.SiteID, h.PageID = site.ID, uuid.New()
+		if err := store.CreateHit(ctx, &h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for value, want := range map[string]int{"/landing": 2, " UNKNOWN ": 1, "(unknown)": 1} {
+		clause, args := buildHitFilter("landing", value, "h", false)
+		var count int
+		if err := store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM hits h WHERE h.site_id = ?"+clause, append([]any{site.ID}, args...)...).Scan(&count); err != nil || count != want {
+			t.Fatalf("landing %q cohort count=%d, want %d, err=%v", value, count, want, err)
+		}
+	}
+}
 
 func TestBuildHitFilter(t *testing.T) {
 	t.Parallel()
@@ -92,6 +120,8 @@ func TestBuildHitFilter(t *testing.T) {
 			wantClause: " AND hk_ai_source(h.referrer) = ?",
 			wantArgs:   []any{"ChatGPT"},
 		},
+		{name: "AI source none", field: "ai_source", value: "(None)", wantClause: " AND hk_ai_source(h.referrer) IS NULL"},
+		{name: "AI source none alias", field: "ai_source", value: " nOnE ", wantClause: " AND hk_ai_source(h.referrer) IS NULL"},
 	}
 
 	for _, tt := range tests {
@@ -100,8 +130,8 @@ func TestBuildHitFilter(t *testing.T) {
 			if clause != tt.wantClause {
 				t.Fatalf("unexpected clause: got %q want %q", clause, tt.wantClause)
 			}
-			if diff := cmp.Diff(tt.wantArgs, args); diff != "" {
-				t.Fatalf("unexpected args (-want +got):\n%s", diff)
+			if !slices.Equal(args, tt.wantArgs) {
+				t.Fatalf("unexpected args: got %#v want %#v", args, tt.wantArgs)
 			}
 		})
 	}
@@ -118,7 +148,7 @@ func TestBuildHitFiltersIncludesUTMClauses(t *testing.T) {
 	if clause != wantClause {
 		t.Fatalf("unexpected clause: got %q want %q", clause, wantClause)
 	}
-	if diff := cmp.Diff([]any{"paid", "/pricing"}, args); diff != "" {
-		t.Fatalf("unexpected args (-want +got):\n%s", diff)
+	if !slices.Equal(args, []any{"paid", "/pricing"}) {
+		t.Fatalf("unexpected args: got %#v want %#v", args, []any{"paid", "/pricing"})
 	}
 }

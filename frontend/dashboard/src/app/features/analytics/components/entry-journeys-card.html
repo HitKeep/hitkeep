@@ -78,6 +78,9 @@
         <ng-template appTableCell="conversion_rate" let-row>
             <span class="tabular-nums">{{ percent().format(row.conversion_rate / 100) }}</span>
         </ng-template>
+        <ng-template appTableCell="median_duration_seconds" let-row>
+            <span class="tabular-nums">{{ row.median_duration_seconds | compactDuration: lang() }}</span>
+        </ng-template>
     </app-table>
 </p-card>
 }

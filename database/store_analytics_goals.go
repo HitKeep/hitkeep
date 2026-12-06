@@ -1,9 +1,13 @@
 package database
 
 import (
+	"cmp"
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -189,58 +193,77 @@ func (s *Store) GetFunnelTimeseries(ctx context.Context, params api.AnalyticsPar
 	return series, nil
 }
 
-func (s *Store) GetFunnelStats(ctx context.Context, funnelID uuid.UUID, params api.AnalyticsParams) (*api.FunnelStats, error) {
+var ErrInvalidFunnelBreakdown = errors.New("invalid funnel breakdown dimension")
+
+const (
+	DefaultFunnelBreakdownLimit = 10
+	MaxFunnelBreakdownLimit     = 25
+)
+
+type FunnelStatsOptions struct {
+	Breakdown      string
+	BreakdownLimit int
+}
+
+type funnelDimension struct{ columns, expression, fallback string }
+
+// Project only the first-touch attributes needed by the requested dimension.
+var funnelDimensions = map[string]funnelDimension{
+	"entry_source": {"utm_source, referrer", "COALESCE(NULLIF(TRIM(first_hit.utm_source), ''), r.referrer_name)", "(Direct)"},
+	"landing":      {"path", "NULLIF(TRIM(first_hit.path), '')", "(Unknown)"},
+	"device":       {"device_type, user_agent, viewport_width", "COALESCE(first_hit.device_type, hk_device(first_hit.user_agent, first_hit.viewport_width))", "(Unknown)"},
+	"country":      {"country_code", "hk_country(first_hit.country_code)", "(Unknown)"},
+	"browser":      {"browser, user_agent", "COALESCE(first_hit.browser, hk_browser(first_hit.user_agent))", "(Unknown)"},
+	"utm_source":   {"utm_source", "NULLIF(TRIM(first_hit.utm_source), '')", "(Unspecified)"},
+	"utm_campaign": {"utm_campaign", "NULLIF(TRIM(first_hit.utm_campaign), '')", "(Unspecified)"},
+	"ai_source":    {"referrer", "r.referrer_name", "(None)"},
+}
+
+func FunnelBreakdownDimensions() []string {
+	return slices.Sorted(maps.Keys(funnelDimensions))
+}
+
+func IsFunnelBreakdownDimension(dim string) bool {
+	_, ok := funnelDimensions[dim]
+	return ok
+}
+
+func (s *Store) GetFunnelStats(ctx context.Context, funnelID uuid.UUID, params api.AnalyticsParams, opts ...FunnelStatsOptions) (*api.FunnelStats, error) {
+	var opt FunnelStatsOptions
+	if len(opts) > 0 {
+		opt = opts[0]
+	}
+	if opt.Breakdown != "" && !IsFunnelBreakdownDimension(opt.Breakdown) {
+		return nil, ErrInvalidFunnelBreakdown
+	}
 	var funnel api.Funnel
 	var stepsJSON []byte
 	err := s.db.QueryRowContext(ctx, "SELECT id, name, CAST(steps AS VARCHAR) FROM funnels WHERE id = ? AND site_id = ?", funnelID, params.SiteID).Scan(&funnel.ID, &funnel.Name, &stepsJSON)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrFunnelNotFound
+	}
 	if err != nil {
-		return nil, fmt.Errorf("funnel not found: %w", err)
+		return nil, fmt.Errorf("load funnel: %w", err)
 	}
 	if err := json.Unmarshal(stepsJSON, &funnel.Steps); err != nil {
 		return nil, err
 	}
 
-	stats := &api.FunnelStats{
-		FunnelID: funnel.ID,
-		Name:     funnel.Name,
-		Steps:    make([]api.FunnelStepStats, len(funnel.Steps)),
+	stats := &api.FunnelStats{FunnelID: funnel.ID, Name: funnel.Name}
+	if opt.Breakdown != "" {
+		stats.Breakdown = &api.FunnelBreakdown{
+			Dimension: opt.Breakdown,
+			Limit:     min(cmp.Or(max(opt.BreakdownLimit, 0), DefaultFunnelBreakdownLimit), MaxFunnelBreakdownLimit),
+			Segments:  []api.FunnelBreakdownSegment{},
+		}
 	}
 
-	counts, err := s.queryOrderedFunnelStepCounts(ctx, params, funnel.Steps)
+	total, err := s.queryFunnelMetrics(ctx, params, funnel.Steps, stats.Breakdown)
 	if err != nil {
 		return nil, err
 	}
-	for i, step := range funnel.Steps {
-		count := counts[i]
-		dropoff := 0
-		conversionRate := 0.0
-
-		if i > 0 {
-			prevCount := stats.Steps[i-1].Visitors
-			dropoff = prevCount - count
-			if prevCount > 0 {
-				conversionRate = (float64(count) / float64(prevCount)) * 100
-			}
-		} else {
-			conversionRate = 100.0
-		}
-
-		stats.Steps[i] = api.FunnelStepStats{
-			StepIndex:      i,
-			Name:           fmt.Sprintf("%s: %s", step.Type, step.Value),
-			Visitors:       count,
-			Dropoff:        dropoff,
-			ConversionRate: conversionRate,
-		}
-	}
-	if len(stats.Steps) > 0 {
-		stats.TotalEntries = stats.Steps[0].Visitors
-		stats.TotalCompletions = stats.Steps[len(stats.Steps)-1].Visitors
-	}
-	if stats.TotalEntries > 0 {
-		stats.OverallConversionRate = (float64(stats.TotalCompletions) / float64(stats.TotalEntries)) * 100
-	}
-
+	stats.Steps, stats.TotalEntries, stats.TotalCompletions = total.Steps, total.TotalEntries, total.TotalCompletions
+	stats.OverallConversionRate, stats.OverallMedianSeconds = total.OverallConversionRate, total.OverallMedianSeconds
 	return stats, nil
 }
 
@@ -356,7 +379,7 @@ func (s *Store) addGoalConversionCounts(ctx context.Context, column, aggregate, 
 // earliest matching timestamp at or after the previous step inside DuckDB.
 // When multiple steps read the same table, a single materialized scan filters
 // the table once for all step values.
-func buildOrderedFunnelCTEs(params api.AnalyticsParams, steps []api.FunnelStep) (string, []any) {
+func (s *Store) buildOrderedFunnelCTEs(ctx context.Context, params api.AnalyticsParams, steps []api.FunnelStep, timing bool) (string, []any, error) {
 	var hitSteps, eventSteps int
 	var hitValues, eventValues []string
 	seenHits := make(map[string]struct{}, len(steps))
@@ -382,9 +405,13 @@ func buildOrderedFunnelCTEs(params api.AnalyticsParams, steps []api.FunnelStep) 
 
 	sharedHits := hitSteps >= 2
 	if sharedHits {
+		hitFields := ""
+		if timing {
+			hitFields = ", page_id, id, rowid AS hit_row"
+		}
 		ctes = append(ctes, fmt.Sprintf(
-			"funnel_hits AS MATERIALIZED (SELECT session_id, path, timestamp FROM hits WHERE site_id = ? AND timestamp BETWEEN ? AND ? AND path IN (%s))",
-			buildPlaceholders(len(hitValues)),
+			"funnel_hits AS MATERIALIZED (SELECT session_id, path, timestamp%s FROM hits WHERE site_id = ? AND timestamp BETWEEN ? AND ? AND path IN (%s))",
+			hitFields, buildPlaceholders(len(hitValues)),
 		))
 		args = append(args, params.SiteID, params.Start, params.End)
 		for _, v := range hitValues {
@@ -404,79 +431,228 @@ func buildOrderedFunnelCTEs(params api.AnalyticsParams, steps []api.FunnelStep) 
 		}
 	}
 
+	dims, dimArgs := buildHitFilters(params.Filters, "h")
+	cohort, cohortArgs, err := s.buildSessionFilter(ctx, params, "t")
+	if err != nil {
+		return "", nil, err
+	}
+	if dims != "" {
+		cohort += ` AND t.session_id IN (
+			SELECT h.session_id FROM hits h WHERE h.site_id = ? AND h.timestamp BETWEEN ? AND ?` + dims + ")"
+		cohortArgs = append(cohortArgs, params.SiteID, params.Start, params.End)
+		cohortArgs = append(cohortArgs, dimArgs...)
+	}
+
 	for i, step := range steps {
 		table, col, shared := "events", "name", sharedEvents
 		if step.Type == "path" {
 			table, col, shared = "hits", "path", sharedHits
 		}
+		where := "t." + col + " = ?"
 		if shared {
-			src := "funnel_" + table
-			if i == 0 {
-				ctes = append(ctes, fmt.Sprintf(
-					"step_0 AS MATERIALIZED (SELECT session_id, MIN(timestamp) AS ts FROM %s WHERE %s = ? GROUP BY session_id)",
-					src, col,
-				))
-			} else {
-				ctes = append(ctes, fmt.Sprintf(
-					"step_%d AS MATERIALIZED (SELECT t.session_id, MIN(t.timestamp) AS ts FROM %s t INNER JOIN step_%d p ON p.session_id = t.session_id AND t.timestamp >= p.ts WHERE t.%s = ? GROUP BY t.session_id)",
-					i, src, i-1, col,
-				))
-			}
-			args = append(args, step.Value)
-			continue
-		}
-		if i == 0 {
-			ctes = append(ctes, fmt.Sprintf(
-				"step_0 AS MATERIALIZED (SELECT session_id, MIN(timestamp) AS ts FROM %s WHERE site_id = ? AND timestamp BETWEEN ? AND ? AND %s = ? GROUP BY session_id)",
-				table, col,
-			))
+			table = "funnel_" + table
 		} else {
-			ctes = append(ctes, fmt.Sprintf(
-				"step_%d AS MATERIALIZED (SELECT t.session_id, MIN(t.timestamp) AS ts FROM %s t INNER JOIN step_%d p ON p.session_id = t.session_id AND t.timestamp >= p.ts WHERE t.site_id = ? AND t.timestamp BETWEEN ? AND ? AND t.%s = ? GROUP BY t.session_id)",
-				i, table, i-1, col,
-			))
+			where = "t.site_id = ? AND t.timestamp BETWEEN ? AND ? AND " + where
+			args = append(args, params.SiteID, params.Start, params.End)
 		}
-		args = append(args, params.SiteID, params.Start, params.End, step.Value)
+		args = append(args, step.Value)
+		join, fields := "", ""
+		if i == 0 {
+			where += cohort
+			args = append(args, cohortArgs...)
+			if timing {
+				fields = ", MIN(t.timestamp) AS entry_ts, NULL::DOUBLE AS elapsed_s"
+			}
+		} else {
+			join = fmt.Sprintf(" JOIN step_%d p ON p.session_id = t.session_id AND t.timestamp >= p.ts", i-1)
+			if timing {
+				fields = ", ANY_VALUE(p.entry_ts) AS entry_ts, epoch(MIN(t.timestamp) - ANY_VALUE(p.ts)) AS elapsed_s"
+			}
+		}
+		if timing && step.Type == "path" {
+			// Analytics IDs have no unique constraint. Use rowid to identify the
+			// exact matched row when retries share all three ordering keys.
+			rowID := "t.rowid"
+			if shared {
+				rowID = "t.hit_row"
+			}
+			fields += fmt.Sprintf(", arg_min({'page_id': t.page_id, 'hit_row': %[1]s}, (t.timestamp, t.page_id, t.id, %[1]s)) AS step_hit", rowID)
+		}
+		ctes = append(ctes, fmt.Sprintf(`step_%d AS MATERIALIZED (
+			SELECT t.session_id, MIN(t.timestamp) AS ts%s FROM %s t%s WHERE %s GROUP BY t.session_id
+		)`, i, fields, table, join, where))
 	}
-	return "WITH " + strings.Join(ctes, ", "), args
+	return "WITH " + strings.Join(ctes, ", "), args, nil
 }
 
-func (s *Store) queryOrderedFunnelStepCounts(ctx context.Context, params api.AnalyticsParams, steps []api.FunnelStep) ([]int, error) {
-	counts := make([]int, len(steps))
-	if len(steps) == 0 {
-		return counts, nil
-	}
-	cte, args := buildOrderedFunnelCTEs(params, steps)
-	var b strings.Builder
-	b.WriteString(cte)
-	b.WriteString(" ")
-	for i := range steps {
-		if i > 0 {
-			b.WriteString(" UNION ALL ")
+func funnelSegmentCTEs(params api.AnalyticsParams, b *api.FunnelBreakdown) (string, []any) {
+	dim := funnelDimensions[b.Dimension]
+	query := `, session_segments AS MATERIALIZED (
+		SELECT session_id, arg_min(attribution, (timestamp, page_id, id, hit_row)) AS first_hit
+		FROM session_hits GROUP BY session_id
+	)`
+	var args []any
+	refJoin := ""
+	if b.Dimension == "entry_source" || b.Dimension == "ai_source" {
+		classify, filter := "hk_ai_source(referrer)", ""
+		if b.Dimension == "entry_source" {
+			classify, filter = "hk_external_referrer(referrer, ?)", " WHERE NULLIF(TRIM(first_hit.utm_source), '') IS NULL"
+			args = append(args, params.SiteID)
 		}
-		fmt.Fprintf(&b, "SELECT %d AS idx, COUNT(*)::BIGINT AS cnt FROM step_%d", i, i)
+		query += `, refs AS MATERIALIZED (
+			SELECT referrer, ` + classify + ` AS referrer_name
+			FROM (SELECT DISTINCT first_hit.referrer AS referrer FROM session_segments` + filter + `)
+		)`
+		refJoin = " LEFT JOIN refs r ON r.referrer IS NOT DISTINCT FROM first_hit.referrer"
 	}
-	b.WriteString(" ORDER BY idx")
+	query += `, attributed AS MATERIALIZED (
+		SELECT e.session_id, COALESCE(CASE WHEN s.session_id IS NOT NULL THEN ` + dim.expression + ` END, ?) AS seg
+		FROM step_0 e LEFT JOIN session_segments s USING (session_id)` + refJoin + `
+	), top_segments AS (
+		SELECT seg FROM attributed GROUP BY seg ORDER BY COUNT(*) DESC, seg LIMIT ?
+	), segments AS (
+		SELECT a.session_id, t.seg IS NULL AS is_other, COALESCE(t.seg, '') AS seg
+		FROM attributed a LEFT JOIN top_segments t USING (seg)
+	)`
+	return query, append(args, dim.fallback, b.Limit)
+}
 
-	rows, err := s.db.QueryContext(ctx, b.String(), args...)
+func (s *Store) queryFunnelMetrics(ctx context.Context, params api.AnalyticsParams, steps []api.FunnelStep, breakdown *api.FunnelBreakdown) (api.FunnelBreakdownSegment, error) {
+	total := api.FunnelBreakdownSegment{Steps: make([]api.FunnelStepStats, len(steps))}
+	if len(steps) == 0 {
+		return total, nil
+	}
+	query, args, err := s.buildOrderedFunnelCTEs(ctx, params, steps, true)
 	if err != nil {
-		return nil, err
+		return total, err
+	}
+	matches := make([]string, 0, len(steps))
+	hasPath := false
+	for i, step := range steps {
+		matchedHit := "NULL::STRUCT(page_id UUID, hit_row BIGINT)"
+		if step.Type == "path" {
+			hasPath = true
+			matchedHit = "step_hit"
+		}
+		matches = append(matches, fmt.Sprintf("SELECT %d AS idx, session_id, ts, entry_ts, elapsed_s, %s AS step_hit FROM step_%d", i, matchedHit, i))
+	}
+	query += ", matches AS (" + strings.Join(matches, " UNION ALL ") + ")"
+	dwell, dwellJoin := "NULL::DOUBLE", ""
+	if hasPath || breakdown != nil {
+		fields, materialize := "", ""
+		if breakdown != nil {
+			fields = ", struct_pack(" + funnelDimensions[breakdown.Dimension].columns + ") AS attribution"
+			if hasPath {
+				materialize = "MATERIALIZED"
+			}
+		}
+		query += `, session_hits AS ` + materialize + ` (
+			SELECT site_id, session_id, timestamp, page_id, id, rowid AS hit_row` + fields + `
+			FROM hits SEMI JOIN step_0 USING (session_id) WHERE site_id = ? AND timestamp BETWEEN ? AND ?
+		)`
+		// Preserve pre-window first touch while pruning older row groups.
+		args = append(args, params.SiteID, params.Start.Add(-48*time.Hour), params.End)
+	}
+	if hasPath {
+		query += `, ordered_hits AS (
+			SELECT site_id, hit_row, page_id, timestamp,
+				LEAD(timestamp) OVER (PARTITION BY session_id ORDER BY timestamp, page_id, id, hit_row) AS next_ts
+			FROM session_hits
+		)`
+		dwell = triangulatedPageDurationSQL("v.visible_ms", "h.timestamp", "h.next_ts")
+		dwellJoin = " LEFT JOIN ordered_hits h ON h.hit_row = m.step_hit.hit_row AND h.page_id IS NOT DISTINCT FROM m.step_hit.page_id" + pageVisibleTimeJoin
+	}
+	segmentCols, segmentJoin, grouping := "true AS overall, false AS is_other, '' AS seg", "", "GROUP BY idx"
+	if breakdown != nil {
+		ctes, segArgs := funnelSegmentCTEs(params, breakdown)
+		query += ctes
+		args = append(args, segArgs...)
+		segmentCols = "GROUPING(seg) = 1 AS overall, COALESCE(is_other, false) AS other_bucket, COALESCE(seg, '') AS segment_value"
+		segmentJoin = " JOIN segments ON segments.session_id = m.session_id"
+		grouping = "GROUP BY GROUPING SETS ((idx), (idx, is_other, seg))"
+	}
+	query += ` SELECT idx, ` + segmentCols + `, COUNT(*) AS visitors,
+		median(elapsed_s), median(` + dwell + `), median(epoch(ts - entry_ts)) FILTER (WHERE idx = ? AND idx > 0)
+		FROM matches m` + dwellJoin + segmentJoin + " " + grouping + " ORDER BY idx, 2 DESC, 3, visitors DESC, 4"
+	rows, err := s.db.QueryContext(ctx, query, append(args, len(steps)-1)...)
+	if err != nil {
+		return total, fmt.Errorf("query funnel metrics: %w", err)
 	}
 	defer rows.Close()
+
+	// Rows for step zero establish segment order, including the final Other bucket.
+	type segmentKey struct {
+		value string
+		other bool
+	}
+	indices := make(map[segmentKey]int)
 	for rows.Next() {
-		var idx, cnt int
-		if err := rows.Scan(&idx, &cnt); err != nil {
-			return nil, err
+		var idx int
+		var overall, other bool
+		var value string
+		var metrics api.FunnelStepStats
+		var median *float64
+		if err := rows.Scan(&idx, &overall, &other, &value, &metrics.Visitors, &metrics.MedianSecondsFromPrevious, &metrics.MedianDwellSeconds, &median); err != nil {
+			return total, err
 		}
-		if idx >= 0 && idx < len(counts) {
-			counts[idx] = cnt
+		segment := &total
+		if !overall {
+			key := segmentKey{value, other}
+			if idx == 0 {
+				indices[key] = len(breakdown.Segments)
+				breakdown.Segments = append(breakdown.Segments, api.FunnelBreakdownSegment{
+					Value: value, IsOther: other, Steps: make([]api.FunnelStepStats, len(steps)),
+				})
+			}
+			pos, ok := indices[key]
+			if !ok {
+				continue
+			}
+			segment = &breakdown.Segments[pos]
+		}
+		segment.Steps[idx] = metrics
+		if idx == len(steps)-1 {
+			segment.OverallMedianSeconds = median
 		}
 	}
-	return counts, rows.Err()
+	if err := rows.Err(); err != nil {
+		return total, err
+	}
+	finishFunnelMetrics(&total, steps)
+	if breakdown != nil {
+		for i := range breakdown.Segments {
+			finishFunnelMetrics(&breakdown.Segments[i], steps)
+		}
+	}
+	return total, nil
+}
+
+func finishFunnelMetrics(segment *api.FunnelBreakdownSegment, steps []api.FunnelStep) {
+	for i, step := range steps {
+		metrics := &segment.Steps[i]
+		metrics.StepIndex, metrics.Name = i, step.Type+": "+step.Value
+		if i == 0 {
+			metrics.ConversionRate = 100
+			continue
+		}
+		prev := segment.Steps[i-1].Visitors
+		metrics.Dropoff = prev - metrics.Visitors
+		if prev > 0 {
+			metrics.ConversionRate = float64(metrics.Visitors) / float64(prev) * 100
+		}
+	}
+	segment.TotalEntries = segment.Steps[0].Visitors
+	segment.TotalCompletions = segment.Steps[len(steps)-1].Visitors
+	if segment.TotalEntries > 0 {
+		segment.OverallConversionRate = float64(segment.TotalCompletions) / float64(segment.TotalEntries) * 100
+	}
 }
 
 func (s *Store) accumulateOrderedFunnelSeries(ctx context.Context, params api.AnalyticsParams, steps []api.FunnelStep, truncUnit string, entryCounts, completionCounts map[time.Time]int) error {
-	cte, args := buildOrderedFunnelCTEs(params, steps)
+	cte, args, err := s.buildOrderedFunnelCTEs(ctx, params, steps, false)
+	if err != nil {
+		return err
+	}
 	bucketExpr := bucketSQL("ts", truncUnit)
 	lastIdx := len(steps) - 1
 	//nolint:gosec // cte and bucketExpr contain only fixed allowlisted SQL tokens.

@@ -35,11 +35,10 @@ func (e *databaseOperationError) Error() string { return e.err.Error() }
 func (e *databaseOperationError) Unwrap() error { return e.err }
 
 func repairTableFromError(err error) string {
-	var targeted *databaseOperationError
-	if !errors.As(err, &targeted) || targeted == nil {
-		return ""
+	if targeted, ok := errors.AsType[*databaseOperationError](err); ok && targeted != nil {
+		return targeted.table
 	}
-	return targeted.table
+	return ""
 }
 
 func mutationTable(query string) string {
@@ -334,7 +333,7 @@ func (c *reconnectingConn) Prepare(query string) (driver.Stmt, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &reconnectingStmt{inner: stmt, connector: c.connector, query: query}, nil
+	return &reconnectingStmt{inner: stmt, conn: c, query: query}, nil
 }
 
 func (c *reconnectingConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
@@ -350,7 +349,7 @@ func (c *reconnectingConn) PrepareContext(ctx context.Context, query string) (dr
 	if err != nil {
 		return nil, err
 	}
-	return &reconnectingStmt{inner: stmt, connector: c.connector, query: query}, nil
+	return &reconnectingStmt{inner: stmt, conn: c, query: query}, nil
 }
 
 func (c *reconnectingConn) Close() error {
@@ -448,9 +447,9 @@ func (c *reconnectingConn) ResetSession(ctx context.Context) error {
 }
 
 type reconnectingStmt struct {
-	inner     driver.Stmt
-	connector *reconnectingConnector
-	query     string
+	inner driver.Stmt
+	conn  *reconnectingConn
+	query string
 }
 
 func (s *reconnectingStmt) Close() error  { return s.inner.Close() }
@@ -459,14 +458,14 @@ func (s *reconnectingStmt) NumInput() int { return s.inner.NumInput() }
 func (s *reconnectingStmt) Exec(args []driver.Value) (driver.Result, error) {
 	//lint:ignore SA1019 driver.Stmt interface compliance.
 	result, err := s.inner.Exec(args) //nolint:staticcheck // driver.Stmt interface compliance.
-	s.connector.observe(err, s.query)
+	s.conn.connector.observe(err, s.query)
 	return result, err
 }
 
 func (s *reconnectingStmt) Query(args []driver.Value) (driver.Rows, error) {
 	//lint:ignore SA1019 driver.Stmt interface compliance.
 	rows, err := s.inner.Query(args) //nolint:staticcheck // driver.Stmt interface compliance.
-	s.connector.observe(err, s.query)
+	s.conn.connector.observe(err, s.query)
 	return rows, err
 }
 
@@ -476,7 +475,7 @@ func (s *reconnectingStmt) ExecContext(ctx context.Context, args []driver.NamedV
 		return nil, driver.ErrSkip
 	}
 	result, err := execer.ExecContext(ctx, args)
-	s.connector.observe(err, s.query)
+	s.conn.connector.observe(err, s.query)
 	return result, err
 }
 
@@ -486,15 +485,18 @@ func (s *reconnectingStmt) QueryContext(ctx context.Context, args []driver.Named
 		return nil, driver.ErrSkip
 	}
 	rows, err := queryer.QueryContext(ctx, args)
-	s.connector.observe(err, s.query)
+	s.conn.connector.observe(err, s.query)
 	return rows, err
 }
 
 func (s *reconnectingStmt) CheckNamedValue(nv *driver.NamedValue) error {
 	if checker, ok := s.inner.(driver.NamedValueChecker); ok {
-		return checker.CheckNamedValue(nv)
+		if err := checker.CheckNamedValue(nv); !errors.Is(err, driver.ErrSkip) {
+			return err
+		}
 	}
-	return driver.ErrSkip
+	// DuckDB accepts composite parameters through its connection checker.
+	return s.conn.CheckNamedValue(nv)
 }
 
 type reconnectingTx struct {
