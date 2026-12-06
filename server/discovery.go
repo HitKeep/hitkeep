@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/HitKeep/skills"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"hitkeep/appurl"
@@ -19,7 +20,6 @@ import (
 	cloudhandlers "hitkeep/server/cloud"
 	"hitkeep/server/shared"
 	"hitkeep/server/system"
-	"hitkeep/skills"
 )
 
 const discoveryCacheControl = "public, max-age=3600"

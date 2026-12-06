@@ -4,9 +4,8 @@ import (
 	"context"
 	"strings"
 
+	"github.com/HitKeep/skills"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"hitkeep/skills"
 )
 
 // registerPrompts offers the public analytics procedures, the same ones that

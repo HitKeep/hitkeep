@@ -19,6 +19,10 @@
         "codex": "Configurar Codex",
         "availability": "Las conexiones personalizadas son independientes de la instalación opcional de skills o plugins. La disponibilidad depende de tu cuenta del asistente y del acceso a la red.",
         "registrationHint": "Si tu asistente requiere un ID de cliente registrado, pide a tu administrador que registre su URL de devolución exacta.",
+        "skillsTitle": "Skills de análisis opcionales",
+        "skillsDescription": "Instala los skills oficiales de análisis de HitKeep desde HitKeep/skills para que los asistentes externos sigan los mismos procedimientos de evidencia y privacidad que Ask AI. Instalar skills no concede acceso a los datos.",
+        "skillsGuide": "Guía de skills",
+        "skillsRepo": "HitKeep/skills en GitHub",
         "starterTitle": "Prueba una pregunta",
         "starter": "Compara los últimos siete días completos de mi sitio con los siete anteriores. ¿Qué cambió y qué sigue siendo incierto?",
         "connections": "Revisar el acceso de los asistentes"

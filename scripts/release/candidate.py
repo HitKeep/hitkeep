@@ -14,7 +14,7 @@ import zipfile
 
 REPO = 'HitKeep/hitkeep'
 WORKFLOW = '.github/workflows/release.yml'
-CHECKS = ('native', 'archives', 'tracker', 'chart', 'docker', 'compose', 'helm', 'docs', 'assistant-package', 'source-archive')
+CHECKS = ('native', 'archives', 'tracker', 'chart', 'docker', 'compose', 'helm', 'docs', 'source-archive')
 CHANNELS = ('github', 'npm', 'images', 'helm')
 SHA = re.compile(r'[a-f0-9]{40}')
 DIGEST = re.compile(r'sha256:[a-f0-9]{64}')
@@ -41,7 +41,7 @@ def required_files(ver):
     files.update({'hitkeep-configuration.json': 'configuration', 'hitkeep.example.yaml': 'configuration',
                   'hitkeep-configuration-manifest.json': 'configuration', 'SHA256SUMS': 'checksums',
                   'verified-tracker.tgz': 'tracker', f'hitkeep-{ver}.tgz': 'chart',
-                  f'hitkeep-analytics-{ver}.zip': 'assistant-package', f'hitkeep-source-{ver}.tar.gz': 'source-archive'})
+                  f'hitkeep-source-{ver}.tar.gz': 'source-archive'})
     return files
 
 
@@ -444,7 +444,6 @@ def main():
                   'configuration_sha256': digests['hitkeep-configuration.json'],
                   'manifest_sha256': digests['hitkeep-configuration-manifest.json'],
                   'artifact_sha256': digests['hitkeep-cloud-linux-arm64'],
-                  'package_sha256': digests[f"hitkeep-analytics-{manifest['tag'][1:]}.zip"],
                   'archive_sha256': digests[f"hitkeep-source-{manifest['tag'][1:]}.tar.gz"]}
         print(json.dumps(fields, sort_keys=True))
         if os.environ.get('GITHUB_OUTPUT'):

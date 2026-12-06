@@ -12,12 +12,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/HitKeep/skills"
+
 	"hitkeep/config"
 	"hitkeep/database"
 	json "hitkeep/jsonapi"
 	"hitkeep/oauth"
 	"hitkeep/server/shared"
-	"hitkeep/skills"
 )
 
 type discoveryCluster bool

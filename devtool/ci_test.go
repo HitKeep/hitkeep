@@ -131,9 +131,9 @@ func TestCloudTestsExcludeDeveloperAndFrontendDependencyPackages(t *testing.T) {
 		"hitkeep/devtool/cli",
 		"hitkeep/devtool/cli",
 		"hitkeep/frontend/dashboard/node_modules/flatted/golang/pkg/flatted",
-		"hitkeep/skills",
+		"hitkeep/analyticstools",
 	}
-	want := []string{"hitkeep/cmd/hitkeep", "hitkeep/database", "hitkeep/skills"}
+	want := []string{"hitkeep/cmd/hitkeep", "hitkeep/database", "hitkeep/analyticstools"}
 	if got := cloudTestPackages(packages); !slices.Equal(got, want) {
 		t.Fatalf("cloud packages = %v, want %v", got, want)
 	}

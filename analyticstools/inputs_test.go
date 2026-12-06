@@ -50,7 +50,7 @@ func TestFilterAllowlistDerivesFromCanonicalSet(t *testing.T) {
 	canonical := filterparams.AllowedHitFilterTypes()
 	want := make([]string, 0, len(canonical))
 	for _, filterType := range canonical {
-		if filterType == "qr_code_id" || filterType == "entry_source" {
+		if filterType == "qr_code_id" {
 			continue
 		}
 		want = append(want, filterType)

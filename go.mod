@@ -17,6 +17,7 @@ require (
 	codeberg.org/go-pdf/fpdf v0.12.0
 	github.com/Boostport/mjml-go v0.16.0
 	github.com/DataDog/zstd v1.5.8-0.20260421145859-31a7e515a571
+	github.com/HitKeep/skills v1.0.1
 	github.com/aws/aws-sdk-go-v2 v1.49.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.25
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.7

@@ -214,6 +214,14 @@ type FunnelStatsOutput struct {
 	Stats  *funnelStats `json:"stats"`
 }
 
+type EntryJourneysOutput struct {
+	SiteID string             `json:"site_id"`
+	From   string             `json:"from"`
+	To     string             `json:"to"`
+	GoalID string             `json:"goal_id,omitempty"`
+	Rows   []api.EntryJourney `json:"rows"`
+}
+
 type funnelStats struct {
 	FunnelID              string                `json:"funnel_id"`
 	Name                  string                `json:"name"`

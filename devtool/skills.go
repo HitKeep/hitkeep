@@ -9,26 +9,14 @@ import (
 	"strings"
 )
 
-var productAnalyticsSkills = []string{
-	"hitkeep-ai-visibility-analyst",
-	"hitkeep-analytics",
-	"hitkeep-ecommerce-analyst",
-	"hitkeep-tracking-verifier",
-	"hitkeep-traffic-diagnosis",
-}
-
 var contributorSkills = []string{"hitkeep-development", "hitkeep-i18n", "hitkeep-qa", "hitkeep-workspace"}
 
-// ValidateSkillLayout enforces two canonical, non-overlapping skill packs:
-// product analytics under skills and contributor workflows under .agents/skills.
+// ValidateSkillLayout enforces that contributor skills stay canonical under
+// .agents/skills and product analytics skills stay in github.com/HitKeep/skills
+// rather than being duplicated in this repository.
 func ValidateSkillLayout(root string) error {
-	for _, name := range productAnalyticsSkills {
-		if containsSkill(contributorSkills, name) {
-			return fmt.Errorf("skill %q appears in both product and contributor catalogs", name)
-		}
-	}
-	if err := validateSkillRoot(filepath.Join(root, "skills"), productAnalyticsSkills, true, false); err != nil {
-		return fmt.Errorf("product analytics skill pack: %w", err)
+	if _, err := os.Stat(filepath.Join(root, "skills")); err == nil {
+		return fmt.Errorf("product analytics skills live in github.com/HitKeep/skills; remove duplicate skills/ directory")
 	}
 	if err := validateSkillRoot(filepath.Join(root, ".agents", "skills"), contributorSkills, false, true); err != nil {
 		return fmt.Errorf("contributor skill pack: %w", err)

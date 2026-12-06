@@ -204,13 +204,13 @@ The canonical contributor skills live under [`.agents/skills`](./.agents/skills)
 - `hitkeep-qa` owns live QA planning, execution, and completion evidence.
 - `hitkeep-i18n` owns dashboard localization procedure.
 
-These are normal publishable skill bodies, not generated proxies. Use callable local developer MCP operations for every covered action. Diagnose and report MCP unavailability, then obtain explicit user approval before using an equivalent structured CLI fallback. The separate [`skills/`](./skills/) directory is the end-user analytics pack and supplies transport-neutral procedures to HitKeep Ask AI.
+These are normal publishable skill bodies, not generated proxies. Use callable local developer MCP operations for every covered action. Diagnose and report MCP unavailability, then obtain explicit user approval before using an equivalent structured CLI fallback.
 
-## Product Assistant Packages
+## Product Assistant Skills
 
-The end-user analytics pack in [`skills/`](./skills/README.md) is separate from contributor tooling. The [assistant distribution repository](https://github.com/HitKeep/hitkeep-assistant-plugins) owns native Claude and Codex manifests, catalogs, and packaging. The release pipeline runs its pinned packager against the exact app commit, verifies the five canonical skills and licenses against Git, and certifies one deterministic `hitkeep-analytics-X.Y.Z.zip` in the app release. The distribution receiver generates its versioned tree from those same verified bytes; its release links to the app ZIP rather than uploading another copy. [`tests/agent-plugins`](./tests/agent-plugins/README.md) retains offline manifest fixtures and review scenarios.
+End-user product analytics skills live canonically in [`HitKeep/skills`](https://github.com/HitKeep/skills) (Claude Code marketplace, Codex plugin manifests, `npx skills add HitKeep/skills`, and the zero-dependency Go embed module `github.com/HitKeep/skills`). HitKeep consumes the five transport-neutral procedures and discovery archives directly through `go.mod`.
 
-A package does not grant data access. Use the instance's Assistants page and scoped OAuth or existing API-client setup, then verify the intended client separately. Fixture checks do not establish a working installation, live model safety, directory eligibility, or a public listing. Keep external setup text out of the five transport-neutral procedures embedded by Ask AI.
+Installing skills does not grant data access. Use the instance's Assistants page and scoped OAuth or existing API-client setup, then verify the intended client separately. Keep external setup text out of the five transport-neutral procedures embedded by Ask AI.
 
 ## Documentation Authority
 

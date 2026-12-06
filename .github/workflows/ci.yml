@@ -261,7 +261,7 @@ jobs:
         run: |
           set -euo pipefail
           export GOFLAGS="$(./scripts/go-build-tags.sh goflags)"
-          go test ./devtool ./skills ./cmd/config-export
+          go test ./devtool ./cmd/config-export
           python3 -B -m unittest discover -s scripts/ci -p 'test_*.py'
           python3 -B -m unittest discover -s scripts/release -p 'test_*.py'
 

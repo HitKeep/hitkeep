@@ -19,6 +19,10 @@
         "codex": "Codex einrichten",
         "availability": "Benutzerdefinierte Verbindungen sind unabhängig von der optionalen Installation von Skills oder Plugins. Die Verfügbarkeit hängt von deinem Assistentenkonto und dem Netzwerkzugriff ab.",
         "registrationHint": "Falls dein Assistent eine registrierte Client-ID benötigt, bitte deine Administration, die genaue Callback-URL zu registrieren.",
+        "skillsTitle": "Optionale Analyse-Skills",
+        "skillsDescription": "Installiere die offiziellen HitKeep-Analyse-Skills aus HitKeep/skills, damit externe Assistenten denselben Beleg- und Datenschutzverfahren wie Ask AI folgen. Die Installation von Skills erteilt keinen Datenzugriff.",
+        "skillsGuide": "Skills-Anleitung",
+        "skillsRepo": "HitKeep/skills auf GitHub",
         "starterTitle": "Eine Frage ausprobieren",
         "starter": "Vergleiche die letzten sieben vollständigen Tage meiner Website mit den sieben Tagen davor. Was hat sich verändert und was bleibt unklar?",
         "connections": "Assistentenzugriff prüfen"

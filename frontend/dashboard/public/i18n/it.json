@@ -19,6 +19,10 @@
         "codex": "Configura Codex",
         "availability": "Le connessioni personalizzate sono separate dall’installazione facoltativa di skill o plugin. La disponibilità dipende dal tuo account dell’assistente e dall’accesso alla rete.",
         "registrationHint": "Se il tuo assistente richiede un ID client registrato, chiedi al tuo amministratore di registrare il suo URL di callback esatto.",
+        "skillsTitle": "Skill di analisi facoltative",
+        "skillsDescription": "Installa le skill ufficiali di analisi HitKeep da HitKeep/skills affinché gli assistenti esterni seguano le stesse procedure di evidenza e privacy di Ask AI. L’installazione delle skill non concede accesso ai dati.",
+        "skillsGuide": "Guida alle skill",
+        "skillsRepo": "HitKeep/skills su GitHub",
         "starterTitle": "Prova una domanda",
         "starter": "Confronta gli ultimi sette giorni completi del mio sito con i sette precedenti. Cosa è cambiato e cosa rimane incerto?",
         "connections": "Verifica l’accesso degli assistenti"
