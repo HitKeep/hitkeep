@@ -2,6 +2,7 @@ package database
 
 import (
 	"crypto/sha256"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +12,8 @@ import (
 	"testing"
 	"time"
 	"uuid"
+
+	duckdb "github.com/duckdb/duckdb-go/v2"
 )
 
 func TestOAuthOperationRollbackAndConsumedCredential(t *testing.T) {
@@ -343,5 +346,38 @@ func TestOAuthProfileBaselineWithoutGrant(t *testing.T) {
 	}
 	if err := store.UpdateUserProfile(t.Context(), user, "oauth-profile-baseline-updated@example.test", "Changed", "Name"); err != nil {
 		t.Fatalf("profile baseline without OAuth rows: %v", err)
+	}
+}
+
+func TestOAuthStoreErrorClassifiesDuckDBTransactionConflict(t *testing.T) {
+	db, err := sql.Open("duckdb", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	ctx := t.Context()
+	if _, err := db.ExecContext(ctx, "CREATE TABLE items(id INTEGER PRIMARY KEY, name VARCHAR); INSERT INTO items VALUES (1, 'initial')"); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "UPDATE items SET name='first' WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.ExecContext(ctx, "UPDATE items SET name='second' WHERE id=1")
+	if typed, ok := errors.AsType[*duckdb.Error](err); !ok || typed.Type != duckdb.ErrorTypeTransaction || !errors.Is(oauthStoreError(err), ErrOAuthConflict) {
+		t.Fatalf("concurrent update: %v", err)
+	}
+	for _, query := range []string{
+		"SELECT conflict FROM items",
+		"INSERT INTO items VALUES (1, 'duplicate')",
+	} {
+		_, err := db.ExecContext(ctx, query)
+		if err == nil || errors.Is(oauthStoreError(err), ErrOAuthConflict) {
+			t.Fatalf("expected ordinary persistence error for %q, got %v", query, err)
+		}
 	}
 }

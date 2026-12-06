@@ -87,41 +87,7 @@ func (h *handler) handleGetShareFunnelStats() http.HandlerFunc {
 			return
 		}
 
-		funnelIDStr := r.PathValue("funnelID")
-		funnelID, err := uuid.Parse(funnelIDStr)
-		if err != nil {
-			http.Error(w, "Invalid funnel_id", http.StatusBadRequest)
-			return
-		}
-
-		start, end := filterparams.ParseLenientAnalyticsRange(r.URL.Query())
-
-		params := api.AnalyticsParams{
-			SiteID: site.ID,
-			UserID: site.UserID,
-			Start:  start,
-			End:    end,
-		}
-
-		analyticsStore, err := h.ctx.AnalyticsStore(r.Context(), site.ID)
-		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to resolve analytics store", "error", err, "site_id", site.ID)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
-			return
-		}
-
-		stats, err := analyticsStore.GetFunnelStats(r.Context(), funnelID, params)
-		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to get share funnel stats", "error", err)
-			if strings.Contains(err.Error(), "not found") {
-				http.Error(w, "Funnel not found", http.StatusNotFound)
-			} else {
-				http.Error(w, "Internal server error", http.StatusInternalServerError)
-			}
-			return
-		}
-
-		shared.WriteJSON(r.Context(), w, http.StatusOK, stats)
+		h.ctx.ServeFunnelStats(w, r, site.ID, site.UserID)
 	}
 }
 

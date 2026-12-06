@@ -1,7 +1,6 @@
 package mcpserver
 
 import (
-	"context"
 	"net/http/httptest"
 	"slices"
 	"strings"
@@ -55,7 +54,7 @@ func TestMCPPublishedSurfaceAudit(t *testing.T) {
 		t.Fatalf("instructions must route to site discovery and state the read-only boundary: %q", init.Instructions)
 	}
 
-	prompts, err := session.ListPrompts(context.Background(), nil)
+	prompts, err := session.ListPrompts(t.Context(), nil)
 	if err != nil {
 		t.Fatalf("ListPrompts: %v", err)
 	}
@@ -68,7 +67,7 @@ func TestMCPPublishedSurfaceAudit(t *testing.T) {
 	if !slices.Equal(gotPrompts, wantPrompts) {
 		t.Fatalf("prompts = %v, want the public procedures %v", gotPrompts, wantPrompts)
 	}
-	prompt, err := session.GetPrompt(context.Background(), &mcp.GetPromptParams{Name: "hitkeep-traffic-diagnosis", Arguments: map[string]string{"question": "Why did traffic drop?"}})
+	prompt, err := session.GetPrompt(t.Context(), &mcp.GetPromptParams{Name: "hitkeep-traffic-diagnosis", Arguments: map[string]string{"question": "Why did traffic drop?"}})
 	if err != nil || len(prompt.Messages) != 1 {
 		t.Fatalf("GetPrompt: %v %+v", err, prompt)
 	}
@@ -76,7 +75,7 @@ func TestMCPPublishedSurfaceAudit(t *testing.T) {
 		t.Fatalf("prompt did not carry the question: %+v", prompt.Messages[0].Content)
 	}
 
-	tools, err := session.ListTools(context.Background(), nil)
+	tools, err := session.ListTools(t.Context(), nil)
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
@@ -186,7 +185,7 @@ func TestMCPPublishedSurfaceAudit(t *testing.T) {
 		}
 	}
 
-	resources, err := session.ListResources(context.Background(), nil)
+	resources, err := session.ListResources(t.Context(), nil)
 	if err != nil {
 		t.Fatalf("ListResources: %v", err)
 	}
@@ -199,7 +198,7 @@ func TestMCPPublishedSurfaceAudit(t *testing.T) {
 		t.Fatalf("resources/list cache = ttl %d scope %q, want 300000/private", resources.TTLMs, resources.CacheScope)
 	}
 
-	templates, err := session.ListResourceTemplates(context.Background(), nil)
+	templates, err := session.ListResourceTemplates(t.Context(), nil)
 	if err != nil {
 		t.Fatalf("ListResourceTemplates: %v", err)
 	}
@@ -210,7 +209,7 @@ func TestMCPPublishedSurfaceAudit(t *testing.T) {
 		t.Fatalf("resources/templates cache = ttl %d scope %q, want 300000/private", templates.TTLMs, templates.CacheScope)
 	}
 
-	help, err := session.ReadResource(context.Background(), &mcp.ReadResourceParams{URI: helpMCPURI})
+	help, err := session.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: helpMCPURI})
 	if err != nil {
 		t.Fatalf("ReadResource help: %v", err)
 	}
@@ -265,6 +264,11 @@ func TestMCPFunnelStatsAudit(t *testing.T) {
 	if statsSchema == nil || statsSchema.Properties["funnel_id"] == nil {
 		t.Fatal("output schema missing stats.funnel_id")
 	}
+	for _, key := range []string{"overall_median_seconds", "breakdown"} {
+		if statsSchema.Properties[key] == nil {
+			t.Errorf("output schema missing stats.%s", key)
+		}
+	}
 	if idType := statsSchema.Properties["funnel_id"].Type; idType != "string" {
 		t.Errorf("tools/list stats.funnel_id type = %q, want string", idType)
 	} else {
@@ -311,11 +315,36 @@ func TestMCPFunnelStatsAudit(t *testing.T) {
 					{StepIndex: 1, Name: "path: /checkout", Visitors: tc.completions, Dropoff: tc.dropoff, ConversionRate: tc.rate},
 				},
 			}
+			if tc.completions > 0 {
+				want.OverallMedianSeconds = new(1.0)
+				want.Steps[0].MedianDwellSeconds = new(1.0)
+				want.Steps[1].MedianSecondsFromPrevious = new(1.0)
+			}
 			if diff := cmp.Diff(want, got.Stats); diff != "" {
 				t.Fatalf("funnel stats (-want +got):\n%s", diff)
 			}
 			t.Logf("tools/call returned %d entries, %d completions, %.0f%% conversion", got.Stats.TotalEntries, got.Stats.TotalCompletions, got.Stats.OverallConversionRate)
 		})
+	}
+	res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: tool.Name, Arguments: map[string]any{
+		"site_id": site.ID.String(), "funnel_id": funnel.ID.String(), "from": now.Add(-time.Hour).Format(time.RFC3339), "to": now.Add(time.Hour).Format(time.RFC3339),
+		"filters": []map[string]string{{"type": "path", "value": "/checkout"}}, "breakdown": "landing", "breakdown_limit": 1,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.IsError {
+		t.Fatal(mcpToolErrorText(res))
+	}
+	var out struct {
+		Stats api.FunnelStats `json:"stats"`
+	}
+	if err := json.Unmarshal([]byte(marshalMCPStructuredContent(t, res)), &out); err != nil {
+		t.Fatal(err)
+	}
+	b := out.Stats.Breakdown
+	if out.Stats.TotalEntries != 1 || b == nil || b.Dimension != "landing" || b.Limit != 1 || len(b.Segments) != 1 || b.Segments[0].Value != "/" || b.Segments[0].TotalCompletions != 1 {
+		t.Fatalf("unexpected filtered breakdown: %+v", out.Stats)
 	}
 }
 
@@ -330,7 +359,7 @@ func TestMCPDocsDisabledSurfaceAudit(t *testing.T) {
 	session := connectMCPClient(t, ts.URL+conf.MCPPath, token)
 	defer session.Close()
 
-	tools, err := session.ListTools(context.Background(), nil)
+	tools, err := session.ListTools(t.Context(), nil)
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
@@ -340,7 +369,7 @@ func TestMCPDocsDisabledSurfaceAudit(t *testing.T) {
 		}
 	}
 
-	resources, err := session.ListResources(context.Background(), nil)
+	resources, err := session.ListResources(t.Context(), nil)
 	if err != nil {
 		t.Fatalf("ListResources: %v", err)
 	}
@@ -348,7 +377,7 @@ func TestMCPDocsDisabledSurfaceAudit(t *testing.T) {
 		t.Fatalf("docs-disabled server should not expose docs llms resource")
 	}
 
-	templates, err := session.ListResourceTemplates(context.Background(), nil)
+	templates, err := session.ListResourceTemplates(t.Context(), nil)
 	if err != nil {
 		t.Fatalf("ListResourceTemplates: %v", err)
 	}

@@ -39,27 +39,15 @@ const (
 		GROUP BY bucket
 		ORDER BY bucket
 	`
-	goalRollupsHourlyQuery = `
-		SELECT bucket, SUM(conversions) as conversions
-		FROM goal_rollups_hourly
-		WHERE site_id = ? AND bucket >= ? AND bucket <= ?
-		GROUP BY bucket
-		ORDER BY bucket
-	`
-	goalRollupsDailyQuery = `
-		SELECT bucket, SUM(conversions) as conversions
-		FROM goal_rollups_daily
-		WHERE site_id = ? AND bucket >= ? AND bucket <= ?
-		GROUP BY bucket
-		ORDER BY bucket
-	`
-	goalRollupsMonthlyQuery = `
-		SELECT bucket, SUM(conversions) as conversions
-		FROM goal_rollups_monthly
-		WHERE site_id = ? AND bucket >= ? AND bucket <= ?
-		GROUP BY bucket
-		ORDER BY bucket
-	`
+
+	goalRollupSelect        = "SELECT bucket, SUM(conversions) AS conversions FROM "
+	goalRollupWindow        = " WHERE site_id = ? AND bucket >= ? AND bucket <= ?" // #nosec G101 -- fixed SQL predicate with bound parameters.
+	goalRollupsHourly       = goalRollupSelect + "goal_rollups_hourly" + goalRollupWindow
+	goalRollupsDaily        = goalRollupSelect + "goal_rollups_daily" + goalRollupWindow
+	goalRollupsMonthly      = goalRollupSelect + "goal_rollups_monthly" + goalRollupWindow
+	goalRollupGroup         = " GROUP BY bucket ORDER BY bucket"
+	goalRollupFilteredGroup = " AND list_contains(?::UUID[], goal_id)" + goalRollupGroup
+
 	hitSeriesHourlyQuery = `
 		SELECT date_trunc('hour', timestamp) AS bucket, COUNT(*) AS pageviews, COUNT(DISTINCT session_id) AS visitors
 		FROM hits
@@ -91,6 +79,10 @@ type analyticsStatements struct {
 	goalRollupsDaily   *sql.Stmt
 	goalRollupsMonthly *sql.Stmt
 
+	goalRollupsHourlyFiltered  *sql.Stmt
+	goalRollupsDailyFiltered   *sql.Stmt
+	goalRollupsMonthlyFiltered *sql.Stmt
+
 	hitSeriesHourly  *sql.Stmt
 	hitSeriesDaily   *sql.Stmt
 	hitSeriesMonthly *sql.Stmt
@@ -105,8 +97,11 @@ func (a *analyticsStatements) close() error {
 		a.hitRollupsDaily,
 		a.hitRollupsMonthly,
 		a.goalRollupsHourly,
+		a.goalRollupsHourlyFiltered,
 		a.goalRollupsDaily,
+		a.goalRollupsDailyFiltered,
 		a.goalRollupsMonthly,
+		a.goalRollupsMonthlyFiltered,
 
 		a.hitSeriesHourly,
 		a.hitSeriesDaily,
@@ -142,16 +137,16 @@ func (a *analyticsStatements) hitRollupStmt(kind rollupKind) *sql.Stmt {
 	return a.hitRollupsHourly
 }
 
-func (a *analyticsStatements) goalRollupStmt(kind rollupKind) *sql.Stmt {
+func (a *analyticsStatements) goalRollupStmts(kind rollupKind) (all, filtered *sql.Stmt) {
 	switch kind {
 	case rollupHourly:
-		return a.goalRollupsHourly
+		return a.goalRollupsHourly, a.goalRollupsHourlyFiltered
 	case rollupDaily:
-		return a.goalRollupsDaily
+		return a.goalRollupsDaily, a.goalRollupsDailyFiltered
 	case rollupMonthly:
-		return a.goalRollupsMonthly
+		return a.goalRollupsMonthly, a.goalRollupsMonthlyFiltered
 	}
-	return a.goalRollupsHourly
+	return a.goalRollupsHourly, a.goalRollupsHourlyFiltered
 }
 
 func (a *analyticsStatements) hitSeriesStmt(truncUnit string) *sql.Stmt {
@@ -167,54 +162,29 @@ func (a *analyticsStatements) hitSeriesStmt(truncUnit string) *sql.Stmt {
 
 func prepareAnalyticsStatements(ctx context.Context, db *sql.DB) (*analyticsStatements, error) {
 	stmts := &analyticsStatements{}
-	var err error
-
-	stmts.hitRollupsHourly, err = db.PrepareContext(ctx, hitRollupsHourlyQuery)
-	if err != nil {
-		_ = stmts.close()
-		return nil, err
-	}
-	stmts.hitRollupsDaily, err = db.PrepareContext(ctx, hitRollupsDailyQuery)
-	if err != nil {
-		_ = stmts.close()
-		return nil, err
-	}
-	stmts.hitRollupsMonthly, err = db.PrepareContext(ctx, hitRollupsMonthlyQuery)
-	if err != nil {
-		_ = stmts.close()
-		return nil, err
-	}
-
-	stmts.goalRollupsHourly, err = db.PrepareContext(ctx, goalRollupsHourlyQuery)
-	if err != nil {
-		_ = stmts.close()
-		return nil, err
-	}
-	stmts.goalRollupsDaily, err = db.PrepareContext(ctx, goalRollupsDailyQuery)
-	if err != nil {
-		_ = stmts.close()
-		return nil, err
-	}
-	stmts.goalRollupsMonthly, err = db.PrepareContext(ctx, goalRollupsMonthlyQuery)
-	if err != nil {
-		_ = stmts.close()
-		return nil, err
-	}
-
-	stmts.hitSeriesHourly, err = db.PrepareContext(ctx, hitSeriesHourlyQuery)
-	if err != nil {
-		_ = stmts.close()
-		return nil, err
-	}
-	stmts.hitSeriesDaily, err = db.PrepareContext(ctx, hitSeriesDailyQuery)
-	if err != nil {
-		_ = stmts.close()
-		return nil, err
-	}
-	stmts.hitSeriesMonthly, err = db.PrepareContext(ctx, hitSeriesMonthlyQuery)
-	if err != nil {
-		_ = stmts.close()
-		return nil, err
+	for _, spec := range []struct {
+		dest  **sql.Stmt
+		query string
+	}{
+		{&stmts.hitRollupsHourly, hitRollupsHourlyQuery},
+		{&stmts.hitRollupsDaily, hitRollupsDailyQuery},
+		{&stmts.hitRollupsMonthly, hitRollupsMonthlyQuery},
+		{&stmts.goalRollupsHourly, goalRollupsHourly + goalRollupGroup},
+		{&stmts.goalRollupsHourlyFiltered, goalRollupsHourly + goalRollupFilteredGroup},
+		{&stmts.goalRollupsDaily, goalRollupsDaily + goalRollupGroup},
+		{&stmts.goalRollupsDailyFiltered, goalRollupsDaily + goalRollupFilteredGroup},
+		{&stmts.goalRollupsMonthly, goalRollupsMonthly + goalRollupGroup},
+		{&stmts.goalRollupsMonthlyFiltered, goalRollupsMonthly + goalRollupFilteredGroup},
+		{&stmts.hitSeriesHourly, hitSeriesHourlyQuery},
+		{&stmts.hitSeriesDaily, hitSeriesDailyQuery},
+		{&stmts.hitSeriesMonthly, hitSeriesMonthlyQuery},
+	} {
+		stmt, err := db.PrepareContext(ctx, spec.query) //nolint:sqlclosecheck // closed by analyticsStatements.close.
+		if err != nil {
+			_ = stmts.close()
+			return nil, err
+		}
+		*spec.dest = stmt
 	}
 
 	return stmts, nil
@@ -238,7 +208,7 @@ func (s *Store) ensureAnalyticsStatements(ctx context.Context) (*analyticsStatem
 	return stmts, nil
 }
 
-// cachedAnalyticsStmt lazily prepares and caches a fixed unfiltered analytics
+// cachedAnalyticsStmt lazily prepares and caches a fixed-shape analytics
 // statement on the Store so steady-state dashboard reads skip DuckDB parsing,
 // macro expansion, and query planning. Cached statements are closed by
 // Store.Close via analyticsStatements.close.

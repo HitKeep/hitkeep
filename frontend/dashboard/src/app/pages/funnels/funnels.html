@@ -25,7 +25,7 @@
 
     <app-kpi-comparison-cards [cards]="kpis()" [currentPeriod]="seriesRange()" gridClass="grid grid-cols-2 sm:grid-cols-3" class="mb-6" />
 
-    <p-card styleClass="mb-6">
+    <p-card class="mb-6 block">
         <div class="mb-4">
             <h2 class="text-lg font-semibold">{{ selectedFunnel()?.name || ('funnels.series.title' | transloco) }}</h2>
             <p class="text-sm text-muted-color mt-1">{{ 'funnels.series.workspaceDescription' | transloco }}</p>
@@ -42,21 +42,131 @@
             [previousPeriod]="comparisonRange()"
         />
 
-        @if (selectedFunnel() && funnelStats()) {
-        <section class="mt-6 pt-5 border-t border-surface-200 dark:border-surface-700" aria-labelledby="funnel-steps-heading">
-            <h3 id="funnel-steps-heading" class="font-semibold mb-3">{{ 'funnels.steps.title' | transloco }}</h3>
+        @if (selectedFunnel()) {
+        <section class="mt-6 pt-5 border-t border-surface-200 dark:border-surface-700" aria-labelledby="funnel-steps-heading" [attr.aria-busy]="stepReport.isLoading()">
+            @let stats = funnelStats();
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h3 id="funnel-steps-heading" class="font-semibold">{{ 'funnels.steps.title' | transloco }}</h3>
+                    @if (typeof stats?.overall_median_seconds === 'number') {
+                    <span class="inline-flex items-center gap-1 text-sm text-muted-color">
+                        <i class="pi pi-clock" aria-hidden="true"></i>{{ 'funnels.steps.completionTime' | transloco: { duration: (stats?.overall_median_seconds | compactDuration: activeLanguage()) } }}
+                    </span>
+                    }
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <label for="funnel-breakdown" class="text-sm text-muted-color">{{ 'funnels.breakdown.label' | transloco }}</label>
+                    <p-select
+                        inputId="funnel-breakdown"
+                        [options]="breakdownOptions()"
+                        [ngModel]="breakdown()"
+                        (ngModelChange)="selectBreakdown($event)"
+                        optionLabel="label"
+                        optionValue="value"
+                        [checkmark]="true"
+                        [showClear]="breakdown() !== ''"
+                        [loading]="stepReport.isLoading()"
+                        size="small"
+                        appendTo="body"
+                    />
+                </div>
+            </div>
+            @if (stats) {
             <ol class="m-0 p-0 list-none grid gap-2">
-                @for (step of funnelStats()!.steps; track step.step_index; let index = $index) {
-                <li class="grid grid-cols-[auto_1fr_auto] items-center gap-3 rounded-md bg-surface-100 dark:bg-surface-800 px-4 py-3">
-                    <span class="flex items-center justify-center min-w-8 min-h-8 rounded-full bg-primary text-primary-contrast font-semibold">{{ index + 1 }}</span>
-                    <span class="min-w-0"
-                        ><span class="block font-medium truncate">{{ step.name }}</span
-                        ><span class="block text-xs text-muted-color">{{ 'funnels.steps.retention' | transloco: { rate: (step.conversion_rate | translocoDecimal: { maximumFractionDigits: 1 }) } }}</span></span
-                    >
-                    <span class="text-right"><strong class="block">{{ step.visitors }}</strong><span class="block text-xs text-muted-color">{{ 'funnels.steps.dropoff' | transloco: { count: step.dropoff } }}</span></span>
+                @for (step of stats.steps; track step.step_index; let index = $index) {
+                <li>
+                    @if (index > 0 && typeof step.median_seconds_from_previous === 'number') {
+                    <div class="mb-2 ms-5 flex items-center gap-2 border-s border-surface-300 ps-3 py-1 text-xs text-muted-color dark:border-surface-600">
+                        <i class="pi pi-arrow-down" aria-hidden="true"></i><i class="pi pi-clock" aria-hidden="true"></i>
+                        {{ 'funnels.steps.transitionTime' | transloco: { duration: (step.median_seconds_from_previous | compactDuration: activeLanguage()) } }}
+                    </div>
+                    }
+                    <div class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-md bg-surface-100 px-4 py-3 dark:bg-surface-800">
+                        <span class="flex size-8 items-center justify-center rounded-full bg-primary font-semibold text-primary-contrast">{{ index + 1 }}</span>
+                        <div>
+                            <span class="block break-words font-medium">{{ step.name }}</span>
+                            <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-color">
+                                <span>{{ 'funnels.steps.retention' | transloco: { rate: (step.conversion_rate | translocoDecimal: { maximumFractionDigits: 1 }) } }}</span>
+                                @if (typeof step.median_dwell_seconds === 'number') {
+                                <span>{{ 'funnels.steps.dwellTime' | transloco: { duration: (step.median_dwell_seconds | compactDuration: activeLanguage()) } }}</span>
+                                }
+                            </div>
+                        </div>
+                        <div class="text-end text-xs tabular-nums">
+                            <strong class="block text-base">{{ step.visitors | translocoDecimal }}</strong>
+                            <span class="text-muted-color">{{ 'funnels.steps.dropoff' | transloco: { count: (step.dropoff | translocoDecimal) } }}</span>
+                        </div>
+                        <div class="col-start-2 col-span-2 flex flex-wrap items-center gap-2">
+                            <p-progressbar [value]="stats.total_entries > 0 ? (step.visitors / stats.total_entries) * 100 : 0" [showValue]="false" [dt]="{ height: '0.375rem' }" class="min-w-8 flex-1" [attr.aria-label]="step.name" />
+                            @if (step.step_index === largestDropoff()) {
+                            <p-tag [value]="'funnels.steps.largestDropoff' | transloco" severity="warn" />
+                            }
+                        </div>
+                    </div>
                 </li>
                 }
             </ol>
+            @if (breakdown()) {
+            <div class="mt-5">
+                @if (breakdownMatrix() || stepReport.isLoading()) { @let activeDimension = breakdownMatrix()?.dimension ?? breakdown();
+                <app-table
+                    [value]="breakdownRows()"
+                    [columns]="breakdownColumns()"
+                    dataKey="id"
+                    [stateKey]="breakdownStateKey()"
+                    [loading]="stepReport.isLoading()"
+                    [rows]="15"
+                    [rowsPerPageOptions]="[15, 30]"
+                    [pinLast]="isOtherSegment"
+                    [defaultSort]="{ field: 'steps.0.visitors', order: -1 }"
+                    ariaLabelKey="funnels.breakdown.label"
+                    emptyTextKey="common.empty.noDataDescription"
+                    data-testid="funnel-breakdown-table"
+                >
+                    <ng-template appTableCell="value" let-row>
+                        @if (row.is_other) {
+                        <span class="text-muted-color italic">{{ 'funnels.breakdown.other' | transloco }}</span>
+                        } @else if (canOpenSegment()) {
+                        <a class="font-medium text-primary hover:underline focus-visible:underline" routerLink="/dashboard" [queryParams]="{ funnel: selectedFunnelId(), filter: activeDimension + ':' + row.value }">{{ row.value }}</a>
+                        } @else { {{ row.value }} }
+                    </ng-template>
+                    @for (step of stats.steps; track step.step_index; let index = $index) {
+                    <ng-template [appTableCell]="'steps.' + index + '.visitors'" let-row>
+                        @if (row.steps[index]; as cell) {
+                        <div class="tabular-nums" [class.text-muted-color]="row.is_other">
+                            {{ cell.visitors | translocoDecimal }}
+                            <div class="whitespace-nowrap text-xs text-muted-color">
+                                {{ rateFormatter().format(cell.conversion_rate / 100) }} @if (index > 0 && typeof cell.median_seconds_from_previous === 'number') { · <i class="pi pi-clock" aria-hidden="true"></i> {{ cell.median_seconds_from_previous
+                                | compactDuration: activeLanguage() }} }
+                            </div>
+                        </div>
+                        } @else { — }
+                    </ng-template>
+                    }
+                    <ng-template appTableCell="overall_conversion_rate" let-row>
+                        <div class="tabular-nums" [class.text-muted-color]="row.is_other">
+                            {{ rateFormatter().format(row.overall_conversion_rate / 100) }} @if (row.total_entries > 0 && !row.is_other) { @let delta = row.overall_conversion_rate - stats.overall_conversion_rate; @if (delta >= 0.05 || delta <= -0.05)
+                            {
+                            <div [pTooltip]="'funnels.breakdown.vsFunnel' | transloco" tooltipPosition="top">
+                                <span class="sr-only">{{ 'funnels.breakdown.vsFunnel' | transloco }}</span>
+                                <p-tag [severity]="delta < 0 ? 'warn' : 'success'" [value]="'comparison.percentagePoints' | transloco: { value: deltaFormatter().format(delta) }" />
+                            </div>
+                            } }
+                        </div>
+                    </ng-template>
+                    <ng-template appTableCell="overall_median_seconds" let-row>
+                        <span class="tabular-nums" [class.text-muted-color]="row.is_other">{{ row.overall_median_seconds | compactDuration: activeLanguage() }}</span>
+                    </ng-template>
+                </app-table>
+                } @else {
+                <p class="text-sm text-muted-color">{{ 'common.empty.noDataDescription' | transloco }}</p>
+                }
+            </div>
+            } } @else if (stepReport.isLoading()) {
+            <p role="status" class="text-sm text-muted-color">{{ 'common.loading' | transloco }}</p>
+            } @else if (stepReport.error()) {
+            <p role="status" class="text-sm text-muted-color">{{ 'funnels.states.errorTitle' | transloco }}</p>
+            }
         </section>
         }
     </p-card>

@@ -898,7 +898,8 @@
             "language": "Idioma: {{value}}",
             "page": "Página: {{value}}",
             "source": "Origem: {{value}}",
-            "browser": "Navegador: {{value}}"
+            "browser": "Navegador: {{value}}",
+            "landing": "Página de entrada: {{value}}"
         },
         "kpis": {
             "conversionRate": "Taxa de conversão"
@@ -1105,7 +1106,8 @@
             "completions": "Conclusões",
             "next": "Próxima página",
             "rate": "Taxa",
-            "exit": "Fim da sessão"
+            "exit": "Fim da sessão",
+            "medianTime": "Duração mediana"
         },
         "alerts": {
             "spike": "Pico de tráfego",
@@ -1271,7 +1273,11 @@
         "steps": {
             "title": "Desempenho das etapas",
             "retention": "{{rate}}% retido",
-            "dropoff": "{{count}} abandonaram"
+            "dropoff": "{{count}} abandonaram",
+            "completionTime": "Tempo mediano até a conclusão: {{duration}}",
+            "transitionTime": "{{duration}} de mediana até a próxima etapa",
+            "dwellTime": "Tempo mediano na página: {{duration}}",
+            "largestDropoff": "Maior abandono"
         },
         "list": {
             "title": "Funis",
@@ -1333,6 +1339,25 @@
             "droppedSuffix": "abandonaram",
             "retention": "retenção",
             "entry": "Entrada"
+        },
+        "breakdown": {
+            "label": "Detalhamento",
+            "none": "Nenhum",
+            "segment": "Segmento",
+            "other": "Outros",
+            "step": "Etapa {{index}}",
+            "medianTime": "Tempo mediano até a conclusão",
+            "vsFunnel": "Diferença em relação à taxa de conversão geral do funil",
+            "dimensions": {
+                "entry_source": "Origem da entrada",
+                "landing": "Página de entrada",
+                "device": "Dispositivo",
+                "country": "País",
+                "browser": "Navegador",
+                "utm_source": "Origem UTM",
+                "utm_campaign": "Campanha UTM",
+                "ai_source": "Origem de IA"
+            }
         }
     },
     "utm": {

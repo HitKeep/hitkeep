@@ -55,10 +55,14 @@ func TestJourneyFirstTouchAndChronology(t *testing.T) {
 		for _, r := range report.Rows {
 			switch r.LandingPath {
 			case "/a":
+				assertSeconds(t, r.MedianDurationSeconds, 120)
 				if r.EntrySource != "example.net" || r.Completions != 1 || r.Sessions != 1 || r.Rate != 100 {
 					t.Fatal(r)
 				}
 			case "/b":
+				if r.MedianDurationSeconds != nil {
+					t.Fatalf("unmeasured exit has a duration: %v", *r.MedianDurationSeconds)
+				}
 				if r.Completions != 0 || r.Sessions != 1 || r.Rate != 0 {
 					t.Fatal(r)
 				}
@@ -74,6 +78,17 @@ func TestJourneyFirstTouchAndChronology(t *testing.T) {
 	if len(report.Rows) != 2 || report.Rows[0].NextPath != nil || report.Rows[1].NextPath == nil || *report.Rows[1].NextPath != "/thanks" {
 		t.Fatal(report)
 	}
+	if err := store.Exec(ctx, `INSERT INTO page_visible_time
+		SELECT site_id, page_id, 5500 FROM hits WHERE site_id = ? AND session_id IN (?, ?) AND path IN ('/a','/b')`, site.ID, a, b); err != nil {
+		t.Fatal(err)
+	}
+	report, err = store.GetEntryJourneys(ctx, p, nil, 20)
+	if err != nil || len(report.Rows) != 2 {
+		t.Fatalf("measured landing pages: %+v, err=%v", report, err)
+	}
+	for _, row := range report.Rows {
+		assertSeconds(t, row.MedianDurationSeconds, 5.5)
+	}
 	utmSession := uuid.New()
 	if err := store.Exec(ctx, `INSERT INTO hits(site_id,session_id,page_id,timestamp,path,utm_source) VALUES(?,?,uuid(),?,'/a',' example.net ')`, site.ID, utmSession, start); err != nil {
 		t.Fatal(err)
@@ -84,6 +99,7 @@ func TestJourneyFirstTouchAndChronology(t *testing.T) {
 	if err != nil || len(report.Rows) != 1 || report.Rows[0].Sessions != 2 {
 		t.Fatalf("combined source: %+v, err=%v", report, err)
 	}
+	assertSeconds(t, report.Rows[0].MedianDurationSeconds, (5.5+420)/2)
 	clause, args := buildHitFilters(p.Filters, "h")
 	var hits int
 	if err := store.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM hits h WHERE h.site_id=?"+clause, append([]any{site.ID}, args...)...).Scan(&hits); err != nil || hits != 4 {

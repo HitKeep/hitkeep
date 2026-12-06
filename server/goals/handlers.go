@@ -501,57 +501,6 @@ func (h *handler) handleGetFunnelStats() http.HandlerFunc {
 			return
 		}
 
-		userID := shared.GetUserIDFromContext(r)
-
-		funnelIDStr := r.PathValue("funnelID")
-		funnelID, err := uuid.Parse(funnelIDStr)
-		if err != nil {
-			http.Error(w, "Invalid funnel_id", http.StatusBadRequest)
-			return
-		}
-
-		// Parse time range
-		now := time.Now().UTC()
-		end := now.AddDate(0, 0, 1)
-		start := end.AddDate(0, 0, -30)
-
-		q := r.URL.Query()
-		if fromStr := q.Get("from"); fromStr != "" {
-			if parsed, err := time.Parse(time.RFC3339, fromStr); err == nil {
-				start = parsed
-			}
-		}
-		if toStr := q.Get("to"); toStr != "" {
-			if parsed, err := time.Parse(time.RFC3339, toStr); err == nil {
-				end = parsed
-			}
-		}
-
-		params := api.AnalyticsParams{
-			SiteID: siteID,
-			UserID: userID,
-			Start:  start,
-			End:    end,
-		}
-
-		analyticsStore, err := h.ctx.AnalyticsStore(r.Context(), siteID)
-		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to resolve analytics store", "error", err, "site_id", siteID)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
-			return
-		}
-
-		stats, err := analyticsStore.GetFunnelStats(r.Context(), funnelID, params)
-		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to get funnel stats", "error", err)
-			if strings.Contains(err.Error(), "not found") {
-				http.Error(w, "Funnel not found", http.StatusNotFound)
-			} else {
-				http.Error(w, "Internal server error", http.StatusInternalServerError)
-			}
-			return
-		}
-
-		shared.WriteJSON(r.Context(), w, http.StatusOK, stats)
+		h.ctx.ServeFunnelStats(w, r, siteID, shared.GetUserIDFromContext(r))
 	}
 }

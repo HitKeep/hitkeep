@@ -1714,3 +1714,29 @@ func TestOpenAPISpecV1VisibleTimeIngestDocumentsTrackerMediaType(t *testing.T) {
 		t.Fatalf("unexpected visible time wire contract: plain=%v json=%v", plain, schema)
 	}
 }
+
+func TestOpenAPISpecV1FunnelTiming(t *testing.T) {
+	spec := openAPISpecV1("http://localhost:8080")
+	paths := requireMap(t, spec, "paths")
+	for _, prefix := range []string{"/api/sites/{id}", "/api/share/{token}/sites/{id}"} {
+		path := prefix + "/funnels/{funnelID}/stats"
+		op := requireMap(t, requireMap(t, paths, path), "get")
+		params := op["parameters"].([]any)
+		if !hasParamRef(params, "#/components/parameters/filter") || !hasNamedParam(params, "breakdown") || !hasNamedParam(params, "breakdown_limit") {
+			t.Errorf("missing funnel segment parameters on %s", path)
+		}
+	}
+	schemas := requireMap(t, requireMap(t, spec, "components"), "schemas")
+	for schemaName, fields := range map[string][]string{
+		"FunnelStats": {"overall_median_seconds"}, "FunnelBreakdownSegment": {"overall_median_seconds"},
+		"FunnelStepStats": {"median_seconds_from_previous", "median_dwell_seconds"}, "EntryJourney": {"median_duration_seconds"},
+	} {
+		props := requireMap(t, requireMap(t, schemas, schemaName), "properties")
+		for _, field := range fields {
+			timing := requireMap(t, props, field)
+			if timing["type"] != "number" || timing["minimum"] != 0 {
+				t.Errorf("%s.%s = %v", schemaName, field, timing)
+			}
+		}
+	}
+}

@@ -23,15 +23,9 @@ func (c *Context) ServeEntryJourneys(w http.ResponseWriter, r *http.Request, sit
 		return
 	}
 	p := api.AnalyticsParams{SiteID: siteID, Start: start, End: end, Filters: filters}
-	for key, ids := range map[string]*[]uuid.UUID{"cohort_goal_id": &p.GoalIDs, "funnel_id": &p.FunnelIDs} {
-		for _, raw := range q[key] {
-			id, err := uuid.Parse(raw)
-			if err != nil {
-				http.Error(w, "Invalid cohort ID", http.StatusBadRequest)
-				return
-			}
-			*ids = append(*ids, id)
-		}
+	if err := parseCohortParams(q, &p); err != nil {
+		http.Error(w, "Invalid cohort ID", http.StatusBadRequest)
+		return
 	}
 	var goalID *uuid.UUID
 	if q.Has("goal_id") {

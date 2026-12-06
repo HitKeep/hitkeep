@@ -2,19 +2,13 @@ package database
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
-	"strings"
 
+	duckdb "github.com/duckdb/duckdb-go/v2"
 	"github.com/google/uuid"
 
 	"hitkeep/api"
 )
-
-type pageVisibleTimeKey struct {
-	siteID uuid.UUID
-	pageID uuid.UUID
-}
 
 // ApplyPageVisibleTime serializes the write with site transfer and deletion.
 // An occupied lifecycle lock defers the batch to the consumer's retry budget.
@@ -35,67 +29,51 @@ func (s *Store) applyPageVisibleTime(ctx context.Context, samples []api.PageVisi
 	}
 	defer s.visibleTimeMu.Unlock()
 
-	maximums := make(map[pageVisibleTimeKey]int, len(samples))
-	lookupArgs := make([]any, 0, len(samples)*2)
-	for _, sample := range samples {
+	siteIDs := make([]duckdb.UUID, len(samples))
+	pageIDs := make([]duckdb.UUID, len(samples))
+	durations := make([]int32, len(samples))
+	for i, sample := range samples {
 		if sample.SiteID == uuid.Nil || sample.PageID == uuid.Nil || sample.VisibleMS < 0 || sample.VisibleMS > api.MaxPageVisibleTimeMS {
 			return nil, fmt.Errorf("invalid page visible time sample")
 		}
-		key := pageVisibleTimeKey{sample.SiteID, sample.PageID}
-		if value, ok := maximums[key]; ok {
-			maximums[key] = max(value, sample.VisibleMS)
-			continue
-		}
-		maximums[key] = sample.VisibleMS
-		lookupArgs = append(lookupArgs, key.siteID, key.pageID)
+		siteIDs[i] = duckdb.UUID(sample.SiteID)
+		pageIDs[i] = duckdb.UUID(sample.PageID)
+		durations[i] = int32(sample.VisibleMS)
 	}
-	lookupValues := strings.Repeat("(CAST(? AS UUID), CAST(? AS UUID)),", len(lookupArgs)/2)
-	// #nosec G202 -- lookupValues consists solely of fixed parameter placeholders.
+	// The modifying CTE writes once per page. The final SELECT also acknowledges
+	// duplicate and lower samples, which do not change stored values.
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT incoming.site_id, incoming.page_id, old.visible_ms
-		FROM (VALUES `+strings.TrimSuffix(lookupValues, ",")+`) incoming(site_id, page_id)
-		JOIN sites s ON s.id = incoming.site_id
-		LEFT JOIN page_visible_time old ON old.site_id = incoming.site_id AND old.page_id = incoming.page_id
-		WHERE EXISTS (SELECT 1 FROM hits h WHERE h.site_id = incoming.site_id AND h.page_id = incoming.page_id)
-	`, lookupArgs...)
+		WITH incoming AS (
+			SELECT unnest($1::UUID[]) AS site_id, unnest($2::UUID[]) AS page_id,
+				unnest($3::INTEGER[]) AS visible_ms, generate_subscripts($3::INTEGER[], 1) AS idx
+		), matched AS MATERIALIZED (
+			SELECT i.* FROM incoming i
+			SEMI JOIN sites s ON s.id = i.site_id
+			SEMI JOIN hits h ON h.site_id = i.site_id AND h.page_id = i.page_id
+		), written AS (
+			INSERT INTO page_visible_time (site_id, page_id, visible_ms)
+			SELECT m.site_id, m.page_id, max(m.visible_ms) FROM matched m
+			LEFT JOIN page_visible_time old USING (site_id, page_id)
+			WHERE old.visible_ms IS NULL OR m.visible_ms > old.visible_ms
+			GROUP BY m.site_id, m.page_id
+			ON CONFLICT (site_id, page_id) DO UPDATE SET visible_ms = excluded.visible_ms
+			WHERE excluded.visible_ms > page_visible_time.visible_ms
+		)
+		SELECT idx FROM matched
+	`, siteIDs, pageIDs, durations)
 	if err != nil {
-		return nil, fmt.Errorf("match visible time to pageviews: %w", err)
+		return nil, fmt.Errorf("apply page visible time: %w", err)
 	}
 	defer rows.Close()
-
-	existing := make(map[pageVisibleTimeKey]struct{}, len(maximums))
-	writeArgs := make([]any, 0, len(maximums)*3)
 	for rows.Next() {
-		var key pageVisibleTimeKey
-		var previous sql.NullInt64
-		if err := rows.Scan(&key.siteID, &key.pageID, &previous); err != nil {
+		var index int
+		if err := rows.Scan(&index); err != nil {
 			return nil, fmt.Errorf("read matched pageview: %w", err)
 		}
-		existing[key] = struct{}{}
-		visibleMS := maximums[key]
-		if !previous.Valid || int64(visibleMS) > previous.Int64 {
-			writeArgs = append(writeArgs, key.siteID, key.pageID, visibleMS)
-		}
+		matched[index-1] = true
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read matched pageviews: %w", err)
-	}
-	for i, sample := range samples {
-		_, matched[i] = existing[pageVisibleTimeKey{sample.SiteID, sample.PageID}]
-	}
-	if len(writeArgs) == 0 {
-		return matched, nil
-	}
-
-	writeValues := strings.Repeat("(CAST(? AS UUID), CAST(? AS UUID), CAST(? AS INTEGER)),", len(writeArgs)/3)
-	// #nosec G202 -- writeValues consists solely of fixed parameter placeholders.
-	if _, err := s.db.ExecContext(ctx, `
-		INSERT INTO page_visible_time (site_id, page_id, visible_ms)
-		VALUES `+strings.TrimSuffix(writeValues, ",")+`
-		ON CONFLICT (site_id, page_id) DO UPDATE SET visible_ms = excluded.visible_ms
-		WHERE excluded.visible_ms > page_visible_time.visible_ms
-	`, writeArgs...); err != nil {
-		return nil, fmt.Errorf("upsert page visible time: %w", err)
 	}
 	return matched, nil
 }

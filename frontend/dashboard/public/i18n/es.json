@@ -893,7 +893,8 @@
             "language": "Idioma: {{value}}",
             "page": "Página: {{value}}",
             "source": "Fuente: {{value}}",
-            "browser": "Navegador: {{value}}"
+            "browser": "Navegador: {{value}}",
+            "landing": "Página de entrada: {{value}}"
         },
         "kpis": {
             "conversionRate": "Tasa de conversión"
@@ -1105,7 +1106,8 @@
             "completions": "Conversiones",
             "next": "Página siguiente",
             "rate": "Tasa",
-            "exit": "Fin de la sesión"
+            "exit": "Fin de la sesión",
+            "medianTime": "Duración mediana"
         },
         "alerts": {
             "spike": "Pico de tráfico",
@@ -1271,7 +1273,11 @@
         "steps": {
             "title": "Rendimiento por paso",
             "retention": "{{rate}}% retenido",
-            "dropoff": "{{count}} abandonos"
+            "dropoff": "{{count}} abandonos",
+            "completionTime": "Mediana de tiempo hasta completar el embudo: {{duration}}",
+            "transitionTime": "{{duration}} de mediana hasta el siguiente paso",
+            "dwellTime": "Mediana de tiempo en la página: {{duration}}",
+            "largestDropoff": "Mayor abandono"
         },
         "list": {
             "title": "Embudos",
@@ -1333,6 +1339,25 @@
             "droppedSuffix": "abandonos",
             "retention": "retención",
             "entry": "Entrada"
+        },
+        "breakdown": {
+            "label": "Desglose",
+            "none": "Ninguno",
+            "segment": "Segmento",
+            "other": "Otros",
+            "step": "Paso {{index}}",
+            "medianTime": "Mediana de tiempo hasta la conversión",
+            "vsFunnel": "Diferencia respecto a la tasa de conversión global del embudo",
+            "dimensions": {
+                "entry_source": "Fuente de entrada",
+                "landing": "Página de entrada",
+                "device": "Dispositivo",
+                "country": "País",
+                "browser": "Navegador",
+                "utm_source": "Fuente UTM",
+                "utm_campaign": "Campaña UTM",
+                "ai_source": "Fuente de IA"
+            }
         }
     },
     "utm": {

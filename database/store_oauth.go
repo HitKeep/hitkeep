@@ -92,7 +92,7 @@ func oauthStoreError(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrOAuthNotFound
 	}
-	if e, ok := errors.AsType[*duckdb.Error](err); ok && strings.Contains(strings.ToLower(e.Msg), "conflict") {
+	if e, ok := errors.AsType[*duckdb.Error](err); ok && e.Type == duckdb.ErrorTypeTransaction && strings.Contains(strings.ToLower(e.Msg), "conflict") {
 		return fmt.Errorf("%w: concurrent control-plane write", ErrOAuthConflict)
 	}
 	return fmt.Errorf("OAuth persistence: %w", err)

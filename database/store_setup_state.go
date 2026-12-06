@@ -17,25 +17,17 @@ import (
 // data, so this must run against the site's tenant store — not the control-plane
 // store, which holds no hits.
 func (s *Store) GetSiteSetupState(ctx context.Context, siteID uuid.UUID) (api.SiteSetupState, error) {
-	args := make([]any, 0, 5+len(ecommerceSignalEventNames))
-	args = append(args, siteID, siteID, siteID, siteID)
-	for _, name := range ecommerceSignalEventNames {
-		args = append(args, name)
-	}
-	args = append(args, siteID)
-
 	var state api.SiteSetupState
-	//nolint:gosec // Only generated bind markers are interpolated.
-	err := s.QueryRowOrNil(ctx, fmt.Sprintf(`
+	err := s.queryAnalyticsRow(ctx, "site_setup_state", `
 		SELECT
-			EXISTS (SELECT 1 FROM ai_fetches WHERE site_id = ?),
-			EXISTS (SELECT 1 FROM events WHERE site_id = ? AND name LIKE 'assistant.%%'),
-			EXISTS (SELECT 1 FROM events WHERE site_id = ?),
-			EXISTS (SELECT 1 FROM events WHERE site_id = ? AND lower(trim(name)) IN (%s)),
-			EXISTS (SELECT 1 FROM web_vitals WHERE site_id = ?)
-	`, buildPlaceholders(len(ecommerceSignalEventNames))),
-		[]any{&state.HasAIFetches, &state.HasChatbotEvents, &state.HasCustomEvents, &state.HasEcommerceEvents, &state.HasWebVitals},
-		args...)
+			EXISTS (SELECT 1 FROM ai_fetches WHERE site_id = $1),
+			EXISTS (SELECT 1 FROM events WHERE site_id = $1 AND name LIKE 'assistant.%'),
+			EXISTS (SELECT 1 FROM events WHERE site_id = $1),
+			EXISTS (SELECT 1 FROM events WHERE site_id = $1 AND list_contains($2::VARCHAR[], lower(trim(name)))),
+			EXISTS (SELECT 1 FROM web_vitals WHERE site_id = $1)
+	`,
+		[]any{siteID, ecommerceSignalEventNames},
+		&state.HasAIFetches, &state.HasChatbotEvents, &state.HasCustomEvents, &state.HasEcommerceEvents, &state.HasWebVitals)
 	if err != nil {
 		return api.SiteSetupState{}, fmt.Errorf("query site setup state: %w", err)
 	}

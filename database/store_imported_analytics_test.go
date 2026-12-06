@@ -15,7 +15,7 @@ import (
 func TestImportedSinkSkipsNativeTrafficOverlap(t *testing.T) {
 	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	site, err := store.CreateSite(ctx, userID, "traffic-overlap.example.com")
 	if err != nil {
 		t.Fatalf("create site: %v", err)
@@ -63,7 +63,7 @@ func TestImportedSinkSkipsNativeTrafficOverlap(t *testing.T) {
 func TestImportedSinkSkipsNativeEventOverlap(t *testing.T) {
 	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	site, err := store.CreateSite(ctx, userID, "event-overlap.example.com")
 	if err != nil {
 		t.Fatalf("create site: %v", err)
@@ -112,7 +112,7 @@ func TestImportedSinkSkipsNativeEventOverlap(t *testing.T) {
 func TestEventGoalsIncludeImportedAggregateVisitors(t *testing.T) {
 	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	site, err := store.CreateSite(ctx, userID, "imported-goal.example.com")
 	if err != nil {
 		t.Fatalf("create site: %v", err)
@@ -456,7 +456,7 @@ func TestSiteOverviewAndDashboardIncludeOnlyCompleteUTCImportDates(t *testing.T)
 func TestImportedSiteStatsIncludeGeoNetworkDimensions(t *testing.T) {
 	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	site, err := store.CreateSite(ctx, userID, "imported-geo-network.example.com")
 	if err != nil {
 		t.Fatalf("create site: %v", err)
@@ -559,7 +559,7 @@ func totalChartPageviews(points []api.ChartDataPoint) int {
 func TestEventAudienceReportsMissingImportedDimensions(t *testing.T) {
 	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	site, err := store.CreateSite(ctx, userID, "imported-audience.example.com")
 	if err != nil {
 		t.Fatalf("create site: %v", err)
@@ -592,7 +592,7 @@ func TestEventAudienceReportsMissingImportedDimensions(t *testing.T) {
 func TestEventAudienceIncludesImportedEventDimensions(t *testing.T) {
 	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	site, err := store.CreateSite(ctx, userID, "imported-audience-dimensions.example.com")
 	if err != nil {
 		t.Fatalf("create site: %v", err)
@@ -656,7 +656,7 @@ func TestEventAudienceIncludesImportedEventDimensions(t *testing.T) {
 func TestDeleteImportedDataForImportWithUnattributedProperties(t *testing.T) {
 	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	site, err := store.CreateSite(ctx, userID, "import-delete-properties.example.com")
 	if err != nil {
 		t.Fatalf("create site: %v", err)
@@ -726,5 +726,80 @@ func TestDeleteImportedDataForImportWithUnattributedProperties(t *testing.T) {
 	}
 	if remaining != 0 {
 		t.Fatalf("expected imported event dimension rows to be deleted, got %d", remaining)
+	}
+}
+
+func TestImportedSinkCommitBoundaryCountsOnlyInsertedRows(t *testing.T) {
+	store, _, site := setupAppenderStore(t)
+	ctx := t.Context()
+	firstDay := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	// A different import already owns the first day.
+	if err := store.Exec(ctx, "INSERT INTO imported_traffic_daily (site_id, import_id, date, source_file) VALUES (?, ?, ?, 'old.csv')", site.ID, uuid.New(), firstDay); err != nil {
+		t.Fatal(err)
+	}
+	sink, err := NewImportedDataSink(ctx, store, site.ID, uuid.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sink.Abort()
+	put := func(day, visitors int) {
+		t.Helper()
+		err := sink.PutTraffic(ctx, importables.TrafficRow{Date: firstDay.AddDate(0, 0, day), Visitors: int64(visitors), SourceFile: "new.csv"})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(0, 99)
+	put(1, 3)
+	put(1, 99)
+	for day := 2; day < importedSinkBatchSize; day++ {
+		put(day, 1)
+	}
+	var stored int
+	count := func(want int) {
+		t.Helper()
+		if err := store.db.QueryRowContext(ctx, "SELECT count(*) FROM imported_traffic_daily").Scan(&stored); err != nil || stored != want {
+			t.Fatalf("stored %d, want %d: %v", stored, want, err)
+		}
+	}
+	if got := sink.Rows(); got != importedSinkBatchSize-1 {
+		t.Fatalf("inserted %d before commit", got)
+	}
+	count(1)
+	put(importedSinkBatchSize, 1)
+	count(1 + importedSinkBatchSize)
+	put(importedSinkBatchSize+1, 1)
+	sink.Abort()
+	if got := sink.Rows(); got != importedSinkBatchSize+1 {
+		t.Fatalf("accepted %d rows before abort, want %d", got, importedSinkBatchSize+1)
+	}
+	count(1 + importedSinkBatchSize)
+	var visitors int
+	if err := store.db.QueryRowContext(ctx, "SELECT visitors FROM imported_traffic_daily WHERE date=?", firstDay.AddDate(0, 0, 1)).Scan(&visitors); err != nil || visitors != 3 {
+		t.Fatalf("first duplicate had %d visitors: %v", visitors, err)
+	}
+}
+
+func TestImportedSinkRollsBackAllTablesOnFlushError(t *testing.T) {
+	store, _, site := setupAppenderStore(t)
+	ctx := t.Context()
+	sink, err := NewImportedDataSink(ctx, store, site.ID, uuid.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sink.Abort()
+	day := time.Now().UTC()
+	if err := sink.PutTraffic(ctx, importables.TrafficRow{Date: day}); err != nil {
+		t.Fatal(err)
+	}
+	if err := sink.PutEvent(ctx, importables.EventRow{Date: day, EventName: "\xff"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := sink.Flush(ctx); err == nil {
+		t.Fatal("flush accepted an invalid UTF-8 event name")
+	}
+	var count int
+	if err := store.db.QueryRowContext(ctx, "SELECT count(*) FROM imported_traffic_daily").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("traffic survived failed flush: count=%d err=%v", count, err)
 	}
 }

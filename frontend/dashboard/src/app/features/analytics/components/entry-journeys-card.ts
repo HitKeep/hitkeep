@@ -7,8 +7,9 @@ import { SelectModule } from '@openng/optimus-ui/select';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AppTable, AppTableCell, type AppTableColumn } from '@components/table/table';
 import { tableFilterPillClass } from '@core/analytics/filter-utils';
+import { CompactDurationPipe } from '@core/i18n/compact-duration.pipe';
 import { injectActiveLang } from '@core/i18n/active-lang';
-import { localeForLanguage } from '@core/i18n/duration-format';
+import { formatCompactDuration, localeForLanguage } from '@core/i18n/duration-format';
 import { type ReportWindow, reportWindowBounds } from '@components/range-toolbar/range-options';
 import type { GoalStats } from '@models/analytics.types';
 
@@ -26,6 +27,7 @@ interface Journey {
     sessions: number;
     completions: number;
     conversion_rate: number;
+    median_duration_seconds?: number | null;
 }
 
 interface JourneyRow extends Journey {
@@ -34,7 +36,7 @@ interface JourneyRow extends Journey {
 
 @Component({
     selector: 'app-entry-journeys-card',
-    imports: [FormsModule, CardModule, SelectModule, AppTable, AppTableCell, TranslocoPipe],
+    imports: [FormsModule, CardModule, CompactDurationPipe, SelectModule, AppTable, AppTableCell, TranslocoPipe],
     templateUrl: './entry-journeys-card.html',
     changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -47,7 +49,7 @@ export class EntryJourneysCard {
     protected readonly goal = linkedSignal({ source: () => this.scope().siteId, computation: () => '' });
     private readonly http = inject(HttpClient);
     private readonly transloco = inject(TranslocoService);
-    private readonly lang = injectActiveLang();
+    protected readonly lang = injectActiveLang();
 
     protected readonly counts = computed(() => new Intl.NumberFormat(localeForLanguage(this.lang())));
     protected readonly percent = computed(() => new Intl.NumberFormat(localeForLanguage(this.lang()), { style: 'percent', maximumFractionDigits: 1 }));
@@ -77,6 +79,14 @@ export class EntryJourneysCard {
                 align: 'end',
                 filterable: false,
                 exportValue: (row) => this.percent().format(row.conversion_rate / 100)
+            },
+            {
+                field: 'median_duration_seconds',
+                headerKey: 'dashboard.journeys.medianTime',
+                type: 'number',
+                align: 'end',
+                filterable: false,
+                exportValue: (row) => (row.median_duration_seconds == null ? '—' : formatCompactDuration(row.median_duration_seconds, this.lang()))
             }
         ];
     });

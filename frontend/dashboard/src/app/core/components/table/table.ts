@@ -97,6 +97,8 @@ export class AppTable<T = Row> implements OnInit {
     readonly selectable = input(false);
     /** Highlights every row it matches. */
     readonly rowSelected = input<(row: T) => boolean>(() => false);
+    /** Keeps matching rows (such as an Other catch-all bucket) pinned at the bottom during sorting. */
+    readonly pinLast = input<(row: T) => boolean>();
     readonly searchable = input(true);
     /** Row fields searched in addition to searchable columns. */
     readonly searchFields = input<readonly string[]>([]);
@@ -344,8 +346,13 @@ export class AppTable<T = Row> implements OnInit {
     /** Sorts by the group column first, then the active sort. */
     protected sortRows(event: SortEvent): void {
         const group = this.groupColumn();
+        const pin = this.pinLast();
         const meta = event.multiSortMeta ?? [];
         event.data?.sort((a: T, b: T) => {
+            if (pin) {
+                const pinned = Number(pin(a)) - Number(pin(b));
+                if (pinned !== 0) return pinned;
+            }
             if (group) {
                 const order = meta.find((entry) => entry.field === group.field)?.order ?? (group.type === 'date' ? -1 : 1);
                 const result = group.type === 'date' ? this.compare(this.resolve(a, group.field), this.resolve(b, group.field)) : this.compare(this.groupKey(a, group), this.groupKey(b, group));

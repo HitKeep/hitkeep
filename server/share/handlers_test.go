@@ -127,7 +127,7 @@ func TestHandleGetShareSiteStatsUTMOverview(t *testing.T) {
 }
 
 func TestShareOpportunitiesListIsScopedToShareTokenSite(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	store := testdb.Shared(t)
 	t.Cleanup(func() { _ = store.Close() })
 
@@ -193,7 +193,7 @@ func TestShareOpportunitiesListIsScopedToShareTokenSite(t *testing.T) {
 }
 
 func TestShareOpportunitiesListReturnsEmptyArrayWhenNoRowsExist(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	store := testdb.Shared(t)
 	t.Cleanup(func() { _ = store.Close() })
 
@@ -276,7 +276,7 @@ func shareOpportunityInput(teamID, siteID, id uuid.UUID, status string, score in
 func setupShareEventsTestEnv(t *testing.T) (*handler, *database.Store, string, uuid.UUID) {
 	t.Helper()
 
-	ctx := context.Background()
+	ctx := t.Context()
 	store := testdb.Shared(t)
 
 	userID, err := store.CreateUser(ctx, "share-events@example.com", "hash")
@@ -487,7 +487,7 @@ func TestHandleGetShareEventTimeseries(t *testing.T) {
 		}
 		for _, tc := range extraCases {
 			country := tc.country
-			if err := store.CreateHit(context.Background(), &api.Hit{
+			if err := store.CreateHit(t.Context(), &api.Hit{
 				SiteID:      siteID,
 				SessionID:   tc.session,
 				PageID:      uuid.New(),
@@ -497,7 +497,7 @@ func TestHandleGetShareEventTimeseries(t *testing.T) {
 			}); err != nil {
 				t.Fatalf("create filtered hit: %v", err)
 			}
-			if err := store.CreateEvent(context.Background(), &api.Event{
+			if err := store.CreateEvent(t.Context(), &api.Event{
 				SiteID:     siteID,
 				SessionID:  tc.session,
 				Name:       "newsletter_signup",
@@ -618,7 +618,7 @@ func TestHandleGetShareEventAudience(t *testing.T) {
 func setupShareEcommerceTestEnv(t *testing.T) (*handler, *database.Store, string, uuid.UUID) {
 	t.Helper()
 
-	ctx := context.Background()
+	ctx := t.Context()
 	store := testdb.Shared(t)
 
 	userID, err := store.CreateUser(ctx, "share-ecom@example.com", "hash")
@@ -838,7 +838,7 @@ func TestHandleGetShareEcommerceSources(t *testing.T) {
 func setupShareWebVitalsTestEnv(t *testing.T) (*handler, *database.Store, string, uuid.UUID) {
 	t.Helper()
 
-	ctx := context.Background()
+	ctx := t.Context()
 	store := testdb.Shared(t)
 
 	userID, err := store.CreateUser(ctx, "share-vitals@example.com", "hash")
@@ -983,7 +983,7 @@ func decodeShareResponse(t *testing.T, w *httptest.ResponseRecorder, target any)
 func setupShareExportTestEnv(t *testing.T) (*handler, *database.Store, string, uuid.UUID) {
 	t.Helper()
 
-	ctx := context.Background()
+	ctx := t.Context()
 	store := testdb.Shared(t)
 
 	userID, err := store.CreateUser(ctx, "share-export@example.com", "hash")
@@ -1031,4 +1031,38 @@ func setupShareExportTestEnv(t *testing.T) (*handler, *database.Store, string, u
 		ctx: newShareTestContext(t, store),
 	}
 	return h, store, token, site.ID
+}
+
+func TestHandleGetShareFunnelStats(t *testing.T) {
+	h, store, token, siteID := setupShareEventsTestEnv(t)
+	funnel := api.Funnel{SiteID: siteID, Name: "Trial", Steps: []api.FunnelStep{{Type: "path", Value: "/pricing"}, {Type: "event", Value: "trial_started"}}}
+	if err := store.CreateFunnel(t.Context(), &funnel); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		token  string
+		siteID uuid.UUID
+		query  string
+		status int
+	}{
+		{token, siteID, "from=bad&filter=landing:/pricing&breakdown=country", http.StatusOK},
+		{token, siteID, "breakdown=bad", http.StatusBadRequest},
+		{token, uuid.New(), "", http.StatusNotFound},
+		{"unknown", siteID, "", http.StatusNotFound},
+	} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/?"+tc.query, nil)
+		req.SetPathValue("token", tc.token)
+		req.SetPathValue("id", tc.siteID.String())
+		req.SetPathValue("funnelID", funnel.ID.String())
+		w := httptest.NewRecorder()
+		h.handleGetShareFunnelStats()(w, req)
+		requireShareStatus(t, w, tc.status)
+		if tc.status == http.StatusOK {
+			var stats api.FunnelStats
+			decodeShareResponse(t, w, &stats)
+			if stats.OverallMedianSeconds == nil || *stats.OverallMedianSeconds != 600 || stats.Breakdown == nil || len(stats.Breakdown.Segments) != 1 || stats.Breakdown.Segments[0].Value != "US" {
+				t.Fatalf("unexpected shared stats: %+v", stats)
+			}
+		}
+	}
 }

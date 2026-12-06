@@ -1,18 +1,23 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormControl } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { FormControl, FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { TranslocoDecimalPipe } from '@jsverse/transloco-locale';
 import { ConfirmationService } from '@openng/optimus-ui/api';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
 import { ConfirmDialogModule } from '@openng/optimus-ui/confirmdialog';
+import { ProgressBarModule } from '@openng/optimus-ui/progressbar';
+import { SelectModule } from '@openng/optimus-ui/select';
 import { TagModule } from '@openng/optimus-ui/tag';
+import { TooltipModule } from '@openng/optimus-ui/tooltip';
 import { catchError, finalize, forkJoin, of, Subscription } from 'rxjs';
 import { SITE_CAPABILITIES } from '@core/access/capabilities';
 import { isIntradayPeriod, previousPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
 import { HITKEEP_CHART_PALETTE } from '@core/charts/hitkeep-chart-options';
+import { CompactDurationPipe } from '@core/i18n/compact-duration.pipe';
+import { formatCompactDuration, localeForLanguage } from '@core/i18n/duration-format';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { dialogCancelButton, dialogDangerButton } from '@components/dialog-actions/dialog-actions';
 import { PageState } from '@components/page-state/page-state';
@@ -29,7 +34,7 @@ import { TrafficRecordsCard } from '@features/hits/components/traffic-records-ca
 import { injectStatsQuery, StatsQueryMode } from '@features/analytics/services/stats-query';
 import { FunnelManager } from '@features/funnels/components/funnel-manager';
 import { SiteService } from '@features/sites/services/site.service';
-import { Funnel, FunnelSeriesPoint, FunnelStats } from '@models/analytics.types';
+import { FUNNEL_BREAKDOWN_DIMENSIONS, type Funnel, type FunnelBreakdownDimension, type FunnelBreakdownSegment, type FunnelSeriesPoint } from '@models/analytics.types';
 import { AccessService } from '@services/access.service';
 import { AnalyticsService } from '@services/analytics.service';
 import { NavigationNoticeService } from '@services/navigation-notice.service';
@@ -41,13 +46,17 @@ import { EmbedService } from '@services/embed.service';
 
 @Component({
     selector: 'app-funnels',
-    standalone: true,
     imports: [
         ButtonModule,
         CardModule,
+        CompactDurationPipe,
         ConfirmDialogModule,
         ConversionSubjectCard,
         FunnelManager,
+        FormsModule,
+        ProgressBarModule,
+        RouterLink,
+        SelectModule,
         KpiComparisonCards,
         PageState,
         ReportRangeToolbar,
@@ -55,6 +64,7 @@ import { EmbedService } from '@services/embed.service';
         AppTable,
         AppTableCell,
         TagModule,
+        TooltipModule,
         TrafficRecordsCard,
         TranslocoDecimalPipe,
         TranslocoPipe
@@ -78,14 +88,12 @@ export class Funnels {
     private notice = inject(NavigationNoticeService);
     private share = inject(ShareService);
     protected reportRange = injectReportRange();
-    private activeLanguage = injectActiveLang();
+    protected activeLanguage = injectActiveLang();
     private statsQuery = injectStatsQuery();
     private lastSiteId: string | null = null;
     private createRequested = false;
     private reportingRequest: Subscription | null = null;
-    private funnelStatsRequest: Subscription | null = null;
     private reportingSequence = 0;
-    private funnelStatsSequence = 0;
 
     private readonly definitions = injectConversionDefinitions((siteId) => this.analytics.getFunnels(siteId));
     protected readonly funnels = this.definitions.items;
@@ -108,15 +116,85 @@ export class Funnels {
     protected funnelSeries = signal<FunnelSeriesPoint[]>([]);
     protected comparisonFunnelSeries = signal<FunnelSeriesPoint[]>([]);
     protected seriesLoading = signal(false);
-    protected funnelStats = signal<FunnelStats | null>(null);
-    protected funnelStatsLoading = signal(false);
+    protected readonly breakdown = signal<FunnelBreakdownDimension | ''>('');
+    protected readonly breakdownOptions = computed(() => {
+        this.activeLanguage();
+        return [{ value: '', label: this.transloco.translate('funnels.breakdown.none') }, ...FUNNEL_BREAKDOWN_DIMENSIONS.map((value) => ({ value, label: this.transloco.translate(`funnels.breakdown.dimensions.${value}`) }))];
+    });
+    protected readonly stepReport = rxResource({
+        params: () => {
+            const funnel = this.selectedFunnel();
+            const dates = this.reportRange.currentDateRange();
+            return funnel && dates ? { siteId: funnel.site_id, funnelId: funnel.id, ...dates, breakdown: this.breakdown() } : undefined;
+        },
+        stream: ({ params: { siteId, funnelId, from, to, breakdown } }) => this.analytics.getFunnelStats(siteId, funnelId, from, to, breakdown ? { breakdown } : undefined)
+    });
+    protected readonly funnelStats = computed(() => (this.stepReport.hasValue() ? this.stepReport.value() : null));
+    protected readonly breakdownMatrix = computed(() => {
+        const active = this.breakdown();
+        const matrix = this.funnelStats()?.breakdown;
+        return active && matrix?.dimension === active ? matrix : null;
+    });
+    protected readonly breakdownRows = computed(() =>
+        (this.breakdownMatrix()?.segments ?? []).map((segment) => ({
+            ...segment,
+            id: segment.is_other ? '__other__' : `v:${segment.value}`
+        }))
+    );
+    protected readonly breakdownStateKey = computed(() => `funnel-breakdown-${this.funnelStats()?.steps.length ?? 0}`);
+    protected readonly isOtherSegment = (row: FunnelBreakdownSegment) => Boolean(row.is_other);
+    protected readonly largestDropoff = computed(() => {
+        const steps = this.funnelStats()?.steps;
+        if (!steps || steps.length < 2) return null;
+        const largest = steps.reduce((max, step) => (step.dropoff > max.dropoff ? step : max));
+        return largest.dropoff > 0 ? largest.step_index : null;
+    });
+    protected readonly canOpenSegment = computed(() => !this.share.isShareMode() && !this.embed.isEmbedMode());
+    protected readonly deltaFormatter = computed(
+        () =>
+            new Intl.NumberFormat(localeForLanguage(this.activeLanguage()), {
+                signDisplay: 'exceptZero',
+                minimumFractionDigits: 1,
+                maximumFractionDigits: 1
+            })
+    );
+    protected readonly rateFormatter = computed(() => new Intl.NumberFormat(localeForLanguage(this.activeLanguage()), { style: 'percent', maximumFractionDigits: 1 }));
+    protected readonly breakdownColumns = computed<AppTableColumn<FunnelBreakdownSegment>[]>(() => {
+        this.activeLanguage();
+        return [
+            { field: 'value', headerKey: 'funnels.breakdown.segment', frozen: true, exportValue: (row) => (row.is_other ? this.transloco.translate('funnels.breakdown.other') : row.value) },
+            ...(this.funnelStats()?.steps ?? []).map((_, index): AppTableColumn<FunnelBreakdownSegment> => ({
+                field: `steps.${index}.visitors`,
+                header: this.transloco.translate('funnels.breakdown.step', { index: index + 1 }),
+                type: 'number',
+                align: 'end',
+                filterable: false,
+                exportValue: (row) => {
+                    const step = row.steps[index];
+                    if (!step) return '—';
+                    const values = [step.visitors, this.rateFormatter().format(step.conversion_rate / 100)];
+                    if (index > 0 && step.median_seconds_from_previous != null) values.push(formatCompactDuration(step.median_seconds_from_previous, this.activeLanguage()));
+                    return values.join(' · ');
+                }
+            })),
+            { field: 'overall_conversion_rate', headerKey: 'funnels.kpis.completionRate', type: 'number', align: 'end', filterable: false, exportValue: (row) => this.rateFormatter().format(row.overall_conversion_rate / 100) },
+            {
+                field: 'overall_median_seconds',
+                headerKey: 'funnels.breakdown.medianTime',
+                type: 'number',
+                align: 'end',
+                filterable: false,
+                exportValue: (row) => (row.overall_median_seconds == null ? '—' : formatCompactDuration(row.overall_median_seconds, this.activeLanguage()))
+            }
+        ];
+    });
     protected trafficRefreshKey = signal(0);
     protected readonly seriesRange = signal<ComparisonPeriod | null>(null);
     protected readonly comparisonRange = signal<ComparisonPeriod | null>(null);
     protected readonly isShortRange = computed(() => isIntradayPeriod(this.seriesRange()));
     protected stats = this.statsQuery.stats;
     protected isStatsLoading = this.statsQuery.isLoading;
-    protected isRefreshing = computed(() => this.loading() || this.seriesLoading() || this.funnelStatsLoading());
+    protected isRefreshing = computed(() => this.loading() || this.seriesLoading() || this.stepReport.isLoading());
     protected canManage = computed(() => {
         const site = this.siteService.activeSite();
         return !!site && this.access.canSite(site.id, SITE_CAPABILITIES.manageGoals);
@@ -232,10 +310,10 @@ export class Funnels {
     constructor() {
         this.destroyRef.onDestroy(() => {
             this.reportingRequest?.unsubscribe();
-            this.funnelStatsRequest?.unsubscribe();
         });
         this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
             const id = params.get('funnel');
+            this.breakdown.set(FUNNEL_BREAKDOWN_DIMENSIONS.find((dimension) => dimension === params.get('breakdown')) ?? '');
             this.selectedFunnelId.set(id);
             this.subjectControl.setValue(id, { emitEvent: false });
             this.createRequested = params.get('create') === '1';
@@ -244,10 +322,11 @@ export class Funnels {
             const site = this.siteService.activeSite();
             if (this.lastSiteId && site?.id !== this.lastSiteId) {
                 this.selectedFunnelId.set(null);
+                this.breakdown.set('');
                 this.subjectControl.setValue(null, { emitEvent: false });
                 void this.router.navigate([], {
                     relativeTo: this.route,
-                    queryParams: { funnel: null },
+                    queryParams: { funnel: null, breakdown: null },
                     queryParamsHandling: 'merge',
                     replaceUrl: true
                 });
@@ -272,8 +351,6 @@ export class Funnels {
                 return;
             }
             this.loadReporting(site.id, dates.from, dates.to, selected ? [selected] : []);
-            if (selected) this.loadFunnelStats(site.id, selected, dates.from, dates.to);
-            else this.clearFunnelStats();
         });
         this.realtime.registerUntilDestroyed(this.destroyRef, {
             siteId: () => this.siteService.activeSite()?.id ?? null,
@@ -357,7 +434,7 @@ export class Funnels {
         this.trafficRefreshKey.update((key) => key + 1);
         const selected = this.selectedFunnelId();
         this.loadReporting(site.id, dates.from, dates.to, selected ? [selected] : [], mode);
-        if (selected) this.loadFunnelStats(site.id, selected, dates.from, dates.to);
+        if (selected) this.stepReport.reload();
     }
     private loadReporting(siteId: string, from: string, to: string, funnelIds: string[], mode: StatsQueryMode = 'blocking') {
         const sequence = ++this.reportingSequence;
@@ -390,24 +467,14 @@ export class Funnels {
                 })
         );
     }
-    private loadFunnelStats(siteId: string, funnelId: string, from: string, to: string) {
-        const sequence = ++this.funnelStatsSequence;
-        this.funnelStatsRequest?.unsubscribe();
-        this.funnelStatsLoading.set(true);
-        this.funnelStatsRequest = this.analytics
-            .getFunnelStats(siteId, funnelId, from, to)
-            .pipe(finalize(() => sequence === this.funnelStatsSequence && this.funnelStatsLoading.set(false)))
-            .subscribe({
-                next: (stats) => sequence === this.funnelStatsSequence && this.funnelStats.set(stats),
-                error: () => sequence === this.funnelStatsSequence && this.funnelStats.set(null)
-            });
-    }
-
-    private clearFunnelStats() {
-        this.funnelStatsSequence += 1;
-        this.funnelStatsRequest?.unsubscribe();
-        this.funnelStatsRequest = null;
-        this.funnelStatsLoading.set(false);
-        this.funnelStats.set(null);
+    protected selectBreakdown(dimension: FunnelBreakdownDimension | '' | null) {
+        const next = dimension ?? '';
+        this.breakdown.set(next);
+        void this.router.navigate([], {
+            relativeTo: this.route,
+            queryParams: { breakdown: next || null },
+            queryParamsHandling: 'merge',
+            replaceUrl: true
+        });
     }
 }

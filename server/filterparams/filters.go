@@ -22,6 +22,7 @@ type LegacyPair struct {
 // through AllowedHitFilterTypes instead of hand-copying the entries.
 var hitFilterTypes = map[string]struct{}{
 	"path":            {},
+	"landing":         {},
 	"ai_bot":          {},
 	"ai_bot_category": {},
 	"ai_source":       {},

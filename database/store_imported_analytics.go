@@ -3,8 +3,12 @@ package database
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
+	"errors"
 	"fmt"
+	"strings"
 
+	duckdb "github.com/duckdb/duckdb-go/v2"
 	"github.com/google/uuid"
 
 	"hitkeep/importables"
@@ -12,20 +16,40 @@ import (
 
 const importedSinkBatchSize = 5000
 
-type ImportedDataSink struct {
-	store    *Store
-	siteID   uuid.UUID
-	importID uuid.UUID
-	overlap  *ImportOverlapPlan
+type importedTable struct {
+	name    string
+	keys    string
+	metrics string
+}
 
-	tx        *sql.Tx
-	traffic   *sql.Stmt
-	dimension *sql.Stmt
-	event     *sql.Stmt
-	eventDim  *sql.Stmt
-	property  *sql.Stmt
-	rows      int64
-	batchRows int
+var importedTables = [...]importedTable{
+	{"imported_traffic_daily", "", "visitors visits pageviews bounces visit_duration"},
+	{"imported_dimension_daily", "dimension name detail", "visitors visits pageviews bounces visit_duration events entrances exits"},
+	{"imported_event_daily", "event_name path link_url", "visitors events"},
+	{"imported_event_properties_daily", "event_name property_key property_value", "visitors events"},
+	{"imported_event_dimensions_daily", "event_name dimension name detail", "visitors events"},
+}
+
+const (
+	importTraffic = iota
+	importDimension
+	importEvent
+	importProperty
+	importEventDimension
+)
+
+type ImportedDataSink struct {
+	siteID, importID duckdb.UUID
+	overlap          *ImportOverlapPlan
+	ctx              context.Context
+	conn             *sql.Conn
+	stopClose        func() bool
+	tx               *sql.Tx
+	pending          [len(importedTables)][][]driver.Value
+	buffered         int
+	batchRows        int64
+	rows             int64
+	err              error
 }
 
 type ImportedDataSinkOptions struct {
@@ -37,14 +61,28 @@ func NewImportedDataSink(ctx context.Context, store *Store, siteID, importID uui
 }
 
 func NewImportedDataSinkWithOptions(ctx context.Context, store *Store, siteID, importID uuid.UUID, options ImportedDataSinkOptions) (*ImportedDataSink, error) {
-	sink := &ImportedDataSink{store: store, siteID: siteID, importID: importID, overlap: options.Overlap}
-	if err := sink.begin(ctx); err != nil {
-		return nil, err
+	conn, err := store.db.Conn(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("acquire import connection: %w", err)
 	}
-	return sink, nil
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("begin imported analytics batch: %w", err)
+	}
+	return &ImportedDataSink{
+		ctx: ctx, conn: conn, tx: tx,
+		siteID: duckdb.UUID(siteID), importID: duckdb.UUID(importID), overlap: options.Overlap,
+		stopClose: context.AfterFunc(ctx, func() { _ = conn.Close() }),
+	}, nil
 }
 
 func (s *ImportedDataSink) Rows() int64 {
+	// Rows may be queried before Flush. Resolve duplicates in the open
+	// transaction without committing it, and surface errors on the next write.
+	if s.buffered > 0 && s.err == nil {
+		s.err = s.drain(s.ctx)
+	}
 	return s.rows
 }
 
@@ -52,241 +90,208 @@ func (s *ImportedDataSink) PutTraffic(ctx context.Context, row importables.Traff
 	if s.overlap.SkipTrafficDate(row.Date) {
 		return nil
 	}
-	result, err := s.traffic.ExecContext(ctx, s.siteID, s.importID, row.Date, row.Visitors, row.Visits, row.Pageviews, row.Bounces, row.VisitDuration, row.SourceFile, s.siteID, row.Date)
-	if err != nil {
-		return fmt.Errorf("insert imported traffic: %w", err)
-	}
-	return s.tick(ctx, result)
+	return s.put(ctx, importTraffic, row.Date, row.Visitors, row.Visits, row.Pageviews, row.Bounces, row.VisitDuration, row.SourceFile)
 }
 
 func (s *ImportedDataSink) PutDimension(ctx context.Context, row importables.DimensionRow) error {
 	if s.overlap.SkipTrafficDate(row.Date) {
 		return nil
 	}
-	detail := nullableString(row.Detail)
-	result, err := s.dimension.ExecContext(
-		ctx,
-		s.siteID,
-		s.importID,
-		row.Date,
-		row.Dimension,
-		row.Name,
-		detail,
-		row.Visitors,
-		row.Visits,
-		row.Pageviews,
-		row.Bounces,
-		row.VisitDuration,
-		row.Events,
-		row.Entrances,
-		row.Exits,
-		row.SourceFile,
-		s.siteID,
-		row.Date,
-		row.Dimension,
-		row.Name,
-		detail,
-	)
-	if err != nil {
-		return fmt.Errorf("insert imported dimension: %w", err)
-	}
-	return s.tick(ctx, result)
+	return s.put(ctx, importDimension, row.Date, row.Dimension, row.Name, nullableString(row.Detail), row.Visitors, row.Visits, row.Pageviews, row.Bounces, row.VisitDuration, row.Events, row.Entrances, row.Exits, row.SourceFile)
 }
 
 func (s *ImportedDataSink) PutEvent(ctx context.Context, row importables.EventRow) error {
 	if s.overlap.SkipEvent(row.Date, row.EventName) {
 		return nil
 	}
-	path := nullableString(row.Path)
-	linkURL := nullableString(row.LinkURL)
-	result, err := s.event.ExecContext(ctx, s.siteID, s.importID, row.Date, row.EventName, path, linkURL, row.Visitors, row.Events, row.SourceFile, s.siteID, row.Date, row.EventName, path, linkURL)
-	if err != nil {
-		return fmt.Errorf("insert imported event: %w", err)
-	}
-	return s.tick(ctx, result)
+	return s.put(ctx, importEvent, row.Date, row.EventName, nullableString(row.Path), nullableString(row.LinkURL), row.Visitors, row.Events, row.SourceFile)
 }
 
 func (s *ImportedDataSink) PutEventProperty(ctx context.Context, row importables.EventPropertyRow) error {
 	if s.overlap.SkipEvent(row.Date, row.EventName) {
 		return nil
 	}
-	eventName := row.EventName
-	result, err := s.property.ExecContext(ctx, s.siteID, s.importID, row.Date, eventName, row.PropertyKey, row.PropertyValue, row.Visitors, row.Events, row.SourceFile, s.siteID, row.Date, eventName, row.PropertyKey, row.PropertyValue)
-	if err != nil {
-		return fmt.Errorf("insert imported event property: %w", err)
-	}
-	return s.tick(ctx, result)
+	return s.put(ctx, importProperty, row.Date, row.EventName, row.PropertyKey, row.PropertyValue, row.Visitors, row.Events, row.SourceFile)
 }
 
 func (s *ImportedDataSink) PutEventDimension(ctx context.Context, row importables.EventDimensionRow) error {
 	if s.overlap.SkipEvent(row.Date, row.EventName) {
 		return nil
 	}
-	detail := nullableString(row.Detail)
-	result, err := s.eventDim.ExecContext(
-		ctx,
-		s.siteID,
-		s.importID,
-		row.Date,
-		row.EventName,
-		row.Dimension,
-		row.Name,
-		detail,
-		row.Visitors,
-		row.Events,
-		row.SourceFile,
-		s.siteID,
-		row.Date,
-		row.EventName,
-		row.Dimension,
-		row.Name,
-		detail,
-	)
-	if err != nil {
-		return fmt.Errorf("insert imported event dimension: %w", err)
-	}
-	return s.tick(ctx, result)
+	return s.put(ctx, importEventDimension, row.Date, row.EventName, row.Dimension, row.Name, nullableString(row.Detail), row.Visitors, row.Events, row.SourceFile)
 }
 
-func (s *ImportedDataSink) Flush(ctx context.Context) error {
-	if s.tx == nil {
-		return nil
+func (s *ImportedDataSink) put(ctx context.Context, table int, row ...driver.Value) error {
+	if s.err != nil {
+		return s.err
 	}
-	if err := s.closeStatements(); err != nil {
+	if s.tx == nil {
+		return sql.ErrTxDone
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := s.tx.Commit(); err != nil {
-		return fmt.Errorf("commit imported analytics batch: %w", err)
+	if err := s.ctx.Err(); err != nil {
+		return err
 	}
-	s.tx = nil
-	s.batchRows = 0
-	return nil
-}
-
-func (s *ImportedDataSink) Abort() {
-	_ = s.closeStatements()
-	if s.tx != nil {
-		_ = s.tx.Rollback()
-		s.tx = nil
-	}
-}
-
-func (s *ImportedDataSink) tick(ctx context.Context, result sql.Result) error {
-	inserted := true
-	if affected, err := result.RowsAffected(); err == nil {
-		inserted = affected > 0
-	}
-	if !inserted {
+	s.pending[table] = append(s.pending[table], row)
+	s.buffered++
+	// A duplicate leaves room in this transaction. Commit at precisely the
+	// same inserted-row boundary as a stream of individual writes.
+	if int64(s.buffered)+s.batchRows < importedSinkBatchSize {
 		return nil
 	}
-	s.rows++
-	s.batchRows++
+	if s.err = s.drain(ctx); s.err != nil {
+		return s.err
+	}
 	if s.batchRows < importedSinkBatchSize {
 		return nil
 	}
-	if err := s.Flush(ctx); err != nil {
-		return err
+	if s.err = s.commit(); s.err != nil {
+		return s.err
 	}
-	return s.begin(ctx)
+	s.tx, s.err = s.conn.BeginTx(s.ctx, nil)
+	return s.err
 }
 
-func (s *ImportedDataSink) begin(ctx context.Context) error {
-	tx, err := s.store.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin imported analytics batch: %w", err)
+func (s *ImportedDataSink) drain(ctx context.Context) error {
+	for i, batch := range s.pending {
+		if len(batch) == 0 {
+			continue
+		}
+		count, err := s.insertBatch(ctx, importedTables[i], batch)
+		if err != nil {
+			return fmt.Errorf("insert %s: %w", importedTables[i].name, err)
+		}
+		s.batchRows += count
+		s.rows += count
+		s.pending[i] = nil
 	}
-	s.tx = tx
-
-	if s.traffic, err = tx.PrepareContext(ctx, `
-		INSERT INTO imported_traffic_daily (
-			site_id, import_id, date, visitors, visits, pageviews, bounces, visit_duration, source_file
-		)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
-		WHERE NOT EXISTS (
-			SELECT 1
-			FROM imported_traffic_daily
-			WHERE site_id = ? AND date = ?
-		)
-	`); err != nil {
-		s.Abort()
-		return fmt.Errorf("prepare imported traffic insert: %w", err)
-	}
-	if s.dimension, err = tx.PrepareContext(ctx, `
-		INSERT INTO imported_dimension_daily (
-			site_id, import_id, date, dimension, name, detail, visitors, visits, pageviews,
-			bounces, visit_duration, events, entrances, exits, source_file
-		)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-		WHERE NOT EXISTS (
-			SELECT 1
-			FROM imported_dimension_daily
-			WHERE site_id = ? AND date = ? AND dimension = ? AND name = ? AND detail IS NOT DISTINCT FROM ?
-		)
-	`); err != nil {
-		s.Abort()
-		return fmt.Errorf("prepare imported dimension insert: %w", err)
-	}
-	if s.event, err = tx.PrepareContext(ctx, `
-		INSERT INTO imported_event_daily (
-			site_id, import_id, date, event_name, path, link_url, visitors, events, source_file
-		)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
-		WHERE NOT EXISTS (
-			SELECT 1
-			FROM imported_event_daily
-			WHERE site_id = ? AND date = ? AND event_name = ? AND path IS NOT DISTINCT FROM ? AND link_url IS NOT DISTINCT FROM ?
-		)
-	`); err != nil {
-		s.Abort()
-		return fmt.Errorf("prepare imported event insert: %w", err)
-	}
-	if s.property, err = tx.PrepareContext(ctx, `
-		INSERT INTO imported_event_properties_daily (
-			site_id, import_id, date, event_name, property_key, property_value, visitors, events, source_file
-		)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
-		WHERE NOT EXISTS (
-			SELECT 1
-			FROM imported_event_properties_daily
-			WHERE site_id = ? AND date = ? AND event_name = ? AND property_key = ? AND property_value = ?
-		)
-	`); err != nil {
-		s.Abort()
-		return fmt.Errorf("prepare imported event property insert: %w", err)
-	}
-	if s.eventDim, err = tx.PrepareContext(ctx, `
-		INSERT INTO imported_event_dimensions_daily (
-			site_id, import_id, date, event_name, dimension, name, detail, visitors, events, source_file
-		)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-		WHERE NOT EXISTS (
-			SELECT 1
-			FROM imported_event_dimensions_daily
-			WHERE site_id = ? AND date = ? AND event_name = ? AND dimension = ? AND name = ? AND detail IS NOT DISTINCT FROM ?
-		)
-	`); err != nil {
-		s.Abort()
-		return fmt.Errorf("prepare imported event dimension insert: %w", err)
-	}
+	s.buffered = 0
 	return nil
 }
 
-func (s *ImportedDataSink) closeStatements() error {
-	var firstErr error
-	for _, stmt := range []*sql.Stmt{s.traffic, s.dimension, s.event, s.property, s.eventDim} {
-		if stmt == nil {
-			continue
+func (t importedTable) appenderColumns() ([]string, []duckdb.TypeInfo, error) {
+	var names []string
+	var types []duckdb.TypeInfo
+	for _, group := range []struct {
+		names string
+		kind  duckdb.Type
+	}{
+		{"seq", duckdb.TYPE_BIGINT}, {"site_id import_id", duckdb.TYPE_UUID}, {"date", duckdb.TYPE_DATE},
+		{t.keys, duckdb.TYPE_VARCHAR}, {t.metrics, duckdb.TYPE_BIGINT}, {"source_file", duckdb.TYPE_VARCHAR},
+	} {
+		info, err := duckdb.NewTypeInfo(group.kind)
+		if err != nil {
+			return nil, nil, err
 		}
-		if err := stmt.Close(); err != nil && firstErr == nil {
-			firstErr = err
+		for name := range strings.FieldsSeq(group.names) {
+			names = append(names, name)
+			types = append(types, info)
 		}
 	}
-	s.traffic = nil
-	s.dimension = nil
-	s.event = nil
-	s.property = nil
-	s.eventDim = nil
-	return firstErr
+	return names, types, nil
+}
+
+func (s *ImportedDataSink) insertBatch(ctx context.Context, table importedTable, batch [][]driver.Value) (int64, error) {
+	keys := strings.Fields("site_id date " + table.keys)
+	columns, types, err := table.appenderColumns()
+	if err != nil {
+		return 0, err
+	}
+	// All identifiers come from importedTables. The ordinal preserves the
+	// first input row even when DuckDB runs window partitions in parallel.
+	predicates := make([]string, len(keys))
+	for i, key := range keys {
+		predicates[i] = "old." + key + " IS NOT DISTINCT FROM a." + key
+	}
+	query := "INSERT INTO temp.import_batch BY NAME SELECT a.* FROM appended_data a " +
+		"ANTI JOIN " + table.name + " old ON " + strings.Join(predicates, " AND ")
+	// Query appenders do not return an affected-row count. Stage just the
+	// new keys and deduplicate across all native flushes in the final insert.
+	//nolint:gosec // table and column identifiers come from fixed importedTables definitions.
+	stage := "CREATE TEMP TABLE import_batch AS SELECT 0::BIGINT AS seq, " + strings.Join(columns[1:], ", ") + " FROM " + table.name + " LIMIT 0"
+	if _, err := s.tx.ExecContext(ctx, stage); err != nil {
+		return 0, err
+	}
+	if err := s.conn.Raw(func(raw any) error {
+		if unwrapper, ok := raw.(duckdbConnUnwrapper); ok {
+			raw = unwrapper.UnwrapDuckDBConn()
+		}
+		conn, ok := raw.(driver.Conn)
+		if !ok {
+			return fmt.Errorf("unexpected DuckDB connection %T", raw)
+		}
+		app, err := duckdb.NewQueryAppender(conn, query, "appended_data", types, columns)
+		if err != nil {
+			return err
+		}
+		values := make([]driver.Value, 3, len(columns))
+		values[1], values[2] = s.siteID, s.importID
+		for i, row := range batch {
+			values[0] = i
+			if err := app.AppendRow(append(values, row...)...); err != nil {
+				return errors.Join(err, app.CloseWithCancel(ctx))
+			}
+		}
+		return app.CloseWithCancel(ctx)
+	}); err != nil {
+		return 0, err
+	}
+	//nolint:gosec // table and key identifiers come from fixed importedTables definitions.
+	insert := "INSERT INTO " + table.name + " BY NAME SELECT * EXCLUDE(seq) FROM temp.import_batch " +
+		"QUALIFY row_number() OVER (PARTITION BY " + strings.Join(keys, ", ") + " ORDER BY seq) = 1"
+	result, err := s.tx.ExecContext(ctx, insert)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := s.tx.ExecContext(ctx, "DROP TABLE temp.import_batch"); err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+func (s *ImportedDataSink) commit() error {
+	if err := s.tx.Commit(); err != nil {
+		return fmt.Errorf("commit imported analytics batch: %w", err)
+	}
+	s.batchRows = 0
+	s.tx = nil
+	return nil
+}
+
+func (s *ImportedDataSink) Flush(ctx context.Context) error {
+	defer s.Abort()
+	if s.err != nil {
+		return s.err
+	}
+	if s.tx == nil {
+		return nil
+	}
+	s.err = s.drain(ctx)
+	if s.err == nil {
+		s.err = s.commit()
+	}
+	return s.err
+}
+
+func (s *ImportedDataSink) Abort() {
+	if s.tx != nil {
+		// Rows includes accepted rows even when the caller rolls them back.
+		if s.buffered > 0 && s.err == nil && s.ctx.Err() == nil {
+			s.err = s.drain(s.ctx)
+		}
+		_ = s.tx.Rollback()
+		s.tx = nil
+	}
+	if s.conn != nil {
+		s.stopClose()
+		_ = s.conn.Close()
+		s.conn = nil
+	}
+	clear(s.pending[:])
+	s.buffered = 0
+	s.batchRows = 0
 }
 
 func (s *Store) DeleteImportedDataForImport(ctx context.Context, siteID, importID uuid.UUID) (int64, error) {

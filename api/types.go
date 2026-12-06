@@ -1578,11 +1578,29 @@ type GoalStats struct {
 }
 
 type FunnelStepStats struct {
-	StepIndex      int     `json:"step_index"`
-	Name           string  `json:"name"`
-	Visitors       int     `json:"visitors"`
-	Dropoff        int     `json:"dropoff"`
-	ConversionRate float64 `json:"conversion_rate"`
+	StepIndex                 int      `json:"step_index"`
+	Name                      string   `json:"name"`
+	Visitors                  int      `json:"visitors"`
+	Dropoff                   int      `json:"dropoff"`
+	ConversionRate            float64  `json:"conversion_rate"`
+	MedianSecondsFromPrevious *float64 `json:"median_seconds_from_previous,omitempty"`
+	MedianDwellSeconds        *float64 `json:"median_dwell_seconds,omitempty"`
+}
+
+type FunnelBreakdownSegment struct {
+	Value                 string            `json:"value"`
+	IsOther               bool              `json:"is_other,omitempty"`
+	Steps                 []FunnelStepStats `json:"steps"`
+	TotalEntries          int               `json:"total_entries"`
+	TotalCompletions      int               `json:"total_completions"`
+	OverallConversionRate float64           `json:"overall_conversion_rate"`
+	OverallMedianSeconds  *float64          `json:"overall_median_seconds,omitempty"`
+}
+
+type FunnelBreakdown struct {
+	Dimension string                   `json:"dimension"`
+	Limit     int                      `json:"limit"`
+	Segments  []FunnelBreakdownSegment `json:"segments"`
 }
 
 type FunnelStats struct {
@@ -1592,6 +1610,8 @@ type FunnelStats struct {
 	TotalEntries          int               `json:"total_entries"`
 	TotalCompletions      int               `json:"total_completions"`
 	OverallConversionRate float64           `json:"overall_conversion_rate"`
+	OverallMedianSeconds  *float64          `json:"overall_median_seconds,omitempty"`
+	Breakdown             *FunnelBreakdown  `json:"breakdown,omitempty"`
 }
 
 type HitQueryParams struct {
@@ -2172,12 +2192,13 @@ type SystemActionResponse struct {
 }
 
 type EntryJourney struct {
-	EntrySource string  `json:"entry_source"`
-	LandingPath string  `json:"landing_path"`
-	NextPath    *string `json:"next_path"`
-	Sessions    int     `json:"sessions"`
-	Completions int     `json:"completions"`
-	Rate        float64 `json:"conversion_rate"`
+	EntrySource           string   `json:"entry_source"`
+	LandingPath           string   `json:"landing_path"`
+	NextPath              *string  `json:"next_path"`
+	Sessions              int      `json:"sessions"`
+	Completions           int      `json:"completions"`
+	Rate                  float64  `json:"conversion_rate"`
+	MedianDurationSeconds *float64 `json:"median_duration_seconds,omitempty"`
 }
 type EntryJourneysResponse struct {
 	Rows []EntryJourney `json:"rows"`

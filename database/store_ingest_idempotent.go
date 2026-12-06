@@ -3,9 +3,9 @@ package database
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
+	"github.com/duckdb/duckdb-go/v2"
 	"github.com/google/uuid"
 
 	"hitkeep/api"
@@ -217,9 +217,9 @@ func filterMissingIngestRows[T any](
 	boundTimestamp bool,
 	fields func(T) (id *uuid.UUID, ts *time.Time, siteID uuid.UUID),
 ) ([]T, error) {
-	ids := make([]uuid.UUID, 0, len(rows))
+	ids := make([]duckdb.UUID, 0, len(rows))
 	seenIDs := make(map[uuid.UUID]struct{}, len(rows))
-	siteIDs := make([]uuid.UUID, 0, 4)
+	siteIDs := make([]duckdb.UUID, 0, 4)
 	seenSites := make(map[uuid.UUID]struct{}, 4)
 	allHaveSite := true
 	var minTS, maxTS time.Time
@@ -233,12 +233,12 @@ func filterMissingIngestRows[T any](
 			continue
 		}
 		seenIDs[value] = struct{}{}
-		ids = append(ids, value)
+		ids = append(ids, duckdb.UUID(value))
 		if sid == uuid.Nil {
 			allHaveSite = false
 		} else if _, dupSite := seenSites[sid]; !dupSite {
 			seenSites[sid] = struct{}{}
-			siteIDs = append(siteIDs, sid)
+			siteIDs = append(siteIDs, duckdb.UUID(sid))
 		}
 		if boundTimestamp && tsPtr != nil && !tsPtr.IsZero() {
 			ts := tsPtr.UTC()
@@ -255,19 +255,12 @@ func filterMissingIngestRows[T any](
 	if len(ids) == 0 {
 		return []T{}, nil
 	}
-	idPlaceholders := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
-	args := make([]any, 0, len(ids)+len(siteIDs)+2)
-	// #nosec G202 -- table is selected only by the three typed bulk ingestion methods; placeholders are local "?" tokens.
-	query := "SELECT id FROM " + table + " WHERE id IN (" + idPlaceholders + ")"
-	for _, value := range ids {
-		args = append(args, value)
-	}
+	// #nosec G202 -- table is selected by the three typed bulk ingestion methods.
+	query := "SELECT id FROM " + table + " SEMI JOIN (SELECT unnest(?::UUID[]) AS id) ids USING (id) WHERE true"
+	args := []any{ids}
 	if allHaveSite && len(siteIDs) > 0 {
-		sitePlaceholders := strings.TrimSuffix(strings.Repeat("?,", len(siteIDs)), ",")
-		query += " AND site_id IN (" + sitePlaceholders + ")"
-		for _, sid := range siteIDs {
-			args = append(args, sid)
-		}
+		query += " AND list_contains(?::UUID[], site_id)"
+		args = append(args, siteIDs)
 	}
 	if boundTimestamp && !minTS.IsZero() && !maxTS.IsZero() {
 		query += " AND timestamp >= ? AND timestamp <= ?"
