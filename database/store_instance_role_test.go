@@ -11,6 +11,7 @@ import (
 )
 
 func TestInstanceRoleMutationPreservesLastOwner(t *testing.T) {
+	t.Parallel()
 	for _, concurrent := range []bool{false, true} {
 		t.Run(map[bool]string{false: "sole owner", true: "mutual demotion"}[concurrent], func(t *testing.T) {
 			store := setupTenantStore(t)

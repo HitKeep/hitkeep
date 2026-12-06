@@ -44,6 +44,7 @@ func TestRecordHitActivityPruneRetriesAfterFailure(t *testing.T) {
 // first_hit_at = min, last_hit_at = max, hostname follows the latest hit but
 // never regresses to empty, and hourly counts sum across the batch.
 func TestRecordHitActivityAggregatesBatchPerSite(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -115,6 +116,7 @@ func TestRecordHitActivityAggregatesBatchPerSite(t *testing.T) {
 }
 
 func TestRecordEventActivityAggregatesBatchPerSite(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -171,6 +173,7 @@ func TestRecordEventActivityAggregatesBatchPerSite(t *testing.T) {
 }
 
 func TestRecordHitActivityMultiSiteBatchesAccumulateAcrossTransactions(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 

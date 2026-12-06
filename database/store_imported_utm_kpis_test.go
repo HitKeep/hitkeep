@@ -12,6 +12,7 @@ import (
 )
 
 func TestSiteStatsImportedUTMPageviewKPIs(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := t.Context()
 	site, err := store.CreateSite(ctx, userID, "imported-utm.example.com")

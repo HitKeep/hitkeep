@@ -29,6 +29,7 @@ func exportRetentionArchiveFixture(t *testing.T, ctx context.Context, tenantPath
 }
 
 func TestImportRetentionArchivesRestoresRebuiltTenant(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	root := t.TempDir()
 	sharedPath := filepath.Join(root, "hitkeep.db")
@@ -87,6 +88,7 @@ func TestImportRetentionArchivesRestoresRebuiltTenant(t *testing.T) {
 }
 
 func TestImportRetentionArchivesSkipsForeignSites(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	root := t.TempDir()
 	sharedPath := filepath.Join(root, "hitkeep.db")
@@ -120,6 +122,7 @@ func TestImportRetentionArchivesSkipsForeignSites(t *testing.T) {
 }
 
 func TestDiscoverLocalRetentionArchivesFindsBothLayouts(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	tenantID := uuid.New()
 	siteID := uuid.New()

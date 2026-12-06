@@ -13,6 +13,7 @@ import (
 )
 
 func TestEnqueueWebhookEventCreatesDurableDeliveriesForEnabledSubscribers(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -101,6 +102,7 @@ func TestEnqueueWebhookEventCreatesDurableDeliveriesForEnabledSubscribers(t *tes
 }
 
 func TestEnqueueWebhookEventDoesNotPersistWithoutEnabledSubscribers(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -129,6 +131,7 @@ func TestEnqueueWebhookEventDoesNotPersistWithoutEnabledSubscribers(t *testing.T
 }
 
 func TestHasEnabledWebhookSubscribersRespectsSiteAndEvent(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -163,6 +166,7 @@ func TestHasEnabledWebhookSubscribersRespectsSiteAndEvent(t *testing.T) {
 }
 
 func TestEnqueueWebhookEventsPersistsBatchAtomically(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -193,6 +197,7 @@ func TestEnqueueWebhookEventsPersistsBatchAtomically(t *testing.T) {
 }
 
 func TestEnqueueWebhookEventDeduplicatesStableEventIDs(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -223,6 +228,7 @@ func TestEnqueueWebhookEventDeduplicatesStableEventIDs(t *testing.T) {
 }
 
 func TestDeleteSiteWithWebhookEventDurablyCoordinatesDeletionAndFinalDeliveries(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -265,6 +271,7 @@ func TestDeleteSiteWithWebhookEventDurablyCoordinatesDeletionAndFinalDeliveries(
 }
 
 func TestRecoverStagedSiteDeletionWebhookEventsAfterInterruptedMaterialization(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -305,6 +312,7 @@ func TestRecoverStagedSiteDeletionWebhookEventsAfterInterruptedMaterialization(t
 }
 
 func TestDeleteSiteWithWebhookEventRollsBackForInvalidEvent(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()

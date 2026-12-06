@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -14,18 +13,12 @@ import (
 // TestCrossTenantHitIsolation verifies that analytics data written to one
 // tenant's data plane is invisible from another tenant's data plane.
 func TestCrossTenantHitIsolation(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	tmpDir := t.TempDir()
 
 	// Set up the shared (control plane) store.
-	shared := NewStore(filepath.Join(tmpDir, "shared.db"))
-	if err := shared.Connect(); err != nil {
-		t.Fatalf("connect shared: %v", err)
-	}
-	t.Cleanup(func() { _ = shared.Close() })
-	if err := shared.Migrate(ctx); err != nil {
-		t.Fatalf("migrate shared: %v", err)
-	}
+	shared := newSharedTestFixtureStore(t)
 
 	mgr := NewTenantStoreManager(shared, tmpDir)
 	t.Cleanup(func() { _ = mgr.Close() })
@@ -162,17 +155,11 @@ func TestCrossTenantHitIsolation(t *testing.T) {
 // TestCrossTenantGetHitsIsolation verifies that the GetHits query (paginated
 // hit list) is isolated per data plane.
 func TestCrossTenantGetHitsIsolation(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	tmpDir := t.TempDir()
 
-	shared := NewStore(filepath.Join(tmpDir, "shared.db"))
-	if err := shared.Connect(); err != nil {
-		t.Fatalf("connect shared: %v", err)
-	}
-	t.Cleanup(func() { _ = shared.Close() })
-	if err := shared.Migrate(ctx); err != nil {
-		t.Fatalf("migrate shared: %v", err)
-	}
+	shared := newSharedTestFixtureStore(t)
 
 	mgr := NewTenantStoreManager(shared, tmpDir)
 	t.Cleanup(func() { _ = mgr.Close() })
@@ -292,17 +279,11 @@ func TestCrossTenantGetHitsIsolation(t *testing.T) {
 // TestAnalyticsStoreResolution verifies the AnalyticsStore helper on
 // TenantStoreManager correctly routes site IDs to their tenant's data plane.
 func TestAnalyticsStoreResolution(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	tmpDir := t.TempDir()
 
-	shared := NewStore(filepath.Join(tmpDir, "shared.db"))
-	if err := shared.Connect(); err != nil {
-		t.Fatalf("connect shared: %v", err)
-	}
-	t.Cleanup(func() { _ = shared.Close() })
-	if err := shared.Migrate(ctx); err != nil {
-		t.Fatalf("migrate shared: %v", err)
-	}
+	shared := newSharedTestFixtureStore(t)
 
 	mgr := NewTenantStoreManager(shared, tmpDir)
 	t.Cleanup(func() { _ = mgr.Close() })

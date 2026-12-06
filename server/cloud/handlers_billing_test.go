@@ -27,6 +27,7 @@ import (
 	json "hitkeep/jsonapi"
 	"hitkeep/mailer"
 	"hitkeep/server/shared"
+	"hitkeep/testutil/testdb"
 )
 
 type fakeStripeClient struct {
@@ -184,13 +185,7 @@ func (f fakeWebhookVerifier) ConstructEvent(_ []byte, _ string, _ string) (strip
 func setupCloudTestHandler(t *testing.T) (*handler, *database.Store) {
 	t.Helper()
 
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect store: %v", err)
-	}
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate store: %v", err)
-	}
+	store := testdb.Shared(t)
 
 	testConf := &config.Config{
 		PublicURL:                   "https://cloud.hitkeep.eu",
@@ -268,14 +263,7 @@ func postSignedStripeWebhook(t *testing.T, h *handler, eventID string, eventType
 }
 
 func TestRegisterUsesDedicatedWebhookLimiter(t *testing.T) {
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect store: %v", err)
-	}
-	defer store.Close()
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate store: %v", err)
-	}
+	store := testdb.Shared(t)
 
 	apiLimiter := shared.NewIPRateLimiter(0, 0)
 	defer apiLimiter.Stop()
@@ -311,14 +299,7 @@ func TestRegisterUsesDedicatedWebhookLimiter(t *testing.T) {
 }
 
 func TestRegisterUsesAuthLimiterForSignupVerificationResend(t *testing.T) {
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect store: %v", err)
-	}
-	defer store.Close()
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate store: %v", err)
-	}
+	store := testdb.Shared(t)
 
 	authLimiter := shared.NewIPRateLimiter(0, 0)
 	defer authLimiter.Stop()
@@ -351,14 +332,7 @@ func TestRegisterUsesAuthLimiterForSignupVerificationResend(t *testing.T) {
 }
 
 func TestRegisterWebhookLimiterCanThrottleStripeWebhook(t *testing.T) {
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect store: %v", err)
-	}
-	defer store.Close()
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate store: %v", err)
-	}
+	store := testdb.Shared(t)
 
 	apiLimiter := shared.NewIPRateLimiter(rate.Inf, 1)
 	defer apiLimiter.Stop()

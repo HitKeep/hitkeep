@@ -5,7 +5,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -15,21 +14,15 @@ import (
 	"hitkeep/api"
 	authcore "hitkeep/auth"
 	"hitkeep/config"
-	"hitkeep/database"
 	json "hitkeep/jsonapi"
 	"hitkeep/server/shared"
+	"hitkeep/testutil/testdb"
 )
 
 func setupAnnotationsTestEnv(t *testing.T) (*handler, uuid.UUID, uuid.UUID) {
 	t.Helper()
 	ctx := context.Background()
-	store := database.NewStore(filepath.Join(t.TempDir(), "hitkeep.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect store: %v", err)
-	}
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate store: %v", err)
-	}
+	store := testdb.Shared(t)
 	t.Cleanup(func() { _ = store.Close() })
 
 	userID, err := store.CreateUser(ctx, "owner@example.com", "hash")

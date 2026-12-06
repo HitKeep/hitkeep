@@ -18,20 +18,81 @@ concurrency:
 jobs:
   govulncheck:
     name: Run govulncheck
+    # ci-group: govulncheck
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      - name: Check whether Go dependencies or sources changed
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+        run: |
+          set -euo pipefail
+          echo "version=$(jq -er '.tools.govulncheck' devtool/catalog.json)" >> "$GITHUB_OUTPUT"
+          echo "cache_week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+          if [[ "$EVENT_NAME" != pull_request ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import importlib.util, os
+          spec = importlib.util.spec_from_file_location('cc', 'scripts/ci/classify-changes.py')
+          mod = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(mod)
+          paths = mod.fetch_pr_files(
+              os.environ['GITHUB_API_URL'],
+              os.environ['GITHUB_REPOSITORY'],
+              os.environ['PR_NUMBER'],
+              int(os.environ['CHANGED_FILES']),
+              os.environ['GITHUB_TOKEN'],
+          )
+          needed = any(
+              p.endswith('.go') or p in ('go.mod', 'go.sum', 'devtool/catalog.json')
+              for p in paths
+          )
+          print('run=' + ('true' if needed else 'false'))
+          PY
+
       - name: Setup Go
+        if: steps.scope.outputs.run == 'true'
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.sum
+          cache: false
 
-      - name: Run canonical vulnerability gate
+      - name: Cache Go modules
+        if: steps.scope.outputs.run == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: ${{ runner.os }}-go-mod-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-mod-
+
+      - name: Cache Go build artifacts
+        if: steps.scope.outputs.run == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-go-build-std-${{ hashFiles('go.sum') }}-${{ steps.scope.outputs.cache_week }}
+          restore-keys: |
+            ${{ runner.os }}-go-build-std-${{ hashFiles('go.sum') }}-
+            ${{ runner.os }}-go-build-std-
+
+      - name: Run govulncheck
+        if: steps.scope.outputs.run == 'true'
+        env:
+          GOVULNCHECK_VERSION: ${{ steps.scope.outputs.version }}
         run: |
-          gates="$(./hk ci qa-matrix --profile pr --group govulncheck --output json | jq -r '.data.gate_ids | join(",")')"
-          plan_id="$(./hk qa plan pr --output json | jq -r '.data.plan_id')"
-          ./hk qa pr --plan-id "$plan_id" --gate "$gates"
+          set -euo pipefail
+          export GOFLAGS="$(./scripts/go-build-tags.sh goflags)"
+          go run "golang.org/x/vuln/cmd/govulncheck@v${GOVULNCHECK_VERSION}" ./...

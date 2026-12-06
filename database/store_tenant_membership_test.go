@@ -8,6 +8,7 @@ import (
 )
 
 func TestAcceptInviteWithPasswordSetsActiveTenantToAcceptedTeam(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -51,6 +52,7 @@ func TestAcceptInviteWithPasswordSetsActiveTenantToAcceptedTeam(t *testing.T) {
 }
 
 func TestAcceptInviteForAuthenticatedUserSetsActiveTenantToAcceptedTeam(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -98,6 +100,7 @@ func TestAcceptInviteForAuthenticatedUserSetsActiveTenantToAcceptedTeam(t *testi
 }
 
 func TestAcceptTeamInviteForSSOPreservesRoleAndConsumesOnlyTheTargetInvite(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -149,6 +152,7 @@ func TestAcceptTeamInviteForSSOPreservesRoleAndConsumesOnlyTheTargetInvite(t *te
 }
 
 func TestAcceptTeamInviteForSSOAllowsVerifiedEmailWithoutToken(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	ownerID, _ := store.CreateUser(ctx, "sso-email-owner@example.com", "hash")
@@ -172,6 +176,7 @@ func TestAcceptTeamInviteForSSOAllowsVerifiedEmailWithoutToken(t *testing.T) {
 }
 
 func TestAcceptedTeamInviteMakesPendingSiteAccessEffective(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 

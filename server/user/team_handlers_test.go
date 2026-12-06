@@ -50,6 +50,7 @@ func (d *teamTestMailDriver) Send(message mailer.Message) error {
 func (d *teamTestMailDriver) Close() error { return nil }
 
 func TestHandleGetTeams(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -107,6 +108,7 @@ func TestHandleGetTeams(t *testing.T) {
 }
 
 func TestAppendTeamAuditEmitsOperationalWebhookEvent(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -133,6 +135,7 @@ func TestAppendTeamAuditEmitsOperationalWebhookEvent(t *testing.T) {
 }
 
 func TestHandleSetActiveTeam(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -183,6 +186,7 @@ func TestHandleSetActiveTeam(t *testing.T) {
 }
 
 func TestHandleAddTeamMemberAdminCannotAssignOwner(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -223,6 +227,7 @@ func TestHandleAddTeamMemberAdminCannotAssignOwner(t *testing.T) {
 }
 
 func TestHandleUpdateTeamOwnerSuccess(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -257,6 +262,7 @@ func TestHandleUpdateTeamOwnerSuccess(t *testing.T) {
 }
 
 func TestHandleUpdateTeamOwnerSuccessViaDeprecatedPutAlias(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -280,6 +286,7 @@ func TestHandleUpdateTeamOwnerSuccessViaDeprecatedPutAlias(t *testing.T) {
 }
 
 func TestHandleUpdateTeamMemberForbidden(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -308,6 +315,7 @@ func TestHandleUpdateTeamMemberForbidden(t *testing.T) {
 }
 
 func TestHandleUpdateTeamEmptyNameRejected(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -328,6 +336,7 @@ func TestHandleUpdateTeamEmptyNameRejected(t *testing.T) {
 }
 
 func TestSendTeamInviteEmailFallsBackToInviterLocaleForNewRecipient(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.PublicURL = "https://www.example.net/hitkeep/"
@@ -372,6 +381,7 @@ func TestSendTeamInviteEmailFallsBackToInviterLocaleForNewRecipient(t *testing.T
 }
 
 func TestSendTeamInviteEmailHonorsRecipientLocale(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, inviterLocale, recipientLocale, subject string
 		placeholder                                   bool
@@ -424,6 +434,7 @@ func TestSendTeamInviteEmailHonorsRecipientLocale(t *testing.T) {
 }
 
 func TestSendTeamInviteEmailRoutesExistingUsersThroughLogin(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.PublicURL = "https://www.example.net/hitkeep/"
@@ -462,6 +473,7 @@ func TestSendTeamInviteEmailRoutesExistingUsersThroughLogin(t *testing.T) {
 }
 
 func TestSendTeamInviteEmailDoesNotLogRawMailError(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -496,6 +508,7 @@ func TestSendTeamInviteEmailDoesNotLogRawMailError(t *testing.T) {
 }
 
 func TestHandleAddTeamMemberSelfInviteBlocked(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -526,6 +539,7 @@ func TestHandleAddTeamMemberSelfInviteBlocked(t *testing.T) {
 }
 
 func TestHandleAddTeamMemberRoleChangeAllowed(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -569,6 +583,7 @@ func TestHandleAddTeamMemberRoleChangeAllowed(t *testing.T) {
 }
 
 func TestHandleAddTeamMemberCreatesPendingInvite(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -633,6 +648,7 @@ func TestHandleAddTeamMemberCreatesPendingInvite(t *testing.T) {
 }
 
 func TestHandleGetAndRevokeTeamInvites(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -687,6 +703,7 @@ func TestHandleGetAndRevokeTeamInvites(t *testing.T) {
 }
 
 func TestHandleRemoveTeamMemberLastOwnerBlocked(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -714,6 +731,7 @@ func TestHandleRemoveTeamMemberLastOwnerBlocked(t *testing.T) {
 }
 
 func TestHandleCreateTeamSuccess(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -754,6 +772,7 @@ func TestHandleCreateTeamSuccess(t *testing.T) {
 }
 
 func TestHandleCreateTeamEmptyNameRejected(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -769,6 +788,7 @@ func TestHandleCreateTeamEmptyNameRejected(t *testing.T) {
 }
 
 func TestHandleLeaveTeamSuccess(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -820,6 +840,7 @@ func TestHandleLeaveTeamSuccess(t *testing.T) {
 }
 
 func TestHandleLeaveTeamReturnsStructuredError(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -847,6 +868,7 @@ func TestHandleLeaveTeamReturnsStructuredError(t *testing.T) {
 }
 
 func TestHandleTransferTeamOwnership(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -891,6 +913,7 @@ func TestHandleTransferTeamOwnership(t *testing.T) {
 }
 
 func TestHandleArchiveTeam(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -938,6 +961,7 @@ func TestHandleArchiveTeam(t *testing.T) {
 }
 
 func TestHandleArchiveTeamReturnsStructuredErrorWhenSitesRemain(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -971,6 +995,7 @@ func TestHandleArchiveTeamReturnsStructuredErrorWhenSitesRemain(t *testing.T) {
 }
 
 func TestHandleGetTeamAudit(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -1046,6 +1071,7 @@ func TestHandleGetTeamAudit(t *testing.T) {
 }
 
 func TestHandleGetTeamAuditAllowsAdminAndRejectsMembers(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -1092,6 +1118,7 @@ func TestHandleGetTeamAuditAllowsAdminAndRejectsMembers(t *testing.T) {
 }
 
 func TestHandleTeamAPIClientLifecycle(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -1191,6 +1218,7 @@ func TestHandleTeamAPIClientLifecycle(t *testing.T) {
 }
 
 func TestHandlePersonalAPIClientRotateAndAudit(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -1261,6 +1289,7 @@ func TestHandlePersonalAPIClientRotateAndAudit(t *testing.T) {
 }
 
 func TestHandlePersonalAPIClientCreateFailsWhenAuditCannotBeWritten(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -1290,6 +1319,7 @@ func TestHandlePersonalAPIClientCreateFailsWhenAuditCannotBeWritten(t *testing.T
 }
 
 func TestHandleTeamAPIClientRotateRejectsRevokedAndAudits(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -1382,6 +1412,7 @@ func TestHandleTeamAPIClientRotateRejectsRevokedAndAudits(t *testing.T) {
 }
 
 func TestHandleTeamAPIClientRequiresTeamAdmin(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 

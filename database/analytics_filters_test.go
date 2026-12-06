@@ -9,6 +9,7 @@ import (
 )
 
 func TestBuildHitFilter(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		field      string
@@ -107,6 +108,7 @@ func TestBuildHitFilter(t *testing.T) {
 }
 
 func TestBuildHitFiltersIncludesUTMClauses(t *testing.T) {
+	t.Parallel()
 	filters := []api.Filter{
 		{Type: "utm_medium", Value: "paid"},
 		{Type: "path", Value: "/pricing"},

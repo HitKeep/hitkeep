@@ -9,6 +9,7 @@ import (
 )
 
 func TestFindSiteByDomainCachesNegativeUntilInvalidated(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -54,6 +55,7 @@ func TestFindSiteByDomainCachesNegativeUntilInvalidated(t *testing.T) {
 }
 
 func TestCreateSiteInvalidatesNegativeSiteDomainCache(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -81,6 +83,7 @@ func TestCreateSiteInvalidatesNegativeSiteDomainCache(t *testing.T) {
 }
 
 func TestUpdateSiteDomainInvalidatesSiteDomainCache(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -121,6 +124,7 @@ func TestUpdateSiteDomainInvalidatesSiteDomainCache(t *testing.T) {
 }
 
 func TestDeleteSiteInvalidatesSiteDomainCache(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -149,6 +153,7 @@ func TestDeleteSiteInvalidatesSiteDomainCache(t *testing.T) {
 }
 
 func TestFindCustomTrackingDomainByHostnameCachedUntilInvalidated(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -233,6 +238,7 @@ func TestCustomTrackingDomainCachedPresenceDuringCreate(t *testing.T) {
 }
 
 func TestCustomTrackingDomainMutationsInvalidateHostCache(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 

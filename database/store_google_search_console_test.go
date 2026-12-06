@@ -11,6 +11,7 @@ import (
 )
 
 func TestGoogleSearchConsoleConnectionRoundTripAndDisconnect(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestFixtureStore(t)
 
@@ -66,6 +67,7 @@ func TestGoogleSearchConsoleConnectionRoundTripAndDisconnect(t *testing.T) {
 }
 
 func TestGetGoogleSearchConsoleConnectionMissing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestFixtureStore(t)
 
@@ -79,6 +81,7 @@ func TestGetGoogleSearchConsoleConnectionMissing(t *testing.T) {
 }
 
 func TestPruneGoogleSearchConsoleErrorMessagesRetainsMetadataAndRecentPayloads(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestFixtureStore(t)
 
@@ -159,6 +162,7 @@ func TestPruneGoogleSearchConsoleErrorMessagesRetainsMetadataAndRecentPayloads(t
 }
 
 func TestGoogleSearchConsoleMappingWithAuditRollsBackWhenAuditFails(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestFixtureStore(t)
 
@@ -204,6 +208,7 @@ func TestGoogleSearchConsoleMappingWithAuditRollsBackWhenAuditFails(t *testing.T
 }
 
 func TestListGoogleSearchConsoleSyncCandidatesSelectsDueConnectedMappings(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestFixtureStore(t)
 
@@ -300,6 +305,7 @@ func TestListGoogleSearchConsoleSyncCandidatesSelectsDueConnectedMappings(t *tes
 }
 
 func TestGoogleSearchConsoleSyncStateKeepsBackfilledPropertyAcrossUpserts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestFixtureStore(t)
 	userID, teamID := createGoogleSearchConsoleTestTeam(t, store)

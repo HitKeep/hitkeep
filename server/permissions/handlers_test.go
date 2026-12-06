@@ -15,18 +15,13 @@ import (
 	"hitkeep/database"
 	json "hitkeep/jsonapi"
 	"hitkeep/server/shared"
+	"hitkeep/testutil/testdb"
 )
 
 func setupTestEnv(t *testing.T) (*shared.Context, *database.Store, uuid.UUID) {
 	t.Helper()
 
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("failed to connect to test db: %v", err)
-	}
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("failed to migrate test db: %v", err)
-	}
+	store := testdb.Shared(t)
 
 	userID, err := store.CreateUser(context.Background(), "test@example.com", "hashed_secret")
 	if err != nil {

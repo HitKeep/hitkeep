@@ -15,6 +15,7 @@ import (
 )
 
 func TestCheckpointUsesStoreLoggerWithoutContextLogger(t *testing.T) {
+	t.Parallel()
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	store := NewStore(":memory:", WithLogger(logger), WithCheckpointInterval(0))
@@ -51,6 +52,7 @@ func insertTestTenant(t *testing.T, store *Store) uuid.UUID {
 }
 
 func TestTenantStoreOpenedAfterStartMaintenanceRunsCheckpoints(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
@@ -69,6 +71,7 @@ func TestTenantStoreOpenedAfterStartMaintenanceRunsCheckpoints(t *testing.T) {
 }
 
 func TestTenantStoreOpenedBeforeStartMaintenanceRunsCheckpoints(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
@@ -91,6 +94,7 @@ func TestTenantStoreOpenedBeforeStartMaintenanceRunsCheckpoints(t *testing.T) {
 }
 
 func TestCloseStopsMaintenance(t *testing.T) {
+	t.Parallel()
 	store := NewStore(filepath.Join(t.TempDir(), "maint.db"))
 	if err := store.Connect(); err != nil {
 		t.Fatalf("connect: %v", err)
@@ -108,6 +112,7 @@ func TestCloseStopsMaintenance(t *testing.T) {
 }
 
 func TestCloseIsIdempotentAndQueriesReturnClosedError(t *testing.T) {
+	t.Parallel()
 	store := NewStore(filepath.Join(t.TempDir(), "closed.db"), WithCheckpointInterval(0))
 	if err := store.Connect(); err != nil {
 		t.Fatalf("connect: %v", err)
@@ -124,6 +129,7 @@ func TestCloseIsIdempotentAndQueriesReturnClosedError(t *testing.T) {
 }
 
 func TestTenantStoreManagerForwardsFatalErrorsAndAvailability(t *testing.T) {
+	t.Parallel()
 	shared := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(shared, t.TempDir())
 	t.Cleanup(func() { _ = mgr.Close() })
@@ -148,6 +154,7 @@ func TestTenantStoreManagerForwardsFatalErrorsAndAvailability(t *testing.T) {
 }
 
 func TestTenantStoreInvalidationRequestsControlledRestart(t *testing.T) {
+	t.Parallel()
 	reported := make(chan error, 1)
 	store := NewStore(":memory:", withFatalReporter(func(err error) {
 		reported <- err
@@ -165,6 +172,7 @@ func TestTenantStoreInvalidationRequestsControlledRestart(t *testing.T) {
 }
 
 func TestTenantStoreInvalidationDefersRecoveryUntilRestart(t *testing.T) {
+	t.Parallel()
 	store := NewStore(filepath.Join(t.TempDir(), "tenant.db"),
 		WithAutomaticRecovery(true, t.TempDir()),
 		withFatalReporter(func(error) {}),
@@ -181,6 +189,7 @@ func TestTenantStoreInvalidationDefersRecoveryUntilRestart(t *testing.T) {
 }
 
 func TestTenantStoreOpenRecoveryFailureRequestsControlledRestart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	shared := newSharedTestStore(t)
 	basePath := t.TempDir()

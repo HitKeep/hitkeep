@@ -8,6 +8,7 @@ import (
 )
 
 func TestAccountDeletionRejectsCrossOriginAndMixedBearerCookie(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	t.Cleanup(func() { _ = store.Close() })
 	for _, test := range []struct {
@@ -37,6 +38,7 @@ func TestAccountDeletionRejectsCrossOriginAndMixedBearerCookie(t *testing.T) {
 }
 
 func TestAccountDeletionReauthPathStaysOnLoginAndBindsOpaqueAttempt(t *testing.T) {
+	t.Parallel()
 	got := accountDeletionReauthPath("a&returnUrl=https://attacker.invalid")
 	if !strings.HasPrefix(got, "/login?returnUrl=%2Fsettings%3Fdeletion_attempt%3D") || strings.Contains(got, "https://") {
 		t.Fatalf("unsafe path: %s", got)

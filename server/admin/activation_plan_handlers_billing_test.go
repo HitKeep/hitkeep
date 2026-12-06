@@ -14,6 +14,7 @@ import (
 )
 
 func TestHandleSetActivationTeamPlanPreservesStripeFields(t *testing.T) {
+	t.Parallel()
 	h, store, _, ownerUserID, _, _ := setupSystemTestEnv(t)
 	ctx := context.Background()
 
@@ -59,6 +60,7 @@ func TestHandleSetActivationTeamPlanPreservesStripeFields(t *testing.T) {
 }
 
 func TestHandleSetActivationTeamPlanCreatesFreshAccount(t *testing.T) {
+	t.Parallel()
 	h, store, _, ownerUserID, _, _ := setupSystemTestEnv(t)
 	ctx := context.Background()
 
@@ -98,6 +100,7 @@ func TestHandleSetActivationTeamPlanCreatesFreshAccount(t *testing.T) {
 }
 
 func TestHandleSetActivationTeamPlanRejectsInvalidPlanCode(t *testing.T) {
+	t.Parallel()
 	h, store, _, ownerUserID, _, _ := setupSystemTestEnv(t)
 	ctx := context.Background()
 
@@ -121,6 +124,7 @@ func TestHandleSetActivationTeamPlanRejectsInvalidPlanCode(t *testing.T) {
 }
 
 func TestHandleSetActivationTeamPlanSyncsRetention(t *testing.T) {
+	t.Parallel()
 	h, store, _, ownerUserID, _, _ := setupSystemTestEnv(t)
 	ctx := context.Background()
 
@@ -155,6 +159,7 @@ func TestHandleSetActivationTeamPlanSyncsRetention(t *testing.T) {
 }
 
 func TestHandleSetActivationTeamPlanWritesAuditEntry(t *testing.T) {
+	t.Parallel()
 	h, store, _, ownerUserID, adminUserID, _ := setupSystemTestEnv(t)
 	ctx := context.Background()
 
@@ -203,6 +208,7 @@ func TestHandleSetActivationTeamPlanWritesAuditEntry(t *testing.T) {
 }
 
 func TestHandleSetActivationTeamPlanSucceedsWithoutTenantStores(t *testing.T) {
+	t.Parallel()
 	h, store, _, ownerUserID, _, _ := setupSystemTestEnv(t)
 	ctx := context.Background()
 	h.ctx.TenantStores = nil

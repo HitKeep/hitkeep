@@ -1,5 +1,6 @@
 """Release artifacts are data; this tool always runs from reviewed publisher source."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import io
 import json
@@ -44,7 +45,25 @@ def required_files(ver):
     return files
 
 
-def validate_manifest(m, root=None):
+def validate_artifact_file(item, root, ver):
+    path = root / item['name']
+    if path.is_symlink() or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != item['sha256']:
+        raise ValueError('candidate artifact digest mismatch: ' + item['name'])
+    if item['type'] == 'tracker':
+        with tarfile.open(path) as archive:
+            package = json.load(archive.extractfile('package/package.json'))
+        if package.get('name') != '@hitkeep/tracker' or package.get('version') != ver:
+            raise ValueError('tracker version mismatch')
+    if item['type'] == 'chart':
+        with tarfile.open(path) as archive:
+            chart = archive.extractfile('hitkeep/Chart.yaml').read().decode()
+        for key in ('version', 'appVersion'):
+            values = re.findall(r'^' + key + r':\s*[\"\']?([^\s\"\']+)', chart, re.M)
+            if values != [ver]:
+                raise ValueError('chart version mismatch')
+
+
+def validate_manifest(m, root=None, only_names=None):
     version(m['tag'])
     ver = m['tag'][1:]
     if not m['tag'].startswith('v') or m.get('schema_version') != 1:
@@ -68,21 +87,9 @@ def validate_manifest(m, root=None):
             raise ValueError('invalid artifact digest')
         if root is None:
             continue
-        path = root / name
-        if path.is_symlink() or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != item['sha256']:
-            raise ValueError('candidate artifact digest mismatch: ' + name)
-        if item['type'] == 'tracker':
-            with tarfile.open(path) as archive:
-                package = json.load(archive.extractfile('package/package.json'))
-            if package.get('name') != '@hitkeep/tracker' or package.get('version') != ver:
-                raise ValueError('tracker version mismatch')
-        if item['type'] == 'chart':
-            with tarfile.open(path) as archive:
-                chart = archive.extractfile('hitkeep/Chart.yaml').read().decode()
-            for key in ('version', 'appVersion'):
-                values = re.findall(r'^' + key + r':\s*[\"\']?([^\s\"\']+)', chart, re.M)
-                if values != [ver]:
-                    raise ValueError('chart version mismatch')
+        if only_names is not None and name not in only_names:
+            continue
+        validate_artifact_file(item, root, ver)
     if seen != expected.keys():
         raise ValueError('incomplete candidate inventory')
 
@@ -98,8 +105,8 @@ def validate_run(run, run_id, attempt):
         raise ValueError('untrusted or unsuccessful producer attempt')
 
 
-def select_artifact(items, run):
-    matches = [item for item in items if item['name'] == f"release-candidate-{run['id']}-{run['run_attempt']}"]
+def select_named_artifact(items, run, expected_name):
+    matches = [item for item in items if item['name'] == expected_name]
     if len(matches) != 1 or matches[0].get('expired') is not False or not DIGEST.fullmatch(matches[0].get('digest', '')):
         raise ValueError('missing, ambiguous or expired candidate; explicitly validate a new candidate')
     artifact = matches[0]
@@ -109,7 +116,11 @@ def select_artifact(items, run):
     return artifact
 
 
-def extract_candidate(raw, digest, root):
+def select_artifact(items, run):
+    return select_named_artifact(items, run, f"release-candidate-{run['id']}-{run['run_attempt']}")
+
+
+def extract_candidate(raw, digest, root, exist_ok=False):
     if 'sha256:' + hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError('candidate ZIP digest mismatch')
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
@@ -118,7 +129,7 @@ def extract_candidate(raw, digest, root):
             raise ValueError('unsafe candidate ZIP member')
         if any((entry.external_attr >> 16) & 0o170000 == 0o120000 for entry in archive.infolist()):
             raise ValueError('candidate ZIP contains a symlink')
-        root.mkdir(parents=True, exist_ok=False)
+        root.mkdir(parents=True, exist_ok=exist_ok)
         archive.extractall(root)
 
 
@@ -152,17 +163,51 @@ def verify_attestation(path, manifest):
     raise ValueError('attestation does not certify the exact producer attempt')
 
 
-def verify(run_id, attempt, root, automatic=False):
+def channel_artifact_plan(channel, run_id, attempt, artifacts):
+    """Select the minimal set of candidate artifacts required for the requested channel.
+
+    Manifest-only and lightweight channel artifacts avoid downloading the 1+ GB
+    binary bundle for verify/images/npm/helm while still verifying every byte
+    published against the Sigstore-attested release-candidate.json manifest.
+    """
+    names = {item['name'] for item in artifacts}
+    manifest_name = f'release-candidate-manifest-{run_id}-{attempt}'
+    full_name = f'release-candidate-{run_id}-{attempt}'
+    if channel in ('all', 'github'):
+        return [full_name], None
+    if manifest_name not in names:
+        # Backward compatibility with legacy runs that only uploaded the monolithic bundle.
+        return [full_name], None
+    if channel in ('manifest', 'images'):
+        return [manifest_name], set()
+    if channel == 'npm':
+        tracker_name = f'release-candidate-tracker-{run_id}-{attempt}'
+        if tracker_name in names:
+            return [manifest_name, tracker_name], {'verified-tracker.tgz'}
+        return [full_name], None
+    if channel == 'helm':
+        chart_name = f'release-candidate-chart-{run_id}-{attempt}'
+        if chart_name in names:
+            return [manifest_name, chart_name], 'chart'
+        return [full_name], None
+    raise ValueError('unknown artifact channel: ' + channel)
+
+
+def verify(run_id, attempt, root, automatic=False, scope='all'):
     run = json_api(f'actions/runs/{run_id}/attempts/{attempt}')
     validate_run(run, run_id, attempt)
     artifacts = json_api(f'actions/runs/{run_id}/artifacts?per_page=100')['artifacts']
     if automatic and not any(item['name'].startswith('release-candidate-') for item in artifacts):
         return None
-    artifact = select_artifact(artifacts, run)
-    raw = api(f"actions/artifacts/{artifact['id']}/zip", binary=True)
-    extract_candidate(raw, artifact['digest'], root)
+    artifact_names, only_names = channel_artifact_plan(scope, run_id, attempt, artifacts)
+    for index, artifact_name in enumerate(artifact_names):
+        artifact = select_named_artifact(artifacts, run, artifact_name)
+        raw = api(f"actions/artifacts/{artifact['id']}/zip", binary=True)
+        extract_candidate(raw, artifact['digest'], root, exist_ok=(index > 0))
     m = json.loads((root / 'release-candidate.json').read_text())
-    validate_manifest(m, root)
+    if only_names == 'chart':
+        only_names = {f"hitkeep-{m['tag'][1:]}.tgz"}
+    validate_manifest(m, root if only_names != set() else None, only_names=only_names if only_names else None)
     if (m['producer_run_id'], m['producer_run_attempt'], m['producer_workflow_sha']) != (run_id, attempt, run['head_sha']):
         raise ValueError('candidate attempt mismatch')
     # Ancestry is not review approval; activation also requires main review/CI protections.
@@ -221,6 +266,17 @@ def assemble(root):
     (root / 'release-candidate.json').write_text(json.dumps(m, sort_keys=True, indent=2) + '\n')
 
 
+def verify_github_asset(asset, expected_path, expected_sha256):
+    # Use GitHub's server-computed SHA-256 digest when present to avoid re-downloading 1+ GB;
+    # fall back to full byte readback if the API response omits the digest field.
+    remote_digest = asset.get('digest')
+    if isinstance(remote_digest, str) and DIGEST.fullmatch(remote_digest):
+        require_matching(remote_digest, 'sha256:' + expected_sha256, asset['name'])
+        return
+    raw = api(f"releases/assets/{asset['id']}", '-H', 'Accept: application/octet-stream', binary=True)
+    require_matching(raw, expected_path.read_bytes(), asset['name'])
+
+
 def github(m, root):
     url = json.loads(command('gh', 'release', 'view', m['tag'], '--repo', REPO, '--json', 'apiUrl'))['apiUrl']
     release_id = url.removeprefix(f'https://api.github.com/repos/{REPO}/releases/')
@@ -230,26 +286,29 @@ def github(m, root):
     release = json_api(release_path)
     if release['prerelease'] or release['tag_name'] != m['tag']:
         raise ValueError('stable candidate points to prerelease')
-    files = [item['name'] for item in m['artifacts']] + ['release-candidate.json']
+    expected_digests = {item['name']: item['sha256'] for item in m['artifacts']}
+    expected_digests['release-candidate.json'] = hashlib.sha256((root / 'release-candidate.json').read_bytes()).hexdigest()
+    files = list(expected_digests)
     existing = {item['name']: item for item in release['assets']}
     if set(existing) - set(files):
         raise ValueError('unexpected draft assets; review inventory')
     for name in files:
         if name in existing:
-            raw = api(f"releases/assets/{existing[name]['id']}", '-H', 'Accept: application/octet-stream', binary=True)
-            require_matching(raw, (root / name).read_bytes(), name)
-    for name in files:
-        if name not in existing:
-            if not release['draft']:
-                raise ValueError('public release inventory incomplete')
-            command('gh', 'release', 'upload', m['tag'], str(root / name), '--repo', REPO)
-    # Read back the complete asset set before the one-way undraft operation.
+            verify_github_asset(existing[name], root / name, expected_digests[name])
+    missing = [name for name in files if name not in existing]
+    if missing:
+        if not release['draft']:
+            raise ValueError('public release inventory incomplete')
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futures = [pool.submit(command, 'gh', 'release', 'upload', m['tag'], str(root / name), '--repo', REPO) for name in missing]
+            for future in futures:
+                future.result()
+    # Read back the complete asset inventory and verify every digest before undrafting.
     final = json_api(release_path)
     if {item['name'] for item in final['assets']} != set(files):
         raise ValueError('incomplete release assets')
     for item in final['assets']:
-        raw = api(f"releases/assets/{item['id']}", '-H', 'Accept: application/octet-stream', binary=True)
-        require_matching(raw, (root / item['name']).read_bytes(), item['name'])
+        verify_github_asset(item, root / item['name'], expected_digests[item['name']])
     if release['draft']:
         releases = json.loads(command('gh', 'api', '--paginate', '--slurp', f'repos/{REPO}/releases?per_page=100'))
         newer = any(not r['draft'] and not r['prerelease'] and version(r['tag_name']) > version(m['tag']) for page in releases for r in page if re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', r['tag_name']))
@@ -370,6 +429,7 @@ def main():
     parser.add_argument('--run-id', type=int)
     parser.add_argument('--attempt', type=int)
     parser.add_argument('--automatic', action='store_true')
+    parser.add_argument('--manifest-only', action='store_true')
     parser.add_argument('--tag')
     parser.add_argument('--source-sha')
     parser.add_argument('--channel', choices=('all',) + CHANNELS, default='all')
@@ -395,9 +455,10 @@ def main():
     if args.action == 'assemble':
         assemble(args.directory)
         return
+    scope = 'manifest' if args.manifest_only else (args.channel if args.action == 'publish' else 'all')
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp) / 'candidate'
-        m = verify(args.run_id, args.attempt, root, args.automatic)
+        m = verify(args.run_id, args.attempt, root, args.automatic, scope=scope)
         if m is None:
             print('release-please-only run: no candidate')
             return

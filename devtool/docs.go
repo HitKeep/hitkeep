@@ -533,7 +533,7 @@ func validateCIWorkflowContract(root string) error {
 		workflows = append(workflows, raw...)
 	}
 	for group, gateIDs := range groups {
-		if !bytes.Contains(workflows, []byte("--group "+group)) {
+		if !bytes.Contains(workflows, []byte("--group "+group)) && !bytes.Contains(workflows, []byte("ci-group: "+group)) {
 			return fmt.Errorf("canonical CI group %s for gates %s is not referenced by a workflow", group, strings.Join(gateIDs, ", "))
 		}
 	}

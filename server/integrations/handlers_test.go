@@ -5,7 +5,6 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"uuid"
@@ -13,21 +12,14 @@ import (
 	"hitkeep/api"
 	"hitkeep/auth"
 	"hitkeep/config"
-	"hitkeep/database"
 	"hitkeep/oauth"
 	"hitkeep/server/shared"
+	"hitkeep/testutil/testdb"
 )
 
 func integrationFixture(t *testing.T) (*handler, *auth.OAuthGrant, uuid.UUID) {
 	t.Helper()
-	store := database.NewStore(filepath.Join(t.TempDir(), "integrations.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	if err := store.Migrate(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	store := testdb.Shared(t)
 	user, err := store.CreateUser(t.Context(), "integration@example.test", "unused-hash")
 	if err != nil {
 		t.Fatal(err)

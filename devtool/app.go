@@ -33,7 +33,7 @@ type App struct {
 }
 
 func NewApp(workspacePath string) (*App, error) {
-	workspace, err := ResolveWorkspace(workspacePath)
+	workspace, err := resolveWorkspaceBase(workspacePath)
 	if err != nil {
 		return nil, err
 	}
@@ -412,7 +412,7 @@ func maxParallelism() int {
 	if runtime.NumCPU() <= 2 {
 		return 1
 	}
-	return max(2, min(8, runtime.NumCPU()/2))
+	return max(2, min(8, runtime.NumCPU()))
 }
 
 func validatedQASlotOverride() string {

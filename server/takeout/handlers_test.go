@@ -25,6 +25,7 @@ import (
 	json "hitkeep/jsonapi"
 	"hitkeep/server/shared"
 	takeoutsvc "hitkeep/takeout"
+	"hitkeep/testutil/testdb"
 )
 
 type takeoutSentinel struct {
@@ -190,13 +191,7 @@ func setupTakeoutHandlerTestEnv(t *testing.T) (*TakeoutHandler, *database.Store,
 	t.Helper()
 
 	ctx := context.Background()
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("failed to connect to test db: %v", err)
-	}
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("failed to migrate test db: %v", err)
-	}
+	store := testdb.Shared(t)
 
 	userID, err := store.CreateUser(ctx, "takeout-handler@example.com", "hash")
 	if err != nil {
@@ -233,13 +228,7 @@ func setupTakeoutRouteTestEnv(t *testing.T) (*http.ServeMux, *database.Store, st
 	t.Helper()
 
 	ctx := context.Background()
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("failed to connect to test db: %v", err)
-	}
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("failed to migrate test db: %v", err)
-	}
+	store := testdb.Shared(t)
 
 	userID, err := store.CreateUser(ctx, "takeout-route-owner@example.com", "hash")
 	if err != nil {

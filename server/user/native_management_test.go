@@ -23,6 +23,7 @@ import (
 )
 
 func TestNativeManagementPasskeyHTTPFlowAndReceiptIsolation(t *testing.T) {
+	t.Parallel()
 	h, store, id := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.PublicURL = "https://example.test/prefix"
@@ -177,6 +178,7 @@ func TestNativeManagementPasskeyHTTPFlowAndReceiptIsolation(t *testing.T) {
 }
 
 func TestNativeManagementSearchConsoleBrowserBindingsAndPrefix(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"success", "wrong-user", "wrong-browser", "lost-team-role", "changed-credential", "during-role-removal", "during-role-demotion", "during-logout", "during-credential-change"} {
 		t.Run(mode, func(t *testing.T) {
 			h, store, id := setupUserSecurityTestEnv(t)
@@ -388,6 +390,7 @@ func (c *blockedSearchConsoleClient) ExchangeCode(ctx context.Context, code, red
 }
 
 func TestGoogleSearchConsoleOrdinaryCallbackRechecksRoleAfterExchange(t *testing.T) {
+	t.Parallel()
 	h, store, id := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	teamID, err := store.GetActiveTenantID(t.Context(), id)
@@ -433,6 +436,7 @@ func TestGoogleSearchConsoleOrdinaryCallbackRechecksRoleAfterExchange(t *testing
 }
 
 func TestGoogleSearchConsoleOrdinaryCallbackPreservesConfiguredPrefix(t *testing.T) {
+	t.Parallel()
 	h, store, id := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	h.ctx.Config.PublicURL = "https://example.test/prefix"

@@ -132,14 +132,7 @@ func TestRunDefaultTenantSplitMovesDefaultScopedAnalytics(t *testing.T) {
 	sharedPath := filepath.Join(root, "hitkeep.db")
 	dataPath := filepath.Join(root, "data")
 
-	shared := NewStore(sharedPath)
-	if err := shared.Connect(); err != nil {
-		t.Fatalf("connect shared: %v", err)
-	}
-	if err := shared.Migrate(ctx); err != nil {
-		_ = shared.Close()
-		t.Fatalf("migrate shared: %v", err)
-	}
+	shared := newSharedTestFixtureStoreAt(t, sharedPath)
 	userID, err := shared.CreateUser(ctx, "split@example.com", "hashed")
 	if err != nil {
 		_ = shared.Close()
@@ -416,14 +409,7 @@ func TestDefaultTenantSplitRestoresPreCompactBackupWhenTenantFileMissing(t *test
 	sharedPath := filepath.Join(root, "hitkeep.db")
 	dataPath := filepath.Join(root, "data")
 
-	shared := NewStore(sharedPath)
-	if err := shared.Connect(); err != nil {
-		t.Fatalf("connect shared: %v", err)
-	}
-	if err := shared.Migrate(ctx); err != nil {
-		_ = shared.Close()
-		t.Fatalf("migrate shared: %v", err)
-	}
+	shared := newSharedTestFixtureStoreAt(t, sharedPath)
 	userID, err := shared.CreateUser(ctx, "split-backup-recovery@example.test", "hashed")
 	if err != nil {
 		_ = shared.Close()
@@ -512,13 +498,7 @@ func TestDefaultTenantSplitEmitsEveryPerTableFaultBoundary(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()
 	sharedPath := filepath.Join(root, "hitkeep.db")
-	shared := NewStore(sharedPath)
-	if err := shared.Connect(); err != nil {
-		t.Fatal(err)
-	}
-	if err := shared.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	shared := newSharedTestFixtureStoreAt(t, sharedPath)
 	userID, err := shared.CreateUser(ctx, "split-boundary-registry@example.test", "hashed")
 	if err != nil {
 		t.Fatal(err)
@@ -791,13 +771,7 @@ func TestTenantStoreManagerUsesOneAttachedDataPlane(t *testing.T) {
 	root := t.TempDir()
 	sharedPath := filepath.Join(root, "hitkeep.db")
 	dataPath := filepath.Join(root, "data")
-	shared := NewStore(sharedPath)
-	if err := shared.Connect(); err != nil {
-		t.Fatal(err)
-	}
-	if err := shared.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	shared := newSharedTestFixtureStoreAt(t, sharedPath)
 	userID, err := shared.CreateUser(ctx, "attached@example.com", "hashed")
 	if err != nil {
 		t.Fatal(err)
@@ -972,13 +946,7 @@ func TestTenantStoreManagerActivationReadsTenantActivity(t *testing.T) {
 	root := t.TempDir()
 	sharedPath := filepath.Join(root, "hitkeep.db")
 	dataPath := filepath.Join(root, "data")
-	shared := NewStore(sharedPath)
-	if err := shared.Connect(); err != nil {
-		t.Fatal(err)
-	}
-	if err := shared.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	shared := newSharedTestFixtureStoreAt(t, sharedPath)
 	userID, err := shared.CreateUser(ctx, "activation-split@example.com", "hashed")
 	if err != nil {
 		t.Fatal(err)

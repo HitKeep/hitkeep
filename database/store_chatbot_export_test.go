@@ -17,6 +17,7 @@ import (
 )
 
 func TestExportChatbotEventsCSVIncludesScopeColumnsAndFilters(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 
@@ -131,6 +132,7 @@ func TestExportChatbotEventsCSVIncludesScopeColumnsAndFilters(t *testing.T) {
 }
 
 func TestExportChatbotEventsFileSupportsAllFormats(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 

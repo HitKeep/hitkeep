@@ -21,6 +21,7 @@ import (
 
 	"hitkeep/auth"
 	"hitkeep/database"
+	"hitkeep/testutil/testdb"
 )
 
 type providerFixture struct {
@@ -37,13 +38,7 @@ func newProviderFixture(t *testing.T) *providerFixture {
 	f := &providerFixture{}
 	f.leader.Store(true)
 	f.path = filepath.Join(t.TempDir(), "oauth.db")
-	store := database.NewStore(f.path)
-	if err := store.Connect(); err != nil {
-		t.Fatal(err)
-	}
-	if err := store.Migrate(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	store := testdb.SharedAt(t, f.path)
 	f.store = store
 	t.Cleanup(func() { _ = f.store.Close() })
 	oldUser, err := store.CreateUser(t.Context(), "oauth@example.test", "unused-test-hash")

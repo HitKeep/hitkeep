@@ -13,6 +13,7 @@ import (
 )
 
 func TestImportedSinkSkipsNativeTrafficOverlap(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 	site, err := store.CreateSite(ctx, userID, "traffic-overlap.example.com")
@@ -60,6 +61,7 @@ func TestImportedSinkSkipsNativeTrafficOverlap(t *testing.T) {
 }
 
 func TestImportedSinkSkipsNativeEventOverlap(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 	site, err := store.CreateSite(ctx, userID, "event-overlap.example.com")
@@ -108,6 +110,7 @@ func TestImportedSinkSkipsNativeEventOverlap(t *testing.T) {
 }
 
 func TestEventGoalsIncludeImportedAggregateVisitors(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 	site, err := store.CreateSite(ctx, userID, "imported-goal.example.com")
@@ -143,6 +146,7 @@ func TestEventGoalsIncludeImportedAggregateVisitors(t *testing.T) {
 }
 
 func TestSiteStatsMixedGoalConversions(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := t.Context()
 	site, err := store.CreateSite(ctx, userID, "mixed-goals.example.com")
@@ -250,6 +254,7 @@ func TestSiteStatsMixedGoalConversions(t *testing.T) {
 }
 
 func TestImportedAggregatesIncludedWithComparisonRequest(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := t.Context()
 	site, err := store.CreateSite(ctx, userID, "imported-comparison.example.com")
@@ -329,6 +334,7 @@ func TestImportedAggregatesIncludedWithComparisonRequest(t *testing.T) {
 }
 
 func TestSiteStatsChartIncludesHitsAtInclusivePeriodEnds(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := t.Context()
 	site, err := store.CreateSite(ctx, userID, "comparison-ends.example.com")
@@ -358,6 +364,7 @@ func TestSiteStatsChartIncludesHitsAtInclusivePeriodEnds(t *testing.T) {
 }
 
 func TestSiteOverviewAndDashboardIncludeOnlyCompleteUTCImportDates(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := t.Context()
 	site, err := store.CreateSite(ctx, userID, "imported-overview.example.com")
@@ -447,6 +454,7 @@ func TestSiteOverviewAndDashboardIncludeOnlyCompleteUTCImportDates(t *testing.T)
 }
 
 func TestImportedSiteStatsIncludeGeoNetworkDimensions(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 	site, err := store.CreateSite(ctx, userID, "imported-geo-network.example.com")
@@ -549,6 +557,7 @@ func totalChartPageviews(points []api.ChartDataPoint) int {
 }
 
 func TestEventAudienceReportsMissingImportedDimensions(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 	site, err := store.CreateSite(ctx, userID, "imported-audience.example.com")
@@ -581,6 +590,7 @@ func TestEventAudienceReportsMissingImportedDimensions(t *testing.T) {
 }
 
 func TestEventAudienceIncludesImportedEventDimensions(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 	site, err := store.CreateSite(ctx, userID, "imported-audience-dimensions.example.com")
@@ -644,6 +654,7 @@ func TestEventAudienceIncludesImportedEventDimensions(t *testing.T) {
 }
 
 func TestDeleteImportedDataForImportWithUnattributedProperties(t *testing.T) {
+	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)
 	ctx := context.Background()
 	site, err := store.CreateSite(ctx, userID, "import-delete-properties.example.com")

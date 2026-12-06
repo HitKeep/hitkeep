@@ -82,6 +82,7 @@ func (f *deletionSocialProvider) RoundTrip(r *http.Request) (*http.Response, err
 }
 
 func TestAccountDeletionSocialVerifiesLinkedProviderAndLocalMFA(t *testing.T) {
+	t.Parallel()
 	for _, provider := range []string{"google", "github", "microsoft"} {
 		t.Run(provider, func(t *testing.T) {
 			h, store := setupAuthTestEnv(t)
@@ -216,6 +217,7 @@ func freshSocialMutationProof(t *testing.T, h *handler, id uuid.UUID, email stri
 }
 
 func TestAutomaticSocialLinkInvalidatesExistingDeletionProof(t *testing.T) {
+	t.Parallel()
 	for _, provider := range []string{"google", "github", "microsoft"} {
 		for _, lateFailure := range []bool{false, true} {
 			if provider == "microsoft" && lateFailure {
@@ -300,6 +302,7 @@ func TestAutomaticSocialLinkInvalidatesExistingDeletionProof(t *testing.T) {
 }
 
 func TestPendingSocialCompletionCannotChangeAccountAfterDeletion(t *testing.T) {
+	t.Parallel()
 	for _, clear := range []bool{false, true} {
 		t.Run(map[bool]string{false: "old_subject_after_account_replacement", true: "clear_pending_completion"}[clear], func(t *testing.T) {
 			h, store := setupAuthTestEnv(t)

@@ -21,19 +21,14 @@ import (
 	"hitkeep/importables"
 	json "hitkeep/jsonapi"
 	"hitkeep/server/shared"
+	"hitkeep/testutil/testdb"
 )
 
 func setupImportHandlerTest(t *testing.T) (*handler, *database.Store, *api.Site) {
 	t.Helper()
 
 	tmpDir := t.TempDir()
-	store := database.NewStore(filepath.Join(tmpDir, "hitkeep.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect store: %v", err)
-	}
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate store: %v", err)
-	}
+	store := testdb.SharedAt(t, filepath.Join(tmpDir, "hitkeep.db"))
 
 	userID, err := store.CreateUser(context.Background(), "import-api@example.com", "hashed_secret")
 	if err != nil {

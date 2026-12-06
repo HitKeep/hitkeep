@@ -11,6 +11,7 @@ import (
 	"hitkeep/config"
 	"hitkeep/database"
 	"hitkeep/entitlements"
+	"hitkeep/testutil/testdb"
 )
 
 type serviceEnv struct {
@@ -23,14 +24,7 @@ type serviceEnv struct {
 func newServiceEnv(t *testing.T) serviceEnv {
 	t.Helper()
 
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect test db: %v", err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate test db: %v", err)
-	}
+	store := testdb.Shared(t)
 
 	ownerID, err := store.CreateUser(context.Background(), "owner@example.test", "hash")
 	if err != nil {

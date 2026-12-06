@@ -48,7 +48,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
       -o /out/hitkeep \
       ./cmd/hitkeep/main.go
 
-FROM golang:${GOLANG_VERSION} AS data-dir
+FROM --platform=$BUILDPLATFORM busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662 AS data-dir
 
 RUN mkdir -p /var/lib/hitkeep/data
 

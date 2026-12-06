@@ -11,6 +11,7 @@ import (
 )
 
 func TestPreparePendingSignupVerificationResendReusesEligibleSignup(t *testing.T) {
+	t.Parallel()
 	store := newSharedTestFixtureStore(t)
 	ctx := context.Background()
 	token, err := store.CreatePendingSignup(ctx, PendingSignupEntry{
@@ -66,6 +67,7 @@ func TestPreparePendingSignupVerificationResendReusesEligibleSignup(t *testing.T
 }
 
 func TestPreparePendingSignupVerificationResendUsesCreatedAtForLegacyRows(t *testing.T) {
+	t.Parallel()
 	store := newSharedTestFixtureStore(t)
 	ctx := context.Background()
 	token, err := store.CreatePendingSignup(ctx, PendingSignupEntry{Email: "legacy@example.com", HashedPassword: "hashed"})
@@ -92,6 +94,7 @@ func TestPreparePendingSignupVerificationResendUsesCreatedAtForLegacyRows(t *tes
 }
 
 func TestPreparePendingSignupVerificationResendRejectsUnavailableSignup(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		prepare func(t *testing.T, store *Store, token string, now time.Time)
@@ -152,6 +155,7 @@ func TestPreparePendingSignupVerificationResendRejectsUnavailableSignup(t *testi
 }
 
 func TestPreparePendingSignupVerificationResendAllowsOneConcurrentRequest(t *testing.T) {
+	t.Parallel()
 	store := newSharedTestFixtureStoreWithOptions(t, WithThreads(2))
 	ctx := context.Background()
 	token, err := store.CreatePendingSignup(ctx, PendingSignupEntry{Email: "race@example.com", HashedPassword: "hashed"})

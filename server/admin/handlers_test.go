@@ -89,6 +89,7 @@ func withAdminTestUser(req *http.Request, userID uuid.UUID) *http.Request {
 }
 
 func TestHandleUpdateUserRoleEmitsOperationalWebhookEvent(t *testing.T) {
+	t.Parallel()
 	h, store, _, _, actorUserID, targetUserID := setupAdminTestEnv(t)
 	if err := store.UpdateInstanceRole(t.Context(), actorUserID, auth.InstanceOwner, targetUserID); err != nil {
 		t.Fatal(err)
@@ -115,6 +116,7 @@ func TestHandleUpdateUserRoleEmitsOperationalWebhookEvent(t *testing.T) {
 }
 
 func TestHandleCreateInstanceCountryExclusion(t *testing.T) {
+	t.Parallel()
 	h, store, _, _, actorUserID, _ := setupAdminTestEnv(t)
 
 	req := withAdminTestUser(httptest.NewRequest(http.MethodPost, "/api/admin/exclusions", strings.NewReader(`{"type":"country","country_code":"us","description":"United States"}`)), actorUserID)
@@ -170,6 +172,7 @@ func TestHandleCreateInstanceCountryExclusion(t *testing.T) {
 }
 
 func TestHandleDeleteUserReturnsConflictForSoleOwner(t *testing.T) {
+	t.Parallel()
 	h, store, _, _, actorUserID, targetUserID := setupAdminTestEnv(t)
 	if err := store.UpdateInstanceRole(t.Context(), actorUserID, auth.InstanceOwner, targetUserID); err != nil {
 		t.Fatal(err)
@@ -205,6 +208,7 @@ func TestHandleDeleteUserReturnsConflictForSoleOwner(t *testing.T) {
 }
 
 func TestHandleDeleteUserDeletesWhenTeamHasAnotherOwner(t *testing.T) {
+	t.Parallel()
 	h, store, _, _, actorUserID, targetUserID := setupAdminTestEnv(t)
 	if err := store.UpdateInstanceRole(t.Context(), actorUserID, auth.InstanceOwner, targetUserID); err != nil {
 		t.Fatal(err)
@@ -237,6 +241,7 @@ func TestHandleDeleteUserDeletesWhenTeamHasAnotherOwner(t *testing.T) {
 }
 
 func TestHandleDeleteUserRemovesTenantLocalOwnedSites(t *testing.T) {
+	t.Parallel()
 	h, store, tenantStores, _, actorUserID, targetUserID := setupAdminTestEnv(t)
 	if err := store.UpdateInstanceRole(t.Context(), actorUserID, auth.InstanceOwner, targetUserID); err != nil {
 		t.Fatal(err)
@@ -321,6 +326,7 @@ func TestHandleDeleteUserRemovesTenantLocalOwnedSites(t *testing.T) {
 }
 
 func TestHandleDisableUser2FARequiresOwner(t *testing.T) {
+	t.Parallel()
 	h, _, _, _, actorUserID, targetUserID := setupAdminTestEnv(t)
 
 	req := withAdminTestUser(httptest.NewRequest(http.MethodPost, "/api/admin/users/"+targetUserID.String()+"/disable-2fa", nil), actorUserID)
@@ -334,6 +340,7 @@ func TestHandleDisableUser2FARequiresOwner(t *testing.T) {
 }
 
 func TestHandleDisableUser2FADisablesTargetFactors(t *testing.T) {
+	t.Parallel()
 	h, store, _, _, actorUserID, targetUserID := setupAdminTestEnv(t)
 	ctx := context.Background()
 
@@ -404,6 +411,7 @@ func TestHandleDisableUser2FADisablesTargetFactors(t *testing.T) {
 }
 
 func TestHandleDeleteTeamPurgesArchivedTenantData(t *testing.T) {
+	t.Parallel()
 	h, store, tenantStores, basePath, actorUserID, _ := setupAdminTestEnv(t)
 	ctx := context.Background()
 
@@ -455,6 +463,7 @@ func TestHandleDeleteTeamPurgesArchivedTenantData(t *testing.T) {
 }
 
 func TestHandleDeleteTeamRequiresArchiveFirst(t *testing.T) {
+	t.Parallel()
 	h, store, _, _, actorUserID, _ := setupAdminTestEnv(t)
 	ctx := context.Background()
 
@@ -474,6 +483,7 @@ func TestHandleDeleteTeamRequiresArchiveFirst(t *testing.T) {
 }
 
 func TestHandleAdminArchiveTeamRejectsHostedCloudWithoutDefaultFallback(t *testing.T) {
+	t.Parallel()
 	h, store, _, _, actorUserID, _ := setupAdminTestEnv(t)
 	h.ctx.Config.CloudHosted = true
 	ctx := context.Background()
@@ -510,6 +520,7 @@ func TestHandleAdminArchiveTeamRejectsHostedCloudWithoutDefaultFallback(t *testi
 }
 
 func TestHandleAdminForceDeleteTeamRejectsHostedCloudWithoutDefaultFallback(t *testing.T) {
+	t.Parallel()
 	h, store, _, _, actorUserID, _ := setupAdminTestEnv(t)
 	h.ctx.Config.CloudHosted = true
 	ctx := context.Background()
@@ -546,6 +557,7 @@ func TestHandleAdminForceDeleteTeamRejectsHostedCloudWithoutDefaultFallback(t *t
 }
 
 func TestHandleAdminForceDeletePurgesEmptyActiveHostedCloudTeam(t *testing.T) {
+	t.Parallel()
 	h, store, _, _, actorUserID, _ := setupAdminTestEnv(t)
 	h.ctx.Config.CloudHosted = true
 	ctx := context.Background()
@@ -577,6 +589,7 @@ func TestHandleAdminForceDeletePurgesEmptyActiveHostedCloudTeam(t *testing.T) {
 }
 
 func TestHandleAdminForceDeletePurgesAlreadyArchivedHostedCloudTeam(t *testing.T) {
+	t.Parallel()
 	h, store, _, _, actorUserID, _ := setupAdminTestEnv(t)
 	h.ctx.Config.CloudHosted = true
 	ctx := context.Background()
@@ -612,6 +625,7 @@ func TestHandleAdminForceDeletePurgesAlreadyArchivedHostedCloudTeam(t *testing.T
 }
 
 func TestHandleAddSiteMemberUsesInviterLocaleForNewUserInvite(t *testing.T) {
+	t.Parallel()
 	h, store, _, _, actorUserID, _ := setupAdminTestEnv(t)
 	ctx := context.Background()
 
@@ -649,6 +663,7 @@ func TestHandleAddSiteMemberUsesInviterLocaleForNewUserInvite(t *testing.T) {
 }
 
 func TestHandleAddSiteMemberCreatesTeamInviteForNewUserOutsideSiteTeam(t *testing.T) {
+	t.Parallel()
 	h, store, _, _, actorUserID, _ := setupAdminTestEnv(t)
 	ctx := context.Background()
 
@@ -707,6 +722,7 @@ func TestHandleAddSiteMemberCreatesTeamInviteForNewUserOutsideSiteTeam(t *testin
 }
 
 func TestHandleAddSiteMemberDoesNotLogRawInviteMailError(t *testing.T) {
+	t.Parallel()
 	h, store, _, _, actorUserID, _ := setupAdminTestEnv(t)
 	ctx := context.Background()
 	site, err := store.CreateSite(ctx, actorUserID, "invite-mail-error.example")
@@ -739,6 +755,7 @@ func TestHandleAddSiteMemberDoesNotLogRawInviteMailError(t *testing.T) {
 }
 
 func TestHandleAddSiteMemberReusesPendingTeamInviteForSiteAccess(t *testing.T) {
+	t.Parallel()
 	h, store, _, _, actorUserID, _ := setupAdminTestEnv(t)
 	ctx := context.Background()
 
@@ -787,6 +804,7 @@ func TestHandleAddSiteMemberReusesPendingTeamInviteForSiteAccess(t *testing.T) {
 }
 
 func TestHandleAddSiteMemberRoutesExistingUserOutsideSiteTeamThroughLogin(t *testing.T) {
+	t.Parallel()
 	h, store, _, _, actorUserID, _ := setupAdminTestEnv(t)
 	ctx := context.Background()
 
@@ -838,6 +856,7 @@ func TestHandleAddSiteMemberRoutesExistingUserOutsideSiteTeamThroughLogin(t *tes
 }
 
 func TestHandleAddSiteMemberForExistingTeamMemberDoesNotCreateInvite(t *testing.T) {
+	t.Parallel()
 	h, store, _, _, actorUserID, _ := setupAdminTestEnv(t)
 	ctx := context.Background()
 
@@ -883,6 +902,7 @@ func TestHandleAddSiteMemberForExistingTeamMemberDoesNotCreateInvite(t *testing.
 }
 
 func TestHandleAddSiteMemberUpdatesExistingSiteAccessWithoutInvite(t *testing.T) {
+	t.Parallel()
 	h, store, _, _, actorUserID, _ := setupAdminTestEnv(t)
 	ctx := context.Background()
 
@@ -931,6 +951,7 @@ func TestHandleAddSiteMemberUpdatesExistingSiteAccessWithoutInvite(t *testing.T)
 }
 
 func TestHandleSiteMemberPermissionMutationsAppendCentralAudit(t *testing.T) {
+	t.Parallel()
 	h, store, _, _, actorUserID, targetUserID := setupAdminTestEnv(t)
 	ctx := context.Background()
 

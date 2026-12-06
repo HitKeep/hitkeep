@@ -13,6 +13,7 @@ import (
 	hitai "hitkeep/ai"
 	"hitkeep/api"
 	"hitkeep/database"
+	"hitkeep/testutil/testdb"
 )
 
 func TestGeneratePersistsValidatedAIProposal(t *testing.T) {
@@ -1238,13 +1239,7 @@ func TestGenerateAllowsExplicitlyScopedScheduler(t *testing.T) {
 
 func setupOpportunityServiceTestStore(t *testing.T) (*database.Store, api.Site, uuid.UUID, uuid.UUID) {
 	t.Helper()
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	store := testdb.Shared(t)
 	t.Cleanup(func() { _ = store.Close() })
 
 	userID, err := store.CreateUser(context.Background(), "opportunity-service@example.com", "hashed")

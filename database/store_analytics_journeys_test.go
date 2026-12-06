@@ -10,6 +10,7 @@ import (
 )
 
 func TestJourneyFirstTouchAndChronology(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	store, _, site := setupAppenderStore(t)
 	start := time.Now().UTC().Truncate(time.Hour)

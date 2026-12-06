@@ -11,6 +11,7 @@ import (
 )
 
 func TestEnsureAIClassificationMacrosClassifiesLikeGo(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store, err := OpenMigratedTenantStore(ctx, filepath.Join(t.TempDir(), "tenant.db"))
 	if err != nil {
@@ -76,6 +77,7 @@ func TestEnsureAIClassificationMacrosClassifiesLikeGo(t *testing.T) {
 }
 
 func TestCreateAIFetchPersistsAssistantCategory(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store, err := OpenMigratedStore(ctx, filepath.Join(t.TempDir(), "shared.db"))
 	if err != nil {
@@ -115,6 +117,7 @@ func TestCreateAIFetchPersistsAssistantCategory(t *testing.T) {
 }
 
 func TestEnsureAIClassificationMacrosSourceMacro(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store, err := OpenMigratedTenantStore(ctx, filepath.Join(t.TempDir(), "tenant.db"))
 	if err != nil {
@@ -153,6 +156,7 @@ func TestEnsureAIClassificationMacrosSourceMacro(t *testing.T) {
 }
 
 func TestEnsureAIClassificationMacrosMatchesAllEmbeddedAgents(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store, err := OpenMigratedTenantStore(ctx, filepath.Join(t.TempDir(), "tenant.db"))
 	if err != nil {
@@ -210,6 +214,7 @@ func TestEnsureAIClassificationMacrosMatchesAllEmbeddedAgents(t *testing.T) {
 }
 
 func TestCoreAnalyticsMacrosBrowserAndReferrer(t *testing.T) {
+	t.Parallel()
 	for _, stmt := range coreAnalyticsMacroStatements {
 		if strings.Contains(stmt, "lambda ") {
 			t.Fatalf("persisted core macro must not use lambda syntax (breaks DuckDB 2.0 EXPORT/IMPORT DATABASE):\n%s", stmt)

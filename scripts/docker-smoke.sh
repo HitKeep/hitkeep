@@ -19,8 +19,13 @@ temp_dir="$(mktemp -d "${TMPDIR:-/tmp}/hitkeep-smoke.XXXXXX")"
 fixture_manifest="tests/fixtures/release-fixtures.json"
 rollback_helper_image="busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"
 
+fixture_bin=""
 fixture() {
-  env -u GOROOT go run ./tests/fixtures/upgrade-fixture "$@"
+  if [[ -z "$fixture_bin" ]]; then
+    fixture_bin="$temp_dir/upgrade-fixture"
+    env -u GOROOT go build -o "$fixture_bin" ./tests/fixtures/upgrade-fixture
+  fi
+  "$fixture_bin" "$@"
 }
 
 cleanup() {

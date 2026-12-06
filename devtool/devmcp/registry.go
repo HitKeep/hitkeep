@@ -12,13 +12,16 @@ import (
 	"hitkeep/devtool"
 )
 
-const workspaceCatalogTTL = 5 * time.Second
+const workspaceCatalogTTL = 60 * time.Second
 
 type workspaceCatalogSnapshot struct {
-	loadedAt time.Time
-	byID     map[string]*devtool.App
-	byPath   map[string]*devtool.App
-	fallback *devtool.App
+	loadedAt   time.Time
+	rootByID   map[string]string
+	rootByPath map[string]string
+	fallback   string
+
+	mu   sync.Mutex
+	apps map[string]*devtool.App
 }
 
 type registryCounters struct {
@@ -55,7 +58,10 @@ func newWorkspaceRegistry(fallback string) *workspaceRegistry {
 func (registry *workspaceRegistry) resolve(ctx context.Context, selector string, load func(string) (*devtool.App, error)) (*devtool.App, bool, error) {
 	now := registry.now()
 	if snapshot := registry.snapshot.Load(); snapshot != nil && now.Sub(snapshot.loadedAt) < registry.ttl {
-		if app := catalogApp(snapshot, selector); app != nil {
+		if app, ok, err := catalogApp(snapshot, selector, load); ok {
+			if err != nil {
+				return nil, false, err
+			}
 			registry.counters.hits.Add(1)
 			return app, false, nil
 		}
@@ -65,14 +71,14 @@ func (registry *workspaceRegistry) resolve(ctx context.Context, selector string,
 		registry.counters.refreshFailures.Add(1)
 		registry.routingStale.Store(true)
 		if snapshot := registry.snapshot.Load(); snapshot != nil {
-			if app := catalogApp(snapshot, selector); app != nil {
+			if app, ok, appErr := catalogApp(snapshot, selector, load); ok && appErr == nil {
 				return app, true, nil
 			}
 		}
 		return nil, true, fmt.Errorf("refresh workspace catalog: %w", err)
 	}
-	if app := catalogApp(registry.snapshot.Load(), selector); app != nil {
-		return app, false, nil
+	if app, ok, err := catalogApp(registry.snapshot.Load(), selector, load); ok {
+		return app, false, err
 	}
 	return nil, false, fmt.Errorf("workspace %q is not one of the configured fallback clone's HitKeep workspaces", selector)
 }
@@ -84,18 +90,17 @@ func (registry *workspaceRegistry) resolveFresh(ctx context.Context, selector st
 		registry.routingStale.Store(true)
 		return nil, fmt.Errorf("refresh workspace catalog before starting work: %w", err)
 	}
-	if app := catalogApp(registry.snapshot.Load(), selector); app != nil {
-		return app, nil
+	if app, ok, err := catalogApp(registry.snapshot.Load(), selector, load); ok {
+		return app, err
 	}
 	return nil, fmt.Errorf("workspace %q is not one of the refreshed fallback clone's HitKeep workspaces", selector)
 }
 
-func (registry *workspaceRegistry) refreshCatalog(ctx context.Context, load func(string) (*devtool.App, error), force bool) error {
+func (registry *workspaceRegistry) refreshCatalog(_ context.Context, load func(string) (*devtool.App, error), force bool) error {
 	registry.refresh.Lock()
 	defer registry.refresh.Unlock()
 
-	now := registry.now()
-	if snapshot := registry.snapshot.Load(); !force && snapshot != nil && now.Sub(snapshot.loadedAt) < registry.ttl {
+	if snapshot := registry.snapshot.Load(); !force && snapshot != nil && registry.now().Sub(snapshot.loadedAt) < registry.ttl {
 		return nil
 	}
 	if registry.fallback == "" {
@@ -105,65 +110,82 @@ func (registry *workspaceRegistry) refreshCatalog(ctx context.Context, load func
 	if err != nil {
 		return fmt.Errorf("resolve fallback workspace: %w", err)
 	}
-	base, err := fallback.Workspace(ctx)
-	if err != nil {
-		return fmt.Errorf("inspect fallback workspace: %w", err)
-	}
-	workspaces, err := fallback.Workspaces(ctx)
+	identities, err := devtool.ListWorkspaceIdentities(fallback.Root())
 	if err != nil {
 		return fmt.Errorf("list HitKeep workspaces: %w", err)
 	}
-	workspaces = append(workspaces, base)
+	previous := registry.snapshot.Load()
 	snapshot := &workspaceCatalogSnapshot{
-		loadedAt: now,
-		byID:     make(map[string]*devtool.App, len(workspaces)),
-		byPath:   make(map[string]*devtool.App, len(workspaces)),
+		rootByID:   make(map[string]string, len(identities)),
+		rootByPath: make(map[string]string, len(identities)),
+		apps:       make(map[string]*devtool.App, len(identities)),
 	}
-	for _, workspace := range workspaces {
-		if workspace.ID == "" || workspace.GitCommonDir != base.GitCommonDir {
+	snapshot.apps[fallback.Root()] = fallback
+	for _, workspace := range identities {
+		if workspace.ID == "" {
 			continue
 		}
 		cleanRoot, cleanErr := filepath.Abs(filepath.Clean(workspace.Root))
 		if cleanErr != nil {
 			continue
 		}
-		app := fallback
-		if !samePath(cleanRoot, fallback.Root()) {
-			app, cleanErr = load(cleanRoot)
-			if cleanErr != nil {
-				continue
-			}
-		}
-		snapshot.byID[app.WorkspaceID()] = app
-		snapshot.byPath[cleanRoot] = app
+		snapshot.rootByID[workspace.ID] = cleanRoot
+		snapshot.rootByPath[cleanRoot] = cleanRoot
 		if samePath(cleanRoot, fallback.Root()) {
-			snapshot.fallback = app
+			snapshot.fallback = cleanRoot
+			snapshot.apps[cleanRoot] = fallback
+		} else if previous != nil {
+			previous.mu.Lock()
+			if cached := previous.apps[cleanRoot]; cached != nil {
+				snapshot.apps[cleanRoot] = cached
+			}
+			previous.mu.Unlock()
 		}
 	}
-	if snapshot.fallback == nil {
+	if snapshot.fallback == "" {
 		return errors.New("configured fallback disappeared during workspace discovery")
 	}
+	// Stamp freshness after discovery completes so catalog age reflects real staleness.
+	snapshot.loadedAt = registry.now()
 	registry.snapshot.Store(snapshot)
 	registry.routingStale.Store(false)
 	registry.counters.refreshes.Add(1)
 	return nil
 }
 
-func catalogApp(snapshot *workspaceCatalogSnapshot, selector string) *devtool.App {
+func catalogApp(snapshot *workspaceCatalogSnapshot, selector string, load func(string) (*devtool.App, error)) (*devtool.App, bool, error) {
 	if snapshot == nil {
-		return nil
+		return nil, false, nil
 	}
+	root := ""
 	if selector == "" {
-		return snapshot.fallback
+		root = snapshot.fallback
+	} else if found := snapshot.rootByID[selector]; found != "" {
+		root = found
+	} else if clean, err := filepath.Abs(filepath.Clean(selector)); err == nil {
+		if found := snapshot.rootByPath[clean]; found != "" {
+			root = found
+		} else if resolved, evalErr := filepath.EvalSymlinks(clean); evalErr == nil {
+			root = snapshot.rootByPath[resolved]
+		}
 	}
-	if app := snapshot.byID[selector]; app != nil {
-		return app
+	if root == "" {
+		return nil, false, nil
 	}
-	clean, err := filepath.Abs(filepath.Clean(selector))
+	snapshot.mu.Lock()
+	app := snapshot.apps[root]
+	snapshot.mu.Unlock()
+	if app != nil {
+		return app, true, nil
+	}
+	loaded, err := load(root)
 	if err != nil {
-		return nil
+		return nil, true, err
 	}
-	return snapshot.byPath[clean]
+	snapshot.mu.Lock()
+	snapshot.apps[root] = loaded
+	snapshot.mu.Unlock()
+	return loaded, true, nil
 }
 
 func (registry *workspaceRegistry) health() registryHealth {
@@ -175,7 +197,7 @@ func (registry *workspaceRegistry) health() registryHealth {
 	}
 	if snapshot := registry.snapshot.Load(); snapshot != nil {
 		health.CatalogAgeMS = registry.now().Sub(snapshot.loadedAt).Milliseconds()
-		health.WorkspaceCount = len(snapshot.byID)
+		health.WorkspaceCount = len(snapshot.rootByID)
 		health.RoutingStale = registry.routingStale.Load() || health.CatalogAgeMS > registry.ttl.Milliseconds()
 	}
 	return health
@@ -188,12 +210,13 @@ type contextInput struct {
 
 type runStartInput struct {
 	workspaceInput
-	Kind    string   `json:"kind" jsonschema:"Finite run kind: setup, qa, build, or smoke"`
-	PlanID  string   `json:"plan_id,omitempty" jsonschema:"Required immutable plan identifier for QA"`
-	Profile string   `json:"profile,omitempty" jsonschema:"QA profile: changed, complete, pr, or full"`
-	GateIDs []string `json:"gate_ids,omitempty" jsonschema:"Optional explicit canonical gate identifiers"`
-	Variant string   `json:"variant,omitempty" jsonschema:"Build variant"`
-	Target  string   `json:"target,omitempty" jsonschema:"Build target"`
+	Kind        string   `json:"kind" jsonschema:"Finite run kind: setup, qa, build, or smoke"`
+	PlanID      string   `json:"plan_id,omitempty" jsonschema:"Optional source-bound QA plan identifier; omitted plans are created automatically"`
+	Profile     string   `json:"profile,omitempty" jsonschema:"QA profile: changed, complete, pr, or full"`
+	GateIDs     []string `json:"gate_ids,omitempty" jsonschema:"Optional explicit canonical gate identifiers"`
+	Variant     string   `json:"variant,omitempty" jsonschema:"Build variant"`
+	Target      string   `json:"target,omitempty" jsonschema:"Build target"`
+	WaitSeconds int      `json:"wait_seconds,omitempty" jsonschema:"Optional bounded wait time in seconds (0-60) before returning"`
 }
 
 type devStatusInput struct {

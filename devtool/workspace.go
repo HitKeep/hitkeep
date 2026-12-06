@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -25,9 +26,29 @@ const (
 )
 
 func ResolveWorkspace(path string) (Workspace, error) {
+	workspace, err := resolveWorkspaceBase(path)
+	if err != nil {
+		return Workspace{}, err
+	}
+	workspace.Branch, _ = gitOutput(workspace.Root, "branch", "--show-current")
+	workspace.Head, _ = gitOutput(workspace.Root, "rev-parse", "HEAD")
+	changed, _ := workingTreeChangedPaths(workspace.Root)
+	workspace.DirtyCount = len(changed)
+	workspace.ChangedPaths, workspace.ChangedPathsTruncated = boundedStrings(changed, maxStructuredPaths)
+	workspace.UpdatedAt = time.Now().UTC()
+	return workspace, nil
+}
+
+func resolveWorkspaceBase(path string) (Workspace, error) {
 	workspace, stateRoot, err := workspaceIdentity(path)
 	if err != nil {
 		return Workspace{}, err
+	}
+	leasePath := filepath.Join(workspace.StateDir, "workspace.json")
+	if saved, loadErr := loadWorkspace(leasePath); loadErr == nil && saved.Ports.Backend != 0 && saved.Ports.E2E != 0 {
+		workspace.Ports = saved.Ports
+		setWorkspaceURLs(&workspace)
+		return workspace, nil
 	}
 	if err := os.MkdirAll(filepath.Join(workspace.StateDir, "runs"), 0o700); err != nil {
 		return Workspace{}, fmt.Errorf("create workspace state: %w", err)
@@ -38,7 +59,6 @@ func ResolveWorkspace(path string) (Workspace, error) {
 	}
 	defer func() { unlockStateRoot(lock) }()
 
-	leasePath := filepath.Join(workspace.StateDir, "workspace.json")
 	changedLease := false
 	if saved, loadErr := loadWorkspace(leasePath); loadErr == nil {
 		workspace.Ports = saved.Ports
@@ -63,24 +83,15 @@ func ResolveWorkspace(path string) (Workspace, error) {
 			return Workspace{}, err
 		}
 	}
-	unlockStateRoot(lock)
-	lock = nil
-
-	workspace.Branch, _ = gitOutput(workspace.Root, "branch", "--show-current")
-	workspace.Head, _ = gitOutput(workspace.Root, "rev-parse", "HEAD")
-	changed, _ := workingTreeChangedPaths(workspace.Root)
-	workspace.DirtyCount = len(changed)
-	workspace.ChangedPaths, workspace.ChangedPathsTruncated = boundedStrings(changed, maxStructuredPaths)
-	workspace.UpdatedAt = time.Now().UTC()
 	return workspace, nil
 }
 
 func workspaceIdentity(path string) (Workspace, string, error) {
-	root, err := gitOutput(path, "rev-parse", "--show-toplevel")
-	if err != nil {
+	lines, err := gitLines(path, "rev-parse", "--show-toplevel", "--path-format=absolute", "--git-common-dir")
+	if err != nil || len(lines) < 2 {
 		return Workspace{}, "", fmt.Errorf("resolve git worktree: %w", err)
 	}
-	root, err = filepath.EvalSymlinks(root)
+	root, err := filepath.EvalSymlinks(strings.TrimSpace(lines[0]))
 	if err != nil {
 		return Workspace{}, "", fmt.Errorf("resolve worktree path: %w", err)
 	}
@@ -88,36 +99,34 @@ func workspaceIdentity(path string) (Workspace, string, error) {
 	if err != nil {
 		return Workspace{}, "", fmt.Errorf("resolve absolute worktree path: %w", err)
 	}
-
-	commonDir, err := gitOutput(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
-	if err != nil {
-		return Workspace{}, "", fmt.Errorf("resolve git common directory: %w", err)
-	}
-	commonDir, err = filepath.EvalSymlinks(commonDir)
+	commonDir, err := filepath.EvalSymlinks(strings.TrimSpace(lines[1]))
 	if err != nil {
 		return Workspace{}, "", fmt.Errorf("resolve git common directory path: %w", err)
 	}
-
-	digest := sha256.Sum256([]byte(commonDir + "\x00" + root))
-	id := hex.EncodeToString(digest[:8])
 	stateRoot, err := stateRootDir()
 	if err != nil {
 		return Workspace{}, "", err
 	}
-	stateDir := filepath.Join(stateRoot, "workspaces", id)
-	workspace := Workspace{
+	return buildWorkspaceIdentity(root, commonDir, stateRoot), stateRoot, nil
+}
+
+func buildWorkspaceIdentity(root, commonDir, stateRoot string) Workspace {
+	digest := sha256.Sum256([]byte(commonDir + "\x00" + root))
+	id := hex.EncodeToString(digest[:8])
+	return Workspace{
 		ID:             id,
 		Root:           root,
 		GitCommonDir:   commonDir,
 		ComposeProject: "hitkeep-" + id[:8],
-		StateDir:       stateDir,
+		StateDir:       filepath.Join(stateRoot, "workspaces", id),
 		UpdatedAt:      time.Now().UTC(),
 	}
-	return workspace, stateRoot, nil
 }
 
-func ListWorkspaces(path string) ([]Workspace, error) {
-	current, _, err := workspaceIdentity(path)
+// ListWorkspaceIdentities returns worktree identities for the repository in one
+// git call without inspecting working-tree status or allocating state.
+func ListWorkspaceIdentities(path string) ([]Workspace, error) {
+	current, stateRoot, err := workspaceIdentity(path)
 	if err != nil {
 		return nil, err
 	}
@@ -125,36 +134,55 @@ func ListWorkspaces(path string) ([]Workspace, error) {
 	if err != nil {
 		return nil, err
 	}
-	var roots []string
+	var workspaces []Workspace
 	for _, line := range lines {
-		if after, ok := strings.CutPrefix(line, "worktree "); ok {
-			roots = append(roots, strings.TrimSpace(after))
-		}
-	}
-	workspaces := make([]Workspace, 0, len(roots))
-	for _, root := range roots {
-		workspace, _, resolveErr := workspaceIdentity(root)
-		if resolveErr != nil {
+		after, ok := strings.CutPrefix(line, "worktree ")
+		if !ok {
 			continue
 		}
-		if saved, loadErr := loadWorkspace(filepath.Join(workspace.StateDir, "workspace.json")); loadErr == nil {
-			workspace.Ports = saved.Ports
-			setWorkspaceURLs(&workspace)
+		resolved, evalErr := filepath.EvalSymlinks(strings.TrimSpace(after))
+		if evalErr != nil {
+			continue
 		}
-		workspace.Branch, _ = gitOutput(root, "branch", "--show-current")
-		workspace.Head, _ = gitOutput(root, "rev-parse", "HEAD")
-		changedPaths, _ := workingTreeChangedPaths(root)
-		workspace.DirtyCount = len(changedPaths)
-		workspace.ChangedPaths, workspace.ChangedPathsTruncated = boundedStrings(changedPaths, maxStructuredPaths)
-		workspace.ActiveRuns = runSummariesFromState(workspace.StateDir, true, 10)
-		var devRecord devSessionRecord
-		if raw, readErr := os.ReadFile(filepath.Join(workspace.StateDir, "dev", "session.json")); readErr == nil && json.Unmarshal(raw, &devRecord) == nil {
-			status := devRecord.DevStatus
-			workspace.Dev = &status
+		absRoot, absErr := filepath.Abs(resolved)
+		if absErr != nil {
+			continue
 		}
-		workspaces = append(workspaces, workspace)
+		workspaces = append(workspaces, buildWorkspaceIdentity(absRoot, current.GitCommonDir, stateRoot))
 	}
 	slices.SortFunc(workspaces, func(a, b Workspace) int { return strings.Compare(a.Root, b.Root) })
+	return workspaces, nil
+}
+
+func ListWorkspaces(path string) ([]Workspace, error) {
+	identities, err := ListWorkspaceIdentities(path)
+	if err != nil {
+		return nil, err
+	}
+	workspaces := make([]Workspace, len(identities))
+	var wait sync.WaitGroup
+	for index, workspace := range identities {
+		wait.Go(func() {
+			root := workspace.Root
+			if saved, loadErr := loadWorkspace(filepath.Join(workspace.StateDir, "workspace.json")); loadErr == nil {
+				workspace.Ports = saved.Ports
+				setWorkspaceURLs(&workspace)
+			}
+			workspace.Branch, _ = gitOutput(root, "branch", "--show-current")
+			workspace.Head, _ = gitOutput(root, "rev-parse", "HEAD")
+			changedPaths, _ := workingTreeChangedPaths(root)
+			workspace.DirtyCount = len(changedPaths)
+			workspace.ChangedPaths, workspace.ChangedPathsTruncated = boundedStrings(changedPaths, maxStructuredPaths)
+			workspace.ActiveRuns = runSummariesFromState(workspace.StateDir, true, 10)
+			var devRecord devSessionRecord
+			if raw, readErr := os.ReadFile(filepath.Join(workspace.StateDir, "dev", "session.json")); readErr == nil && json.Unmarshal(raw, &devRecord) == nil {
+				status := devRecord.DevStatus
+				workspace.Dev = &status
+			}
+			workspaces[index] = workspace
+		})
+	}
+	wait.Wait()
 	return workspaces, nil
 }
 

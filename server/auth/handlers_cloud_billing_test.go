@@ -18,6 +18,7 @@ import (
 )
 
 func TestHandleAcceptInviteRejectsSecondHostedCloudTeam(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 

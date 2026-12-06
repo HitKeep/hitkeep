@@ -64,6 +64,7 @@ func withTestUser(req *http.Request, userID uuid.UUID) *http.Request {
 }
 
 func TestTOTPSetupLifecycle(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -132,6 +133,7 @@ func TestTOTPSetupLifecycle(t *testing.T) {
 }
 
 func TestPasskeyRegistrationLifecycle(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -206,6 +208,7 @@ func TestPasskeyRegistrationLifecycle(t *testing.T) {
 }
 
 func TestPasskeyRegistrationRejectsInvalidCredentialWithoutRawError(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -247,6 +250,7 @@ func TestPasskeyRegistrationRejectsInvalidCredentialWithoutRawError(t *testing.T
 }
 
 func TestGetUserSecurityStatusIncludesRecoveryCodes(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -286,6 +290,7 @@ func TestGetUserSecurityStatusIncludesRecoveryCodes(t *testing.T) {
 }
 
 func TestRegenerateRecoveryCodesRequiresMFA(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -298,6 +303,7 @@ func TestRegenerateRecoveryCodesRequiresMFA(t *testing.T) {
 }
 
 func TestRegenerateRecoveryCodes(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 

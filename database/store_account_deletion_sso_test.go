@@ -3,6 +3,7 @@ package database
 import "testing"
 
 func TestAccountDeletionSSOLookupRequiresExistingSubjectWithoutEmailLink(t *testing.T) {
+	t.Parallel()
 	s := setupTenantStore(t)
 	ctx := t.Context()
 	owner, err := s.CreateUser(ctx, "existing-sso@example.test", "hash")

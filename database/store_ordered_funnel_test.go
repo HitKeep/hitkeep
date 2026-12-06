@@ -10,6 +10,7 @@ import (
 )
 
 func TestOrderedFunnelStatsAndSeries(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	store, _, site := setupAppenderStore(t)
 	start := time.Date(2026, 1, 2, 23, 59, 0, 0, time.UTC)

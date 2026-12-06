@@ -26,6 +26,7 @@ import (
 	"hitkeep/entitlements"
 	json "hitkeep/jsonapi"
 	"hitkeep/server/shared"
+	"hitkeep/testutil/testdb"
 )
 
 func TestHandleAskAIErrorDoesNotLogRawProviderError(t *testing.T) {
@@ -315,14 +316,7 @@ func TestAskAIWithoutExplicitRangeUsesObservedSiteDataBounds(t *testing.T) {
 
 func TestAskAINonDefaultSiteUsesTenantAnalyticsBounds(t *testing.T) {
 	ctx := context.Background()
-	control := database.NewStore(":memory:")
-	if err := control.Connect(); err != nil {
-		t.Fatal(err)
-	}
-	if err := control.Migrate(ctx); err != nil {
-		_ = control.Close()
-		t.Fatal(err)
-	}
+	control := testdb.Shared(t)
 	userID, err := control.CreateUser(ctx, "ask-ai-tenant@example.com", "hash")
 	if err != nil {
 		_ = control.Close()
@@ -658,13 +652,7 @@ func TestAskAIAuditsInvalidRequests(t *testing.T) {
 func setupAskAIHandlerTestEnv(t *testing.T, cfg *config.Config, provider ...entitlements.Provider) (*http.ServeMux, *database.Store, uuid.UUID, uuid.UUID, *recordingAskAIClient) {
 	t.Helper()
 	cfg.AuthSessionMinutes = 15
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	store := testdb.Shared(t)
 	t.Cleanup(func() { _ = store.Close() })
 
 	if cfg.CloudHosted {
