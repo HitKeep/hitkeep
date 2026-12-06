@@ -461,3 +461,38 @@ func TestFunnelStatsRejectsInvalidInputs(t *testing.T) {
 		}
 	}
 }
+
+func TestEntryJourneys(t *testing.T) {
+	store, siteID, _ := setupAnnotationsStore(t)
+	from := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	sess := uuid.New()
+	ref := "https://news.ycombinator.com/item?id=1"
+	if err := store.CreateHit(t.Context(), &api.Hit{
+		SiteID: siteID, SessionID: sess, PageID: uuid.New(),
+		Timestamp: from.Add(time.Hour), Path: "/pricing", Referrer: &ref,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	scope := Scope{SiteID: siteID, Resolve: func(_ context.Context, id uuid.UUID) (Site, error) {
+		return Site{ID: id, Control: store, Analytics: store}, nil
+	}, From: from, To: from.AddDate(0, 1, 0)}
+	tool := goaiTool(t, scope, EntryJourneys)
+
+	raw, err := tool.Execute(t.Context(), []byte(`{"limit":5,"filters":[{"type":"entry_source","value":"news.ycombinator.com"}]}`))
+	if err != nil {
+		t.Fatalf("execute entry journeys: %v", err)
+	}
+	var body struct {
+		EvidenceID string              `json:"evidence_id"`
+		Data       EntryJourneysOutput `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(raw), &body); err != nil {
+		t.Fatalf("decode entry journeys: %v", err)
+	}
+	if body.EvidenceID != ToolEntryJourneys || len(body.Data.Rows) != 1 || body.Data.Rows[0].LandingPath != "/pricing" || body.Data.Rows[0].Sessions != 1 {
+		t.Fatalf("entry journeys = %+v", body)
+	}
+	if _, err := tool.Execute(t.Context(), []byte(`{"goal_id":"not-a-uuid"}`)); err == nil || !strings.Contains(err.Error(), "invalid goal_id") {
+		t.Fatalf("invalid goal_id = %v", err)
+	}
+}

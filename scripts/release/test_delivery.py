@@ -13,7 +13,6 @@ WORKFLOW = Path(__file__).resolve().parents[2] / '.github/workflows/release-publ
 DESTINATIONS = {
     'docs': ('hitkeep-docs', 'sync-public-hitkeep-release.yml'),
     'cloud': ('hitkeep-infra', 'release-deploy.yml'),
-    'assistant': ('hitkeep-assistant-plugins', 'sync-hitkeep-release.yml'),
     'homebrew': ('homebrew-hitkeep', 'update-formula.yml'),
 }
 
@@ -232,7 +231,7 @@ else:
         needs.verify.outputs.ready = 'true'
         needs.npm.result = 'failure'
         self.assertFalse(enabled('cloud'))
-        for target in ('docs', 'assistant', 'homebrew'):
+        for target in ('docs', 'homebrew'):
             self.assertTrue(enabled(target))
         needs.github.result = 'failure'
         for target in DESTINATIONS:
@@ -243,7 +242,6 @@ else:
         summary = self.root / 'summary'
         results = {'docs': {'result': 'success', 'outputs': {'dispatched': 'true', 'run_url': 'https://github.com/HitKeep/hitkeep-docs/actions/runs/42'}},
                    'cloud': {'result': 'success', 'outputs': {'dispatched': 'false'}},
-                   'assistant': {'result': 'failure', 'outputs': {'run_url': 'https://github.com/HitKeep/assistant/actions/runs/43'}},
                    'homebrew': {'result': 'skipped', 'outputs': {}}}
         result = subprocess.run(['bash', '-euo', 'pipefail', '-c', script], cwd=self.root,
                                 env=dict(os.environ, RESULTS=json.dumps(results), GITHUB_STEP_SUMMARY=str(summary)), capture_output=True, text=True)
@@ -251,7 +249,6 @@ else:
         text = summary.read_text()
         self.assertIn('docs: dispatched asynchronously', text)
         self.assertIn('cloud: dispatch unverified', text)
-        self.assertIn('assistant: failure', text)
         self.assertIn('homebrew: not attempted', text)
 
 

@@ -41,8 +41,7 @@ This file is public guidance for AI-assisted contributions to HitKeep. It is wri
 - `frontend/dashboard`: Angular dashboard and tracker source.
 - `frontend/dashboard/public/i18n`: dashboard translation JSON files.
 - `frontend/dashboard/src/app/core/i18n`: dashboard locale helpers and OptimusUI locale synchronization.
-- `skills`: public product analytics skills and transport-neutral Ask AI procedures.
-- `.agents/skills`: canonical contributor skills for changing HitKeep through `hk`.
+- `.agents/skills`: canonical contributor skills for changing HitKeep through `hk`. Product analytics skills live canonically in `github.com/HitKeep/skills` and are embedded via Go modules.
 - `server.json`: MCP Registry metadata.
 - `tests`: e2e fixtures, launchers, and audit scripts.
 
@@ -116,18 +115,17 @@ Use `$hitkeep-i18n` for localization procedure and `$hitkeep-qa` for the current
 
 ## Agent Skills
 
-HitKeep has two canonical, non-overlapping Agent Skill packs. `skills/` contains product analytics skills for end-user assistants; `.agents/skills/` contains contributor skills for changing this repository. Neither pack contains credentials or queries data by itself.
+HitKeep separates product analytics skills from repository contributor skills. End-user product analytics skills (`hitkeep-analytics`, `hitkeep-traffic-diagnosis`, `hitkeep-ai-visibility-analyst`, `hitkeep-ecommerce-analyst`, and `hitkeep-tracking-verifier`) live canonically in [`HitKeep/skills`](https://github.com/HitKeep/skills) and are embedded into the Go binary via `github.com/HitKeep/skills`. Contributor skills live canonically under `.agents/skills/`. Neither pack contains credentials or queries data by itself.
 
-- Keep the product analytics identities `hitkeep-analytics`, `hitkeep-traffic-diagnosis`, `hitkeep-ai-visibility-analyst`, `hitkeep-ecommerce-analyst`, and `hitkeep-tracking-verifier` as direct children of `skills/`.
-- Keep `hitkeep-development`, `hitkeep-workspace`, `hitkeep-qa`, and `hitkeep-i18n` canonical under `.agents/skills/`. Do not create generated proxies or duplicate these bodies under `skills/`.
+- Keep `hitkeep-development`, `hitkeep-workspace`, `hitkeep-qa`, and `hitkeep-i18n` canonical under `.agents/skills/`. Do not duplicate product analytics skills under `skills/` in this repository.
 - Do not embed tokens, customer data, private URLs, or private screenshots in skills.
 - Keep mutable workflow facts in `hk`. Skills provide routing, judgment, safety rules, and interpretation—not copied command catalogs.
 - Put area-specific implementation guidance in direct references under `hitkeep-development`, not in separately triggerable skills.
 - Contributor skills must use callable developer MCP operations before equivalent CLI actions. They may support structured CLI fallback only after diagnosing and reporting MCP unavailability and receiving explicit user approval.
-- Contributor skills and external MCP adapter text must never enter Ask AI. Ask AI embeds only the exact transport-neutral `references/procedure.md` files from the five product analytics skills.
-- Keep each product skill's external MCP adapter and shared procedure aligned with the live analytics surface and privacy boundary.
+- Contributor skills and external MCP adapter text must never enter Ask AI. Ask AI embeds only the exact transport-neutral `references/procedure.md` files exported by `github.com/HitKeep/skills`.
+- Keep each product skill in `HitKeep/skills` aligned with the live analytics surface and privacy boundary, then bump `github.com/HitKeep/skills` in `go.mod`.
 - Use and update `hitkeep-i18n` when dashboard copy, locale files, language behavior, or localized formatting changes.
-- Update `skills/README.md`, `CONTRIBUTING.md`, and public docs when either pack's shape or intended use changes.
+- Update `CONTRIBUTING.md` and public docs when either pack's shape or intended use changes.
 
 ## Docs And API References
 

@@ -21,8 +21,8 @@ type FilterInput struct {
 	// Keep this list in step with FilterTypes: struct tags are compile-time
 	// constants, so TestFilterInputSchemaDocumentsAllowedFilterTypes is what
 	// stops the two from drifting.
-	Type  string `json:"type" jsonschema:"Filter type: path, landing, ai_bot, ai_bot_category, ai_source, hostname, referrer, referrer_host, device, country, city, provider, asn, browser, language, utm_campaign, utm_content, utm_medium, utm_source, or utm_term."`
-	Value string `json:"value" jsonschema:"Filter value, exactly as tools return it: country uses two-letter codes such as DE, and page uses paths such as /blog."`
+	Type  string `json:"type" jsonschema:"Filter type: path, entry_source, landing, ai_bot, ai_bot_category, ai_source, hostname, referrer, referrer_host, device, country, city, provider, asn, browser, language, utm_campaign, utm_content, utm_medium, utm_source, or utm_term."`
+	Value string `json:"value" jsonschema:"Exact value as returned (e.g. DE, /blog)."`
 }
 
 // FilterSet is embedded by inputs that accept analytics filters.
@@ -35,7 +35,6 @@ func (f FilterSet) filterInputs() []FilterInput { return f.Filters }
 // excludedFilterTypes names the canonical hit filter types the tools
 // deliberately withhold:
 //
-//   - entry_source: dashboard drill-down from a first-touch journey row.
 //   - qr_code_id: a dashboard-only drill-down. The values are opaque QR code
 //     UUIDs a model cannot discover through any exposed aggregate tool, so
 //     accepting them would only invite failed guesses.
@@ -44,8 +43,7 @@ func (f FilterSet) filterInputs() []FilterInput { return f.Filters }
 // filter type reaches the tools automatically and removing one takes a
 // deliberate edit here.
 var excludedFilterTypes = map[string]struct{}{
-	"qr_code_id":   {},
-	"entry_source": {},
+	"qr_code_id": {},
 }
 
 // FilterTypes is the sorted tool filter allowlist, derived from the canonical

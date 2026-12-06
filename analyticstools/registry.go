@@ -70,9 +70,9 @@ type Call struct {
 
 // Target is embedded by every site-scoped tool input.
 type Target struct {
-	SiteID string `json:"site_id" jsonschema:"HitKeep site UUID."`
-	From   string `json:"from,omitempty" jsonschema:"Optional RFC3339 start timestamp. Defaults to the current range, or 30 days before to."`
-	To     string `json:"to,omitempty" jsonschema:"Optional RFC3339 end timestamp. Defaults to the current range, or now."`
+	SiteID string `json:"site_id" jsonschema:"Site UUID."`
+	From   string `json:"from,omitempty" jsonschema:"RFC3339 start (default: current range or 30d before to)."`
+	To     string `json:"to,omitempty" jsonschema:"RFC3339 end (default: current range or now)."`
 }
 
 func (t Target) target() Target { return t }

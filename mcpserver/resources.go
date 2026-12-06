@@ -92,12 +92,15 @@ func metricDefinitionsMarkdown() string {
 - **Total pageviews**: Count of tracked pageview hits in the selected range.
 - **Unique sessions**: Count of distinct cookieless sessions observed in the selected range.
 - **Bounce rate**: Share of sessions with only one pageview.
-- **Average session duration**: Mean session duration in seconds.
+- **Average session duration**: Mean session duration in seconds, triangulating browser foreground visible time (` + "`page_visible_time`" + `) with automatic next-hit timestamp fallback.
 - **Pages per session**: Average pageviews per session.
 - **Live visitors**: Distinct sessions seen in the last five minutes.
 - **Top pages**: Highest pageview paths in the selected range.
 - **Top referrers**: Highest referrer groups after HitKeep's referrer normalization.
+- **Entry journeys**: Sessions grouped by first-touch source and landing page, reporting next page (or exit), share or goal conversion rate, and triangulated median landing dwell (` + "`median_duration_seconds`" + `).
 - **Goal conversions**: Count of goal matches in the selected range.
+- **Funnel step timing**: Wall-clock median elapsed seconds between matched steps (` + "`median_seconds_from_previous`" + `), overall first-to-last step median (` + "`overall_median_seconds`" + `), and triangulated median page dwell (` + "`median_dwell_seconds`" + `) on path steps. Omitted means insufficient timing evidence, not zero.
+- **Funnel breakdowns**: First-touch session grouping across supported dimensions (top N named segments ranked by step-1 entries; remaining sessions aggregate into ` + "`Other`" + `).
 - **Ecommerce revenue**: Sum of purchase revenue derived from ecommerce events.
 - **AI fetches**: Server-side crawler fetch records from known AI assistants.
 - **AI-referred visits**: Human visits with AI assistant referrers.

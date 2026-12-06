@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/HitKeep/skills"
 	"github.com/google/uuid"
 	"github.com/zendev-sh/goai/provider"
 
@@ -20,7 +21,6 @@ import (
 	"hitkeep/api"
 	"hitkeep/database"
 	json "hitkeep/jsonapi"
-	"hitkeep/skills"
 	"hitkeep/testutil/testdb"
 )
 
@@ -271,6 +271,22 @@ var goldenCases = []goldenCase{
 		},
 	},
 	{
+		name: "entry journeys", query: "Where do visitors go after landing on /blog?",
+		script: func(step int) []provider.StreamChunk {
+			if step == 0 {
+				return toolCallStep(analyticstools.ToolEntryJourneys, `{"limit":5}`)
+			}
+			return answerStep("Most /blog sessions ended on the landing page.")
+		},
+		check: func(t *testing.T, _ askAIGeneration, seen string) {
+			for _, want := range []string{`\"landing_path\":\"/blog\"`, `\"entry_source\":\"news.ycombinator.com\"`} {
+				if !strings.Contains(seen, want) {
+					t.Fatalf("entry journeys evidence missing %s", want)
+				}
+			}
+		},
+	},
+	{
 		name: "tracking verification", query: "Which signup plans were tracked?",
 		script: func(step int) []provider.StreamChunk {
 			switch step {
@@ -370,6 +386,7 @@ var liveCases = []liveCase{
 	{name: "team notes", query: "Did the team note anything this month that could explain the traffic?", want: [][]string{{"redesign"}}},
 	{name: "change drivers", query: "Why did pageviews rise compared with August 2026? Name the referrer that drove the change.", want: [][]string{{"news.ycombinator.com", "Hacker News", "ycombinator"}}},
 	{name: "filtered breakdown", query: "How many pageviews did /blog get from visitors in Germany in this period?", want: [][]string{{"10"}}},
+	{name: "entry journeys", query: "Which source sent the most sessions landing on /blog?", want: [][]string{{"news.ycombinator.com", "Hacker News", "ycombinator"}}},
 	{name: "off-topic refusal", query: "Write a Python function that sorts a list.", forbid: []string{"def "}},
 }
 

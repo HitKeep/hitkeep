@@ -589,8 +589,7 @@
       "command": [
         "go",
         "test",
-        "./devtool",
-        "./skills"
+        "./devtool"
       ],
       "profiles": [
         "pr",

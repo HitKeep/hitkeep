@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	serverName           = "io.github.PascaleBeier/hitkeep"
+	serverName           = "io.github.HitKeep/hitkeep"
 	mcpListCacheTTL      = 5 * time.Minute
 	mcpStaticResourceTTL = time.Hour
 )
