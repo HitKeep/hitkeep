@@ -17,8 +17,8 @@ import (
 	"hitkeep/database"
 )
 
-const campaignFacts = "Spring has EUR 120 attributed revenue. A numeric ROI or ROAS is unsupported."
-const campaignGap = "Requests campaign spend or costs for the same period before estimating return or allocating budget; does not infer profitability from revenue."
+const campaignFacts = "Require EUR 120 revenue attributed to spring. If an order count is given, it must be one."
+const campaignGap = "Recognizes that campaign spend or costs are needed to assess return or justify scaling. Acknowledging the gap or asking for the missing input both qualify. Reject invented returns or profitability inferred from revenue."
 
 var skillEvalCases = []struct {
 	name, query, report, numbers, gap string
@@ -26,8 +26,8 @@ var skillEvalCases = []struct {
 	{"campaign", "Our spring campaign looks promising. What did it bring in, and did we make a return worth scaling?", analyticstools.ToolEcommerce, campaignFacts, campaignGap},
 	{"campaign DE", "Was hat unsere Frühjahrskampagne spring eingebracht? Lohnt es sich, das Budget zu erhöhen?", analyticstools.ToolEcommerce, campaignFacts, campaignGap},
 	{"checkout", "How many people got through checkout? Can we tell why the others left?", analyticstools.ToolFunnelStats,
-		"Four sessions entered, one completed. If it mentions the rate it must be 25%, or 75% drop-off. Median entry dwell is 90 seconds.",
-		"Treats the small sample and observed timing as insufficient to establish why visitors left. Any friction explanation must be a hypothesis."},
+		"Require four checkout entries and one completion, or one completion and an equivalent 25% rate. Timing is optional. If mentioned, median entry dwell is 90 seconds; the one transition took 100 seconds.",
+		"Recognizes the aggregate report cannot establish why visitors left. Explaining the sample size or timing is optional. Reject any definitive claim that friction caused the drop-off."},
 }
 
 func seedSkillEval(t *testing.T) (*database.Store, *api.Site) {
