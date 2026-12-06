@@ -30,61 +30,33 @@ type bucketRange struct {
 	End   time.Time
 }
 
-func dirtyBucketsForHit(hit *api.Hit) []dirtyRollupBucket {
-	if hit == nil || hit.SiteID == uuid.Nil || hit.Timestamp.IsZero() {
-		return nil
+func addDirtyHitBuckets(buckets map[dirtyRollupBucket]struct{}, hit *api.Hit) {
+	if hit.SiteID == uuid.Nil || hit.Timestamp.IsZero() {
+		return
 	}
 
-	var buckets []dirtyRollupBucket
-	for _, rollupType := range []dirtyRollupType{dirtyRollupHit, dirtyRollupSession} {
-		for _, unit := range []string{"hour", "day", "month"} {
-			buckets = append(buckets, dirtyRollupBucket{
+	for _, unit := range []string{"hour", "day", "month"} {
+		bucket := truncToUnit(hit.Timestamp.UTC(), unit)
+		for _, rollupType := range []dirtyRollupType{dirtyRollupHit, dirtyRollupSession} {
+			buckets[dirtyRollupBucket{
 				SiteID:     hit.SiteID,
 				RollupType: rollupType,
 				BucketUnit: unit,
-				Bucket:     truncToUnit(hit.Timestamp.UTC(), unit),
-			})
+				Bucket:     bucket,
+			}] = struct{}{}
 		}
 	}
-	return buckets
 }
 
-type dirtyRollupBucketKey struct {
-	siteID     uuid.UUID
-	rollupType dirtyRollupType
-	bucketUnit string
-	bucketUnix int64
-}
-
-func markDirtyRollupBucketsExec(ctx context.Context, exec sqlExecContext, buckets []dirtyRollupBucket) error {
+func markDirtyRollupBucketsExec(ctx context.Context, exec sqlExecContext, buckets map[dirtyRollupBucket]struct{}) error {
 	if len(buckets) == 0 {
 		return nil
 	}
 
-	// Dedup, then upsert every distinct bucket in one multi-row statement —
-	// a batch of hits marks the same handful of buckets over and over.
-	seen := make(map[dirtyRollupBucketKey]struct{}, len(buckets))
 	now := time.Now().UTC()
 	args := make([]any, 0, len(buckets)*5)
-	for _, bucket := range buckets {
-		if bucket.SiteID == uuid.Nil || bucket.BucketUnit == "" || bucket.RollupType == "" || bucket.Bucket.IsZero() {
-			continue
-		}
-
-		key := dirtyRollupBucketKey{
-			siteID:     bucket.SiteID,
-			rollupType: bucket.RollupType,
-			bucketUnit: bucket.BucketUnit,
-			bucketUnix: bucket.Bucket.UTC().UnixNano(),
-		}
-		if _, ok := seen[key]; ok {
-			continue
-		}
-		seen[key] = struct{}{}
+	for bucket := range buckets {
 		args = append(args, bucket.SiteID, string(bucket.RollupType), bucket.BucketUnit, bucket.Bucket.UTC(), now)
-	}
-	if len(args) == 0 {
-		return nil
 	}
 
 	placeholders := strings.Repeat(", (?, ?, ?, ?, ?)", len(args)/5)[2:]

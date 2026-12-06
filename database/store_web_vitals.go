@@ -431,7 +431,7 @@ func (s *Store) GetWebVitalsBreakdown(ctx context.Context, params api.WebVitalsP
 			SEMI JOIN vital_pages vp ON vp.page_id = h.page_id
 			WHERE h.site_id = ?
 			GROUP BY h.page_id
-		)%s
+		)
 		SELECT
 			%s AS name,
 			COALESCE(quantile_cont(w.value, 0.75), 0) AS p75,
@@ -441,11 +441,10 @@ func (s *Store) GetWebVitalsBreakdown(ctx context.Context, params api.WebVitalsP
 			COUNT(*) FILTER (WHERE w.rating = 'poor') AS poor
 		FROM scoped_vitals w
 		LEFT JOIN hit_context ctx ON ctx.page_id = w.page_id
-		%s
 		GROUP BY name
 		ORDER BY p75 DESC, samples DESC, name
 		LIMIT ?
-	`, where, spec.hitContextSelect, spec.extraCTEs, spec.nameExpr, spec.extraJoin)
+	`, where, spec.hitContextSelect, spec.nameExpr)
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -476,8 +475,6 @@ func (s *Store) GetWebVitalsBreakdown(ctx context.Context, params api.WebVitalsP
 
 type webVitalDimensionQuerySpec struct {
 	hitContextSelect string
-	extraCTEs        string
-	extraJoin        string
 	nameExpr         string
 }
 
@@ -506,23 +503,17 @@ func webVitalsDimensionSpec(dimension api.WebVitalDimension) (webVitalDimensionQ
 	case api.WebVitalDimensionLanguage:
 		return webVitalDimensionQuerySpec{
 			hitContextSelect: "arg_min(h.language, h.timestamp) AS language",
-			nameExpr:         "CASE WHEN NULLIF(TRIM(ctx.language), '') IS NULL THEN '(Unspecified)' ELSE lower(split_part(TRIM(ctx.language), '-', 1)) END",
+			nameExpr:         "hk_language(ctx.language)",
 		}, nil
 	case api.WebVitalDimensionBrowser:
 		return webVitalDimensionQuerySpec{
-			hitContextSelect: "arg_min(h.user_agent, h.timestamp) AS user_agent",
-			extraCTEs: `,
-		browsers AS MATERIALIZED (
-			SELECT user_agent, hk_browser(user_agent) AS browser
-			FROM (SELECT DISTINCT user_agent FROM hit_context)
-		)`,
-			extraJoin: "LEFT JOIN browsers b ON b.user_agent IS NOT DISTINCT FROM ctx.user_agent",
-			nameExpr:  "COALESCE(b.browser, '(Unknown)')",
+			hitContextSelect: "arg_min(COALESCE(h.browser, hk_browser(h.user_agent)), h.timestamp) AS browser",
+			nameExpr:         "COALESCE(ctx.browser, '(Unknown)')",
 		}, nil
 	case api.WebVitalDimensionDevice:
 		return webVitalDimensionQuerySpec{
-			hitContextSelect: "arg_min(h.viewport_width, h.timestamp) AS viewport_width",
-			nameExpr:         "CASE WHEN ctx.viewport_width IS NULL THEN '(Unknown)' ELSE hk_device(ctx.viewport_width) END",
+			hitContextSelect: "arg_min(COALESCE(h.device_type, CASE WHEN NULLIF(TRIM(h.user_agent), '') IS NULL AND h.viewport_width IS NULL THEN '(Unknown)' ELSE hk_device(h.user_agent, h.viewport_width) END), h.timestamp) AS device",
+			nameExpr:         "COALESCE(ctx.device, '(Unknown)')",
 		}, nil
 	default:
 		return webVitalDimensionQuerySpec{}, fmt.Errorf("unsupported web vital dimension %q", dimension)

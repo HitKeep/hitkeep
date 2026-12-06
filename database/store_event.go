@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -19,11 +20,15 @@ func (s *Store) CreateEvent(ctx context.Context, event *api.Event) error {
 }
 
 func (s *Store) CreateEventsBulk(ctx context.Context, events []*api.Event) error {
+	return s.createEventsBulk(ctx, events, nil)
+}
+
+func (s *Store) createEventsBulk(ctx context.Context, events []*api.Event, activity func(*sql.Tx) error) error {
 	if len(events) == 0 {
 		return nil
 	}
 
-	return s.withAppender(ctx, "events", func(appender rowAppender) error {
+	appendEvents := func(appender rowAppender) error {
 		for _, event := range events {
 			if event == nil {
 				continue
@@ -48,5 +53,9 @@ func (s *Store) CreateEventsBulk(ctx context.Context, events []*api.Event) error
 		}
 
 		return nil
-	})
+	}
+	if activity == nil {
+		return s.withAppender(ctx, "events", appendEvents)
+	}
+	return s.withAppenderTransaction(ctx, "events", nil, appendEvents, activity)
 }

@@ -554,12 +554,21 @@ func (s *Store) getAPIClientAuth(ctx context.Context, tokenHash string) (*APICli
 	var userIDRaw sql.NullString
 	var tenantIDRaw sql.NullString
 	var instanceRole string
+	var currentInstanceRoleRaw sql.NullString
 	var expiresAt sql.NullTime
 	var revokedAt sql.NullTime
 	err := s.db.QueryRowContext(ctx, `
-		SELECT c.id, CAST(c.user_id AS VARCHAR), CAST(c.tenant_id AS VARCHAR), c.instance_role, c.expires_at, c.revoked_at
+		SELECT
+			c.id,
+			CAST(c.user_id AS VARCHAR),
+			CAST(c.tenant_id AS VARCHAR),
+			c.instance_role,
+			c.expires_at,
+			c.revoked_at,
+			ir.role
 		FROM api_clients c
 		LEFT JOIN tenant_archives ta ON ta.tenant_id = c.tenant_id
+		LEFT JOIN instance_roles ir ON ir.user_id = c.user_id
 		WHERE c.secret_hash = ?
 			AND (c.tenant_id IS NULL OR ta.tenant_id IS NULL)
 	`, tokenHash).Scan(
@@ -569,6 +578,7 @@ func (s *Store) getAPIClientAuth(ctx context.Context, tokenHash string) (*APICli
 		&instanceRole,
 		&expiresAt,
 		&revokedAt,
+		&currentInstanceRoleRaw,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -598,9 +608,9 @@ func (s *Store) getAPIClientAuth(ctx context.Context, tokenHash string) (*APICli
 		return nil, fmt.Errorf("failed to resolve default tenant for api client auth: %w", err)
 	}
 	if authz.UserID != uuid.Nil {
-		currentInstanceRole, err := s.GetInstanceRole(ctx, authz.UserID)
-		if err != nil {
-			return nil, fmt.Errorf("failed to resolve api client actor role: %w", err)
+		currentInstanceRole := auth.InstanceUser
+		if currentInstanceRoleRaw.Valid && currentInstanceRoleRaw.String != "" {
+			currentInstanceRole = auth.InstanceRole(currentInstanceRoleRaw.String)
 		}
 		authz.InstanceRole = auth.MinInstanceRole(currentInstanceRole, authz.InstanceRole)
 	} else {

@@ -10,8 +10,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// exportRetentionArchiveFixture mirrors the retention worker's export shape:
-// one parquet per site with a _source discriminator over UNION BY NAME.
+// exportRetentionArchiveFixture writes a pre-classification archive with a _source discriminator.
 func exportRetentionArchiveFixture(t *testing.T, ctx context.Context, tenantPath string, siteID uuid.UUID, file string) {
 	t.Helper()
 	tenant := NewStore(tenantPath)
@@ -20,7 +19,7 @@ func exportRetentionArchiveFixture(t *testing.T, ctx context.Context, tenantPath
 	}
 	defer tenant.Close()
 	query := fmt.Sprintf(`COPY (
-		SELECT 'hits' AS _source, * FROM hits WHERE site_id = '%s'
+		SELECT 'hits' AS _source, * EXCLUDE (device_type, browser) FROM hits WHERE site_id = '%s'
 		UNION BY NAME
 		SELECT 'events' AS _source, * FROM events WHERE site_id = '%s'
 	) TO '%s' (FORMAT PARQUET, COMPRESSION 'SNAPPY');`, siteID, siteID, escapeSQLString(file))
@@ -61,22 +60,29 @@ func TestImportRetentionArchivesRestoresRebuiltTenant(t *testing.T) {
 	}
 	defer tenant.Close()
 	var hits int
-	if err := tenant.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM hits WHERE site_id = ? AND path = '/fixture'", siteID).Scan(&hits); err != nil {
+	if err := tenant.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM hits WHERE site_id = ? AND path = '/fixture' AND device_type = hk_device(user_agent, viewport_width) AND browser = hk_browser(user_agent)", siteID).Scan(&hits); err != nil {
 		t.Fatalf("count imported hits: %v", err)
 	}
 	if hits != 1 {
 		t.Fatalf("expected imported fixture hit, got %d", hits)
+	}
+	// A newer archive can carry explicitly NULL classification values from raw SQL.
+	nullableFile := filepath.Join(root, "nullable.parquet")
+	if _, err := tenant.DB().ExecContext(ctx, fmt.Sprintf(`COPY (SELECT *, NULL::VARCHAR AS device_type,
+        NULL::VARCHAR AS browser FROM read_parquet('%s')) TO '%s' (FORMAT PARQUET)`,
+		escapeSQLString(archiveFile), escapeSQLString(nullableFile))); err != nil {
+		t.Fatal(err)
 	}
 	if err := tenant.Close(); err != nil {
 		t.Fatalf("close tenant before idempotency check: %v", err)
 	}
 
 	// A second import of the same file must not duplicate rows.
-	summary, err = ImportRetentionArchives(ctx, tenantPath, []string{archiveFile})
+	summary, err = ImportRetentionArchives(ctx, tenantPath, []string{archiveFile, nullableFile})
 	if err != nil {
 		t.Fatalf("re-import retention archives: %v", err)
 	}
-	if summary.Imported["hits"] != 0 || summary.Skipped["hits"] != 1 {
+	if summary.Imported["hits"] != 0 || summary.Skipped["hits"] != 2 {
 		t.Fatalf("expected idempotent re-import, got %+v", summary)
 	}
 }

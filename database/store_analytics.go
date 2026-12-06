@@ -233,10 +233,7 @@ func (s *Store) querySiteTopLists(ctx context.Context, params api.AnalyticsParam
 }
 
 func (s *Store) querySiteDimensionLists(ctx context.Context, params api.AnalyticsParams, filterSQL string, filterArgs []any, stats *api.SiteStats) error {
-	// Group raw hit columns first in one streaming GROUPING SETS pass (zero
-	// full-hit CTE materialization and zero per-hit macro calls or joins).
-	// Macro classification, string normalization, and UTM hit totals all run
-	// over the compact distinct value buckets.
+	// Group stored dimensions in one pass, then classify bots and referrers per distinct value.
 	//nolint:gosec // filterSQL and utmHasValueSQL come from fixed allowlists
 	topQuery := fmt.Sprintf(`
 		WITH raw_agg AS MATERIALIZED (
@@ -244,7 +241,8 @@ func (s *Store) querySiteDimensionLists(ctx context.Context, params api.Analytic
 				CASE
 					WHEN GROUPING(path) = 0 THEN 'path'
 					WHEN GROUPING(referrer) = 0 THEN 'referrer'
-					WHEN GROUPING(viewport_width) = 0 THEN 'device'
+					WHEN GROUPING(device_type) = 0 THEN 'device'
+					WHEN GROUPING(browser) = 0 THEN 'browser'
 					WHEN GROUPING(country_code) = 0 THEN 'country'
 					WHEN GROUPING(city) = 0 THEN 'city'
 					WHEN GROUPING(provider) = 0 THEN 'provider'
@@ -259,7 +257,8 @@ func (s *Store) querySiteDimensionLists(ctx context.Context, params api.Analytic
 				END AS dim,
 				path,
 				referrer,
-				viewport_width,
+				device_type,
+				browser,
 				country_code,
 				city,
 				provider,
@@ -273,12 +272,32 @@ func (s *Store) querySiteDimensionLists(ctx context.Context, params api.Analytic
 				utm_source,
 				utm_term,
 				COUNT(*) AS cnt
-			FROM hits h
-			WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?%s
+			FROM (
+				SELECT
+					h.path,
+					h.referrer,
+					COALESCE(h.device_type, hk_device(h.user_agent, h.viewport_width)) AS device_type,
+					COALESCE(h.browser, hk_browser(h.user_agent)) AS browser,
+					h.country_code,
+					h.city,
+					h.provider,
+					h.asn,
+					h.asn_org,
+					h.user_agent,
+					h.language,
+					h.utm_campaign,
+					h.utm_content,
+					h.utm_medium,
+					h.utm_source,
+					h.utm_term
+				FROM hits h
+				WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?%s
+			) scoped
 			GROUP BY GROUPING SETS (
 				(path),
 				(referrer),
-				(viewport_width),
+				(device_type),
+				(browser),
 				(country_code),
 				(city),
 				(provider),
@@ -293,21 +312,11 @@ func (s *Store) querySiteDimensionLists(ctx context.Context, params api.Analytic
 			)
 		),
 		agent_classified AS MATERIALIZED (
-			SELECT
-				browser,
-				ai_bot,
-				hk_ai_bot_category_from_name(ai_bot) AS ai_bot_category,
-				cnt
+			SELECT ai_bot, hk_ai_bot_category_from_name(ai_bot) AS ai_bot_category, cnt
 			FROM (
-				SELECT
-					CASE WHEN user_agent IS NULL OR TRIM(user_agent) = '' THEN '(Unknown)' ELSE hk_browser_lc(lua) END AS browser,
-					CASE WHEN user_agent IS NULL OR TRIM(user_agent) = '' THEN NULL ELSE hk_ai_bot_lc(lua) END AS ai_bot,
-					cnt
-				FROM (
-					SELECT user_agent, lower(user_agent) AS lua, cnt
-					FROM raw_agg
-					WHERE dim = 'user_agent'
-				)
+				SELECT CASE WHEN user_agent IS NULL OR TRIM(user_agent) = '' THEN NULL
+					ELSE hk_ai_bot_lc(lower(user_agent)) END AS ai_bot, cnt
+				FROM raw_agg WHERE dim = 'user_agent'
 			)
 		),
 		ref_classified AS MATERIALIZED (
@@ -336,15 +345,13 @@ func (s *Store) querySiteDimensionLists(ctx context.Context, params api.Analytic
 					dim,
 					CASE dim
 						WHEN 'path' THEN path
-						WHEN 'device' THEN hk_device(viewport_width)
+						WHEN 'device' THEN device_type
+						WHEN 'browser' THEN browser
 						WHEN 'country' THEN hk_country(country_code)
 						WHEN 'city' THEN COALESCE(NULLIF(TRIM(city), ''), '(Unknown)')
 						WHEN 'provider' THEN COALESCE(NULLIF(TRIM(provider), ''), '(Unknown)')
 						WHEN 'asn' THEN hk_asn(asn, asn_org)
-						WHEN 'language' THEN CASE
-							WHEN NULLIF(TRIM(language), '') IS NULL THEN '(Unspecified)'
-							ELSE lower(split_part(TRIM(language), '-', 1))
-						END
+						WHEN 'language' THEN hk_language(language)
 						WHEN 'utm_campaign' THEN COALESCE(NULLIF(TRIM(utm_campaign), ''), '(Unspecified)')
 						WHEN 'utm_content' THEN COALESCE(NULLIF(TRIM(utm_content), ''), '(Unspecified)')
 						WHEN 'utm_medium' THEN COALESCE(NULLIF(TRIM(utm_medium), ''), '(Unspecified)')
@@ -358,9 +365,6 @@ func (s *Store) querySiteDimensionLists(ctx context.Context, params api.Analytic
 				SELECT 'referrer' AS dim, referrer_name AS name, cnt
 				FROM ref_classified
 				WHERE referrer_name IS NOT NULL
-				UNION ALL
-				SELECT 'browser' AS dim, browser AS name, cnt
-				FROM agent_classified
 				UNION ALL
 				SELECT 'ai_bot' AS dim, ai_bot AS name, cnt
 				FROM agent_classified

@@ -71,7 +71,7 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 
 func dropSpeculativeBrowserIngest(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if hasSpeculativePurpose(r.Header.Get("Sec-Purpose")) || hasSpeculativePurpose(r.Header.Get("Purpose")) {
+		if hasSpeculativeHeaders(r.Header) {
 			w.WriteHeader(http.StatusAccepted)
 			return
 		}
@@ -84,7 +84,7 @@ func hasSpeculativePurpose(value string) bool {
 		return r == ';' || r == ','
 	}) {
 		switch strings.ToLower(strings.TrimSpace(token)) {
-		case "prefetch", "prerender":
+		case "prefetch", "prerender", "preview":
 			return true
 		}
 	}
@@ -104,13 +104,14 @@ func newIngestCORS() *cors.Cors {
 }
 
 type serverIngestContext struct {
-	site      *api.Site
-	domain    string
-	path      string
-	timestamp time.Time
-	visitorIP string
-	userAgent string
-	utm       url.Values
+	site        *api.Site
+	domain      string
+	path        string
+	timestamp   time.Time
+	visitorIP   string
+	visitorAddr netip.Addr
+	userAgent   string
+	rawQuery    url.Values
 }
 
 type browserIngestPayload struct {
@@ -162,7 +163,7 @@ func (h *handler) handleServerPageviewIngest() http.HandlerFunc {
 
 func (h *handler) handleServerPageviewIngestLeader() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		r.Body = http.MaxBytesReader(w, r.Body, maxServerIngestBodyBytes)
 		var payload struct {
 			api.ServerPageviewIngestRequest
 			SiteID json.RawMessage `json:"site_id"`
@@ -183,7 +184,7 @@ func (h *handler) handleServerPageviewIngestLeader() http.HandlerFunc {
 			return
 		}
 
-		countryCodePtr, metadata := geoNetworkFromVisitorIP(ingestCtx.visitorIP, h.ctx.Config.GetTrustedProxyNetworks(), ipmeta.Lookup)
+		countryCodePtr, metadata := geoNetworkFromVisitorAddr(ingestCtx.visitorAddr, ipmeta.Lookup)
 		if h.ctx.IPFilter != nil && h.ctx.IPFilter.EvaluateTraffic(ingestCtx.site.ID, blocking.TrafficExclusionContext{
 			IP:          ingestCtx.visitorIP,
 			CountryCode: stringValue(countryCodePtr),
@@ -194,8 +195,9 @@ func (h *handler) handleServerPageviewIngestLeader() http.HandlerFunc {
 			w.WriteHeader(http.StatusAccepted)
 			return
 		}
+		referrer := sanitizeReferrer(payload.Referrer)
 		if h.ctx.SpamFilter != nil {
-			decision := h.ctx.SpamFilter.Evaluate(ingestCtx.site.Domain, ingestCtx.visitorIP, payload.Referrer)
+			decision := h.ctx.SpamFilter.Evaluate(ingestCtx.site.Domain, ingestCtx.visitorIP, referrer)
 			if decision.Blocked {
 				shared.LoggerFromContext(r.Context()).Debug("Dropped spam server-side hit", "site_id", ingestCtx.site.ID, "reason", decision.Reason)
 				h.recordSpamDrop()
@@ -214,6 +216,8 @@ func (h *handler) handleServerPageviewIngestLeader() http.HandlerFunc {
 		}
 
 		userAgent := ingestCtx.userAgent
+		device, browser := database.ClassifyHitAgent(userAgent, "", "", payload.VPWidth)
+		attribution := extractQueryAttribution(ingestCtx.rawQuery)
 		hit := api.Hit{
 			SiteID:         ingestCtx.site.ID,
 			SessionID:      sessionID,
@@ -221,25 +225,27 @@ func (h *handler) handleServerPageviewIngestLeader() http.HandlerFunc {
 			Timestamp:      ingestCtx.timestamp.UTC(),
 			Path:           ingestCtx.path,
 			Hostname:       &ingestCtx.domain,
-			Referrer:       payload.Referrer,
+			Referrer:       referrer,
 			UserAgent:      &userAgent,
+			DeviceType:     &device,
+			Browser:        &browser,
 			ViewportWidth:  payload.VPWidth,
 			ViewportHeight: payload.VPHeight,
 			ScreenWidth:    payload.SCWidth,
 			ScreenHeight:   payload.SCHeight,
-			Language:       payload.Language,
+			Language:       normalizeLanguage(payload.Language, ""),
 			CountryCode:    countryCodePtr,
 			Region:         stringPtrIfNotEmpty(metadata.Region),
 			City:           stringPtrIfNotEmpty(metadata.City),
 			Provider:       stringPtrIfNotEmpty(metadata.Provider),
 			ASN:            intPtrIfPositive(metadata.ASN),
 			ASNOrg:         stringPtrIfNotEmpty(metadata.ASNOrg),
-			UTMSource:      queryValuePtr(ingestCtx.utm, "utm_source"),
-			UTMMedium:      queryValuePtr(ingestCtx.utm, "utm_medium"),
-			UTMCampaign:    queryValuePtr(ingestCtx.utm, "utm_campaign"),
-			UTMTerm:        queryValuePtr(ingestCtx.utm, "utm_term"),
-			UTMContent:     queryValuePtr(ingestCtx.utm, "utm_content"),
-			QRCodeID:       queryUUIDPtr(ingestCtx.utm, "hk_qr"),
+			UTMSource:      attribution.utmSource,
+			UTMMedium:      attribution.utmMedium,
+			UTMCampaign:    attribution.utmCampaign,
+			UTMTerm:        attribution.utmTerm,
+			UTMContent:     attribution.utmContent,
+			QRCodeID:       attribution.qrCodeID,
 		}
 		if h.dropMonthlyHit(r.Context(), ingestCtx.site.ID) {
 			w.WriteHeader(http.StatusAccepted)
@@ -268,7 +274,7 @@ func (h *handler) handleServerEventIngest() http.HandlerFunc {
 
 func (h *handler) handleServerEventIngestLeader() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		r.Body = http.MaxBytesReader(w, r.Body, maxServerIngestBodyBytes)
 		var payload struct {
 			api.ServerEventIngestRequest
 			SiteID json.RawMessage `json:"site_id"`
@@ -302,7 +308,7 @@ func (h *handler) handleServerEventIngestLeader() http.HandlerFunc {
 			return
 		}
 
-		countryCode := countryCodeFromVisitorIP(ingestCtx.visitorIP, h.ctx.Config.GetTrustedProxyNetworks())
+		countryCode := countryCodeFromVisitorAddr(ingestCtx.visitorAddr)
 		if h.ctx.IPFilter != nil && h.ctx.IPFilter.EvaluateTraffic(ingestCtx.site.ID, blocking.TrafficExclusionContext{
 			IP:          ingestCtx.visitorIP,
 			CountryCode: countryCode,
@@ -313,8 +319,9 @@ func (h *handler) handleServerEventIngestLeader() http.HandlerFunc {
 			w.WriteHeader(http.StatusAccepted)
 			return
 		}
+		referrer := sanitizeReferrer(payload.Referrer)
 		if h.ctx.SpamFilter != nil {
-			decision := h.ctx.SpamFilter.Evaluate(ingestCtx.site.Domain, ingestCtx.visitorIP, payload.Referrer)
+			decision := h.ctx.SpamFilter.Evaluate(ingestCtx.site.Domain, ingestCtx.visitorIP, referrer)
 			if decision.Blocked {
 				shared.LoggerFromContext(r.Context()).Debug("Dropped spam server-side event", "site_id", ingestCtx.site.ID, "reason", decision.Reason)
 				h.recordSpamDrop()
@@ -435,10 +442,15 @@ func (h *handler) resolveServerIngestContext(w http.ResponseWriter, r *http.Requ
 	visitorIP := strings.TrimSpace(rawVisitorIP)
 	userAgent := strings.TrimSpace(rawUserAgent)
 	anonymous := allowAnonymous && visitorIP == "" && userAgent == ""
-	if parsedIP, err := netip.ParseAddr(visitorIP); !anonymous && (err != nil || !parsedIP.IsValid()) {
-		h.recordRejection()
-		http.Error(w, "visitor_ip must be a valid IP address", http.StatusBadRequest)
-		return serverIngestContext{}, false
+	var visitorAddr netip.Addr
+	if !anonymous {
+		parsedIP, err := netip.ParseAddr(visitorIP)
+		if err != nil || !parsedIP.IsValid() {
+			h.recordRejection()
+			http.Error(w, "visitor_ip must be a valid IP address", http.StatusBadRequest)
+			return serverIngestContext{}, false
+		}
+		visitorAddr = parsedIP.Unmap()
 	}
 
 	if !anonymous && userAgent == "" {
@@ -478,35 +490,21 @@ func (h *handler) resolveServerIngestContext(w http.ResponseWriter, r *http.Requ
 		return serverIngestContext{}, false
 	}
 
+	var rawQuery url.Values
+	if !allowAnonymous && parsedURL.RawQuery != "" {
+		rawQuery = parsedURL.Query()
+	}
+
 	return serverIngestContext{
-		site:      site,
-		domain:    domain,
-		path:      path,
-		timestamp: timestamp,
-		visitorIP: visitorIP,
-		userAgent: userAgent,
-		utm:       parsedURL.Query(),
+		site:        site,
+		domain:      domain,
+		path:        path,
+		timestamp:   timestamp,
+		visitorIP:   visitorIP,
+		visitorAddr: visitorAddr,
+		userAgent:   userAgent,
+		rawQuery:    rawQuery,
 	}, true
-}
-
-func queryValuePtr(values url.Values, key string) *string {
-	value := strings.TrimSpace(values.Get(key))
-	if value == "" {
-		return nil
-	}
-	return &value
-}
-
-func queryUUIDPtr(values url.Values, key string) *uuid.UUID {
-	value := strings.TrimSpace(values.Get(key))
-	if value == "" {
-		return nil
-	}
-	id, err := uuid.Parse(value)
-	if err != nil {
-		return nil
-	}
-	return &id
 }
 
 // publishJSON publishes synchronously on purpose: the 202 response must not
@@ -534,44 +532,27 @@ func apiClientCanManageSiteData(apiClientAuth *database.APIClientAuth, siteID uu
 	return ok && siteRole.HasPermission(authcore.PermSiteManageData)
 }
 
-func countryCodeFromVisitorIP(visitorIP string, trustedProxyNets []netip.Prefix) string {
-	req := &http.Request{
-		Header:     http.Header{},
-		RemoteAddr: net.JoinHostPort(visitorIP, "0"),
+func countryCodeFromVisitorAddr(addr netip.Addr) string {
+	if !addr.IsValid() {
+		return ""
 	}
-	return shared.CountryCodeFromRequest(req, trustedProxyNets)
+	return shared.NormalizeCountryCode(ipmeta.LookupCountry(addr))
 }
 
-func countryCodeFromRequestWithFallback(r *http.Request, trustedProxyNets []netip.Prefix, fallback string) string {
-	return shared.CountryCodeFromRequestWithResolver(r, trustedProxyNets, func(netip.Addr) string {
-		return fallback
-	})
-}
-
-func geoNetworkFromVisitorIP(visitorIP string, trustedProxyNets []netip.Prefix, lookup func(netip.Addr) ipmeta.Metadata) (*string, ipmeta.Metadata) {
-	metadata := metadataFromVisitorIP(visitorIP, lookup)
-	req := &http.Request{
-		Header:     http.Header{},
-		RemoteAddr: net.JoinHostPort(visitorIP, "0"),
-	}
-	countryCode := countryCodeFromRequestWithFallback(req, trustedProxyNets, metadata.CountryCode)
-	return stringPtrIfNotEmpty(countryCode), metadata
-}
-
-func metadataFromVisitorIP(visitorIP string, lookup func(netip.Addr) ipmeta.Metadata) ipmeta.Metadata {
-	addr, ok := shared.ParseAddr(visitorIP)
-	if !ok {
-		return ipmeta.Metadata{}
+func geoNetworkFromVisitorAddr(addr netip.Addr, lookup func(netip.Addr) ipmeta.Metadata) (*string, ipmeta.Metadata) {
+	if !addr.IsValid() {
+		return nil, ipmeta.Metadata{}
 	}
 	if lookup == nil {
 		lookup = ipmeta.Lookup
 	}
-	return lookup(addr)
+	metadata := lookup(addr)
+	countryCode := shared.NormalizeCountryCode(metadata.CountryCode)
+	return stringPtrIfNotEmpty(countryCode), metadata
 }
 
-func metadataFromVisitorIPWithCountry(visitorIP, countryCode string, lookup func(netip.Addr, string) ipmeta.Metadata) ipmeta.Metadata {
-	addr, ok := shared.ParseAddr(visitorIP)
-	if !ok {
+func metadataFromAddrWithCountry(addr netip.Addr, countryCode string, lookup func(netip.Addr, string) ipmeta.Metadata) ipmeta.Metadata {
+	if !addr.IsValid() {
 		return ipmeta.Metadata{}
 	}
 	if lookup == nil {
@@ -609,100 +590,143 @@ func stripQueryAndFragment(value string) string {
 	return value
 }
 
-func (h *handler) handleIngestLeader(w http.ResponseWriter, r *http.Request) {
+type browserIngestContext struct {
+	site    *api.Site
+	domain  string
+	ip      string
+	country string
+}
+
+func (h *handler) browserSite(w http.ResponseWriter, r *http.Request, domain string) *api.Site {
+	site, err := h.ctx.Store.FindSiteByDomain(r.Context(), domain)
+	if err != nil {
+		shared.LoggerFromContext(r.Context()).Error("Failed to find ingest site", "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return nil
+	}
+	if site == nil {
+		shared.LoggerFromContext(r.Context()).Warn("Dropped browser ingest for unknown site")
+		h.recordRejection()
+		w.WriteHeader(http.StatusAccepted)
+	}
+	return site
+}
+
+func (h *handler) resolveBrowserIngest(w http.ResponseWriter, r *http.Request) (browserIngestContext, bool) {
 	origin := r.Header.Get("Origin")
 	if origin == "" {
 		h.recordRejection()
 		http.Error(w, "Origin header is required", http.StatusBadRequest)
-		return
+		return browserIngestContext{}, false
 	}
 
 	parsedURL, err := url.Parse(origin)
 	if err != nil {
 		h.recordRejection()
 		http.Error(w, "Invalid Origin header", http.StatusBadRequest)
-		return
+		return browserIngestContext{}, false
 	}
 	domain := normalizeOriginHostname(parsedURL.Hostname())
 
-	site, err := h.ctx.Store.FindSiteByDomain(r.Context(), domain)
-	if err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to find site", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-		return
-	}
+	site := h.browserSite(w, r, domain)
 	if site == nil {
-		shared.LoggerFromContext(r.Context()).Warn("Dropped hit for unknown site")
-		h.recordRejection()
-		w.WriteHeader(http.StatusAccepted)
-		return
+		return browserIngestContext{}, false
 	}
 	if !h.allowCustomTrackingHostForSite(r, site.ID) {
 		h.recordRejection()
 		w.WriteHeader(http.StatusAccepted)
-		return
+		return browserIngestContext{}, false
 	}
-
-	trustedProxyNets := h.ctx.Config.GetTrustedProxyNetworks()
-	userIP := shared.GetRealIP(r, trustedProxyNets)
-	countryCode := shared.CountryCodeFromRequestWithIP(r, trustedProxyNets, userIP)
-	if h.ctx.IPFilter != nil && h.ctx.IPFilter.Evaluate(site.ID, userIP, countryCode).Blocked {
+	proxies := h.ctx.Config.GetTrustedProxyNetworks()
+	ip := shared.GetRealIP(r, proxies)
+	country := shared.CountryCodeFromRequestWithIP(r, proxies, ip)
+	if h.ctx.IPFilter != nil && h.ctx.IPFilter.Evaluate(site.ID, ip, country).Blocked {
 		h.recordRejection()
 		w.WriteHeader(http.StatusAccepted)
-		return
+		return browserIngestContext{}, false
 	}
+	return browserIngestContext{site: site, domain: domain, ip: ip, country: country}, true
+}
 
-	var payload browserIngestPayload
-	if err := json.UnmarshalRead(r.Body, &payload); err != nil {
+func (h *handler) decodeBrowserPayload(w http.ResponseWriter, r *http.Request, payload any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBrowserIngestBodyBytes)
+	if err := json.UnmarshalRead(r.Body, payload); err != nil {
 		h.recordRejection()
 		http.Error(w, "Bad request body", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+func (h *handler) allowBrowserTraffic(w http.ResponseWriter, siteID uuid.UUID, traffic blocking.TrafficExclusionContext) bool {
+	if h.ctx.IPFilter != nil && h.ctx.IPFilter.EvaluateTraffic(siteID, traffic).Blocked {
+		h.recordRejection()
+		w.WriteHeader(http.StatusAccepted)
+		return false
+	}
+	return true
+}
+
+func (h *handler) allowBrowserReferrer(w http.ResponseWriter, r *http.Request, site *api.Site, ip string, referrer *string) bool {
+	if h.ctx.SpamFilter == nil {
+		return true
+	}
+	if decision := h.ctx.SpamFilter.Evaluate(site.Domain, ip, referrer); decision.Blocked {
+		shared.LoggerFromContext(r.Context()).Debug("Dropped spam browser ingest", "site_id", site.ID, "reason", decision.Reason)
+		h.recordSpamDrop()
+		w.WriteHeader(http.StatusAccepted)
+		return false
+	}
+	return true
+}
+
+func (h *handler) handleIngestLeader(w http.ResponseWriter, r *http.Request) {
+	ingest, ok := h.resolveBrowserIngest(w, r)
+	if !ok {
+		return
+	}
+	site := ingest.site
+	var payload browserIngestPayload
+	if !h.decodeBrowserPayload(w, r, &payload) {
 		return
 	}
 	payload.Path = stripQueryAndFragment(payload.Path)
-	if payload.Referrer != nil {
-		payload.Referrer = stringPtrIfNotEmpty(stripQueryAndFragment(*payload.Referrer))
-	}
+	payload.Referrer = sanitizeReferrer(payload.Referrer)
+	userAddr, _ := shared.ParseAddr(ingest.ip)
 	resolvedUA := trafficUserAgent(payload.UserAgent, r.UserAgent())
-	if h.ctx.IPFilter != nil && h.ctx.IPFilter.EvaluateTraffic(site.ID, blocking.TrafficExclusionContext{
-		UserAgent: resolvedUA,
-		Path:      payload.Path,
-	}).Blocked {
-		h.recordRejection()
-		w.WriteHeader(http.StatusAccepted)
+	if !h.allowBrowserTraffic(w, site.ID, blocking.TrafficExclusionContext{UserAgent: resolvedUA, Path: payload.Path}) {
 		return
 	}
 
-	if h.ctx.SpamFilter != nil {
-		decision := h.ctx.SpamFilter.Evaluate(site.Domain, userIP, payload.Referrer)
-		if decision.Blocked {
-			shared.LoggerFromContext(r.Context()).Debug("Dropped spam hit", "site_id", site.ID, "reason", decision.Reason)
-			h.recordSpamDrop()
-			w.WriteHeader(http.StatusAccepted)
-			return
-		}
+	if !h.allowBrowserReferrer(w, r, site, ingest.ip, payload.Referrer) {
+		return
 	}
 
-	metadata := metadataFromVisitorIPWithCountry(userIP, countryCode, ipmeta.LookupWithCountry)
+	metadata := metadataFromAddrWithCountry(userAddr, ingest.country, ipmeta.LookupWithCountry)
+	countryCode := ingest.country
 	if countryCode == "" {
 		countryCode = metadata.CountryCode
 	}
 	countryCodePtr := stringPtrIfNotEmpty(countryCode)
 
 	now := time.Now().UTC()
+	device, browser := database.ClassifyHitAgent(resolvedUA, r.Header.Get("Sec-Ch-Ua-Mobile"), r.Header.Get("Sec-Ch-Ua-Platform"), payload.VPWidth)
 	hit := api.Hit{
 		SiteID:         site.ID,
-		SessionID:      h.visitors.resolve(site.ID, userIP, resolvedUA, payload.SessionID, now),
+		SessionID:      h.visitors.resolveAddr(site.ID, userAddr, resolvedUA, payload.SessionID, now),
 		PageID:         payload.PageID,
 		Timestamp:      now,
 		Path:           payload.Path,
-		Hostname:       &domain,
+		Hostname:       &ingest.domain,
 		Referrer:       payload.Referrer,
-		UserAgent:      payload.UserAgent,
+		UserAgent:      stringPtrIfNotEmpty(resolvedUA),
+		DeviceType:     &device,
+		Browser:        &browser,
 		ViewportWidth:  payload.VPWidth,
 		ViewportHeight: payload.VPHeight,
 		ScreenWidth:    payload.SCWidth,
 		ScreenHeight:   payload.SCHeight,
-		Language:       payload.Language,
+		Language:       normalizeLanguage(payload.Language, r.Header.Get("Accept-Language")),
 		CountryCode:    countryCodePtr,
 		Region:         stringPtrIfNotEmpty(metadata.Region),
 		City:           stringPtrIfNotEmpty(metadata.City),
@@ -725,14 +749,7 @@ func (h *handler) handleIngestLeader(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
-	body, err := json.Marshal(hit)
-	if err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to encode hit for NSQ", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-		return
-	}
-
-	if err := h.ctx.Producer.Publish("hits", body); err != nil {
+	if err := h.publishJSON("hits", hit); err != nil {
 		shared.LoggerFromContext(r.Context()).Error("Failed to publish hit to NSQ", "error", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
@@ -805,70 +822,21 @@ func (h *handler) handleIngestWebVitals() http.HandlerFunc {
 }
 
 func (h *handler) handleIngestWebVitalsLeader(w http.ResponseWriter, r *http.Request) {
-	origin := r.Header.Get("Origin")
-	if origin == "" {
-		h.recordRejection()
-		http.Error(w, "Origin header is required", http.StatusBadRequest)
+	ingest, ok := h.resolveBrowserIngest(w, r)
+	if !ok {
 		return
 	}
-
-	parsedURL, err := url.Parse(origin)
-	if err != nil {
-		h.recordRejection()
-		http.Error(w, "Invalid Origin header", http.StatusBadRequest)
+	site := ingest.site
+	if !h.allowBrowserReferrer(w, r, site, ingest.ip, nil) {
 		return
 	}
-	domain := normalizeOriginHostname(parsedURL.Hostname())
-
-	site, err := h.ctx.Store.FindSiteByDomain(r.Context(), domain)
-	if err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to find site", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-		return
-	}
-	if site == nil {
-		shared.LoggerFromContext(r.Context()).Warn("Dropped web vital for unknown site")
-		h.recordRejection()
-		w.WriteHeader(http.StatusAccepted)
-		return
-	}
-	if !h.allowCustomTrackingHostForSite(r, site.ID) {
-		h.recordRejection()
-		w.WriteHeader(http.StatusAccepted)
-		return
-	}
-
-	trustedProxyNets := h.ctx.Config.GetTrustedProxyNetworks()
-	userIP := shared.GetRealIP(r, trustedProxyNets)
-	countryCode := shared.CountryCodeFromRequestWithIP(r, trustedProxyNets, userIP)
-	if h.ctx.IPFilter != nil && h.ctx.IPFilter.Evaluate(site.ID, userIP, countryCode).Blocked {
-		h.recordRejection()
-		w.WriteHeader(http.StatusAccepted)
-		return
-	}
-	if h.ctx.SpamFilter != nil {
-		decision := h.ctx.SpamFilter.Evaluate(site.Domain, userIP, nil)
-		if decision.Blocked {
-			shared.LoggerFromContext(r.Context()).Debug("Dropped spam web vital", "site_id", site.ID, "reason", decision.Reason)
-			h.recordSpamDrop()
-			w.WriteHeader(http.StatusAccepted)
-			return
-		}
-	}
-
 	var payload webVitalPayload
-	if err := json.UnmarshalRead(r.Body, &payload); err != nil {
-		h.recordRejection()
-		http.Error(w, "Bad request body", http.StatusBadRequest)
+	if !h.decodeBrowserPayload(w, r, &payload) {
 		return
 	}
+	userAddr, _ := shared.ParseAddr(ingest.ip)
 	resolvedUA := trafficUserAgent(payload.UserAgent, r.UserAgent())
-	if h.ctx.IPFilter != nil && h.ctx.IPFilter.EvaluateTraffic(site.ID, blocking.TrafficExclusionContext{
-		UserAgent: resolvedUA,
-		Path:      payload.Path,
-	}).Blocked {
-		h.recordRejection()
-		w.WriteHeader(http.StatusAccepted)
+	if !h.allowBrowserTraffic(w, site.ID, blocking.TrafficExclusionContext{UserAgent: resolvedUA, Path: payload.Path}) {
 		return
 	}
 
@@ -879,7 +847,7 @@ func (h *handler) handleIngestWebVitalsLeader(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	vital.SessionID = h.visitors.resolve(site.ID, userIP, resolvedUA, vital.SessionID, vital.Timestamp)
+	vital.SessionID = h.visitors.resolveAddr(site.ID, userAddr, resolvedUA, vital.SessionID, vital.Timestamp)
 	if err := h.publishJSON("web_vitals", vital); err != nil {
 		shared.LoggerFromContext(r.Context()).Error("Failed to publish web vital to NSQ", "error", err, "site_id", site.ID)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
@@ -970,48 +938,11 @@ func (h *handler) handleIngestEvent() http.HandlerFunc {
 }
 
 func (h *handler) handleIngestEventLeader(w http.ResponseWriter, r *http.Request) {
-	origin := r.Header.Get("Origin")
-	if origin == "" {
-		h.recordRejection()
-		http.Error(w, "Origin header is required", http.StatusBadRequest)
+	ingest, ok := h.resolveBrowserIngest(w, r)
+	if !ok {
 		return
 	}
-
-	parsedURL, err := url.Parse(origin)
-	if err != nil {
-		h.recordRejection()
-		http.Error(w, "Invalid Origin header", http.StatusBadRequest)
-		return
-	}
-	domain := normalizeOriginHostname(parsedURL.Hostname())
-
-	site, err := h.ctx.Store.FindSiteByDomain(r.Context(), domain)
-	if err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to find site", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-		return
-	}
-	if site == nil {
-		shared.LoggerFromContext(r.Context()).Warn("Dropped event for unknown site")
-		h.recordRejection()
-		w.WriteHeader(http.StatusAccepted)
-		return
-	}
-	if !h.allowCustomTrackingHostForSite(r, site.ID) {
-		h.recordRejection()
-		w.WriteHeader(http.StatusAccepted)
-		return
-	}
-
-	trustedProxyNets := h.ctx.Config.GetTrustedProxyNetworks()
-	userIP := shared.GetRealIP(r, trustedProxyNets)
-	countryCode := shared.CountryCodeFromRequestWithIP(r, trustedProxyNets, userIP)
-	if h.ctx.IPFilter != nil && h.ctx.IPFilter.Evaluate(site.ID, userIP, countryCode).Blocked {
-		h.recordRejection()
-		w.WriteHeader(http.StatusAccepted)
-		return
-	}
-
+	site := ingest.site
 	type eventPayload struct {
 		Name           string         `json:"n"`
 		Properties     map[string]any `json:"p"`
@@ -1024,35 +955,24 @@ func (h *handler) handleIngestEventLeader(w http.ResponseWriter, r *http.Request
 	}
 
 	var payload eventPayload
-	if err := json.UnmarshalRead(r.Body, &payload); err != nil {
-		h.recordRejection()
-		http.Error(w, "Bad request body", http.StatusBadRequest)
+	if !h.decodeBrowserPayload(w, r, &payload) {
 		return
 	}
+	payload.Referrer = sanitizeReferrer(payload.Referrer)
+	userAddr, _ := shared.ParseAddr(ingest.ip)
 	resolvedUA := trafficUserAgent(payload.UserAgent, r.UserAgent())
-	if h.ctx.IPFilter != nil && h.ctx.IPFilter.EvaluateTraffic(site.ID, blocking.TrafficExclusionContext{
-		UserAgent: resolvedUA,
-		Path:      payload.Path,
-	}).Blocked {
-		h.recordRejection()
-		w.WriteHeader(http.StatusAccepted)
+	if !h.allowBrowserTraffic(w, site.ID, blocking.TrafficExclusionContext{UserAgent: resolvedUA, Path: payload.Path}) {
 		return
 	}
 
-	if h.ctx.SpamFilter != nil {
-		decision := h.ctx.SpamFilter.Evaluate(site.Domain, userIP, payload.Referrer)
-		if decision.Blocked {
-			shared.LoggerFromContext(r.Context()).Debug("Dropped spam event", "site_id", site.ID, "reason", decision.Reason)
-			h.recordSpamDrop()
-			w.WriteHeader(http.StatusAccepted)
-			return
-		}
+	if !h.allowBrowserReferrer(w, r, site, ingest.ip, payload.Referrer) {
+		return
 	}
 
 	now := time.Now().UTC()
 	event := api.Event{
 		SiteID:         site.ID,
-		SessionID:      h.visitors.resolve(site.ID, userIP, resolvedUA, payload.SessionID, now),
+		SessionID:      h.visitors.resolveAddr(site.ID, userAddr, resolvedUA, payload.SessionID, now),
 		Name:           payload.Name,
 		Properties:     payload.Properties,
 		Timestamp:      now,
@@ -1064,14 +984,7 @@ func (h *handler) handleIngestEventLeader(w http.ResponseWriter, r *http.Request
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
-	body, err := json.Marshal(event)
-	if err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to encode event for NSQ", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-		return
-	}
-
-	if err := h.ctx.Producer.Publish("events", body); err != nil {
+	if err := h.publishJSON("events", event); err != nil {
 		shared.LoggerFromContext(r.Context()).Error("Failed to publish event to NSQ", "error", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
@@ -1163,6 +1076,14 @@ func newProxyTransport(timeout time.Duration) http.RoundTripper {
 
 func (h *handler) allowCustomTrackingHostForSite(r *http.Request, siteID uuid.UUID) bool {
 	if h.ctx.Store == nil {
+		return true
+	}
+	hasDomains, err := h.ctx.Store.HasCustomTrackingDomains(r.Context())
+	if err != nil {
+		shared.LoggerFromContext(r.Context()).Error("Failed to check custom tracking domains", "error", err)
+		return false
+	}
+	if !hasDomains {
 		return true
 	}
 	trustedProxyNets := []netip.Prefix(nil)

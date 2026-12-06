@@ -533,6 +533,58 @@ func TestConsumerPersistsWebVitalCanonicalTimestampFromMessage(t *testing.T) {
 	}
 }
 
+func TestConsumerFirstAttemptAndRedeliveryDeduplication(t *testing.T) {
+	ctx := t.Context()
+	store := setupConsumerStore(t)
+	mgr := database.NewTenantStoreManager(store, t.TempDir())
+	t.Cleanup(func() { _ = mgr.Close() })
+	userID, err := store.CreateUser(ctx, "retry-attempt@example.com", "hash")
+	if err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+	site, err := store.CreateSite(ctx, userID, "retry-attempt.example.com")
+	if err != nil {
+		t.Fatalf("create site: %v", err)
+	}
+
+	consumer := NewConsumer(mgr, testBatchLogger(), slog.LevelWarn, nil)
+	t.Cleanup(consumer.Stop)
+
+	hit := api.Hit{
+		SiteID:    site.ID,
+		SessionID: uuid.New(),
+		PageID:    uuid.New(),
+		Timestamp: time.Now().UTC().Truncate(time.Microsecond),
+		Path:      "/attempt-test",
+	}
+	body, err := json.Marshal(hit)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var msgID nsq.MessageID
+	copy(msgID[:], "0123456789abcdef")
+
+	firstMsg := nsq.NewMessage(msgID, body)
+	firstMsg.Attempts = 1
+	firstMsg.Delegate = noopMessageDelegate{}
+	if err := consumer.handleHit(firstMsg); err != nil {
+		t.Fatalf("first attempt: %v", err)
+	}
+
+	retryMsg := nsq.NewMessage(msgID, body)
+	retryMsg.Attempts = 2
+	retryMsg.Delegate = noopMessageDelegate{}
+	if err := consumer.handleHit(retryMsg); err != nil {
+		t.Fatalf("retry attempt: %v", err)
+	}
+
+	var count int
+	if err := store.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM hits WHERE site_id = ?", site.ID).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("expected 1 deduplicated hit across attempt 1 + redelivery 2, got count=%d err=%v", count, err)
+	}
+}
+
 type noopMessageDelegate struct{}
 
 func (noopMessageDelegate) OnFinish(*nsq.Message) {}

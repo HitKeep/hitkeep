@@ -76,8 +76,7 @@ func buildHitFilter(filterType, filterValue, alias string, literalUTM bool) (str
 		expr := referrerHostExpr(prefix)
 		return " AND " + expr + " = ?", []any{normalizeReferrerHostFilter(filterValue)}
 	case "device":
-		expr := fmt.Sprintf("hk_device(%sviewport_width)", prefix)
-		return " AND " + expr + " = ?", []any{filterValue}
+		return fmt.Sprintf(" AND (%[1]sdevice_type = ? OR (%[1]sdevice_type IS NULL AND hk_device(%[1]suser_agent, %[1]sviewport_width) = ?))", prefix), []any{filterValue, filterValue}
 	case "country":
 		normalized := filterValue
 		if isUnknownCountry(filterValue) {
@@ -95,8 +94,7 @@ func buildHitFilter(filterType, filterValue, alias string, literalUTM bool) (str
 		expr := fmt.Sprintf("hk_asn(%sasn, %sasn_org)", prefix, prefix)
 		return " AND " + expr + " = ?", []any{normalizeUnknown(filterValue)}
 	case "browser":
-		expr := fmt.Sprintf("hk_browser(%suser_agent)", prefix)
-		return " AND " + expr + " = ?", []any{filterValue}
+		return fmt.Sprintf(" AND (%[1]sbrowser = ? OR (%[1]sbrowser IS NULL AND hk_browser(%[1]suser_agent) = ?))", prefix), []any{filterValue, filterValue}
 	case "ai_bot":
 		expr := fmt.Sprintf("hk_ai_bot(%suser_agent)", prefix)
 		return " AND " + expr + " = ?", []any{filterValue}
@@ -107,10 +105,15 @@ func buildHitFilter(filterType, filterValue, alias string, literalUTM bool) (str
 		expr := fmt.Sprintf("hk_ai_source(%sreferrer)", prefix)
 		return " AND " + expr + " = ?", []any{filterValue}
 	case "language":
-		expr := fmt.Sprintf("CASE WHEN NULLIF(TRIM(%slanguage), '') IS NULL THEN '(Unspecified)' ELSE lower(split_part(TRIM(%slanguage), '-', 1)) END", prefix, prefix)
+		expr := fmt.Sprintf("hk_language(%slanguage)", prefix)
 		normalized := strings.ToLower(strings.TrimSpace(filterValue))
 		if normalized != "" && normalized != "unspecified" && normalized != "(unspecified)" {
-			normalized = strings.SplitN(normalized, "-", 2)[0]
+			if idx := strings.IndexAny(normalized, ",;_-"); idx >= 0 {
+				normalized = normalized[:idx]
+			}
+			if normalized == "" || normalized == "*" {
+				normalized = "(Unspecified)"
+			}
 		}
 		return " AND " + expr + " = ?", []any{normalizeUnspecified(normalized)}
 	case "utm_campaign", "utm_content", "utm_medium", "utm_source", "utm_term":

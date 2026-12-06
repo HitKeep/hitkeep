@@ -23,6 +23,24 @@ func (s *Store) withAppenderColumns(ctx context.Context, table string, columns [
 	})
 }
 
+// withAppenderTransaction keeps the native appender and accompanying SQL on one connection and commit.
+func (s *Store) withAppenderTransaction(ctx context.Context, table string, columns []string, appendRows func(rowAppender) error, write func(*sql.Tx) error) error {
+	return s.WithDuckDBSession(ctx, DuckDBSessionOptions{}, func(conn *sql.Conn) error {
+		tx, err := conn.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback() }()
+		if err := withAppenderOnConn(conn, table, columns, appendRows); err != nil {
+			return err
+		}
+		if err := write(tx); err != nil {
+			return err
+		}
+		return tx.Commit()
+	})
+}
+
 // withAppenderOnConn appends through an already pinned physical connection.
 // Callers may start a transaction on conn before invoking it; DuckDB's
 // appender then participates in that same connection-local transaction.

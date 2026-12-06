@@ -100,15 +100,8 @@ func (h *handler) handleVisibleTime(quota *visibleTimeQuota) http.HandlerFunc {
 			return
 		}
 
-		site, err := h.ctx.Store.FindSiteByDomain(r.Context(), normalizeOriginHostname(origin.Hostname()))
-		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to find visible time site", "error", err)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
-			return
-		}
+		site := h.browserSite(w, r, normalizeOriginHostname(origin.Hostname()))
 		if site == nil {
-			h.recordRejection()
-			w.WriteHeader(http.StatusAccepted)
 			return
 		}
 		if !quota.allow(site.ID) {
@@ -129,18 +122,11 @@ func (h *handler) handleVisibleTime(quota *visibleTimeQuota) http.HandlerFunc {
 
 		trustedProxies := h.ctx.Config.GetTrustedProxyNetworks()
 		userIP := shared.GetRealIP(r, trustedProxies)
-		if h.ctx.IPFilter != nil && h.ctx.IPFilter.EvaluateTraffic(site.ID, blocking.TrafficExclusionContext{
+		if !h.allowBrowserTraffic(w, site.ID, blocking.TrafficExclusionContext{
 			IP:          userIP,
 			CountryCode: shared.CountryCodeFromRequestWithIP(r, trustedProxies, userIP),
 			UserAgent:   r.UserAgent(),
-		}).Blocked {
-			h.recordRejection()
-			w.WriteHeader(http.StatusAccepted)
-			return
-		}
-		if h.ctx.SpamFilter != nil && h.ctx.SpamFilter.Evaluate(site.Domain, userIP, nil).Blocked {
-			h.recordSpamDrop()
-			w.WriteHeader(http.StatusAccepted)
+		}) || !h.allowBrowserReferrer(w, r, site, userIP, nil) {
 			return
 		}
 
