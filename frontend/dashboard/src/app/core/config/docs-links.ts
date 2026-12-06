@@ -14,6 +14,7 @@ export const DOCS_LINKS = {
     wordpress: `${DOCS_BASE}/guides/integrations/wordpress/`,
     apiClients: `${DOCS_BASE}/guides/security/api-clients/`,
     mcp: `${DOCS_BASE}/guides/integrations/mcp/`,
+    agentSkills: `${DOCS_BASE}/guides/integrations/hitkeep-agent-skills/`,
     aiModelConfiguration: `${DOCS_BASE}/guides/admin/ai-model-configuration/`
 } as const;
 
@@ -25,3 +26,6 @@ export const NPM_PACKAGE_URL = 'https://www.npmjs.com/package/@hitkeep/tracker';
 
 /** Package name of the browser SDK, as installed from npm. */
 export const NPM_PACKAGE_NAME = '@hitkeep/tracker';
+
+/** Canonical repository for official HitKeep analytics agent skills and plugins. */
+export const AGENT_SKILLS_REPO_URL = 'https://github.com/HitKeep/skills';

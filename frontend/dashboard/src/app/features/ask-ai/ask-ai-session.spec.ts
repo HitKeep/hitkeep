@@ -3,7 +3,7 @@ import { Subject } from 'rxjs';
 import { AskAIStreamEvent } from '@models/analytics.types';
 import { AskAIService } from '@services/ask-ai.service';
 import { SiteService } from '@features/sites/services/site.service';
-import { AskAISession } from './ask-ai-session';
+import { AskAISession, askAIToolLabelKey } from './ask-ai-session';
 
 describe('AskAISession', () => {
     it('drops preamble text when an analytics tool starts and labels the tool', () => {
@@ -23,5 +23,9 @@ describe('AskAISession', () => {
 
         events.next({ type: 'delta', delta_markdown: '/pricing led.' } as AskAIStreamEvent);
         expect(session.partialAnswer()).toBe('/pricing led.');
+    });
+
+    it('maps hitkeep_get_entry_journeys to the entry journeys tool label', () => {
+        expect(askAIToolLabelKey('hitkeep_get_entry_journeys')).toBe('dashboard.journeys.title');
     });
 });

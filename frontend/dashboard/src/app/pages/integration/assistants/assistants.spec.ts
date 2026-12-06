@@ -55,7 +55,9 @@ describe('AssistantsPage', () => {
         expect(element.querySelector('input')?.readOnly).toBe(true);
         expect(element.querySelector('a[href="/prefix/settings/connected-applications"]')).not.toBeNull();
         expect(element.querySelector('a[href="/prefix/integration/oauth-clients"]')).toBeNull();
-        expect(element.querySelectorAll('a[target="_blank"]')).toHaveLength(3);
+        expect(element.querySelector('a[href="https://hitkeep.com/guides/integrations/hitkeep-agent-skills/"]')).not.toBeNull();
+        expect(element.querySelector('a[href="https://github.com/HitKeep/skills"]')).not.toBeNull();
+        expect(element.querySelector('pre code')?.textContent).toBe('npx skills add HitKeep/skills');
         expect(canActiveTeam).toHaveBeenCalledWith(TEAM_CAPABILITIES.manageApiClients);
     });
 
