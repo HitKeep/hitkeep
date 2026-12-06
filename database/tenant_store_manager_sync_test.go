@@ -9,6 +9,7 @@ import (
 )
 
 func TestResolveSiteStoreMemoizesSiteSync(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	shared := newSharedTestStore(t)
 	mgr := NewTenantStoreManager(shared, t.TempDir())

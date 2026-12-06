@@ -9,6 +9,7 @@ import (
 )
 
 func TestBuildHitFilter(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		field      string
@@ -41,8 +42,22 @@ func TestBuildHitFilter(t *testing.T) {
 			name:       "language base code",
 			field:      "language",
 			value:      "de-DE",
-			wantClause: " AND CASE WHEN NULLIF(TRIM(h.language), '') IS NULL THEN '(Unspecified)' ELSE lower(split_part(TRIM(h.language), '-', 1)) END = ?",
+			wantClause: " AND hk_language(h.language) = ?",
 			wantArgs:   []any{"de"},
+		},
+		{
+			name:       "language underscore code",
+			field:      "language",
+			value:      "en_US",
+			wantClause: " AND hk_language(h.language) = ?",
+			wantArgs:   []any{"en"},
+		},
+		{
+			name:       "device",
+			field:      "device",
+			value:      "Mobile",
+			wantClause: " AND (h.device_type = ? OR (h.device_type IS NULL AND hk_device(h.user_agent, h.viewport_width) = ?))",
+			wantArgs:   []any{"Mobile", "Mobile"},
 		},
 		{
 			name:       "hostname",
@@ -93,6 +108,7 @@ func TestBuildHitFilter(t *testing.T) {
 }
 
 func TestBuildHitFiltersIncludesUTMClauses(t *testing.T) {
+	t.Parallel()
 	filters := []api.Filter{
 		{Type: "utm_medium", Value: "paid"},
 		{Type: "path", Value: "/pricing"},

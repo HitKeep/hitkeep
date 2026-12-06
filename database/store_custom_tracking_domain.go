@@ -71,6 +71,29 @@ func CustomTrackingDomainIsActive(domain api.CustomTrackingDomain) bool {
 		domain.TLSStatus == api.CustomTrackingDomainStatusVerified
 }
 
+type trackingDomainPresence struct {
+	exists    bool
+	expiresAt time.Time
+}
+
+// HasCustomTrackingDomains avoids host resolution on installations without custom domains.
+func (s *Store) HasCustomTrackingDomains(ctx context.Context) (bool, error) {
+	for {
+		cached := s.trackingDomains.Load()
+		if cached != nil && time.Now().Before(cached.expiresAt) {
+			return cached.exists, nil
+		}
+		var exists bool
+		if err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM custom_tracking_domains)").Scan(&exists); err != nil {
+			return false, err
+		}
+		// A mutation during the query takes precedence over its snapshot.
+		if s.trackingDomains.CompareAndSwap(cached, &trackingDomainPresence{exists: exists, expiresAt: time.Now().Add(customTrackingDomainTTL)}) {
+			return exists, nil
+		}
+	}
+}
+
 func (s *Store) CreateCustomTrackingDomain(ctx context.Context, input CustomTrackingDomainInput) (*api.CustomTrackingDomain, error) {
 	hostname := NormalizeCustomTrackingHostname(input.Host)
 	if hostname == "" {
@@ -106,6 +129,7 @@ func (s *Store) CreateCustomTrackingDomain(ctx context.Context, input CustomTrac
 		return nil, fmt.Errorf("create custom tracking domain: %w", err)
 	}
 	s.invalidateCustomTrackingDomainHost(hostname)
+	s.trackingDomains.Store(&trackingDomainPresence{exists: true, expiresAt: time.Now().Add(customTrackingDomainTTL)})
 	return s.GetCustomTrackingDomain(ctx, id)
 }
 
@@ -290,6 +314,7 @@ func (s *Store) DeleteCustomTrackingDomain(ctx context.Context, teamID, id uuid.
 	if affected == 0 {
 		return ErrCustomTrackingDomainNotFound
 	}
+	s.trackingDomains.Store(&trackingDomainPresence{})
 	s.invalidateCustomTrackingDomainHost(existing.Hostname)
 	return nil
 }

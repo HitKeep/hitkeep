@@ -87,8 +87,15 @@ func (v *visitorSessions) stateForDay(day time.Time) (*visitorDayState, bool) {
 
 func (v *visitorSessions) resolve(site uuid.UUID, ip, ua string, fallback uuid.UUID, now time.Time) uuid.UUID {
 	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return fallback
+	}
+	return v.resolveAddr(site, addr, ua, fallback, now)
+}
+
+func (v *visitorSessions) resolveAddr(site uuid.UUID, addr netip.Addr, ua string, fallback uuid.UUID, now time.Time) uuid.UUID {
 	ua = strings.ToLower(strings.TrimSpace(ua))
-	if err != nil || ua == "" {
+	if !addr.IsValid() || ua == "" {
 		return fallback
 	}
 

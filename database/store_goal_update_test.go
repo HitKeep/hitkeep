@@ -12,6 +12,7 @@ import (
 )
 
 func TestConversionDefinitionUpdatesPreserveIdentityAndInvalidateRollups(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestStore(t)
 	userID, err := store.CreateUser(ctx, "definition-update@example.com", "hash")

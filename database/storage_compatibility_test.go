@@ -9,6 +9,7 @@ import (
 )
 
 func TestDuckDBStorageCompatibility(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "database with spaces.db")
 	store := NewStore(path)
@@ -38,6 +39,7 @@ func TestDuckDBStorageCompatibility(t *testing.T) {
 }
 
 func TestDuckDBStorageCompatibilityPreservesExistingFormat(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "existing.db")
 	connector, err := duckdb.NewConnector(path+"?storage_compatibility_version=v1.4.0", nil)
 	if err != nil {

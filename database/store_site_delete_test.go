@@ -9,6 +9,7 @@ import (
 )
 
 func TestDeleteSiteRemovesAllSiteData(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestFixtureStore(t)
 
@@ -36,6 +37,7 @@ func TestDeleteSiteRemovesAllSiteData(t *testing.T) {
 }
 
 func TestResetSiteStatsClearsMeasuredDataOnly(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestFixtureStore(t)
 

@@ -3,67 +3,23 @@ package database
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"hitkeep/aianalytics"
 )
 
-// Keep both persisted macros self-contained so a backup can import them in any order.
-const browserRules = `        WHEN contains(lua, 'fban/') OR contains(lua, 'fbav/') THEN 'Facebook'
-        WHEN contains(lua, 'instagram') THEN 'Instagram'
-        WHEN contains(lua, 'musical_ly') OR contains(lua, 'tiktok') OR contains(lua, 'bytedancewebview') THEN 'TikTok'
-        WHEN contains(lua, 'twitter') THEN 'Twitter'
-        WHEN contains(lua, 'linkedinapp') THEN 'LinkedIn'
-        WHEN contains(lua, 'micromessenger') THEN 'WeChat'
-        WHEN contains(lua, ' line/') THEN 'Line'
-        WHEN contains(lua, 'gsa/') THEN 'GSA'
-        WHEN contains(lua, 'duckduckgo/') THEN 'DuckDuckGo'
-        WHEN contains(lua, 'ecosia') THEN 'Ecosia'
-        WHEN contains(lua, 'whale/') THEN 'Whale'
-        WHEN contains(lua, 'qqbrowser/') THEN 'QQBrowser'
-        WHEN contains(lua, 'quark/') THEN 'Quark'
-        WHEN contains(lua, 'ucbrowser/') OR contains(lua, 'ubrowser/') THEN 'UCBrowser'
-        WHEN contains(lua, 'miuibrowser/') THEN 'MIUI Browser'
-        WHEN contains(lua, 'huaweibrowser/') THEN 'Huawei Browser'
-        WHEN contains(lua, 'vivobrowser/') THEN 'Vivo Browser'
-        WHEN contains(lua, '360se/') OR contains(lua, '360browser/') OR contains(lua, 'qihu') THEN '360'
-        WHEN contains(lua, 'avast/') OR contains(lua, 'avastsecurebrowser') THEN 'Avast Secure Browser'
-        WHEN contains(lua, 'avg/') OR contains(lua, 'avgsecurebrowser') THEN 'AVG Secure Browser'
-        WHEN contains(lua, 'silk/') THEN 'Silk'
-        WHEN contains(lua, 'edg/') OR contains(lua, 'edga/') OR contains(lua, 'edgios/') THEN 'Edge'
-        WHEN contains(lua, 'opt/') THEN 'Opera Touch'
-        WHEN contains(lua, 'opgx/') THEN 'Opera GX'
-        WHEN contains(lua, 'opr/') OR contains(lua, 'opera') THEN 'Opera'
-        WHEN contains(lua, 'brave') THEN 'Brave'
-        WHEN contains(lua, 'vivaldi') THEN 'Vivaldi'
-        WHEN contains(lua, 'samsungbrowser') THEN 'Samsung Internet'
-        WHEN contains(lua, 'yabrowser/') THEN 'Yandex'
-        WHEN contains(lua, 'electron/') THEN 'Electron'
-        WHEN contains(lua, '; wv)') AND (contains(lua, 'chrome/') OR contains(lua, 'crios/')) THEN 'Chrome WebView'
-        WHEN (contains(lua, 'firefox/') OR contains(lua, 'fxios/')) AND contains(lua, 'mobile') THEN 'Mobile Firefox'
-        WHEN contains(lua, 'firefox/') OR contains(lua, 'fxios/') THEN 'Firefox'
-        WHEN (contains(lua, 'chrome/') OR contains(lua, 'crios/')) AND contains(lua, 'mobile') THEN 'Mobile Chrome'
-        WHEN contains(lua, 'chrome/') OR contains(lua, 'crios/') THEN 'Chrome'
-        WHEN contains(lua, 'safari/') AND contains(lua, 'mobile') THEN 'Mobile Safari'
-        WHEN contains(lua, 'safari/') THEN 'Safari'
-        WHEN contains(lua, 'trident') OR contains(lua, 'msie') THEN 'IE'
-        WHEN contains(lua, 'android') THEN 'Android Browser'
-        WHEN contains(lua, 'webkit') THEN 'WebKit'
-        ELSE '(Other)'
-`
-
 // coreAnalyticsMacroStatements refreshes hot core analytics macros on store
 // open so existing databases gain DuckDB 2.0 fast paths without schema
-// migrations: single-pass lower()+contains() browser detection and
-// direct-first external referrer classification.
+// migrations.
+// Keep every persisted macro self-contained (never calling another persisted
+// macro) so DuckDB EXPORT/IMPORT DATABASE can restore macros in any order.
 var coreAnalyticsMacroStatements = [...]string{
-	`CREATE OR REPLACE MACRO hk_browser_lc(lua) AS
-    CASE
-` + browserRules + `    END;`,
-	`CREATE OR REPLACE MACRO hk_browser(ua) AS
-    CASE
-        WHEN ua IS NULL OR TRIM(ua) = '' THEN '(Unknown)'
-` + strings.ReplaceAll(browserRules, "lua", "lower(ua)") + `    END;`,
+	`CREATE OR REPLACE MACRO hk_language(lang) AS (
+        CASE
+            WHEN NULLIF(TRIM(lang), '') IS NULL THEN '(Unspecified)'
+            WHEN lower(split_part(split_part(split_part(split_part(TRIM(lang), ',', 1), ';', 1), '_', 1), '-', 1)) IN ('', '*') THEN '(Unspecified)'
+            ELSE lower(split_part(split_part(split_part(split_part(TRIM(lang), ',', 1), ';', 1), '_', 1), '-', 1))
+        END
+    );`,
 	`CREATE OR REPLACE MACRO hk_external_referrer(ref, ref_site_id) AS (
     CASE
         WHEN ref IS NULL OR ref = '' THEN '(Direct)'

@@ -16,12 +16,13 @@ import (
 var breakdownDimensions = map[string]string{
 	"page":         "h.path",
 	"referrer":     "hk_external_referrer(h.referrer, h.site_id)",
-	"device":       "hk_device(h.viewport_width)",
+	"browser":      "COALESCE(h.browser, hk_browser(h.user_agent))",
+	"device":       "COALESCE(h.device_type, hk_device(h.user_agent, h.viewport_width))",
 	"country":      "hk_country(h.country_code)",
 	"city":         "COALESCE(NULLIF(TRIM(h.city), ''), '(Unknown)')",
 	"provider":     "COALESCE(NULLIF(TRIM(h.provider), ''), '(Unknown)')",
 	"asn":          "hk_asn(h.asn, h.asn_org)",
-	"language":     "CASE WHEN NULLIF(TRIM(h.language), '') IS NULL THEN '(Unspecified)' ELSE lower(split_part(TRIM(h.language), '-', 1)) END",
+	"language":     "hk_language(h.language)",
 	"ai_source":    "hk_ai_source(h.referrer)",
 	"utm_source":   "COALESCE(NULLIF(TRIM(h.utm_source), ''), '(Unspecified)')",
 	"utm_medium":   "COALESCE(NULLIF(TRIM(h.utm_medium), ''), '(Unspecified)')",
@@ -33,8 +34,7 @@ var breakdownDimensions = map[string]string{
 // agentDimensions classify user agents. They are grouped by raw agent first
 // and classified per distinct agent: the pattern walk is too slow per hit.
 var agentDimensions = map[string]string{
-	"browser": "hk_browser",
-	"ai_bot":  "hk_ai_bot",
+	"ai_bot": "hk_ai_bot",
 }
 
 // BreakdownDimensions lists the dimensions GetDimensionBreakdown accepts.

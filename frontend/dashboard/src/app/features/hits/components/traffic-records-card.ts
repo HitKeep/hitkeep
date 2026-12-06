@@ -17,6 +17,23 @@ import { type ReportWindow, reportWindowBounds } from '@components/range-toolbar
 import { SiteFavicon } from '@features/sites/components/site-favicon';
 import { TakeoutDownloadService } from '@services/takeout-download.service';
 
+export type HitDeviceCategory = 'mobile' | 'tablet' | 'desktop';
+
+export function classifyHitDevice(hit: Pick<Hit, 'device_type' | 'viewport_width'>): HitDeviceCategory {
+    switch (hit.device_type) {
+        case 'Mobile':
+            return 'mobile';
+        case 'Tablet':
+            return 'tablet';
+        case 'Desktop':
+            return 'desktop';
+    }
+    const viewportWidth = hit.viewport_width;
+    if (viewportWidth != null && viewportWidth < 576) return 'mobile';
+    if (viewportWidth != null && viewportWidth < 992) return 'tablet';
+    return 'desktop';
+}
+
 export interface TrafficRecordFilter {
     type: string;
     value: string;
@@ -63,9 +80,7 @@ export class TrafficRecordsCard {
     protected readonly first = signal(0);
     protected readonly searchQuery = signal('');
     protected readonly isExporting = signal(false);
-    protected readonly hitRows = computed(() =>
-        this.hitService.hits().map((hit) => ({ ...hit, device: hit.viewport_width != null && hit.viewport_width < 576 ? 'mobile' : hit.viewport_width != null && hit.viewport_width < 992 ? 'tablet' : 'desktop' }))
-    );
+    protected readonly hitRows = computed(() => this.hitService.hits().map((hit) => ({ ...hit, device: classifyHitDevice(hit) })));
     protected readonly hitColumns: AppTableColumn[] = [
         { field: 'path', headerKey: 'common.columns.path', frozen: true },
         { field: 'timestamp', headerKey: 'common.columns.time', type: 'date' },

@@ -41,6 +41,8 @@ export interface Hit {
     path: string;
     referrer?: string;
     user_agent?: string;
+    device_type?: string;
+    browser?: string;
     viewport_width?: number;
     viewport_height?: number;
     language?: string;

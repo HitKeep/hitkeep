@@ -94,15 +94,24 @@ jobs:
           persist-credentials: false
           ref: ${{ inputs.checkout_ref || github.sha }}
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
-
       - uses: $/.github/actions/setup-node-npm
 
       - name: Build deterministic dashboard archive
-        run: ./hk ci build-dashboard
+        shell: bash
+        run: |
+          set -euo pipefail
+          (
+            cd frontend/dashboard
+            npm ci --no-audit --no-fund
+            npm run build:prod
+          )
+          (
+            cd frontend/dashboard/dist/dashboard/browser
+            find . -mindepth 1 -print | sed 's|^\./||' | LC_ALL=C sort \
+              | tar --format=posix --owner=0 --group=0 --numeric-owner --mtime='@0' \
+                --pax-option=delete=atime,delete=ctime --no-recursion -T - -cf - \
+              | gzip -n > "$GITHUB_WORKSPACE/public-assets.tar.gz"
+          )
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -125,6 +134,13 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: ${{ runner.os }}-go-mod-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-mod-
       - name: Generate release configuration inputs
         env:
           RELEASE_INPUTS_DIR: ${{ runner.temp }}/hitkeep-release-inputs
@@ -132,19 +148,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          release_version="${RELEASE_TAG_NAME#v}"
-          release_inputs="${RELEASE_INPUTS_DIR:?}"
-          mkdir -p "$release_inputs"
-          ./hk catalog configuration --output json \
-            | jq --arg tag "$RELEASE_TAG_NAME" --arg version "$release_version" \
-              '.data + {release_tag: $tag, release_version: $version}' \
-            > "$release_inputs/hitkeep-configuration.json"
-          env -u GOROOT go run ./cmd/hitkeep config init --output "$release_inputs/hitkeep.example.yaml"
-          ./hk catalog configuration-manifest \
-            --catalog "$release_inputs/hitkeep-configuration.json" \
-            --example "$release_inputs/hitkeep.example.yaml" \
-            --output json \
-            | jq -c '.data' > "$release_inputs/hitkeep-configuration-manifest.json"
+          go run ./cmd/config-export \
+            --out-dir "$RELEASE_INPUTS_DIR" \
+            --release-tag "$RELEASE_TAG_NAME"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -197,7 +203,31 @@ jobs:
         id: setup-go
         with:
           go-version-file: go.mod
-          cache-dependency-path: go.sum
+          cache: false
+
+      - name: Compute weekly cache key
+        id: cache-week
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: ${{ runner.os }}-go-mod-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-mod-
+
+      - name: Cache Go build artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-go-build-cgo22-${{ matrix.goarch }}-${{ hashFiles('go.sum') }}-${{ steps.cache-week.outputs.week }}
+          restore-keys: |
+            ${{ runner.os }}-go-build-cgo22-${{ matrix.goarch }}-${{ hashFiles('go.sum') }}-
+            ${{ runner.os }}-go-build-cgo22-${{ matrix.goarch }}-
+
+      - name: Install prebuilt GoReleaser
+        run: bash scripts/ci/install-tool.sh goreleaser
 
       - name: Restore embedded public assets
         shell: bash
@@ -205,7 +235,7 @@ jobs:
           set -euo pipefail
           archive="$(find artifacts/public -name 'public-assets.tar.gz' -print -quit)"
           test -n "$archive"
-          ./hk ci restore-dashboard --archive "$archive"
+          tar -xzf "$archive" -C public
 
       - name: Build native Linux binaries with GoReleaser on Ubuntu ${{ matrix.glibc_baseline }}
         shell: bash
@@ -214,6 +244,7 @@ jobs:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
           HITKEEP_VERSION: ${{ inputs.version }}
+          ARTIFACT_SUFFIX: ${{ matrix.artifact_suffix }}
         run: |
           set -euo pipefail
           # DuckDB's prebuilt linux bindings currently need a newer libstdc++
@@ -221,26 +252,27 @@ jobs:
           export CC=gcc
           export CXX=g++
 
-          HITKEEP_ARCHIVE_VERSION="${HITKEEP_VERSION#v}" env -u GOROOT go run github.com/goreleaser/goreleaser/v2@v2.20.3 build \
+          HITKEEP_ARCHIVE_VERSION="${HITKEEP_VERSION#v}" goreleaser build \
             --snapshot \
             --clean \
             --single-target \
             --id self-hosted \
-            --output "hitkeep-${{ matrix.artifact_suffix }}"
-          HITKEEP_ARCHIVE_VERSION="${HITKEEP_VERSION#v}" env -u GOROOT go run github.com/goreleaser/goreleaser/v2@v2.20.3 build \
+            --output "hitkeep-${ARTIFACT_SUFFIX}"
+          HITKEEP_ARCHIVE_VERSION="${HITKEEP_VERSION#v}" goreleaser build \
             --snapshot \
             --clean \
             --single-target \
             --id cloud \
-            --output "hitkeep-cloud-${{ matrix.artifact_suffix }}"
+            --output "hitkeep-cloud-${ARTIFACT_SUFFIX}"
 
       - name: Verify native binary versions
         env:
           HITKEEP_VERSION: ${{ inputs.version }}
+          ARTIFACT_SUFFIX: ${{ matrix.artifact_suffix }}
         shell: bash
         run: |
           set -euo pipefail
-          for binary in "hitkeep-${{ matrix.artifact_suffix }}" "hitkeep-cloud-${{ matrix.artifact_suffix }}"; do
+          for binary in "hitkeep-${ARTIFACT_SUFFIX}" "hitkeep-cloud-${ARTIFACT_SUFFIX}"; do
             version_output="$("./$binary" --version)"
             test "$version_output" = "$HITKEEP_VERSION"
           done
@@ -385,10 +417,24 @@ jobs:
           path: .
 
       - name: Generate and verify release checksums
+        env:
+          RELEASE_TAG_NAME: ${{ inputs.release_tag_name }}
         run: |
+          set -euo pipefail
+          release_version="${RELEASE_TAG_NAME#v}"
           sha256sum --check goreleaser-SHA256SUMS
-          ./hk ci release-checksums
-          ./hk ci verify-release
+          sha256sum \
+            hitkeep-cloud-linux-amd64 \
+            hitkeep-cloud-linux-arm64 \
+            hitkeep-linux-amd64 \
+            hitkeep-linux-arm64 \
+            "hitkeep_${release_version}_Linux_amd64.tar.gz" \
+            "hitkeep_${release_version}_Linux_arm64.tar.gz" \
+            hitkeep-configuration.json \
+            hitkeep.example.yaml \
+            hitkeep-configuration-manifest.json \
+            | LC_ALL=C sort > SHA256SUMS
+          sha256sum --check SHA256SUMS
 
       - name: Upload binaries to GitHub Release
         env:
@@ -482,7 +528,6 @@ jobs:
     outputs:
       image_digest: ${{ steps.push.outputs.digest }}
     needs:
-      - build-dashboard
       - build-binaries
     runs-on: ubuntu-24.04
     permissions:
@@ -500,41 +545,22 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: public-assets-${{ inputs.version }}
-          path: artifacts/public
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
           pattern: binaries-linux-*
           path: .
           merge-multiple: true
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
-
-      - name: Restore Docker build inputs
+      - name: Verify public image context excludes cloud binaries
         shell: bash
         run: |
           set -euo pipefail
+          rm -f hitkeep-cloud-linux-*
+          test -f hitkeep-linux-amd64
+          test -f hitkeep-linux-arm64
+          if compgen -G 'hitkeep-cloud-linux-*' >/dev/null; then
+            echo "cloud binaries remain in public image context" >&2
+            exit 1
+          fi
 
-          public_archive="$(find artifacts/public -name 'public-assets.tar.gz' -print -quit)"
-          test -n "$public_archive"
-          ./hk ci restore-dashboard --archive "$public_archive"
-          ./hk ci prepare-public-image
-
-      - name: Resolve exact container toolchain
-        id: toolchain
-        shell: bash
-        run: |
-          echo "go=$(./hk ci toolchain go --output plain)" >> "$GITHUB_OUTPUT"
-          echo "node=$(./hk ci toolchain node --output plain)" >> "$GITHUB_OUTPUT"
-          echo "npm=$(./hk ci toolchain npm --output plain)" >> "$GITHUB_OUTPUT"
-
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-        with:
-          platforms: arm64
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Login to GitHub Container Registry
@@ -572,17 +598,13 @@ jobs:
         id: push
         with:
           context: .
+          target: release
           provenance: mode=max
           sbom: true
           pull: true
           build-args: |
-            GOLANG_VERSION=${{ steps.toolchain.outputs.go }}
-            NODE_VERSION=${{ steps.toolchain.outputs.node }}
-            NPM_VERSION=${{ steps.toolchain.outputs.npm }}
             HITKEEP_VERSION=${{ inputs.version }}
           platforms: linux/amd64,linux/arm64
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
@@ -679,7 +701,14 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: app/go.mod
-          cache-dependency-path: app/go.sum
+          cache: false
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: ${{ runner.os }}-go-mod-${{ hashFiles('app/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-mod-
       - name: Generate and verify one canonical assistant package
         env:
           VERSION: ${{ inputs.version }}
@@ -716,14 +745,15 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ inputs.release_source_sha }}
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: public-assets-${{ inputs.version }}
           path: artifacts/public
+      - name: Restore embedded public assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          tar -xzf artifacts/public/public-assets.tar.gz -C public
       - name: Package exact source with existing dashboard assets
         env:
           VERSION: ${{ inputs.version }}
@@ -731,7 +761,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ./hk ci restore-dashboard --archive artifacts/public/public-assets.tar.gz
           bash scripts/release/package-source.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -751,21 +780,18 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ inputs.checkout_ref }}
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
       - uses: $/.github/actions/setup-node-npm
       - working-directory: frontend/dashboard
         run: npm ci --no-audit --no-fund
+      - name: Verify tracker package
+        working-directory: frontend/dashboard
+        run: npm run verify:tracker-package
       - name: Verify and pack tracker once
         env:
           VERSION: ${{ inputs.version }}
         shell: bash
         run: |
           set -euo pipefail
-          plan_id="$(./hk qa plan pr --output json | jq -r '.data.plan_id')"
-          ./hk qa pr --plan-id "$plan_id" --gate tracker-package
           test "$(jq -r .version frontend/tracker/package.json)" = "${VERSION#v}"
           cd frontend/tracker
           tarball="$(npm pack --ignore-scripts --json | jq -er '.[].filename')"
@@ -788,9 +814,12 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ inputs.checkout_ref }}
+      - name: Resolve pinned Helm version
+        id: helm-version
+        run: echo "version=v$(jq -er '.tools.helm' devtool/catalog.json)" >> "$GITHUB_OUTPUT"
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v4.3.2
+          version: ${{ steps.helm-version.outputs.version }}
       - name: Package exact candidate chart
         env:
           VERSION: ${{ inputs.version }}
@@ -828,12 +857,35 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Compute weekly cache key
+        id: cache-week
+        run: echo "week=$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/pkg/mod
+          key: ${{ runner.os }}-go-mod-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-mod-
+      - name: Cache Go build artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/go-build
+          key: ${{ runner.os }}-go-build-std-${{ hashFiles('go.sum') }}-${{ steps.cache-week.outputs.week }}
+          restore-keys: |
+            ${{ runner.os }}-go-build-std-${{ hashFiles('go.sum') }}-
+            ${{ runner.os }}-go-build-std-
+      - name: Resolve pinned Helm version
+        if: ${{ matrix.surface == 'helm' }}
+        id: helm-version
+        run: echo "version=v$(jq -er '.tools.helm' devtool/catalog.json)" >> "$GITHUB_OUTPUT"
       - if: ${{ matrix.surface == 'helm' }}
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v4.3.2
+          version: ${{ steps.helm-version.outputs.version }}
       - if: ${{ matrix.surface == 'helm' }}
-        run: go install sigs.k8s.io/kind@v0.33.0
+        name: Install prebuilt Kind
+        run: bash scripts/ci/install-tool.sh kind
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: chart-${{ inputs.version }}
@@ -865,10 +917,9 @@ jobs:
           elif [[ "$SURFACE" == compose ]]; then
             ./scripts/compose-smoke.sh "$candidate" self-hosted
           else
-            kind_bin="$(go env GOPATH)/bin/kind"
             cluster="hitkeep-helm-upgrade-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-            trap '"$kind_bin" delete cluster --name "$cluster"' EXIT
-            time "$kind_bin" create cluster --name "$cluster"
+            trap 'kind delete cluster --name "$cluster"' EXIT
+            time kind create cluster --name "$cluster"
             previous_chart="$(jq -r .previous_chart <<< "$fixture")"
             previous_digest="$(jq -r .previous_chart_digest <<< "$fixture")"
             [[ "$previous_chart" == oci://* && "$previous_digest" =~ ^sha256:[a-f0-9]{64}$ ]]

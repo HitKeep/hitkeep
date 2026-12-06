@@ -7,6 +7,7 @@ import (
 )
 
 func TestOnboardingIntentPreservesLocaleAndSelectsSteps(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	store, user, _ := setupAppenderStore(t)
 	if err := store.UpsertUserPreferences(ctx, user, api.UserPreferences{DefaultLocale: "nl"}); err != nil {

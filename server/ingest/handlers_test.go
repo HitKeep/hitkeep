@@ -26,11 +26,12 @@ import (
 	"hitkeep/ipmeta"
 	json "hitkeep/jsonapi"
 	"hitkeep/server/shared"
+	"hitkeep/testutil/testdb"
 )
 
 func TestGeoNetworkFromVisitorIPLooksUpMetadataOnce(t *testing.T) {
 	lookups := 0
-	countryCode, metadata := geoNetworkFromVisitorIP("8.8.8.8", nil, func(ip netip.Addr) ipmeta.Metadata {
+	countryCode, metadata := geoNetworkFromVisitorAddr(netip.MustParseAddr("8.8.8.8"), func(ip netip.Addr) ipmeta.Metadata {
 		lookups++
 		if got := ip.String(); got != "8.8.8.8" {
 			t.Fatalf("expected lookup for 8.8.8.8, got %s", got)
@@ -80,7 +81,7 @@ func TestLeaderForwardErrorKindUsesStableCategories(t *testing.T) {
 
 func TestMetadataFromVisitorIPWithCountryReusesResolvedCountry(t *testing.T) {
 	lookups := 0
-	metadata := metadataFromVisitorIPWithCountry("8.8.8.8", "US", func(ip netip.Addr, countryCode string) ipmeta.Metadata {
+	metadata := metadataFromAddrWithCountry(netip.MustParseAddr("8.8.8.8"), "US", func(ip netip.Addr, countryCode string) ipmeta.Metadata {
 		lookups++
 		if got := ip.String(); got != "8.8.8.8" {
 			t.Fatalf("expected lookup for 8.8.8.8, got %s", got)
@@ -1014,7 +1015,7 @@ func TestHandleServerPageviewIngestPublishesCanonicalTimestamp(t *testing.T) {
 		t.Fatalf("expected page_id %s, got %s", pageID, got.PageID)
 	}
 	if got.Path != "/docs/start?utm_source=newsletter&utm_medium=email&utm_campaign=spring&utm_term=analytics&utm_content=hero" {
-		t.Fatalf("expected normalized path with query, got %q", got.Path)
+		t.Fatalf("expected server path with query, got %q", got.Path)
 	}
 	if got.Hostname == nil || *got.Hostname != "example.com" {
 		t.Fatalf("expected normalized hostname example.com, got %v", got.Hostname)
@@ -1523,13 +1524,7 @@ func TestHandleServerPageviewIngestUsesIngestLimiter(t *testing.T) {
 func setupIngestHandler(t *testing.T, mutateCtx func(*shared.Context)) (*handler, func()) {
 	t.Helper()
 
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect test db: %v", err)
-	}
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate test db: %v", err)
-	}
+	store := testdb.Shared(t)
 
 	userID, err := store.CreateUser(context.Background(), "ingest-test@example.com", "hashed_secret")
 	if err != nil {
@@ -1556,13 +1551,7 @@ func setupIngestHandler(t *testing.T, mutateCtx func(*shared.Context)) (*handler
 func setupServerIngestTestEnv(t *testing.T, siteRole auth.SiteRole, mutateCtx func(*shared.Context)) (*database.Store, *shared.Context, uuid.UUID, uuid.UUID, string) {
 	t.Helper()
 
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect test db: %v", err)
-	}
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate test db: %v", err)
-	}
+	store := testdb.Shared(t)
 	t.Cleanup(func() { _ = store.Close() })
 
 	userID, err := store.CreateUser(context.Background(), "server-ingest-test@example.com", "hashed_secret")

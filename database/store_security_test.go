@@ -10,6 +10,7 @@ import (
 )
 
 func TestDisableUserMFAClearsSecurityFactorsAndSessions(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -121,6 +122,7 @@ func TestDisableUserMFAClearsSecurityFactorsAndSessions(t *testing.T) {
 }
 
 func TestRecoveryCodeLifecycle(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 

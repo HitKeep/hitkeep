@@ -8,6 +8,7 @@ import (
 )
 
 func TestNewGravatarRequestUsesFixedOrigin(t *testing.T) {
+	t.Parallel()
 	req, err := newGravatarRequest(context.Background(), "Person@example.com", 128)
 	if err != nil {
 		t.Fatalf("newGravatarRequest() error = %v", err)
@@ -34,6 +35,7 @@ func TestNewGravatarRequestUsesFixedOrigin(t *testing.T) {
 }
 
 func TestGravatarErrorKindUsesStableCategories(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name string
 		err  error

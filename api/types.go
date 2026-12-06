@@ -58,6 +58,8 @@ type Hit struct {
 	Hostname       *string    `json:"hostname"`
 	Referrer       *string    `json:"referrer"`
 	UserAgent      *string    `json:"user_agent"`
+	DeviceType     *string    `json:"device_type,omitzero"`
+	Browser        *string    `json:"browser,omitzero"`
 	ViewportWidth  *int       `json:"viewport_width"`
 	ViewportHeight *int       `json:"viewport_height"`
 	ScreenWidth    *int       `json:"screen_width"`

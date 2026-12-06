@@ -12,14 +12,48 @@ from test_delivery import step_script
 
 
 WORKFLOWS = Path(__file__).resolve().parents[2] / '.github/workflows'
-CI_JOBS = ('qa-contract', 'lint', 'test', 'mcp-audit', 'lint-dashboard',
-           'test-dashboard', 'e2e-dashboard', 'email-review')
+CI_JOBS = (
+    'changes',
+    'lint',
+    'delivery-checks',
+    'email-checks',
+    'test',
+    'mcp-audit',
+    'dashboard-checks',
+    'e2e-dashboard',
+    'email-review',
+)
+CI_FLAGS = (
+    'go_lint',
+    'delivery_actionlint',
+    'delivery_helm',
+    'delivery_goreleaser',
+    'developer_docs',
+    'email',
+    'email_review',
+    'mcp_schema',
+    'mcp_audit',
+    'dashboard',
+    'tracker_only',
+    'e2e',
+)
 RELEASE_JOBS = ('select', 'homebrew-source', 'homebrew-candidate', 'cross-cgo', 'helm-lifecycle')
 
 
 def job_source(workflow, job):
     return re.split(r'\n  [a-z][a-z-]*:\n',
                     (WORKFLOWS / workflow).read_text().split(f'\n  {job}:\n', 1)[1], maxsplit=1)[0]
+
+
+def job_predicate(workflow, job):
+    source = job_source(workflow, job)
+    folded = re.search(r'^    if: >-\n((?:      .+\n)+)', source, re.M)
+    if folded:
+        return ' '.join(line.strip() for line in folded.group(1).splitlines())
+    inline = re.search(r'^    if: (.+)$', source, re.M)
+    if inline:
+        return inline.group(1).strip()
+    return None
 
 
 def expression(value, needs, event, same_repo=True, release=False):
@@ -33,14 +67,20 @@ def expression(value, needs, event, same_repo=True, release=False):
     }
     if value in values:
         return values[value]
-    value = re.sub(r'needs\.([\w-]+)\.outputs\.selected',
-                   lambda m: repr(needs.get(m[1], {}).get('outputs', {}).get('selected', '')), value)
+    value = re.sub(r'needs\.([\w-]+)\.outputs\.([\w-]+)',
+                   lambda m: repr(needs.get(m[1], {}).get('outputs', {}).get(m[2], '')), value)
     value = re.sub(r'needs\.([\w-]+)\.result',
                    lambda m: repr(needs.get(m[1], {}).get('result', '')), value)
     for key in sorted(values, key=len, reverse=True):
         value = value.replace(key, repr(values[key]))
     value = value.replace('&&', ' and ').replace('||', ' or ')
     return eval(value, {'__builtins__': {}}, {'always': lambda: True, 'startsWith': str.startswith})
+
+
+def all_ci_outputs(enabled=True, shards='["database","server-auth","server-admin-user","rest"]'):
+    outputs = {flag: ('true' if enabled else 'false') for flag in CI_FLAGS}
+    outputs['go_race_shards'] = shards if enabled else '[]'
+    return outputs
 
 
 class RequiredChecksTests(unittest.TestCase):
@@ -62,58 +102,108 @@ class RequiredChecksTests(unittest.TestCase):
         return self.execute('release-validation.yml', 'required', 'Enforce selected validation',
                             needs, event, same_repo, release)
 
-    def test_ci_requires_every_job_including_reduced_matrix_and_email(self):
-        needs = {job: {'result': 'success'} for job in CI_JOBS}
-        self.assertEqual(self.ci(needs).returncode, 0)
-        for job in CI_JOBS:
-            for result in ('failure', 'cancelled', 'skipped', '', None, 'neutral', True):
-                with self.subTest(job=job, result=result):
-                    broken = copy.deepcopy(needs)
-                    broken[job]['result'] = result
-                    self.assertNotEqual(self.ci(broken).returncode, 0)
-            missing = copy.deepcopy(needs)
-            del missing[job]
-            self.assertNotEqual(self.ci(missing).returncode, 0)
-        needs['email-review']['result'] = 'skipped'
-        self.assertEqual(self.ci(needs, 'push').returncode, 0)
-        self.assertNotEqual(self.ci(needs, 'workflow_dispatch').returncode, 0)
+    def test_ci_requires_every_selected_job_and_agrees_with_job_predicates(self):
+        scenarios = [
+            ('pull_request', all_ci_outputs(True)),
+            ('pull_request', {**all_ci_outputs(False), 'developer_docs': 'true'}),
+            ('pull_request', {**all_ci_outputs(False), 'dashboard': 'true', 'e2e': 'true'}),
+            ('pull_request', {**all_ci_outputs(False), 'go_lint': 'true', 'go_race_shards': '["rest"]', 'email': 'true'}),
+            ('schedule', {**all_ci_outputs(True), 'email_review': 'false'}),
+            ('workflow_dispatch', {**all_ci_outputs(True), 'email_review': 'false'}),
+        ]
+        for event, outputs in scenarios:
+            with self.subTest(event=event, outputs=outputs):
+                needs = {'changes': {'result': 'success', 'outputs': outputs}}
+                for job in CI_JOBS:
+                    if job == 'changes':
+                        continue
+                    predicate = job_predicate('ci.yml', job)
+                    self.assertIsNotNone(predicate, job)
+                    enabled = bool(expression(predicate, needs, event))
+                    needs[job] = {'result': 'success' if enabled else 'skipped'}
+                self.assertEqual(self.ci(needs, event).returncode, 0, self.ci(needs, event).stderr)
+
+                for job in CI_JOBS:
+                    for bad in ('failure', 'cancelled', '', None, True, 'neutral', 'skipped', 'success'):
+                        if bad == needs[job]['result']:
+                            continue
+                        broken = copy.deepcopy(needs)
+                        broken[job]['result'] = bad
+                        self.assertNotEqual(self.ci(broken, event).returncode, 0, (job, bad))
+                    missing = copy.deepcopy(needs)
+                    del missing[job]
+                    self.assertNotEqual(self.ci(missing, event).returncode, 0, job)
+
+    def test_ci_rejects_missing_flags_bad_events_and_skipped_scheduled_checks(self):
+        base_needs = {job: {'result': 'success'} for job in CI_JOBS}
+        base_needs['changes'] = {'result': 'success', 'outputs': all_ci_outputs(True)}
+        self.assertNotEqual(self.ci(base_needs, 'push').returncode, 0)
+
+        for bad_flag in ('', 'TRUE', 'null', True, None):
+            broken = copy.deepcopy(base_needs)
+            broken['changes']['outputs']['go_lint'] = bad_flag
+            self.assertNotEqual(self.ci(broken, 'pull_request').returncode, 0, bad_flag)
+
+        for event in ('schedule', 'workflow_dispatch'):
+            skipped = copy.deepcopy(base_needs)
+            skipped['email-review']['result'] = 'skipped'
+            skipped['changes']['outputs']['email_review'] = 'false'
+            self.assertEqual(self.ci(skipped, event).returncode, 0)
+            skipped['changes']['outputs']['go_lint'] = 'false'
+            skipped['lint']['result'] = 'skipped'
+            self.assertNotEqual(self.ci(skipped, event).returncode, 0, event)
 
     def test_release_selection_truth_table_and_actual_job_predicates_agree(self):
-        for event, selected, same_repo, release in itertools.product(
-                ('pull_request', 'workflow_dispatch'), ('true', 'false'), (True, False), (True, False)):
-            with self.subTest(event=event, selected=selected, same_repo=same_repo, release=release):
-                expected = event == 'workflow_dispatch' or (selected == 'true' and same_repo)
-                brew = expected and (event == 'workflow_dispatch' or release)
+        for event, cross, helm, brew in itertools.product(
+                ('pull_request', 'workflow_dispatch'), ('true', 'false'), ('true', 'false'), ('true', 'false')):
+            with self.subTest(event=event, cross=cross, helm=helm, brew=brew):
+                want_cross = event == 'workflow_dispatch' or cross == 'true'
+                want_helm = event == 'workflow_dispatch' or helm == 'true'
+                want_brew = event == 'workflow_dispatch' or brew == 'true'
                 needs = {job: {'result': 'skipped'} for job in RELEASE_JOBS}
-                needs['select'] = {'result': 'success' if event == 'pull_request' else 'skipped',
-                                   'outputs': {'selected': selected if event == 'pull_request' else ''}}
-                for job, enabled in (('cross-cgo', expected), ('helm-lifecycle', expected),
-                                     ('homebrew-source', brew), ('homebrew-candidate', brew)):
-                    source = job_source('release-validation.yml', job)
-                    predicate = re.search(r'    if: >-\n      (.+)', source)[1]
-                    self.assertEqual(bool(expression(predicate, needs, event, same_repo, release)), enabled, job)
+                needs['select'] = {
+                    'result': 'success' if event == 'pull_request' else 'skipped',
+                    'outputs': {
+                        'run_cross_cgo': cross if event == 'pull_request' else '',
+                        'run_helm': helm if event == 'pull_request' else '',
+                        'run_homebrew': brew if event == 'pull_request' else '',
+                    },
+                }
+                for job, enabled in (
+                    ('cross-cgo', want_cross),
+                    ('helm-lifecycle', want_helm),
+                    ('homebrew-source', want_brew),
+                    ('homebrew-candidate', want_brew),
+                ):
+                    predicate = job_predicate('release-validation.yml', job)
+                    self.assertIsNotNone(predicate, job)
+                    self.assertEqual(bool(expression(predicate, needs, event)), enabled, job)
                     needs[job]['result'] = 'success' if enabled else 'skipped'
-                self.assertEqual(self.release(needs, event, same_repo, release).returncode, 0)
+                self.assertEqual(self.release(needs, event).returncode, 0)
                 for job in RELEASE_JOBS:
                     for bad in ('failure', 'cancelled', '', None, True, 'neutral', 'skipped'):
                         if bad == 'skipped' and needs[job]['result'] == 'skipped':
                             continue
                         broken = copy.deepcopy(needs)
                         broken[job]['result'] = bad
-                        self.assertNotEqual(self.release(broken, event, same_repo, release).returncode, 0, (job, bad))
+                        self.assertNotEqual(self.release(broken, event).returncode, 0, (job, bad))
                     broken = copy.deepcopy(needs)
                     del broken[job]
-                    self.assertNotEqual(self.release(broken, event, same_repo, release).returncode, 0, job)
+                    self.assertNotEqual(self.release(broken, event).returncode, 0, job)
 
     def test_selector_output_must_be_a_boolean_string(self):
-        for selected in ('', 'TRUE', 'null', True, False, None, [], {}):
-            needs = {job: {'result': 'skipped'} for job in RELEASE_JOBS}
-            needs['select'] = {'result': 'success', 'outputs': {'selected': selected}}
-            self.assertNotEqual(self.release(needs).returncode, 0, selected)
+        for key in ('run_cross_cgo', 'run_helm', 'run_homebrew'):
+            for bad in ('', 'TRUE', 'null', True, False, None, [], {}):
+                needs = {job: {'result': 'skipped'} for job in RELEASE_JOBS}
+                needs['select'] = {
+                    'result': 'success',
+                    'outputs': {'run_cross_cgo': 'false', 'run_helm': 'false', 'run_homebrew': 'false', key: bad},
+                }
+                self.assertNotEqual(self.release(needs).returncode, 0, (key, bad))
 
     def test_aggregates_use_only_current_run_dependencies_and_all_matrix_results(self):
         for workflow, job, dependencies in (('ci.yml', 'required-ci', CI_JOBS),
-                                             ('release-validation.yml', 'required', RELEASE_JOBS)):
+                                            ('release-validation.yml', 'required', RELEASE_JOBS)):
             source = job_source(workflow, job)
             self.assertIn('    if: always()\n', source)
             declared = re.search(r'    needs:\n((?:      - .+\n)+)', source)[1]
@@ -122,7 +212,7 @@ class RequiredChecksTests(unittest.TestCase):
             # No API lookup, checkout, historical SHA or synthetic status can replace needs.
             self.assertNotIn('uses:', source)
             self.assertNotRegex(source, r'\b(gh|curl|wget)\b|continue-on-error|head_sha|GITHUB_TOKEN')
-        self.assertIn('fromJSON(needs.qa-contract.outputs.race_gates)', job_source('ci.yml', 'test'))
+        self.assertIn('fromJSON(needs.changes.outputs.go_race_shards)', job_source('ci.yml', 'test'))
         self.assertIn('fail-fast: false', job_source('ci.yml', 'test'))
         self.assertIn('fail-fast: false', job_source('release-validation.yml', 'homebrew-candidate'))
 
@@ -137,7 +227,7 @@ class RequiredChecksTests(unittest.TestCase):
             self.assertNotRegex(trigger[0], r'paths|branches-ignore|types:')
             self.assertIn(f'name: {name}', job_source(workflow, job))
             self.assertNotIn('pull_request_target:', source)
-        self.assertIn("if: github.event_name == 'pull_request'", job_source('ci.yml', 'email-review'))
+        self.assertIn("github.event_name == 'pull_request'", job_source('ci.yml', 'email-review'))
 
 
 if __name__ == '__main__':

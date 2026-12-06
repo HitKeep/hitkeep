@@ -141,6 +141,7 @@ func credentialDeletionProof(t *testing.T, h *handler, mux *http.ServeMux, id uu
 }
 
 func TestCredentialMutationsInvalidateDeletionProofBeforePostRead(t *testing.T) {
+	t.Parallel()
 	for _, operation := range []string{"email", "enable_totp", "disable_totp", "register_passkey"} {
 		for _, postReadFails := range []bool{false, true} {
 			t.Run(operation+map[bool]string{false: "/browser", true: "/native"}[postReadFails], func(t *testing.T) {

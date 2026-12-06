@@ -12,6 +12,7 @@ import (
 )
 
 func TestRecordActivityBuildsTrackingStatus(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -71,6 +72,7 @@ func TestRecordActivityBuildsTrackingStatus(t *testing.T) {
 }
 
 func TestListSystemActivationUsesSameDomainNormalizationAsSiteStatus(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -126,6 +128,7 @@ func TestListSystemActivationUsesSameDomainNormalizationAsSiteStatus(t *testing.
 }
 
 func TestListSystemActivationReportsDormantSites(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -164,6 +167,7 @@ func TestListSystemActivationReportsDormantSites(t *testing.T) {
 }
 
 func TestRecordActivityIgnoresNilAndUnknownSiteIDs(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -179,6 +183,7 @@ func TestRecordActivityIgnoresNilAndUnknownSiteIDs(t *testing.T) {
 }
 
 func TestGetSiteSetupStateReportsRecordedSignals(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -246,6 +251,7 @@ func TestGetSiteSetupStateReportsRecordedSignals(t *testing.T) {
 }
 
 func TestGetSiteSetupStateSeparatesCustomEventsFromNamedFamilies(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 

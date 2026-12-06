@@ -15,6 +15,7 @@ import (
 	"hitkeep/api"
 	"hitkeep/database"
 	json "hitkeep/jsonapi"
+	"hitkeep/testutil/testdb"
 )
 
 func TestOverviewKPISelector(t *testing.T) {
@@ -249,14 +250,7 @@ func goaiTool(t *testing.T, scope Scope, tool Tool) goaisdk.Tool {
 
 func setupAnnotationsStore(t *testing.T) (*database.Store, uuid.UUID, uuid.UUID) {
 	t.Helper()
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	store := testdb.Shared(t)
 	userID, err := store.CreateUser(context.Background(), "notes@example.com", "hash")
 	if err != nil {
 		t.Fatalf("create user: %v", err)

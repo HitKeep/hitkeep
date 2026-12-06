@@ -175,6 +175,10 @@ func catalogCommand(options *options) *cobra.Command {
 	configuration.RunE = withApp(options, "catalog configuration", func(_ context.Context, _ *devtool.App) (any, error) {
 		return runtimeconfig.Catalog(), nil
 	})
+	configurationExample := &cobra.Command{Use: "configuration-example", Short: "Render the canonical self-hosted example YAML without compiling DuckDB", Args: cobra.NoArgs}
+	configurationExample.RunE = withApp(options, "catalog configuration-example", func(_ context.Context, _ *devtool.App) (any, error) {
+		return string(runtimeconfig.RenderExampleYAML()), nil
+	})
 	var catalogPath, examplePath string
 	configurationManifest := &cobra.Command{Use: "configuration-manifest", Short: "Render the release digest manifest for exact configuration artifacts", Args: cobra.NoArgs}
 	configurationManifest.Flags().StringVar(&catalogPath, "catalog", "", "path to the generated configuration catalog")
@@ -192,7 +196,7 @@ func catalogCommand(options *options) *cobra.Command {
 		}
 		return runtimeconfig.ConfigurationReleaseManifestFor(catalog, example), nil
 	})
-	command.AddCommand(commands, configuration, configurationManifest)
+	command.AddCommand(commands, configuration, configurationExample, configurationManifest)
 	return command
 }
 
@@ -550,7 +554,7 @@ func qaCommand(options *options) *cobra.Command {
 	configure := func(cmd *cobra.Command) {
 		cmd.Args = cobra.MaximumNArgs(1)
 		cmd.Flags().StringSlice("gate", nil, "run only canonical gate IDs")
-		cmd.Flags().String("plan-id", "", "required source-bound QA plan identifier")
+		cmd.Flags().String("plan-id", "", "optional source-bound QA plan identifier")
 	}
 	command := startCommand(options, "qa [changed|complete|pr|full]", "qa start", "Run one persisted source-bound QA plan", request, configure)
 	var baseRef string

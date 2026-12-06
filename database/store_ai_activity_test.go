@@ -138,6 +138,7 @@ func requireAIActivityStat(t *testing.T, rows []api.AIActivityStat, name string,
 }
 
 func TestGetAIActivityMergesTrackedHitsAndFetches(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 	siteID := seedAIActivityFixture(t, store, userID, "ai-activity-merged.example.com")
@@ -216,6 +217,7 @@ func TestGetAIActivityMergesTrackedHitsAndFetches(t *testing.T) {
 }
 
 func TestGetAIActivityFilters(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 	siteID := seedAIActivityFixture(t, store, userID, "ai-activity-filters.example.com")
@@ -295,6 +297,7 @@ func TestGetAIActivityFilters(t *testing.T) {
 }
 
 func TestGetAIActivityAppliesConversionCohortsToTrackedRowsOnly(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 	siteID := createAIActivitySite(t, store, userID, "ai-activity-cohort.example.com")
@@ -365,6 +368,7 @@ func TestGetAIActivityAppliesConversionCohortsToTrackedRowsOnly(t *testing.T) {
 }
 
 func TestGetAIActivityPathsCrawledCountsEveryMergedPath(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 	siteID := createAIActivitySite(t, store, userID, "ai-activity-paths.example.com")
@@ -393,6 +397,7 @@ func TestGetAIActivityPathsCrawledCountsEveryMergedPath(t *testing.T) {
 }
 
 func TestGetAIActivityWithoutFetchesZeroesDepthScalars(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 	siteID := createAIActivitySite(t, store, userID, "ai-activity-hits-only.example.com")
@@ -420,6 +425,7 @@ func TestGetAIActivityWithoutFetchesZeroesDepthScalars(t *testing.T) {
 }
 
 func TestGetAIActivityWithFetchesOnlyKeepsUnifiedRows(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 	siteID := createAIActivitySite(t, store, userID, "ai-activity-fetches-only.example.com")
@@ -438,6 +444,7 @@ func TestGetAIActivityWithFetchesOnlyKeepsUnifiedRows(t *testing.T) {
 }
 
 func TestGetAIActivitySeriesMergesBothSides(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 	siteID := seedAIActivityFixture(t, store, userID, "ai-activity-series.example.com")
@@ -475,6 +482,7 @@ func TestGetAIActivitySeriesMergesBothSides(t *testing.T) {
 }
 
 func TestGetAIActivityComparison(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 	siteID := seedAIActivityFixture(t, store, userID, "ai-activity-comparison.example.com")
@@ -513,6 +521,7 @@ func TestGetAIActivityComparison(t *testing.T) {
 // a zero end behind. Measuring against [start, zero-time] yields an empty
 // baseline that reads as a 100% drop, which is worse than no baseline at all.
 func TestGetAIActivityComparisonNeedsBothEnds(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := context.Background()
 	siteID := seedAIActivityFixture(t, store, userID, "ai-activity-half-window.example.com")

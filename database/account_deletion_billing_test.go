@@ -15,6 +15,7 @@ import (
 )
 
 func TestSoloCloudClosureSerializesConcurrentMembershipChange(t *testing.T) {
+	t.Parallel()
 	s := setupTenantStore(t)
 	ctx := t.Context()
 	account, err := s.CreateManagedCloudAccount(ctx, CreateManagedCloudAccountInput{Email: "racing-close@example.test", HashedPassword: "hash", TeamName: "Solo", Locale: "en"})
@@ -85,6 +86,7 @@ func TestSoloCloudClosureSerializesConcurrentMembershipChange(t *testing.T) {
 }
 
 func TestSharedCloudAccountRemovalPreservesSubscription(t *testing.T) {
+	t.Parallel()
 	s := setupTenantStore(t)
 	ctx := t.Context()
 	u, err := s.CreateManagedCloudAccount(ctx, CreateManagedCloudAccountInput{Email: "shared-close@example.test", HashedPassword: "hash", TeamName: "Shared", Locale: "en"})
@@ -139,6 +141,7 @@ func TestSharedCloudAccountRemovalPreservesSubscription(t *testing.T) {
 }
 
 func TestSoloCloudClosureProviderFailureLeavesDataAndSafeRetryPurgesTenant(t *testing.T) {
+	t.Parallel()
 	s := setupTenantStore(t)
 	ctx := t.Context()
 	account, err := s.CreateManagedCloudAccount(ctx, CreateManagedCloudAccountInput{Email: "closing@example.test", HashedPassword: "hash", TeamName: "Solo", Locale: "en"})
@@ -224,6 +227,7 @@ func TestSoloCloudClosureProviderFailureLeavesDataAndSafeRetryPurgesTenant(t *te
 }
 
 func TestSoloCloudClosureCredentialChangeInvalidatesAuthorizedRetry(t *testing.T) {
+	t.Parallel()
 	s := setupTenantStore(t)
 	ctx := t.Context()
 	account, err := s.CreateManagedCloudAccount(ctx, CreateManagedCloudAccountInput{Email: "credential-retry@example.test", HashedPassword: "before", TeamName: "Solo", Locale: "en"})

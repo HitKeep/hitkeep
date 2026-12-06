@@ -51,7 +51,7 @@ func TestStartRunIsolatesWorkerTemporaryAndGoCaches(t *testing.T) {
 		"HITKEEP_PREVIOUS_IMAGE": "ghcr.io/pascalebeier/hitkeep:2.12.0@sha256:test",
 		"TMPDIR":                 filepath.Join(tempRoot, "tmp"),
 		"GOTMPDIR":               filepath.Join(tempRoot, "go-tmp"),
-		"GOCACHE":                filepath.Join(tempRoot, "go-cache"),
+		"GOCACHE":                original["GOCACHE"],
 	} {
 		if got := workerEnvironmentValue(workerEnvironment, key); got != want {
 			t.Fatalf("worker %s = %q, want %q", key, got, want)
@@ -78,6 +78,8 @@ func TestCommandEnvironmentPreservesValidatedRunIsolation(t *testing.T) {
 	t.Cleanup(func() { _ = app.removeRunTempRoot(runID) })
 	t.Setenv("HK_RUN_TEMP_ROOT", app.runTempRoot(runID))
 
+	globalCache := filepath.Join(t.TempDir(), "shared-go-cache")
+	t.Setenv("GOCACHE", globalCache)
 	environment := environmentValues(app.commandEnvironment(nil))
 	if got, want := environment["TMPDIR"], filepath.Join(app.runTempRoot(runID), "tmp"); got != want {
 		t.Fatalf("TMPDIR = %q, want %q", got, want)
@@ -85,8 +87,8 @@ func TestCommandEnvironmentPreservesValidatedRunIsolation(t *testing.T) {
 	if got, want := environment["GOTMPDIR"], filepath.Join(app.runTempRoot(runID), "go-tmp"); got != want {
 		t.Fatalf("GOTMPDIR = %q, want %q", got, want)
 	}
-	if got, want := environment["GOCACHE"], filepath.Join(app.runTempRoot(runID), "go-cache"); got != want {
-		t.Fatalf("GOCACHE = %q, want %q", got, want)
+	if got := environment["GOCACHE"]; got != globalCache {
+		t.Fatalf("GOCACHE = %q, want shared cache %q", got, globalCache)
 	}
 }
 

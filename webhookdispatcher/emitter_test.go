@@ -10,6 +10,7 @@ import (
 
 	"hitkeep/api"
 	"hitkeep/database"
+	"hitkeep/testutil/testdb"
 	"hitkeep/webhooks"
 )
 
@@ -66,13 +67,7 @@ func testLogger() *slog.Logger {
 
 func setupDispatcherStore(t *testing.T) (*database.Store, string, api.Site) {
 	t.Helper()
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect store: %v", err)
-	}
-	if err := store.Migrate(context.Background()); err != nil {
-		t.Fatalf("migrate store: %v", err)
-	}
+	store := testdb.Shared(t)
 	userID, err := store.CreateUser(context.Background(), "dispatcher@example.test", "hash")
 	if err != nil {
 		t.Fatalf("create user: %v", err)

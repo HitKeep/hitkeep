@@ -17,6 +17,7 @@ import (
 	"hitkeep/config"
 	"hitkeep/database"
 	"hitkeep/server/shared"
+	"hitkeep/testutil/testdb"
 )
 
 func TestBuildDestinationURLAppliesCampaignParametersAndQRAttribution(t *testing.T) {
@@ -61,14 +62,7 @@ func TestRecordOpenBestEffortDropsPathAndUserAgentExclusions(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			ctx := context.Background()
-			store := database.NewStore(":memory:")
-			if err := store.Connect(); err != nil {
-				t.Fatalf("connect: %v", err)
-			}
-			t.Cleanup(func() { _ = store.Close() })
-			if err := store.Migrate(ctx); err != nil {
-				t.Fatalf("migrate: %v", err)
-			}
+			store := testdb.Shared(t)
 			userID, err := store.CreateUser(ctx, "qr-exclusion-"+test.slug+"@example.test", "hash")
 			if err != nil {
 				t.Fatalf("create user: %v", err)
@@ -107,14 +101,7 @@ func TestRecordOpenBestEffortDropsPathAndUserAgentExclusions(t *testing.T) {
 
 func TestHandleCreateRespondsCreatedJSON(t *testing.T) {
 	ctx := t.Context()
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	store := testdb.Shared(t)
 	userID, err := store.CreateUser(ctx, "qr-create@example.test", "hash")
 	if err != nil {
 		t.Fatalf("create user: %v", err)

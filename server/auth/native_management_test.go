@@ -26,6 +26,7 @@ import (
 )
 
 func TestNativeManagementStartRequiresCurrentSessionWithoutIssuance(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	id, err := store.CreateUserWithoutDefaultTenant(t.Context(), "management@example.test", "unused")
@@ -62,6 +63,7 @@ func TestNativeManagementStartRequiresCurrentSessionWithoutIssuance(t *testing.T
 }
 
 func TestNativeManagementRememberOnlyCannotRestoreOrConsume(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	id, err := store.CreateUserWithoutDefaultTenant(t.Context(), "management-remember@example.test", "unused")
@@ -97,6 +99,7 @@ func TestNativeManagementRememberOnlyCannotRestoreOrConsume(t *testing.T) {
 }
 
 func TestNativeManagementStrictWireAndAmbientAuthority(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	id, err := store.CreateUserWithoutDefaultTenant(t.Context(), "management-wire@example.test", "unused")
@@ -143,6 +146,7 @@ func TestNativeManagementStrictWireAndAmbientAuthority(t *testing.T) {
 }
 
 func TestNativeManagementSocialUsesBrowserJarAndPersistenceReceipt(t *testing.T) {
+	t.Parallel()
 	for _, provider := range []string{"google", "github", "microsoft"} {
 		t.Run(provider, func(t *testing.T) {
 			h, store := setupAuthTestEnv(t)
@@ -244,6 +248,7 @@ func TestNativeManagementSocialUsesBrowserJarAndPersistenceReceipt(t *testing.T)
 }
 
 func TestNativeManagementPrimaryCompletesOnlyAfterAllMFA(t *testing.T) {
+	t.Parallel()
 	for _, factor := range []string{"totp", "recovery_code", "passkey", "email_link"} {
 		t.Run(factor, func(t *testing.T) {
 			h, store := setupAuthTestEnv(t)

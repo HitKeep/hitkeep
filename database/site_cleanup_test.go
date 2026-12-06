@@ -16,6 +16,7 @@ import (
 // derived dynamically, so no per-table registration test is needed anymore.
 
 func TestGoalAndFunnelRollupTablesCovered(t *testing.T) {
+	t.Parallel()
 	entries, err := migrations.Fs.ReadDir(".")
 	if err != nil {
 		t.Fatalf("read migrations dir: %v", err)

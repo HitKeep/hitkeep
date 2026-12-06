@@ -13,6 +13,7 @@ import (
 )
 
 func TestUTMOverviewRanksTaggedPageviews(t *testing.T) {
+	t.Parallel()
 	store, userID := setupComparisonStore(t)
 	ctx := t.Context()
 	site, err := store.CreateSite(ctx, userID, "utm-rankings.example")

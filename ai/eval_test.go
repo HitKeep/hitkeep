@@ -21,6 +21,7 @@ import (
 	"hitkeep/database"
 	json "hitkeep/jsonapi"
 	"hitkeep/skills"
+	"hitkeep/testutil/testdb"
 )
 
 // The Ask AI eval runs questions through the real shared tools on a seeded
@@ -42,14 +43,7 @@ var (
 func seedEvalStore(t *testing.T) (*database.Store, *api.Site) {
 	t.Helper()
 	ctx := context.Background()
-	store := database.NewStore(":memory:")
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect: %v", err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
+	store := testdb.Shared(t)
 	userID, err := store.CreateUser(ctx, "eval@example.com", "hash")
 	if err != nil {
 		t.Fatalf("create user: %v", err)

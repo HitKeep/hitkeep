@@ -29,6 +29,7 @@ func setupAppenderStore(t *testing.T) (*Store, uuid.UUID, *api.Site) {
 }
 
 func TestCreateHitsBulk(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	ctx := context.Background()
 
@@ -103,6 +104,7 @@ func TestCreateHitsBulk(t *testing.T) {
 }
 
 func TestCreateHitPersistsGeoNetworkMetadata(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	ctx := context.Background()
 
@@ -161,6 +163,7 @@ func TestCreateHitPersistsGeoNetworkMetadata(t *testing.T) {
 }
 
 func TestCreateHitsBulkWithLegacyHostnameColumnOrder(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	store := NewStore(":memory:")
@@ -299,6 +302,7 @@ func TestCreateHitsBulkWithLegacyHostnameColumnOrder(t *testing.T) {
 }
 
 func TestCreateEventsBulk(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	ctx := context.Background()
 
@@ -342,6 +346,7 @@ func TestCreateEventsBulk(t *testing.T) {
 }
 
 func TestCreateAIFetchesBulk(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	ctx := context.Background()
 
@@ -404,6 +409,7 @@ func TestCreateAIFetchesBulk(t *testing.T) {
 }
 
 func TestCreateWebVitalsBulkAndAggregates(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Second)

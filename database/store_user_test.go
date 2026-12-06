@@ -10,6 +10,7 @@ import (
 )
 
 func TestDeleteUserBlocksSoleOwnerDeletion(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -58,6 +59,7 @@ func TestDeleteUserBlocksSoleOwnerDeletion(t *testing.T) {
 }
 
 func TestDeleteUserAllowsDeletionWhenAnotherOwnerExists(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -109,6 +111,7 @@ func TestDeleteUserAllowsDeletionWhenAnotherOwnerExists(t *testing.T) {
 }
 
 func TestDeleteUserRemovesLegacyAuthStateRows(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -183,6 +186,7 @@ func TestDeleteUserRemovesLegacyAuthStateRows(t *testing.T) {
 }
 
 func TestDeleteUserRemovesSSOIdentitiesAndPreservesOtherAccounts(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := t.Context()
 	ownerID, err := store.CreateUser(ctx, "owner@sso-delete.test", "hash")
@@ -252,6 +256,7 @@ func TestDeleteUserRemovesSSOIdentitiesAndPreservesOtherAccounts(t *testing.T) {
 }
 
 func TestUserProfileForeignKeyMetadataCoversLiveSchema(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	rows, err := store.DB().QueryContext(t.Context(), `SELECT table_name,unnest(constraint_column_names) FROM duckdb_constraints() WHERE constraint_type='FOREIGN KEY' AND referenced_table='users'`)
 	if err != nil {
@@ -280,6 +285,7 @@ func TestUserProfileForeignKeyMetadataCoversLiveSchema(t *testing.T) {
 }
 
 func TestUserProfileEmailPreservesRecoveryCodesAndAuditReferences(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := t.Context()
 	userID, err := store.CreateUser(ctx, "profile-recovery@example.test", "password")
@@ -316,6 +322,7 @@ func TestUserProfileEmailPreservesRecoveryCodesAndAuditReferences(t *testing.T) 
 }
 
 func TestDeleteUserPreservesLastInstanceOwnerAndSites(t *testing.T) {
+	t.Parallel()
 	s := setupTenantStore(t)
 	ctx := t.Context()
 	owner, err := s.CreateUser(ctx, "last-operator@example.test", "hash")

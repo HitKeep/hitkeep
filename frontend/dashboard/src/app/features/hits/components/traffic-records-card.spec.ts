@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { TranslocoTestingModule } from '@jsverse/transloco';
-import { TrafficRecordsCard } from './traffic-records-card';
+import { classifyHitDevice, TrafficRecordsCard } from './traffic-records-card';
 
 describe('TrafficRecordsCard', () => {
     let http: HttpTestingController;
@@ -215,5 +215,14 @@ describe('TrafficRecordsCard', () => {
         const card = fixture.componentInstance as unknown as { exportUrl: () => string };
         expect(card.exportUrl()).toContain('/api/share/public%20token/sites/site-1/hits/export?');
         expect(card.exportUrl()).toContain('funnel_id=funnel-1&funnel_id=funnel-2');
+    });
+
+    it('prefers the stored device and falls back to viewport width for older responses', () => {
+        expect(classifyHitDevice({ device_type: 'Tablet', viewport_width: 390 })).toBe('tablet');
+        expect(classifyHitDevice({ device_type: 'Desktop', viewport_width: 390 })).toBe('desktop');
+        expect(classifyHitDevice({ device_type: 'Mobile' })).toBe('mobile');
+        expect(classifyHitDevice({ viewport_width: 390 })).toBe('mobile');
+        expect(classifyHitDevice({ viewport_width: 768 })).toBe('tablet');
+        expect(classifyHitDevice({})).toBe('desktop');
     });
 });

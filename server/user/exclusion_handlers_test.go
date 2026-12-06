@@ -14,6 +14,7 @@ import (
 )
 
 func TestRegisteredTeamExclusionRoutesEnforceSettingsCapabilityAndEffectiveMetadata(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -98,6 +99,7 @@ func TestRegisteredTeamExclusionRoutesEnforceSettingsCapabilityAndEffectiveMetad
 }
 
 func TestTeamExclusionRouteRejectsInvalidEffectiveQuery(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	teamID, err := store.GetActiveTenantID(context.Background(), ownerID)

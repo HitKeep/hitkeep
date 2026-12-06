@@ -18,6 +18,7 @@ import (
 )
 
 func TestApplePOSTReceiptRestoresBrowserBindingAndIsOneUse(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	h.ctx.AuthState = shared.NewAuthStateStore()
@@ -74,6 +75,7 @@ func TestApplePOSTReceiptRestoresBrowserBindingAndIsOneUse(t *testing.T) {
 }
 
 func TestAppleImmutableLoginBeforeEmailAndRevocationFallback(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	h.ctx.AuthState = shared.NewAuthStateStore()
@@ -130,6 +132,7 @@ func TestAppleImmutableLoginBeforeEmailAndRevocationFallback(t *testing.T) {
 
 // TestApplePOSTRealBrowserFixture is an opt-in finite local fixture for an actual browser's SameSite behavior.
 func TestApplePOSTRealBrowserFixture(t *testing.T) {
+	t.Parallel()
 	artifact := os.Getenv("HITKEEP_APPLE_BROWSER_FIXTURE_FILE")
 	if artifact == "" {
 		t.Skip("real-browser fixture requested explicitly")
@@ -181,6 +184,7 @@ func TestApplePOSTRealBrowserFixture(t *testing.T) {
 }
 
 func TestAppleSubjectLoginStillRequiresLocalMFA(t *testing.T) {
+	t.Parallel()
 	h, store := setupAuthTestEnv(t)
 	defer store.Close()
 	userID, err := store.CreateUser(t.Context(), "mfa@private.icloud.com", "hash")
@@ -205,6 +209,7 @@ func TestAppleSubjectLoginStillRequiresLocalMFA(t *testing.T) {
 }
 
 func TestAppleRelaySignupPreservesTermsAndEncryptedCredential(t *testing.T) {
+	t.Parallel()
 	for _, domain := range []string{"private.icloud.com", "privaterelay.appleid.com"} {
 		t.Run(domain, func(t *testing.T) {
 			h, store := setupAuthTestEnv(t)

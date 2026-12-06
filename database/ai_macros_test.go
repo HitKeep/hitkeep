@@ -11,6 +11,7 @@ import (
 )
 
 func TestEnsureAIClassificationMacrosClassifiesLikeGo(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store, err := OpenMigratedTenantStore(ctx, filepath.Join(t.TempDir(), "tenant.db"))
 	if err != nil {
@@ -76,6 +77,7 @@ func TestEnsureAIClassificationMacrosClassifiesLikeGo(t *testing.T) {
 }
 
 func TestCreateAIFetchPersistsAssistantCategory(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store, err := OpenMigratedStore(ctx, filepath.Join(t.TempDir(), "shared.db"))
 	if err != nil {
@@ -115,6 +117,7 @@ func TestCreateAIFetchPersistsAssistantCategory(t *testing.T) {
 }
 
 func TestEnsureAIClassificationMacrosSourceMacro(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store, err := OpenMigratedTenantStore(ctx, filepath.Join(t.TempDir(), "tenant.db"))
 	if err != nil {
@@ -153,6 +156,7 @@ func TestEnsureAIClassificationMacrosSourceMacro(t *testing.T) {
 }
 
 func TestEnsureAIClassificationMacrosMatchesAllEmbeddedAgents(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store, err := OpenMigratedTenantStore(ctx, filepath.Join(t.TempDir(), "tenant.db"))
 	if err != nil {
@@ -210,6 +214,7 @@ func TestEnsureAIClassificationMacrosMatchesAllEmbeddedAgents(t *testing.T) {
 }
 
 func TestCoreAnalyticsMacrosBrowserAndReferrer(t *testing.T) {
+	t.Parallel()
 	for _, stmt := range coreAnalyticsMacroStatements {
 		if strings.Contains(stmt, "lambda ") {
 			t.Fatalf("persisted core macro must not use lambda syntax (breaks DuckDB 2.0 EXPORT/IMPORT DATABASE):\n%s", stmt)
@@ -238,6 +243,9 @@ func TestCoreAnalyticsMacrosBrowserAndReferrer(t *testing.T) {
 		{nil, "(Unknown)"},
 		{"", "(Unknown)"},
 		{"   ", "(Unknown)"},
+		{"\t", "(Unknown)"},
+		{" \n ", "(Unknown)"},
+		{"\r\u0085\u2028", "(Unknown)"},
 		{"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36", "Chrome"},
 		{"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0", "Edge"},
 		{"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15", "Safari"},
@@ -250,6 +258,10 @@ func TestCoreAnalyticsMacrosBrowserAndReferrer(t *testing.T) {
 		{"MusicalXLy", "(Other)"},
 	}
 	for _, tc := range browserCases {
+		ua, _ := tc.ua.(string)
+		if got := ClassifyHitBrowser(ua); got != tc.want {
+			t.Errorf("ClassifyHitBrowser(%q) = %q, want %q", ua, got, tc.want)
+		}
 		var got string
 		if err := store.db.QueryRowContext(ctx, "SELECT hk_browser(?)", tc.ua).Scan(&got); err != nil {
 			t.Fatalf("hk_browser(%v): %v", tc.ua, err)

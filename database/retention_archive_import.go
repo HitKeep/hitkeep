@@ -149,12 +149,31 @@ func importArchiveTable(ctx context.Context, db *sql.DB, file, table string, col
 		return errors.New("archive and tenant schema share no site-scoped columns")
 	}
 
+	targetSelects := make([]string, len(copyColumns))
 	names := make([]string, len(copyColumns))
 	selects := make([]string, len(copyColumns))
 	for i, column := range copyColumns {
 		quoted := quoteDuckDBIdentifier(column.Name)
 		names[i] = quoted
+		targetSelects[i] = quoted
 		selects[i] = fmt.Sprintf("CAST(src.%s AS %s) AS %s", quoted, column.DataType, quoted)
+		// Compare nullable derived fields in their restored form on both sides of EXCEPT ALL.
+		if table == "hits" && (column.Name == "device_type" || column.Name == "browser") {
+			input := func(name string) string {
+				if slices.Contains(parquetColumns, name) {
+					return "src." + name
+				}
+				return "NULL"
+			}
+			fallback := "hk_browser(" + input("user_agent") + ")"
+			target := "hk_browser(user_agent)"
+			if column.Name == "device_type" {
+				fallback = "hk_device(" + input("user_agent") + ", " + input("viewport_width") + ")"
+				target = "hk_device(user_agent, viewport_width)"
+			}
+			selects[i] = "COALESCE(CAST(src." + quoted + " AS VARCHAR), " + fallback + ")"
+			targetSelects[i] = "COALESCE(" + quoted + ", " + target + ")"
+		}
 	}
 
 	// Guard every foreign key whose column travels with the archive so rows
@@ -214,14 +233,30 @@ func importArchiveTable(ctx context.Context, db *sql.DB, file, table string, col
 		) %s`,
 		quoteDuckDBIdentifier(table), columnList,
 		strings.Join(selects, ", "), escapeSQLString(file), strings.Join(guards, " AND "),
-		columnList, quoteDuckDBIdentifier(table), conflictClause,
+		strings.Join(targetSelects, ", "), quoteDuckDBIdentifier(table), conflictClause,
 	)
-	result, err := db.ExecContext(ctx, insertQuery)
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, insertQuery)
 	if err != nil {
 		return err
 	}
 	inserted, err := result.RowsAffected()
 	if err != nil {
+		return err
+	}
+	if table == "hits" {
+		if _, err := tx.ExecContext(ctx, `UPDATE hits SET
+            device_type = COALESCE(device_type, hk_device(user_agent, viewport_width)),
+            browser = COALESCE(browser, hk_browser(user_agent))
+            WHERE device_type IS NULL OR browser IS NULL`); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 	summary.Imported[table] += inserted

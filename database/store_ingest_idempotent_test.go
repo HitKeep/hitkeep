@@ -11,6 +11,7 @@ import (
 )
 
 func TestIdempotentIngestBulkWritesReturnOnlyNewRows(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -42,6 +43,7 @@ func TestIdempotentIngestBulkWritesReturnOnlyNewRows(t *testing.T) {
 }
 
 func TestIdempotentIngestBulkMixedNilAndPreAssignedIDs(t *testing.T) {
+	t.Parallel()
 	store, _, site := setupAppenderStore(t)
 	defer store.Close()
 	ctx := context.Background()
@@ -97,5 +99,87 @@ func TestIdempotentIngestBulkMixedNilAndPreAssignedIDs(t *testing.T) {
 	}
 	if nilEvent.ID == uuid.Nil {
 		t.Fatal("expected minted event ID")
+	}
+}
+
+func TestCreateHitsBulkIngestFastPathAndTimestampBoundedDedup(t *testing.T) {
+	store, _, site := setupAppenderStore(t)
+	defer store.Close()
+	ctx := t.Context()
+	now := time.Now().UTC().Truncate(time.Microsecond)
+
+	freshID := uuid.New()
+	freshHit := &api.Hit{ID: freshID, SiteID: site.ID, SessionID: uuid.New(), PageID: uuid.New(), Timestamp: now, Path: "/first-attempt"}
+	created, err := store.CreateHitsBulkIngest(ctx, []*api.Hit{freshHit}, nil, true)
+	if err != nil || len(created) != 1 {
+		t.Fatalf("first-attempt fresh ingest: created=%d err=%v", len(created), err)
+	}
+
+	// Redelivery with same ID & timestamp in dedup slice must be deduplicated under timestamp bounds.
+	newID := uuid.New()
+	retryCreated, err := store.CreateHitsBulkIngest(ctx, nil, []*api.Hit{
+		{ID: freshID, SiteID: site.ID, SessionID: freshHit.SessionID, PageID: freshHit.PageID, Timestamp: now, Path: "/first-attempt"},
+		{ID: newID, SiteID: site.ID, SessionID: uuid.New(), PageID: uuid.New(), Timestamp: now.Add(time.Second), Path: "/second"},
+	}, true)
+	if err != nil || len(retryCreated) != 1 || retryCreated[0].ID != newID {
+		t.Fatalf("bounded redelivery dedup: created=%+v err=%v", retryCreated, err)
+	}
+
+	// Same ID appearing in both fresh and dedup in one batch must only insert once.
+	sharedID := uuid.New()
+	mixedCreated, err := store.CreateHitsBulkIngest(ctx,
+		[]*api.Hit{{ID: sharedID, SiteID: site.ID, SessionID: uuid.New(), PageID: uuid.New(), Timestamp: now, Path: "/shared"}},
+		[]*api.Hit{{ID: sharedID, SiteID: site.ID, SessionID: uuid.New(), PageID: uuid.New(), Timestamp: now, Path: "/shared"}},
+		true,
+	)
+	if err != nil || len(mixedCreated) != 1 {
+		t.Fatalf("fresh+dedup collision: created=%d err=%v", len(mixedCreated), err)
+	}
+
+	// Missing wire timestamp on retry must fall back to an unbounded lookup and deduplicate the committed row.
+	zeroRetryCreated, err := store.CreateHitsBulkIngest(ctx, nil, []*api.Hit{
+		{ID: freshID, SiteID: site.ID, SessionID: freshHit.SessionID, PageID: freshHit.PageID, Path: "/first-attempt"},
+	}, true)
+	if err != nil || len(zeroRetryCreated) != 0 {
+		t.Fatalf("zero-timestamp retry dedup: created=%d err=%v", len(zeroRetryCreated), err)
+	}
+}
+
+func TestIngestBatchRollsBackRowsAndActivityTogether(t *testing.T) {
+	store, _, site := setupAppenderStore(t)
+	defer store.Close()
+	ctx := t.Context()
+	now := time.Now().UTC()
+	hit := &api.Hit{ID: uuid.New(), SiteID: site.ID, SessionID: uuid.New(), PageID: uuid.New(), Timestamp: now, Path: "/"}
+	event := &api.Event{ID: uuid.New(), SiteID: site.ID, SessionID: hit.SessionID, Timestamp: now, Name: "purchase"}
+	persistHit := func() error { _, err := store.CreateHitsBulkIngest(ctx, nil, []*api.Hit{hit}, true); return err }
+	persistEvent := func() error { _, err := store.CreateEventsBulkIngest(ctx, nil, []*api.Event{event}, true); return err }
+	if err := store.Exec(ctx, "ALTER TABLE site_activity_hourly_counts RENAME TO saved_counts"); err != nil {
+		t.Fatal(err)
+	}
+	if err := persistHit(); err == nil {
+		t.Fatal("expected missing activity table to fail hit batch")
+	}
+	if err := persistEvent(); err == nil {
+		t.Fatal("expected missing activity table to fail event batch")
+	}
+	var rows int
+	if err := store.db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM hits) + (SELECT count(*) FROM events) + (SELECT count(*) FROM rollup_dirty_buckets) + (SELECT count(*) FROM site_activity_summary)`).Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("rows after rollback = %d, want 0: %v", rows, err)
+	}
+	if err := store.Exec(ctx, "ALTER TABLE saved_counts RENAME TO site_activity_hourly_counts"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := persistHit(); err != nil {
+			t.Fatal(err)
+		}
+		if err := persistEvent(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var hits, events int
+	if err := store.db.QueryRowContext(ctx, "SELECT hits, events FROM site_activity_hourly_counts WHERE site_id = ?", site.ID).Scan(&hits, &events); err != nil || hits != 1 || events != 1 {
+		t.Fatalf("activity after redelivery = %d hits, %d events, want 1 each: %v", hits, events, err)
 	}
 }

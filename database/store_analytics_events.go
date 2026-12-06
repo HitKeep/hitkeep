@@ -249,7 +249,7 @@ func (s *Store) GetEventAudience(ctx context.Context, params api.EventAudiencePa
 				h.session_id,
 				h.path,
 				h.referrer,
-				h.viewport_width,
+				COALESCE(h.device_type, hk_device(h.user_agent, h.viewport_width)) AS device_type,
 				h.country_code,
 				h.city,
 				h.provider,
@@ -270,8 +270,8 @@ func (s *Store) GetEventAudience(ctx context.Context, params api.EventAudiencePa
 		base AS MATERIALIZED (
 			SELECT
 				h.path                      AS path,
-				r.referrer_name             AS referrer,
-				hk_device(h.viewport_width) AS device,
+				r.referrer_name                           AS referrer,
+				h.device_type AS device,
 				hk_country(h.country_code)  AS country,
 				COALESCE(NULLIF(TRIM(h.city), ''), '(Unknown)') AS city,
 				COALESCE(NULLIF(TRIM(h.provider), ''), '(Unknown)') AS provider,

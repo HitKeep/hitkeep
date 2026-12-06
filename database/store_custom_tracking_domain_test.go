@@ -9,6 +9,7 @@ import (
 )
 
 func TestCreateCustomTrackingDomainNormalizesAndEnforcesGlobalUniqueness(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -62,6 +63,7 @@ func TestCreateCustomTrackingDomainNormalizesAndEnforcesGlobalUniqueness(t *test
 }
 
 func TestListCustomTrackingDomainsIsTenantScoped(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 

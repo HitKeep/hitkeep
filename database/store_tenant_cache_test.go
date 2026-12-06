@@ -21,6 +21,7 @@ func createTestTenant(t *testing.T, store *Store, name string) uuid.UUID {
 }
 
 func TestGetSiteTenantIDIsCachedUntilInvalidated(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -75,6 +76,7 @@ func TestGetSiteTenantIDIsCachedUntilInvalidated(t *testing.T) {
 }
 
 func TestUpdateSiteTenantInvalidatesSiteTenantIDCache(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -106,6 +108,7 @@ func TestUpdateSiteTenantInvalidatesSiteTenantIDCache(t *testing.T) {
 }
 
 func TestTransferSiteTeamWithAuditInvalidatesSiteTenantIDCache(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
@@ -137,6 +140,7 @@ func TestTransferSiteTeamWithAuditInvalidatesSiteTenantIDCache(t *testing.T) {
 }
 
 func TestDeleteSiteInvalidatesSiteTenantIDCache(t *testing.T) {
+	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 

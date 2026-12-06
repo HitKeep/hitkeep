@@ -3,10 +3,24 @@ name: Snapshot
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - ".github/**"
+      - ".agents/**"
+      - ".codex/**"
+      - "docs/**"
+      - "examples/**"
+      - "charts/**"
+      - "devtool/**"
+      - "cmd/hk/**"
+      - "hk"
+      - "*.md"
+      - "release-please-config.json"
+      - ".release-please-manifest.json"
+      - "server.json"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   main-snapshot:

@@ -23,6 +23,7 @@ func (n testIntNumber) Int64() (int64, error) {
 }
 
 func TestEcommerceNumericHelpersUseCapabilities(t *testing.T) {
+	t.Parallel()
 	if got, ok := firstFloat(testFloatNumber(12.5)); !ok || got != 12.5 {
 		t.Fatalf("firstFloat capability = (%v, %v), want (12.5, true)", got, ok)
 	}
@@ -32,6 +33,7 @@ func TestEcommerceNumericHelpersUseCapabilities(t *testing.T) {
 }
 
 func TestGetEcommerceSummaryAndBreakdowns(t *testing.T) {
+	t.Parallel()
 	store := newSharedTestFixtureStore(t)
 
 	ctx := context.Background()

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	duckdb "github.com/duckdb/duckdb-go/v2"
@@ -72,6 +73,8 @@ type Store struct {
 	activityPruneMu   sync.Mutex
 	lastActivityPrune time.Time
 
+	trackingDomains atomic.Pointer[trackingDomainPresence]
+
 	hitColumnsMu sync.Mutex
 	hitColumns   []string
 	hitColumnFns []hitAppenderValueFunc
@@ -129,6 +132,14 @@ func WithThreads(threads int) StoreOption {
 func WithCheckpointInterval(interval time.Duration) StoreOption {
 	return func(s *Store) {
 		s.checkpointInterval = interval
+	}
+}
+
+// WithSkipCheckpointOnClose disables the shutdown CHECKPOINT on Close. Intended
+// for disposable test fixtures where the database directory is deleted at test exit.
+func WithSkipCheckpointOnClose() StoreOption {
+	return func(s *Store) {
+		s.skipCheckpointOnClose = true
 	}
 }
 

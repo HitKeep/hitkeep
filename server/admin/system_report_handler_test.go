@@ -8,6 +8,7 @@ import (
 )
 
 func TestHandleGetSystemReport(t *testing.T) {
+	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
 	h.ctx.Config.JWTSecret = "report-secret-must-not-leak"
 

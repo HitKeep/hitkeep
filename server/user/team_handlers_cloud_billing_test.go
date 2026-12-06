@@ -21,6 +21,7 @@ import (
 )
 
 func TestHandleCreateTeamAllowsHostedCloudInstanceOwner(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -51,6 +52,7 @@ func TestHandleCreateTeamAllowsHostedCloudInstanceOwner(t *testing.T) {
 }
 
 func TestHandleCreateTeamRejectsHostedCloudUser(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -87,6 +89,7 @@ func TestHandleCreateTeamRejectsHostedCloudUser(t *testing.T) {
 }
 
 func TestHandleGetTeamsReturnsOperatorPlanForHostedCloudOwnerTeams(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -126,6 +129,7 @@ func TestHandleGetTeamsReturnsOperatorPlanForHostedCloudOwnerTeams(t *testing.T)
 }
 
 func TestHandleGetTeamsDoesNotReturnOperatorPlanForHostedCloudNonOwner(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -181,6 +185,7 @@ func TestHandleGetTeamsDoesNotReturnOperatorPlanForHostedCloudNonOwner(t *testin
 }
 
 func TestHandleArchiveTeamRejectsHostedCloud(t *testing.T) {
+	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -203,6 +208,7 @@ func TestHandleArchiveTeamRejectsHostedCloud(t *testing.T) {
 }
 
 func TestHandleUpsertTeamMemberRejectsExistingHostedCloudUserFromOtherTeam(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -254,6 +260,7 @@ func TestHandleUpsertTeamMemberRejectsExistingHostedCloudUserFromOtherTeam(t *te
 }
 
 func TestHandleUpsertTeamMemberAllowsOperatorOwnedTeamPastMemberLimitForNewUsers(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -289,6 +296,7 @@ func TestHandleUpsertTeamMemberAllowsOperatorOwnedTeamPastMemberLimitForNewUsers
 }
 
 func TestHandleUpsertTeamMemberRejectsHostedCloudUserPastMemberLimit(t *testing.T) {
+	t.Parallel()
 	h, store, _ := setupUserSecurityTestEnv(t)
 	defer store.Close()
 
@@ -335,6 +343,7 @@ func TestHandleUpsertTeamMemberRejectsHostedCloudUserPastMemberLimit(t *testing.
 }
 
 func TestHandleUpsertTeamMemberBypassesLimitForOperatorOnAnyTeam(t *testing.T) {
+	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 

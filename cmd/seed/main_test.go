@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"fmt"
 	mrand "math/rand"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -37,14 +36,7 @@ func TestSeedInstanceRolesRetainOwner(t *testing.T) {
 
 func TestEnsureUserResetsExistingUserPassword(t *testing.T) {
 	ctx := context.Background()
-	store := database.NewStore(filepath.Join(t.TempDir(), "seed.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect store: %v", err)
-	}
-	defer store.Close()
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate store: %v", err)
-	}
+	store := testdb.Shared(t)
 
 	userID := ensureUser(ctx, store, "demo@example.com", "old-password")
 	original, err := store.GetUserByEmail(ctx, "demo@example.com")
@@ -80,14 +72,7 @@ func TestEnsureUserResetsExistingUserPassword(t *testing.T) {
 
 func TestSeedActivationFixturesKeepsPrimaryDemoSiteFirst(t *testing.T) {
 	ctx := context.Background()
-	store := database.NewStore(filepath.Join(t.TempDir(), "seed.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect store: %v", err)
-	}
-	defer store.Close()
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate store: %v", err)
-	}
+	store := testdb.Shared(t)
 
 	userID := ensureUser(ctx, store, "demo@example.com", "demo1234")
 	seedTeam(ctx, store, userID)
@@ -113,14 +98,7 @@ func TestSeedActivationFixturesKeepsPrimaryDemoSiteFirst(t *testing.T) {
 
 func TestSeedGoogleSearchConsoleAndActivationFixturesKeepMappedPrimarySiteFirst(t *testing.T) {
 	ctx := context.Background()
-	store := database.NewStore(filepath.Join(t.TempDir(), "seed.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect store: %v", err)
-	}
-	defer store.Close()
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate store: %v", err)
-	}
+	store := testdb.Shared(t)
 	tenantMgr := database.NewTenantStoreManager(store, t.TempDir())
 	defer tenantMgr.Close()
 
@@ -151,14 +129,7 @@ func TestSeedGoogleSearchConsoleAndActivationFixturesKeepMappedPrimarySiteFirst(
 
 func TestSeedGoogleSearchConsoleFixturesCreatesMappedReportRows(t *testing.T) {
 	ctx := context.Background()
-	store := database.NewStore(filepath.Join(t.TempDir(), "seed.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect store: %v", err)
-	}
-	defer store.Close()
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate store: %v", err)
-	}
+	store := testdb.Shared(t)
 	tenantMgr := database.NewTenantStoreManager(store, t.TempDir())
 	defer tenantMgr.Close()
 
@@ -223,14 +194,7 @@ func TestSeedGoogleSearchConsoleFixturesCreatesMappedReportRows(t *testing.T) {
 
 func TestSeedWebVitalsCreatesReportableSamples(t *testing.T) {
 	ctx := context.Background()
-	store := database.NewStore(filepath.Join(t.TempDir(), "seed.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect store: %v", err)
-	}
-	defer store.Close()
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate store: %v", err)
-	}
+	store := testdb.Shared(t)
 
 	userID := ensureUser(ctx, store, "demo@example.com", "demo1234")
 	site, err := store.CreateSite(ctx, userID, "web-vitals-seed.test")
@@ -493,13 +457,7 @@ func hasSeedMetricNamed(rows []api.MetricStat, name string) bool {
 func newSeedQRCampaignTestContext(t *testing.T) (context.Context, *database.Store, *database.TenantStoreManager, *api.Site, uuid.UUID, *database.Store) {
 	t.Helper()
 	ctx := context.Background()
-	store := database.NewStore(filepath.Join(t.TempDir(), "seed.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect store: %v", err)
-	}
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate store: %v", err)
-	}
+	store := testdb.Shared(t)
 	tenantMgr := database.NewTenantStoreManager(store, t.TempDir())
 
 	userID := ensureUser(ctx, store, "demo@example.com", "demo1234")
@@ -607,14 +565,7 @@ func requireSeedQRCodeAttribution(t *testing.T, ctx context.Context, analyticsSt
 
 func TestSeedOpportunitiesCreatesWebVitalsPerformanceOpportunity(t *testing.T) {
 	ctx := context.Background()
-	store := database.NewStore(filepath.Join(t.TempDir(), "seed.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect store: %v", err)
-	}
-	defer store.Close()
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate store: %v", err)
-	}
+	store := testdb.Shared(t)
 
 	userID := ensureUser(ctx, store, "demo@example.com", "demo1234")
 	site, err := store.CreateSite(ctx, userID, "web-vitals-opportunity.test")
@@ -680,14 +631,7 @@ func seedOpportunityHasEvidence(item api.Opportunity, evidenceID string) bool {
 
 func TestSeedGoogleSearchConsoleFixturesCreatesStatusExamples(t *testing.T) {
 	ctx := context.Background()
-	store := database.NewStore(filepath.Join(t.TempDir(), "seed.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatalf("connect store: %v", err)
-	}
-	defer store.Close()
-	if err := store.Migrate(ctx); err != nil {
-		t.Fatalf("migrate store: %v", err)
-	}
+	store := testdb.Shared(t)
 	tenantMgr := database.NewTenantStoreManager(store, t.TempDir())
 	defer tenantMgr.Close()
 

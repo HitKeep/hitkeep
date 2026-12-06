@@ -8,27 +8,19 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"testing"
 	"uuid"
 
 	"hitkeep/api"
 	"hitkeep/config"
-	"hitkeep/database"
 	provider "hitkeep/oauth"
 	"hitkeep/server/shared"
+	"hitkeep/testutil/testdb"
 )
 
 func TestOAuthFirstSiteSetupPreservesExplicitConsent(t *testing.T) {
-	store := database.NewStore(filepath.Join(t.TempDir(), "onboarding.db"))
-	if err := store.Connect(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	if err := store.Migrate(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	store := testdb.Shared(t)
 	user, err := store.CreateUser(t.Context(), "new-wordpress@example.test", "hash")
 	if err != nil {
 		t.Fatal(err)

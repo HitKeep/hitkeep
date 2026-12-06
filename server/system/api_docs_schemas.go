@@ -341,6 +341,8 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 				"hostname":        map[string]any{"type": "string"},
 				"referrer":        map[string]any{"type": "string"},
 				"user_agent":      map[string]any{"type": "string"},
+				"device_type":     map[string]any{"type": "string"},
+				"browser":         map[string]any{"type": "string"},
 				"viewport_width":  map[string]any{"type": "integer"},
 				"viewport_height": map[string]any{"type": "integer"},
 				"screen_width":    map[string]any{"type": "integer"},

@@ -6,6 +6,7 @@ import (
 )
 
 func TestTrafficWarningReportsMeasuredPageDelta(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	store, _, site := setupAppenderStore(t)
 	team, err := store.GetSiteTenantID(ctx, site.ID)
