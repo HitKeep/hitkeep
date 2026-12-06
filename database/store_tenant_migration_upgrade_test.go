@@ -130,7 +130,7 @@ func TestVisibleTimeMigrationAfterPaidClick(t *testing.T) {
 				t.Fatal(err)
 			}
 			pageID := uuid.New()
-			if err := store.Exec(ctx, `INSERT INTO hits (site_id, session_id, page_id, timestamp, path, paid_click) VALUES (?, ?, ?, now(), '/', true)`, siteID, uuid.New(), pageID); err != nil {
+			if err := store.Exec(ctx, `INSERT INTO hits (site_id, session_id, page_id, timestamp, path, paid_click, user_agent, language) VALUES (?, ?, ?, now(), '/', true, 'iPad Mobile Safari/1', 'en-US')`, siteID, uuid.New(), pageID); err != nil {
 				t.Fatalf("insert measured paid click: %v", err)
 			}
 
@@ -145,7 +145,7 @@ func TestVisibleTimeMigrationAfterPaidClick(t *testing.T) {
 			var visibleMS int
 			if err := store.DB().QueryRowContext(ctx, `
 				SELECT h.paid_click, v.visible_ms FROM hits h JOIN page_visible_time v USING (site_id, page_id)
-				WHERE h.site_id = ? AND h.page_id = ?
+				WHERE h.site_id = ? AND h.page_id = ? AND h.device_type = 'Tablet' AND h.browser = 'Mobile Safari' AND h.language = 'en-US'
 			`, siteID, pageID).Scan(&paid, &visibleMS); err != nil || !paid || visibleMS != 1200 {
 				t.Fatalf("paid=%v visible_ms=%d, want true and 1200: %v", paid, visibleMS, err)
 			}

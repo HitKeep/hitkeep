@@ -10,6 +10,36 @@ import (
 	"hitkeep/api"
 )
 
+func TestRecordHitActivityAndEventActivityIgnoreEmptyBatches(t *testing.T) {
+	// An empty batch must succeed even with no database connection.
+	store := NewStore("")
+	for _, hits := range [][]*api.Hit{nil, {nil, {}}} {
+		if err := store.RecordHitActivity(t.Context(), hits); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, events := range [][]*api.Event{nil, {nil, {}}} {
+		if err := store.RecordEventActivity(t.Context(), events); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestRecordHitActivityPruneRetriesAfterFailure(t *testing.T) {
+	store := setupTenantStore(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := store.maybePruneSiteActivityCounts(ctx); err == nil {
+		t.Fatal("expected canceled prune to fail")
+	}
+	if !store.lastActivityPrune.IsZero() {
+		t.Fatal("failed prune advanced the prune timestamp")
+	}
+	if err := store.maybePruneSiteActivityCounts(t.Context()); err != nil || store.lastActivityPrune.IsZero() {
+		t.Fatalf("prune retry timestamp = %v, err = %v", store.lastActivityPrune, err)
+	}
+}
+
 // The batched activity writer must preserve the per-hit upsert semantics:
 // first_hit_at = min, last_hit_at = max, hostname follows the latest hit but
 // never regresses to empty, and hourly counts sum across the batch.

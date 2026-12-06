@@ -1311,6 +1311,11 @@ func TestOpenAPISpecV1DocumentsPaidSignal(t *testing.T) {
 		t.Fatalf("pc type = %v, want nullable boolean", got)
 	}
 	schemas := requireMap(t, requireMap(t, spec, "components"), "schemas")
+	for _, key := range []string{"device_type", "browser"} {
+		if got := requireMap(t, requireMap(t, requireMap(t, schemas, "Hit"), "properties"), key)["type"]; got != "string" {
+			t.Errorf("Hit.%s type = %v", key, got)
+		}
+	}
 	paidClick := requireMap(t, requireMap(t, requireMap(t, schemas, "Hit"), "properties"), "paid_click")
 	if got := paidClick["type"]; got != "boolean" {
 		t.Fatalf("paid_click type = %v, want boolean", got)

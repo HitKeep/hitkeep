@@ -216,6 +216,8 @@ export interface Hit {
     hostname?: string;
     referrer?: string;
     user_agent?: string;
+    device_type?: string;
+    browser?: string;
     viewport_width?: number;
     viewport_height?: number;
     screen_width?: number;

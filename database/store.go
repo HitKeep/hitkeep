@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	duckdb "github.com/duckdb/duckdb-go/v2"
@@ -71,6 +72,8 @@ type Store struct {
 
 	activityPruneMu   sync.Mutex
 	lastActivityPrune time.Time
+
+	trackingDomains atomic.Pointer[trackingDomainPresence]
 
 	hitColumnsMu sync.Mutex
 	hitColumns   []string

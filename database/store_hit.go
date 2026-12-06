@@ -26,6 +26,8 @@ var hitAppenderColumns = []string{
 	"path",
 	"hostname",
 	"referrer",
+	"device_type",
+	"browser",
 	"user_agent",
 	"viewport_width",
 	"viewport_height",
@@ -59,6 +61,8 @@ var hitAppenderValueFns = map[string]hitAppenderValueFunc{
 	"path":            func(hit *api.Hit) driver.Value { return hit.Path },
 	"hostname":        func(hit *api.Hit) driver.Value { return nullableStringPtr(hit.Hostname) },
 	"referrer":        func(hit *api.Hit) driver.Value { return nullableStringPtr(hit.Referrer) },
+	"device_type":     func(hit *api.Hit) driver.Value { return nullableStringPtr(hit.DeviceType) },
+	"browser":         func(hit *api.Hit) driver.Value { return nullableStringPtr(hit.Browser) },
 	"user_agent":      func(hit *api.Hit) driver.Value { return nullableStringPtr(hit.UserAgent) },
 	"viewport_width":  func(hit *api.Hit) driver.Value { return nullableIntPtr(hit.ViewportWidth) },
 	"viewport_height": func(hit *api.Hit) driver.Value { return nullableIntPtr(hit.ViewportHeight) },
@@ -165,46 +169,48 @@ func (s *Store) CreateHit(ctx context.Context, hit *api.Hit) error {
 }
 
 func (s *Store) CreateHitsBulk(ctx context.Context, hits []*api.Hit) error {
-	return s.createHitsBulk(ctx, hits, false)
+	return s.createHitsBulk(ctx, hits, false, nil)
 }
 
 // CreateHitsBulkUnsafe is like CreateHitsBulk but skips dirty rollup bucket tracking.
 // Use when BackfillRollups will follow shortly after (e.g. during seeding).
 func (s *Store) CreateHitsBulkUnsafe(ctx context.Context, hits []*api.Hit) error {
-	return s.createHitsBulk(ctx, hits, true)
+	return s.createHitsBulk(ctx, hits, true, nil)
 }
 
-func (s *Store) createHitsBulk(ctx context.Context, hits []*api.Hit, skipDirtyBuckets bool) error {
+func (s *Store) createHitsBulk(ctx context.Context, hits []*api.Hit, skipDirtyBuckets bool, activity func(*sql.Tx) error) error {
 	if len(hits) == 0 {
 		return nil
 	}
 
-	var dirtyBuckets []dirtyRollupBucket
-	if !skipDirtyBuckets {
-		dirtyBuckets = make([]dirtyRollupBucket, 0, len(hits)*6)
-		for _, hit := range hits {
-			if hit == nil {
-				continue
-			}
-			if hit.ID == uuid.Nil {
-				hit.ID = uuid.New()
-			}
-			if hit.Timestamp.IsZero() {
-				hit.Timestamp = time.Now()
-			}
-			dirtyBuckets = append(dirtyBuckets, dirtyBucketsForHit(hit)...)
+	dirtyBuckets := make(map[dirtyRollupBucket]struct{})
+	for _, hit := range hits {
+		if hit == nil {
+			continue
 		}
-	} else {
-		for _, hit := range hits {
-			if hit == nil {
-				continue
-			}
-			if hit.ID == uuid.Nil {
-				hit.ID = uuid.New()
-			}
-			if hit.Timestamp.IsZero() {
-				hit.Timestamp = time.Now()
-			}
+		if hit.ID == uuid.Nil {
+			hit.ID = uuid.New()
+		}
+		if hit.Timestamp.IsZero() {
+			hit.Timestamp = time.Now()
+		}
+		var ua string
+		if hit.UserAgent != nil {
+			ua = *hit.UserAgent
+		}
+		missingDevice := hit.DeviceType == nil || *hit.DeviceType == ""
+		missingBrowser := hit.Browser == nil || *hit.Browser == ""
+		switch {
+		case missingDevice && missingBrowser:
+			device, browser := ClassifyHitAgent(ua, "", "", hit.ViewportWidth)
+			hit.DeviceType, hit.Browser = &device, &browser
+		case missingDevice:
+			hit.DeviceType = new(ClassifyHitDevice(ua, "", "", hit.ViewportWidth))
+		case missingBrowser:
+			hit.Browser = new(ClassifyHitBrowser(ua))
+		}
+		if !skipDirtyBuckets {
+			addDirtyHitBuckets(dirtyBuckets, hit)
 		}
 	}
 
@@ -229,27 +235,16 @@ func (s *Store) createHitsBulk(ctx context.Context, hits []*api.Hit, skipDirtyBu
 		return nil
 	}
 
-	if len(dirtyBuckets) == 0 {
+	if len(dirtyBuckets) == 0 && activity == nil {
 		return s.withAppenderColumns(ctx, "hits", appenderColumns, appendHits)
 	}
 
-	// Mark dirty rollup buckets and append hits inside a single connection-local
-	// transaction so each ingest batch pays one DuckDB WAL commit instead of two.
-	return s.WithDuckDBSession(ctx, DuckDBSessionOptions{}, func(conn *sql.Conn) error {
-		tx, err := conn.BeginTx(ctx, nil)
-		if err != nil {
-			return fmt.Errorf("begin hit batch transaction: %w", err)
-		}
-		defer func() { _ = tx.Rollback() }()
-
+	return s.withAppenderTransaction(ctx, "hits", appenderColumns, appendHits, func(tx *sql.Tx) error {
 		if err := markDirtyRollupBucketsExec(ctx, tx, dirtyBuckets); err != nil {
-			return fmt.Errorf("mark dirty rollups before hit insert: %w", err)
-		}
-		if err := withAppenderOnConn(conn, "hits", appenderColumns, appendHits); err != nil {
 			return err
 		}
-		if err := tx.Commit(); err != nil {
-			return fmt.Errorf("commit hit batch transaction: %w", err)
+		if activity != nil {
+			return activity(tx)
 		}
 		return nil
 	})
@@ -299,7 +294,8 @@ func (s *Store) GetHits(ctx context.Context, params api.HitQueryParams) (*api.Pa
             h.id, h.site_id, h.session_id, h.page_id, h.timestamp, h.path, h.hostname, h.referrer, h.user_agent,
             h.viewport_width, h.viewport_height, h.screen_width, h.screen_height, h.language, h.country_code,
             h.region, h.city, h.provider, h.asn, h.asn_org,
-            h.utm_source, h.utm_medium, h.utm_campaign, h.utm_term, h.utm_content, h.qr_code_id, h.is_unique, h.paid_click
+            h.utm_source, h.utm_medium, h.utm_campaign, h.utm_term, h.utm_content, h.qr_code_id, h.is_unique, h.paid_click,
+            COALESCE(h.device_type, hk_device(h.user_agent, h.viewport_width)), COALESCE(h.browser, hk_browser(h.user_agent))
 	` + baseQuery // whitelisted
 
 	rows, err := s.db.QueryContext(ctx, selectQuery, args...)
@@ -314,7 +310,7 @@ func (s *Store) GetHits(ctx context.Context, params api.HitQueryParams) (*api.Pa
 		if err := rows.Scan(
 			&hit.ID, &hit.SiteID, &hit.SessionID, &hit.PageID, &hit.Timestamp, &hit.Path, &hit.Hostname, &hit.Referrer,
 			&hit.UserAgent, &hit.ViewportWidth, &hit.ViewportHeight, &hit.ScreenWidth,
-			&hit.ScreenHeight, &hit.Language, &hit.CountryCode, &hit.Region, &hit.City, &hit.Provider, &hit.ASN, &hit.ASNOrg, &hit.UTMSource, &hit.UTMMedium, &hit.UTMCampaign, &hit.UTMTerm, &hit.UTMContent, &hit.QRCodeID, &hit.IsUnique, &hit.PaidClick,
+			&hit.ScreenHeight, &hit.Language, &hit.CountryCode, &hit.Region, &hit.City, &hit.Provider, &hit.ASN, &hit.ASNOrg, &hit.UTMSource, &hit.UTMMedium, &hit.UTMCampaign, &hit.UTMTerm, &hit.UTMContent, &hit.QRCodeID, &hit.IsUnique, &hit.PaidClick, &hit.DeviceType, &hit.Browser,
 		); err != nil {
 			return nil, err
 		}
@@ -368,7 +364,8 @@ func (s *Store) getHitsSingleScan(ctx context.Context, baseQuery string, args []
 			h.id, h.site_id, h.session_id, h.page_id, h.timestamp, h.path, h.hostname, h.referrer, h.user_agent,
 			h.viewport_width, h.viewport_height, h.screen_width, h.screen_height, h.language, h.country_code,
 			h.region, h.city, h.provider, h.asn, h.asn_org,
-			h.utm_source, h.utm_medium, h.utm_campaign, h.utm_term, h.utm_content, h.qr_code_id, h.is_unique, h.paid_click
+			h.utm_source, h.utm_medium, h.utm_campaign, h.utm_term, h.utm_content, h.qr_code_id, h.is_unique, h.paid_click,
+			COALESCE(h.device_type, hk_device(h.user_agent, h.viewport_width)), COALESCE(h.browser, hk_browser(h.user_agent))
 		FROM (SELECT COUNT(*) AS total FROM matched) counts
 		LEFT JOIN (
 			SELECT p.sort_key, h.*
@@ -398,7 +395,7 @@ func (s *Store) getHitsSingleScan(ctx context.Context, baseQuery string, args []
 			&hitID, &siteID, &sessionID, &pageID, &ts, &path, &hit.Hostname, &hit.Referrer,
 			&hit.UserAgent, &hit.ViewportWidth, &hit.ViewportHeight, &hit.ScreenWidth,
 			&hit.ScreenHeight, &hit.Language, &hit.CountryCode, &hit.Region, &hit.City, &hit.Provider, &hit.ASN, &hit.ASNOrg,
-			&hit.UTMSource, &hit.UTMMedium, &hit.UTMCampaign, &hit.UTMTerm, &hit.UTMContent, &hit.QRCodeID, &hit.IsUnique, &hit.PaidClick,
+			&hit.UTMSource, &hit.UTMMedium, &hit.UTMCampaign, &hit.UTMTerm, &hit.UTMContent, &hit.QRCodeID, &hit.IsUnique, &hit.PaidClick, &hit.DeviceType, &hit.Browser,
 		); err != nil {
 			return nil, err
 		}
@@ -430,7 +427,7 @@ func hitSortColumn(field string) string {
 	case "referrer":
 		return "h.referrer"
 	case "device":
-		return "hk_device(h.viewport_width)"
+		return "COALESCE(h.device_type, hk_device(h.user_agent, h.viewport_width))"
 	default:
 		return "h.timestamp"
 	}

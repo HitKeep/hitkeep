@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"hitkeep/api"
+	"hitkeep/hklog"
 )
 
 const (
@@ -63,6 +64,23 @@ type activityCountKey struct {
 // upsert per site plus one count upsert per (site, hour), instead of two
 // writes per hit.
 func (s *Store) RecordHitActivity(ctx context.Context, hits []*api.Hit) error {
+	write, err := s.prepareHitActivity(ctx, hits)
+	if err != nil || write == nil {
+		return err
+	}
+	if err := s.Transact(ctx, write); err != nil {
+		return err
+	}
+	if s.tenantID == uuid.Nil {
+		if err := s.RecordFirstHitCloudConversions(ctx, hits); err != nil {
+			return err
+		}
+	}
+	return s.maybePruneSiteActivityCounts(ctx)
+}
+
+// Resolve tenant ownership before reserving an appender connection.
+func (s *Store) prepareHitActivity(ctx context.Context, hits []*api.Hit) (func(*sql.Tx) error, error) {
 	summaries := make(map[uuid.UUID]*siteHitActivity)
 	counts := make(map[activityCountKey]int)
 	for _, hit := range hits {
@@ -99,29 +117,19 @@ func (s *Store) RecordHitActivity(ctx context.Context, hits []*api.Hit) error {
 		counts[activityCountKey{siteID: hit.SiteID, bucketUnix: ts.Truncate(time.Hour).Unix()}]++
 	}
 
-	if len(summaries) > 0 || len(counts) > 0 {
-		tenants, err := s.resolveActivityTenants(ctx, summaries, nil, counts)
-		if err != nil {
-			return err
-		}
-		if err := s.Transact(ctx, func(tx *sql.Tx) error {
-			if err := upsertSiteHitActivitiesTx(ctx, tx, summaries, tenants); err != nil {
-				return err
-			}
-			return flushSiteActivityCountsTx(ctx, tx, counts, tenants, true)
-		}); err != nil {
-			return err
-		}
+	if len(summaries) == 0 {
+		return nil, nil
 	}
-	// Legacy shared stores own both analytics and billing tables. Preserve the
-	// direct-call behavior there; tenant-local stores defer this control write
-	// to the ingest coordinator.
-	if s.tenantID == uuid.Nil {
-		if err := s.RecordFirstHitCloudConversions(ctx, hits); err != nil {
+	tenants, err := s.resolveActivityTenants(ctx, summaries, nil, counts)
+	if err != nil {
+		return nil, err
+	}
+	return func(tx *sql.Tx) error {
+		if err := upsertSiteHitActivitiesTx(ctx, tx, summaries, tenants); err != nil {
 			return err
 		}
-	}
-	return s.maybePruneSiteActivityCounts(ctx)
+		return flushSiteActivityCountsTx(ctx, tx, counts, tenants, true)
+	}, nil
 }
 
 // RecordFirstHitCloudConversions records control-plane conversion milestones
@@ -170,6 +178,18 @@ type siteEventActivity struct {
 // RecordEventActivity summarizes the batch per site, mirroring
 // RecordHitActivity.
 func (s *Store) RecordEventActivity(ctx context.Context, events []*api.Event) error {
+	write, err := s.prepareEventActivity(ctx, events)
+	if err != nil || write == nil {
+		return err
+	}
+	if err := s.Transact(ctx, write); err != nil {
+		return err
+	}
+	return s.maybePruneSiteActivityCounts(ctx)
+}
+
+// Resolve tenant ownership before reserving an appender connection.
+func (s *Store) prepareEventActivity(ctx context.Context, events []*api.Event) (func(*sql.Tx) error, error) {
 	summaries := make(map[uuid.UUID]*siteEventActivity)
 	counts := make(map[activityCountKey]int)
 	for _, event := range events {
@@ -204,21 +224,19 @@ func (s *Store) RecordEventActivity(ctx context.Context, events []*api.Event) er
 		counts[activityCountKey{siteID: event.SiteID, bucketUnix: ts.Truncate(time.Hour).Unix()}]++
 	}
 
-	if len(summaries) > 0 || len(counts) > 0 {
-		tenants, err := s.resolveActivityTenants(ctx, nil, summaries, counts)
-		if err != nil {
-			return err
-		}
-		if err := s.Transact(ctx, func(tx *sql.Tx) error {
-			if err := upsertSiteEventActivitiesTx(ctx, tx, summaries, tenants); err != nil {
-				return err
-			}
-			return flushSiteActivityCountsTx(ctx, tx, counts, tenants, false)
-		}); err != nil {
-			return err
-		}
+	if len(summaries) == 0 {
+		return nil, nil
 	}
-	return s.maybePruneSiteActivityCounts(ctx)
+	tenants, err := s.resolveActivityTenants(ctx, nil, summaries, counts)
+	if err != nil {
+		return nil, err
+	}
+	return func(tx *sql.Tx) error {
+		if err := upsertSiteEventActivitiesTx(ctx, tx, summaries, tenants); err != nil {
+			return err
+		}
+		return flushSiteActivityCountsTx(ctx, tx, counts, tenants, false)
+	}, nil
 }
 
 func (s *Store) resolveActivityTenants(
@@ -386,18 +404,22 @@ func flushSiteActivityCountsTx(ctx context.Context, tx *sql.Tx, counts map[activ
 	return nil
 }
 
+// A cleanup failure after commit must not requeue a durable ingest batch.
+func (s *Store) pruneAfterIngest(ctx context.Context) {
+	if err := s.maybePruneSiteActivityCounts(ctx); err != nil {
+		hklog.LoggerFromContextOr(ctx, s.logger).Warn("Activity count pruning deferred", "error", err)
+	}
+}
+
 // maybePruneSiteActivityCounts garbage-collects expired hourly buckets at
 // most once per activityPruneInterval.
 func (s *Store) maybePruneSiteActivityCounts(ctx context.Context) error {
-	now := time.Now().UTC()
-
-	s.activityPruneMu.Lock()
-	due := s.lastActivityPrune.IsZero() || now.Sub(s.lastActivityPrune) >= activityPruneInterval
-	if due {
-		s.lastActivityPrune = now
+	if !s.activityPruneMu.TryLock() {
+		return nil
 	}
-	s.activityPruneMu.Unlock()
-	if !due {
+	defer s.activityPruneMu.Unlock()
+	now := time.Now().UTC()
+	if now.Sub(s.lastActivityPrune) < activityPruneInterval {
 		return nil
 	}
 
@@ -405,6 +427,7 @@ func (s *Store) maybePruneSiteActivityCounts(ctx context.Context) error {
 	if err := s.Exec(ctx, "DELETE FROM site_activity_hourly_counts WHERE bucket < ?", cutoff); err != nil {
 		return fmt.Errorf("prune site activity counts: %w", err)
 	}
+	s.lastActivityPrune = now
 	return nil
 }
 

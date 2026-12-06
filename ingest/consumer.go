@@ -17,15 +17,45 @@ import (
 	"hitkeep/webhooks"
 )
 
+type ingestEnvelope[T any] struct {
+	value          T
+	needsDedup     bool
+	boundTimestamp bool
+}
+
+func partitionIngestSplit[T any](items []ingestEnvelope[T]) (fresh, dedup []T, boundTimestamp bool) {
+	boundTimestamp = true
+	for _, item := range items {
+		if item.needsDedup {
+			dedup = append(dedup, item.value)
+			if !item.boundTimestamp {
+				boundTimestamp = false
+			}
+		} else {
+			fresh = append(fresh, item.value)
+		}
+	}
+	return fresh, dedup, boundTimestamp
+}
+
+func partitionIngestBatch[T any](items []ingestEnvelope[T]) (all, fresh, dedup []T, boundTimestamp bool) {
+	all = make([]T, len(items))
+	for i, item := range items {
+		all[i] = item.value
+	}
+	fresh, dedup, boundTimestamp = partitionIngestSplit(items)
+	return all, fresh, dedup, boundTimestamp
+}
+
 type Consumer struct {
 	tenantMgr           *database.TenantStoreManager
 	hitsConsumer        *nsq.Consumer
 	eventConsumer       *nsq.Consumer
 	vitalConsumer       *nsq.Consumer
 	visibleTimeConsumer *nsq.Consumer
-	hitBatcher          *storeBatcher[*api.Hit]
-	eventBatcher        *storeBatcher[*api.Event]
-	vitalBatcher        *storeBatcher[*api.WebVital]
+	hitBatcher          *storeBatcher[ingestEnvelope[*api.Hit]]
+	eventBatcher        *storeBatcher[ingestEnvelope[*api.Event]]
+	vitalBatcher        *storeBatcher[ingestEnvelope[*api.WebVital]]
 	visibleTimeBatcher  *storeBatcher[*visibleTimeDelivery]
 	realtime            *realtime.Broker
 	logger              *slog.Logger
@@ -43,40 +73,38 @@ func NewConsumer(tenantMgr *database.TenantStoreManager, logger *slog.Logger, le
 		logLevel:  level,
 		realtime:  realtimeBroker,
 	}
-	consumer.hitBatcher = newStoreBatcher("hit", logger, ingestBatchSize, ingestBatchFlushInterval, ingestPersistTimeout, func(store *database.Store, ctx context.Context, hits []*api.Hit) error {
-		created, err := store.CreateHitsBulkIdempotent(ctx, hits)
+	consumer.hitBatcher = newStoreBatcher("hit", logger, ingestBatchSize, ingestBatchFlushInterval, ingestPersistTimeout, func(store *database.Store, ctx context.Context, items []ingestEnvelope[*api.Hit]) error {
+		hits, fresh, dedup, boundTS := partitionIngestBatch(items)
+		created, err := store.CreateHitsBulkIngest(ctx, fresh, dedup, boundTS)
 		if err != nil {
 			return err
 		}
 		if len(created) > 0 {
-			if err := store.RecordHitActivity(ctx, created); err != nil {
-				logger.Warn("Failed to record hit activity summary after tenant persistence", "count", len(created), "error", err)
-			}
+			control := store
 			if consumer.tenantMgr != nil {
-				control := consumer.tenantMgr.Control()
-				if err := control.RecordFirstHitCloudConversions(ctx, created); err != nil {
-					logger.Warn("Failed to record first-hit conversion on control store", "count", len(created), "error", err)
-				}
+				control = consumer.tenantMgr.Control()
+			}
+			if err := control.RecordFirstHitCloudConversions(ctx, created); err != nil {
+				logger.Warn("Failed to record first-hit conversion on control store", "count", len(created), "error", err)
 			}
 			consumer.publishHitsChanged(created)
 		}
 		return consumer.emitHitGoalConversions(ctx, store, hits)
 	})
-	consumer.eventBatcher = newStoreBatcher("event", logger, ingestBatchSize, ingestBatchFlushInterval, ingestPersistTimeout, func(store *database.Store, ctx context.Context, events []*api.Event) error {
-		created, err := store.CreateEventsBulkIdempotent(ctx, events)
+	consumer.eventBatcher = newStoreBatcher("event", logger, ingestBatchSize, ingestBatchFlushInterval, ingestPersistTimeout, func(store *database.Store, ctx context.Context, items []ingestEnvelope[*api.Event]) error {
+		events, fresh, dedup, boundTS := partitionIngestBatch(items)
+		created, err := store.CreateEventsBulkIngest(ctx, fresh, dedup, boundTS)
 		if err != nil {
 			return err
 		}
 		if len(created) > 0 {
-			if err := store.RecordEventActivity(ctx, created); err != nil {
-				logger.Warn("Failed to record event activity summary after tenant persistence", "count", len(created), "error", err)
-			}
 			consumer.publishEventsChanged(created)
 		}
 		return consumer.emitEventGoalConversions(ctx, store, events)
 	})
-	consumer.vitalBatcher = newStoreBatcher("web_vital", logger, ingestBatchSize, ingestBatchFlushInterval, ingestPersistTimeout, func(store *database.Store, ctx context.Context, vitals []*api.WebVital) error {
-		created, err := store.CreateWebVitalsBulkIdempotent(ctx, vitals)
+	consumer.vitalBatcher = newStoreBatcher("web_vital", logger, ingestBatchSize, ingestBatchFlushInterval, ingestPersistTimeout, func(store *database.Store, ctx context.Context, items []ingestEnvelope[*api.WebVital]) error {
+		fresh, dedup, boundTS := partitionIngestSplit(items)
+		created, err := store.CreateWebVitalsBulkIngest(ctx, fresh, dedup, boundTS)
 		if err != nil {
 			return err
 		}
@@ -303,20 +331,20 @@ func (c *Consumer) Stop() {
 }
 
 func (c *Consumer) handleHit(m *nsq.Message) error {
-	return processMessage(m, c, c.hitBatcher, func(v *api.Hit) (uuid.UUID, *uuid.UUID, []any) {
-		return v.SiteID, &v.ID, []any{"path", v.Path}
+	return processMessage(m, c, c.hitBatcher, func(v *api.Hit) (uuid.UUID, *uuid.UUID, time.Time, []any) {
+		return v.SiteID, &v.ID, v.Timestamp, []any{"path", v.Path}
 	}, "hit")
 }
 
 func (c *Consumer) handleEvent(m *nsq.Message) error {
-	return processMessage(m, c, c.eventBatcher, func(v *api.Event) (uuid.UUID, *uuid.UUID, []any) {
-		return v.SiteID, &v.ID, []any{"name", v.Name}
+	return processMessage(m, c, c.eventBatcher, func(v *api.Event) (uuid.UUID, *uuid.UUID, time.Time, []any) {
+		return v.SiteID, &v.ID, v.Timestamp, []any{"name", v.Name}
 	}, "event")
 }
 
 func (c *Consumer) handleWebVital(m *nsq.Message) error {
-	return processMessage(m, c, c.vitalBatcher, func(v *api.WebVital) (uuid.UUID, *uuid.UUID, []any) {
-		return v.SiteID, &v.ID, []any{"metric", v.Metric, "path", v.Path}
+	return processMessage(m, c, c.vitalBatcher, func(v *api.WebVital) (uuid.UUID, *uuid.UUID, time.Time, []any) {
+		return v.SiteID, &v.ID, v.Timestamp, []any{"metric", v.Metric, "path", v.Path}
 	}, "web vital")
 }
 
@@ -327,8 +355,8 @@ type siteIdentifiable interface {
 func processMessage[T siteIdentifiable](
 	m *nsq.Message,
 	c *Consumer,
-	batcher *storeBatcher[*T],
-	identify func(*T) (uuid.UUID, *uuid.UUID, []any),
+	batcher *storeBatcher[ingestEnvelope[*T]],
+	identify func(*T) (uuid.UUID, *uuid.UUID, time.Time, []any),
 	kind string,
 ) error {
 	m.DisableAutoResponse()
@@ -343,11 +371,17 @@ func processMessage[T siteIdentifiable](
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	siteID, id, logAttrs := identify(&v)
+	siteID, id, wireTS, logAttrs := identify(&v)
+	hadCallerID := *id != uuid.Nil
 	// NSQ redelivers the original bytes even when the previous attempt committed.
-	if *id == uuid.Nil {
+	// First-attempt NSQ messages without an explicit caller ID (m.Attempts == 1)
+	// skip the unindexed DuckDB existence scan while still carrying a stable SHA1
+	// ID so any later redelivery (m.Attempts > 1) deduplicates cleanly.
+	if !hadCallerID {
 		*id = uuid.NewSHA1(siteID, []byte(kind+":"+string(m.ID[:])))
 	}
+	needsDedup := hadCallerID || m.Attempts != 1
+	boundTimestamp := !hadCallerID && !wireTS.IsZero()
 
 	store, err := c.resolveStore(ctx, siteID)
 	if err != nil {
@@ -356,9 +390,13 @@ func processMessage[T siteIdentifiable](
 		return nil
 	}
 
-	result, err := batcher.Enqueue(batchItem[*T]{
-		message:  m,
-		value:    &v,
+	result, err := batcher.Enqueue(batchItem[ingestEnvelope[*T]]{
+		message: m,
+		value: ingestEnvelope[*T]{
+			value:          &v,
+			needsDedup:     needsDedup,
+			boundTimestamp: boundTimestamp,
+		},
 		store:    store,
 		siteID:   siteID,
 		logAttrs: logAttrs,

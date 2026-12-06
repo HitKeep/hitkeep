@@ -189,11 +189,61 @@ func TestFindCustomTrackingDomainByHostnameCachedUntilInvalidated(t *testing.T) 
 	}
 }
 
+func TestCustomTrackingDomainCachedPresenceDuringCreate(t *testing.T) {
+	store := setupTenantStore(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	tenant, err := store.GetDefaultTenantID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if present, err := store.HasCustomTrackingDomains(ctx); err != nil || present {
+		t.Fatalf("initial presence = %v, err = %v", present, err)
+	}
+	// Pin the only connection so the insert cannot finish until after the cache read.
+	store.db.SetMaxOpenConns(1)
+	conn, err := store.db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	waits := store.db.Stats().WaitCount
+	done := make(chan error, 1)
+	go func() {
+		_, err := store.CreateCustomTrackingDomain(ctx, CustomTrackingDomainInput{TeamID: tenant, Host: "concurrent.test"})
+		done <- err
+	}()
+	for store.db.Stats().WaitCount == waits {
+		select {
+		case <-ctx.Done():
+			t.Fatal("create never waited for the pinned connection")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	if present, err := store.HasCustomTrackingDomains(ctx); err != nil || present {
+		t.Fatalf("presence during uncommitted create = %v, err = %v", present, err)
+	}
+	conn.Close()
+	if err := <-done; err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if present, err := store.HasCustomTrackingDomains(ctx); err != nil || !present {
+		t.Fatalf("presence after create = %v, err = %v", present, err)
+	}
+}
+
 func TestCustomTrackingDomainMutationsInvalidateHostCache(t *testing.T) {
 	store := setupTenantStore(t)
 	ctx := context.Background()
 
 	const hostname = "tracking-cache-mutations.test"
+	checkPresence := func(want bool) {
+		t.Helper()
+		if got, err := store.HasCustomTrackingDomains(ctx); err != nil || got != want {
+			t.Fatalf("tracking domains present = %v, want %v: %v", got, want, err)
+		}
+	}
+	checkPresence(false)
 
 	tenantID, err := store.GetDefaultTenantID(ctx)
 	if err != nil {
@@ -208,6 +258,7 @@ func TestCustomTrackingDomainMutationsInvalidateHostCache(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create tracking domain: %v", err)
 	}
+	checkPresence(true)
 	got, err := store.FindCustomTrackingDomainByHostname(ctx, hostname)
 	if err != nil || got == nil {
 		t.Fatalf("expected tracking domain after create, got %v (err %v)", got, err)
@@ -251,6 +302,7 @@ func TestCustomTrackingDomainMutationsInvalidateHostCache(t *testing.T) {
 	if err := store.DeleteCustomTrackingDomain(ctx, tenantID, created.ID); err != nil {
 		t.Fatalf("delete tracking domain: %v", err)
 	}
+	checkPresence(false)
 	if got, err := store.FindCustomTrackingDomainByHostname(ctx, hostname); err != nil || got != nil {
 		t.Fatalf("expected no tracking domain after delete, got %v (err %v)", got, err)
 	}
