@@ -14,8 +14,8 @@ github.com/BurntSushi/locker v0.0.0-20171006230638-a6e239ea1c69 h1:+tu3HOoMXB7RX
 github.com/BurntSushi/locker v0.0.0-20171006230638-a6e239ea1c69/go.mod h1:L1AbZdiDllfyYH5l5OkAaZtk7VkWe89bPJFmnDBNHxg=
 github.com/DataDog/zstd v1.5.8-0.20260421145859-31a7e515a571 h1:zDAogP70WYpLD6MiIjQ9tHZYmkfbFcsfGb26CMf99To=
 github.com/DataDog/zstd v1.5.8-0.20260421145859-31a7e515a571/go.mod h1:oyU0k4j1rV2Cxqy/hdGZzmVg3nJtHahZBImIK9ejcDA=
-github.com/HitKeep/skills v1.0.0 h1:n45IIyUFP5pQ+xJXvkfD3N1xXont3JvGbFY7op0bEVM=
-github.com/HitKeep/skills v1.0.0/go.mod h1:ACE2wY5s6/HKxQFsGhVdJZ6WYijEPdi7UE3WK7qrkn0=
+github.com/HitKeep/skills v1.0.1 h1:9WYmHrJrC8vzpDS1vIbKNfuE1GY/AutwDhlPVtPdKUs=
+github.com/HitKeep/skills v1.0.1/go.mod h1:ACE2wY5s6/HKxQFsGhVdJZ6WYijEPdi7UE3WK7qrkn0=
 github.com/JohannesKaufmann/dom v0.3.1 h1:J16l9JAHWgkFPR3VIPbQ1gvS0cWab6laK1q7PFL3qh0=
 github.com/JohannesKaufmann/dom v0.3.1/go.mod h1:BZPkf8ZeYrBgABjwJn9iiKt8aiCtkxpHkevms+Yp2DE=
 github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.2 h1:XFJZFWESIWlUEHHjzBuv8RvrtCWnSGlimEX17ysSDb8=
