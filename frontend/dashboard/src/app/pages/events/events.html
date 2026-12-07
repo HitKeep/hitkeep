@@ -1,24 +1,20 @@
 <div class="flex flex-col min-h-full w-full bg-[var(--p-surface-ground)] transition-colors duration-200">
     <app-report-range-toolbar [loading]="isLoading()">
-        <a
-            toolbar-right
-            pButton
-            [href]="addEventsDocsUrl"
-            target="_blank"
-            rel="noreferrer"
-            size="small"
-            icon="pi pi-external-link"
-            iconPos="right"
-            [label]="'events.docsAction' | transloco"
-            [attr.aria-label]="'events.docsAction' | transloco"
-            class="p-button-rounded p-button-secondary"
-        ></a>
+        <app-docs-link toolbar-right [href]="addEventsDocsUrl" labelKey="events.docsAction" variant="outlined" />
     </app-report-range-toolbar>
 
     @if (noSite()) {
     <app-no-site-selected icon="pi pi-globe" descriptionKey="events.noSiteDescription" />
     } @else if (needsSetup()) {
-    <app-setup-callout testId="events-setup-callout" icon="pi pi-bolt" titleKey="events.setup.title" descriptionKey="events.setup.description" docsActionKey="events.setup.docsAction" [docsUrl]="customEventsDocsUrl" />
+    <app-setup-callout
+        testId="events-setup-callout"
+        icon="pi pi-bolt"
+        titleKey="events.setup.title"
+        descriptionKey="events.setup.description"
+        docsActionKey="events.setup.docsAction"
+        [docsUrl]="customEventsDocsUrl"
+        [agentPrompt]="activeSite()?.domain ? ('events.setup.agentPrompt' | transloco: { domain: activeSite()!.domain, docsUrl: customEventsDocsUrl }) : null"
+    />
     } @else {
     <div class="hk-report-filter-bar mb-6">
         <div class="events-filter-grid">

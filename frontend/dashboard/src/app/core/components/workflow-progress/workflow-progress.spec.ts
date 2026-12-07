@@ -29,6 +29,24 @@ describe('WorkflowProgress', () => {
         expect(buttons.length).toBe(0);
     });
 
+    it('offers only incomplete steps and emits the selected step ID', () => {
+        fixture.componentRef.setInput('interactive', true);
+        fixture.componentRef.setInput('completedLabel', 'Complete');
+        fixture.detectChanges();
+        const selected: string[] = [];
+        fixture.componentInstance.stepSelected.subscribe((id) => selected.push(id));
+
+        const element = fixture.nativeElement as HTMLElement;
+        expect(element.querySelector('li .pi-check')).toBeTruthy();
+        expect(element.querySelector('li')?.textContent).toContain('Complete');
+        const buttons = element.querySelectorAll('button');
+        expect(buttons).toHaveLength(2);
+        expect(buttons[0].textContent).toContain('Upload files');
+        expect(buttons[1].textContent).toContain('Review validation');
+        buttons[1].click();
+        expect(selected).toEqual(['review']);
+    });
+
     it('marks only the current item with aria-current step', () => {
         const currentItems = fixture.nativeElement.querySelectorAll('[aria-current="step"]') as NodeListOf<HTMLElement>;
 

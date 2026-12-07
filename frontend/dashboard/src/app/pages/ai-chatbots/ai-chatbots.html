@@ -19,7 +19,15 @@
     @if (noSite()) {
     <app-no-site-selected icon="pi pi-comments" descriptionKey="aiChatbots.noSiteDescription" />
     } @else if (needsSetup()) {
-    <app-setup-callout testId="ai-chatbots-setup-callout" icon="pi pi-comments" titleKey="aiChatbots.setup.title" descriptionKey="aiChatbots.setup.description" docsActionKey="aiChatbots.setup.docsAction" [docsUrl]="docsUrl" />
+    <app-setup-callout
+        testId="ai-chatbots-setup-callout"
+        icon="pi pi-comments"
+        titleKey="aiChatbots.setup.title"
+        descriptionKey="aiChatbots.setup.description"
+        docsActionKey="aiChatbots.setup.docsAction"
+        [docsUrl]="docsUrl"
+        [agentPrompt]="activeSite()?.domain ? ('aiChatbots.setup.agentPrompt' | transloco: { domain: activeSite()!.domain, docsUrl: docsUrl }) : null"
+    />
     } @else {
     <app-kpi-comparison-cards [cards]="kpiCards()" [currentPeriod]="seriesRange()" gridClass="grid grid-cols-2 lg:grid-cols-3" class="mb-6" />
 

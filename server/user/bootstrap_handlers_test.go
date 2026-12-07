@@ -128,7 +128,7 @@ func (c bootstrapClusterState) GetLeaderAddr() string { return "private-node.exa
 
 func TestAssistantConnectionResponse(t *testing.T) {
 	t.Parallel()
-	h, store, _ := setupUserSecurityTestEnv(t)
+	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
 	provider := bootstrapOAuthProvider(t, h, true)
 	disabledProvider := bootstrapOAuthProvider(t, h, false)
@@ -156,7 +156,7 @@ func TestAssistantConnectionResponse(t *testing.T) {
 			h.ctx.Cluster = nil
 			h.ctx.OAuthProvider = provider
 			tc.configure()
-			got := h.assistantConnectionResponse()
+			got := h.assistantConnectionResponse(t.Context(), userID)
 			if got.Enabled != tc.wantEnabled {
 				t.Fatalf("enabled=%v, want %v", got.Enabled, tc.wantEnabled)
 			}
@@ -166,6 +166,9 @@ func TestAssistantConnectionResponse(t *testing.T) {
 			}
 			if got.Endpoint != wantEndpoint {
 				t.Fatalf("endpoint=%q, want %q", got.Endpoint, wantEndpoint)
+			}
+			if got.Connected {
+				t.Fatalf("connected=true without grant, want false")
 			}
 		})
 	}

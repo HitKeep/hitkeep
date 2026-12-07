@@ -97,8 +97,24 @@
         } }
     </section>
 
+    @let assistant = assistants(); @if (assistant.enabled && assistant.endpoint && !assistant.connected) {
+    <aside class="site-settings-card tracking-assistant" aria-labelledby="tracking-assistant-title" data-testid="tracking-assistant-banner">
+        <div class="site-settings-card__title-row">
+            <i class="pi pi-sparkles text-primary" aria-hidden="true"></i>
+            <div>
+                <h2 id="tracking-assistant-title" class="tracking-install__label">{{ "sites.tracking.assistantBanner.title" | transloco }}</h2>
+                <p class="tracking-install__description">{{ "sites.tracking.assistantBanner.description" | transloco }}</p>
+            </div>
+        </div>
+        <a pButton routerLink="/integration/assistants" severity="secondary" [outlined]="true" size="small">
+            <span pButtonLabel>{{ "sites.tracking.assistantBanner.action" | transloco }}</span>
+            <i pButtonIcon class="pi pi-arrow-right" aria-hidden="true"></i>
+        </a>
+    </aside>
+    } @let currentInstallMethod = installMethod();
     <app-settings-card [title]="installTitle()" [subtitle]="'sites.tracking.install.subtitle' | transloco" icon="pi pi-code">
-        <div settings-card-header>
+        <div settings-card-header class="tracking-install__methods">
+            <span id="tracking-install-method-label" class="sr-only">{{ "sites.tracking.install.methodLabel" | transloco }}</span>
             <p-selectbutton
                 [options]="installMethodOptions()"
                 [ngModel]="installMethod()"
@@ -108,30 +124,19 @@
                 optionValue="value"
                 [allowEmpty]="false"
                 size="small"
-                [attr.aria-label]="'sites.tracking.install.methodLabel' | transloco"
+                ariaLabelledBy="tracking-install-method-label"
                 data-testid="tracking-install-method"
             />
         </div>
 
         <div settings-card-body class="tracking-install">
-            @let currentInstallMethod = installMethod(); @switch (currentInstallMethod) { @case ("script") {
+            @switch (currentInstallMethod) { @case ("script") {
             <p class="tracking-install__description">{{ "sites.tracking.install.script.description" | transloco }}</p>
             <app-code-block [code]="snippetCode()" [wrap]="true" data-testid="tracking-snippet" />
-            @if (site(); as installSite) {
-            <app-copy-control
-                class="justify-self-start"
-                [value]="'sites.tracking.install.assistant.prompt' | transloco: { domain: installSite.domain, snippet: snippetCode(), verifier: ('sites.tracking.verifier.title' | transloco) }"
-                labelKey="sites.tracking.install.assistant.copyAction"
-                ariaLabelKey="sites.tracking.install.assistant.copyAction"
-                [text]="true"
-                size="small"
-                data-testid="tracking-copy-assistant-prompt"
-            />
-            } } @case ("npm") {
+            } @case ("npm") {
             <p class="tracking-install__description">{{ "sites.tracking.install.npm.description" | transloco }}</p>
             <app-code-block [code]="npmInstallCommand" [label]="'sites.tracking.install.npm.installStep' | transloco" data-testid="tracking-npm-install" />
             <app-code-block [code]="npmInitSnippet()" [label]="'sites.tracking.install.npm.initStep' | transloco" [wrap]="true" data-testid="tracking-npm-init" />
-
             } @case ("wordpress") {
             <p class="tracking-install__description">{{ "sites.tracking.install.wordpress.description" | transloco }}</p>
 
@@ -143,12 +148,13 @@
                 </div>
                 <span class="site-settings-field-hint">{{ "sites.tracking.install.wordpress.urlHint" | transloco }}</span>
             </div>
-
             } @case ("server") {
             <p class="tracking-install__description">{{ "sites.tracking.install.server.description" | transloco }}</p>
             <app-code-block [code]="serverIngestSnippet()" [wrap]="true" data-testid="tracking-server-snippet" />
-            <p-message severity="info" styleClass="w-full">{{ "sites.tracking.install.server.tokenHint" | transloco }}</p-message>
-
+            <p class="tracking-install__description flex items-start gap-2">
+                <i class="pi pi-info-circle mt-1" aria-hidden="true"></i>
+                <span>{{ "sites.tracking.install.server.tokenHint" | transloco }}</span>
+            </p>
             } @default never; } @if (currentInstallMethod === "script" || currentInstallMethod === "npm") {
             <div class="tracking-install__disclosure">
                 <p-fieldset [dt]="fieldsetDesignTokens" [toggleable]="true" [collapsed]="true" data-testid="tracking-advanced-options">
@@ -179,7 +185,7 @@
                                 <p-select
                                     inputId="tracking-domain-select"
                                     ariaLabelledBy="tracking-domain-label"
-                                    styleClass="w-full"
+                                    class="w-full"
                                     [options]="trackingDomainSelectOptions()"
                                     optionLabel="label"
                                     optionValue="value"
@@ -191,13 +197,12 @@
                             </div>
                         </div>
 
-                        @if (currentInstallMethod === "script") {
                         <div class="site-settings-toggle-row">
                             <div class="site-settings-toggle-row__text">
                                 <label id="collect-dnt-label" for="collect-dnt-switch" class="site-settings-toggle-row__title">{{ "sites.tracking.collectDntLabel" | transloco }}</label>
                                 <span class="site-settings-field-hint">{{ "sites.tracking.collectDntDescription" | transloco }}</span>
                             </div>
-                            <p-toggleswitch inputId="collect-dnt-switch" ariaLabelledBy="collect-dnt-label" styleClass="shrink-0" [formControl]="trackingForm.collectDnt().control()" />
+                            <p-toggleswitch inputId="collect-dnt-switch" ariaLabelledBy="collect-dnt-label" class="shrink-0" [formControl]="trackingForm.collectDnt().control()" />
                         </div>
 
                         <div class="site-settings-toggle-row">
@@ -205,7 +210,7 @@
                                 <label id="disable-beacon-label" for="disable-beacon-switch" class="site-settings-toggle-row__title">{{ "sites.tracking.disableBeaconLabel" | transloco }}</label>
                                 <span class="site-settings-field-hint">{{ "sites.tracking.disableBeaconDescription" | transloco }}</span>
                             </div>
-                            <p-toggleswitch inputId="disable-beacon-switch" ariaLabelledBy="disable-beacon-label" styleClass="shrink-0" [formControl]="trackingForm.disableBeacon().control()" />
+                            <p-toggleswitch inputId="disable-beacon-switch" ariaLabelledBy="disable-beacon-label" class="shrink-0" [formControl]="trackingForm.disableBeacon().control()" />
                         </div>
 
                         <div class="site-settings-toggle-row">
@@ -213,16 +218,15 @@
                                 <label id="web-vitals-label" for="web-vitals-switch" class="site-settings-toggle-row__title">{{ "sites.tracking.webVitalsLabel" | transloco }}</label>
                                 <span class="site-settings-field-hint">{{ "sites.tracking.webVitalsDescription" | transloco }}</span>
                             </div>
-                            <p-toggleswitch inputId="web-vitals-switch" ariaLabelledBy="web-vitals-label" styleClass="shrink-0" [formControl]="trackingForm.enableWebVitals().control()" />
+                            <p-toggleswitch inputId="web-vitals-switch" ariaLabelledBy="web-vitals-label" class="shrink-0" [formControl]="trackingForm.enableWebVitals().control()" />
                         </div>
-                        }
 
                         <div class="site-settings-toggle-row">
                             <div class="site-settings-toggle-row__text">
                                 <label id="paid-signals-label" for="paid-signals-switch" class="site-settings-toggle-row__title">{{ "sites.tracking.paidSignalsLabel" | transloco }}</label>
                                 <span class="site-settings-field-hint">{{ "sites.tracking.paidSignalsDescription" | transloco }}</span>
                             </div>
-                            <p-toggleswitch inputId="paid-signals-switch" ariaLabelledBy="paid-signals-label" styleClass="shrink-0" [formControl]="trackingForm.enablePaidSignals().control()" />
+                            <p-toggleswitch inputId="paid-signals-switch" ariaLabelledBy="paid-signals-label" class="shrink-0" [formControl]="trackingForm.enablePaidSignals().control()" />
                         </div>
 
                         <div class="site-settings-toggle-row">
@@ -230,10 +234,9 @@
                                 <label id="visible-time-label" for="visible-time-switch" class="site-settings-toggle-row__title">{{ "sites.tracking.visibleTimeLabel" | transloco }}</label>
                                 <span class="site-settings-field-hint">{{ "sites.tracking.visibleTimeDescription" | transloco }}</span>
                             </div>
-                            <p-toggleswitch inputId="visible-time-switch" ariaLabelledBy="visible-time-label" styleClass="shrink-0" [formControl]="trackingForm.enableVisibleTime().control()" />
+                            <p-toggleswitch inputId="visible-time-switch" ariaLabelledBy="visible-time-label" class="shrink-0" [formControl]="trackingForm.enableVisibleTime().control()" />
                         </div>
 
-                        @if (currentInstallMethod === "script") {
                         <div class="site-settings-subsection">
                             <h4>{{ "sites.tracking.autoTrackingTitle" | transloco }}</h4>
                             <p>{{ "sites.tracking.autoTrackingDescription" | transloco }}</p>
@@ -244,7 +247,7 @@
                                 <label id="outbound-tracking-label" for="outbound-tracking-switch" class="site-settings-toggle-row__title">{{ "sites.tracking.outboundTrackingLabel" | transloco }}</label>
                                 <span class="site-settings-field-hint">{{ "sites.tracking.outboundTrackingDescription" | transloco }}</span>
                             </div>
-                            <p-toggleswitch inputId="outbound-tracking-switch" ariaLabelledBy="outbound-tracking-label" styleClass="shrink-0" [formControl]="trackingForm.trackOutbound().control()" />
+                            <p-toggleswitch inputId="outbound-tracking-switch" ariaLabelledBy="outbound-tracking-label" class="shrink-0" [formControl]="trackingForm.trackOutbound().control()" />
                         </div>
 
                         <div class="site-settings-toggle-row">
@@ -252,7 +255,7 @@
                                 <label id="download-tracking-label" for="download-tracking-switch" class="site-settings-toggle-row__title">{{ "sites.tracking.downloadTrackingLabel" | transloco }}</label>
                                 <span class="site-settings-field-hint">{{ "sites.tracking.downloadTrackingDescription" | transloco }}</span>
                             </div>
-                            <p-toggleswitch inputId="download-tracking-switch" ariaLabelledBy="download-tracking-label" styleClass="shrink-0" [formControl]="trackingForm.trackDownloads().control()" />
+                            <p-toggleswitch inputId="download-tracking-switch" ariaLabelledBy="download-tracking-label" class="shrink-0" [formControl]="trackingForm.trackDownloads().control()" />
                         </div>
 
                         <div class="site-settings-toggle-row">
@@ -260,7 +263,7 @@
                                 <label id="form-tracking-label" for="form-tracking-switch" class="site-settings-toggle-row__title">{{ "sites.tracking.formTrackingLabel" | transloco }}</label>
                                 <span class="site-settings-field-hint">{{ "sites.tracking.formTrackingDescription" | transloco }}</span>
                             </div>
-                            <p-toggleswitch inputId="form-tracking-switch" ariaLabelledBy="form-tracking-label" styleClass="shrink-0" [formControl]="trackingForm.trackForms().control()" />
+                            <p-toggleswitch inputId="form-tracking-switch" ariaLabelledBy="form-tracking-label" class="shrink-0" [formControl]="trackingForm.trackForms().control()" />
                         </div>
 
                         <div class="site-settings-toggle-row">
@@ -268,19 +271,27 @@
                                 <label id="declarative-events-label" for="declarative-events-switch" class="site-settings-toggle-row__title">{{ "sites.tracking.install.script.declarativeEventsLabel" | transloco }}</label>
                                 <span class="site-settings-field-hint">{{ "sites.tracking.install.script.declarativeEventsDescription" | transloco }}</span>
                             </div>
-                            <p-toggleswitch inputId="declarative-events-switch" ariaLabelledBy="declarative-events-label" styleClass="shrink-0" [formControl]="trackingForm.enableDeclarativeEvents().control()" />
+                            <p-toggleswitch inputId="declarative-events-switch" ariaLabelledBy="declarative-events-label" class="shrink-0" [formControl]="trackingForm.enableDeclarativeEvents().control()" />
                         </div>
-                        }
                     </div>
                 </p-fieldset>
             </div>
             }
+        </div>
 
-            <div class="tracking-install__links">
-                @for (link of installLinks[installMethod()]; track link.testId) {
-                <app-docs-link [href]="link.href" [labelKey]="link.labelKey" [variant]="link.variant" [testId]="link.testId" />
-                }
-            </div>
+        <div settings-card-footer class="tracking-install__actions">
+            @if (assistantPrompt(); as prompt) {
+            <app-copy-control
+                [value]="prompt"
+                labelKey="sites.tracking.install.assistant.copyAction"
+                ariaLabelKey="sites.tracking.install.assistant.copyAction"
+                [outlined]="true"
+                size="small"
+                [attr.data-testid]="currentInstallMethod === 'script' ? 'tracking-copy-assistant-prompt' : 'tracking-' + currentInstallMethod + '-copy-assistant-prompt'"
+            />
+            } @for (link of installLinks[currentInstallMethod]; track link.testId) {
+            <app-docs-link [href]="link.href" [labelKey]="link.labelKey" [variant]="link.variant" [testId]="link.testId" />
+            }
         </div>
     </app-settings-card>
 </div>

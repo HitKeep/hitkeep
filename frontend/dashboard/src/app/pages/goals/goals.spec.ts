@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ApplicationRef, signal } from '@angular/core';
 import { TranslocoTestingModule } from '@jsverse/transloco';
@@ -9,6 +11,7 @@ import { provideRouter } from '@angular/router';
 import { AnalyticsService } from '@services/analytics.service';
 import { StatsService } from '@features/analytics/services/stats.service';
 import { SiteService } from '@features/sites/services/site.service';
+import en from '../../../../public/i18n/en.json';
 import { Goals } from './goals';
 import { AccessService } from '@services/access.service';
 import { ConfirmationService } from '@openng/optimus-ui/api';
@@ -54,46 +57,7 @@ describe('Goals', () => {
         await TestBed.configureTestingModule({
             imports: [
                 TranslocoTestingModule.forRoot({
-                    langs: {
-                        en: {
-                            nav: { goals: 'Goals' },
-                            common: {
-                                kpis: { conversionRate: 'Conversion rate' },
-                                metricGroups: {
-                                    content: 'Content',
-                                    acquisition: 'Acquisition',
-                                    audience: 'Audience',
-                                    location: 'Location',
-                                    network: 'Network'
-                                },
-                                metrics: {
-                                    topPages: 'Top pages',
-                                    topSources: 'Top sources',
-                                    devices: 'Devices',
-                                    countries: 'Countries',
-                                    cities: 'Cities',
-                                    providers: 'Providers',
-                                    asns: 'ASNs'
-                                },
-                                filters: {
-                                    page: 'Page: {{value}}',
-                                    source: 'Source: {{value}}',
-                                    device: 'Device: {{value}}',
-                                    country: 'Country: {{value}}',
-                                    city: 'City: {{value}}',
-                                    provider: 'Provider: {{value}}',
-                                    asn: 'ASN: {{value}}'
-                                }
-                            },
-                            dashboard: { kpis: { uniqueSessions: 'Unique sessions' } },
-                            goals: {
-                                kpis: {
-                                    totalGoals: 'Goals',
-                                    conversions: 'Conversions'
-                                }
-                            }
-                        }
-                    },
+                    langs: { en },
                     translocoConfig: {
                         availableLangs: ['en'],
                         defaultLang: 'en'
@@ -118,6 +82,8 @@ describe('Goals', () => {
                 { provide: AccessService, useValue: { canSite: () => true } },
                 ConfirmationService,
                 provideRouter([]),
+                provideHttpClient(),
+                provideHttpClientTesting(),
                 {
                     provide: TranslocoLocaleService,
                     useValue: {
@@ -132,6 +98,20 @@ describe('Goals', () => {
                 { provide: TRANSLOCO_LOCALE_LANG_MAPPING, useValue: { en: 'en-US' } }
             ]
         }).compileComponents();
+    });
+
+    it('opens the first goal editor from setup without rendering an empty report', async () => {
+        analyticsServiceStub.getGoals.mockReturnValueOnce(of([]));
+        const fixture = TestBed.createComponent(Goals);
+        await fixture.whenStable();
+
+        const page: HTMLElement = fixture.nativeElement;
+        const callout = page.querySelector('[data-testid="goals-setup-callout"]')!;
+        expect(page.querySelector('app-conversion-subject-card')).toBeNull();
+        expect(page.querySelector('app-report-range-toolbar')).toBeNull();
+        expect(callout.querySelector('[data-testid="setup-callout-copy-agent-prompt"]')).not.toBeNull();
+        callout.querySelector<HTMLButtonElement>('[data-testid="setup-callout-primary-action"] button')!.click();
+        expect(fixture.componentInstance['editorVisible']()).toBe(true);
     });
 
     it('presents one reporting subject and exactly three conversion KPIs', async () => {

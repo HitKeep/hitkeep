@@ -21,7 +21,7 @@ test("webhook admin can create, test, inspect, rotate, and delete an endpoint", 
         await login(page, "/integration/webhooks");
         await expect(page.getByText("Send signed operational events to your systems without delaying product actions.")).toBeVisible();
 
-        await page.getByTestId("create-webhook").click();
+        await page.getByRole("button", { name: "Create webhook" }).click();
         await page.getByLabel("Name").fill("E2E receiver");
         await page.getByLabel("Destination URL").fill(`http://127.0.0.1:${address.port}/hitkeep`);
         await page.locator(".event-options label", { hasText: "goal.created" }).getByRole("checkbox").check();

@@ -289,10 +289,16 @@ func (m *TenantStoreManager) ResolveSiteStore(ctx context.Context, siteID uuid.U
 // GetUserOnboarding keeps account and team progress on the control plane but
 // reads first-hit and automatic-event activity from each owning tenant store.
 func (m *TenantStoreManager) GetUserOnboarding(ctx context.Context, userID uuid.UUID) (*api.UserOnboarding, error) {
+	return m.GetUserOnboardingWithOptions(ctx, userID, OnboardingOptions{})
+}
+
+// GetUserOnboardingWithOptions keeps account and team progress on the control
+// plane while reading site activity from each owning tenant store.
+func (m *TenantStoreManager) GetUserOnboardingWithOptions(ctx context.Context, userID uuid.UUID, opts OnboardingOptions) (*api.UserOnboarding, error) {
 	if m == nil || m.shared == nil {
 		return nil, fmt.Errorf("tenant store manager is not configured")
 	}
-	return m.shared.GetUserOnboardingWithResolver(ctx, userID, func(ctx context.Context, siteID uuid.UUID) (*Store, error) {
+	return m.shared.GetUserOnboardingWithOptions(ctx, userID, opts, func(ctx context.Context, siteID uuid.UUID) (*Store, error) {
 		store, _, err := m.ResolveSiteStore(ctx, siteID)
 		return store, err
 	})

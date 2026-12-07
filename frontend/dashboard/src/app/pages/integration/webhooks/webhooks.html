@@ -2,25 +2,19 @@
     <p class="webhooks-page__subtitle webhooks-page__subtitle--intro">{{ "integration.webhooks.subtitle" | transloco }}</p>
 
     <main class="webhooks-page__content">
+        @let agentPrompt = canManageCurrentScope() ? ('integration.webhooks.agentPrompt' | transloco: { target: scope() === 'site' ? activeSite()?.domain : ('integration.webhooks.scopes.instance' | transloco) }) : null; @if (scopeOptions().length) {
         <header class="webhooks-toolbar">
-            <div class="webhooks-scope" role="group" [attr.aria-label]="'integration.webhooks.scopes.label' | transloco">
-                @if (canManageSite()) {
-                <button type="button" [class.is-active]="scope() === 'site'" [attr.aria-pressed]="scope() === 'site'" (click)="switchScope('site')">
-                    <i class="pi pi-globe" aria-hidden="true"></i>
-                    {{ "integration.webhooks.scopes.site" | transloco }}
-                </button>
-                } @if (canManageInstance()) {
-                <button type="button" [class.is-active]="scope() === 'instance'" [attr.aria-pressed]="scope() === 'instance'" (click)="switchScope('instance')">
-                    <i class="pi pi-server" aria-hidden="true"></i>
-                    {{ "integration.webhooks.scopes.instance" | transloco }}
-                </button>
-                }
+            <span id="webhooks-scope-label" class="sr-only">{{ 'integration.webhooks.scopes.label' | transloco }}</span>
+            <p-selectbutton [options]="scopeOptions()" [ngModel]="scope()" (ngModelChange)="switchScope($event)" optionLabel="label" optionValue="value" [allowEmpty]="false" ariaLabelledBy="webhooks-scope-label" size="small" />
+            @if (webhooks().length && canManageCurrentScope()) {
+            <div class="webhooks-toolbar__actions">
+                <app-copy-control [value]="agentPrompt" labelKey="common.copyAgentPrompt" ariaLabelKey="common.copyAgentPrompt" [outlined]="true" size="small" data-testid="webhooks-copy-agent-prompt" />
+                <p-button data-testid="create-webhook" icon="pi pi-plus" [label]="'integration.webhooks.actions.create' | transloco" (onClick)="openCreate()" />
             </div>
-            <div class="webhooks-toolbar__actions">@if (canManageCurrentScope()) { <p-button data-testid="create-webhook" icon="pi pi-plus" [label]="'integration.webhooks.actions.create' | transloco" (onClick)="openCreate()" /> }</div>
+            }
         </header>
-
-        @if (feedback(); as state) {
-        <p-message [severity]="state.severity" [text]="state.key | transloco" />
+        } @if (feedback(); as state) {
+        <p-message [severity]="state.severity">{{ state.key | transloco }}</p-message>
         } @if (revealedSecret(); as secret) {
         <app-one-time-credential [value]="secret" titleKey="integration.webhooks.secret.title" descriptionKey="integration.webhooks.secret.message" copyLabelKey="integration.webhooks.secret.copy" />
         } @if (!canManageInstance() && !canManageSite()) {
@@ -29,8 +23,18 @@
         <app-page-state titleKey="integration.webhooks.empty.noSiteTitle" messageKey="integration.webhooks.empty.noSiteMessage" icon="pi pi-globe" />
         } @else if (loading() && webhooks().length === 0) {
         <p class="text-sm text-[var(--p-text-muted-color)]">{{ "common.loading" | transloco }}</p>
+        } @else if (feedback()?.key === 'integration.webhooks.feedback.loadError') {
+        <p-button class="justify-self-start" icon="pi pi-refresh" [label]="'integration.webhooks.actions.refresh' | transloco" [outlined]="true" size="small" (onClick)="load()" />
         } @else if (!loading() && webhooks().length === 0) {
-        <app-page-state titleKey="integration.webhooks.empty.title" messageKey="integration.webhooks.empty.message" icon="pi pi-send" />
+        <app-setup-callout
+            testId="webhooks-setup-callout"
+            icon="pi pi-send"
+            titleKey="integration.webhooks.empty.title"
+            descriptionKey="integration.webhooks.empty.message"
+            [primaryActionLabelKey]="canManageCurrentScope() ? 'integration.webhooks.actions.create' : null"
+            (primaryActionClicked)="openCreate()"
+            [agentPrompt]="agentPrompt"
+        />
         } @else if (webhooks().length > 0) {
         <app-table
             [value]="webhooks()"

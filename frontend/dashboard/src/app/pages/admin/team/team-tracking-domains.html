@@ -70,6 +70,17 @@
             </div>
         </div>
 
+        <div class="flex flex-wrap items-center gap-2">
+            <app-copy-control
+                [value]="'admin.team.settings.trackingDomains.agentPrompt' | transloco: { hostname: domain.hostname, txtName: domain.dns_txt_name, txtValue: domain.dns_txt_value, target: domain.dns_target || '-' }"
+                labelKey="common.copyAgentPrompt"
+                ariaLabelKey="common.copyAgentPrompt"
+                [outlined]="true"
+                size="small"
+                data-testid="tracking-domain-copy-agent-prompt"
+            />
+        </div>
+
         <div class="site-settings-status-grid" [attr.aria-label]="'admin.team.settings.trackingDomains.checksLabel' | transloco">
             <div>
                 <span>{{ 'admin.team.settings.trackingDomains.checks.ownership' | transloco }}</span>

@@ -790,6 +790,7 @@ export interface FunnelStats {
 export interface AssistantConnection {
     enabled: boolean;
     endpoint?: string;
+    connected?: boolean;
 }
 
 export interface NativeAuthStatus {

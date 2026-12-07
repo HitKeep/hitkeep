@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, inject, model, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, model, signal } from '@angular/core';
 
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
@@ -13,7 +14,6 @@ import { SiteService } from '@features/sites/services/site.service';
 import { domainValidator, sanitizeDomainInput } from '@features/sites/utils/domain-validator';
 @Component({
     selector: 'app-add-site-dialog',
-    standalone: true,
     imports: [ReactiveFormsModule, ButtonModule, DialogShell, InputTextModule, MessageModule, TranslocoPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
@@ -30,20 +30,23 @@ import { domainValidator, sanitizeDomainInput } from '@features/sites/utils/doma
             (primaryAction)="onSubmit()"
         >
             <form (submit)="onSubmit($event)" class="flex flex-col gap-6 pt-2" novalidate>
-                <!-- Instructions -->
-                <div class="bg-[var(--p-surface-50)] dark:bg-[var(--p-surface-800)] p-3 rounded-md border border-[var(--p-surface-border)] flex gap-3">
-                    <i class="pi pi-info-circle text-[var(--p-primary-color)] mt-0.5"></i>
-                    <div class="text-sm text-[var(--p-text-muted-color)] leading-relaxed">
+                <aside class="flex gap-3 rounded-border border border-surface bg-emphasis p-3">
+                    <i class="pi pi-info-circle mt-0.5 text-primary" aria-hidden="true"></i>
+                    <div class="text-sm leading-relaxed text-muted-color">
                         {{ 'sites.addDialog.instructionsLine1' | transloco: { apex: 'example.com', subdomain: 'blog.example.com' } }}<br />
                         {{ 'sites.addDialog.instructionsLine2' | transloco: { www: 'www' } }}
                     </div>
-                </div>
+                </aside>
 
                 <div class="flex flex-col gap-2">
-                    <label for="domain" class="font-semibold text-sm text-[var(--p-text-color)]">{{ 'sites.addDialog.domainLabel' | transloco }}</label>
+                    <label for="domain" class="text-sm font-semibold text-color">{{ 'sites.addDialog.domainLabel' | transloco }}</label>
                     <input
                         pInputText
                         id="domain"
+                        autocapitalize="none"
+                        spellcheck="false"
+                        [attr.aria-invalid]="isInvalid() ? true : null"
+                        [attr.aria-describedby]="isInvalid() ? 'add-site-domain-error' : null"
                         [formControl]="form.domain().control()"
                         [placeholder]="'sites.addDialog.domainPlaceholder' | transloco"
                         class="w-full"
@@ -52,20 +55,18 @@ import { domainValidator, sanitizeDomainInput } from '@features/sites/utils/doma
                         [class.ng-dirty]="form.domain().dirty()"
                     />
 
-                    <!-- Validation Messages -->
                     @if (isInvalid()) {
-                        @if (form.domain().control().hasError('required')) {
-                            <small class="text-red-500">{{ 'sites.addDialog.errors.domainRequired' | transloco }}</small>
-                        }
-                        @if (form.domain().control().hasError('pattern')) {
-                            <small class="text-red-500">{{ 'sites.addDialog.errors.domainInvalid' | transloco }}</small>
-                        }
-                        @if (form.domain().control().hasError('containsProtocol')) {
-                            <small class="text-red-500">{{ 'sites.addDialog.errors.removeProtocol' | transloco }}</small>
-                        }
-                        @if (form.domain().control().hasError('containsWww')) {
-                            <small class="text-red-500">{{ 'sites.addDialog.errors.removeWww' | transloco }}</small>
-                        }
+                        <p-message id="add-site-domain-error" severity="error" variant="simple" size="small" role="status">
+                            @if (form.domain().control().hasError('required')) {
+                                {{ 'sites.addDialog.errors.domainRequired' | transloco }}
+                            } @else if (form.domain().control().hasError('containsProtocol')) {
+                                {{ 'sites.addDialog.errors.removeProtocol' | transloco }}
+                            } @else if (form.domain().control().hasError('containsWww')) {
+                                {{ 'sites.addDialog.errors.removeWww' | transloco }}
+                            } @else {
+                                {{ 'sites.addDialog.errors.domainInvalid' | transloco }}
+                            }
+                        </p-message>
                     }
                     @if (createError() === 'sites.addDialog.errors.quota' && bootstrap.cloudHosted()) {
                         <p-message severity="warn">
@@ -73,7 +74,7 @@ import { domainValidator, sanitizeDomainInput } from '@features/sites/utils/doma
                             <p-button type="button" variant="text" [label]="'cloud.retentionNotice.upgradeAction' | transloco" (onClick)="openUpgrade()" />
                         </p-message>
                     } @else if (createError()) {
-                        <small class="text-red-500">{{ createError() | transloco }}</small>
+                        <p-message severity="error" variant="simple" size="small" role="status">{{ createError() | transloco }}</p-message>
                     }
                 </div>
             </form>
@@ -84,7 +85,8 @@ export class AddSiteDialog {
     visible = model<boolean>(false);
     protected readonly bootstrap = inject(DashboardBootstrapService);
     private readonly router = inject(Router);
-    private siteService = inject(SiteService);
+    private readonly destroyRef = inject(DestroyRef);
+    private readonly siteService = inject(SiteService);
     protected isSubmitting = signal(false);
     protected createError = signal<string | null>(null);
     private readonly formModel = signal({
@@ -130,17 +132,20 @@ export class AddSiteDialog {
         this.createError.set(null);
 
         const firstSite = this.siteService.sites().length === 0;
-        this.siteService.createSite(domain).subscribe({
-            next: (site) => {
-                if (firstSite) void this.router.navigate(['/sites', site.id, 'settings', 'tracking']);
-                this.onDialogVisibleChange(false);
-            },
-            error: (err) => {
-                const message = typeof err.error === 'string' ? err.error : err.error?.message;
-                const quota = err.status === 402 || err.error?.code === 'site_limit_reached' || (typeof message === 'string' && message.trim().toLowerCase() === 'site limit reached');
-                this.createError.set(quota && this.bootstrap.cloudHosted() ? 'sites.addDialog.errors.quota' : 'sites.addDialog.errors.createFailed');
-                this.isSubmitting.set(false);
-            }
-        });
+        this.siteService
+            .createSite(domain)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (site) => {
+                    if (firstSite) void this.router.navigate(['/sites', site.id, 'settings', 'tracking']);
+                    this.onDialogVisibleChange(false);
+                },
+                error: (err) => {
+                    const message = typeof err.error === 'string' ? err.error : err.error?.message;
+                    const quota = err.status === 402 || err.error?.code === 'site_limit_reached' || (typeof message === 'string' && message.trim().toLowerCase() === 'site limit reached');
+                    this.createError.set(quota && this.bootstrap.cloudHosted() ? 'sites.addDialog.errors.quota' : 'sites.addDialog.errors.createFailed');
+                    this.isSubmitting.set(false);
+                }
+            });
     }
 }

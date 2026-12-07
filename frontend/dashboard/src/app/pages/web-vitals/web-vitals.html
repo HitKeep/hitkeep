@@ -21,7 +21,15 @@
         <span>{{ "common.loadingSiteData" | transloco }}</span>
     </div>
     } @else if (needsSetup()) {
-    <app-setup-callout testId="web-vitals-setup-callout" icon="pi pi-gauge" titleKey="webVitals.setup.title" descriptionKey="webVitals.setup.description" docsActionKey="webVitals.setup.docsAction" [docsUrl]="docsUrl" />
+    <app-setup-callout
+        testId="web-vitals-setup-callout"
+        icon="pi pi-gauge"
+        titleKey="webVitals.setup.title"
+        descriptionKey="webVitals.setup.description"
+        docsActionKey="webVitals.setup.docsAction"
+        [docsUrl]="docsUrl"
+        [agentPrompt]="siteService.activeSite()?.domain ? ('webVitals.setup.agentPrompt' | transloco: { domain: siteService.activeSite()!.domain, docsUrl: docsUrl }) : null"
+    />
     } @else if (siteService.activeSite()) { @if (errorKey()) {
     <div class="mb-4 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">{{ errorKey()! | transloco }}</div>
     }

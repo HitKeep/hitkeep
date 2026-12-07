@@ -8,7 +8,6 @@ type CopyButtonSize = 'small' | 'large';
 
 @Component({
     selector: 'app-copy-control',
-    standalone: true,
     imports: [ButtonModule, CdkCopyToClipboard, TranslocoPipe],
     templateUrl: './copy-control.html',
     styleUrl: './copy-control.css',
@@ -24,6 +23,7 @@ export class CopyControl {
     readonly failedLabelKey = input('common.copyControl.failed');
     readonly ariaLabelKey = input('common.copyControl.ariaLabel');
     readonly disabled = input(false);
+    readonly outlined = input(false);
     readonly text = input(false);
     readonly rounded = input(false);
     readonly fluid = input(false);

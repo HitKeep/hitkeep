@@ -11,6 +11,7 @@ import { TranslocoLocaleService } from '@jsverse/transloco-locale';
 import { CardModule } from '@openng/optimus-ui/card';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { MessageModule } from '@openng/optimus-ui/message';
+import { ProgressBarModule } from '@openng/optimus-ui/progressbar';
 import { TooltipModule } from '@openng/optimus-ui/tooltip';
 // Features
 import { SiteService } from '@features/sites/services/site.service';
@@ -70,12 +71,12 @@ interface KpiCardData extends KpiComparisonCard {
 }
 @Component({
     selector: 'app-dashboard',
-    standalone: true,
     imports: [
         TranslocoPipe,
         CardModule,
         ButtonModule,
         MessageModule,
+        ProgressBarModule,
         TooltipModule,
         WorkflowProgress,
         ReportRangeToolbar,
@@ -457,6 +458,7 @@ export class Dashboard {
         const onboarding = this.onboarding.onboarding();
         return !this.isShareMode() && !!onboarding && !onboarding.dismissed && !onboarding.complete;
     });
+    protected readonly checklistExpanded = signal(false);
     protected readonly onboardingSteps = computed(() => this.onboarding.onboarding()?.steps ?? []);
     protected readonly onboardingRailSteps = computed<WorkflowProgressStep[]>(() => {
         this.activeLanguage();
@@ -474,9 +476,6 @@ export class Dashboard {
     protected readonly currentOnboardingStep = computed(() => this.onboardingSteps().find((step) => !step.complete) ?? null);
     protected readonly onboardingProgress = computed(() => {
         const steps = this.onboardingSteps();
-        if (!steps.length) {
-            return { complete: 0, total: 0 };
-        }
         return {
             complete: steps.filter((step) => step.complete).length,
             total: steps.length
@@ -568,12 +567,6 @@ export class Dashboard {
             }
         ];
     });
-
-    protected openTrackingSettings() {
-        const site = this.siteService.activeSite();
-        if (!site) return;
-        void this.router.navigate(['/sites', site.id, 'settings', 'tracking']);
-    }
 
     protected readonly isShortRange = computed(() => isIntradayPeriod(this.statsQuery.currentRange()) && (!this.comparisonRange() || isIntradayPeriod(this.comparisonRange())));
 
@@ -780,21 +773,31 @@ export class Dashboard {
     }
     protected readonly intentFailed = signal(false);
 
+    protected selectOnboardingStep(id: string) {
+        const step = this.onboardingSteps().find((candidate) => candidate.key === id && !candidate.complete);
+        if (step) this.runOnboardingAction(step);
+    }
+
     protected runOnboardingAction(step: OnboardingStep) {
         switch (step.key) {
             case 'create_site':
                 this.isAddSiteVisible.set(true);
                 break;
-            case 'verify_tracking':
-            case 'automatic_events':
-                if (step.site_id) {
-                    const site = this.siteService.sites().find((candidate) => candidate.id === step.site_id);
-                    if (site) {
-                        this.siteService.selectSite(site);
-                    }
-                }
-                this.openTrackingSettings();
+            case 'connect_agent':
+                void this.router.navigate(['/integration/assistants']);
                 break;
+            case 'verify_tracking':
+            case 'automatic_events': {
+                const site = this.siteService.sites().find((candidate) => candidate.id === step.site_id);
+                if (site) this.siteService.selectSite(site);
+                const siteID = step.site_id ?? this.siteService.activeSite()?.id;
+                if (siteID) {
+                    void this.router.navigate(['/sites', siteID, 'settings', 'tracking']);
+                } else {
+                    this.isAddSiteVisible.set(true);
+                }
+                break;
+            }
             case 'import_plausible':
             case 'create_goal': {
                 const site = this.siteService.sites().find((item) => item.id === step.site_id);

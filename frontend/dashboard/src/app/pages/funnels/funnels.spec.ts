@@ -123,6 +123,20 @@ describe('Funnels', () => {
         }).compileComponents();
     });
 
+    it('opens the first funnel editor from setup without rendering an empty report', async () => {
+        analyticsServiceStub.getFunnels.mockReturnValueOnce(of([]));
+        const fixture = TestBed.createComponent(Funnels);
+        await fixture.whenStable();
+
+        const page: HTMLElement = fixture.nativeElement;
+        const callout = page.querySelector('[data-testid="funnels-setup-callout"]')!;
+        expect(page.querySelector('app-conversion-subject-card')).toBeNull();
+        expect(page.querySelector('app-report-range-toolbar')).toBeNull();
+        expect(callout.querySelector('[data-testid="setup-callout-copy-agent-prompt"]')).not.toBeNull();
+        callout.querySelector<HTMLButtonElement>('[data-testid="setup-callout-primary-action"] button')!.click();
+        expect(fixture.componentInstance['editorVisible']()).toBe(true);
+    });
+
     it('presents one reporting subject and exactly three funnel KPIs', async () => {
         analyticsServiceStub.getFunnels.mockReturnValueOnce(
             of([

@@ -1,5 +1,18 @@
 <div class="flex flex-col min-h-full w-full bg-[var(--p-surface-ground)]">
     <p-confirmdialog />
+    @if (setupSite(); as site) {
+    <app-setup-callout
+        testId="funnels-setup-callout"
+        icon="pi pi-filter"
+        titleKey="funnels.setup.title"
+        descriptionKey="funnels.setup.description"
+        [primaryActionLabelKey]="canManage() ? 'funnels.list.createAction' : null"
+        (primaryActionClicked)="openCreate()"
+        [agentPrompt]="canManage() ? ('funnels.setup.agentPrompt' | transloco: { domain: site.domain, siteId: site.id }) : null"
+        docsUrl="https://hitkeep.com/guides/analytics/funnels/"
+        docsActionKey="funnels.setup.docsAction"
+    />
+    } @else {
     <app-report-range-toolbar [loading]="isRefreshing()" (refresh)="refresh()">
         @if (canManage()) {
         <p-button toolbar-right icon="pi pi-plus" [label]="'funnels.list.createAction' | transloco" size="small" (onClick)="openCreate()" />
@@ -195,6 +208,16 @@
                 <h2 class="text-lg font-semibold">{{ 'funnels.definitions.title' | transloco }}</h2>
                 <p class="text-sm text-muted-color mt-1">{{ 'funnels.definitions.count' | transloco: { count: funnels().length } }}</p>
             </div>
+            @if (canManage() && siteService.activeSite(); as site) {
+            <app-copy-control
+                [value]="'funnels.setup.agentPrompt' | transloco: { domain: site.domain, siteId: site.id }"
+                labelKey="common.copyAgentPrompt"
+                ariaLabelKey="common.copyAgentPrompt"
+                [outlined]="true"
+                size="small"
+                data-testid="funnels-copy-agent-prompt"
+            />
+            }
         </div>
         <app-table
             [value]="funnelRows()"
@@ -221,7 +244,7 @@
             </ng-template>
         </app-table>
     </p-card>
-    }
+    } }
 
     <app-funnel-manager
         [(visible)]="editorVisible"

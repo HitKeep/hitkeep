@@ -11,25 +11,13 @@ export type DocsLinkVariant = 'outlined' | 'text';
  */
 @Component({
     selector: 'app-docs-link',
-    standalone: true,
     imports: [ButtonModule, TranslocoPipe],
     template: `
         @let label = labelKey() | transloco;
-        <a
-            pButton
-            [href]="href()"
-            target="_blank"
-            rel="noreferrer"
-            size="small"
-            severity="secondary"
-            [outlined]="variant() === 'outlined'"
-            [text]="variant() === 'text'"
-            icon="pi pi-external-link"
-            iconPos="right"
-            [label]="label"
-            [attr.aria-label]="label"
-            [attr.data-testid]="testId() || null"
-        ></a>
+        <a pButton [href]="href()" target="_blank" rel="noreferrer" size="small" severity="secondary" [outlined]="variant() === 'outlined'" [text]="variant() === 'text'" [attr.aria-label]="label" [attr.data-testid]="testId() || null">
+            <span pButtonLabel>{{ label }}</span>
+            <i pButtonIcon class="pi pi-external-link" aria-hidden="true"></i>
+        </a>
     `,
     changeDetection: ChangeDetectionStrategy.OnPush
 })

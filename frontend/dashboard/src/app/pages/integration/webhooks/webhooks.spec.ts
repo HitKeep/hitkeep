@@ -12,6 +12,7 @@ import { WebhooksPage } from './webhooks';
 
 describe('WebhooksPage', () => {
     let fixture: ComponentFixture<WebhooksPage>;
+    const instancePermission = signal(false);
     const activeSite = signal({ id: 'site-1', domain: 'example.com' });
     const webhook: Webhook = {
         id: 'webhook-1',
@@ -46,6 +47,7 @@ describe('WebhooksPage', () => {
 
     beforeEach(async () => {
         vi.clearAllMocks();
+        instancePermission.set(false);
         activeSite.set({ id: 'site-1', domain: 'example.com' });
         await TestBed.configureTestingModule({
             imports: [
@@ -57,7 +59,8 @@ describe('WebhooksPage', () => {
                             integration: {
                                 webhooks: {
                                     subtitle: 'Send signed operational events to your systems.',
-                                    scopes: { site: 'Site', instance: 'Instance' },
+                                    scopes: { label: 'Webhook scope', site: 'Site', instance: 'Instance' },
+                                    agentPrompt: 'Configure webhooks for {{target}}.',
                                     actions: { create: 'Create webhook', refresh: 'Refresh', deliveries: 'Deliveries', test: 'Send test', edit: 'Edit', rotate: 'Rotate secret', delete: 'Delete' },
                                     secret: { title: 'Save this signing secret now', message: 'It is shown once.', copy: 'Copy secret' },
                                     empty: { title: 'No webhooks yet', message: 'Create a webhook to start delivering operational events.' },
@@ -95,7 +98,7 @@ describe('WebhooksPage', () => {
                 { provide: SiteService, useValue: { activeSite } },
                 {
                     provide: AccessService,
-                    useValue: { hasInstance: () => false, canActiveSite: () => true }
+                    useValue: { hasInstance: instancePermission, canActiveSite: () => true }
                 }
             ]
         }).compileComponents();
@@ -106,8 +109,40 @@ describe('WebhooksPage', () => {
     it('loads site webhook settings and renders a teaching empty state', () => {
         expect(service.catalog).toHaveBeenCalledWith('site', 'site-1');
         expect(service.list).toHaveBeenCalledWith('site', 'site-1');
-        expect(fixture.nativeElement.textContent).toContain('No webhooks yet');
-        expect(fixture.nativeElement.querySelector('[data-testid="create-webhook"]')).toBeTruthy();
+        const page: HTMLElement = fixture.nativeElement;
+        const callout = page.querySelector('[data-testid="webhooks-setup-callout"]')!;
+        expect(callout.textContent).toContain('No webhooks yet');
+        expect(page.querySelectorAll('app-copy-control')).toHaveLength(1);
+        expect(page.querySelector('p-selectbutton')?.textContent).toContain('Site');
+        expect(page.querySelector('p-selectbutton')?.textContent).not.toContain('Instance');
+        callout.querySelector<HTMLButtonElement>('[data-testid="setup-callout-primary-action"] button')!.click();
+        expect(fixture.componentInstance['dialogVisible']()).toBe(true);
+    });
+
+    it('switches to the instance scope through the labelled selector', async () => {
+        instancePermission.set(true);
+        await fixture.whenStable();
+        const page: HTMLElement = fixture.nativeElement;
+        const group = page.querySelector('[role="group"][aria-labelledby="webhooks-scope-label"]')!;
+        expect(page.querySelector('#webhooks-scope-label')?.textContent).toBe('Webhook scope');
+        const instanceButton = Array.from(group.querySelectorAll<HTMLElement>('[role="button"]')).find((button) => button.textContent?.includes('Instance'))!;
+        instanceButton.click();
+        await fixture.whenStable();
+        expect(service.list).toHaveBeenCalledWith('instance', undefined);
+        expect(instanceButton.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('offers a retry when the webhook list fails to load', async () => {
+        service.list.mockReturnValueOnce(throwError(() => new Error('Unavailable')));
+        fixture.componentInstance['load']();
+        await fixture.whenStable();
+
+        const page: HTMLElement = fixture.nativeElement;
+        expect(page.querySelector('[data-testid="webhooks-setup-callout"]')).toBeNull();
+        const retry = Array.from(page.querySelectorAll('button')).find((button) => button.textContent?.trim() === 'Refresh')!;
+        retry.click();
+        await fixture.whenStable();
+        expect(page.querySelector('[data-testid="webhooks-setup-callout"]')).not.toBeNull();
     });
 
     it('reloads and clears site-scoped state when the active site changes', async () => {
@@ -140,6 +175,8 @@ describe('WebhooksPage', () => {
         const table = fixture.nativeElement.querySelector('app-table') as HTMLElement | null;
         const row = table?.querySelector('tbody tr') as HTMLElement | null;
 
+        expect(fixture.nativeElement.querySelector('[data-testid="webhooks-setup-callout"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="webhooks-copy-agent-prompt"]')).not.toBeNull();
         expect(table).not.toBeNull();
         expect(table?.querySelector('input[placeholder="Search..."]')).not.toBeNull();
         expect(table?.querySelectorAll('th.p-datatable-sortable-column').length).toBe(4);

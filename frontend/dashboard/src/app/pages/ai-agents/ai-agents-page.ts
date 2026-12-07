@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
@@ -17,6 +18,7 @@ import { safeRate } from '@core/analytics/delta-utils';
 import { buildTakeoutExportFilename, DEFAULT_HITS_EXPORT_FORMAT, TakeoutExportFormat, withTakeoutExportFormat } from '@core/export/export-formats';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { localeForLanguage } from '@core/i18n/duration-format';
+import { browserAbsoluteAppUrl } from '@core/interceptors/base-path.interceptor';
 import { AnalyticsService } from '@core/services/analytics.service';
 import { AIActivityFilterType, buildAIActivityCardGroups, type AICorrelationRows } from '@features/analytics/ai-activity-cards';
 import { aiFilterChipLabel } from '@features/analytics/ai-category-labels';
@@ -69,6 +71,7 @@ interface AIPageFilter {
 })
 export class AIAgentsPage {
     protected readonly docsUrl = 'https://hitkeep.com/guides/tracking/ai-fetch-ingest/';
+    protected readonly aiFetchIngestUrl = browserAbsoluteAppUrl(inject(DOCUMENT), '/api/ingest/ai-fetch');
 
     private readonly siteService = inject(SiteService);
     private readonly analyticsService = inject(AnalyticsService);

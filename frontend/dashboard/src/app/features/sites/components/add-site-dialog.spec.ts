@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { Router } from '@angular/router';
 import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { SiteService } from '@features/sites/services/site.service';
@@ -91,6 +91,33 @@ describe('AddSiteDialog', () => {
 
         expect(createSite).toHaveBeenCalledWith('sub.example-app.com.br');
         expect(navigate).toHaveBeenCalledWith(['/sites', 'site-1', 'settings', 'tracking']);
+    });
+
+    it('links a touched invalid domain to its validation message and clears it after correction', async () => {
+        const input = document.body.querySelector('#domain') as HTMLInputElement;
+        expect(input.hasAttribute('aria-invalid')).toBe(false);
+        input.dispatchEvent(new Event('blur'));
+        await fixture.whenStable();
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+        const error = document.getElementById(input.getAttribute('aria-describedby')!);
+        expect(error?.textContent).toContain('Domain is required.');
+        expect(error?.getAttribute('role')).toBe('status');
+
+        input.value = 'test.example';
+        input.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        expect(input.hasAttribute('aria-describedby')).toBe(false);
+        expect(input.hasAttribute('aria-invalid')).toBe(false);
+    });
+
+    it('unsubscribes from an in-flight creation when the dialog is destroyed', () => {
+        const result = new Subject();
+        createSite.mockReturnValue(result);
+        fixture.componentInstance['form'].domain().control().setValue('test.example');
+        fixture.componentInstance.onSubmit();
+        expect(result.observed).toBe(true);
+        fixture.destroy();
+        expect(result.observed).toBe(false);
     });
 
     it.each([{ status: 402 }, { status: 403, error: { code: 'site_limit_reached' } }, { status: 403, error: 'Site limit reached\n' }])('opens the Cloud upgrade from a quota error', async (error) => {

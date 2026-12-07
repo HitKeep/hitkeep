@@ -13,20 +13,23 @@
 }
 
 .hk-workflow-progress__item {
-    color: var(--p-text-muted-color);
-    display: grid;
     flex: 1 1 0;
+    min-width: 0;
+    position: relative;
+}
+
+.hk-workflow-progress__step {
+    display: grid;
+    width: 100%;
     gap: 0.5rem;
     grid-template-rows: var(--hk-workflow-marker-size) auto;
     justify-items: center;
-    min-width: 0;
-    position: relative;
     text-align: center;
-    user-select: none;
 }
 
 .hk-workflow-progress__item:not(:last-child)::after {
     background: var(--p-content-border-color);
+    pointer-events: none;
     content: "";
     height: 1px;
     left: calc(50% + (var(--hk-workflow-marker-size) / 2) + 0.5rem);
@@ -82,7 +85,7 @@
 }
 
 .hk-workflow-progress__item.is-current .hk-workflow-progress__marker {
-    background: color-mix(in srgb, var(--p-primary-color) 12%, var(--p-surface-card));
+    background: color-mix(in srgb, var(--p-primary-color) 12%, var(--p-content-background));
     border-color: var(--p-primary-color);
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-primary-color) 14%, transparent);
     color: var(--p-primary-color);
@@ -106,25 +109,21 @@
         gap: 0;
     }
 
-    .hk-workflow-progress__item {
+    .hk-workflow-progress__step {
+        align-items: center;
         column-gap: 0.75rem;
         grid-template-columns: var(--hk-workflow-marker-size) minmax(0, 1fr);
         grid-template-rows: minmax(2.75rem, auto);
         justify-items: start;
-        padding-bottom: 0.75rem;
         text-align: left;
     }
 
-    .hk-workflow-progress__item:not(:last-child) {
-        padding-right: 0;
-    }
-
     .hk-workflow-progress__item:not(:last-child)::after {
-        bottom: 0.25rem;
+        bottom: -0.25rem;
         height: auto;
         left: calc(var(--hk-workflow-marker-size) / 2);
         right: auto;
-        top: calc(var(--hk-workflow-marker-size) + 0.25rem);
+        top: calc(50% + var(--hk-workflow-marker-size) / 2 + 0.125rem);
         transform: translateX(-50%);
         width: 1px;
     }

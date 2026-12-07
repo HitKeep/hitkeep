@@ -1,51 +1,104 @@
 <app-page-frame [subtitle]="'assistants.description' | transloco">
-    <div class="flex min-w-0 flex-col gap-6">
-        @if (endpoint(); as url) {
-        <section class="flex min-w-0 flex-col gap-3" aria-labelledby="assistant-endpoint-title">
-            <p-message severity="success">{{ 'assistants.available' | transloco }}</p-message>
-            <h2 id="assistant-endpoint-title" class="text-lg font-semibold">{{ 'assistants.endpoint' | transloco }}</h2>
-            <div class="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
-                <input pInputText type="text" readonly [value]="url" aria-labelledby="assistant-endpoint-title" class="w-full min-w-0 flex-1 font-mono text-sm" />
-                <button pButton type="button" icon="pi pi-copy" [disabled]="copying()" (click)="copyEndpoint()">{{ (copying() ? 'assistants.copying' : 'assistants.copy') | transloco }}</button>
-            </div>
-            <p aria-live="polite" role="status" class="text-sm text-muted-color">@if (copyFeedback(); as feedback) { {{ feedback | transloco }} }</p>
-            <p class="text-sm text-muted-color">{{ 'assistants.configurationNote' | transloco }}</p>
-        </section>
-        } @else {
-        <p-message severity="warn">{{ 'assistants.unavailable' | transloco }}</p-message>
-        <p class="text-sm text-muted-color">{{ 'assistants.legacy' | transloco }}</p>
-        <a pButton [outlined]="true" routerLink="/integration/api-clients">{{ 'nav.apiClients' | transloco }}</a>
-        }
-        <section class="flex flex-col gap-3" aria-labelledby="assistant-setup-title">
-            <h2 id="assistant-setup-title" class="text-lg font-semibold">{{ 'assistants.setupTitle' | transloco }}</h2>
-            <p>{{ 'assistants.access' | transloco }}</p>
-            <p>{{ 'assistants.setup' | transloco }}</p>
-            <ul class="flex flex-wrap gap-3">
-                <li><a pButton [outlined]="true" href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp" target="_blank" rel="noopener noreferrer">{{ 'assistants.claude' | transloco }}</a></li>
-                <li><a pButton [outlined]="true" href="https://learn.chatgpt.com/docs/extend/mcp?surface=web" target="_blank" rel="noopener noreferrer">{{ 'assistants.chatgpt' | transloco }}</a></li>
-                <li><a pButton [outlined]="true" href="https://learn.chatgpt.com/docs/extend/mcp?surface=cli" target="_blank" rel="noopener noreferrer">{{ 'assistants.codex' | transloco }}</a></li>
-            </ul>
-            <p class="text-sm text-muted-color">{{ 'assistants.availability' | transloco }}</p>
-            <p class="text-sm text-muted-color">{{ 'assistants.registrationHint' | transloco }}</p>
-        </section>
-        <section class="flex min-w-0 flex-col gap-3" aria-labelledby="assistant-skills-title">
-            <h2 id="assistant-skills-title" class="text-lg font-semibold">{{ 'assistants.skillsTitle' | transloco }}</h2>
-            <p>{{ 'assistants.skillsDescription' | transloco }}</p>
-            <pre class="overflow-x-auto rounded-border border border-surface bg-emphasis/40 px-3 py-2 font-mono text-xs sm:text-sm"><code>npx skills add HitKeep/skills</code></pre>
-            <ul class="flex flex-wrap gap-3">
-                <li><a pButton [outlined]="true" [href]="skillsGuideUrl" target="_blank" rel="noopener noreferrer">{{ 'assistants.skillsGuide' | transloco }}</a></li>
-                <li><a pButton [outlined]="true" [href]="skillsRepoUrl" target="_blank" rel="noopener noreferrer">{{ 'assistants.skillsRepo' | transloco }}</a></li>
-            </ul>
-        </section>
-        <section class="flex flex-col gap-3" aria-labelledby="assistant-starter-title">
-            <h2 id="assistant-starter-title" class="text-lg font-semibold">{{ 'assistants.starterTitle' | transloco }}</h2>
-            <blockquote class="border-l-2 border-surface pl-4">{{ 'assistants.starter' | transloco }}</blockquote>
-        </section>
-        <nav class="flex flex-wrap gap-3" [attr.aria-label]="'assistants.connections' | transloco">
-            <a pButton [outlined]="true" routerLink="/settings/connected-applications">{{ 'oauth.applicationsTitle' | transloco }}</a>
-            @if (canManageClients()) {
-            <a pButton [outlined]="true" routerLink="/integration/oauth-clients">{{ 'oauthClients.title' | transloco }}</a>
+    <div class="grid min-w-0 gap-4">
+        <app-settings-card [title]="'assistants.endpoint' | transloco" titleId="assistant-endpoint-title" icon="pi pi-link">
+            @if (endpoint()) {
+            <p-tag settings-card-header [severity]="connected() ? 'success' : 'secondary'" [value]="(connected() ? 'assistants.connected' : 'assistants.available') | transloco" />
             }
-        </nav>
+            <div settings-card-body class="grid min-w-0 gap-3">
+                @if (endpoint(); as url) {
+                <p-inputgroup>
+                    <input pInputText type="text" readonly [value]="url" aria-labelledby="assistant-endpoint-title" class="min-w-0 font-mono text-sm" />
+                    <p-inputgroup-addon>
+                        <app-copy-control
+                            [value]="url"
+                            labelKey="assistants.copy"
+                            ariaLabelKey="assistants.copy"
+                            copiedLabelKey="assistants.copied"
+                            failedLabelKey="assistants.copyFailed"
+                            [text]="true"
+                            size="small"
+                            data-testid="assistants-copy-endpoint"
+                        />
+                    </p-inputgroup-addon>
+                </p-inputgroup>
+                @if (!connected()) {
+                <p class="text-sm text-muted-color">{{ 'assistants.configurationNote' | transloco }}</p>
+                }
+                <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                    <app-code-block [code]="claudeCliCommand()" [label]="'assistants.claudeCliLabel' | transloco" data-testid="assistants-claude-cli" />
+                    <app-code-block [code]="codexCliCommand()" [label]="'assistants.codexCliLabel' | transloco" data-testid="assistants-codex-cli" />
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <app-copy-control
+                        [value]="'assistants.setupPrompt' | transloco: { endpoint: url, skillsCommand: skillsInstallCommand }"
+                        labelKey="assistants.copySetupPrompt"
+                        ariaLabelKey="assistants.copySetupPrompt"
+                        [outlined]="true"
+                        size="small"
+                        data-testid="assistants-copy-setup-prompt"
+                    />
+                    @if (connected()) {
+                    <a pButton routerLink="/dashboard" size="small"><span pButtonLabel>{{ 'assistants.nextStepDashboard' | transloco }}</span><i pButtonIcon class="pi pi-arrow-right" aria-hidden="true"></i></a>
+                    }
+                </div>
+                } @else {
+                <p-message severity="warn">{{ 'assistants.unavailable' | transloco }}</p-message>
+                <p class="text-sm text-muted-color">{{ 'assistants.legacy' | transloco }}</p>
+                <div class="flex flex-wrap gap-2">
+                    <a pButton severity="secondary" [outlined]="true" size="small" routerLink="/integration/api-clients"><span pButtonLabel>{{ 'nav.apiClients' | transloco }}</span></a>
+                </div>
+                }
+            </div>
+        </app-settings-card>
+
+        <app-settings-card [title]="'assistants.setupTitle' | transloco" [subtitle]="'assistants.setup' | transloco" titleId="assistant-setup-title" icon="pi pi-desktop">
+            <div settings-card-body class="grid gap-3 text-sm">
+                <p class="text-color">{{ 'assistants.access' | transloco }}</p>
+                <ul class="flex flex-wrap gap-2">
+                    @for (guide of setupGuides; track guide.url) {
+                    <li>
+                        <a pButton [outlined]="true" severity="secondary" size="small" [href]="guide.url" target="_blank" rel="noopener noreferrer">
+                            <span pButtonLabel>{{ guide.label | transloco }}</span><i pButtonIcon class="pi pi-external-link" aria-hidden="true"></i>
+                        </a>
+                    </li>
+                    }
+                </ul>
+                <p class="text-muted-color">{{ 'assistants.availability' | transloco }}</p>
+                <p class="text-muted-color">{{ 'assistants.registrationHint' | transloco }}</p>
+            </div>
+            <nav settings-card-footer class="flex flex-wrap gap-2" [attr.aria-label]="'assistants.connections' | transloco">
+                <a pButton [outlined]="true" severity="secondary" size="small" routerLink="/settings/connected-applications"><span pButtonLabel>{{ 'oauth.applicationsTitle' | transloco }}</span></a>
+                @if (canManageClients()) {
+                <a pButton [outlined]="true" severity="secondary" size="small" routerLink="/integration/oauth-clients"><span pButtonLabel>{{ 'oauthClients.title' | transloco }}</span></a>
+                }
+            </nav>
+        </app-settings-card>
+
+        <app-settings-card [title]="'assistants.skillsTitle' | transloco" [subtitle]="'assistants.skillsDescription' | transloco" titleId="assistant-skills-title" icon="pi pi-code">
+            <div settings-card-body class="grid min-w-0 gap-3">
+                <app-code-block [code]="skillsInstallCommand" data-testid="assistants-copy-skills-command" />
+                <div class="flex flex-wrap gap-2">
+                    <a pButton [outlined]="true" severity="secondary" size="small" [href]="skillsGuideUrl" target="_blank" rel="noopener noreferrer"
+                        ><span pButtonLabel>{{ 'assistants.skillsGuide' | transloco }}</span><i pButtonIcon class="pi pi-external-link" aria-hidden="true"></i
+                    ></a>
+                    <a pButton [outlined]="true" severity="secondary" size="small" [href]="skillsRepoUrl" target="_blank" rel="noopener noreferrer"
+                        ><span pButtonLabel>{{ 'assistants.skillsRepo' | transloco }}</span><i pButtonIcon class="pi pi-external-link" aria-hidden="true"></i
+                    ></a>
+                </div>
+                <div class="grid gap-2 border-t border-surface pt-3">
+                    <h3 class="text-sm font-semibold text-color">{{ 'assistants.starterTitle' | transloco }}</h3>
+                    <blockquote class="rounded-border border-s-2 border-primary bg-emphasis px-3 py-2 text-sm text-color">{{ 'assistants.starter' | transloco }}</blockquote>
+                    <app-copy-control
+                        class="justify-self-start"
+                        [value]="'assistants.starter' | transloco"
+                        labelKey="assistants.copyStarterPrompt"
+                        ariaLabelKey="assistants.copyStarterPrompt"
+                        [outlined]="true"
+                        size="small"
+                        data-testid="assistants-copy-starter-prompt"
+                    />
+                </div>
+            </div>
+        </app-settings-card>
     </div>
 </app-page-frame>
