@@ -701,8 +701,9 @@ type AskAIStatus struct {
 }
 
 type AssistantConnection struct {
-	Enabled  bool   `json:"enabled"`
-	Endpoint string `json:"endpoint,omitempty"`
+	Enabled   bool   `json:"enabled"`
+	Endpoint  string `json:"endpoint,omitempty"`
+	Connected bool   `json:"connected,omitempty"`
 }
 
 type UserBootstrap struct {

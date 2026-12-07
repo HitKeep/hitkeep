@@ -19,7 +19,9 @@ import { HITKEEP_CHART_PALETTE } from '@core/charts/hitkeep-chart-options';
 import { CompactDurationPipe } from '@core/i18n/compact-duration.pipe';
 import { formatCompactDuration, localeForLanguage } from '@core/i18n/duration-format';
 import { injectActiveLang } from '@core/i18n/active-lang';
+import { CopyControl } from '@components/copy-control/copy-control';
 import { dialogCancelButton, dialogDangerButton } from '@components/dialog-actions/dialog-actions';
+import { SetupCallout } from '@components/setup-callout/setup-callout';
 import { PageState } from '@components/page-state/page-state';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { AppTable, AppTableCell, AppTableColumn } from '@components/table/table';
@@ -52,6 +54,7 @@ import { EmbedService } from '@services/embed.service';
         CompactDurationPipe,
         ConfirmDialogModule,
         ConversionSubjectCard,
+        CopyControl,
         FunnelManager,
         FormsModule,
         ProgressBarModule,
@@ -59,6 +62,7 @@ import { EmbedService } from '@services/embed.service';
         SelectModule,
         KpiComparisonCards,
         PageState,
+        SetupCallout,
         ReportRangeToolbar,
         SeriesChart,
         AppTable,
@@ -195,6 +199,9 @@ export class Funnels {
     protected stats = this.statsQuery.stats;
     protected isStatsLoading = this.statsQuery.isLoading;
     protected isRefreshing = computed(() => this.loading() || this.seriesLoading() || this.stepReport.isLoading());
+    protected readonly setupSite = computed(() =>
+        !this.siteService.isLoading() && !this.loading() && !this.loadError() && this.funnels().length === 0 && !this.share.isShareMode() && !this.embed.isEmbedMode() ? this.siteService.activeSite() : null
+    );
     protected canManage = computed(() => {
         const site = this.siteService.activeSite();
         return !!site && this.access.canSite(site.id, SITE_CAPABILITIES.manageGoals);

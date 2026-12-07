@@ -67,6 +67,7 @@ describe('TeamTrackingDomains', () => {
                                             active: 'Active',
                                             notActive: 'Not active',
                                             checksLabel: 'Verification checks',
+                                            agentPrompt: 'Set up DNS for {{hostname}} using {{txtName}}, {{txtValue}} and {{target}}.',
                                             status: {
                                                 pending: 'Pending',
                                                 verified: 'Verified',
@@ -145,6 +146,9 @@ describe('TeamTrackingDomains', () => {
         expect(fixture.nativeElement.textContent).toContain('analytics.example.com');
         // Successful create opens the DNS setup dialog with the records to copy.
         expect(document.body.textContent).toContain('_hitkeep-tracking.analytics.example.com');
+        const prompt = document.body.querySelector<HTMLButtonElement>('[data-testid="tracking-domain-copy-agent-prompt"] button');
+        expect(prompt?.classList.contains('p-button-outlined')).toBe(true);
+        expect(prompt?.disabled).toBe(false);
     });
 
     it('shows the domain in the table with validity icons', async () => {

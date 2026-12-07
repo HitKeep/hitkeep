@@ -4,7 +4,7 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { CardModule } from '@openng/optimus-ui/card';
 import { SkeletonModule } from '@openng/optimus-ui/skeleton';
-import { ButtonModule } from '@openng/optimus-ui/button';
+import { DocsLink } from '@components/docs-link/docs-link';
 import { MessageModule } from '@openng/optimus-ui/message';
 import { SiteService } from '@features/sites/services/site.service';
 import { toggleDimensionFilter } from '@core/analytics/filter-utils';
@@ -56,7 +56,7 @@ const AUTOMATIC_EVENT_NAMES = Object.keys(AUTOMATIC_EVENT_META);
         SelectModule,
         CardModule,
         SkeletonModule,
-        ButtonModule,
+        DocsLink,
         MessageModule,
         MetricCardGroup,
         FilterChipRow,

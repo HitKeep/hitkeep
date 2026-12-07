@@ -123,7 +123,9 @@ async function selectRangePreset(page, label, settle = CHART_SETTLE) {
 async function shoot(page, slug, { fullPage = false, clip } = {}) {
     const file = join(OUTPUT_DIR, `${slug}.png`);
     try {
-        await page.waitForFunction(() => !Array.from(document.querySelectorAll("p-skeleton, [role='progressbar'], .pi-spin, [aria-busy='true']")).some((el) => el.getClientRects().length), null, { timeout: 20_000 });
+        await page.waitForFunction(() => !Array.from(document.querySelectorAll("p-skeleton, [role='progressbar']:not([aria-valuenow]), .p-progressbar-indeterminate, .pi-spin, [aria-busy='true']")).some((el) => el.getClientRects().length), null, {
+            timeout: 20_000
+        });
         await page.screenshot({ path: file, fullPage, clip, animations: "disabled" });
         return {
             ok: true,
@@ -1155,6 +1157,7 @@ async function run() {
                         complete: false,
                         steps: [
                             { key: "create_site", complete: true },
+                            { key: "connect_agent", complete: false },
                             { key: "verify_tracking", complete: false, site_domain: "launch-waiting.example.com" },
                             { key: "automatic_events", complete: false },
                             { key: "invite_teammate", complete: false },
@@ -1165,7 +1168,14 @@ async function run() {
             );
             try {
                 await selectSiteByDomain(page, "launch-waiting.example.com");
-                await page.locator('[aria-labelledby="dashboard-onboarding-title"]').evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
+                const onboarding = page.locator('section[aria-labelledby="dashboard-onboarding-title"]');
+                await onboarding.waitFor({ state: "visible", timeout: 8_000 });
+                const expandChecklist = onboarding.getByRole("button", { name: /show all steps/i });
+                if (await expandChecklist.count()) {
+                    await expandChecklist.click();
+                    await page.waitForTimeout(FORM_SETTLE);
+                }
+                await onboarding.evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
                 record("feature-onboarding-checklist", await shoot(page, "feature-onboarding-checklist"));
             } finally {
                 await page.unroute(onboardingPattern);

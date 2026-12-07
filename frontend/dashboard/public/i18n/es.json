@@ -25,7 +25,14 @@
         "skillsRepo": "HitKeep/skills en GitHub",
         "starterTitle": "Prueba una pregunta",
         "starter": "Compara los últimos siete días completos de mi sitio con los siete anteriores. ¿Qué cambió y qué sigue siendo incierto?",
-        "connections": "Revisar el acceso de los asistentes"
+        "connections": "Revisar el acceso de los asistentes",
+        "connected": "Asistente conectado",
+        "claudeCliLabel": "Claude Code CLI",
+        "codexCliLabel": "Codex CLI",
+        "copySetupPrompt": "Copiar prompt de configuración del asistente",
+        "setupPrompt": "Conéctate a mi instancia de HitKeep mediante MCP en {{ endpoint }}. Completa el inicio de sesión OAuth cuando se solicite, instala las skills oficiales de HitKeep con `{{ skillsCommand }}` y verifica que puedes listar mis sitios en HitKeep. Luego pregúntame qué sitio quiero configurar o analizar.",
+        "nextStepDashboard": "Volver al panel",
+        "copyStarterPrompt": "Copiar prompt inicial"
     },
     "oauth": {
         "agentCodeLabel": "Código de tu asistente",
@@ -1006,7 +1013,8 @@
         "no": "No",
         "enabled": "Activado",
         "disabled": "Desactivado",
-        "unknown": "Desconocido"
+        "unknown": "Desconocido",
+        "copyAgentPrompt": "Copiar prompt para el asistente de código"
     },
     "dashboard": {
         "liveWindow": "En directo · Últimos 5 min",
@@ -1088,7 +1096,8 @@
                 "verify_tracking": "Recibir primer hit",
                 "automatic_events": "Confirmar eventos automáticos",
                 "invite_teammate": "Invitar a un compañero",
-                "schedule_report": "Programar informe por email"
+                "schedule_report": "Programar informe por email",
+                "connect_agent": "Conectar tu asistente de IA"
             },
             "actions": {
                 "import_plausible": "Importar desde Plausible",
@@ -1097,8 +1106,11 @@
                 "verify_tracking": "Verificar tracking",
                 "automatic_events": "Abrir tracking",
                 "invite_teammate": "Invitar",
-                "schedule_report": "Programar"
-            }
+                "schedule_report": "Programar",
+                "connect_agent": "Conectar asistente"
+            },
+            "showChecklist": "Mostrar todos los pasos",
+            "hideChecklist": "Ocultar pasos"
         },
         "journeys": {
             "title": "Recorridos de entrada",
@@ -1231,6 +1243,12 @@
                 "deleteSuccess": "Objetivo eliminado.",
                 "deleteError": "No se pudo eliminar el objetivo."
             }
+        },
+        "setup": {
+            "agentPrompt": "Propón y configura objetivos de conversión en HitKeep para {{ domain }} (ID de sitio `{{ siteId }}`). Inspecciona las rutas y eventos personalizados del código para detectar conversiones clave (registro, compra, solicitud de demo). Si tienes conexión OAuth con `goals:write`, crea los objetivos aprobados en `POST /api/sites/{{ siteId }}/goals`; si no, entrega las definiciones exactas (nombre, tipo, valor) listas para HitKeep Objetivos.",
+            "title": "Crea tu primer objetivo de conversión",
+            "description": "Rastrea vistas de página o eventos clave, o copia un prompt para que tu asistente de código proponga y cree objetivos desde tu repositorio.",
+            "docsAction": "Guía de objetivos"
         }
     },
     "funnels": {
@@ -1362,6 +1380,12 @@
                 "utm_campaign": "Campaña UTM",
                 "ai_source": "Fuente de IA"
             }
+        },
+        "setup": {
+            "agentPrompt": "Propón y configura embudos de conversión en HitKeep para {{ domain }} (ID de sitio `{{ siteId }}`). Inspecciona los recorridos clave del usuario en el código (inicio -> precios -> registro -> activación) y las rutas o eventos rastreados. Si tienes conexión OAuth con `goals:write`, crea los embudos aprobados en `POST /api/sites/{{ siteId }}/funnels`; si no, entrega los pasos ordenados listos para HitKeep Embudos.",
+            "title": "Crea tu primer embudo de conversión",
+            "description": "Mide el abandono en recorridos de varios pasos, o copia un prompt para que tu asistente de código mapee rutas y cree embudos.",
+            "docsAction": "Guía de embudos"
         }
     },
     "utm": {
@@ -2218,20 +2242,23 @@
                     "installStep": "1. Instala el paquete",
                     "initStep": "2. Inicialízalo una vez al arrancar",
                     "docsAction": "Guía del paquete npm",
-                    "registryAction": "Ver en npm"
+                    "registryAction": "Ver en npm",
+                    "assistantPrompt": "Instala el tracker npm de HitKeep en {{ domain }}. Comprueba si ya existe una integración de HitKeep en el proyecto. Si no existe, instala el paquete con `{{ installCommand }}` e inicialízalo una sola vez al arrancar la aplicación:\n\n{{ initSnippet }}\n\nConserva el comportamiento de consentimiento, abre una página en {{ domain }} para confirmar las peticiones en Red y verifica un hit reciente aceptado en HitKeep en «{{ verifier }}» (o vía HitKeep MCP)."
                 },
                 "wordpress": {
                     "description": "Instala el plugin HitKeep Analytics desde el directorio de plugins de WordPress y pega esta URL de instancia en Ajustes → HitKeep. Sin editar el tema ni usar un gestor de etiquetas.",
                     "urlLabel": "URL de la instancia de HitKeep",
                     "urlHint": "No añadas /hk.js: el plugin lo añade automáticamente.",
                     "directoryAction": "Obtener el plugin",
-                    "docsAction": "Guía de WordPress"
+                    "docsAction": "Guía de WordPress",
+                    "assistantPrompt": "Instala y configura el plugin oficial HitKeep Analytics para WordPress en {{ domain }}. Comprueba si ya está instalado (mediante WP-CLI o el administrador de WordPress), instala y activa `hitkeep`, configura la URL de la instancia HitKeep como `{{ hostUrl }}` (sin `/hk.js`), vacía la caché, abre una página pública en {{ domain }} y verifica un hit reciente aceptado en HitKeep en «{{ verifier }}» (o vía HitKeep MCP)."
                 },
                 "server": {
                     "description": "Envía páginas vistas y eventos de confianza desde un backend, un CMS, un proxy inverso o un trabajo de reproducción de registros. Quien llama aporta la marca de tiempo original, la IP del visitante y el agente de usuario.",
                     "tokenHint": "Requiere un token de cliente API con el permiso site.manage_data para este sitio. Guarda el token en el servidor.",
                     "docsAction": "Guía de seguimiento del lado del servidor",
-                    "tokenAction": "Guía de clientes de API"
+                    "tokenAction": "Guía de clientes de API",
+                    "assistantPrompt": "Configura el tracking del lado del servidor de HitKeep para {{ domain }}. Revisa la canalización de solicitudes o eventos del backend y envía vistas de página o eventos confiables usando `HITKEEP_API_TOKEN` desde variables de entorno (nunca hardcodeado), con este formato:\n\n{{ snippet }}\n\nEnvía correctamente `visitor_ip` y `user_agent` sin registrar secretos, haz una petición de prueba y verifica un hit aceptado en HitKeep en «{{ verifier }}» (o vía HitKeep MCP)."
                 }
             },
             "options": {
@@ -2288,6 +2315,11 @@
                 "empty": "Aún no visto",
                 "showDetails": "Detalles",
                 "hideDetails": "Ocultar detalles"
+            },
+            "assistantBanner": {
+                "title": "Deja que tu asistente de IA configure el sitio",
+                "description": "Conecta tu asistente de código por MCP para instalar el tracking, verificar hits y configurar objetivos directamente.",
+                "action": "Conectar asistente"
             }
         }
     },
@@ -2699,7 +2731,8 @@
                         "verify": "No se pudo verificar el dominio de seguimiento.",
                         "update": "No se pudo actualizar el dominio de seguimiento.",
                         "delete": "No se pudo eliminar el dominio de seguimiento."
-                    }
+                    },
+                    "agentPrompt": "Configura el DNS para el dominio personalizado de tracking de HitKeep `{{ hostname }}`. Revisa cualquier configuración IaC o de proveedor DNS en este repositorio y añade:\n- Registro TXT: nombre `{{ txtName }}`, valor `{{ txtValue }}`\n- Registro CNAME / destino para `{{ hostname }}` apuntando a `{{ target }}`\n\nVerifica la propagación DNS con `dig` antes de confirmar para que HitKeep valide propiedad, destino y TLS."
                 }
             },
             "danger": {
@@ -3558,7 +3591,8 @@
         "setup": {
             "title": "Envía tu primer evento personalizado",
             "description": "Los eventos personalizados necesitan una llamada de tracking desde tu snippet o la API de eventos. En cuanto lleguen eventos, esta página se rellenará automáticamente.",
-            "docsAction": "Leer la guía de eventos personalizados"
+            "docsAction": "Leer la guía de eventos personalizados",
+            "agentPrompt": "Instrumenta eventos personalizados de HitKeep en {{ domain }} siguiendo {{ docsUrl }}. Revisa las acciones clave de usuario (registros, clics en CTA, uso de funciones). Para tracking declarativo con `data-hk-event`, asegúrate de habilitar `data-enable-declarative-events=\"true\"` (script) o `declarativeEvents: true` (`@hitkeep/tracker`); para tracking programático, llama a `window.hk?.event(name, properties)` o `track(name, properties)` de `@hitkeep/tracker` sin datos personales. Ejecuta una prueba y confirma el evento en HitKeep Eventos."
         },
         "title": "Eventos",
         "docsAction": "Guía de seguimiento automático",
@@ -3628,7 +3662,8 @@
         "enrich": {
             "title": "Configura el seguimiento de fetches de rastreadores",
             "description": "La analítica de fetches necesita que reenvíes los logs de tu CDN, edge o servidor al endpoint de fetch de IA de HitKeep. En cuanto lleguen registros, esta sección mostrará los rastreadores que tu seguimiento no puede ver, con códigos de estado, tiempos de respuesta, bytes servidos y la correlación entre fetch y visita.",
-            "docsAction": "Leer la guía de configuración"
+            "docsAction": "Leer la guía de configuración",
+            "agentPrompt": "Configura el reenvío de logs de crawlers de IA desde el edge o servidor para {{ domain }} hacia {{ endpoint }} siguiendo {{ docsUrl }}. Detecta user-agents de crawlers y fetchers de IA en el edge, proxy inverso o middleware, reenvía metadatos de solicitud de forma no bloqueante usando `HITKEEP_API_TOKEN` desde variables de entorno (nunca hardcodeado) y verifica que las solicitudes aparezcan en HitKeep AI Agents."
         },
         "fetchDepth": {
             "title": "Profundidad de fetch de rastreadores",
@@ -3675,7 +3710,8 @@
         "setup": {
             "title": "Instrumenta tu chatbot",
             "description": "Envía eventos personalizados assistant.* desde tu chatbot para completar esta página: inicios de conversación, prompts, respuestas, citas, derivaciones y conversiones asistidas.",
-            "docsAction": "Leer la guía de instrumentación"
+            "docsAction": "Leer la guía de instrumentación",
+            "agentPrompt": "Instrumenta la analítica de chatbots de IA de HitKeep en {{ domain }} siguiendo {{ docsUrl }}. Revisa la integración del chatbot y envía los eventos personalizados `assistant.chat_started`, `assistant.message_sent`, `assistant.response_rendered`, `assistant.citation_clicked`, `assistant.handoff_requested` y `assistant.goal_assisted` con propiedades seguras `provider`, `surface` e `intent` (nunca prompts sin filtrar ni PII), y verifica su llegada en HitKeep."
         },
         "noSiteDescription": "Selecciona o crea un sitio para ver la analítica de chatbots de IA.",
         "header": {
@@ -3806,7 +3842,9 @@
                 "rotateMessage": "¿Rotar el secreto de {{name}}? Las entregas pendientes usarán el nuevo secreto; una solicitud ya en curso aún puede usar el actual.",
                 "deleteTitle": "Eliminar webhook",
                 "deleteMessage": "¿Eliminar {{name}}? Las entregas pendientes conservan su endpoint actual."
-            }
+            },
+            "agentPrompt": "Implementa un endpoint receptor de webhooks de HitKeep para {{ target }}. Revisa el framework backend del repositorio, añade un controlador POST que lea el cuerpo sin procesar, valide la frescura de `X-HitKeep-Timestamp`, verifique `X-HitKeep-Signature` (`v1=<hex HMAC-SHA256>` sobre `timestamp + \".\" + rawBody`) en tiempo constante con `HITKEEP_WEBHOOK_SECRET` desde variables de entorno, deduplique entregas por `X-HitKeep-Event-ID` o `X-HitKeep-Delivery-ID` y responda 2xx rápidamente. Añade pruebas unitarias para firmas válidas, caducadas e inválidas.",
+            "docsAction": "Guía de webhooks"
         },
         "apiClients": {
             "tabs": {
@@ -3977,7 +4015,8 @@
         "setup": {
             "title": "Configura el seguimiento de comercio electrónico",
             "description": "La analítica de ingresos necesita eventos de compra y de checkout de tu tienda. En cuanto lleguen eventos, esta página se rellenará automáticamente.",
-            "docsAction": "Leer la guía de comercio electrónico"
+            "docsAction": "Leer la guía de comercio electrónico",
+            "agentPrompt": "Instrumenta el tracking de comercio electrónico de HitKeep en {{ domain }} siguiendo {{ docsUrl }}. Revisa el código para vistas de producto, carrito, inicio de checkout y compras completadas, y envía eventos ecommerce de HitKeep (`view_item`, `add_to_cart`, `begin_checkout`, `purchase` o los helpers de `@hitkeep/tracker` `trackViewItem`, `trackAddToCart`, `trackBeginCheckout`, `trackPurchase`) con `transaction_id`, `currency`, `value` e `items` sin duplicar tracking ni incluir PII. Verifica los eventos de prueba en HitKeep."
         },
         "docsAction": "Configurar comercio electrónico",
         "kpis": {
@@ -4250,7 +4289,8 @@
         "setup": {
             "title": "Activa la recogida de Web Vitals",
             "description": "Web Vitals necesita la recogida de rendimiento activada en tu snippet de seguimiento. En cuanto lleguen muestras, esta página se rellenará automáticamente.",
-            "docsAction": "Leer la guía de Web Vitals"
+            "docsAction": "Leer la guía de Web Vitals",
+            "agentPrompt": "Activa el tracking de Core Web Vitals de HitKeep para {{ domain }} siguiendo {{ docsUrl }}. Revisa la integración existente de HitKeep en el proyecto, añade `data-enable-web-vitals=\"true\"` a la etiqueta `<script>` (o pasa `webVitals: true` en `init(...)` de `@hitkeep/tracker`) sin eliminar atributos ni alterar el consentimiento, carga una página en {{ domain }} para confirmar el envío y verifica que lleguen datos en HitKeep (vía HitKeep MCP o en la página Web Vitals)."
         },
         "docsAction": "Guía de configuración",
         "error": "No se pudieron cargar los datos de Web Vitals.",

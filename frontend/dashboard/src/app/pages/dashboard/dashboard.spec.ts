@@ -327,28 +327,58 @@ describe('Dashboard', () => {
         expect(fixture.nativeElement.textContent).toContain('dashboard.empty.teamTitle');
     });
 
-    it('should render onboarding progress as a non-clickable rail', () => {
-        const onboardingService = TestBed.inject(OnboardingService);
-
-        onboardingService.onboarding.set({
+    it('expands the checklist and opens tracking while connecting an assistant is still the current step', () => {
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        startTrackingSite();
+        TestBed.inject(OnboardingService).onboarding.set({
             dismissed: false,
             complete: false,
             steps: [
                 { key: 'create_site', complete: true },
+                { key: 'connect_agent', complete: false },
                 { key: 'verify_tracking', complete: false },
-                { key: 'automatic_events', complete: false },
-                { key: 'invite_teammate', complete: false },
                 { key: 'schedule_report', complete: false }
             ]
         });
-
         fixture.detectChanges();
 
-        const rail = fixture.nativeElement.querySelector('app-workflow-progress') as HTMLElement;
-        expect(rail).toBeTruthy();
-        expect(rail.querySelectorAll('button, a, [role="button"]').length).toBe(0);
-        expect(rail.querySelectorAll('[aria-current="step"]').length).toBe(1);
-        expect(rail.querySelector('[aria-current="step"]')?.textContent).toContain('dashboard.onboarding.steps.verify_tracking');
+        const section = onboardingSection()!;
+        expect(section.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('25');
+        expect(section.querySelector('app-workflow-progress')).toBeNull();
+        const toggle = section.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')!;
+        toggle.click();
+        fixture.detectChanges();
+
+        expect(toggle.getAttribute('aria-expanded')).toBe('true');
+        const rail = section.querySelector('app-workflow-progress')!;
+        expect(rail.querySelectorAll('button')).toHaveLength(3);
+        expect(rail.querySelector('[aria-current="step"]')?.textContent).toContain('dashboard.onboarding.steps.connect_agent');
+        Array.from(rail.querySelectorAll('button'))
+            .find((button) => button.textContent.includes('dashboard.onboarding.steps.verify_tracking'))!
+            .click();
+        expect(navigate).toHaveBeenCalledWith(['/sites', 'site-1', 'settings', 'tracking']);
+
+        toggle.click();
+        fixture.detectChanges();
+        expect(section.querySelector('app-workflow-progress')).toBeNull();
+    });
+
+    it('opens the add-site dialog when tracking needs a first site', () => {
+        TestBed.inject(OnboardingService).onboarding.set({
+            dismissed: false,
+            complete: false,
+            steps: [
+                { key: 'create_site', complete: false },
+                { key: 'verify_tracking', complete: false }
+            ]
+        });
+        fixture.detectChanges();
+        const section = onboardingSection()!;
+        section.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')!.click();
+        fixture.detectChanges();
+        const actions = section.querySelectorAll('app-workflow-progress button');
+        (actions[1] as HTMLButtonElement).click();
+        expect(component['isAddSiteVisible']()).toBe(true);
     });
 
     it('routes the teammate onboarding action to the team invitation flow', () => {
@@ -368,12 +398,33 @@ describe('Dashboard', () => {
         });
         fixture.detectChanges();
 
-        const onboardingButtons = fixture.nativeElement.querySelectorAll('section[aria-labelledby="dashboard-onboarding-title"] p-button button') as NodeListOf<HTMLButtonElement>;
-        const action = onboardingButtons.item(onboardingButtons.length - 1);
+        const action = onboardingSection()?.querySelector<HTMLButtonElement>('[data-testid="onboarding-primary-action"] button');
         expect(action).toBeTruthy();
         action?.click();
 
         expect(navigate).toHaveBeenCalledWith(['/admin/team/members/invite']);
+    });
+
+    it('routes the connect_agent onboarding action to the assistants setup page', () => {
+        const onboardingService = TestBed.inject(OnboardingService);
+        const router = TestBed.inject(Router);
+        const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+        onboardingService.onboarding.set({
+            dismissed: false,
+            complete: false,
+            steps: [
+                { key: 'create_site', complete: true },
+                { key: 'connect_agent', complete: false },
+                { key: 'verify_tracking', complete: false }
+            ]
+        });
+        fixture.detectChanges();
+
+        const action = onboardingSection()?.querySelector<HTMLButtonElement>('[data-testid="onboarding-primary-action"] button');
+        expect(action).toBeTruthy();
+        action?.click();
+
+        expect(navigate).toHaveBeenCalledWith(['/integration/assistants']);
     });
 
     it('advances the accessible onboarding checklist on the first realtime hit', async () => {
@@ -388,6 +439,8 @@ describe('Dashboard', () => {
                 ]
             });
             startTrackingSite();
+            onboardingSection()?.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click();
+            fixture.detectChanges();
             expect(onboardingSection()?.querySelector('[aria-current="step"]')?.textContent).toContain('dashboard.onboarding.steps.verify_tracking');
 
             await deliverHit();
@@ -403,7 +456,7 @@ describe('Dashboard', () => {
             expect(onboardingSection()?.querySelector('[aria-current="step"]')?.textContent).toContain('dashboard.onboarding.steps.automatic_events');
             expect(onboardingSection()?.querySelectorAll('[aria-current="step"]')).toHaveLength(1);
 
-            const dismiss = onboardingSection()?.querySelector<HTMLButtonElement>('button[aria-label="dashboard.onboarding.dismiss"]');
+            const dismiss = onboardingSection()?.querySelector<HTMLButtonElement>('[data-testid="onboarding-dismiss"] button');
             expect(dismiss).toBeTruthy();
             dismiss?.click();
             http.expectOne({ method: 'POST', url: '/api/user/onboarding/dismiss' }).flush(null);
@@ -454,6 +507,8 @@ describe('Dashboard', () => {
 
             await deliverHit();
             http.expectOne(onboardingRequest).flush(incomplete);
+            fixture.detectChanges();
+            onboardingSection()?.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click();
             fixture.detectChanges();
             expect(onboardingSection()?.querySelector('[aria-current="step"]')?.textContent).toContain('dashboard.onboarding.steps.invite_teammate');
         } finally {

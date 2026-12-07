@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { Clipboard } from '@angular/cdk/clipboard';
 import { APP_BASE_HREF } from '@angular/common';
 import { provideRouter } from '@angular/router';
 import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
@@ -21,44 +22,60 @@ describe('AssistantsPage', () => {
     const connection = signal<AssistantConnection>({ enabled: true, endpoint: canonicalEndpoint });
     const allowed = signal(false);
     const canActiveTeam = vi.fn(() => allowed());
-    const writeText = vi.fn<(text: string) => Promise<void>>();
+    const copy = vi.fn<(value: string) => boolean>();
 
     beforeEach(async () => {
         connection.set({ enabled: true, endpoint: canonicalEndpoint });
         allowed.set(false);
         canActiveTeam.mockClear();
-        writeText.mockReset().mockResolvedValue(undefined);
-        vi.stubGlobal('navigator', { clipboard: { writeText } });
+        copy.mockReset().mockReturnValue(true);
         TestBed.configureTestingModule({
             imports: [
                 AssistantsPage,
                 TranslocoTestingModule.forRoot({
                     langs: {
-                        en: { nav: { integration: 'Integration' }, assistants: { title: 'Assistants', copied: 'Endpoint copied.' } },
+                        en: { nav: { integration: 'Integration' }, assistants: { title: 'Assistants', copied: 'Endpoint copied.', starter: 'How did traffic change?', setupPrompt: 'Use {{ endpoint }} and run {{ skillsCommand }}.' } },
                         de: { nav: { integration: 'Integrationen' }, assistants: { title: 'Assistenten', copied: 'Endpunkt kopiert.' } }
                     },
                     translocoConfig: { availableLangs: ['en', 'de'], defaultLang: 'en', reRenderOnLangChange: true },
                     preloadLangs: true
                 })
             ],
-            providers: [provideRouter([]), { provide: APP_BASE_HREF, useValue: '/prefix/' }, { provide: DashboardBootstrapService, useValue: { assistants: connection } }, { provide: AccessService, useValue: { canActiveTeam } }]
+            providers: [
+                provideRouter([]),
+                { provide: Clipboard, useValue: { copy } },
+                { provide: APP_BASE_HREF, useValue: '/prefix/' },
+                { provide: DashboardBootstrapService, useValue: { assistants: connection } },
+                { provide: AccessService, useValue: { canActiveTeam } }
+            ]
         });
         fixture = TestBed.createComponent(AssistantsPage);
         await fixture.whenStable();
     });
 
-    afterEach(() => vi.unstubAllGlobals());
-
     it('shows viewer guidance and prefixed personal revocation without client-administration permission', () => {
         const element: HTMLElement = fixture.nativeElement;
         expect(element.querySelector('input')?.value).toBe(canonicalEndpoint);
         expect(element.querySelector('input')?.readOnly).toBe(true);
+        expect(element.querySelector('[data-testid="assistants-claude-cli"]')?.textContent).toContain(`claude mcp add --transport http hitkeep ${canonicalEndpoint}`);
+        expect(element.querySelector('[data-testid="assistants-codex-cli"]')?.textContent).toContain(`codex mcp add hitkeep --url ${canonicalEndpoint}`);
+        expect(element.querySelector('[data-testid="assistants-copy-setup-prompt"]')).not.toBeNull();
+        expect(element.querySelector('[data-testid="assistants-copy-skills-command"]')).not.toBeNull();
         expect(element.querySelector('a[href="/prefix/settings/connected-applications"]')).not.toBeNull();
         expect(element.querySelector('a[href="/prefix/integration/oauth-clients"]')).toBeNull();
         expect(element.querySelector('a[href="https://hitkeep.com/guides/integrations/hitkeep-agent-skills/"]')).not.toBeNull();
         expect(element.querySelector('a[href="https://github.com/HitKeep/skills"]')).not.toBeNull();
-        expect(element.querySelector('pre code')?.textContent).toBe('npx skills add HitKeep/skills');
+        expect(element.querySelector('[data-testid="assistants-copy-skills-command"] pre')?.textContent).toBe('npx skills add HitKeep/skills');
+        expect(element.querySelector('a[href="/prefix/dashboard"]')).toBeNull();
         expect(canActiveTeam).toHaveBeenCalledWith(TEAM_CAPABILITIES.manageApiClients);
+    });
+
+    it('shows connected status once the user has an active assistant grant', async () => {
+        connection.set({ enabled: true, endpoint: canonicalEndpoint, connected: true });
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).toContain('assistants.connected');
+        expect(fixture.nativeElement.querySelector('a[href="/prefix/dashboard"]')).not.toBeNull();
+        expect(fixture.nativeElement.textContent).not.toContain('assistants.configurationNote');
     });
 
     it('updates registration administration when the active team capability changes', async () => {
@@ -74,40 +91,41 @@ describe('AssistantsPage', () => {
         connection.set(value);
         await fixture.whenStable();
         expect(fixture.nativeElement.querySelector('input')).toBeNull();
-        expect(fixture.nativeElement.querySelector('button')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="assistants-copy-endpoint"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="assistants-copy-setup-prompt"]')).toBeNull();
         expect(fixture.nativeElement.textContent).toContain('assistants.unavailable');
         expect(fixture.nativeElement.textContent).toContain('assistants.legacy');
         expect(fixture.nativeElement.querySelector('a[href="/prefix/integration/api-clients"]')).not.toBeNull();
-        expect(writeText).not.toHaveBeenCalled();
+        expect(copy).not.toHaveBeenCalled();
     });
 
-    it('copies the canonical endpoint with pending and localized accessible feedback', async () => {
-        let complete!: () => void;
-        const clipboardWrite = new Promise<void>((resolve) => (complete = resolve));
-        writeText.mockReturnValue(clipboardWrite);
-        const button: HTMLButtonElement = fixture.nativeElement.querySelector('button');
-        button.click();
-        await fixture.whenStable();
-        expect(button.disabled).toBe(true);
-        expect(writeText).toHaveBeenCalledExactlyOnceWith(canonicalEndpoint);
-        complete();
-        await clipboardWrite;
-        await fixture.whenStable();
-        expect(button.disabled).toBe(false);
-        const feedback: HTMLElement = fixture.nativeElement.querySelector('p[role="status"][aria-live="polite"]');
+    function clickCopy(id: string) {
+        const control = fixture.nativeElement.querySelector(`[data-testid="assistants-copy-${id}"]`) as HTMLElement;
+        control.querySelector('button')!.click();
+        fixture.detectChanges();
+        return control.querySelector('[aria-live="polite"]')!;
+    }
+
+    it('copies the canonical endpoint with localized accessible feedback', async () => {
+        const feedback = clickCopy('endpoint');
+        expect(copy).toHaveBeenCalledExactlyOnceWith(canonicalEndpoint);
         expect(feedback.textContent).toContain('Endpoint copied.');
         TestBed.inject(TranslocoService).setActiveLang('de');
         await fixture.whenStable();
         expect(feedback.textContent).toContain('Endpunkt kopiert.');
     });
 
-    it('keeps the endpoint selectable and reports clipboard failure', async () => {
-        writeText.mockRejectedValue(new Error('clipboard unavailable'));
-        fixture.nativeElement.querySelector('button').click();
-        await fixture.whenStable();
-        expect(fixture.nativeElement.querySelector('p[role="status"][aria-live="polite"]').textContent).toContain('assistants.copyFailed');
+    it('keeps the endpoint selectable and reports clipboard failure', () => {
+        copy.mockReturnValue(false);
+        expect(clickCopy('endpoint').textContent).toContain('assistants.copyFailed');
         expect(fixture.nativeElement.querySelector('input').value).toBe(canonicalEndpoint);
-        expect(fixture.nativeElement.querySelector('button').disabled).toBe(false);
+    });
+
+    it('copies the setup instructions, skills command and starter question', () => {
+        clickCopy('setup-prompt');
+        clickCopy('skills-command');
+        clickCopy('starter-prompt');
+        expect(copy.mock.calls).toEqual([[`Use ${canonicalEndpoint} and run npx skills add HitKeep/skills.`], ['npx skills add HitKeep/skills'], ['How did traffic change?']]);
     });
 });
 

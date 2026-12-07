@@ -23,7 +23,15 @@
     } @else if (mixedCurrency()) {
     <p-message severity="warn" role="alert" data-testid="ecommerce-mixed-currency">{{ 'ecommerce.mixedCurrency' | transloco }}</p-message>
     } @else if (needsSetup()) {
-    <app-setup-callout testId="ecommerce-setup-callout" icon="pi pi-shopping-bag" titleKey="ecommerce.setup.title" descriptionKey="ecommerce.setup.description" docsActionKey="ecommerce.setup.docsAction" [docsUrl]="ecommerceDocsUrl" />
+    <app-setup-callout
+        testId="ecommerce-setup-callout"
+        icon="pi pi-shopping-bag"
+        titleKey="ecommerce.setup.title"
+        descriptionKey="ecommerce.setup.description"
+        docsActionKey="ecommerce.setup.docsAction"
+        [docsUrl]="ecommerceDocsUrl"
+        [agentPrompt]="siteService.activeSite()?.domain ? ('ecommerce.setup.agentPrompt' | transloco: { domain: siteService.activeSite()!.domain, docsUrl: ecommerceDocsUrl }) : null"
+    />
     } @else if (siteService.activeSite()) {
     <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         @for (card of kpiCards(); track card.label) {

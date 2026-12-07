@@ -1,8 +1,17 @@
 <ol class="hk-workflow-progress" [attr.aria-label]="ariaLabel()">
     @for (step of steps(); track step.id; let index = $index) {
     <li class="hk-workflow-progress__item" [class.is-complete]="step.state === 'complete'" [class.is-current]="step.state === 'current'" [attr.aria-current]="step.state === 'current' ? 'step' : null">
-        <span class="hk-workflow-progress__marker" aria-hidden="true">{{ index + 1 }}</span>
-        <span class="hk-workflow-progress__label">{{ step.label }}</span>
+        <ng-template #stepContent>
+            <span class="hk-workflow-progress__marker" aria-hidden="true">@if (step.state === 'complete') { <i class="pi pi-check"></i> } @else { {{ index + 1 }} }</span>
+            <span class="hk-workflow-progress__label">{{ step.label }} @if (step.state === 'complete') { <span class="sr-only">{{ completedLabel() }}</span> }</span>
+        </ng-template>
+        @if (interactive() && step.state !== 'complete') {
+        <button type="button" class="hk-workflow-progress__step cursor-pointer rounded-border hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" (click)="stepSelected.emit(step.id)">
+            <ng-container [ngTemplateOutlet]="stepContent" />
+        </button>
+        } @else {
+        <div class="hk-workflow-progress__step"><ng-container [ngTemplateOutlet]="stepContent" /></div>
+        }
     </li>
     }
 </ol>

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
-import { ReactiveFormsModule, NonNullableFormBuilder, Validators } from '@angular/forms';
+import { FormsModule, ReactiveFormsModule, NonNullableFormBuilder, Validators } from '@angular/forms';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ConfirmationService } from '@openng/optimus-ui/api';
@@ -8,14 +8,17 @@ import { ConfirmDialogModule } from '@openng/optimus-ui/confirmdialog';
 import { InputTextModule } from '@openng/optimus-ui/inputtext';
 import { MessageModule } from '@openng/optimus-ui/message';
 import { PopoverModule } from '@openng/optimus-ui/popover';
+import { SelectButtonModule } from '@openng/optimus-ui/selectbutton';
 import { TagModule } from '@openng/optimus-ui/tag';
 import { TextareaModule } from '@openng/optimus-ui/textarea';
 import { catchError, distinctUntilChanged, finalize, forkJoin, map, Observable, of, switchMap, tap } from 'rxjs';
 
+import { CopyControl } from '@components/copy-control/copy-control';
 import { OneTimeCredential } from '@components/one-time-credential/one-time-credential';
 import { CrudDialog } from '@components/crud-dialog/crud-dialog';
 import { dialogCancelButton, dialogDangerButton, dialogPrimaryButton } from '@components/dialog-actions/dialog-actions';
 import { DialogShell } from '@components/dialog-shell/dialog-shell';
+import { SetupCallout } from '@components/setup-callout/setup-callout';
 import { PageState } from '@components/page-state/page-state';
 import { AppTable, AppTableCell, AppTableColumn, AppTableSlot } from '@components/table/table';
 import { TableRowActionItem } from '@components/table-row-actions/table-row-actions';
@@ -32,6 +35,7 @@ interface WebhookEndpointDisplay {
 @Component({
     selector: 'app-webhooks-page',
     imports: [
+        FormsModule,
         ReactiveFormsModule,
         TranslocoPipe,
         ButtonModule,
@@ -39,9 +43,12 @@ interface WebhookEndpointDisplay {
         InputTextModule,
         MessageModule,
         PopoverModule,
+        SelectButtonModule,
         TagModule,
         TextareaModule,
         PageState,
+        SetupCallout,
+        CopyControl,
         OneTimeCredential,
         CrudDialog,
         DialogShell,
@@ -68,6 +75,13 @@ export class WebhooksPage implements OnInit {
     protected readonly canManageInstance = computed(() => this.access.hasInstance(INSTANCE_CAPABILITIES.manageWebhooks));
     protected readonly canManageSite = computed(() => !!this.activeSite() && this.access.canActiveSite(SITE_CAPABILITIES.manageWebhooks));
     protected readonly canManageCurrentScope = computed(() => (this.scope() === 'instance' ? this.canManageInstance() : this.canManageSite()));
+    protected readonly scopeOptions = computed(() => {
+        this.language();
+        const options = [];
+        if (this.canManageSite()) options.push({ value: 'site', label: this.transloco.translate('integration.webhooks.scopes.site') });
+        if (this.canManageInstance()) options.push({ value: 'instance', label: this.transloco.translate('integration.webhooks.scopes.instance') });
+        return options;
+    });
     protected readonly scope = signal<WebhookScope>('site');
     protected readonly webhooks = signal<Webhook[]>([]);
     protected readonly catalog = signal<WebhookEventDescriptor[]>([]);

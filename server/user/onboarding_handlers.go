@@ -6,8 +6,26 @@ import (
 	"github.com/google/uuid"
 
 	"hitkeep/api"
+	"hitkeep/database"
 	"hitkeep/server/shared"
 )
+
+func (h *handler) onboardingOptions() database.OnboardingOptions {
+	if h.ctx == nil || h.ctx.Config == nil || !h.ctx.Config.AIEnabled || !h.ctx.Config.MCPEnabled || h.ctx.OAuthProvider == nil || !h.ctx.OAuthProvider.Ready() {
+		return database.OnboardingOptions{}
+	}
+	if h.ctx.Cluster != nil && !h.ctx.Cluster.IsLeader() {
+		return database.OnboardingOptions{}
+	}
+	audience := h.ctx.OAuthProvider.Resource("mcp")
+	if audience == "" {
+		return database.OnboardingOptions{}
+	}
+	return database.OnboardingOptions{
+		IncludeConnectAgent: true,
+		AgentAudience:       audience,
+	}
+}
 
 func (h *handler) handleGetUserOnboarding() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -17,12 +35,13 @@ func (h *handler) handleGetUserOnboarding() http.HandlerFunc {
 			return
 		}
 
+		opts := h.onboardingOptions()
 		var onboarding *api.UserOnboarding
 		var err error
 		if h.ctx.TenantStores != nil {
-			onboarding, err = h.ctx.TenantStores.GetUserOnboarding(r.Context(), userID)
+			onboarding, err = h.ctx.TenantStores.GetUserOnboardingWithOptions(r.Context(), userID, opts)
 		} else {
-			onboarding, err = h.ctx.Store.GetUserOnboarding(r.Context(), userID)
+			onboarding, err = h.ctx.Store.GetUserOnboardingWithOptions(r.Context(), userID, opts, nil)
 		}
 		if err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to load user onboarding", "error", err, "user_id", userID)

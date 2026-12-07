@@ -30,7 +30,6 @@
 
 .webhooks-toolbar,
 .webhooks-toolbar__actions,
-.webhooks-scope,
 .delivery-dialog__toolbar {
     display: flex;
     align-items: center;
@@ -45,44 +44,6 @@
 .webhooks-toolbar__actions {
     flex-wrap: wrap;
     gap: 0.25rem;
-}
-
-.webhooks-scope {
-    gap: 0.2rem;
-    padding: 0.2rem;
-    border-radius: 0.55rem;
-    background: var(--p-content-hover-background);
-}
-
-.webhooks-scope button {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    min-height: 2.25rem;
-    padding: 0.45rem 0.75rem;
-    border: 0;
-    border-radius: 0.4rem;
-    color: var(--p-text-muted-color);
-    background: transparent;
-    cursor: pointer;
-    font: inherit;
-    font-size: 0.85rem;
-    font-weight: 650;
-}
-
-.webhooks-scope button:is(:hover, :focus-visible) {
-    color: var(--p-text-color);
-}
-
-.webhooks-scope button:focus-visible {
-    outline: 2px solid var(--p-primary-color);
-    outline-offset: 1px;
-}
-
-.webhooks-scope button.is-active {
-    color: var(--p-primary-700);
-    background: var(--p-content-background);
-    box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
 }
 
 .webhook-name-cell {

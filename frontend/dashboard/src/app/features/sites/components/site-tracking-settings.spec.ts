@@ -1,10 +1,13 @@
 import { Clipboard } from '@angular/cdk/clipboard';
+import { signal } from '@angular/core';
+import { provideRouter } from '@angular/router';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
+import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
 import { SiteService, SiteTrackingStatus } from '@features/sites/services/site.service';
 import de from '../../../../../public/i18n/de.json';
 import en from '../../../../../public/i18n/en.json';
@@ -134,7 +137,12 @@ describe('SiteTrackingSettings', () => {
                     preloadLangs: true
                 })
             ],
-            providers: [provideTranslocoLocale({ langToLocaleMapping: { en: 'en-US', de: 'de-DE' } }), { provide: SiteService, useValue: siteServiceMock }]
+            providers: [
+                provideRouter([]),
+                { provide: DashboardBootstrapService, useValue: { assistants: signal({ enabled: false }) } },
+                provideTranslocoLocale({ langToLocaleMapping: { en: 'en-US', de: 'de-DE' } }),
+                { provide: SiteService, useValue: siteServiceMock }
+            ]
         }).compileComponents();
 
         fixture = TestBed.createComponent(SiteTrackingSettings);
@@ -153,6 +161,31 @@ describe('SiteTrackingSettings', () => {
     it('should create', () => {
         expect(component).toBeTruthy();
     });
+    it('invites users to connect an assistant only while enabled and disconnected', () => {
+        const assistants = TestBed.inject(DashboardBootstrapService).assistants;
+        const banner = () => testId('tracking-assistant-banner');
+        expect(banner()).toBeNull();
+
+        assistants.set({ enabled: true, connected: false });
+        fixture.detectChanges();
+        expect(banner()).toBeNull();
+
+        assistants.set({ enabled: true, endpoint: 'https://analytics.example/mcp', connected: false });
+        fixture.detectChanges();
+        expect(banner()?.textContent).toContain(en.sites.tracking.assistantBanner.title);
+        expect(banner()?.textContent).toContain(en.sites.tracking.assistantBanner.description);
+        const link = banner()?.querySelector('a');
+        expect(link?.pathname).toMatch(/\/integration\/assistants$/);
+        expect(link?.textContent).toContain(en.sites.tracking.assistantBanner.action);
+
+        assistants.set({ enabled: true, connected: true });
+        fixture.detectChanges();
+        expect(banner()).toBeNull();
+        assistants.set({ enabled: false, connected: false });
+        fixture.detectChanges();
+        expect(banner()).toBeNull();
+    });
+
     it('should update snippet when toggles change', () => {
         const getSnippet = () => internals.snippetCode();
 
@@ -279,6 +312,10 @@ describe('SiteTrackingSettings', () => {
     });
 
     it('renders the selected install method and shows advanced options for the browser tracker', () => {
+        const method = testId('tracking-install-method')!;
+        const group = method.matches('[role="group"]') ? method : method.querySelector('[role="group"]');
+        expect(group?.getAttribute('aria-labelledby')).toBe('tracking-install-method-label');
+        expect(fixture.nativeElement.querySelector('#tracking-install-method-label')?.textContent).toBe(en.sites.tracking.install.methodLabel);
         expect(testId('tracking-snippet')).toBeTruthy();
         expect(testId('tracking-advanced-options')).toBeTruthy();
 
@@ -308,6 +345,49 @@ describe('SiteTrackingSettings', () => {
         expect(testId('tracking-snippet')).toBeTruthy();
     });
 
+    it.each(['script', 'npm', 'wordpress', 'server'] as const)('copies the %s setup prompt from the footer alongside its guide', async (method) => {
+        const clipboard = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
+        fixture.componentRef.setInput('site', site);
+        internals.selectInstallMethod(method);
+        await fixture.whenStable();
+        const action = method === 'script' ? 'tracking-copy-assistant-prompt' : `tracking-${method}-copy-assistant-prompt`;
+        const footer = testId(`tracking-${method}-docs-link`)?.closest('.tracking-install__actions');
+        const button = testId(action)?.querySelector('button');
+        expect(footer?.contains(button!)).toBe(true);
+        expect(button?.classList).toContain('p-button-outlined');
+        button!.click();
+        const snippet = { script: internals.snippetCode(), npm: internals.npmInitSnippet(), wordpress: internals.trackerHostURL(), server: internals.serverIngestSnippet() }[method];
+        expect(clipboard).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(snippet));
+    });
+
+    it('exposes each advanced toggle on npm and emits only the corresponding non-default options', async () => {
+        internals.selectInstallMethod('npm');
+        await fixture.whenStable();
+        const options = [
+            ['collect-dnt', 'respectDoNotTrack: false'],
+            ['disable-beacon', 'useBeacon: false'],
+            ['web-vitals', 'webVitals: true'],
+            ['paid-signals', 'enablePaidSignals: true'],
+            ['visible-time', 'visibleTime: false'],
+            ['outbound-tracking', 'outboundLinks: false'],
+            ['download-tracking', 'fileDownloads: false'],
+            ['form-tracking', 'formSubmissions: false'],
+            ['declarative-events', 'declarativeEvents: true']
+        ];
+        const fieldset = testId('tracking-advanced-options')!;
+        fieldset.querySelector<HTMLElement>('[aria-expanded="false"]')!.click();
+        await fixture.whenStable();
+        const getSnippet = () => testId('tracking-npm-init')?.querySelector('pre')?.textContent;
+        for (const [index, [id, option]] of options.entries()) {
+            expect(getSnippet()).not.toContain(option);
+            fieldset.querySelector<HTMLInputElement>(`#${id}-switch`)!.click();
+            await fixture.whenStable();
+            expect(getSnippet()).toContain(option);
+            expect(internals.changedOptionCount()).toBe(index + 1);
+        }
+        for (const [, option] of options) expect(getSnippet()).toContain(option);
+    });
+
     it('keeps measurement options independent in the script and npm snippets', async () => {
         internals.selectInstallMethod('npm');
         await fixture.whenStable();
@@ -324,7 +404,7 @@ describe('SiteTrackingSettings', () => {
 
         internals.trackingForm.enablePaidSignals().control().setValue(true);
         await fixture.whenStable();
-        expect(getNpmSnippet()).toContain('enablePaidSignals: true, visibleTime: false');
+        expect(getNpmSnippet()).toContain('enablePaidSignals: true,\n  visibleTime: false');
         expect(internals.changedOptionCount()).toBe(2);
 
         internals.trackingForm.enableVisibleTime().control().setValue(true);

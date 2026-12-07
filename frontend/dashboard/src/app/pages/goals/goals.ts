@@ -14,7 +14,9 @@ import { SITE_CAPABILITIES } from '@core/access/capabilities';
 import { isIntradayPeriod, previousPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
 import { safeRate } from '@core/analytics/delta-utils';
 import { HITKEEP_CHART_PALETTE } from '@core/charts/hitkeep-chart-options';
+import { CopyControl } from '@components/copy-control/copy-control';
 import { dialogCancelButton, dialogDangerButton } from '@components/dialog-actions/dialog-actions';
+import { SetupCallout } from '@components/setup-callout/setup-callout';
 import { PageState } from '@components/page-state/page-state';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { AppTable, AppTableCell, AppTableColumn } from '@components/table/table';
@@ -43,16 +45,17 @@ import { injectActiveLang } from '@core/i18n/active-lang';
 
 @Component({
     selector: 'app-goals',
-    standalone: true,
     imports: [
         ButtonModule,
         CardModule,
         ConfirmDialogModule,
         ConversionSubjectCard,
+        CopyControl,
         GoalManager,
         KpiComparisonCards,
         MessageModule,
         PageState,
+        SetupCallout,
         ReportRangeToolbar,
         SeriesChart,
         AppTable,
@@ -130,6 +133,9 @@ export class Goals {
     protected readonly seriesRange = signal<ComparisonPeriod | null>(null);
     protected readonly comparisonRange = signal<ComparisonPeriod | null>(null);
     protected readonly isShortRange = computed(() => isIntradayPeriod(this.seriesRange()));
+    protected readonly setupSite = computed(() =>
+        !this.siteService.isLoading() && !this.goalsLoading() && !this.goalsError() && this.goals().length === 0 && !this.share.isShareMode() && !this.embed.isEmbedMode() ? this.siteService.activeSite() : null
+    );
     protected canManage = computed(() => {
         const site = this.siteService.activeSite();
         return !!site && this.access.canSite(site.id, SITE_CAPABILITIES.manageGoals);

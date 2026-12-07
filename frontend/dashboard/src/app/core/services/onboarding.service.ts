@@ -4,7 +4,7 @@ import { defer, finalize, tap } from 'rxjs';
 import { TeamService } from '@services/team.service';
 
 export interface OnboardingStep {
-    key: 'create_site' | 'verify_tracking' | 'automatic_events' | 'invite_teammate' | 'schedule_report' | 'import_plausible' | 'create_goal';
+    key: 'create_site' | 'connect_agent' | 'verify_tracking' | 'automatic_events' | 'invite_teammate' | 'schedule_report' | 'import_plausible' | 'create_goal';
     complete: boolean;
     current?: number;
     target?: number;

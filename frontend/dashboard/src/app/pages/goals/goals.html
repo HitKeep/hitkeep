@@ -1,6 +1,19 @@
 <div class="flex flex-col min-h-full w-full bg-[var(--p-surface-ground)]">
     <p-confirmdialog />
 
+    @if (setupSite(); as site) {
+    <app-setup-callout
+        testId="goals-setup-callout"
+        icon="pi pi-flag"
+        titleKey="goals.setup.title"
+        descriptionKey="goals.setup.description"
+        [primaryActionLabelKey]="canManage() ? 'goals.list.createAction' : null"
+        (primaryActionClicked)="openCreate()"
+        [agentPrompt]="canManage() ? ('goals.setup.agentPrompt' | transloco: { domain: site.domain, siteId: site.id }) : null"
+        docsUrl="https://hitkeep.com/guides/analytics/goals/"
+        docsActionKey="goals.setup.docsAction"
+    />
+    } @else {
     <app-report-range-toolbar [loading]="isRefreshing()" (refresh)="refresh()">
         @if (canManage()) {
         <p-button toolbar-right icon="pi pi-plus" [label]="'goals.list.createAction' | transloco" size="small" (onClick)="openCreate()" />
@@ -26,7 +39,7 @@
 
     <app-kpi-comparison-cards [cards]="kpis()" [currentPeriod]="seriesRange()" gridClass="grid grid-cols-2 sm:grid-cols-3" class="mb-6" />
 
-    <p-card styleClass="mb-6">
+    <p-card class="mb-6 block">
         <div class="mb-4">
             <h2 class="text-lg font-semibold">{{ selectedGoal()?.name || ('goals.series.title' | transloco) }}</h2>
             <p class="text-sm text-muted-color mt-1">{{ 'goals.series.workspaceDescription' | transloco }}</p>
@@ -68,6 +81,16 @@
                 <h2 class="text-lg font-semibold">{{ 'goals.definitions.title' | transloco }}</h2>
                 <p class="text-sm text-muted-color mt-1">{{ 'goals.definitions.count' | transloco: { count: goals().length } }}</p>
             </div>
+            @if (canManage() && siteService.activeSite(); as site) {
+            <app-copy-control
+                [value]="'goals.setup.agentPrompt' | transloco: { domain: site.domain, siteId: site.id }"
+                labelKey="common.copyAgentPrompt"
+                ariaLabelKey="common.copyAgentPrompt"
+                [outlined]="true"
+                size="small"
+                data-testid="goals-copy-agent-prompt"
+            />
+            }
         </div>
         <app-table
             [value]="goalRows()"
@@ -89,7 +112,7 @@
             <ng-template appTableCell="conversion_rate" let-goal>{{ goal.conversion_rate | translocoDecimal: { maximumFractionDigits: 1 } }}%</ng-template>
         </app-table>
     </p-card>
-    }
+    } }
 
     <app-goal-manager [(visible)]="editorVisible" [siteId]="siteService.activeSite()?.id || null" [goal]="editingGoal()" [pathSuggestions]="pathSuggestions()" [eventSuggestions]="eventSuggestions()" (goalsChanged)="onDefinitionsChanged()" />
 </div>

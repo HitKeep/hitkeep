@@ -885,8 +885,9 @@ func openAPIV1AccountSchemas() map[string]any {
 		"AssistantConnection": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"enabled":  map[string]any{"type": "boolean", "description": "Whether the optional MCP route is enabled and mounted."},
-				"endpoint": map[string]any{"type": "string", "format": "uri", "description": "Canonical MCP resource URL; omitted when unavailable."},
+				"enabled":   map[string]any{"type": "boolean", "description": "Whether the optional MCP route is enabled and mounted."},
+				"endpoint":  map[string]any{"type": "string", "format": "uri", "description": "Canonical MCP resource URL; omitted when unavailable."},
+				"connected": map[string]any{"type": "boolean", "description": "Whether the authenticated user has an active OAuth grant for the MCP resource."},
 			},
 			"required": []string{"enabled"},
 		},
@@ -906,7 +907,7 @@ func openAPIV1AccountSchemas() map[string]any {
 		"OnboardingStep": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"key":         map[string]any{"type": "string", "enum": []string{"create_site", "verify_tracking", "automatic_events", "invite_teammate", "schedule_report", "import_plausible", "create_goal"}},
+				"key":         map[string]any{"type": "string", "enum": []string{"create_site", "connect_agent", "verify_tracking", "automatic_events", "invite_teammate", "schedule_report", "import_plausible", "create_goal"}},
 				"complete":    map[string]any{"type": "boolean"},
 				"current":     map[string]any{"type": "integer"},
 				"target":      map[string]any{"type": "integer"},

@@ -23,7 +23,6 @@ const trackingHostnamePattern = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-
 
 @Component({
     selector: 'app-team-tracking-domains',
-    standalone: true,
     imports: [ReactiveFormsModule, FormsModule, ButtonModule, SettingsCard, CopyControl, CrudDialog, InputTextModule, MessageModule, AppTable, AppTableCell, AppTableSlot, TagModule, ToggleSwitchModule, TranslocoPipe],
     templateUrl: './team-tracking-domains.html',
     changeDetection: ChangeDetectionStrategy.OnPush

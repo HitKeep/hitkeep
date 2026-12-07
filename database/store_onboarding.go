@@ -10,8 +10,14 @@ import (
 	"hitkeep/api"
 )
 
+// OnboardingOptions controls optional instance-gated onboarding steps.
+type OnboardingOptions struct {
+	IncludeConnectAgent bool
+	AgentAudience       string
+}
+
 func (s *Store) GetUserOnboarding(ctx context.Context, userID uuid.UUID) (*api.UserOnboarding, error) {
-	return s.GetUserOnboardingWithResolver(ctx, userID, func(context.Context, uuid.UUID) (*Store, error) {
+	return s.GetUserOnboardingWithOptions(ctx, userID, OnboardingOptions{}, func(context.Context, uuid.UUID) (*Store, error) {
 		return s, nil
 	})
 }
@@ -19,6 +25,29 @@ func (s *Store) GetUserOnboarding(ctx context.Context, userID uuid.UUID) (*api.U
 // GetUserOnboardingWithResolver keeps control-plane onboarding metadata on the
 // control store while resolving site activity from the owning tenant store.
 func (s *Store) GetUserOnboardingWithResolver(ctx context.Context, userID uuid.UUID, resolve func(context.Context, uuid.UUID) (*Store, error)) (*api.UserOnboarding, error) {
+	return s.GetUserOnboardingWithOptions(ctx, userID, OnboardingOptions{}, resolve)
+}
+
+// HasActiveOAuthGrantForAudience reports whether the user has a non-revoked,
+// unexpired OAuth grant bound to the given resource audience.
+func (s *Store) HasActiveOAuthGrantForAudience(ctx context.Context, userID uuid.UUID, audience string) (bool, error) {
+	if s == nil || s.db == nil || userID == uuid.Nil || audience == "" {
+		return false, nil
+	}
+	var connected bool
+	if err := s.db.QueryRowContext(
+		ctx,
+		"SELECT EXISTS(SELECT 1 FROM oauth_grants WHERE user_id = ? AND audience = ? AND revoked_at IS NULL AND expires_at > ?)",
+		userID.String(), audience, nowUTC(),
+	).Scan(&connected); err != nil {
+		return false, fmt.Errorf("check active oauth grant: %w", err)
+	}
+	return connected, nil
+}
+
+// GetUserOnboardingWithOptions keeps control-plane onboarding metadata on the
+// control store while resolving site activity from the owning tenant store.
+func (s *Store) GetUserOnboardingWithOptions(ctx context.Context, userID uuid.UUID, opts OnboardingOptions, resolve func(context.Context, uuid.UUID) (*Store, error)) (*api.UserOnboarding, error) {
 	if resolve == nil {
 		resolve = func(context.Context, uuid.UUID) (*Store, error) { return s, nil }
 	}
@@ -118,8 +147,15 @@ func (s *Store) GetUserOnboardingWithResolver(ctx context.Context, userID uuid.U
 
 	steps := []api.OnboardingStep{
 		{Key: "create_site", Complete: len(sites) > 0, Current: len(sites), Target: 1, SiteID: firstSiteID, SiteDomain: firstSiteDomain},
-		{Key: "verify_tracking", Complete: receivedFirstHit, Current: boolInt(receivedFirstHit), Target: 1, SiteID: firstSiteID, SiteDomain: firstSiteDomain},
 	}
+	if opts.IncludeConnectAgent {
+		agentConnected, err := s.HasActiveOAuthGrantForAudience(ctx, userID, opts.AgentAudience)
+		if err != nil {
+			return nil, fmt.Errorf("check connect agent onboarding: %w", err)
+		}
+		steps = append(steps, api.OnboardingStep{Key: "connect_agent", Complete: agentConnected, Current: boolInt(agentConnected), Target: 1})
+	}
+	steps = append(steps, api.OnboardingStep{Key: "verify_tracking", Complete: receivedFirstHit, Current: boolInt(receivedFirstHit), Target: 1, SiteID: firstSiteID, SiteDomain: firstSiteDomain})
 	if intent == "plausible_migration" {
 		steps = append(steps, api.OnboardingStep{Key: "import_plausible", Complete: imported, SiteID: firstSiteID, SiteDomain: firstSiteDomain, Current: boolInt(imported), Target: 1})
 	}

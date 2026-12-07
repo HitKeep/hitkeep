@@ -33,7 +33,7 @@
 
 - **100% open source.** The complete product is MIT-licensed. Custom tracking domains and team SSO live in the same public codebase—not in a separate proprietary edition.
 - **Full data sovereignty.** Self-host one Go binary with embedded DuckDB and NSQ, or export your data in open formats. Complete takeout, APIs, webhooks, share links, and permissions keep the data useful outside HitKeep.
-- **AI-native analytics.** HitKeep treats AI as a first-class traffic channel: crawler fetches, AI-referred visits, and chatbot outcomes remain distinct. Ask AI uses cited aggregate evidence, while read-only MCP gives approved assistants governed analytics access.
+- **AI-native analytics.** HitKeep treats AI as a first-class traffic channel: crawler fetches, AI-referred visits, and chatbot outcomes remain distinct. Ask AI uses cited aggregate evidence, read-only MCP gives approved assistants governed analytics access, and built-in coding-assistant prompts help configure tracking, events, goals, funnels, webhooks, and custom domains.
 - **Privacy by default.** The browser tracker sets no analytics cookies, respects Do Not Track, and collects focused website analytics without building a cross-site identity.
 - **Reporting that reaches the outcome.** Follow acquisition through pages, automatic and custom events, goals, funnels, ecommerce revenue, UTM and QR campaigns, Search Console, and Web Vitals.
 
@@ -84,7 +84,7 @@ Create a site in the dashboard, then add the tracker to your pages:
 <script async src="https://analytics.example.com/hk.js"></script>
 ```
 
-Pageviews and supported automatic interaction events—outbound clicks, file downloads, and form submissions—start flowing immediately. Use the [custom events guide](https://hitkeep.com/guides/tracking/custom-events/) for product-specific actions such as signups, purchases, or qualified leads.
+Pageviews and supported automatic interaction events—outbound clicks, file downloads, and form submissions—start flowing immediately. Prefer letting your coding agent wire up the snippet, `@hitkeep/tracker` npm package, WordPress plugin, or server-side ingest? Use **Copy coding assistant prompt** in **Site settings → Tracking** (and across Web Vitals, Ecommerce, AI Agents, Chatbots, Events, Goals, Funnels, Custom Domains, and Webhooks), or connect your assistant directly from the dashboard setup checklist when MCP is enabled. Use the [custom events guide](https://hitkeep.com/guides/tracking/custom-events/) for product-specific actions such as signups, purchases, or qualified leads.
 
 ## Explore HitKeep
 
@@ -109,7 +109,7 @@ Pageviews and supported automatic interaction events—outbound clicks, file dow
 
 ### Assistants
 
-![HitKeep Assistants setup showing the MCP endpoint, connection guides, and OAuth access controls](./.github/assets/mcp.png)
+![HitKeep Assistants setup showing the MCP endpoint, connection guides, official skills install command, and starter prompt](./.github/assets/mcp.png)
 
 </details>
 

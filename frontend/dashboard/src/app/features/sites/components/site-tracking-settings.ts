@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, injec
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { compatForm } from '@angular/forms/signals/compat';
 import { Site, SiteTrackingDomainOptions } from '@models/analytics.types';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
@@ -20,6 +21,7 @@ import { DocsLink, DocsLinkVariant } from '@components/docs-link/docs-link';
 import { RelativeDateTime } from '@components/relative-date-time/relative-date-time';
 import { SettingsCard } from '@features/settings/components/settings-card';
 import { DOCS_LINKS, NPM_PACKAGE_NAME, NPM_PACKAGE_URL, WORDPRESS_PLUGIN_URL } from '@core/config/docs-links';
+import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { DISCLOSURE_FIELDSET_DESIGN_TOKENS } from '@core/theme/hitkeep-preset';
 import { browserAbsoluteAppUrl } from '@core/interceptors/base-path.interceptor';
@@ -64,8 +66,24 @@ const INSTALL_LINKS: Record<InstallMethod, readonly InstallLink[]> = {
 
 @Component({
     selector: 'app-site-tracking-settings',
-    standalone: true,
-    imports: [FormsModule, ReactiveFormsModule, ButtonModule, FieldsetModule, MessageModule, SelectModule, SelectButtonModule, TagModule, ToggleSwitchModule, CodeBlock, CopyControl, DocsLink, RelativeDateTime, SettingsCard, TranslocoPipe],
+    imports: [
+        RouterLink,
+        FormsModule,
+        ReactiveFormsModule,
+        ButtonModule,
+        FieldsetModule,
+        MessageModule,
+        SelectModule,
+        SelectButtonModule,
+        TagModule,
+        ToggleSwitchModule,
+        CodeBlock,
+        CopyControl,
+        DocsLink,
+        RelativeDateTime,
+        SettingsCard,
+        TranslocoPipe
+    ],
     templateUrl: './site-tracking-settings.html',
     styleUrl: './site-tracking-settings.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -75,6 +93,7 @@ export class SiteTrackingSettings {
     private destroyRef = inject(DestroyRef);
     private document = inject(DOCUMENT);
     private transloco = inject(TranslocoService);
+    protected readonly assistants = inject(DashboardBootstrapService).assistants;
     site = input.required<Site | null>();
     private readonly manualStatusRefresh = new Subject<void>();
     protected readonly statusResult = signal<SiteTrackingStatus | 'unavailable' | null>(null);
@@ -183,11 +202,25 @@ export class SiteTrackingSettings {
 
     protected readonly npmInstallCommand = `npm install ${NPM_PACKAGE_NAME}`;
 
-    protected readonly npmInitSnippet = computed(() => {
-        const options = [`host: '${this.trackerHostURL()}'`];
+    private readonly npmOptions = computed(() => {
+        const options: string[] = [];
+        if (this.trackingForm.collectDnt().value()) options.push('respectDoNotTrack: false');
+        if (this.trackingForm.disableBeacon().value()) options.push('useBeacon: false');
+        if (this.trackingForm.enableWebVitals().value()) options.push('webVitals: true');
         if (this.trackingForm.enablePaidSignals().value()) options.push('enablePaidSignals: true');
         if (!this.trackingForm.enableVisibleTime().value()) options.push('visibleTime: false');
-        return `import { init } from '${NPM_PACKAGE_NAME}';\n\ninit({ ${options.join(', ')} });`;
+        if (!this.trackingForm.trackOutbound().value()) options.push('outboundLinks: false');
+        if (!this.trackingForm.trackDownloads().value()) options.push('fileDownloads: false');
+        if (!this.trackingForm.trackForms().value()) options.push('formSubmissions: false');
+        if (this.trackingForm.enableDeclarativeEvents().value()) options.push('declarativeEvents: true');
+        return options;
+    });
+
+    protected readonly npmInitSnippet = computed(() => {
+        const host = `host: '${this.trackerHostURL()}'`;
+        const options = this.npmOptions();
+        const config = options.length ? `{\n  ${[host, ...options].join(',\n  ')}\n}` : `{ ${host} }`;
+        return `import { init } from '${NPM_PACKAGE_NAME}';\n\ninit(${config});`;
     });
 
     protected readonly serverIngestSnippet = computed(() => {
@@ -206,20 +239,24 @@ export class SiteTrackingSettings {
     });
 
     /** How many snippet options differ from their defaults, shown on the collapsed fieldset. */
-    protected readonly changedOptionCount = computed(() => {
-        const options = [this.trackingForm.enablePaidSignals().value(), !this.trackingForm.enableVisibleTime().value(), this.selectedSnippetTrackingDomain() !== null];
-        if (this.installMethod() === 'script') {
-            options.push(
-                this.trackingForm.collectDnt().value(),
-                this.trackingForm.disableBeacon().value(),
-                this.trackingForm.enableWebVitals().value(),
-                !this.trackingForm.trackOutbound().value(),
-                !this.trackingForm.trackDownloads().value(),
-                !this.trackingForm.trackForms().value(),
-                this.trackingForm.enableDeclarativeEvents().value()
-            );
+    protected readonly changedOptionCount = computed(() => this.npmOptions().length + (this.selectedSnippetTrackingDomain() ? 1 : 0));
+
+    protected readonly assistantPrompt = computed(() => {
+        this.activeLanguage();
+        const site = this.site();
+        if (!site) return '';
+
+        const context = { domain: site.domain, verifier: this.transloco.translate('sites.tracking.verifier.title') };
+        switch (this.installMethod()) {
+            case 'script':
+                return this.transloco.translate('sites.tracking.install.assistant.prompt', { ...context, snippet: this.snippetCode() });
+            case 'npm':
+                return this.transloco.translate('sites.tracking.install.npm.assistantPrompt', { ...context, installCommand: this.npmInstallCommand, initSnippet: this.npmInitSnippet() });
+            case 'wordpress':
+                return this.transloco.translate('sites.tracking.install.wordpress.assistantPrompt', { ...context, hostUrl: this.trackerHostURL() });
+            case 'server':
+                return this.transloco.translate('sites.tracking.install.server.assistantPrompt', { ...context, snippet: this.serverIngestSnippet() });
         }
-        return options.filter(Boolean).length;
     });
 
     constructor() {

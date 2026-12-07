@@ -32,7 +32,8 @@ describe('DocsLink', () => {
     });
 
     it('uses the translated label as the accessible name', () => {
-        expect(anchor().textContent).toContain('Read the guide');
+        expect(anchor().querySelector('.p-button-label')?.textContent).toBe('Read the guide');
+        expect(anchor().querySelector('.pi-external-link')?.getAttribute('aria-hidden')).toBe('true');
         expect(anchor().getAttribute('aria-label')).toBe('Read the guide');
     });
 

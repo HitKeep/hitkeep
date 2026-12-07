@@ -25,7 +25,14 @@
         "skillsRepo": "HitKeep/skills op GitHub",
         "starterTitle": "Probeer een vraag",
         "starter": "Vergelijk de laatste zeven volledige dagen van mijn website met de zeven dagen daarvoor. Wat is er veranderd en wat blijft onzeker?",
-        "connections": "Toegang van assistenten controleren"
+        "connections": "Toegang van assistenten controleren",
+        "connected": "Assistent verbonden",
+        "claudeCliLabel": "Claude Code CLI",
+        "codexCliLabel": "Codex CLI",
+        "copySetupPrompt": "Installatieprompt voor assistent kopiëren",
+        "setupPrompt": "Maak verbinding met mijn HitKeep-instantie via MCP op {{ endpoint }}. Voltooi de OAuth-aanmelding wanneer daarom wordt gevraagd, installeer de officiële HitKeep-analytics-skills met `{{ skillsCommand }}` en controleer of je mijn HitKeep-sites kunt ophalen. Vraag daarna welke site ik wil instellen of analyseren.",
+        "nextStepDashboard": "Terug naar dashboard",
+        "copyStarterPrompt": "Startprompt kopiëren"
     },
     "oauth": {
         "agentCodeLabel": "Code van je assistent",
@@ -1006,7 +1013,8 @@
             "copied": "Gekopieerd",
             "failed": "Kopiëren mislukt",
             "ariaLabel": "Kopiëren naar klembord"
-        }
+        },
+        "copyAgentPrompt": "Prompt voor codeassistent kopiëren"
     },
     "dashboard": {
         "liveWindow": "Live · Laatste 5 min",
@@ -1088,7 +1096,8 @@
                 "verify_tracking": "Ontvang de eerste hit",
                 "automatic_events": "Bevestig automatische gebeurtenissen",
                 "invite_teammate": "Nodig een teamgenoot uit",
-                "schedule_report": "Plan een e-mailrapport"
+                "schedule_report": "Plan een e-mailrapport",
+                "connect_agent": "AI-assistent verbinden"
             },
             "actions": {
                 "import_plausible": "Importeren uit Plausible",
@@ -1097,8 +1106,11 @@
                 "verify_tracking": "Controleer tracking",
                 "automatic_events": "Volgen openen",
                 "invite_teammate": "Uitnodiging",
-                "schedule_report": "Schema"
-            }
+                "schedule_report": "Schema",
+                "connect_agent": "Assistent verbinden"
+            },
+            "showChecklist": "Alle stappen tonen",
+            "hideChecklist": "Stappen verbergen"
         },
         "journeys": {
             "title": "Bezoekersroutes",
@@ -1231,6 +1243,12 @@
                 "deleteSuccess": "Doel verwijderd.",
                 "deleteError": "Doel kon niet worden verwijderd."
             }
+        },
+        "setup": {
+            "agentPrompt": "Stel HitKeep-conversiedoelen voor en configureer ze voor {{ domain }} (site-ID `{{ siteId }}`). Inspecteer routes en aangepaste events in de codebase voor waardevolle conversies (zoals aanmelding, bestelling of demoaanvraag). Als je via OAuth bent verbonden met `goals:write`, maak de goedgekeurde doelen aan via `POST /api/sites/{{ siteId }}/goals`; geef anders de exacte doeldefinities (naam, type, waarde) klaar voor HitKeep Doelen.",
+            "title": "Maak je eerste conversiedoel aan",
+            "description": "Volg belangrijke paginaweergaven of events, of kopieer een prompt zodat je codeassistent doelen uit je codebase voorstelt en aanmaakt.",
+            "docsAction": "Handleiding voor doelen"
         }
     },
     "funnels": {
@@ -1362,6 +1380,12 @@
                 "utm_campaign": "UTM-campagne",
                 "ai_source": "AI-bron"
             }
+        },
+        "setup": {
+            "agentPrompt": "Stel HitKeep-conversiefunnels voor en configureer ze voor {{ domain }} (site-ID `{{ siteId }}`). Inspecteer belangrijke gebruikerspaden in de codebase (landing -> prijzen -> aanmelding -> activatie) en bestaande paden/events. Als je via OAuth bent verbonden met `goals:write`, maak de goedgekeurde funnels aan via `POST /api/sites/{{ siteId }}/funnels`; geef anders de geordende stappen klaar voor HitKeep Funnels.",
+            "title": "Bouw je eerste conversiefunnel",
+            "description": "Meet uitval over meerstapsreizen, of kopieer een prompt zodat je codeassistent routes in kaart brengt en funnels aanmaakt.",
+            "docsAction": "Handleiding voor funnels"
         }
     },
     "utm": {
@@ -2218,20 +2242,23 @@
                     "installStep": "1. Installeer het pakket",
                     "initStep": "2. Initialiseer het één keer bij het opstarten",
                     "docsAction": "Handleiding npm-pakket",
-                    "registryAction": "Bekijken op npm"
+                    "registryAction": "Bekijken op npm",
+                    "assistantPrompt": "Installeer de HitKeep npm-tracker op {{ domain }}. Controleer of het project al een HitKeep-integratie heeft. Zo niet, installeer het pakket met `{{ installCommand }}` en initialiseer het eenmalig bij het opstarten:\n\n{{ initSnippet }}\n\nBehoud bestaand toestemmingsgedrag, open een pagina op {{ domain }} om pageview-verzoeken in het Netwerk-paneel te controleren en bevestig een recente geaccepteerde hit in HitKeep onder “{{ verifier }}” (of via HitKeep MCP)."
                 },
                 "wordpress": {
                     "description": "Installeer de plug-in HitKeep Analytics uit de WordPress-plugindirectory en plak deze instantie-URL onder Instellingen → HitKeep. Zonder themabewerking of tagmanager.",
                     "urlLabel": "URL van de HitKeep-instantie",
                     "urlHint": "Voeg geen /hk.js toe: de plug-in doet dat automatisch.",
                     "directoryAction": "Plug-in ophalen",
-                    "docsAction": "WordPress-handleiding"
+                    "docsAction": "WordPress-handleiding",
+                    "assistantPrompt": "Installeer en configureer de officiële HitKeep Analytics WordPress-plugin op {{ domain }}. Controleer via WP-CLI of WordPress-beheer of de plugin al is geïnstalleerd, installeer en activeer `hitkeep`, stel de HitKeep-instantie-URL in op `{{ hostUrl }}` (zonder `/hk.js`), leeg de paginacache, open een openbare pagina op {{ domain }} en bevestig een recente geaccepteerde hit in HitKeep onder “{{ verifier }}” (of via HitKeep MCP)."
                 },
                 "server": {
                     "description": "Verstuur vertrouwde paginaweergaven en gebeurtenissen vanuit een backend, CMS, reverse proxy of log-replaytaak. De aanroeper levert de oorspronkelijke tijdstempel, het bezoekers-IP en de user-agent.",
                     "tokenHint": "Vereist een API-clienttoken met de rechten site.manage_data voor deze site. Bewaar het token aan serverzijde.",
                     "docsAction": "Handleiding serverzijdig tracken",
-                    "tokenAction": "Handleiding API-clients"
+                    "tokenAction": "Handleiding API-clients",
+                    "assistantPrompt": "Stel server-side tracking van HitKeep in voor {{ domain }}. Inspecteer de backend-verzoek- of eventpipeline en verstuur vertrouwde server-side pageviews of events met `HITKEEP_API_TOKEN` uit omgevingsvariabelen (nooit hardcoded) volgens deze structuur:\n\n{{ snippet }}\n\nGeef `visitor_ip` en `user_agent` nauwkeurig door zonder geheimen te loggen, stuur een testverzoek en bevestig een geaccepteerde hit in HitKeep onder “{{ verifier }}” (of via HitKeep MCP)."
                 }
             },
             "options": {
@@ -2288,6 +2315,11 @@
                 "empty": "Nog niet gezien",
                 "showDetails": "Details",
                 "hideDetails": "Details verbergen"
+            },
+            "assistantBanner": {
+                "title": "Laat je AI-assistent de installatie regelen",
+                "description": "Verbind je codeassistent via MCP zodat deze tracking kan installeren, hits kan verifiëren en doelen direct kan instellen.",
+                "action": "Assistent verbinden"
             }
         }
     },
@@ -2699,7 +2731,8 @@
                         "verify": "Trackingdomein kon niet worden geverifieerd.",
                         "update": "Trackingdomein kon niet worden bijgewerkt.",
                         "delete": "Trackingdomein kon niet worden verwijderd."
-                    }
+                    },
+                    "agentPrompt": "Configureer DNS voor het aangepaste HitKeep-trackingdomein `{{ hostname }}`. Controleer eventuele IaC- of DNS-configuratie in deze repository en voeg toe:\n- TXT-record: naam `{{ txtName }}`, waarde `{{ txtValue }}`\n- CNAME- / doelrecord voor `{{ hostname }}` dat verwijst naar `{{ target }}`\n\nControleer DNS-propagatie met `dig` voordat je gereedheid meldt zodat HitKeep eigendom, doel en TLS kan verifiëren."
                 }
             },
             "danger": {
@@ -3558,7 +3591,8 @@
         "setup": {
             "title": "Stuur je eerste custom event",
             "description": "Custom events hebben een track-aanroep vanuit je snippet of de events-API nodig. Zodra er events binnenkomen, vult deze pagina zich automatisch.",
-            "docsAction": "Lees de gids voor custom events"
+            "docsAction": "Lees de gids voor custom events",
+            "agentPrompt": "Instrumenteer aangepaste HitKeep-events op {{ domain }} volgens {{ docsUrl }}. Inspecteer belangrijke gebruikersacties (zoals aanmeldingen, CTA-klikken en functiegebruik). Zorg voor declaratieve tracking met `data-hk-event` dat `data-enable-declarative-events=\"true\"` (script) of `declarativeEvents: true` (`@hitkeep/tracker`) aanstaat; gebruik voor programmatische tracking `window.hk?.event(name, properties)` of `track(name, properties)` uit `@hitkeep/tracker` zonder persoonsgegevens. Voer een testinteractie uit en bevestig het event in HitKeep Events."
         },
         "title": "Events",
         "docsAction": "Gids voor automatisch volgen",
@@ -3628,7 +3662,8 @@
         "enrich": {
             "title": "Crawler-fetchtracking instellen",
             "description": "Fetch-analyses hebben doorsturen van CDN-, edge- of serverlogs naar het AI-fetch-endpoint van HitKeep nodig. Zodra er records binnenkomen, laat deze sectie de crawlers zien die je tracking niet kan zien, met statuscodes, responstijden, geleverde bytes en de correlatie tussen fetch en bezoek.",
-            "docsAction": "Lees de installatiegids"
+            "docsAction": "Lees de installatiegids",
+            "agentPrompt": "Configureer edge- of server-side doorsturing van AI-crawlerlogs voor {{ domain }} naar {{ endpoint }} volgens {{ docsUrl }}. Herken AI-crawler- en fetcher-user-agents op edge-, reverse-proxy- of middleware-niveau, stuur metadata niet-blokkerend door met `HITKEEP_API_TOKEN` uit omgevingsvariabelen (nooit hardcoded) en controleer of verzoeken verschijnen in HitKeep AI-agenten."
         },
         "fetchDepth": {
             "title": "Fetchdiepte van crawlers",
@@ -3675,7 +3710,8 @@
         "setup": {
             "title": "Instrumenteer je chatbot",
             "description": "Stuur assistant.*-custom events vanuit je chatbot om deze pagina te vullen: gespreksstarts, prompts, reacties, citaties, overdrachten en ondersteunde conversies.",
-            "docsAction": "Lees de instrumentatiegids"
+            "docsAction": "Lees de instrumentatiegids",
+            "agentPrompt": "Instrumenteer HitKeep AI-chatbotanalytics op {{ domain }} volgens {{ docsUrl }}. Inspecteer de chatbotintegratie en verstuur de aangepaste events `assistant.chat_started`, `assistant.message_sent`, `assistant.response_rendered`, `assistant.citation_clicked`, `assistant.handoff_requested` en `assistant.goal_assisted` met veilige eigenschappen `provider`, `surface` en `intent` (nooit ruwe prompts of persoonsgegevens), en controleer de ontvangst in HitKeep."
         },
         "noSiteDescription": "Selecteer of maak een site om AI-chatbotanalyses te bekijken.",
         "header": {
@@ -3806,7 +3842,9 @@
                 "rotateMessage": "Het geheim voor {{name}} roteren? Wachtende leveringen gebruiken het nieuwe geheim; een al lopend verzoek kan het huidige nog gebruiken.",
                 "deleteTitle": "Webhook verwijderen",
                 "deleteMessage": "{{name}} verwijderen? Wachtende leveringen behouden hun huidige bestemming."
-            }
+            },
+            "agentPrompt": "Implementeer een HitKeep-webhookontvanger voor {{ target }}. Inspecteer het backend-framework in deze repository, voeg een POST-handler toe die de ruwe requestbody leest, de geldigheid van `X-HitKeep-Timestamp` controleert, `X-HitKeep-Signature` (`v1=<hex HMAC-SHA256>` over `timestamp + \".\" + rawBody`) in constante tijd verifieert met `HITKEEP_WEBHOOK_SECRET` uit omgevingsvariabelen, leveringen dedupliceert op `X-HitKeep-Event-ID` of `X-HitKeep-Delivery-ID` en snel 2xx retourneert. Voeg unittests toe voor geldige, verlopen en ongeldige handtekeningen.",
+            "docsAction": "Handleiding voor webhooks"
         },
         "apiClients": {
             "tabs": {
@@ -3977,7 +4015,8 @@
         "setup": {
             "title": "E-commerce-tracking instellen",
             "description": "Omzetanalyse heeft aankoop- en checkout-events uit je webshop nodig. Zodra er events binnenkomen, vult deze pagina zich automatisch.",
-            "docsAction": "Lees de e-commercegids"
+            "docsAction": "Lees de e-commercegids",
+            "agentPrompt": "Instrumenteer HitKeep e-commercetracking op {{ domain }} volgens {{ docsUrl }}. Inspecteer de codebase op productweergaven, winkelwagenacties, start van checkout en afgeronde bestellingen en stuur HitKeep e-commerce-events (`view_item`, `add_to_cart`, `begin_checkout`, `purchase` of de `@hitkeep/tracker`-helpers `trackViewItem`, `trackAddToCart`, `trackBeginCheckout`, `trackPurchase`) met `transaction_id`, `currency`, `value` en `items` zonder dubbele tracking of persoonsgegevens. Controleer testevents in HitKeep."
         },
         "docsAction": "E-commerce instellen",
         "kpis": {
@@ -4250,7 +4289,8 @@
         "setup": {
             "title": "Web Vitals-verzameling aanzetten",
             "description": "Web Vitals hebben ingeschakelde prestatiemeting in je trackingsnippet nodig. Zodra er metingen binnenkomen, vult deze pagina zich automatisch.",
-            "docsAction": "Lees de Web Vitals-gids"
+            "docsAction": "Lees de Web Vitals-gids",
+            "agentPrompt": "Schakel HitKeep Core Web Vitals-tracking in voor {{ domain }} volgens {{ docsUrl }}. Controleer het project op de bestaande HitKeep-integratie, voeg `data-enable-web-vitals=\"true\"` toe aan de `<script>`-tag (of geef `webVitals: true` mee aan `init(...)` van `@hitkeep/tracker`) zonder bestaande attributen of toestemmingsgedrag te wijzigen, open een pagina op {{ domain }} om beacons te bevestigen en controleer de gegevens in HitKeep (via HitKeep MCP of de Web Vitals-pagina)."
         },
         "docsAction": "Installatiegids",
         "error": "Web Vitals-gegevens konden niet worden geladen.",
