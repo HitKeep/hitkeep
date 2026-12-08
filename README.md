@@ -29,6 +29,8 @@
 
 ![HitKeep dashboard showing traffic metrics, a 30-day comparison chart, and analytics navigation](./.github/assets/dashboard-overview.png)
 
+To connect an analytics assistant, open **Connect your agent** in the dashboard and copy **Onboard your agent to HitKeep**. The prompt opens your instance’s public `/agent-setup/prompt.md` guide. Tracking settings include the selected site in the link.
+
 ## Why HitKeep
 
 - **100% open source.** The complete product is MIT-licensed. Custom tracking domains and team SSO live in the same public codebase—not in a separate proprietary edition.

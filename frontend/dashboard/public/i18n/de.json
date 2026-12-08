@@ -29,8 +29,6 @@
         "connected": "Assistent verbunden",
         "claudeCliLabel": "Claude Code CLI",
         "codexCliLabel": "Codex CLI",
-        "copySetupPrompt": "Einrichtungs-Prompt für Assistenten kopieren",
-        "setupPrompt": "Verbinde dich über MCP unter {{ endpoint }} mit meiner HitKeep-Instanz. Schließe die OAuth-Anmeldung ab, installiere die offiziellen HitKeep-Analytics-Skills mit `{{ skillsCommand }}` und prüfe, ob du meine HitKeep-Websites auflisten kannst. Frage danach, welche Website ich einrichten oder analysieren möchte.",
         "nextStepDashboard": "Zurück zum Dashboard",
         "copyStarterPrompt": "Beispiel-Prompt kopieren"
     },
@@ -1177,7 +1175,10 @@
                 "connect_agent": "Assistent verbinden"
             },
             "showChecklist": "Alle Schritte anzeigen",
-            "hideChecklist": "Schritte ausblenden"
+            "hideChecklist": "Schritte ausblenden",
+            "agentSetup": {
+                "pillLabel": "Deinen Agenten mit HitKeep verbinden"
+            }
         },
         "journeys": {
             "title": "Einstiegspfade",
@@ -1450,8 +1451,7 @@
                 "browser": "Browser",
                 "utm_source": "UTM-Quelle",
                 "utm_campaign": "UTM-Kampagne",
-                "ai_source": "KI-Quelle",
-                "channel": "Kanal"
+                "ai_source": "KI-Quelle"
             }
         },
         "setup": {
@@ -2307,31 +2307,27 @@
                     "declarativeEventsDescription": "Sendet benutzerdefinierte Ereignisse bei Klicks auf markierte Elemente und beim Absenden markierter Formulare. Verwende data-hk-event oder data-hitkeep-event zur Markierung."
                 },
                 "assistant": {
-                    "copyAction": "Prompt für Coding-Assistenten kopieren",
-                    "prompt": "Installiere den HitKeep-Tracker auf {{ domain }}. Prüfe zuerst, ob das Projekt HitKeep bereits eingebunden hat. Aktualisiere die vorhandene Einbindung nur bei Bedarf. Füge andernfalls das folgende Skript einmal in die gemeinsame Seitenvorlage ein. Übernimm die Skript-URL und alle Attribute genau wie gezeigt und behalte das Einwilligungsverhalten der Website bei.\n\n{{ snippet }}\n\nÖffne eine Seite unter dem vorgesehenen Hostnamen. Prüfe im Netzwerk-Tab des Browsers, ob das Tracker-Skript geladen wird und die Seitenaufruf-Anfrage erfolgreich ist. Löse aktivierte automatische Ereignisse durch die entsprechenden Aktionen aus und prüfe die Ereignisanfragen. Bestätige in HitKeep unter „{{ verifier }}“, dass kürzlich ein Hit akzeptiert wurde. Berichte, was du prüfen konntest und was noch offen ist."
+                    "copyAction": "Prompt für Coding-Assistenten kopieren"
                 },
                 "npm": {
                     "description": "Binde den typisierten Tracker in eine React-, Vue-, Angular- oder Astro-App ein. Kein Script-Tag, vollständige TypeScript-Typen, und Contentblocker filtern ihn nicht.",
                     "installStep": "1. Paket installieren",
                     "initStep": "2. Einmalig beim Start initialisieren",
                     "docsAction": "Anleitung zum npm-Paket",
-                    "registryAction": "Auf npm ansehen",
-                    "assistantPrompt": "Installiere den HitKeep-npm-Tracker auf {{ domain }}. Prüfe das Projekt auf eine bestehende HitKeep-Integration. Falls keine vorhanden ist, installiere das Paket mit `{{ installCommand }}` und initialisiere es einmal beim Anwendungsstart:\n\n{{ initSnippet }}\n\nBewahre das bestehende Einwilligungsverhalten, öffne eine Seite auf {{ domain }} zur Prüfung der Seitenaufrufe im Netzwerk-Tab und bestätige einen aktuellen akzeptierten Hit in HitKeep unter „{{ verifier }}“ (oder über HitKeep MCP)."
+                    "registryAction": "Auf npm ansehen"
                 },
                 "wordpress": {
                     "description": "Installiere das Plugin „HitKeep Analytics“ aus dem WordPress-Plugin-Verzeichnis und füge diese Instanz-URL unter Einstellungen → HitKeep ein. Ohne Theme-Bearbeitung und ohne Tag-Manager.",
                     "urlLabel": "HitKeep-Instanz-URL",
                     "urlHint": "Hänge kein /hk.js an – das Plugin ergänzt es automatisch.",
                     "directoryAction": "Plugin holen",
-                    "docsAction": "WordPress-Anleitung",
-                    "assistantPrompt": "Installiere und konfiguriere das offizielle WordPress-Plugin HitKeep Analytics auf {{ domain }}. Prüfe per WP-CLI oder im WordPress-Admin, ob das Plugin installiert ist, installiere und aktiviere `hitkeep`, setze die HitKeep-Instanz-URL auf `{{ hostUrl }}` (ohne `/hk.js`), leere den Seiten-Cache, öffne eine öffentliche Seite auf {{ domain }} und bestätige einen aktuellen akzeptierten Hit in HitKeep unter „{{ verifier }}“ (oder über HitKeep MCP)."
+                    "docsAction": "WordPress-Anleitung"
                 },
                 "server": {
                     "description": "Sende vertrauenswürdige Seitenaufrufe und Events aus einem Backend, CMS, Reverse-Proxy oder Log-Replay-Job. Der Aufrufer liefert Originalzeitstempel, Besucher-IP und User-Agent.",
                     "tokenHint": "Erfordert ein API-Client-Token mit der Berechtigung site.manage_data für diese Website. Bewahre das Token serverseitig auf.",
                     "docsAction": "Anleitung zum serverseitigen Tracking",
-                    "tokenAction": "Anleitung zu API-Clients",
-                    "assistantPrompt": "Richte das serverseitige HitKeep-Tracking für {{ domain }} ein. Prüfe die Backend-Request- oder Event-Pipeline und sende vertrauenswürdige serverseitige Seitenaufrufe oder Events mit `HITKEEP_API_TOKEN` aus Umgebungsvariablen (niemals fest codiert) nach diesem Schema:\n\n{{ snippet }}\n\nÜbergib `visitor_ip` und `user_agent` korrekt ohne Secrets zu loggen, sende eine Testanfrage und bestätige einen akzeptierten Hit in HitKeep unter „{{ verifier }}“ (oder über HitKeep MCP)."
+                    "tokenAction": "Anleitung zu API-Clients"
                 }
             },
             "options": {

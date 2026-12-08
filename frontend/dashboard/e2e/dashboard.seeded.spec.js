@@ -965,3 +965,10 @@ test("saved segments apply an inline snapshot that survives definition deletion"
     await expect(page.locator("app-filter-chip-row").first()).toContainText("/city/");
     await expect(page.locator("app-filter-chip-row").first()).toContainText("/preview/");
 });
+
+test("publishes the site-specific agent instructions before login", async ({ request }) => {
+    const response = await request.get("/agent-setup/prompt.md?site=acme-analytics.io");
+    expect(response.ok()).toBe(true);
+    expect(response.headers()["content-type"]).toBe("text/markdown; charset=utf-8");
+    expect(await response.text()).toContain("`acme-analytics.io`");
+});

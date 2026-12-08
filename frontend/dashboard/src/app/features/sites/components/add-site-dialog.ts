@@ -1,3 +1,4 @@
+import { AgentSetupPill } from '@components/agent-setup-pill/agent-setup-pill';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, model, signal } from '@angular/core';
 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -14,7 +15,7 @@ import { SiteService } from '@features/sites/services/site.service';
 import { domainValidator, sanitizeDomainInput } from '@features/sites/utils/domain-validator';
 @Component({
     selector: 'app-add-site-dialog',
-    imports: [ReactiveFormsModule, ButtonModule, DialogShell, InputTextModule, MessageModule, TranslocoPipe],
+    imports: [AgentSetupPill, ReactiveFormsModule, ButtonModule, DialogShell, InputTextModule, MessageModule, TranslocoPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <app-dialog-shell
@@ -77,6 +78,9 @@ import { domainValidator, sanitizeDomainInput } from '@features/sites/utils/doma
                         <p-message severity="error" variant="simple" size="small" role="status">{{ createError() | transloco }}</p-message>
                     }
                 </div>
+                @if (form.domain().valid()) {
+                    <app-agent-setup-pill [site]="form.domain().value()" />
+                }
             </form>
         </app-dialog-shell>
     `

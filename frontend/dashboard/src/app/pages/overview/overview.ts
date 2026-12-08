@@ -1,3 +1,4 @@
+import { AgentSetupPill } from '@components/agent-setup-pill/agent-setup-pill';
 import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { rxResource } from '@angular/core/rxjs-interop';
@@ -69,7 +70,7 @@ const OVERVIEW_SORT_KEYS: readonly OverviewSortKey[] = ['domain', 'pageviews', '
 
 @Component({
     selector: 'app-overview-page',
-    imports: [FormsModule, ButtonModule, IconFieldModule, InputIconModule, InputTextModule, OverviewSiteCard, ReportRangeToolbar, SelectModule, SkeletonModule, TagModule, TranslocoPipe],
+    imports: [AgentSetupPill, FormsModule, ButtonModule, IconFieldModule, InputIconModule, InputTextModule, OverviewSiteCard, ReportRangeToolbar, SelectModule, SkeletonModule, TagModule, TranslocoPipe],
     templateUrl: './overview.html',
     styleUrl: './overview.css',
     changeDetection: ChangeDetectionStrategy.OnPush

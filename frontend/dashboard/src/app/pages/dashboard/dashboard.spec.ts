@@ -384,6 +384,7 @@ describe('Dashboard', () => {
         expect(toggle.getAttribute('aria-expanded')).toBe('true');
         const rail = section.querySelector('app-workflow-progress')!;
         expect(rail.querySelectorAll('button')).toHaveLength(3);
+        expect(section.querySelector('app-agent-setup-pill button')).toBeTruthy();
         expect(rail.querySelector('[aria-current="step"]')?.textContent).toContain('dashboard.onboarding.steps.connect_agent');
         Array.from(rail.querySelectorAll('button'))
             .find((button) => button.textContent.includes('dashboard.onboarding.steps.verify_tracking'))!

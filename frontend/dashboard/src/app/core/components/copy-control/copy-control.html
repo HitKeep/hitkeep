@@ -13,5 +13,7 @@
     [size]="size()"
     [styleClass]="styleClass()"
     (cdkCopyToClipboardCopied)="onCopied($event)"
-/>
+>
+    <ng-content />
+</p-button>
 <span class="copy-control-live" aria-live="polite" aria-atomic="true">{{ liveMessageKey() ? (liveMessageKey() | transloco) : "" }}</span>

@@ -1,3 +1,4 @@
+import { agentSetupPrompt } from '@components/agent-setup-pill/agent-setup-pill';
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -248,21 +249,8 @@ export class SiteTrackingSettings {
     protected readonly changedOptionCount = computed(() => this.npmOptions().length + (this.selectedSnippetTrackingDomain() ? 1 : 0));
 
     protected readonly assistantPrompt = computed(() => {
-        this.activeLanguage();
         const site = this.site();
-        if (!site) return '';
-
-        const context = { domain: site.domain, verifier: this.transloco.translate('sites.tracking.verifier.title') };
-        switch (this.installMethod()) {
-            case 'script':
-                return this.transloco.translate('sites.tracking.install.assistant.prompt', { ...context, snippet: this.snippetCode() });
-            case 'npm':
-                return this.transloco.translate('sites.tracking.install.npm.assistantPrompt', { ...context, installCommand: this.npmInstallCommand, initSnippet: this.npmInitSnippet() });
-            case 'wordpress':
-                return this.transloco.translate('sites.tracking.install.wordpress.assistantPrompt', { ...context, hostUrl: this.trackerHostURL() });
-            case 'server':
-                return this.transloco.translate('sites.tracking.install.server.assistantPrompt', { ...context, snippet: this.serverIngestSnippet() });
-        }
+        return site ? agentSetupPrompt(this.document, site.domain) : '';
     });
 
     constructor() {

@@ -1,3 +1,4 @@
+import { AgentSetupPill } from '@components/agent-setup-pill/agent-setup-pill';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -19,7 +20,7 @@ import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service
 
 @Component({
     selector: 'app-assistants',
-    imports: [CodeBlock, CopyControl, PageFrame, SettingsCard, RouterLink, TranslocoPipe, ButtonModule, InputGroupModule, InputGroupAddonModule, InputTextModule, MessageModule, TagModule],
+    imports: [AgentSetupPill, CodeBlock, CopyControl, PageFrame, SettingsCard, RouterLink, TranslocoPipe, ButtonModule, InputGroupModule, InputGroupAddonModule, InputTextModule, MessageModule, TagModule],
     templateUrl: './assistants.html',
     changeDetection: ChangeDetectionStrategy.OnPush
 })
