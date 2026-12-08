@@ -238,7 +238,7 @@ describe('Events', () => {
         await fixture.whenStable();
 
         const current = component['seriesRange']()!;
-        expect(component['comparisonRange']()).toEqual(previousPeriod(current.from, current.to, true));
+        expect(component['comparisonRange']()).toEqual(previousPeriod(current.from, current.to, 'today'));
         const trigger = fixture.nativeElement.querySelector('button[aria-label="Compare Total events · 0.0%"]') as HTMLButtonElement;
         trigger.click();
         await fixture.whenStable();

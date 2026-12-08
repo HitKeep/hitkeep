@@ -3657,6 +3657,7 @@
         "gridMismatch": "Como os intervalos anteriores são diferentes, o gráfico não exibe a série anterior.",
         "vsLabel": "vs.",
         "exactTimes": "Horários exatos",
+        "previousCalendar": "A comparação utiliza as datas correspondentes do período de calendário anterior.",
         "sameElapsedTime": "O período anterior termina imediatamente antes do atual e tem a mesma duração.",
         "sameTimeYesterday": "A comparação usa os mesmos horários locais no dia anterior.",
         "compare": "Comparar",

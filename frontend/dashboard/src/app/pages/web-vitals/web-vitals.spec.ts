@@ -175,6 +175,14 @@ describe('WebVitalsPage', () => {
         fixture.detectChanges();
     });
 
+    it('labels buckets from the loaded period even while the picker shows another preset', () => {
+        const page = fixture.componentInstance;
+        page['loadedPeriod'].set({ from: '2026-01-01T00:00:00Z', to: '2026-01-03T00:00:00Z' });
+        expect(page['isShortRange']()).toBe(false);
+        page['loadedPeriod'].set({ from: '2026-01-01T00:00:00Z', to: '2026-01-01T10:00:00Z' });
+        expect(page['isShortRange']()).toBe(true);
+    });
+
     afterEach(() => {
         // Drain the shared setup-state and chart-notes lookups for the tests that do not assert on them.
         flushSetupState(httpMock, 'site-1');

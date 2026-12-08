@@ -3657,6 +3657,7 @@
         "gridMismatch": "The previous intervals differ, so there is no previous series on this chart.",
         "vsLabel": "vs.",
         "exactTimes": "Exact times",
+        "previousCalendar": "The comparison uses the corresponding dates in the previous calendar period.",
         "sameElapsedTime": "The previous period ends just before the current period and covers the same elapsed time.",
         "sameTimeYesterday": "The comparison covers the same local times on the previous day.",
         "compare": "Compare",

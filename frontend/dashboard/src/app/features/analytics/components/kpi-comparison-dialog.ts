@@ -66,7 +66,7 @@ import { KPI_DELTA_FORMAT, type KpiComparisonCard, kpiDelta, kpiDeltaClass } fro
                                 }
                             </dl>
                             @if (metric.previousPeriodKind) {
-                                <p class="m-0 mt-2 leading-relaxed text-[var(--p-text-muted-color)]">{{ (metric.previousPeriodKind === 'yesterday' ? 'comparison.sameTimeYesterday' : 'comparison.sameElapsedTime') | transloco }}</p>
+                                <p class="m-0 mt-2 leading-relaxed text-[var(--p-text-muted-color)]">{{ periodNotes[metric.previousPeriodKind] | transloco }}</p>
                             }
                         </details>
                     }
@@ -76,6 +76,7 @@ import { KPI_DELTA_FORMAT, type KpiComparisonCard, kpiDelta, kpiDeltaClass } fro
     `
 })
 export class KpiComparisonDialog {
+    protected readonly periodNotes = { contiguous: 'comparison.sameElapsedTime', yesterday: 'comparison.sameTimeYesterday', calendar: 'comparison.previousCalendar' } as const;
     cards = input.required<readonly KpiComparisonCard[]>();
     currentPeriod = input.required<ComparisonPeriod | null>();
 

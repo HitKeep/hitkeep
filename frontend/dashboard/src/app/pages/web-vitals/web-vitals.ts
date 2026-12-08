@@ -1,3 +1,4 @@
+import { isIntradayPeriod } from '@core/analytics/comparison-period';
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
 import { injectRouteFilters } from '@core/analytics/route-filters';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
@@ -107,7 +108,7 @@ export class WebVitalsPage {
     protected readonly activeBreakdownTab = signal<'pages' | WebVitalDimension>('pages');
     protected readonly siteDomain = computed(() => this.siteService.activeSite()?.domain ?? null);
 
-    protected readonly isShortRange = this.reportRange.isShortRange;
+    protected readonly isShortRange = computed(() => isIntradayPeriod(this.loadedPeriod()));
 
     protected readonly ratingOptions = computed<SelectOption<WebVitalRating | null>[]>(() => {
         this.activeLanguage();

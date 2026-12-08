@@ -207,7 +207,7 @@ describe('Funnels', () => {
         expect(analyticsServiceStub.getFunnelTimeseries).toHaveBeenCalledTimes(2);
         const filters = [{ type: 'path', operator: 'contains', value: 'city' }];
         const [[, from, to], [, previousFrom, previousTo]] = analyticsServiceStub.getFunnelTimeseries.mock.calls;
-        const comparison = previousPeriod(from!, to!, true);
+        const comparison = previousPeriod(from!, to!, 'today');
         expect({ from: previousFrom, to: previousTo }).toEqual(comparison);
         expect(statsServiceStub.fetchStats).toHaveBeenCalledWith('site-1', from, to, filters, [], [funnel.id], undefined, comparison);
         expect(analyticsServiceStub.getFunnelTimeseries.mock.calls.map((args) => args[4])).toEqual([filters, filters]);

@@ -11,7 +11,7 @@ import { InputTextModule } from '@openng/optimus-ui/inputtext';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { SkeletonModule } from '@openng/optimus-ui/skeleton';
 import { TagModule } from '@openng/optimus-ui/tag';
-import { previousPeriod } from '@core/analytics/comparison-period';
+import { formatCompactComparisonPeriod, previousPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
 import { calcDelta } from '@core/analytics/delta-utils';
 import { KPI_DELTA_FORMAT, kpiDeltaClass } from '@features/analytics/components/kpi-comparison-metric';
 import { localeForLanguage } from '@core/i18n/duration-format';
@@ -58,6 +58,7 @@ interface OverviewLoadParams {
 }
 
 interface OverviewLoadResult {
+    baseline: ComparisonPeriod;
     current: SitesOverviewStatsResponse;
     previous: SitesOverviewStatsResponse | null;
 }
@@ -165,8 +166,9 @@ export class OverviewPage {
         params: () => this.loadParams(),
         stream: ({ params }) => {
             const range = reportWindowBounds(params.window);
-            const baseline = previousPeriod(range.from, range.to, params.window === 'today');
+            const baseline = previousPeriod(range.from, range.to, this.reportRange.selectedRange().value);
             return combineLatest({
+                baseline: of(baseline),
                 current: this.statsService.fetchSitesOverviewStats(range.from, range.to, params.scope),
                 previous: this.statsService.fetchSitesOverviewStats(baseline.from, baseline.to, params.scope).pipe(
                     startWith(null),
@@ -176,6 +178,7 @@ export class OverviewPage {
         }
     });
 
+    private readonly baselineLabel = computed(() => (this.overviewResource.hasValue() ? formatCompactComparisonPeriod(this.overviewResource.value().baseline, localeForLanguage(this.activeLanguage())) : null));
     protected readonly isStatsLoading = computed(() => this.overviewResource.isLoading());
 
     /** Sites grouped by team, retained across reloads until the user switches back to single-team mode. */
@@ -336,7 +339,7 @@ export class OverviewPage {
             status: state.status,
             pageviews,
             visitors,
-            baselineNote: previous ? this.transloco.translate(this.loadParams()?.window === 'today' ? 'comparison.sameTimeYesterday' : 'comparison.sameElapsedTime') : null,
+            baselineNote: previous ? this.baselineLabel() : null,
             metrics: [
                 this.metric('overview.metrics.pageviews', stats?.total_pageviews, previous?.total_pageviews),
                 this.metric('dashboard.kpis.uniqueSessions', stats?.unique_sessions, previous?.unique_sessions),

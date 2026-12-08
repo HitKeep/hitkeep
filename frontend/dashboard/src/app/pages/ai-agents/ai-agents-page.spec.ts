@@ -244,7 +244,7 @@ describe('AIAgentsPage', () => {
         expect(requests[0].request.params.has('from')).toBe(true);
         expect(requests[0].request.params.has('to')).toBe(true);
         const params = requests[0].request.params;
-        expect({ from: params.get('compare_from'), to: params.get('compare_to') }).toEqual(previousPeriod(params.get('from')!, params.get('to')!, true));
+        expect({ from: params.get('compare_from'), to: params.get('compare_to') }).toEqual(previousPeriod(params.get('from')!, params.get('to')!, 'today'));
         expect(requests[0].request.params.has('filter')).toBe(false);
         requests[0].flush(emptyAIActivityReport());
         fixture.detectChanges();

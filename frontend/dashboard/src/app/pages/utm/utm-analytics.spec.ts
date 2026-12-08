@@ -118,6 +118,12 @@ describe('UtmAnalytics', () => {
         await fixture.whenStable();
     });
 
+    it('identifies both times of a zoomed report in its scope chip', () => {
+        const page = fixture.componentInstance;
+        page['reportRange'].zoom({ from: new Date(2020, 2, 15, 14).toISOString(), to: new Date(2020, 2, 15, 15).toISOString() });
+        expect(page['scopeChips']()[0].label).toMatch(/2020.*2:00.*3:00/);
+    });
+
     it('keeps the UTM metric cards and uses their filters to reload paid signal counts', async () => {
         const component = fixture.componentInstance as unknown as {
             metricCardTabs: () => { id: string; cards: { id: string; linkMode?: string }[] }[];
@@ -144,7 +150,7 @@ describe('UtmAnalytics', () => {
         expect(component.activeFilters()).toEqual([{ type: 'utm_source', value: 'google' }]);
         expect(component.activeFilterValue('utm_source')).toBe('google');
         const [, from, to] = statsServiceStub.fetchStats.mock.lastCall!;
-        expect(statsServiceStub.fetchStats).toHaveBeenLastCalledWith('site-1', from, to, [{ type: 'utm_source', value: 'google' }], [], [], 'utm', previousPeriod(from, to, true));
+        expect(statsServiceStub.fetchStats).toHaveBeenLastCalledWith('site-1', from, to, [{ type: 'utm_source', value: 'google' }], [], [], 'utm', previousPeriod(from, to, 'today'));
         expect(paidSignalsCard().textContent).toContain('Loading...');
         expect(paidSignalsCard().textContent).not.toContain('4 of 15 measured');
 

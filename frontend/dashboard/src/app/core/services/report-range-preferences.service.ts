@@ -1,5 +1,5 @@
 import { computed, DestroyRef, inject, linkedSignal, signal, Service } from '@angular/core';
-import { DEFAULT_RANGE_OPTIONS, type DateRange, type ReportWindow, reportWindowBounds, findLinkedPreset, isShortRange, RangeOption, RangeValue, resolveDateRange, selectDefaultRange } from '@components/range-toolbar/range-options';
+import { DEFAULT_RANGE_OPTIONS, type DateRange, type ReportWindow, reportWindowBounds, findLinkedPreset, RangeOption, RangeValue, resolveDateRange, selectDefaultRange } from '@components/range-toolbar/range-options';
 import type { RangeSelectEvent } from '@components/range-toolbar/range-toolbar';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationStart, Router } from '@angular/router';
@@ -49,7 +49,6 @@ export class ReportRangePreferencesService {
                 return range.value;
         }
     });
-    readonly isShortRange = computed(() => isShortRange(this.selectedRange(), this.customRangeDates()));
 
     bind(route: ActivatedRoute, router: Router, destroy: DestroyRef, fallback?: RangeOption): void {
         this.route = route;

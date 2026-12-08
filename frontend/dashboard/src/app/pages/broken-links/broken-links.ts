@@ -15,6 +15,7 @@ import { reportWindowBounds } from '@components/range-toolbar/range-options';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { SetupCallout } from '@components/setup-callout/setup-callout';
 import { AppTable, AppTableCell, AppTableColumn } from '@components/table/table';
+import { kpiDeltaClass } from '@features/analytics/components/kpi-comparison-metric';
 import { resolveComparison } from '@core/analytics/comparison-period';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { localeForLanguage } from '@core/i18n/duration-format';
@@ -87,7 +88,7 @@ export class BrokenLinksPage {
         const { site, window, comparison, kind, statusClass } = this.scope();
         if (!site || !window) return undefined;
         const period = reportWindowBounds(window);
-        const previous = resolveComparison(period, comparison, window === 'today');
+        const previous = resolveComparison(period, comparison, this.range.selectedRange().value);
         const params: Record<string, string> = { ...period, compare_from: previous.from, compare_to: previous.to };
         if (kind) params['source_kind'] = kind;
         if (statusClass !== 'all') params['status_class'] = statusClass;
@@ -125,6 +126,7 @@ export class BrokenLinksPage {
     protected readonly date = computed(() => new Intl.DateTimeFormat(localeForLanguage(this.language()), { dateStyle: 'medium', timeZone: 'UTC' }));
     protected readonly number = computed(() => new Intl.NumberFormat(localeForLanguage(this.language()), { maximumFractionDigits: 1 }));
     protected readonly percent = computed(() => new Intl.NumberFormat(localeForLanguage(this.language()), { style: 'percent', maximumFractionDigits: 1 }));
+    protected readonly deltaClass = kpiDeltaClass;
     protected severity(kind: SourceKind) {
         return kind === 'internal' ? 'success' : kind === 'external' ? 'info' : 'secondary';
     }

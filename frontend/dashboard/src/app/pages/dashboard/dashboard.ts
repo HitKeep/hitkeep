@@ -146,7 +146,7 @@ export class Dashboard {
     protected isAIActivityLoading = this.aiActivityQuery.isLoading;
     protected readonly seriesRange = this.statsQuery.currentRange;
     protected readonly comparisonRange = this.statsQuery.comparisonRange;
-    protected readonly explicitComparison = computed(() => !!this.comparisonRange() && !isPreviousPeriod(this.seriesRange(), this.comparisonRange()));
+    protected readonly explicitComparison = computed(() => !!this.comparisonRange() && (this.reportRange.comparison().mode !== 'previous' || !isPreviousPeriod(this.seriesRange(), this.comparisonRange())));
     protected readonly kpiUpdateKey = signal(0);
     protected selectedConversion = signal<ConversionSubject | null>(null, {
         equal: (a, b) => a?.kind === b?.kind && a?.id === b?.id && a?.name === b?.name
@@ -223,7 +223,7 @@ export class Dashboard {
         if (cmp.mode === 'same_weekday') {
             chips.push({ key: 'window:compare', label: `${this.transloco.translate('comparison.vsLabel')} ${this.transloco.translate('comparison.same_weekday')}`, icon: 'pi-arrow-right-arrow-left' });
         } else if (cmp.mode === 'custom' && cmp.customCompareDates?.[0]) {
-            const formatter = new Intl.DateTimeFormat(this.localeService.getLocale(), { month: 'short', day: 'numeric' });
+            const formatter = new Intl.DateTimeFormat(this.localeService.getLocale(), { year: 'numeric', month: 'short', day: 'numeric' });
             const range = formatter.formatRange(cmp.customCompareDates[0], cmp.customCompareDates[1] ?? cmp.customCompareDates[0]);
             chips.push({ key: 'window:compare', label: `${this.transloco.translate('comparison.vsLabel')} ${range}`, icon: 'pi-arrow-right-arrow-left' });
         }
@@ -876,7 +876,7 @@ export class Dashboard {
         this.statsQuery.load({
             siteId: request.siteId,
             ...period,
-            comparison: request.window === '5m' ? null : resolveComparison(period, this.reportRange.comparison(), request.window === 'today'),
+            comparison: request.window === '5m' ? null : resolveComparison(period, this.reportRange.comparison(), this.reportRange.selectedRange().value),
             filters: request.filters,
             goalIds: request.subject?.kind === 'goal' ? [request.subject.id] : [],
             funnelIds: request.subject?.kind === 'funnel' ? [request.subject.id] : [],

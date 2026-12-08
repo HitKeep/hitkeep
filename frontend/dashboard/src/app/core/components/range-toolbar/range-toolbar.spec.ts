@@ -543,11 +543,37 @@ describe('RangeToolbar', () => {
         try {
             vi.setSystemTime(new Date(2026, 11, 8, 14, 37, 33, 524));
             fixture.componentRef.setInput('selectedRange', { value: 'today' });
+            const popover = { toggle: vi.fn() } as unknown as Popover;
+            component['editComparison'](new Event('click'), popover);
             const expected = { from: new Date(2026, 11, 7).toISOString(), to: new Date(2026, 11, 7, 14, 37, 33, 524).toISOString() };
             expect(component['comparisonModeOptions']()[0].preview).toBe(formatCompactComparisonPeriod(expected, 'en-US'));
+            vi.setSystemTime(new Date(2026, 11, 9, 16));
+            component['editComparison'](new Event('click'), popover);
+            expect(component['currentPeriodPreview']()).toContain('4:00');
+            expect(component['comparisonModeOptions']()[0].preview).toContain('Dec 8');
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it('focuses the chosen comparison and returns to its trigger on Escape', async () => {
+        fixture.componentRef.setInput('showComparison', true);
+        fixture.componentRef.setInput('comparison', { mode: 'same_weekday', customCompareDates: null });
+        fixture.detectChanges();
+        const trigger = fixture.nativeElement.querySelector('button.range-toolbar__compare-button');
+        trigger.click();
+        fixture.detectChanges();
+        await expect.poll(() => document.activeElement?.id).toBe('compare-mode-same_weekday');
+        document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(document.activeElement).toBe(trigger);
+    });
+
+    it('identifies the year in both a zoomed range and a historical comparison', () => {
+        fixture.componentRef.setInput('selectedRange', { value: 'custom' });
+        fixture.componentRef.setInput('customRangeDates', [new Date(2020, 2, 15, 14), new Date(2020, 2, 15, 15)]);
+        expect(component['customRangeSummary']()).toMatch(/2020.*2:00.*3:00/);
+        fixture.componentRef.setInput('comparison', { mode: 'custom', customCompareDates: [new Date(2020, 2, 15)] });
+        expect(component['comparisonLabel']()).toContain('2020');
     });
 
     it('computes resolved previews for the comparison options', () => {

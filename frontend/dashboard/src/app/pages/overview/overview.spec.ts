@@ -197,7 +197,7 @@ describe('OverviewPage', () => {
         expect(metrics.textContent).toContain('Pages / session');
 
         const [[from, to], [previousFrom, previousTo]] = fetch.mock.calls;
-        expect({ from: previousFrom, to: previousTo }).toEqual(previousPeriod(from, to, true));
+        expect({ from: previousFrom, to: previousTo }).toEqual(previousPeriod(from, to, 'today'));
 
         previous.next(overviewResponse(statsWithTraffic('other', 100, 100), { ...statsWithTraffic('alpha', 6, 6), bounce_rate: 50 }));
         fixture.detectChanges();

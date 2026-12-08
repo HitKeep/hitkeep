@@ -47,8 +47,6 @@ export const DEFAULT_RANGE_OPTIONS: RangeOption[] = [
     { value: 'custom' }
 ];
 
-const SHORT_RANGE_VALUES = new Set<RangeValue>(['today', 'yesterday', '30m', '1h', '6h', '24h']);
-
 function startOfLocalDay(date: Date): Date {
     const start = new Date(date);
     start.setHours(0, 0, 0, 0);
@@ -65,6 +63,15 @@ function startOfIsoWeek(date: Date): Date {
     const start = startOfLocalDay(date);
     start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
     return start;
+}
+
+/** Preserve the local clock and clamp to the last day in a shorter destination month. */
+export function shiftCalendarMonths(date: Date, months: number): Date {
+    const shifted = new Date(date);
+    const month = date.getMonth() + months;
+    const lastDay = new Date(date.getFullYear(), month + 1, 0).getDate();
+    shifted.setMonth(month, Math.min(date.getDate(), lastDay));
+    return shifted;
 }
 
 export function findLinkedPreset(ranges: readonly RangeOption[], value: string | null | undefined): RangeOption | undefined {
@@ -162,21 +169,9 @@ export function resolveDateRange(range: RangeOption, customRangeDates: Date[] | 
             from = new Date(now.getFullYear(), 0, 1);
             break;
         case '1y':
-            from.setFullYear(to.getFullYear() - 1);
+            from = shiftCalendarMonths(to, -12);
             break;
     }
 
     return { from: from.toISOString(), to: to.toISOString() };
-}
-
-export function isShortRange(range: RangeOption, customRangeDates: Date[] | null = null): boolean {
-    if (SHORT_RANGE_VALUES.has(range.value)) {
-        return true;
-    }
-
-    if (range.value !== 'custom' || !customRangeDates || customRangeDates.length !== 2 || !customRangeDates[0] || !customRangeDates[1]) {
-        return false;
-    }
-
-    return customRangeDates[1].getTime() - customRangeDates[0].getTime() < 48 * 60 * 60 * 1000;
 }
