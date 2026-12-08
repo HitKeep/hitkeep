@@ -1,3 +1,6 @@
+import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
+import { FilterChipRow } from '@components/filter-chip-row/filter-chip-row';
+import { injectRouteFilters } from '@core/analytics/route-filters';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
@@ -46,6 +49,8 @@ import { injectActiveLang } from '@core/i18n/active-lang';
 @Component({
     selector: 'app-goals',
     imports: [
+        InvalidFilterNotice,
+        FilterChipRow,
         ButtonModule,
         CardModule,
         ConfirmDialogModule,
@@ -75,6 +80,7 @@ export class Goals {
     private analytics = inject(AnalyticsService);
     private statsService = inject(StatsService);
     private access = inject(AccessService);
+    protected readonly routeFilters = injectRouteFilters();
     private route = inject(ActivatedRoute);
     private router = inject(Router);
     private transloco = inject(TranslocoService);
@@ -226,7 +232,6 @@ export class Goals {
         ];
     });
     protected tableStats = computed(() => new Map((this.baselineStats()?.goals ?? []).map((item) => [item.goal_id, item])));
-    protected pathSuggestions = computed(() => (this.baselineStats()?.top_pages ?? []).map((item) => item.name).filter(Boolean));
     protected eventSuggestions = computed(() =>
         this.goals()
             .filter((goal) => goal.type === 'event')
@@ -361,6 +366,8 @@ export class Goals {
     }
     private loadReporting(siteId: string, from: string, to: string, cohortIds: string[], seriesIds: string[], mode: StatsQueryMode = 'blocking') {
         this.reportingRequest?.unsubscribe();
+        if (this.routeFilters.invalid().length) return;
+        const filters = this.routeFilters.rules();
         this.seriesLoading.set(mode === 'blocking');
         if (cohortIds.length === 0) {
             this.stats.set(null);
@@ -369,7 +376,7 @@ export class Goals {
             this.seriesRange.set(null);
             this.comparisonRange.set(null);
             this.reportingRequest = this.statsService
-                .fetchStats(siteId, from, to)
+                .fetchStats(siteId, from, to, filters)
                 .pipe(
                     catchError(() => EMPTY),
                     finalize(() => this.seriesLoading.set(false))
@@ -379,10 +386,10 @@ export class Goals {
         }
         const comparison = previousPeriod(from, to);
         this.reportingRequest = forkJoin({
-            cohort: this.statsService.fetchStats(siteId, from, to, [], cohortIds),
-            baseline: this.statsService.fetchStats(siteId, from, to),
-            current: this.analytics.getGoalTimeseries(siteId, from, to, seriesIds),
-            previous: this.analytics.getGoalTimeseries(siteId, comparison.from, comparison.to, seriesIds).pipe(catchError(() => of(null)))
+            cohort: this.statsService.fetchStats(siteId, from, to, filters, cohortIds),
+            baseline: this.statsService.fetchStats(siteId, from, to, filters),
+            current: this.analytics.getGoalTimeseries(siteId, from, to, seriesIds, filters),
+            previous: this.analytics.getGoalTimeseries(siteId, comparison.from, comparison.to, seriesIds, filters).pipe(catchError(() => of(null)))
         })
             .pipe(finalize(() => this.seriesLoading.set(false)))
             .subscribe({

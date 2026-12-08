@@ -36,6 +36,7 @@ func SiteCapabilityCatalog() []CapabilityEntry {
 		{Key: "manageData", Value: string(PermSiteManageData)},
 		{Key: "manageGoals", Value: string(PermSiteManageGoals)},
 		{Key: "manageAnnotations", Value: string(PermSiteManageAnnotations)},
+		{Key: "manageSegments", Value: string(PermSiteManageSegments)},
 		{Key: "manageTeam", Value: string(PermSiteManageTeam)},
 		{Key: "delete", Value: string(PermSiteDelete)},
 		{Key: "manageWebhooks", Value: string(PermSiteManageWebhooks)},

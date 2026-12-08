@@ -92,7 +92,8 @@
             "annotationsWrite": "Gerenciar anotações dos sites selecionados",
             "sitesWrite": "Alterar domínios e retenção dos sites selecionados",
             "opportunitiesWrite": "Gerenciar oportunidades dos sites selecionados",
-            "billingWrite": "Iniciar, revisar e cancelar Checkout para a equipe selecionada; o pagamento exige sua aprovação"
+            "billingWrite": "Iniciar, revisar e cancelar Checkout para a equipe selecionada; o pagamento exige sua aprovação",
+            "segmentsWrite": "Gerenciar segmentos salvos dos sites selecionados"
         },
         "signedInAs": "Conectado como {{ email }}",
         "wrongAccount": "Para usar outra conta, saia pelo menu da conta.",
@@ -357,7 +358,8 @@
             "searchConsole": "Search Console",
             "opportunities": "Oportunidades",
             "docs": "Documentação",
-            "analytics": "Analytics"
+            "analytics": "Analytics",
+            "segments": "Segmentos"
         },
         "status": {
             "ready": "Pronto"
@@ -898,6 +900,46 @@
             "ndjson": "NDJSON"
         },
         "filters": {
+            "showSuggestions": "Mostrar valores sugeridos",
+            "operators": {
+                "eq": "é",
+                "neq": "não é",
+                "contains": "contém",
+                "not_contains": "não contém"
+            },
+            "ruleLabel": "{{dimension}} {{operator}} {{value}}",
+            "add": "Adicionar filtro",
+            "dimension": "Dimensão",
+            "operator": "Operador",
+            "invalid": "Remova o filtro inválido para ver este relatório.",
+            "unsupported": "Este relatório não suporta estes filtros.",
+            "unsupportedSearchConsole": "O Search Console não suporta estes filtros.",
+            "unsupportedProperties": "As análises por propriedade do evento não estão disponíveis com estes filtros.",
+            "unsupportedFetchTools": "A correlação e a exportação de pedidos não estão disponíveis com estes filtros.",
+            "dimensions": {
+                "entry_source": "Origem da entrada",
+                "landing": "Página de entrada",
+                "device": "Dispositivo",
+                "country": "País",
+                "browser": "Navegador",
+                "utm_source": "Origem UTM",
+                "utm_campaign": "Campanha UTM",
+                "ai_source": "Origem de IA",
+                "path": "Caminho da página",
+                "hostname": "Nome do host",
+                "referrer_host": "Host de referência",
+                "qr_code_id": "ID do código QR",
+                "referrer": "Referenciador",
+                "city": "Cidade",
+                "provider": "Provedor",
+                "asn": "ASN",
+                "language": "Idioma",
+                "ai_bot": "Agente de IA",
+                "ai_bot_category": "Categoria de IA",
+                "utm_medium": "Meio (UTM)",
+                "utm_content": "Conteúdo (UTM)",
+                "utm_term": "Termo (UTM)"
+            },
             "aiBot": "Agente de IA: {{value}}",
             "aiBotCategory": "Categoria de IA: {{value}}",
             "aiSource": "Fonte de IA: {{value}}",
@@ -4654,5 +4696,27 @@
         "publicClient": "O nome público não verifica a app instalada. Continue apenas se iniciou esta entrada na app HitKeep.",
         "approve": "Entrar na app",
         "restart": "Este pedido expirou ou não pôde ser verificado. Reinicie a entrada na app."
+    },
+    "segments": {
+        "saveHint": "Adicione de 1 a 12 filtros ao relatório para salvar ou atualizar um segmento.",
+        "savedRules": "Filtros salvos",
+        "replacementRules": "Substituir por estes filtros",
+        "title": "Segmentos",
+        "search": "Pesquisar segmentos",
+        "save": "Salvar filtros atuais",
+        "rename": "Renomear segmento",
+        "update": "Atualizar segmento",
+        "delete": "Excluir segmento",
+        "name": "Nome do segmento",
+        "confirm": "Excluir esta definição? Relatórios abertos por um link copiado mantêm os filtros.",
+        "empty": "Nenhum segmento salvo.",
+        "noMatches": "Nenhum segmento encontrado.",
+        "loading": "Carregando segmentos…",
+        "duplicate": "Este nome já está em uso.",
+        "stale": "O segmento foi alterado. Recarregue-o antes de editar.",
+        "quota": "Este site já tem 50 segmentos salvos.",
+        "missing": "Este segmento foi excluído. Recarregue a lista.",
+        "invalid": "Use um nome de 1 a 80 caracteres e de 1 a 12 regras válidas com valores de até 512 bytes.",
+        "unavailable": "Não foi possível concluir a solicitação. Tente novamente."
     }
 }

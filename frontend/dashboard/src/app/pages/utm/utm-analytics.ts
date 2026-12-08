@@ -1,3 +1,6 @@
+import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
+import { injectRouteFilters } from '@core/analytics/route-filters';
+import type { FilterRule } from '@core/analytics/filter-rules';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { toggleDimensionFilter } from '@core/analytics/filter-utils';
 import { injectActiveLang } from '@core/i18n/active-lang';
@@ -7,7 +10,7 @@ import { TranslocoDecimalPipe, TranslocoLocaleService } from '@jsverse/transloco
 import { CardModule } from '@openng/optimus-ui/card';
 import { SiteService } from '@features/sites/services/site.service';
 import { injectStatsQuery, type StatsQueryMode } from '@features/analytics/services/stats-query';
-import { FilterChipItem, FilterChipRow, type FilterScopeChip } from '@components/filter-chip-row/filter-chip-row';
+import { FilterChipRow, type FilterScopeChip } from '@components/filter-chip-row/filter-chip-row';
 import { PageState } from '@components/page-state/page-state';
 import { translateRangeLabel } from '@components/range-toolbar/range-labels';
 import { KpiComparisonCards } from '@features/analytics/components/kpi-comparison-cards';
@@ -20,15 +23,12 @@ import { REALTIME_TRAFFIC_KINDS } from '@services/realtime.service';
 import { injectReportRange } from '@services/report-range-preferences.service';
 
 type MetricFilterType = 'utm_campaign' | 'utm_content' | 'utm_medium' | 'utm_source' | 'utm_term';
-interface MetricFilter {
-    type: MetricFilterType;
-    value: string;
-}
+type MetricFilter = FilterRule;
 
 @Component({
     selector: 'app-utm-analytics',
     standalone: true,
-    imports: [TranslocoPipe, TranslocoDecimalPipe, CardModule, FilterChipRow, PageState, ReportRangeToolbar, KpiComparisonCards, MetricCardGroup, SeriesChart],
+    imports: [InvalidFilterNotice, TranslocoPipe, TranslocoDecimalPipe, CardModule, FilterChipRow, PageState, ReportRangeToolbar, KpiComparisonCards, MetricCardGroup, SeriesChart],
     templateUrl: './utm-analytics.html',
     styleUrl: './utm-analytics.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -58,7 +58,8 @@ export class UtmAnalytics {
     protected readonly kpiUpdateKey = signal(0);
     protected isRefreshing = computed(() => this.isStatsLoading());
     protected readonly isShortRange = computed(() => isIntradayPeriod(this.statsQuery.currentRange()));
-    protected activeFilters = signal<MetricFilter[]>([]);
+    protected readonly routeFilters = injectRouteFilters();
+    protected readonly activeFilters = this.routeFilters.rules;
     protected readonly scopeChips = computed<FilterScopeChip[]>(() => {
         this.activeLanguage();
         const selected = this.reportRange.selectedRange();
@@ -69,14 +70,7 @@ export class UtmAnalytics {
                 : translateRangeLabel(this.transloco, selected.value);
         return [{ key: 'window:range', label, icon: 'pi-calendar' }];
     });
-    protected readonly filterChips = computed<FilterChipItem[]>(() => {
-        this.activeLanguage();
-        return this.activeFilters().map((filter) => ({
-            key: `${filter.type}:${filter.value}`,
-            label: this.filterLabel(filter),
-            remove: () => this.removeFilter(filter.type, filter.value)
-        }));
-    });
+    protected readonly filterChips = this.routeFilters.chips;
 
     protected readonly utmSeriesData = computed<SeriesChartPoint[]>(() => {
         const chartData = this.stats()?.chart_data ?? [];
@@ -249,7 +243,7 @@ export class UtmAnalytics {
             const site = this.siteService.activeSite();
             const dates = this.getCurrentDateRange();
             const filters = this.activeFilters();
-            if (!site || !dates) {
+            if (!site || !dates || this.routeFilters.invalid().length) {
                 return;
             }
             this.loadStats(site.id, dates.from, dates.to, filters);
@@ -273,7 +267,7 @@ export class UtmAnalytics {
     protected refreshStats(mode: StatsQueryMode = 'blocking') {
         const site = this.siteService.activeSite();
         const dates = this.getCurrentDateRange();
-        if (!site || !dates) {
+        if (!site || !dates || this.routeFilters.invalid().length) {
             return;
         }
         this.loadStats(site.id, dates.from, dates.to, this.activeFilters(), mode);
@@ -293,50 +287,19 @@ export class UtmAnalytics {
     }
 
     protected applyMetricFilter(type: MetricFilterType, metric: { name: string }) {
-        this.activeFilters.update((filters) => toggleDimensionFilter(filters, type, metric.name));
+        return this.routeFilters.set(toggleDimensionFilter(this.activeFilters(), type, metric.name));
     }
 
-    protected onMetricCardClick(event: MetricCardGroupRowClick): void {
-        this.applyMetricFilter(event.filterType as MetricFilterType, event.metric);
+    protected onMetricCardClick(event: MetricCardGroupRowClick) {
+        return this.applyMetricFilter(event.filterType as MetricFilterType, event.metric);
     }
 
     protected clearFilter() {
-        this.activeFilters.set([]);
-    }
-
-    protected removeFilter(type: MetricFilterType, value: string) {
-        this.activeFilters.update((filters) => filters.filter((filter) => !(filter.type === type && filter.value === value)));
+        this.routeFilters.set([]);
     }
 
     protected activeFilterValue(type: MetricFilterType): string | null {
-        return this.activeFilters().find((filter) => filter.type === type)?.value ?? null;
-    }
-
-    private filterLabel(filter: MetricFilter): string {
-        switch (filter.type) {
-            case 'utm_campaign':
-                return this.transloco.translate('utm.filters.campaign', {
-                    value: filter.value
-                });
-            case 'utm_content':
-                return this.transloco.translate('utm.filters.content', {
-                    value: filter.value
-                });
-            case 'utm_medium':
-                return this.transloco.translate('utm.filters.medium', {
-                    value: filter.value
-                });
-            case 'utm_source':
-                return this.transloco.translate('utm.filters.source', {
-                    value: filter.value
-                });
-            case 'utm_term':
-                return this.transloco.translate('utm.filters.term', {
-                    value: filter.value
-                });
-            default:
-                return `${filter.type}: ${filter.value}`;
-        }
+        return this.activeFilters().find((filter) => (filter.operator ?? 'eq') === 'eq' && filter.type === type)?.value ?? null;
     }
 
     private getCurrentDateRange() {

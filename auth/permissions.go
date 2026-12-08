@@ -42,6 +42,7 @@ const (
 	PermSiteManageData        Permission = "site.manage_data"
 	PermSiteManageGoals       Permission = "site.manage_goals"
 	PermSiteManageAnnotations Permission = "site.manage_annotations"
+	PermSiteManageSegments    Permission = "site.manage_segments"
 	PermSiteManageTeam        Permission = "site.manage_team"
 	PermSiteDelete            Permission = "site.delete"
 	PermSiteManageWebhooks    Permission = "site.manage_webhooks"
@@ -66,6 +67,7 @@ var instancePermissions = map[InstanceRole][]Permission{
 		PermSiteManageData,
 		PermSiteManageGoals,
 		PermSiteManageAnnotations,
+		PermSiteManageSegments,
 		PermSiteManageTeam,
 		PermSiteDelete,
 		PermSiteManageWebhooks,
@@ -91,6 +93,7 @@ var sitePermissions = map[SiteRole][]Permission{
 		PermSiteManageData,
 		PermSiteManageGoals,
 		PermSiteManageAnnotations,
+		PermSiteManageSegments,
 		PermSiteManageTeam,
 		PermSiteManageWebhooks,
 		PermSiteDelete,
@@ -100,6 +103,7 @@ var sitePermissions = map[SiteRole][]Permission{
 		PermSiteManageData,
 		PermSiteManageGoals,
 		PermSiteManageAnnotations,
+		PermSiteManageSegments,
 		PermSiteManageTeam,
 		PermSiteManageWebhooks,
 	},
@@ -107,6 +111,7 @@ var sitePermissions = map[SiteRole][]Permission{
 		PermSiteView,
 		PermSiteManageGoals,
 		PermSiteManageAnnotations,
+		PermSiteManageSegments,
 	},
 	SiteViewer: {
 		PermSiteView,

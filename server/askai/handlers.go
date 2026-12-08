@@ -614,6 +614,10 @@ func (h *handler) prepareAskAI(w http.ResponseWriter, r *http.Request) (askAIPre
 		Resolve: func(context.Context, uuid.UUID) (analyticstools.Site, error) { return toolSite, nil },
 		From:    from, To: to, MaxRangeDays: maxRangeDays, Filters: filters,
 	}, tools...)
+	snapshot := analyticstools.Snapshot()
+	if len(filters) > 0 {
+		delete(snapshot, analyticstools.ToolAnnotations)
+	}
 	return askAIPreparedRun{
 		SiteID:       siteID,
 		RequestHash:  requestHash,
@@ -621,9 +625,9 @@ func (h *handler) prepareAskAI(w http.ResponseWriter, r *http.Request) (askAIPre
 		ReleaseQuota: releaseQuota,
 		AIRequest: hitai.AskAIRequest{
 			TeamID: teamID, SiteID: siteID, ActorID: userID, ActorType: "user", SiteDomain: site.Domain,
-			Query: request.Query, From: from, To: to, Route: request.Route, Filters: toAIAskFilters(filters), History: toAIAskHistory(request.History),
+			Query: request.Query, From: from, To: to, Route: request.Route, Filters: filters, History: toAIAskHistory(request.History),
 			SkillText: publicskills.EmbeddedAnalyticsProcedurePack(), Tools: aiTools,
-			Snapshot: analyticstools.Snapshot(), ToolTitles: analyticstools.Titles(tools...),
+			Snapshot: snapshot, ToolTitles: analyticstools.Titles(tools...),
 		},
 	}, true
 }
@@ -875,12 +879,6 @@ func parseAskAITime(raw string, endOfDateOnly bool) (time.Time, error) {
 	return parsed.UTC(), nil
 }
 
-var askAIFilterTypes = map[string]bool{
-	"path": true, "hostname": true, "referrer": true, "referrer_host": true, "device": true, "country": true,
-	"city": true, "provider": true, "asn": true, "browser": true, "language": true, "utm_campaign": true,
-	"utm_content": true, "utm_medium": true, "utm_source": true, "utm_term": true, "qr_code_id": true,
-}
-
 func askAIFilters(filters []api.AskAIFilter) ([]api.Filter, error) {
 	out := make([]api.Filter, 0, len(filters))
 	for _, filter := range filters {
@@ -889,10 +887,11 @@ func askAIFilters(filters []api.AskAIFilter) ([]api.Filter, error) {
 		if filterType == "" || filterValue == "" {
 			return nil, errors.New("filter type and value are required together")
 		}
-		if !askAIFilterTypes[filterType] {
+		filter.Type, filter.Value = filterType, filterValue
+		if !filter.Valid() {
 			return nil, errors.New("invalid filter type")
 		}
-		out = append(out, api.Filter{Type: filterType, Value: filterValue})
+		out = append(out, filter)
 	}
 	return out, nil
 }
@@ -915,14 +914,6 @@ func trimAPIAskAIHistory(history []api.AskAIMessage, limit int) []api.AskAIMessa
 			content = content[:1200]
 		}
 		out = append(out, api.AskAIMessage{Role: role, Content: content})
-	}
-	return out
-}
-
-func toAIAskFilters(filters []api.Filter) []hitai.AskAIFilter {
-	out := make([]hitai.AskAIFilter, 0, len(filters))
-	for _, filter := range filters {
-		out = append(out, hitai.AskAIFilter{Type: filter.Type, Value: filter.Value})
 	}
 	return out
 }
@@ -1404,6 +1395,7 @@ func askAIRequestAuditMetadata(input askAIRequestAuditInput) map[string]any {
 			value := strings.TrimSpace(filter.Value)
 			filters = append(filters, map[string]any{
 				"type":         strings.TrimSpace(filter.Type),
+				"operator":     filter.Operator.Effective(),
 				"value_sha256": hitai.HashString(value),
 				"value_chars":  len(value),
 			})

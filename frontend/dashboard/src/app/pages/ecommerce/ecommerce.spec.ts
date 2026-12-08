@@ -138,6 +138,7 @@ describe('EcommercePage', () => {
                             common: {
                                 loadingSiteData: 'Loading site data...',
                                 noSiteSelected: 'No site selected',
+                                filters: { dimensions: { utm_source: 'UTM source' }, operators: { eq: 'is' }, ruleLabel: '{{dimension}} {{operator}} {{value}}' },
                                 noActiveFilter: 'No active filter',
                                 removeFilterAria: 'Remove filter',
                                 selectDateRange: 'Select date range',
@@ -533,7 +534,7 @@ describe('EcommercePage', () => {
         expect(component.selectedProduct()).toBeNull();
     });
 
-    it('toggles revenue source filters from table rows like metric cards', () => {
+    it('toggles revenue source filters from table rows like metric cards', async () => {
         const component = fixture.componentInstance as EcommercePageTestAccess;
 
         clickTab('Revenue sources');
@@ -541,10 +542,10 @@ describe('EcommercePage', () => {
         expect(sourceRow).toBeTruthy();
 
         sourceRow?.click();
+        await vi.waitFor(() => expect(component.activeFilters()).toEqual([{ type: 'utm_source', value: 'google.com' }]));
         fixture.detectChanges();
 
-        expect(component.activeFilters()).toEqual([{ type: 'utm_source', value: 'google.com' }]);
-        expect(fixture.nativeElement.textContent).toContain('UTM source: google.com');
+        expect(fixture.nativeElement.textContent).toContain('UTM source is google.com');
         expect(fixture.nativeElement.querySelector('tr.app-table__row--selected')?.textContent).toContain('google.com');
     });
 

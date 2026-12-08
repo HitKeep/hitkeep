@@ -63,6 +63,7 @@ func TestEmbedReadOnlyConsentAndRevocation(t *testing.T) {
 		want                       int
 	}{
 		{"analytics", http.MethodGet, "/stats", "https://wordpress.example", uuid.UUID(site.ID), 204},
+		{"filtered analytics", http.MethodGet, "/stats?filter=path%5Bcontains%5D%3A%2Fcity%2F", "https://wordpress.example", uuid.UUID(site.ID), 204},
 		{"wrong parent", http.MethodGet, "/stats", "https://attacker.example", uuid.UUID(site.ID), 401},
 		{"cross site", http.MethodGet, "/stats", "https://wordpress.example", uuid.NewV7(), 401},
 		{"write", http.MethodPost, "/stats/reset", "https://wordpress.example", uuid.UUID(site.ID), 403},

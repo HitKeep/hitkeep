@@ -3,7 +3,6 @@ package filterparams
 import (
 	"errors"
 	"net/url"
-	"slices"
 	"strings"
 
 	"hitkeep/api"
@@ -17,46 +16,8 @@ type LegacyPair struct {
 	InvalidTypeMessage string
 }
 
-// hitFilterTypes is the canonical set of filter types the hit-backed analytics
-// surfaces accept. Every other allowlist in the codebase must derive from it
-// through AllowedHitFilterTypes instead of hand-copying the entries.
-var hitFilterTypes = map[string]struct{}{
-	"path":            {},
-	"landing":         {},
-	"ai_bot":          {},
-	"ai_bot_category": {},
-	"ai_source":       {},
-	"entry_source":    {},
-	"hostname":        {},
-	"referrer":        {},
-	"referrer_host":   {},
-	"device":          {},
-	"country":         {},
-	"city":            {},
-	"provider":        {},
-	"asn":             {},
-	"browser":         {},
-	"language":        {},
-	"utm_campaign":    {},
-	"utm_content":     {},
-	"utm_medium":      {},
-	"utm_source":      {},
-	"utm_term":        {},
-	"qr_code_id":      {},
-}
-
-// AllowedHitFilterTypes returns every accepted hit filter type in sorted order.
-// Callers that need a narrower allowlist (the MCP surface, for one) should derive
-// it from this set and subtract explicit exclusions, so a new filter type never
-// has to be added in two places.
-func AllowedHitFilterTypes() []string {
-	types := make([]string, 0, len(hitFilterTypes))
-	for filterType := range hitFilterTypes {
-		types = append(types, filterType)
-	}
-	slices.Sort(types)
-	return types
-}
+// AllowedHitFilterTypes returns the canonical analytics dimension catalog.
+func AllowedHitFilterTypes() []string { return api.HitFilterTypes() }
 
 // ParseHitFilters parses repeatable filter=type:value params and an optional
 // legacy type/value pair into the shared API filter shape.
@@ -95,25 +56,38 @@ func parseRawHitFilter(raw string, legacy LegacyPair) (api.Filter, bool, error) 
 		return api.Filter{}, false, nil
 	}
 
-	parts := strings.SplitN(raw, ":", 2)
-	if len(parts) != 2 {
+	dimension, value, found := strings.Cut(raw, ":")
+	if !found {
 		return api.Filter{}, false, errors.New("invalid filter format")
 	}
 
-	filterType := strings.ToLower(strings.TrimSpace(parts[0]))
-	filterValue := strings.TrimSpace(parts[1])
+	filterType := strings.ToLower(strings.TrimSpace(dimension))
+	filterValue := strings.TrimSpace(value)
+	filterType, suffix, explicit := strings.Cut(filterType, "[")
+	var op api.FilterOperator
+	if explicit {
+		name, ok := strings.CutSuffix(suffix, "]")
+		if !ok || name == "" {
+			return api.Filter{}, false, errors.New("invalid filter operator")
+		}
+		op = api.FilterOperator(name)
+	}
 	if err := validateHitFilter(filterType, filterValue, legacy); err != nil {
 		return api.Filter{}, false, err
 	}
 
-	return api.Filter{Type: filterType, Value: filterValue}, true, nil
+	filter := api.Filter{Type: filterType, Operator: op, Value: filterValue}
+	if !filter.Valid() {
+		return api.Filter{}, false, errors.New("invalid filter operator or value")
+	}
+	return filter, true, nil
 }
 
 func validateHitFilter(filterType, filterValue string, legacy LegacyPair) error {
 	if filterType == "" || filterValue == "" {
 		return errors.New(messageOrDefault(legacy.MissingMessage, "filter type and value are required together"))
 	}
-	if _, ok := hitFilterTypes[filterType]; !ok {
+	if !api.FilterEqual.Allowed(filterType) {
 		return errors.New(messageOrDefault(legacy.InvalidTypeMessage, "invalid filter type"))
 	}
 	return nil

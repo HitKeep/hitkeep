@@ -88,6 +88,7 @@ func TestMCPPublishedSurfaceAudit(t *testing.T) {
 		"hitkeep_get_web_vitals":            true,
 		"hitkeep_get_ai_visibility":         true,
 		"hitkeep_get_annotations":           true,
+		"hitkeep_list_saved_segments":       true,
 		"hitkeep_get_breakdown":             true,
 		"hitkeep_get_opportunities":         true,
 		"hitkeep_get_funnel_stats":          true,
@@ -329,7 +330,7 @@ func TestMCPFunnelStatsAudit(t *testing.T) {
 	}
 	res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: tool.Name, Arguments: map[string]any{
 		"site_id": site.ID.String(), "funnel_id": funnel.ID.String(), "from": now.Add(-time.Hour).Format(time.RFC3339), "to": now.Add(time.Hour).Format(time.RFC3339),
-		"filters": []map[string]string{{"type": "path", "value": "/checkout"}}, "breakdown": "landing", "breakdown_limit": 1,
+		"filters": []map[string]string{{"type": "path", "operator": "contains", "value": "CHECK"}}, "breakdown": "landing", "breakdown_limit": 1,
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -431,4 +432,70 @@ func toolNames(tools []*mcp.Tool) []string {
 		names = append(names, tool.Name)
 	}
 	return names
+}
+
+func TestMCPSavedSegmentAuthorizationAndExpansion(t *testing.T) {
+	store, site, token := setupMCPStore(t)
+	ctx := t.Context()
+	for name, rule := range map[string]api.Filter{"City": {Type: "path", Operator: api.FilterContains, Value: "/city/"}, "Private QR": {Type: "qr_code_id", Value: uuid.NewString()}} {
+		if _, err := store.SaveSegment(ctx, site.ID, uuid.Nil, 0, api.SegmentDefinition{Name: name, Filters: []api.Filter{rule}}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	for _, path := range []string{"/city/stockholm", "/other"} {
+		if err := store.CreateHit(ctx, &api.Hit{SiteID: site.ID, SessionID: uuid.New(), PageID: uuid.New(), Path: path, Timestamp: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conf := testMCPConfig(t, "")
+	ts := httptest.NewServer(NewHandler(conf, store, nil, nil, testMCPLogger()))
+	defer ts.Close()
+	session := connectMCPClient(t, ts.URL+conf.MCPPath, token)
+	defer session.Close()
+	call := func(name string, args map[string]any) *mcp.CallToolResult {
+		t.Helper()
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	catalog := call(analyticstools.ToolSavedSegments, map[string]any{"site_id": site.ID.String()})
+	if catalog.IsError {
+		t.Fatal(mcpToolErrorText(catalog))
+	}
+	var summary struct {
+		Segments []struct {
+			Name      string `json:"name"`
+			RuleCount int    `json:"rule_count"`
+		} `json:"segments"`
+	}
+	if err := json.UnmarshalStrict([]byte(marshalMCPStructuredContent(t, catalog)), &summary); err != nil || len(summary.Segments) != 1 || summary.Segments[0].Name != "City" || summary.Segments[0].RuleCount != 1 {
+		t.Fatalf("discovery %+v %v", summary, err)
+	}
+	if !call(analyticstools.ToolSavedSegments, map[string]any{"site_id": uuid.NewString()}).IsError {
+		t.Fatal("foreign catalog disclosed")
+	}
+	args := map[string]any{"site_id": site.ID.String(), "sections": []string{"kpis"}, "from": now.Add(-time.Minute).Format(time.RFC3339), "to": now.Add(time.Minute).Format(time.RFC3339), "segment_name": " CITY "}
+	saved := call(analyticstools.ToolSiteOverview, args)
+	if saved.IsError {
+		t.Fatal(mcpToolErrorText(saved))
+	}
+	delete(args, "segment_name")
+	args["filters"] = []api.Filter{{Type: "path", Operator: api.FilterContains, Value: "/city/"}}
+	inline := call(analyticstools.ToolSiteOverview, args)
+	if inline.IsError || marshalMCPStructuredContent(t, saved) != marshalMCPStructuredContent(t, inline) {
+		t.Fatal("saved and inline totals differ")
+	}
+	var out analyticstools.SiteOverviewOutput
+	if err := json.Unmarshal([]byte(marshalMCPStructuredContent(t, saved)), &out); err != nil || out.Stats.TotalPageviews != 1 {
+		t.Fatalf("scoped total %v %v", out.Stats.TotalPageviews, err)
+	}
+	for _, name := range []string{"", "missing", "Private QR"} {
+		args["segment_name"] = name
+		if !call(analyticstools.ToolSiteOverview, args).IsError {
+			t.Fatalf("invalid segment %q broadened the report", name)
+		}
+	}
 }

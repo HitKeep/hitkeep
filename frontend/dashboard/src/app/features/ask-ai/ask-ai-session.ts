@@ -1,3 +1,4 @@
+import { decodeFilters } from '@core/analytics/filter-rules';
 import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, finalize } from 'rxjs';
@@ -22,6 +23,7 @@ const toolLabelKeys: Record<string, string> = {
     hitkeep_get_web_vitals: 'askAi.tools.webVitals',
     hitkeep_get_ai_visibility: 'askAi.tools.aiVisibility',
     hitkeep_get_annotations: 'askAi.tools.annotations',
+    hitkeep_list_saved_segments: 'askAi.tools.segments',
     hitkeep_get_funnel_stats: 'askAi.tools.funnelStats',
     hitkeep_get_entry_journeys: 'dashboard.journeys.title',
     hitkeep_get_qr_campaigns: 'askAi.tools.qrCampaigns',
@@ -68,10 +70,15 @@ export class AskAISession {
         return this.requestSequence;
     }
 
-    submit(siteId: string, query: string, route: string, dates: Pick<AskAIRequest, 'from' | 'to'>, onSettled?: () => void, onStatusError?: (status: AskAIStatus) => void): void {
+    submit(siteId: string, query: string, route: string, dates: Pick<AskAIRequest, 'from' | 'to'>, onSettled?: () => void, onStatusError?: (status: AskAIStatus) => void): boolean {
+        const { rules, invalid } = decodeFilters(new URL(route, 'https://hitkeep.invalid').searchParams.getAll('filter'));
+        if (invalid.length) {
+            this.errorKey.set('common.filters.invalid');
+            return false;
+        }
         this.cancelActiveRequest();
         const requestId = ++this.requestSequence;
-        const request: AskAIRequest = { query, route, history: this.history(), ...dates };
+        const request: AskAIRequest = { query, route, history: this.history(), ...dates, ...(rules.length ? { filters: rules } : {}) };
         this.currentQuestion.set(query);
         this.response.set(null);
         this.partialAnswer.set('');
@@ -120,6 +127,7 @@ export class AskAISession {
                 }
             });
         this.activeRequest = subscription;
+        return true;
     }
 
     stop(): void {

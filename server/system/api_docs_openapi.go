@@ -38,7 +38,7 @@ func OpenAPISpecV1ForRuntime(publicURL string, ctx *shared.Context) map[string]a
 	paths := spec["paths"].(map[string]any)
 	if ctx == nil || ctx.Config == nil || !ctx.Config.AIEnabled || ctx.OAuthProvider == nil || !ctx.OAuthProvider.Ready() {
 		scopes := spec["components"].(map[string]any)["securitySchemes"].(map[string]any)["oauth2"].(map[string]any)["flows"].(map[string]any)["authorizationCode"].(map[string]any)["scopes"].(map[string]string)
-		for _, scope := range []string{"goals:write", "annotations:write", "sites:write", "opportunities:write", "billing:write"} {
+		for _, scope := range []string{"goals:write", "annotations:write", "segments:write", "sites:write", "opportunities:write", "billing:write"} {
 			delete(scopes, scope)
 		}
 		for path, item := range paths {
@@ -107,6 +107,7 @@ func openAPISpecV1(publicURL string) map[string]any {
 			{"name": "Sites", "description": "Site lifecycle, stats, hits, and retention endpoints."},
 			{"name": "Imports", "description": "Historical analytics import validation, upload, and lifecycle endpoints."},
 			{"name": "Goals", "description": "Goal and goal-timeseries endpoints."},
+			{"name": "Segments", "description": "Site-shared analytics filter definitions."},
 			{"name": "Annotations", "description": "Team-visible notes on a site's timeline, shown on every chart."},
 			{"name": "Funnels", "description": "Funnel CRUD and analytics endpoints."},
 			{"name": "QR Campaigns", "description": "Dynamic QR campaign assets, print exports, redirects, attribution, and QR-scoped analytics."},

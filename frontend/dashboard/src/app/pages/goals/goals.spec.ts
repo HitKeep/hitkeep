@@ -6,7 +6,7 @@ import { TranslocoTestingModule } from '@jsverse/transloco';
 import { TRANSLOCO_LOCALE_CONFIG, TRANSLOCO_LOCALE_LANG_MAPPING, TranslocoLocaleService } from '@jsverse/transloco-locale';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 
 import { AnalyticsService } from '@services/analytics.service';
 import { StatsService } from '@features/analytics/services/stats.service';
@@ -23,7 +23,7 @@ import type { KpiComparisonCard } from '@features/analytics/components/kpi-compa
 interface GoalsReporting {
     kpis: () => KpiComparisonCard[];
     loadReporting: (siteId: string, from: string, to: string, cohortIds: string[], seriesIds: string[]) => void;
-    pathSuggestions: () => string[];
+    baselineStats: () => SiteStats | null;
     goalsError: () => boolean;
     goalSeries: () => GoalSeriesPoint[];
     comparisonGoalSeries: () => GoalSeriesPoint[];
@@ -140,6 +140,20 @@ describe('Goals', () => {
         expect(component.selectedGoalId()).toBeNull();
     });
 
+    it('passes both route rules to current and comparison conversion series', () => {
+        vi.spyOn(TestBed.inject(ActivatedRoute), 'queryParamMap', 'get').mockReturnValue(of(convertToParamMap({ filter: ['path[contains]:city', 'path[neq]:/preview'] })));
+        const component = createReporting();
+        component.loadReporting('site-1', '2026-07-01', '2026-07-03', [goal.id], [goal.id]);
+        const calls = analyticsServiceStub.getGoalTimeseries.mock.calls;
+        expect(calls.map((args) => args[4])).toEqual(
+            Array(2).fill([
+                { type: 'path', operator: 'contains', value: 'city' },
+                { type: 'path', operator: 'neq', value: '/preview' }
+            ])
+        );
+        expect(calls[0][1]).not.toBe(calls[1][1]);
+    });
+
     it('ignores a late goal series response after the reporting scope changes', () => {
         const component = TestBed.runInInjectionContext(() => new Goals()) as unknown as {
             loadReporting: (siteID: string, from: string, to: string, cohortIDs: string[], seriesIDs: string[]) => void;
@@ -163,14 +177,14 @@ describe('Goals', () => {
         await TestBed.inject(ApplicationRef).whenStable();
 
         expect(component.kpis().map((kpi) => kpi.value)).toEqual([0, 0, 0]);
-        expect(component.pathSuggestions()).toEqual(['/pricing']);
+        expect(component.baselineStats()?.top_pages).toEqual(stats.top_pages);
         expect(statsServiceStub.fetchStats).toHaveBeenCalledTimes(1);
 
         component.refresh();
         expect(statsServiceStub.fetchStats).toHaveBeenCalledTimes(2);
         component.refresh('background');
         expect(statsServiceStub.fetchStats).toHaveBeenCalledTimes(3);
-        expect(statsServiceStub.fetchStats.mock.calls.every((args) => args.length === 3)).toBe(true);
+        expect(statsServiceStub.fetchStats.mock.calls.every((args) => args.length === 4 && args[3]?.length === 0)).toBe(true);
         expect(analyticsServiceStub.getGoalTimeseries).not.toHaveBeenCalled();
     });
 
@@ -241,7 +255,7 @@ describe('Goals', () => {
 
         baseline.next({ ...stats, top_pages: [{ name: '/docs', value: 6 }] });
         baseline.complete();
-        expect(component.pathSuggestions()).toEqual(['/docs']);
+        expect(component.baselineStats()?.top_pages).toEqual([{ name: '/docs', value: 6 }]);
     });
 
     it('loads the cohort and both series after creating the first goal', async () => {

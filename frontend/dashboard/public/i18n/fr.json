@@ -92,7 +92,8 @@
             "annotationsWrite": "Gérer les annotations des sites sélectionnés",
             "sitesWrite": "Modifier les domaines et la conservation des sites sélectionnés",
             "opportunitiesWrite": "Gérer les opportunités des sites sélectionnés",
-            "billingWrite": "Démarrer, consulter et annuler Checkout pour l’équipe sélectionnée ; le paiement nécessite votre approbation"
+            "billingWrite": "Démarrer, consulter et annuler Checkout pour l’équipe sélectionnée ; le paiement nécessite votre approbation",
+            "segmentsWrite": "Gérer les segments enregistrés des sites sélectionnés"
         },
         "signedInAs": "Connecté en tant que {{ email }}",
         "wrongAccount": "Pour utiliser un autre compte, déconnectez-vous depuis le menu du compte.",
@@ -357,7 +358,8 @@
             "searchConsole": "Search Console",
             "opportunities": "Opportunités",
             "docs": "Docs",
-            "analytics": "Analytics"
+            "analytics": "Analytics",
+            "segments": "Segments"
         },
         "status": {
             "ready": "Prêt"
@@ -841,7 +843,7 @@
             "save": "Enregistrer",
             "more": "Plus d'actions",
             "edit": "Edit",
-            "delete": "Delete",
+            "delete": "Supprimer",
             "archive": "Archive",
             "remove": "Supprimer"
         },
@@ -893,6 +895,46 @@
             "ndjson": "NDJSON"
         },
         "filters": {
+            "showSuggestions": "Afficher les valeurs suggérées",
+            "operators": {
+                "eq": "est",
+                "neq": "n’est pas",
+                "contains": "contient",
+                "not_contains": "ne contient pas"
+            },
+            "ruleLabel": "{{dimension}} {{operator}} {{value}}",
+            "add": "Ajouter un filtre",
+            "dimension": "Dimension",
+            "operator": "Opérateur",
+            "invalid": "Supprimez le filtre invalide pour afficher ce rapport.",
+            "unsupported": "Ce rapport ne prend pas en charge ces filtres.",
+            "unsupportedSearchConsole": "La Search Console ne prend pas en charge ces filtres.",
+            "unsupportedProperties": "Les ventilations par propriété d’événement sont indisponibles avec ces filtres.",
+            "unsupportedFetchTools": "La corrélation et l’export des requêtes sont indisponibles avec ces filtres.",
+            "dimensions": {
+                "entry_source": "Source d’entrée",
+                "landing": "Page d’entrée",
+                "device": "Appareil",
+                "country": "Pays",
+                "browser": "Navigateur",
+                "utm_source": "Source UTM",
+                "utm_campaign": "Campagne UTM",
+                "ai_source": "Source IA",
+                "path": "Chemin de la page",
+                "hostname": "Nom d’hôte",
+                "referrer_host": "Hôte référent",
+                "qr_code_id": "Identifiant du QR code",
+                "referrer": "Référent",
+                "city": "Ville",
+                "provider": "Fournisseur",
+                "asn": "ASN",
+                "language": "Langue",
+                "ai_bot": "Agent IA",
+                "ai_bot_category": "Catégorie IA",
+                "utm_medium": "Canal (UTM)",
+                "utm_content": "Contenu (UTM)",
+                "utm_term": "Terme (UTM)"
+            },
             "aiBot": "Agent IA : {{value}}",
             "aiBotCategory": "Catégorie IA : {{value}}",
             "aiSource": "Source IA : {{value}}",
@@ -4654,5 +4696,27 @@
         "publicClient": "Le nom public ne vérifie pas l’application installée. Continuez uniquement si vous avez lancé cette connexion dans l’application HitKeep.",
         "approve": "Se connecter à l’application",
         "restart": "Cette demande a expiré ou n’a pas pu être vérifiée. Relancez la connexion dans l’application."
+    },
+    "segments": {
+        "saveHint": "Ajoutez 1 à 12 filtres au rapport pour enregistrer ou modifier un segment.",
+        "savedRules": "Filtres enregistrés",
+        "replacementRules": "Remplacer par ces filtres",
+        "title": "Segments",
+        "search": "Rechercher un segment",
+        "save": "Enregistrer les filtres actuels",
+        "rename": "Renommer le segment",
+        "update": "Mettre à jour le segment",
+        "delete": "Supprimer le segment",
+        "name": "Nom du segment",
+        "confirm": "Supprimer cette définition ? Les rapports ouverts depuis un lien copié conservent leurs filtres.",
+        "empty": "Aucun segment enregistré.",
+        "noMatches": "Aucun segment correspondant.",
+        "loading": "Chargement des segments…",
+        "duplicate": "Ce nom est déjà utilisé.",
+        "stale": "Ce segment a été modifié. Rechargez-le avant de le modifier.",
+        "quota": "Ce site compte déjà 50 segments enregistrés.",
+        "missing": "Ce segment a été supprimé. Rechargez la liste.",
+        "invalid": "Utilisez un nom de 1 à 80 caractères et de 1 à 12 règles valides avec des valeurs de 512 octets maximum.",
+        "unavailable": "La requête a échoué. Réessayez."
     }
 }

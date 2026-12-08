@@ -20,6 +20,7 @@ const (
 	ToolEcommerce           = "hitkeep_get_ecommerce"
 	ToolWebVitals           = "hitkeep_get_web_vitals"
 	ToolAIVisibility        = "hitkeep_get_ai_visibility"
+	ToolSavedSegments       = "hitkeep_list_saved_segments"
 	ToolAnnotations         = "hitkeep_get_annotations"
 	ToolFunnelStats         = "hitkeep_get_funnel_stats"
 	ToolEntryJourneys       = "hitkeep_get_entry_journeys"
@@ -57,7 +58,7 @@ func Titles(tools ...Tool) map[string]string {
 
 // Analytics returns every site analytics tool.
 func Analytics() []Tool {
-	return append(Evidence(), Breakdown, Annotations, FunnelStats, EntryJourneys, QRCampaigns, SearchConsoleStatus, SearchConsole)
+	return append(Evidence(), Breakdown, Annotations, SavedSegments, FunnelStats, EntryJourneys, QRCampaigns, SearchConsoleStatus, SearchConsole)
 }
 
 type siteOverviewInput struct {

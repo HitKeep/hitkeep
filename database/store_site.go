@@ -652,6 +652,8 @@ func (s *Store) ListAllSites(ctx context.Context) ([]api.Site, error) {
 }
 
 func (s *Store) DeleteSite(ctx context.Context, siteID uuid.UUID) error {
+	s.segmentMu.Lock()
+	defer s.segmentMu.Unlock()
 	s.visibleTimeMu.Lock()
 	defer s.visibleTimeMu.Unlock()
 	// Best-effort domain read for cache invalidation; tenant-store mirrors

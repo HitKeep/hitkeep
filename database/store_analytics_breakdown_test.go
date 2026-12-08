@@ -89,10 +89,15 @@ func TestDimensionBreakdownPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := time.Now().UTC().Truncate(time.Hour)
+	qr := uuid.New()
 	for _, entry := range []string{"/Entry_%A", "/Entry!B", "/Other"} {
 		session := uuid.New()
 		for i, path := range []string{entry, "/match", "/done"} {
-			if err := store.CreateHit(ctx, &api.Hit{SiteID: site.ID, SessionID: session, PageID: uuid.New(), Timestamp: start.Add(time.Duration(i) * time.Hour), Path: path}); err != nil {
+			hit := api.Hit{SiteID: site.ID, SessionID: session, PageID: uuid.New(), Timestamp: start.Add(time.Duration(i) * time.Hour), Path: path, QRCodeID: &qr, Hostname: new("www.example.com"), Referrer: new("https://www.external.example/page")}
+			if i == 0 {
+				hit.UTMSource = new("newsletter")
+			}
+			if err := store.CreateHit(ctx, &hit); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -110,6 +115,10 @@ func TestDimensionBreakdownPage(t *testing.T) {
 		{"landing", "entry", 9, 2, "", 0},
 		{"exit", "done", 0, 1, "/done", 3},
 		{"page", "", 0, 1, "/match", 3},
+		{"entry_source", "news", 0, 1, "newsletter", 3},
+		{"hostname", "example", 0, 1, "www.example.com", 3},
+		{"referrer_host", "external", 0, 1, "external.example", 3},
+		{"qr_code_id", qr.String()[:8], 0, 1, qr.String(), 3},
 	} {
 		page, err := store.GetDimensionBreakdownPage(ctx, params, tc.dimension, tc.search, "", "", 1, tc.offset)
 		if err != nil {

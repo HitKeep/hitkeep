@@ -1630,9 +1630,26 @@ type HitQueryParams struct {
 	FunnelIDs []uuid.UUID
 }
 
+type FilterOperator string
+
+const (
+	FilterEqual       FilterOperator = "eq"
+	FilterNotEqual    FilterOperator = "neq"
+	FilterContains    FilterOperator = "contains"
+	FilterNotContains FilterOperator = "not_contains"
+)
+
+func (op FilterOperator) Effective() FilterOperator {
+	if op == "" {
+		return FilterEqual
+	}
+	return op
+}
+
 type Filter struct {
-	Type  string
-	Value string
+	Type     string         `json:"type"`
+	Operator FilterOperator `json:"operator,omitempty"`
+	Value    string         `json:"value"`
 }
 
 type PaginatedHits struct {
@@ -1952,10 +1969,7 @@ type AskAIRequest struct {
 	History []AskAIMessage `json:"history,omitempty"`
 }
 
-type AskAIFilter struct {
-	Type  string `json:"type"`
-	Value string `json:"value"`
-}
+type AskAIFilter = Filter
 
 type AskAIMessage struct {
 	Role    string `json:"role"`

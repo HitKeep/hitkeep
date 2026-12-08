@@ -401,16 +401,22 @@ func (s *Store) querySeriesCounts(ctx context.Context, table string, valueField 
 		args = append(args, v)
 	}
 
+	cohort := ""
+	if filterSQL, filterArgs := buildHitFilters(params.Filters, "h"); filterSQL != "" {
+		cohort = " AND session_id IN (SELECT h.session_id FROM hits h WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?" + filterSQL + ")"
+		args = append(args, params.SiteID, params.Start, params.End)
+		args = append(args, filterArgs...)
+	}
 	bucketExpr := bucketSQL("timestamp", truncUnit)
 
 	//nolint:gosec // table/valueField/bucketExpr are from fixed allowlists
 	query := fmt.Sprintf(`
 		SELECT %s AS bucket, COUNT(DISTINCT session_id) AS conversions
 		FROM %s
-		WHERE site_id = ? AND timestamp >= ? AND timestamp <= ? AND %s IN (%s)
+		WHERE site_id = ? AND timestamp >= ? AND timestamp <= ? AND %s IN (%s)%s
 		GROUP BY bucket
 		ORDER BY bucket
-	`, bucketExpr, table, valueField, placeholders)
+	`, bucketExpr, table, valueField, placeholders, cohort)
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {

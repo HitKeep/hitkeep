@@ -79,7 +79,7 @@ func (t Target) target() Target { return t }
 
 type targeted interface{ target() Target }
 
-type filtered interface{ filterInputs() []FilterInput }
+type filtered interface{ filterSet() FilterSet }
 
 var (
 	readOnly          = &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)}
@@ -105,7 +105,7 @@ func define[In, Out any](name, title, description string, openWorld bool, run fu
 				Execute: func(ctx context.Context, raw json.RawMessage) (string, error) {
 					var in In
 					if len(raw) > 0 {
-						if err := json.Unmarshal(raw, &in); err != nil {
+						if err := json.UnmarshalStrict(raw, &in); err != nil {
 							return "", InvalidInput("invalid tool input")
 						}
 					}
@@ -202,13 +202,11 @@ func (s Scope) call(ctx context.Context, in any) (Call, error) {
 	if err != nil {
 		return Call{}, err
 	}
-	var inputs []FilterInput
+	var set FilterSet
 	if f, ok := in.(filtered); ok {
-		inputs = f.filterInputs()
-	}
-	filters, err := parseFilters(inputs)
-	if err != nil {
-		return Call{}, err
+		set = f.filterSet()
+	} else if _, catalog := in.(segmentCatalogInput); !catalog && len(s.Filters) > 0 {
+		return Call{}, InvalidInput("this report does not support the active dashboard filters")
 	}
 	if s.Resolve == nil {
 		return Call{}, errors.New("analytics store unavailable")
@@ -217,11 +215,30 @@ func (s Scope) call(ctx context.Context, in any) (Call, error) {
 	if err != nil {
 		return Call{}, shownError{err}
 	}
+	var saved []api.Filter
+	if set.SegmentName != nil {
+		if site.Control == nil {
+			return Call{}, InvalidInput("saved segment unavailable")
+		}
+		segment, err := site.Control.SavedSegmentByName(ctx, siteID, *set.SegmentName)
+		if err != nil || !agentSegment(segment) {
+			return Call{}, InvalidInput("saved segment unavailable or unsupported")
+		}
+		saved = segment.Filters
+	}
+	// Existing dashboard bookmarks can exceed the tool budget until a tool adds rules.
+	if additional := len(saved) + len(set.Filters); additional > 0 && additional+len(s.Filters) > 12 {
+		return Call{}, InvalidInput("at most 12 combined filters are supported when adding tool filters")
+	}
+	explicit, err := parseFilters(set.Filters)
+	if err != nil {
+		return Call{}, err
+	}
 	return Call{
 		Site:         site,
 		From:         from,
 		To:           to,
-		Filters:      append(slices.Clone(s.Filters), filters...),
+		Filters:      slices.Concat(s.Filters, saved, explicit),
 		RangeLocked:  s.LockRange,
 		MaxRangeDays: s.MaxRangeDays,
 	}, nil

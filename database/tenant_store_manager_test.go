@@ -686,6 +686,9 @@ func TestTransferSiteMovesAnalyticsToDestinationTenant(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create destination team: %v", err)
 	}
+	if _, err := store.SaveSegment(ctx, site.ID, uuid.Nil, 0, testSegmentDefinition("City"), nil); err != nil {
+		t.Fatal(err)
+	}
 	seedGoogleSearchConsoleSiteMappingForTransfer(t, store, site.ID, userID)
 
 	sourceTeamID, err := store.GetSiteTenantID(ctx, site.ID)
@@ -721,6 +724,9 @@ func TestTransferSiteMovesAnalyticsToDestinationTenant(t *testing.T) {
 		t.Fatalf("TransferSite: %v", err)
 	}
 
+	if _, err := store.SavedSegmentByName(ctx, site.ID, "City"); err != nil {
+		t.Fatalf("transferred segment: %v", err)
+	}
 	tenantStore, err := mgr.ForTenant(ctx, destinationTeam.ID)
 	if err != nil {
 		t.Fatalf("ForTenant(destination): %v", err)

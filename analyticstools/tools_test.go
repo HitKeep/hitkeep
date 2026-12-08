@@ -42,7 +42,7 @@ func TestOverviewKPISelector(t *testing.T) {
 func TestEvidenceToolsNeverIncludeAnnotations(t *testing.T) {
 	// Opportunities cites evidence tools: notes explain data but must never become evidence.
 	for _, tool := range Evidence() {
-		if tool.Name == ToolAnnotations {
+		if tool.Name == ToolAnnotations || tool.Name == ToolSavedSegments {
 			t.Fatal("annotations offered as evidence")
 		}
 	}
@@ -102,6 +102,27 @@ func TestBoundScopeReadsOnlyItsSite(t *testing.T) {
 	}
 	if strings.Contains(raw, "created_by") || strings.Contains(raw, authorID.String()) {
 		t.Fatalf("tool output exposes the author: %s", raw)
+	}
+}
+
+func TestScopedToolOperatorConstraints(t *testing.T) {
+	pinned := api.Filter{Type: "qr_code_id", Value: uuid.NewString()}
+	scope := Scope{SiteID: uuid.New(), Filters: []api.Filter{pinned}, Resolve: func(context.Context, uuid.UUID) (Site, error) { return Site{}, nil }}
+	input := siteOverviewInput{Filters: []FilterInput{{Type: "path", Operator: api.FilterContains, Value: "/city/"}}}
+	call, err := scope.call(t.Context(), input)
+	if err != nil || !slices.Equal(call.Filters, []api.Filter{pinned, {Type: "path", Operator: api.FilterContains, Value: "/city/"}}) {
+		t.Fatalf("scoped call = %+v, %v", call.Filters, err)
+	}
+	if _, err := scope.call(t.Context(), Target{}); err == nil {
+		t.Fatal("unfilterable tool accepted a pinned scope")
+	}
+	scope.Filters = slices.Repeat(scope.Filters, 13)
+	if _, err := scope.call(t.Context(), input); err == nil {
+		t.Fatal("extra tool rules exceeded the combined budget")
+	}
+	call, err = scope.call(t.Context(), siteOverviewInput{})
+	if err != nil || len(call.Filters) != 13 {
+		t.Fatalf("existing dashboard scope lost: %d, %v", len(call.Filters), err)
 	}
 }
 
@@ -494,5 +515,30 @@ func TestEntryJourneys(t *testing.T) {
 	}
 	if _, err := tool.Execute(t.Context(), []byte(`{"goal_id":"not-a-uuid"}`)); err == nil || !strings.Contains(err.Error(), "invalid goal_id") {
 		t.Fatalf("invalid goal_id = %v", err)
+	}
+}
+
+func TestSegmentExpansionPreservesPinnedAndExplicitFilters(t *testing.T) {
+	store, site, _ := setupAnnotationsStore(t)
+	segment, err := store.SaveSegment(t.Context(), site, uuid.Nil, 0, api.SegmentDefinition{Name: "City", Filters: []api.Filter{{Type: "path", Operator: api.FilterContains, Value: "/city/"}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pinned := api.Filter{Type: "qr_code_id", Value: uuid.NewString()}
+	scope := Scope{SiteID: site, Filters: []api.Filter{pinned}, Resolve: func(context.Context, uuid.UUID) (Site, error) { return Site{ID: site, Control: store}, nil }}
+	input := siteOverviewInput{SegmentName: new("City"), Filters: []FilterInput{{Type: "country", Value: "SE"}}}
+	call, err := scope.call(t.Context(), input)
+	if err != nil || !slices.Equal(call.Filters, []api.Filter{pinned, segment.Filters[0], {Type: "country", Value: "SE"}}) {
+		t.Fatalf("combined scope %+v %v", call.Filters, err)
+	}
+	scope.Filters = slices.Repeat(scope.Filters, 11)
+	if _, err := scope.call(t.Context(), input); err == nil {
+		t.Fatal("expanded rules exceed budget")
+	}
+	if _, err := scope.call(t.Context(), segmentCatalogInput{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := Snapshot()[ToolSavedSegments]; ok {
+		t.Fatal("segment definitions included in snapshot")
 	}
 }

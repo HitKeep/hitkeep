@@ -15,7 +15,11 @@
         ></a>
     </app-report-range-toolbar>
 
-    @if (siteService.isLoading()) {
+    @if (routeFilters.invalid().length) {
+    <app-invalid-filter-notice (remove)="routeFilters.set(routeFilters.rules())" />
+    } @else if (hasInlineFilters()) {
+    <p role="status">{{ 'common.filters.unsupported' | transloco }} <button type="button" class="underline" (click)="routeFilters.set([])">{{ 'common.actions.clearAll' | transloco }}</button></p>
+    } @else if (siteService.isLoading()) {
     <div class="flex items-center gap-2 text-sm text-[var(--p-text-muted-color)]">
         <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
         <span>{{ "common.loadingSiteData" | transloco }}</span>

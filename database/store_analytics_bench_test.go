@@ -283,3 +283,28 @@ func BenchmarkSiteGoalConversions(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkDirectoryFilterOperators(b *testing.B) {
+	store, params := benchmarkSiteStats(b)
+	if _, err := store.db.ExecContext(b.Context(), "UPDATE hits SET path = '/city/' || CAST(hash(page_id) % 5000 AS VARCHAR)"); err != nil {
+		b.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name    string
+		filters []api.Filter
+	}{
+		{"unfiltered", nil},
+		{"exact", []api.Filter{{Type: "path", Value: "/city/12"}}},
+		{"broad_substring", []api.Filter{{Type: "path", Operator: api.FilterContains, Value: "/CITY/"}}},
+		{"first_touch", []api.Filter{{Type: "landing", Operator: api.FilterContains, Value: "/city/12"}}},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			params.Filters = tc.filters
+			for b.Loop() {
+				if _, err := store.GetSiteStatsSections(b.Context(), params, SiteStatsSections{}); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

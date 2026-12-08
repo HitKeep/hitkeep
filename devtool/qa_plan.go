@@ -43,7 +43,7 @@ func classifyChangedPath(path string) ([]string, bool) {
 		return []string{changeDependencies, changeDashboard}, true
 	case strings.HasPrefix(path, "database/"):
 		return []string{changeDatabase}, true
-	case strings.HasPrefix(path, "mcpserver/") || strings.HasPrefix(path, "analyticstools/") || strings.HasPrefix(path, "skills/") || path == "server.json":
+	case strings.HasPrefix(path, "mcpserver/") || strings.HasPrefix(path, "analyticstools/") || strings.HasPrefix(path, "skills/") || path == "server.json" || path == "tests/scripts/mcp-audit.sh":
 		return []string{changeProductionMCP}, true
 	case strings.HasPrefix(path, "devtool/") || strings.HasPrefix(path, "cmd/hk/") || path == "hk" || strings.HasPrefix(path, ".agents/"):
 		return []string{changeDeveloper}, true

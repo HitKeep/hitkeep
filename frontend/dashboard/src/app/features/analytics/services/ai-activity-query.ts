@@ -1,3 +1,4 @@
+import { type FilterRule } from '@core/analytics/filter-rules';
 import { inject, Injector, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { finalize, Subject, takeUntil, tap, throwIfEmpty } from 'rxjs';
@@ -9,7 +10,7 @@ export interface AIActivityQueryRequest {
     siteId: string;
     from: string;
     to: string;
-    filters?: { type: string; value: string }[];
+    filters?: FilterRule<string>[];
     /** Previous-period window; omitted requests come back without a baseline. */
     comparison?: { from: string; to: string } | null;
     goalIds?: string[];

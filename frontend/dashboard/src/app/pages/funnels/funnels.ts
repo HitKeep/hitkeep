@@ -1,3 +1,7 @@
+import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
+import { FilterChipRow } from '@components/filter-chip-row/filter-chip-row';
+import { encodeFilter } from '@core/analytics/filter-rules';
+import { injectRouteFilters } from '@core/analytics/route-filters';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormsModule } from '@angular/forms';
@@ -49,6 +53,8 @@ import { EmbedService } from '@services/embed.service';
 @Component({
     selector: 'app-funnels',
     imports: [
+        InvalidFilterNotice,
+        FilterChipRow,
         ButtonModule,
         CardModule,
         CompactDurationPipe,
@@ -83,6 +89,10 @@ export class Funnels {
     protected siteService = inject(SiteService);
     private analytics = inject(AnalyticsService);
     private access = inject(AccessService);
+    protected breakdownFilters(type: string, value: string) {
+        return [...new Set([...this.routeFilters.rules().map(encodeFilter), encodeFilter({ type, value })])];
+    }
+    protected readonly routeFilters = injectRouteFilters();
     private route = inject(ActivatedRoute);
     private router = inject(Router);
     private transloco = inject(TranslocoService);
@@ -129,9 +139,9 @@ export class Funnels {
         params: () => {
             const funnel = this.selectedFunnel();
             const dates = this.reportRange.currentDateRange();
-            return funnel && dates ? { siteId: funnel.site_id, funnelId: funnel.id, ...dates, breakdown: this.breakdown() } : undefined;
+            return funnel && dates && !this.routeFilters.invalid().length ? { siteId: funnel.site_id, funnelId: funnel.id, ...dates, breakdown: this.breakdown(), filters: this.routeFilters.rules() } : undefined;
         },
-        stream: ({ params: { siteId, funnelId, from, to, breakdown } }) => this.analytics.getFunnelStats(siteId, funnelId, from, to, breakdown ? { breakdown } : undefined)
+        stream: ({ params: { siteId, funnelId, from, to, breakdown, filters } }) => this.analytics.getFunnelStats(siteId, funnelId, from, to, filters.length ? { breakdown, filters } : breakdown ? { breakdown } : undefined)
     });
     protected readonly funnelStats = computed(() => (this.stepReport.hasValue() ? this.stepReport.value() : null));
     protected readonly breakdownMatrix = computed(() => {
@@ -446,16 +456,18 @@ export class Funnels {
     private loadReporting(siteId: string, from: string, to: string, funnelIds: string[], mode: StatsQueryMode = 'blocking') {
         const sequence = ++this.reportingSequence;
         this.reportingRequest?.unsubscribe();
+        if (this.routeFilters.invalid().length) return;
+        const filters = this.routeFilters.rules();
         const request = new Subscription();
         this.reportingRequest = request;
-        this.statsQuery.load({ siteId, from, to, funnelIds, mode });
+        this.statsQuery.load({ siteId, from, to, funnelIds, filters, mode });
         const blocking = mode === 'blocking';
         if (blocking) this.seriesLoading.set(true);
         const comparison = previousPeriod(from, to);
         request.add(
             forkJoin({
-                current: this.analytics.getFunnelTimeseries(siteId, from, to, funnelIds),
-                previous: this.analytics.getFunnelTimeseries(siteId, comparison.from, comparison.to, funnelIds).pipe(catchError(() => of(null)))
+                current: this.analytics.getFunnelTimeseries(siteId, from, to, funnelIds, filters),
+                previous: this.analytics.getFunnelTimeseries(siteId, comparison.from, comparison.to, funnelIds, filters).pipe(catchError(() => of(null)))
             })
                 .pipe(finalize(() => sequence === this.reportingSequence && this.seriesLoading.set(false)))
                 .subscribe({

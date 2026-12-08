@@ -234,3 +234,22 @@ func TestParseAnalyticsRangeRejectsNonRFC3339Timestamps(t *testing.T) {
 		})
 	}
 }
+
+func TestOperatorWireContract(t *testing.T) {
+	literal := "/雪/%_+' &#[x]:contains:https://example.test"
+	q := url.Values{"filter": {" ", "path:contains:/city/", "path[contains]:" + literal, " PATH[eq]: old ", "path[not_contains]:/preview/"}, "filter_type": {"country"}, "filter_value": {"DE"}}
+	decoded, err := url.ParseQuery(q.Encode())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ParseHitFilters(decoded, LegacyPair{TypeParam: "filter_type", ValueParam: "filter_value"})
+	want := []api.Filter{{Type: "path", Value: "contains:/city/"}, {Type: "path", Operator: api.FilterContains, Value: literal}, {Type: "path", Operator: api.FilterEqual, Value: "old"}, {Type: "path", Operator: api.FilterNotContains, Value: "/preview/"}, {Type: "country", Value: "DE"}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("round trip = %+v, %v", got, err)
+	}
+	for _, token := range []string{"path[]:x", "path[x]:y", "path[contains]x:y", "path[[neq]]:y", "path[neq:y", "path[neq]: ", "country[contains]:D", "asn[not_contains]:x", "qr_code_id[neq]:bogus"} {
+		if _, err := ParseHitFilters(url.Values{"filter": {"path:/valid", token}}, LegacyPair{}); err == nil {
+			t.Errorf("accepted %q", token)
+		}
+	}
+}

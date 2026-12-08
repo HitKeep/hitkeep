@@ -3,7 +3,9 @@
         <app-docs-link toolbar-right [href]="addEventsDocsUrl" labelKey="events.docsAction" variant="outlined" />
     </app-report-range-toolbar>
 
-    @if (noSite()) {
+    @if (routeFilters.invalid().length) {
+    <app-invalid-filter-notice (remove)="routeFilters.set(routeFilters.rules())" />
+    } @else if (noSite()) {
     <app-no-site-selected icon="pi pi-globe" descriptionKey="events.noSiteDescription" />
     } @else if (needsSetup()) {
     <app-setup-callout
@@ -150,6 +152,8 @@
         <span class="block">{{ reason.detail || reason.reason }}</span>
         }
     </p-message>
+    } @if (selectedPropertyKey() && audienceDimFilters().length) {
+    <p-message severity="info">{{ 'common.filters.unsupportedProperties' | transloco }}</p-message>
     }
     <app-metric-card-group class="mt-6 block" [tabs]="metricCardTabs()" (rowClicked)="onMetricCardClick($event)" />
     } }

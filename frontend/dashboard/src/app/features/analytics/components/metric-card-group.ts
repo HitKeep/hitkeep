@@ -1,3 +1,4 @@
+import { type FilterRule } from '@core/analytics/filter-rules';
 import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output, signal } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import type { FilterChipItem, FilterScopeChip } from '@components/filter-chip-row/filter-chip-row';
@@ -33,7 +34,7 @@ export interface MetricCardConfig<TFilter extends string = string> {
     filterType?: TFilter;
     dimension?: string;
     breakdownTotal?: number;
-    dimensionFilters?: { type: string; value: string }[];
+    dimensionFilters?: FilterRule<string>[];
     actionId?: string;
     actionLabel?: string;
     actionAriaLabel?: string;
@@ -92,6 +93,14 @@ export class MetricCardGroup {
 
     protected readonly requestedCards = signal<Record<string, string>>({});
     protected readonly visibleGroups = computed(() => this.tabs().filter((tab) => tab.cards.length > 0));
+
+    protected readonly selectedValues = computed(() => {
+        const values = new Map<string, string[]>();
+        for (const rule of this.breakdownRequest()?.filters ?? []) {
+            if ((rule.operator ?? 'eq') === 'eq') values.set(rule.type, [...(values.get(rule.type) ?? []), rule.value]);
+        }
+        return values;
+    });
 
     protected activeCardValue(group: MetricCardGroupTab): string {
         const requested = this.requestedCards()[group.id];

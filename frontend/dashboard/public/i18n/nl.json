@@ -92,7 +92,8 @@
             "annotationsWrite": "Annotaties voor geselecteerde sites beheren",
             "sitesWrite": "Domeinen en bewaartermijnen voor geselecteerde sites wijzigen",
             "opportunitiesWrite": "Kansen voor geselecteerde sites beheren",
-            "billingWrite": "Checkout voor het geselecteerde team starten, bekijken en annuleren; betaling vereist je goedkeuring"
+            "billingWrite": "Checkout voor het geselecteerde team starten, bekijken en annuleren; betaling vereist je goedkeuring",
+            "segmentsWrite": "Opgeslagen segmenten van geselecteerde sites beheren"
         },
         "signedInAs": "Aangemeld als {{ email }}",
         "wrongAccount": "Meld je af via het accountmenu om een ander account te gebruiken.",
@@ -357,7 +358,8 @@
             "searchConsole": "Search Console",
             "opportunities": "Kansen",
             "docs": "Docs",
-            "analytics": "Analytics"
+            "analytics": "Analytics",
+            "segments": "Segmenten"
         },
         "status": {
             "ready": "Klaar"
@@ -841,7 +843,7 @@
             "save": "Opslaan",
             "more": "Meer acties",
             "edit": "Edit",
-            "delete": "Delete",
+            "delete": "Verwijderen",
             "archive": "Archive",
             "remove": "Verwijderen"
         },
@@ -898,6 +900,46 @@
             "ndjson": "NDJSON"
         },
         "filters": {
+            "showSuggestions": "Voorgestelde waarden tonen",
+            "operators": {
+                "eq": "is",
+                "neq": "is niet",
+                "contains": "bevat",
+                "not_contains": "bevat niet"
+            },
+            "ruleLabel": "{{dimension}} {{operator}} {{value}}",
+            "add": "Filter toevoegen",
+            "dimension": "Dimensie",
+            "operator": "Operator",
+            "invalid": "Verwijder het ongeldige filter om dit rapport te bekijken.",
+            "unsupported": "Dit rapport ondersteunt deze filters niet.",
+            "unsupportedSearchConsole": "Search Console ondersteunt deze filters niet.",
+            "unsupportedProperties": "Uitsplitsingen naar gebeurteniseigenschap zijn niet beschikbaar met deze filters.",
+            "unsupportedFetchTools": "Correlatie en export van ophaalverzoeken zijn niet beschikbaar met deze filters.",
+            "dimensions": {
+                "entry_source": "Verkeersbron bij binnenkomst",
+                "landing": "Landingspagina",
+                "device": "Apparaat",
+                "country": "Land",
+                "browser": "Browser",
+                "utm_source": "UTM-bron",
+                "utm_campaign": "UTM-campagne",
+                "ai_source": "AI-bron",
+                "path": "Paginapad",
+                "hostname": "Hostnaam",
+                "referrer_host": "Verwijzende host",
+                "qr_code_id": "QR-code-ID",
+                "referrer": "Verwijzer",
+                "city": "Stad",
+                "provider": "Provider",
+                "asn": "ASN",
+                "language": "Taal",
+                "ai_bot": "AI-agent",
+                "ai_bot_category": "AI-categorie",
+                "utm_medium": "Middel (UTM)",
+                "utm_content": "Inhoud (UTM)",
+                "utm_term": "Termijn (UTM)"
+            },
             "aiBot": "AI-agent:{{value}}",
             "aiBotCategory": "AI-categorie:{{value}}",
             "aiSource": "AI-bron:{{value}}",
@@ -4654,5 +4696,27 @@
         "publicClient": "De openbare appnaam verifieert de geïnstalleerde app niet. Ga alleen verder als je deze aanmelding in de HitKeep-app hebt gestart.",
         "approve": "Aanmelden bij app",
         "restart": "Deze aanvraag is verlopen of kon niet worden geverifieerd. Start de aanmelding opnieuw in de app."
+    },
+    "segments": {
+        "saveHint": "Voeg 1 tot 12 filters aan het rapport toe om een segment op te slaan of bij te werken.",
+        "savedRules": "Opgeslagen filters",
+        "replacementRules": "Vervangen door deze filters",
+        "title": "Segmenten",
+        "search": "Segmenten zoeken",
+        "save": "Huidige filters opslaan",
+        "rename": "Segment hernoemen",
+        "update": "Segment bijwerken",
+        "delete": "Segment verwijderen",
+        "name": "Segmentnaam",
+        "confirm": "Deze definitie verwijderen? Rapporten die via een gekopieerde link worden geopend, behouden hun filters.",
+        "empty": "Nog geen opgeslagen segmenten.",
+        "noMatches": "Geen overeenkomende segmenten.",
+        "loading": "Segmenten laden…",
+        "duplicate": "Deze naam is al in gebruik.",
+        "stale": "Dit segment is gewijzigd. Laad het opnieuw voordat je het bewerkt.",
+        "quota": "Deze site heeft al 50 opgeslagen segmenten.",
+        "missing": "Dit segment is verwijderd. Laad de lijst opnieuw.",
+        "invalid": "Gebruik een naam van 1–80 tekens en 1–12 geldige regels met waarden van maximaal 512 bytes.",
+        "unavailable": "Het verzoek is mislukt. Probeer het opnieuw."
     }
 }

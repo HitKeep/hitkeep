@@ -8,6 +8,8 @@ import { InputTextModule } from '@openng/optimus-ui/inputtext';
 import { MessageModule } from '@openng/optimus-ui/message';
 import { SelectButtonModule } from '@openng/optimus-ui/selectbutton';
 import { finalize, Observable } from 'rxjs';
+import { FilterValueCombobox } from '@components/filter-value-combobox/filter-value-combobox';
+import type { ReportWindow } from '@components/range-toolbar/range-options';
 import { CrudDialog } from '@components/crud-dialog/crud-dialog';
 import { Goal } from '@models/analytics.types';
 import { AnalyticsService } from '@services/analytics.service';
@@ -16,7 +18,7 @@ import { injectActiveLang } from '@core/i18n/active-lang';
 @Component({
     selector: 'app-goal-manager',
     standalone: true,
-    imports: [CrudDialog, InputGroupAddonModule, InputGroupModule, InputTextModule, MessageModule, ReactiveFormsModule, SelectButtonModule, TranslocoPipe],
+    imports: [CrudDialog, FilterValueCombobox, InputGroupAddonModule, InputGroupModule, InputTextModule, MessageModule, ReactiveFormsModule, SelectButtonModule, TranslocoPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <app-crud-dialog [title]="dialogTitle()" [visible]="visible()" (visibleChange)="onVisibleChange($event)" [submitLabel]="submitLabel()" [cancelLabel]="'common.actions.cancel' | transloco" [saving]="saving()" (submitted)="saveGoal()">
@@ -33,22 +35,14 @@ import { injectActiveLang } from '@core/i18n/active-lang';
                     <label for="goal-value" class="text-sm font-medium">
                         {{ form.type().value() === 'path' ? ('goals.manager.urlPathLabel' | transloco) : ('goals.manager.eventNameLabel' | transloco) }}
                     </label>
-                    <p-inputgroup>
-                        <p-inputgroup-addon><i [class]="form.type().value() === 'path' ? 'pi pi-link' : 'pi pi-bolt'" aria-hidden="true"></i></p-inputgroup-addon>
-                        <input
-                            pInputText
-                            id="goal-value"
-                            [formControl]="form.value().control()"
-                            [attr.list]="form.type().value() === 'path' ? 'goal-path-suggestions' : 'goal-event-suggestions'"
-                            [placeholder]="(form.type().value() === 'path' ? 'goals.manager.urlPathPlaceholder' : 'goals.manager.eventNamePlaceholder') | transloco"
-                            autocomplete="off"
-                        />
-                    </p-inputgroup>
-                    <datalist id="goal-path-suggestions">
-                        @for (value of pathSuggestions(); track value) {
-                            <option [value]="value"></option>
-                        }
-                    </datalist>
+                    @if (form.type().value() === 'path') {
+                        <app-filter-value-combobox inputId="goal-value" [siteId]="siteId()" [window]="window()" [formControl]="form.value().control()" [placeholder]="'goals.manager.urlPathPlaceholder' | transloco" />
+                    } @else {
+                        <p-inputgroup>
+                            <p-inputgroup-addon><i class="pi pi-bolt" aria-hidden="true"></i></p-inputgroup-addon>
+                            <input pInputText id="goal-value" [formControl]="form.value().control()" list="goal-event-suggestions" [placeholder]="'goals.manager.eventNamePlaceholder' | transloco" autocomplete="off" />
+                        </p-inputgroup>
+                    }
                     <datalist id="goal-event-suggestions">
                         @for (value of eventSuggestions(); track value) {
                             <option [value]="value"></option>
@@ -65,9 +59,9 @@ import { injectActiveLang } from '@core/i18n/active-lang';
 })
 export class GoalManager {
     visible = model(false);
+    window = input.required<ReportWindow | null>();
     siteId = input<string | null>(null);
     goal = input<Goal | null>(null);
-    pathSuggestions = input<string[]>([]);
     eventSuggestions = input<string[]>([]);
     goalsChanged = output<void>();
 

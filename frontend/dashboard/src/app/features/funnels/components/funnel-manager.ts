@@ -7,6 +7,8 @@ import { InputTextModule } from '@openng/optimus-ui/inputtext';
 import { MessageModule } from '@openng/optimus-ui/message';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { finalize, Observable } from 'rxjs';
+import { FilterValueCombobox } from '@components/filter-value-combobox/filter-value-combobox';
+import type { ReportWindow } from '@components/range-toolbar/range-options';
 import { CrudDialog } from '@components/crud-dialog/crud-dialog';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { Funnel, FunnelStep } from '@models/analytics.types';
@@ -23,7 +25,7 @@ interface StepControl {
 @Component({
     selector: 'app-funnel-manager',
     standalone: true,
-    imports: [ButtonModule, CrudDialog, DragDropModule, InputTextModule, MessageModule, ReactiveFormsModule, SelectModule, TranslocoPipe],
+    imports: [ButtonModule, CrudDialog, FilterValueCombobox, DragDropModule, InputTextModule, MessageModule, ReactiveFormsModule, SelectModule, TranslocoPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
         <app-crud-dialog [title]="dialogTitle()" [visible]="visible()" (visibleChange)="onVisibleChange($event)" [submitLabel]="submitLabel()" [cancelLabel]="'common.actions.cancel' | transloco" [saving]="saving()" (submitted)="saveFunnel()">
@@ -68,13 +70,11 @@ interface StepControl {
                                     [checkmark]="true"
                                     appendTo="body"
                                 />
-                                <input
-                                    pInputText
-                                    [formControl]="step.value"
-                                    [attr.aria-label]="'funnels.manager.stepValueAria' | transloco: { index: index + 1 }"
-                                    [attr.list]="step.type.value === 'path' ? 'funnel-path-suggestions' : 'funnel-event-suggestions'"
-                                    autocomplete="off"
-                                />
+                                @if (step.type.value === 'path') {
+                                    <app-filter-value-combobox [siteId]="siteId()" [window]="window()" [formControl]="step.value" [ariaLabel]="'funnels.manager.stepValueAria' | transloco: { index: index + 1 }" />
+                                } @else {
+                                    <input pInputText [formControl]="step.value" [attr.aria-label]="'funnels.manager.stepValueAria' | transloco: { index: index + 1 }" list="funnel-event-suggestions" autocomplete="off" />
+                                }
                                 <div class="flex items-center">
                                     <p-button icon="pi pi-angle-up" [text]="true" size="small" [disabled]="index === 0" [ariaLabel]="'funnels.manager.moveUpAria' | transloco" (onClick)="moveStep(index, -1)" />
                                     <p-button icon="pi pi-angle-down" [text]="true" size="small" [disabled]="index === steps().length - 1" [ariaLabel]="'funnels.manager.moveDownAria' | transloco" (onClick)="moveStep(index, 1)" />
@@ -83,11 +83,6 @@ interface StepControl {
                             </li>
                         }
                     </ol>
-                    <datalist id="funnel-path-suggestions">
-                        @for (value of pathSuggestions(); track value) {
-                            <option [value]="value"></option>
-                        }
-                    </datalist>
                     <datalist id="funnel-event-suggestions">
                         @for (value of eventSuggestions(); track value) {
                             <option [value]="value"></option>
@@ -103,6 +98,7 @@ interface StepControl {
 })
 export class FunnelManager {
     visible = model(false);
+    window = input.required<ReportWindow | null>();
     siteId = input<string | null>(null);
     funnel = input<Funnel | null>(null);
     protected readonly templates = templates;

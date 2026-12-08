@@ -1,3 +1,5 @@
+import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
+import { injectRouteFilters } from '@core/analytics/route-filters';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
@@ -50,6 +52,7 @@ const AUTOMATIC_EVENT_NAMES = Object.keys(AUTOMATIC_EVENT_META);
 @Component({
     selector: 'app-events',
     imports: [
+        InvalidFilterNotice,
         FormsModule,
         ReactiveFormsModule,
         TranslocoPipe,
@@ -96,7 +99,8 @@ export class Events {
     protected eventSeries = signal<EventSeriesPoint[]>([]);
     protected comparisonEventSeries = signal<EventSeriesPoint[]>([]);
     protected audience = signal<EventAudience | null>(null);
-    protected audienceDimFilters = signal<EventDimensionFilter[]>([]);
+    protected readonly routeFilters = injectRouteFilters();
+    protected readonly audienceDimFilters = this.routeFilters.rules;
 
     protected isLoadingNames = signal(false);
     protected isLoadingKeys = signal(false);
@@ -174,14 +178,7 @@ export class Events {
         if (propKey && propValue) {
             chips.push({ key: `property:${propKey}:${propValue}`, label: `${propKey}: ${propValue}`, remove: () => this.selectedPropertyValue.set(null) });
         }
-        for (const dim of this.audienceDimFilters()) {
-            chips.push({
-                key: `dimension:${dim.type}:${dim.value}`,
-                label: this.dimFilterLabel(dim.type, dim.value),
-                remove: () => this.removeDimensionFilter(dim.type, dim.value)
-            });
-        }
-        return chips;
+        return [...chips, ...this.routeFilters.chips()];
     });
 
     protected readonly hasActiveFilters = computed(() => this.filterChips().length > 0);
@@ -191,7 +188,7 @@ export class Events {
         const audience = this.audience();
         const loading = this.isLoadingAudience();
         const contentCards: MetricCardConfig<EventMetricFilterType>[] = [];
-        if (this.selectedEvent() && this.selectedPropertyKey()) {
+        if (this.selectedEvent() && this.selectedPropertyKey() && !this.audienceDimFilters().length) {
             contentCards.push({
                 id: 'property-breakdown',
                 title: this.transloco.translate('events.breakdown.title'),
@@ -330,7 +327,7 @@ export class Events {
             const eventName = this.selectedEvent();
             this.reportRange.selectedRange();
             this.realtimeRefreshKey();
-            if (!site || !eventName) {
+            if (!site || !eventName || this.routeFilters.invalid().length) {
                 this.propertyKeys.set([]);
                 untracked(() => {
                     this.selectedPropertyKey.set(null);
@@ -350,12 +347,6 @@ export class Events {
             untracked(() => this.selectedPropertyValue.set(null));
         });
 
-        // Reset audience dimension filter when event changes
-        effect(() => {
-            this.selectedEvent();
-            untracked(() => this.audienceDimFilters.set([]));
-        });
-
         // Load event timeseries (primary + comparison) when event/range/propertyFilter/dimFilter changes
         effect(() => {
             const site = this.activeSite();
@@ -366,7 +357,7 @@ export class Events {
             this.reportRange.selectedRange();
             this.realtimeRefreshKey();
 
-            if (!site || !eventName) {
+            if (!site || !eventName || this.routeFilters.invalid().length) {
                 this.seriesRequest?.unsubscribe();
                 this.eventSeries.set([]);
                 this.comparisonEventSeries.set([]);
@@ -389,7 +380,7 @@ export class Events {
             const propertyKey = this.selectedPropertyKey();
             this.reportRange.selectedRange();
             this.realtimeRefreshKey();
-            if (!site || !eventName || !propertyKey) {
+            if (!site || !eventName || !propertyKey || this.audienceDimFilters().length || this.routeFilters.invalid().length) {
                 this.breakdown.set([]);
                 return;
             }
@@ -409,7 +400,7 @@ export class Events {
             this.reportRange.selectedRange();
             this.realtimeRefreshKey();
 
-            if (!site || !eventName) {
+            if (!site || !eventName || this.routeFilters.invalid().length) {
                 this.audience.set(null);
                 return;
             }
@@ -438,7 +429,7 @@ export class Events {
 
     protected clearAllFilters() {
         this.selectedPropertyValue.set(null);
-        this.audienceDimFilters.set([]);
+        this.routeFilters.set([]);
     }
 
     protected togglePropertyValueFilter(value: string) {
@@ -447,45 +438,20 @@ export class Events {
     }
 
     protected toggleAudienceDimFilter(type: EventDimensionFilterType, item: MetricStat) {
-        this.audienceDimFilters.update((filters) => toggleDimensionFilter(filters, type, item.name));
+        return this.routeFilters.set(toggleDimensionFilter(this.audienceDimFilters(), type, item.name));
     }
 
-    protected onMetricCardClick(event: MetricCardGroupRowClick): void {
+    protected onMetricCardClick(event: MetricCardGroupRowClick) {
         if (event.filterType === 'propertyValue') {
             this.togglePropertyValueFilter(event.metric.name);
             return;
         }
         if (!this.isEventDimensionFilterType(event.filterType)) return;
-        this.toggleAudienceDimFilter(event.filterType, event.metric);
+        return this.toggleAudienceDimFilter(event.filterType, event.metric);
     }
 
     protected activeDimensionFilterValue(type: EventDimensionFilterType): string | null {
-        return this.audienceDimFilters().find((filter) => filter.type === type)?.value ?? null;
-    }
-
-    private removeDimensionFilter(type: string, value: string) {
-        this.audienceDimFilters.update((filters) => filters.filter((filter) => !(filter.type === type && filter.value === value)));
-    }
-
-    private dimFilterLabel(dim: string, value: string): string {
-        switch (dim) {
-            case 'path':
-                return this.transloco.translate('common.filters.page', { value });
-            case 'referrer':
-                return this.transloco.translate('common.filters.source', { value });
-            case 'device':
-                return this.transloco.translate('common.filters.device', { value });
-            case 'country':
-                return this.transloco.translate('common.filters.country', { value });
-            case 'city':
-                return this.transloco.translate('common.filters.city', { value });
-            case 'provider':
-                return this.transloco.translate('common.filters.provider', { value });
-            case 'asn':
-                return this.transloco.translate('common.filters.asn', { value });
-            default:
-                return `${dim}: ${value}`;
-        }
+        return this.audienceDimFilters().find((filter) => (filter.operator ?? 'eq') === 'eq' && filter.type === type)?.value ?? null;
     }
 
     private isEventDimensionFilterType(value: string): value is EventDimensionFilterType {

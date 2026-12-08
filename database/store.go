@@ -56,6 +56,7 @@ type Store struct {
 	analyticsMu                     sync.Mutex
 	visibleTimeMu                   sync.Mutex
 	aiBudgetMu                      sync.Mutex
+	segmentMu                       sync.Mutex
 	siteQuotaMu                     sync.Mutex
 	primaryAuthMu                   sync.Mutex
 	lifecycleMu                     sync.Mutex

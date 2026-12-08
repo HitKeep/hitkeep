@@ -206,6 +206,13 @@ func TestGetEcommerceSummaryAndBreakdowns(t *testing.T) {
 		t.Fatalf("expected google filtered summary to be 1 order / 120 revenue, got %+v", googleSummary)
 	}
 
+	paramsWithRules := params
+	paramsWithRules.Filters = []api.Filter{{Type: "utm_source", Operator: api.FilterContains, Value: "OOG"}, {Type: "utm_source", Operator: api.FilterNotContains, Value: "preview"}}
+	scoped, err := store.GetEcommerceSummary(ctx, paramsWithRules)
+	if err != nil || scoped.Orders != googleSummary.Orders || scoped.Revenue != googleSummary.Revenue {
+		t.Fatalf("operator-scoped orders: %+v err=%v", scoped, err)
+	}
+
 	itemSummary, err := store.GetEcommerceSummary(ctx, api.EcommerceParams{
 		SiteID:   site.ID,
 		Start:    params.Start,

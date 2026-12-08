@@ -402,15 +402,15 @@ describe('Events', () => {
         expect(flow.value()).toBe(12);
     });
 
-    it('keeps multiple audience dimension filters active together', () => {
+    it('keeps multiple audience dimension filters active together', async () => {
         const events = component as unknown as {
             toggleAudienceDimFilter: (type: 'path' | 'referrer' | 'device' | 'country' | 'city' | 'provider' | 'asn', item: { name: string; value: number }) => void;
             audienceDimFilters: () => { type: string; value: string }[];
             activeDimensionFilterValue: (type: 'path' | 'referrer' | 'device' | 'country' | 'city' | 'provider' | 'asn') => string | null;
         };
 
-        events.toggleAudienceDimFilter('path', { name: '/pricing', value: 8 });
-        events.toggleAudienceDimFilter('device', { name: 'Desktop', value: 7 });
+        await events.toggleAudienceDimFilter('path', { name: '/pricing', value: 8 });
+        await events.toggleAudienceDimFilter('device', { name: 'Desktop', value: 7 });
 
         expect(events.audienceDimFilters()).toEqual([
             { type: 'path', value: '/pricing' },
@@ -420,19 +420,19 @@ describe('Events', () => {
         expect(events.activeDimensionFilterValue('device')).toBe('Desktop');
     });
 
-    it('replaces a filter value for the same audience dimension', () => {
+    it('replaces a filter value for the same audience dimension', async () => {
         const events = component as unknown as {
             toggleAudienceDimFilter: (type: 'path' | 'referrer' | 'device' | 'country' | 'city' | 'provider' | 'asn', item: { name: string; value: number }) => void;
             audienceDimFilters: () => { type: string; value: string }[];
         };
 
-        events.toggleAudienceDimFilter('path', { name: '/pricing', value: 8 });
-        events.toggleAudienceDimFilter('path', { name: '/docs', value: 4 });
+        await events.toggleAudienceDimFilter('path', { name: '/pricing', value: 8 });
+        await events.toggleAudienceDimFilter('path', { name: '/docs', value: 4 });
 
         expect(events.audienceDimFilters()).toEqual([{ type: 'path', value: '/docs' }]);
     });
 
-    it('groups event property and audience cards into the shared metric card surface', () => {
+    it('groups event property and audience cards into the shared metric card surface', async () => {
         const events = component as unknown as {
             audience: { set: (value: unknown) => void };
             selectedEvent: { set: (value: string) => void };
@@ -474,7 +474,7 @@ describe('Events', () => {
 
         expect(events.selectedPropertyValue()).toBe('external.example.com');
 
-        events.onMetricCardClick({
+        await events.onMetricCardClick({
             tabId: 'location',
             cardId: 'providers',
             filterType: 'provider',

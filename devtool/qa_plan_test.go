@@ -181,3 +181,10 @@ func TestPrepareQARequestAutoPlansWhenPlanIDOmitted(t *testing.T) {
 		t.Fatalf("auto-planned full gate request = %+v", fullRequest)
 	}
 }
+
+func TestMCPAuditScriptSelectsProductionMCPGates(t *testing.T) {
+	areas, known := classifyChangedPath("tests/scripts/mcp-audit.sh")
+	if !known || len(areas) != 1 || areas[0] != changeProductionMCP {
+		t.Fatalf("areas %v known %t", areas, known)
+	}
+}

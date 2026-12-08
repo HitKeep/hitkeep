@@ -1,3 +1,4 @@
+import { reportFilterParams, type FilterRule } from '@core/analytics/filter-rules';
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, output } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
@@ -16,7 +17,7 @@ import type { GoalStats } from '@models/analytics.types';
 interface JourneyScope {
     siteId: string;
     window: ReportWindow;
-    filters: { type: string; value: string }[];
+    filters: FilterRule<string>[];
     subject: { kind: 'goal' | 'funnel'; id: string } | null;
 }
 
@@ -95,12 +96,11 @@ export class EntryJourneysCard {
         params: () => ({ scope: this.scope(), goal: this.goal(), refresh: this.refreshKey() }),
         stream: ({ params: { scope, goal } }) =>
             this.http.get<{ rows: Journey[] }>(`/api/sites/${scope.siteId}/entry-journeys`, {
-                params: {
+                params: reportFilterParams(scope.filters).appendAll({
                     ...reportWindowBounds(scope.window),
-                    filter: scope.filters.map((f) => `${f.type}:${f.value}`),
                     ...(goal ? { goal_id: goal } : {}),
                     ...(scope.subject ? { [scope.subject.kind === 'goal' ? 'cohort_goal_id' : 'funnel_id']: scope.subject.id } : {})
-                }
+                })
             })
     });
 
@@ -124,7 +124,7 @@ export class EntryJourneysCard {
     }
 
     protected isFilterActive(type: 'entry_source' | 'path', value: string | null): boolean {
-        return Boolean(value) && this.scope().filters.some((item) => item.type === type && item.value === value);
+        return Boolean(value) && this.scope().filters.some((item) => item.type === type && (item.operator ?? 'eq') === 'eq' && item.value === value);
     }
 
     protected filterButtonClass(type: 'entry_source' | 'path', value: string | null): string {

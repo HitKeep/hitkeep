@@ -1,3 +1,7 @@
+import { MessageModule } from '@openng/optimus-ui/message';
+import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
+import { injectRouteFilters } from '@core/analytics/route-filters';
+import { encodeFilter } from '@core/analytics/filter-rules';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -52,7 +56,24 @@ const CHATBOT_EVENTS: Record<ChatbotMetricKey, string> = {
 
 @Component({
     selector: 'app-ai-chatbots',
-    imports: [FormsModule, TranslocoPipe, SelectModule, ButtonModule, CardModule, ReportRangeToolbar, ExportSplitButton, ExportStatusBanner, FilterChipRow, NoSiteSelected, SetupCallout, SeriesChart, KpiComparisonCards, MetricCardGroup],
+    imports: [
+        MessageModule,
+        InvalidFilterNotice,
+        FormsModule,
+        TranslocoPipe,
+        SelectModule,
+        ButtonModule,
+        CardModule,
+        ReportRangeToolbar,
+        ExportSplitButton,
+        ExportStatusBanner,
+        FilterChipRow,
+        NoSiteSelected,
+        SetupCallout,
+        SeriesChart,
+        KpiComparisonCards,
+        MetricCardGroup
+    ],
     templateUrl: './ai-chatbots.html',
     styleUrl: './ai-chatbots.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -71,6 +92,7 @@ export class AIChatbots {
     private readonly activeLanguage = injectActiveLang();
 
     private seriesRequest?: Subscription;
+    private audienceRequest?: Subscription;
     protected readonly seriesRange = signal<ComparisonPeriod | null>(null);
     protected readonly comparisonRange = signal<ComparisonPeriod | null>(null);
     protected readonly kpiUpdateKey = signal(0);
@@ -87,7 +109,8 @@ export class AIChatbots {
     protected readonly topProviders = signal<MetricStat[]>([]);
     protected readonly topSurfaces = signal<MetricStat[]>([]);
     protected readonly audience = signal<EventAudience | null>(null);
-    protected readonly audienceDimFilters = signal<EventDimensionFilter[]>([]);
+    protected readonly routeFilters = injectRouteFilters();
+    protected readonly audienceDimFilters = this.routeFilters.rules;
 
     protected readonly series = signal<ChatbotSeriesState>(createEmptySeries());
     protected readonly comparisonSeries = signal<ChatbotSeriesState>(createEmptySeries());
@@ -185,20 +208,13 @@ export class AIChatbots {
                 remove: () => this.selectedScopeValue.set(null)
             });
         }
-        for (const dim of this.audienceDimFilters()) {
-            chips.push({
-                key: `dimension:${dim.type}:${dim.value}`,
-                label: this.dimFilterLabel(dim.type, dim.value),
-                remove: () => this.removeDimensionFilter(dim.type, dim.value)
-            });
-        }
-        return chips;
+        return [...chips, ...this.routeFilters.chips()];
     });
 
     protected readonly exportUrl = computed(() => {
         const site = this.activeSite();
         const dates = this.getCurrentDateRange();
-        if (!site || !dates) return '';
+        if (!site || !dates || this.routeFilters.invalid().length) return '';
 
         const params = new URLSearchParams({ from: dates.from, to: dates.to });
         const scopeFilter = this.activeScopeFilter();
@@ -207,7 +223,7 @@ export class AIChatbots {
             params.set('scope_value', scopeFilter.value);
         }
         for (const filter of this.audienceDimFilters()) {
-            params.append('filter', `${filter.type}:${filter.value}`);
+            params.append('filter', encodeFilter(filter));
         }
 
         return `/api/sites/${site.id}/ai-chatbots/export?${params.toString()}`;
@@ -254,27 +270,31 @@ export class AIChatbots {
                 label: this.transloco.translate('common.metricGroups.content'),
                 icon: 'pi-window-maximize',
                 cards: [
-                    {
-                        id: 'intents',
-                        title: this.transloco.translate('aiChatbots.breakdowns.intents'),
-                        icon: 'pi-send',
-                        data: this.topIntents(),
-                        isLoading: loadingBreakdowns
-                    },
-                    {
-                        id: 'chatbot-providers',
-                        title: this.transloco.translate('aiChatbots.breakdowns.providers'),
-                        icon: 'pi-globe',
-                        data: this.topProviders(),
-                        isLoading: loadingBreakdowns
-                    },
-                    {
-                        id: 'surfaces',
-                        title: this.transloco.translate('aiChatbots.breakdowns.surfaces'),
-                        icon: 'pi-window-maximize',
-                        data: this.topSurfaces(),
-                        isLoading: loadingBreakdowns
-                    },
+                    ...(this.audienceDimFilters().length
+                        ? []
+                        : [
+                              {
+                                  id: 'intents',
+                                  title: this.transloco.translate('aiChatbots.breakdowns.intents'),
+                                  icon: 'pi-send',
+                                  data: this.topIntents(),
+                                  isLoading: loadingBreakdowns
+                              },
+                              {
+                                  id: 'chatbot-providers',
+                                  title: this.transloco.translate('aiChatbots.breakdowns.providers'),
+                                  icon: 'pi-globe',
+                                  data: this.topProviders(),
+                                  isLoading: loadingBreakdowns
+                              },
+                              {
+                                  id: 'surfaces',
+                                  title: this.transloco.translate('aiChatbots.breakdowns.surfaces'),
+                                  icon: 'pi-window-maximize',
+                                  data: this.topSurfaces(),
+                                  isLoading: loadingBreakdowns
+                              }
+                          ]),
                     {
                         id: 'top-pages',
                         title: this.transloco.translate('common.metrics.topPages'),
@@ -404,7 +424,8 @@ export class AIChatbots {
             this.reportRange.selectedRange();
             const scopeFilter = this.activeScopeFilter();
             const dimFilters = this.audienceDimFilters();
-            if (!site) {
+            if (!site || this.routeFilters.invalid().length) {
+                this.audienceRequest?.unsubscribe();
                 this.seriesRequest?.unsubscribe();
                 this.seriesRange.set(null);
                 this.series.set(createEmptySeries());
@@ -433,19 +454,19 @@ export class AIChatbots {
 
     protected clearFilters() {
         this.selectedScopeValue.set(null);
-        this.audienceDimFilters.set([]);
+        this.routeFilters.set([]);
     }
 
     protected toggleAudienceDimFilter(type: AudienceDimensionFilterType, item: MetricStat) {
-        this.audienceDimFilters.update((filters) => toggleDimensionFilter(filters, type, item.name));
+        return this.routeFilters.set(toggleDimensionFilter(this.audienceDimFilters(), type, item.name));
     }
 
-    protected onMetricCardClick(event: MetricCardGroupRowClick): void {
-        this.toggleAudienceDimFilter(event.filterType as AudienceDimensionFilterType, event.metric);
+    protected onMetricCardClick(event: MetricCardGroupRowClick) {
+        return this.toggleAudienceDimFilter(event.filterType as AudienceDimensionFilterType, event.metric);
     }
 
     protected activeDimensionFilterValue(type: AudienceDimensionFilterType): string | null {
-        return this.audienceDimFilters().find((filter) => filter.type === type)?.value ?? null;
+        return this.audienceDimFilters().find((filter) => (filter.operator ?? 'eq') === 'eq' && filter.type === type)?.value ?? null;
     }
 
     protected exportFiltered(format: TakeoutExportFormat = DEFAULT_HITS_EXPORT_FORMAT) {
@@ -471,7 +492,7 @@ export class AIChatbots {
     protected refreshData(mode: DataLoadMode = 'blocking'): void {
         const site = this.activeSite();
         const dates = this.getCurrentDateRange();
-        if (!site || !dates) return;
+        if (!site || !dates || this.routeFilters.invalid().length) return;
 
         const scopeFilter = this.activeScopeFilter();
         const dimFilters = this.audienceDimFilters();
@@ -505,9 +526,9 @@ export class AIChatbots {
         this.seriesRequest = forkJoin({
             current: loadSeries({ from, to }),
             previous: reuseComparison ? of(this.comparisonSeries()) : loadSeries(comparison).pipe(catchError(() => of(null))),
-            intents: this.analyticsService.getEventPropertyBreakdown(siteId, from, to, CHATBOT_EVENTS.sent, 'intent'),
-            providers: this.analyticsService.getEventPropertyBreakdown(siteId, from, to, CHATBOT_EVENTS.started, 'provider'),
-            surfaces: this.analyticsService.getEventPropertyBreakdown(siteId, from, to, CHATBOT_EVENTS.started, 'surface')
+            intents: filters.length ? of([]) : this.analyticsService.getEventPropertyBreakdown(siteId, from, to, CHATBOT_EVENTS.sent, 'intent'),
+            providers: filters.length ? of([]) : this.analyticsService.getEventPropertyBreakdown(siteId, from, to, CHATBOT_EVENTS.started, 'provider'),
+            surfaces: filters.length ? of([]) : this.analyticsService.getEventPropertyBreakdown(siteId, from, to, CHATBOT_EVENTS.started, 'surface')
         })
             .pipe(
                 takeUntilDestroyed(this.destroyRef),
@@ -563,13 +584,15 @@ export class AIChatbots {
 
     private loadAudience(siteId: string, from: string, to: string, scopeFilter: ScopeFilter | null, filters: EventDimensionFilter[] = [], mode: DataLoadMode = 'blocking') {
         const blocking = mode === 'blocking' || this.isLoadingAudience();
+        this.audienceRequest?.unsubscribe();
         if (blocking) this.isLoadingAudience.set(true);
         const propertyKey = scopeFilter?.key;
         const propertyValue = scopeFilter?.value;
 
-        this.analyticsService
+        this.audienceRequest = this.analyticsService
             .getEventAudience(siteId, from, to, CHATBOT_EVENTS.started, propertyKey, propertyValue, filters)
             .pipe(
+                takeUntilDestroyed(this.destroyRef),
                 finalize(() => {
                     if (blocking) this.isLoadingAudience.set(false);
                 })
@@ -580,31 +603,6 @@ export class AIChatbots {
                     if (blocking) this.audience.set(null);
                 }
             });
-    }
-
-    private removeDimensionFilter(type: string, value: string) {
-        this.audienceDimFilters.update((filters) => filters.filter((filter) => !(filter.type === type && filter.value === value)));
-    }
-
-    private dimFilterLabel(dim: string, value: string): string {
-        switch (dim) {
-            case 'path':
-                return this.transloco.translate('common.filters.page', { value });
-            case 'referrer':
-                return this.transloco.translate('common.filters.source', { value });
-            case 'device':
-                return this.transloco.translate('common.filters.device', { value });
-            case 'country':
-                return this.transloco.translate('common.filters.country', { value });
-            case 'city':
-                return this.transloco.translate('common.filters.city', { value });
-            case 'provider':
-                return this.transloco.translate('common.filters.provider', { value });
-            case 'asn':
-                return this.transloco.translate('common.filters.asn', { value });
-            default:
-                return `${dim}: ${value}`;
-        }
     }
 
     protected getCurrentDateRange(): { from: string; to: string } | null {

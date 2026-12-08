@@ -222,6 +222,23 @@ func TestGetAIActivityFilters(t *testing.T) {
 	ctx := context.Background()
 	siteID := seedAIActivityFixture(t, store, userID, "ai-activity-filters.example.com")
 
+	t.Run("complementary path operators partition hits and fetches", func(t *testing.T) {
+		total, err := store.GetAIActivity(ctx, aiActivityParams(siteID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		positive, err := store.GetAIActivity(ctx, aiActivityParams(siteID, api.Filter{Type: "path", Operator: api.FilterContains, Value: "DoC"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		negative, err := store.GetAIActivity(ctx, aiActivityParams(siteID, api.Filter{Type: "path", Operator: api.FilterNotContains, Value: "dOC"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if positive.TrackedHits != 3 || positive.FetchCount != 3 || positive.TrackedHits+negative.TrackedHits != total.TrackedHits || positive.FetchCount+negative.FetchCount != total.FetchCount {
+			t.Fatalf("partition hits %d/%d fetches %d/%d", positive.TrackedHits, negative.TrackedHits, positive.FetchCount, negative.FetchCount)
+		}
+	})
 	t.Run("ai_bot maps to assistant_name", func(t *testing.T) {
 		report, err := store.GetAIActivity(ctx, aiActivityParams(siteID, api.Filter{Type: "ai_bot", Value: "GPTBot"}))
 		if err != nil {

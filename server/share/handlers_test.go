@@ -1066,3 +1066,30 @@ func TestHandleGetShareFunnelStats(t *testing.T) {
 		}
 	}
 }
+
+func TestTimeseriesFilterContract(t *testing.T) {
+	h, store, token, siteID := setupShareEventsTestEnv(t)
+	t.Cleanup(func() { _ = store.Close() })
+	selector := uuid.New()
+	for _, tc := range []struct {
+		query  string
+		status int
+	}{
+		{"filter=path%5Bcontains%5D%3A%2FCity%2F&filter=path%5Bnot_contains%5D%3Apreview", http.StatusOK},
+		{"filter=device%5Bcontains%5D%3Aphone", http.StatusBadRequest},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/timeseries?goal_id="+selector.String()+"&"+tc.query, nil)
+		req.SetPathValue("id", siteID.String())
+		req.SetPathValue("token", token)
+		w := httptest.NewRecorder()
+		h.handleTimeseries("goal_id", "Invalid goal_id", "timeseries", func(_ context.Context, _ *database.Store, params api.AnalyticsParams, ids []uuid.UUID) (any, error) {
+			if tc.status != http.StatusOK || params.SiteID != siteID || len(ids) != 1 || ids[0] != selector || len(params.Filters) != 2 || params.Filters[0] != (api.Filter{Type: "path", Operator: api.FilterContains, Value: "/City/"}) || params.Filters[1].Operator != api.FilterNotContains {
+				t.Fatalf("unexpected scope %+v ids %v", params, ids)
+			}
+			return []api.GoalSeriesPoint{}, nil
+		}).ServeHTTP(w, req)
+		if w.Code != tc.status {
+			t.Errorf("status %d: %s", w.Code, w.Body.String())
+		}
+	}
+}

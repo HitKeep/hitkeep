@@ -21,16 +21,18 @@ type FilterInput struct {
 	// Keep this list in step with FilterTypes: struct tags are compile-time
 	// constants, so TestFilterInputSchemaDocumentsAllowedFilterTypes is what
 	// stops the two from drifting.
-	Type  string `json:"type" jsonschema:"Filter type: path, entry_source, landing, ai_bot, ai_bot_category, ai_source, hostname, referrer, referrer_host, device, country, city, provider, asn, browser, language, utm_campaign, utm_content, utm_medium, utm_source, or utm_term."`
-	Value string `json:"value" jsonschema:"Exact value as returned (e.g. DE, /blog)."`
+	Type     string             `json:"type" jsonschema:"Filter type: path, entry_source, landing, ai_bot, ai_bot_category, ai_source, hostname, referrer, referrer_host, device, country, city, provider, asn, browser, language, utm_campaign, utm_content, utm_medium, utm_source, or utm_term."`
+	Operator api.FilterOperator `json:"operator,omitempty" jsonschema:"eq (default) or neq on all dimensions. Text dimensions also support contains and not_contains."`
+	Value    string             `json:"value" jsonschema:"Literal filter value."`
 }
 
 // FilterSet is embedded by inputs that accept analytics filters.
 type FilterSet struct {
-	Filters []FilterInput `json:"filters,omitempty" jsonschema:"Optional analytics filters."`
+	SegmentName *string       `json:"segment_name,omitempty" jsonschema:"Optional site-shared segment name. Its rules are ANDed with the dashboard and call filters."`
+	Filters     []FilterInput `json:"filters,omitempty" jsonschema:"Optional analytics filters."`
 }
 
-func (f FilterSet) filterInputs() []FilterInput { return f.Filters }
+func (f FilterSet) filterSet() FilterSet { return f }
 
 // excludedFilterTypes names the canonical hit filter types the tools
 // deliberately withhold:
@@ -76,7 +78,11 @@ func parseFilters(inputs []FilterInput) ([]api.Filter, error) {
 		if !slices.Contains(FilterTypes, filterType) {
 			return nil, InvalidInput("invalid filter type %q", filterType)
 		}
-		filters = append(filters, api.Filter{Type: filterType, Value: filterValue})
+		filter := api.Filter{Type: filterType, Operator: input.Operator, Value: filterValue}
+		if !filter.Valid() {
+			return nil, InvalidInput("invalid filter operator or value")
+		}
+		filters = append(filters, filter)
 	}
 	return filters, nil
 }

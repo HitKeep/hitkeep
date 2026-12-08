@@ -11,7 +11,7 @@ import (
 func WriteDimensionBreakdown(w http.ResponseWriter, r *http.Request, store *database.Store, params api.AnalyticsParams) {
 	q := r.URL.Query()
 	dimension := q.Get("dimension")
-	if !database.IsReportDimension(dimension) {
+	if !database.IsSiteReportDimension(dimension) {
 		http.Error(w, "Invalid dimension", http.StatusBadRequest)
 		return
 	}

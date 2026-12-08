@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"hitkeep/analyticstools"
+	"hitkeep/api"
 	"hitkeep/auth"
 	"hitkeep/database"
 	json "hitkeep/jsonapi"
@@ -141,6 +142,9 @@ func TestA2ARealAnalyticsConsentAndAuthority(t *testing.T) {
 	}
 	s.ctx.OAuthProvider = provider
 	grant := auth.OAuthGrant{ID: stdUUID.New(), UserID: stdUUID.UUID(user), TeamID: stdUUID.UUID(team), SiteIDs: []stdUUID.UUID{stdUUID.UUID(site.ID)}, Scopes: []string{oauth.ScopeSitesRead, oauth.ScopeAnalyticsRead}, Audience: provider.Resource("api")}
+	if _, err := s.ctx.Store.SaveSegment(t.Context(), site.ID, uuid.Nil, 0, api.SegmentDefinition{Name: "City", Filters: []api.Filter{{Type: "path", Operator: api.FilterContains, Value: "/city/"}}}, nil); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name   string
 		change func(*auth.OAuthGrant)
@@ -155,7 +159,7 @@ func TestA2ARealAnalyticsConsentAndAuthority(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			g := grant
 			tc.change(&g)
-			body := `{"message":{"messageId":"1","role":"ROLE_USER","parts":[{"data":{"tool":"hitkeep_get_site_overview","arguments":{"site_id":"` + site.ID.String() + `","sections":["kpis"]}}}]}}`
+			body := `{"message":{"messageId":"1","role":"ROLE_USER","parts":[{"data":{"tool":"hitkeep_get_site_overview","arguments":{"site_id":"` + site.ID.String() + `","sections":["kpis"],"segment_name":"City","filters":[{"type":"path","operator":"contains","value":"/city/"}]}}}]}}`
 			req := httptest.NewRequest("POST", "/api/a2a/message:send", strings.NewReader(body))
 			req.Header.Set("A2A-Version", "1.0")
 			w := httptest.NewRecorder()
@@ -174,6 +178,9 @@ func TestA2ARealAnalyticsConsentAndAuthority(t *testing.T) {
 		want := 404
 		if enabled {
 			want = 200
+		}
+		if enabled && !strings.Contains(card.Body.String(), analyticstools.ToolSavedSegments) {
+			t.Fatal("A2A card lacks segment catalog")
 		}
 		if card.Code != want {
 			t.Fatalf("AI=%v card=%d %s", enabled, card.Code, card.Body.String())
