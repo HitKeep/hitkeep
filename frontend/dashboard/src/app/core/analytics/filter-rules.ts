@@ -1,5 +1,6 @@
 import { HttpParams } from '@angular/common/http';
 import dimensions from './filter-dimensions.json';
+export const ACQUISITION_CHANNELS = ['email', 'affiliates', 'paid_search', 'paid_social', 'paid_other', 'organic_social', 'organic_search', 'referral', 'ai_assistants', 'direct', 'unassigned'];
 export type FilterDimension = keyof typeof dimensions;
 export const FILTER_DIMENSIONS = Object.keys(dimensions) as FilterDimension[];
 export type FilterOperator = 'eq' | 'neq' | 'contains' | 'not_contains';
@@ -36,7 +37,7 @@ export function normalizeFilter(dimension: string, operatorName: string | undefi
     const type = FILTER_DIMENSIONS.find((d) => d === dimension);
     const operator = type && filterOperators(type).find((op) => op === (operatorName ?? 'eq'));
     const value = operand.trim();
-    if (!type || !operator || !value || (type === 'qr_code_id' && operator === 'neq' && !validQRID(value))) return null;
+    if (!type || !operator || !value || (type === 'channel' && !ACQUISITION_CHANNELS.includes(value)) || (type === 'qr_code_id' && operator === 'neq' && !validQRID(value))) return null;
     return operatorName === undefined ? { type, value } : { type, operator, value };
 }
 

@@ -265,6 +265,15 @@ describe('Funnels', () => {
         expect(navigation).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: { breakdown: null } }));
     });
 
+    it('localizes channel segments for the table and export and keeps Other separate', () => {
+        const page = TestBed.runInInjectionContext(() => new Funnels());
+        page['breakdown'].set('channel');
+        const segment = { value: 'unassigned', steps: [], total_entries: 1, total_completions: 0, overall_conversion_rate: 0 };
+        expect(page['segmentLabel'](segment)).toBe('Unassigned');
+        expect(page['breakdownColumns']()[0].exportValue?.(segment)).toBe('Unassigned');
+        expect(page['segmentLabel']({ ...segment, is_other: true })).toBe('Other');
+    });
+
     it('encodes optional stats parameters while preserving four-argument requests', () => {
         const service = TestBed.runInInjectionContext(() => new AnalyticsService());
         const http = TestBed.inject(HttpTestingController);

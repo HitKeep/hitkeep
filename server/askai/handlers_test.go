@@ -29,6 +29,16 @@ import (
 	"hitkeep/testutil/testdb"
 )
 
+func TestAskAIChannelScope(t *testing.T) {
+	filters, err := askAIFilters([]api.AskAIFilter{{Type: "channel", Value: "organic_search"}})
+	if err != nil || len(filters) != 1 || filters[0] != (api.Filter{Type: "channel", Value: "organic_search"}) {
+		t.Fatalf("scope: %+v, %v", filters, err)
+	}
+	if _, err := askAIFilters([]api.AskAIFilter{{Type: "channel", Value: "unknown"}}); err == nil {
+		t.Fatal("accepted unknown channel")
+	}
+}
+
 func TestHandleAskAIErrorDoesNotLogRawProviderError(t *testing.T) {
 	var logs bytes.Buffer
 	ctx := shared.WithLogger(context.Background(), slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))

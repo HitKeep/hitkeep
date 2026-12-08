@@ -149,7 +149,7 @@ func TestParseHitFiltersRejectsInvalidInput(t *testing.T) {
 func TestAllowedHitFilterTypesIsTheSortedCanonicalSet(t *testing.T) {
 	got := AllowedHitFilterTypes()
 	want := []string{
-		"ai_bot", "ai_bot_category", "ai_source", "asn", "browser", "city", "country", "device",
+		"ai_bot", "ai_bot_category", "ai_source", "asn", "browser", "channel", "city", "country", "device",
 		"entry_source", "hostname", "landing", "language", "path", "provider", "qr_code_id", "referrer", "referrer_host",
 		"utm_campaign", "utm_content", "utm_medium", "utm_source", "utm_term",
 	}

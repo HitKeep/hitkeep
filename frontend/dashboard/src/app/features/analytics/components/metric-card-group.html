@@ -5,7 +5,7 @@
         <p-card [attr.data-testid]="'metric-card-group-' + group.id" class="metric-card-group__card surface-card h-full border border-surface-200 shadow-sm dark:border-surface-700">
             <div class="metric-card-group__card-header">
                 <div class="metric-card-group__title-wrap">
-                    <h3 class="metric-card-group__title">{{ cardHeading(group) }}</h3>
+                    <h3 class="metric-card-group__title">{{ group.label }}</h3>
                 </div>
                 @if (activeCard(group); as card) { @if (breakdownRequest() && card.dimension) {
                 <p-button
@@ -25,7 +25,7 @@
 
             @if (group.cards.length > 1) {
             <p-tabs [value]="activeCardValue(group)" (valueChange)="setActiveCard(group.id, $event)" [scrollable]="true" [lazy]="true" styleClass="metric-card-group__tabs">
-                <p-tablist>
+                <p-tablist [pt]="{ tabList: { 'aria-label': group.label } }">
                     @for (card of group.cards; track card.id) {
                     <p-tab [value]="card.id">
                         <span>{{ card.title }}</span>
@@ -35,30 +35,7 @@
                 <p-tabpanels>
                     @for (card of group.cards; track card.id) {
                     <p-tabpanel [value]="card.id">
-                        <app-metric-list
-                            [framed]="false"
-                            [showHeader]="false"
-                            [title]="card.title"
-                            [icon]="card.icon ?? 'pi-list'"
-                            [data]="card.data"
-                            [isLoading]="card.isLoading ?? false"
-                            [linkMode]="card.linkMode ?? 'none'"
-                            [siteDomain]="card.siteDomain ?? null"
-                            [isRowClickable]="card.isRowClickable ?? false"
-                            [activeValue]="card.activeValue ?? null"
-                            [activeValues]="selectedValues().get(card.filterType ?? '') ?? []"
-                            [showBrowserIcons]="card.showBrowserIcons ?? false"
-                            [showCountryFlags]="card.showCountryFlags ?? false"
-                            [showCountryNames]="card.showCountryNames ?? false"
-                            [showLanguageFlags]="card.showLanguageFlags ?? false"
-                            [showLanguageNames]="card.showLanguageNames ?? false"
-                            [showAICategoryNames]="card.showAICategoryNames ?? false"
-                            [aiIconKind]="card.aiIconKind ?? 'none'"
-                            [showProvenance]="card.showProvenance ?? false"
-                            [showShare]="card.showShare ?? true"
-                            [shareTotal]="card.shareTotal"
-                            (rowClicked)="handleRowClick(group, card, $event)"
-                        />
+                        <ng-container [ngTemplateOutlet]="cardBody" [ngTemplateOutletContext]="{ $implicit: card }" />
                     </p-tabpanel>
                     }
                 </p-tabpanels>
@@ -67,31 +44,38 @@
             <div class="metric-card-group__single-label">
                 <span>{{ card.title }}</span>
             </div>
-            <app-metric-list
-                [framed]="false"
-                [showHeader]="false"
-                [title]="card.title"
-                [icon]="card.icon ?? 'pi-list'"
-                [data]="card.data"
-                [isLoading]="card.isLoading ?? false"
-                [linkMode]="card.linkMode ?? 'none'"
-                [siteDomain]="card.siteDomain ?? null"
-                [isRowClickable]="card.isRowClickable ?? false"
-                [activeValue]="card.activeValue ?? null"
-                [activeValues]="selectedValues().get(card.filterType ?? '') ?? []"
-                [showBrowserIcons]="card.showBrowserIcons ?? false"
-                [showCountryFlags]="card.showCountryFlags ?? false"
-                [showCountryNames]="card.showCountryNames ?? false"
-                [showLanguageFlags]="card.showLanguageFlags ?? false"
-                [showLanguageNames]="card.showLanguageNames ?? false"
-                [showAICategoryNames]="card.showAICategoryNames ?? false"
-                [aiIconKind]="card.aiIconKind ?? 'none'"
-                [showProvenance]="card.showProvenance ?? false"
-                [showShare]="card.showShare ?? true"
-                [shareTotal]="card.shareTotal"
-                (rowClicked)="handleRowClick(group, card, $event)"
-            />
+            <ng-container [ngTemplateOutlet]="cardBody" [ngTemplateOutletContext]="{ $implicit: card }" />
             }
+            <ng-template #cardBody let-card>
+                @if (card.body) {
+                <ng-container [ngTemplateOutlet]="card.body" />
+                } @else {
+                <app-metric-list
+                    [framed]="false"
+                    [showHeader]="false"
+                    [title]="card.title"
+                    [icon]="card.icon ?? 'pi-list'"
+                    [data]="card.data"
+                    [isLoading]="card.isLoading ?? false"
+                    [linkMode]="card.linkMode ?? 'none'"
+                    [siteDomain]="card.siteDomain ?? null"
+                    [isRowClickable]="card.isRowClickable ?? false"
+                    [activeValue]="card.activeValue ?? null"
+                    [activeValues]="selectedValues().get(card.filterType ?? '') ?? []"
+                    [showBrowserIcons]="card.showBrowserIcons ?? false"
+                    [showCountryFlags]="card.showCountryFlags ?? false"
+                    [showCountryNames]="card.showCountryNames ?? false"
+                    [showLanguageFlags]="card.showLanguageFlags ?? false"
+                    [showLanguageNames]="card.showLanguageNames ?? false"
+                    [showAICategoryNames]="card.showAICategoryNames ?? false"
+                    [aiIconKind]="card.aiIconKind ?? 'none'"
+                    [showProvenance]="card.showProvenance ?? false"
+                    [showShare]="card.showShare ?? true"
+                    [shareTotal]="card.shareTotal"
+                    (rowClicked)="handleRowClick(group, card, $event)"
+                />
+                }
+            </ng-template>
         </p-card>
         }
     </div>

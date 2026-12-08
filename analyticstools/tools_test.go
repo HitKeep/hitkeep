@@ -255,6 +255,14 @@ func TestBreakdownToolReadsTrackedHits(t *testing.T) {
 	if !strings.Contains(top.Name, "ycombinator") || top.Pageviews != 3 || *top.PageviewChange != 3 || *body.Data.PageviewChange != 5 {
 		t.Fatalf("breakdown = %+v, top = %+v", body.Data, top)
 	}
+	scope.LockRange = true
+	raw, err = goaiTool(t, scope, Breakdown).Execute(t.Context(), []byte(`{"dimension":"channel","filters":[{"type":"channel","value":"referral"}],"from":"2020-01-01T00:00:00Z","compare_from":"2026-08-01T00:00:00Z"}`))
+	var locked struct {
+		Data BreakdownOutput `json:"data"`
+	}
+	if err != nil || json.Unmarshal([]byte(raw), &locked) != nil || len(locked.Data.Rows) != 1 || locked.Data.Rows[0].Name != "referral" || locked.Data.Rows[0].Visitors != 3 || locked.Data.PageviewChange != nil {
+		t.Fatalf("locked channel breakdown: %s, %v", raw, err)
+	}
 	if _, err := goaiTool(t, scope, Breakdown).Execute(t.Context(), []byte(`{"dimension":"ip_address"}`)); err == nil || !strings.Contains(err.Error(), "invalid dimension") {
 		t.Fatalf("unknown dimension error = %v", err)
 	}
@@ -473,6 +481,7 @@ func TestFunnelStatsRejectsInvalidInputs(t *testing.T) {
 	tool := goaiTool(t, scope, FunnelStats)
 	for _, tc := range []struct{ fields, message string }{
 		{`"breakdown":"invalid"`, "invalid breakdown dimension"},
+		{`"filters":[{"type":"channel","value":"custom"}]`, "invalid acquisition channel"},
 		{`"breakdown_limit":-1`, "invalid breakdown_limit"},
 		{`"filters":[{"type":"invalid","value":"x"}]`, "invalid filter type"},
 	} {
@@ -499,7 +508,7 @@ func TestEntryJourneys(t *testing.T) {
 	}, From: from, To: from.AddDate(0, 1, 0)}
 	tool := goaiTool(t, scope, EntryJourneys)
 
-	raw, err := tool.Execute(t.Context(), []byte(`{"limit":5,"filters":[{"type":"entry_source","value":"news.ycombinator.com"}]}`))
+	raw, err := tool.Execute(t.Context(), []byte(`{"limit":5,"filters":[{"type":"entry_source","value":"news.ycombinator.com"},{"type":"channel","value":"referral"}]}`))
 	if err != nil {
 		t.Fatalf("execute entry journeys: %v", err)
 	}

@@ -3,8 +3,8 @@ import { injectRouteFilters } from '@core/analytics/route-filters';
 import { SegmentPicker } from '@features/segments/segment-picker';
 import { FilterRuleEditor } from '@components/filter-chip-row/filter-rule-editor';
 import { encodeFilter, type FilterDimension, type FilterRule } from '@core/analytics/filter-rules';
-import { Component, DOCUMENT, effect, inject, signal, computed, ChangeDetectionStrategy, DestroyRef, viewChild, untracked } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Component, DOCUMENT, effect, inject, signal, computed, ChangeDetectionStrategy, DestroyRef, TemplateRef, viewChild, untracked } from '@angular/core';
+import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toggleDimensionFilter } from '@core/analytics/filter-utils';
 import { injectActiveLang } from '@core/i18n/active-lang';
@@ -26,6 +26,8 @@ import { TrafficRecordsCard } from '@features/hits/components/traffic-records-ca
 import { RealtimeRefreshCoordinator, refreshWhenIdle } from '@services/realtime-refresh-coordinator.service';
 import { REALTIME_ALL_ANALYTICS_KINDS } from '@services/realtime.service';
 import { TrafficChart } from '@features/analytics/components/traffic-chart';
+import { StatsService } from '@features/analytics/services/stats.service';
+import { MetricList } from '@features/analytics/components/metric-list';
 import { MetricCardGroup, MetricCardGroupAction, MetricCardGroupRowClick, MetricCardGroupTab } from '@features/analytics/components/metric-card-group';
 import { SearchConsoleDrilldown } from '@features/analytics/components/search-console-drilldown';
 import { type Funnel, type GoalStats, type MetricStat, type SiteStats } from '@models/analytics.types';
@@ -90,6 +92,7 @@ interface KpiCardData extends KpiComparisonCard {
         KpiComparisonCards,
         TrafficChart,
         MetricCardGroup,
+        MetricList,
         SearchConsoleDrilldown,
         EntryJourneysCard,
         EarlyWarningStrip,
@@ -123,6 +126,16 @@ export class Dashboard {
     private readonly activeLanguage = injectActiveLang();
     private statsQuery = injectStatsQuery();
     protected readonly breakdownRequest = this.statsQuery.reportRequest;
+    private readonly statsService = inject(StatsService);
+    private readonly channelsTemplate = viewChild<TemplateRef<unknown>>('channelsTemplate');
+    protected readonly channels = rxResource({
+        params: this.breakdownRequest,
+        stream: ({ params }) => this.statsService.fetchBreakdown(params, 'channel', '', 0, 11, 'visitors', 'desc')
+    });
+    protected readonly channelRows = computed(() => {
+        this.activeLanguage();
+        return this.channels.hasValue() ? this.channels.value().items.map(({ name, visitors }) => ({ key: name, name: this.transloco.translate(`common.channels.${name}`), value: visitors })) : [];
+    });
     private aiActivityQuery = injectAIActivityQuery();
     private validationRequestKey: string | null = null;
     private validationAfterResultSequence = 0;
@@ -302,7 +315,7 @@ export class Dashboard {
                 cards: [
                     {
                         id: 'sources',
-                        title: this.transloco.translate('common.metrics.topSources'),
+                        title: this.transloco.translate('common.metrics.sources'),
                         icon: 'pi-link',
                         data: stats?.top_referrers ?? [],
                         linkMode: 'url',
@@ -312,6 +325,12 @@ export class Dashboard {
                         breakdownTotal: stats?.total_pageviews,
                         dimension: 'referrer',
                         filterType: 'referrer'
+                    },
+                    {
+                        id: 'channels',
+                        title: this.transloco.translate('common.metrics.channels'),
+                        body: this.channelsTemplate(),
+                        data: []
                     }
                 ]
             },

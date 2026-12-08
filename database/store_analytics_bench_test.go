@@ -194,7 +194,20 @@ func BenchmarkComparisonAndBreakdown(b *testing.B) {
 			}
 		}
 	})
-	for _, dimension := range []string{"page", "browser", "ai_bot"} {
+	for _, channel := range []string{"", "organic_search"} {
+		b.Run("chart_channel_"+channel, func(b *testing.B) {
+			p := params
+			if channel != "" {
+				p.Filters = []api.Filter{{Type: "channel", Value: channel}}
+			}
+			for b.Loop() {
+				if _, err := store.GetSiteStatsSections(b.Context(), p, SiteStatsSections{Chart: true}); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+	for _, dimension := range []string{"page", "browser", "ai_bot", "channel"} {
 		b.Run("breakdown_"+dimension, func(b *testing.B) {
 			for b.Loop() {
 				if _, err := store.GetDimensionBreakdown(ctx, params, dimension, 50); err != nil {

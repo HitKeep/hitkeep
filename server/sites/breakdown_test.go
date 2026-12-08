@@ -41,6 +41,8 @@ func TestBreakdownRequest(t *testing.T) {
 		{"dimension=exit&funnel_id=" + uuid.NewString(), 200, 0, ""},
 		{"dimension=page&offset=-1", 400, 0, ""},
 		{"dimension=page&limit=501", 400, 0, ""},
+		{"dimension=channel&filter=channel:direct&goal_id=" + goal.ID.String(), 200, 1, "direct"},
+		{"dimension=channel&filter=channel:typo", 400, 0, ""},
 		{"dimension=invalid", 400, 0, ""},
 	} {
 		req := httptest.NewRequest(http.MethodGet, "/api/sites/"+site.ID.String()+"/breakdown?"+tc.query, nil)

@@ -173,10 +173,14 @@ export class Funnels {
             })
     );
     protected readonly rateFormatter = computed(() => new Intl.NumberFormat(localeForLanguage(this.activeLanguage()), { style: 'percent', maximumFractionDigits: 1 }));
+    protected segmentLabel(row: FunnelBreakdownSegment): string {
+        if (row.is_other) return this.transloco.translate('funnels.breakdown.other');
+        return this.breakdown() === 'channel' ? this.transloco.translate(`common.channels.${row.value}`) : row.value;
+    }
     protected readonly breakdownColumns = computed<AppTableColumn<FunnelBreakdownSegment>[]>(() => {
         this.activeLanguage();
         return [
-            { field: 'value', headerKey: 'funnels.breakdown.segment', frozen: true, exportValue: (row) => (row.is_other ? this.transloco.translate('funnels.breakdown.other') : row.value) },
+            { field: 'value', headerKey: 'funnels.breakdown.segment', frozen: true, exportValue: (row) => this.segmentLabel(row) },
             ...(this.funnelStats()?.steps ?? []).map((_, index): AppTableColumn<FunnelBreakdownSegment> => ({
                 field: `steps.${index}.visitors`,
                 header: this.transloco.translate('funnels.breakdown.step', { index: index + 1 }),

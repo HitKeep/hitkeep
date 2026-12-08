@@ -83,8 +83,9 @@ describe('Dashboard', () => {
                     langs: {
                         en: {
                             common: {
-                                metrics: { allMatchingPages: 'All matching pages', medianVisibleTime: 'Visible time (median)' },
-                                filters: { dimensions: { landing: 'Landing page', path: 'Page path' }, operators: { eq: 'is', contains: 'contains' }, ruleLabel: '{{dimension}} {{operator}} {{value}}' },
+                                channels: { organic_search: 'Organic search', direct: 'Direct' },
+                                metrics: { channels: 'Channels', sources: 'Sources', allMatchingPages: 'All matching pages', medianVisibleTime: 'Visible time (median)' },
+                                filters: { dimensions: { channel: 'Channel', landing: 'Landing page', path: 'Page path' }, operators: { eq: 'is', contains: 'contains' }, ruleLabel: '{{dimension}} {{operator}} {{value}}' },
                                 loadingSiteData: 'Loading site data',
                                 actions: { close: 'Close' },
                                 durationMinutesSeconds: '{{minutes}}m {{seconds}}s',
@@ -162,6 +163,7 @@ describe('Dashboard', () => {
         TestBed.inject(TeamService).activeTeamId.set('team-1');
         fixture = TestBed.createComponent(Dashboard);
         component = fixture.componentInstance;
+        vi.spyOn(TestBed.inject(StatsService), 'fetchBreakdown').mockReturnValue(of({ total: 0, items: [] }));
         vi.spyOn(TestBed.inject(StatsService), 'fetchStats').mockReturnValue(of(emptyStats()));
         fixture.detectChanges();
         initialOnboarding = http.expectOne(onboardingRequest);
@@ -169,6 +171,36 @@ describe('Dashboard', () => {
 
     it('should create', () => {
         expect(component).toBeTruthy();
+    });
+
+    it('shows tracked session shares and filters by the stable channel ID from the keyboard', async () => {
+        const data = {
+            total: 2,
+            items: [
+                { name: 'organic_search', visitors: 3, pageviews: 10 },
+                { name: 'direct', visitors: 1, pageviews: 9 }
+            ]
+        };
+        const fetch = vi.mocked(TestBed.inject(StatsService).fetchBreakdown).mockReturnValue(of(data));
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+        startTrackingSite();
+        const card = () => (fixture.nativeElement as HTMLElement).querySelector('[data-testid="metric-card-group-acquisition"]')!;
+        await fixture.whenStable();
+        expect(Array.from(card().querySelectorAll('p-tab'), (tab) => tab.textContent?.trim())).toEqual(['Sources', 'Channels']);
+        expect(card().querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe('Sources');
+        clickTab('Channels');
+        await vi.waitFor(() => expect(card()?.textContent).toContain('Organic search'));
+        expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ siteId: 'site-1' }), 'channel', '', 0, 11, 'visitors', 'desc');
+        const row = card().querySelector<HTMLElement>('li[role="button"]')!;
+        expect(row.textContent).toMatch(/75\s*%/);
+        expect(row.querySelector<HTMLElement>('.metric-list__row-fill')?.style.width).toBe('75%');
+        expect(card().querySelector('[role="tablist"]')?.getAttribute('aria-label')).toBe(component['metricCardTabs']().find((group) => group.id === 'acquisition')?.label);
+        row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        fixture.detectChanges();
+        expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: { filter: ['channel:organic_search'] } }));
+        await vi.waitFor(() => expect(component['filterChips']()[0]?.label).toContain('Organic search'));
+        component['filterChips']()[0].remove();
+        await vi.waitFor(() => expect(component['activeFilters']()).toEqual([]));
     });
 
     it('opens one KPI at a time and distinguishes signed changes, zero and missing values', async () => {

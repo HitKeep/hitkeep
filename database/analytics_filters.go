@@ -73,6 +73,13 @@ func buildHitFilter(filter api.Filter, alias string, literalUTM bool) (string, [
 	}
 
 	switch filterType {
+	case "channel":
+		outer := alias
+		if outer == "" {
+			outer = "hits"
+		}
+		channels := sessionChannelsSQL("WHERE ch.site_id = " + outer + ".site_id AND ch.session_id = " + outer + ".session_id")
+		return compare("(SELECT channel FROM ("+channels+"))", filterValue)
 	case "landing":
 		return fmt.Sprintf(` AND (%[1]ssite_id, %[1]ssession_id) IN (
 			SELECT site_id, session_id FROM hits GROUP BY site_id, session_id

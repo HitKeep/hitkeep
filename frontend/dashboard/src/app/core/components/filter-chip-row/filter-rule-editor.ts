@@ -7,7 +7,7 @@ import type { ReportWindow } from '@components/range-toolbar/range-options';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { DialogShell } from '@components/dialog-shell/dialog-shell';
 import { injectActiveLang } from '@core/i18n/active-lang';
-import { normalizeFilter, FILTER_DIMENSIONS, filterOperators, type FilterDimension, type FilterOperator, type FilterRule } from '@core/analytics/filter-rules';
+import { normalizeFilter, ACQUISITION_CHANNELS, FILTER_DIMENSIONS, filterOperators, type FilterDimension, type FilterOperator, type FilterRule } from '@core/analytics/filter-rules';
 import { AI_CATEGORY_ORDER } from '@features/analytics/ai-category-labels';
 
 @Component({
@@ -70,6 +70,7 @@ export class FilterRuleEditor {
     protected readonly dimensions = computed(() => this.options(FILTER_DIMENSIONS, 'common.filters.dimensions'));
     protected readonly operators = computed(() => this.options(filterOperators(this.dimension()), 'common.filters.operators'));
     protected readonly values = computed(() => {
+        if (this.dimension() === 'channel') return this.options(ACQUISITION_CHANNELS, 'common.channels');
         if (this.dimension() === 'device') return this.options(['Desktop', 'Tablet', 'Mobile'], 'common.devices', true);
         if (this.dimension() === 'ai_bot_category') return this.options(AI_CATEGORY_ORDER, 'common.aiCategories');
         return null;

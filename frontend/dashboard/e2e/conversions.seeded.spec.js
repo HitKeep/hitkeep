@@ -86,6 +86,11 @@ test("conversion workspaces support subject search, row selection, and returning
     await expect(funnelSubject).toContainText("Acquisition Funnel");
     await expect(page.locator("app-conversion-subject-card")).toContainText("4 steps");
     await expect(funnelTraffic).toContainText("Page views from sessions that entered this funnel.");
+    const breakdown = page.getByRole("combobox", { name: "Breakdown", exact: true });
+    await breakdown.press("Enter");
+    await page.getByRole("option", { name: "Channel", exact: true }).click();
+    await expect(breakdown).toHaveText("Channel");
+    await expect(page).toHaveURL(/breakdown=channel/);
 });
 
 test("goal workspace supports create, update, selection, and delete", async ({ page }) => {

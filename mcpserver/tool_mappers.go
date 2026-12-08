@@ -67,7 +67,7 @@ Event-property discovery uses the existing event-breakdown tool: omit property_k
 
 Saved segments apply their current rules, together with explicit filters, to overview, breakdown, ecommerce, funnel stats and entry journeys. Discovery returns names and rule counts for agent-usable segments. QR filters in a definition make it unavailable.
 
-Date inputs use RFC3339 timestamps. If omitted, tools default to the last 30 days. Filters and visitor-context breakdowns support first-touch entry_source and landing filters, aggregate geo/network dimensions such as city, provider, and ASN, and AI visibility dimensions such as AI bot, AI bot category, and AI source, where the selected tool supports them.
+Date inputs use RFC3339 timestamps. If omitted, tools default to the last 30 days. Filters and visitor-context breakdowns support first-touch channel, entry_source and landing filters, aggregate geo/network dimensions such as city, provider, and ASN, and AI visibility dimensions such as AI bot, AI bot category, and AI source, where the selected tool supports them.
 
 Opportunities are returned as final customer-visible records with localization keys, interpolation params, cited evidence, detector metadata, and status. MCP does not expose raw prompts, raw provider payloads, unrestricted tool calls, or visitor-level rows.
 

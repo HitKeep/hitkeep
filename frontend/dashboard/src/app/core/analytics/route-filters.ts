@@ -30,7 +30,7 @@ export function injectRouteFilters() {
         return i18n.translate('common.filters.ruleLabel', {
             dimension: i18n.translate('common.filters.dimensions.' + rule.type),
             operator: i18n.translate('common.filters.operators.' + (rule.operator ?? 'eq')),
-            value
+            value: rule.type === 'channel' ? i18n.translate('common.channels.' + value) : value
         });
     }
     function remove(rule: FilterRule) {

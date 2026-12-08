@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, injec
 import { NgOptimizedImage, NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink, UrlTree } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { TranslocoDecimalPipe } from '@jsverse/transloco-locale';
+import { TranslocoDecimalPipe, TranslocoPercentPipe } from '@jsverse/transloco-locale';
 import { CardModule } from '@openng/optimus-ui/card';
 import { SkeletonModule } from '@openng/optimus-ui/skeleton';
 import { browserIconUrl } from '@core/i18n/browser-utils';
@@ -29,7 +29,7 @@ function hasProvenanceCounters(item: MetricStat): item is AIActivityStat {
 
 @Component({
     selector: 'app-metric-list',
-    imports: [CardModule, SkeletonModule, TranslocoPipe, TranslocoDecimalPipe, NgOptimizedImage, NgTemplateOutlet, RouterLink, SiteFavicon],
+    imports: [CardModule, SkeletonModule, TranslocoPipe, TranslocoDecimalPipe, TranslocoPercentPipe, NgOptimizedImage, NgTemplateOutlet, RouterLink, SiteFavicon],
     templateUrl: './metric-list.html',
     styleUrl: './metric-list.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -69,6 +69,7 @@ export class MetricList {
      */
     showShare = input<boolean>(true);
     shareTotal = input<number>();
+    shareBars = input(false);
     framed = input<boolean>(true);
     showHeader = input<boolean>(true);
     rowClicked = output<MetricListItem>();
@@ -180,7 +181,7 @@ export class MetricList {
     protected shareForItem(item: MetricListItem): number {
         const total = this.totalValue();
         if (!total) return 0;
-        return (item.value / total) * 100;
+        return item.value / total;
     }
 
     protected browserIconUrl(item: MetricStat): string {
@@ -208,7 +209,8 @@ export class MetricList {
         return 'pi pi-desktop';
     }
 
-    protected barWidth(item: MetricStat): number {
+    protected barWidth(item: MetricListItem): number {
+        if (this.shareBars()) return this.shareForItem(item) * 100;
         const max = this.maxValue();
         if (!max) return 0;
         return (item.value / max) * 100;
@@ -216,6 +218,12 @@ export class MetricList {
 
     protected onRowClick(item: MetricListItem): void {
         if (!this.isRowClickable()) return;
+        this.rowClicked.emit(item);
+    }
+
+    protected onRowKeydown(event: KeyboardEvent, item: MetricListItem): void {
+        if (!this.isRowClickable() || event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
+        event.preventDefault();
         this.rowClicked.emit(item);
     }
 
@@ -297,7 +305,7 @@ export class MetricList {
         }
     }
 
-    private isActive(item: MetricListItem): boolean {
+    protected isActive(item: MetricListItem): boolean {
         const active = this.activeValue();
         const value = item.key ?? item.name;
         return (!!active && active === value) || this.activeValues().includes(value);

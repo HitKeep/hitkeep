@@ -919,6 +919,7 @@
             "unsupportedProperties": "Aufschlüsselungen nach Ereigniseigenschaft sind mit diesen Filtern nicht verfügbar.",
             "unsupportedFetchTools": "Korrelation und Export der Abrufe sind mit diesen Filtern nicht verfügbar.",
             "dimensions": {
+                "channel": "Kanal",
                 "entry_source": "Einstiegsquelle",
                 "landing": "Einstiegsseite",
                 "device": "Gerät",
@@ -954,7 +955,8 @@
             "page": "Seite: {{value}}",
             "source": "Quelle: {{value}}",
             "browser": "Browser: {{value}}",
-            "landing": "Einstiegsseite: {{value}}"
+            "landing": "Einstiegsseite: {{value}}",
+            "channel": "Kanal: {{value}}"
         },
         "kpis": {
             "conversionRate": "Conversion-Rate"
@@ -989,7 +991,9 @@
             "allMatchingPages": "Alle passenden Seiten",
             "topPages": "Top-Seiten",
             "topSources": "Top-Quellen",
-            "topReferrers": "Top referrers"
+            "topReferrers": "Top referrers",
+            "channels": "Kanäle",
+            "sources": "Quellen"
         },
         "noActiveFilter": "Kein aktiver Filter",
         "noSiteSelected": "Keine Seite ausgewählt",
@@ -1063,7 +1067,20 @@
         "enabled": "Aktiviert",
         "disabled": "Deaktiviert",
         "unknown": "Unbekannt",
-        "copyAgentPrompt": "Prompt für Coding-Assistenten kopieren"
+        "copyAgentPrompt": "Prompt für Coding-Assistenten kopieren",
+        "channels": {
+            "email": "E-Mail",
+            "affiliates": "Affiliate-Partner",
+            "paid_search": "Bezahlte Suche",
+            "paid_social": "Bezahlte soziale Medien",
+            "paid_other": "Sonstiger bezahlter Traffic",
+            "organic_social": "Organische soziale Medien",
+            "organic_search": "Organische Suche",
+            "referral": "Verweise",
+            "ai_assistants": "KI-Assistenten",
+            "direct": "Direkt",
+            "unassigned": "Nicht zugeordnet"
+        }
     },
     "dashboard": {
         "liveWindow": "Live · Letzte 5 Min.",
@@ -1186,6 +1203,10 @@
             "outage_enabled": "Tracking-Ausfälle",
             "notify_email": "E-Mail",
             "notify_webhook": "Webhook"
+        },
+        "channels": {
+            "empty": "Keine erfassten Sitzungen in diesem Zeitraum.",
+            "error": "Die Kanäle konnten nicht geladen werden."
         }
     },
     "trafficRecords": {
@@ -1420,6 +1441,7 @@
             "medianTime": "Mediane Abschlusszeit",
             "vsFunnel": "Abweichung von der Conversion-Rate des gesamten Funnels",
             "dimensions": {
+                "channel": "Kanal",
                 "entry_source": "Einstiegsquelle",
                 "landing": "Einstiegsseite",
                 "device": "Gerät",
@@ -1427,7 +1449,8 @@
                 "browser": "Browser",
                 "utm_source": "UTM-Quelle",
                 "utm_campaign": "UTM-Kampagne",
-                "ai_source": "KI-Quelle"
+                "ai_source": "KI-Quelle",
+                "channel": "Kanal"
             }
         },
         "setup": {

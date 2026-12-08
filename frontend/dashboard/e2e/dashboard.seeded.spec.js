@@ -108,6 +108,16 @@ async function expectSeededMetricValue(page, title, valuePattern) {
     return panel;
 }
 
+async function expectSeededAcquisitionTabs(page) {
+    const acquisition = page.getByTestId("metric-card-group-acquisition");
+    await expect(acquisition.getByRole("tab", { name: "Sources", exact: true })).toHaveAttribute("aria-selected", "true");
+    await acquisition.getByRole("tab", { name: "Channels", exact: true }).click();
+    const panel = acquisition.getByRole("tabpanel", { name: "Channels", exact: true });
+    await expect(panel.getByRole("button").first()).toBeVisible();
+    await expect(panel.getByText("Tracked sessions", { exact: true })).toHaveCount(0);
+    await expect(panel.getByText(/earliest tracked hit/)).toHaveCount(0);
+}
+
 async function expectSeededGeoNetworkMetrics(page) {
     const location = page.getByTestId("metric-card-group-location");
     await expect(location.getByRole("tab")).toHaveCount(4);
@@ -385,7 +395,7 @@ test("dashboard renders seeded data and product controls", async ({ page }) => {
     await selectRange(page, SEEDED_EVENT_RANGE);
     await expect(page).toHaveURL(/\/dashboard(?:\?.*)?$/);
     await expect(page.getByText("Latest Hits")).toBeVisible();
-    await expect(page.getByText("Top Sources")).toBeVisible();
+    await expectSeededAcquisitionTabs(page);
     await expect(page.getByText("Cities")).toBeVisible();
     await expect(page.getByText("Providers")).toBeVisible();
     await expect(page.getByText("ASNs")).toBeVisible();
@@ -823,7 +833,7 @@ test("public share links render seeded analytics without login", async ({ page }
     await expect(page).toHaveURL(new RegExp(`/share/${E2E_SHARE_TOKEN}/dashboard`));
     await expect(page.getByText("Latest Hits")).toBeVisible();
     await expect(page.locator('[role="application"][aria-description*="Drag across at least two chart intervals"]')).toBeVisible();
-    await expect(page.getByText("Top Sources")).toBeVisible();
+    await expectSeededAcquisitionTabs(page);
     await expect(page.getByText("Cities")).toBeVisible();
     await expect(page.getByText("Providers")).toBeVisible();
     await expect(page.getByText("ASNs")).toBeVisible();

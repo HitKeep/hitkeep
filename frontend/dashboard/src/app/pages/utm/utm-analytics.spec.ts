@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
-import { TRANSLOCO_LOCALE_CONFIG, TRANSLOCO_LOCALE_LANG_MAPPING, TranslocoLocaleService } from '@jsverse/transloco-locale';
+import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
@@ -110,18 +110,7 @@ describe('UtmAnalytics', () => {
                     }
                 },
                 { provide: StatsService, useValue: statsServiceStub },
-                {
-                    provide: TranslocoLocaleService,
-                    useValue: {
-                        langChanges$: of('en'),
-                        localeChanges$: of('en'),
-                        getLocale: () => 'en-US',
-                        localizeNumber: (value: number) => value.toString(),
-                        localizeDate: (value: Date) => value.toISOString()
-                    }
-                },
-                { provide: TRANSLOCO_LOCALE_CONFIG, useValue: {} },
-                { provide: TRANSLOCO_LOCALE_LANG_MAPPING, useValue: { en: 'en-US' } }
+                provideTranslocoLocale({ defaultLocale: 'en-US', langToLocaleMapping: { en: 'en-US' } })
             ]
         }).compileComponents();
 

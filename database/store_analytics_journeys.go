@@ -15,7 +15,14 @@ func (s *Store) GetEntryJourneys(ctx context.Context, p api.AnalyticsParams, goa
 	if limit <= 0 {
 		limit = 20
 	}
-	dimensions, dimArgs := buildHitFilters(p.Filters, "h")
+	hitFilters, channelFilter, channelArgs := splitChannelFilters(p.Filters, "c.channel")
+	dimensions, dimArgs := buildHitFilters(hitFilters, "h")
+	channelJoin := ""
+	if channelFilter != "" {
+		channelJoin = " JOIN (" + classifyChannelEntriesSQL("SELECT site_id, session_id, struct_pack("+channelFields+") AS entry FROM first_hits") + ") c USING (site_id, session_id)"
+		dimensions += channelFilter
+		dimArgs = append(dimArgs, channelArgs...)
+	}
 	cohort, cohortArgs, err := s.buildSessionFilter(ctx, p, "h")
 	if err != nil {
 		return nil, err
@@ -38,12 +45,12 @@ func (s *Store) GetEntryJourneys(ctx context.Context, p api.AnalyticsParams, goa
 				WHERE site_id = ? AND timestamp < ?
 			) prior ON prior.session_id = h.session_id
 			WHERE h.site_id = ? AND h.timestamp BETWEEN ? AND ?
-			WINDOW session_order AS (PARTITION BY h.session_id ORDER BY h.timestamp, h.page_id, h.id)
+			WINDOW session_order AS (PARTITION BY h.session_id ORDER BY h.timestamp, h.page_id, h.id, h.rowid)
 			QUALIFY ROW_NUMBER() OVER session_order = 1
 		), filtered_hits AS MATERIALIZED (
 			SELECT h.site_id, h.session_id, h.timestamp AS entry_ts, h.path AS landing_path, h.next_path, h.utm_source, h.referrer,
 			       ` + triangulatedPageDurationSQL("v.visible_ms", "h.timestamp", "h.next_ts") + ` AS duration_s
-			FROM first_hits h ` + pageVisibleTimeJoin + `
+			FROM first_hits h ` + channelJoin + pageVisibleTimeJoin + `
 			WHERE 1=1` + dimensions + cohort + `
 		), entry_refs AS MATERIALIZED (
 			SELECT referrer, hk_external_referrer(referrer, site_id) AS referrer_name

@@ -132,6 +132,19 @@ describe('MetricList', () => {
         expect(link.getAttribute('aria-label')).toBe('Open details for Signup');
     });
 
+    it('leaves keyboard activation on the source link to the browser', () => {
+        fixture.componentRef.setInput('linkMode', 'url');
+        fixture.componentRef.setInput('isRowClickable', true);
+        fixture.componentRef.setInput('data', [{ name: 'example.org', value: 1 }]);
+        fixture.detectChanges();
+
+        const clicked = vi.fn();
+        fixture.componentInstance.rowClicked.subscribe(clicked);
+        const link = fixture.nativeElement.querySelector('a') as HTMLAnchorElement;
+        link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        expect(clicked).not.toHaveBeenCalled();
+    });
+
     it('keeps the referrer label and link when its favicon fails', () => {
         fixture.componentRef.setInput('linkMode', 'url');
         fixture.componentRef.setInput('data', [{ name: 'google.com', value: 1 }]);

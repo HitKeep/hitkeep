@@ -919,6 +919,7 @@
             "unsupportedProperties": "Los desgloses por propiedad del evento no están disponibles con estos filtros.",
             "unsupportedFetchTools": "La correlación y la exportación de solicitudes no están disponibles con estos filtros.",
             "dimensions": {
+                "channel": "Canal",
                 "entry_source": "Fuente de entrada",
                 "landing": "Página de entrada",
                 "device": "Dispositivo",
@@ -954,7 +955,8 @@
             "page": "Página: {{value}}",
             "source": "Fuente: {{value}}",
             "browser": "Navegador: {{value}}",
-            "landing": "Página de entrada: {{value}}"
+            "landing": "Página de entrada: {{value}}",
+            "channel": "Canal: {{value}}"
         },
         "kpis": {
             "conversionRate": "Tasa de conversión"
@@ -989,7 +991,9 @@
             "allMatchingPages": "Todas las páginas coincidentes",
             "topPages": "Páginas principales",
             "topSources": "Fuentes principales",
-            "topReferrers": "Principales referentes"
+            "topReferrers": "Principales referentes",
+            "channels": "Canales",
+            "sources": "Fuentes"
         },
         "noActiveFilter": "Sin filtros activos",
         "noSiteSelected": "Ningún sitio seleccionado",
@@ -1063,7 +1067,20 @@
         "enabled": "Activado",
         "disabled": "Desactivado",
         "unknown": "Desconocido",
-        "copyAgentPrompt": "Copiar prompt para el asistente de código"
+        "copyAgentPrompt": "Copiar prompt para el asistente de código",
+        "channels": {
+            "email": "Correo electrónico",
+            "affiliates": "Afiliados",
+            "paid_search": "Búsqueda de pago",
+            "paid_social": "Redes sociales de pago",
+            "paid_other": "Otro tráfico de pago",
+            "organic_social": "Redes sociales orgánicas",
+            "organic_search": "Búsqueda orgánica",
+            "referral": "Referencias",
+            "ai_assistants": "Asistentes de IA",
+            "direct": "Directo",
+            "unassigned": "Sin asignar"
+        }
     },
     "dashboard": {
         "liveWindow": "En directo · Últimos 5 min",
@@ -1186,6 +1203,10 @@
             "outage_enabled": "Interrupciones del seguimiento",
             "notify_email": "Correo electrónico",
             "notify_webhook": "Webhook"
+        },
+        "channels": {
+            "empty": "No hay sesiones registradas en este período.",
+            "error": "No se pudieron cargar los canales."
         }
     },
     "trafficRecords": {
@@ -1420,6 +1441,7 @@
             "medianTime": "Mediana de tiempo hasta la conversión",
             "vsFunnel": "Diferencia respecto a la tasa de conversión global del embudo",
             "dimensions": {
+                "channel": "Canal",
                 "entry_source": "Fuente de entrada",
                 "landing": "Página de entrada",
                 "device": "Dispositivo",
@@ -1427,7 +1449,8 @@
                 "browser": "Navegador",
                 "utm_source": "Fuente UTM",
                 "utm_campaign": "Campaña UTM",
-                "ai_source": "Fuente de IA"
+                "ai_source": "Fuente de IA",
+                "channel": "Canal"
             }
         },
         "setup": {

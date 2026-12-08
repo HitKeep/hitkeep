@@ -115,6 +115,7 @@ func TestFunnelFirstTouchAndEventOnlySessions(t *testing.T) {
 		}
 	}
 	dimensions := map[string][2]string{
+		"channel":      {"ai_assistants", "unassigned"},
 		"entry_source": {"newsletter", "(Direct)"}, "landing": {"/landing", "(Unknown)"},
 		"device": {"Mobile", "(Unknown)"}, "country": {"DE", "(Unknown)"}, "browser": {"Safari", "(Unknown)"},
 		"utm_source": {"newsletter", "(Unspecified)"}, "utm_campaign": {"spring", "(Unspecified)"}, "ai_source": {"ChatGPT", "(None)"},
@@ -149,7 +150,7 @@ func TestFunnelFirstTouchAndEventOnlySessions(t *testing.T) {
 				}
 			})
 		}
-		for _, dim := range []string{"entry_source", "landing", "device", "country"} {
+		for _, dim := range []string{"channel", "entry_source", "landing", "device", "country"} {
 			p := params
 			p.Filters = []api.Filter{{Type: dim, Value: dimensions[dim][0]}}
 			stats, err := store.GetFunnelStats(ctx, funnel.ID, p, FunnelStatsOptions{Breakdown: dim, BreakdownLimit: 999})

@@ -54,10 +54,10 @@
                 <li
                     [class]="rowClass(item)"
                     [attr.role]="isRowClickable() ? 'button' : null"
+                    [attr.aria-pressed]="isRowClickable() ? isActive(item) : null"
                     [attr.tabindex]="isRowClickable() ? 0 : -1"
                     (click)="onRowClick(item)"
-                    (keydown.enter)="onRowClick(item)"
-                    (keydown.space)="$event.preventDefault(); onRowClick(item)"
+                    (keydown)="onRowKeydown($event, item)"
                 >
                     <div class="metric-list__row-fill" [style.width.%]="barWidth(item)"></div>
                     <div class="metric-list__row-content">
@@ -102,7 +102,7 @@
 
                         <div class="metric-list__meta">
                             @if (showShare()) {
-                            <span class="metric-list__share"> @if (item.shareLabel) { {{ item.shareLabel }} } @else { {{ shareForItem(item) | translocoDecimal: { maximumFractionDigits: 0 } }}% } </span>
+                            <span class="metric-list__share"> @if (item.shareLabel) { {{ item.shareLabel }} } @else { {{ shareForItem(item) | translocoPercent: { maximumFractionDigits: 0 } }} } </span>
                             }
                             <span class="metric-list__value"> @if (item.valueLabel) { {{ item.valueLabel }} } @else { {{ item.value | translocoDecimal }} } </span>
                         </div>
