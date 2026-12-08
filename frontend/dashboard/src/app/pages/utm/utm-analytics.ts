@@ -4,7 +4,7 @@ import type { FilterRule } from '@core/analytics/filter-rules';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { toggleDimensionFilter } from '@core/analytics/filter-utils';
 import { injectActiveLang } from '@core/i18n/active-lang';
-import { isIntradayPeriod } from '@core/analytics/comparison-period';
+import { isIntradayPeriod, previousPeriod } from '@core/analytics/comparison-period';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { TranslocoDecimalPipe, TranslocoLocaleService } from '@jsverse/transloco-locale';
 import { CardModule } from '@openng/optimus-ui/card';
@@ -281,6 +281,7 @@ export class UtmAnalytics {
             from,
             to,
             filters,
+            comparison: previousPeriod(from, to, this.reportRange.window() === 'today'),
             view: 'utm',
             mode: effectiveMode,
             onSuccess: effectiveMode === 'background' ? () => this.kpiUpdateKey.update((key) => key + 1) : undefined

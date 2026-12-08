@@ -432,7 +432,7 @@ export class AIAgentsPage {
         // Reading `report()` behind the `background` guard keeps the loading
         // effect from re-triggering itself on every committed result.
         const effectiveMode: AIActivityQueryMode = mode === 'background' && this.report() && !this.isLoading() ? 'background' : 'blocking';
-        const previous = previousPeriod(from, to);
+        const previous = previousPeriod(from, to, this.reportRange.window() === 'today');
         this.activityQuery.load(
             {
                 siteId,

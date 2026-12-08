@@ -102,6 +102,8 @@ describe('Dashboard', () => {
                                 relativeChange: 'Change',
                                 liveOnly: 'The live visitor count covers the last five minutes',
                                 exactTimes: 'Exact times',
+                                sameTimeYesterday: 'The comparison covers the same local times on the previous day.',
+                                previousPeriod: 'Previous period',
                                 sameElapsedTime: 'The previous period ends just before the current period and covers the same elapsed time.'
                             }
                         }
@@ -235,14 +237,16 @@ describe('Dashboard', () => {
         expect(exact.open).toBe(false);
         exact.querySelector('summary')!.click();
         expect(exact.open).toBe(true);
-        expect(exact.textContent).toContain('covers the same elapsed time');
+        expect(exact.textContent).toContain('Previous period');
+        expect(exact.textContent).toContain('same local times on the previous day');
+        expect(exact.textContent).not.toContain('ends just before');
 
         fetchStats.mockReturnValue(of(emptySiteStats({ total_pageviews: 12 })));
         component.refreshAll();
         fixture.detectChanges();
         await fixture.whenStable();
         expect(values()).toEqual(['12', 'Unavailable', 'Unavailable', 'Unavailable']);
-        expect(details().textContent).not.toContain('covers the same elapsed time');
+        expect(details().textContent).not.toContain('same local times on the previous day');
         expect(details().textContent).not.toContain('the previous value is zero.');
         await close();
         expect(document.activeElement).toBe(buttons()[0]);

@@ -1,3 +1,4 @@
+import { previousPeriod } from '@core/analytics/comparison-period';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -236,6 +237,8 @@ describe('Events', () => {
         report.selectedEvent.set('newsletter_signup');
         await fixture.whenStable();
 
+        const current = component['seriesRange']()!;
+        expect(component['comparisonRange']()).toEqual(previousPeriod(current.from, current.to, true));
         const trigger = fixture.nativeElement.querySelector('button[aria-label="Compare Total events · 0.0%"]') as HTMLButtonElement;
         trigger.click();
         await fixture.whenStable();

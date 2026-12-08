@@ -516,7 +516,7 @@ export class Events {
     private loadEventTimeseries(siteId: string, from: string, to: string, eventName: string, propertyKey?: string, propertyValue?: string, filters: EventDimensionFilter[] = []) {
         this.seriesRequest?.unsubscribe();
         this.isLoadingEventSeries.set(true);
-        const comparison = previousPeriod(from, to);
+        const comparison = previousPeriod(from, to, this.reportRange.window() === 'today');
         this.seriesRequest = forkJoin({
             current: this.analyticsService.getEventTimeseries(siteId, from, to, eventName, propertyKey, propertyValue, filters),
             previous: this.analyticsService.getEventTimeseries(siteId, comparison.from, comparison.to, eventName, propertyKey, propertyValue, filters).pipe(catchError(() => of(null)))

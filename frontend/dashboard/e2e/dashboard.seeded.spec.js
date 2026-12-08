@@ -892,7 +892,7 @@ for (const mobile of [false, true]) {
             await expect(dialog).toBeVisible();
             await expect(dialog.getByText(mobile ? "Absolute Änderung" : "Absolute change")).toBeVisible();
             await dialog.getByText(mobile ? "Genaue Zeiten" : "Exact times").click();
-            await expect(dialog.getByText(mobile ? /dauert genauso lange/ : /covers the same elapsed time/)).toBeVisible();
+            await expect(dialog.getByText(mobile ? /am Vortag, jeweils nach Ortszeit/ : /same local times on the previous day/)).toBeVisible();
             await page.keyboard.press("Escape");
             await expect(dialog).toBeHidden();
             await expect(comparison).toBeFocused();

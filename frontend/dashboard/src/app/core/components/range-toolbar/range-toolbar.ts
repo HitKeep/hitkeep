@@ -13,7 +13,7 @@ import { RadioButtonModule } from '@openng/optimus-ui/radiobutton';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { SelectButtonModule } from '@openng/optimus-ui/selectbutton';
 import { TooltipModule } from '@openng/optimus-ui/tooltip';
-import { formatCompactComparisonPeriod, previousPeriod, sameWeekdayLastWeek, type ComparisonMode, type ComparisonSelection } from '@core/analytics/comparison-period';
+import { formatCompactComparisonPeriod, resolveComparison, type ComparisonMode, type ComparisonSelection } from '@core/analytics/comparison-period';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { localeForLanguage } from '@core/i18n/duration-format';
 import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
@@ -73,30 +73,12 @@ export class RangeToolbar {
         const locale = localeForLanguage(this.activeLanguage());
         const current = resolveDateRange(this.selectedRange(), this.customRangeDates());
         const draft = this.draftDates()?.filter(Boolean) ?? [];
-        let customPreview: string | null = null;
-        if (draft[0]) {
-            const start = new Date(draft[0]);
-            const end = new Date(draft[1] ?? draft[0]);
-            start.setHours(0, 0, 0, 0);
-            end.setHours(23, 59, 59, 999);
-            customPreview = formatCompactComparisonPeriod({ from: start.toISOString(), to: end.toISOString() }, locale);
-        }
+        const today = this.selectedRange().value === 'today';
+        const preview = (mode: ComparisonMode) => (current ? formatCompactComparisonPeriod(resolveComparison(current, { mode, customCompareDates: draft }, today), locale) : null);
         return [
-            {
-                mode: 'previous' as const,
-                labelKey: 'comparison.previousPeriod',
-                preview: current ? formatCompactComparisonPeriod(previousPeriod(current.from, current.to), locale) : null
-            },
-            {
-                mode: 'same_weekday' as const,
-                labelKey: 'comparison.same_weekday',
-                preview: current ? formatCompactComparisonPeriod(sameWeekdayLastWeek(current.from, current.to), locale) : null
-            },
-            {
-                mode: 'custom' as const,
-                labelKey: 'comparison.custom',
-                preview: customPreview
-            }
+            { mode: 'previous' as const, labelKey: 'comparison.previousPeriod', preview: preview('previous') },
+            { mode: 'same_weekday' as const, labelKey: 'comparison.same_weekday', preview: preview('same_weekday') },
+            { mode: 'custom' as const, labelKey: 'comparison.custom', preview: draft[0] ? preview('custom') : null }
         ];
     });
     protected readonly comparisonLabel = computed(() => {

@@ -62,8 +62,8 @@
         </dl>
 
         <footer class="hk-overview-card__footer">
-            @if (row().hasBaseline) {
-            <span class="text-xs text-muted-color" [title]="'comparison.sameElapsedTime' | transloco">{{ "comparison.vsLabel" | transloco }} {{ "comparison.previousPeriod" | transloco }}</span>
+            @if (row().baselineNote; as note) {
+            <span class="text-xs text-muted-color" [title]="note">{{ "comparison.vsLabel" | transloco }} {{ "comparison.previousPeriod" | transloco }}</span>
             } @else if (row().status === "ready" && !statsLoading()) {
             <span class="text-xs text-muted-color">{{ "comparison.previousPeriod" | transloco }} · {{ "comparison.unavailable" | transloco }}</span>
             }

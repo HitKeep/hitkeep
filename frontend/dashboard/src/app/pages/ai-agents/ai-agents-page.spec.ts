@@ -1,3 +1,4 @@
+import { previousPeriod } from '@core/analytics/comparison-period';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -242,8 +243,8 @@ describe('AIAgentsPage', () => {
         expect(requests[0].request.method).toBe('GET');
         expect(requests[0].request.params.has('from')).toBe(true);
         expect(requests[0].request.params.has('to')).toBe(true);
-        expect(requests[0].request.params.has('compare_from')).toBe(true);
-        expect(requests[0].request.params.has('compare_to')).toBe(true);
+        const params = requests[0].request.params;
+        expect({ from: params.get('compare_from'), to: params.get('compare_to') }).toEqual(previousPeriod(params.get('from')!, params.get('to')!, true));
         expect(requests[0].request.params.has('filter')).toBe(false);
         requests[0].flush(emptyAIActivityReport());
         fixture.detectChanges();

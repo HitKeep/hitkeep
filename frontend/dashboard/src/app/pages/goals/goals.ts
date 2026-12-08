@@ -137,6 +137,7 @@ export class Goals {
     protected trafficRefreshKey = signal(0);
     protected isRefreshing = computed(() => this.goalsLoading() || this.seriesLoading());
     protected readonly seriesRange = signal<ComparisonPeriod | null>(null);
+    private readonly statsComparisonRange = signal<ComparisonPeriod | null>(null);
     protected readonly comparisonRange = signal<ComparisonPeriod | null>(null);
     protected readonly isShortRange = computed(() => isIntradayPeriod(this.seriesRange()));
     protected readonly setupSite = computed(() =>
@@ -201,9 +202,7 @@ export class Goals {
         const rate = safeRate(convertingSessions, allSessions);
         const comparisonRate = comparisonConvertingSessions == null || comparisonAllSessions == null ? null : safeRate(comparisonConvertingSessions, comparisonAllSessions);
         const seriesPeriod = this.comparisonRange();
-        const currentPeriod = this.seriesRange();
-        // Cohort and baseline stats use the same bounds but can succeed without the previous series.
-        const statsPeriod = currentPeriod ? previousPeriod(currentPeriod.from, currentPeriod.to) : null;
+        const statsPeriod = this.statsComparisonRange();
         const loading = this.seriesLoading();
         return [
             {
@@ -369,14 +368,16 @@ export class Goals {
         if (this.routeFilters.invalid().length) return;
         const filters = this.routeFilters.rules();
         this.seriesLoading.set(mode === 'blocking');
+        const comparison = previousPeriod(from, to, this.reportRange.window() === 'today');
         if (cohortIds.length === 0) {
+            this.statsComparisonRange.set(null);
             this.stats.set(null);
             this.goalSeries.set([]);
             this.comparisonGoalSeries.set([]);
             this.seriesRange.set(null);
             this.comparisonRange.set(null);
             this.reportingRequest = this.statsService
-                .fetchStats(siteId, from, to, filters)
+                .fetchStats(siteId, from, to, filters, [], [], undefined, comparison)
                 .pipe(
                     catchError(() => EMPTY),
                     finalize(() => this.seriesLoading.set(false))
@@ -384,16 +385,16 @@ export class Goals {
                 .subscribe((baseline) => this.baselineStats.set(baseline));
             return;
         }
-        const comparison = previousPeriod(from, to);
         this.reportingRequest = forkJoin({
-            cohort: this.statsService.fetchStats(siteId, from, to, filters, cohortIds),
-            baseline: this.statsService.fetchStats(siteId, from, to, filters),
+            cohort: this.statsService.fetchStats(siteId, from, to, filters, cohortIds, [], undefined, comparison),
+            baseline: this.statsService.fetchStats(siteId, from, to, filters, [], [], undefined, comparison),
             current: this.analytics.getGoalTimeseries(siteId, from, to, seriesIds, filters),
             previous: this.analytics.getGoalTimeseries(siteId, comparison.from, comparison.to, seriesIds, filters).pipe(catchError(() => of(null)))
         })
             .pipe(finalize(() => this.seriesLoading.set(false)))
             .subscribe({
                 next: ({ cohort, baseline, current, previous }) => {
+                    this.statsComparisonRange.set(comparison);
                     this.stats.set(cohort);
                     this.baselineStats.set(baseline);
                     this.goalSeries.set(current ?? []);

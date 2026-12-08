@@ -10,6 +10,7 @@ import { Optimus } from '@openng/optimus-ui/config';
 import { Popover } from '@openng/optimus-ui/popover';
 import { Select } from '@openng/optimus-ui/select';
 
+import { formatCompactComparisonPeriod } from '@core/analytics/comparison-period';
 import { DEFAULT_RANGE_OPTIONS, RangeOption, RangeToolbar } from './range-toolbar';
 import { OptimusLocaleSyncService } from '@core/i18n/optimus-locale-sync.service';
 import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
@@ -535,6 +536,18 @@ describe('RangeToolbar', () => {
         expect(OptimusUI.translation.monthNames?.[0]).toBe('Januar');
         expect(OptimusUI.translation.firstDayOfWeek).toBe(1);
         expect(OptimusUI.translation.aria?.firstPageLabel).toBe('Erste Seite');
+    });
+
+    it('previews yesterday from midnight to the current local time for Today', () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            vi.setSystemTime(new Date(2026, 11, 8, 14, 37, 33, 524));
+            fixture.componentRef.setInput('selectedRange', { value: 'today' });
+            const expected = { from: new Date(2026, 11, 7).toISOString(), to: new Date(2026, 11, 7, 14, 37, 33, 524).toISOString() };
+            expect(component['comparisonModeOptions']()[0].preview).toBe(formatCompactComparisonPeriod(expected, 'en-US'));
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('computes resolved previews for the comparison options', () => {

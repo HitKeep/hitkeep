@@ -464,10 +464,10 @@ export class Funnels {
         const filters = this.routeFilters.rules();
         const request = new Subscription();
         this.reportingRequest = request;
-        this.statsQuery.load({ siteId, from, to, funnelIds, filters, mode });
+        const comparison = previousPeriod(from, to, this.reportRange.window() === 'today');
+        this.statsQuery.load({ siteId, from, to, comparison, funnelIds, filters, mode });
         const blocking = mode === 'blocking';
         if (blocking) this.seriesLoading.set(true);
-        const comparison = previousPeriod(from, to);
         request.add(
             forkJoin({
                 current: this.analytics.getFunnelTimeseries(siteId, from, to, funnelIds, filters),

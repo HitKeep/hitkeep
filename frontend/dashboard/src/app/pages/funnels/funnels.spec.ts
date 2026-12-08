@@ -1,3 +1,4 @@
+import { previousPeriod } from '@core/analytics/comparison-period';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -205,6 +206,10 @@ describe('Funnels', () => {
         expect(page['trafficEnabled']()).toBe(true);
         expect(analyticsServiceStub.getFunnelTimeseries).toHaveBeenCalledTimes(2);
         const filters = [{ type: 'path', operator: 'contains', value: 'city' }];
+        const [[, from, to], [, previousFrom, previousTo]] = analyticsServiceStub.getFunnelTimeseries.mock.calls;
+        const comparison = previousPeriod(from!, to!, true);
+        expect({ from: previousFrom, to: previousTo }).toEqual(comparison);
+        expect(statsServiceStub.fetchStats).toHaveBeenCalledWith('site-1', from, to, filters, [], [funnel.id], undefined, comparison);
         expect(analyticsServiceStub.getFunnelTimeseries.mock.calls.map((args) => args[4])).toEqual([filters, filters]);
         expect(analyticsServiceStub.getFunnelStats).toHaveBeenCalledWith('site-1', funnel.id, expect.any(String), expect.any(String), { breakdown: '', filters });
     });
