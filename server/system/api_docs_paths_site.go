@@ -538,7 +538,8 @@ func openAPIV1AdminSitePaths() map[string]any {
 			}, nil, map[string]any{"200": jsonSchemaResp("Ecommerce sources", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/EcommerceSourceStat"}})}),
 		},
 		"/api/sites/{id}/ingest/ai-fetch": map[string]any{
-			"post": op([]string{"Sites"}, "Record AI fetch", "Accepts a server-side AI crawler fetch record for a site. The user agent must match a known AI bot. Intended for edge or log-forwarded fetch analytics.", secAnyAuth(), []any{
+			"post": op([]string{"Sites"}, "Record AI fetch", "Accepts a server-side AI crawler fetch record for a site. The user agent must match a known AI bot. Intended for edge or log-forwarded fetch analytics.", append(secAnyAuth(), map[string]any{"oauth2": []string{"ingest:write"}}), []any{
+				forwardedVisitorIPParam(),
 				paramRef("#/components/parameters/siteID"),
 			}, jsonBody(map[string]any{"$ref": "#/components/schemas/AIFetchIngestPayload"}), map[string]any{
 				"202": desc("Accepted"),

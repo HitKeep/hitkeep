@@ -74,3 +74,25 @@ func TestConcurrentRequestsShareOneRateLimitBurst(t *testing.T) {
 		t.Fatalf("granted %d requests from one burst, want 1", got)
 	}
 }
+
+func TestParseForwardedVisitorIP(t *testing.T) {
+	for _, tc := range []struct {
+		values []string
+		want   string
+	}{
+		{nil, ""}, {[]string{""}, ""}, {[]string{"unknown"}, ""},
+		{[]string{"192.0.2.1:80"}, ""}, {[]string{"[2001:db8::1]:80"}, ""},
+		{[]string{"fe80::1%lo0"}, ""}, {[]string{"192.0.2.1, 192.0.2.2"}, ""},
+		{[]string{"192.0.2.1", "192.0.2.2"}, ""},
+		{[]string{"::ffff:192.0.2.1"}, "192.0.2.1"}, {[]string{"2001:db8::2"}, "2001:db8::2"},
+	} {
+		r := httptest.NewRequest("POST", "/ingest", nil)
+		for _, v := range tc.values {
+			r.Header.Add("X-HitKeep-Visitor-IP", v)
+		}
+		addr, ok := ParseForwardedVisitorIP(r)
+		if ok != (tc.want != "") || ok && addr.String() != tc.want {
+			t.Errorf("values %q: %v, %v", tc.values, addr, ok)
+		}
+	}
+}

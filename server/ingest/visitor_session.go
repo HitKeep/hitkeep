@@ -133,7 +133,7 @@ func (v *visitorSessions) resolveAddr(site uuid.UUID, addr netip.Addr, ua string
 	shard := &state.shards[key[0]%visitorSessionShards]
 	shard.mu.Lock()
 	session, found := shard.recent.Get(key)
-	if !found || now.Sub(session.lastSeen) >= 30*time.Minute {
+	if !found || now.Sub(session.lastSeen) >= sessionTTL {
 		session.id = uuid.New()
 	}
 	if now.After(session.lastSeen) {

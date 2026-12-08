@@ -24,13 +24,15 @@ import (
 	"hitkeep/database"
 	"hitkeep/ipmeta"
 	json "hitkeep/jsonapi"
+	"hitkeep/oauth"
 	"hitkeep/server/shared"
 )
 
 type handler struct {
-	visitors     visitorSessions
-	monthlyQuota monthlyQuota
-	ctx          *shared.Context
+	visitors       visitorSessions
+	serverSessions serverSessionResolver
+	monthlyQuota   monthlyQuota
+	ctx            *shared.Context
 }
 
 var (
@@ -226,7 +228,7 @@ func (h *handler) handleServerPageviewIngestLeader() http.HandlerFunc {
 
 		sessionID := payload.SessionID
 		if sessionID == uuid.Nil {
-			sessionID = uuid.New()
+			sessionID = h.serverSessions.resolve(ingestCtx.site.ID, ingestCtx.visitorAddr, ingestCtx.userAgent)
 		}
 		pageID := payload.PageID
 		if pageID == uuid.Nil {
@@ -351,7 +353,7 @@ func (h *handler) handleServerEventIngestLeader() http.HandlerFunc {
 
 		sessionID := payload.SessionID
 		if sessionID == uuid.Nil {
-			sessionID = uuid.New()
+			sessionID = h.serverSessions.resolve(ingestCtx.site.ID, ingestCtx.visitorAddr, ingestCtx.userAgent)
 		}
 		if payload.Properties == nil {
 			payload.Properties = map[string]any{}
@@ -602,10 +604,42 @@ func stripQueryAndFragment(value string) string {
 }
 
 type browserIngestContext struct {
-	site    *api.Site
-	domain  string
-	ip      string
-	country string
+	site   *api.Site
+	domain string
+	browserVisitor
+}
+
+type browserVisitor struct {
+	ip          string
+	country     string
+	addr        netip.Addr
+	sessionAddr netip.Addr // Browser counting always uses the original request IP.
+}
+
+func (h *handler) browserVisitor(r *http.Request, siteID uuid.UUID) browserVisitor {
+	proxies := h.ctx.Config.GetTrustedProxyNetworks()
+	ip := shared.GetRealIP(r, proxies)
+	addr, _ := shared.ParseAddr(ip)
+	if token := shared.BearerToken(r); token != "" {
+		if forwarded, ok := shared.ParseForwardedVisitorIP(r); ok && h.canForwardVisitorIP(r.Context(), token, siteID) {
+			return browserVisitor{ip: forwarded.String(), country: countryCodeFromVisitorAddr(forwarded), addr: forwarded, sessionAddr: addr}
+		}
+	}
+	return browserVisitor{ip: ip, country: shared.CountryCodeFromRequestWithIP(r, proxies, ip), addr: addr, sessionAddr: addr}
+}
+
+func (h *handler) canForwardVisitorIP(ctx context.Context, token string, siteID uuid.UUID) bool {
+	if oauth.IsOAuthToken(token) {
+		p := h.ctx.OAuthProvider
+		if p == nil {
+			return false
+		}
+		audience := p.Resource("api")
+		grant, err := p.Authenticate(ctx, token, audience)
+		return err == nil && h.ctx.AuthorizeOAuthSite(ctx, grant, stduuid.UUID(siteID), audience, oauth.ScopeIngestWrite, authcore.PermSiteManageData) == nil
+	}
+	client, err := h.ctx.Store.GetIngestAPIClientAuth(ctx, token)
+	return err == nil && client.CanIngest(siteID)
 }
 
 func (h *handler) browserSite(w http.ResponseWriter, r *http.Request, domain string) *api.Site {
@@ -648,15 +682,13 @@ func (h *handler) resolveBrowserIngest(w http.ResponseWriter, r *http.Request) (
 		w.WriteHeader(http.StatusAccepted)
 		return browserIngestContext{}, false
 	}
-	proxies := h.ctx.Config.GetTrustedProxyNetworks()
-	ip := shared.GetRealIP(r, proxies)
-	country := shared.CountryCodeFromRequestWithIP(r, proxies, ip)
-	if h.ctx.IPFilter != nil && h.ctx.IPFilter.Evaluate(site.ID, ip, country).Blocked {
+	visitor := h.browserVisitor(r, site.ID)
+	if h.ctx.IPFilter != nil && h.ctx.IPFilter.Evaluate(site.ID, visitor.ip, visitor.country).Blocked {
 		h.recordRejection()
 		w.WriteHeader(http.StatusAccepted)
 		return browserIngestContext{}, false
 	}
-	return browserIngestContext{site: site, domain: domain, ip: ip, country: country}, true
+	return browserIngestContext{site: site, domain: domain, browserVisitor: visitor}, true
 }
 
 func (h *handler) decodeBrowserPayload(w http.ResponseWriter, r *http.Request, payload any) bool {
@@ -718,7 +750,6 @@ func (h *handler) handleIngestLeader(w http.ResponseWriter, r *http.Request) {
 		payload.Path = stripQueryAndFragment(payload.Path)
 		payload.Referrer = sanitizeReferrer(payload.Referrer)
 	}
-	userAddr, _ := shared.ParseAddr(ingest.ip)
 	resolvedUA := trafficUserAgent(payload.UserAgent, r.UserAgent())
 	if !h.allowBrowserTraffic(w, site.ID, blocking.TrafficExclusionContext{UserAgent: resolvedUA, Path: payload.Path}) {
 		return
@@ -728,7 +759,7 @@ func (h *handler) handleIngestLeader(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	metadata := metadataFromAddrWithCountry(userAddr, ingest.country, ipmeta.LookupWithCountry)
+	metadata := metadataFromAddrWithCountry(ingest.addr, ingest.country, ipmeta.LookupWithCountry)
 	countryCode := ingest.country
 	if countryCode == "" {
 		countryCode = metadata.CountryCode
@@ -739,7 +770,7 @@ func (h *handler) handleIngestLeader(w http.ResponseWriter, r *http.Request) {
 	device, browser := database.ClassifyHitAgent(resolvedUA, r.Header.Get("Sec-Ch-Ua-Mobile"), r.Header.Get("Sec-Ch-Ua-Platform"), payload.VPWidth)
 	hit := api.Hit{
 		SiteID:         site.ID,
-		SessionID:      h.visitors.resolveAddr(site.ID, userAddr, resolvedUA, payload.SessionID, now),
+		SessionID:      h.visitors.resolveAddr(site.ID, ingest.sessionAddr, resolvedUA, payload.SessionID, now),
 		PageID:         payload.PageID,
 		Timestamp:      now,
 		Path:           payload.Path,
@@ -861,7 +892,6 @@ func (h *handler) handleIngestWebVitalsLeader(w http.ResponseWriter, r *http.Req
 	if !h.decodeBrowserPayload(w, r, &payload) {
 		return
 	}
-	userAddr, _ := shared.ParseAddr(ingest.ip)
 	resolvedUA := trafficUserAgent(payload.UserAgent, r.UserAgent())
 	if !h.allowBrowserTraffic(w, site.ID, blocking.TrafficExclusionContext{UserAgent: resolvedUA, Path: payload.Path}) {
 		return
@@ -874,7 +904,7 @@ func (h *handler) handleIngestWebVitalsLeader(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	vital.SessionID = h.visitors.resolveAddr(site.ID, userAddr, resolvedUA, vital.SessionID, vital.Timestamp)
+	vital.SessionID = h.visitors.resolveAddr(site.ID, ingest.sessionAddr, resolvedUA, vital.SessionID, vital.Timestamp)
 	if err := h.publishJSON("web_vitals", vital); err != nil {
 		shared.LoggerFromContext(r.Context()).Error("Failed to publish web vital to NSQ", "error", err, "site_id", site.ID)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
@@ -986,7 +1016,6 @@ func (h *handler) handleIngestEventLeader(w http.ResponseWriter, r *http.Request
 		return
 	}
 	payload.Referrer = sanitizeReferrer(payload.Referrer)
-	userAddr, _ := shared.ParseAddr(ingest.ip)
 	resolvedUA := trafficUserAgent(payload.UserAgent, r.UserAgent())
 	if !h.allowBrowserTraffic(w, site.ID, blocking.TrafficExclusionContext{UserAgent: resolvedUA, Path: payload.Path}) {
 		return
@@ -999,7 +1028,7 @@ func (h *handler) handleIngestEventLeader(w http.ResponseWriter, r *http.Request
 	now := time.Now().UTC()
 	event := api.Event{
 		SiteID:         site.ID,
-		SessionID:      h.visitors.resolveAddr(site.ID, userAddr, resolvedUA, payload.SessionID, now),
+		SessionID:      h.visitors.resolveAddr(site.ID, ingest.sessionAddr, resolvedUA, payload.SessionID, now),
 		Name:           payload.Name,
 		Properties:     payload.Properties,
 		Timestamp:      now,

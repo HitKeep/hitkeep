@@ -1333,8 +1333,8 @@ func TestHandleServerPageviewIngestGeneratesIDsAndDoesNotExposeIsUnique(t *testi
 	if first.SessionID == uuid.Nil || second.SessionID == uuid.Nil {
 		t.Fatalf("expected generated session IDs, got %s and %s", first.SessionID, second.SessionID)
 	}
-	if first.SessionID == second.SessionID {
-		t.Fatalf("expected omitted session_id to generate standalone sessions, both got %s", first.SessionID)
+	if first.SessionID != second.SessionID {
+		t.Fatalf("expected pageviews to share a session, got %s and %s", first.SessionID, second.SessionID)
 	}
 	if first.PageID == uuid.Nil || second.PageID == uuid.Nil {
 		t.Fatalf("expected generated page IDs, got %s and %s", first.PageID, second.PageID)
@@ -1342,6 +1342,21 @@ func TestHandleServerPageviewIngestGeneratesIDsAndDoesNotExposeIsUnique(t *testi
 	if first.IsUnique != nil || second.IsUnique != nil {
 		t.Fatalf("expected server ingest not to expose is_unique, got %v and %v", first.IsUnique, second.IsUnique)
 	}
+	req := httptest.NewRequest(http.MethodPost, "/api/ingest/server/event", strings.NewReader(`{"url":"https://example.com/second","timestamp":"2026-04-03T12:30:46Z","visitor_ip":"::ffff:198.51.100.22","user_agent":"Mozilla/5.0","name":"click"}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	var event api.Event
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("event: %d, %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(producer.onlyMessage(t, "events"), &event); err != nil {
+		t.Fatal(err)
+	}
+	if event.SessionID != first.SessionID {
+		t.Fatal("server pageviews and events must share a visitor session")
+	}
+
 }
 
 func TestHandleServerPageviewIngestUsesVisitorIPForExclusionsBeforePublish(t *testing.T) {

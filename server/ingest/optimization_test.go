@@ -86,7 +86,7 @@ func TestExtractQueryAttributionDeterministicAndUTF8Safe(t *testing.T) {
 	}
 }
 
-func TestServerIngestNormalizesPathReferrerLanguageAndKeepsStandaloneSession(t *testing.T) {
+func TestServerIngestNormalizesPathReferrerLanguage(t *testing.T) {
 	producer := &capturingProducer{}
 	_, ctx, _, _, token := setupServerIngestTestEnv(t, auth.SiteOwner, func(ctx *shared.Context) {
 		ctx.Producer = producer

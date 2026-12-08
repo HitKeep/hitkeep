@@ -30,7 +30,7 @@ func (c *Context) RequireActionOAuth(scope string, next, ordinary http.HandlerFu
 			ordinary(w, r)
 			return
 		}
-		if c.Config == nil || !c.Config.AIEnabled {
+		if scope != oauth.ScopeIngestWrite && (c.Config == nil || !c.Config.AIEnabled) {
 			http.NotFound(w, r)
 			return
 		}

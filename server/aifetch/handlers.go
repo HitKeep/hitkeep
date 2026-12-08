@@ -16,8 +16,11 @@ import (
 	"hitkeep/api"
 	authcore "hitkeep/auth"
 	"hitkeep/blocking"
+	"hitkeep/database"
 	"hitkeep/exportfmt"
+	"hitkeep/ipmeta"
 	json "hitkeep/jsonapi"
+	"hitkeep/oauth"
 	"hitkeep/realtime"
 	"hitkeep/server/shared"
 )
@@ -40,6 +43,7 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 	h := &handler{ctx: ctx}
 	mux.HandleFunc("POST /api/sites/{id}/ingest/ai-fetch", ctx.Handler(shared.HandlerConfig{
 		SitePerm:    authcore.PermSiteManageData,
+		OAuthScope:  oauth.ScopeIngestWrite,
 		RateLimiter: ctx.ApiLimiter,
 	}, h.handleCreateAIFetch()))
 	mux.HandleFunc("GET /api/sites/{id}/ai-fetch/overview", ctx.Handler(shared.HandlerConfig{
@@ -154,7 +158,15 @@ func (h *handler) handleCreateAIFetch() http.HandlerFunc {
 
 		trustedProxyNets := h.ctx.Config.GetTrustedProxyNetworks()
 		userIP := shared.GetRealIP(r, trustedProxyNets)
-		countryCode := shared.CountryCodeFromRequest(r, trustedProxyNets)
+		countryCode := shared.CountryCodeFromRequestWithIP(r, trustedProxyNets, userIP)
+		if shared.BearerToken(r) != "" {
+			client, _ := r.Context().Value(shared.APIClientAuthKey).(*database.APIClientAuth)
+			grant, _ := r.Context().Value(shared.OAuthGrantKey).(*authcore.OAuthGrant)
+			if addr, ok := shared.ParseForwardedVisitorIP(r); ok && (client.CanIngest(site.ID) || grant != nil) {
+				userIP = addr.String()
+				countryCode = shared.NormalizeCountryCode(ipmeta.LookupCountry(addr))
+			}
+		}
 		if h.ctx.IPFilter != nil && h.ctx.IPFilter.Evaluate(site.ID, userIP, countryCode).Blocked {
 			h.recordRejection()
 			w.WriteHeader(http.StatusAccepted)

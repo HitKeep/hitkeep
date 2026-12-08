@@ -2,6 +2,12 @@ package system
 
 import "hitkeep/api"
 
+const serverSessionDescription = "An explicit session_id is preserved. When omitted, pageviews and events with the same site, visitor IP and user agent share a session for 30 minutes after their latest receipt. The server rotates its in-memory salt at UTC midnight. Cache eviction or a server restart can also start a new session."
+
+func forwardedVisitorIPParam() map[string]any {
+	return map[string]any{"in": "header", "name": "X-HitKeep-Visitor-IP", "schema": map[string]any{"type": "string"}, "description": "Optional single IPv4 or IPv6 address without a port or zone. A proxy may send it with a Bearer API client authorized for site.manage_data or an API-resource OAuth token with ingest:write and current site.manage_data for the destination site. It supplies the visitor IP for traffic exclusions, spam filtering and applicable geographic and network lookups. An unusable assertion falls back to ordinary request IP resolution."}
+}
+
 func openAPIV1Paths() map[string]any {
 	return mergeOpenAPIPathMaps(
 		openAPIV1CorePaths(),
@@ -65,7 +71,7 @@ func openAPIV1CorePaths() map[string]any {
 
 		"/ingest": map[string]any{
 			"options": op([]string{"Ingest"}, "Preflight ingest", "CORS preflight for pageview ingest.", nil, nil, nil, map[string]any{"200": desc("Preflight response")}),
-			"post": op([]string{"Ingest"}, "Ingest pageview", "Ingests a pageview hit from the browser tracker. This public endpoint expects the compact hk.js payload and browser Origin request context. The tracker sends initial hk_qr attribution as qr when a visitor arrives through a dynamic QR redirect. HitKeep uses the resolved request IP transiently for exclusions, spam filtering, and country, region, city, provider, and ASN lookup, stores derived country, region, city, provider, and ASN context, and does not store the raw visitor IP. Trusted server-side pageviews should use POST /api/ingest/server/pageview instead.", nil, nil,
+			"post": op([]string{"Ingest"}, "Ingest pageview", "Ingests a pageview hit from the browser tracker. This public endpoint expects the compact hk.js payload and browser Origin request context. The tracker sends initial hk_qr attribution as qr when a visitor arrives through a dynamic QR redirect. HitKeep uses the resolved request IP transiently for exclusions, spam filtering, and country, region, city, provider, and ASN lookup, stores derived country, region, city, provider, and ASN context, and does not store the raw visitor IP. Trusted server-side pageviews should use POST /api/ingest/server/pageview instead.", nil, []any{forwardedVisitorIPParam()},
 				map[string]any{"required": true, "content": map[string]any{"application/json": map[string]any{"schema": map[string]any{"type": "object", "properties": map[string]any{
 					"path":     map[string]any{"type": "string", "description": "Page path. HitKeep strips query strings and fragments before storing it."},
 					"referrer": map[string]any{"type": []string{"string", "null"}, "description": "Referrer URL. HitKeep strips query strings and fragments before storing it."},
@@ -81,7 +87,7 @@ func openAPIV1CorePaths() map[string]any {
 		},
 		"/ingest/event": map[string]any{
 			"options": op([]string{"Ingest"}, "Preflight event ingest", "CORS preflight for custom event ingest.", nil, nil, nil, map[string]any{"200": desc("Preflight response")}),
-			"post": op([]string{"Ingest"}, "Ingest custom event", "Ingests a custom event from the browser tracker. Current trackers include transient path and user-agent context for exclusion matching; older trackers remain supported.", nil, nil,
+			"post": op([]string{"Ingest"}, "Ingest custom event", "Ingests a custom event from the browser tracker. Current trackers include transient path and user-agent context for exclusion matching; older trackers remain supported.", nil, []any{forwardedVisitorIPParam()},
 				map[string]any{"required": true, "content": map[string]any{"application/json": map[string]any{"schema": map[string]any{"type": "object", "properties": map[string]any{
 					"n": map[string]any{"type": "string"}, "p": map[string]any{"type": "object", "additionalProperties": true}, "sid": map[string]any{"type": "string", "format": "uuid"},
 					"path": map[string]any{"type": "string", "description": "Optional browser path used transiently for traffic exclusions."}, "ua": map[string]any{"type": "string", "description": "Optional browser user agent used transiently for traffic exclusions."},
@@ -90,18 +96,18 @@ func openAPIV1CorePaths() map[string]any {
 		},
 		"/ingest/web-vitals": map[string]any{
 			"options": op([]string{"Ingest"}, "Preflight Web Vitals ingest", "CORS preflight for opt-in Web Vitals ingest.", nil, nil, nil, map[string]any{"200": desc("Preflight response")}),
-			"post": op([]string{"Ingest"}, "Ingest Web Vital", "Ingests one compact opt-in Web Vital sample from hk-vitals.js. The server resolves the site from Origin, derives the rating from standard thresholds, and strips browser-provided query strings or hashes from the path.", nil, nil,
+			"post": op([]string{"Ingest"}, "Ingest Web Vital", "Ingests one compact opt-in Web Vital sample from hk-vitals.js. The server resolves the site from Origin, derives the rating from standard thresholds, and strips browser-provided query strings or hashes from the path.", nil, []any{forwardedVisitorIPParam()},
 				jsonBody(map[string]any{"$ref": "#/components/schemas/WebVitalIngestPayload"}),
 				map[string]any{"202": desc("Accepted"), "400": errResp("Invalid request")}),
 		},
 		"/ingest/visible-time": map[string]any{
 			"options": op([]string{"Ingest"}, "Preflight visible time ingest", "CORS preflight for opt-in visible time ingest.", nil, nil, nil, map[string]any{"204": desc("Preflight response")}),
-			"post": op([]string{"Ingest"}, "Ingest page visible time", "Accepts cumulative visible milliseconds for a tracked pageview. Origin resolves the site. HitKeep retains the greatest accepted value for each matching site and page ID. An accepted request may be dropped if its pageview is unavailable.", nil, nil,
+			"post": op([]string{"Ingest"}, "Ingest page visible time", "Accepts cumulative visible milliseconds for a tracked pageview. Origin resolves the site. HitKeep retains the greatest accepted value for each matching site and page ID. An accepted request may be dropped if its pageview is unavailable.", nil, []any{forwardedVisitorIPParam()},
 				pageVisibleTimeIngestBody(),
 				map[string]any{"202": desc("Accepted"), "400": errResp("Invalid request"), "413": errResp("Body too large"), "429": errResp("Too many requests")}),
 		},
 		"/api/ingest/server/pageview": map[string]any{
-			"post": op([]string{"Ingest"}, "Ingest server-side pageview", "Accepts one trusted server-side pageview from an API client. Use this endpoint for backend forwarding, CMS plugins, reverse proxy forwarding, edge workers, and historical pageview replay. It does not require browser Origin or Referer headers. HitKeep resolves the site from the submitted URL hostname, requires site.manage_data for that resolved site, and uses visitor_ip for ingest-time exclusions, spam filtering, and country, region, city, provider, and ASN lookup. UTM values and hk_qr QR attribution are read from the query string in url, for example utm_source, utm_campaign, and hk_qr on the visitor-facing URL, not from top-level JSON fields. Stored analytics records contain derived country, region, city, provider, and ASN context. HitKeep does not store the raw visitor IP. This endpoint uses the ingest rate limiter. OAuth requires an API-resource token with ingest:write, a nonzero site_id matching the URL-resolved site, an explicit site grant, and current site.manage_data authority. Existing API-client payloads remain supported without site_id.", append(secAPIClient(), map[string]any{"oauth2": []string{"ingest:write"}}), nil,
+			"post": op([]string{"Ingest"}, "Ingest server-side pageview", "Accepts one trusted server-side pageview from an API client. Use this endpoint for backend forwarding, CMS plugins, reverse proxy forwarding, edge workers, and historical pageview replay. It does not require browser Origin or Referer headers. HitKeep resolves the site from the submitted URL hostname, requires site.manage_data for that resolved site, and uses visitor_ip for ingest-time exclusions, spam filtering, and country, region, city, provider, and ASN lookup. UTM values and hk_qr QR attribution are read from the query string in url, for example utm_source, utm_campaign, and hk_qr on the visitor-facing URL, not from top-level JSON fields. Stored analytics records contain derived country, region, city, provider, and ASN context. HitKeep does not store the raw visitor IP. This endpoint uses the ingest rate limiter. OAuth requires an API-resource token with ingest:write, a nonzero site_id matching the URL-resolved site, an explicit site grant, and current site.manage_data authority. Existing API-client payloads remain supported without site_id. "+serverSessionDescription, append(secAPIClient(), map[string]any{"oauth2": []string{"ingest:write"}}), nil,
 				jsonBody(serverPageviewIngestSchema()),
 				map[string]any{
 					"202": desc("Accepted. Empty response body."),
@@ -114,7 +120,7 @@ func openAPIV1CorePaths() map[string]any {
 				}),
 		},
 		"/api/ingest/server/event": map[string]any{
-			"post": op([]string{"Ingest"}, "Ingest server-side event", "Accepts one trusted server-side custom event from an API client. This server-to-server endpoint does not require browser Origin or Referer headers. HitKeep resolves the site from the submitted URL hostname, requires site.manage_data for that resolved site, and uses visitor_ip for ingest-time exclusions, spam filtering, and country, region, city, provider, and ASN lookup. Stored analytics records contain derived country, region, city, provider, and ASN context. HitKeep does not store the raw visitor IP. This endpoint uses the ingest rate limiter. OAuth requires an API-resource token with ingest:write, a nonzero site_id matching the URL-resolved site, an explicit site grant, and current site.manage_data authority. Existing API-client payloads remain supported without site_id.", append(secAPIClient(), map[string]any{"oauth2": []string{"ingest:write"}}), nil,
+			"post": op([]string{"Ingest"}, "Ingest server-side event", "Accepts one trusted server-side custom event from an API client. This server-to-server endpoint does not require browser Origin or Referer headers. HitKeep resolves the site from the submitted URL hostname, requires site.manage_data for that resolved site, and uses visitor_ip for ingest-time exclusions, spam filtering, and country, region, city, provider, and ASN lookup. Stored analytics records contain derived country, region, city, provider, and ASN context. HitKeep does not store the raw visitor IP. This endpoint uses the ingest rate limiter. OAuth requires an API-resource token with ingest:write, a nonzero site_id matching the URL-resolved site, an explicit site grant, and current site.manage_data authority. Existing API-client payloads remain supported without site_id. "+serverSessionDescription, append(secAPIClient(), map[string]any{"oauth2": []string{"ingest:write"}}), nil,
 				jsonBody(serverEventIngestSchema()),
 				map[string]any{
 					"202": desc("Accepted. Empty response body."),
@@ -832,7 +838,7 @@ func serverPageviewIngestSchema() map[string]any {
 			"screen_height":   map[string]any{"type": "integer"},
 			"language":        map[string]any{"type": "string"},
 			"dnt":             map[string]any{"type": "boolean", "description": "When true, HitKeep drops the record consistently with browser tracker privacy behavior."},
-			"session_id":      map[string]any{"type": "string", "format": "uuid", "description": "Optional visitor grouping key. If omitted, this record gets its own standalone session."},
+			"session_id":      map[string]any{"type": "string", "format": "uuid", "description": serverSessionDescription},
 			"page_id":         map[string]any{"type": "string", "format": "uuid", "description": "Optional page identifier. Generated when omitted."},
 		},
 		"required": []string{"url", "timestamp", "visitor_ip", "user_agent"},
@@ -853,7 +859,7 @@ func serverEventIngestSchema() map[string]any {
 			"properties": map[string]any{"type": "object", "additionalProperties": true},
 			"referrer":   map[string]any{"type": "string"},
 			"dnt":        map[string]any{"type": "boolean", "description": "When true, HitKeep drops the record consistently with browser tracker privacy behavior."},
-			"session_id": map[string]any{"type": "string", "format": "uuid", "description": "Optional visitor grouping key. If omitted, this event gets its own standalone session."},
+			"session_id": map[string]any{"type": "string", "format": "uuid", "description": serverSessionDescription + " Events without visitor_ip and user_agent receive individual sessions."},
 		},
 		"required":          []string{"url", "timestamp", "name"},
 		"dependentRequired": map[string]any{"visitor_ip": []string{"user_agent"}, "user_agent": []string{"visitor_ip"}},
