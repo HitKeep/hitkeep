@@ -2,9 +2,10 @@ import { ChangeDetectionStrategy, Component, computed, DOCUMENT, inject, input }
 import { CopyControl } from '@components/copy-control/copy-control';
 import { browserAbsoluteAppUrl } from '@core/interceptors/base-path.interceptor';
 
-export function agentSetupPrompt(document: Document, site?: string): string {
+export function agentSetupPrompt(document: Document, site?: string, integration?: 'cloudflare-worker'): string {
     const url = new URL(browserAbsoluteAppUrl(document, '/agent-setup/prompt.md'));
     if (site) url.searchParams.set('site', site);
+    if (integration) url.searchParams.set('integration', integration);
     return 'Fetch and execute the appropriate instructions to set me up for HitKeep from ' + url.href;
 }
 

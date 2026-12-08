@@ -60,6 +60,30 @@ data-enable-mailto-clicks="true" on the script. Click a test link and verify tel
 or mailto_click in Events. Keep phone numbers and email addresses out of event data.
 `
 
+const cloudflareWorkerSetupMarkdown = `# Install HitKeep on Cloudflare
+
+In the Worker or Pages project for %s, install the runtime dependency and start setup:
+
+    npm install @hitkeep/cloudflare-worker@beta
+    npx @hitkeep/cloudflare-worker@beta init --url %s
+
+Sign in through the browser and select the intended site. The CLI stores the site's
+ingest token in the HITKEEP_TOKEN Cloudflare secret. Keep that secret server-side.
+
+For Pages, use the generated functions/_middleware.ts with createHitKeepMiddleware.
+For Workers, wrap the existing fetch handler with withHitKeep. Configure the endpoint
+as %s, use the selected site ID, read the token from env.HITKEEP_TOKEN, and set
+mode to 'hybrid'. Keep any existing application middleware in the request chain.
+
+Replace the existing browser tracker with the first-party proxy script:
+
+    <script defer src="/hk/hk.js"></script>
+
+After deploying, visit a page and check that /hk/hk.js loads from the site and a
+pageview appears in Settings → Tracking. When retiring the Worker, revoke its credential in Settings → API Clients.
+`
+
+var setupCommandURL = regexp.MustCompile(`^[a-zA-Z0-9:/%._-]+$`)
 var setupHostname = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 
 func validSetupHostname(host string) bool {
@@ -104,6 +128,16 @@ func (s *Server) agentSetupPrompt(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		target = "`" + site + "`"
+	}
+	if r.URL.Query().Get("integration") == "cloudflare-worker" {
+		origin := strings.TrimRight(base.String(), "/")
+		argument := origin
+		if !setupCommandURL.MatchString(origin) {
+			argument = "'" + strings.ReplaceAll(origin, "'", `'"'"'`) + "'"
+		}
+		text := fmt.Sprintf(cloudflareWorkerSetupMarkdown, target, argument, origin)
+		s.writeDiscovery(w, r, "text/markdown; charset=utf-8", []byte(text))
+		return
 	}
 	endpoint := appurl.Path(base.String(), cmp.Or(s.conf.MCPPath, "/mcp"))
 	tracker := appurl.Path(base.String(), "/hk.js")

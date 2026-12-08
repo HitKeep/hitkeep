@@ -85,7 +85,7 @@
             "sitesRead": "Lister les sites sélectionnés",
             "analyticsRead": "Lire les statistiques des sites sélectionnés",
             "trackingDomainsRead": "Lire les domaines de suivi des sites sélectionnés",
-            "ingestWrite": "Envoyer des événements analytiques aux sites sélectionnés",
+            "ingestWrite": "Envoyer des données analytiques et créer des jetons de collecte de longue durée pour les sites sélectionnés",
             "goalsWrite": "Gérer les objectifs et les entonnoirs des sites sélectionnés",
             "annotationsWrite": "Gérer les annotations des sites sélectionnés",
             "sitesWrite": "Modifier les domaines et la conservation des sites sélectionnés",
@@ -2295,10 +2295,16 @@
                 "subtitle": "Choisissez comment ce site envoie ses données. Toutes les méthodes alimentent le même tableau de bord.",
                 "methodLabel": "Méthode d'installation",
                 "methods": {
+                    "cloudflare-worker": "Cloudflare Worker",
                     "script": "Balise script",
                     "npm": "npm",
                     "wordpress": "WordPress",
                     "server": "Côté serveur"
+                },
+                "cloudflareWorker": {
+                    "description": "Exécutez la commande dans votre projet Cloudflare et autorisez le site. Installez @hitkeep/cloudflare-worker@beta, puis intégrez le gestionnaire de votre Worker (ici ./app) ou utilisez le middleware de Pages.",
+                    "script": "Script de suivi sur votre domaine",
+                    "guide": "Guide Cloudflare Worker"
                 },
                 "script": {
                     "description": "Copiez et collez le code ci-dessous dans le HTML de votre site. Le suivi automatique des clics sortants, téléchargements et soumissions de formulaires est activé par défaut.",

@@ -504,7 +504,7 @@ func (h *handler) resolveServerIngestContext(w http.ResponseWriter, r *http.Requ
 			http.Error(w, "Access denied", http.StatusForbidden)
 			return serverIngestContext{}, false
 		}
-	} else if !apiClientCanManageSiteData(apiClientAuth, site.ID) {
+	} else if !apiClientAuth.CanIngest(site.ID) {
 		http.Error(w, "Access denied", http.StatusForbidden)
 		return serverIngestContext{}, false
 	}
@@ -541,14 +541,6 @@ func (h *handler) publishJSON(topic string, value any) error {
 		return fmt.Errorf("publish %s payload: %w", topic, err)
 	}
 	return nil
-}
-
-func apiClientCanManageSiteData(apiClientAuth *database.APIClientAuth, siteID uuid.UUID) bool {
-	if apiClientAuth == nil {
-		return false
-	}
-	siteRole, ok := apiClientAuth.SiteRoles[siteID]
-	return ok && siteRole.HasPermission(authcore.PermSiteManageData)
 }
 
 func countryCodeFromVisitorAddr(addr netip.Addr) string {

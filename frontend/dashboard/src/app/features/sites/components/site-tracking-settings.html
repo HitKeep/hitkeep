@@ -137,6 +137,14 @@
             <p class="tracking-install__description">{{ "sites.tracking.install.npm.description" | transloco }}</p>
             <app-code-block [code]="npmInstallCommand" [label]="'sites.tracking.install.npm.installStep' | transloco" data-testid="tracking-npm-install" />
             <app-code-block [code]="npmInitSnippet()" [label]="'sites.tracking.install.npm.initStep' | transloco" [wrap]="true" data-testid="tracking-npm-init" />
+            } @case ("cloudflare-worker") {
+            <p class="tracking-install__description">{{ "sites.tracking.install.cloudflareWorker.description" | transloco }}</p>
+            <app-code-block [code]="workerCommand" data-testid="tracking-worker-command" />
+            @if (workerSnippets(); as snippets) {
+            <app-code-block [code]="snippets.worker" label="worker.ts" [wrap]="true" data-testid="tracking-worker-wrapper" />
+            <app-code-block [code]="snippets.pages" label="functions/_middleware.ts" [wrap]="true" data-testid="tracking-worker-middleware" />
+            }
+            <app-code-block [code]="workerScript" [label]="'sites.tracking.install.cloudflareWorker.script' | transloco" data-testid="tracking-worker-script" />
             } @case ("wordpress") {
             <p class="tracking-install__description">{{ "sites.tracking.install.wordpress.description" | transloco }}</p>
 

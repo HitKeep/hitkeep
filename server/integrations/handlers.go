@@ -1,9 +1,13 @@
 package integrations
 
 import (
+	"bytes"
 	"encoding/json/v2"
+	"io"
 	"net/http"
+	"strings"
 	"time"
+	"unicode"
 	"uuid"
 
 	googleuuid "github.com/google/uuid"
@@ -25,6 +29,7 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 	mux.HandleFunc("GET /api/integrations/sites", wrap(oauth.ScopeSitesRead, h.sites))
 	mux.HandleFunc("GET /api/integrations/sites/{id}/tracking-domains", wrap(oauth.ScopeTrackingDomainsRead, h.trackingDomains))
 	mux.HandleFunc("GET /api/integrations/sites/{id}/preview", wrap(oauth.ScopeAnalyticsRead, h.preview))
+	mux.HandleFunc("POST /api/integrations/sites/{id}/ingest-token", wrap(oauth.ScopeIngestWrite, h.ingestToken))
 	mux.HandleFunc("POST /api/integrations/sites/{id}/embed", wrap(oauth.ScopeAnalyticsRead, h.embed))
 	mux.HandleFunc("GET /api/embed/sites/{id}/site", ctx.Handler(shared.HandlerConfig{RateLimiter: ctx.ApiLimiter}, ctx.RequireEmbedAuth(h.embedSite)))
 }
@@ -57,7 +62,7 @@ func (h *handler) site(w http.ResponseWriter, r *http.Request, scope string) (*a
 		response(w, http.StatusServiceUnavailable, map[string]string{"error": "unavailable"})
 		return nil, uuid.Nil(), false
 	}
-	if err := h.ctx.AuthorizeOAuthSite(r.Context(), grant, siteID, h.ctx.OAuthProvider.Resource("api"), scope, auth.PermSiteView); err != nil {
+	if err := h.ctx.AuthorizeOAuthSite(r.Context(), grant, siteID, h.ctx.OAuthProvider.Resource("api"), scope, auth.OAuthScopePermission(scope)); err != nil {
 		response(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
 		return nil, uuid.Nil(), false
 	}
@@ -130,4 +135,44 @@ func (h *handler) preview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response(w, http.StatusOK, api.IntegrationPreview{SiteID: siteID, Start: start, End: end, TotalPageviews: stats.TotalPageviews, UniqueSessions: stats.UniqueSessions, BounceRate: stats.BounceRate})
+}
+
+func (h *handler) ingestToken(w http.ResponseWriter, r *http.Request) {
+	grant, id, ok := h.site(w, r, oauth.ScopeIngestWrite)
+	if !ok {
+		return
+	}
+
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+	var input struct {
+		Name string `json:"name"`
+	}
+	body = bytes.TrimSpace(body)
+	if err != nil || (len(body) > 0 && (body[0] != '{' || json.Unmarshal(body, &input, json.RejectUnknownMembers(true)) != nil)) {
+		response(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
+		return
+	}
+	name := strings.TrimSpace(input.Name)
+	if len(name) > 120 || strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		response(w, http.StatusBadRequest, map[string]string{"error": "invalid_name"})
+		return
+	}
+	siteID := googleuuid.UUID(id)
+	if name == "" {
+		site, err := h.ctx.Store.GetSiteByID(r.Context(), siteID)
+		if err != nil || site == nil {
+			response(w, http.StatusServiceUnavailable, map[string]string{"error": "unavailable"})
+			return
+		}
+		name = "Cloudflare Worker (" + site.Domain + ")"
+		if len(name) > 120 {
+			name = "Cloudflare Worker"
+		}
+	}
+	client, token, err := h.ctx.Store.CreateIngestAPIClient(r.Context(), googleuuid.UUID(grant.UserID), siteID, name)
+	if err != nil {
+		response(w, http.StatusServiceUnavailable, map[string]string{"error": "unavailable"})
+		return
+	}
+	response(w, http.StatusCreated, map[string]string{"id": client.ID.String(), "site_id": siteID.String(), "name": client.Name, "token": token})
 }

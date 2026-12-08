@@ -223,6 +223,10 @@ func (h *handler) handleUpdateAPIClient() http.HandlerFunc {
 			req.ExpiresAt,
 			revoked,
 		)
+		if errors.Is(err, database.ErrIngestClientRoles) {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		if err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to update api client", "error", err, "user_id", userID, "client_id", clientID)
 			http.Error(w, "Failed to update api client", http.StatusInternalServerError)

@@ -58,3 +58,20 @@ func TestPublicAgentSetup(t *testing.T) {
 		t.Fatal("missing generic instructions")
 	}
 }
+
+func TestPublicCloudflareWorkerSetup(t *testing.T) {
+	s := newDiscoveryServer()
+	s.conf.PublicURL = "https://self.example/tenant"
+	rec := discoveryRequest(s, "GET", "/agent-setup/prompt.md?site=Shop.Example&integration=cloudflare-worker")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d", rec.Code)
+	}
+	for _, want := range []string{"shop.example", "npm install @hitkeep/cloudflare-worker@beta", "npx @hitkeep/cloudflare-worker@beta init --url https://self.example/tenant", "createHitKeepMiddleware", "withHitKeep", "'hybrid'", `<script defer src="/hk/hk.js"></script>`} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if rec := discoveryRequest(s, "GET", "/agent-setup/prompt.md?site=bad%2Fpath&integration=cloudflare-worker"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("invalid site returned %d", rec.Code)
+	}
+}

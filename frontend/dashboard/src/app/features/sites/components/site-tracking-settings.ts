@@ -33,12 +33,12 @@ interface TrackingDomainSelectOption {
     value: string | null;
 }
 
-const INSTALL_METHODS = ['script', 'npm', 'wordpress', 'server'] as const;
+const INSTALL_METHODS = ['script', 'npm', 'cloudflare-worker', 'wordpress', 'server'] as const;
 const STATUS_POLL_INTERVAL = 3000;
 const STATUS_POLL_WINDOW = 120000;
 const STATUS_REQUEST_TIMEOUT = 15000;
 
-/** The four supported ways to get data into HitKeep. */
+/** The supported ways to get data into HitKeep. */
 export type InstallMethod = (typeof INSTALL_METHODS)[number];
 
 interface InstallLink {
@@ -55,6 +55,7 @@ const INSTALL_LINKS: Record<InstallMethod, readonly InstallLink[]> = {
         { href: DOCS_LINKS.npmPackage, labelKey: 'sites.tracking.install.npm.docsAction', testId: 'tracking-npm-docs-link', variant: 'outlined' },
         { href: NPM_PACKAGE_URL, labelKey: 'sites.tracking.install.npm.registryAction', testId: 'tracking-npm-registry-link', variant: 'text' }
     ],
+    'cloudflare-worker': [{ href: 'https://github.com/HitKeep/hitkeep-cloudflare-worker#readme', labelKey: 'sites.tracking.install.cloudflareWorker.guide', testId: 'tracking-cloudflare-worker-docs-link', variant: 'outlined' }],
     wordpress: [
         { href: WORDPRESS_PLUGIN_URL, labelKey: 'sites.tracking.install.wordpress.directoryAction', testId: 'tracking-wordpress-directory-link', variant: 'outlined' },
         { href: DOCS_LINKS.wordpress, labelKey: 'sites.tracking.install.wordpress.docsAction', testId: 'tracking-wordpress-docs-link', variant: 'text' }
@@ -205,6 +206,34 @@ export class SiteTrackingSettings {
         return `<script async src="${scriptURL}"${attrs} referrerpolicy="no-referrer"></script>`;
     });
 
+    private readonly instanceURL = this.defaultTrackerURL.slice(0, -'/hk.js'.length);
+    protected readonly workerCommand = `npx @hitkeep/cloudflare-worker@beta init --url ${/^[a-zA-Z0-9:/%._-]+$/.test(this.instanceURL) ? this.instanceURL : "'" + this.instanceURL.replaceAll("'", "'\"'\"'") + "'"}`;
+    protected readonly workerScript = '<script defer src="/hk/hk.js"></script>';
+    protected readonly workerSnippets = computed(() => {
+        const site = this.site();
+        if (!site) return null;
+        const options = `(env) => ({
+  endpoint: ${JSON.stringify(this.instanceURL)},
+  siteId: ${JSON.stringify(site.id)},
+  token: env.HITKEEP_TOKEN,
+  mode: 'hybrid',
+})`;
+        return {
+            worker: `import { withHitKeep } from '@hitkeep/cloudflare-worker';
+import app from './app';
+
+export default withHitKeep(app, ${options});`,
+            pages: `import { createHitKeepMiddleware } from '@hitkeep/cloudflare-worker';
+
+interface Env { HITKEEP_TOKEN: string }
+
+const hitkeep = createHitKeepMiddleware<Env>(${options});
+
+export const onRequest: PagesFunction<Env> = (context) =>
+  hitkeep(context.request, context.env, context, () => context.next());`
+        };
+    });
+
     protected readonly npmInstallCommand = `npm install ${NPM_PACKAGE_NAME}`;
 
     private readonly npmOptions = computed(() => {
@@ -250,7 +279,7 @@ export class SiteTrackingSettings {
 
     protected readonly assistantPrompt = computed(() => {
         const site = this.site();
-        return site ? agentSetupPrompt(this.document, site.domain) : '';
+        return site ? agentSetupPrompt(this.document, site.domain, this.installMethod() === 'cloudflare-worker' ? 'cloudflare-worker' : undefined) : '';
     });
 
     constructor() {

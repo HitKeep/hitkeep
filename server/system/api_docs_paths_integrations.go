@@ -2,7 +2,7 @@ package system
 
 func openAPIV1IntegrationPaths() map[string]any {
 	return map[string]any{
-		"/agent-setup/prompt.md": map[string]any{"get": op([]string{"Integrations"}, "Read agent setup instructions", "Public, cacheable instructions for connecting MCP, installing analytics skills and verifying site tracking.", nil, []any{map[string]any{"name": "site", "in": "query", "schema": map[string]any{"type": "string", "format": "hostname"}}}, nil, map[string]any{"200": map[string]any{"description": "Agent setup instructions", "content": map[string]any{"text/markdown": map[string]any{"schema": map[string]any{"type": "string"}}}}, "400": errResp("Invalid hostname")})},
+		"/agent-setup/prompt.md": map[string]any{"get": op([]string{"Integrations"}, "Read agent setup instructions", "Public, cacheable instructions for connecting MCP, installing analytics skills and verifying site tracking.", nil, []any{map[string]any{"name": "site", "in": "query", "schema": map[string]any{"type": "string", "format": "hostname"}}, map[string]any{"name": "integration", "in": "query", "schema": map[string]any{"type": "string", "enum": []string{"cloudflare-worker"}}}}, nil, map[string]any{"200": map[string]any{"description": "Agent setup instructions", "content": map[string]any{"text/markdown": map[string]any{"schema": map[string]any{"type": "string"}}}}, "400": errResp("Invalid hostname")})},
 		"/api/user/teams/{id}/integrations/google-search-console/status": map[string]any{
 			"get": op([]string{"Integrations"}, "Get Google Search Console status", "Returns team-level Google Search Console connection and credential status.", secCookie(), []any{paramRef("#/components/parameters/teamID")}, nil,
 				map[string]any{
