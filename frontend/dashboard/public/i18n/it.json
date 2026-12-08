@@ -955,7 +955,8 @@
             "source": "Sorgente: {{value}}",
             "browser": "Browser: {{value}}",
             "landing": "Pagina di ingresso: {{value}}",
-            "channel": "Canale: {{value}}"
+            "channel": "Canale: {{value}}",
+            "trigger": "Filtro"
         },
         "kpis": {
             "conversionRate": "Tasso di conversione"
@@ -994,7 +995,6 @@
             "channels": "Canali",
             "sources": "Sorgenti"
         },
-        "noActiveFilter": "Nessun filtro attivo",
         "noSiteSelected": "Nessun sito selezionato",
         "openInNewTabAria": "Apri in una nuova scheda",
         "openUserMenuAria": "Apri menu utente",
@@ -3735,9 +3735,6 @@
         "provenance": {
             "hint": "tracciato {{tracked}} · log {{fetched}}"
         },
-        "filters": {
-            "scopeHits": "solo visite tracciate"
-        },
         "enrich": {
             "title": "Configura il tracciamento dei fetch dei crawler",
             "description": "L’analisi dei fetch richiede l’inoltro dei log di CDN, edge o server all’endpoint AI fetch di HitKeep. Appena arrivano i record, questa sezione mostra i crawler che il tuo tracciamento non riesce a vedere, con codici di stato, tempi di risposta, byte serviti e la correlazione tra fetch e visita.",
@@ -4735,17 +4732,14 @@
         "restart": "Questa richiesta è scaduta o non è stato possibile verificarla. Riavvia l’accesso dall’app."
     },
     "segments": {
-        "saveHint": "Aggiungi da 1 a 12 filtri al report per salvare o aggiornare un segmento.",
-        "savedRules": "Filtri salvati",
-        "replacementRules": "Sostituisci con questi filtri",
         "title": "Segmenti",
         "search": "Cerca segmenti",
-        "save": "Salva filtri attuali",
+        "save": "Salva segmento",
         "rename": "Rinomina segmento",
         "update": "Aggiorna segmento",
         "delete": "Elimina segmento",
         "name": "Nome del segmento",
-        "confirm": "Eliminare questa definizione? I report aperti da un link copiato mantengono i propri filtri.",
+        "confirm": "Eliminare «{{name}}»?",
         "empty": "Nessun segmento salvato.",
         "noMatches": "Nessun segmento corrispondente.",
         "loading": "Caricamento dei segmenti…",
@@ -4754,7 +4748,12 @@
         "quota": "Questo sito ha già 50 segmenti salvati.",
         "missing": "Il segmento è stato eliminato. Ricarica l’elenco.",
         "invalid": "Usa un nome da 1 a 80 caratteri e da 1 a 12 regole valide con valori fino a 512 byte.",
-        "unavailable": "Impossibile completare la richiesta. Riprova."
+        "unavailable": "Impossibile completare la richiesta. Riprova.",
+        "modified": "Modificato",
+        "saveCurrent": "Salva i filtri attuali come segmento…",
+        "saveNew": "Salva come nuovo segmento…",
+        "updateNamed": "Aggiorna «{{name}}»",
+        "nameLength": "Usa al massimo 80 caratteri."
     },
     "brokenLinks": {
         "columns": {

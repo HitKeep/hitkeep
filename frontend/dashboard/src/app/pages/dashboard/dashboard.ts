@@ -1,8 +1,6 @@
 import { AgentSetupPill } from '@components/agent-setup-pill/agent-setup-pill';
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
 import { injectRouteFilters } from '@core/analytics/route-filters';
-import { SegmentPicker } from '@features/segments/segment-picker';
-import { FilterRuleEditor } from '@components/filter-chip-row/filter-rule-editor';
 import { encodeFilter, type FilterDimension, type FilterRule } from '@core/analytics/filter-rules';
 import { Component, DOCUMENT, effect, inject, signal, computed, ChangeDetectionStrategy, DestroyRef, TemplateRef, viewChild, untracked } from '@angular/core';
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -35,7 +33,8 @@ import { type Funnel, type GoalStats, type MetricStat, type SiteStats } from '@m
 import type { ConversionSubject } from '@features/analytics/models/conversion-subject';
 import { WorkflowProgress, type WorkflowProgressStep } from '@components/workflow-progress/workflow-progress';
 import { ExportSplitButton, ExportStatusBanner } from '@components/export-split-button/export-split-button';
-import { FilterChipItem, FilterChipRow, type FilterScopeChip } from '@components/filter-chip-row/filter-chip-row';
+import type { FilterChipItem, FilterScopeChip } from '@components/filter-chip-row/filter-chip-row';
+import { ReportFilterToolbar } from '@features/segments/report-filter-toolbar';
 import { KPI_PERCENT_FORMAT, KPI_SHORT_DECIMAL_FORMAT } from '@features/analytics/components/kpi-card';
 import { KpiComparisonCards } from '@features/analytics/components/kpi-comparison-cards';
 import { kpiBaseline, type KpiComparisonCard } from '@features/analytics/components/kpi-comparison-metric';
@@ -88,9 +87,7 @@ interface KpiCardData extends KpiComparisonCard {
         ReportRangeToolbar,
         ExportSplitButton,
         ExportStatusBanner,
-        FilterChipRow,
-        SegmentPicker,
-        FilterRuleEditor,
+        ReportFilterToolbar,
         KpiComparisonCards,
         TrafficChart,
         MetricCardGroup,
@@ -141,10 +138,6 @@ export class Dashboard {
     private aiActivityQuery = injectAIActivityQuery();
     private validationRequestKey: string | null = null;
     private validationAfterResultSequence = 0;
-    protected canManageSegments = computed(() => {
-        const site = this.siteService.activeSite();
-        return !!site && this.access.canSite(site.id, SITE_CAPABILITIES.manageSegments);
-    });
     protected isShareMode = computed(() => this.shareService.isShareMode() || this.embed.isEmbedMode());
     protected trafficShareToken = computed(() => this.shareService.token());
     protected stats = this.statsQuery.stats;
@@ -174,7 +167,7 @@ export class Dashboard {
     protected emptyTeamName = computed(() => this.teamService.activeTeam()?.name ?? null);
     protected readonly routeFilters = injectRouteFilters();
     protected readonly activeFilters = this.routeFilters.rules;
-    private readonly editor = viewChild(FilterRuleEditor);
+    private readonly toolbar = viewChild(ReportFilterToolbar);
     protected readonly invalidFilters = this.routeFilters.invalid;
     protected readonly supportsSearchConsole = computed(() => {
         const rules = this.activeFilters();
@@ -239,16 +232,14 @@ export class Dashboard {
     protected filterChips = computed<FilterChipItem[]>(() => {
         this.activeLanguage();
         const chips: FilterChipItem[] = this.activeFilters().map((filter) => ({
-            key: encodeFilter(filter),
-            label: this.filterLabel(filter),
-            edit: () => this.editor()?.open(filter),
-            remove: () => this.routeFilters.remove(filter)
+            ...this.routeFilters.chip(filter, this.filterValue(filter)),
+            edit: (event) => this.toolbar()?.editor().open(filter, event)
         }));
         const subject = this.selectedConversion();
         if (subject) {
             chips.unshift({
                 key: `${subject.kind}:${subject.id}`,
-                label: this.scopedAIHitLabel(this.transloco.translate(`dashboard.conversions.filters.${subject.kind}`, { name: subject.name }), true),
+                label: this.transloco.translate(`dashboard.conversions.filters.${subject.kind}`, { name: subject.name }),
                 remove: () => this.clearConversionSubject()
             });
         }
@@ -663,7 +654,6 @@ export class Dashboard {
             if (this.conversionSiteId && siteId !== this.conversionSiteId) {
                 const hadConversion = this.requestedConversion() !== null;
                 untracked(() => {
-                    this.editor()?.close();
                     this.aiActivityQuery.clear();
                     this.clearConversionSubject();
                     // If there is no conversion chip to clear, no signal would
@@ -961,24 +951,12 @@ export class Dashboard {
         this.clearConversionSubject(true);
     }
 
-    protected applyRule({ original, rule }: { original?: FilterRule; rule: FilterRule }) {
-        const rules = this.activeFilters();
-        this.routeFilters.set(original ? rules.map((f) => (encodeFilter(f) === encodeFilter(original) ? rule : f)) : [...rules, rule]);
-    }
-
     protected activeFilterValue(type: MetricFilterType): string | null {
         return this.activeFilters().find((filter) => filter.type === type && (filter.operator ?? 'eq') === 'eq')?.value ?? null;
     }
 
-    protected readonly filterLabel = (filter: MetricFilter): string => {
-        const value = filter.type === 'language' ? this.displayLanguageLabel(filter.value) : filter.type === 'ai_bot_category' ? aiCategoryLabel(this.transloco, filter.value) : filter.value;
-        const label = this.routeFilters.label(filter, value);
-        return this.scopedAIHitLabel(label, !['path', 'ai_bot', 'ai_bot_category'].includes(filter.type));
-    };
-
-    private scopedAIHitLabel(label: string, hitOnly: boolean): string {
-        if (!hitOnly) return label;
-        return `${label} · ${this.transloco.translate('aiAgents.filters.scopeHits')}`;
+    private filterValue(filter: MetricFilter) {
+        return filter.type === 'language' ? this.displayLanguageLabel(filter.value) : filter.type === 'ai_bot_category' ? aiCategoryLabel(this.transloco, filter.value) : filter.value;
     }
 
     protected exportFiltered(format: TakeoutExportFormat = DEFAULT_HITS_EXPORT_FORMAT) {

@@ -960,7 +960,8 @@
             "source": "Origem: {{value}}",
             "browser": "Navegador: {{value}}",
             "landing": "Página de entrada: {{value}}",
-            "channel": "Canal: {{value}}"
+            "channel": "Canal: {{value}}",
+            "trigger": "Filtro"
         },
         "kpis": {
             "conversionRate": "Taxa de conversão"
@@ -999,7 +1000,6 @@
             "channels": "Canais",
             "sources": "Fontes"
         },
-        "noActiveFilter": "Nenhum filtro ativo",
         "noSiteSelected": "Nenhum site selecionado",
         "openInNewTabAria": "Abrir em nova guia",
         "openUserMenuAria": "Abrir menu do usuário",
@@ -3735,9 +3735,6 @@
         "provenance": {
             "hint": "registado {{tracked}} · logs {{fetched}}"
         },
-        "filters": {
-            "scopeHits": "apenas visitas registadas"
-        },
         "enrich": {
             "title": "Configurar o rastreio de fetches de crawlers",
             "description": "A análise de fetches precisa do encaminhamento dos logs do CDN, edge ou servidor para o endpoint de AI fetch do HitKeep. Assim que chegarem registos, esta secção mostra os rastreadores que o seu rastreio não consegue ver, com códigos de estado, tempos de resposta, bytes servidos e a correlação entre fetch e visita.",
@@ -4735,17 +4732,14 @@
         "restart": "Este pedido expirou ou não pôde ser verificado. Reinicie a entrada na app."
     },
     "segments": {
-        "saveHint": "Adicione de 1 a 12 filtros ao relatório para salvar ou atualizar um segmento.",
-        "savedRules": "Filtros salvos",
-        "replacementRules": "Substituir por estes filtros",
         "title": "Segmentos",
         "search": "Pesquisar segmentos",
-        "save": "Salvar filtros atuais",
+        "save": "Salvar segmento",
         "rename": "Renomear segmento",
         "update": "Atualizar segmento",
         "delete": "Excluir segmento",
         "name": "Nome do segmento",
-        "confirm": "Excluir esta definição? Relatórios abertos por um link copiado mantêm os filtros.",
+        "confirm": "Excluir “{{name}}”?",
         "empty": "Nenhum segmento salvo.",
         "noMatches": "Nenhum segmento encontrado.",
         "loading": "Carregando segmentos…",
@@ -4754,7 +4748,12 @@
         "quota": "Este site já tem 50 segmentos salvos.",
         "missing": "Este segmento foi excluído. Recarregue a lista.",
         "invalid": "Use um nome de 1 a 80 caracteres e de 1 a 12 regras válidas com valores de até 512 bytes.",
-        "unavailable": "Não foi possível concluir a solicitação. Tente novamente."
+        "unavailable": "Não foi possível concluir a solicitação. Tente novamente.",
+        "modified": "Modificado",
+        "saveCurrent": "Salvar os filtros atuais como segmento…",
+        "saveNew": "Salvar como novo segmento…",
+        "updateNamed": "Atualizar “{{name}}”",
+        "nameLength": "Use até 80 caracteres."
     },
     "brokenLinks": {
         "columns": {

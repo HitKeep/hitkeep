@@ -15,7 +15,6 @@ describe('FilterChipRow', () => {
                     langs: {
                         en: {
                             common: {
-                                noActiveFilter: 'No active filter',
                                 removeFilterAria: 'Remove filter',
                                 actions: { clearAll: 'Clear all' }
                             }
@@ -30,11 +29,11 @@ describe('FilterChipRow', () => {
         fixture = TestBed.createComponent(FilterChipRow);
     });
 
-    it('shows the empty hint when no chips are active', () => {
+    it('keeps the empty row quiet', () => {
         fixture.componentRef.setInput('chips', []);
         fixture.detectChanges();
 
-        expect(fixture.nativeElement.textContent).toContain('No active filter');
+        expect(fixture.nativeElement.textContent.trim()).toBe('');
         expect(fixture.nativeElement.querySelectorAll('button').length).toBe(0);
     });
 
@@ -63,7 +62,11 @@ describe('FilterChipRow', () => {
 
     it('emits clearAll from the trailing clear action', () => {
         const cleared = vi.fn();
-        fixture.componentRef.setInput('chips', [{ key: 'city:Berlin', label: 'City: Berlin', remove: vi.fn() }]);
+        const chip = { key: 'city:Berlin', label: 'City: Berlin', remove: vi.fn() };
+        fixture.componentRef.setInput('chips', [chip]);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).not.toContain('Clear all');
+        fixture.componentRef.setInput('chips', [chip, { ...chip, key: 'page' }]);
         fixture.componentInstance.clearAll.subscribe(cleared);
         fixture.detectChanges();
 
@@ -72,6 +75,5 @@ describe('FilterChipRow', () => {
 
         clearButton.click();
         expect(cleared).toHaveBeenCalledTimes(1);
-        expect(fixture.nativeElement.textContent).not.toContain('No active filter');
     });
 });

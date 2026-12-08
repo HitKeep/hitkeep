@@ -1,7 +1,7 @@
 import { MessageModule } from '@openng/optimus-ui/message';
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
 import { injectRouteFilters } from '@core/analytics/route-filters';
-import { encodeFilter, type FilterRule } from '@core/analytics/filter-rules';
+import { type FilterRule } from '@core/analytics/filter-rules';
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -12,7 +12,8 @@ import { CardModule } from '@openng/optimus-ui/card';
 import { finalize, Subscription } from 'rxjs';
 
 import { ExportSplitButton, ExportStatusBanner } from '@components/export-split-button/export-split-button';
-import { FilterChipItem, FilterChipRow } from '@components/filter-chip-row/filter-chip-row';
+import type { FilterChipItem } from '@components/filter-chip-row/filter-chip-row';
+import { ReportFilterToolbar } from '@features/segments/report-filter-toolbar';
 import { NoSiteSelected } from '@components/no-site-selected/no-site-selected';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { SetupCallout } from '@components/setup-callout/setup-callout';
@@ -73,7 +74,7 @@ interface AIAgentKpiCard extends KpiComparisonCard {
         ReportRangeToolbar,
         NoSiteSelected,
         SetupCallout,
-        FilterChipRow,
+        ReportFilterToolbar,
         KpiComparisonCards,
         SeriesChart,
         MetricCardGroup,
@@ -331,11 +332,7 @@ export class AIAgentsPage {
 
     protected readonly filterChips = computed<FilterChipItem[]>(() => {
         this.activeLanguage();
-        return this.pageFilters().map((filter) => ({
-            key: encodeFilter(filter),
-            label: this.filterLabel(filter),
-            remove: () => this.routeFilters.remove(filter)
-        }));
+        return this.pageFilters().map((filter) => this.routeFilters.chip(filter, filter.type === 'ai_bot_category' ? aiCategoryLabel(this.transloco, filter.value) : filter.value));
     });
 
     protected readonly exportUrl = computed(() => {
@@ -429,11 +426,6 @@ export class AIAgentsPage {
     /** Replaces an existing filter of the same dimension; the same value toggles off. */
     private applyFilter(type: AIActivityFilterType, value: string) {
         return this.routeFilters.set(toggleDimensionFilter(this.pageFilters(), type, value));
-    }
-
-    private filterLabel(rule: FilterRule): string {
-        const label = this.routeFilters.label(rule, rule.type === 'ai_bot_category' ? aiCategoryLabel(this.transloco, rule.value) : rule.value);
-        return ['ai_bot', 'ai_bot_category', 'path'].includes(rule.type) ? label : label + ' · ' + this.transloco.translate('aiAgents.filters.scopeHits');
     }
 
     private loadReport(siteId: string, from: string, to: string, filters: FilterRule<string>[], mode: AIActivityQueryMode = 'blocking'): void {

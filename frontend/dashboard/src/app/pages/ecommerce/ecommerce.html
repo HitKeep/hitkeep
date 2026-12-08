@@ -78,7 +78,7 @@
         </p-card>
     </div>
 
-    <app-filter-chip-row class="hk-report-filter-bar mb-6" [chips]="filterChips()" (clearAll)="clearAllFilters()" />
+    <app-report-filter-toolbar [filters]="routeFilters" [window]="reportRange.window()" class="hk-report-filter-bar mb-6" [chips]="filterChips()" (clearAll)="clearAllFilters()" />
 
     <app-metric-card-group class="mb-6" [tabs]="metricCardTabs()" (rowClicked)="onMetricCardClick($event)" />
 

@@ -135,7 +135,6 @@ describe('AIAgentsPage', () => {
                                     description: 'Forward your CDN, edge or server logs.',
                                     docsAction: 'Read the setup guide'
                                 },
-                                filters: { scopeHits: 'tracked visits only' },
                                 fetchDepth: {
                                     title: 'Crawler fetch depth',
                                     description: 'What forwarded logs add on top.',
@@ -163,7 +162,6 @@ describe('AIAgentsPage', () => {
                             },
                             common: {
                                 noSiteSelected: 'No site selected',
-                                noActiveFilter: 'No active filter',
                                 removeFilterAria: 'Remove filter',
                                 preparing: 'Preparing…',
                                 actions: { clearAll: 'Clear all', refresh: 'Refresh', exportCsv: 'Export CSV' },
@@ -352,7 +350,7 @@ describe('AIAgentsPage', () => {
         expect(fixture.nativeElement.querySelector('app-metric-card-group')).not.toBeNull();
     });
 
-    it('chips agent, category and path filters without a scope suffix and scopes only the referrer chip', async () => {
+    it('labels the active AI report rules', async () => {
         create();
         flushActivity();
 
@@ -369,7 +367,7 @@ describe('AIAgentsPage', () => {
             instance()
                 .filterChips()
                 .map((chip) => chip.label)
-        ).toEqual(['AI agent is GPTBot', 'AI category is Training crawlers', 'Page path is /docs', 'AI source is chatgpt.com · tracked visits only']);
+        ).toEqual(['AI agent is GPTBot', 'AI category is Training crawlers', 'Page path is /docs', 'AI source is chatgpt.com']);
     });
 
     it('re-requests the report exactly once per agent row click', async () => {

@@ -51,7 +51,6 @@ describe('UtmAnalytics', () => {
                                 loading: 'Loading...',
                                 loadingSiteData: 'Loading site data...',
                                 noSiteSelected: 'No site selected',
-                                noActiveFilter: 'No active filter',
                                 removeFilterAria: 'Remove filter',
                                 selectDateRange: 'Select date range',
                                 timeRanges: en.common.timeRanges,

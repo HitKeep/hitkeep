@@ -955,7 +955,8 @@
             "source": "Quelle: {{value}}",
             "browser": "Browser: {{value}}",
             "landing": "Einstiegsseite: {{value}}",
-            "channel": "Kanal: {{value}}"
+            "channel": "Kanal: {{value}}",
+            "trigger": "Filter"
         },
         "kpis": {
             "conversionRate": "Conversion-Rate"
@@ -994,7 +995,6 @@
             "channels": "Kanäle",
             "sources": "Quellen"
         },
-        "noActiveFilter": "Kein aktiver Filter",
         "noSiteSelected": "Keine Seite ausgewählt",
         "openInNewTabAria": "In neuem Tab öffnen",
         "openUserMenuAria": "Benutzermenü öffnen",
@@ -3735,9 +3735,6 @@
         "provenance": {
             "hint": "erfasst {{tracked}} · Logs {{fetched}}"
         },
-        "filters": {
-            "scopeHits": "nur erfasste Besuche"
-        },
         "enrich": {
             "title": "Crawler-Fetch-Tracking einrichten",
             "description": "Die Fetch-Analyse benötigt CDN-, Edge- oder Server-Log-Weiterleitung an den AI-Fetch-Endpunkt von HitKeep. Sobald Datensätze eintreffen, zeigt dieser Abschnitt die Crawler, die dein Tracking nicht sehen kann – mit Statuscodes, Antwortzeiten, ausgelieferten Bytes und der Korrelation von Fetch zu Besuch.",
@@ -4735,17 +4732,14 @@
         "restart": "Diese Anmeldung ist abgelaufen oder konnte nicht überprüft werden. Starte die Anmeldung in der App erneut."
     },
     "segments": {
-        "saveHint": "Zum Speichern oder Aktualisieren eines Segments muss der Bericht 1–12 Filter enthalten.",
-        "savedRules": "Gespeicherte Filter",
-        "replacementRules": "Durch diese Filter ersetzen",
         "title": "Segmente",
         "search": "Segmente suchen",
-        "save": "Aktuelle Filter speichern",
+        "save": "Segment speichern",
         "rename": "Segment umbenennen",
         "update": "Segment aktualisieren",
         "delete": "Segment löschen",
         "name": "Segmentname",
-        "confirm": "Diese Definition löschen? Über kopierte Links geöffnete Berichte behalten ihre Filter.",
+        "confirm": "„{{name}}“ löschen?",
         "empty": "Noch keine gespeicherten Segmente.",
         "noMatches": "Keine passenden Segmente.",
         "loading": "Segmente werden geladen …",
@@ -4754,7 +4748,12 @@
         "quota": "Für diese Website sind bereits 50 Segmente gespeichert.",
         "missing": "Dieses Segment wurde gelöscht. Lade die Liste erneut.",
         "invalid": "Verwende einen Namen mit 1–80 Zeichen und 1–12 gültige Regeln mit Werten bis zu 512 Byte.",
-        "unavailable": "Die Anfrage ist fehlgeschlagen. Versuche es erneut."
+        "unavailable": "Die Anfrage ist fehlgeschlagen. Versuche es erneut.",
+        "modified": "Geändert",
+        "saveCurrent": "Aktuelle Filter als Segment speichern…",
+        "saveNew": "Als neues Segment speichern…",
+        "updateNamed": "„{{name}}“ aktualisieren",
+        "nameLength": "Maximal 80 Zeichen eingeben."
     },
     "brokenLinks": {
         "columns": {

@@ -15,7 +15,8 @@ import { toggleDimensionFilter } from '@core/analytics/filter-utils';
 import { AnalyticsService, EventDimensionFilter } from '@core/services/analytics.service';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { ExportSplitButton, ExportStatusBanner } from '@components/export-split-button/export-split-button';
-import { FilterChipItem, FilterChipRow } from '@components/filter-chip-row/filter-chip-row';
+import type { FilterChipItem } from '@components/filter-chip-row/filter-chip-row';
+import { ReportFilterToolbar } from '@features/segments/report-filter-toolbar';
 import { NoSiteSelected } from '@components/no-site-selected/no-site-selected';
 import { SetupCallout } from '@components/setup-callout/setup-callout';
 import { SeriesChart, SeriesChartPoint, SeriesDefinition } from '@features/analytics/components/series-chart';
@@ -67,7 +68,7 @@ const CHATBOT_EVENTS: Record<ChatbotMetricKey, string> = {
         ReportRangeToolbar,
         ExportSplitButton,
         ExportStatusBanner,
-        FilterChipRow,
+        ReportFilterToolbar,
         NoSiteSelected,
         SetupCallout,
         SeriesChart,

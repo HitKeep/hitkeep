@@ -20,7 +20,7 @@ import { AnalyticsService } from '@core/services/analytics.service';
 import { NoSiteSelected } from '@components/no-site-selected/no-site-selected';
 import { SetupCallout } from '@components/setup-callout/setup-callout';
 import { KPI_MONEY_FALLBACK_FORMAT, KPI_PERCENT_FORMAT, KpiCard, KpiCardModel } from '@features/analytics/components/kpi-card';
-import { FilterChipRow } from '@components/filter-chip-row/filter-chip-row';
+import { ReportFilterToolbar } from '@features/segments/report-filter-toolbar';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { MetricCardGroup, MetricCardGroupRowClick, MetricCardGroupTab } from '@features/analytics/components/metric-card-group';
 import { SeriesChart, SeriesChartPoint, SeriesDefinition } from '@features/analytics/components/series-chart';
@@ -59,7 +59,7 @@ type DataLoadMode = 'blocking' | 'background';
         AppTableCell,
         TabsModule,
         ReportRangeToolbar,
-        FilterChipRow,
+        ReportFilterToolbar,
         KpiCard,
         MetricCardGroup,
         SeriesChart,

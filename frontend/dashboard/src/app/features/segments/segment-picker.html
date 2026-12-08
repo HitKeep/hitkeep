@@ -1,90 +1,101 @@
-<p-button severity="secondary" [outlined]="true" size="small" icon="pi pi-filter" [ariaLabel]="'segments.title' | transloco" [label]="'segments.title' | transloco" (onClick)="open()" />
+<button pButton type="button" size="small" severity="secondary" [outlined]="true" cdkOverlayOrigin #trigger="cdkOverlayOrigin" aria-haspopup="dialog" [attr.aria-expanded]="menuOpen()" class="max-w-full" (click)="toggleMenu()">
+    <i pButtonIcon class="pi pi-bookmark" aria-hidden="true"></i>
+    <span pButtonLabel class="max-w-[12rem] truncate">{{ active()?.name ?? ('segments.title' | transloco) }}</span>
+    @if (modified()) { <span class="text-xs text-muted-color">{{ 'segments.modified' | transloco }}</span> }
+    <i class="pi pi-chevron-down text-xs" aria-hidden="true"></i>
+</button>
+<ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="trigger" [cdkConnectedOverlayOpen]="menuOpen()" [cdkConnectedOverlayPush]="true" [cdkConnectedOverlayViewportMargin]="8" (overlayOutsideClick)="closeMenu()" (detach)="closeMenu()">
+    <div
+        role="dialog"
+        tabindex="-1"
+        cdkTrapFocus
+        [attr.aria-label]="'segments.title' | transloco"
+        class="my-1 grid w-[min(21rem,calc(100vw-1rem))] max-h-[calc(100dvh-1rem)] gap-2 overflow-y-auto rounded-xl border border-[var(--p-popover-border-color)] bg-[var(--p-popover-background)] p-3 text-[var(--p-popover-color)] shadow-[var(--p-popover-shadow)]"
+    >
+        @if ((list()?.length ?? 0) >= 5) {
+        <input pInputText type="search" class="w-full" [attr.aria-label]="'segments.search' | transloco" [placeholder]="'segments.search' | transloco" [(ngModel)]="search" />
+        }
+        <ng-container *ngTemplateOutlet="feedback" />
+        @if (!list() && busy()) { <span role="status" class="text-sm text-muted-color">{{ 'segments.loading' | transloco }}</span> } @if (list(); as items) {
+        <ul class="max-h-[min(18rem,45vh)] overflow-y-auto">
+            @for (item of matches(); track item.id) {
+            <li class="group flex min-w-0 items-center rounded-md hover:bg-[var(--p-content-hover-background)] focus-within:bg-[var(--p-content-hover-background)]">
+                <button type="button" class="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-md p-2 text-start text-sm" [disabled]="busy()" (click)="apply(item)" [attr.aria-label]="item.name" [title]="item.name">
+                    <span class="truncate font-medium">{{ item.name }}</span>
+                    <span class="rounded bg-[var(--p-content-hover-background)] px-1.5 text-xs tabular-nums text-muted-color" [title]="'common.filtersLabel' | transloco">{{ item.filters.length }}</span>
+                </button>
+                @if (editable()) {
+                <div class="flex shrink-0 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100" role="group" [attr.aria-label]="item.name">
+                    <button pButton severity="secondary" [text]="true" type="button" class="size-8! p-0!" [disabled]="busy()" [attr.aria-label]="('segments.rename' | transloco) + ' ' + item.name" (click)="edit('rename',item)">
+                        <i pButtonIcon class="pi pi-pencil" aria-hidden="true"></i>
+                    </button>
+                    <button pButton severity="danger" [text]="true" type="button" class="size-8! p-0!" [disabled]="busy()" [attr.aria-label]="('common.actions.delete' | transloco) + ' ' + item.name" (click)="edit('delete',item)">
+                        <i pButtonIcon class="pi pi-trash" aria-hidden="true"></i>
+                    </button>
+                </div>
+                }
+            </li>
+            } @empty {
+            <li class="px-2 py-3 text-sm text-muted-color" role="status">{{ (items.length ? 'segments.noMatches' : 'segments.empty') | transloco }}</li>
+            }
+        </ul>
+        @if (editable() && canSave() && (modified() || !matching())) {
+        <div class="grid gap-1 border-t border-[var(--p-content-border-color)] pt-2">
+            @if (active(); as segment) { @if (modified()) {
+            <button pButton type="button" size="small" severity="secondary" [text]="true" class="justify-start!" [disabled]="busy()" (click)="edit('update', segment)">
+                <i pButtonIcon class="pi pi-check" aria-hidden="true"></i><span pButtonLabel class="truncate">{{ 'segments.updateNamed' | transloco: {name:segment.name} }}</span>
+            </button>
+            } }
+            <button pButton type="button" size="small" severity="secondary" [text]="true" class="justify-start!" [disabled]="busy()" (click)="edit('save')">
+                <i pButtonIcon class="pi pi-plus" aria-hidden="true"></i><span pButtonLabel>{{ (modified() ? 'segments.saveNew' : 'segments.saveCurrent') | transloco }}</span>
+            </button>
+        </div>
+        } }
+    </div>
+</ng-template>
 <app-dialog-shell
-    [visible]="visible()"
-    (visibleChange)="changeVisibility($event)"
+    [visible]="!!action()"
+    (visibleChange)="closeDialog()"
     (closed)="restoreFocus()"
-    [title]="(action() ? 'segments.' + action() : 'segments.title') | transloco"
-    width="38rem"
+    [title]="action() ? ('segments.' + action() | transloco) : ''"
+    width="26rem"
     [role]="action() === 'delete' ? 'alertdialog' : 'dialog'"
     [busy]="writing()"
-    [secondaryLabel]="(action() ? 'common.actions.cancel' : 'common.actions.close') | transloco"
-    [primaryLabel]="action() ? ('segments.' + action() | transloco) : ''"
+    [secondaryLabel]="'common.actions.cancel' | transloco"
+    [primaryLabel]="(action() === 'delete' ? 'common.actions.delete' : 'common.actions.save') | transloco"
     [primarySeverity]="action() === 'delete' ? 'danger' : 'primary'"
     [primaryDisabled]="!canSubmit()"
     (primaryAction)="submit()"
 >
-    @if (visible()) {
-    <div class="grid min-w-0 gap-4">
-        @if (error()) {
-        <p-message severity="error">{{ 'segments.' + error() | transloco }}</p-message>
-        @if (!action() || needsReload()) {
-        <p-button severity="secondary" [outlined]="true" [label]="'common.actions.retry' | transloco" (onClick)="retry()" />
-        } } @if (action(); as mode) { @if (mode === 'save' || mode === 'rename') {
-        <form class="grid min-w-0 gap-1.5" (submit)="$event.preventDefault(); submit()">
+    @if (action(); as mode) {
+    <div class="grid gap-3">
+        @if (mode === 'save' || mode === 'rename') {
+        <form class="grid gap-1.5" (submit)="$event.preventDefault(); submit()">
             <label class="text-sm font-medium" for="segment-name">{{ 'segments.name' | transloco }}</label>
-            <input pInputText id="segment-name" name="name" [disabled]="writing()" [invalid]="nameTooLong()" [attr.aria-describedby]="nameTooLong() ? 'segment-name-error' : null" [pAutoFocus]="true" [(ngModel)]="draft" />
-            @if (nameTooLong()) {
-            <p-message severity="error" id="segment-name-error">{{ 'segments.invalid' | transloco }}</p-message>
-            }
+            <input
+                pInputText
+                id="segment-name"
+                name="name"
+                [disabled]="writing()"
+                [invalid]="nameTooLong() || error() === 'duplicate'"
+                [attr.aria-describedby]="nameTooLong() || error() ? 'segment-error' : null"
+                [pAutoFocus]="true"
+                [(ngModel)]="draft"
+                (ngModelChange)="error() === 'duplicate' && error.set('')"
+            />
+            @if (nameTooLong()) { <p-message severity="error" id="segment-error">{{ 'segments.nameLength' | transloco }}</p-message> }
         </form>
         } @else {
-        <strong tabindex="-1" [pAutoFocus]="true" class="wrap-anywhere">{{ selected()?.name }}</strong>
-        } @if (mode === 'delete') {
-        <p>{{ 'segments.confirm' | transloco }}</p>
-        } @if (mode === 'update') {
-        <div>
-            <p class="text-sm font-medium">{{ 'segments.savedRules' | transloco }}</p>
-            <ng-container *ngTemplateOutlet="ruleList; context: { $implicit: selected()?.filters }" />
-        </div>
+        <p class="wrap-anywhere">{{ (mode === 'delete' ? 'segments.confirm' : 'segments.updateNamed') | transloco: { name:selected()?.name } }}</p>
         }
-        <div>
-            <p class="text-sm font-medium">{{ (mode === 'update' ? 'segments.replacementRules' : 'common.filtersLabel') | transloco }}</p>
-            <ng-container *ngTemplateOutlet="ruleList; context: { $implicit: preview() }" />
-        </div>
-        } @else {
-        <div class="grid min-w-0 gap-1.5">
-            <label class="text-sm font-medium" for="segment-search">{{ 'segments.search' | transloco }}</label>
-            <input pInputText id="segment-search" type="search" [pAutoFocus]="true" [(ngModel)]="search" />
-        </div>
-        @if (busy()) {
-        <p class="text-sm text-muted-color" role="status">{{ 'segments.loading' | transloco }}</p>
-        } @if (list(); as items) {
-        <ul class="grid min-w-0 divide-y divide-[var(--p-content-border-color)]">
-            @for (item of matches(); track item.id) {
-            <li class="grid min-w-0 gap-2 py-2">
-                <div class="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                    <button pButton type="button" [disabled]="busy()" [text]="true" class="max-w-full text-start" (click)="apply(item)">
-                        <span pButtonLabel class="wrap-anywhere">{{ item.name }}</span>
-                    </button>
-                    @if (editable()) {
-                    <div role="group" [attr.aria-label]="item.name" class="flex flex-wrap gap-1">
-                        <p-button size="small" [disabled]="busy()" severity="secondary" [outlined]="true" [label]="'segments.rename' | transloco" (onClick)="edit('rename', item)" />
-                        <p-button size="small" [disabled]="busy() || !canSave()" severity="secondary" [outlined]="true" [label]="'segments.update' | transloco" (onClick)="edit('update', item)" />
-                        <p-button size="small" [disabled]="busy()" severity="danger" [text]="true" [label]="'common.actions.delete' | transloco" (onClick)="edit('delete', item)" />
-                    </div>
-                    }
-                </div>
-                <details class="text-sm">
-                    <summary class="cursor-pointer text-muted-color">{{ 'common.filtersLabel' | transloco }}</summary>
-                    <ng-container *ngTemplateOutlet="ruleList; context: { $implicit: item.filters }" />
-                </details>
-            </li>
-            } @empty {
-            <li class="text-sm text-muted-color" role="status">{{ (items.length ? 'segments.noMatches' : 'segments.empty') | transloco }}</li>
-            }
-        </ul>
-        @if (editable()) { @if (!canSave()) {
-        <p class="text-sm text-muted-color">{{ 'segments.saveHint' | transloco }}</p>
-        }
-        <p-button [disabled]="busy() || !canSave()" [label]="'segments.save' | transloco" (onClick)="edit('save')" />
-        } } }
+        <ng-container *ngTemplateOutlet="feedback" />
     </div>
     }
-    <ng-template #ruleList let-rules>
-        <ul class="list-inside list-disc wrap-anywhere text-sm">
-            @for (rule of rules; track $index) {
-            <li>{{ ruleLabel()(rule) }}</li>
-            }
-        </ul>
-    </ng-template>
 </app-dialog-shell>
+<ng-template #feedback>
+    @if (error()) {
+    <p-message severity="error" id="segment-error">{{ 'segments.' + error() | transloco }}</p-message>
+    @if (!action() || needsReload()) {
+    <p-button size="small" severity="secondary" [outlined]="true" [label]="'common.actions.retry' | transloco" (onClick)="retry()" />
+    } }
+</ng-template>

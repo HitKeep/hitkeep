@@ -11,7 +11,6 @@ function setup(editable = false) {
     });
     const fixture = TestBed.createComponent(SegmentPicker);
     fixture.componentRef.setInput('site', 'one');
-    fixture.componentRef.setInput('ruleLabel', (rule: { value: string }) => rule.value);
     fixture.componentRef.setInput('editable', editable);
     fixture.componentRef.setInput('rules', [{ type: 'path', value: '/new' }]);
     fixture.detectChanges();
@@ -26,7 +25,7 @@ it('retrieves the latest definition when a viewer applies a search result', () =
     const apply = vi.fn();
     picker.applied.subscribe(apply);
     http.expectNone(url);
-    picker['open']();
+    picker['load']();
     http.expectOne(url).flush([saved]);
     picker['search'].set('CITY');
     expect(picker['matches']()).toEqual([saved]);
@@ -35,12 +34,12 @@ it('retrieves the latest definition when a viewer applies a search result', () =
     const rules = [{ type: 'city', value: 'Berlin' }];
     http.expectOne(url + '/a').flush({ ...saved, filters: rules, revision: 2 });
     expect(apply).toHaveBeenCalledWith(rules);
-    expect(picker['visible']()).toBe(false);
+    expect(picker['active']()?.name).toBe('City');
 });
 
 it('retains a failed rename draft and the original revision until explicit reload', () => {
     const { picker, http } = setup(true);
-    picker['open']();
+    picker['load']();
     http.expectOne(url).flush([saved]);
     picker['edit']('rename', saved);
     picker['draft'].set('Towns');
@@ -50,7 +49,7 @@ it('retains a failed rename draft and the original revision until explicit reloa
     put.flush({ error: 'stale' }, { status: 409, statusText: 'Conflict' });
     expect(picker['error']()).toBe('stale');
     expect(picker['draft']()).toBe('Towns');
-    expect(picker['visible']()).toBe(true);
+    expect(picker['action']()).toBe('rename');
     picker['retry']();
     http.expectOne(url + '/a').flush(null, { status: 503, statusText: 'Unavailable' });
     expect(picker['canSubmit']()).toBe(false);
@@ -63,13 +62,37 @@ it('retains a failed rename draft and the original revision until explicit reloa
     const retry = http.expectOne(url + '/a');
     expect(retry.request.body).toEqual({ name: 'Towns', filters: saved.filters, revision: 2 });
     retry.flush({ ...saved, name: 'Towns', revision: 3 });
-    http.expectOne(url).flush([]);
+    expect(picker['action']()).toBeNull();
 });
 
 it('cancels private catalog reads when the site picker is destroyed', () => {
     const { picker, http, fixture } = setup();
-    picker['open']();
+    picker['load']();
     const req = http.expectOne(url);
     fixture.destroy();
     expect(req.cancelled).toBe(true);
+});
+
+it('compares applied rules independently of order and shorthand equality', () => {
+    const { fixture, picker, http } = setup(true);
+    picker['apply'](saved);
+    http.expectOne(url + '/a').flush({ ...saved, filters: [...saved.filters, { type: 'city', value: 'Berlin' }] });
+    expect(picker['modified']()).toBe(true);
+    fixture.componentRef.setInput('rules', [{ type: 'city', operator: 'eq', value: 'Berlin' }, ...saved.filters]);
+    expect(picker['modified']()).toBe(false);
+});
+
+it('shows search for five saved segments and keeps write actions hidden for viewers', async () => {
+    const { fixture, http } = setup();
+    const button = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+    for (const count of [4, 5]) {
+        button.click();
+        http.expectOne(url).flush(Array.from({ length: count }, (_, index) => ({ ...saved, id: String(index), name: 'Area ' + index })));
+        await fixture.whenStable();
+        const menu = document.querySelector('.cdk-overlay-pane [role=dialog]')!;
+        expect(menu.querySelector('input[type=search]') !== null).toBe(count === 5);
+        expect(menu.querySelectorAll('button').length).toBe(count);
+        button.click();
+        await fixture.whenStable();
+    }
 });

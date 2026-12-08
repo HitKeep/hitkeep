@@ -94,7 +94,7 @@
                 />
             </div>
         </div>
-        <app-filter-chip-row class="mt-2" [chips]="filterChips()" (clearAll)="clearAllFilters()" />
+        <app-report-filter-toolbar [filters]="routeFilters" [window]="reportRange.window()" class="mt-2" [chips]="filterChips()" (clearAll)="clearAllFilters()" />
     </div>
 
     <!-- Event timeseries chart — inline KPI stat replaces the separate card row -->

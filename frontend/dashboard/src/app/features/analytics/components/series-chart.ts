@@ -8,7 +8,7 @@ import { NgxEchartsDirective } from 'ngx-echarts';
 import type { ECharts, EChartsCoreOption, EChartsInitOpts } from 'echarts/core';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { ChartDesignToggle } from '@components/chart-design-toggle/chart-design-toggle';
-import { formatComparisonPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
+import { formatCompactComparisonPeriod, formatComparisonPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
 import { bindAnnotationInteractions, type AnnotationMarkerKind } from '@core/charts/annotation-interactions';
 import { annotationMarkers } from '@core/charts/annotation-markers';
 import { buildHitkeepChartMergeOptions, buildHitkeepChartOptions, chartZoomBrush, hitkeepChartTheme, resolveChartColor, type HitkeepChartAnnotations, type HitkeepChartDesign, type HitkeepChartSeries } from '@core/charts/hitkeep-chart-options';
@@ -18,6 +18,7 @@ import { SiteAnnotationsService } from '@features/annotations/site-annotations.s
 import { ChartDesignPreferencesService } from '@services/chart-design-preferences.service';
 import { PreferencesService } from '@services/preferences.service';
 import { ThemeManagerService } from '@services/theme-manager.service';
+import { ReportRangePreferencesService } from '@services/report-range-preferences.service';
 import { ReportSubjectService, injectSkeletonGate } from '@services/report-subject.service';
 import { localeForLanguage } from '@core/i18n/duration-format';
 
@@ -52,6 +53,23 @@ interface InspectedPeriod {
     imports: [ChartLegend, AnnotationStrip, ButtonModule, ChartDesignToggle, NgxEchartsDirective, TranslocoPipe],
     providers: [provideHitkeepEcharts()],
     host: { '(document:keydown.escape)': 'clearBrush()' },
+    styles: [
+        `
+            :host ::ng-deep .zoom-dragging .hk-echarts-tooltip {
+                display: none !important;
+            }
+            :host ::ng-deep .zoom-plot canvas {
+                cursor: crosshair !important;
+            }
+            .zoom-preview {
+                position: absolute;
+                top: 0.25rem;
+                inset-inline-start: 0;
+                pointer-events: none;
+                transform: translateX(clamp(0.25rem, calc(var(--preview-center) - 50%), calc(var(--chart-width) - 100% - 0.25rem)));
+            }
+        `
+    ],
     template: `
         @let inspectable = hasData() && !showSkeleton();
         <div
@@ -68,12 +86,24 @@ interface InspectedPeriod {
             (keydown)="inspectable && onInspectionKey($event)"
             (blur)="closeInspection()"
         >
+            @if (zoomEnabled() && reportRange.preZoom()) {
+                <p-button class="absolute end-1 top-0 z-1" severity="secondary" size="small" icon="pi pi-undo" [outlined]="true" [rounded]="true" [label]="'chartZoom.reset' | transloco" (onClick)="reportRange.resetZoom()" />
+            }
             @if (showSkeleton()) {
                 <div class="flex items-center justify-center h-full" aria-live="polite">
                     <i class="pi pi-spin pi-spinner text-4xl text-[var(--p-primary-color)]" aria-hidden="true"></i>
                 </div>
             } @else if (hasData()) {
                 <div echarts aria-hidden="true" class="h-full w-full" [options]="chartFrameOptions()" [initOpts]="chartInitOptions" [autoResize]="true" (chartInit)="onChartInit($event)"></div>
+                @if (preview(); as selection) {
+                    <span
+                        class="zoom-preview z-2 max-w-[calc(100%-0.5rem)] truncate rounded-full border border-[var(--p-content-border-color)] bg-[var(--p-content-background)] px-2.5 py-1 text-xs font-medium tabular-nums text-[var(--p-text-color)] shadow-sm"
+                        data-testid="chart-zoom-preview"
+                        [style.--preview-center]="selection.center + 'px'"
+                        [style.--chart-width]="selection.width + 'px'"
+                        >{{ selection.label }}</span
+                    >
+                }
             } @else {
                 <div class="absolute inset-0 flex flex-col items-center justify-center text-[var(--p-text-muted-color)] bg-[var(--p-surface-ground)]/50 rounded-lg border-2 border-dashed border-[var(--p-surface-border)] p-6 text-center">
                     <h3 class="font-semibold text-[var(--p-text-color)] text-lg mb-1">{{ emptyTitle() || ('common.empty.noDataTitle' | transloco) }}</h3>
@@ -255,6 +285,7 @@ export class SeriesChart {
         const current = this.hasCurrentData();
         return {
             ...frame,
+            grid: { ...frame.grid, top: this.zoomEnabled() ? 36 : frame.grid.top },
             legend: { ...frame.legend, selected: Object.fromEntries(series.map((item) => [item.label, choices.get(item.id) ?? this.defaultVisible(item, current)])) },
             tooltip: { ...frame.tooltip, formatter: this.formatPointTooltip, triggerOn: 'mousemove|click' }
         };
@@ -286,15 +317,19 @@ export class SeriesChart {
     private readonly finePointer = toSignal(inject(BreakpointObserver).observe('(hover: hover) and (pointer: fine)'), { requireSync: true });
     protected readonly canZoom = computed(() => this.zoomEnabled() && !this.isLoading() && !!this.currentPeriod() && this.hasCurrentData() && this.data().length >= 2 && this.finePointer().matches);
     private readonly subject = inject(ReportSubjectService);
+    protected readonly reportRange = inject(ReportRangePreferencesService);
+    protected readonly preview = signal<{ center: number; width: number; label: string } | null>(null);
     private armedChart: ECharts | null = null;
 
     protected clearBrush(): void {
         const chart = this.armedChart;
         this.armedChart = null;
+        this.preview.set(null);
         if (!chart || chart.isDisposed()) return;
+        chart.getDom().classList.remove('zoom-dragging');
         chart.dispatchAction({ type: 'takeGlobalCursor', key: 'brush', brushOption: { brushType: false } });
         // A live cover belongs to the controller until mouseup, even after clearing its areas.
-        chart.setOption({ brush: [] }, { replaceMerge: ['brush'] });
+        chart.setOption({ brush: [], tooltip: { show: true } }, { replaceMerge: ['brush'] });
     }
 
     constructor() {
@@ -304,36 +339,79 @@ export class SeriesChart {
             if (!chart || chart.isDisposed() || !this.canZoom()) return;
             const data = this.data();
             const period = this.currentPeriod()!;
+            const utcBuckets = !this.isShortRange() && Date.parse(data[0].time) % 86_400_000 === 0;
             this.subject.subject();
             this.chartFrameOptions();
             const brush = chartZoomBrush(this.prefs.isDarkMode());
             const dom = chart.getDom();
+            const inPlot = (event: PointerEvent) => {
+                const rect = dom.getBoundingClientRect();
+                return chart.containPixel({ gridIndex: 0 }, [event.clientX - rect.left, event.clientY - rect.top]);
+            };
+            const hover = (event: PointerEvent) => dom.classList.toggle('zoom-plot', event.pointerType !== 'touch' && inPlot(event));
+            const leave = () => dom.classList.remove('zoom-plot');
             // Arm before zrender receives a mouse press. Touch on a hybrid still scrolls the page.
             const start = (event: PointerEvent) => {
                 if (event.pointerType === 'touch' || !event.isPrimary || event.button !== 0) {
                     this.clearBrush();
                     return;
                 }
-                if (this.armedChart === chart) return;
+                if (this.armedChart === chart || !inPlot(event)) return;
                 this.armedChart = chart;
-                chart.setOption({ brush });
+                dom.classList.add('zoom-dragging');
+                chart.dispatchAction({ type: 'hideTip' });
+                chart.setOption({ brush, tooltip: { show: false } });
                 chart.dispatchAction({ type: 'takeGlobalCursor', key: 'brush', brushOption: { brushType: 'lineX', brushMode: 'single', transformable: false } });
             };
             const cancel = () => this.clearBrush();
+            const areaOf = (event: unknown) => (event as { areas?: { range: number[]; coordRange: number[] }[] }).areas?.[0];
+            const update = (event: unknown) => {
+                if (this.armedChart !== chart) return;
+                const area = areaOf(event);
+                const range = area && snapChartRange(data, period, area.coordRange, area.range);
+                this.preview.set(
+                    range && area
+                        ? {
+                              center: (area.range[0] + area.range[1]) / 2,
+                              width: dom.clientWidth,
+                              label: formatCompactComparisonPeriod(range, this.localeService.getLocale(), utcBuckets ? 'UTC' : undefined)
+                          }
+                        : null
+                );
+            };
             const finish = (event: unknown) => {
                 if (this.armedChart !== chart || !this.canZoom()) return;
-                const area = (event as { areas?: { range: number[]; coordRange: number[] }[] }).areas?.[0];
-                this.clearBrush();
+                const area = areaOf(event);
                 const range = area && snapChartRange(data, period, area.coordRange, area.range);
+                cancel();
                 if (range) this.rangeZoom.emit(range);
             };
+            const release = (event: PointerEvent) => {
+                if (this.armedChart === chart && !inPlot(event)) cancel();
+            };
             dom.addEventListener('pointerdown', start, true);
+            dom.addEventListener('pointermove', hover);
+            dom.addEventListener('pointerleave', leave);
             dom.addEventListener('pointercancel', cancel, true);
+            this.document.addEventListener('pointerup', release, true);
+            // zrender commits the brush on mouseup. A plain click may emit no brush event.
+            this.document.addEventListener('mouseup', cancel);
+            this.document.defaultView?.addEventListener('blur', cancel);
+            chart.on('brush', update);
             chart.on('brushEnd', finish);
             onCleanup(() => {
                 dom.removeEventListener('pointerdown', start, true);
+                dom.removeEventListener('pointermove', hover);
+                dom.removeEventListener('pointerleave', leave);
                 dom.removeEventListener('pointercancel', cancel, true);
-                if (!chart.isDisposed()) chart.off('brushEnd', finish);
+                this.document.removeEventListener('pointerup', release, true);
+                this.document.removeEventListener('mouseup', cancel);
+                this.document.defaultView?.removeEventListener('blur', cancel);
+                if (!chart.isDisposed()) {
+                    chart.off('brush', update);
+                    chart.off('brushEnd', finish);
+                }
+                leave();
                 cancel();
             });
         });
@@ -490,7 +568,7 @@ export class SeriesChart {
         root.style.whiteSpace = 'normal';
         root.style.maxWidth = 'min(18rem, 65vw)';
         const index = items[0]?.dataIndex;
-        if (index === undefined) return root;
+        if (this.armedChart || index === undefined) return root;
         const ids = this.readableSeries(items.map(({ seriesId }) => seriesId));
         for (const { title, rows } of this.pointDetails(index, ids)) {
             const section = this.document.createElement('div');

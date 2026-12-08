@@ -10,7 +10,8 @@ import { TranslocoDecimalPipe, TranslocoLocaleService } from '@jsverse/transloco
 import { CardModule } from '@openng/optimus-ui/card';
 import { SiteService } from '@features/sites/services/site.service';
 import { injectStatsQuery, type StatsQueryMode } from '@features/analytics/services/stats-query';
-import { FilterChipRow, type FilterScopeChip } from '@components/filter-chip-row/filter-chip-row';
+import type { FilterScopeChip } from '@components/filter-chip-row/filter-chip-row';
+import { ReportFilterToolbar } from '@features/segments/report-filter-toolbar';
 import { PageState } from '@components/page-state/page-state';
 import { translateRangeLabel } from '@components/range-toolbar/range-labels';
 import { KpiComparisonCards } from '@features/analytics/components/kpi-comparison-cards';
@@ -28,7 +29,7 @@ type MetricFilter = FilterRule;
 @Component({
     selector: 'app-utm-analytics',
     standalone: true,
-    imports: [InvalidFilterNotice, TranslocoPipe, TranslocoDecimalPipe, CardModule, FilterChipRow, PageState, ReportRangeToolbar, KpiComparisonCards, MetricCardGroup, SeriesChart],
+    imports: [InvalidFilterNotice, TranslocoPipe, TranslocoDecimalPipe, CardModule, ReportFilterToolbar, PageState, ReportRangeToolbar, KpiComparisonCards, MetricCardGroup, SeriesChart],
     templateUrl: './utm-analytics.html',
     styleUrl: './utm-analytics.css',
     changeDetection: ChangeDetectionStrategy.OnPush

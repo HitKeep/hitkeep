@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, forwardRef, inject, input, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, forwardRef, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
 import { ControlValueAccessor, FormsModule, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { AutoComplete } from '@openng/optimus-ui/autocomplete';
@@ -94,6 +94,11 @@ export class FilterValueCombobox implements ControlValueAccessor {
         this.query.set(null);
         this.value.set(value);
         this.onChange(value);
+    }
+
+    private readonly combobox = viewChild.required(AutoComplete);
+    focus() {
+        this.combobox().inputEL?.nativeElement.focus();
     }
 
     writeValue(value: string | null) {

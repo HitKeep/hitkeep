@@ -27,7 +27,8 @@ import { REALTIME_EVENT_KINDS } from '@services/realtime.service';
 import { injectReportRange } from '@services/report-range-preferences.service';
 import { injectSkeletonGate } from '@services/report-subject.service';
 import { SetupStateService } from '@services/setup-state.service';
-import { FilterChipRow, type FilterChipItem } from '@components/filter-chip-row/filter-chip-row';
+import type { FilterChipItem } from '@components/filter-chip-row/filter-chip-row';
+import { ReportFilterToolbar } from '@features/segments/report-filter-toolbar';
 import { AnimatedNumber } from '@components/animated-number/animated-number';
 import { NoSiteSelected } from '@components/no-site-selected/no-site-selected';
 import { SetupCallout } from '@components/setup-callout/setup-callout';
@@ -64,7 +65,7 @@ const AUTOMATIC_EVENT_NAMES = Object.keys(AUTOMATIC_EVENT_META);
         DocsLink,
         MessageModule,
         MetricCardGroup,
-        FilterChipRow,
+        ReportFilterToolbar,
         ReportRangeToolbar,
         SeriesChart,
         AnimatedNumber,
