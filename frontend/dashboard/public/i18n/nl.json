@@ -29,8 +29,6 @@
         "connected": "Assistent verbonden",
         "claudeCliLabel": "Claude Code CLI",
         "codexCliLabel": "Codex CLI",
-        "copySetupPrompt": "Installatieprompt voor assistent kopiëren",
-        "setupPrompt": "Maak verbinding met mijn HitKeep-instantie via MCP op {{ endpoint }}. Voltooi de OAuth-aanmelding wanneer daarom wordt gevraagd, installeer de officiële HitKeep-analytics-skills met `{{ skillsCommand }}` en controleer of je mijn HitKeep-sites kunt ophalen. Vraag daarna welke site ik wil instellen of analyseren.",
         "nextStepDashboard": "Terug naar dashboard",
         "copyStarterPrompt": "Startprompt kopiëren"
     },
@@ -1177,7 +1175,10 @@
                 "connect_agent": "Assistent verbinden"
             },
             "showChecklist": "Alle stappen tonen",
-            "hideChecklist": "Stappen verbergen"
+            "hideChecklist": "Stappen verbergen",
+            "agentSetup": {
+                "pillLabel": "Verbind je agent met HitKeep"
+            }
         },
         "journeys": {
             "title": "Bezoekersroutes",
@@ -1450,8 +1451,7 @@
                 "browser": "Browser",
                 "utm_source": "UTM-bron",
                 "utm_campaign": "UTM-campagne",
-                "ai_source": "AI-bron",
-                "channel": "Kanaal"
+                "ai_source": "AI-bron"
             }
         },
         "setup": {
@@ -2307,31 +2307,27 @@
                     "declarativeEventsDescription": "Verstuurt aangepaste gebeurtenissen bij klikken op gemarkeerde elementen en bij inzendingen van gemarkeerde formulieren. Markeer ze met data-hk-event of data-hitkeep-event."
                 },
                 "assistant": {
-                    "copyAction": "Prompt voor codeassistent kopiëren",
-                    "prompt": "Installeer de HitKeep-tracker op {{ domain }}. Controleer eerst of het project al een HitKeep-integratie heeft. Werk die alleen bij als dat nodig is. Voeg anders het volgende script één keer toe aan de gedeelde paginasjabloon. Neem de script-URL en alle attributen exact over en behoud de manier waarop de site toestemming verwerkt.\n\n{{ snippet }}\n\nOpen een pagina op de bedoelde hostnaam. Controleer op het tabblad Netwerk van de browser of het trackerscript wordt geladen en het verzoek voor de paginaweergave slaagt. Test ingeschakelde automatische gebeurtenissen door de bijbehorende acties uit te voeren en de gebeurtenisverzoeken te controleren. Bevestig in HitKeep via ‘{{ verifier }}’ dat er recent een hit is geaccepteerd. Meld wat je hebt gecontroleerd en wat nog moet worden nagegaan."
+                    "copyAction": "Prompt voor codeassistent kopiëren"
                 },
                 "npm": {
                     "description": "Bundel de getypeerde tracker in een React-, Vue-, Angular- of Astro-app. Geen scripttag, volledige TypeScript-typen en contentblockers filteren hem niet.",
                     "installStep": "1. Installeer het pakket",
                     "initStep": "2. Initialiseer het één keer bij het opstarten",
                     "docsAction": "Handleiding npm-pakket",
-                    "registryAction": "Bekijken op npm",
-                    "assistantPrompt": "Installeer de HitKeep npm-tracker op {{ domain }}. Controleer of het project al een HitKeep-integratie heeft. Zo niet, installeer het pakket met `{{ installCommand }}` en initialiseer het eenmalig bij het opstarten:\n\n{{ initSnippet }}\n\nBehoud bestaand toestemmingsgedrag, open een pagina op {{ domain }} om pageview-verzoeken in het Netwerk-paneel te controleren en bevestig een recente geaccepteerde hit in HitKeep onder “{{ verifier }}” (of via HitKeep MCP)."
+                    "registryAction": "Bekijken op npm"
                 },
                 "wordpress": {
                     "description": "Installeer de plug-in HitKeep Analytics uit de WordPress-plugindirectory en plak deze instantie-URL onder Instellingen → HitKeep. Zonder themabewerking of tagmanager.",
                     "urlLabel": "URL van de HitKeep-instantie",
                     "urlHint": "Voeg geen /hk.js toe: de plug-in doet dat automatisch.",
                     "directoryAction": "Plug-in ophalen",
-                    "docsAction": "WordPress-handleiding",
-                    "assistantPrompt": "Installeer en configureer de officiële HitKeep Analytics WordPress-plugin op {{ domain }}. Controleer via WP-CLI of WordPress-beheer of de plugin al is geïnstalleerd, installeer en activeer `hitkeep`, stel de HitKeep-instantie-URL in op `{{ hostUrl }}` (zonder `/hk.js`), leeg de paginacache, open een openbare pagina op {{ domain }} en bevestig een recente geaccepteerde hit in HitKeep onder “{{ verifier }}” (of via HitKeep MCP)."
+                    "docsAction": "WordPress-handleiding"
                 },
                 "server": {
                     "description": "Verstuur vertrouwde paginaweergaven en gebeurtenissen vanuit een backend, CMS, reverse proxy of log-replaytaak. De aanroeper levert de oorspronkelijke tijdstempel, het bezoekers-IP en de user-agent.",
                     "tokenHint": "Vereist een API-clienttoken met de rechten site.manage_data voor deze site. Bewaar het token aan serverzijde.",
                     "docsAction": "Handleiding serverzijdig tracken",
-                    "tokenAction": "Handleiding API-clients",
-                    "assistantPrompt": "Stel server-side tracking van HitKeep in voor {{ domain }}. Inspecteer de backend-verzoek- of eventpipeline en verstuur vertrouwde server-side pageviews of events met `HITKEEP_API_TOKEN` uit omgevingsvariabelen (nooit hardcoded) volgens deze structuur:\n\n{{ snippet }}\n\nGeef `visitor_ip` en `user_agent` nauwkeurig door zonder geheimen te loggen, stuur een testverzoek en bevestig een geaccepteerde hit in HitKeep onder “{{ verifier }}” (of via HitKeep MCP)."
+                    "tokenAction": "Handleiding API-clients"
                 }
             },
             "options": {

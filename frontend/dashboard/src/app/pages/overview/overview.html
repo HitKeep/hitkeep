@@ -31,6 +31,7 @@
         <i class="pi pi-globe" aria-hidden="true"></i>
         <h2 id="overview-no-sites-title">{{ "overview.empty.noSitesTitle" | transloco }}</h2>
         <p>{{ "overview.empty.noSitesDescription" | transloco }}</p>
+        <app-agent-setup-pill />
         <p-button [label]="'overview.actions.addSite' | transloco" icon="pi pi-plus" [disabled]="layoutContext.isContextPending()" (onClick)="openAddSite()" />
     </section>
     } @else if (!hasVisibleRows()) {

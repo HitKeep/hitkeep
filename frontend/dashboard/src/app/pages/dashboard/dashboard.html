@@ -11,7 +11,9 @@
                 <p class="text-base font-semibold text-color">{{ onboardingStepLabel(step) }}</p>
                 }
             </div>
-            @if (currentOnboardingStep(); as step) {
+            @if (currentOnboardingStep(); as step) { @if (step.key === 'connect_agent') {
+            <app-agent-setup-pill />
+            }
             <p-button data-testid="onboarding-primary-action" [label]="onboardingStepAction(step)" size="small" (onClick)="runOnboardingAction(step)" />
             }
         </div>

@@ -68,6 +68,7 @@ func (s *Server) registerDiscoveryRoutes(mux *http.ServeMux) {
 		}
 	}
 	register("/robots.txt", s.discoveryRobots)
+	register("/agent-setup/prompt.md", s.agentSetupPrompt)
 	register("/sitemap.xml", s.agentDiscovery(s.discoverySitemap))
 	register("/.well-known/oauth-protected-resource", s.agentDiscovery(func(w http.ResponseWriter, r *http.Request) {
 		if s.ctx.OAuthProvider == nil {
@@ -376,7 +377,7 @@ func (s *Server) ardEntries(base *url.URL) []discoveryEntry {
 // Discovery well-known locations remain reachable at the origin for prefixed instances.
 func (s *Server) isDiscoveryRoot(requestPath string) bool {
 	switch requestPath {
-	case "/.well-known/acp.json", "/.well-known/ucp", "/.well-known/agent-card.json", "/auth.md", "/llms.txt", "/.well-known/agent-skills/index.json", "/.well-known/skills/index.json", "/.well-known/poppy.json", "/robots.txt", "/sitemap.xml", "/.well-known/oauth-protected-resource", "/.well-known/api-catalog", "/.well-known/ai-catalog.json", "/.well-known/ard.json", "/.well-known/integrations.json", "/.well-known/mcp/server-card.json":
+	case "/agent-setup/prompt.md", "/.well-known/acp.json", "/.well-known/ucp", "/.well-known/agent-card.json", "/auth.md", "/llms.txt", "/.well-known/agent-skills/index.json", "/.well-known/skills/index.json", "/.well-known/poppy.json", "/robots.txt", "/sitemap.xml", "/.well-known/oauth-protected-resource", "/.well-known/api-catalog", "/.well-known/ai-catalog.json", "/.well-known/ard.json", "/.well-known/integrations.json", "/.well-known/mcp/server-card.json":
 		return true
 	default:
 		return false

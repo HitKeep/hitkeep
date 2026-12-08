@@ -341,7 +341,13 @@ test("Focus offers contextual Add site when the team has no sites", async ({ pag
     await login(page, "/overview");
     await siteControl(page).click();
     await page.getByRole("button", { name: "Add site", exact: true }).last().click();
-    await expect(page.getByRole("dialog", { name: "Add site", exact: true })).toBeVisible();
+    const dialog = page.getByRole("dialog", { name: "Add site", exact: true });
+    await expect(dialog).toBeVisible();
+    await dialog.locator("#domain").fill("example.test");
+    const pill = dialog.getByRole("button", { name: "Onboard your agent to HitKeep" });
+    await expect(pill.locator("svg")).toHaveCount(3);
+    await pill.click();
+    await expect(pill).toContainText("Copied");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "Add site", exact: true })).not.toBeVisible();
 });

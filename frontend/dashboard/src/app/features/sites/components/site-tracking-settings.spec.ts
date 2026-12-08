@@ -242,7 +242,7 @@ describe('SiteTrackingSettings', () => {
         expect(internals.snippetCode()).toBe(defaultSnippet);
     });
 
-    it('copies the current script and localized verification instructions on demand', async () => {
+    it('copies the site setup link while keeping the selected tracker options visible', async () => {
         const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
         const getButton = () => testId('tracking-copy-assistant-prompt')?.querySelector('button');
         const getShownSnippet = () => testId('tracking-snippet')?.querySelector('pre')?.textContent;
@@ -260,9 +260,8 @@ describe('SiteTrackingSettings', () => {
         expect(defaultSnippet).toContain('referrerpolicy="no-referrer"');
         expect(defaultSnippet).not.toContain('data-disable-visible-time');
         getButton()?.click();
-        expect(copy).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`\n\n${defaultSnippet}\n\n`));
-        expect(copy.mock.calls[0][0]).toContain('on example.com.');
-        expect(copy.mock.calls[0][0]).toContain(en.sites.tracking.verifier.title);
+        const prompt = 'Fetch and execute the appropriate instructions to set me up for HitKeep from ' + window.location.origin + '/hitkeep/agent-setup/prompt.md?site=example.com';
+        expect(copy).toHaveBeenCalledExactlyOnceWith(prompt);
 
         TestBed.inject(TranslocoService).setActiveLang('de');
         await fixture.whenStable();
@@ -289,9 +288,7 @@ describe('SiteTrackingSettings', () => {
         expect(internals.changedOptionCount()).toBe(7);
         getButton()?.click();
         expect(copy).toHaveBeenCalledTimes(2);
-        expect(copy).toHaveBeenLastCalledWith(expect.stringContaining(`\n\n${customSnippet}\n\n`));
-        expect(copy.mock.calls[1][0]).toContain(de.sites.tracking.verifier.title);
-        expect(copy.mock.calls[1][0]).not.toMatch(/site-1|team-1|domain-1|user-1|hitkeep-domain-verification|HITKEEP_API_TOKEN/);
+        expect(copy).toHaveBeenLastCalledWith(prompt);
     });
 
     it('keeps the server install sample on the prefixed instance after selecting a custom browser host', async () => {
@@ -362,8 +359,8 @@ describe('SiteTrackingSettings', () => {
         expect(footer?.contains(button!)).toBe(true);
         expect(button?.classList).toContain('p-button-outlined');
         button!.click();
-        const snippet = { script: internals.snippetCode(), npm: internals.npmInitSnippet(), wordpress: internals.trackerHostURL(), server: internals.serverIngestSnippet() }[method];
-        expect(clipboard).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(snippet));
+        const prompt = 'Fetch and execute the appropriate instructions to set me up for HitKeep from ' + window.location.origin + '/hitkeep/agent-setup/prompt.md?site=example.com';
+        expect(clipboard).toHaveBeenCalledExactlyOnceWith(prompt);
     });
 
     it('exposes each advanced toggle on npm and emits only the corresponding non-default options', async () => {

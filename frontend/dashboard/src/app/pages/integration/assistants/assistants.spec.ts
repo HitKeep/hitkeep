@@ -34,7 +34,7 @@ describe('AssistantsPage', () => {
                 AssistantsPage,
                 TranslocoTestingModule.forRoot({
                     langs: {
-                        en: { nav: { integration: 'Integration' }, assistants: { title: 'Assistants', copied: 'Endpoint copied.', starter: 'How did traffic change?', setupPrompt: 'Use {{ endpoint }} and run {{ skillsCommand }}.' } },
+                        en: { nav: { integration: 'Integration' }, assistants: { title: 'Assistants', copied: 'Endpoint copied.', starter: 'How did traffic change?' } },
                         de: { nav: { integration: 'Integrationen' }, assistants: { title: 'Assistenten', copied: 'Endpunkt kopiert.' } }
                     },
                     translocoConfig: { availableLangs: ['en', 'de'], defaultLang: 'en', reRenderOnLangChange: true },
@@ -122,10 +122,12 @@ describe('AssistantsPage', () => {
     });
 
     it('copies the setup instructions, skills command and starter question', () => {
-        clickCopy('setup-prompt');
+        const pill = clickCopy('setup-prompt');
+        expect(fixture.nativeElement.querySelectorAll('app-agent-setup-pill svg')).toHaveLength(3);
+        expect(pill.textContent).toContain('common.copyControl.copied');
         clickCopy('skills-command');
         clickCopy('starter-prompt');
-        expect(copy.mock.calls).toEqual([[`Use ${canonicalEndpoint} and run npx skills add HitKeep/skills.`], ['npx skills add HitKeep/skills'], ['How did traffic change?']]);
+        expect(copy.mock.calls).toEqual([['Fetch and execute the appropriate instructions to set me up for HitKeep from ' + window.location.origin + '/agent-setup/prompt.md'], ['npx skills add HitKeep/skills'], ['How did traffic change?']]);
     });
 });
 

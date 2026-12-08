@@ -29,8 +29,6 @@
         "connected": "Assistente conectado",
         "claudeCliLabel": "Claude Code CLI",
         "codexCliLabel": "Codex CLI",
-        "copySetupPrompt": "Copiar prompt de configuração do assistente",
-        "setupPrompt": "Conecte-se à minha instância HitKeep via MCP em {{ endpoint }}. Conclua o login OAuth quando solicitado, instale as skills oficiais do HitKeep com `{{ skillsCommand }}` e verifique se consegue listar meus sites no HitKeep. Em seguida, pergunte qual site devo configurar ou analisar.",
         "nextStepDashboard": "Voltar ao painel",
         "copyStarterPrompt": "Copiar prompt inicial"
     },
@@ -1177,7 +1175,10 @@
                 "connect_agent": "Conectar assistente"
             },
             "showChecklist": "Mostrar todas as etapas",
-            "hideChecklist": "Ocultar etapas"
+            "hideChecklist": "Ocultar etapas",
+            "agentSetup": {
+                "pillLabel": "Conecte seu agente ao HitKeep"
+            }
         },
         "journeys": {
             "title": "Percursos de entrada",
@@ -1450,8 +1451,7 @@
                 "browser": "Navegador",
                 "utm_source": "Origem UTM",
                 "utm_campaign": "Campanha UTM",
-                "ai_source": "Origem de IA",
-                "channel": "Canal"
+                "ai_source": "Origem de IA"
             }
         },
         "setup": {
@@ -2307,31 +2307,27 @@
                     "declarativeEventsDescription": "Envia eventos personalizados ao clicar em elementos marcados ou enviar formulários marcados. Use data-hk-event ou data-hitkeep-event para marcá-los."
                 },
                 "assistant": {
-                    "copyAction": "Copiar prompt para o assistente de código",
-                    "prompt": "Instale o rastreador do HitKeep em {{ domain }}. Verifique primeiro se o projeto já tem uma integração com o HitKeep. Se tiver, atualize-a apenas se for necessário. Caso contrário, adicione o script a seguir uma única vez no modelo compartilhado das páginas. Mantenha o URL e todos os atributos do script como estão e preserve o funcionamento do consentimento no site.\n\n{{ snippet }}\n\nAbra uma página no nome de host previsto. No painel Rede do navegador, confirme que o script do rastreador carrega e que a solicitação de visualização de página é bem-sucedida. Teste os eventos automáticos ativados executando as ações correspondentes e verificando as solicitações de evento. No HitKeep, use “{{ verifier }}” para confirmar que um acesso recente foi aceito. Informe o que você verificou e o que ainda precisa ser conferido."
+                    "copyAction": "Copiar prompt para o assistente de código"
                 },
                 "npm": {
                     "description": "Inclua o rastreador tipado em um app React, Vue, Angular ou Astro. Sem tag de script, com tipos TypeScript completos e sem filtragem por bloqueadores de conteúdo.",
                     "installStep": "1. Instale o pacote",
                     "initStep": "2. Inicialize-o uma vez na inicialização",
                     "docsAction": "Guia do pacote npm",
-                    "registryAction": "Ver no npm",
-                    "assistantPrompt": "Instale o rastreador npm do HitKeep em {{ domain }}. Verifique se já existe uma integração do HitKeep no projeto. Caso não exista, instale o pacote com `{{ installCommand }}` e inicialize-o uma vez na inicialização do app:\n\n{{ initSnippet }}\n\nPreserve o comportamento de consentimento, abra uma página em {{ domain }} para confirmar as requisições na aba Rede e verifique um acesso recente aceito no HitKeep em “{{ verifier }}” (ou via HitKeep MCP)."
+                    "registryAction": "Ver no npm"
                 },
                 "wordpress": {
                     "description": "Instale o plugin HitKeep Analytics no diretório de plugins do WordPress e cole esta URL da instância em Configurações → HitKeep. Sem editar o tema e sem gerenciador de tags.",
                     "urlLabel": "URL da instância do HitKeep",
                     "urlHint": "Não acrescente /hk.js: o plugin adiciona isso automaticamente.",
                     "directoryAction": "Obter o plugin",
-                    "docsAction": "Guia do WordPress",
-                    "assistantPrompt": "Instale e configure o plugin oficial HitKeep Analytics para WordPress em {{ domain }}. Verifique se o plugin já está instalado (via WP-CLI ou painel WordPress), instale e ative `hitkeep`, defina a URL da instância HitKeep como `{{ hostUrl }}` (sem `/hk.js`), limpe o cache, abra uma página pública em {{ domain }} e verifique um acesso recente aceito no HitKeep em “{{ verifier }}” (ou via HitKeep MCP)."
+                    "docsAction": "Guia do WordPress"
                 },
                 "server": {
                     "description": "Envie visualizações de página e eventos confiáveis a partir de um backend, CMS, proxy reverso ou tarefa de reprocessamento de logs. Quem chama informa o carimbo de data/hora original, o IP do visitante e o user agent.",
                     "tokenHint": "Requer um token de cliente de API com a permissão site.manage_data para este site. Mantenha o token no servidor.",
                     "docsAction": "Guia de rastreamento no servidor",
-                    "tokenAction": "Guia de clientes de API",
-                    "assistantPrompt": "Configure o rastreamento server-side do HitKeep para {{ domain }}. Inspecione o pipeline backend de requisições ou eventos e envie visualizações de página ou eventos confiáveis usando `HITKEEP_API_TOKEN` de variáveis de ambiente (nunca fixo no código) neste formato:\n\n{{ snippet }}\n\nEnvie corretamente `visitor_ip` e `user_agent` sem registrar segredos em logs, execute uma requisição de teste e confirme um acesso aceito no HitKeep em “{{ verifier }}” (ou via HitKeep MCP)."
+                    "tokenAction": "Guia de clientes de API"
                 }
             },
             "options": {

@@ -29,14 +29,7 @@
                     <app-code-block [code]="codexCliCommand()" [label]="'assistants.codexCliLabel' | transloco" data-testid="assistants-codex-cli" />
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <app-copy-control
-                        [value]="'assistants.setupPrompt' | transloco: { endpoint: url, skillsCommand: skillsInstallCommand }"
-                        labelKey="assistants.copySetupPrompt"
-                        ariaLabelKey="assistants.copySetupPrompt"
-                        [outlined]="true"
-                        size="small"
-                        data-testid="assistants-copy-setup-prompt"
-                    />
+                    <app-agent-setup-pill data-testid="assistants-copy-setup-prompt" />
                     @if (connected()) {
                     <a pButton routerLink="/dashboard" size="small"><span pButtonLabel>{{ 'assistants.nextStepDashboard' | transloco }}</span><i pButtonIcon class="pi pi-arrow-right" aria-hidden="true"></i></a>
                     }
