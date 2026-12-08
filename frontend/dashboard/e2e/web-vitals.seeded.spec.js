@@ -51,6 +51,7 @@ test("web vitals dashboard renders seeded data and filters", async ({ page }) =>
     await selectSeededSite(page);
     await selectRange(page, SEEDED_RANGE);
 
+    await expect(page.locator('[role="application"][aria-description*="Drag across at least two chart intervals"]')).toBeVisible();
     await expect(page.getByRole("button", { name: "Inspect LCP over time" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Inspect INP over time" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Inspect CLS over time" })).toBeVisible();
@@ -94,6 +95,7 @@ test("shared dashboard exposes seeded Web Vitals", async ({ page }) => {
     await page.waitForTimeout(TABLE_SETTLE_MS);
 
     await expect(page).toHaveURL(new RegExp(`/share/${E2E_SHARE_TOKEN}/web-vitals`));
+    await expect(page.locator('[role="application"][aria-description*="Drag across at least two chart intervals"]')).toBeVisible();
     await expect(page.getByRole("button", { name: "Inspect LCP over time" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "LCP p75 trend" })).toBeVisible();
     await expect(page.locator("app-table tbody tr.app-table__row").filter({ hasText: "/" }).first()).toBeVisible();

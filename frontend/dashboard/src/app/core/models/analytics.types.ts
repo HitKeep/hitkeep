@@ -8,6 +8,7 @@ export interface Site {
     domain: string;
     created_at: string;
     data_retention_days?: number;
+    retention_synced_from_plan?: boolean;
 }
 
 export type CustomTrackingDomainStatus = 'pending' | 'verified' | 'failed';

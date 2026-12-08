@@ -125,6 +125,8 @@
                 }
             </div>
             <app-series-chart
+                [zoomEnabled]="true"
+                (rangeZoom)="reportRange.zoom($event)"
                 [data]="eventSeriesChart()"
                 [series]="eventSeriesConfig()"
                 [comparisonData]="comparisonEventSeriesChart()"

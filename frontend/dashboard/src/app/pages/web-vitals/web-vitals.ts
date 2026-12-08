@@ -81,7 +81,8 @@ export class WebVitalsPage {
     private readonly destroyRef = inject(DestroyRef);
     private readonly realtimeRefresh = inject(RealtimeRefreshCoordinator);
     private readonly setupState = inject(SetupStateService);
-    private readonly reportRange = injectReportRange();
+    protected readonly loadedPeriod = signal<{ from: string; to: string } | null>(null);
+    protected readonly reportRange = injectReportRange();
     private reportRequest: Subscription | null = null;
 
     protected readonly summary = signal<WebVitalSummaryMetric[]>([]);
@@ -476,6 +477,7 @@ export class WebVitalsPage {
             .subscribe({
                 next: ({ summary, series, pages }) => {
                     this.reportLoaded.set(true);
+                    this.loadedPeriod.set({ from, to });
                     this.summary.set(summary);
                     this.metricSeries.set({ metric, points: series });
                     this.pages.set(pages);

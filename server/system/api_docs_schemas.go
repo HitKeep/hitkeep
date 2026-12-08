@@ -191,11 +191,13 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 		"Site": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"id":                  map[string]any{"type": "string", "format": "uuid"},
-				"user_id":             map[string]any{"type": "string", "format": "uuid"},
-				"domain":              map[string]any{"type": "string"},
-				"data_retention_days": map[string]any{"type": "integer"},
-				"created_at":          map[string]any{"type": "string", "format": "date-time"},
+				"id":                         map[string]any{"type": "string", "format": "uuid"},
+				"user_id":                    map[string]any{"type": "string", "format": "uuid"},
+				"domain":                     map[string]any{"type": "string"},
+				"owner_email":                map[string]any{"type": "string", "format": "email"},
+				"retention_synced_from_plan": map[string]any{"type": "boolean"},
+				"data_retention_days":        map[string]any{"type": "integer"},
+				"created_at":                 map[string]any{"type": "string", "format": "date-time"},
 			},
 		},
 		"CustomTrackingDomain": map[string]any{

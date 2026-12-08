@@ -252,6 +252,10 @@ func openAPIV1AdminSitePaths() map[string]any {
 				jsonBody(map[string]any{"type": "object", "properties": map[string]any{"domain": map[string]any{"type": "string", "description": "Apex domain or subdomain without protocol, port, path, query, fragment, or www prefix (e.g. example.com or blog.example.com)."}}, "required": []string{"domain"}}),
 				map[string]any{"200": jsonRefResp("Site", "#/components/schemas/Site"), "400": errResp("Invalid domain"), "409": errResp("Domain exists")}),
 		},
+		"/api/sites/by-team": map[string]any{
+			"get": op([]string{"Sites"}, "List sites by team", "Lists site metadata visible to the signed-in dashboard user across their teams.", secCookie(), nil, nil,
+				map[string]any{"200": jsonSchemaResp("Sites grouped by team", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/TeamSites"}}), "401": errResp("Dashboard session required")}),
+		},
 		"/api/sites/overview": map[string]any{
 			"get": op([]string{"Sites"}, "Get sites overview stats", "Returns lightweight overview metrics and chart data for the sites visible to the caller. The default team scope covers the active team, or the API key's team. The teams scope covers every team the signed-in user belongs to and also returns the sites grouped by team.", secAnyAuth(), []any{
 				paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"),

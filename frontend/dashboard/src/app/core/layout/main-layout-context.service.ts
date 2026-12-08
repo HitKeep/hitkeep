@@ -29,6 +29,7 @@ export class MainLayoutContextService {
     readonly teamService = inject(TeamService);
     readonly perms = inject(PermissionService);
 
+    readonly showAskAI = computed(() => !this.shareService.isShareMode() && !!this.bootstrap.status()?.ask_ai?.enabled);
     readonly cloudHosted = this.bootstrap.cloudHosted;
     readonly cloudSupportUrl = this.bootstrap.cloudSupportUrl;
     // Self-hosted deployments have no plan limits; managed cloud trusts the

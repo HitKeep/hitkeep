@@ -61,6 +61,15 @@ for (const width of [1440, 390]) {
         const range = frame.getByRole("button", { name: "7d", exact: true }).first();
         await range.click();
         await expect(range).toHaveAttribute("aria-pressed", "true");
+        await expect(frame.locator('[role="application"][aria-description*="Drag across at least two chart intervals"]')).toBeVisible();
+        const reportURL = new URL(
+            page
+                .frames()
+                .find((child) => child !== page.mainFrame())
+                .url()
+        );
+        expect(reportURL.searchParams.get("launch")).toBe(launch);
+        expect(reportURL.searchParams.get("range")).toBe("7d");
         await frame.getByRole("link", { name: "Ecommerce", exact: true }).click();
         await expect(frame.locator("app-ecommerce")).toBeVisible();
         await expect(frame.getByRole("button", { name: /export/i })).toHaveCount(0);

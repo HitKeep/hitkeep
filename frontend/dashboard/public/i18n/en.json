@@ -107,11 +107,19 @@
         "noEligibleTeams": "No teams are available for this authorization with your current permissions.",
         "billingHelp": "This access applies to the selected team. Payment still requires your confirmation in Stripe Checkout."
     },
+    "chartZoom": {
+        "hint": "Drag across at least two chart intervals. Press Escape to cancel.",
+        "reset": "Reset zoom"
+    },
     "nav": {
+        "palettePages": "Pages and settings",
+        "paletteDates": "Date ranges",
+        "paletteActions": "Actions",
+        "paletteDirectoryError": "Other teams’ sites could not be loaded.",
         "resizeSidebar": "Resize sidebar",
         "search": "Search navigation",
-        "searchPlaceholder": "Find a page…",
-        "noSearchResults": "No pages found",
+        "searchPlaceholder": "Find a page, site or action…",
+        "noSearchResults": "No results found",
         "expandSidebar": "Expand sidebar",
         "collapseSidebar": "Collapse sidebar",
         "openNavigation": "Open navigation",
@@ -279,7 +287,6 @@
     },
     "annotations": {
         "add": "Add note",
-        "addAria": "Add a note to this chart. You can also click the chart, or drag across it to mark a period.",
         "chart": {
             "grouped": "{{count}} notes · {{body}}",
             "aria": "Notes marked on this chart: {{count}}."

@@ -57,10 +57,11 @@ describe('report comparison periods', () => {
 
     it('retains distinct offsets and fractional seconds when compact times overlap', () => {
         const period = { from: '2026-10-25T00:30:20.123Z', to: '2026-10-25T01:30:20.456Z' };
-        expect(formatCompactComparisonPeriod(period, 'de-DE', 'Europe/Berlin')).toContain('02:30');
+        expect(formatCompactComparisonPeriod(period, 'de-DE', 'Europe/Berlin')).toMatch(/02:30:20,123 GMT\+2.*02:30:20,456 GMT\+1/);
         expect(formatComparisonPeriod(period, 'de-DE', 'Europe/Berlin')).toMatch(/02:30:20,123 GMT\+2.*02:30:20,456 GMT\+1/);
 
         const backwardClock = { from: '2026-10-25T00:50:00Z', to: '2026-10-25T01:10:00Z' };
+        expect(formatCompactComparisonPeriod(backwardClock, 'de-DE', 'Europe/Berlin')).toMatch(/02:50:00 GMT\+2.*02:10:00 GMT\+1/);
         expect(formatComparisonPeriod(backwardClock, 'de-DE', 'Europe/Berlin')).toMatch(/02:50:00 GMT\+2.*02:10:00 GMT\+1/);
     });
 });

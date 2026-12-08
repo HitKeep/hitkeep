@@ -1,7 +1,7 @@
 import { effect, inject, signal, Service } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { tap } from 'rxjs';
-import { Site, SiteTrackingDomainOptions } from '@models/analytics.types';
+import { Site, TeamSites, SiteTrackingDomainOptions } from '@models/analytics.types';
 import { sortSitesByDomain } from '@features/sites/utils/site-sort';
 import { ReportSubjectService } from '@services/report-subject.service';
 
@@ -53,6 +53,10 @@ export class SiteService {
     /** Fetches the active team's sites without touching the current selection. */
     fetchSites() {
         return this.http.get<Site[]>('/api/sites');
+    }
+
+    fetchSitesByTeam() {
+        return this.http.get<TeamSites[]>('/api/sites/by-team');
     }
 
     loadSites() {

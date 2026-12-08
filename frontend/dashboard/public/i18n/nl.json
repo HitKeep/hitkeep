@@ -107,11 +107,19 @@
         "noEligibleTeams": "Met je huidige rechten zijn er geen teams beschikbaar voor deze autorisatie.",
         "billingHelp": "Deze toegang geldt voor het geselecteerde team. Betaling vereist nog steeds je bevestiging in Stripe Checkout."
     },
+    "chartZoom": {
+        "hint": "Sleep over minstens twee intervallen in de grafiek. Druk op Escape om te annuleren.",
+        "reset": "Zoom herstellen"
+    },
     "nav": {
+        "palettePages": "Pagina’s en instellingen",
+        "paletteDates": "Perioden",
+        "paletteActions": "Acties",
+        "paletteDirectoryError": "De sites van andere teams konden niet worden geladen.",
         "resizeSidebar": "Breedte van zijbalk wijzigen",
         "search": "Navigatie doorzoeken",
-        "searchPlaceholder": "Een pagina zoeken…",
-        "noSearchResults": "Geen pagina’s gevonden",
+        "searchPlaceholder": "Zoek een pagina, site of actie…",
+        "noSearchResults": "Geen resultaten gevonden",
         "expandSidebar": "Zijbalk uitklappen",
         "collapseSidebar": "Zijbalk inklappen",
         "openNavigation": "Navigatie openen",
@@ -279,7 +287,6 @@
     },
     "annotations": {
         "add": "Notitie toevoegen",
-        "addAria": "Voeg een notitie toe aan deze grafiek. Je kunt ook op de grafiek klikken of eroverheen slepen om een periode te markeren.",
         "chart": {
             "grouped": "{{count}} notities · {{body}}",
             "aria": "Notities op deze grafiek: {{count}}."

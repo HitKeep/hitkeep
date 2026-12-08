@@ -49,6 +49,8 @@
             <p class="text-sm text-muted-color mt-1">{{ 'funnels.series.workspaceDescription' | transloco }}</p>
         </div>
         <app-series-chart
+            [zoomEnabled]="true"
+            (rangeZoom)="reportRange.zoom($event)"
             [data]="seriesData()"
             [series]="seriesConfig()"
             [comparisonData]="comparisonSeriesData()"

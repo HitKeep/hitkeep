@@ -1,10 +1,12 @@
-import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, output } from '@angular/core';
 import { DEFAULT_RANGE_OPTIONS, RangeOption, RangeSelectEvent, RangeToolbar } from '@components/range-toolbar/range-toolbar';
+import { Button } from '@openng/optimus-ui/button';
+import { TranslocoPipe } from '@jsverse/transloco';
 import { ReportRangePreferencesService } from '@services/report-range-preferences.service';
 
 @Component({
     selector: 'app-report-range-toolbar',
-    imports: [RangeToolbar],
+    imports: [RangeToolbar, Button, TranslocoPipe],
     template: `
         <app-range-toolbar
             [timeRanges]="timeRanges()"
@@ -18,6 +20,9 @@ import { ReportRangePreferencesService } from '@services/report-range-preference
             (refresh)="refresh.emit()"
         >
             <div toolbar-right class="contents">
+                @if (reportRange.preZoom()) {
+                    <p-button type="button" size="small" severity="secondary" variant="text" [label]="'chartZoom.reset' | transloco" (onClick)="reportRange.resetZoom()" />
+                }
                 <ng-content select="[toolbar-right]" />
             </div>
         </app-range-toolbar>
@@ -37,7 +42,14 @@ export class ReportRangeToolbar {
     protected readonly selectedRange = this.reportRange.selectedRange;
     protected readonly customRangeDates = this.reportRange.customRangeDates;
 
-    protected selectRange(event: RangeSelectEvent): void {
+    constructor() {
+        this.reportRange.toolbar.set(this);
+        inject(DestroyRef).onDestroy(() => {
+            if (this.reportRange.toolbar() === this) this.reportRange.toolbar.set(null);
+        });
+    }
+
+    selectRange(event: RangeSelectEvent): void {
         this.reportRange.selectRange(event);
         this.rangeChange.emit(event);
     }

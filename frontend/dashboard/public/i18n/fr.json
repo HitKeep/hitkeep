@@ -107,11 +107,19 @@
         "noEligibleTeams": "Aucune équipe n’est disponible pour cette autorisation avec vos droits actuels.",
         "billingHelp": "Cet accès concerne l’équipe sélectionnée. Le paiement nécessite toujours votre confirmation dans Stripe Checkout."
     },
+    "chartZoom": {
+        "hint": "Faites glisser sur au moins deux intervalles du graphique. Appuyez sur Échap pour annuler.",
+        "reset": "Réinitialiser le zoom"
+    },
     "nav": {
+        "palettePages": "Pages et paramètres",
+        "paletteDates": "Périodes",
+        "paletteActions": "Actions",
+        "paletteDirectoryError": "Impossible de charger les sites des autres équipes.",
         "resizeSidebar": "Redimensionner la barre latérale",
         "search": "Rechercher dans la navigation",
-        "searchPlaceholder": "Trouver une page…",
-        "noSearchResults": "Aucune page trouvée",
+        "searchPlaceholder": "Rechercher une page, un site ou une action…",
+        "noSearchResults": "Aucun résultat",
         "expandSidebar": "Développer la barre latérale",
         "collapseSidebar": "Réduire la barre latérale",
         "openNavigation": "Ouvrir la navigation",
@@ -279,7 +287,6 @@
     },
     "annotations": {
         "add": "Ajouter une note",
-        "addAria": "Ajouter une note à ce graphique. Vous pouvez aussi cliquer sur le graphique ou le parcourir en glissant pour marquer une période.",
         "chart": {
             "grouped": "{{count}} notes · {{body}}",
             "aria": "Notes placées sur ce graphique : {{count}}."

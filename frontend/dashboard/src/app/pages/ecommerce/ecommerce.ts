@@ -79,7 +79,8 @@ export class EcommercePage {
     private destroyRef = inject(DestroyRef);
     private realtimeRefresh = inject(RealtimeRefreshCoordinator);
     private readonly setupState = inject(SetupStateService);
-    private readonly reportRange = injectReportRange();
+    protected readonly loadedPeriod = signal<{ from: string; to: string } | null>(null);
+    protected readonly reportRange = injectReportRange();
     private readonly activeLanguage = injectActiveLang();
 
     protected readonly summary = signal<EcommerceSummary | null>(null);
@@ -482,6 +483,7 @@ export class EcommercePage {
                 next: ({ summary, series, products, sources, stats }) => {
                     if (sequence !== this.requestSequence) return;
                     this.mixedCurrency.set(false);
+                    this.loadedPeriod.set({ from, to });
                     this.summary.set(summary);
                     this.series.set(series);
                     this.products.set(products);

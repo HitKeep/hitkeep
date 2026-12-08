@@ -97,7 +97,7 @@ export class AIAgentsPage {
     private readonly setupState = inject(SetupStateService);
     private readonly destroyRef = inject(DestroyRef);
     private readonly realtimeRefresh = inject(RealtimeRefreshCoordinator);
-    private readonly reportRange = injectReportRange();
+    protected readonly reportRange = injectReportRange();
     private readonly activeLanguage = injectActiveLang();
 
     private readonly activityQuery = injectAIActivityQuery();

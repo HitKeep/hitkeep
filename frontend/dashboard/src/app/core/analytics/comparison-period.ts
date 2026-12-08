@@ -62,7 +62,12 @@ export function formatCompactComparisonPeriod(period: ComparisonPeriod, locale: 
         return dates.formatRange(from, to);
     }
 
-    return new Intl.DateTimeFormat(locale, { ...dateOptions, hour: '2-digit', minute: '2-digit' }).formatRange(from, to);
+    const minutes = new Intl.DateTimeFormat(locale, { ...dateOptions, hour: '2-digit', minute: '2-digit' });
+    if (from.getTime() !== to.getTime() && dates.format(from) === dates.format(to)) {
+        const offset = new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: 'shortOffset' });
+        if (offset.format(from) !== offset.format(to) || minutes.format(from) === minutes.format(to)) return formatComparisonPeriod(period, locale, timeZone);
+    }
+    return minutes.formatRange(from, to);
 }
 
 export function formatComparisonPeriod(period: ComparisonPeriod, locale: string, timeZone?: string): string {

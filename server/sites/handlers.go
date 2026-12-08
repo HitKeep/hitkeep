@@ -25,6 +25,16 @@ type handler struct {
 	ctx *shared.Context
 }
 
+func (h *handler) getSitesByTeam(w http.ResponseWriter, r *http.Request) {
+	teams, err := h.ctx.Store.GetSitesByTeam(r.Context(), shared.GetUserIDFromContext(r))
+	if err != nil {
+		shared.LoggerFromContext(r.Context()).Error("Failed to list sites by team", "error", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+	shared.WriteJSON(r.Context(), w, http.StatusOK, teams)
+}
+
 func Register(mux *http.ServeMux, ctx *shared.Context) {
 	h := &handler{ctx: ctx}
 	requireExclusionAccess := ctx.RequireSiteOrInstancePermission(authcore.PermSiteManageData, authcore.PermInstanceManageSiteExclusions)
@@ -39,6 +49,7 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 		AllowAPIKey: true,
 		RateLimiter: ctx.ApiLimiter,
 	}, h.handleGetSites()))
+	mux.HandleFunc("GET /api/sites/by-team", ctx.Handler(shared.HandlerConfig{HumanOnly: true, RateLimiter: ctx.ApiLimiter}, h.getSitesByTeam))
 	mux.HandleFunc("GET /api/sites/overview", ctx.Handler(shared.HandlerConfig{
 		RequireAuth: true,
 		AllowAPIKey: true,

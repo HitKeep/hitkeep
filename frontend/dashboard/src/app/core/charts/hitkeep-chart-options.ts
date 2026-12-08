@@ -46,6 +46,20 @@ export const HITKEEP_CHART_PALETTE = {
     }
 } as const;
 
+export function chartZoomBrush(isDark: boolean) {
+    const token = isDark ? '--p-primary-300' : '--p-primary-600';
+    const edge = getComputedStyle(document.documentElement).getPropertyValue(token).trim() || (isDark ? '#a5b4fc' : '#4f46e5');
+    return {
+        xAxisIndex: 0,
+        seriesIndex: [],
+        brushType: 'lineX',
+        brushMode: 'single',
+        transformable: false,
+        outOfBrush: {},
+        brushStyle: { color: `color-mix(in srgb, ${edge} 16%, transparent)`, borderColor: edge, borderWidth: 2 }
+    };
+}
+
 export interface HitkeepChartTheme {
     textColor: string;
     gridColor: string;

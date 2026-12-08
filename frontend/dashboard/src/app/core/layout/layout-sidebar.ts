@@ -9,7 +9,6 @@ import { PanelMenuModule } from '@openng/optimus-ui/panelmenu';
 import { MainLayoutContextService } from '@layout/main-layout-context.service';
 import { SidebarMenuService, type SidebarMenuSectionItem } from '@layout/sidebar-menu.service';
 import { AskAIControlService } from '@features/ask-ai/ask-ai-control.service';
-import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
 
 @Component({
     selector: 'app-layout-sidebar',
@@ -23,9 +22,8 @@ export class LayoutSidebar {
     readonly hiddenDesktop = input(false);
     protected readonly context = inject(MainLayoutContextService);
     private readonly askAI = inject(AskAIControlService);
-    private readonly bootstrap = inject(DashboardBootstrapService);
     protected readonly siteService = this.context.siteService;
-    protected readonly showAskAI = computed(() => !this.shareService.isShareMode() && !!this.bootstrap.status()?.ask_ai?.enabled);
+    protected readonly showAskAI = this.context.showAskAI;
     private readonly sidebarMenu = inject(SidebarMenuService);
     private readonly router = inject(Router);
     private readonly document = inject(DOCUMENT);

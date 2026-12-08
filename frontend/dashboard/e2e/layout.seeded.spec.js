@@ -107,6 +107,7 @@ test("Focus preserves the active page while resizing, collapsing and restoring n
     await page.reload();
     await expect.poll(() => sidebarWidth(page)).toBeCloseTo(width, 0);
     await expect(page.locator("app-team-switcher")).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Search navigation", exact: true }).locator("kbd").last()).toBeVisible();
     await page.keyboard.press("ControlOrMeta+k");
     const search = page.getByRole("combobox", { name: "Search navigation", exact: true });
     await search.fill("UTM");
@@ -117,8 +118,61 @@ test("Focus preserves the active page while resizing, collapsing and restoring n
     await expect(page.getByRole("tab", { name: "Analytics", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
+test("command palette opens a site across teams, changes the report window and hands off to Ask AI", async ({ page }) => {
+    await enableAskAIForBootstrap(page);
+    await login(page, "/overview");
+    const { teams, active_team_id } = await (await page.request.get("/api/user/teams")).json();
+    const other = teams.find((team) => team.name === "Northwind Studio");
+    expect(other).toBeTruthy();
+    const switchTeam = async (id) => expect((await page.request.put("/api/user/teams/active", { data: { team_id: id } })).ok()).toBe(true);
+    try {
+        await switchTeam(other.id);
+        await page.reload();
+        const choose = async (query, label) => {
+            await page.getByRole("button", { name: "Search navigation", exact: true }).click();
+            const input = page.getByRole("combobox", { name: "Search navigation", exact: true });
+            await input.fill(query);
+            await expect(page.getByRole("option", { name: label, exact: true })).toBeVisible();
+            await input.press("Enter");
+        };
+        await choose("acme-analytics.io", "acme-analytics.io");
+        await expect(siteControl(page)).toContainText("acme-analytics.io");
+        await choose("Events", "Events");
+        await expect(page).toHaveURL(/\/events$/);
+        await choose("7d", /7 days/i);
+        await expect(page).toHaveURL(/range=7d/);
+        await choose("Ask AI", "Ask AI");
+        await expect(page.getByRole("heading", { name: "Ask AI", exact: true })).toBeVisible();
+        await expect(page.locator("#navigation-search-input")).toHaveCount(0);
+    } finally {
+        await switchTeam(active_team_id);
+    }
+});
+
 test.describe("Mobile site selection", () => {
     test.use({ isMobile: true, hasTouch: true });
+
+    test("tablet hides the shortcut and leaves the chart available for touch scrolling", async ({ page }) => {
+        await page.setViewportSize({ width: 1024, height: 768 });
+        await login(page, "/dashboard");
+        const trigger = page.getByRole("button", { name: "Search navigation", exact: true });
+        await expect(trigger).toBeVisible();
+        await expect(trigger.locator("kbd").first()).toBeHidden();
+        const chart = page.locator("app-traffic-chart canvas").first();
+        await chart.scrollIntoViewIfNeeded();
+        const box = await chart.boundingBox();
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height * 0.75;
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+        for (let step = 1; step <= 8; step++) {
+            await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y - step * 12 }] });
+        }
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await cdp.detach();
+        await expect.poll(() => chart.evaluate((canvas) => canvas.getBoundingClientRect().top)).toBeLessThan(box.y - 10);
+        await expect(page.getByRole("button", { name: "Reset zoom" })).toHaveCount(0);
+    });
 
     for (const viewport of [
         { width: 390, height: 844 },
@@ -233,6 +287,10 @@ test("Focus keeps context and Ask AI usable at mobile widths, breakpoints and 20
 });
 
 test("Focus preserves read-only shared navigation and hides privileged context actions", async ({ page }) => {
+    const directoryRequests = [];
+    page.on("request", (request) => {
+        if (new URL(request.url()).pathname === "/api/sites/by-team") directoryRequests.push(request.url());
+    });
     await page.goto(`/share/${E2E_SHARE_TOKEN}/dashboard`);
     await expect(page.locator("main h1")).toHaveText("Dashboard");
     await expect(page.locator("app-team-switcher")).toHaveCount(0);
@@ -241,11 +299,12 @@ test("Focus preserves read-only shared navigation and hides privileged context a
     await page.getByRole("button", { name: "Search navigation", exact: true }).click();
     const search = page.getByRole("combobox", { name: "Search navigation", exact: true });
     await search.fill("System settings");
-    await expect(page.getByText("No pages found", { exact: true })).toBeVisible();
+    await expect(page.getByText("No results found", { exact: true })).toBeVisible();
     await search.fill("UTM");
     await search.press("Enter");
     await expect(page).toHaveURL(new RegExp(`/share/${E2E_SHARE_TOKEN}/utm$`));
     await expect(page.getByRole("tab", { name: /Generator|Builder/ })).toHaveCount(0);
+    expect(directoryRequests).toEqual([]);
 });
 
 test("Focus keeps long German team and site names beside a visible Ask AI action", async ({ page }, info) => {

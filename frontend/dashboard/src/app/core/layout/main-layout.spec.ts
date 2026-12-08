@@ -19,6 +19,7 @@ import { UserMenuService } from '@services/user-menu.service';
 import { SiteService } from '@features/sites/services/site.service';
 import { AskAIControl } from '@features/ask-ai/ask-ai-control';
 import { AskAIControlService } from '@features/ask-ai/ask-ai-control.service';
+import { NavigationSearch } from './navigation-search';
 import { LayoutPageBar } from './layout-page-bar';
 import { LayoutSidebar } from './layout-sidebar';
 import { MainLayoutContextService } from './main-layout-context.service';
@@ -1605,6 +1606,18 @@ describe('MainLayout', () => {
         expect(permissions.permissions()).toBeNull();
         expect(layoutContext.isTeamAdmin()).toBe(false);
         expect(layoutContext.isContextPending()).toBe(false);
+    });
+
+    it('uses the site directory once per palette open and keeps the local site available on error', async () => {
+        const site = seedActiveSite();
+        const palette = fixture.debugElement.query(By.directive(NavigationSearch)).componentInstance as NavigationSearch;
+        palette.open();
+        await fixture.whenStable();
+        httpMock.expectOne('/api/sites/by-team').flush({}, { status: 503, statusText: 'Unavailable' });
+        await fixture.whenStable();
+        expect(document.body.textContent).toContain(site.domain);
+        expect(httpMock.match((req) => req.url === '/api/sites/overview')).toHaveLength(0);
+        palette.close();
     });
 
     it('switches team and opens a site from another team only after the switch succeeds', () => {

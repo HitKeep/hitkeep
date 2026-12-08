@@ -40,7 +40,7 @@ import { ShareService } from '@services/share.service';
 import { EmbedService } from '@services/embed.service';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { buildTakeoutExportFilename, DEFAULT_HITS_EXPORT_FORMAT, TakeoutExportFormat, withTakeoutExportFormat } from '@core/export/export-formats';
-import { isIntradayPeriod, isPreviousPeriod, resolveComparison } from '@core/analytics/comparison-period';
+import { formatCompactComparisonPeriod, isIntradayPeriod, isPreviousPeriod, resolveComparison } from '@core/analytics/comparison-period';
 import { aiCategoryLabel } from '@features/analytics/ai-category-labels';
 import { buildAIMetricCardTabs } from '@features/analytics/ai-metric-cards';
 import { TakeoutDownloadService } from '@services/takeout-download.service';
@@ -206,8 +206,7 @@ export class Dashboard {
         const customDates = this.reportRange.customRangeDates();
         let rangeLabel: string;
         if (selected.value === 'custom' && customDates?.[0] && customDates?.[1]) {
-            const formatter = new Intl.DateTimeFormat(this.localeService.getLocale(), { month: 'short', day: 'numeric' });
-            rangeLabel = formatter.formatRange(customDates[0], customDates[1]);
+            rangeLabel = formatCompactComparisonPeriod({ from: customDates[0].toISOString(), to: customDates[1].toISOString() }, this.localeService.getLocale());
         } else {
             rangeLabel = translateRangeLabel(this.transloco, selected.value);
         }
@@ -622,21 +621,12 @@ export class Dashboard {
         effect(() => {
             if (this.reportLinkApplied) return;
             const siteID = this.route.snapshot.queryParamMap.get('site');
-            const from = this.route.snapshot.queryParamMap.get('from');
-            const to = this.route.snapshot.queryParamMap.get('to');
             const sites = this.siteService.sites();
             if (siteID && sites.length > 0) {
                 const site = sites.find((candidate) => candidate.id === siteID);
                 if (site) this.siteService.selectSite(site);
             }
-            if (from && to) {
-                const start = new Date(`${from}T00:00:00`);
-                const end = new Date(`${to}T23:59:59.999`);
-                if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime()) && start <= end) {
-                    this.reportRange.selectRange({ value: { value: 'custom' }, customRange: [start, end] });
-                }
-            }
-            if ((!siteID || sites.length > 0) && (!from || !to || this.reportRange.selectedRange().value === 'custom')) {
+            if (!siteID || sites.length > 0) {
                 this.reportLinkApplied = true;
             }
         });

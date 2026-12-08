@@ -50,6 +50,8 @@
             <p class="text-sm text-muted-color mt-1">{{ 'goals.series.workspaceDescription' | transloco }}</p>
         </div>
         <app-series-chart
+            [zoomEnabled]="true"
+            (rangeZoom)="reportRange.zoom($event)"
             [data]="goalSeriesChart()"
             [series]="seriesConfig()"
             [comparisonData]="comparisonGoalSeriesChart()"

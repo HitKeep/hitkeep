@@ -1,8 +1,10 @@
+import { BreakpointObserver } from '@angular/cdk/layout';
+import { BehaviorSubject } from 'rxjs';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
-import { SeriesChart } from '@features/analytics/components/series-chart';
+import { SeriesChart, snapChartRange } from '@features/analytics/components/series-chart';
 import { ReportSubjectService } from '@services/report-subject.service';
 import { SiteAnnotationsService } from '@features/annotations/site-annotations.service';
 import type { Annotation } from '@models/analytics.types';
@@ -22,14 +24,15 @@ function stubAnnotations() {
 /** A live ECharts instance as far as SeriesChart touches it. */
 function liveChart(setOption = vi.fn(), disposed = false) {
     const handlers = new Map<string, (params: unknown) => void>();
+    const dom = document.createElement('div');
     return {
         setOption,
         dispatchAction: vi.fn(),
         handlers,
         isDisposed: () => disposed,
         on: (name: string, fn: (params: unknown) => void) => handlers.set(name, fn),
-        off: vi.fn(),
-        getDom: () => document.createElement('div'),
+        off: (name: string) => handlers.delete(name),
+        getDom: () => dom,
         getZr: () => ({ on: vi.fn(), off: vi.fn(), setCursorStyle: vi.fn() })
     };
 }
@@ -38,11 +41,13 @@ describe('SeriesChart', () => {
     let component: SeriesChart;
     let fixture: ComponentFixture<SeriesChart>;
     let notes: ReturnType<typeof stubAnnotations>;
+    let pointer: BehaviorSubject<{ matches: boolean }>;
 
     const tooltipFormatter = () => (component as unknown as { chartFrameOptions: () => { tooltip: { formatter: (params: { dataIndex: number; seriesId: string }[]) => HTMLElement } } }).chartFrameOptions().tooltip.formatter;
 
     beforeEach(async () => {
         notes = stubAnnotations();
+        pointer = new BehaviorSubject<{ matches: boolean }>({ matches: true });
         await TestBed.configureTestingModule({
             imports: [
                 SeriesChart,
@@ -78,6 +83,7 @@ describe('SeriesChart', () => {
             ],
             providers: [
                 { provide: SiteAnnotationsService, useValue: notes },
+                { provide: BreakpointObserver, useValue: { observe: () => pointer } },
                 provideTranslocoLocale({
                     defaultLocale: 'en-US',
                     langToLocaleMapping: {
@@ -173,6 +179,45 @@ describe('SeriesChart', () => {
         expect(merge.series.find((series) => series.name === 'Events')?.data).toEqual([5, 9]);
     });
 
+    it('zooms on a primary mouse drag, cancels on Escape or touch and follows pointer availability', async () => {
+        const points = ['2026-07-01', '2026-07-02', '2026-07-03'].map((time) => ({ time, count: 1 }));
+        fixture.componentRef.setInput('data', points);
+        fixture.componentRef.setInput('series', [{ key: 'count', label: 'Events', color: '#2563eb' }]);
+        fixture.componentRef.setInput('zoomEnabled', true);
+        fixture.componentRef.setInput('currentPeriod', { from: '2026-07-01T00:00:00Z', to: '2026-07-03T23:59:59.999Z' });
+        fixture.detectChanges();
+        await expect.poll(() => component['chartInstance']()).toBeTruthy();
+        const chart = liveChart();
+        (component as unknown as { onChartInit: (chart: unknown) => void }).onChartInit(chart);
+        await fixture.whenStable();
+        const press = (pointerType = 'mouse', button = 0) => chart.getDom().dispatchEvent(new PointerEvent('pointerdown', { pointerType, isPrimary: true, button }));
+        const finish = (indices = [1, 0]) => chart.handlers.get('brushEnd')?.({ areas: [{ coordRange: indices, range: [75, 5] }] });
+        const selected = vi.fn();
+        component.rangeZoom.subscribe(selected);
+        press();
+        finish([1, 1]);
+        press();
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        finish();
+        press();
+        press('touch');
+        finish();
+        press('mouse', 2);
+        finish();
+        press();
+        pointer.next({ matches: false });
+        await fixture.whenStable();
+        finish();
+        press();
+        finish();
+        expect(selected).not.toHaveBeenCalled();
+        pointer.next({ matches: true });
+        await fixture.whenStable();
+        press();
+        finish();
+        expect(selected).toHaveBeenCalledExactlyOnceWith({ from: '2026-07-01T00:00:00.000Z', to: '2026-07-02T23:59:59.999Z' });
+    });
+
     it('prints a repeated clipped day once and preserves both buckets for inspection', () => {
         const at = (day: number, hour: number) => new Date(2026, 10, day, hour).toISOString();
         fixture.componentRef.setInput('data', [
@@ -250,7 +295,7 @@ describe('SeriesChart', () => {
         ]);
         fixture.componentRef.setInput('series', [{ key: 'count', label: 'Events', color: '#2563eb' }]);
         fixture.detectChanges();
-        await fixture.whenStable();
+        await expect.poll(() => component['chartInstance']()).toBeTruthy();
         const chart = liveChart();
         (component as unknown as { onChartInit: (chart: unknown) => void }).onChartInit(chart);
         const plot = fixture.nativeElement.querySelector('[tabindex="0"][aria-keyshortcuts]') as HTMLElement;
@@ -448,7 +493,9 @@ describe('SeriesChart', () => {
             expect(notes.open).toHaveBeenCalledWith({ startsAt: new Date('2026-07-03T00:00:00Z'), endsAt: null, body: '', granularity: 'day' }, expect.any(HTMLButtonElement));
         });
 
-        it('opens the note behind a clicked marker', () => {
+        it('opens a clicked marker while drag-to-zoom is available', () => {
+            fixture.componentRef.setInput('zoomEnabled', true);
+            fixture.componentRef.setInput('currentPeriod', { from: days[0].time, to: days[2].time });
             notes.annotations.set([launch, campaign]);
             fixture.detectChanges();
             const chart = liveChart();
@@ -464,5 +511,35 @@ describe('SeriesChart', () => {
             const label = fixture.debugElement.query(By.css('div[role="application"]')).nativeElement.getAttribute('aria-label');
             expect(label).toContain('annotations.chart.aria');
         });
+    });
+});
+
+describe('chart zoom bucket bounds', () => {
+    const data = ['2024-03-01', '2024-04-01', '2024-05-01', '2024-06-01'].map((time) => ({ time }));
+    const period = { from: '2024-03-10T06:00:00.000Z', to: '2024-06-15T10:00:00.000Z' };
+    it('snaps both directions to clipped, inclusive calendar bounds', () => {
+        for (const indices of [
+            [0, 1],
+            [1, 0]
+        ])
+            expect(snapChartRange(data, period, indices, [90, 10])).toEqual({ from: period.from, to: '2024-04-30T23:59:59.999Z' });
+        expect(snapChartRange(data, period, [2, 3], [10, 90])).toEqual({ from: '2024-05-01T00:00:00.000Z', to: period.to });
+    });
+    it('ignores jitter, single buckets, comparison tails and full-range drags', () => {
+        expect(snapChartRange(data, period, [0, 1], [5, 11])).toBeNull();
+        for (const indices of [
+            [1, 1],
+            [3, 4],
+            [0, 3]
+        ])
+            expect(snapChartRange(data, period, indices, [0, 70])).toBeNull();
+    });
+    it('intersects a mixed current and comparison tail with the displayed period', () => {
+        expect(snapChartRange(data, period, [2, 5], [20, 95])).toEqual({ from: '2024-05-01T00:00:00.000Z', to: period.to });
+    });
+
+    it('uses timestamps across a repeated local hour', () => {
+        const points = ['2026-10-25T02:00:00+02:00', '2026-10-25T02:00:00+01:00', '2026-10-25T03:00:00+01:00'].map((time) => ({ time }));
+        expect(snapChartRange(points, { from: points[0].time, to: points[2].time }, [0, 1], [0, 50])?.to).toBe('2026-10-25T01:59:59.999Z');
     });
 });
