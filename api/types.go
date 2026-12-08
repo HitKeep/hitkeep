@@ -78,6 +78,7 @@ type Hit struct {
 	UTMContent     *string    `json:"utm_content"`
 	QRCodeID       *uuid.UUID `json:"qr_code_id"`
 	IsUnique       *bool      `json:"is_unique"`
+	StatusCode     *int       `json:"status_code,omitzero"`
 	PaidClick      *bool      `json:"paid_click,omitzero"`
 	TrackerSource  string     `json:"-"`
 	TrackerVersion string     `json:"-"`
@@ -546,19 +547,20 @@ type WebVitalDimensionRow struct {
 }
 
 type ServerPageviewIngestRequest struct {
-	URL       string    `json:"url"`
-	Timestamp string    `json:"timestamp"`
-	VisitorIP string    `json:"visitor_ip"`
-	UserAgent string    `json:"user_agent"`
-	Referrer  *string   `json:"referrer"`
-	VPWidth   *int      `json:"viewport_width"`
-	VPHeight  *int      `json:"viewport_height"`
-	SCWidth   *int      `json:"screen_width"`
-	SCHeight  *int      `json:"screen_height"`
-	Language  *string   `json:"language"`
-	DNT       bool      `json:"dnt"`
-	SessionID uuid.UUID `json:"session_id"`
-	PageID    uuid.UUID `json:"page_id"`
+	StatusCode *int      `json:"status_code,omitempty"`
+	URL        string    `json:"url"`
+	Timestamp  string    `json:"timestamp"`
+	VisitorIP  string    `json:"visitor_ip"`
+	UserAgent  string    `json:"user_agent"`
+	Referrer   *string   `json:"referrer"`
+	VPWidth    *int      `json:"viewport_width"`
+	VPHeight   *int      `json:"viewport_height"`
+	SCWidth    *int      `json:"screen_width"`
+	SCHeight   *int      `json:"screen_height"`
+	Language   *string   `json:"language"`
+	DNT        bool      `json:"dnt"`
+	SessionID  uuid.UUID `json:"session_id"`
+	PageID     uuid.UUID `json:"page_id"`
 }
 
 type ServerEventIngestRequest struct {
@@ -604,6 +606,7 @@ type SiteTrackingStatus struct {
 // dashboard surfaces, so the UI can show setup guidance instead of empty
 // reports. The flags ignore date ranges.
 type SiteSetupState struct {
+	HasErrorHits       bool `json:"has_error_hits"`
 	HasAIFetches       bool `json:"has_ai_fetches"`
 	HasChatbotEvents   bool `json:"has_chatbot_events"`
 	HasCustomEvents    bool `json:"has_custom_events"`

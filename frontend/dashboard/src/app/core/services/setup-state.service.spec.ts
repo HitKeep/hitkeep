@@ -9,6 +9,7 @@ const setupState = (overrides: Partial<SiteSetupState> = {}): SiteSetupState => 
     has_chatbot_events: false,
     has_custom_events: false,
     has_ecommerce_events: false,
+    has_error_hits: false,
     has_web_vitals: false,
     ...overrides
 });
@@ -51,6 +52,7 @@ describe('SetupStateService', () => {
                 has_chatbot_events: true,
                 has_custom_events: true,
                 has_ecommerce_events: true,
+                has_error_hits: true,
                 has_web_vitals: true
             })
         );

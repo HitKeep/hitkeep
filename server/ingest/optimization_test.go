@@ -193,3 +193,72 @@ func TestBrowserIngestFallbacksSpeculativeDropAndBodyCap(t *testing.T) {
 		t.Fatalf("oversized status = %d, want 400", hugeRec.Code)
 	}
 }
+
+func TestErrorPageQueuePrivacy(t *testing.T) {
+	producer := &capturingProducer{}
+	h, cleanup := setupIngestHandler(t, func(ctx *shared.Context) { ctx.Producer = producer })
+	defer cleanup()
+	req := newIngestRequest(t, "https://example.com", "192.0.2.7:1200", map[string]any{
+		"session_id": uuid.New(), "page_id": uuid.New(), "sc": 410, "path": "/gone%2Fpage?q=secret#private", "referrer": "https://u:secret@WWW.Example.com/from?q=private",
+	})
+	w := httptest.NewRecorder()
+	h.handleIngestLeader(w, req)
+	assertPrivateErrorHit(t, w, producer, 410)
+	for _, invalid := range []any{0, 99, 600, 404.5, "500"} {
+		req = newIngestRequest(t, "https://example.com", "192.0.2.7:1200", map[string]any{"sc": invalid, "path": "/wrong"})
+		w = httptest.NewRecorder()
+		h.handleIngestLeader(w, req)
+		if w.Code != 400 || len(producer.messages) != 1 {
+			t.Fatalf("invalid browser status %v accepted: %d", invalid, w.Code)
+		}
+	}
+	req = newIngestRequest(t, "https://example.com", "192.0.2.7:1200", map[string]any{"sc": 410, "path": "//invalid.example"})
+	w = httptest.NewRecorder()
+	h.handleIngestLeader(w, req)
+	if w.Code != 400 || len(producer.messages) != 1 {
+		t.Fatalf("ambiguous browser path accepted: %d", w.Code)
+	}
+}
+
+func TestServerStatusCodeAtQueueBoundary(t *testing.T) {
+	producer := &capturingProducer{}
+	_, ctx, _, _, token := setupServerIngestTestEnv(t, auth.SiteOwner, func(ctx *shared.Context) { ctx.Producer = producer })
+	mux := http.NewServeMux()
+	Register(mux, ctx)
+	for _, status := range []int{404, 200, 599, 100, 99, 600} {
+		producer.messages = nil
+		body, err := json.Marshal(map[string]any{"url": "https://example.com/gone%2Fpage?q=secret", "status_code": status, "timestamp": time.Now().UTC().Format(time.RFC3339), "visitor_ip": "198.51.100.44", "user_agent": "ExampleBrowser", "referrer": "https://u:secret@WWW.Example.com/from?q=private"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/ingest/server/pageview", bytes.NewReader(body))
+		req.Header.Set("X-API-Key", token)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		switch {
+		case status >= 400 && status <= 599:
+			assertPrivateErrorHit(t, w, producer, status)
+		case status < 100 || status > 599:
+			if w.Code != 400 || len(producer.messages) != 0 {
+				t.Fatalf("invalid %d accepted: %d", status, w.Code)
+			}
+		default:
+			var hit api.Hit
+			if err := json.Unmarshal(producer.onlyMessage(t, "hits"), &hit); err != nil || hit.StatusCode == nil || *hit.StatusCode != status || hit.Path != "/gone%2Fpage?q=secret" {
+				t.Fatalf("explicit non-error status %d: %+v, %v", status, hit, err)
+			}
+		}
+	}
+}
+
+func assertPrivateErrorHit(t *testing.T, w *httptest.ResponseRecorder, p *capturingProducer, status int) {
+	t.Helper()
+	if w.Code != 202 {
+		t.Fatalf("ingest status %d: %s", w.Code, w.Body.String())
+	}
+	raw := p.onlyMessage(t, "hits")
+	var hit api.Hit
+	if err := json.Unmarshal(raw, &hit); err != nil || hit.StatusCode == nil || *hit.StatusCode != status || hit.Path != "/gone%2Fpage" || stringValue(hit.Referrer) != "https://www.example.com/from" || bytes.Contains(raw, []byte("secret")) || bytes.Contains(raw, []byte("private")) {
+		t.Fatalf("queued reported hit = %s, %v", raw, err)
+	}
+}

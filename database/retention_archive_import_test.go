@@ -19,7 +19,7 @@ func exportRetentionArchiveFixture(t *testing.T, ctx context.Context, tenantPath
 	}
 	defer tenant.Close()
 	query := fmt.Sprintf(`COPY (
-		SELECT 'hits' AS _source, * EXCLUDE (device_type, browser) FROM hits WHERE site_id = '%s'
+		SELECT 'hits' AS _source, * EXCLUDE (device_type, browser, status_code), 410::SMALLINT AS status_code FROM hits WHERE site_id = '%s'
 		UNION BY NAME
 		SELECT 'events' AS _source, * FROM events WHERE site_id = '%s'
 	) TO '%s' (FORMAT PARQUET, COMPRESSION 'SNAPPY');`, siteID, siteID, escapeSQLString(file))
@@ -60,7 +60,7 @@ func TestImportRetentionArchivesRestoresRebuiltTenant(t *testing.T) {
 	}
 	defer tenant.Close()
 	var hits int
-	if err := tenant.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM hits WHERE site_id = ? AND path = '/fixture' AND device_type = hk_device(user_agent, viewport_width) AND browser = hk_browser(user_agent)", siteID).Scan(&hits); err != nil {
+	if err := tenant.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM hits WHERE site_id = ? AND path = '/fixture' AND status_code = 410 AND device_type = hk_device(user_agent, viewport_width) AND browser = hk_browser(user_agent)", siteID).Scan(&hits); err != nil {
 		t.Fatalf("count imported hits: %v", err)
 	}
 	if hits != 1 {

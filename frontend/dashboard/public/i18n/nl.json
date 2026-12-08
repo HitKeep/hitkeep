@@ -187,7 +187,8 @@
         "googleSearchConsoleAria": "Ga naar Google Search Console-integratie",
         "webVitals": "Web Vitals",
         "webVitalsAria": "Web Vitals-analyse openen",
-        "qrCodes": "QR codes"
+        "qrCodes": "QR codes",
+        "brokenLinks": "Kapotte links"
     },
     "overview": {
         "title": "Overzicht",
@@ -2392,7 +2393,11 @@
                 "title": "Laat je AI-assistent de installatie regelen",
                 "description": "Verbind je codeassistent via MCP zodat deze tracking kan installeren, hits kan verifiëren en doelen direct kan instellen.",
                 "action": "Assistent verbinden"
-            }
+            },
+            "telClicksLabel": "Klikken op telefoonlinks",
+            "telClicksDescription": "Registreer tel_click zonder telefoonnummer. Publiceer het bijgewerkte fragment om dit te activeren.",
+            "mailtoClicksLabel": "Klikken op e-maillinks",
+            "mailtoClicksDescription": "Registreer mailto_click zonder adres of bericht. Publiceer het bijgewerkte fragment om dit te activeren."
         }
     },
     "admin": {
@@ -4748,5 +4753,35 @@
         "missing": "Dit segment is verwijderd. Laad de lijst opnieuw.",
         "invalid": "Gebruik een naam van 1–80 tekens en 1–12 geldige regels met waarden van maximaal 512 bytes.",
         "unavailable": "Het verzoek is mislukt. Probeer het opnieuw."
+    },
+    "brokenLinks": {
+        "columns": {
+            "path": "Ontbrekend pad",
+            "hits": "Paginaweergaven",
+            "visitors": "Bezoekers",
+            "change": "Verandering",
+            "firstSeen": "Eerst gezien",
+            "lastSeen": "Laatst gezien",
+            "status": "HTTP-status"
+        },
+        "sources": {
+            "count": "{{hits}} van {{total}} foutpaginaweergaven in deze groep",
+            "title": "Verwijzende pagina’s",
+            "all": "Alle bronnen",
+            "internal": "Intern",
+            "external": "Extern",
+            "unknown": "Direct of onbekend"
+        },
+        "new": "Nieuw",
+        "empty": {
+            "title": "Geen resultaten in deze periode"
+        },
+        "setup": {
+            "title": "Nog geen foutpaginaweergaven",
+            "description": "Moderne browsers melden paginaweergaven met 4xx- en 5xx-fouten automatisch via responseStatus. Stel voor SPA-routes of oudere browsers <html data-hk-status=\"404\"> of <html data-hk-404> in voordat je de paginaweergave registreert. Stuur bij meting op de server status_code mee met de HTML-paginaweergave. Tel elke navigatie één keer.",
+            "prompt": "Stel voor SPA-routes of oudere browsers <html data-hk-status=\"404\"> of <html data-hk-404> in voordat je de paginaweergave registreert. Stuur bij meting op de server status_code mee met de HTML-paginaweergave. Tel elke navigatie één keer."
+        },
+        "error": "Het rapport met kapotte links kon niet worden geladen.",
+        "allStatuses": "Alle statuscodes"
     }
 }

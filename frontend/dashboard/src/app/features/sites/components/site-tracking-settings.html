@@ -231,6 +231,22 @@
 
                         <div class="site-settings-toggle-row">
                             <div class="site-settings-toggle-row__text">
+                                <label id="tel-clicks-label" for="tel-clicks-switch" class="site-settings-toggle-row__title">{{ "sites.tracking.telClicksLabel" | transloco }}</label>
+                                <span class="site-settings-field-hint">{{ "sites.tracking.telClicksDescription" | transloco }}</span>
+                            </div>
+                            <p-toggleswitch inputId="tel-clicks-switch" ariaLabelledBy="tel-clicks-label" class="shrink-0" [formControl]="trackingForm.telClicks().control()" />
+                        </div>
+
+                        <div class="site-settings-toggle-row">
+                            <div class="site-settings-toggle-row__text">
+                                <label id="mailto-clicks-label" for="mailto-clicks-switch" class="site-settings-toggle-row__title">{{ "sites.tracking.mailtoClicksLabel" | transloco }}</label>
+                                <span class="site-settings-field-hint">{{ "sites.tracking.mailtoClicksDescription" | transloco }}</span>
+                            </div>
+                            <p-toggleswitch inputId="mailto-clicks-switch" ariaLabelledBy="mailto-clicks-label" class="shrink-0" [formControl]="trackingForm.mailtoClicks().control()" />
+                        </div>
+
+                        <div class="site-settings-toggle-row">
+                            <div class="site-settings-toggle-row__text">
                                 <label id="visible-time-label" for="visible-time-switch" class="site-settings-toggle-row__title">{{ "sites.tracking.visibleTimeLabel" | transloco }}</label>
                                 <span class="site-settings-field-hint">{{ "sites.tracking.visibleTimeDescription" | transloco }}</span>
                             </div>

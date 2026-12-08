@@ -9,6 +9,7 @@ export function configuredSetupState(overrides: Partial<SiteSetupState> = {}): S
         has_chatbot_events: true,
         has_custom_events: true,
         has_ecommerce_events: true,
+        has_error_hits: true,
         has_web_vitals: true,
         ...overrides
     };

@@ -58,10 +58,11 @@ func TestTenantMigrationUpgradeWithExistingSiteReferences(t *testing.T) {
 	}
 
 	var paidClick *bool
-	if err := store.DB().QueryRowContext(ctx, "SELECT paid_click FROM hits WHERE id = ?", hitID).Scan(&paidClick); err != nil {
+	var statusCode *int
+	if err := store.DB().QueryRowContext(ctx, "SELECT paid_click, status_code FROM hits WHERE id = ?", hitID).Scan(&paidClick, &statusCode); err != nil {
 		t.Fatalf("query legacy hit after migration: %v", err)
 	}
-	if paidClick != nil {
+	if paidClick != nil || statusCode != nil {
 		t.Fatal("expected legacy hit to remain unmeasured")
 	}
 
@@ -145,7 +146,7 @@ func TestVisibleTimeMigrationAfterPaidClick(t *testing.T) {
 			var visibleMS int
 			if err := store.DB().QueryRowContext(ctx, `
 				SELECT h.paid_click, v.visible_ms FROM hits h JOIN page_visible_time v USING (site_id, page_id)
-				WHERE h.site_id = ? AND h.page_id = ? AND h.device_type = 'Tablet' AND h.browser = 'Mobile Safari' AND h.language = 'en-US'
+				WHERE h.site_id = ? AND h.page_id = ? AND h.status_code IS NULL AND h.device_type = 'Tablet' AND h.browser = 'Mobile Safari' AND h.language = 'en-US'
 			`, siteID, pageID).Scan(&paid, &visibleMS); err != nil || !paid || visibleMS != 1200 {
 				t.Fatalf("paid=%v visible_ms=%d, want true and 1200: %v", paid, visibleMS, err)
 			}

@@ -30,6 +30,8 @@ type Internals = SiteTrackingSettings & {
         disableBeacon: () => Toggle;
         enableWebVitals: () => Toggle;
         enablePaidSignals: () => Toggle;
+        telClicks: () => Toggle;
+        mailtoClicks: () => Toggle;
         enableVisibleTime: () => Toggle;
         trackOutbound: () => Toggle;
         trackDownloads: () => Toggle;
@@ -268,6 +270,8 @@ describe('SiteTrackingSettings', () => {
 
         internals.trackingDomainControl.setValue('domain-1');
         internals.trackingForm.trackForms().control().setValue(false);
+        internals.trackingForm.telClicks().control().setValue(true);
+        internals.trackingForm.mailtoClicks().control().setValue(true);
         internals.trackingForm.enableDeclarativeEvents().control().setValue(true);
         internals.trackingForm.enablePaidSignals().control().setValue(true);
         internals.trackingForm.enableVisibleTime().control().setValue(false);
@@ -275,12 +279,14 @@ describe('SiteTrackingSettings', () => {
 
         const customSnippet = getShownSnippet();
         expect(customSnippet).toContain('src="https://analytics.example.com/hk.js"');
+        expect(customSnippet).toContain('data-enable-tel-clicks="true"');
+        expect(customSnippet).toContain('data-enable-mailto-clicks="true"');
         expect(customSnippet).toContain('data-disable-form-tracking="true"');
         expect(customSnippet).toContain('data-enable-declarative-events="true"');
         expect(customSnippet).toContain('data-enable-paid-signals="true"');
         expect(customSnippet).toContain('data-disable-visible-time="true"');
         expect(customSnippet).toContain('referrerpolicy="no-referrer"');
-        expect(internals.changedOptionCount()).toBe(5);
+        expect(internals.changedOptionCount()).toBe(7);
         getButton()?.click();
         expect(copy).toHaveBeenCalledTimes(2);
         expect(copy).toHaveBeenLastCalledWith(expect.stringContaining(`\n\n${customSnippet}\n\n`));
@@ -368,6 +374,8 @@ describe('SiteTrackingSettings', () => {
             ['disable-beacon', 'useBeacon: false'],
             ['web-vitals', 'webVitals: true'],
             ['paid-signals', 'enablePaidSignals: true'],
+            ['tel-clicks', 'telClicks: true'],
+            ['mailto-clicks', 'mailtoClicks: true'],
             ['visible-time', 'visibleTime: false'],
             ['outbound-tracking', 'outboundLinks: false'],
             ['download-tracking', 'fileDownloads: false'],

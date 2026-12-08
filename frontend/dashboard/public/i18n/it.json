@@ -187,7 +187,8 @@
         "googleSearchConsoleAria": "Vai all'integrazione Google Search Console",
         "webVitals": "Web Vitals",
         "webVitalsAria": "Apri analisi Web Vitals",
-        "qrCodes": "QR codes"
+        "qrCodes": "QR codes",
+        "brokenLinks": "Link interrotti"
     },
     "overview": {
         "title": "Panoramica",
@@ -2392,7 +2393,11 @@
                 "title": "Lascia che il tuo assistente IA completi la configurazione",
                 "description": "Collega il tuo assistente di codice via MCP per installare il tracking, verificare gli hit e configurare obiettivi direttamente.",
                 "action": "Collega assistente"
-            }
+            },
+            "telClicksLabel": "Clic sui link telefonici",
+            "telClicksDescription": "Registra tel_click senza il numero. Pubblica lo snippet aggiornato per attivarlo.",
+            "mailtoClicksLabel": "Clic sui link email",
+            "mailtoClicksDescription": "Registra mailto_click senza l’indirizzo o il messaggio. Pubblica lo snippet aggiornato per attivarlo."
         }
     },
     "admin": {
@@ -4748,5 +4753,35 @@
         "missing": "Il segmento è stato eliminato. Ricarica l’elenco.",
         "invalid": "Usa un nome da 1 a 80 caratteri e da 1 a 12 regole valide con valori fino a 512 byte.",
         "unavailable": "Impossibile completare la richiesta. Riprova."
+    },
+    "brokenLinks": {
+        "columns": {
+            "path": "Percorso non trovato",
+            "hits": "Visualizzazioni",
+            "visitors": "Visitatori",
+            "change": "Variazione",
+            "firstSeen": "Prima rilevazione",
+            "lastSeen": "Ultima rilevazione",
+            "status": "Stato HTTP"
+        },
+        "sources": {
+            "count": "{{hits}} su {{total}} visualizzazioni di pagine di errore in questo gruppo",
+            "title": "Pagine di provenienza",
+            "all": "Tutte le sorgenti",
+            "internal": "Interna",
+            "external": "Esterna",
+            "unknown": "Diretta o sconosciuta"
+        },
+        "new": "Nuovo",
+        "empty": {
+            "title": "Nessun risultato in questo periodo"
+        },
+        "setup": {
+            "title": "Ancora nessuna visualizzazione di pagine di errore",
+            "description": "I browser moderni segnalano automaticamente le visualizzazioni con errori 4xx e 5xx tramite responseStatus. Per le rotte SPA o i browser meno recenti, imposta <html data-hk-status=\"404\"> o <html data-hk-404> prima di registrare la visualizzazione. Per il monitoraggio lato server, invia status_code con la visualizzazione della pagina HTML. Registra ogni navigazione una sola volta.",
+            "prompt": "Per le rotte SPA o i browser meno recenti, imposta <html data-hk-status=\"404\"> o <html data-hk-404> prima di registrare la visualizzazione. Per il monitoraggio lato server, invia status_code con la visualizzazione della pagina HTML. Registra ogni navigazione una sola volta."
+        },
+        "error": "Impossibile caricare il report dei link interrotti.",
+        "allStatuses": "Tutti gli stati"
     }
 }

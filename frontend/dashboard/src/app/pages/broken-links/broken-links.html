@@ -1,0 +1,104 @@
+<app-report-range-toolbar [showComparison]="true" [loading]="report.isLoading()" (refresh)="refresh()" />
+@if (!site()) {
+<app-no-site-selected icon="pi pi-link" descriptionKey="dashboard.noSiteDescription" />
+} @else {
+<section class="flex min-w-0 flex-col gap-4">
+    <div class="hk-report-filter-bar flex flex-wrap items-center gap-2">
+        <label id="broken-link-status-label" for="broken-link-status" class="text-sm font-semibold text-muted-color">{{ 'brokenLinks.columns.status' | transloco }}</label>
+        <p-select inputId="broken-link-status" ariaLabelledBy="broken-link-status-label" size="small" [options]="statusOptions()" optionLabel="label" optionValue="value" [ngModel]="statusClass()" (ngModelChange)="statusClass.set($event)" />
+        <label id="broken-link-kind-label" for="broken-link-kind" class="text-sm font-semibold text-muted-color">{{ 'brokenLinks.sources.title' | transloco }}</label>
+        <p-select
+            inputId="broken-link-kind"
+            ariaLabelledBy="broken-link-kind-label"
+            size="small"
+            [options]="sourceOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [showClear]="true"
+            [placeholder]="'brokenLinks.sources.all' | transloco"
+            [ngModel]="kind()"
+            (ngModelChange)="kind.set($event)"
+        />
+    </div>
+    @if (report.error()) {
+    <p role="alert">{{ 'brokenLinks.error' | transloco }}</p>
+    <p-button [label]="'common.actions.retry' | transloco" (onClick)="report.reload()" />
+    } @else if (setupState.error()) {
+    <p role="alert">{{ 'brokenLinks.error' | transloco }}</p>
+    <p-button [label]="'common.actions.retry' | transloco" (onClick)="setupState.reload()" />
+    } @else if (setupState.hasValue() && setupState.value()?.has_error_hits === false) {
+    <app-setup-callout testId="broken-links-setup" icon="pi pi-link" titleKey="brokenLinks.setup.title" descriptionKey="brokenLinks.setup.description" [agentPrompt]="'brokenLinks.setup.prompt' | transloco" />
+    } @else if (empty() && (filtered() || setupState.hasValue())) {
+    <app-empty-state icon="pi-search" [title]="'brokenLinks.empty.title' | transloco" [actionLabel]="filtered() ? ('table.clearFilters' | transloco) : ''" actionIcon="pi pi-filter-slash" (actionClicked)="clearFilters()" />
+    } @else {
+    <app-table
+        stateKey="broken-links"
+        dataKey="key"
+        ariaLabelKey="nav.brokenLinks"
+        [columns]="columns"
+        [value]="rows()"
+        [selectable]="true"
+        [rowSelected]="selected"
+        (rowSelect)="target.set($event)"
+        [lazy]="true"
+        [first]="offset()"
+        [rows]="size()"
+        [totalRecords]="report.hasValue() ? report.value().total : 0"
+        (lazyLoad)="page($event)"
+        [loading]="report.isLoading() || !report.hasValue() || report.value().total === 0"
+        [exportable]="false"
+        [searchable]="false"
+        [externalChips]="chips()"
+        (clearExternalFilters)="clearFilters()"
+    >
+        <ng-template appTableCell="path" let-row><span class="break-all">{{ row.path }}</span></ng-template>
+        <ng-template appTableCell="status_code" let-row><p-tag [value]="row.status_code.toString()" [severity]="row.status_code >= 500 ? 'danger' : 'warn'" /></ng-template>
+        <ng-template appTableCell="sources" let-row>
+            <div class="grid gap-1">
+                @for (source of row.sources; track source.kind) {
+                <div class="flex items-center gap-2">
+                    <p-tag [value]="'brokenLinks.sources.' + source.kind | transloco" [severity]="severity(source.kind)" />
+                    <span class="max-w-48 truncate" [title]="source.page">{{ source.page }}</span>
+                </div>
+                }
+            </div>
+        </ng-template>
+        <ng-template appTableCell="delta" let-row>@if (row.percent === null) { {{ 'brokenLinks.new' | transloco }} } @else { {{ number().format(row.delta) }} ({{ percent().format(row.percent / 100) }}) }</ng-template>
+        <ng-template appTableCell="last_seen" let-row>{{ formatDay(row.last_seen) }}</ng-template>
+    </app-table>
+    }
+    <p-drawer [visible]="!!target()" (onHide)="target.set(null)" position="right" [header]="'brokenLinks.sources.title' | transloco" [attr.aria-label]="'brokenLinks.sources.title' | transloco" [style]="{ width: 'min(36rem, 100vw)' }">
+        @if (target(); as page) {
+        <div class="flex min-w-0 flex-col gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+                <h2 class="break-all font-semibold">{{ page.path }}</h2>
+                <p-tag [value]="page.status_code.toString()" [severity]="page.status_code >= 500 ? 'danger' : 'warn'" />
+                <app-copy-control [value]="page.path" [text]="true" size="small" />
+            </div>
+            @if (detail.error()) {
+            <p role="alert">{{ 'brokenLinks.error' | transloco }}</p>
+            <p-button [label]="'common.actions.retry' | transloco" (onClick)="detail.reload()" />
+            } @else if (detail.hasValue()) { @if (detail.value().items[0]; as row) {
+            <p>{{ 'brokenLinks.columns.firstSeen' | transloco }} · {{ formatDay(row.first_seen) }}</p>
+            <p>{{ 'brokenLinks.columns.lastSeen' | transloco }} · {{ formatDay(row.last_seen) }}</p>
+            @for (source of row.sources; track source.kind + '/' + source.page) {
+            <div class="flex flex-wrap items-center gap-2">
+                <p-tag [value]="'brokenLinks.sources.' + source.kind | transloco" [severity]="severity(source.kind)" />
+                <span class="break-all">{{ source.page }}</span>
+                <span class="text-sm text-muted-color">{{ 'brokenLinks.sources.count' | transloco: { hits: number().format(source.hits), total: number().format(source.class_hits) } }}</span>
+                @if (source.page) {
+                <app-copy-control [value]="source.page" [text]="true" size="small" />
+                }
+            </div>
+            } @empty {
+            <p>{{ 'brokenLinks.empty.title' | transloco }}</p>
+            } } @else {
+            <p>{{ 'brokenLinks.empty.title' | transloco }}</p>
+            } } @else {
+            <p role="status">{{ 'common.loading' | transloco }}</p>
+            }
+        </div>
+        }
+    </p-drawer>
+</section>
+}

@@ -45,6 +45,7 @@ func TestExportHitsCSVIncludesAttributionFields(t *testing.T) {
 		UTMContent:  new("hero-cta"),
 		IsUnique:    &isUnique,
 		PaidClick:   new(false),
+		StatusCode:  new(503),
 	}
 	if err := store.CreateHit(ctx, hit); err != nil {
 		t.Fatalf("create hit: %v", err)
@@ -79,7 +80,7 @@ func TestExportHitsCSVIncludesAttributionFields(t *testing.T) {
 		index[name] = i
 	}
 
-	for _, col := range []string{"utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "paid_click"} {
+	for _, col := range []string{"utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "paid_click", "status_code"} {
 		if _, ok := index[col]; !ok {
 			t.Fatalf("expected header column %q to exist", col)
 		}
@@ -99,6 +100,9 @@ func TestExportHitsCSVIncludesAttributionFields(t *testing.T) {
 	}
 	if got := row[index["utm_content"]]; got != "hero-cta" {
 		t.Fatalf("expected utm_content=hero-cta, got %q", got)
+	}
+	if got := row[index["status_code"]]; got != "503" {
+		t.Fatalf("status_code = %q", got)
 	}
 	if got := row[index["paid_click"]]; got != "false" {
 		t.Fatalf("expected paid_click=false, got %q", got)

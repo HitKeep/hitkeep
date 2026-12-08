@@ -265,6 +265,9 @@ export class Dashboard {
                 cards: [
                     {
                         id: 'top-pages',
+                        actionId: this.isShareMode() ? undefined : 'broken-links',
+                        actionLabel: this.transloco.translate('nav.brokenLinks'),
+                        actionIcon: 'pi pi-link',
                         title: this.transloco.translate('common.metrics.topPages'),
                         icon: 'pi-file',
                         data: stats?.top_pages ?? [],
@@ -841,6 +844,10 @@ export class Dashboard {
     }
 
     protected onMetricCardAction(event: MetricCardGroupAction): void {
+        if (event.actionId === 'broken-links' && !this.isShareMode()) {
+            void this.router.navigate(['/broken-links']);
+            return;
+        }
         if (event.actionId === 'goal' || event.actionId === 'funnel') {
             this.openConversionCreate(event.actionId);
         }

@@ -417,6 +417,8 @@ describe('tracker core', () => {
             disableBeacon: true,
             disableSpaTracking: true,
             disableOutboundTracking: true,
+            telClicks: false,
+            mailtoClicks: false,
             disableDownloadTracking: true,
             disableFormTracking: true,
             enableDeclarativeEvents: true,
@@ -855,12 +857,82 @@ describe('tracker core', () => {
         }
     });
 
+    it.each([
+        [500, null, 500],
+        [410, '404', 404],
+        [503, '200', undefined],
+        [503, '600', 503],
+        [200, null, undefined],
+        [0, null, undefined],
+        [599.5, null, undefined],
+        [600, null, undefined]
+    ] as const)('reports document status %s with marker %s', async (responseStatus, marker, expected) => {
+        const harness = trackerHarness('/start');
+        Object.assign(harness.win.performance, { getEntriesByType: () => [{ responseStatus }] });
+        if (marker !== null) harness.fakeDocument.documentElement.setAttribute('data-hk-status', marker);
+        createTracker(harness.win, runtimeConfig());
+        harness.history.pushState({}, '', '/next');
+        harness.fakeDocument.documentElement.setAttribute('data-hk-status', '502');
+        harness.history.pushState({}, '', '/unavailable');
+        const hits = await Promise.all(harness.sendBeacon.mock.calls.map(async ([, body]) => JSON.parse(await (body as Blob).text())));
+        expect(hits.map((hit) => hit.sc)).toEqual([expected, undefined, 502]);
+    });
+
+    it('marks only the activated not-found document and never a subsequent SPA pageview', async () => {
+        const harness = trackerHarness('/missing');
+        harness.setPrerendering(true);
+        const handle = createTracker(harness.win, runtimeConfig());
+        expect(harness.sendBeacon).not.toHaveBeenCalled();
+        harness.fakeDocument.documentElement.setAttribute('data-hk-404', '');
+        harness.setPrerendering(false);
+        for (const listener of harness.documentListeners['prerenderingchange'] ?? []) listener(new Event('prerenderingchange'));
+        handle!.trackPageview();
+        harness.history.pushState({}, '', '/valid');
+        harness.history.pushState({}, '', '/missing');
+        const hits = await Promise.all(harness.sendBeacon.mock.calls.map(async ([, body]) => JSON.parse(await (body as Blob).text())));
+        expect(hits.map((hit) => [hit.path, hit.sc])).toEqual([
+            ['/missing', 404],
+            ['/valid', undefined],
+            ['/missing', undefined]
+        ]);
+    });
+
+    it.each([
+        [false, false],
+        [true, false],
+        [false, true],
+        [true, true]
+    ])('sends no contact details when telClicks=%s and mailtoClicks=%s', async (telClicks, mailtoClicks) => {
+        const harness = trackerHarness();
+        const handle = createTracker(harness.win, runtimeConfig({ capturePageviews: false, disableOutboundTracking: true, disableDownloadTracking: true, telClicks, mailtoClicks }));
+        const tel = document.createElement('a'),
+            mail = document.createElement('a');
+        tel.href = 'TeL:+12025550123;ext=123';
+        mail.href = 'MAiLTO:secret@example.test?subject=Secret&cc=private@example.test&body=private';
+        for (const link of [tel, mail]) {
+            const nested = document.createElement('span');
+            nested.textContent = 'private contact';
+            link.append(nested);
+            dispatchInteraction(harness, nested, new MouseEvent(link === tel ? 'click' : 'auxclick', { bubbles: true, cancelable: true, button: link === tel ? 0 : 1 }));
+        }
+        const events = await recordedEvents(harness);
+        expect(events.map((e) => [e.n, e.p])).toEqual([...(telClicks ? [['tel_click', {}]] : []), ...(mailtoClicks ? [['mailto_click', {}]] : [])]);
+        expect(JSON.stringify(events)).not.toMatch(/1202555|secret@example|private|ext=|subject=/i);
+        setTrackingOptOut(harness.win, true);
+        dispatchInteraction(harness, tel, new MouseEvent('click', { cancelable: true }));
+        expect(await recordedEvents(harness)).toEqual(events);
+        handle!.cleanup();
+        expect(harness.documentListeners['auxclick'] ?? []).toHaveLength(0);
+    });
+
     function runtimeConfig(overrides: Partial<TrackerRuntimeConfig> = {}): TrackerRuntimeConfig {
         return {
             collectDnt: false,
             disableBeacon: false,
             disableSpaTracking: false,
             disableOutboundTracking: false,
+            telClicks: false,
+            mailtoClicks: false,
             disableDownloadTracking: false,
             disableFormTracking: false,
             enableDeclarativeEvents: false,

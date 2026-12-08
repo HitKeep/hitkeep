@@ -187,7 +187,8 @@
         "googleSearchConsoleAria": "Accéder à l'intégration Google Search Console",
         "webVitals": "Web Vitals",
         "webVitalsAria": "Ouvrir les analyses Web Vitals",
-        "qrCodes": "QR codes"
+        "qrCodes": "QR codes",
+        "brokenLinks": "Liens brisés"
     },
     "overview": {
         "title": "Vue d’ensemble",
@@ -2392,7 +2393,11 @@
                 "title": "Laissez votre assistant IA gérer la configuration",
                 "description": "Connectez votre assistant de code via MCP pour installer le suivi, vérifier les hits et configurer vos objectifs directement.",
                 "action": "Connecter un assistant"
-            }
+            },
+            "telClicksLabel": "Clics sur les liens téléphoniques",
+            "telClicksDescription": "Enregistre tel_click sans le numéro. Déployez le nouvel extrait pour activer le suivi.",
+            "mailtoClicksLabel": "Clics sur les liens de messagerie",
+            "mailtoClicksDescription": "Enregistre mailto_click sans l’adresse ni le message. Déployez le nouvel extrait pour activer le suivi."
         }
     },
     "admin": {
@@ -4748,5 +4753,35 @@
         "missing": "Ce segment a été supprimé. Rechargez la liste.",
         "invalid": "Utilisez un nom de 1 à 80 caractères et de 1 à 12 règles valides avec des valeurs de 512 octets maximum.",
         "unavailable": "La requête a échoué. Réessayez."
+    },
+    "brokenLinks": {
+        "columns": {
+            "path": "Chemin introuvable",
+            "hits": "Pages vues",
+            "visitors": "Visiteurs",
+            "change": "Variation",
+            "firstSeen": "Première observation",
+            "lastSeen": "Dernière observation",
+            "status": "Statut HTTP"
+        },
+        "sources": {
+            "count": "{{hits}} sur {{total}} vues de pages en erreur dans ce groupe",
+            "title": "Pages référentes",
+            "all": "Toutes les sources",
+            "internal": "Interne",
+            "external": "Externe",
+            "unknown": "Directe ou inconnue"
+        },
+        "new": "Nouveau",
+        "empty": {
+            "title": "Aucun résultat sur cette période"
+        },
+        "setup": {
+            "title": "Aucune vue de page en erreur",
+            "description": "Les navigateurs modernes signalent automatiquement les pages vues en erreur 4xx ou 5xx via responseStatus. Pour les routes SPA ou les anciens navigateurs, ajoutez <html data-hk-status=\"404\"> ou <html data-hk-404> avant de mesurer la page vue. Côté serveur, envoyez status_code avec la vue de la page HTML. Comptez chaque navigation une seule fois.",
+            "prompt": "Pour les routes SPA ou les anciens navigateurs, ajoutez <html data-hk-status=\"404\"> ou <html data-hk-404> avant de mesurer la page vue. Côté serveur, envoyez status_code avec la vue de la page HTML. Comptez chaque navigation une seule fois."
+        },
+        "error": "Impossible de charger le rapport des liens brisés.",
+        "allStatuses": "Tous les statuts"
     }
 }

@@ -368,3 +368,38 @@ test("disabling form auto-tracking only suppresses form_submit", async ({ page, 
 
     expect(payloads.map((payload) => payload.n)).toEqual(["outbound_click"]);
 });
+
+test("marks the first missing page and records only contact intent", async ({ page, baseURL }) => {
+    const requests = collectTrackerRequests(page);
+    const missingURL = new URL("/missing-page", trackerFixtureUrl(baseURL));
+    await page.route(missingURL.href, (route) =>
+        route.fulfill({
+            status: 404,
+            contentType: "text/html",
+            body: `<!doctype html><html><head>
+        <script async src="/hk.js" data-disable-beacon="true" data-disable-outbound-tracking="true" data-disable-download-tracking="true"
+            data-enable-tel-clicks="true" data-enable-mailto-clicks="true"></script></head><body>
+        <a id="telephone" href="TeL:+12025550123;ext=42"><span>Private contact</span></a>
+        <a id="mail" href="MaiLto:private@example.test?cc=private&amp;subject=private&amp;body=private"><span>Private contact</span></a>
+        </body></html>`
+        })
+    );
+    await page.goto(missingURL.href);
+    await expect.poll(() => requests.some((request) => request.payload.sc === 404)).toBe(true);
+    await page.evaluate(() => {
+        for (const type of ["click", "auxclick"]) document.addEventListener(type, (event) => event.preventDefault());
+        history.pushState({}, "", "/valid");
+    });
+    await expect.poll(() => requests.some((request) => request.payload.path === "/valid" && request.payload.sc === undefined)).toBe(true);
+    for (const [selector, type, name] of [
+        ["#telephone span", "click", "tel_click"],
+        ["#mail span", "auxclick", "mailto_click"]
+    ]) {
+        const response = waitForEventRequest(page);
+        await page.locator(selector).dispatchEvent(type, { button: type === "click" ? 0 : 1 });
+        const event = await response;
+        expect(event.n).toBe(name);
+        expect(event.p).toEqual({});
+        expect(JSON.stringify(event)).not.toMatch(/private|12025550123|subject=|ext=42/i);
+    }
+});

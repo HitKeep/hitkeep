@@ -26,6 +26,8 @@ const (
 var automaticActivityEvents = map[string]struct{}{
 	"outbound_click": {},
 	"file_download":  {},
+	"tel_click":      {},
+	"mailto_click":   {},
 	"form_submit":    {},
 }
 

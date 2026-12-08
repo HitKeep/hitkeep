@@ -156,7 +156,7 @@ func main() {
 	createFunnels(ctx, analyticsStore, siteID)
 
 	hklog.LoggerFromContext(ctx).Info("Seeding traffic", "days", *days)
-	stats, err := seedTraffic(ctx, analyticsStore, siteID, goalIDs, *days, rng)
+	stats, err := seedTraffic(ctx, analyticsStore, siteID, *domain, goalIDs, *days, rng)
 	if err != nil {
 		hklog.LoggerFromContext(ctx).Error("Failed to seed traffic", "error", err)
 		os.Exit(1)

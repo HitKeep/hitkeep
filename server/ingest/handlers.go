@@ -115,6 +115,7 @@ type serverIngestContext struct {
 }
 
 type browserIngestPayload struct {
+	StatusCode     *int       `json:"sc"`
 	Path           string     `json:"path"`
 	Referrer       *string    `json:"referrer"`
 	UserAgent      *string    `json:"ua"`
@@ -184,6 +185,23 @@ func (h *handler) handleServerPageviewIngestLeader() http.HandlerFunc {
 			return
 		}
 
+		referrer := sanitizeReferrer(payload.Referrer)
+		if payload.StatusCode != nil {
+			if !api.ValidHTTPStatus(*payload.StatusCode) {
+				h.recordRejection()
+				http.Error(w, "Invalid status_code", http.StatusBadRequest)
+				return
+			}
+			if *payload.StatusCode >= 400 {
+				ingestCtx.path = api.ReportedPath(ingestCtx.path)
+				if ingestCtx.path == "" {
+					h.recordRejection()
+					http.Error(w, "Invalid reported path", http.StatusBadRequest)
+					return
+				}
+				referrer = api.ReportedReferrer(payload.Referrer)
+			}
+		}
 		countryCodePtr, metadata := geoNetworkFromVisitorAddr(ingestCtx.visitorAddr, ipmeta.Lookup)
 		if h.ctx.IPFilter != nil && h.ctx.IPFilter.EvaluateTraffic(ingestCtx.site.ID, blocking.TrafficExclusionContext{
 			IP:          ingestCtx.visitorIP,
@@ -195,7 +213,7 @@ func (h *handler) handleServerPageviewIngestLeader() http.HandlerFunc {
 			w.WriteHeader(http.StatusAccepted)
 			return
 		}
-		referrer := sanitizeReferrer(payload.Referrer)
+
 		if h.ctx.SpamFilter != nil {
 			decision := h.ctx.SpamFilter.Evaluate(ingestCtx.site.Domain, ingestCtx.visitorIP, referrer)
 			if decision.Blocked {
@@ -224,6 +242,7 @@ func (h *handler) handleServerPageviewIngestLeader() http.HandlerFunc {
 			PageID:         pageID,
 			Timestamp:      ingestCtx.timestamp.UTC(),
 			Path:           ingestCtx.path,
+			StatusCode:     payload.StatusCode,
 			Hostname:       &ingestCtx.domain,
 			Referrer:       referrer,
 			UserAgent:      &userAgent,
@@ -690,8 +709,23 @@ func (h *handler) handleIngestLeader(w http.ResponseWriter, r *http.Request) {
 	if !h.decodeBrowserPayload(w, r, &payload) {
 		return
 	}
-	payload.Path = stripQueryAndFragment(payload.Path)
-	payload.Referrer = sanitizeReferrer(payload.Referrer)
+	if payload.StatusCode != nil && !api.ValidHTTPStatus(*payload.StatusCode) {
+		h.recordRejection()
+		http.Error(w, "Invalid sc", http.StatusBadRequest)
+		return
+	}
+	if payload.StatusCode != nil && *payload.StatusCode >= 400 {
+		payload.Path = api.ReportedPath(payload.Path)
+		if payload.Path == "" {
+			h.recordRejection()
+			http.Error(w, "Invalid reported path", http.StatusBadRequest)
+			return
+		}
+		payload.Referrer = api.ReportedReferrer(payload.Referrer)
+	} else {
+		payload.Path = stripQueryAndFragment(payload.Path)
+		payload.Referrer = sanitizeReferrer(payload.Referrer)
+	}
 	userAddr, _ := shared.ParseAddr(ingest.ip)
 	resolvedUA := trafficUserAgent(payload.UserAgent, r.UserAgent())
 	if !h.allowBrowserTraffic(w, site.ID, blocking.TrafficExclusionContext{UserAgent: resolvedUA, Path: payload.Path}) {
@@ -740,6 +774,7 @@ func (h *handler) handleIngestLeader(w http.ResponseWriter, r *http.Request) {
 		UTMContent:     payload.UTMCont,
 		QRCodeID:       payload.QRCodeID,
 		PaidClick:      payload.PaidClick,
+		StatusCode:     payload.StatusCode,
 		IsUnique:       &payload.IsUnique,
 		TrackerSource:  payload.TrackerSource,
 		TrackerVersion: payload.TrackerVersion,

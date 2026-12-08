@@ -8,6 +8,7 @@ export interface SiteSetupState {
     has_chatbot_events: boolean;
     has_custom_events: boolean;
     has_ecommerce_events: boolean;
+    has_error_hits: boolean;
     has_web_vitals: boolean;
 }
 
@@ -20,6 +21,7 @@ const CONFIGURED: SiteSetupState = {
     has_chatbot_events: true,
     has_custom_events: true,
     has_ecommerce_events: true,
+    has_error_hits: true,
     has_web_vitals: true
 };
 
@@ -63,10 +65,14 @@ export class SetupStateService {
         return state ? !state[feature] : false;
     }
 
+    fetch(siteId: string) {
+        return this.http.get<SiteSetupState | null>(`/api/sites/${siteId}/setup-state`);
+    }
+
     private load(siteId: string): void {
         if (this.inFlight.has(siteId)) return;
         this.inFlight.add(siteId);
-        this.http.get<SiteSetupState | null>(`/api/sites/${siteId}/setup-state`).subscribe({
+        this.fetch(siteId).subscribe({
             next: (state) => this.remember(siteId, state ?? CONFIGURED),
             error: () => this.remember(siteId, CONFIGURED)
         });

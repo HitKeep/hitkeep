@@ -71,6 +71,7 @@ export function trackerHarness(path = '/signup', scriptSrc: string | null = 'htt
         })
     };
     const fakeDocument = {
+        documentElement: document.createElement('html'),
         currentScript: scriptSrc ? script : null,
         referrer: scriptSrc ? 'https://referrer.example.com/article?secret=1#fragment' : '',
         get visibilityState() {

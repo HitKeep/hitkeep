@@ -284,7 +284,7 @@ func TestSeedTrafficCreatesDefaultRangeUTMData(t *testing.T) {
 	defer store.Close()
 	defer tenantMgr.Close()
 
-	stats, err := seedTraffic(ctx, analyticsStore, site.ID, goalIDs{}, 30, mrand.New(mrand.NewSource(4242))) // #nosec G404 -- deterministic demo fixture test.
+	stats, err := seedTraffic(ctx, analyticsStore, site.ID, site.Domain, goalIDs{}, 30, mrand.New(mrand.NewSource(4242))) // #nosec G404 -- deterministic demo fixture test.
 	if err != nil {
 		t.Fatalf("seedTraffic: %v", err)
 	}
@@ -294,6 +294,18 @@ func TestSeedTrafficCreatesDefaultRangeUTMData(t *testing.T) {
 
 	defaultRangeStart := time.Now().UTC().Truncate(24 * time.Hour)
 	defaultRangeEnd := time.Now().UTC().Add(5 * time.Minute)
+	errors, err := analyticsStore.GetBrokenLinks(ctx, api.AnalyticsParams{
+		SiteID: site.ID, Start: defaultRangeStart, End: defaultRangeEnd,
+		CompareStart: defaultRangeStart.AddDate(0, 0, -1), CompareEnd: defaultRangeStart.Add(-time.Microsecond),
+	}, api.BrokenLinkFilters{}, 10, 0)
+	if err != nil || len(errors.Items) != 3 {
+		t.Fatalf("seeded error pages = %+v, %v", errors, err)
+	}
+	for _, row := range errors.Items {
+		if row.Hits != 2 || *row.PreviousHits != 2 || len(row.Sources) != 2 || row.Sources[0].Kind != "external" || row.Sources[1].Kind != "internal" {
+			t.Fatalf("seeded sources = %+v", row)
+		}
+	}
 	report, err := analyticsStore.GetSiteStats(ctx, api.AnalyticsParams{
 		SiteID: site.ID,
 		Start:  defaultRangeStart,

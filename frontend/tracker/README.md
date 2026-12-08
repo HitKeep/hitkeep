@@ -111,6 +111,8 @@ init({
     autoCapturePageviews: true, // send a pageview on init
     autoTrackSpaNavigation: true, // pageviews on pushState/replaceState/popstate
     outboundLinks: true, // outbound_click events
+    telClicks: false, // tel_click with empty properties
+    mailtoClicks: false, // mailto_click with empty properties
     fileDownloads: true, // file_download events
     formSubmissions: true, // form_submit events
     declarativeEvents: false, // named clicks and submits from HTML attributes
@@ -276,3 +278,11 @@ This package is versioned in lockstep with HitKeep itself and published with eve
 ## License
 
 MIT © Pascale Beier — see [LICENSE](https://github.com/HitKeep/hitkeep/blob/main/LICENSE).
+
+## Report error pages and contact clicks
+
+Modern browsers expose the document’s HTTP status through `PerformanceNavigationTiming.responseStatus`. HitKeep automatically records 4xx and 5xx responses on the initial pageview. For a soft error or an older browser, set `<html data-hk-status="404">` (or `<html data-hk-404>`) before the pageview. A valid explicit status overrides the browser status. In an SPA, update or clear the marker before tracking each route. A redirect to a generic error page loses the original path. For server instrumentation, send the final HTTP `status_code` (100–599) on your existing HTML pageview to `POST /api/ingest/server/pageview`. Use one producer per navigation and skip asset and API requests.
+
+Open **Analytics → Broken links** and filter by status class and select a path and status to see its referring pages. The internal source filter helps locate pages you can edit. An external origin alone identifies the host. The comparison includes paths seen only in the earlier period. Zero recorded hits can also reflect changes in traffic or measurement. Reported paths omit queries and fragments. Redact sensitive path segments before submission or apply site-wide path exclusions for future traffic.
+
+Enable `telClicks` and `mailtoClicks` independently, or deploy the script with `data-enable-tel-clicks="true"` and `data-enable-mailto-clicks="true"`. Each click records intent with empty properties. Review existing custom listeners before enabling these events to avoid counting the same interaction twice.

@@ -13,25 +13,11 @@ func (h *handler) handleGetSiteVisibleTime() http.HandlerFunc {
 			http.Error(w, "Service not available on this node", http.StatusServiceUnavailable)
 			return
 		}
-		siteID, ok := shared.PathUUID(w, r, "id", "Invalid site_id")
+		params, ok := parseSiteHitReportParams(w, r)
 		if !ok {
 			return
 		}
-		window, ok := parseAnalyticsWindow(w, r)
-		if !ok {
-			return
-		}
-		q := r.URL.Query()
-		goalIDs, err := parseHitUUIDQueryParam(q, "goal_id")
-		if err != nil {
-			http.Error(w, "Invalid goal_id", http.StatusBadRequest)
-			return
-		}
-		funnelIDs, err := parseHitUUIDQueryParam(q, "funnel_id")
-		if err != nil {
-			http.Error(w, "Invalid funnel_id", http.StatusBadRequest)
-			return
-		}
+		siteID := params.SiteID
 
 		ctx := r.Context()
 		store, err := h.ctx.AnalyticsStore(ctx, siteID)
@@ -40,14 +26,7 @@ func (h *handler) handleGetSiteVisibleTime() http.HandlerFunc {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
-		pages, err := store.GetVisibleTimePages(ctx, api.AnalyticsParams{
-			SiteID:    siteID,
-			Start:     window.Start,
-			End:       window.End,
-			Filters:   window.Filters,
-			GoalIDs:   goalIDs,
-			FunnelIDs: funnelIDs,
-		})
+		pages, err := store.GetVisibleTimePages(ctx, params)
 		if err != nil {
 			shared.LoggerFromContext(ctx).Error("Failed to get visible time by page", "error", err, "site_id", siteID)
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
@@ -56,4 +35,35 @@ func (h *handler) handleGetSiteVisibleTime() http.HandlerFunc {
 
 		shared.WriteJSON(ctx, w, http.StatusOK, pages)
 	}
+}
+
+func parseSiteHitReportParams(w http.ResponseWriter, r *http.Request) (api.AnalyticsParams, bool) {
+	siteID, ok := shared.PathUUID(w, r, "id", "Invalid site_id")
+	if !ok {
+		return api.AnalyticsParams{}, false
+	}
+	window, ok := parseAnalyticsWindow(w, r)
+	if !ok {
+		return api.AnalyticsParams{}, false
+	}
+	q := r.URL.Query()
+	goalIDs, err := parseHitUUIDQueryParam(q, "goal_id")
+	if err != nil {
+		http.Error(w, "Invalid goal_id", http.StatusBadRequest)
+		return api.AnalyticsParams{}, false
+	}
+	funnelIDs, err := parseHitUUIDQueryParam(q, "funnel_id")
+	if err != nil {
+		http.Error(w, "Invalid funnel_id", http.StatusBadRequest)
+		return api.AnalyticsParams{}, false
+	}
+
+	return api.AnalyticsParams{
+		SiteID:    siteID,
+		Start:     window.Start,
+		End:       window.End,
+		Filters:   window.Filters,
+		GoalIDs:   goalIDs,
+		FunnelIDs: funnelIDs,
+	}, true
 }

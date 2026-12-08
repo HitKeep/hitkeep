@@ -68,7 +68,7 @@ func TestMCPToolSecurityWireDescriptors(t *testing.T) {
 					}
 					result := descriptorWireResult(t, descriptorRequest(t, handler, token, protocol, "tools/list", nil))
 					tools, ok := result["tools"].([]any)
-					if !ok || len(tools) != 20 {
+					if !ok || len(tools) != 21 {
 						t.Fatalf("published tool inventory changed: %T/%d", result["tools"], len(tools))
 					}
 					for _, value := range tools {
@@ -79,7 +79,7 @@ func TestMCPToolSecurityWireDescriptors(t *testing.T) {
 						}
 						filterable := false
 						switch tool["name"] {
-						case "hitkeep_get_site_overview", "hitkeep_get_breakdown", "hitkeep_get_ecommerce", "hitkeep_get_funnel_stats", "hitkeep_get_entry_journeys":
+						case "hitkeep_get_site_overview", "hitkeep_get_breakdown", "hitkeep_get_ecommerce", "hitkeep_get_funnel_stats", "hitkeep_get_entry_journeys", "hitkeep_get_broken_links":
 							filterable = true
 						}
 						if strings.Contains(string(schema), `"segment_name"`) != filterable || strings.Contains(string(schema), `"operator"`) != filterable {
@@ -121,12 +121,15 @@ func TestMCPToolSecurityWireDescriptors(t *testing.T) {
 					if response := descriptorRequest(t, cookieOnly, token, protocol, "tools/list", nil); response.Code != http.StatusUnauthorized {
 						t.Fatal("a cookie replaced bearer authentication")
 					}
-					denied := descriptorWireResult(t, descriptorRequest(t, handler, token, protocol, "tools/call", map[string]any{
-						"name": "hitkeep_get_site_overview", "arguments": map[string]any{"site_id": "00000000-0000-0000-0000-000000000001"},
-					}))
-					meta, _ := denied["_meta"].(map[string]any)
-					if denied["isError"] != true || meta["mcp/www_authenticate"] != nil {
-						t.Fatal("site denial must remain a tool error without a relinking challenge")
+					for _, args := range []map[string]any{
+						{"name": "hitkeep_get_site_overview", "arguments": map[string]any{"site_id": "00000000-0000-0000-0000-000000000001"}},
+						{"name": "hitkeep_get_broken_links", "arguments": map[string]any{"site_id": "00000000-0000-0000-0000-000000000001", "status_class": "5xx"}},
+					} {
+						denied := descriptorWireResult(t, descriptorRequest(t, handler, token, protocol, "tools/call", args))
+						meta, _ := denied["_meta"].(map[string]any)
+						if denied["isError"] != true || meta["mcp/www_authenticate"] != nil {
+							t.Fatal("site denial must remain a tool error without a relinking challenge")
+						}
 					}
 				})
 			}

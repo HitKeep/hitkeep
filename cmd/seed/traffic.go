@@ -19,12 +19,20 @@ import (
 // for a caller-supplied domain and is a different thing entirely.
 const seedDemoHostname = "acme-analytics.io"
 
-func seedTraffic(ctx context.Context, store *database.Store, siteID uuid.UUID, goals goalIDs, numDays int, rng *mrand.Rand) (seedStats, error) {
+func seedTraffic(ctx context.Context, store *database.Store, siteID uuid.UUID, domain string, goals goalIDs, numDays int, rng *mrand.Rand) (seedStats, error) {
 	now := time.Now().UTC()
 	if numDays <= 0 {
 		return seedStats{}, nil
 	}
 	start := now.AddDate(0, 0, -(numDays - 1)).Truncate(24 * time.Hour)
+
+	internal := "https://" + seedHostname(domain) + "/resources"
+	errorPages := []struct {
+		path string
+		code int
+	}{
+		{"/docs/quick-start", 404}, {"/events/spring-launch", 410}, {"/reports/preview", 500},
+	}
 
 	var stats seedStats
 	var batch seedWriteBatch
@@ -121,6 +129,16 @@ func seedTraffic(ctx context.Context, store *database.Store, siteID uuid.UUID, g
 			stats.events += events
 		}
 
+		for _, page := range errorPages {
+			for _, referrer := range []string{internal, "https://partners.example/resources/acme"} {
+				batch.addHit(&api.Hit{
+					SiteID: siteID, SessionID: uuid.New(), PageID: uuid.New(), Timestamp: randomTimeInElapsedDay(rng, day, now),
+					Path: page.path, StatusCode: &page.code, Referrer: &referrer,
+				})
+				stats.sessions++
+				stats.hits++
+			}
+		}
 		if err := batch.flush(ctx, store); err != nil {
 			return stats, fmt.Errorf("flush traffic batch for %s: %w", day.Format("2006-01-02"), err)
 		}
