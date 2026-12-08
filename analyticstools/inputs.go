@@ -21,7 +21,7 @@ type FilterInput struct {
 	// Keep this list in step with FilterTypes: struct tags are compile-time
 	// constants, so TestFilterInputSchemaDocumentsAllowedFilterTypes is what
 	// stops the two from drifting.
-	Type     string             `json:"type" jsonschema:"Filter type: path, entry_source, landing, ai_bot, ai_bot_category, ai_source, hostname, referrer, referrer_host, device, country, city, provider, asn, browser, language, utm_campaign, utm_content, utm_medium, utm_source, or utm_term."`
+	Type     string             `json:"type" jsonschema:"Filter type: path, channel, entry_source, landing, ai_bot, ai_bot_category, ai_source, hostname, referrer, referrer_host, device, country, city, provider, asn, browser, language, utm_campaign, utm_content, utm_medium, utm_source, or utm_term."`
 	Operator api.FilterOperator `json:"operator,omitempty" jsonschema:"eq (default) or neq on all dimensions. Text dimensions also support contains and not_contains."`
 	Value    string             `json:"value" jsonschema:"Literal filter value."`
 }
@@ -74,6 +74,9 @@ func parseFilters(inputs []FilterInput) ([]api.Filter, error) {
 		filterValue := strings.TrimSpace(input.Value)
 		if filterType == "" || filterValue == "" {
 			return nil, InvalidInput("filter type and value are required together")
+		}
+		if filterType == "channel" && !api.ValidChannel(filterValue) {
+			return nil, InvalidInput("invalid acquisition channel %q", filterValue)
 		}
 		if !slices.Contains(FilterTypes, filterType) {
 			return nil, InvalidInput("invalid filter type %q", filterType)

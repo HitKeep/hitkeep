@@ -1033,6 +1033,31 @@ func setupShareExportTestEnv(t *testing.T) (*handler, *database.Store, string, u
 	return h, store, token, site.ID
 }
 
+func TestShareChannelBreakdown(t *testing.T) {
+	h, _, token, siteID := setupShareEventsTestEnv(t)
+	for _, tc := range []struct {
+		token  string
+		site   uuid.UUID
+		status int
+	}{
+		{token, siteID, http.StatusOK}, {"unknown", siteID, http.StatusNotFound}, {token, uuid.New(), http.StatusNotFound},
+	} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/?dimension=channel&filter=channel:direct", nil)
+		req.SetPathValue("token", tc.token)
+		req.SetPathValue("id", tc.site.String())
+		w := httptest.NewRecorder()
+		h.handleGetShareSiteStatsReport(true)(w, req)
+		requireShareStatus(t, w, tc.status)
+		if tc.status == http.StatusOK {
+			var page api.DimensionBreakdownPage
+			decodeShareResponse(t, w, &page)
+			if len(page.Items) != 1 || page.Items[0] != (api.DimensionStat{Name: "direct", Pageviews: 1, Visitors: 1}) {
+				t.Fatal(page)
+			}
+		}
+	}
+}
+
 func TestHandleGetShareFunnelStats(t *testing.T) {
 	h, store, token, siteID := setupShareEventsTestEnv(t)
 	funnel := api.Funnel{SiteID: siteID, Name: "Trial", Steps: []api.FunnelStep{{Type: "path", Value: "/pricing"}, {Type: "event", Value: "trial_started"}}}

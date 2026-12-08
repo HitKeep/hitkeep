@@ -47,7 +47,8 @@ func loadOrCreateDiskFixture(kind string, migrationFS fs.FS, migrate func(*datab
 	if err != nil {
 		return nil, err
 	}
-	cacheDir := filepath.Join(os.TempDir(), "hitkeep-testdb-v1")
+	// The fixture includes the post-migration acquisition channel macro.
+	cacheDir := filepath.Join(os.TempDir(), "hitkeep-testdb-v2")
 	cachePath := filepath.Join(cacheDir, kind+"-"+key+".db")
 	if data, readErr := os.ReadFile(cachePath); readErr == nil && len(data) > 0 {
 		return data, nil

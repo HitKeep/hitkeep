@@ -924,6 +924,7 @@
             "unsupportedProperties": "Event property breakdowns are unavailable with these filters.",
             "unsupportedFetchTools": "Fetch correlation and export are unavailable with these filters.",
             "dimensions": {
+                "channel": "Channel",
                 "entry_source": "Entry source",
                 "landing": "Landing page",
                 "device": "Device",
@@ -959,7 +960,8 @@
             "page": "Page: {{value}}",
             "source": "Source: {{value}}",
             "browser": "Browser: {{value}}",
-            "landing": "Landing page: {{value}}"
+            "landing": "Landing page: {{value}}",
+            "channel": "Channel: {{value}}"
         },
         "kpis": {
             "conversionRate": "Conversion rate"
@@ -994,7 +996,9 @@
             "allMatchingPages": "All matching pages",
             "topPages": "Top pages",
             "topSources": "Top sources",
-            "topReferrers": "Top referrers"
+            "topReferrers": "Top referrers",
+            "channels": "Channels",
+            "sources": "Sources"
         },
         "noActiveFilter": "No active filter",
         "noSiteSelected": "No site selected",
@@ -1063,7 +1067,20 @@
             "failed": "Copy failed",
             "ariaLabel": "Copy to clipboard"
         },
-        "copyAgentPrompt": "Copy coding assistant prompt"
+        "copyAgentPrompt": "Copy coding assistant prompt",
+        "channels": {
+            "email": "Email",
+            "affiliates": "Affiliates",
+            "paid_search": "Paid search",
+            "paid_social": "Paid social",
+            "paid_other": "Other paid traffic",
+            "organic_social": "Organic social",
+            "organic_search": "Organic search",
+            "referral": "Referral",
+            "ai_assistants": "AI assistants",
+            "direct": "Direct",
+            "unassigned": "Unassigned"
+        }
     },
     "dashboard": {
         "liveWindow": "Live · Last 5 min",
@@ -1186,6 +1203,10 @@
             "outage_enabled": "Tracking outages",
             "notify_email": "Email",
             "notify_webhook": "Webhook"
+        },
+        "channels": {
+            "empty": "No tracked sessions in this period.",
+            "error": "Channels could not be loaded."
         }
     },
     "trafficRecords": {
@@ -1420,6 +1441,7 @@
             "medianTime": "Median completion time",
             "vsFunnel": "Difference from the overall funnel conversion rate",
             "dimensions": {
+                "channel": "Channel",
                 "entry_source": "Entry source",
                 "landing": "Landing page",
                 "device": "Device",
@@ -1427,7 +1449,8 @@
                 "browser": "Browser",
                 "utm_source": "UTM source",
                 "utm_campaign": "UTM campaign",
-                "ai_source": "AI source"
+                "ai_source": "AI source",
+                "channel": "Channel"
             }
         },
         "setup": {

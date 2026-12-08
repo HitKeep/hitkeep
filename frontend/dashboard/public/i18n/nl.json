@@ -924,6 +924,7 @@
             "unsupportedProperties": "Uitsplitsingen naar gebeurteniseigenschap zijn niet beschikbaar met deze filters.",
             "unsupportedFetchTools": "Correlatie en export van ophaalverzoeken zijn niet beschikbaar met deze filters.",
             "dimensions": {
+                "channel": "Kanaal",
                 "entry_source": "Verkeersbron bij binnenkomst",
                 "landing": "Landingspagina",
                 "device": "Apparaat",
@@ -959,7 +960,8 @@
             "page": "Pagina:{{value}}",
             "source": "Bron:{{value}}",
             "browser": "Browser:{{value}}",
-            "landing": "Landingspagina: {{value}}"
+            "landing": "Landingspagina: {{value}}",
+            "channel": "Kanaal: {{value}}"
         },
         "kpis": {
             "conversionRate": "Conversiepercentage"
@@ -994,7 +996,9 @@
             "allMatchingPages": "Alle overeenkomende pagina’s",
             "topPages": "Top pagina's",
             "topSources": "Top bronnen",
-            "topReferrers": "Top referrers"
+            "topReferrers": "Top referrers",
+            "channels": "Kanalen",
+            "sources": "Bronnen"
         },
         "noActiveFilter": "Geen actief filter",
         "noSiteSelected": "Geen site geselecteerd",
@@ -1063,7 +1067,20 @@
             "failed": "Kopiëren mislukt",
             "ariaLabel": "Kopiëren naar klembord"
         },
-        "copyAgentPrompt": "Prompt voor codeassistent kopiëren"
+        "copyAgentPrompt": "Prompt voor codeassistent kopiëren",
+        "channels": {
+            "email": "E-mail",
+            "affiliates": "Affiliates",
+            "paid_search": "Betaald zoekverkeer",
+            "paid_social": "Betaalde sociale media",
+            "paid_other": "Overig betaald verkeer",
+            "organic_social": "Organische sociale media",
+            "organic_search": "Organisch zoekverkeer",
+            "referral": "Verwijzingen",
+            "ai_assistants": "AI-assistenten",
+            "direct": "Direct",
+            "unassigned": "Niet toegewezen"
+        }
     },
     "dashboard": {
         "liveWindow": "Live · Laatste 5 min",
@@ -1186,6 +1203,10 @@
             "outage_enabled": "Trackingonderbrekingen",
             "notify_email": "E-mail",
             "notify_webhook": "Webhook"
+        },
+        "channels": {
+            "empty": "Geen gemeten sessies in deze periode.",
+            "error": "De kanalen konden niet worden geladen."
         }
     },
     "trafficRecords": {
@@ -1420,6 +1441,7 @@
             "medianTime": "Mediane tijd tot voltooiing",
             "vsFunnel": "Verschil met het conversiepercentage van de hele funnel",
             "dimensions": {
+                "channel": "Kanaal",
                 "entry_source": "Verkeersbron bij binnenkomst",
                 "landing": "Landingspagina",
                 "device": "Apparaat",
@@ -1427,7 +1449,8 @@
                 "browser": "Browser",
                 "utm_source": "UTM-bron",
                 "utm_campaign": "UTM-campagne",
-                "ai_source": "AI-bron"
+                "ai_source": "AI-bron",
+                "channel": "Kanaal"
             }
         },
         "setup": {

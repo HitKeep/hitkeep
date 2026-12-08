@@ -12,6 +12,7 @@
     "utm_campaign": true,
     "utm_term": true,
     "utm_content": true,
+    "channel": false,
     "country": false,
     "asn": false,
     "language": false,

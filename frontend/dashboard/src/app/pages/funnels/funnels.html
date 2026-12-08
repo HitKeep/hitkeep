@@ -75,9 +75,10 @@
                     }
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <label for="funnel-breakdown" class="text-sm text-muted-color">{{ 'funnels.breakdown.label' | transloco }}</label>
+                    <label id="funnel-breakdown-label" for="funnel-breakdown" class="text-sm text-muted-color">{{ 'funnels.breakdown.label' | transloco }}</label>
                     <p-select
                         inputId="funnel-breakdown"
+                        ariaLabelledBy="funnel-breakdown-label"
                         [options]="breakdownOptions()"
                         [ngModel]="breakdown()"
                         (ngModelChange)="selectBreakdown($event)"
@@ -147,8 +148,10 @@
                         @if (row.is_other) {
                         <span class="text-muted-color italic">{{ 'funnels.breakdown.other' | transloco }}</span>
                         } @else if (canOpenSegment()) {
-                        <a class="font-medium text-primary hover:underline focus-visible:underline" routerLink="/dashboard" [queryParams]="{ funnel: selectedFunnelId(), filter: breakdownFilters(activeDimension, row.value) }">{{ row.value }}</a>
-                        } @else { {{ row.value }} }
+                        <a class="font-medium text-primary hover:underline focus-visible:underline" routerLink="/dashboard" [queryParams]="{ funnel: selectedFunnelId(), filter: breakdownFilters(activeDimension, row.value) }"
+                            >{{ segmentLabel(row) }}</a
+                        >
+                        } @else { {{ segmentLabel(row) }} }
                     </ng-template>
                     @for (step of stats.steps; track step.step_index; let index = $index) {
                     <ng-template [appTableCell]="'steps.' + index + '.visitors'" let-row>

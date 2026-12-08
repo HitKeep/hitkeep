@@ -182,4 +182,28 @@
     <app-add-site-dialog [visible]="isAddSiteVisible()" (visibleChange)="isAddSiteVisible.set($event)" />
     } }
 </div>
+<ng-template #channelsTemplate>
+    @if (channels.error()) {
+    <p role="alert" class="text-sm">{{ 'dashboard.channels.error' | transloco }}</p>
+    <p-button size="small" severity="secondary" [label]="'common.actions.retry' | transloco" [text]="true" (onClick)="channels.reload()" />
+    } @else if (channels.isLoading()) {
+    <p role="status" class="text-sm text-muted-color">{{ 'common.loadingSiteData' | transloco }}</p>
+    } @else if (!channelRows().length) {
+    <p class="text-sm text-muted-color">{{ 'dashboard.channels.empty' | transloco }}</p>
+    @if (hasFilters()) {
+    <p-button size="small" severity="secondary" [label]="'common.actions.clearAll' | transloco" [text]="true" (onClick)="clearFilter()" />
+    } } @else {
+    <app-metric-list
+        class="flex-1 min-h-0"
+        [shareBars]="true"
+        [framed]="false"
+        [showHeader]="false"
+        [title]="'common.metrics.channels' | transloco"
+        [data]="channelRows()"
+        [isRowClickable]="true"
+        [activeValue]="activeFilterValue('channel')"
+        (rowClicked)="filterDimension('channel', $event.key!)"
+    />
+    }
+</ng-template>
 <!-- Date Range Dialog -->

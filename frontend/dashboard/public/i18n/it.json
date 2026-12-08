@@ -919,6 +919,7 @@
             "unsupportedProperties": "Le suddivisioni per proprietà degli eventi non sono disponibili con questi filtri.",
             "unsupportedFetchTools": "La correlazione e l’esportazione delle richieste non sono disponibili con questi filtri.",
             "dimensions": {
+                "channel": "Canale",
                 "entry_source": "Sorgente di ingresso",
                 "landing": "Pagina di ingresso",
                 "device": "Dispositivo",
@@ -954,7 +955,8 @@
             "page": "Pagina: {{value}}",
             "source": "Sorgente: {{value}}",
             "browser": "Browser: {{value}}",
-            "landing": "Pagina di ingresso: {{value}}"
+            "landing": "Pagina di ingresso: {{value}}",
+            "channel": "Canale: {{value}}"
         },
         "kpis": {
             "conversionRate": "Tasso di conversione"
@@ -989,7 +991,9 @@
             "allMatchingPages": "Tutte le pagine corrispondenti",
             "topPages": "Pagine principali",
             "topSources": "Sorgenti principali",
-            "topReferrers": "Top referrers"
+            "topReferrers": "Top referrers",
+            "channels": "Canali",
+            "sources": "Sorgenti"
         },
         "noActiveFilter": "Nessun filtro attivo",
         "noSiteSelected": "Nessun sito selezionato",
@@ -1063,7 +1067,20 @@
         "enabled": "Abilitato",
         "disabled": "Disabilitato",
         "unknown": "Sconosciuto",
-        "copyAgentPrompt": "Copia il prompt per l’assistente di codice"
+        "copyAgentPrompt": "Copia il prompt per l’assistente di codice",
+        "channels": {
+            "email": "Email",
+            "affiliates": "Affiliati",
+            "paid_search": "Ricerca a pagamento",
+            "paid_social": "Social a pagamento",
+            "paid_other": "Altro traffico a pagamento",
+            "organic_social": "Social organico",
+            "organic_search": "Ricerca organica",
+            "referral": "Referral",
+            "ai_assistants": "Assistenti IA",
+            "direct": "Diretto",
+            "unassigned": "Non assegnato"
+        }
     },
     "dashboard": {
         "liveWindow": "In diretta · Ultimi 5 min",
@@ -1186,6 +1203,10 @@
             "outage_enabled": "Interruzioni del tracciamento",
             "notify_email": "Email",
             "notify_webhook": "Webhook"
+        },
+        "channels": {
+            "empty": "Nessuna sessione tracciata in questo periodo.",
+            "error": "Impossibile caricare i canali."
         }
     },
     "trafficRecords": {
@@ -1420,6 +1441,7 @@
             "medianTime": "Tempo mediano di completamento",
             "vsFunnel": "Differenza rispetto al tasso di conversione complessivo del funnel",
             "dimensions": {
+                "channel": "Canale",
                 "entry_source": "Sorgente di ingresso",
                 "landing": "Pagina di ingresso",
                 "device": "Dispositivo",
@@ -1427,7 +1449,8 @@
                 "browser": "Browser",
                 "utm_source": "Sorgente UTM",
                 "utm_campaign": "Campagna UTM",
-                "ai_source": "Sorgente IA"
+                "ai_source": "Sorgente IA",
+                "channel": "Canale"
             }
         },
         "setup": {

@@ -1,5 +1,6 @@
 import { type FilterRule } from '@core/analytics/filter-rules';
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, TemplateRef, computed, input, linkedSignal, output, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { TranslocoPipe } from '@jsverse/transloco';
 import type { FilterChipItem, FilterScopeChip } from '@components/filter-chip-row/filter-chip-row';
 import { MetricCardDetailsDialog } from './metric-card-details-dialog';
@@ -13,6 +14,7 @@ export interface MetricCardConfig<TFilter extends string = string> {
     id: string;
     title: string;
     icon?: string;
+    body?: TemplateRef<unknown>;
     data: MetricListItem[];
     isLoading?: boolean;
     linkMode?: 'none' | 'path' | 'url' | 'details';
@@ -63,7 +65,7 @@ export interface MetricCardGroupAction {
 
 @Component({
     selector: 'app-metric-card-group',
-    imports: [ButtonModule, CardModule, TabsModule, MetricList, MetricCardDetailsDialog, TranslocoPipe],
+    imports: [ButtonModule, CardModule, TabsModule, MetricList, MetricCardDetailsDialog, TranslocoPipe, NgTemplateOutlet],
     templateUrl: './metric-card-group.html',
     styleUrl: './metric-card-group.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -117,10 +119,6 @@ export class MetricCardGroup {
     protected setActiveCard(groupId: string, value: string | number | undefined): void {
         if (value === undefined) return;
         this.requestedCards.update((cards) => ({ ...cards, [groupId]: String(value) }));
-    }
-
-    protected cardHeading(group: MetricCardGroupTab): string {
-        return group.label;
     }
 
     protected handleRowClick(tab: MetricCardGroupTab, card: MetricCardConfig, metric: MetricListItem): void {

@@ -52,6 +52,7 @@ func IsSiteReportDimension(dimension string) bool {
 // BreakdownDimensions lists the dimensions GetDimensionBreakdown accepts.
 func BreakdownDimensions() []string {
 	names := slices.AppendSeq(slices.Collect(maps.Keys(breakdownDimensions)), maps.Keys(agentDimensions))
+	names = append(names, "channel")
 	slices.Sort(names)
 	return names
 }
@@ -66,7 +67,7 @@ func (s *Store) GetDimensionBreakdown(ctx context.Context, params api.AnalyticsP
 
 // IsReportDimension includes the dashboard-only session and category breakdowns.
 func IsReportDimension(dimension string) bool {
-	return breakdownDimensions[dimension] != "" || agentDimensions[dimension] != "" || dimension == "landing" || dimension == "exit" || dimension == "ai_bot_category"
+	return breakdownDimensions[dimension] != "" || agentDimensions[dimension] != "" || dimension == "landing" || dimension == "exit" || dimension == "ai_bot_category" || dimension == "channel"
 }
 
 func breakdownOrderBy(dimension, sortField, sortOrder string) string {
@@ -80,7 +81,7 @@ func breakdownOrderBy(dimension, sortField, sortOrder string) string {
 	case "visitors":
 		return "visitors " + dir + ", name ASC"
 	case "share":
-		if dimension == "landing" || dimension == "exit" {
+		if dimension == "landing" || dimension == "exit" || dimension == "channel" {
 			return "visitors " + dir + ", name ASC"
 		}
 		return "pageviews " + dir + ", name ASC"
@@ -94,7 +95,13 @@ func (s *Store) GetDimensionBreakdownPage(ctx context.Context, params api.Analyt
 	if !IsSiteReportDimension(dimension) || limit < 1 || offset < 0 {
 		return result, fmt.Errorf("invalid breakdown parameters")
 	}
-	filterSQL, filterArgs := buildReportHitFilters(params.Filters, "h", params.UTMOverview)
+	filtersForHits := params.Filters
+	var channelFilter string
+	var channelArgs []any
+	if dimension == "channel" {
+		filtersForHits, channelFilter, channelArgs = splitChannelFilters(filtersForHits, "channel")
+	}
+	filterSQL, filterArgs := buildReportHitFilters(filtersForHits, "h", params.UTMOverview)
 	sessionSQL, sessionArgs, err := s.buildSessionFilter(ctx, params, "h")
 	if err != nil {
 		return result, err
@@ -108,6 +115,15 @@ func (s *Store) GetDimensionBreakdownPage(ctx context.Context, params api.Analyt
 	}
 	var grouped string
 	switch {
+	case dimension == "channel":
+		grouped = `WITH activity AS MATERIALIZED (
+			SELECT h.session_id, count(*) AS views FROM hits h
+			WHERE h.site_id = ? AND h.timestamp BETWEEN ? AND ?` + filters + ` GROUP BY h.session_id
+		), channels AS (` + sessionChannelsSQL("SEMI JOIN activity USING (session_id) WHERE ch.site_id = ?") + `)
+		SELECT channel AS name, sum(views) AS pageviews, count(*) AS visitors
+		FROM activity JOIN channels USING (session_id) WHERE true` + channelFilter + ` GROUP BY channel`
+		args = append(args, params.SiteID)
+		args = append(args, channelArgs...)
 	case dimension == "landing" || dimension == "exit" || dimension == "entry_source":
 		agg := "arg_min"
 		if dimension == "exit" {

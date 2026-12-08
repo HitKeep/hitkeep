@@ -924,6 +924,7 @@
             "unsupportedProperties": "As análises por propriedade do evento não estão disponíveis com estes filtros.",
             "unsupportedFetchTools": "A correlação e a exportação de pedidos não estão disponíveis com estes filtros.",
             "dimensions": {
+                "channel": "Canal",
                 "entry_source": "Origem da entrada",
                 "landing": "Página de entrada",
                 "device": "Dispositivo",
@@ -959,7 +960,8 @@
             "page": "Página: {{value}}",
             "source": "Origem: {{value}}",
             "browser": "Navegador: {{value}}",
-            "landing": "Página de entrada: {{value}}"
+            "landing": "Página de entrada: {{value}}",
+            "channel": "Canal: {{value}}"
         },
         "kpis": {
             "conversionRate": "Taxa de conversão"
@@ -994,7 +996,9 @@
             "allMatchingPages": "Todas as páginas correspondentes",
             "topPages": "Principais páginas",
             "topReferrers": "Principais referenciadores",
-            "topSources": "Principais origens"
+            "topSources": "Principais origens",
+            "channels": "Canais",
+            "sources": "Fontes"
         },
         "noActiveFilter": "Nenhum filtro ativo",
         "noSiteSelected": "Nenhum site selecionado",
@@ -1063,7 +1067,20 @@
             "failed": "Falha ao copiar",
             "ariaLabel": "Copiar para área de transferência"
         },
-        "copyAgentPrompt": "Copiar prompt para o assistente de código"
+        "copyAgentPrompt": "Copiar prompt para o assistente de código",
+        "channels": {
+            "email": "E-mail",
+            "affiliates": "Afiliados",
+            "paid_search": "Pesquisa paga",
+            "paid_social": "Redes sociais pagas",
+            "paid_other": "Outro tráfego pago",
+            "organic_social": "Redes sociais orgânicas",
+            "organic_search": "Pesquisa orgânica",
+            "referral": "Referências",
+            "ai_assistants": "Assistentes de IA",
+            "direct": "Direto",
+            "unassigned": "Não atribuído"
+        }
     },
     "dashboard": {
         "liveWindow": "Ao vivo · Últimos 5 min",
@@ -1186,6 +1203,10 @@
             "outage_enabled": "Interrupções do rastreio",
             "notify_email": "E-mail",
             "notify_webhook": "Webhook"
+        },
+        "channels": {
+            "empty": "Nenhuma sessão rastreada neste período.",
+            "error": "Não foi possível carregar os canais."
         }
     },
     "trafficRecords": {
@@ -1420,6 +1441,7 @@
             "medianTime": "Tempo mediano até a conclusão",
             "vsFunnel": "Diferença em relação à taxa de conversão geral do funil",
             "dimensions": {
+                "channel": "Canal",
                 "entry_source": "Origem da entrada",
                 "landing": "Página de entrada",
                 "device": "Dispositivo",
@@ -1427,7 +1449,8 @@
                 "browser": "Navegador",
                 "utm_source": "Origem UTM",
                 "utm_campaign": "Campanha UTM",
-                "ai_source": "Origem de IA"
+                "ai_source": "Origem de IA",
+                "channel": "Canal"
             }
         },
         "setup": {

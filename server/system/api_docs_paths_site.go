@@ -12,7 +12,7 @@ func entryJourneyOperation(shared bool) map[string]any {
 		security = nil
 		params = append(params, paramRef("#/components/parameters/token"))
 	}
-	return op([]string{"Sites"}, "Get entry journeys", "Groups native sessions by first-touch source and landing page. Without a goal, the rate is the share taking each next page, including exits. With goal_id, it is the percentage completing that goal after entry.", security, params, nil, map[string]any{"200": jsonSchemaResp("Entry journeys", map[string]any{"type": "object", "properties": map[string]any{"rows": map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/EntryJourney"}}}})})
+	return op([]string{"Sites"}, "Get entry journeys", "Groups native sessions by first-touch source and landing page. Use filter=channel:organic_search to select an acquisition channel. Without a goal, the rate is the share taking each next page, including exits. With goal_id, it is the percentage completing that goal after entry.", security, params, nil, map[string]any{"200": jsonSchemaResp("Entry journeys", map[string]any{"type": "object", "properties": map[string]any{"rows": map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/EntryJourney"}}}})})
 }
 
 func funnelStatsOperation(tag, summary string, security []any, prefix ...any) map[string]any {
@@ -20,7 +20,7 @@ func funnelStatsOperation(tag, summary string, security []any, prefix ...any) ma
 		paramRef("#/components/parameters/filterType"), paramRef("#/components/parameters/filterValue"),
 		paramRef("#/components/parameters/funnelIDQuery"),
 		map[string]any{"name": "cohort_goal_id", "in": "query", "description": "Repeatable goal cohort ID.", "schema": map[string]any{"type": "string", "format": "uuid"}},
-		map[string]any{"name": "breakdown", "in": "query", "description": "Group sessions by their first hit.", "schema": map[string]any{"type": "string", "enum": database.FunnelBreakdownDimensions()}},
+		map[string]any{"name": "breakdown", "in": "query", "description": "Group sessions by their first hit. For channel, event-only sessions are unassigned.", "schema": map[string]any{"type": "string", "enum": database.FunnelBreakdownDimensions()}},
 		map[string]any{"name": "breakdown_limit", "in": "query", "description": "Number of named segments ranked by entries. Remaining sessions form the Other segment.", "schema": map[string]any{"type": "integer", "minimum": 1, "default": database.DefaultFunnelBreakdownLimit, "maximum": database.MaxFunnelBreakdownLimit}},
 	)
 	return op([]string{tag}, summary, "Returns funnel conversion, median step and completion times, and median page dwell. Use filter=landing:/pricing to select sessions that started on /pricing.", security, params, nil,
@@ -44,7 +44,7 @@ func breakdownOperation(tag string, security []any, prefix ...any) map[string]an
 		map[string]any{"name": "order", "in": "query", "schema": map[string]any{"type": "string", "enum": []string{"asc", "desc"}}},
 		map[string]any{"name": "limit", "in": "query", "schema": map[string]any{"type": "integer", "default": 50, "minimum": 1, "maximum": 500}},
 		map[string]any{"name": "offset", "in": "query", "schema": map[string]any{"type": "integer", "default": 0, "minimum": 0}})
-	return map[string]any{"get": op([]string{tag}, "Search a site breakdown", "Returns matching tracked dimension values ordered by count, and the total number of matching values. Landing and exit count sessions.", security, params, nil, map[string]any{"200": jsonRefResp("Breakdown page", "#/components/schemas/DimensionBreakdownPage"), "400": errResp("Invalid parameters")})}
+	return map[string]any{"get": op([]string{tag}, "Search a site breakdown", "Returns matching tracked dimension values ordered by count, and the total number of matching values. Landing and exit count sessions. Channel groups native visits by their earliest retained hit. Visitors counts tracked sessions and pageviews counts matching in-range hits. Current default rules apply to both comparison periods.", security, params, nil, map[string]any{"200": jsonRefResp("Breakdown page", "#/components/schemas/DimensionBreakdownPage"), "400": errResp("Invalid parameters")})}
 }
 
 func eventNameParams(prefix ...any) []any {

@@ -212,6 +212,7 @@ type funnelDimension struct{ columns, expression, fallback string }
 
 // Project only the first-touch attributes needed by the requested dimension.
 var funnelDimensions = map[string]funnelDimension{
+	"channel":      {expression: "s.channel", fallback: "unassigned"},
 	"entry_source": {"utm_source, referrer", "COALESCE(NULLIF(TRIM(first_hit.utm_source), ''), r.referrer_name)", "(Direct)"},
 	"landing":      {"path", "NULLIF(TRIM(first_hit.path), '')", "(Unknown)"},
 	"device":       {"device_type, user_agent, viewport_width", "COALESCE(first_hit.device_type, hk_device(first_hit.user_agent, first_hit.viewport_width))", "(Unknown)"},
@@ -434,7 +435,9 @@ func (s *Store) buildOrderedFunnelCTEs(ctx context.Context, params api.Analytics
 		}
 	}
 
-	dims, dimArgs := buildHitFilters(params.Filters, "h")
+	// A channel-only funnel filter also applies to event entries without a hit.
+	hitFilters, channelFilter, channelArgs := splitChannelFilters(params.Filters, "coalesce(c.channel, 'unassigned')")
+	dims, dimArgs := buildHitFilters(hitFilters, "h")
 	cohort, cohortArgs, err := s.buildSessionFilter(ctx, params, "t")
 	if err != nil {
 		return "", nil, err
@@ -481,9 +484,19 @@ func (s *Store) buildOrderedFunnelCTEs(ctx context.Context, params api.Analytics
 			}
 			fields += fmt.Sprintf(", arg_min({'page_id': t.page_id, 'hit_row': %[1]s}, (t.timestamp, t.page_id, t.id, %[1]s)) AS step_hit", rowID)
 		}
-		ctes = append(ctes, fmt.Sprintf(`step_%d AS MATERIALIZED (
+		stepName := fmt.Sprintf("step_%d", i)
+		if i == 0 && channelFilter != "" {
+			stepName = "candidate_entries"
+		}
+		ctes = append(ctes, fmt.Sprintf(`%s AS MATERIALIZED (
 			SELECT t.session_id, MIN(t.timestamp) AS ts%s FROM %s t%s WHERE %s GROUP BY t.session_id
-		)`, i, fields, table, join, where))
+		)`, stepName, fields, table, join, where))
+		if stepName == "candidate_entries" {
+			channels := sessionChannelsSQL("SEMI JOIN candidate_entries USING (session_id) WHERE ch.site_id = ?")
+			ctes = append(ctes, "step_0 AS MATERIALIZED (SELECT e.* FROM candidate_entries e LEFT JOIN ("+channels+") c USING (session_id) WHERE true"+channelFilter+")")
+			args = append(args, params.SiteID)
+			args = append(args, channelArgs...)
+		}
 	}
 	return "WITH " + strings.Join(ctes, ", "), args, nil
 }
@@ -495,6 +508,10 @@ func funnelSegmentCTEs(params api.AnalyticsParams, b *api.FunnelBreakdown) (stri
 		FROM session_hits GROUP BY session_id
 	)`
 	var args []any
+	if b.Dimension == "channel" {
+		query = ", session_segments AS (" + sessionChannelsSQL("SEMI JOIN step_0 USING (session_id) WHERE ch.site_id = ?") + ")"
+		args = append(args, params.SiteID)
+	}
 	refJoin := ""
 	if b.Dimension == "entry_source" || b.Dimension == "ai_source" {
 		classify, filter := "hk_ai_source(referrer)", ""
@@ -541,9 +558,10 @@ func (s *Store) queryFunnelMetrics(ctx context.Context, params api.AnalyticsPara
 	}
 	query += ", matches AS (" + strings.Join(matches, " UNION ALL ") + ")"
 	dwell, dwellJoin := "NULL::DOUBLE", ""
-	if hasPath || breakdown != nil {
+	boundedAttribution := breakdown != nil && breakdown.Dimension != "channel"
+	if hasPath || boundedAttribution {
 		fields, materialize := "", ""
-		if breakdown != nil {
+		if boundedAttribution {
 			fields = ", struct_pack(" + funnelDimensions[breakdown.Dimension].columns + ") AS attribution"
 			if hasPath {
 				materialize = "MATERIALIZED"

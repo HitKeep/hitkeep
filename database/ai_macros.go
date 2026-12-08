@@ -13,6 +13,7 @@ import (
 // Keep every persisted macro self-contained (never calling another persisted
 // macro) so DuckDB EXPORT/IMPORT DATABASE can restore macros in any order.
 var coreAnalyticsMacroStatements = [...]string{
+	defaultChannelMacro,
 	`CREATE OR REPLACE MACRO hk_language(lang) AS (
         CASE
             WHEN NULLIF(TRIM(lang), '') IS NULL THEN '(Unspecified)'

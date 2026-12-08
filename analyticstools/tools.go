@@ -145,7 +145,7 @@ func (s *siteStats) keep(sections map[string]bool, limit int) {
 type breakdownInput struct {
 	Target
 	FilterSet
-	Dimension   string `json:"dimension" jsonschema:"Dimension: page, referrer, country, city, device, browser, language, provider, asn, ai_source, ai_bot, utm_source, utm_medium, utm_campaign, utm_content, or utm_term."`
+	Dimension   string `json:"dimension" jsonschema:"Dimension: channel, page, referrer, country, city, device, browser, language, provider, asn, ai_source, ai_bot, utm_source, utm_medium, utm_campaign, utm_content, or utm_term."`
 	CompareFrom string `json:"compare_from,omitempty" jsonschema:"RFC3339 comparison start; ranks largest movers first."`
 	CompareTo   string `json:"compare_to,omitempty" jsonschema:"RFC3339 comparison end."`
 	Limit       int    `json:"limit,omitempty" jsonschema:"Max rows (default 10, max 50)."`
@@ -156,7 +156,7 @@ type breakdownInput struct {
 const moverScan = 500
 
 var Breakdown = Define(ToolBreakdown, "Get HitKeep Breakdown",
-	"Break pageviews and visitors down by one dimension. With compare_from/compare_to, ranks largest movers and change share across each period's top 500 tracked values (excludes imports; check comparison_basis).",
+	"Break pageviews and visitors down by one dimension. Channel groups native sessions by their earliest retained hit. With compare_from/compare_to, ranks largest movers and change share across each period's top 500 tracked values (excludes imports; check comparison_basis).",
 	func(ctx context.Context, call Call, in breakdownInput) (BreakdownOutput, error) {
 		dimension := strings.ToLower(strings.TrimSpace(in.Dimension))
 		if !slices.Contains(database.BreakdownDimensions(), dimension) {
@@ -457,7 +457,7 @@ var Annotations = Define(ToolAnnotations, "Get HitKeep Annotations",
 type funnelStatsInput struct {
 	Target
 	FilterSet
-	Breakdown      string `json:"breakdown,omitempty" jsonschema:"First-touch dimension: entry_source, landing, device, country, browser, utm_source, utm_campaign, or ai_source."`
+	Breakdown      string `json:"breakdown,omitempty" jsonschema:"First-touch dimension: channel, entry_source, landing, device, country, browser, utm_source, utm_campaign, or ai_source."`
 	BreakdownLimit int    `json:"breakdown_limit,omitempty" jsonschema:"Named segments (default 10, max 25); rest form Other."`
 	FunnelID       string `json:"funnel_id" jsonschema:"Funnel UUID from hitkeep_get_site_overview goals section."`
 }
@@ -492,7 +492,7 @@ type entryJourneysInput struct {
 }
 
 var EntryJourneys = Define(ToolEntryJourneys, "Get HitKeep Entry Journeys",
-	"Group sessions by first-touch source and landing page, returning next page (or exit), share or goal conversion rate, and triangulated median landing dwell.",
+	"Filter by acquisition channel (e.g. organic_search) and group sessions by first-touch source and landing page, returning next page (or exit), share or goal conversion rate, and triangulated median landing dwell.",
 	func(ctx context.Context, call Call, in entryJourneysInput) (EntryJourneysOutput, error) {
 		var goalID *uuid.UUID
 		if raw := strings.TrimSpace(in.GoalID); raw != "" {

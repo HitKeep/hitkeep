@@ -87,6 +87,9 @@ func validateHitFilter(filterType, filterValue string, legacy LegacyPair) error 
 	if filterType == "" || filterValue == "" {
 		return errors.New(messageOrDefault(legacy.MissingMessage, "filter type and value are required together"))
 	}
+	if filterType == "channel" && !api.ValidChannel(filterValue) {
+		return errors.New("invalid acquisition channel")
+	}
 	if !api.FilterEqual.Allowed(filterType) {
 		return errors.New(messageOrDefault(legacy.InvalidTypeMessage, "invalid filter type"))
 	}

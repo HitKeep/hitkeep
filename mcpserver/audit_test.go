@@ -133,6 +133,13 @@ func TestMCPPublishedSurfaceAudit(t *testing.T) {
 		}
 	}
 
+	for _, name := range []string{analyticstools.ToolBreakdown, analyticstools.ToolFunnelStats, analyticstools.ToolEntryJourneys} {
+		schema, err := json.Marshal(findTool(tools.Tools, name).InputSchema)
+		if err != nil || !strings.Contains(string(schema), "channel") {
+			t.Fatalf("%s schema missing acquisition channel: %s, %v", name, schema, err)
+		}
+	}
+
 	eventTool := findTool(tools.Tools, analyticstools.ToolEventBreakdown)
 	var mcpInput, goaiInput struct {
 		Required   []string `json:"required"`
