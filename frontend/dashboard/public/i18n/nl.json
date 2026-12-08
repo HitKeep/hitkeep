@@ -85,7 +85,7 @@
             "sitesRead": "Geselecteerde websites weergeven",
             "analyticsRead": "Analytics voor geselecteerde websites lezen",
             "trackingDomainsRead": "Trackingdomeinen van geselecteerde websites lezen",
-            "ingestWrite": "Analyticsgebeurtenissen naar geselecteerde websites sturen",
+            "ingestWrite": "Analysegegevens verzenden en langdurig geldige tokens voor gegevensinvoer aanmaken voor geselecteerde sites",
             "goalsWrite": "Doelen en trechters voor geselecteerde sites beheren",
             "annotationsWrite": "Annotaties voor geselecteerde sites beheren",
             "sitesWrite": "Domeinen en bewaartermijnen voor geselecteerde sites wijzigen",
@@ -2295,10 +2295,16 @@
                 "subtitle": "Kies hoe deze site gegevens verstuurt. Alle methoden rapporteren aan hetzelfde dashboard.",
                 "methodLabel": "Installatiemethode",
                 "methods": {
+                    "cloudflare-worker": "Cloudflare Worker",
                     "script": "Scripttag",
                     "npm": "npm",
                     "wordpress": "WordPress",
                     "server": "Serverzijde"
+                },
+                "cloudflareWorker": {
+                    "description": "Voer de opdracht uit in je Cloudflare-project en geef toestemming voor de site. Installeer @hitkeep/cloudflare-worker@beta en koppel de bestaande handler van je Worker (hier ./app) of gebruik de Pages-middleware.",
+                    "script": "Trackingscript op je eigen domein",
+                    "guide": "Handleiding voor Cloudflare Worker"
                 },
                 "script": {
                     "description": "Kopieer en plak de onderstaande code in de HTML van je website. Automatische tracking is standaard ingeschakeld voor uitgaande klikken, downloads en formulierinzendingen.",

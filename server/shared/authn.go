@@ -33,6 +33,16 @@ func (c *Context) RequireHumanAuth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// Only these registered ServeMux patterns accept a provisioned ingest credential.
+func (c *Context) requestAPIClientAuth(r *http.Request, token string) (*database.APIClientAuth, error) {
+	switch r.Pattern {
+	case "POST /api/sites/{id}/ingest/ai-fetch", "POST /api/ingest/server/pageview", "POST /api/ingest/server/event":
+		return c.Store.GetIngestAPIClientAuth(r.Context(), token)
+	default:
+		return c.Store.GetAPIClientAuth(r.Context(), token)
+	}
+}
+
 // RequireAPIClientAuth wraps a handler and accepts only API client tokens.
 func (c *Context) RequireAPIClientAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -42,7 +52,7 @@ func (c *Context) RequireAPIClientAuth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 
-		apiClientAuth, err := c.Store.GetAPIClientAuth(r.Context(), token)
+		apiClientAuth, err := c.requestAPIClientAuth(r, token)
 		if err != nil {
 			LoggerFromContext(r.Context()).Error("Failed to validate api client token", "error", err)
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
@@ -112,7 +122,7 @@ func (c *Context) RequireAuth(allowAPIKey bool, next http.HandlerFunc) http.Hand
 		if allowAPIKey && userID == uuid.Nil {
 			token := extractAPIClientToken(r)
 			if token != "" {
-				apiClientAuth, err = c.Store.GetAPIClientAuth(r.Context(), token)
+				apiClientAuth, err = c.requestAPIClientAuth(r, token)
 				if err != nil {
 					LoggerFromContext(r.Context()).Error("Failed to validate api client token", "error", err)
 				} else if apiClientAuth != nil {

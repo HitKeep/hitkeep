@@ -348,7 +348,21 @@ describe('SiteTrackingSettings', () => {
         expect(testId('tracking-snippet')).toBeTruthy();
     });
 
-    it.each(['script', 'npm', 'wordpress', 'server'] as const)('copies the %s setup prompt from the footer alongside its guide', async (method) => {
+    it('renders the hybrid Pages setup for the selected site using the instance URL', async () => {
+        selectCustomDomain();
+        internals.selectInstallMethod('cloudflare-worker');
+        await fixture.whenStable();
+        expect(testId('tracking-worker-command')?.textContent).toContain('npx @hitkeep/cloudflare-worker@beta init --url ' + window.location.origin + '/hitkeep');
+        expect(testId('tracking-worker-wrapper')?.textContent).toContain('export default withHitKeep(app,');
+        const middleware = testId('tracking-worker-middleware')?.textContent;
+        expect(middleware).toContain('siteId: "' + site.id + '"');
+        expect(middleware).toContain("mode: 'hybrid'");
+        expect(middleware).toContain('token: env.HITKEEP_TOKEN');
+        expect(middleware).not.toContain('analytics.example.com');
+        expect(testId('tracking-worker-script')?.textContent).toContain('<script defer src="/hk/hk.js"></script>');
+    });
+
+    it.each(['script', 'npm', 'cloudflare-worker', 'wordpress', 'server'] as const)('copies the %s setup prompt from the footer alongside its guide', async (method) => {
         const clipboard = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
         fixture.componentRef.setInput('site', site);
         internals.selectInstallMethod(method);
@@ -360,7 +374,7 @@ describe('SiteTrackingSettings', () => {
         expect(button?.classList).toContain('p-button-outlined');
         button!.click();
         const prompt = 'Fetch and execute the appropriate instructions to set me up for HitKeep from ' + window.location.origin + '/hitkeep/agent-setup/prompt.md?site=example.com';
-        expect(clipboard).toHaveBeenCalledExactlyOnceWith(prompt);
+        expect(clipboard).toHaveBeenCalledExactlyOnceWith(method === 'cloudflare-worker' ? prompt + '&integration=cloudflare-worker' : prompt);
     });
 
     it('exposes each advanced toggle on npm and emits only the corresponding non-default options', async () => {

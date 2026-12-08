@@ -47,6 +47,16 @@ func (c *Context) RequirePermission(perm auth.Permission) func(http.HandlerFunc)
 				return
 			}
 
+			if apiClientAuth != nil && apiClientAuth.IngestSiteID != uuid.Nil {
+				siteID, err := siteIDFromRequest(r)
+				if err != nil || perm != auth.PermSiteManageData || !apiClientAuth.CanIngest(siteID) {
+					http.Error(w, "Access denied", http.StatusForbidden)
+					return
+				}
+				ctx := context.WithValue(r.Context(), PermissionKey, PermissionContext{UserID: userID, InstanceRole: auth.InstanceUser, SiteRole: auth.SiteEditor})
+				next(w, r.WithContext(ctx))
+				return
+			}
 			instanceRole, err := c.resolveInstanceRole(r.Context(), userID, apiClientAuth)
 			if err != nil {
 				LoggerFromContext(r.Context()).Error("Failed to get instance role", "error", err)

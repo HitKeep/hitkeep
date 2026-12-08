@@ -12,12 +12,12 @@ func oauthSecurityScheme(publicURL string) map[string]any {
 	issuer := strings.TrimRight(publicURL, "/")
 	return map[string]any{
 		"type":        "oauth2",
-		"description": "Authorization Code with mandatory PKCE S256. Access is bound to one API or MCP resource, one team, explicitly consented sites, scopes, and the user's current permissions. AI-enabled ordinary REST actions accept only their documented scopes. Billing-only consent may select a team without sites and still requires human payment approval. Credentials, impersonation, raw exports and instance administration are excluded. Existing API-client credentials remain supported separately; MCP remains read-only.",
+		"description": "Authorization Code with mandatory PKCE S256. Access is bound to one API or MCP resource, one team, explicitly consented sites, scopes, and the user's current permissions. AI-enabled ordinary REST actions accept only their documented scopes. Billing-only consent may select a team without sites and still requires human payment approval. The ingest:write scope can provision an independently revocable, single-site ingest credential. Existing API-client credentials remain supported separately; MCP remains read-only.",
 		"flows": map[string]any{"authorizationCode": map[string]any{
 			"authorizationUrl": appurl.Path(issuer, "/oauth/authorize"), "tokenUrl": appurl.Path(issuer, "/oauth/token"),
 			"scopes": map[string]string{
 				"sites:read": "Discover granted sites.", "analytics:read": "Read approved aggregate analytics.",
-				"tracking_domains:read": "Discover eligible active tracking domains.", "ingest:write": "Submit server-side analytics for granted sites.",
+				"tracking_domains:read": "Discover eligible active tracking domains.", "ingest:write": "Submit analytics and provision long-lived, ingest-only credentials for granted sites.",
 				"goals:write":         "Create, update and delete goals and funnels on consented sites.",
 				"annotations:write":   "Create, update and delete timeline annotations on consented sites.",
 				"segments:write":      "Create, update and delete saved segments on consented sites.",
@@ -31,7 +31,11 @@ func oauthSecurityScheme(publicURL string) map[string]any {
 
 func openAPIV1OAuthPaths(publicURL string) map[string]any {
 	siteID := []any{paramRef("#/components/parameters/siteID")}
+	mintBody := jsonBody(map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{"name": map[string]any{"type": "string", "maxLength": 120}}})
+	mintBody["required"] = false
 	paths := map[string]any{
+		"/api/integrations/sites/{id}/ingest-token": map[string]any{"post": op([]string{"Integrations"}, "Provision a site ingest token", "Requires OAuth consent and current manage-data permission for the site. The credential can submit AI fetches, pageviews and events for that site. It survives OAuth disconnection and can be revoked in API Clients. The plaintext token is shown once.", []any{map[string]any{"oauth2": []string{"ingest:write"}}}, siteID, mintBody,
+			map[string]any{"201": jsonSchemaResp("Site ingest credential", map[string]any{"type": "object", "required": []string{"id", "site_id", "name", "token"}, "properties": map[string]any{"id": map[string]any{"type": "string", "format": "uuid"}, "site_id": map[string]any{"type": "string", "format": "uuid"}, "name": map[string]any{"type": "string"}, "token": map[string]any{"type": "string"}}}), "400": errResp("Invalid request"), "401": errResp("OAuth token required"), "403": errResp("Insufficient consent or authority"), "503": errResp("Unavailable")})},
 		"/oauth/authorize": map[string]any{"get": op([]string{"OAuth"}, "Start authorization", "Public-client Authorization Code flow processed by Fosite. Requires client_id, response_type=code, scope, resource, code_challenge, and code_challenge_method=S256. Client state is optional and echoed unchanged when supplied; browser-bound consent CSRF protection remains mandatory. redirect_uri may be omitted only for a client with exactly one registered callback. Supplied callbacks must match exactly, except an operator-configured HTTP IP-loopback callback may vary only its port. The resource is the canonical issuer URL plus /api or the enabled configured MCP mount. A validated request redirects to native login/setup and explicit consent; authentication never grants consent automatically. Public HTTPS Client ID Metadata Documents are validated with bounded SSRF protections. No implicit, password, client-credentials, dynamic registration, or identity-token flow.", nil, []any{
 			map[string]any{"name": "client_id", "in": "query", "required": true, "schema": map[string]any{"type": "string"}},
 			map[string]any{"name": "redirect_uri", "in": "query", "required": false, "description": "Required when multiple callbacks are registered; otherwise the sole callback is selected. Supplied values must match the registered callback, with port-only variation for operator-configured HTTP IP-loopback clients.", "schema": map[string]any{"type": "string", "format": "uri"}},

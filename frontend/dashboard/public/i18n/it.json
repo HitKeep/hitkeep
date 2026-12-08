@@ -85,7 +85,7 @@
             "sitesRead": "Elencare i siti selezionati",
             "analyticsRead": "Leggere le analisi dei siti selezionati",
             "trackingDomainsRead": "Leggere i domini di tracciamento dei siti selezionati",
-            "ingestWrite": "Inviare eventi di analisi ai siti selezionati",
+            "ingestWrite": "Inviare dati analitici e creare token di acquisizione di lunga durata per i siti selezionati",
             "goalsWrite": "Gestire obiettivi e funnel dei siti selezionati",
             "annotationsWrite": "Gestire annotazioni dei siti selezionati",
             "sitesWrite": "Modificare domini e conservazione dei siti selezionati",
@@ -2295,10 +2295,16 @@
                 "subtitle": "Scegli come questo sito invia i dati. Tutti i metodi confluiscono nella stessa dashboard.",
                 "methodLabel": "Metodo di installazione",
                 "methods": {
+                    "cloudflare-worker": "Cloudflare Worker",
                     "script": "Tag script",
                     "npm": "npm",
                     "wordpress": "WordPress",
                     "server": "Lato server"
+                },
+                "cloudflareWorker": {
+                    "description": "Esegui il comando nel progetto Cloudflare e autorizza il sito. Installa @hitkeep/cloudflare-worker@beta e integra il gestore del Worker (qui ./app) oppure usa il middleware di Pages.",
+                    "script": "Script di tracciamento sul tuo dominio",
+                    "guide": "Guida a Cloudflare Worker"
                 },
                 "script": {
                     "description": "Copia e incolla il codice qui sotto nell'HTML del tuo sito. Il tracciamento automatico di clic in uscita, download e invii di moduli è attivo per impostazione predefinita.",

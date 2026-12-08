@@ -85,7 +85,7 @@
             "sitesRead": "Listar os sites selecionados",
             "analyticsRead": "Ler as análises dos sites selecionados",
             "trackingDomainsRead": "Ler os domínios de rastreio dos sites selecionados",
-            "ingestWrite": "Enviar eventos de análise para os sites selecionados",
+            "ingestWrite": "Enviar dados de análise e criar tokens de ingestão de longa duração para os sites selecionados",
             "goalsWrite": "Gerenciar metas e funis dos sites selecionados",
             "annotationsWrite": "Gerenciar anotações dos sites selecionados",
             "sitesWrite": "Alterar domínios e retenção dos sites selecionados",
@@ -2295,10 +2295,16 @@
                 "subtitle": "Escolha como este site envia dados. Todos os métodos alimentam o mesmo painel.",
                 "methodLabel": "Método de instalação",
                 "methods": {
+                    "cloudflare-worker": "Cloudflare Worker",
                     "script": "Tag de script",
                     "npm": "npm",
                     "wordpress": "WordPress",
                     "server": "No servidor"
+                },
+                "cloudflareWorker": {
+                    "description": "Execute o comando no projeto Cloudflare e autorize o site. Instale @hitkeep/cloudflare-worker@beta e integre o manipulador do Worker (aqui ./app) ou use o middleware do Pages.",
+                    "script": "Script de rastreamento no seu domínio",
+                    "guide": "Guia do Cloudflare Worker"
                 },
                 "script": {
                     "description": "Copie e cole o código abaixo no HTML do seu site. O rastreamento automático é ativado por padrão para cliques de saída, downloads e envios de formulários.",

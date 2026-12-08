@@ -86,7 +86,9 @@ test("conversion workspaces support subject search, row selection, and returning
     await expect(funnelSubject).toContainText("Acquisition Funnel");
     await expect(page.locator("app-conversion-subject-card")).toContainText("4 steps");
     await expect(funnelTraffic).toContainText("Page views from sessions that entered this funnel.");
-    const breakdown = page.getByRole("combobox", { name: "Breakdown", exact: true });
+    const steps = page.getByRole("region", { name: "Step performance" });
+    await expect(steps).toHaveAttribute("aria-busy", "false");
+    const breakdown = steps.getByRole("combobox", { name: "Breakdown", exact: true });
     await breakdown.press("Enter");
     await page.getByRole("option", { name: "Channel", exact: true }).click();
     await expect(breakdown).toHaveText("Channel");

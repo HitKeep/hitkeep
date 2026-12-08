@@ -85,7 +85,7 @@
             "sitesRead": "Ausgewählte Websites auflisten",
             "analyticsRead": "Analytics für ausgewählte Websites lesen",
             "trackingDomainsRead": "Tracking-Domains ausgewählter Websites lesen",
-            "ingestWrite": "Analytics-Ereignisse an ausgewählte Websites senden",
+            "ingestWrite": "Analysedaten senden und langlebige Erfassungstoken für ausgewählte Websites erstellen",
             "goalsWrite": "Ziele und Trichter für ausgewählte Websites verwalten",
             "annotationsWrite": "Anmerkungen für ausgewählte Websites verwalten",
             "sitesWrite": "Domains und Aufbewahrung für ausgewählte Websites ändern",
@@ -2295,10 +2295,16 @@
                 "subtitle": "Wähle, wie diese Website Daten sendet. Alle Methoden liefern in dasselbe Dashboard.",
                 "methodLabel": "Installationsmethode",
                 "methods": {
+                    "cloudflare-worker": "Cloudflare Worker",
                     "script": "Script-Tag",
                     "npm": "npm",
                     "wordpress": "WordPress",
                     "server": "Serverseitig"
+                },
+                "cloudflareWorker": {
+                    "description": "Führe den Einrichtungsbefehl in deinem Cloudflare-Projekt aus und bestätige die Website. Installiere @hitkeep/cloudflare-worker@beta und binde den vorhandenen Worker-Handler (hier ./app) oder die Pages-Middleware ein.",
+                    "script": "Tracking-Skript unter eigener Domain",
+                    "guide": "Anleitung für Cloudflare Worker"
                 },
                 "script": {
                     "description": "Kopiere den folgenden Code und füge ihn in das HTML deiner Website ein. Automatisches Tracking für ausgehende Klicks, Downloads und Formularübermittlungen ist standardmäßig aktiviert.",

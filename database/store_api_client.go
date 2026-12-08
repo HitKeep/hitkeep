@@ -21,6 +21,7 @@ import (
 
 var (
 	ErrAPIClientNotFound = errors.New("api client not found")
+	ErrIngestClientRoles = errors.New("ingest clients require the original site editor grant and user instance role")
 	ErrAPIClientInactive = errors.New("api client is revoked or expired")
 )
 
@@ -31,11 +32,23 @@ const (
 
 type APIClientAuth struct {
 	tokenHash    string
+	IngestSiteID uuid.UUID
 	ClientID     uuid.UUID
 	UserID       uuid.UUID
 	TenantID     uuid.UUID
 	InstanceRole auth.InstanceRole
 	SiteRoles    map[uuid.UUID]auth.SiteRole
+}
+
+func (a *APIClientAuth) CanIngest(siteID uuid.UUID) bool {
+	if a == nil {
+		return false
+	}
+	role, ok := a.SiteRoles[siteID]
+	if a.IngestSiteID != uuid.Nil {
+		return ok && a.IngestSiteID == siteID && role == auth.SiteEditor
+	}
+	return ok && role.HasPermission(auth.PermSiteManageData)
 }
 
 func (s *Store) CreateAPIClient(
@@ -47,7 +60,7 @@ func (s *Store) CreateAPIClient(
 	siteRoles map[uuid.UUID]auth.SiteRole,
 	expiresAt *time.Time,
 ) (*api.APIClient, string, error) {
-	return s.createAPIClient(ctx, &userID, nil, name, description, instanceRole, siteRoles, expiresAt)
+	return s.createAPIClient(ctx, &userID, nil, name, description, instanceRole, siteRoles, expiresAt, nil)
 }
 
 func (s *Store) CreateTeamAPIClient(
@@ -58,7 +71,15 @@ func (s *Store) CreateTeamAPIClient(
 	siteRoles map[uuid.UUID]auth.SiteRole,
 	expiresAt *time.Time,
 ) (*api.APIClient, string, error) {
-	return s.createAPIClient(ctx, nil, &tenantID, name, description, auth.InstanceUser, siteRoles, expiresAt)
+	return s.createAPIClient(ctx, nil, &tenantID, name, description, auth.InstanceUser, siteRoles, expiresAt, nil)
+}
+
+// CreateIngestAPIClient binds the credential to one site across edits and rotations.
+func (s *Store) CreateIngestAPIClient(ctx context.Context, userID, siteID uuid.UUID, name string) (*api.APIClient, string, error) {
+	if siteID == uuid.Nil || userID == uuid.Nil {
+		return nil, "", ErrIngestClientRoles
+	}
+	return s.createAPIClient(ctx, &userID, nil, name, "", auth.InstanceUser, map[uuid.UUID]auth.SiteRole{siteID: auth.SiteEditor}, nil, &siteID)
 }
 
 func (s *Store) createAPIClient(
@@ -70,6 +91,7 @@ func (s *Store) createAPIClient(
 	instanceRole auth.InstanceRole,
 	siteRoles map[uuid.UUID]auth.SiteRole,
 	expiresAt *time.Time,
+	ingestSiteID *uuid.UUID,
 ) (*api.APIClient, string, error) {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
@@ -101,9 +123,9 @@ func (s *Store) createAPIClient(
 	err = s.Transact(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
 			INSERT INTO api_clients (
-				id, user_id, tenant_id, name, description, secret_hash, instance_role, expires_at, created_at, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		`, id, nullableUUIDPtr(userID), nullableUUIDPtr(tenantID), name, description, tokenHash, instanceRole, exp, now, now)
+				id, user_id, tenant_id, name, description, secret_hash, instance_role, expires_at, created_at, updated_at, ingest_site_id
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`, id, nullableUUIDPtr(userID), nullableUUIDPtr(tenantID), name, description, tokenHash, instanceRole, exp, now, now, nullableUUIDPtr(ingestSiteID))
 		if err != nil {
 			return fmt.Errorf("failed to create api client: %w", err)
 		}
@@ -112,6 +134,9 @@ func (s *Store) createAPIClient(
 			return err
 		}
 
+		if ingestSiteID != nil {
+			return appendAuditEntryTx(ctx, tx, AuditEntryParams{ActorID: *userID, Action: "api_client.created", TargetType: "api_client", TargetID: id.String(), TargetLabel: name, Details: "Ingest credential for site " + ingestSiteID.String()})
+		}
 		return nil
 	})
 	if err != nil {
@@ -432,6 +457,16 @@ func (s *Store) updateAPIClient(
 	exp := toUTCPtr(expiresAt)
 
 	err := s.Transact(ctx, func(tx *sql.Tx) error {
+		var ingestSite uuid.NullUUID
+		if err := tx.QueryRowContext(ctx, fmt.Sprintf("SELECT ingest_site_id FROM api_clients WHERE id = ? AND %s", ownerWhere), append([]any{clientID}, ownerArgs...)...).Scan(&ingestSite); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrAPIClientNotFound
+			}
+			return err
+		}
+		if ingestSite.Valid && (instanceRole != auth.InstanceUser || len(siteRoles) != 1 || siteRoles[ingestSite.UUID] != auth.SiteEditor) {
+			return ErrIngestClientRoles
+		}
 		queryArgs := make([]any, 0, 8+len(ownerArgs))
 		queryArgs = append(queryArgs, name, description, instanceRole, exp, revoked, now, now, clientID)
 		queryArgs = append(queryArgs, ownerArgs...)
@@ -523,12 +558,12 @@ func (s *Store) deleteAPIClient(ctx context.Context, clientID uuid.UUID, ownerWh
 }
 
 func (s *Store) GetAPIClientAuth(ctx context.Context, token string) (*APIClientAuth, error) {
-	token = strings.TrimSpace(token)
-	if token == "" {
-		return nil, nil
-	}
+	return s.getAPIClientAuth(ctx, hashAPIClientToken(strings.TrimSpace(token)), false)
+}
 
-	return s.getAPIClientAuth(ctx, hashAPIClientToken(token))
+// GetIngestAPIClientAuth also accepts credentials restricted to server analytics ingestion.
+func (s *Store) GetIngestAPIClientAuth(ctx context.Context, token string) (*APIClientAuth, error) {
+	return s.getAPIClientAuth(ctx, hashAPIClientToken(strings.TrimSpace(token)), true)
 }
 
 // RevalidateAPIClientAuth reloads a captured credential without retaining its secret.
@@ -536,7 +571,7 @@ func (s *Store) RevalidateAPIClientAuth(ctx context.Context, previous *APIClient
 	if previous == nil || previous.tokenHash == "" {
 		return nil, nil
 	}
-	current, err := s.getAPIClientAuth(ctx, previous.tokenHash)
+	current, err := s.getAPIClientAuth(ctx, previous.tokenHash, false)
 	if err != nil || current == nil {
 		return current, err
 	}
@@ -546,11 +581,12 @@ func (s *Store) RevalidateAPIClientAuth(ctx context.Context, previous *APIClient
 	return current, nil
 }
 
-func (s *Store) getAPIClientAuth(ctx context.Context, tokenHash string) (*APIClientAuth, error) {
+func (s *Store) getAPIClientAuth(ctx context.Context, tokenHash string, allowIngestClient bool) (*APIClientAuth, error) {
 	// Cached values track usage only; revocation and grants are resolved below.
 	recentlyUsed := s.apiClientRecentlyUsed(tokenHash)
 
 	authz := APIClientAuth{tokenHash: tokenHash}
+	var ingestSite uuid.NullUUID
 	var userIDRaw sql.NullString
 	var tenantIDRaw sql.NullString
 	var instanceRole string
@@ -565,19 +601,22 @@ func (s *Store) getAPIClientAuth(ctx context.Context, tokenHash string) (*APICli
 			c.instance_role,
 			c.expires_at,
 			c.revoked_at,
+			c.ingest_site_id,
 			ir.role
 		FROM api_clients c
 		LEFT JOIN tenant_archives ta ON ta.tenant_id = c.tenant_id
 		LEFT JOIN instance_roles ir ON ir.user_id = c.user_id
 		WHERE c.secret_hash = ?
 			AND (c.tenant_id IS NULL OR ta.tenant_id IS NULL)
-	`, tokenHash).Scan(
+			AND (c.ingest_site_id IS NULL OR ?)
+	`, tokenHash, allowIngestClient).Scan(
 		&authz.ClientID,
 		&userIDRaw,
 		&tenantIDRaw,
 		&instanceRole,
 		&expiresAt,
 		&revokedAt,
+		&ingestSite,
 		&currentInstanceRoleRaw,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -587,6 +626,7 @@ func (s *Store) getAPIClientAuth(ctx context.Context, tokenHash string) (*APICli
 		return nil, fmt.Errorf("failed to get api client auth: %w", err)
 	}
 
+	authz.IngestSiteID = ingestSite.UUID
 	authz.UserID = parseNullUUIDValue(userIDRaw)
 	authz.TenantID = parseNullUUIDValue(tenantIDRaw)
 	if authz.UserID == uuid.Nil && authz.TenantID == uuid.Nil {
@@ -666,6 +706,9 @@ func (s *Store) getAPIClientAuth(ctx context.Context, tokenHash string) (*APICli
 		if authz.UserID != uuid.Nil {
 			currentRole, err := effectiveSiteRole(explicitRole, isOwner, tenantRole)
 			if err != nil {
+				continue
+			}
+			if ingestSite.Valid && (siteID != ingestSite.UUID || delegatedRole != auth.SiteEditor || !currentRole.HasPermission(auth.PermSiteManageData)) {
 				continue
 			}
 			delegatedRole = auth.MinSiteRole(currentRole, delegatedRole)

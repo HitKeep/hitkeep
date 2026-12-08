@@ -85,7 +85,7 @@
             "sitesRead": "List selected sites",
             "analyticsRead": "Read analytics for selected sites",
             "trackingDomainsRead": "Read tracking domains for selected sites",
-            "ingestWrite": "Send analytics events to selected sites",
+            "ingestWrite": "Send analytics and create long-lived ingest tokens for selected sites",
             "goalsWrite": "Manage goals and funnels for selected sites",
             "annotationsWrite": "Manage annotations for selected sites",
             "sitesWrite": "Change domains and retention for selected sites",
@@ -2295,10 +2295,16 @@
                 "subtitle": "Pick how this site sends data. Every method reports into the same dashboard.",
                 "methodLabel": "Installation method",
                 "methods": {
+                    "cloudflare-worker": "Cloudflare Worker",
                     "script": "Script tag",
                     "npm": "npm",
                     "wordpress": "WordPress",
                     "server": "Server-side"
+                },
+                "cloudflareWorker": {
+                    "description": "In your Cloudflare project, run the setup command and approve the site. Install @hitkeep/cloudflare-worker@beta, then wrap your Worker’s existing handler (shown as ./app) or use the Pages middleware.",
+                    "script": "First-party tracking script",
+                    "guide": "Cloudflare Worker guide"
                 },
                 "script": {
                     "description": "Copy and paste the code below into your website's HTML. Automatic tracking is enabled by default for outbound clicks, downloads, and form submissions.",
