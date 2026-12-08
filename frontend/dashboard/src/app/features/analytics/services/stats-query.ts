@@ -1,3 +1,4 @@
+import { type FilterRule } from '@core/analytics/filter-rules';
 import { computed, inject, Injector, signal, untracked } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { rxResource } from '@angular/core/rxjs-interop';
@@ -11,7 +12,7 @@ export interface StatsQueryRequest {
     from: string;
     to: string;
     comparison?: ComparisonPeriod | null;
-    filters?: { type: string; value: string }[];
+    filters?: FilterRule<string>[];
     goalIds?: string[];
     funnelIds?: string[];
     view?: 'utm';

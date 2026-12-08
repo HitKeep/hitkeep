@@ -1,3 +1,4 @@
+import { reportFilterParams, type FilterRule } from '@core/analytics/filter-rules';
 import { inject, signal, Service } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { finalize, Observable } from 'rxjs';
@@ -19,7 +20,7 @@ export class StatsService {
     readonly isLoading = signal<boolean>(false);
     readonly currentComparisonRange = signal<ComparisonPeriod | null>(null);
 
-    loadStats(siteId: string, from: string, to: string, filters: { type: string; value: string }[] = [], goalIds: string[] = [], funnelIds: string[] = []) {
+    loadStats(siteId: string, from: string, to: string, filters: FilterRule<string>[] = [], goalIds: string[] = [], funnelIds: string[] = []) {
         this.isLoading.set(true);
         this.fetchStats(siteId, from, to, filters, goalIds, funnelIds)
             .pipe(finalize(() => this.isLoading.set(false)))
@@ -32,16 +33,7 @@ export class StatsService {
             });
     }
 
-    fetchStats(
-        siteId: string,
-        from: string,
-        to: string,
-        filters: { type: string; value: string }[] = [],
-        goalIds: string[] = [],
-        funnelIds: string[] = [],
-        view?: 'utm',
-        cmp: ComparisonPeriod | null = previousPeriod(from, to)
-    ): Observable<SiteStats> {
+    fetchStats(siteId: string, from: string, to: string, filters: FilterRule<string>[] = [], goalIds: string[] = [], funnelIds: string[] = [], view?: 'utm', cmp: ComparisonPeriod | null = previousPeriod(from, to)): Observable<SiteStats> {
         let params = this.reportParams({ siteId, from, to, filters, goalIds, funnelIds, view });
         if (cmp) params = params.set('compare_from', cmp.from).set('compare_to', cmp.to);
         return this.http.get<SiteStats>(`/api/sites/${siteId}/stats`, { params });
@@ -56,11 +48,8 @@ export class StatsService {
     }
 
     private reportParams({ from, to, filters = [], goalIds = [], funnelIds = [], view }: StatsQueryRequest) {
-        let params = new HttpParams().set('from', from).set('to', to);
+        let params = reportFilterParams(filters).set('from', from).set('to', to);
         if (view) params = params.set('view', view);
-        for (const filter of filters) {
-            params = params.append('filter', `${filter.type}:${filter.value}`);
-        }
         for (const id of goalIds) {
             params = params.append('goal_id', id);
         }

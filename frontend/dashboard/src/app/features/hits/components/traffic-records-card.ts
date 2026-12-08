@@ -1,3 +1,4 @@
+import { encodeFilter, type FilterRule } from '@core/analytics/filter-rules';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, linkedSignal, output, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -34,10 +35,7 @@ export function classifyHitDevice(hit: Pick<Hit, 'device_type' | 'viewport_width
     return 'desktop';
 }
 
-export interface TrafficRecordFilter {
-    type: string;
-    value: string;
-}
+export type TrafficRecordFilter = FilterRule<string>;
 
 /**
  * Shared raw-traffic report surface. Each mounted card owns its request state so
@@ -139,7 +137,7 @@ export class TrafficRecordsCard {
         const params = new URLSearchParams({ from, to });
         const query = this.searchQuery();
         if (query) params.set('q', query);
-        for (const filter of this.filters()) params.append('filter', `${filter.type}:${filter.value}`);
+        for (const filter of this.filters()) params.append('filter', encodeFilter(filter));
         for (const id of this.goalIds()) params.append('goal_id', id);
         for (const id of this.funnelIds()) params.append('funnel_id', id);
 
@@ -229,7 +227,7 @@ export class TrafficRecordsCard {
     }
 
     protected isFilterActive(type: 'path' | 'referrer' | 'device', value: string | null): boolean {
-        return Boolean(value) && this.filters().some((filter) => filter.type === type && filter.value === value);
+        return Boolean(value) && this.filters().some((filter) => filter.type === type && (filter.operator ?? 'eq') === 'eq' && filter.value === value);
     }
 
     protected filterButtonClass(type: 'path' | 'referrer' | 'device', value: string | null): string {

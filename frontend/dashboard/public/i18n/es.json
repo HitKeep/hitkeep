@@ -92,7 +92,8 @@
             "annotationsWrite": "Gestionar anotaciones de los sitios seleccionados",
             "sitesWrite": "Cambiar dominios y retención de los sitios seleccionados",
             "opportunitiesWrite": "Gestionar oportunidades de los sitios seleccionados",
-            "billingWrite": "Iniciar, revisar y cancelar Checkout para el equipo seleccionado; el pago requiere tu aprobación"
+            "billingWrite": "Iniciar, revisar y cancelar Checkout para el equipo seleccionado; el pago requiere tu aprobación",
+            "segmentsWrite": "Gestionar segmentos guardados de los sitios seleccionados"
         },
         "signedInAs": "Sesión iniciada como {{ email }}",
         "wrongAccount": "Para usar otra cuenta, cierra sesión desde el menú de la cuenta.",
@@ -357,7 +358,8 @@
             "searchConsole": "Search Console",
             "opportunities": "Oportunidades",
             "docs": "Docs",
-            "analytics": "Analíticas"
+            "analytics": "Analíticas",
+            "segments": "Segmentos"
         },
         "status": {
             "ready": "Listo"
@@ -893,6 +895,46 @@
             "ndjson": "NDJSON"
         },
         "filters": {
+            "showSuggestions": "Mostrar valores sugeridos",
+            "operators": {
+                "eq": "es",
+                "neq": "no es",
+                "contains": "contiene",
+                "not_contains": "no contiene"
+            },
+            "ruleLabel": "{{dimension}} {{operator}} {{value}}",
+            "add": "Añadir filtro",
+            "dimension": "Dimensión",
+            "operator": "Operador",
+            "invalid": "Elimina el filtro no válido para ver este informe.",
+            "unsupported": "Este informe no admite estos filtros.",
+            "unsupportedSearchConsole": "Search Console no admite estos filtros.",
+            "unsupportedProperties": "Los desgloses por propiedad del evento no están disponibles con estos filtros.",
+            "unsupportedFetchTools": "La correlación y la exportación de solicitudes no están disponibles con estos filtros.",
+            "dimensions": {
+                "entry_source": "Fuente de entrada",
+                "landing": "Página de entrada",
+                "device": "Dispositivo",
+                "country": "País",
+                "browser": "Navegador",
+                "utm_source": "Fuente UTM",
+                "utm_campaign": "Campaña UTM",
+                "ai_source": "Fuente de IA",
+                "path": "Ruta de la página",
+                "hostname": "Nombre de host",
+                "referrer_host": "Host de referencia",
+                "qr_code_id": "ID del código QR",
+                "referrer": "Referente",
+                "city": "Ciudad",
+                "provider": "Proveedor",
+                "asn": "ASN",
+                "language": "Idioma",
+                "ai_bot": "Agente de IA",
+                "ai_bot_category": "Categoría de IA",
+                "utm_medium": "Medio (UTM)",
+                "utm_content": "Contenido (UTM)",
+                "utm_term": "Término (UTM)"
+            },
             "aiBot": "Agente de IA: {{value}}",
             "aiBotCategory": "Categoría de IA: {{value}}",
             "aiSource": "Fuente de IA: {{value}}",
@@ -4654,5 +4696,27 @@
         "publicClient": "El nombre público no verifica la app instalada. Continúa solo si has iniciado este proceso desde la app de HitKeep.",
         "approve": "Iniciar sesión en la app",
         "restart": "Esta solicitud ha caducado o no se pudo verificar. Vuelve a iniciar sesión desde la app."
+    },
+    "segments": {
+        "saveHint": "Añade entre 1 y 12 filtros al informe para guardar o actualizar un segmento.",
+        "savedRules": "Filtros guardados",
+        "replacementRules": "Reemplazar por estos filtros",
+        "title": "Segmentos",
+        "search": "Buscar segmentos",
+        "save": "Guardar filtros actuales",
+        "rename": "Cambiar nombre del segmento",
+        "update": "Actualizar segmento",
+        "delete": "Eliminar segmento",
+        "name": "Nombre del segmento",
+        "confirm": "¿Quieres eliminar esta definición? Los informes abiertos desde enlaces copiados conservan sus filtros.",
+        "empty": "Aún no hay segmentos guardados.",
+        "noMatches": "Ningún segmento coincide.",
+        "loading": "Cargando segmentos…",
+        "duplicate": "Este nombre ya está en uso.",
+        "stale": "El segmento ha cambiado. Vuelve a cargarlo antes de editarlo.",
+        "quota": "Este sitio ya tiene 50 segmentos guardados.",
+        "missing": "Se ha eliminado este segmento. Vuelve a cargar la lista.",
+        "invalid": "Usa un nombre de 1 a 80 caracteres y de 1 a 12 reglas válidas con valores de hasta 512 bytes.",
+        "unavailable": "No se pudo completar la solicitud. Inténtalo de nuevo."
     }
 }

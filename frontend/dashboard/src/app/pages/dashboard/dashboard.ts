@@ -1,4 +1,9 @@
-import { Component, DOCUMENT, effect, inject, signal, computed, ChangeDetectionStrategy, DestroyRef, untracked } from '@angular/core';
+import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
+import { injectRouteFilters } from '@core/analytics/route-filters';
+import { SegmentPicker } from '@features/segments/segment-picker';
+import { FilterRuleEditor } from '@components/filter-chip-row/filter-rule-editor';
+import { encodeFilter, type FilterDimension, type FilterRule } from '@core/analytics/filter-rules';
+import { Component, DOCUMENT, effect, inject, signal, computed, ChangeDetectionStrategy, DestroyRef, viewChild, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toggleDimensionFilter } from '@core/analytics/filter-utils';
@@ -23,7 +28,7 @@ import { REALTIME_ALL_ANALYTICS_KINDS } from '@services/realtime.service';
 import { TrafficChart } from '@features/analytics/components/traffic-chart';
 import { MetricCardGroup, MetricCardGroupAction, MetricCardGroupRowClick, MetricCardGroupTab } from '@features/analytics/components/metric-card-group';
 import { SearchConsoleDrilldown } from '@features/analytics/components/search-console-drilldown';
-import { FUNNEL_BREAKDOWN_DIMENSIONS, type Funnel, type GoalStats, type MetricStat, type SiteStats } from '@models/analytics.types';
+import { type Funnel, type GoalStats, type MetricStat, type SiteStats } from '@models/analytics.types';
 import type { ConversionSubject } from '@features/analytics/models/conversion-subject';
 import { WorkflowProgress, type WorkflowProgressStep } from '@components/workflow-progress/workflow-progress';
 import { ExportSplitButton, ExportStatusBanner } from '@components/export-split-button/export-split-button';
@@ -36,7 +41,7 @@ import { EmbedService } from '@services/embed.service';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { buildTakeoutExportFilename, DEFAULT_HITS_EXPORT_FORMAT, TakeoutExportFormat, withTakeoutExportFormat } from '@core/export/export-formats';
 import { isIntradayPeriod, isPreviousPeriod, resolveComparison } from '@core/analytics/comparison-period';
-import { aiFilterChipLabel } from '@features/analytics/ai-category-labels';
+import { aiCategoryLabel } from '@features/analytics/ai-category-labels';
 import { buildAIMetricCardTabs } from '@features/analytics/ai-metric-cards';
 import { TakeoutDownloadService } from '@services/takeout-download.service';
 import { AddSiteDialog } from '@features/sites/components/add-site-dialog';
@@ -51,13 +56,9 @@ import { NavigationNoticeService } from '@services/navigation-notice.service';
 
 import { EntryJourneysCard } from '@features/analytics/components/entry-journeys-card';
 import { EarlyWarningStrip } from '@features/analytics/components/early-warning-strip';
-const DASHBOARD_FILTER_TYPES = [...FUNNEL_BREAKDOWN_DIMENSIONS, 'path', 'referrer', 'city', 'provider', 'asn', 'language', 'ai_bot', 'ai_bot_category'] as const;
-type MetricFilterType = (typeof DASHBOARD_FILTER_TYPES)[number];
+type MetricFilterType = FilterDimension;
 type DashboardMetricAction = MetricFilterType | ConversionSubject['kind'];
-interface MetricFilter {
-    type: MetricFilterType;
-    value: string;
-}
+type MetricFilter = FilterRule;
 interface DashboardReportRequest {
     siteId: string;
     window: ReportWindow;
@@ -72,6 +73,7 @@ interface KpiCardData extends KpiComparisonCard {
 @Component({
     selector: 'app-dashboard',
     imports: [
+        InvalidFilterNotice,
         TranslocoPipe,
         CardModule,
         ButtonModule,
@@ -83,6 +85,8 @@ interface KpiCardData extends KpiComparisonCard {
         ExportSplitButton,
         ExportStatusBanner,
         FilterChipRow,
+        SegmentPicker,
+        FilterRuleEditor,
         KpiComparisonCards,
         TrafficChart,
         MetricCardGroup,
@@ -122,6 +126,10 @@ export class Dashboard {
     private aiActivityQuery = injectAIActivityQuery();
     private validationRequestKey: string | null = null;
     private validationAfterResultSequence = 0;
+    protected canManageSegments = computed(() => {
+        const site = this.siteService.activeSite();
+        return !!site && this.access.canSite(site.id, SITE_CAPABILITIES.manageSegments);
+    });
     protected isShareMode = computed(() => this.shareService.isShareMode() || this.embed.isEmbedMode());
     protected trafficShareToken = computed(() => this.shareService.token());
     protected stats = this.statsQuery.stats;
@@ -149,7 +157,14 @@ export class Dashboard {
     }));
     protected siteDomain = computed(() => this.siteService.activeSite()?.domain ?? null);
     protected emptyTeamName = computed(() => this.teamService.activeTeam()?.name ?? null);
-    protected activeFilters = signal<MetricFilter[]>([]);
+    protected readonly routeFilters = injectRouteFilters();
+    protected readonly activeFilters = this.routeFilters.rules;
+    private readonly editor = viewChild(FilterRuleEditor);
+    protected readonly invalidFilters = this.routeFilters.invalid;
+    protected readonly supportsSearchConsole = computed(() => {
+        const rules = this.activeFilters();
+        return rules.every((f) => (f.operator ?? 'eq') === 'eq' && ['path', 'device', 'country'].includes(f.type)) && new Set(rules.map((f) => f.type)).size === rules.length && !this.requestedConversion();
+    });
     protected trafficRefreshKey = signal(0);
     private readonly realtimeRefreshKey = signal(0);
     protected trafficGoalIds = computed(() => {
@@ -164,7 +179,7 @@ export class Dashboard {
         () => {
             const site = this.siteService.activeSite();
             const window = this.dashboardWindow();
-            if (!site || !window) return null;
+            if (!site || !window || this.invalidFilters().length) return null;
             return {
                 siteId: site.id,
                 window,
@@ -209,10 +224,11 @@ export class Dashboard {
     });
     protected filterChips = computed<FilterChipItem[]>(() => {
         this.activeLanguage();
-        const chips = this.activeFilters().map((filter) => ({
-            key: `${filter.type}:${filter.value}`,
+        const chips: FilterChipItem[] = this.activeFilters().map((filter) => ({
+            key: encodeFilter(filter),
             label: this.filterLabel(filter),
-            remove: () => this.removeFilter(filter.type, filter.value)
+            edit: () => this.editor()?.open(filter),
+            remove: () => this.routeFilters.remove(filter)
         }));
         const subject = this.selectedConversion();
         if (subject) {
@@ -418,7 +434,7 @@ export class Dashboard {
                                 name: goal.name,
                                 value: goal.conversions,
                                 shareLabel: `${this.localeService.localizeNumber(goal.conversion_rate, 'decimal', undefined, { maximumFractionDigits: 1 })}%`,
-                                detailsHref: `/goals?goal=${encodeURIComponent(goal.goal_id)}`,
+                                detailsHref: this.router.serializeUrl(this.router.createUrlTree(['/goals'], { queryParams: { goal: goal.goal_id, filter: this.activeFilters().map(encodeFilter) } })),
                                 detailsAriaLabel: this.transloco.translate('goals.list.detailsAria', { name: goal.name })
                             })) ?? [],
                         linkMode: 'details',
@@ -438,7 +454,7 @@ export class Dashboard {
                                 name: funnel.name,
                                 value: funnel.steps.length,
                                 valueLabel: this.transloco.translate('funnels.list.stepsCount', { count: funnel.steps.length }),
-                                detailsHref: `/funnels?funnel=${encodeURIComponent(funnel.id)}`,
+                                detailsHref: this.router.serializeUrl(this.router.createUrlTree(['/funnels'], { queryParams: { funnel: funnel.id, filter: this.activeFilters().map(encodeFilter) } })),
                                 detailsAriaLabel: this.transloco.translate('funnels.list.detailsAria', { name: funnel.name })
                             })) ?? [],
                         linkMode: 'details',
@@ -486,7 +502,7 @@ export class Dashboard {
         if (!request) return '';
         const params = new URLSearchParams({ ...reportWindowBounds(request.window) });
         for (const filter of request.filters) {
-            params.append('filter', `${filter.type}:${filter.value}`);
+            params.append('filter', encodeFilter(filter));
         }
         const subject = request.subject;
         if (subject) params.append(`${subject.kind}_id`, subject.id);
@@ -589,21 +605,7 @@ export class Dashboard {
         return { name, value, valueLabel };
     }
     constructor() {
-        let previousFilters: string[] = [];
         this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
-            const rawFilters = params.getAll('filter');
-            if (rawFilters.length !== previousFilters.length || rawFilters.some((item, i) => item !== previousFilters[i])) {
-                const filters = new Map<MetricFilterType, string>();
-                for (const raw of rawFilters) {
-                    const separator = raw.indexOf(':');
-                    if (separator < 1) continue;
-                    const type = DASHBOARD_FILTER_TYPES.find((allowed) => allowed === raw.slice(0, separator));
-                    const value = raw.slice(separator + 1);
-                    if (type && value.trim()) filters.set(type, value);
-                }
-                this.activeFilters.set(Array.from(filters, ([type, value]) => ({ type, value })));
-                previousFilters = rawFilters;
-            }
             const goalId = params.get('goal');
             const funnelId = params.get('funnel');
             this.requestedConversion.set(goalId ? { kind: 'goal', id: goalId } : funnelId ? { kind: 'funnel', id: funnelId } : null);
@@ -647,6 +649,7 @@ export class Dashboard {
             if (this.conversionSiteId && siteId !== this.conversionSiteId) {
                 const hadConversion = this.requestedConversion() !== null;
                 untracked(() => {
+                    this.editor()?.close();
                     this.aiActivityQuery.clear();
                     this.clearConversionSubject();
                     // If there is no conversion chip to clear, no signal would
@@ -814,10 +817,6 @@ export class Dashboard {
         }
     }
 
-    protected onRecentHitFilter({ type, value }: MetricFilter) {
-        this.activeFilters.update((filters) => toggleDimensionFilter(filters, type, value));
-    }
-
     protected onMetricCardClick(event: MetricCardGroupRowClick): void {
         if (event.filterType === 'goal') {
             const goal = this.stats()?.goals.find((candidate) => candidate.goal_id === event.metric.key);
@@ -930,107 +929,34 @@ export class Dashboard {
         if (this.requestedConversion()) this.requestedConversion.set(null);
         const queryParams: Record<string, null> = { goal: null, funnel: null };
         if (clearRouteFilters && this.route.snapshot.queryParamMap.has('filter')) queryParams['filter'] = null;
-        void this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', replaceUrl: true });
+        void this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', replaceUrl: !clearRouteFilters });
     }
 
     protected filterDimension(type: MetricFilterType, value: string) {
-        this.activeFilters.update((filters) => toggleDimensionFilter(filters, type, value));
+        this.routeFilters.set(toggleDimensionFilter(this.activeFilters(), type, value));
     }
     protected applyMetricFilter(type: MetricFilterType, metric: MetricStat) {
         this.filterDimension(type, metric.name);
     }
 
     protected clearFilter() {
-        this.activeFilters.set([]);
         this.clearConversionSubject(true);
     }
 
-    protected removeFilter(type: MetricFilterType, value: string) {
-        const next = this.activeFilters().filter((filter) => !(filter.type === type && filter.value === value));
-        this.activeFilters.set(next);
-        if (!this.route.snapshot.queryParamMap.has('filter')) return;
-        const encoded = next.map((filter) => `${filter.type}:${filter.value}`);
-        void this.router.navigate([], {
-            relativeTo: this.route,
-            queryParams: { filter: encoded.length ? encoded : null },
-            queryParamsHandling: 'merge',
-            replaceUrl: true
-        });
+    protected applyRule({ original, rule }: { original?: FilterRule; rule: FilterRule }) {
+        const rules = this.activeFilters();
+        this.routeFilters.set(original ? rules.map((f) => (encodeFilter(f) === encodeFilter(original) ? rule : f)) : [...rules, rule]);
     }
 
     protected activeFilterValue(type: MetricFilterType): string | null {
-        return this.activeFilters().find((filter) => filter.type === type)?.value ?? null;
+        return this.activeFilters().find((filter) => filter.type === type && (filter.operator ?? 'eq') === 'eq')?.value ?? null;
     }
 
-    private filterLabel(filter: MetricFilter): string {
-        let label: string;
-        switch (filter.type) {
-            case 'landing':
-                label = this.transloco.translate('common.filters.landing', { value: filter.value });
-                break;
-            case 'utm_source':
-                label = this.transloco.translate('ecommerce.filters.utmSource', { value: filter.value });
-                break;
-            case 'utm_campaign':
-                label = this.transloco.translate('utm.filters.campaign', { value: filter.value });
-                break;
-            case 'path':
-                label = this.transloco.translate('common.filters.page', {
-                    value: filter.value
-                });
-                break;
-            case 'entry_source':
-            case 'referrer':
-                label = this.transloco.translate('common.filters.source', {
-                    value: filter.value
-                });
-                break;
-            case 'device':
-                label = this.transloco.translate('common.filters.device', {
-                    value: filter.value
-                });
-                break;
-            case 'country':
-                label = this.transloco.translate('common.filters.country', {
-                    value: filter.value
-                });
-                break;
-            case 'city':
-                label = this.transloco.translate('common.filters.city', {
-                    value: filter.value
-                });
-                break;
-            case 'provider':
-                label = this.transloco.translate('common.filters.provider', {
-                    value: filter.value
-                });
-                break;
-            case 'asn':
-                label = this.transloco.translate('common.filters.asn', {
-                    value: filter.value
-                });
-                break;
-            case 'browser':
-                label = this.transloco.translate('common.filters.browser', {
-                    value: filter.value
-                });
-                break;
-            case 'language':
-                label = this.transloco.translate('common.filters.language', {
-                    value: this.displayLanguageLabel(filter.value)
-                });
-                break;
-            case 'ai_bot':
-            case 'ai_bot_category':
-            case 'ai_source':
-                label = aiFilterChipLabel(this.transloco, filter.type, filter.value);
-                break;
-            default:
-                label = `${filter.type}: ${filter.value}`;
-                break;
-        }
+    protected readonly filterLabel = (filter: MetricFilter): string => {
+        const value = filter.type === 'language' ? this.displayLanguageLabel(filter.value) : filter.type === 'ai_bot_category' ? aiCategoryLabel(this.transloco, filter.value) : filter.value;
+        const label = this.routeFilters.label(filter, value);
         return this.scopedAIHitLabel(label, !['path', 'ai_bot', 'ai_bot_category'].includes(filter.type));
-    }
+    };
 
     private scopedAIHitLabel(label: string, hitOnly: boolean): string {
         if (!hitOnly) return label;

@@ -93,8 +93,8 @@ describe('AIAgentsPage', () => {
 
     const answerSetupState = (hasAIFetches: boolean): void => flushSetupState(httpMock, 'site-1', { has_ai_fetches: hasAIFetches }, fixture);
 
-    const clickRow = (filterType: string, name: string, cardId = 'agents'): void => {
-        instance().onCardRowClick({ tabId: 'ai-activity', cardId, filterType, metric: { name, value: 1 } });
+    const clickRow = async (filterType: string, name: string, cardId = 'agents'): Promise<void> => {
+        await instance().onCardRowClick({ tabId: 'ai-activity', cardId, filterType, metric: { name, value: 1 } });
         fixture.detectChanges();
     };
 
@@ -169,6 +169,9 @@ describe('AIAgentsPage', () => {
                                 actions: { clearAll: 'Clear all', refresh: 'Refresh', exportCsv: 'Export CSV' },
                                 exportFormats: { csv: 'CSV', xlsx: 'Excel', parquet: 'Parquet', json: 'JSON', ndjson: 'NDJSON' },
                                 filters: {
+                                    dimensions: { ai_bot: 'AI agent', ai_bot_category: 'AI category', path: 'Page path', ai_source: 'AI source' },
+                                    operators: { eq: 'is' },
+                                    ruleLabel: '{{dimension}} {{operator}} {{value}}',
                                     aiBot: 'AI agent: {{value}}',
                                     aiBotCategory: 'AI category: {{value}}',
                                     aiSource: 'AI source: {{value}}',
@@ -349,41 +352,41 @@ describe('AIAgentsPage', () => {
         expect(fixture.nativeElement.querySelector('app-metric-card-group')).not.toBeNull();
     });
 
-    it('chips agent, category and path filters without a scope suffix and scopes only the referrer chip', () => {
+    it('chips agent, category and path filters without a scope suffix and scopes only the referrer chip', async () => {
         create();
         flushActivity();
 
-        clickRow('ai_bot', 'GPTBot');
+        await clickRow('ai_bot', 'GPTBot');
         flushActivity();
-        clickRow('ai_bot_category', 'ai_training_crawler', 'categories');
+        await clickRow('ai_bot_category', 'ai_training_crawler', 'categories');
         flushActivity();
-        clickRow('path', '/docs', 'paths');
+        await clickRow('path', '/docs', 'paths');
         flushActivity();
-        clickRow('ai_source', 'chatgpt.com', 'sources');
+        await clickRow('ai_source', 'chatgpt.com', 'sources');
         flushActivity();
 
         expect(
             instance()
                 .filterChips()
                 .map((chip) => chip.label)
-        ).toEqual(['AI agent: GPTBot', 'AI category: Training crawlers', 'Page: /docs', 'AI source: chatgpt.com · tracked visits only']);
+        ).toEqual(['AI agent is GPTBot', 'AI category is Training crawlers', 'Page path is /docs', 'AI source is chatgpt.com · tracked visits only']);
     });
 
-    it('re-requests the report exactly once per agent row click', () => {
+    it('re-requests the report exactly once per agent row click', async () => {
         create();
         flushActivity(emptyAIActivityReport({ top_agents: [aiActivityStat('GPTBot', 10, 40)] }));
 
-        clickRow('ai_bot', 'GPTBot');
+        await clickRow('ai_bot', 'GPTBot');
 
         expect(instance().agentName()).toBe('GPTBot');
         expect(flushActivity()).toEqual([['ai_bot:GPTBot']]);
     });
 
-    it('re-requests the report exactly once per path row click', () => {
+    it('re-requests the report exactly once per path row click', async () => {
         create();
         flushActivity(emptyAIActivityReport({ top_paths: [aiActivityStat('/docs', 2, 8)] }));
 
-        clickRow('path', '/docs', 'paths');
+        await clickRow('path', '/docs', 'paths');
 
         expect(instance().pathName()).toBe('/docs');
         expect(
@@ -394,25 +397,25 @@ describe('AIAgentsPage', () => {
         expect(flushActivity()).toEqual([['path:/docs']]);
     });
 
-    it('toggles the same row off again and clears every chip at once', () => {
+    it('toggles the same row off again and clears every chip at once', async () => {
         create();
         flushActivity();
 
-        clickRow('ai_bot', 'GPTBot');
+        await clickRow('ai_bot', 'GPTBot');
         flushActivity();
         expect(instance().filterChips().length).toBe(1);
 
-        clickRow('ai_bot', 'GPTBot');
+        await clickRow('ai_bot', 'GPTBot');
         flushActivity();
         expect(instance().filterChips()).toEqual([]);
 
-        clickRow('ai_source', 'chatgpt.com', 'sources');
+        await clickRow('ai_source', 'chatgpt.com', 'sources');
         flushActivity();
-        clickRow('path', '/docs', 'paths');
+        await clickRow('path', '/docs', 'paths');
         flushActivity();
         expect(instance().filterChips().length).toBe(2);
 
-        instance().clearAllFilters();
+        await instance().clearAllFilters();
         fixture.detectChanges();
         flushActivity();
         expect(instance().filterChips()).toEqual([]);
@@ -627,15 +630,15 @@ describe('AIAgentsPage', () => {
         ]);
     });
 
-    it('forwards the agent and path chips to the correlation request and the export url', () => {
+    it('forwards the agent and path chips to the correlation request and the export url', async () => {
         create();
         flushActivity(emptyAIActivityReport({ fetch_count: 120 }));
         answerSetupState(true);
         flushCorrelation();
 
-        clickRow('ai_bot', 'GPTBot');
+        await clickRow('ai_bot', 'GPTBot');
         flushActivity(emptyAIActivityReport({ fetch_count: 120 }));
-        clickRow('path', '/docs', 'paths');
+        await clickRow('path', '/docs', 'paths');
         flushActivity(emptyAIActivityReport({ fetch_count: 120 }));
 
         const requests = matching(CORRELATION_URL);
@@ -765,15 +768,15 @@ describe('AIAgentsPage', () => {
         }
     });
 
-    it('applies only the last of two rapid filter clicks', () => {
+    it('applies only the last of two rapid filter clicks', async () => {
         create();
         flushActivity();
 
-        clickRow('ai_bot', 'GPTBot');
+        await clickRow('ai_bot', 'GPTBot');
         const stale = matching(ACTIVITY_URL);
         expect(stale.length).toBe(1);
 
-        clickRow('ai_bot', 'ClaudeBot');
+        await clickRow('ai_bot', 'ClaudeBot');
         expect(stale[0].cancelled).toBe(true);
 
         const fresh = matching(ACTIVITY_URL);

@@ -319,6 +319,10 @@ func (h *handler) handleGetShareSiteStatsReport(breakdown bool) http.HandlerFunc
 		}
 
 		if breakdown {
+			if !database.IsReportDimension(q.Get("dimension")) {
+				http.Error(w, "Invalid dimension", http.StatusBadRequest)
+				return
+			}
 			shared.WriteDimensionBreakdown(w, r, analyticsStore, params)
 			return
 		}

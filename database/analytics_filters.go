@@ -22,7 +22,7 @@ func buildReportHitFilters(filters []api.Filter, alias string, literalUTM bool) 
 	var sql strings.Builder
 	var args []any
 	for _, filter := range filters {
-		clause, clauseArgs := buildHitFilter(filter.Type, filter.Value, alias, literalUTM)
+		clause, clauseArgs := buildHitFilter(filter, alias, literalUTM)
 		if clause == "" {
 			continue
 		}
@@ -33,7 +33,36 @@ func buildReportHitFilters(filters []api.Filter, alias string, literalUTM bool) 
 	return sql.String(), args
 }
 
-func buildHitFilter(filterType, filterValue, alias string, literalUTM bool) (string, []any) {
+func filterPredicate(expr string, op api.FilterOperator) string {
+	switch op.Effective() {
+	case api.FilterEqual:
+		return expr + " = ?"
+	case api.FilterNotEqual:
+		return expr + " IS DISTINCT FROM ?"
+	case api.FilterContains:
+		return "CONTAINS(LOWER(" + expr + "), LOWER(?))"
+	case api.FilterNotContains:
+		return "NOT COALESCE(CONTAINS(LOWER(" + expr + "), LOWER(?)), FALSE)"
+	default:
+		return "FALSE"
+	}
+}
+
+func buildHitFilter(filter api.Filter, alias string, literalUTM bool) (string, []any) {
+	filterType, filterValue := filter.Type, filter.Value
+	op := filter.Operator.Effective()
+	if filter.Operator != "" && !filter.Valid() {
+		return " AND 1=0", nil
+	}
+	operand := func(normalized string) string {
+		if op == api.FilterContains || op == api.FilterNotContains {
+			return filterValue
+		}
+		return normalized
+	}
+	compare := func(expr, value string) (string, []any) {
+		return " AND " + filterPredicate(expr, op), []any{operand(value)}
+	}
 	if filterType == "" || filterValue == "" {
 		return "", nil
 	}
@@ -47,8 +76,8 @@ func buildHitFilter(filterType, filterValue, alias string, literalUTM bool) (str
 	case "landing":
 		return fmt.Sprintf(` AND (%[1]ssite_id, %[1]ssession_id) IN (
 			SELECT site_id, session_id FROM hits GROUP BY site_id, session_id
-			HAVING COALESCE(NULLIF(TRIM(arg_min(path, (timestamp, page_id, id))), ''), '(Unknown)') = ?
-		)`, prefix), []any{normalizeUnknown(filterValue)}
+			HAVING %[2]s
+		)`, prefix, filterPredicate("COALESCE(NULLIF(TRIM(arg_min(path, (timestamp, page_id, id))), ''), '(Unknown)')", op)), []any{operand(normalizeUnknown(filterValue))}
 	case "entry_source":
 		// The dashboard drill-down includes every hit from sessions acquired through this source.
 		// Wrap nullable columns in a struct so arg_min preserves NULLs on the earliest hit
@@ -62,24 +91,27 @@ func buildHitFilter(filterType, filterValue, alias string, literalUTM bool) (str
 					FROM hits
 					GROUP BY site_id, session_id
 				)
-			) h WHERE `+entrySourceSQL+` = ?
-		)`, prefix), []any{filterValue}
+			) h WHERE %[2]s
+		)`, prefix, filterPredicate(entrySourceSQL, op)), []any{filterValue}
 	case "path":
-		return fmt.Sprintf(" AND %spath = ?", prefix), []any{filterValue}
+		return compare(prefix+"path", filterValue)
 	case "hostname":
 		expr := fmt.Sprintf("COALESCE(NULLIF(TRIM(%shostname), ''), '(Unknown Host)')", prefix)
-		return " AND " + expr + " = ?", []any{normalizeUnknownHost(filterValue)}
+		return compare(expr, normalizeUnknownHost(filterValue))
 	case "referrer":
 		normalized := filterValue
 		if isDirectReferrer(filterValue) {
 			normalized = "(Direct)"
 		}
 		expr := fmt.Sprintf("hk_external_referrer(%sreferrer, %ssite_id)", prefix, prefix)
-		return " AND " + expr + " = ?", []any{normalized}
+		return compare(expr, normalized)
 	case "referrer_host":
 		expr := referrerHostExpr(prefix)
-		return " AND " + expr + " = ?", []any{normalizeReferrerHostFilter(filterValue)}
+		return compare(expr, normalizeReferrerHostFilter(filterValue))
 	case "device":
+		if op == api.FilterNotEqual {
+			return compare(fmt.Sprintf("COALESCE(%[1]sdevice_type, hk_device(%[1]suser_agent, %[1]sviewport_width))", prefix), filterValue)
+		}
 		return fmt.Sprintf(" AND (%[1]sdevice_type = ? OR (%[1]sdevice_type IS NULL AND hk_device(%[1]suser_agent, %[1]sviewport_width) = ?))", prefix), []any{filterValue, filterValue}
 	case "country":
 		normalized := filterValue
@@ -87,31 +119,37 @@ func buildHitFilter(filterType, filterValue, alias string, literalUTM bool) (str
 			normalized = "(Unknown)"
 		}
 		expr := fmt.Sprintf("hk_country(%scountry_code)", prefix)
-		return " AND " + expr + " = ?", []any{normalized}
+		return compare(expr, normalized)
 	case "city":
 		expr := fmt.Sprintf("COALESCE(NULLIF(TRIM(%scity), ''), '(Unknown)')", prefix)
-		return " AND " + expr + " = ?", []any{normalizeUnknown(filterValue)}
+		return compare(expr, normalizeUnknown(filterValue))
 	case "provider":
 		expr := fmt.Sprintf("COALESCE(NULLIF(TRIM(%sprovider), ''), '(Unknown)')", prefix)
-		return " AND " + expr + " = ?", []any{normalizeUnknown(filterValue)}
+		return compare(expr, normalizeUnknown(filterValue))
 	case "asn":
 		expr := fmt.Sprintf("hk_asn(%sasn, %sasn_org)", prefix, prefix)
-		return " AND " + expr + " = ?", []any{normalizeUnknown(filterValue)}
+		return compare(expr, normalizeUnknown(filterValue))
 	case "browser":
+		if op == api.FilterNotEqual {
+			return compare(fmt.Sprintf("COALESCE(%[1]sbrowser, hk_browser(%[1]suser_agent))", prefix), filterValue)
+		}
 		return fmt.Sprintf(" AND (%[1]sbrowser = ? OR (%[1]sbrowser IS NULL AND hk_browser(%[1]suser_agent) = ?))", prefix), []any{filterValue, filterValue}
 	case "ai_bot":
 		expr := fmt.Sprintf("hk_ai_bot(%suser_agent)", prefix)
-		return " AND " + expr + " = ?", []any{filterValue}
+		return compare(expr, filterValue)
 	case "ai_bot_category":
 		expr := fmt.Sprintf("hk_ai_bot_category(%suser_agent)", prefix)
-		return " AND " + expr + " = ?", []any{filterValue}
+		return compare(expr, filterValue)
 	case "ai_source":
 		switch strings.ToLower(strings.TrimSpace(filterValue)) {
 		case "none", "(none)":
+			if op == api.FilterNotEqual {
+				return fmt.Sprintf(" AND hk_ai_source(%sreferrer) IS NOT NULL", prefix), nil
+			}
 			return fmt.Sprintf(" AND hk_ai_source(%sreferrer) IS NULL", prefix), nil
 		}
 		expr := fmt.Sprintf("hk_ai_source(%sreferrer)", prefix)
-		return " AND " + expr + " = ?", []any{filterValue}
+		return compare(expr, filterValue)
 	case "language":
 		expr := fmt.Sprintf("hk_language(%slanguage)", prefix)
 		normalized := strings.ToLower(strings.TrimSpace(filterValue))
@@ -123,20 +161,20 @@ func buildHitFilter(filterType, filterValue, alias string, literalUTM bool) (str
 				normalized = "(Unspecified)"
 			}
 		}
-		return " AND " + expr + " = ?", []any{normalizeUnspecified(normalized)}
+		return compare(expr, normalizeUnspecified(normalized))
 	case "utm_campaign", "utm_content", "utm_medium", "utm_source", "utm_term":
 		column := prefix + filterType
 		if literalUTM {
-			return " AND " + utmValueSQL(column) + " = ?", []any{filterValue}
+			return compare(utmValueSQL(column), filterValue)
 		}
 		expr := fmt.Sprintf("COALESCE(NULLIF(TRIM(%s), ''), '(Unspecified)')", column)
-		return " AND " + expr + " = ?", []any{normalizeUnspecified(filterValue)}
+		return compare(expr, normalizeUnspecified(filterValue))
 	case "qr_code_id":
 		id, err := uuid.Parse(strings.TrimSpace(filterValue))
 		if err != nil {
 			return " AND 1=0", nil
 		}
-		return fmt.Sprintf(" AND %sqr_code_id = ?", prefix), []any{id.String()}
+		return compare(prefix+"qr_code_id", id.String())
 	default:
 		return "", nil
 	}

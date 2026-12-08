@@ -1,6 +1,7 @@
 package database
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -35,6 +36,17 @@ var breakdownDimensions = map[string]string{
 // and classified per distinct agent: the pattern walk is too slow per hit.
 var agentDimensions = map[string]string{
 	"ai_bot": "hk_ai_bot",
+}
+
+// These additional filter values are available to site reports only.
+var siteFilterDimensions = map[string]string{
+	"hostname":      "COALESCE(NULLIF(TRIM(h.hostname), ''), '(Unknown Host)')",
+	"referrer_host": referrerHostExpr("h."),
+	"qr_code_id":    "CAST(h.qr_code_id AS VARCHAR)",
+}
+
+func IsSiteReportDimension(dimension string) bool {
+	return IsReportDimension(dimension) || siteFilterDimensions[dimension] != "" || dimension == "entry_source"
 }
 
 // BreakdownDimensions lists the dimensions GetDimensionBreakdown accepts.
@@ -79,7 +91,7 @@ func breakdownOrderBy(dimension, sortField, sortOrder string) string {
 
 func (s *Store) GetDimensionBreakdownPage(ctx context.Context, params api.AnalyticsParams, dimension, search, sortField, sortOrder string, limit, offset int) (api.DimensionBreakdownPage, error) {
 	result := api.DimensionBreakdownPage{Items: []api.DimensionStat{}}
-	if !IsReportDimension(dimension) || limit < 1 || offset < 0 {
+	if !IsSiteReportDimension(dimension) || limit < 1 || offset < 0 {
 		return result, fmt.Errorf("invalid breakdown parameters")
 	}
 	filterSQL, filterArgs := buildReportHitFilters(params.Filters, "h", params.UTMOverview)
@@ -96,14 +108,18 @@ func (s *Store) GetDimensionBreakdownPage(ctx context.Context, params api.Analyt
 	}
 	var grouped string
 	switch {
-	case dimension == "landing" || dimension == "exit":
+	case dimension == "landing" || dimension == "exit" || dimension == "entry_source":
 		agg := "arg_min"
 		if dimension == "exit" {
 			agg = "arg_max"
 		}
-		//nolint:gosec // agg and filters are allowlisted.
+		value := agg + "(h.path, (h.timestamp, h.path, COALESCE(h.page_id, '00000000-0000-0000-0000-000000000000'::UUID)))"
+		if dimension == "entry_source" {
+			value = "arg_min(" + entrySourceSQL + ", (h.timestamp, h.page_id, h.id))"
+		}
+		//nolint:gosec // value and filters are allowlisted.
 		grouped = fmt.Sprintf(`WITH endpoints AS (
-			SELECT %s(h.path, (h.timestamp, h.path, COALESCE(h.page_id, '00000000-0000-0000-0000-000000000000'::UUID))) AS path
+			SELECT %s AS name
 			FROM hits h
 			SEMI JOIN (
 				SELECT h.session_id
@@ -112,7 +128,7 @@ func (s *Store) GetDimensionBreakdownPage(ctx context.Context, params api.Analyt
 			) ms ON ms.session_id = h.session_id
 			WHERE h.site_id = ?
 			GROUP BY h.session_id
-		) SELECT path AS name, COUNT(*) AS pageviews, COUNT(*) AS visitors FROM endpoints GROUP BY path`, agg, filters)
+		) SELECT name, COUNT(*) AS pageviews, COUNT(*) AS visitors FROM endpoints GROUP BY name`, value, filters)
 		args = append(args, params.SiteID)
 	case classify != "" || dimension == "referrer" || dimension == "ai_source":
 		column, expr := "referrer", breakdownDimensions[dimension]
@@ -136,7 +152,7 @@ func (s *Store) GetDimensionBreakdownPage(ctx context.Context, params api.Analyt
 		args = append(args, filterArgs...)
 		args = append(args, sessionArgs...)
 	default:
-		expr := breakdownDimensions[dimension]
+		expr := cmp.Or(breakdownDimensions[dimension], siteFilterDimensions[dimension])
 		if params.UTMOverview && strings.HasPrefix(dimension, "utm_") {
 			expr = utmValueSQL("h." + dimension)
 		}

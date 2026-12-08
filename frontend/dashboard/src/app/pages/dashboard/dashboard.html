@@ -65,7 +65,7 @@
     </section>
     } @if (siteService.activeSite()) { @if (liveMonitor()) {
     <div class="mb-6 flex items-center gap-3">
-        <span role="status" class="inline-flex items-center gap-2 font-medium"><span aria-hidden="true" class="size-2 rounded-full bg-green-500 motion-safe:animate-pulse"></span>{{ 'dashboard.liveWindow' | transloco }}</span>
+        <span role="status" class="inline-flex items-center gap-2 font-medium"><span aria-hidden="true" class="size-2 rounded-full bg-[var(--p-tag-success-color)] motion-safe:animate-pulse"></span>{{ 'dashboard.liveWindow' | transloco }}</span>
         <p-button data-testid="exit-live-monitor" type="button" size="small" severity="secondary" [outlined]="true" [label]="'dashboard.exitLive' | transloco" (onClick)="liveMonitor.set(false)" />
     </div>
     } @else {
@@ -75,6 +75,8 @@
         <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
         <span>{{ "common.loadingSiteData" | transloco }}</span>
     </div>
+    } @else if (invalidFilters().length) {
+    <app-invalid-filter-notice (remove)="routeFilters.set(routeFilters.rules())" />
     } @else if (siteService.activeSite()) { @if (!isShareMode() && siteService.activeSite(); as site) {
     <app-early-warning-strip [site]="site.id" (filter)="filterDimension('path', $event)" />
     }
@@ -105,6 +107,12 @@
 
     <div class="hk-report-filter-bar mb-6">
         <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+                <app-filter-rule-editor [siteId]="siteService.activeSite()?.id ?? null" [window]="dashboardWindow()" (applied)="applyRule($event)" />
+                @if (!isShareMode()) { @for (site of [siteService.activeSite()]; track site?.id) { @if (site) {
+                <app-segment-picker [site]="site.id" [editable]="canManageSegments()" [ruleLabel]="filterLabel" [rules]="activeFilters()" (applied)="routeFilters.set($event)" />
+                } } }
+            </div>
             <app-filter-chip-row [scopeChips]="scopeChips()" [chips]="filterChips()" (clearAll)="clearFilter()" />
             @if (!embed.isEmbedMode()) {
             <app-export-split-button [isExporting]="isExportingFiltered()" [disabled]="!reportRequest() || isExportingFiltered()" (export)="exportFiltered($event)" />
@@ -128,7 +136,7 @@
     <app-traffic-records-card
         class="mb-6 block"
         [segmentable]="true"
-        (filterSelected)="onRecentHitFilter($event)"
+        (filterSelected)="filterDimension($event.type, $event.value)"
         [siteId]="siteService.activeSite()?.id || null"
         [siteDomain]="siteDomain()"
         [window]="dashboardWindow()"
@@ -140,7 +148,7 @@
     />
     } @if (reportRequest(); as scope) {
     <app-entry-journeys-card [scope]="scope" [goals]="stats()?.goals ?? []" [refreshKey]="trafficRefreshKey()" (filter)="filterDimension($event.type, $event.value)" />
-    } @if (searchConsoleDateRange(); as searchConsoleRange) {
+    } @if (searchConsoleDateRange(); as searchConsoleRange) { @if (supportsSearchConsole()) {
     <app-search-console-drilldown
         class="mt-6 block"
         [siteId]="siteService.activeSite()?.id || null"
@@ -153,7 +161,9 @@
         [shareMode]="isShareMode()"
         [refreshKey]="searchConsoleRefreshKey()"
     />
-    } } @else if (!showOnboarding() || currentOnboardingStep()?.key !== "create_site") {
+    } @else if (!isShareMode()) {
+    <p-message severity="info">{{ 'common.filters.unsupportedSearchConsole' | transloco }}</p-message>
+    } } } @else if (!showOnboarding() || currentOnboardingStep()?.key !== "create_site") {
     <div class="flex flex-col items-center justify-center h-[50vh] gap-4">
         <i class="pi pi-globe text-6xl text-primary opacity-20" aria-hidden="true"></i>
         @if (emptyTeamName(); as teamName) {

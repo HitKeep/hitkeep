@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { ApplicationRef, signal } from '@angular/core';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { TRANSLOCO_LOCALE_CONFIG, TRANSLOCO_LOCALE_LANG_MAPPING, TranslocoLocaleService } from '@jsverse/transloco-locale';
-import { Observable, of, Subject } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { vi } from 'vitest';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 
@@ -65,7 +65,7 @@ describe('Funnels', () => {
         getEventNames: () => of([]),
         getFunnels: vi.fn<AnalyticsService['getFunnels']>(() => of([])),
         deleteFunnel: vi.fn<AnalyticsService['deleteFunnel']>(() => of(undefined)),
-        getFunnelTimeseries: vi.fn<() => Observable<FunnelSeriesPoint[]>>(() => of<FunnelSeriesPoint[]>([])),
+        getFunnelTimeseries: vi.fn<AnalyticsService['getFunnelTimeseries']>(() => of<FunnelSeriesPoint[]>([])),
         getFunnelStats: vi.fn<AnalyticsService['getFunnelStats']>()
     };
 
@@ -164,7 +164,7 @@ describe('Funnels', () => {
     });
 
     it('keeps the deep-linked funnel pending until Refresh retries its definitions', async () => {
-        vi.spyOn(TestBed.inject(ActivatedRoute), 'queryParamMap', 'get').mockReturnValue(of(convertToParamMap({ funnel: funnel.id })));
+        vi.spyOn(TestBed.inject(ActivatedRoute), 'queryParamMap', 'get').mockReturnValue(of(convertToParamMap({ funnel: funnel.id, filter: 'path[contains]:city' })));
         const analytics = TestBed.runInInjectionContext(() => new AnalyticsService());
         analyticsServiceStub.getFunnels.mockImplementation((siteId) => analytics.getFunnels(siteId));
         const http = TestBed.inject(HttpTestingController);
@@ -192,6 +192,7 @@ describe('Funnels', () => {
         await vi.waitFor(() => expect(page['selectedFunnel']()?.id).toBe(funnel.id));
         flushAnnotations(http);
         const hits = http.expectOne((req) => req.url.endsWith('/hits'));
+        expect(hits.request.params.getAll('filter')).toEqual(['path[contains]:city']);
         expect(hits.request.params.getAll('funnel_id')).toEqual([funnel.id]);
         hits.flush({ data: [], total: 0 });
         http.verify();
@@ -203,7 +204,9 @@ describe('Funnels', () => {
         expect(page['subjectControl'].value).toBe(funnel.id);
         expect(page['trafficEnabled']()).toBe(true);
         expect(analyticsServiceStub.getFunnelTimeseries).toHaveBeenCalledTimes(2);
-        expect(analyticsServiceStub.getFunnelStats).toHaveBeenCalledWith('site-1', funnel.id, expect.any(String), expect.any(String), undefined);
+        const filters = [{ type: 'path', operator: 'contains', value: 'city' }];
+        expect(analyticsServiceStub.getFunnelTimeseries.mock.calls.map((args) => args[4])).toEqual([filters, filters]);
+        expect(analyticsServiceStub.getFunnelStats).toHaveBeenCalledWith('site-1', funnel.id, expect.any(String), expect.any(String), { breakdown: '', filters });
     });
 
     it('shows measured timings, the largest loss and a navigable segment comparison', async () => {

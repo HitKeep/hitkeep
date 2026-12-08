@@ -31,6 +31,8 @@ func OAuthScopePermission(scope string) Permission {
 		return PermSiteManageData
 	case "goals:write":
 		return PermSiteManageGoals
+	case "segments:write":
+		return PermSiteManageSegments
 	case "annotations:write":
 		return PermSiteManageAnnotations
 	default:

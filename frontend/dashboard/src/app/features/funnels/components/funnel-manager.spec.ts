@@ -1,3 +1,6 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { page } from 'vitest/browser';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { of, throwError } from 'rxjs';
@@ -55,9 +58,10 @@ describe('FunnelManager', () => {
                     translocoConfig: { availableLangs: ['en'], defaultLang: 'en' }
                 })
             ],
-            providers: [{ provide: AnalyticsService, useValue: analytics }]
+            providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AnalyticsService, useValue: analytics }]
         }).compileComponents();
         fixture = TestBed.createComponent(FunnelManager);
+        fixture.componentRef.setInput('window', { from: 'from', to: 'to' });
         fixture.componentRef.setInput('siteId', 'site-1');
         fixture.componentRef.setInput('visible', true);
         fixture.detectChanges();
@@ -95,6 +99,23 @@ describe('FunnelManager', () => {
             steps: [
                 { type: 'path', value: first },
                 { type, value }
+            ]
+        });
+    });
+
+    it('saves a suggested path and a free-form path in their respective steps', async () => {
+        const http = TestBed.inject(HttpTestingController);
+        await page.getByRole('combobox', { name: 'Value 1', exact: true }).fill('/st');
+        await vi.waitFor(() => http.expectOne((req) => req.url === '/api/sites/site-1/breakdown' && req.params.get('search') === '/st' && req.params.get('dimension') === 'page').flush({ total: 1, items: [{ name: '/start' }] }));
+        await page.getByRole('option', { name: '/start' }).click();
+        await page.getByRole('combobox', { name: 'Value 2', exact: true }).fill('/custom/');
+        await page.getByLabelText('Name', { exact: true }).fill('Journey');
+        fixture.componentInstance['saveFunnel']();
+        expect(analytics.createFunnel).toHaveBeenCalledWith('site-1', {
+            name: 'Journey',
+            steps: [
+                { type: 'path', value: '/start' },
+                { type: 'path', value: '/custom/' }
             ]
         });
     });

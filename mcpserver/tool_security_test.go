@@ -68,11 +68,23 @@ func TestMCPToolSecurityWireDescriptors(t *testing.T) {
 					}
 					result := descriptorWireResult(t, descriptorRequest(t, handler, token, protocol, "tools/list", nil))
 					tools, ok := result["tools"].([]any)
-					if !ok || len(tools) != 19 {
+					if !ok || len(tools) != 20 {
 						t.Fatalf("published tool inventory changed: %T/%d", result["tools"], len(tools))
 					}
 					for _, value := range tools {
 						tool := value.(map[string]any)
+						schema, err := json.Marshal(tool["inputSchema"])
+						if err != nil {
+							t.Fatal(err)
+						}
+						filterable := false
+						switch tool["name"] {
+						case "hitkeep_get_site_overview", "hitkeep_get_breakdown", "hitkeep_get_ecommerce", "hitkeep_get_funnel_stats", "hitkeep_get_entry_journeys":
+							filterable = true
+						}
+						if strings.Contains(string(schema), `"segment_name"`) != filterable || strings.Contains(string(schema), `"operator"`) != filterable {
+							t.Fatalf("%s operator descriptor mismatch", tool["name"])
+						}
 						schemes, exists := tool["securitySchemes"]
 						if exists != tc.protected {
 							t.Fatalf("%s securitySchemes present=%v, want %v", tool["name"], exists, tc.protected)

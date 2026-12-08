@@ -47,6 +47,7 @@ export class MetricList {
     linkMode = input<'none' | 'path' | 'url' | 'details'>('none');
     siteDomain = input<string | null>(null);
     isRowClickable = input<boolean>(false);
+    activeValues = input<readonly string[]>([]);
     activeValue = input<string | null>(null);
     showBrowserIcons = input<boolean>(false);
     showCountryFlags = input<boolean>(false);
@@ -298,6 +299,7 @@ export class MetricList {
 
     private isActive(item: MetricListItem): boolean {
         const active = this.activeValue();
-        return !!active && active === (item.key ?? item.name);
+        const value = item.key ?? item.name;
+        return (!!active && active === value) || this.activeValues().includes(value);
     }
 }

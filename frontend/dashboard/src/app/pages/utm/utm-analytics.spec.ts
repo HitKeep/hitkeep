@@ -149,7 +149,7 @@ describe('UtmAnalytics', () => {
 
         const response = new Subject<SiteStats>();
         statsServiceStub.fetchStats.mockReturnValueOnce(response);
-        component.onMetricCardClick({ tabId: 'acquisition', cardId: 'sources', filterType: 'utm_source', metric: { name: 'google', value: 10 } });
+        await component.onMetricCardClick({ tabId: 'acquisition', cardId: 'sources', filterType: 'utm_source', metric: { name: 'google', value: 10 } });
         TestBed.tick();
 
         expect(component.activeFilters()).toEqual([{ type: 'utm_source', value: 'google' }]);

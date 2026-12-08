@@ -1,3 +1,7 @@
+import { MessageModule } from '@openng/optimus-ui/message';
+import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
+import { injectRouteFilters } from '@core/analytics/route-filters';
+import { encodeFilter, type FilterRule } from '@core/analytics/filter-rules';
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -21,7 +25,7 @@ import { localeForLanguage } from '@core/i18n/duration-format';
 import { browserAbsoluteAppUrl } from '@core/interceptors/base-path.interceptor';
 import { AnalyticsService } from '@core/services/analytics.service';
 import { AIActivityFilterType, buildAIActivityCardGroups, type AICorrelationRows } from '@features/analytics/ai-activity-cards';
-import { aiFilterChipLabel } from '@features/analytics/ai-category-labels';
+import { aiCategoryLabel } from '@features/analytics/ai-category-labels';
 import { KPI_PERCENT_FORMAT } from '@features/analytics/components/kpi-card';
 import { KpiComparisonCards } from '@features/analytics/components/kpi-comparison-cards';
 import { kpiBaseline, type KpiComparisonCard } from '@features/analytics/components/kpi-comparison-metric';
@@ -47,11 +51,6 @@ interface AIAgentKpiCard extends KpiComparisonCard {
     id: AIAgentKpiID;
 }
 
-interface AIPageFilter {
-    type: AIActivityFilterType;
-    value: string;
-}
-
 /**
  * The one AI analytics surface. A single `ai-activity` request per site, range
  * and filter set carries the merged picture — tracked hits plus whatever
@@ -64,7 +63,23 @@ interface AIPageFilter {
  */
 @Component({
     selector: 'app-ai-agents-page',
-    imports: [TranslocoPipe, ButtonModule, CardModule, StatGroups, ReportRangeToolbar, NoSiteSelected, SetupCallout, FilterChipRow, KpiComparisonCards, SeriesChart, MetricCardGroup, ExportSplitButton, ExportStatusBanner],
+    imports: [
+        MessageModule,
+        InvalidFilterNotice,
+        TranslocoPipe,
+        ButtonModule,
+        CardModule,
+        StatGroups,
+        ReportRangeToolbar,
+        NoSiteSelected,
+        SetupCallout,
+        FilterChipRow,
+        KpiComparisonCards,
+        SeriesChart,
+        MetricCardGroup,
+        ExportSplitButton,
+        ExportStatusBanner
+    ],
     templateUrl: './ai-agents-page.html',
     styleUrl: './ai-agents-page.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -99,12 +114,12 @@ export class AIAgentsPage {
     protected readonly kpiUpdateKey = signal(0);
 
     /** Every filter narrows both sides of the report; the server decides what a dimension can scope. */
-    protected readonly pageFilters = signal<AIPageFilter[]>([]);
+    protected readonly routeFilters = injectRouteFilters();
+    protected readonly pageFilters = this.routeFilters.rules;
     /** The agent chip doubles as `assistant_name` for the fetch-only correlation and export. */
     protected readonly agentName = computed(() => this.activeFilterValue('ai_bot'));
     /** Same for the page chip, which the fetch-only endpoints know as `path`. */
     protected readonly pathName = computed(() => this.activeFilterValue('path'));
-    private readonly requestFilters = computed<{ type: string; value: string }[]>(() => this.pageFilters().map((filter) => ({ type: filter.type, value: filter.value })));
 
     protected readonly correlation = signal<AIFetchCorrelationReport | null>(null);
     protected readonly isLoadingCorrelation = signal(false);
@@ -133,7 +148,11 @@ export class AIAgentsPage {
     /** Fetch scalars come from the share-exposed report, so this survives a share token. */
     protected readonly showHealthStrip = computed(() => this.fetchCount() > 0);
     /** Correlation and export read the fetch-only endpoints, which share links cannot. */
-    protected readonly showFetchTools = computed(() => !this.shareMode() && this.hasAIFetches() === true && this.fetchCount() > 0);
+    protected readonly supportsFetchTools = computed(() => {
+        const rules = this.pageFilters();
+        return !this.routeFilters.invalid().length && rules.every((f) => (f.operator ?? 'eq') === 'eq' && ['path', 'ai_bot'].includes(f.type)) && new Set(rules.map((f) => f.type)).size === rules.length;
+    });
+    protected readonly showFetchTools = computed(() => this.supportsFetchTools() && !this.shareMode() && this.hasAIFetches() === true && this.fetchCount() > 0);
 
     protected readonly heroChartData = computed<SeriesChartPoint[]>(() =>
         (this.report()?.series ?? []).map((point) => ({
@@ -313,16 +332,16 @@ export class AIAgentsPage {
     protected readonly filterChips = computed<FilterChipItem[]>(() => {
         this.activeLanguage();
         return this.pageFilters().map((filter) => ({
-            key: `${filter.type}:${filter.value}`,
+            key: encodeFilter(filter),
             label: this.filterLabel(filter),
-            remove: () => this.removeFilter(filter.type, filter.value)
+            remove: () => this.routeFilters.remove(filter)
         }));
     });
 
     protected readonly exportUrl = computed(() => {
         const site = this.site();
         const dates = this.reportRange.currentDateRange();
-        if (!site || !dates || this.shareMode()) return '';
+        if (!site || !dates || this.shareMode() || !this.supportsFetchTools()) return '';
 
         const params = new URLSearchParams({ from: dates.from, to: dates.to });
         const agentName = this.agentName();
@@ -336,8 +355,8 @@ export class AIAgentsPage {
         effect(() => {
             const site = this.site();
             const dates = this.reportRange.currentDateRange();
-            if (!site || !dates) return;
-            this.loadReport(site.id, dates.from, dates.to, this.requestFilters());
+            if (!site || !dates || this.routeFilters.invalid().length) return;
+            this.loadReport(site.id, dates.from, dates.to, this.pageFilters());
         });
 
         effect(() => {
@@ -369,23 +388,23 @@ export class AIAgentsPage {
     protected refresh(mode: AIActivityQueryMode = 'blocking'): void {
         const site = this.site();
         const dates = this.reportRange.currentDateRange();
-        if (!site || !dates) return;
-        this.loadReport(site.id, dates.from, dates.to, this.requestFilters(), mode);
+        if (!site || !dates || this.routeFilters.invalid().length) return;
+        this.loadReport(site.id, dates.from, dates.to, this.pageFilters(), mode);
         if (this.showFetchTools()) {
             this.loadCorrelation(site.id, dates.from, dates.to, this.agentName(), this.pathName());
         }
     }
 
-    protected onCardRowClick(event: MetricCardGroupRowClick): void {
-        this.applyFilter(event.filterType as AIActivityFilterType, event.metric.name);
+    protected onCardRowClick(event: MetricCardGroupRowClick) {
+        return this.applyFilter(event.filterType as AIActivityFilterType, event.metric.name);
     }
 
-    protected clearAllFilters(): void {
-        this.pageFilters.set([]);
+    protected clearAllFilters() {
+        return this.routeFilters.set([]);
     }
 
     protected activeFilterValue(type: AIActivityFilterType): string | null {
-        return this.pageFilters().find((filter) => filter.type === type)?.value ?? null;
+        return this.pageFilters().find((filter) => (filter.operator ?? 'eq') === 'eq' && filter.type === type)?.value ?? null;
     }
 
     protected exportFiltered(format: TakeoutExportFormat = DEFAULT_HITS_EXPORT_FORMAT): void {
@@ -408,29 +427,16 @@ export class AIAgentsPage {
     }
 
     /** Replaces an existing filter of the same dimension; the same value toggles off. */
-    private applyFilter(type: AIActivityFilterType, value: string): void {
-        this.pageFilters.update((filters) => toggleDimensionFilter(filters, type, value));
+    private applyFilter(type: AIActivityFilterType, value: string) {
+        return this.routeFilters.set(toggleDimensionFilter(this.pageFilters(), type, value));
     }
 
-    private removeFilter(type: AIActivityFilterType, value: string): void {
-        this.pageFilters.update((filters) => filters.filter((filter) => !(filter.type === type && filter.value === value)));
+    private filterLabel(rule: FilterRule): string {
+        const label = this.routeFilters.label(rule, rule.type === 'ai_bot_category' ? aiCategoryLabel(this.transloco, rule.value) : rule.value);
+        return ['ai_bot', 'ai_bot_category', 'path'].includes(rule.type) ? label : label + ' · ' + this.transloco.translate('aiAgents.filters.scopeHits');
     }
 
-    /**
-     * Agent, category and page chips narrow the whole report, so they read as
-     * plain filters. Only the referrer dimension exists on the tracked side
-     * alone, which the chip says out loud.
-     */
-    private filterLabel(filter: AIPageFilter): string {
-        if (filter.type === 'path') {
-            return this.transloco.translate('common.filters.page', { value: filter.value });
-        }
-        const label = aiFilterChipLabel(this.transloco, filter.type, filter.value);
-        if (filter.type !== 'ai_source') return label;
-        return `${label} · ${this.transloco.translate('aiAgents.filters.scopeHits')}`;
-    }
-
-    private loadReport(siteId: string, from: string, to: string, filters: { type: string; value: string }[], mode: AIActivityQueryMode = 'blocking'): void {
+    private loadReport(siteId: string, from: string, to: string, filters: FilterRule<string>[], mode: AIActivityQueryMode = 'blocking'): void {
         // Reading `report()` behind the `background` guard keeps the loading
         // effect from re-triggering itself on every committed result.
         const effectiveMode: AIActivityQueryMode = mode === 'background' && this.report() && !this.isLoading() ? 'background' : 'blocking';

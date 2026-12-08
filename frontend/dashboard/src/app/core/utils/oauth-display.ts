@@ -5,6 +5,7 @@ const SCOPE_LABELS = new Map([
     ['ingest:write', 'oauth.scope.ingestWrite'],
     ['goals:write', 'oauth.scope.goalsWrite'],
     ['annotations:write', 'oauth.scope.annotationsWrite'],
+    ['segments:write', 'oauth.scope.segmentsWrite'],
     ['sites:write', 'oauth.scope.sitesWrite'],
     ['opportunities:write', 'oauth.scope.opportunitiesWrite'],
     ['billing:write', 'oauth.scope.billingWrite']

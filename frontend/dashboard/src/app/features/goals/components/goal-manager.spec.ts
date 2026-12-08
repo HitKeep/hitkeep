@@ -1,3 +1,6 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { page } from 'vitest/browser';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { of, throwError } from 'rxjs';
@@ -42,9 +45,10 @@ describe('GoalManager', () => {
                     translocoConfig: { availableLangs: ['en'], defaultLang: 'en' }
                 })
             ],
-            providers: [{ provide: AnalyticsService, useValue: analytics }]
+            providers: [provideHttpClient(), provideHttpClientTesting(), { provide: AnalyticsService, useValue: analytics }]
         }).compileComponents();
         fixture = TestBed.createComponent(GoalManager);
+        fixture.componentRef.setInput('window', { from: 'from', to: 'to' });
         fixture.componentRef.setInput('siteId', 'site-1');
         fixture.componentRef.setInput('visible', true);
         fixture.detectChanges();
@@ -60,6 +64,17 @@ describe('GoalManager', () => {
         expect(document.body.textContent).toContain('Edit goal');
         expect((document.body.querySelector('#goal-name') as HTMLInputElement).value).toBe('Signup');
         expect(document.body.querySelectorAll('.p-dialog').length).toBe(1);
+    });
+
+    it('saves a path selected from the site breakdown', async () => {
+        const http = TestBed.inject(HttpTestingController);
+        const input = page.getByRole('combobox', { name: 'Path', exact: true });
+        await input.fill('/de');
+        await vi.waitFor(() => http.expectOne((req) => req.url === '/api/sites/site-1/breakdown' && req.params.get('search') === '/de' && req.params.get('dimension') === 'page').flush({ total: 1, items: [{ name: '/deep/path' }] }));
+        await page.getByRole('option', { name: '/deep/path' }).click();
+        await page.getByLabelText('Name', { exact: true }).fill('Deep path');
+        fixture.componentInstance['saveGoal']();
+        expect(analytics.createGoal).toHaveBeenCalledWith('site-1', { name: 'Deep path', type: 'path', value: '/deep/path' });
     });
 
     it('keeps a failed form open with local feedback', async () => {

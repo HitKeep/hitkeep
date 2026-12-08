@@ -33,8 +33,12 @@ func eventRangeParams(prefix ...any) []any {
 }
 
 func breakdownOperation(tag string, security []any, prefix ...any) map[string]any {
+	description := "Use page for URL paths."
+	if tag == "Sites" {
+		description += " Site reports also support hostname, referrer_host, qr_code_id and entry_source. Entry source counts sessions by their first hit."
+	}
 	params := append(eventRangeParams(prefix...), paramRef("#/components/parameters/filter"), paramRef("#/components/parameters/goalIDQuery"), paramRef("#/components/parameters/funnelIDQuery"), paramRef("#/components/parameters/statsView"),
-		map[string]any{"name": "dimension", "in": "query", "required": true, "schema": map[string]any{"type": "string"}},
+		map[string]any{"name": "dimension", "in": "query", "required": true, "description": description, "schema": map[string]any{"type": "string"}},
 		map[string]any{"name": "search", "in": "query", "schema": map[string]any{"type": "string"}},
 		map[string]any{"name": "sort", "in": "query", "schema": map[string]any{"type": "string", "enum": []string{"name", "pageviews", "visitors", "share"}}},
 		map[string]any{"name": "order", "in": "query", "schema": map[string]any{"type": "string", "enum": []string{"asc", "desc"}}},
@@ -483,11 +487,11 @@ func openAPIV1AdminSitePaths() map[string]any {
 				map[string]any{"200": jsonSchemaResp("Event property breakdown", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/MetricStat"}})}),
 		},
 		"/api/sites/{id}/events/timeseries": map[string]any{
-			"get": op([]string{"Sites"}, "Get event timeseries", "Returns event occurrence counts over time. Optional property filters and repeatable filter=type:value hit-dimension filters restrict the sessions counted.", secAnyAuth(), eventFilteredParams(paramRef("#/components/parameters/siteID")), nil,
+			"get": op([]string{"Sites"}, "Get event timeseries", "Returns event occurrence counts over time. Optional property filters and repeatable hit-dimension filters restrict the sessions counted.", secAnyAuth(), eventFilteredParams(paramRef("#/components/parameters/siteID")), nil,
 				map[string]any{"200": jsonSchemaResp("Event timeseries", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/EventSeriesPoint"}})}),
 		},
 		"/api/sites/{id}/events/audience": map[string]any{
-			"get": op([]string{"Sites"}, "Get event audience", "Returns top pages, referrers, devices, countries, cities, providers, and ASNs for sessions containing the selected event. Optional property filters and repeatable filter=type:value hit-dimension filters restrict the sessions included.", secAnyAuth(), eventFilteredParams(paramRef("#/components/parameters/siteID")), nil,
+			"get": op([]string{"Sites"}, "Get event audience", "Returns top pages, referrers, devices, countries, cities, providers, and ASNs for sessions containing the selected event. Optional property filters and repeatable hit-dimension filters restrict the sessions included.", secAnyAuth(), eventFilteredParams(paramRef("#/components/parameters/siteID")), nil,
 				map[string]any{"200": jsonRefResp("Event audience", "#/components/schemas/EventAudience")}),
 		},
 		"/api/sites/{id}/ecommerce": map[string]any{
@@ -649,6 +653,15 @@ func openAPIV1AdminSitePaths() map[string]any {
 			"put":    op([]string{"Goals"}, "Update goal", "Updates a site-scoped goal in place and invalidates its rollups.", secCookie(), []any{paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/goalID")}, jsonBody(map[string]any{"$ref": "#/components/schemas/Goal"}), map[string]any{"200": jsonRefResp("Updated goal", "#/components/schemas/Goal"), "404": errResp("Goal not found")}),
 			"delete": op([]string{"Goals"}, "Delete goal", "Deletes goal from site.", secCookie(), []any{paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/goalID")}, nil, map[string]any{"200": desc("Deleted")}),
 		},
+		"/api/sites/{id}/segments": map[string]any{
+			"get":  op([]string{"Segments"}, "List saved segments", "Lists site-shared definitions ordered by normalized name.", secAnyAuth(), []any{paramRef("#/components/parameters/siteID")}, nil, map[string]any{"200": jsonSchemaResp("Saved segments", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/SavedSegment"}})}),
+			"post": op([]string{"Segments"}, "Create saved segment", "Saves current report rules. Requires site.manage_segments. Each site can save up to 50 segments.", secAnyAuth(), []any{paramRef("#/components/parameters/siteID")}, jsonBody(map[string]any{"$ref": "#/components/schemas/SegmentDefinition"}), map[string]any{"201": jsonRefResp("Created segment", "#/components/schemas/SavedSegment"), "400": errResp("Invalid definition"), "409": errResp("Duplicate name or site quota reached")}),
+		},
+		"/api/sites/{id}/segments/{segmentID}": map[string]any{
+			"get":    op([]string{"Segments"}, "Get saved segment", "Returns the current definition and revision.", secAnyAuth(), []any{paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/segmentID")}, nil, map[string]any{"200": jsonRefResp("Saved segment", "#/components/schemas/SavedSegment"), "404": errResp("Missing segment")}),
+			"put":    op([]string{"Segments"}, "Replace saved segment", "Renames or replaces the rules at the supplied revision. Requires site.manage_segments.", secAnyAuth(), []any{paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/segmentID")}, jsonBody(map[string]any{"$ref": "#/components/schemas/SegmentUpdate"}), map[string]any{"200": jsonRefResp("Updated segment", "#/components/schemas/SavedSegment"), "400": errResp("Invalid definition or revision"), "404": errResp("Missing segment"), "409": errResp("Duplicate name or stale revision")}),
+			"delete": op([]string{"Segments"}, "Delete saved segment", "Deletes the specified revision. Requires site.manage_segments.", secAnyAuth(), []any{paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/segmentID"), map[string]any{"name": "revision", "in": "query", "required": true, "schema": map[string]any{"type": "integer", "minimum": 1}}}, nil, map[string]any{"204": desc("Deleted"), "400": errResp("Invalid revision"), "404": errResp("Missing segment"), "409": errResp("Stale revision")}),
+		},
 		"/api/sites/{id}/annotations": map[string]any{
 			"get": op([]string{"Annotations"}, "List annotations", "Lists notes that overlap the from/to range, oldest first.", secAnyAuth(), []any{paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to")}, nil,
 				map[string]any{"200": jsonSchemaResp("Annotations", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/Annotation"}})}),
@@ -664,7 +677,7 @@ func openAPIV1AdminSitePaths() map[string]any {
 				map[string]any{"204": desc("Deleted"), "404": errResp("Annotation not found")}),
 		},
 		"/api/sites/{id}/goals/timeseries": map[string]any{
-			"get": op([]string{"Goals"}, "Goal timeseries", "Returns goal conversion timeseries.", secAnyAuth(), []any{paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"), paramRef("#/components/parameters/goalIDQuery")}, nil,
+			"get": op([]string{"Goals"}, "Goal timeseries", "Returns goal conversion timeseries.", secAnyAuth(), []any{paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"), paramRef("#/components/parameters/filter"), paramRef("#/components/parameters/goalIDQuery")}, nil,
 				map[string]any{"200": jsonSchemaResp("Goal timeseries", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/GoalSeriesPoint"}})}),
 		},
 
@@ -679,7 +692,7 @@ func openAPIV1AdminSitePaths() map[string]any {
 			"delete": op([]string{"Funnels"}, "Delete funnel", "Deletes funnel from site.", secCookie(), []any{paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/funnelID")}, nil, map[string]any{"200": desc("Deleted")}),
 		},
 		"/api/sites/{id}/funnels/timeseries": map[string]any{
-			"get": op([]string{"Funnels"}, "Funnel timeseries", "Returns funnel entry/completion timeseries.", secAnyAuth(), []any{paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"), paramRef("#/components/parameters/funnelIDQuery")}, nil,
+			"get": op([]string{"Funnels"}, "Funnel timeseries", "Returns funnel entry/completion timeseries.", secAnyAuth(), []any{paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"), paramRef("#/components/parameters/filter"), paramRef("#/components/parameters/funnelIDQuery")}, nil,
 				map[string]any{"200": jsonSchemaResp("Funnel timeseries", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/FunnelSeriesPoint"}})}),
 		},
 		"/api/sites/{id}/funnels/{funnelID}/stats": map[string]any{
@@ -798,24 +811,24 @@ func openAPIV1AdminSitePaths() map[string]any {
 				map[string]any{"200": jsonSchemaResp("Event property breakdown", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/MetricStat"}})}),
 		},
 		"/api/share/{token}/sites/{id}/events/timeseries": map[string]any{
-			"get": op([]string{"Share"}, "Shared event timeseries", "Returns event timeseries through share token. Optional property filters and repeatable filter=type:value hit-dimension filters restrict the sessions counted.", nil, eventFilteredParams(paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID")), nil,
+			"get": op([]string{"Share"}, "Shared event timeseries", "Returns event timeseries through share token. Optional property filters and repeatable hit-dimension filters restrict the sessions counted.", nil, eventFilteredParams(paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID")), nil,
 				map[string]any{"200": jsonSchemaResp("Event timeseries", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/EventSeriesPoint"}})}),
 		},
 		"/api/share/{token}/sites/{id}/events/audience": map[string]any{
-			"get": op([]string{"Share"}, "Shared event audience", "Returns event audience through share token, including aggregate pages, referrers, devices, countries, cities, providers, and ASNs. Optional property filters and repeatable filter=type:value hit-dimension filters restrict the sessions included.", nil, eventFilteredParams(paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID")), nil,
+			"get": op([]string{"Share"}, "Shared event audience", "Returns event audience through share token, including aggregate pages, referrers, devices, countries, cities, providers, and ASNs. Optional property filters and repeatable hit-dimension filters restrict the sessions included.", nil, eventFilteredParams(paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID")), nil,
 				map[string]any{"200": jsonRefResp("Event audience", "#/components/schemas/EventAudience")}),
 		},
 		"/api/share/{token}/sites/{id}/goals": map[string]any{
 			"get": op([]string{"Share"}, "Shared goals", "Lists goals through share token.", nil, []any{paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID")}, nil, map[string]any{"200": jsonSchemaResp("Goals", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/Goal"}})}),
 		},
 		"/api/share/{token}/sites/{id}/goals/timeseries": map[string]any{
-			"get": op([]string{"Share"}, "Shared goal timeseries", "Returns goal timeseries through share token.", nil, []any{paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"), paramRef("#/components/parameters/goalIDQuery")}, nil, map[string]any{"200": jsonSchemaResp("Goal timeseries", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/GoalSeriesPoint"}})}),
+			"get": op([]string{"Share"}, "Shared goal timeseries", "Returns goal timeseries through share token.", nil, []any{paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"), paramRef("#/components/parameters/filter"), paramRef("#/components/parameters/goalIDQuery")}, nil, map[string]any{"200": jsonSchemaResp("Goal timeseries", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/GoalSeriesPoint"}})}),
 		},
 		"/api/share/{token}/sites/{id}/funnels": map[string]any{
 			"get": op([]string{"Share"}, "Shared funnels", "Lists funnels through share token.", nil, []any{paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID")}, nil, map[string]any{"200": jsonSchemaResp("Funnels", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/Funnel"}})}),
 		},
 		"/api/share/{token}/sites/{id}/funnels/timeseries": map[string]any{
-			"get": op([]string{"Share"}, "Shared funnel timeseries", "Returns funnel timeseries through share token.", nil, []any{paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"), paramRef("#/components/parameters/funnelIDQuery")}, nil, map[string]any{"200": jsonSchemaResp("Funnel timeseries", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/FunnelSeriesPoint"}})}),
+			"get": op([]string{"Share"}, "Shared funnel timeseries", "Returns funnel timeseries through share token.", nil, []any{paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"), paramRef("#/components/parameters/filter"), paramRef("#/components/parameters/funnelIDQuery")}, nil, map[string]any{"200": jsonSchemaResp("Funnel timeseries", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/FunnelSeriesPoint"}})}),
 		},
 		"/api/share/{token}/sites/{id}/funnels/{funnelID}/stats": map[string]any{
 			"get": funnelStatsOperation("Share", "Shared funnel stats", nil, paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/funnelID")),

@@ -14,7 +14,7 @@ import (
 func TestOpenAPIDelegatedActionScopesMatchRegisteredRoutes(t *testing.T) {
 	paths := OpenAPISpecV1("https://example.test")["paths"].(map[string]any)
 	seen := make(map[string]bool)
-	for _, source := range []string{"../sites/handlers.go", "../goals/handlers.go", "../annotations/handlers.go", "../opportunities/handlers.go"} {
+	for _, source := range []string{"../sites/handlers.go", "../goals/handlers.go", "../annotations/handlers.go", "../segments/handlers.go", "../opportunities/handlers.go"} {
 		file, err := parser.ParseFile(token.NewFileSet(), source, nil, 0)
 		if err != nil {
 			t.Fatal(err)

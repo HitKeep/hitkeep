@@ -1,9 +1,13 @@
-/** One value per dimension; selecting the active value toggles it off. */
-export function toggleDimensionFilter<T extends string>(filters: { type: T; value: string }[], type: T, value: string): { type: T; value: string }[] {
+import type { FilterRule } from './filter-rules';
+
+/** Table clicks toggle equality while preserving other rules in the dimension. */
+export function toggleDimensionFilter<T extends string>(filters: FilterRule<T>[], type: T, value: string): FilterRule<T>[] {
     if (!value) return filters;
-    const index = filters.findIndex((filter) => filter.type === type);
+    const exact = filters.findIndex((filter) => filter.type === type && (filter.operator ?? 'eq') === 'eq' && filter.value === value);
+    if (exact >= 0) return filters.filter((_, i) => i !== exact);
+    // A shorthand equality belongs to table navigation. Explicit equalities belong to the editor.
+    const index = filters.findIndex((filter) => filter.type === type && filter.operator === undefined);
     if (index < 0) return [...filters, { type, value }];
-    if (filters[index].value === value) return filters.filter((_, i) => i !== index);
     const next = [...filters];
     next[index] = { type, value };
     return next;

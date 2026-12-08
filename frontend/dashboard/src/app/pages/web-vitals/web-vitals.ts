@@ -1,3 +1,5 @@
+import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
+import { injectRouteFilters } from '@core/analytics/route-filters';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -64,7 +66,7 @@ const WEB_VITAL_THRESHOLDS: Record<WebVitalMetric, { good: number; poor: number 
 };
 @Component({
     selector: 'app-web-vitals',
-    imports: [SiteFavicon, FormsModule, TranslocoPipe, ButtonModule, CardModule, SelectModule, TabsModule, AppTable, AppTableCell, TagModule, FilterChipRow, ReportRangeToolbar, SeriesChart, NoSiteSelected, SetupCallout],
+    imports: [InvalidFilterNotice, SiteFavicon, FormsModule, TranslocoPipe, ButtonModule, CardModule, SelectModule, TabsModule, AppTable, AppTableCell, TagModule, FilterChipRow, ReportRangeToolbar, SeriesChart, NoSiteSelected, SetupCallout],
     templateUrl: './web-vitals.html',
     styleUrl: './web-vitals.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -276,12 +278,14 @@ export class WebVitalsPage {
     });
     protected readonly defaultScope = computed(() => (this.pathFilter() === DEFAULT_WEB_VITAL_PATH ? [this.pathChip()] : []));
     protected readonly hasCustomFilters = computed(() => this.filterChips().length > 0);
+    protected readonly routeFilters = injectRouteFilters();
+    protected readonly hasInlineFilters = computed(() => !!(this.routeFilters.rules().length || this.routeFilters.invalid().length));
     private readonly refreshKey = signal(0);
     private readonly reportParams = computed(() => {
         this.refreshKey();
         const site = this.siteService.activeSite();
         const range = this.reportRange.currentDateRange();
-        return site && range ? { siteId: site.id, ...range, metric: this.selectedMetric(), rating: this.selectedRating(), path: this.pathFilter() } : undefined;
+        return site && range && !this.hasInlineFilters() ? { siteId: site.id, ...range, metric: this.selectedMetric(), rating: this.selectedRating(), path: this.pathFilter() } : undefined;
     });
 
     protected readonly breakdown = rxResource({

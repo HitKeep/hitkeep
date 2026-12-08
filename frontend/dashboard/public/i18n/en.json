@@ -92,7 +92,8 @@
             "annotationsWrite": "Manage annotations for selected sites",
             "sitesWrite": "Change domains and retention for selected sites",
             "opportunitiesWrite": "Manage opportunities for selected sites",
-            "billingWrite": "Start, review and cancel Checkout for the selected team; payment requires your approval"
+            "billingWrite": "Start, review and cancel Checkout for the selected team; payment requires your approval",
+            "segmentsWrite": "Manage saved segments for selected sites"
         },
         "signedInAs": "Signed in as {{ email }}",
         "wrongAccount": "To use another account, sign out from the account menu.",
@@ -357,7 +358,8 @@
             "searchConsole": "Search Console",
             "opportunities": "Opportunities",
             "docs": "Docs",
-            "analytics": "Analytics"
+            "analytics": "Analytics",
+            "segments": "Segments"
         },
         "status": {
             "ready": "Ready"
@@ -898,6 +900,46 @@
             "ndjson": "NDJSON"
         },
         "filters": {
+            "showSuggestions": "Show suggested values",
+            "operators": {
+                "eq": "is",
+                "neq": "is not",
+                "contains": "contains",
+                "not_contains": "does not contain"
+            },
+            "ruleLabel": "{{dimension}} {{operator}} {{value}}",
+            "add": "Add filter",
+            "dimension": "Dimension",
+            "operator": "Operator",
+            "invalid": "Remove the invalid filter to view this report.",
+            "unsupported": "This report does not support these filters.",
+            "unsupportedSearchConsole": "Search Console does not support these filters.",
+            "unsupportedProperties": "Event property breakdowns are unavailable with these filters.",
+            "unsupportedFetchTools": "Fetch correlation and export are unavailable with these filters.",
+            "dimensions": {
+                "entry_source": "Entry source",
+                "landing": "Landing page",
+                "device": "Device",
+                "country": "Country",
+                "browser": "Browser",
+                "utm_source": "UTM source",
+                "utm_campaign": "UTM campaign",
+                "ai_source": "AI source",
+                "path": "Page path",
+                "hostname": "Hostname",
+                "referrer_host": "Referrer host",
+                "qr_code_id": "QR code ID",
+                "referrer": "Referrer",
+                "city": "City",
+                "provider": "Provider",
+                "asn": "ASN",
+                "language": "Language",
+                "ai_bot": "AI agent",
+                "ai_bot_category": "AI category",
+                "utm_medium": "Medium (UTM)",
+                "utm_content": "Content (UTM)",
+                "utm_term": "Term (UTM)"
+            },
             "aiBot": "AI agent: {{value}}",
             "aiBotCategory": "AI category: {{value}}",
             "aiSource": "AI source: {{value}}",
@@ -4654,5 +4696,27 @@
         "publicClient": "The public app name does not verify the installed app. Continue only if you started this sign-in in the HitKeep app.",
         "approve": "Sign in to app",
         "restart": "This sign-in expired or could not be verified. Restart sign-in in the app."
+    },
+    "segments": {
+        "saveHint": "Add 1–12 filters to the report to save or update a segment.",
+        "savedRules": "Saved filters",
+        "replacementRules": "Replace with these filters",
+        "title": "Segments",
+        "search": "Search segments",
+        "save": "Save current filters",
+        "rename": "Rename segment",
+        "update": "Update segment",
+        "delete": "Delete segment",
+        "name": "Segment name",
+        "confirm": "Delete this saved definition? Reports opened from a copied link keep their filters.",
+        "empty": "No saved segments yet.",
+        "noMatches": "No matching segments.",
+        "loading": "Loading segments…",
+        "duplicate": "This name is already in use.",
+        "stale": "Someone changed this segment. Reload it before editing.",
+        "quota": "This site already has 50 saved segments.",
+        "missing": "This segment was deleted. Reload the list.",
+        "invalid": "Use a name of 1–80 characters and 1–12 valid rules with values up to 512 bytes.",
+        "unavailable": "Could not complete the request. Try again."
     }
 }

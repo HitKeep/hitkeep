@@ -16,7 +16,9 @@
         </div>
     </app-report-range-toolbar>
 
-    @if (noSite()) {
+    @if (routeFilters.invalid().length) {
+    <app-invalid-filter-notice (remove)="routeFilters.set(routeFilters.rules())" />
+    } @else if (noSite()) {
     <app-no-site-selected icon="pi pi-comments" descriptionKey="aiChatbots.noSiteDescription" />
     } @else if (needsSetup()) {
     <app-setup-callout
@@ -90,6 +92,9 @@
     </div>
     <app-export-status-banner [state]="exportState()" successKey="aiChatbots.exportStatus.success" errorKey="aiChatbots.exportStatus.error" />
 
+    @if (audienceDimFilters().length) {
+    <p-message severity="info">{{ 'common.filters.unsupportedProperties' | transloco }}</p-message>
+    }
     <app-metric-card-group [tabs]="metricCardTabs()" (rowClicked)="onMetricCardClick($event)" />
     }
 </div>

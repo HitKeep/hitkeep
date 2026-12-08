@@ -17,6 +17,7 @@ import (
 	"hitkeep/oauth"
 	"hitkeep/server/annotations"
 	serveroauth "hitkeep/server/oauth"
+	"hitkeep/server/segments"
 	"hitkeep/server/shared"
 	"hitkeep/server/sites"
 )
@@ -45,6 +46,7 @@ func TestOffsiteOAuthActionsConsentPermissionsAndRevocation(t *testing.T) {
 	mux := http.NewServeMux()
 	serveroauth.Register(mux, c)
 	annotations.Register(mux, c)
+	segments.Register(mux, c)
 	sites.Register(mux, c)
 	mux.HandleFunc("POST /api/test/billing", c.Handler(shared.HandlerConfig{RequireAuth: true, OAuthScope: oauth.ScopeBillingWrite, ActiveTeamCap: auth.CapTeamManageSettings}, func(w http.ResponseWriter, r *http.Request) {
 		id, err := c.ResolveRequestTeamID(r)
@@ -125,8 +127,42 @@ func TestOffsiteOAuthActionsConsentPermissionsAndRevocation(t *testing.T) {
 		}
 		return tokens.AccessToken, tokens.RefreshToken
 	}
-	write, refresh := approve("sites:read analytics:read annotations:write", []string{site.ID.String()})
+	write, refresh := approve("sites:read analytics:read annotations:write segments:write", []string{site.ID.String()})
 	readonly, _ := approve("sites:read analytics:read", []string{site.ID.String()})
+	segmentPath := "/api/sites/" + site.ID.String() + "/segments"
+	definition := `{"name":"City","filters":[{"type":"path","operator":"contains","value":"/city/"}]}`
+	if w := request("POST", segmentPath, readonly, definition); w.Code != 403 {
+		t.Fatalf("read-only segment write %d", w.Code)
+	}
+	if w := request("POST", segmentPath, write, `{"name":"x","filters":[{"type":"path","value":"x","visitor":"private"}]}`); w.Code != 400 {
+		t.Fatal("unknown rule field accepted")
+	}
+	createdResponse := request("POST", segmentPath, write, definition)
+	var seg api.SavedSegment
+	if createdResponse.Code != 201 || json.Unmarshal(createdResponse.Body.Bytes(), &seg) != nil || seg.Revision != 1 {
+		t.Fatalf("create segment %d %s", createdResponse.Code, createdResponse.Body.String())
+	}
+	item := segmentPath + "/" + seg.ID.String()
+	for _, url := range []string{segmentPath, item} {
+		if w := request("GET", url, readonly, ""); w.Code != 200 || !strings.Contains(w.Body.String(), "City") {
+			t.Fatalf("segment read %d %s", w.Code, w.Body.String())
+		}
+	}
+	if w := request("PUT", item, write, definition); w.Code != 400 {
+		t.Fatal("missing revision accepted")
+	}
+	if w := request("PUT", item, write, `{"name":"Towns","revision":1,"filters":[{"type":"city","value":"Berlin"}]}`); w.Code != 200 {
+		t.Fatalf("update %d %s", w.Code, w.Body.String())
+	}
+	if w := request("DELETE", item+"?revision=1", write, ""); w.Code != 409 {
+		t.Fatalf("stale delete %d", w.Code)
+	}
+	if w := request("DELETE", item+"?revision=2", write, ""); w.Code != 204 {
+		t.Fatalf("delete %d %s", w.Code, w.Body.String())
+	}
+	if w := request("GET", item, readonly, ""); w.Code != 404 {
+		t.Fatal("deleted segment still visible")
+	}
 	path := "/api/sites/" + site.ID.String() + "/annotations"
 	body := `{"body":"Offsite note","starts_at":"2026-10-01T12:00:00Z"}`
 	if w := request("POST", path, readonly, body); w.Code != 403 {
@@ -144,6 +180,9 @@ func TestOffsiteOAuthActionsConsentPermissionsAndRevocation(t *testing.T) {
 	foreign, err := store.CreateSite(t.Context(), user, "outside-consent.example.test")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if w := request("GET", "/api/sites/"+foreign.ID.String()+"/segments", readonly, ""); w.Code != 403 {
+		t.Fatalf("foreign catalog %d", w.Code)
 	}
 	if w := request("POST", "/api/sites/"+foreign.ID.String()+"/annotations", write, body); w.Code != 403 {
 		t.Fatalf("foreign site: %d", w.Code)
@@ -166,6 +205,9 @@ func TestOffsiteOAuthActionsConsentPermissionsAndRevocation(t *testing.T) {
 	}
 	if w := request("POST", path, write, body); w.Code != 403 {
 		t.Fatalf("demoted wrote: %d", w.Code)
+	}
+	if w := request("POST", segmentPath, write, definition); w.Code != 403 {
+		t.Fatalf("viewer wrote segment: %d", w.Code)
 	}
 	if err := store.Exec(t.Context(), "UPDATE site_members SET role='owner' WHERE site_id=? AND user_id=?", site.ID, user); err != nil {
 		t.Fatal(err)

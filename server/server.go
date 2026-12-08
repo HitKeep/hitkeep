@@ -46,6 +46,7 @@ import (
 	"hitkeep/server/permissions"
 	qrcodehandlers "hitkeep/server/qrcodes"
 	searchconsolereports "hitkeep/server/searchconsolereports"
+	"hitkeep/server/segments"
 	sharehandlers "hitkeep/server/share"
 	"hitkeep/server/shared"
 	"hitkeep/server/sites"
@@ -448,6 +449,7 @@ func (s *Server) setupRoutes(mux *http.ServeMux, publicFS fs.FS) {
 	sites.Register(mux, ctx)
 	goals.Register(mux, ctx)
 	annotations.Register(mux, ctx)
+	segments.Register(mux, ctx)
 	webhookhandlers.Register(mux, ctx)
 	s.importRunnerStop = importhandlers.Register(mux, ctx)
 	events.Register(mux, ctx)

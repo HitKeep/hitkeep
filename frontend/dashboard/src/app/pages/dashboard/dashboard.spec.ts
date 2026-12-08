@@ -84,7 +84,7 @@ describe('Dashboard', () => {
                         en: {
                             common: {
                                 metrics: { allMatchingPages: 'All matching pages', medianVisibleTime: 'Visible time (median)' },
-                                filters: { landing: 'Landing page: {{value}}' },
+                                filters: { dimensions: { landing: 'Landing page', path: 'Page path' }, operators: { eq: 'is', contains: 'contains' }, ruleLabel: '{{dimension}} {{operator}} {{value}}' },
                                 loadingSiteData: 'Loading site data',
                                 actions: { close: 'Close' },
                                 durationMinutesSeconds: '{{minutes}}m {{seconds}}s',
@@ -598,7 +598,7 @@ describe('Dashboard', () => {
                 expect(call[7]).toBeNull();
             };
             verifyLive();
-            component['onRecentHitFilter']({ type: 'path', value: '/pricing' });
+            component['filterDimension']('path', '/pricing');
             fixture.detectChanges();
             await vi.advanceTimersByTimeAsync(15_000);
             fixture.detectChanges();
@@ -630,7 +630,7 @@ describe('Dashboard', () => {
             vi.spyOn(TestBed.inject(FetchBackend), 'handle').mockImplementation((req) => backend.handle(req));
             vi.spyOn(TestBed.inject(AccessService), 'canSite').mockReturnValue(true);
             const download = vi.spyOn(TestBed.inject(TakeoutDownloadService), 'downloadFromUrl').mockReturnValue(of('hits.csv'));
-            component['applyMetricFilter']('path', { name: '/first', value: 1 });
+            await TestBed.inject(Router).navigate([], { queryParams: { filter: 'path:/first' } });
             initialOnboarding.flush({ complete: true, steps: [] });
             startTrackingSite();
             const take = (report: string) => http.expectOne((req) => req.url === '/api/sites/site-1/' + report);
@@ -970,18 +970,29 @@ describe('Dashboard', () => {
 
     it('loads a funnel and repeated dimension filters from the URL and preserves colons in values', async () => {
         const router = TestBed.inject(Router);
-        await router.navigate([], { queryParams: { funnel: 'signup', filter: ['landing:/offers:a', 'utm_campaign:launch', 'country:', 'invalid', 'unknown:x'] } });
+        await router.navigate([], { queryParams: { funnel: 'signup', filter: ['landing:/offers:a', 'utm_campaign:launch', 'landing[contains]:/offers', 'invalid'] } });
         expect(component['requestedConversion']()).toEqual({ kind: 'funnel', id: 'signup' });
         expect(component['activeFilters']()).toEqual([
             { type: 'landing', value: '/offers:a' },
-            { type: 'utm_campaign', value: 'launch' }
+            { type: 'utm_campaign', value: 'launch' },
+            { type: 'landing', operator: 'contains', value: '/offers' }
         ]);
-        expect(component['filterLabel'](component['activeFilters']()[0])).toContain('Landing page: /offers:a');
-        component['removeFilter']('landing', '/offers:a');
+        expect(component['filterLabel'](component['activeFilters']()[0])).toContain('Landing page is /offers:a');
+        expect(component['invalidFilters']()).toEqual(['invalid']);
+        expect(component['reportRequest']()).toBeNull();
+        fixture.detectChanges();
+        fixture.nativeElement.querySelector('app-invalid-filter-notice button').click();
         await fixture.whenStable();
-        expect(router.parseUrl(router.url).queryParamMap.getAll('filter')).toEqual(['utm_campaign:launch']);
+        component['filterChips']()
+            .find((chip) => chip.key === 'landing:/offers:a')!
+            .remove();
+        await fixture.whenStable();
+        expect(router.parseUrl(router.url).queryParamMap.getAll('filter')).toEqual(['utm_campaign:launch', 'landing[contains]:/offers']);
         await router.navigate([], { queryParams: { funnel: 'different' }, queryParamsHandling: 'merge' });
-        expect(component['activeFilters']()).toEqual([{ type: 'utm_campaign', value: 'launch' }]);
+        expect(component['activeFilters']()).toEqual([
+            { type: 'utm_campaign', value: 'launch' },
+            { type: 'landing', operator: 'contains', value: '/offers' }
+        ]);
         component['clearFilter']();
         await fixture.whenStable();
         expect(router.parseUrl(router.url).queryParamMap.getAll('filter')).toEqual([]);
@@ -989,7 +1000,7 @@ describe('Dashboard', () => {
         expect(component['activeFilters']()).toEqual([]);
     });
 
-    it('renders active filters and the takeout export through the shared toolbar atoms', () => {
+    it('renders active filters and the takeout export through the shared toolbar atoms', async () => {
         const siteService = TestBed.inject(SiteService);
         const statsService = TestBed.inject(StatsService);
         const hitService = TestBed.inject(HitService);
@@ -1003,7 +1014,7 @@ describe('Dashboard', () => {
             activeFilters: { set: (value: { type: string; value: string }[]) => void };
             filterChips: () => { key: string; label: string; remove: () => void }[];
         };
-        dashboard.activeFilters.set([{ type: 'path', value: '/pricing' }]);
+        await TestBed.inject(Router).navigate([], { queryParams: { filter: 'path:/pricing' } });
         fixture.detectChanges();
 
         expect(fixture.nativeElement.querySelector('app-filter-chip-row')).not.toBeNull();
@@ -1014,22 +1025,19 @@ describe('Dashboard', () => {
         const chips = dashboard.filterChips();
         expect(chips.map((chip) => chip.key)).toEqual(['path:/pricing']);
         chips[0]?.remove();
+        await fixture.whenStable();
         fixture.detectChanges();
 
         expect(dashboard.filterChips()).toEqual([]);
         expect(fixture.nativeElement.textContent).toContain('common.noActiveFilter');
     });
 
-    it('marks dashboard filters that apply to tracked visits only', () => {
+    it('marks dashboard filters that apply to tracked visits only', async () => {
         const dashboard = component as unknown as {
             activeFilters: { set: (value: { type: string; value: string }[]) => void };
             filterChips: () => { label: string }[];
         };
-        dashboard.activeFilters.set([
-            { type: 'path', value: '/docs' },
-            { type: 'ai_source', value: 'ChatGPT' },
-            { type: 'device', value: 'mobile' }
-        ]);
+        await TestBed.inject(Router).navigate([], { queryParams: { filter: ['path:/docs', 'ai_source:ChatGPT', 'device:mobile'] } });
         fixture.detectChanges();
 
         const labels = dashboard.filterChips().map((chip) => chip.label);

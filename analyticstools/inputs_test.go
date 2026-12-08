@@ -91,3 +91,15 @@ func TestFilterInputSchemaDocumentsAllowedFilterTypes(t *testing.T) {
 		t.Fatalf("FilterInput doc string drifted from the allowlist\nwant %v\n got %v", want, listed)
 	}
 }
+
+func TestToolFiltersValidateOperatorsAndQRExclusion(t *testing.T) {
+	for _, input := range []FilterInput{{Type: "country", Operator: "contains", Value: "DE"}, {Type: "path", Operator: "unknown", Value: "A"}, {Type: "qr_code_id", Value: "0"}} {
+		if _, err := parseFilters([]FilterInput{input}); err == nil {
+			t.Errorf("accepted %+v", input)
+		}
+	}
+	rules, err := parseFilters([]FilterInput{{Type: "path", Operator: "contains", Value: "/city/"}, {Type: "path", Operator: "not_contains", Value: "preview"}})
+	if err != nil || len(rules) != 2 || rules[0].Operator != "contains" || rules[1].Operator != "not_contains" {
+		t.Fatalf("rules=%+v, err=%v", rules, err)
+	}
+}

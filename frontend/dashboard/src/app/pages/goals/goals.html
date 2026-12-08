@@ -1,7 +1,9 @@
 <div class="flex flex-col min-h-full w-full bg-[var(--p-surface-ground)]">
     <p-confirmdialog />
 
-    @if (setupSite(); as site) {
+    @if (routeFilters.invalid().length) {
+    <app-invalid-filter-notice (remove)="routeFilters.set(routeFilters.rules())" />
+    } @else if (setupSite(); as site) {
     <app-setup-callout
         testId="goals-setup-callout"
         icon="pi pi-flag"
@@ -37,6 +39,9 @@
         (subjectChanged)="selectGoal($event)"
     />
 
+    @if (routeFilters.rules().length) {
+    <app-filter-chip-row class="mb-4" [chips]="routeFilters.chips()" (clearAll)="routeFilters.set([])" />
+    }
     <app-kpi-comparison-cards [cards]="kpis()" [currentPeriod]="seriesRange()" gridClass="grid grid-cols-2 sm:grid-cols-3" class="mb-6" />
 
     <p-card class="mb-6 block">
@@ -59,6 +64,7 @@
 
     @if (!embed.isEmbedMode()) {
     <app-traffic-records-card
+        [filters]="routeFilters.rules()"
         class="mb-6 block"
         titleKey="goals.traffic.title"
         [descriptionKey]="trafficDescriptionKey()"
@@ -114,5 +120,5 @@
     </p-card>
     } }
 
-    <app-goal-manager [(visible)]="editorVisible" [siteId]="siteService.activeSite()?.id || null" [goal]="editingGoal()" [pathSuggestions]="pathSuggestions()" [eventSuggestions]="eventSuggestions()" (goalsChanged)="onDefinitionsChanged()" />
+    <app-goal-manager [(visible)]="editorVisible" [siteId]="siteService.activeSite()?.id || null" [goal]="editingGoal()" [window]="reportRange.window()" [eventSuggestions]="eventSuggestions()" (goalsChanged)="onDefinitionsChanged()" />
 </div>

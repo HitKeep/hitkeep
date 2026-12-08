@@ -1,3 +1,6 @@
+import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
+import { injectRouteFilters } from '@core/analytics/route-filters';
+import type { FilterRule } from '@core/analytics/filter-rules';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
@@ -31,10 +34,7 @@ import { SetupStateService } from '@services/setup-state.service';
 type MetricFilterType = 'referrer' | 'device' | 'country' | 'city' | 'provider' | 'asn' | 'utm_source';
 type EcommerceChartMetric = 'revenue' | 'orders';
 
-interface MetricFilter {
-    type: MetricFilterType;
-    value: string;
-}
+type MetricFilter = FilterRule;
 
 interface ProductFilter {
     itemId: string;
@@ -46,6 +46,7 @@ type DataLoadMode = 'blocking' | 'background';
 @Component({
     selector: 'app-ecommerce',
     imports: [
+        InvalidFilterNotice,
         SiteFavicon,
         FormsModule,
         ReactiveFormsModule,
@@ -118,7 +119,8 @@ export class EcommercePage {
         return this.setupState.needsSetup(this.siteService.activeSite()?.id, 'has_ecommerce_events', summary ? summary.orders + summary.checkout_starts : null, this.isLoading());
     });
 
-    protected readonly activeFilters = signal<MetricFilter[]>([]);
+    protected readonly routeFilters = injectRouteFilters();
+    protected readonly activeFilters = this.routeFilters.rules;
     protected readonly selectedProduct = signal<ProductFilter | null>(null);
     protected readonly summaryCurrency = computed(() => this.resolveCurrency(this.summary()?.currency));
     protected readonly selectedChartMetric = signal<EcommerceChartMetric>('revenue');
@@ -205,11 +207,7 @@ export class EcommercePage {
     });
     protected readonly filterChips = computed(() => {
         this.activeLanguage();
-        const chips = this.activeFilters().map((filter) => ({
-            key: `${filter.type}:${filter.value}`,
-            label: this.filterLabel(filter),
-            remove: () => this.removeFilter(filter.type, filter.value)
-        }));
+        const chips = [...this.routeFilters.chips()];
         const product = this.selectedProduct();
         if (product) {
             chips.push({
@@ -331,7 +329,7 @@ export class EcommercePage {
             const dates = this.getCurrentDateRange();
             const filters = this.activeFilters();
             const product = this.selectedProduct();
-            if (!site || !dates) {
+            if (!site || !dates || this.routeFilters.invalid().length) {
                 this.requestSequence++;
                 this.mixedCurrency.set(false);
                 this.summary.set(null);
@@ -355,30 +353,26 @@ export class EcommercePage {
     protected refreshData(mode: DataLoadMode = 'blocking') {
         const site = this.siteService.activeSite();
         const dates = this.getCurrentDateRange();
-        if (!site || !dates) {
+        if (!site || !dates || this.routeFilters.invalid().length) {
             return;
         }
         this.loadData(site.id, dates.from, dates.to, this.activeFilters(), this.selectedProduct(), mode);
     }
 
     protected applyMetricFilter(type: MetricFilterType, metric: MetricStat) {
-        this.activeFilters.update((filters) => toggleDimensionFilter(filters, type, metric.name));
+        return this.routeFilters.set(toggleDimensionFilter(this.activeFilters(), type, metric.name));
     }
 
-    protected onMetricCardClick(event: MetricCardGroupRowClick): void {
-        this.applyMetricFilter(event.filterType as MetricFilterType, event.metric);
+    protected onMetricCardClick(event: MetricCardGroupRowClick) {
+        return this.applyMetricFilter(event.filterType as MetricFilterType, event.metric);
     }
 
     protected activeFilterValue(type: MetricFilterType): string | null {
-        return this.activeFilters().find((filter) => filter.type === type)?.value ?? null;
-    }
-
-    protected removeFilter(type: MetricFilterType, value: string) {
-        this.activeFilters.update((filters) => filters.filter((filter) => !(filter.type === type && filter.value === value)));
+        return this.activeFilters().find((filter) => (filter.operator ?? 'eq') === 'eq' && filter.type === type)?.value ?? null;
     }
 
     protected clearAllFilters() {
-        this.activeFilters.set([]);
+        this.routeFilters.set([]);
         this.selectedProduct.set(null);
     }
 
@@ -509,41 +503,6 @@ export class EcommercePage {
                     console.error(error);
                 }
             });
-    }
-
-    private filterLabel(filter: MetricFilter): string {
-        switch (filter.type) {
-            case 'referrer':
-                return this.transloco.translate('common.filters.source', {
-                    value: filter.value
-                });
-            case 'device':
-                return this.transloco.translate('common.filters.device', {
-                    value: filter.value
-                });
-            case 'country':
-                return this.transloco.translate('common.filters.country', {
-                    value: filter.value
-                });
-            case 'city':
-                return this.transloco.translate('common.filters.city', {
-                    value: filter.value
-                });
-            case 'provider':
-                return this.transloco.translate('common.filters.provider', {
-                    value: filter.value
-                });
-            case 'asn':
-                return this.transloco.translate('common.filters.asn', {
-                    value: filter.value
-                });
-            case 'utm_source':
-                return this.transloco.translate('ecommerce.filters.utmSource', {
-                    value: filter.value
-                });
-            default:
-                return `${filter.type}: ${filter.value}`;
-        }
     }
 
     private getCurrentDateRange() {

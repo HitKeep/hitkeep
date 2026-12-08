@@ -678,22 +678,33 @@ func buildAIActivityFetchFilters(filters []api.Filter, alias string) (string, []
 	var sqlFilter strings.Builder
 	var args []any
 	for _, filter := range filters {
+		if filter.Operator != "" && !filter.Valid() {
+			sqlFilter.WriteString(" AND 1=0")
+			continue
+		}
 		if filter.Type == "" || filter.Value == "" {
 			continue
 		}
+		if !filter.Operator.Allowed(filter.Type) {
+			sqlFilter.WriteString(" AND 1=0")
+			continue
+		}
+		var expr string
 		switch filter.Type {
 		case "ai_bot":
-			fmt.Fprintf(&sqlFilter, " AND %sassistant_name = ?", prefix)
-			args = append(args, filter.Value)
+			expr = prefix + "assistant_name"
 		case "ai_bot_category":
-			fmt.Fprintf(&sqlFilter, " AND COALESCE(NULLIF(TRIM(%sassistant_category), ''), hk_ai_bot_category_from_name(%sassistant_name)) = ?", prefix, prefix)
-			args = append(args, filter.Value)
+			expr = fmt.Sprintf("COALESCE(NULLIF(TRIM(%sassistant_category), ''), hk_ai_bot_category_from_name(%sassistant_name))", prefix, prefix)
 		case "path":
-			fmt.Fprintf(&sqlFilter, " AND %spath = ?", prefix)
-			args = append(args, filter.Value)
+			expr = prefix + "path"
 		case "ai_source":
 			sqlFilter.WriteString(" AND 1=0")
+			continue
+		default:
+			continue
 		}
+		sqlFilter.WriteString(" AND " + filterPredicate(expr, filter.Operator))
+		args = append(args, filter.Value)
 	}
 
 	return sqlFilter.String(), args

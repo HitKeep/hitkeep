@@ -20,6 +20,7 @@ export const SITE_CAPABILITIES = {
     manageData: 'site.manage_data',
     manageGoals: 'site.manage_goals',
     manageAnnotations: 'site.manage_annotations',
+    manageSegments: 'site.manage_segments',
     manageTeam: 'site.manage_team',
     delete: 'site.delete',
     manageWebhooks: 'site.manage_webhooks'
@@ -59,6 +60,7 @@ export const INSTANCE_ROLE_CAPABILITIES = {
         SITE_CAPABILITIES.manageData,
         SITE_CAPABILITIES.manageGoals,
         SITE_CAPABILITIES.manageAnnotations,
+        SITE_CAPABILITIES.manageSegments,
         SITE_CAPABILITIES.manageTeam,
         SITE_CAPABILITIES.delete,
         SITE_CAPABILITIES.manageWebhooks
@@ -79,9 +81,18 @@ export const INSTANCE_ROLE_CAPABILITIES = {
 } as const satisfies Record<string, readonly AccessCapability[]>;
 
 export const SITE_ROLE_CAPABILITIES = {
-    owner: [SITE_CAPABILITIES.view, SITE_CAPABILITIES.manageData, SITE_CAPABILITIES.manageGoals, SITE_CAPABILITIES.manageAnnotations, SITE_CAPABILITIES.manageTeam, SITE_CAPABILITIES.manageWebhooks, SITE_CAPABILITIES.delete],
-    admin: [SITE_CAPABILITIES.view, SITE_CAPABILITIES.manageData, SITE_CAPABILITIES.manageGoals, SITE_CAPABILITIES.manageAnnotations, SITE_CAPABILITIES.manageTeam, SITE_CAPABILITIES.manageWebhooks],
-    editor: [SITE_CAPABILITIES.view, SITE_CAPABILITIES.manageGoals, SITE_CAPABILITIES.manageAnnotations],
+    owner: [
+        SITE_CAPABILITIES.view,
+        SITE_CAPABILITIES.manageData,
+        SITE_CAPABILITIES.manageGoals,
+        SITE_CAPABILITIES.manageAnnotations,
+        SITE_CAPABILITIES.manageSegments,
+        SITE_CAPABILITIES.manageTeam,
+        SITE_CAPABILITIES.manageWebhooks,
+        SITE_CAPABILITIES.delete
+    ],
+    admin: [SITE_CAPABILITIES.view, SITE_CAPABILITIES.manageData, SITE_CAPABILITIES.manageGoals, SITE_CAPABILITIES.manageAnnotations, SITE_CAPABILITIES.manageSegments, SITE_CAPABILITIES.manageTeam, SITE_CAPABILITIES.manageWebhooks],
+    editor: [SITE_CAPABILITIES.view, SITE_CAPABILITIES.manageGoals, SITE_CAPABILITIES.manageAnnotations, SITE_CAPABILITIES.manageSegments],
     viewer: [SITE_CAPABILITIES.view]
 } as const satisfies Record<string, readonly AccessCapability[]>;
 

@@ -1724,6 +1724,16 @@ func TestExportSiteDataIncludesAnnotationsWithoutAuthor(t *testing.T) {
 		t.Fatalf("create annotation: %v", err)
 	}
 
+	if _, err := store.SaveSegment(ctx, site.ID, uuid.Nil, 0, api.SegmentDefinition{Name: "Pricing cohort", Filters: []api.Filter{{Type: "path", Value: "/pricing"}}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	other, err := store.CreateSite(ctx, userID, "other-segment.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SaveSegment(ctx, other.ID, uuid.Nil, 0, api.SegmentDefinition{Name: "Other cohort", Filters: []api.Filter{{Type: "path", Value: "/other"}}}, nil); err != nil {
+		t.Fatal(err)
+	}
 	filename, err := NewTakeoutService(store, filepath.Join(t.TempDir(), "exports")).ExportSiteData(ctx, site.ID, "csv")
 	if err != nil {
 		t.Fatalf("export site data: %v", err)
@@ -1733,6 +1743,9 @@ func TestExportSiteDataIncludesAnnotationsWithoutAuthor(t *testing.T) {
 		t.Fatalf("read export: %v", err)
 	}
 	export := string(raw)
+	if !strings.Contains(export, "Pricing cohort") || !strings.Contains(export, "saved_segment") || strings.Contains(export, "Other cohort") {
+		t.Fatal("takeout did not isolate saved segments")
+	}
 	if !strings.Contains(export, "annotation") || !strings.Contains(export, "Autumn campaign") {
 		t.Fatalf("site takeout is missing the annotation:\n%s", export)
 	}

@@ -747,8 +747,9 @@ func openAPIV1AccountSchemas() map[string]any {
 		"AskAIFilter": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"type":  map[string]any{"type": "string"},
-				"value": map[string]any{"type": "string"},
+				"type":     map[string]any{"type": "string"},
+				"operator": map[string]any{"type": "string", "enum": []string{"eq", "neq", "contains", "not_contains"}, "default": "eq"},
+				"value":    map[string]any{"type": "string"},
 			},
 			"required": []string{"type", "value"},
 		},

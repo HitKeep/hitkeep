@@ -947,6 +947,9 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 				"created_at": map[string]any{"type": "string", "format": "date-time"},
 			},
 		},
+		"SegmentDefinition": segmentSchema(false, false),
+		"SegmentUpdate":     segmentSchema(true, false),
+		"SavedSegment":      segmentSchema(true, true),
 		"AnnotationInput": map[string]any{
 			"type":     "object",
 			"required": []string{"starts_at", "body"},
@@ -1153,4 +1156,26 @@ func googleSearchConsoleSyncStatusSchema() map[string]any {
 		},
 		"required": []string{"state", "manual"},
 	}
+}
+
+func segmentSchema(revision, stored bool) map[string]any {
+	fields := map[string]any{
+		"name":    map[string]any{"type": "string", "minLength": 1, "maxLength": 80},
+		"filters": map[string]any{"type": "array", "minItems": 1, "maxItems": 12, "items": map[string]any{"$ref": "#/components/schemas/AskAIFilter"}, "description": "ANDed report filter triples. Each value is limited to 512 UTF-8 bytes."},
+	}
+	required := []string{"name", "filters"}
+	if revision {
+		fields["revision"] = map[string]any{"type": "integer", "minimum": 1}
+		required = append(required, "revision")
+	}
+	if stored {
+		for _, key := range []string{"id", "site_id"} {
+			fields[key] = map[string]any{"type": "string", "format": "uuid"}
+		}
+		for _, key := range []string{"created_at", "updated_at"} {
+			fields[key] = map[string]any{"type": "string", "format": "date-time"}
+		}
+		required = append(required, "id", "site_id", "created_at", "updated_at")
+	}
+	return map[string]any{"type": "object", "properties": fields, "required": required, "additionalProperties": false}
 }

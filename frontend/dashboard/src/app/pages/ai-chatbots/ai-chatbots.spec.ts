@@ -232,6 +232,17 @@ describe('AIChatbots', () => {
         expect(locationCards.map((card) => card.id)).toEqual(['countries', 'cities', 'network-providers', 'asns']);
     });
 
+    it('cancels the previous audience request when a route filter changes', async () => {
+        const previous = new Subject<null>();
+        analyticsServiceStub.getEventAudience.mockReturnValueOnce(previous);
+        create();
+        expect(previous.observed).toBe(true);
+        await component['routeFilters'].set([{ type: 'path', operator: 'contains', value: '/docs' }]);
+        fixture.detectChanges();
+        expect(previous.observed).toBe(false);
+        expect(analyticsServiceStub.getEventAudience.mock.lastCall?.at(-1)).toEqual([{ type: 'path', operator: 'contains', value: '/docs' }]);
+    });
+
     it('should reload the report in blocking mode when the toolbar requests a refresh', () => {
         create();
 

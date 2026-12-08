@@ -57,6 +57,9 @@ func (s *Store) GetGoalTimeseries(ctx context.Context, params api.AnalyticsParam
 	truncUnit := truncUnitForRange(params.Start, params.End)
 	rollupKind := rollupKindFromTruncUnit(truncUnit)
 	window := buildRollupWindow(params.Start, params.End, truncUnit)
+	if len(params.Filters) != 0 {
+		window = rollupWindow{Leading: &params.End}
+	}
 
 	counts := make(map[time.Time]int)
 	if window.UseRollup {

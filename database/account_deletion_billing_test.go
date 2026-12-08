@@ -165,6 +165,9 @@ func TestSoloCloudClosureProviderFailureLeavesDataAndSafeRetryPurgesTenant(t *te
 	if err := data.Exec(ctx, `INSERT INTO hits (site_id,session_id,page_id,timestamp,path) VALUES (?,?,?,NOW(),'/')`, site.ID, uuid.New(), uuid.New()); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.SaveSegment(ctx, site.ID, uuid.Nil, 0, testSegmentDefinition("City"), nil); err != nil {
+		t.Fatal(err)
+	}
 	choices := api.AccountDeletionChoices{CloseTeamIDs: []uuid.UUID{account.TenantID}}
 	plan, err := s.PlanAccountDeletion(ctx, account.UserID, choices, true)
 	if err != nil || len(plan.Blockers) != 0 {
@@ -203,6 +206,7 @@ func TestSoloCloudClosureProviderFailureLeavesDataAndSafeRetryPurgesTenant(t *te
 	if err := m.DeleteCurrentAccount(ctx, account.UserID, attempt, "fresh-session", hash, authorize, verified); err != nil {
 		t.Fatal(err)
 	}
+	assertTableCount(t, ctx, s, "saved_segments", "site_id", site.ID, 0)
 	if proofs != 1 {
 		t.Fatalf("consumed proof %d times", proofs)
 	}

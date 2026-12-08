@@ -82,6 +82,9 @@ func seedEvalStore(t *testing.T) (*database.Store, *api.Site) {
 	}, userID); err != nil {
 		t.Fatalf("create annotation: %v", err)
 	}
+	if _, err := store.SaveSegment(ctx, site.ID, uuid.Nil, 0, api.SegmentDefinition{Name: "Pricing", Filters: []api.Filter{{Type: "path", Value: "/pricing"}}}, nil); err != nil {
+		t.Fatal(err)
+	}
 	return store, site
 }
 
@@ -126,6 +129,21 @@ func answerStep(answer string) []provider.StreamChunk {
 }
 
 var goldenCases = []goldenCase{
+	{
+		name: "saved segment total", query: "How many September pageviews were in our Pricing segment?",
+		script: func(step int) []provider.StreamChunk {
+			if step == 0 {
+				return toolCallStep(analyticstools.ToolSiteOverview, `{"sections":["kpis"],"segment_name":"Pricing"}`)
+			}
+			return answerStep("The Pricing segment had 30 pageviews in September.")
+		},
+		check: func(t *testing.T, generation askAIGeneration, seen string) {
+			if !strings.Contains(seen, `\"total_pageviews\":30`) || !strings.Contains(seen, `\"total_pageviews\":58`) || generation.Output.AnswerMarkdown != "The Pricing segment had 30 pageviews in September." {
+				t.Fatal("saved segment answer or tool scope changed")
+			}
+		},
+	},
+
 	{
 		name:  "previous period comparison",
 		query: "How did September compare with August?",

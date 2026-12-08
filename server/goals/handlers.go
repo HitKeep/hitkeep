@@ -339,10 +339,16 @@ func (h *handler) handleTimeseries(
 			return
 		}
 
+		filters, err := filterparams.ParseHitFilters(r.URL.Query(), filterparams.LegacyPair{TypeParam: "filter_type", ValueParam: "filter_value"})
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		params := api.AnalyticsParams{
-			SiteID: siteID,
-			Start:  start,
-			End:    end,
+			Filters: filters,
+			SiteID:  siteID,
+			Start:   start,
+			End:     end,
 		}
 
 		series, err := fetch(r.Context(), analyticsStore, params, ids)

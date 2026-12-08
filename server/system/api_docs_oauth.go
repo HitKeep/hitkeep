@@ -20,6 +20,7 @@ func oauthSecurityScheme(publicURL string) map[string]any {
 				"tracking_domains:read": "Discover eligible active tracking domains.", "ingest:write": "Submit server-side analytics for granted sites.",
 				"goals:write":         "Create, update and delete goals and funnels on consented sites.",
 				"annotations:write":   "Create, update and delete timeline annotations on consented sites.",
+				"segments:write":      "Create, update and delete saved segments on consented sites.",
 				"sites:write":         "Change consented site domains, retention and exclusions.",
 				"opportunities:write": "Generate opportunities and change their status on consented sites.",
 				"billing:write":       "Manage approved team Checkout sessions; payment requires human approval.",

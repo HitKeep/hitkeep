@@ -159,7 +159,7 @@ export class MetricCardDetailsDialog {
 
     protected readonly isRowActive = (row: BreakdownRow): boolean => {
         const active = this.card().activeValue;
-        return Boolean(active) && active === row.name;
+        return (Boolean(active) && active === row.name) || !!this.request().filters?.some((rule) => rule.type === this.card().filterType && (rule.operator ?? 'eq') === 'eq' && rule.value === row.name);
     };
 
     protected readonly page = rxResource({

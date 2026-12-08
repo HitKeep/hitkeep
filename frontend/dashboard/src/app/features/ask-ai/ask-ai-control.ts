@@ -238,9 +238,8 @@ export class AskAIControl {
         this.stopDictation(true);
         this.followTranscript = true;
         this.drawerVisible.set(true);
-        this.query.set('');
         this.feedbackStatus.set(null);
-        this.session.submit(
+        const submitted = this.session.submit(
             site.id,
             query,
             this.router.url,
@@ -248,6 +247,7 @@ export class AskAIControl {
             () => this.refreshStatus(site.id),
             (status) => this.siteStatus.set(status)
         );
+        if (submitted) this.query.set('');
     }
 
     protected openDrawer(): void {

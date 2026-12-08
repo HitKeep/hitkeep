@@ -1,5 +1,6 @@
+import { reportFilterParams, type FilterRule } from '@core/analytics/filter-rules';
 import { DestroyRef, inject, signal, Service } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { defer, type Observable, type Subscription, throwIfEmpty } from 'rxjs';
 import { type ReportWindow, reportWindowBounds } from '@components/range-toolbar/range-options';
 import { isTransientReportError } from '@core/analytics/transient-report-error';
@@ -22,30 +23,17 @@ export class HitService {
         inject(DestroyRef).onDestroy(() => this.reset());
     }
 
-    loadHits(
-        siteId: string,
-        window: ReportWindow,
-        page = 1,
-        pageSize = 10,
-        sortField?: string,
-        sortOrder?: string,
-        query?: string,
-        filters: { type: string; value: string }[] = [],
-        goalIds: string[] = [],
-        funnelIds: string[] = [],
-        shareToken?: string | null
-    ) {
+    loadHits(siteId: string, window: ReportWindow, page = 1, pageSize = 10, sortField?: string, sortOrder?: string, query?: string, filters: FilterRule<string>[] = [], goalIds: string[] = [], funnelIds: string[] = [], shareToken?: string | null) {
         this.reset();
         this.isLoading.set(true);
 
-        let params = new HttpParams().set('limit', pageSize).set('offset', (page - 1) * pageSize);
+        let params = reportFilterParams(filters)
+            .set('limit', pageSize)
+            .set('offset', (page - 1) * pageSize);
 
         if (sortField) params = params.set('sort', sortField);
         if (sortOrder) params = params.set('order', sortOrder);
         if (query) params = params.set('q', query);
-        for (const filter of filters) {
-            params = params.append('filter', `${filter.type}:${filter.value}`);
-        }
         for (const id of goalIds) params = params.append('goal_id', id);
         for (const id of funnelIds) params = params.append('funnel_id', id);
 

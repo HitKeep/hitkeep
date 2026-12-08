@@ -31,6 +31,7 @@ const (
 	ScopeIngestWrite         = "ingest:write"
 	ScopeGoalsWrite          = "goals:write"
 	ScopeAnnotationsWrite    = "annotations:write"
+	ScopeSegmentsWrite       = "segments:write"
 	ScopeSitesWrite          = "sites:write"
 	ScopeOpportunitiesWrite  = "opportunities:write"
 	ScopeBillingWrite        = "billing:write"
@@ -48,7 +49,7 @@ var ErrConsentForbidden = errors.New("OAuth consent forbidden")
 
 func IsActionScope(scope string) bool {
 	switch scope {
-	case ScopeGoalsWrite, ScopeAnnotationsWrite, ScopeSitesWrite, ScopeOpportunitiesWrite, ScopeBillingWrite:
+	case ScopeGoalsWrite, ScopeAnnotationsWrite, ScopeSegmentsWrite, ScopeSitesWrite, ScopeOpportunitiesWrite, ScopeBillingWrite:
 		return true
 	default:
 		return false
@@ -141,7 +142,7 @@ func scopesForResource(p *Provider, resource string) []string {
 	if resource == p.urls.APIResource {
 		scopes := []string{ScopeSitesRead, ScopeAnalyticsRead, ScopeTrackingDomainsRead, ScopeIngestWrite}
 		if p.agentActionsEnabled != nil && p.agentActionsEnabled() {
-			scopes = append(scopes, ScopeGoalsWrite, ScopeAnnotationsWrite, ScopeSitesWrite, ScopeOpportunitiesWrite, ScopeBillingWrite)
+			scopes = append(scopes, ScopeGoalsWrite, ScopeAnnotationsWrite, ScopeSegmentsWrite, ScopeSitesWrite, ScopeOpportunitiesWrite, ScopeBillingWrite)
 		}
 		return scopes
 	}

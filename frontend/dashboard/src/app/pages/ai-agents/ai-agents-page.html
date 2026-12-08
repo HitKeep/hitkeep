@@ -1,7 +1,9 @@
 <div class="flex flex-col min-h-full w-full gap-4">
     <app-report-range-toolbar [loading]="isLoading()" (refresh)="refresh('background')" />
 
-    @if (noSite()) {
+    @if (routeFilters.invalid().length) {
+    <app-invalid-filter-notice (remove)="routeFilters.set(routeFilters.rules())" />
+    } @else if (noSite()) {
     <app-no-site-selected icon="pi pi-sparkles" descriptionKey="aiAgents.noSiteDescription" />
     } @else {
     <div>
@@ -56,6 +58,9 @@
                 }
             </div>
         </div>
+        @if (!supportsFetchTools() && !shareMode()) {
+        <p-message severity="info">{{ 'common.filters.unsupportedFetchTools' | transloco }}</p-message>
+        }
         <app-stat-groups data-testid="ai-visibility-fetch-depth-strips" class="mt-4" [groups]="fetchDepthGroups()" testIdPrefix="ai-visibility-stat-group-" />
         @if (showFetchTools()) {
         <app-export-status-banner class="mt-4" [state]="exportState()" successKey="aiAgents.fetchDepth.exportStatus.success" errorKey="aiAgents.fetchDepth.exportStatus.error" />

@@ -18,6 +18,7 @@ import (
 	goaisdk "github.com/zendev-sh/goai"
 	"github.com/zendev-sh/goai/provider"
 
+	"hitkeep/api"
 	json "hitkeep/jsonapi"
 )
 
@@ -41,10 +42,7 @@ type AskAIRequest struct {
 	ToolTitles map[string]string
 }
 
-type AskAIFilter struct {
-	Type  string `json:"type"`
-	Value string `json:"value"`
-}
+type AskAIFilter = api.Filter
 
 type AskAIMessage struct {
 	Role    string `json:"role"`
@@ -516,6 +514,9 @@ func askAIMessages(req AskAIRequest, snapshot string) ([]provider.Message, error
 		}
 	}
 	prompt := "Answer this dashboard question for the scoped HitKeep site and date range.\n\nInput:\n\n" + string(inputJSON)
+	if len(req.Filters) > 0 {
+		prompt += "\nThese structured filters are pinned to every filterable analytics call. Describe the filtered population. Hit-only dimensions constrain tracked visits; do not attribute those counts to fetch logs."
+	}
 	if snapshot != "" {
 		prompt += "\n\nAnalytics already read for this question. Start from it and call tools only for what it lacks:\n\n" + snapshot
 	}

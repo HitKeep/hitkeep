@@ -13,6 +13,7 @@ func TestOAuthActionScopesCannotEscalate(t *testing.T) {
 	}{
 		{"goals:write", PermSiteManageGoals},
 		{"annotations:write", PermSiteManageAnnotations},
+		{"segments:write", PermSiteManageSegments},
 		{"sites:write", PermSiteManageData},
 		{"opportunities:write", PermSiteManageData},
 	} {

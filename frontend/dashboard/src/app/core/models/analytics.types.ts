@@ -1,3 +1,4 @@
+import { type FilterRule } from '@core/analytics/filter-rules';
 import type { TeamRole } from '@core/access/capabilities';
 export type { TeamRole } from '@core/access/capabilities';
 
@@ -842,10 +843,7 @@ export interface AskAIRequest {
     history?: AskAIMessage[];
 }
 
-export interface AskAIFilter {
-    type: string;
-    value: string;
-}
+export type AskAIFilter = FilterRule<string>;
 
 export interface AskAIMessage {
     role: 'user' | 'assistant';

@@ -1,3 +1,4 @@
+import { reportFilterParams, type FilterRule } from '@core/analytics/filter-rules';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
@@ -12,7 +13,7 @@ import type { VisibleTimePage } from '@models/analytics.types';
 interface VisibleTimeScope {
     siteId: string;
     window: ReportWindow;
-    filters: { type: string; value: string }[];
+    filters: FilterRule<string>[];
     subject: { kind: 'goal' | 'funnel'; id: string } | null;
 }
 
@@ -37,11 +38,10 @@ export class VisibleTimeReport {
         params: () => (this.open() ? this.scope() : undefined),
         stream: ({ params: { siteId, window, filters, subject } }) =>
             this.http.get<VisibleTimePage[]>(`/api/sites/${siteId}/visible-time`, {
-                params: {
+                params: reportFilterParams(filters).appendAll({
                     ...reportWindowBounds(window),
-                    filter: filters.map(({ type, value }) => `${type}:${value}`),
                     ...(subject ? { [`${subject.kind}_id`]: subject.id } : {})
-                }
+                })
             })
     });
 

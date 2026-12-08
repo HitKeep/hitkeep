@@ -1024,3 +1024,21 @@ func (w *eventuallyFailingAskAIStreamResponseWriter) Write(p []byte) (int, error
 func (w *eventuallyFailingAskAIStreamResponseWriter) WriteHeader(int) {}
 
 func (w *eventuallyFailingAskAIStreamResponseWriter) Flush() {}
+
+func TestAskAIStructuredFilterAudit(t *testing.T) {
+	rules, err := askAIFilters([]api.AskAIFilter{{Type: " landing ", Operator: api.FilterContains, Value: " /private/ "}, {Type: "qr_code_id", Operator: api.FilterNotEqual, Value: uuid.NewString()}})
+	if err != nil || len(rules) != 2 || rules[0] != (api.Filter{Type: "landing", Operator: api.FilterContains, Value: "/private/"}) {
+		t.Fatalf("rules %+v, err %v", rules, err)
+	}
+	if _, err := askAIFilters([]api.AskAIFilter{{Type: "ai_source", Operator: api.FilterContains, Value: "GPT"}}); err == nil {
+		t.Fatal("accepted unsupported operator")
+	}
+	metadata := askAIRequestAuditMetadata(askAIRequestAuditInput{Filters: rules})
+	raw, err := json.Marshal(metadata)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(raw, []byte("/private/")) || !bytes.Contains(raw, []byte(`"operator":"contains"`)) || !bytes.Contains(raw, []byte(hitai.HashString("/private/"))) {
+		t.Fatalf("invalid filter audit %s", raw)
+	}
+}

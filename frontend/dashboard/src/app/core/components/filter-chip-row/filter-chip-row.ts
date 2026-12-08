@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ButtonModule } from '@openng/optimus-ui/button';
 import { TranslocoPipe } from '@jsverse/transloco';
 
 /** One active filter, rendered as a removable chip. */
@@ -7,7 +8,7 @@ export interface FilterChipItem {
     key: string;
     /** Already translated chip caption, e.g. `City: Berlin`. */
     label: string;
-    /** Drops just this filter. */
+    edit?: () => void;
     remove: () => void;
 }
 
@@ -22,14 +23,14 @@ export interface FilterScopeChip {
 /** Row of active filter chips with optional scope chips and a trailing "clear all" action. */
 @Component({
     selector: 'app-filter-chip-row',
-    imports: [TranslocoPipe],
+    imports: [ButtonModule, TranslocoPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    host: { class: 'flex flex-wrap items-center gap-2' },
+    host: { class: 'flex min-w-0 max-w-full flex-wrap items-center gap-2' },
     template: `
         @for (scope of scopeChips(); track scope.key) {
             <span class="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--p-content-border-color)] bg-[var(--p-content-background)] px-3 py-1 text-sm text-[var(--p-text-color)]">
                 @if (scope.live) {
-                    <span aria-hidden="true" class="size-2 rounded-full bg-green-500 motion-safe:animate-pulse"></span>
+                    <span aria-hidden="true" class="size-2 rounded-full bg-[var(--p-tag-success-color)] motion-safe:animate-pulse"></span>
                 } @else if (scope.icon) {
                     <i [class]="'pi ' + scope.icon + ' text-xs text-muted-color'" aria-hidden="true"></i>
                 }
@@ -40,8 +41,24 @@ export interface FilterScopeChip {
             @for (chip of chips(); track chip.key) {
                 <span class="inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--p-primary-color)] bg-[var(--p-content-background)] px-3 py-1 text-sm">
                     <span class="truncate font-medium text-[var(--p-text-color)]" [title]="chip.label">{{ chip.label }}</span>
-                    <button type="button" class="shrink-0 cursor-pointer text-muted-color hover:text-[var(--p-text-color)]" (click)="chip.remove()" [attr.aria-label]="'common.removeFilterAria' | transloco" [attr.aria-description]="chip.label">
-                        <i class="pi pi-times" aria-hidden="true"></i>
+                    @if (chip.edit) {
+                        <button pButton type="button" size="small" severity="secondary" [text]="true" [rounded]="true" class="size-7! shrink-0 p-0!" (click)="chip.edit()" [attr.aria-label]="('common.actions.edit' | transloco) + ' ' + chip.label">
+                            <i pButtonIcon class="pi pi-pencil" aria-hidden="true"></i>
+                        </button>
+                    }
+                    <button
+                        pButton
+                        type="button"
+                        size="small"
+                        severity="secondary"
+                        [text]="true"
+                        [rounded]="true"
+                        class="size-7! shrink-0 p-0!"
+                        (click)="chip.remove()"
+                        [attr.aria-label]="'common.removeFilterAria' | transloco"
+                        [attr.aria-description]="chip.label"
+                    >
+                        <i pButtonIcon class="pi pi-times" aria-hidden="true"></i>
                     </button>
                 </span>
             }
