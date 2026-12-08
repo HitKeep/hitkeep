@@ -1,3 +1,4 @@
+import { isIntradayPeriod } from '@core/analytics/comparison-period';
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
 import { injectRouteFilters } from '@core/analytics/route-filters';
 import type { FilterRule } from '@core/analytics/filter-rules';
@@ -108,7 +109,7 @@ export class EcommercePage {
     protected readonly kpiUpdateKey = signal(0);
     private requestSequence = 0;
 
-    protected readonly isShortRange = this.reportRange.isShortRange;
+    protected readonly isShortRange = computed(() => isIntradayPeriod(this.loadedPeriod()));
 
     /**
      * True only once the shared setup state confirms the site never sent an

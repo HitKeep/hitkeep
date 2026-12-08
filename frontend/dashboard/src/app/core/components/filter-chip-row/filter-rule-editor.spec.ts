@@ -61,3 +61,13 @@ it('filters translated enum labels and saves the canonical selected value', asyn
     await expect.poll(() => applied.mock.calls.length).toBe(1);
     expect(applied.mock.lastCall?.[0].rule).toEqual({ type: 'device', operator: 'eq', value: 'Mobile' });
 });
+
+it('returns focus to the desktop filter button when Escape dismisses its popover', async () => {
+    await page.viewport(1000, 720);
+    const { fixture } = await setup();
+    const trigger = fixture.nativeElement.querySelector('button');
+    await userEvent.click(trigger);
+    await expect.poll(() => document.activeElement?.id).toBe('filter-dimension');
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => document.activeElement).toBe(trigger);
+});

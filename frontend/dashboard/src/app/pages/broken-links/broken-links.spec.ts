@@ -83,12 +83,32 @@ describe('BrokenLinksPage', () => {
         expect(unfiltered.request.params.has('status_class')).toBe(false);
         unfiltered.flush({ total: 0, items: [] });
     });
+    it('marks rising error hits as worse and resolved errors as better', async () => {
+        const { fixture, report } = create();
+        const row = { path: '/lost', hits: 1, visitors: 1, last_seen: '2026-07-02', sources: [] };
+        report().flush({
+            total: 4,
+            items: [
+                { ...row, status_code: 404, delta: -2, percent: -100 },
+                { ...row, status_code: 503, delta: 1, percent: 50 },
+                { ...row, status_code: 502, delta: 1, percent: null },
+                { ...row, status_code: 410, delta: null, percent: null }
+            ]
+        });
+        await Promise.resolve();
+        TestBed.tick();
+        const cell = (code: number) => fixture.nativeElement.querySelector(`tr[data-row-key="${code}:/lost"]`);
+        expect(cell(404).querySelector('.text-green-700')?.textContent).toContain('-100%');
+        expect(cell(503).querySelector('.text-red-700')?.textContent).toContain('50%');
+        expect(cell(502).querySelector('.text-red-700')?.textContent).toContain('brokenLinks.new');
+        expect(cell(410).textContent).toContain('comparison.unavailable');
+    });
     it('loads ranked sources only for the selected path and renders captured text literally', async () => {
         const { fixture, report } = create();
         const row = { path: '/missing', status_code: 503, hits: 2, visitors: 1, delta: 2, percent: null, first_seen: '2026-07-01', last_seen: '2026-07-02', sources: [] };
         const list = report();
         const params = list.request.params;
-        expect({ from: params.get('compare_from'), to: params.get('compare_to') }).toEqual(previousPeriod(params.get('from')!, params.get('to')!, true));
+        expect({ from: params.get('compare_from'), to: params.get('compare_to') }).toEqual(previousPeriod(params.get('from')!, params.get('to')!, 'today'));
         list.flush({ items: [row], total: 1 });
         await Promise.resolve();
         TestBed.tick();

@@ -510,7 +510,7 @@ export class AIChatbots {
             this.isLoadingBreakdowns.set(true);
         }
 
-        const comparison = previousPeriod(from, to, this.reportRange.window() === 'today');
+        const comparison = previousPeriod(from, to, this.reportRange.selectedRange().value);
         const loadedComparison = this.comparisonRange();
         const reuseComparison = !blocking && loadedComparison?.from === comparison.from && loadedComparison.to === comparison.to;
         const loadSeries = (period: ComparisonPeriod) => {

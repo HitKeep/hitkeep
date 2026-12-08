@@ -464,7 +464,7 @@ export class Funnels {
         const filters = this.routeFilters.rules();
         const request = new Subscription();
         this.reportingRequest = request;
-        const comparison = previousPeriod(from, to, this.reportRange.window() === 'today');
+        const comparison = previousPeriod(from, to, this.reportRange.selectedRange().value);
         this.statsQuery.load({ siteId, from, to, comparison, funnelIds, filters, mode });
         const blocking = mode === 'blocking';
         if (blocking) this.seriesLoading.set(true);

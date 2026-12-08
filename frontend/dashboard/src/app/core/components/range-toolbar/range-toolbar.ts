@@ -22,7 +22,7 @@ import { TeamService } from '@services/team.service';
 import { resolveDateRange, type RangeOption, type RangeValue } from './range-options';
 import { translateRangeLabel, translateRangeShortLabel } from './range-labels';
 
-export { DEFAULT_RANGE_OPTIONS, DEFAULT_RANGE_VALUE, findLinkedPreset, isShortRange, resolveDateRange, selectDefaultRange } from './range-options';
+export { DEFAULT_RANGE_OPTIONS, DEFAULT_RANGE_VALUE, findLinkedPreset, resolveDateRange, selectDefaultRange } from './range-options';
 export { translateRangeLabel, translateRangeShortLabel } from './range-labels';
 export type { DateRange, RangeOption, RangeValue } from './range-options';
 
@@ -64,17 +64,19 @@ export class RangeToolbar {
     readonly comparisonChange = output<ComparisonSelection>();
     protected readonly draftMode = signal<ComparisonMode>('previous');
     protected readonly draftDates = signal<Date[] | null>(null);
+    private readonly comparisonOpenedAt = signal(new Date());
+    private readonly previewRange = computed(() => resolveDateRange(this.selectedRange(), this.customRangeDates(), this.comparisonOpenedAt()));
     protected readonly currentPeriodPreview = computed(() => {
         const locale = localeForLanguage(this.activeLanguage());
-        const current = resolveDateRange(this.selectedRange(), this.customRangeDates());
+        const current = this.previewRange();
         return current ? formatCompactComparisonPeriod(current, locale) : null;
     });
     protected readonly comparisonModeOptions = computed(() => {
         const locale = localeForLanguage(this.activeLanguage());
-        const current = resolveDateRange(this.selectedRange(), this.customRangeDates());
+        const current = this.previewRange();
         const draft = this.draftDates()?.filter(Boolean) ?? [];
-        const today = this.selectedRange().value === 'today';
-        const preview = (mode: ComparisonMode) => (current ? formatCompactComparisonPeriod(resolveComparison(current, { mode, customCompareDates: draft }, today), locale) : null);
+        const preset = this.selectedRange().value;
+        const preview = (mode: ComparisonMode) => (current ? formatCompactComparisonPeriod(resolveComparison(current, { mode, customCompareDates: draft }, preset), locale) : null);
         return [
             { mode: 'previous' as const, labelKey: 'comparison.previousPeriod', preview: preview('previous') },
             { mode: 'same_weekday' as const, labelKey: 'comparison.same_weekday', preview: preview('same_weekday') },
@@ -86,13 +88,14 @@ export class RangeToolbar {
         const { mode, customCompareDates } = this.comparison();
         if (mode === 'same_weekday') return this.transloco.translate('comparison.same_weekday');
         if (mode === 'custom' && customCompareDates?.[0]) {
-            const dates = new Intl.DateTimeFormat(this.localeService.getLocale(), { month: 'short', day: 'numeric' });
+            const dates = new Intl.DateTimeFormat(this.localeService.getLocale(), { year: 'numeric', month: 'short', day: 'numeric' });
             return this.transloco.translate('comparison.vsLabel') + ' ' + dates.formatRange(customCompareDates[0], customCompareDates[1] ?? customCompareDates[0]);
         }
         return this.transloco.translate('comparison.compare');
     });
 
     protected editComparison(event: Event, popover: Popover): void {
+        this.comparisonOpenedAt.set(new Date());
         this.draftMode.set(this.comparison().mode);
         this.draftDates.set(this.comparison().customCompareDates);
         popover.toggle(event);
@@ -102,6 +105,7 @@ export class RangeToolbar {
         this.draftMode.set(this.comparison().mode);
         this.draftDates.set(this.comparison().customCompareDates);
         popover.hide();
+        popover.target?.focus();
     }
 
     protected applyComparison(popover: Popover, mode = this.draftMode()): void {
@@ -109,6 +113,7 @@ export class RangeToolbar {
         if (mode === 'custom' && !customCompareDates?.length) return;
         this.comparisonChange.emit({ mode, customCompareDates });
         popover.hide();
+        popover.target?.focus();
     }
 
     loading = input<boolean>(false);
@@ -148,20 +153,7 @@ export class RangeToolbar {
             return null;
         }
 
-        const from = this.localeService.localizeDate(dates[0], undefined, {
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit'
-        });
-        const to = this.localeService.localizeDate(dates[1], undefined, {
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit'
-        });
-
-        return this.transloco.translate('common.timeRanges.customRangeSummary', { start: from, end: to });
+        return formatCompactComparisonPeriod({ from: dates[0].toISOString(), to: dates[1].toISOString() }, this.localeService.getLocale());
     });
     protected readonly customButtonLabel = computed(() => {
         this.activeLanguage();

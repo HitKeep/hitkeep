@@ -299,7 +299,7 @@ describe('AIChatbots', () => {
         vi.mocked(range.currentDateRange).mockReturnValue(next);
         instance().refreshData('background');
 
-        const comparison = previousPeriod(next.from, next.to, true);
+        const comparison = previousPeriod(next.from, next.to, 'today');
         const refreshed = comparisonCalls().slice(count);
         expect(refreshed).toHaveLength(6);
         expect(refreshed.every((call) => call[1] === comparison.from && call[2] === comparison.to)).toBe(true);

@@ -1,3 +1,5 @@
+import { resolveDateRange, shiftCalendarMonths, type RangeValue } from '@components/range-toolbar/range-options';
+
 export interface ComparisonPeriod {
     from: string;
     to: string;
@@ -16,42 +18,64 @@ function shiftCalendarDays(from: string, to: string, days: number): ComparisonPe
         date.setDate(date.getDate() + days);
         return date.toISOString();
     }
-    return { from: shift(from), to: shift(to) };
+    const start = shift(from);
+    const end = shift(to);
+    // A window crossing a repeated hour can otherwise reverse or collapse on an ordinary day.
+    return { from: start, to: Date.parse(end) <= Date.parse(start) ? new Date(Date.parse(start) + (Date.parse(to) - Date.parse(from))).toISOString() : end };
 }
 
 export function sameWeekdayLastWeek(from: string, to: string): ComparisonPeriod {
     return shiftCalendarDays(from, to, -7);
 }
 
-export function resolveComparison(period: ComparisonPeriod, selection: ComparisonSelection, today: boolean): ComparisonPeriod {
+export function resolveComparison(period: ComparisonPeriod, selection: ComparisonSelection, preset: RangeValue): ComparisonPeriod {
     if (selection.mode === 'same_weekday') return sameWeekdayLastWeek(period.from, period.to);
     const dates = selection.customCompareDates;
-    if (selection.mode !== 'custom' || !dates?.[0]) return previousPeriod(period.from, period.to, today);
+    if (selection.mode !== 'custom' || !dates?.[0]) return previousPeriod(period.from, period.to, preset);
     const start = new Date(dates[0]);
     const end = new Date(dates[1] ?? start);
     start.setHours(0, 0, 0, 0);
     end.setHours(23, 59, 59, 999);
-    if (today && end.toDateString() === start.toDateString()) {
+    if (preset === 'today' && end.toDateString() === start.toDateString()) {
         const elapsed = new Date(period.to);
         end.setHours(elapsed.getHours(), elapsed.getMinutes(), elapsed.getSeconds(), elapsed.getMilliseconds());
     }
     return { from: start.toISOString(), to: end.toISOString() };
 }
 
-/** Both endpoints are inclusive. Resolve calendar presets before calling this. */
-export function previousPeriod(from: string, to: string, today = false): ComparisonPeriod {
-    if (today) return shiftCalendarDays(from, to, -1);
+/** Both endpoints are inclusive. Rolling and custom ranges use the immediately preceding elapsed interval. */
+export function previousPeriod(from: string, to: string, preset?: RangeValue): ComparisonPeriod {
+    switch (preset) {
+        case 'today':
+        case 'yesterday':
+            return shiftCalendarDays(from, to, -1);
+        case 'thisWeek':
+        case 'lastWeek':
+            return shiftCalendarDays(from, to, -7);
+        case 'lastMonth':
+            return resolveDateRange({ value: 'lastMonth' }, null, new Date(from))!;
+        case 'thisMonth':
+        case 'thisYear': {
+            const months = preset === 'thisMonth' ? -1 : -12;
+            return { from: shiftCalendarMonths(new Date(from), months).toISOString(), to: shiftCalendarMonths(new Date(to), months).toISOString() };
+        }
+    }
     const start = Date.parse(from);
     const duration = Date.parse(to) - start;
     const end = start - 1;
     return { from: new Date(end - duration).toISOString(), to: new Date(end).toISOString() };
 }
 
-export function previousPeriodKind(current: ComparisonPeriod | null, comparison: ComparisonPeriod | null): 'contiguous' | 'yesterday' | null {
+export function previousPeriodKind(current: ComparisonPeriod | null, comparison: ComparisonPeriod | null): 'contiguous' | 'yesterday' | 'calendar' | null {
     if (!current || !comparison) return null;
     const matches = (expected: ComparisonPeriod) => Date.parse(expected.from) === Date.parse(comparison.from) && Date.parse(expected.to) === Date.parse(comparison.to);
     if (matches(previousPeriod(current.from, current.to))) return 'contiguous';
-    if (new Date(current.from).toDateString() === new Date(current.to).toDateString() && matches(previousPeriod(current.from, current.to, true))) return 'yesterday';
+    if (new Date(current.from).toDateString() === new Date(current.to).toDateString() && matches(previousPeriod(current.from, current.to, 'today'))) return 'yesterday';
+    for (const value of ['thisWeek', 'thisMonth', 'thisYear', 'lastMonth'] as const) {
+        const now = new Date(Date.parse(current.to) + (value === 'lastMonth' ? 1 : 0));
+        const bounds = resolveDateRange({ value }, null, now)!;
+        if (Date.parse(bounds.from) === Date.parse(current.from) && Date.parse(bounds.to) === Date.parse(current.to) && matches(previousPeriod(current.from, current.to, value))) return 'calendar';
+    }
     return null;
 }
 

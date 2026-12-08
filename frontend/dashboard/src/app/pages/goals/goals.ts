@@ -368,7 +368,7 @@ export class Goals {
         if (this.routeFilters.invalid().length) return;
         const filters = this.routeFilters.rules();
         this.seriesLoading.set(mode === 'blocking');
-        const comparison = previousPeriod(from, to, this.reportRange.window() === 'today');
+        const comparison = previousPeriod(from, to, this.reportRange.selectedRange().value);
         if (cohortIds.length === 0) {
             this.statsComparisonRange.set(null);
             this.stats.set(null);

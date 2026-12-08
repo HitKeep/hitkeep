@@ -207,16 +207,33 @@ export class SeriesChart {
         const current = this.data();
         const previous = this.comparisonData();
         if (!current.length || !previous.length) return [];
-        if (current.length !== previous.length && !this.explicitComparison()) return [];
 
         const currentTimes = current.map((point) => Date.parse(point.time));
         const previousTimes = previous.map((point) => Date.parse(point.time));
         const offset = currentTimes[0] - previousTimes[0];
         if (!Number.isFinite(offset)) return [];
 
-        const pairedLength = Math.min(current.length, previous.length);
-        const hasSameIntervals = currentTimes.slice(0, pairedLength).every((time, index) => time - previousTimes[index] === offset && (index === 0 || time > currentTimes[index - 1]));
-        return hasSameIntervals || (isMonthlyGrid(currentTimes) && isMonthlyGrid(previousTimes)) ? previous : [];
+        if (current.length === previous.length && currentTimes.every((time, i) => time - previousTimes[i] === offset && (i === 0 || time > currentTimes[i - 1]))) return previous;
+        if (isMonthlyGrid(currentTimes) && isMonthlyGrid(previousTimes)) return previous;
+
+        const step = currentTimes[1] - currentTimes[0] || previousTimes[1] - previousTimes[0];
+        // Explicit custom comparisons use the report's shared bucket size even when one period is a single bucket.
+        if (Math.min(current.length, previous.length) === 1 && !this.explicitComparison()) return [];
+        if (!(step > 0) || ![currentTimes, previousTimes].every((times) => times.every((time, i) => i === 0 || time - times[i - 1] === step))) return [];
+
+        // A DST gap or fold can change the count between matching local clock boundaries.
+        const localTime = (time: number) => time - new Date(time).getTimezoneOffset() * 60_000;
+        const calendarOffset = localTime(currentTimes[0]) - localTime(previousTimes[0]);
+        if (step < 86_400_000 && calendarOffset % 86_400_000 === 0 && localTime(currentTimes.at(-1)!) - localTime(previousTimes.at(-1)!) === calendarOffset) {
+            const byClock = new Map(previous.map((point, i) => [localTime(previousTimes[i]) + calendarOffset, point] as const).reverse());
+            return current.map(({ time }, i) => {
+                const clock = localTime(currentTimes[i]);
+                const point = byClock.get(clock);
+                byClock.delete(clock);
+                return point ?? { time };
+            });
+        }
+        return previous;
     });
 
     private readonly axisPoints = computed(() => {

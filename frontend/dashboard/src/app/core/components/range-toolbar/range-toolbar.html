@@ -69,8 +69,8 @@
                 [class.range-toolbar__compare-button--active]="comparison().mode !== 'previous'"
                 (onClick)="editComparison($event, comparePopover)"
             />
-            <p-popover #comparePopover appendTo="body" [focusOnShow]="false">
-                <div class="range-toolbar__popover flex w-[min(23rem,calc(100vw-3rem))] flex-col gap-3.5">
+            <p-popover #comparePopover appendTo="body" ariaLabelledBy="compare-popover-title">
+                <div tabindex="-1" (keydown.escape)="cancelComparison(comparePopover)" class="range-toolbar__popover flex w-[min(23rem,calc(100vw-3rem))] flex-col gap-3.5">
                     <div class="flex flex-col gap-0.5">
                         <h3 id="compare-popover-title" class="m-0 text-base font-semibold text-[var(--p-text-color)]">{{ 'comparison.compare' | transloco }}</h3>
                         @if (currentPeriodPreview(); as currentPreview) {
@@ -89,7 +89,15 @@
                                     : 'border-[var(--p-content-border-color)] bg-[var(--p-content-background)] text-[var(--p-text-color)] hover:bg-[var(--p-content-hover-background)]'
                             "
                         >
-                            <p-radiobutton class="mt-0.5 shrink-0" [inputId]="'compare-mode-' + option.mode" name="comparison-mode" [value]="option.mode" [ngModel]="draftMode()" (ngModelChange)="draftMode.set($event)" />
+                            <p-radiobutton
+                                class="mt-0.5 shrink-0"
+                                [inputId]="'compare-mode-' + option.mode"
+                                name="comparison-mode"
+                                [autofocus]="option.mode === draftMode()"
+                                [value]="option.mode"
+                                [ngModel]="draftMode()"
+                                (ngModelChange)="draftMode.set($event)"
+                            />
                             <span class="flex min-w-0 flex-col gap-0.5">
                                 <span class="font-medium leading-snug">{{ option.labelKey | transloco }}</span>
                                 @if (option.preview) {
@@ -134,7 +142,7 @@
 
         @if (customRangeSummary(); as summary) {
         <div
-            class="range-toolbar__summary inline-flex min-h-[2.35rem] items-center whitespace-nowrap px-1.5 text-sm font-semibold tabular-nums text-[var(--p-text-muted-color)] max-md:w-full max-md:px-0"
+            class="range-toolbar__summary inline-flex min-h-[2.35rem] min-w-0 items-center px-1.5 text-sm font-semibold tabular-nums text-[var(--p-text-muted-color)] max-md:w-full max-md:px-0"
             [attr.aria-label]="'common.timeRanges.customRange' | transloco"
         >
             {{ summary }}

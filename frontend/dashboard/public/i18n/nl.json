@@ -3657,6 +3657,7 @@
         "gridMismatch": "De vorige intervallen verschillen, waardoor de vorige reeks niet in de grafiek staat.",
         "vsLabel": "vs.",
         "exactTimes": "Exacte tijden",
+        "previousCalendar": "De vergelijking gebruikt de overeenkomstige datums in de vorige kalenderperiode.",
         "sameElapsedTime": "De vorige periode eindigt vlak voor de huidige periode en duurt even lang.",
         "sameTimeYesterday": "De vergelijking gebruikt dezelfde lokale begin- en eindtijd op de vorige dag.",
         "compare": "Vergelijken",

@@ -63,7 +63,11 @@
                 }
             </div>
         </ng-template>
-        <ng-template appTableCell="delta" let-row>@if (row.percent === null) { {{ 'brokenLinks.new' | transloco }} } @else { {{ number().format(row.delta) }} ({{ percent().format(row.percent / 100) }}) }</ng-template>
+        <ng-template appTableCell="delta" let-row
+            >@if (row.delta === null) { {{ 'comparison.unavailable' | transloco }} } @else {
+            <span [class]="deltaClass(row.delta, true)">@if (row.percent === null) { {{ 'brokenLinks.new' | transloco }} } @else { {{ number().format(row.delta) }} ({{ percent().format(row.percent / 100) }}) }</span>
+            }</ng-template
+        >
         <ng-template appTableCell="last_seen" let-row>{{ formatDay(row.last_seen) }}</ng-template>
     </app-table>
     }

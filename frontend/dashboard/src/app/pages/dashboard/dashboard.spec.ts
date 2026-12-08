@@ -205,6 +205,19 @@ describe('Dashboard', () => {
         await vi.waitFor(() => expect(component['activeFilters']()).toEqual([]));
     });
 
+    it('shows a selected same-weekday overlay even when this week has the same automatic baseline', async () => {
+        const ranges = TestBed.inject(ReportRangePreferencesService);
+        ranges.selectRange({ value: { value: 'thisWeek' } });
+        vi.mocked(TestBed.inject(StatsService).fetchStats).mockReturnValue(of(emptySiteStats({ comparison: { ...emptyStats(), total_conversions: 0 } })));
+        startTrackingSite();
+        await fixture.whenStable();
+        expect(component['explicitComparison']()).toBe(false);
+        ranges.comparison.set({ mode: 'same_weekday', customCompareDates: null });
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(component['explicitComparison']()).toBe(true);
+    });
+
     it('opens one KPI at a time and distinguishes signed changes, zero and missing values', async () => {
         const stats = new ReplaySubject<SiteStats>(1);
         const fetchStats = vi.mocked(TestBed.inject(StatsService).fetchStats);

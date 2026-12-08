@@ -4,7 +4,7 @@ import type { FilterRule } from '@core/analytics/filter-rules';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { toggleDimensionFilter } from '@core/analytics/filter-utils';
 import { injectActiveLang } from '@core/i18n/active-lang';
-import { isIntradayPeriod, previousPeriod } from '@core/analytics/comparison-period';
+import { formatCompactComparisonPeriod, isIntradayPeriod, previousPeriod } from '@core/analytics/comparison-period';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { TranslocoDecimalPipe, TranslocoLocaleService } from '@jsverse/transloco-locale';
 import { CardModule } from '@openng/optimus-ui/card';
@@ -67,7 +67,7 @@ export class UtmAnalytics {
         const customDates = this.reportRange.customRangeDates();
         const label =
             selected.value === 'custom' && customDates?.[0] && customDates?.[1]
-                ? new Intl.DateTimeFormat(this.localeService.getLocale(), { month: 'short', day: 'numeric' }).formatRange(customDates[0], customDates[1])
+                ? formatCompactComparisonPeriod({ from: customDates[0].toISOString(), to: customDates[1].toISOString() }, this.localeService.getLocale())
                 : translateRangeLabel(this.transloco, selected.value);
         return [{ key: 'window:range', label, icon: 'pi-calendar' }];
     });
@@ -281,7 +281,7 @@ export class UtmAnalytics {
             from,
             to,
             filters,
-            comparison: previousPeriod(from, to, this.reportRange.window() === 'today'),
+            comparison: previousPeriod(from, to, this.reportRange.selectedRange().value),
             view: 'utm',
             mode: effectiveMode,
             onSuccess: effectiveMode === 'background' ? () => this.kpiUpdateKey.update((key) => key + 1) : undefined

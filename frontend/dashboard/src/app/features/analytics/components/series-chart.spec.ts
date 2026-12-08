@@ -334,6 +334,37 @@ describe('SeriesChart', () => {
         });
     });
 
+    it('retains a shorter comparison on a regular grid and rejects an irregular tail', () => {
+        const days = (values: number[]) => values.map((day) => ({ time: new Date(2026, 0, day).toISOString(), count: day }));
+        fixture.componentRef.setInput('data', days([9, 10, 11]));
+        fixture.componentRef.setInput('comparisonData', days([1, 2]));
+        expect(component['pairedComparison']()).toEqual(days([1, 2]));
+        fixture.componentRef.setInput('explicitComparison', true);
+        fixture.componentRef.setInput('comparisonData', days([1, 2, 3, 6]));
+        expect(component['pairedComparison']()).toEqual([]);
+    });
+
+    it.each([new Date(2026, 2, 29), new Date(2026, 9, 25)])('compares the same clock hours across a DST weekend (%s)', (start) => {
+        function hours(day: Date) {
+            const end = new Date(day);
+            end.setDate(end.getDate() + 1);
+            const points = [];
+            for (let ms = day.getTime(); ms < end.getTime(); ms += 3_600_000) {
+                const date = new Date(ms);
+                points.push({ time: date.toISOString(), count: date.getHours() });
+            }
+            return points;
+        }
+        const prior = new Date(start);
+        prior.setDate(prior.getDate() - 7);
+        const current = hours(start);
+        fixture.componentRef.setInput('data', current);
+        fixture.componentRef.setInput('comparisonData', hours(prior));
+        const paired = component['pairedComparison']();
+        expect(paired).toHaveLength(current.length);
+        current.forEach(({ count }, i) => expect(paired[i]['count']).toBe(current[i - 1]?.count === count ? undefined : count));
+    });
+
     it('overlays unrelated dates by position and retains the longer comparison tail', () => {
         fixture.componentRef.setInput('explicitComparison', true);
         fixture.componentRef.setInput('data', [{ time: '2026-11-22', count: 5 }]);

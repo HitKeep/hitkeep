@@ -3657,6 +3657,7 @@
         "gridMismatch": "Die vorherigen Intervalle unterscheiden sich. Daher fehlt die vorherige Datenreihe im Diagramm.",
         "vsLabel": "vs.",
         "exactTimes": "Genaue Zeiten",
+        "previousCalendar": "Der Vergleich verwendet die entsprechenden Daten im vorherigen Kalenderzeitraum.",
         "sameElapsedTime": "Der vorherige Zeitraum endet unmittelbar vor dem aktuellen und dauert genauso lange.",
         "sameTimeYesterday": "Verglichen wird derselbe Zeitraum am Vortag, jeweils nach Ortszeit.",
         "compare": "Vergleichen",

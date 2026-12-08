@@ -126,7 +126,8 @@ export class FilterRuleEditor {
     }
     protected onPopoverHide() {
         this.visible.set(false);
-        if (this.document.activeElement === this.document.body) this.restoreFocus();
+        const focused = this.document.activeElement;
+        if (focused === this.document.body || this.panel().container?.contains(focused)) this.restoreFocus();
     }
     protected applyFromValue(event: Event) {
         if ((event as KeyboardEvent).isComposing) return;

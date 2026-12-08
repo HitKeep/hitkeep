@@ -1,4 +1,4 @@
-import { DEFAULT_RANGE_OPTIONS, DEFAULT_RANGE_VALUE, isShortRange, resolveDateRange, selectDefaultRange } from './range-options';
+import { DEFAULT_RANGE_OPTIONS, DEFAULT_RANGE_VALUE, resolveDateRange, selectDefaultRange } from './range-options';
 
 describe('range options', () => {
     const now = new Date(2026, 6, 3, 15, 45, 30, 250);
@@ -107,13 +107,6 @@ describe('range options', () => {
             from: new Date(2026, 0, 1, 0, 0, 0, 0).toISOString(),
             to: now.toISOString()
         });
-    });
-
-    it('treats sub-day ranges as short chart ranges', () => {
-        expect(isShortRange({ value: '30m' })).toBe(true);
-        expect(isShortRange({ value: '1h' })).toBe(true);
-        expect(isShortRange({ value: '6h' })).toBe(true);
-        expect(isShortRange({ value: '3d' })).toBe(false);
     });
 
     it('rejects incomplete or inverted custom ranges', () => {

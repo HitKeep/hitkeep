@@ -33,7 +33,7 @@ import { kpiBaseline, type KpiComparisonCard } from '@features/analytics/compone
 import { MetricCardGroup, MetricCardGroupRowClick, MetricCardGroupTab } from '@features/analytics/components/metric-card-group';
 import { SeriesChart, SeriesChartPoint, SeriesDefinition } from '@features/analytics/components/series-chart';
 import { injectAIActivityQuery, type AIActivityQueryMode } from '@features/analytics/services/ai-activity-query';
-import { previousPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
+import { isIntradayPeriod, previousPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
 import { SiteService } from '@features/sites/services/site.service';
 import type { AIFetchCorrelationReport } from '@models/analytics.types';
 import { formatBytes, formatResponseMs } from '@pages/ai-agents/ai-agents-page.utils';
@@ -111,7 +111,7 @@ export class AIAgentsPage {
     private readonly reportPeriods = signal<{ current: ComparisonPeriod; previous: ComparisonPeriod } | null>(null);
     protected readonly loadedPeriod = computed(() => (this.report() ? (this.reportPeriods()?.current ?? null) : null));
     protected readonly isLoading = this.activityQuery.isLoading;
-    protected readonly isShortRange = this.reportRange.isShortRange;
+    protected readonly isShortRange = computed(() => isIntradayPeriod(this.loadedPeriod()));
     protected readonly kpiUpdateKey = signal(0);
 
     /** Every filter narrows both sides of the report; the server decides what a dimension can scope. */
@@ -432,7 +432,7 @@ export class AIAgentsPage {
         // Reading `report()` behind the `background` guard keeps the loading
         // effect from re-triggering itself on every committed result.
         const effectiveMode: AIActivityQueryMode = mode === 'background' && this.report() && !this.isLoading() ? 'background' : 'blocking';
-        const previous = previousPeriod(from, to, this.reportRange.window() === 'today');
+        const previous = previousPeriod(from, to, this.reportRange.selectedRange().value);
         this.activityQuery.load(
             {
                 siteId,
