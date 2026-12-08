@@ -3658,6 +3658,7 @@
         "vsLabel": "vs.",
         "exactTimes": "Horas exactas",
         "sameElapsedTime": "El periodo anterior termina justo antes del actual y tiene la misma duración.",
+        "sameTimeYesterday": "La comparación abarca el mismo horario local del día anterior.",
         "compare": "Comparar",
         "openMetric": "Comparar {{metric}}",
         "absoluteChange": "Cambio absoluto",

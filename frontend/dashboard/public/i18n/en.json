@@ -3658,6 +3658,7 @@
         "vsLabel": "vs.",
         "exactTimes": "Exact times",
         "sameElapsedTime": "The previous period ends just before the current period and covers the same elapsed time.",
+        "sameTimeYesterday": "The comparison covers the same local times on the previous day.",
         "compare": "Compare",
         "openMetric": "Compare {{metric}}",
         "absoluteChange": "Absolute change",

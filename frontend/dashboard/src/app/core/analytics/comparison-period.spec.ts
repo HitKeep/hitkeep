@@ -1,6 +1,33 @@
-import { sameWeekdayLastWeek, resolveComparison, formatCompactComparisonPeriod, formatComparisonPeriod, previousPeriod } from '@core/analytics/comparison-period';
+import { sameWeekdayLastWeek, resolveComparison, formatCompactComparisonPeriod, formatComparisonPeriod, previousPeriod, isPreviousPeriod } from '@core/analytics/comparison-period';
 
 describe('report comparison periods', () => {
+    it.each([
+        [11, 8],
+        [2, 29], // European spring-forward day
+        [9, 25] // European fall-back day
+    ])('compares Today through 14:37:33.524 with the same local clock time on the previous day (%i/%i)', (month, day) => {
+        const period = { from: new Date(2026, month, day).toISOString(), to: new Date(2026, month, day, 14, 37, 33, 524).toISOString() };
+        const expected = { from: new Date(2026, month, day - 1).toISOString(), to: new Date(2026, month, day - 1, 14, 37, 33, 524).toISOString() };
+        expect(previousPeriod(period.from, period.to, true)).toEqual(expected);
+        expect(resolveComparison(period, { mode: 'previous', customCompareDates: null }, true)).toEqual(expected);
+        expect(resolveComparison(period, { mode: 'custom', customCompareDates: null }, true)).toEqual(expected);
+        expect(isPreviousPeriod(period, expected)).toBe(true);
+        expect(isPreviousPeriod(period, { ...expected, to: expected.from })).toBe(false);
+    });
+
+    it.each([
+        ['24h', '2026-12-07T14:37:33.524Z'],
+        ['7d', '2026-12-01T14:37:33.524Z'],
+        ['custom', '2026-12-08T00:00:00.000Z'],
+        ['zoom', '2026-12-08T14:07:33.524Z']
+    ])('keeps an inclusive, contiguous previous period for %s', (_preset, from) => {
+        const period = { from, to: '2026-12-08T14:37:33.524Z' };
+        const comparison = resolveComparison(period, { mode: 'previous', customCompareDates: null }, false);
+        expect(Date.parse(comparison.to)).toBe(Date.parse(from) - 1);
+        expect(Date.parse(comparison.to) - Date.parse(comparison.from)).toBe(Date.parse(period.to) - Date.parse(from));
+        expect(isPreviousPeriod(period, comparison)).toBe(true);
+    });
+
     it('compares calendar days across offset changes and unrelated dates', () => {
         const from = new Date(2026, 2, 31),
             to = new Date(2026, 2, 31, 14, 30);

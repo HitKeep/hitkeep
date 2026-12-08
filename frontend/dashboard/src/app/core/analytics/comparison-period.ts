@@ -10,19 +10,23 @@ export interface ComparisonSelection {
     customCompareDates: Date[] | null;
 }
 
-export function sameWeekdayLastWeek(from: string, to: string): ComparisonPeriod {
+function shiftCalendarDays(from: string, to: string, days: number): ComparisonPeriod {
     function shift(iso: string): string {
         const date = new Date(iso);
-        date.setDate(date.getDate() - 7);
+        date.setDate(date.getDate() + days);
         return date.toISOString();
     }
     return { from: shift(from), to: shift(to) };
 }
 
+export function sameWeekdayLastWeek(from: string, to: string): ComparisonPeriod {
+    return shiftCalendarDays(from, to, -7);
+}
+
 export function resolveComparison(period: ComparisonPeriod, selection: ComparisonSelection, today: boolean): ComparisonPeriod {
     if (selection.mode === 'same_weekday') return sameWeekdayLastWeek(period.from, period.to);
     const dates = selection.customCompareDates;
-    if (selection.mode !== 'custom' || !dates?.[0]) return previousPeriod(period.from, period.to);
+    if (selection.mode !== 'custom' || !dates?.[0]) return previousPeriod(period.from, period.to, today);
     const start = new Date(dates[0]);
     const end = new Date(dates[1] ?? start);
     start.setHours(0, 0, 0, 0);
@@ -35,17 +39,24 @@ export function resolveComparison(period: ComparisonPeriod, selection: Compariso
 }
 
 /** Both endpoints are inclusive. Resolve calendar presets before calling this. */
-export function previousPeriod(from: string, to: string): ComparisonPeriod {
+export function previousPeriod(from: string, to: string, today = false): ComparisonPeriod {
+    if (today) return shiftCalendarDays(from, to, -1);
     const start = Date.parse(from);
     const duration = Date.parse(to) - start;
     const end = start - 1;
     return { from: new Date(end - duration).toISOString(), to: new Date(end).toISOString() };
 }
 
+export function previousPeriodKind(current: ComparisonPeriod | null, comparison: ComparisonPeriod | null): 'contiguous' | 'yesterday' | null {
+    if (!current || !comparison) return null;
+    const matches = (expected: ComparisonPeriod) => Date.parse(expected.from) === Date.parse(comparison.from) && Date.parse(expected.to) === Date.parse(comparison.to);
+    if (matches(previousPeriod(current.from, current.to))) return 'contiguous';
+    if (new Date(current.from).toDateString() === new Date(current.to).toDateString() && matches(previousPeriod(current.from, current.to, true))) return 'yesterday';
+    return null;
+}
+
 export function isPreviousPeriod(current: ComparisonPeriod | null, comparison: ComparisonPeriod | null): boolean {
-    if (!current || !comparison) return false;
-    const expected = previousPeriod(current.from, current.to);
-    return Date.parse(expected.from) === Date.parse(comparison.from) && Date.parse(expected.to) === Date.parse(comparison.to);
+    return previousPeriodKind(current, comparison) !== null;
 }
 
 export function isIntradayPeriod(period: ComparisonPeriod | null): boolean {

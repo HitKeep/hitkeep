@@ -165,7 +165,7 @@ export class OverviewPage {
         params: () => this.loadParams(),
         stream: ({ params }) => {
             const range = reportWindowBounds(params.window);
-            const baseline = previousPeriod(range.from, range.to);
+            const baseline = previousPeriod(range.from, range.to, params.window === 'today');
             return combineLatest({
                 current: this.statsService.fetchSitesOverviewStats(range.from, range.to, params.scope),
                 previous: this.statsService.fetchSitesOverviewStats(baseline.from, baseline.to, params.scope).pipe(
@@ -336,7 +336,7 @@ export class OverviewPage {
             status: state.status,
             pageviews,
             visitors,
-            hasBaseline: !!previous,
+            baselineNote: previous ? this.transloco.translate(this.loadParams()?.window === 'today' ? 'comparison.sameTimeYesterday' : 'comparison.sameElapsedTime') : null,
             metrics: [
                 this.metric('overview.metrics.pageviews', stats?.total_pageviews, previous?.total_pageviews),
                 this.metric('dashboard.kpis.uniqueSessions', stats?.unique_sessions, previous?.unique_sessions),

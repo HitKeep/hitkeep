@@ -1,3 +1,4 @@
+import { previousPeriod } from '@core/analytics/comparison-period';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
@@ -32,7 +33,7 @@ describe('UtmAnalytics', () => {
         paid_signal_measured_sessions: 15
     });
     const statsServiceStub = {
-        fetchStats: vi.fn(() => of(stats))
+        fetchStats: vi.fn<StatsService['fetchStats']>(() => of(stats))
     };
     const paidSignalsCard = () => fixture.nativeElement.querySelector('[data-testid="utm-paid-signals"]') as HTMLElement;
 
@@ -142,7 +143,8 @@ describe('UtmAnalytics', () => {
 
         expect(component.activeFilters()).toEqual([{ type: 'utm_source', value: 'google' }]);
         expect(component.activeFilterValue('utm_source')).toBe('google');
-        expect(statsServiceStub.fetchStats).toHaveBeenLastCalledWith('site-1', expect.any(String), expect.any(String), [{ type: 'utm_source', value: 'google' }], [], [], 'utm', undefined);
+        const [, from, to] = statsServiceStub.fetchStats.mock.lastCall!;
+        expect(statsServiceStub.fetchStats).toHaveBeenLastCalledWith('site-1', from, to, [{ type: 'utm_source', value: 'google' }], [], [], 'utm', previousPeriod(from, to, true));
         expect(paidSignalsCard().textContent).toContain('Loading...');
         expect(paidSignalsCard().textContent).not.toContain('4 of 15 measured');
 

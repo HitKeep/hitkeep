@@ -17,7 +17,6 @@ import { AccessService } from '@services/access.service';
 import { ConfirmationService } from '@openng/optimus-ui/api';
 import { Goal, GoalSeriesPoint, SiteStats } from '@models/analytics.types';
 import { emptySiteStats } from '@testing/empty-site-stats';
-import { previousPeriod } from '@core/analytics/comparison-period';
 import type { KpiComparisonCard } from '@features/analytics/components/kpi-comparison-metric';
 
 interface GoalsReporting {
@@ -184,20 +183,22 @@ describe('Goals', () => {
         expect(statsServiceStub.fetchStats).toHaveBeenCalledTimes(2);
         component.refresh('background');
         expect(statsServiceStub.fetchStats).toHaveBeenCalledTimes(3);
-        expect(statsServiceStub.fetchStats.mock.calls.every((args) => args.length === 4 && args[3]?.length === 0)).toBe(true);
+        expect(statsServiceStub.fetchStats.mock.calls.every((args) => args[3]?.length === 0 && args[4]?.length === 0)).toBe(true);
         expect(analyticsServiceStub.getGoalTimeseries).not.toHaveBeenCalled();
     });
 
     it('keeps the session baselines when the previous conversion series fails', () => {
         const component = createReporting();
-        const current = { from: '2026-07-01T00:00:00.000Z', to: '2026-07-02T23:59:59.999Z' };
-        const previous = previousPeriod(current.from, current.to);
+        const current = { from: new Date(2026, 11, 8).toISOString(), to: new Date(2026, 11, 8, 14, 37, 33, 524).toISOString() };
+        const previous = { from: new Date(2026, 11, 7).toISOString(), to: new Date(2026, 11, 7, 14, 37, 33, 524).toISOString() };
         const comparison = { ...stats, total_conversions: 0 };
         statsServiceStub.fetchStats.mockReturnValueOnce(of({ ...stats, unique_sessions: 2, comparison: { ...comparison, unique_sessions: 0 } })).mockReturnValueOnce(of({ ...stats, comparison: { ...comparison, unique_sessions: 8 } }));
         analyticsServiceStub.getGoalTimeseries.mockReturnValueOnce(of([{ time: current.from, conversions: 2 }])).mockReturnValueOnce(throwError(() => new Error('Previous series unavailable')));
 
         component.loadReporting('site-1', current.from, current.to, [goal.id], [goal.id]);
 
+        expect(statsServiceStub.fetchStats.mock.calls.map((args) => args[7])).toEqual([previous, previous]);
+        expect(analyticsServiceStub.getGoalTimeseries.mock.lastCall?.slice(1, 3)).toEqual([previous.from, previous.to]);
         expect(component.kpis().map((card) => card.value)).toEqual([2, 2, 50]);
         expect(component.kpis().map((card) => card.previous)).toEqual([null, { period: previous, value: 0 }, { period: previous, value: 0 }]);
     });
@@ -271,7 +272,8 @@ describe('Goals', () => {
         await TestBed.inject(ApplicationRef).whenStable();
 
         expect(statsServiceStub.fetchStats).toHaveBeenCalledTimes(2);
-        expect(statsServiceStub.fetchStats).toHaveBeenNthCalledWith(1, 'site-1', expect.any(String), expect.any(String), [], [goal.id]);
+        const [[, from, to], [, previousFrom, previousTo]] = analyticsServiceStub.getGoalTimeseries.mock.calls;
+        expect(statsServiceStub.fetchStats).toHaveBeenNthCalledWith(1, 'site-1', from, to, [], [goal.id], [], undefined, { from: previousFrom, to: previousTo });
         expect(analyticsServiceStub.getGoalTimeseries).toHaveBeenCalledTimes(2);
         expect(component.kpis().map((kpi) => kpi.value)).toEqual([2, 2, 50]);
     });

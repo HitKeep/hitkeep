@@ -3658,6 +3658,7 @@
         "vsLabel": "vs.",
         "exactTimes": "Exacte tijden",
         "sameElapsedTime": "De vorige periode eindigt vlak voor de huidige periode en duurt even lang.",
+        "sameTimeYesterday": "De vergelijking gebruikt dezelfde lokale begin- en eindtijd op de vorige dag.",
         "compare": "Vergelijken",
         "openMetric": "{{metric}} vergelijken",
         "absoluteChange": "Absolute verandering",

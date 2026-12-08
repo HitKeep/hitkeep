@@ -1,3 +1,4 @@
+import { previousPeriod } from '@core/analytics/comparison-period';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
@@ -86,7 +87,8 @@ describe('BrokenLinksPage', () => {
         const { fixture, report } = create();
         const row = { path: '/missing', status_code: 503, hits: 2, visitors: 1, delta: 2, percent: null, first_seen: '2026-07-01', last_seen: '2026-07-02', sources: [] };
         const list = report();
-        expect(list.request.params.has('compare_from')).toBe(true);
+        const params = list.request.params;
+        expect({ from: params.get('compare_from'), to: params.get('compare_to') }).toEqual(previousPeriod(params.get('from')!, params.get('to')!, true));
         list.flush({ items: [row], total: 1 });
         await Promise.resolve();
         TestBed.tick();

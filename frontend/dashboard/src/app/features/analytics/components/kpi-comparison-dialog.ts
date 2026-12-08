@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { DialogShell } from '@components/dialog-shell/dialog-shell';
-import { formatComparisonPeriod, isPreviousPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
+import { formatComparisonPeriod, previousPeriodKind, type ComparisonPeriod } from '@core/analytics/comparison-period';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { localeForLanguage } from '@core/i18n/duration-format';
 import { ComparisonPeriods } from './comparison-periods';
@@ -65,8 +65,8 @@ import { KPI_DELTA_FORMAT, type KpiComparisonCard, kpiDelta, kpiDeltaClass } fro
                                     </div>
                                 }
                             </dl>
-                            @if (metric.isPreviousPeriod) {
-                                <p class="m-0 mt-2 leading-relaxed text-[var(--p-text-muted-color)]">{{ 'comparison.sameElapsedTime' | transloco }}</p>
+                            @if (metric.previousPeriodKind) {
+                                <p class="m-0 mt-2 leading-relaxed text-[var(--p-text-muted-color)]">{{ (metric.previousPeriodKind === 'yesterday' ? 'comparison.sameTimeYesterday' : 'comparison.sameElapsedTime') | transloco }}</p>
                             }
                         </details>
                     }
@@ -92,10 +92,10 @@ export class KpiComparisonDialog {
         const previous = card.previous;
         const previousPeriod = previous?.period ?? null;
         const delta = kpiDelta(card);
-        const matchesPreviousPeriod = isPreviousPeriod(currentPeriod, previousPeriod);
+        const kind = previousPeriodKind(currentPeriod, previousPeriod);
         const exactPeriods = [
             { label: 'comparison.currentPeriod', period: currentPeriod },
-            { label: previousPeriod && !matchesPreviousPeriod ? 'comparison.baseline' : 'comparison.previousPeriod', period: previousPeriod }
+            { label: previousPeriod && !kind ? 'comparison.baseline' : 'comparison.previousPeriod', period: previousPeriod }
         ]
             .filter((entry): entry is { label: string; period: ComparisonPeriod } => entry.period !== null)
             .map(({ label, period }) => ({ label, exact: formatComparisonPeriod(period, locale) }));
@@ -109,7 +109,7 @@ export class KpiComparisonDialog {
             deltaClass: kpiDeltaClass(delta, card.invertDelta ?? false),
             zeroBaseline: previous?.value === 0,
             exactPeriods,
-            isPreviousPeriod: matchesPreviousPeriod
+            previousPeriodKind: kind
         };
     });
 

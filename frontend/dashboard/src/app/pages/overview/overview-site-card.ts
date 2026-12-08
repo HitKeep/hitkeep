@@ -16,7 +16,7 @@ export interface OverviewSiteRow {
     status: OverviewSiteStatus;
     pageviews: number;
     visitors: number;
-    hasBaseline: boolean;
+    baselineNote: string | null;
     metrics: { label: string; value: string; delta: string | null; deltaClass: string }[];
     sparkline: OverviewSparkline | null;
     sparklineAria: string;

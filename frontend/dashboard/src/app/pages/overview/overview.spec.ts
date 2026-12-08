@@ -1,3 +1,4 @@
+import { previousPeriod } from '@core/analytics/comparison-period';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -196,8 +197,7 @@ describe('OverviewPage', () => {
         expect(metrics.textContent).toContain('Pages / session');
 
         const [[from, to], [previousFrom, previousTo]] = fetch.mock.calls;
-        expect(Date.parse(previousTo)).toBe(Date.parse(from) - 1);
-        expect(Date.parse(previousTo) - Date.parse(previousFrom)).toBe(Date.parse(to) - Date.parse(from));
+        expect({ from: previousFrom, to: previousTo }).toEqual(previousPeriod(from, to, true));
 
         previous.next(overviewResponse(statsWithTraffic('other', 100, 100), { ...statsWithTraffic('alpha', 6, 6), bounce_rate: 50 }));
         fixture.detectChanges();
