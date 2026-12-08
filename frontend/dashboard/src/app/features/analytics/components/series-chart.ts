@@ -1,5 +1,6 @@
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { ChartLegend } from '@core/charts/chart-legend';
-import { ChangeDetectionStrategy, Component, DOCUMENT, ElementRef, DestroyRef, afterRenderEffect, computed, input, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DOCUMENT, ElementRef, DestroyRef, afterRenderEffect, computed, input, inject, output, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { TranslocoLocaleService } from '@jsverse/transloco-locale';
@@ -10,14 +11,14 @@ import { ChartDesignToggle } from '@components/chart-design-toggle/chart-design-
 import { formatComparisonPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
 import { bindAnnotationInteractions, type AnnotationMarkerKind } from '@core/charts/annotation-interactions';
 import { annotationMarkers } from '@core/charts/annotation-markers';
-import { buildHitkeepChartMergeOptions, buildHitkeepChartOptions, hitkeepChartTheme, resolveChartColor, type HitkeepChartAnnotations, type HitkeepChartDesign, type HitkeepChartSeries } from '@core/charts/hitkeep-chart-options';
+import { buildHitkeepChartMergeOptions, buildHitkeepChartOptions, chartZoomBrush, hitkeepChartTheme, resolveChartColor, type HitkeepChartAnnotations, type HitkeepChartDesign, type HitkeepChartSeries } from '@core/charts/hitkeep-chart-options';
 import { provideHitkeepEcharts } from '@core/charts/hitkeep-echarts.provider';
 import { AnnotationStrip } from '@features/annotations/annotation-strip';
 import { SiteAnnotationsService } from '@features/annotations/site-annotations.service';
 import { ChartDesignPreferencesService } from '@services/chart-design-preferences.service';
 import { PreferencesService } from '@services/preferences.service';
 import { ThemeManagerService } from '@services/theme-manager.service';
-import { injectSkeletonGate } from '@services/report-subject.service';
+import { ReportSubjectService, injectSkeletonGate } from '@services/report-subject.service';
 import { localeForLanguage } from '@core/i18n/duration-format';
 
 export type SeriesChartPoint = Record<string, number | string | null> & { time: string };
@@ -50,6 +51,7 @@ interface InspectedPeriod {
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [ChartLegend, AnnotationStrip, ButtonModule, ChartDesignToggle, NgxEchartsDirective, TranslocoPipe],
     providers: [provideHitkeepEcharts()],
+    host: { '(document:keydown.escape)': 'clearBrush()' },
     template: `
         @let inspectable = hasData() && !showSkeleton();
         <div
@@ -57,7 +59,7 @@ interface InspectedPeriod {
             [attr.role]="inspectable ? 'application' : 'group'"
             [attr.tabindex]="inspectable ? 0 : null"
             [attr.aria-label]="accessibilityLabel()"
-            [attr.aria-description]="inspectable ? ('comparison.inspectChartHint' | transloco) : null"
+            [attr.aria-description]="inspectable ? ('comparison.inspectChartHint' | transloco) + (canZoom() ? ' ' + ('chartZoom.hint' | transloco) : '') : null"
             [attr.aria-keyshortcuts]="inspectable ? 'ArrowLeft ArrowRight Escape' : null"
             (pointerdown)="pointerFocusing = true"
             (pointerup)="pointerFocusing = false"
@@ -86,7 +88,7 @@ interface InspectedPeriod {
             <span class="sr-only" role="status">{{ inspectionAnnouncement() }}</span>
             <app-chart-legend [series]="renderedSeries()" [instance]="chartInstance()" [hidden]="hiddenSeries()" />
             @if (showDesignSelector() || notes.canWrite()) {
-                <div class="mt-2 flex flex-wrap items-center justify-between gap-x-3 border-t border-[var(--p-content-border-color)] pt-1">
+                <div class="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-[var(--p-content-border-color)] pt-1">
                     @if (showDesignSelector()) {
                         <app-chart-design-toggle [value]="effectiveDesign()" (valueChange)="setSelectedDesign($event)" />
                     }
@@ -99,7 +101,7 @@ interface InspectedPeriod {
                             icon="pi pi-bookmark"
                             [text]="true"
                             [label]="'annotations.add' | transloco"
-                            [ariaLabel]="'annotations.addAria' | transloco"
+                            [ariaLabel]="'annotations.add' | transloco"
                             (onClick)="addNote()"
                         />
                     }
@@ -121,6 +123,8 @@ export class SeriesChart {
     isShortRange = input<boolean>(false);
     emptyTitle = input<string>('');
     emptyDescription = input<string>('');
+    zoomEnabled = input(false);
+    rangeZoom = output<ComparisonPeriod>();
     currentPeriod = input<ComparisonPeriod | null>(null);
     previousPeriod = input<ComparisonPeriod | null>(null);
     design = input<HitkeepChartDesign>('area');
@@ -279,8 +283,60 @@ export class SeriesChart {
         });
     });
 
+    private readonly finePointer = toSignal(inject(BreakpointObserver).observe('(hover: hover) and (pointer: fine)'), { requireSync: true });
+    protected readonly canZoom = computed(() => this.zoomEnabled() && !this.isLoading() && !!this.currentPeriod() && this.hasCurrentData() && this.data().length >= 2 && this.finePointer().matches);
+    private readonly subject = inject(ReportSubjectService);
+    private armedChart: ECharts | null = null;
+
+    protected clearBrush(): void {
+        const chart = this.armedChart;
+        this.armedChart = null;
+        if (!chart || chart.isDisposed()) return;
+        chart.dispatchAction({ type: 'takeGlobalCursor', key: 'brush', brushOption: { brushType: false } });
+        // A live cover belongs to the controller until mouseup, even after clearing its areas.
+        chart.setOption({ brush: [] }, { replaceMerge: ['brush'] });
+    }
+
     constructor() {
         this.notes.load();
+        afterRenderEffect((onCleanup) => {
+            const chart = this.chartInstance();
+            if (!chart || chart.isDisposed() || !this.canZoom()) return;
+            const data = this.data();
+            const period = this.currentPeriod()!;
+            this.subject.subject();
+            this.chartFrameOptions();
+            const brush = chartZoomBrush(this.prefs.isDarkMode());
+            const dom = chart.getDom();
+            // Arm before zrender receives a mouse press. Touch on a hybrid still scrolls the page.
+            const start = (event: PointerEvent) => {
+                if (event.pointerType === 'touch' || !event.isPrimary || event.button !== 0) {
+                    this.clearBrush();
+                    return;
+                }
+                if (this.armedChart === chart) return;
+                this.armedChart = chart;
+                chart.setOption({ brush });
+                chart.dispatchAction({ type: 'takeGlobalCursor', key: 'brush', brushOption: { brushType: 'lineX', brushMode: 'single', transformable: false } });
+            };
+            const cancel = () => this.clearBrush();
+            const finish = (event: unknown) => {
+                if (this.armedChart !== chart || !this.canZoom()) return;
+                const area = (event as { areas?: { range: number[]; coordRange: number[] }[] }).areas?.[0];
+                this.clearBrush();
+                const range = area && snapChartRange(data, period, area.coordRange, area.range);
+                if (range) this.rangeZoom.emit(range);
+            };
+            dom.addEventListener('pointerdown', start, true);
+            dom.addEventListener('pointercancel', cancel, true);
+            chart.on('brushEnd', finish);
+            onCleanup(() => {
+                dom.removeEventListener('pointerdown', start, true);
+                dom.removeEventListener('pointercancel', cancel, true);
+                if (!chart.isDisposed()) chart.off('brushEnd', finish);
+                cancel();
+            });
+        });
         inject(DestroyRef).onDestroy(() => this.unbindNotes?.());
 
         // ngx-echarts merges without `replaceMerge`, which only stayed invisible
@@ -312,13 +368,7 @@ export class SeriesChart {
     protected onChartInit(chart: ECharts): void {
         this.chartInstance.set(chart);
         this.unbindNotes?.();
-        const unbind = bindAnnotationInteractions(chart, {
-            canWrite: () => this.notes.canWrite(),
-            bucketCount: () => this.data()?.length ?? 0,
-            isBar: () => this.effectiveDesign() === 'bar',
-            onAdd: (start, end) => this.openNewNote(start, end),
-            onOpen: (kind, index) => this.openMarker(kind, index)
-        });
+        const unbind = bindAnnotationInteractions(chart, (kind, index) => this.openMarker(kind, index));
         const legendChange = (event: unknown) => {
             const { name, selected } = event as { name: string; selected: Record<string, boolean> };
             const item = this.renderedSeries().find((series) => series.label === name);
@@ -327,6 +377,7 @@ export class SeriesChart {
         chart.on('legendselectchanged', legendChange);
         this.unbindNotes = () => {
             unbind();
+            if (chart.isDisposed()) return;
             chart.off('legendselectchanged', legendChange);
         };
     }
@@ -459,24 +510,12 @@ export class SeriesChart {
 
     /** The toolbar button: a point on the newest bucket, which the reader can move in the dialog. */
     protected addNote(): void {
-        const last = (this.data()?.length ?? 0) - 1;
-        if (last >= 0) {
-            this.openNewNote(last, null);
-        }
+        const latest = this.data().at(-1);
+        if (latest) this.notes.open({ startsAt: new Date(latest.time), endsAt: null, body: '', granularity: this.granularity() }, this.noteTrigger());
     }
 
     private noteTrigger(): HTMLElement | null {
         return this.host.nativeElement.querySelector<HTMLElement>('.chart-note-button button') ?? this.host.nativeElement.querySelector<HTMLElement>('[aria-keyshortcuts]');
-    }
-
-    private openNewNote(start: number, end: number | null): void {
-        const data = this.data() ?? [];
-        const startPoint = data[start];
-        if (!startPoint) {
-            return;
-        }
-        const endPoint = end === null ? undefined : data[end];
-        this.notes.open({ startsAt: new Date(startPoint.time), endsAt: endPoint ? new Date(endPoint.time) : null, body: '', granularity: this.granularity() }, this.noteTrigger());
     }
 
     private openMarker(kind: AnnotationMarkerKind, index: number): void {
@@ -555,4 +594,17 @@ function isMonthlyGrid(times: number[]): boolean {
         month.setUTCMonth(start.getUTCMonth() + index);
         return month.getTime() === time;
     });
+}
+
+export function snapChartRange(data: readonly SeriesChartPoint[], period: ComparisonPeriod, indices: number[], pixels: number[]): ComparisonPeriod | null {
+    if (pixels.length !== 2 || Math.abs(pixels[0] - pixels[1]) <= 6 || indices.length !== 2) return null;
+    const i = Math.min(...indices),
+        j = Math.min(data.length - 1, Math.max(...indices));
+    if (i >= j || !data[i] || !data[j]) return null;
+    const start = Date.parse(period.from),
+        end = Date.parse(period.to);
+    const from = Math.max(start, Date.parse(data[i].time));
+    const to = data[j + 1] ? Math.min(end, Date.parse(data[j + 1].time) - 1) : end;
+    if (!(from <= to) || (from === start && to === end)) return null;
+    return { from: new Date(from).toISOString(), to: new Date(to).toISOString() };
 }

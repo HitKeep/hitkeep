@@ -718,6 +718,49 @@ func TestHandleGetSites(t *testing.T) {
 	}
 }
 
+func TestSitesByTeamSessionDirectory(t *testing.T) {
+	h, store, userID := setupTestEnv(t)
+	site, err := store.CreateSite(t.Context(), userID, "directory.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.ctx.Config.PublicURL = "https://directory.example.test"
+	h.ctx.Config.JWTSecret = "directory-test-secret"
+	token, err := auth.GenerateToken(h.ctx.Config.JWTSecret, h.ctx.Config.PublicURL, userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	Register(mux, h.ctx)
+	anonymous := httptest.NewRecorder()
+	mux.ServeHTTP(anonymous, httptest.NewRequest(http.MethodGet, "/api/sites/by-team", nil))
+	if anonymous.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous directory status: %d", anonymous.Code)
+	}
+	for _, header := range []string{"", "Authorization", "X-Api-Key"} {
+		req := httptest.NewRequest(http.MethodGet, "/api/sites/by-team", nil)
+		req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
+		if header != "" {
+			req.Header.Set(header, "Bearer scoped")
+		}
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if header != "" {
+			if w.Code != http.StatusUnauthorized {
+				t.Fatalf("%s: got %d", header, w.Code)
+			}
+			continue
+		}
+		var teams []api.TeamSites
+		if w.Code != http.StatusOK || json.UnmarshalRead(w.Body, &teams) != nil || len(teams) != 1 || len(teams[0].Sites) != 1 || teams[0].Sites[0].ID != site.ID {
+			t.Fatalf("unexpected directory response: %d %+v", w.Code, teams)
+		}
+		if !teams[0].Sites[0].RetentionSyncedFromPlan {
+			t.Error("directory lost the site's plan-managed retention setting")
+		}
+	}
+}
+
 func TestHandleGetSitesOverviewStats(t *testing.T) {
 	h, store, userID := setupTestEnv(t)
 	defer store.Close()

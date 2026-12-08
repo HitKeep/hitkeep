@@ -1,4 +1,4 @@
-import { Component, input, computed, inject, ChangeDetectionStrategy } from '@angular/core';
+import { Component, input, output, computed, inject, ChangeDetectionStrategy } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 
 import { TranslocoService } from '@jsverse/transloco';
@@ -21,6 +21,8 @@ import { SeriesChart, SeriesChartPoint, SeriesDefinition } from './series-chart'
             [comparisonData]="comparisonPoints()"
             [isLoading]="isLoading()"
             [isShortRange]="isShortRange()"
+            [zoomEnabled]="zoomEnabled()"
+            (rangeZoom)="rangeZoom.emit($event)"
             [currentPeriod]="currentPeriod()"
             [previousPeriod]="previousPeriod()"
             [design]="design() ?? (isShortRange() ? 'bar' : 'area')"
@@ -35,6 +37,8 @@ export class TrafficChart {
     comparisonData = input<ChartDataPoint[]>([]);
     isLoading = input<boolean>(false);
     isShortRange = input<boolean>(false);
+    zoomEnabled = input(false);
+    rangeZoom = output<ComparisonPeriod>();
     currentPeriod = input<ComparisonPeriod | null>(null);
     previousPeriod = input<ComparisonPeriod | null>(null);
     design = input<HitkeepChartDesign>();

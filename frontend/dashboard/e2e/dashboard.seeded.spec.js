@@ -278,15 +278,74 @@ test("German mobile range controls fit and support quick, legacy and custom sele
     await expect(custom).toHaveText("Eigener Zeitraum");
     await page.evaluate(() => document.fonts.ready);
     expect(await dropdown.evaluate((label) => label.scrollWidth <= label.clientWidth)).toBe(true);
-    const listBounds = await dropdown.boundingBox();
-    const customBounds = await custom.boundingBox();
-    expect(Math.abs(listBounds.y + listBounds.height / 2 - (customBounds.y + customBounds.height / 2))).toBeLessThan(4);
+    // The setup checklist above the toolbar can arrive during this measurement.
+    const centerDistance = await custom.evaluate((button) => {
+        const group = button.closest(".range-toolbar__range-group");
+        const list = group.querySelector('[role="combobox"]').getBoundingClientRect();
+        const custom = button.getBoundingClientRect();
+        return Math.abs(list.y + list.height / 2 - (custom.y + custom.height / 2));
+    });
+    expect(centerDistance).toBeLessThan(4);
 
     await dropdown.click();
     await page.getByRole("option", { name: "Benutzerdefiniert", exact: true }).click();
     await expect(page.locator("#range-custom-start")).toBeVisible();
     await page.getByRole("button", { name: "Abbrechen", exact: true }).click();
     await expect(page.getByRole("button", { name: "28d", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("chart zoom updates the report URL, resets the preset, and replays exact bounds", async ({ page }) => {
+    await page.route("**/api/sites/*/annotations?**", (route) => route.fulfill({ json: [{ id: "period-note", starts_at: "2000-01-01T00:00:00Z", ends_at: "2099-01-01T00:00:00Z", body: "Period note" }] }));
+    await login(page, "/dashboard");
+    await selectSeededSite(page);
+    await selectRange(page, SEEDED_EVENT_RANGE);
+    await expect(page.locator('app-traffic-chart [aria-description*="Drag across at least two chart intervals"]')).toBeVisible();
+    await expect(page.getByRole("button", { name: "Zoom range", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Reset zoom" })).toHaveCount(0);
+    const chart = page.locator("app-traffic-chart");
+    const canvas = chart.locator("canvas").first();
+    await chart.getByRole("button", { name: "Add note", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Add note" })).toBeVisible();
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    // The fixture's range marker spans the plot, so an ordinary click opens the existing note.
+    await expect(chart.locator("app-annotation-strip")).toContainText("Period note");
+    await canvas.click({ position: { x: 120, y: 70 } });
+    await expect(page.getByRole("dialog", { name: "Edit note" })).toBeVisible();
+    await expect(page.locator("#annotation-body")).toHaveValue("Period note");
+    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    // Raw mouse events bypass actionability while the closing dialog still intercepts the pointer.
+    await canvas.hover({ position: { x: 120, y: 70 } });
+    const box = await canvas.boundingBox();
+    const originalURL = page.url();
+    const start = { x: box.x + box.width * 0.78, y: box.y + box.height * 0.45 };
+    const end = { x: box.x + box.width * 0.93, y: start.y };
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 12 });
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await expect(page).toHaveURL(originalURL);
+    const response = page.waitForResponse((r) => {
+        const u = new URL(r.url());
+        return u.pathname.endsWith("/stats") && u.searchParams.has("from") && r.ok();
+    });
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 12 });
+    await page.mouse.up();
+    await expect(page.getByRole("button", { name: "Reset zoom" })).toBeVisible();
+    const exact = new URL(page.url());
+    const loaded = new URL((await response).url());
+    for (const bound of ["from", "to"]) {
+        expect(exact.searchParams.get(bound)).toMatch(/Z$/);
+        expect(loaded.searchParams.get(bound)).toBe(exact.searchParams.get(bound));
+    }
+    expect(exact.searchParams.has("range")).toBe(false);
+    await page.getByRole("button", { name: "Reset zoom" }).click();
+    await expect(page).toHaveURL(/range=28d/);
+    await page.goto(exact.href);
+    await expect(canvas).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reset zoom" })).toHaveCount(0);
 });
 
 test("dashboard switches date ranges without tearing the KPIs and chart down", async ({ page }) => {
@@ -411,6 +470,7 @@ test("ecommerce page surfaces seeded orders and products", async ({ page }) => {
     await selectSeededSite(page);
     await selectRange(page, SEEDED_EVENT_RANGE);
 
+    await expect(page.locator('[role="application"][aria-description*="Drag across at least two chart intervals"]')).toBeVisible();
     await expect(page.getByText("Revenue over time")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Revenue breakdown" })).toBeVisible();
     await expect(page.getByText("Top products")).toBeVisible();
@@ -448,6 +508,7 @@ test("events page surfaces seeded audience geography and network data", async ({
     const selectedEvent = await selectSeededEvent(page);
     expect(selectedEvent).toBe(SEEDED_EVENT_NAME);
     await expect(page.getByRole("heading", { name: "Event activity" })).toBeVisible();
+    await expect(page.locator('[role="application"][aria-description*="Drag across at least two chart intervals"]')).toBeVisible();
     await expect(page.getByTestId("event-total-label")).toHaveText("Total events");
     await expect(page.getByText("Cities")).toBeVisible();
     await expect(page.getByText("Providers")).toBeVisible();
@@ -518,6 +579,7 @@ test("goals page presents a focused selectable conversion workspace", async ({ p
     await page.getByRole("row").filter({ hasText: "Newsletter Signup" }).click();
     await expect(page).toHaveURL(/goal=[0-9a-f-]+/);
     await expect(page.getByRole("heading", { name: "Newsletter Signup" })).toBeVisible();
+    await expect(page.locator('[role="application"][aria-description*="Drag across at least two chart intervals"]')).toBeVisible();
     const matchingTraffic = page.locator("app-traffic-records-card");
     await expect(matchingTraffic.getByRole("heading", { name: "Matching traffic" })).toBeVisible();
     await expect(matchingTraffic.getByText("Page views from sessions that completed this goal.")).toBeVisible();
@@ -539,6 +601,7 @@ test("funnels page presents inline step performance for one subject", async ({ p
     await expect(page.getByRole("heading", { name: "Acquisition Funnel" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Step performance" })).toBeVisible();
     await expect(page.getByText("event: trial_started", { exact: true })).toBeVisible();
+    await expect(page.locator('[role="application"][aria-description*="Drag across at least two chart intervals"]')).toBeVisible();
     const matchingTraffic = page.locator("app-traffic-records-card");
     await expect(matchingTraffic.getByRole("heading", { name: "Matching traffic" })).toBeVisible();
     await expect(matchingTraffic.getByText("Page views from sessions that entered this funnel.")).toBeVisible();
@@ -624,6 +687,7 @@ test("ai agents page shows seeded agent traffic and filters by agent", async ({ 
     await login(page, "/ai-agents");
     await selectSeededSite(page);
     await selectRange(page, SEEDED_EVENT_RANGE);
+    await expect(page.locator('[role="application"][aria-description*="Drag across at least two chart intervals"]')).toBeVisible();
 
     await expect(page.locator('[data-testid="ai-agent-traffic-kpis"]')).toBeVisible();
     await expect(page.locator('[data-testid="ai-agents-hero-chart"]')).toBeVisible();
@@ -673,6 +737,7 @@ test("ai chatbot page surfaces seeded audience geography and network data", asyn
     await login(page, "/ai-chatbots");
     await selectSeededSite(page);
     await selectRange(page, SEEDED_EVENT_RANGE);
+    await expect(page.locator('[role="application"][aria-description*="Drag across at least two chart intervals"]')).toBeVisible();
 
     await expect(page.getByRole("heading", { name: "Conversation activity" })).toBeVisible();
     await expect(page.getByText("Conversations", { exact: true }).first()).toBeVisible();
@@ -757,6 +822,7 @@ test("public share links render seeded analytics without login", async ({ page }
 
     await expect(page).toHaveURL(new RegExp(`/share/${E2E_SHARE_TOKEN}/dashboard`));
     await expect(page.getByText("Latest Hits")).toBeVisible();
+    await expect(page.locator('[role="application"][aria-description*="Drag across at least two chart intervals"]')).toBeVisible();
     await expect(page.getByText("Top Sources")).toBeVisible();
     await expect(page.getByText("Cities")).toBeVisible();
     await expect(page.getByText("Providers")).toBeVisible();
@@ -769,10 +835,12 @@ test("UTM keeps Analytics as the default alongside Generator and QR codes", asyn
     await login(page, "/utm");
     await expect(page.getByRole("tab", { name: "Analytics", exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(page.locator("app-utm-analytics app-report-range-toolbar")).toBeVisible();
+    await expect(page.locator('[role="application"][aria-description*="Drag across at least two chart intervals"]')).toBeVisible();
     await page.getByRole("tab", { name: /Generator|Builder/ }).click();
     await expect(page).toHaveURL(/\/utm\/builder$/);
     await page.getByRole("tab", { name: "QR codes", exact: true }).click();
     await expect(page).toHaveURL(/\/utm\/qr-codes$/);
+    await expect(page.locator("app-utm-analytics")).toHaveCount(0);
     await page.goBack();
     await expect(page).toHaveURL(/\/utm\/builder$/);
     await page.goBack();

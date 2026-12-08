@@ -262,7 +262,7 @@ func (s *Store) GetSitesByTeam(ctx context.Context, userID uuid.UUID) ([]api.Tea
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT DISTINCT
 			COALESCE(st.tenant_id, ?) AS resolved_tenant_id,
-			s.id, s.user_id, s.domain, s.data_retention_days, s.created_at,
+			s.id, s.user_id, s.domain, s.data_retention_days, COALESCE(s.retention_synced_from_plan, FALSE), s.created_at,
 			(s.user_id = ? OR sm.user_id IS NOT NULL) AS has_direct_access
 		FROM sites s
 		LEFT JOIN site_tenants st ON st.site_id = s.id
@@ -283,7 +283,7 @@ func (s *Store) GetSitesByTeam(ctx context.Context, userID uuid.UUID) ([]api.Tea
 			site            api.Site
 			hasDirectAccess bool
 		)
-		if err := rows.Scan(&tenantID, &site.ID, &site.UserID, &site.Domain, &site.DataRetentionDays, &site.CreatedAt, &hasDirectAccess); err != nil {
+		if err := rows.Scan(&tenantID, &site.ID, &site.UserID, &site.Domain, &site.DataRetentionDays, &site.RetentionSyncedFromPlan, &site.CreatedAt, &hasDirectAccess); err != nil {
 			return nil, err
 		}
 		idx, ok := indexByTeam[tenantID]
@@ -314,7 +314,7 @@ func (s *Store) getSitesForTenant(ctx context.Context, userID, tenantID, default
 	)
 	if instanceRole.HasPermission(auth.PermInstanceViewAllSites) || canManageTenantSites {
 		rows, err = s.db.QueryContext(ctx, `
-			SELECT s.id, s.user_id, s.domain, s.data_retention_days, s.created_at
+			SELECT s.id, s.user_id, s.domain, s.data_retention_days, COALESCE(s.retention_synced_from_plan, FALSE), s.created_at
 			FROM sites s
 			LEFT JOIN site_tenants st ON st.site_id = s.id
 			WHERE COALESCE(st.tenant_id, ?) = ?
@@ -322,7 +322,7 @@ func (s *Store) getSitesForTenant(ctx context.Context, userID, tenantID, default
 		`, defaultTenantID, tenantID)
 	} else {
 		rows, err = s.db.QueryContext(ctx, `
-			SELECT DISTINCT s.id, s.user_id, s.domain, s.data_retention_days, s.created_at
+			SELECT DISTINCT s.id, s.user_id, s.domain, s.data_retention_days, COALESCE(s.retention_synced_from_plan, FALSE), s.created_at
 			FROM sites s
 			LEFT JOIN site_tenants st ON st.site_id = s.id
 			LEFT JOIN site_members sm ON sm.site_id = s.id AND sm.user_id = ?
@@ -341,7 +341,7 @@ func (s *Store) getSitesForTenant(ctx context.Context, userID, tenantID, default
 	sites := []api.Site{}
 	for rows.Next() {
 		var site api.Site
-		if err := rows.Scan(&site.ID, &site.UserID, &site.Domain, &site.DataRetentionDays, &site.CreatedAt); err != nil {
+		if err := rows.Scan(&site.ID, &site.UserID, &site.Domain, &site.DataRetentionDays, &site.RetentionSyncedFromPlan, &site.CreatedAt); err != nil {
 			return nil, err
 		}
 		sites = append(sites, site)

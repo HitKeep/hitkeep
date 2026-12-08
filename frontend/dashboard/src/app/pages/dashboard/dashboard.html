@@ -94,6 +94,8 @@
                 </div>
             </div>
             <app-traffic-chart
+                [zoomEnabled]="!liveMonitor()"
+                (rangeZoom)="reportRange.zoom($event)"
                 [data]="stats()?.chart_data || []"
                 [explicitComparison]="explicitComparison()"
                 [comparisonData]="stats()?.comparison?.chart_data || []"

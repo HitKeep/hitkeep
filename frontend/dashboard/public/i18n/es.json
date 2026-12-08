@@ -107,11 +107,19 @@
         "noEligibleTeams": "No hay equipos disponibles para esta autorización con tus permisos actuales.",
         "billingHelp": "Este acceso se aplica al equipo seleccionado. El pago sigue requiriendo tu confirmación en Stripe Checkout."
     },
+    "chartZoom": {
+        "hint": "Arrastra sobre al menos dos intervalos del gráfico. Pulsa Escape para cancelar.",
+        "reset": "Restablecer zoom"
+    },
     "nav": {
+        "palettePages": "Páginas y ajustes",
+        "paletteDates": "Intervalos de fechas",
+        "paletteActions": "Acciones",
+        "paletteDirectoryError": "No se pudieron cargar los sitios de otros equipos.",
         "resizeSidebar": "Cambiar el tamaño de la barra lateral",
         "search": "Buscar en la navegación",
-        "searchPlaceholder": "Buscar una página…",
-        "noSearchResults": "No se encontraron páginas",
+        "searchPlaceholder": "Buscar una página, un sitio o una acción…",
+        "noSearchResults": "No se encontraron resultados",
         "expandSidebar": "Expandir barra lateral",
         "collapseSidebar": "Contraer barra lateral",
         "openNavigation": "Abrir navegación",
@@ -279,7 +287,6 @@
     },
     "annotations": {
         "add": "Añadir nota",
-        "addAria": "Añade una nota a este gráfico. También puedes hacer clic en el gráfico o arrastrar sobre él para marcar un periodo.",
         "chart": {
             "grouped": "{{count}} notas · {{body}}",
             "aria": "Notas marcadas en este gráfico: {{count}}."

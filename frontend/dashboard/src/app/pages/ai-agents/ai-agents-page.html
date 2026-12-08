@@ -16,7 +16,16 @@
             <h2 class="text-lg font-semibold">{{ "aiAgents.hero.title" | transloco }}</h2>
             <p class="text-sm text-[var(--p-text-muted-color)] mt-1">{{ "aiAgents.hero.description" | transloco }}</p>
         </div>
-        <app-series-chart data-testid="ai-agents-hero-chart" [data]="heroChartData()" [series]="chartConfig()" [isLoading]="isLoading()" [isShortRange]="isShortRange()" />
+        <app-series-chart
+            [zoomEnabled]="true"
+            (rangeZoom)="reportRange.zoom($event)"
+            [currentPeriod]="loadedPeriod()"
+            data-testid="ai-agents-hero-chart"
+            [data]="heroChartData()"
+            [series]="chartConfig()"
+            [isLoading]="isLoading()"
+            [isShortRange]="isShortRange()"
+        />
     </p-card>
 
     <app-filter-chip-row class="hk-report-filter-bar" data-testid="ai-agents-page-chips" [chips]="filterChips()" (clearAll)="clearAllFilters()" />

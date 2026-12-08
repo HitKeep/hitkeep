@@ -107,11 +107,19 @@
         "noEligibleTeams": "Mit Ihren aktuellen Berechtigungen stehen keine Teams für diese Autorisierung zur Verfügung.",
         "billingHelp": "Dieser Zugriff gilt für das ausgewählte Team. Zahlungen erfordern weiterhin Ihre Bestätigung in Stripe Checkout."
     },
+    "chartZoom": {
+        "hint": "Über mindestens zwei Diagrammintervalle ziehen. Mit Escape abbrechen.",
+        "reset": "Zoom zurücksetzen"
+    },
     "nav": {
+        "palettePages": "Seiten und Einstellungen",
+        "paletteDates": "Zeiträume",
+        "paletteActions": "Aktionen",
+        "paletteDirectoryError": "Die Websites anderer Teams konnten nicht geladen werden.",
         "resizeSidebar": "Seitenleiste vergrößern oder verkleinern",
         "search": "Navigation durchsuchen",
-        "searchPlaceholder": "Seite finden…",
-        "noSearchResults": "Keine Seiten gefunden",
+        "searchPlaceholder": "Seite, Website oder Aktion suchen…",
+        "noSearchResults": "Keine Ergebnisse gefunden",
         "expandSidebar": "Seitenleiste öffnen",
         "collapseSidebar": "Seitenleiste schließen",
         "openNavigation": "Navigation öffnen",
@@ -279,7 +287,6 @@
     },
     "annotations": {
         "add": "Notiz hinzufügen",
-        "addAria": "Diesem Diagramm eine Notiz hinzufügen. Du kannst auch auf das Diagramm klicken oder darüber ziehen, um einen Zeitraum zu markieren.",
         "chart": {
             "grouped": "{{count}} Notizen · {{body}}",
             "aria": "Im Diagramm markierte Notizen: {{count}}."

@@ -1,47 +1,68 @@
 <button
     #trigger
     type="button"
-    class="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-color hover:bg-emphasis focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
+    class="inline-flex min-h-9 min-w-9 gap-1.5 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-color hover:bg-emphasis focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50"
     [disabled]="disabled()"
     (click)="open()"
     [attr.aria-label]="'nav.search' | transloco"
-    [title]="('nav.search' | transloco) + ' (⌘ / Ctrl K)'"
+    [title]="'nav.search' | transloco"
+    aria-keyshortcuts="Meta+K Control+K"
 >
     <i class="pi pi-search" aria-hidden="true"></i>
+    <span
+        aria-hidden="true"
+        class="hidden items-center gap-0.5 text-xs [@media(hover:hover)_and_(pointer:fine)]:inline-flex [&>kbd]:rounded [&>kbd]:border [&>kbd]:border-surface [&>kbd]:bg-[var(--p-content-background)] [&>kbd]:px-1 [&>kbd]:font-sans"
+    >
+        <kbd>{{ modifier }}</kbd><kbd>K</kbd>
+    </span>
 </button>
 <p-dialog [header]="'nav.search' | transloco" [visible]="visible()" (visibleChange)="!$event && close()" (onHide)="restoreFocus()" [modal]="true" [draggable]="false" [resizable]="false" appendTo="body" [style]="{ width: '36rem', maxWidth: '96vw' }">
     @if (visible()) {
-    <p-autocomplete
-        inputId="navigation-search-input"
-        appendTo="body"
-        [formControl]="control"
-        [suggestions]="results()"
-        (completeMethod)="query.set($event.query)"
-        (onSelect)="activate($event.value)"
-        optionLabel="label"
-        [forceSelection]="true"
-        [autoOptionFocus]="true"
-        [autofocus]="true"
-        [delay]="0"
-        [showEmptyMessage]="true"
-        [emptyMessage]="'nav.noSearchResults' | transloco"
-        [placeholder]="'nav.searchPlaceholder' | transloco"
-        [ariaLabel]="'nav.search' | transloco"
-        class="w-full"
-        [inputStyle]="{ width: '100%' }"
-        [style]="{ width: '100%' }"
-    >
-        <ng-template #item let-item>
-            @if (item.routerLink) {
-            <a class="flex w-full items-center gap-3 py-1 text-color no-underline" [routerLink]="item.routerLink" [target]="item.target" tabindex="-1" (click)="close(); $event.stopPropagation()"
-                ><i [class]="item.icon" aria-hidden="true"></i>{{ item.label }}</a
-            >
-            } @else {
-            <a class="flex w-full items-center gap-3 py-1 text-color no-underline" [href]="item.url" [target]="item.target" rel="noopener noreferrer" tabindex="-1" (click)="close(); $event.stopPropagation()">
-                <i [class]="item.icon" aria-hidden="true"></i>{{ item.label }}<i class="pi pi-external-link text-xs" aria-hidden="true"></i>
-            </a>
-            }
-        </ng-template>
-    </p-autocomplete>
-    }
+    <div #panel class="relative min-h-[min(22rem,50dvh)]">
+        <p-autocomplete
+            #search
+            inputId="navigation-search-input"
+            [appendTo]="panel"
+            [group]="true"
+            [completeOnFocus]="true"
+            [minQueryLength]="0"
+            scrollHeight="min(17rem, 38dvh)"
+            [suggestions]="results()"
+            (completeMethod)="query.set($event.query)"
+            (onClear)="query.set('')"
+            (onHide)="restoreEmptySearch(search)"
+            (onSelect)="activate($event.value, $event.originalEvent)"
+            (keydown.escape)="close()"
+            optionLabel="label"
+            [autoOptionFocus]="true"
+            [autofocus]="true"
+            [delay]="0"
+            [showEmptyMessage]="true"
+            [emptyMessage]="'nav.noSearchResults' | transloco"
+            [placeholder]="'nav.searchPlaceholder' | transloco"
+            [ariaLabel]="'nav.search' | transloco"
+            [fluid]="true"
+        >
+            <ng-template #group let-group><span class="whitespace-normal wrap-anywhere">{{ group.label }}</span></ng-template>
+            <ng-template #item let-item>
+                @if (item.routerLink || item.url) {
+                <a
+                    class="flex w-full items-center gap-3 py-1 text-color no-underline"
+                    [href]="item.routerLink ? location.prepareExternalUrl(item.routerLink) : item.url"
+                    [target]="item.target"
+                    rel="noopener noreferrer"
+                    tabindex="-1"
+                    (click)="linkClick($event, item)"
+                >
+                    <i [class]="item.icon" aria-hidden="true"></i><span class="min-w-0 whitespace-normal wrap-anywhere">{{ item.label }}</span> @if (item.url) { <i class="pi pi-external-link text-xs" aria-hidden="true"></i> }
+                </a>
+                } @else {
+                <span class="flex items-center gap-3 py-1"><i [class]="item.icon" aria-hidden="true"></i><span class="min-w-0 whitespace-normal wrap-anywhere">{{ item.label }}</span></span>
+                }
+            </ng-template>
+        </p-autocomplete>
+    </div>
+    @if (directoryFailed()) {
+    <p role="status" class="text-sm text-muted-color">{{ 'nav.paletteDirectoryError' | transloco }}</p>
+    } }
 </p-dialog>

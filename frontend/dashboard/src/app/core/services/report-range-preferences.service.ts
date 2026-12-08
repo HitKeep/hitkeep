@@ -1,10 +1,11 @@
-import { computed, inject, signal, Service } from '@angular/core';
-import { DEFAULT_RANGE_OPTIONS, DateRange, findLinkedPreset, isShortRange, RangeOption, RangeSelectEvent, RangeValue, resolveDateRange, selectDefaultRange } from '@components/range-toolbar/range-toolbar';
+import { computed, DestroyRef, inject, linkedSignal, signal, Service } from '@angular/core';
+import { DEFAULT_RANGE_OPTIONS, type DateRange, type ReportWindow, reportWindowBounds, findLinkedPreset, isShortRange, RangeOption, RangeValue, resolveDateRange, selectDefaultRange } from '@components/range-toolbar/range-options';
+import type { RangeSelectEvent } from '@components/range-toolbar/range-toolbar';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute } from '@angular/router';
-import { distinctUntilChanged, map, of } from 'rxjs';
+import { ActivatedRoute, NavigationStart, Router } from '@angular/router';
+import { distinctUntilChanged, map } from 'rxjs';
+import { ReportSubjectService } from '@services/report-subject.service';
 import { PreferenceStorage } from '@services/preference-storage';
-import { type ReportWindow, reportWindowBounds } from '@components/range-toolbar/range-options';
 
 import type { ComparisonSelection } from '@core/analytics/comparison-period';
 
@@ -26,7 +27,12 @@ export class ReportRangePreferencesService {
     private readonly defaultRange = selectDefaultRange(DEFAULT_RANGE_OPTIONS);
     private readonly selectedRangeState = signal<RangeOption>(this.defaultRange);
     private readonly customRangeDatesState = signal<Date[] | null>(null);
-    private initializedFromStorage = false;
+    private preference: ReportRangeSelection | null = null;
+    private route: ActivatedRoute | null = null;
+    private router: Router | null = null;
+    private readonly subject = inject(ReportSubjectService);
+    readonly preZoom = linkedSignal<string, ReportRangeSelection | null>({ source: this.subject.subject, computation: () => null });
+    readonly toolbar = signal<{ timeRanges: () => RangeOption[]; selectRange: (event: RangeSelectEvent) => void } | null>(null);
 
     readonly comparison = signal<ComparisonSelection>({ mode: 'previous', customCompareDates: null });
     readonly selectedRange = this.selectedRangeState.asReadonly();
@@ -45,33 +51,75 @@ export class ReportRangePreferencesService {
     });
     readonly isShortRange = computed(() => isShortRange(this.selectedRange(), this.customRangeDates()));
 
-    initialize(fallback: RangeOption = this.defaultRange, linkedValue?: string | null): void {
-        const linked = findLinkedPreset(DEFAULT_RANGE_OPTIONS, linkedValue);
-        if (linked) {
-            this.applySelection({ range: linked, customRangeDates: null });
-            this.initializedFromStorage = false;
-            return;
-        }
+    bind(route: ActivatedRoute, router: Router, destroy: DestroyRef, fallback?: RangeOption): void {
+        this.route = route;
+        this.router = router;
+        this.preZoom.set(null);
+        route.queryParamMap
+            .pipe(
+                map((params) => [params.get('range'), params.get('from'), params.get('to')]),
+                distinctUntilChanged((a, b) => a.every((v, i) => v === b[i])),
+                takeUntilDestroyed(destroy)
+            )
+            .subscribe(([preset, from, to]) => {
+                if (router.currentNavigation?.()?.extras.info === this) return;
+                this.initialize(fallback, preset, from, to);
+            });
+        router.events?.pipe(takeUntilDestroyed(destroy)).subscribe((event) => {
+            if (event instanceof NavigationStart && event.navigationTrigger !== 'imperative') this.preZoom.set(null);
+        });
+        destroy.onDestroy(() => {
+            if (this.route === route) {
+                this.route = null;
+                this.router = null;
+                this.preZoom.set(null);
+            }
+        });
+    }
 
-        if (!this.storage.available()) {
-            this.applySelection({ range: fallback, customRangeDates: null });
-            this.initializedFromStorage = false;
-            return;
-        }
-
-        if (this.initializedFromStorage) {
-            return;
-        }
-
-        this.applySelection(this.initialSelection(DEFAULT_RANGE_OPTIONS, fallback));
-        this.initializedFromStorage = true;
+    initialize(fallback: RangeOption = this.defaultRange, linkedValue?: string | null, from?: string | null, to?: string | null): void {
+        this.preZoom.set(null);
+        const dates = decodeDates(from, to);
+        const preset = findLinkedPreset(DEFAULT_RANGE_OPTIONS, linkedValue);
+        if (dates) this.applySelection({ range: { value: 'custom' }, customRangeDates: dates });
+        else if (preset) this.applySelection({ range: preset, customRangeDates: null });
+        else if (this.storage.available()) this.applySelection(this.preference ?? this.initialSelection(DEFAULT_RANGE_OPTIONS, fallback));
+        else this.applySelection({ range: fallback, customRangeDates: null });
     }
 
     selectRange(event: RangeSelectEvent): void {
-        const customRangeDates = this.saveSelection(event, this.customRangeDates());
-        this.customRangeDatesState.set(customRangeDates);
-        this.selectedRangeState.set(event.value);
-        this.initializedFromStorage = this.storage.available();
+        this.preZoom.set(null);
+        const selection = { range: event.value, customRangeDates: this.saveSelection(event, this.customRangeDates()) };
+        if (this.storage.available()) this.preference = selection;
+        this.change(selection, false);
+    }
+
+    zoom({ from, to }: DateRange): void {
+        const previous = this.preZoom();
+        if (!previous) this.preZoom.set({ range: this.selectedRange(), customRangeDates: this.customRangeDates() });
+        this.change({ range: { value: 'custom' }, customRangeDates: [new Date(from), new Date(to)] }, !!previous);
+    }
+
+    resetZoom(): void {
+        const selection = this.preZoom();
+        if (!selection) return;
+        this.preZoom.set(null);
+        this.change(selection, true);
+    }
+
+    private change(selection: ReportRangeSelection, replaceUrl: boolean): void {
+        this.applySelection(selection);
+        const { range, customRangeDates } = selection;
+        const custom = range.value === 'custom';
+        if (custom && !this.isCompleteCustomRange(customRangeDates)) return;
+        void this.router?.navigate([], {
+            relativeTo: this.route,
+            queryParamsHandling: 'merge',
+            preserveFragment: true,
+            replaceUrl,
+            info: this,
+            queryParams: { range: custom ? null : range.value, from: customRangeDates?.[0]?.toISOString() ?? null, to: customRangeDates?.[1]?.toISOString() ?? null }
+        });
     }
 
     defaultDateRange(): DateRange {
@@ -120,7 +168,7 @@ export class ReportRangePreferencesService {
     }
 
     private parseStoredCustomRange(value: string[] | undefined): Date[] | null {
-        if (!value || value.length !== 2) {
+        if (!Array.isArray(value) || value.length !== 2 || !value.every((entry) => typeof entry === 'string')) {
             return null;
         }
 
@@ -139,7 +187,25 @@ export class ReportRangePreferencesService {
 export function injectReportRange(fallback?: RangeOption): ReportRangePreferencesService {
     const reportRange = inject(ReportRangePreferencesService);
     const route = inject(ActivatedRoute, { optional: true });
-    const linkedRange = route ? route.queryParamMap.pipe(map((params) => (params.has('from') && params.has('to') ? null : params.get('range')))) : of(null);
-    linkedRange.pipe(distinctUntilChanged(), takeUntilDestroyed()).subscribe((value) => reportRange.initialize(fallback, value));
+    const router = inject(Router, { optional: true });
+    if (route && router) reportRange.bind(route, router, inject(DestroyRef), fallback);
+    else reportRange.initialize(fallback);
     return reportRange;
+}
+
+// Date.parse accepts impossible calendar dates and local times without an offset.
+function decodeDates(from?: string | null, to?: string | null): Date[] | null {
+    if (!from || !to) return null;
+    const legacy = /^\d{4}-\d{2}-\d{2}$/;
+    const instant = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i;
+    const days = legacy.test(from) && legacy.test(to);
+    if (!days && !(instant.test(from) && instant.test(to))) return null;
+    for (const value of [from, to]) {
+        const day = value.slice(0, 10);
+        const date = new Date(day + 'T00:00:00Z');
+        if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== day) return null;
+    }
+    const start = new Date(days ? from + 'T00:00:00' : from);
+    const end = new Date(days ? to + 'T23:59:59.999' : to);
+    return start <= end ? [start, end] : null;
 }

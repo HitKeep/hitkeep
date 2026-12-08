@@ -116,6 +116,9 @@
                 }
             </div>
             <app-series-chart
+                [zoomEnabled]="true"
+                (rangeZoom)="reportRange.zoom($event)"
+                [currentPeriod]="loadedPeriod()"
                 [data]="chartData()"
                 [series]="chartConfig()"
                 [minInterval]="0"

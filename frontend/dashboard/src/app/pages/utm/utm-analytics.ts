@@ -39,7 +39,7 @@ export class UtmAnalytics {
     private localeService = inject(TranslocoLocaleService);
     private destroyRef = inject(DestroyRef);
     private realtimeRefresh = inject(RealtimeRefreshCoordinator);
-    private readonly reportRange = injectReportRange();
+    protected readonly reportRange = injectReportRange();
     private readonly activeLanguage = injectActiveLang();
     private statsQuery = injectStatsQuery();
     protected readonly breakdownRequest = this.statsQuery.reportRequest;
