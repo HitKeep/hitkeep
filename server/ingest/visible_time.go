@@ -120,13 +120,12 @@ func (h *handler) handleVisibleTime(quota *visibleTimeQuota) http.HandlerFunc {
 			return
 		}
 
-		trustedProxies := h.ctx.Config.GetTrustedProxyNetworks()
-		userIP := shared.GetRealIP(r, trustedProxies)
+		visitor := h.browserVisitor(r, site.ID)
 		if !h.allowBrowserTraffic(w, site.ID, blocking.TrafficExclusionContext{
-			IP:          userIP,
-			CountryCode: shared.CountryCodeFromRequestWithIP(r, trustedProxies, userIP),
+			IP:          visitor.ip,
+			CountryCode: visitor.country,
 			UserAgent:   r.UserAgent(),
-		}) || !h.allowBrowserReferrer(w, r, site, userIP, nil) {
+		}) || !h.allowBrowserReferrer(w, r, site, visitor.ip, nil) {
 			return
 		}
 

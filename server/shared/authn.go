@@ -200,6 +200,20 @@ func authSessionContextFromClaims(claims *auth.Claims) *AuthSessionContext {
 	return session
 }
 
+// BearerToken reads a single Authorization credential without falling back to an API key or cookie.
+func BearerToken(r *http.Request) string {
+	values := r.Header.Values("Authorization")
+	if len(values) != 1 {
+		return ""
+	}
+	scheme, token, ok := strings.Cut(strings.TrimSpace(values[0]), " ")
+	token = strings.TrimSpace(token)
+	if !ok || !strings.EqualFold(scheme, "Bearer") || strings.ContainsAny(token, " \t,") {
+		return ""
+	}
+	return token
+}
+
 func extractAPIClientToken(r *http.Request) string {
 	authorization := strings.TrimSpace(r.Header.Get("Authorization"))
 	if authorization != "" {

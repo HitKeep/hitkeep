@@ -130,6 +130,19 @@ func (i *IPRateLimiter) Stop() {
 	}
 }
 
+// ParseForwardedVisitorIP accepts one bare visitor address supplied by an authenticated proxy.
+func ParseForwardedVisitorIP(r *http.Request) (netip.Addr, bool) {
+	values := r.Header.Values("X-Hitkeep-Visitor-Ip")
+	if len(values) != 1 {
+		return netip.Addr{}, false
+	}
+	addr, err := netip.ParseAddr(values[0])
+	if err != nil || addr.Zone() != "" {
+		return netip.Addr{}, false
+	}
+	return addr.Unmap(), true
+}
+
 // GetRealIP extracts the real client IP using trusted proxy configuration.
 func GetRealIP(r *http.Request, trustedProxies []netip.Prefix) string {
 	directIP := RemoteIPFromAddr(r.RemoteAddr)
