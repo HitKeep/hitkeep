@@ -1,5 +1,5 @@
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
-import { FilterChipRow } from '@components/filter-chip-row/filter-chip-row';
+import { ReportFilterToolbar } from '@features/segments/report-filter-toolbar';
 import { encodeFilter } from '@core/analytics/filter-rules';
 import { injectRouteFilters } from '@core/analytics/route-filters';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
@@ -54,7 +54,7 @@ import { EmbedService } from '@services/embed.service';
     selector: 'app-funnels',
     imports: [
         InvalidFilterNotice,
-        FilterChipRow,
+        ReportFilterToolbar,
         ButtonModule,
         CardModule,
         CompactDurationPipe,

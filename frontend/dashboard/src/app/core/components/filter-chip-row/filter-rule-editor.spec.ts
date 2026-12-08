@@ -58,6 +58,6 @@ it('filters translated enum labels and saves the canonical selected value', asyn
     await input.fill(de.common.devices.mobile.slice(0, 3));
     await expect.element(page.getByRole('option', { name: de.common.devices.mobile, exact: true })).toBeVisible();
     await userEvent.keyboard('{ArrowDown}{Enter}');
-    await page.getByRole('button', { name: de.common.actions.apply, exact: true }).click();
+    await expect.poll(() => applied.mock.calls.length).toBe(1);
     expect(applied.mock.lastCall?.[0].rule).toEqual({ type: 'device', operator: 'eq', value: 'Mobile' });
 });

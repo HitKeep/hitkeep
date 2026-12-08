@@ -332,8 +332,15 @@ test("chart zoom updates the report URL, resets the preset, and replays exact bo
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
     await page.mouse.move(end.x, end.y, { steps: 12 });
+    const preview = chart.getByTestId("chart-zoom-preview");
+    await expect(preview).toBeVisible();
+    const label = await preview.innerText();
+    await page.mouse.move(end.x - box.width * 0.08, end.y, { steps: 4 });
+    await expect(preview).not.toHaveText(label);
+    await expect(chart.locator(".hk-echarts-tooltip:visible")).toHaveCount(0);
     await page.keyboard.press("Escape");
     await page.mouse.up();
+    await expect(preview).toHaveCount(0);
     await expect(page).toHaveURL(originalURL);
     const response = page.waitForResponse((r) => {
         const u = new URL(r.url());
@@ -463,13 +470,13 @@ test("dashboard filters by seeded geography and network metrics", async ({ page 
 
     await clickSeededMetricRow(page, "Cities", SEEDED_CITY_RE);
     await expect(page.getByText(/City is (Mountain View|New York|Seattle|Berlin|Munich|London|Paris|Amsterdam)/)).toBeVisible();
-    await page.getByRole("button", { name: "Clear all" }).click();
-    await expect(page.getByText("No active filter")).toBeVisible();
+    await page.getByRole("button", { name: "Remove filter" }).click();
+    await expect(page.getByRole("button", { name: "Remove filter" })).toHaveCount(0);
 
     await clickSeededMetricRow(page, "Providers", SEEDED_PROVIDER_RE);
     await expect(page.getByText(/Provider is (Google LLC|Verizon Business|Comcast Cable|Deutsche Telekom AG|Vodafone GmbH|BT|Orange|KPN)/)).toBeVisible();
-    await page.getByRole("button", { name: "Clear all" }).click();
-    await expect(page.getByText("No active filter")).toBeVisible();
+    await page.getByRole("button", { name: "Remove filter" }).click();
+    await expect(page.getByRole("button", { name: "Remove filter" })).toHaveCount(0);
 
     await clickSeededMetricRow(page, "ASNs", SEEDED_ASN_RE);
     await expect(page.getByText(/ASN is (AS15169|AS701|AS7922|AS3320|AS3209|AS2856|AS3215|AS1136)/)).toBeVisible();
@@ -499,13 +506,13 @@ test("ecommerce page filters by seeded geography and network metrics", async ({ 
 
     await clickSeededMetricRow(page, "Cities", SEEDED_CITY_RE);
     await expect(page.getByText(/City is (Mountain View|New York|Seattle|Berlin|Munich|London|Paris|Amsterdam)/)).toBeVisible();
-    await page.getByRole("button", { name: "Clear all" }).click();
-    await expect(page.getByText("No active filter")).toBeVisible();
+    await page.getByRole("button", { name: "Remove filter" }).click();
+    await expect(page.getByRole("button", { name: "Remove filter" })).toHaveCount(0);
 
     await clickSeededMetricRow(page, "Providers", SEEDED_PROVIDER_RE);
     await expect(page.getByText(/Provider is (Google LLC|Verizon Business|Comcast Cable|Deutsche Telekom AG|Vodafone GmbH|BT|Orange|KPN)/)).toBeVisible();
-    await page.getByRole("button", { name: "Clear all" }).click();
-    await expect(page.getByText("No active filter")).toBeVisible();
+    await page.getByRole("button", { name: "Remove filter" }).click();
+    await expect(page.getByRole("button", { name: "Remove filter" })).toHaveCount(0);
 
     await clickSeededMetricRow(page, "ASNs", SEEDED_ASN_RE);
     await expect(page.getByText(/ASN is (AS15169|AS701|AS7922|AS3320|AS3209|AS2856|AS3215|AS1136)/)).toBeVisible();
@@ -535,13 +542,13 @@ test("events page filters by seeded audience geography and network metrics", asy
 
     await clickSeededMetricRow(page, "Cities", SEEDED_CITY_RE);
     await expect(page.getByText(/City is (Mountain View|New York|Seattle|Berlin|Munich|London|Paris|Amsterdam)/)).toBeVisible();
-    await page.getByRole("button", { name: "Clear all" }).click();
-    await expect(page.getByText("No active filter")).toBeVisible();
+    await page.getByRole("button", { name: "Remove filter" }).click();
+    await expect(page.getByRole("button", { name: "Remove filter" })).toHaveCount(0);
 
     await clickSeededMetricRow(page, "Providers", SEEDED_PROVIDER_RE);
     await expect(page.getByText(/Provider is (Google LLC|Verizon Business|Comcast Cable|Deutsche Telekom AG|Vodafone GmbH|BT|Orange|KPN)/)).toBeVisible();
-    await page.getByRole("button", { name: "Clear all" }).click();
-    await expect(page.getByText("No active filter")).toBeVisible();
+    await page.getByRole("button", { name: "Remove filter" }).click();
+    await expect(page.getByRole("button", { name: "Remove filter" })).toHaveCount(0);
 
     await clickSeededMetricRow(page, "ASNs", SEEDED_ASN_RE);
     await expect(page.getByText(/ASN is (AS15169|AS701|AS7922|AS3320|AS3209|AS2856|AS3215|AS1136)/)).toBeVisible();
@@ -676,8 +683,8 @@ test("ai agents page filters by a crawled page from the merged breakdown", async
     await expect(page.locator('[data-testid="ai-agents-hero-chart"]')).toBeVisible();
     await expect(page.locator(AI_VISIBILITY_FETCH_DEPTH_STRIPS)).toBeVisible();
 
-    await chips.getByRole("button", { name: "Clear all" }).click();
-    await expect(chips.getByText("No active filter")).toBeVisible();
+    await chips.getByRole("button", { name: "Remove filter" }).click();
+    await expect(chips.getByRole("button", { name: "Remove filter" })).toHaveCount(0);
 });
 
 test("legacy ai routes redirect to the single ai agents page", async ({ page }) => {
@@ -716,10 +723,10 @@ test("ai agents page shows seeded agent traffic and filters by agent", async ({ 
 
     await chips.getByRole("button", { name: "Remove filter" }).first().click();
     await expect(chips.getByText("AI agent is GPTBot", { exact: true })).toHaveCount(0);
-    await expect(chips.getByText("No active filter")).toBeVisible();
+    await expect(chips.getByRole("button", { name: "Remove filter" })).toHaveCount(0);
 });
 
-test("ai agents page qualifies only the tracked-visit-scoped AI source chip", async ({ page }) => {
+test("ai agents page displays concise category and source chips", async ({ page }) => {
     await login(page, "/ai-agents");
     await selectSeededSite(page);
     await selectRange(page, SEEDED_EVENT_RANGE);
@@ -732,15 +739,15 @@ test("ai agents page qualifies only the tracked-visit-scoped AI source chip", as
 
     // A crawler-category filter selects hits that carry no referrer at all, so
     // it has to come off before the referral dimension has rows to click.
-    await chips.getByRole("button", { name: "Clear all" }).click();
-    await expect(chips.getByText("No active filter")).toBeVisible();
+    await chips.getByRole("button", { name: "Remove filter" }).click();
+    await expect(chips.getByRole("button", { name: "Remove filter" })).toHaveCount(0);
 
     // Referrers only exist on the tracked side, so that one chip says so.
     await clickSeededMetricRow(page, "AI sources", SEEDED_AI_SOURCE_RE);
-    await expect(chips.getByText(/^AI source is (ChatGPT|Claude|Perplexity|Gemini|DeepSeek) · tracked visits only$/)).toBeVisible();
+    await expect(chips.getByText(/^AI source is (ChatGPT|Claude|Perplexity|Gemini|DeepSeek)$/)).toBeVisible();
 
-    await chips.getByRole("button", { name: "Clear all" }).click();
-    await expect(chips.getByText("No active filter")).toBeVisible();
+    await chips.getByRole("button", { name: "Remove filter" }).click();
+    await expect(chips.getByRole("button", { name: "Remove filter" })).toHaveCount(0);
 });
 
 test("ai chatbot page surfaces seeded audience geography and network data", async ({ page }) => {
@@ -764,13 +771,13 @@ test("ai chatbot page filters by seeded audience geography and network metrics",
 
     await clickSeededMetricRow(page, "Cities", SEEDED_CITY_RE);
     await expect(page.getByText(/City is (Mountain View|New York|Seattle|Berlin|Munich|London|Paris|Amsterdam)/)).toBeVisible();
-    await page.getByRole("button", { name: "Clear all" }).click();
-    await expect(page.getByText("No active filter")).toBeVisible();
+    await page.getByRole("button", { name: "Remove filter" }).click();
+    await expect(page.getByRole("button", { name: "Remove filter" })).toHaveCount(0);
 
     await clickSeededMetricRow(page, "Providers", SEEDED_PROVIDER_RE);
     await expect(page.getByText(/Provider is (Google LLC|Verizon Business|Comcast Cable|Deutsche Telekom AG|Vodafone GmbH|BT|Orange|KPN)/)).toBeVisible();
-    await page.getByRole("button", { name: "Clear all" }).click();
-    await expect(page.getByText("No active filter")).toBeVisible();
+    await page.getByRole("button", { name: "Remove filter" }).click();
+    await expect(page.getByRole("button", { name: "Remove filter" })).toHaveCount(0);
 
     await clickSeededMetricRow(page, "ASNs", SEEDED_ASN_RE);
     await expect(page.getByText(/ASN is (AS15169|AS701|AS7922|AS3320|AS3209|AS2856|AS3215|AS1136)/)).toBeVisible();
@@ -928,6 +935,34 @@ for (const mobile of [false, true]) {
     });
 }
 
+test("segment search stays within the viewport in both color modes", async ({ page }) => {
+    const items = Array.from({ length: 5 }, (_, i) => ({ id: String(i), name: "Search traffic " + i, filters: [{ type: "city", value: "Berlin" }], revision: 1 }));
+    await page.route("**/api/sites/*/segments", (route) => route.fulfill({ json: items }));
+    await login(page, "/dashboard");
+    await selectSeededSite(page);
+    const picker = page.locator("app-segment-picker > button");
+    for (const width of [1440, 375]) {
+        await page.setViewportSize({ width, height: 800 });
+        for (const dark of [false, true]) {
+            await page.evaluate((enabled) => document.documentElement.classList.toggle("p-dark", enabled), dark);
+            await picker.click();
+            const menu = page.getByRole("dialog", { name: "Segments" });
+            const search = menu.getByRole("searchbox");
+            await expect(search).toBeFocused();
+            await search.fill("traffic 3");
+            await expect(menu.getByRole("button", { name: items[3].name, exact: true })).toBeVisible();
+            const box = await menu.boundingBox();
+            expect(box.x).toBeGreaterThanOrEqual(0);
+            expect(box.y).toBeGreaterThanOrEqual(0);
+            expect(box.x + box.width).toBeLessThanOrEqual(width);
+            expect(box.y + box.height).toBeLessThanOrEqual(800);
+            await search.press("Escape");
+            await expect(menu).toBeHidden();
+            await expect(picker).toBeFocused();
+        }
+    }
+});
+
 test("saved segments apply an inline snapshot that survives definition deletion", async ({ page }) => {
     const name = "City pages " + Date.now();
     await login(page, "/dashboard");
@@ -936,31 +971,39 @@ test("saved segments apply an inline snapshot that survives definition deletion"
     url.searchParams.append("filter", "path[contains]:/city/");
     url.searchParams.append("filter", "path[not_contains]:/preview/");
     await page.goto(url.toString());
-    const picker = page.getByRole("button", { name: "Segments", exact: true });
+    const toolbar = page.locator("app-report-filter-toolbar");
+    const picker = toolbar.locator("app-segment-picker button").first();
+    await expect(toolbar.getByRole("button", { name: "Clear all" })).toBeVisible();
+    await toolbar.scrollIntoViewIfNeeded();
     await picker.click();
-    let dialog = page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "Save current filters" }).click();
+    await page.getByRole("button", { name: "Save current filters as segment…" }).click();
+    const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Segment name").fill(name);
-    await expect(dialog.getByText(/contains.*city/)).toBeVisible();
-    await dialog.getByRole("button", { name: "Save current filters" }).click();
-    await expect(dialog.getByRole("button", { name, exact: true })).toBeVisible();
-    await dialog.getByRole("button", { name: "Close", exact: true }).last().click();
-    url.searchParams.delete("filter");
-    await page.goto(url.toString());
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(picker).toHaveText(name);
+    await toolbar.getByRole("button", { name: "Clear all" }).click();
+    await expect(picker).toContainText("Modified");
     await picker.click();
-    dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Search segments").fill(name);
-    await dialog.getByRole("button", { name, exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name, exact: true }).click();
     await expect.poll(() => new URL(page.url()).searchParams.getAll("filter")).toEqual(["path[contains]:/city/", "path[not_contains]:/preview/"]);
     const bookmark = page.url();
+    await expect(toolbar.getByRole("button", { name: "Clear all" })).toBeVisible();
+    await toolbar.getByRole("button", { name: /Edit.*contains.*city/ }).click();
+    await page.getByRole("combobox", { name: "Value", exact: true }).fill("/cities/");
+    await page.getByRole("combobox", { name: "Value", exact: true }).press("Enter");
+    await expect(picker).toContainText("Modified");
     await picker.click();
-    await dialog.getByLabel("Search segments").fill(name);
-    await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+    const menu = page.getByRole("dialog", { name: "Segments", exact: true });
+    await expect(menu.getByRole("button", { name: "Save as new segment…" })).toBeVisible();
+    await menu.getByRole("button", { name: `Update “${name}”` }).click();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(picker).toHaveText(name);
+    await picker.click();
+    await menu.getByRole("button", { name: "Delete " + name, exact: true }).click();
     const deleted = page.waitForResponse((response) => response.request().method() === "DELETE" && response.url().includes("/segments/"));
-    await page.getByRole("alertdialog").getByRole("button", { name: "Delete segment", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
     expect((await deleted).status()).toBe(204);
-    await expect(dialog.getByLabel("Search segments")).toBeVisible();
-    await expect(dialog.getByRole("button", { name, exact: true })).toHaveCount(0);
+    await expect(picker).toHaveText("Segments");
     await page.goto(bookmark);
     await expect(page.locator("app-filter-chip-row").first()).toContainText("/city/");
     await expect(page.locator("app-filter-chip-row").first()).toContainText("/preview/");

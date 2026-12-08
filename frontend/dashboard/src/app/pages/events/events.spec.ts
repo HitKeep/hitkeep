@@ -113,7 +113,6 @@ describe('Events', () => {
                             common: {
                                 searchPlaceholder: 'Search...',
                                 noSiteSelected: 'No site selected',
-                                noActiveFilter: 'No active filter',
                                 removeFilterAria: 'Remove filter',
                                 actions: {
                                     clearAll: 'Clear all',
@@ -286,7 +285,7 @@ describe('Events', () => {
         expect(events['selectedPropertyValue']()).toBeNull();
         expect(bar.querySelector('#event-name-select')?.textContent).toContain('newsletter_signup');
         expect(bar.querySelector('#property-key-select')?.textContent).toContain('Select a property');
-        expect(bar.textContent).toContain('No active filter');
+        expect(bar.textContent).not.toContain('target_host: external.example.com');
     });
 
     it('keeps automatic events available even without data in the selected range', async () => {

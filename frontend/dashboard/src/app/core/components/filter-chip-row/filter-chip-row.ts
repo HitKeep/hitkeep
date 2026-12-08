@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import type { FilterRule } from '@core/analytics/filter-rules';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { TranslocoPipe } from '@jsverse/transloco';
 
@@ -8,7 +9,9 @@ export interface FilterChipItem {
     key: string;
     /** Already translated chip caption, e.g. `City: Berlin`. */
     label: string;
-    edit?: () => void;
+    rule?: FilterRule;
+    parts?: { dimension: string; operator: string; value: string };
+    edit?: (event: MouseEvent) => void;
     remove: () => void;
 }
 
@@ -37,34 +40,32 @@ export interface FilterScopeChip {
                 <span class="truncate font-medium" [title]="scope.label">{{ scope.label }}</span>
             </span>
         }
-        @if (chips().length > 0) {
-            @for (chip of chips(); track chip.key) {
-                <span class="inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--p-primary-color)] bg-[var(--p-content-background)] px-3 py-1 text-sm">
-                    <span class="truncate font-medium text-[var(--p-text-color)]" [title]="chip.label">{{ chip.label }}</span>
-                    @if (chip.edit) {
-                        <button pButton type="button" size="small" severity="secondary" [text]="true" [rounded]="true" class="size-7! shrink-0 p-0!" (click)="chip.edit()" [attr.aria-label]="('common.actions.edit' | transloco) + ' ' + chip.label">
-                            <i pButtonIcon class="pi pi-pencil" aria-hidden="true"></i>
-                        </button>
-                    }
+        @for (chip of chips(); track chip.key) {
+            <span class="inline-flex min-w-0 max-w-full items-center rounded-lg border border-[var(--p-content-border-color)] bg-[var(--p-content-background)] text-sm">
+                @if (chip.edit; as edit) {
                     <button
-                        pButton
                         type="button"
-                        size="small"
-                        severity="secondary"
-                        [text]="true"
-                        [rounded]="true"
-                        class="size-7! shrink-0 p-0!"
-                        (click)="chip.remove()"
-                        [attr.aria-label]="'common.removeFilterAria' | transloco"
-                        [attr.aria-description]="chip.label"
+                        class="min-w-0 cursor-pointer truncate rounded-s-lg px-2.5 py-1.5 text-start hover:bg-[var(--p-content-hover-background)]"
+                        [title]="chip.label"
+                        [attr.aria-label]="('common.actions.edit' | transloco) + ' ' + chip.label"
+                        (click)="edit($event)"
                     >
-                        <i pButtonIcon class="pi pi-times" aria-hidden="true"></i>
+                        @if (chip.parts; as parts) {
+                            <span class="text-muted-color">{{ parts.dimension }} {{ parts.operator }} </span><span class="font-medium">{{ parts.value }}</span>
+                        } @else {
+                            {{ chip.label }}
+                        }
                     </button>
-                </span>
-            }
-            <button type="button" class="cursor-pointer text-xs text-muted-color underline hover:text-[var(--p-text-color)]" (click)="clearAll.emit()">{{ 'common.actions.clearAll' | transloco }}</button>
-        } @else {
-            <span class="text-sm text-[var(--p-text-muted-color)]">{{ 'common.noActiveFilter' | transloco }}</span>
+                } @else {
+                    <span class="truncate px-2.5 py-1.5 font-medium" [title]="chip.label">{{ chip.label }}</span>
+                }
+                <button pButton type="button" size="small" severity="secondary" [text]="true" class="size-8! shrink-0 p-0!" (click)="chip.remove()" [attr.aria-label]="'common.removeFilterAria' | transloco" [attr.aria-description]="chip.label">
+                    <i pButtonIcon class="pi pi-times text-xs" aria-hidden="true"></i>
+                </button>
+            </span>
+        }
+        @if (chips().length >= 2) {
+            <button pButton type="button" size="small" [text]="true" severity="secondary" (click)="clearAll.emit()">{{ 'common.actions.clearAll' | transloco }}</button>
         }
     `
 })

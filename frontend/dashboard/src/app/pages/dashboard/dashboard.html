@@ -111,13 +111,7 @@
 
     <div class="hk-report-filter-bar mb-6">
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-2">
-                <app-filter-rule-editor [siteId]="siteService.activeSite()?.id ?? null" [window]="dashboardWindow()" (applied)="applyRule($event)" />
-                @if (!isShareMode()) { @for (site of [siteService.activeSite()]; track site?.id) { @if (site) {
-                <app-segment-picker [site]="site.id" [editable]="canManageSegments()" [ruleLabel]="filterLabel" [rules]="activeFilters()" (applied)="routeFilters.set($event)" />
-                } } }
-            </div>
-            <app-filter-chip-row [scopeChips]="scopeChips()" [chips]="filterChips()" (clearAll)="clearFilter()" />
+            <app-report-filter-toolbar class="flex-auto max-sm:basis-full" [filters]="routeFilters" [window]="dashboardWindow()" [scopeChips]="scopeChips()" [chips]="filterChips()" (clearAll)="clearFilter()" />
             @if (!embed.isEmbedMode()) {
             <app-export-split-button [isExporting]="isExportingFiltered()" [disabled]="!reportRequest() || isExportingFiltered()" (export)="exportFiltered($event)" />
             }

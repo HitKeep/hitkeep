@@ -955,7 +955,8 @@
             "source": "Source: {{value}}",
             "browser": "Navigateur : {{value}}",
             "landing": "Page d’entrée : {{value}}",
-            "channel": "Canal : {{value}}"
+            "channel": "Canal : {{value}}",
+            "trigger": "Filtre"
         },
         "kpis": {
             "conversionRate": "Taux de conversion"
@@ -994,7 +995,6 @@
             "channels": "Canaux",
             "sources": "Sources"
         },
-        "noActiveFilter": "Aucun filtre actif",
         "noSiteSelected": "Aucun site sélectionné",
         "openInNewTabAria": "Ouvrir dans un nouvel onglet",
         "openUserMenuAria": "Ouvrir le menu utilisateur",
@@ -3735,9 +3735,6 @@
         "provenance": {
             "hint": "suivi {{tracked}} · logs {{fetched}}"
         },
-        "filters": {
-            "scopeHits": "visites suivies uniquement"
-        },
         "enrich": {
             "title": "Configurer le suivi des fetchs de crawlers",
             "description": "L’analyse des fetchs nécessite de transférer les logs de votre CDN, de votre edge ou de votre serveur vers le point de terminaison AI fetch de HitKeep. Dès que des enregistrements arrivent, cette section montre les crawlers que votre suivi ne peut pas voir, avec les codes de statut, les temps de réponse, les octets servis et la corrélation entre fetch et visite.",
@@ -4735,17 +4732,14 @@
         "restart": "Cette demande a expiré ou n’a pas pu être vérifiée. Relancez la connexion dans l’application."
     },
     "segments": {
-        "saveHint": "Ajoutez 1 à 12 filtres au rapport pour enregistrer ou modifier un segment.",
-        "savedRules": "Filtres enregistrés",
-        "replacementRules": "Remplacer par ces filtres",
         "title": "Segments",
         "search": "Rechercher un segment",
-        "save": "Enregistrer les filtres actuels",
+        "save": "Enregistrer le segment",
         "rename": "Renommer le segment",
         "update": "Mettre à jour le segment",
         "delete": "Supprimer le segment",
         "name": "Nom du segment",
-        "confirm": "Supprimer cette définition ? Les rapports ouverts depuis un lien copié conservent leurs filtres.",
+        "confirm": "Supprimer « {{name}} » ?",
         "empty": "Aucun segment enregistré.",
         "noMatches": "Aucun segment correspondant.",
         "loading": "Chargement des segments…",
@@ -4754,7 +4748,12 @@
         "quota": "Ce site compte déjà 50 segments enregistrés.",
         "missing": "Ce segment a été supprimé. Rechargez la liste.",
         "invalid": "Utilisez un nom de 1 à 80 caractères et de 1 à 12 règles valides avec des valeurs de 512 octets maximum.",
-        "unavailable": "La requête a échoué. Réessayez."
+        "unavailable": "La requête a échoué. Réessayez.",
+        "modified": "Modifié",
+        "saveCurrent": "Enregistrer les filtres comme segment…",
+        "saveNew": "Enregistrer comme nouveau segment…",
+        "updateNamed": "Mettre à jour « {{name}} »",
+        "nameLength": "Saisissez 80 caractères maximum."
     },
     "brokenLinks": {
         "columns": {

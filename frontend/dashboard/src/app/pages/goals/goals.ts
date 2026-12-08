@@ -1,5 +1,5 @@
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
-import { FilterChipRow } from '@components/filter-chip-row/filter-chip-row';
+import { ReportFilterToolbar } from '@features/segments/report-filter-toolbar';
 import { injectRouteFilters } from '@core/analytics/route-filters';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -50,7 +50,7 @@ import { injectActiveLang } from '@core/i18n/active-lang';
     selector: 'app-goals',
     imports: [
         InvalidFilterNotice,
-        FilterChipRow,
+        ReportFilterToolbar,
         ButtonModule,
         CardModule,
         ConfirmDialogModule,

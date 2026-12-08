@@ -955,7 +955,8 @@
             "source": "Fuente: {{value}}",
             "browser": "Navegador: {{value}}",
             "landing": "Página de entrada: {{value}}",
-            "channel": "Canal: {{value}}"
+            "channel": "Canal: {{value}}",
+            "trigger": "Filtro"
         },
         "kpis": {
             "conversionRate": "Tasa de conversión"
@@ -994,7 +995,6 @@
             "channels": "Canales",
             "sources": "Fuentes"
         },
-        "noActiveFilter": "Sin filtros activos",
         "noSiteSelected": "Ningún sitio seleccionado",
         "openInNewTabAria": "Abrir en una nueva pestaña",
         "openUserMenuAria": "Abrir menú de usuario",
@@ -3735,9 +3735,6 @@
         "provenance": {
             "hint": "registrado {{tracked}} · logs {{fetched}}"
         },
-        "filters": {
-            "scopeHits": "solo visitas registradas"
-        },
         "enrich": {
             "title": "Configura el seguimiento de fetches de rastreadores",
             "description": "La analítica de fetches necesita que reenvíes los logs de tu CDN, edge o servidor al endpoint de fetch de IA de HitKeep. En cuanto lleguen registros, esta sección mostrará los rastreadores que tu seguimiento no puede ver, con códigos de estado, tiempos de respuesta, bytes servidos y la correlación entre fetch y visita.",
@@ -4735,17 +4732,14 @@
         "restart": "Esta solicitud ha caducado o no se pudo verificar. Vuelve a iniciar sesión desde la app."
     },
     "segments": {
-        "saveHint": "Añade entre 1 y 12 filtros al informe para guardar o actualizar un segmento.",
-        "savedRules": "Filtros guardados",
-        "replacementRules": "Reemplazar por estos filtros",
         "title": "Segmentos",
         "search": "Buscar segmentos",
-        "save": "Guardar filtros actuales",
+        "save": "Guardar segmento",
         "rename": "Cambiar nombre del segmento",
         "update": "Actualizar segmento",
         "delete": "Eliminar segmento",
         "name": "Nombre del segmento",
-        "confirm": "¿Quieres eliminar esta definición? Los informes abiertos desde enlaces copiados conservan sus filtros.",
+        "confirm": "¿Eliminar «{{name}}»?",
         "empty": "Aún no hay segmentos guardados.",
         "noMatches": "Ningún segmento coincide.",
         "loading": "Cargando segmentos…",
@@ -4754,7 +4748,12 @@
         "quota": "Este sitio ya tiene 50 segmentos guardados.",
         "missing": "Se ha eliminado este segmento. Vuelve a cargar la lista.",
         "invalid": "Usa un nombre de 1 a 80 caracteres y de 1 a 12 reglas válidas con valores de hasta 512 bytes.",
-        "unavailable": "No se pudo completar la solicitud. Inténtalo de nuevo."
+        "unavailable": "No se pudo completar la solicitud. Inténtalo de nuevo.",
+        "modified": "Modificado",
+        "saveCurrent": "Guardar los filtros actuales como segmento…",
+        "saveNew": "Guardar como nuevo segmento…",
+        "updateNamed": "Actualizar «{{name}}»",
+        "nameLength": "Usa un máximo de 80 caracteres."
     },
     "brokenLinks": {
         "columns": {

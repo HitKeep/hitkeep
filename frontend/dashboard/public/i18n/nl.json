@@ -960,7 +960,8 @@
             "source": "Bron:{{value}}",
             "browser": "Browser:{{value}}",
             "landing": "Landingspagina: {{value}}",
-            "channel": "Kanaal: {{value}}"
+            "channel": "Kanaal: {{value}}",
+            "trigger": "Filter"
         },
         "kpis": {
             "conversionRate": "Conversiepercentage"
@@ -999,7 +1000,6 @@
             "channels": "Kanalen",
             "sources": "Bronnen"
         },
-        "noActiveFilter": "Geen actief filter",
         "noSiteSelected": "Geen site geselecteerd",
         "openInNewTabAria": "Openen in nieuw tabblad",
         "openUserMenuAria": "Gebruikersmenu openen",
@@ -3735,9 +3735,6 @@
         "provenance": {
             "hint": "getrackt {{tracked}} · logs {{fetched}}"
         },
-        "filters": {
-            "scopeHits": "alleen getrackte bezoeken"
-        },
         "enrich": {
             "title": "Crawler-fetchtracking instellen",
             "description": "Fetch-analyses hebben doorsturen van CDN-, edge- of serverlogs naar het AI-fetch-endpoint van HitKeep nodig. Zodra er records binnenkomen, laat deze sectie de crawlers zien die je tracking niet kan zien, met statuscodes, responstijden, geleverde bytes en de correlatie tussen fetch en bezoek.",
@@ -4735,17 +4732,14 @@
         "restart": "Deze aanvraag is verlopen of kon niet worden geverifieerd. Start de aanmelding opnieuw in de app."
     },
     "segments": {
-        "saveHint": "Voeg 1 tot 12 filters aan het rapport toe om een segment op te slaan of bij te werken.",
-        "savedRules": "Opgeslagen filters",
-        "replacementRules": "Vervangen door deze filters",
         "title": "Segmenten",
         "search": "Segmenten zoeken",
-        "save": "Huidige filters opslaan",
+        "save": "Segment opslaan",
         "rename": "Segment hernoemen",
         "update": "Segment bijwerken",
         "delete": "Segment verwijderen",
         "name": "Segmentnaam",
-        "confirm": "Deze definitie verwijderen? Rapporten die via een gekopieerde link worden geopend, behouden hun filters.",
+        "confirm": "‘{{name}}’ verwijderen?",
         "empty": "Nog geen opgeslagen segmenten.",
         "noMatches": "Geen overeenkomende segmenten.",
         "loading": "Segmenten laden…",
@@ -4754,7 +4748,12 @@
         "quota": "Deze site heeft al 50 opgeslagen segmenten.",
         "missing": "Dit segment is verwijderd. Laad de lijst opnieuw.",
         "invalid": "Gebruik een naam van 1–80 tekens en 1–12 geldige regels met waarden van maximaal 512 bytes.",
-        "unavailable": "Het verzoek is mislukt. Probeer het opnieuw."
+        "unavailable": "Het verzoek is mislukt. Probeer het opnieuw.",
+        "modified": "Gewijzigd",
+        "saveCurrent": "Huidige filters opslaan als segment…",
+        "saveNew": "Opslaan als nieuw segment…",
+        "updateNamed": "‘{{name}}’ bijwerken",
+        "nameLength": "Gebruik maximaal 80 tekens."
     },
     "brokenLinks": {
         "columns": {

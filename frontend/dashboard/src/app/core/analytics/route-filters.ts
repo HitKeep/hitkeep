@@ -1,3 +1,4 @@
+import type { FilterChipItem } from '@components/filter-chip-row/filter-chip-row';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { TranslocoService } from '@jsverse/transloco';
 import { computed, inject } from '@angular/core';
@@ -25,17 +26,18 @@ export function injectRouteFilters() {
         const tokens = decodeFilters(next.map(encodeFilter)).rules.map(encodeFilter);
         return router.navigate([], { relativeTo: route, queryParams: { filter: tokens.length ? tokens : null }, queryParamsHandling: 'merge' });
     }
-    function label(rule: FilterRule, value = rule.value) {
+    function chip(rule: FilterRule, displayValue = rule.value): FilterChipItem {
         lang();
-        return i18n.translate('common.filters.ruleLabel', {
+        const parts = {
             dimension: i18n.translate('common.filters.dimensions.' + rule.type),
             operator: i18n.translate('common.filters.operators.' + (rule.operator ?? 'eq')),
-            value: rule.type === 'channel' ? i18n.translate('common.channels.' + value) : value
-        });
+            value: rule.type === 'channel' ? i18n.translate('common.channels.' + displayValue) : displayValue
+        };
+        return { rule, parts, key: encodeFilter(rule), label: i18n.translate('common.filters.ruleLabel', parts), remove: () => remove(rule) };
     }
     function remove(rule: FilterRule) {
         set(rules().filter((f) => encodeFilter(f) !== encodeFilter(rule)));
     }
-    const chips = computed(() => rules().map((rule) => ({ key: encodeFilter(rule), label: label(rule), remove: () => remove(rule) })));
-    return { rules, invalid, set, label, remove, chips };
+    const chips = computed(() => rules().map((rule) => chip(rule)));
+    return { rules, invalid, set, chip, remove, chips };
 }

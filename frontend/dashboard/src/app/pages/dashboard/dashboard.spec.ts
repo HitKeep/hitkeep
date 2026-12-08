@@ -1010,7 +1010,7 @@ describe('Dashboard', () => {
             { type: 'utm_campaign', value: 'launch' },
             { type: 'landing', operator: 'contains', value: '/offers' }
         ]);
-        expect(component['filterLabel'](component['activeFilters']()[0])).toContain('Landing page is /offers:a');
+        expect(component['filterChips']()[0].label).toContain('Landing page is /offers:a');
         expect(component['invalidFilters']()).toEqual(['invalid']);
         expect(component['reportRequest']()).toBeNull();
         fixture.detectChanges();
@@ -1053,7 +1053,7 @@ describe('Dashboard', () => {
         expect(fixture.nativeElement.querySelector('app-filter-chip-row')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('app-export-split-button')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('app-export-status-banner')).not.toBeNull();
-        expect(fixture.nativeElement.textContent).toContain('common.actions.clearAll');
+        expect(fixture.nativeElement.textContent).not.toContain('common.actions.clearAll');
 
         const chips = dashboard.filterChips();
         expect(chips.map((chip) => chip.key)).toEqual(['path:/pricing']);
@@ -1062,21 +1062,6 @@ describe('Dashboard', () => {
         fixture.detectChanges();
 
         expect(dashboard.filterChips()).toEqual([]);
-        expect(fixture.nativeElement.textContent).toContain('common.noActiveFilter');
-    });
-
-    it('marks dashboard filters that apply to tracked visits only', async () => {
-        const dashboard = component as unknown as {
-            activeFilters: { set: (value: { type: string; value: string }[]) => void };
-            filterChips: () => { label: string }[];
-        };
-        await TestBed.inject(Router).navigate([], { queryParams: { filter: ['path:/docs', 'ai_source:ChatGPT', 'device:mobile'] } });
-        fixture.detectChanges();
-
-        const labels = dashboard.filterChips().map((chip) => chip.label);
-        expect(labels[0]).not.toContain('aiAgents.filters.scopeHits');
-        expect(labels[1]).toContain('aiAgents.filters.scopeHits');
-        expect(labels[2]).toContain('aiAgents.filters.scopeHits');
     });
 
     it('clears unified activity when switching sites', () => {

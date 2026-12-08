@@ -56,7 +56,7 @@ export function chartZoomBrush(isDark: boolean) {
         brushMode: 'single',
         transformable: false,
         outOfBrush: {},
-        brushStyle: { color: `color-mix(in srgb, ${edge} 16%, transparent)`, borderColor: edge, borderWidth: 2 }
+        brushStyle: { color: `color-mix(in srgb, ${edge} 12%, transparent)`, borderColor: edge, borderWidth: 1.5 }
     };
 }
 

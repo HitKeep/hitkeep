@@ -139,7 +139,6 @@ describe('EcommercePage', () => {
                                 loadingSiteData: 'Loading site data...',
                                 noSiteSelected: 'No site selected',
                                 filters: { dimensions: { utm_source: 'UTM source' }, operators: { eq: 'is' }, ruleLabel: '{{dimension}} {{operator}} {{value}}' },
-                                noActiveFilter: 'No active filter',
                                 removeFilterAria: 'Remove filter',
                                 selectDateRange: 'Select date range',
                                 searchPlaceholder: 'Search...',

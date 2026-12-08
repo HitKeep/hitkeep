@@ -28,7 +28,7 @@
         />
     </p-card>
 
-    <app-filter-chip-row class="hk-report-filter-bar" data-testid="ai-agents-page-chips" [chips]="filterChips()" (clearAll)="clearAllFilters()" />
+    <app-report-filter-toolbar [filters]="routeFilters" [window]="reportRange.window()" class="hk-report-filter-bar" data-testid="ai-agents-page-chips" [chips]="filterChips()" (clearAll)="clearAllFilters()" />
 
     <app-metric-card-group [tabs]="cardGroups()" (rowClicked)="onCardRowClick($event)" />
 

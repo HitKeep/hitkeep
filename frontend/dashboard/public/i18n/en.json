@@ -960,7 +960,8 @@
             "source": "Source: {{value}}",
             "browser": "Browser: {{value}}",
             "landing": "Landing page: {{value}}",
-            "channel": "Channel: {{value}}"
+            "channel": "Channel: {{value}}",
+            "trigger": "Filter"
         },
         "kpis": {
             "conversionRate": "Conversion rate"
@@ -999,7 +1000,6 @@
             "channels": "Channels",
             "sources": "Sources"
         },
-        "noActiveFilter": "No active filter",
         "noSiteSelected": "No site selected",
         "openInNewTabAria": "Open in new tab",
         "openUserMenuAria": "Open user menu",
@@ -3735,9 +3735,6 @@
         "provenance": {
             "hint": "tracked {{tracked}} · logs {{fetched}}"
         },
-        "filters": {
-            "scopeHits": "tracked visits only"
-        },
         "enrich": {
             "title": "Set up crawler fetch tracking",
             "description": "Fetch analytics needs CDN, edge, or server log forwarding to HitKeep's AI fetch endpoint. Once records arrive, this section shows the crawlers your tracking cannot see, with status codes, response times, bytes served, and fetch-to-visit correlation.",
@@ -4735,17 +4732,14 @@
         "restart": "This sign-in expired or could not be verified. Restart sign-in in the app."
     },
     "segments": {
-        "saveHint": "Add 1–12 filters to the report to save or update a segment.",
-        "savedRules": "Saved filters",
-        "replacementRules": "Replace with these filters",
         "title": "Segments",
         "search": "Search segments",
-        "save": "Save current filters",
+        "save": "Save segment",
         "rename": "Rename segment",
         "update": "Update segment",
         "delete": "Delete segment",
         "name": "Segment name",
-        "confirm": "Delete this saved definition? Reports opened from a copied link keep their filters.",
+        "confirm": "Delete “{{name}}”?",
         "empty": "No saved segments yet.",
         "noMatches": "No matching segments.",
         "loading": "Loading segments…",
@@ -4754,7 +4748,12 @@
         "quota": "This site already has 50 saved segments.",
         "missing": "This segment was deleted. Reload the list.",
         "invalid": "Use a name of 1–80 characters and 1–12 valid rules with values up to 512 bytes.",
-        "unavailable": "Could not complete the request. Try again."
+        "unavailable": "Could not complete the request. Try again.",
+        "modified": "Modified",
+        "saveCurrent": "Save current filters as segment…",
+        "saveNew": "Save as new segment…",
+        "updateNamed": "Update “{{name}}”",
+        "nameLength": "Use up to 80 characters."
     },
     "brokenLinks": {
         "columns": {

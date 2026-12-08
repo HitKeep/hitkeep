@@ -33,6 +33,7 @@ function liveChart(setOption = vi.fn(), disposed = false) {
         on: (name: string, fn: (params: unknown) => void) => handlers.set(name, fn),
         off: (name: string) => handlers.delete(name),
         getDom: () => dom,
+        containPixel: vi.fn(() => true),
         getZr: () => ({ on: vi.fn(), off: vi.fn(), setCursorStyle: vi.fn() })
     };
 }
@@ -194,6 +195,17 @@ describe('SeriesChart', () => {
         const finish = (indices = [1, 0]) => chart.handlers.get('brushEnd')?.({ areas: [{ coordRange: indices, range: [75, 5] }] });
         const selected = vi.fn();
         component.rangeZoom.subscribe(selected);
+        press();
+        expect(chart.dispatchAction).toHaveBeenCalledWith({ type: 'hideTip' });
+        expect(tooltipFormatter()([{ dataIndex: 0, seriesId: 'count' }]).textContent).toBe('');
+        chart.handlers.get('brush')?.({ areas: [{ coordRange: [1, 0], range: [75, 5] }] });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="chart-zoom-preview"]').textContent).toMatch(/Jul.*1.*2/);
+        chart.containPixel.mockReturnValueOnce(false);
+        document.dispatchEvent(new PointerEvent('pointerup'));
+        finish();
+        expect(component['preview']()).toBeNull();
+        expect(tooltipFormatter()([{ dataIndex: 0, seriesId: 'count' }]).textContent).toContain('Events');
         press();
         finish([1, 1]);
         press();

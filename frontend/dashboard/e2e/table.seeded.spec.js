@@ -23,7 +23,7 @@ test.describe("shared table", () => {
         await expect(table.locator("app-filter-chip-row")).toContainText(`Search: ${term}`);
         await expect(table.locator("tr.app-table__row").first()).toContainText(term);
 
-        await table.getByRole("button", { name: "Clear all" }).click();
+        await table.getByRole("button", { name: "Remove filter" }).click();
         await expect(table.locator("app-filter-chip-row")).toHaveCount(0);
         await expect(table.getByTestId("table-search")).toHaveValue("");
     });

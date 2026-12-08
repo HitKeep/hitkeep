@@ -87,7 +87,7 @@
     </div>
 
     <div class="hk-report-filter-bar mb-6 flex flex-wrap items-center justify-between gap-3">
-        <app-filter-chip-row [chips]="filterChips()" (clearAll)="clearFilters()" />
+        <app-report-filter-toolbar [filters]="routeFilters" [window]="reportRange.window()" [chips]="filterChips()" (clearAll)="clearFilters()" />
         @if (!embed.isEmbedMode()) {
         <app-export-split-button [isExporting]="isExporting()" [disabled]="!exportUrl() || isExporting()" (export)="exportFiltered($event)" />
         }
