@@ -159,16 +159,21 @@ func TestA2ARealAnalyticsConsentAndAuthority(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			g := grant
 			tc.change(&g)
-			body := `{"message":{"messageId":"1","role":"ROLE_USER","parts":[{"data":{"tool":"hitkeep_get_site_overview","arguments":{"site_id":"` + site.ID.String() + `","sections":["kpis"],"segment_name":"City","filters":[{"type":"path","operator":"contains","value":"/city/"}]}}}]}}`
-			req := httptest.NewRequest("POST", "/api/a2a/message:send", strings.NewReader(body))
-			req.Header.Set("A2A-Version", "1.0")
-			w := httptest.NewRecorder()
-			serveA2AMessage(w, req, s.a2aScope(&g), analyticstools.Analytics())
-			if w.Code != tc.want {
-				t.Fatalf("%d %s", w.Code, w.Body.String())
-			}
-			if tc.want == 200 && !strings.Contains(w.Body.String(), `"total_pageviews":0`) {
-				t.Fatalf("no real aggregate: %s", w.Body.String())
+			for _, tool := range []struct{ name, args, evidence string }{
+				{"hitkeep_get_site_overview", `,"sections":["kpis"],"segment_name":"City","filters":[{"type":"path","operator":"contains","value":"/city/"}]`, `"total_pageviews":0`},
+				{"hitkeep_get_broken_links", "", "\"items\":[]"},
+			} {
+				body := `{"message":{"messageId":"1","role":"ROLE_USER","parts":[{"data":{"tool":"` + tool.name + `","arguments":{"site_id":"` + site.ID.String() + `"` + tool.args + `}}}]}}`
+				req := httptest.NewRequest("POST", "/api/a2a/message:send", strings.NewReader(body))
+				req.Header.Set("A2A-Version", "1.0")
+				w := httptest.NewRecorder()
+				serveA2AMessage(w, req, s.a2aScope(&g), analyticstools.Analytics())
+				if w.Code != tc.want {
+					t.Fatalf("%d %s", w.Code, w.Body.String())
+				}
+				if tc.want == 200 && !strings.Contains(w.Body.String(), tool.evidence) {
+					t.Fatalf("no real aggregate: %s", w.Body.String())
+				}
 			}
 		})
 	}

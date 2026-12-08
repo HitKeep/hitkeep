@@ -332,7 +332,11 @@ func (c *Consumer) Stop() {
 
 func (c *Consumer) handleHit(m *nsq.Message) error {
 	return processMessage(m, c, c.hitBatcher, func(v *api.Hit) (uuid.UUID, *uuid.UUID, time.Time, []any) {
-		return v.SiteID, &v.ID, v.Timestamp, []any{"path", v.Path}
+		attrs := []any{"path", v.Path}
+		if v.StatusCode != nil {
+			attrs = append(attrs, "status_code", *v.StatusCode)
+		}
+		return v.SiteID, &v.ID, v.Timestamp, attrs
 	}, "hit")
 }
 

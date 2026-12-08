@@ -248,6 +248,36 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 			},
 			"required": []string{"site_id", "team_id", "default_url", "domains"},
 		},
+		"BrokenLinkSource": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"kind":       map[string]any{"type": "string", "enum": []string{"internal", "external", "unknown"}},
+				"page":       map[string]any{"type": "string"},
+				"hits":       map[string]any{"type": "integer"},
+				"class_hits": map[string]any{"type": "integer"}},
+			"required": []string{"kind", "page", "hits", "class_hits"}},
+		"BrokenLink": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"status_code":   map[string]any{"type": "integer", "minimum": 400, "maximum": 599},
+				"path":          map[string]any{"type": "string"},
+				"hits":          map[string]any{"type": "integer"},
+				"visitors":      map[string]any{"type": "integer"},
+				"first_seen":    map[string]any{"type": "string", "format": "date"},
+				"last_seen":     map[string]any{"type": "string", "format": "date"},
+				"previous_hits": map[string]any{"type": []string{"integer", "null"}},
+				"delta":         map[string]any{"type": []string{"integer", "null"}},
+				"percent":       map[string]any{"type": []string{"number", "null"}},
+				"sources": map[string]any{"type": "array",
+					"items": map[string]any{"$ref": "#/components/schemas/BrokenLinkSource"}}},
+			"required": []string{"path", "status_code", "hits", "visitors", "first_seen", "last_seen", "previous_hits", "delta", "percent", "sources"}},
+		"BrokenLinksReport": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"total": map[string]any{"type": "integer"},
+				"items": map[string]any{"type": "array",
+					"items": map[string]any{"$ref": "#/components/schemas/BrokenLink"}}},
+			"required": []string{"total", "items"}},
 		"SiteSetupState": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -255,9 +285,10 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 				"has_chatbot_events":   map[string]any{"type": "boolean"},
 				"has_custom_events":    map[string]any{"type": "boolean"},
 				"has_ecommerce_events": map[string]any{"type": "boolean"},
+				"has_error_hits":       map[string]any{"type": "boolean"},
 				"has_web_vitals":       map[string]any{"type": "boolean"},
 			},
-			"required": []string{"has_ai_fetches", "has_chatbot_events", "has_custom_events", "has_ecommerce_events", "has_web_vitals"},
+			"required": []string{"has_ai_fetches", "has_chatbot_events", "has_custom_events", "has_ecommerce_events", "has_web_vitals", "has_error_hits"},
 		},
 		"SiteTrackingStatus": map[string]any{
 			"type": "object",
@@ -363,6 +394,7 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 				"utm_content":     map[string]any{"type": "string"},
 				"qr_code_id":      map[string]any{"type": "string", "format": "uuid"},
 				"is_unique":       map[string]any{"type": "boolean"},
+				"status_code":     map[string]any{"type": "integer", "minimum": 100, "maximum": 599, "description": "Document HTTP status, omitted when unmeasured."},
 				"paid_click":      map[string]any{"type": "boolean", "description": "Paid-click signal reported for this hit. Omitted when unmeasured."},
 			},
 		},

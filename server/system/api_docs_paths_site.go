@@ -339,6 +339,17 @@ func openAPIV1AdminSitePaths() map[string]any {
 				"409": jsonRefResp("Ask AI unavailable", "#/components/schemas/AskAIStatus"),
 			}),
 		},
+		"/api/sites/{id}/broken-links": map[string]any{"get": op([]string{"Sites"}, "Get broken links", "Rank 4xx and 5xx pageviews by path and HTTP status code. Provide an exact path for up to five referring pages per source kind. Source totals count all matching hits in that class.", secAnyAuth(), []any{
+			paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"), paramRef("#/components/parameters/filter"), paramRef("#/components/parameters/filterType"), paramRef("#/components/parameters/filterValue"), paramRef("#/components/parameters/goalIDQuery"), paramRef("#/components/parameters/funnelIDQuery"),
+			map[string]any{"name": "path", "in": "query", "schema": map[string]any{"type": "string", "maxLength": 2048}},
+			map[string]any{"name": "status_class", "in": "query", "schema": map[string]any{"type": "string", "enum": []string{"all", "4xx", "5xx"}}},
+			map[string]any{"name": "status_code", "in": "query", "schema": map[string]any{"type": "integer", "minimum": 400, "maximum": 599}},
+			map[string]any{"name": "source_kind", "in": "query", "schema": map[string]any{"type": "string", "enum": []string{"internal", "external", "unknown"}}},
+			map[string]any{"name": "compare_from", "in": "query", "schema": map[string]any{"type": "string", "format": "date-time"}},
+			map[string]any{"name": "compare_to", "in": "query", "schema": map[string]any{"type": "string", "format": "date-time"}},
+			map[string]any{"name": "limit", "in": "query", "schema": map[string]any{"type": "integer", "minimum": 1, "maximum": 50, "default": 50}},
+			map[string]any{"name": "offset", "in": "query", "schema": map[string]any{"type": "integer", "minimum": 0, "maximum": 1000000}},
+		}, nil, map[string]any{"200": jsonRefResp("Error pageviews by path and status", "#/components/schemas/BrokenLinksReport"), "400": errResp("Invalid report parameters"), "401": errResp("Authentication required"), "403": errResp("Site access denied")})},
 		"/api/sites/{id}/breakdown": breakdownOperation("Sites", secAnyAuth(), paramRef("#/components/parameters/siteID")),
 		"/api/sites/{id}/stats": map[string]any{
 			"get": op([]string{"Sites"}, "Get site stats", "Aggregated site metrics and charts.", secAnyAuth(), []any{

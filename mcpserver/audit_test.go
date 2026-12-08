@@ -89,6 +89,7 @@ func TestMCPPublishedSurfaceAudit(t *testing.T) {
 		"hitkeep_get_ai_visibility":         true,
 		"hitkeep_get_annotations":           true,
 		"hitkeep_list_saved_segments":       true,
+		"hitkeep_get_broken_links":          true,
 		"hitkeep_get_breakdown":             true,
 		"hitkeep_get_opportunities":         true,
 		"hitkeep_get_funnel_stats":          true,
@@ -239,9 +240,12 @@ func TestMCPFunnelStatsAudit(t *testing.T) {
 	}
 	now := time.Now().UTC().Truncate(time.Second)
 	sessionID := uuid.New()
-	for i, path := range []string{"/", "/checkout"} {
+	for i, page := range []struct {
+		path   string
+		status int
+	}{{"/", 200}, {"/checkout", 500}} {
 		if err := store.CreateHit(ctx, &api.Hit{
-			SiteID: site.ID, SessionID: sessionID, PageID: uuid.New(), Path: path,
+			SiteID: site.ID, SessionID: sessionID, PageID: uuid.New(), Path: page.path, StatusCode: &page.status,
 			Timestamp: now.Add(time.Duration(i) * time.Second),
 		}); err != nil {
 			t.Fatal(err)
@@ -372,6 +376,20 @@ func TestMCPFunnelStatsAudit(t *testing.T) {
 	if journeys.SiteID != site.ID.String() || len(journeys.Rows) == 0 || journeys.Rows[0].LandingPath != "/" {
 		t.Fatalf("unexpected entry journeys output: %+v", journeys)
 	}
+	missing, err := session.CallTool(ctx, &mcp.CallToolParams{Name: analyticstools.ToolBrokenLinks, Arguments: map[string]any{
+		"site_id": site.ID.String(), "path": "/checkout", "status_class": "5xx", "from": now.Add(-time.Hour).Format(time.RFC3339), "to": now.Add(time.Hour).Format(time.RFC3339),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if missing.IsError {
+		t.Fatal(mcpToolErrorText(missing))
+	}
+	var report api.BrokenLinksReport
+	if err := json.Unmarshal([]byte(marshalMCPStructuredContent(t, missing)), &report); err != nil || len(report.Items) != 1 || report.Items[0].Hits != 1 || report.Items[0].StatusCode != 500 || report.Items[0].Path != "/checkout" {
+		t.Fatalf("broken links = %+v, %v", report, err)
+	}
+
 }
 
 func TestMCPDocsDisabledSurfaceAudit(t *testing.T) {

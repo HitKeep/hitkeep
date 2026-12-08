@@ -551,11 +551,12 @@ func TestConsumerFirstAttemptAndRedeliveryDeduplication(t *testing.T) {
 	t.Cleanup(consumer.Stop)
 
 	hit := api.Hit{
-		SiteID:    site.ID,
-		SessionID: uuid.New(),
-		PageID:    uuid.New(),
-		Timestamp: time.Now().UTC().Truncate(time.Microsecond),
-		Path:      "/attempt-test",
+		SiteID:     site.ID,
+		SessionID:  uuid.New(),
+		PageID:     uuid.New(),
+		Timestamp:  time.Now().UTC().Truncate(time.Microsecond),
+		Path:       "/attempt-test",
+		StatusCode: new(503),
 	}
 	body, err := json.Marshal(hit)
 	if err != nil {
@@ -580,7 +581,7 @@ func TestConsumerFirstAttemptAndRedeliveryDeduplication(t *testing.T) {
 	}
 
 	var count int
-	if err := store.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM hits WHERE site_id = ?", site.ID).Scan(&count); err != nil || count != 1 {
+	if err := store.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM hits WHERE site_id = ? AND status_code = 503", site.ID).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("expected 1 deduplicated hit across attempt 1 + redelivery 2, got count=%d err=%v", count, err)
 	}
 }

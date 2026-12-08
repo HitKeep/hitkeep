@@ -187,7 +187,8 @@
         "googleSearchConsoleAria": "Go to Google Search Console integration",
         "webVitals": "Web Vitals",
         "webVitalsAria": "Open Web Vitals analytics",
-        "qrCodes": "QR codes"
+        "qrCodes": "QR codes",
+        "brokenLinks": "Broken links"
     },
     "overview": {
         "title": "Overview",
@@ -2392,7 +2393,11 @@
                 "title": "Let your AI assistant handle setup",
                 "description": "Connect your coding assistant via MCP so it can install tracking, verify hits, and configure goals directly.",
                 "action": "Connect assistant"
-            }
+            },
+            "telClicksLabel": "Telephone link clicks",
+            "telClicksDescription": "Record tel_click without the number. Deploy the updated snippet to enable it.",
+            "mailtoClicksLabel": "Email link clicks",
+            "mailtoClicksDescription": "Record mailto_click without the address or message. Deploy the updated snippet to enable it."
         }
     },
     "admin": {
@@ -4748,5 +4753,35 @@
         "missing": "This segment was deleted. Reload the list.",
         "invalid": "Use a name of 1–80 characters and 1–12 valid rules with values up to 512 bytes.",
         "unavailable": "Could not complete the request. Try again."
+    },
+    "brokenLinks": {
+        "columns": {
+            "path": "Broken path",
+            "hits": "Pageviews",
+            "visitors": "Visitors",
+            "change": "Change",
+            "firstSeen": "First seen",
+            "lastSeen": "Last seen",
+            "status": "HTTP status"
+        },
+        "sources": {
+            "count": "{{hits}} of {{total}} error pageviews in this group",
+            "title": "Referring pages",
+            "all": "All sources",
+            "internal": "Internal",
+            "external": "External",
+            "unknown": "Direct or unknown"
+        },
+        "new": "New",
+        "empty": {
+            "title": "No matches in this period"
+        },
+        "setup": {
+            "title": "No error pageviews yet",
+            "description": "Modern browsers automatically report 4xx and 5xx pageviews through responseStatus. For SPA routes or older browsers, set <html data-hk-status=\"404\"> or <html data-hk-404> before tracking the pageview. For server-side tracking, send status_code on the HTML pageview. Track each navigation once.",
+            "prompt": "For SPA routes or older browsers, set <html data-hk-status=\"404\"> or <html data-hk-404> before tracking the pageview. For server-side tracking, send status_code on the HTML pageview. Track each navigation once."
+        },
+        "error": "Could not load the broken-link report.",
+        "allStatuses": "All statuses"
     }
 }

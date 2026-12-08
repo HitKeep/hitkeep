@@ -2248,8 +2248,38 @@ func TestHandleGetSiteSetupStateReportsRecordedSurfaces(t *testing.T) {
 		"has_custom_events":    false,
 		"has_ecommerce_events": false,
 		"has_web_vitals":       true,
+		"has_error_hits":       false,
 	}
 	if !reflect.DeepEqual(state, want) {
 		t.Fatalf("unexpected setup state payload: got %+v, want %+v", state, want)
+	}
+}
+
+func TestBrokenLinksReportRequiresSiteView(t *testing.T) {
+	h, store, user := setupTestEnv(t)
+	defer store.Close()
+	ctx := t.Context()
+	site, err := store.CreateSite(ctx, user, "missing.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	guarded := h.ctx.RequirePermission(auth.PermSiteView)(http.HandlerFunc(h.handleBrokenLinks))
+	for _, tc := range []struct {
+		identity uuid.UUID
+		query    string
+		want     int
+	}{
+		{uuid.Nil, "", 401}, {uuid.New(), "", 403}, {user, "", 200}, {user, "?limit=51", 400}, {user, "?path=https://example.com", 400}, {user, "?source_kind=invalid", 400}, {user, "?status_class=2xx", 400}, {user, "?status_code=0", 400}, {user, "?status_code=invalid", 400}, {user, "?status_class=4xx&status_code=410", 200}, {user, "?compare_from=invalid", 400}, {user, "?from=2010-01-01T00:00:00Z", 400},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/sites/"+site.ID.String()+"/broken-links"+tc.query, nil)
+		req.SetPathValue("id", site.ID.String())
+		if tc.identity != uuid.Nil {
+			req = req.WithContext(context.WithValue(ctx, shared.UserIDKey, tc.identity))
+		}
+		w := httptest.NewRecorder()
+		guarded.ServeHTTP(w, req)
+		if w.Code != tc.want {
+			t.Errorf("%s: got %d, want %d: %s", tc.query, w.Code, tc.want, w.Body.String())
+		}
 	}
 }

@@ -298,6 +298,8 @@ describe('Events', () => {
 
         expect(optionValues).toContain('outbound_click');
         expect(optionValues).toContain('file_download');
+        expect(optionValues).toContain('tel_click');
+        expect(optionValues).toContain('mailto_click');
         expect(optionValues).toContain('form_submit');
         expect(optionValues).toContain('newsletter_signup');
     });

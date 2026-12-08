@@ -56,6 +56,7 @@ const expectedTools = new Set([
   "hitkeep_list_sites",
   "hitkeep_get_site_overview",
   "hitkeep_get_breakdown",
+  "hitkeep_get_broken_links",
   "hitkeep_get_event_names",
   "hitkeep_get_event_breakdown",
   "hitkeep_get_ecommerce",

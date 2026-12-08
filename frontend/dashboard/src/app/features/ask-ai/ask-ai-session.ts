@@ -16,6 +16,7 @@ export type ToolCallProgressState = 'running' | 'done' | 'failed';
 
 const toolLabelKeys: Record<string, string> = {
     hitkeep_get_site_overview: 'askAi.tools.siteOverview',
+    hitkeep_get_broken_links: 'nav.brokenLinks',
     hitkeep_get_breakdown: 'askAi.tools.breakdown',
     hitkeep_get_event_names: 'askAi.tools.eventNames',
     hitkeep_get_event_breakdown: 'askAi.tools.eventBreakdown',

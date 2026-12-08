@@ -212,6 +212,7 @@ export const routes: Routes = [
                 loadComponent: () => import('@pages/events/events').then((m) => m.Events),
                 data: titleData('nav.events', 'site')
             },
+            { path: 'broken-links', loadComponent: () => import('@pages/broken-links/broken-links').then((m) => m.BrokenLinksPage), data: titleData('nav.brokenLinks', 'site') },
             {
                 path: 'web-vitals',
                 loadComponent: () => import('@pages/web-vitals/web-vitals').then((m) => m.WebVitalsPage),

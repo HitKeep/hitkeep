@@ -44,6 +44,8 @@ interface EventOption {
 
 const AUTOMATIC_EVENT_META: Record<string, { icon: string }> = {
     outbound_click: { icon: 'pi pi-external-link' },
+    tel_click: { icon: 'pi pi-phone' },
+    mailto_click: { icon: 'pi pi-envelope' },
     file_download: { icon: 'pi pi-download' },
     form_submit: { icon: 'pi pi-send' }
 };

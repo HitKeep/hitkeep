@@ -24,10 +24,11 @@ func (s *Store) GetSiteSetupState(ctx context.Context, siteID uuid.UUID) (api.Si
 			EXISTS (SELECT 1 FROM events WHERE site_id = $1 AND name LIKE 'assistant.%'),
 			EXISTS (SELECT 1 FROM events WHERE site_id = $1),
 			EXISTS (SELECT 1 FROM events WHERE site_id = $1 AND list_contains($2::VARCHAR[], lower(trim(name)))),
-			EXISTS (SELECT 1 FROM web_vitals WHERE site_id = $1)
+			EXISTS (SELECT 1 FROM web_vitals WHERE site_id = $1),
+			EXISTS (SELECT 1 FROM hits WHERE site_id = $1 AND status_code >= 400)
 	`,
 		[]any{siteID, ecommerceSignalEventNames},
-		&state.HasAIFetches, &state.HasChatbotEvents, &state.HasCustomEvents, &state.HasEcommerceEvents, &state.HasWebVitals)
+		&state.HasAIFetches, &state.HasChatbotEvents, &state.HasCustomEvents, &state.HasEcommerceEvents, &state.HasWebVitals, &state.HasErrorHits)
 	if err != nil {
 		return api.SiteSetupState{}, fmt.Errorf("query site setup state: %w", err)
 	}

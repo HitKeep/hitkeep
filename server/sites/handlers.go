@@ -78,6 +78,11 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 			ctx.ServeEntryJourneys(w, r, id)
 		}
 	}))
+	mux.HandleFunc("GET /api/sites/{id}/broken-links", ctx.Handler(shared.HandlerConfig{
+		OAuthScope:  "analytics:read",
+		SitePerm:    authcore.PermSiteView,
+		RateLimiter: ctx.ApiLimiter,
+	}, h.handleBrokenLinks))
 	mux.HandleFunc("GET /api/sites/{id}/visible-time", ctx.Handler(shared.HandlerConfig{
 		OAuthScope:  "analytics:read",
 		SitePerm:    authcore.PermSiteView,

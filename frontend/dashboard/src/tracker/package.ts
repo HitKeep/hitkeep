@@ -17,6 +17,8 @@ export interface TrackerConfig {
     outboundLinks?: boolean;
     /** Track same-origin file downloads as `file_download`. Default `true`. */
     fileDownloads?: boolean;
+    telClicks?: boolean;
+    mailtoClicks?: boolean;
     /** Track form submissions as `form_submit`. Default `true`. */
     formSubmissions?: boolean;
     /** Track named clicks and submissions marked with `data-hk-event` or `data-hitkeep-event`. Default `false`. */
@@ -102,6 +104,8 @@ function resolveRuntimeConfig(config: TrackerConfig): TrackerRuntimeConfig {
         disableBeacon: config.useBeacon === false,
         disableSpaTracking: config.autoTrackSpaNavigation === false,
         disableOutboundTracking: config.outboundLinks === false,
+        telClicks: config.telClicks === true,
+        mailtoClicks: config.mailtoClicks === true,
         disableDownloadTracking: config.fileDownloads === false,
         disableFormTracking: config.formSubmissions === false,
         enableDeclarativeEvents: config.declarativeEvents === true,

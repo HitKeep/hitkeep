@@ -1695,7 +1695,7 @@ func TestOpenAPISpecV1DocumentsSiteSetupState(t *testing.T) {
 	}
 
 	properties := requireMap(t, requireMap(t, schemas, "SiteSetupState"), "properties")
-	for _, field := range []string{"has_ai_fetches", "has_chatbot_events", "has_custom_events", "has_ecommerce_events", "has_web_vitals"} {
+	for _, field := range []string{"has_ai_fetches", "has_chatbot_events", "has_custom_events", "has_ecommerce_events", "has_web_vitals", "has_error_hits"} {
 		flag := requireMap(t, properties, field)
 		if flag["type"] != "boolean" {
 			t.Fatalf("expected %s to be a boolean flag, got %#v", field, flag["type"])

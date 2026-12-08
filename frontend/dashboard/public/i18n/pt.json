@@ -187,7 +187,8 @@
         "googleSearchConsoleAria": "Ir para integração com o Google Search Console",
         "webVitals": "Web Vitals",
         "webVitalsAria": "Abrir análises do Web Vitals",
-        "qrCodes": "Códigos QR"
+        "qrCodes": "Códigos QR",
+        "brokenLinks": "Links quebrados"
     },
     "overview": {
         "title": "Visão geral",
@@ -2392,7 +2393,11 @@
                 "title": "Deixe seu assistente de IA cuidar da configuração",
                 "description": "Conecte seu assistente de código via MCP para instalar o rastreamento, verificar acessos e configurar metas diretamente.",
                 "action": "Conectar assistente"
-            }
+            },
+            "telClicksLabel": "Cliques em links telefônicos",
+            "telClicksDescription": "Registra tel_click sem o número. Publique o trecho atualizado para ativar.",
+            "mailtoClicksLabel": "Cliques em links de e-mail",
+            "mailtoClicksDescription": "Registra mailto_click sem o endereço nem a mensagem. Publique o trecho atualizado para ativar."
         }
     },
     "admin": {
@@ -4748,5 +4753,35 @@
         "missing": "Este segmento foi excluído. Recarregue a lista.",
         "invalid": "Use um nome de 1 a 80 caracteres e de 1 a 12 regras válidas com valores de até 512 bytes.",
         "unavailable": "Não foi possível concluir a solicitação. Tente novamente."
+    },
+    "brokenLinks": {
+        "columns": {
+            "path": "Caminho não encontrado",
+            "hits": "Visualizações de página",
+            "visitors": "Visitantes",
+            "change": "Variação",
+            "firstSeen": "Primeiro registro",
+            "lastSeen": "Último registro",
+            "status": "Status HTTP"
+        },
+        "sources": {
+            "count": "{{hits}} de {{total}} visualizações de páginas de erro neste grupo",
+            "title": "Páginas de origem",
+            "all": "Todas as origens",
+            "internal": "Interna",
+            "external": "Externa",
+            "unknown": "Direta ou desconhecida"
+        },
+        "new": "Novo",
+        "empty": {
+            "title": "Nenhum resultado neste período"
+        },
+        "setup": {
+            "title": "Ainda não há visualizações de páginas de erro",
+            "description": "Os navegadores modernos registram automaticamente as visualizações de página com erros 4xx e 5xx usando responseStatus. Para rotas de SPA ou navegadores antigos, defina <html data-hk-status=\"404\"> ou <html data-hk-404> antes de registrar a visualização. No rastreamento pelo servidor, envie status_code com a visualização da página HTML. Registre cada navegação apenas uma vez.",
+            "prompt": "Para rotas de SPA ou navegadores antigos, defina <html data-hk-status=\"404\"> ou <html data-hk-404> antes de registrar a visualização. No rastreamento pelo servidor, envie status_code com a visualização da página HTML. Registre cada navegação apenas uma vez."
+        },
+        "error": "Não foi possível carregar o relatório de links quebrados.",
+        "allStatuses": "Todos os status"
     }
 }

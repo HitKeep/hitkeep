@@ -91,6 +91,7 @@ func TestExportSiteDataCSVIncludesUTMFields(t *testing.T) {
 		PageID:      uuid.New(),
 		Timestamp:   now,
 		Path:        "/utm",
+		StatusCode:  new(503),
 		UTMSource:   new("newsletter"),
 		UTMMedium:   new("email"),
 		UTMCampaign: new("feb-launch"),
@@ -129,7 +130,7 @@ func TestExportSiteDataCSVIncludesUTMFields(t *testing.T) {
 	if _, ok := index["record_type"]; !ok {
 		t.Fatalf("expected column %q in takeout export header", "record_type")
 	}
-	for _, col := range []string{"utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"} {
+	for _, col := range []string{"utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "status_code"} {
 		if _, ok := index[col]; !ok {
 			t.Fatalf("expected column %q in takeout export header", col)
 		}
@@ -147,6 +148,9 @@ func TestExportSiteDataCSVIncludesUTMFields(t *testing.T) {
 	}
 
 	row := rows[hitRow]
+	if row[index["status_code"]] != "503" {
+		t.Fatalf("exported HTTP status = %q", row[index["status_code"]])
+	}
 	if got := row[index["utm_source"]]; got != "newsletter" {
 		t.Fatalf("expected utm_source=newsletter, got %q", got)
 	}

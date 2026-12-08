@@ -321,3 +321,22 @@ func BenchmarkDirectoryFilterOperators(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkReported404Paths(b *testing.B) {
+	store, params := benchmarkSiteStats(b)
+	for _, tc := range []struct {
+		name    string
+		divisor int
+	}{{"rare", 100}, {"high_cardinality", 2}} {
+		b.Run(tc.name, func(b *testing.B) {
+			if _, err := store.db.ExecContext(b.Context(), `UPDATE hits SET status_code = CASE WHEN hash(page_id) % ? = 0 THEN 404 END, path = '/missing/' || page_id::VARCHAR`, tc.divisor); err != nil {
+				b.Fatal(err)
+			}
+			for b.Loop() {
+				if _, err := store.GetBrokenLinks(b.Context(), params, api.BrokenLinkFilters{}, 10, 0); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

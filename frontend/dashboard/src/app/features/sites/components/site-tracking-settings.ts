@@ -115,6 +115,8 @@ export class SiteTrackingSettings {
         disableBeacon: new FormControl(false, { nonNullable: true }),
         enableWebVitals: new FormControl(false, { nonNullable: true }),
         enablePaidSignals: new FormControl(false, { nonNullable: true }),
+        telClicks: new FormControl(false, { nonNullable: true }),
+        mailtoClicks: new FormControl(false, { nonNullable: true }),
         enableVisibleTime: new FormControl(true, { nonNullable: true }),
         trackOutbound: new FormControl(true, { nonNullable: true }),
         trackDownloads: new FormControl(true, { nonNullable: true }),
@@ -191,6 +193,8 @@ export class SiteTrackingSettings {
         if (this.trackingForm.disableBeacon().value()) attrs += ' data-disable-beacon="true"';
         if (this.trackingForm.enableWebVitals().value()) attrs += ' data-enable-web-vitals="true"';
         if (this.trackingForm.enablePaidSignals().value()) attrs += ' data-enable-paid-signals="true"';
+        if (this.trackingForm.telClicks().value()) attrs += ' data-enable-tel-clicks="true"';
+        if (this.trackingForm.mailtoClicks().value()) attrs += ' data-enable-mailto-clicks="true"';
         if (!this.trackingForm.trackOutbound().value()) attrs += ' data-disable-outbound-tracking="true"';
         if (!this.trackingForm.trackDownloads().value()) attrs += ' data-disable-download-tracking="true"';
         if (!this.trackingForm.trackForms().value()) attrs += ' data-disable-form-tracking="true"';
@@ -208,6 +212,8 @@ export class SiteTrackingSettings {
         if (this.trackingForm.disableBeacon().value()) options.push('useBeacon: false');
         if (this.trackingForm.enableWebVitals().value()) options.push('webVitals: true');
         if (this.trackingForm.enablePaidSignals().value()) options.push('enablePaidSignals: true');
+        if (this.trackingForm.telClicks().value()) options.push('telClicks: true');
+        if (this.trackingForm.mailtoClicks().value()) options.push('mailtoClicks: true');
         if (!this.trackingForm.enableVisibleTime().value()) options.push('visibleTime: false');
         if (!this.trackingForm.trackOutbound().value()) options.push('outboundLinks: false');
         if (!this.trackingForm.trackDownloads().value()) options.push('fileDownloads: false');

@@ -73,6 +73,7 @@ func openAPIV1CorePaths() map[string]any {
 					"vp_w":     map[string]any{"type": "integer"}, "vp_h": map[string]any{"type": "integer"}, "sc_w": map[string]any{"type": "integer"}, "sc_h": map[string]any{"type": "integer"},
 					"lang": map[string]any{"type": "string"}, "u_src": map[string]any{"type": "string"}, "u_med": map[string]any{"type": "string"}, "u_cmp": map[string]any{"type": "string"}, "u_trm": map[string]any{"type": "string"}, "u_cnt": map[string]any{"type": "string"},
 					"qr":     map[string]any{"type": "string", "format": "uuid", "description": "Initial hk_qr attribution captured by the browser tracker."},
+					"sc":     map[string]any{"type": "integer", "minimum": 100, "maximum": 599, "description": "Document HTTP status. The tracker sends this field only for 4xx and 5xx pageviews."},
 					"pc":     map[string]any{"type": []string{"boolean", "null"}, "description": "Whether the browser tracker detected a paid-click signal. False means measured with no signal. Null or omission means unmeasured."},
 					"unique": map[string]any{"type": "boolean"}, "session_id": map[string]any{"type": "string", "format": "uuid"}, "page_id": map[string]any{"type": "string", "format": "uuid"},
 				}, "required": []string{"path", "session_id", "page_id"}}}}},
@@ -819,6 +820,7 @@ func serverPageviewIngestSchema() map[string]any {
 		"type": "object",
 		"properties": map[string]any{
 			"site_id":         map[string]any{"type": "string", "format": "uuid", "description": "Required for OAuth tokens; must match the granted site resolved from url. Legacy API clients do not require this field."},
+			"status_code":     map[string]any{"type": "integer", "minimum": 100, "maximum": 599, "description": "Final HTTP response status for this HTML pageview. Error pageviews retain only the escaped path and sanitized HTTP(S) referrer."},
 			"url":             map[string]any{"type": "string", "format": "uri", "description": "Absolute page URL. The hostname resolves the configured HitKeep site. UTM values and hk_qr QR attribution are read from this URL query string."},
 			"timestamp":       map[string]any{"type": "string", "format": "date-time", "description": "Canonical analytics time in RFC3339 format."},
 			"visitor_ip":      map[string]any{"type": "string", "format": "ip", "description": "Trusted transient visitor IP context. Used to derive country, region, city, provider, and ASN metadata. HitKeep does not store the raw visitor IP."},

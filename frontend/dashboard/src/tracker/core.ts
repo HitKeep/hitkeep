@@ -3,11 +3,12 @@ export type EventProperties = Record<string, unknown>;
 interface HitKeepEvent {
     name: string;
     properties: EventProperties;
+    respectOptOut?: true;
 }
 
 type EventSender = (name: string, properties?: EventProperties) => void;
 
-type InteractionEventSender = (name: string, properties?: EventProperties, declarative?: true) => void;
+type InteractionEventSender = (name: string, properties?: EventProperties, respectOptOut?: true) => void;
 
 type HistoryMethod = 'pushState' | 'replaceState';
 
@@ -17,6 +18,8 @@ export interface TrackerOptions {
     disableSpaTracking: boolean;
     disableOutboundTracking: boolean;
     disableDownloadTracking: boolean;
+    telClicks: boolean;
+    mailtoClicks: boolean;
     disableFormTracking: boolean;
     enableDeclarativeEvents: boolean;
     enablePaidSignals: boolean;
@@ -71,7 +74,7 @@ interface EventPayload {
     tv: string;
 }
 
-type PendingActivationRequest = { kind: 'event'; endpoint: string; payload: EventPayload; declarative?: boolean } | { kind: 'web-vital'; endpoint: string; payload: WebVitalsPayload };
+type PendingActivationRequest = { kind: 'event'; endpoint: string; payload: EventPayload; respectOptOut?: boolean } | { kind: 'web-vital'; endpoint: string; payload: WebVitalsPayload };
 
 /** Registers a listener and records its matching teardown on the owning tracker. */
 type ListenerRegistrar = (target: EventTarget, type: string, listener: EventListener, options?: boolean | AddEventListenerOptions) => void;
@@ -122,63 +125,30 @@ const RETRY_DELAY_MS = 2000;
 const DUPLICATE_PAGEVIEW_WINDOW_MS = 1500;
 const MAX_VISIBLE_TIME_MS = 24 * 60 * 60 * 1000;
 const OPT_OUT_KEY = 'hk_ignore';
-const DOWNLOAD_EXTENSIONS = new Set([
-    '7z',
-    'avi',
-    'csv',
-    'doc',
-    'docx',
-    'epub',
-    'gz',
-    'ics',
-    'jpeg',
-    'jpg',
-    'json',
-    'key',
-    'mov',
-    'mp3',
-    'mp4',
-    'pdf',
-    'png',
-    'ppt',
-    'pptx',
-    'rar',
-    'rtf',
-    'svg',
-    'tar',
-    'tgz',
-    'txt',
-    'webp',
-    'xls',
-    'xlsx',
-    'xml',
-    'zip'
-]);
+const DOWNLOAD_EXTENSION = /\.(7z|avi|csv|doc|docx|epub|gz|ics|jpeg|jpg|json|key|mov|mp3|mp4|pdf|png|ppt|pptx|rar|rtf|svg|tar|tgz|txt|webp|xls|xlsx|xml|zip)$/i;
 const EXPLICIT_TRACKING_SELECTORS = '[data-hk-event], [data-hitkeep-event]';
 const LINK_SELECTORS = 'a[href], area[href]';
 const CLICK_CONTROL_SELECTORS = `${LINK_SELECTORS}, button, input, label, select, textarea`;
 const noop = () => undefined;
 const TRACKER_SOURCE = 'hk.js';
 
-function ignoreError(error?: unknown): void {
-    // Best-effort tracker operations should fail closed without noisy console output.
-    void error;
-}
-
 export function readTrackerOptions(scriptEl: Element): TrackerOptions {
-    const source = (scriptEl.getAttribute('data-hitkeep-source') || TRACKER_SOURCE).trim().slice(0, 64) || TRACKER_SOURCE;
+    const flag = (name: string) => scriptEl.getAttribute('data-' + name) === 'true';
+    const source = scriptEl.getAttribute('data-hitkeep-source')?.trim().slice(0, 64) || TRACKER_SOURCE;
     const version = (scriptEl.getAttribute('data-hitkeep-version') || '').trim().slice(0, 64);
     return {
-        collectDnt: scriptEl.getAttribute('data-collect-dnt') === 'true',
-        disableBeacon: scriptEl.getAttribute('data-disable-beacon') === 'true',
-        disableSpaTracking: scriptEl.getAttribute('data-disable-spa-tracking') === 'true',
-        disableOutboundTracking: scriptEl.getAttribute('data-disable-outbound-tracking') === 'true',
-        disableDownloadTracking: scriptEl.getAttribute('data-disable-download-tracking') === 'true',
-        disableFormTracking: scriptEl.getAttribute('data-disable-form-tracking') === 'true',
-        enableDeclarativeEvents: scriptEl.getAttribute('data-enable-declarative-events') === 'true',
-        enablePaidSignals: scriptEl.getAttribute('data-enable-paid-signals') === 'true',
-        enableWebVitals: scriptEl.getAttribute('data-enable-web-vitals') === 'true',
-        enableVisibleTime: scriptEl.getAttribute('data-disable-visible-time') !== 'true',
+        collectDnt: flag('collect-dnt'),
+        disableBeacon: flag('disable-beacon'),
+        disableSpaTracking: flag('disable-spa-tracking'),
+        disableOutboundTracking: flag('disable-outbound-tracking'),
+        disableDownloadTracking: flag('disable-download-tracking'),
+        telClicks: flag('enable-tel-clicks'),
+        mailtoClicks: flag('enable-mailto-clicks'),
+        disableFormTracking: flag('disable-form-tracking'),
+        enableDeclarativeEvents: flag('enable-declarative-events'),
+        enablePaidSignals: flag('enable-paid-signals'),
+        enableWebVitals: flag('enable-web-vitals'),
+        enableVisibleTime: !flag('disable-visible-time'),
         trackerSource: source,
         trackerVersion: version
     };
@@ -206,8 +176,8 @@ export function setTrackingOptOut(win: Window, optedOut: boolean): void {
         } else {
             win.localStorage.removeItem(OPT_OUT_KEY);
         }
-    } catch (error) {
-        ignoreError(error);
+    } catch {
+        // Storage or transport can be unavailable.
     }
 }
 
@@ -267,23 +237,20 @@ function loadWebVitalsBundle(win: HitKeepWindow, bundleUrl: string): void {
 }
 
 export function extractDownloadExtension(url: URL): string | null {
-    const lastSegment = sanitizeTrackedPath(url).split('/').pop() ?? '';
-    const parts = lastSegment.split('.');
-    if (parts.length < 2) {
-        return null;
-    }
-
-    const extension = parts[parts.length - 1]?.toLowerCase() ?? '';
-    return DOWNLOAD_EXTENSIONS.has(extension) ? extension : null;
+    return DOWNLOAD_EXTENSION.exec(url.pathname)?.[1]?.toLowerCase() ?? null;
 }
 
 export function hasExplicitTrackingTag(element: Element | null): boolean {
     return Boolean(element?.closest(EXPLICIT_TRACKING_SELECTORS));
 }
 
-export function classifyLinkEvent(link: HTMLAnchorElement | HTMLAreaElement, currentUrl: URL): HitKeepEvent | null {
+export function classifyLinkEvent(link: HTMLAnchorElement | HTMLAreaElement, currentUrl: URL, options?: TrackerOptions): HitKeepEvent | null {
     if (link.closest('form') || hasExplicitTrackingTag(link)) {
         return null;
+    }
+
+    if ((options?.telClicks && link.protocol === 'tel:') || (options?.mailtoClicks && link.protocol === 'mailto:')) {
+        return { name: link.protocol.slice(0, -1) + '_click', properties: {}, respectOptOut: true };
     }
 
     const href = link.getAttribute('href');
@@ -307,7 +274,7 @@ export function classifyLinkEvent(link: HTMLAnchorElement | HTMLAreaElement, cur
         };
     }
 
-    const fileExtension = link.hasAttribute('download') ? (extractDownloadExtension(targetUrl) ?? 'unknown') : extractDownloadExtension(targetUrl);
+    const fileExtension = extractDownloadExtension(targetUrl) ?? (link.hasAttribute('download') ? 'unknown' : null);
     if (!fileExtension) {
         return null;
     }
@@ -403,8 +370,8 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
             sessionId = id;
             lastActive = Number(timestamp);
         }
-    } catch (error) {
-        ignoreError(error);
+    } catch {
+        // Storage or transport can be unavailable.
     }
     const resumedSession = !!sessionId;
     const refreshSessionId = () => {
@@ -413,31 +380,25 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
         lastActive = now;
         try {
             win.sessionStorage.setItem(SESSION_KEY, `${sessionId}|${now}`);
-        } catch (error) {
-            ignoreError(error);
+        } catch {
+            // Storage or transport can be unavailable.
         }
     };
     refreshSessionId();
     const initialReferrer = document.referrer.split(/[?#]/, 1)[0];
     const initialHost = location.hostname;
     let awaitingActivation = prerenderDocument.prerendering === true || (document.visibilityState as string) === 'prerender';
-    const readUtmValue = (params: URLSearchParams, key: string) => {
-        const value = params.get(key);
-        if (!value) {
-            return null;
-        }
-        const trimmed = value.trim();
-        return trimmed.length > 0 ? trimmed : null;
-    };
     const readAttribution = () => {
         const params = new URLSearchParams(location.search);
+        const value = (key: string) => params.get(key)?.trim() || null;
+        const utm = (key: string) => value('utm_' + key);
         return {
-            u_src: readUtmValue(params, 'utm_source'),
-            u_med: readUtmValue(params, 'utm_medium'),
-            u_cmp: readUtmValue(params, 'utm_campaign'),
-            u_trm: readUtmValue(params, 'utm_term'),
-            u_cnt: readUtmValue(params, 'utm_content'),
-            qr: readUtmValue(params, 'hk_qr'),
+            u_src: utm('source'),
+            u_med: utm('medium'),
+            u_cmp: utm('campaign'),
+            u_trm: utm('term'),
+            u_cnt: utm('content'),
+            qr: value('hk_qr'),
             pc: config.enablePaidSignals ? params.getAll('gclid').some(Boolean) || params.getAll('msclkid').some(Boolean) : undefined
         };
     };
@@ -451,6 +412,12 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
     };
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let lastPath = location.pathname;
+    let documentPath: string | undefined = lastPath;
+    const statusMarker = () => {
+        const { hkStatus, 'hk-404': legacy } = document.documentElement.dataset;
+        return /^[1-5]\d\d$/.test(hkStatus ?? '') ? Number(hkStatus) : legacy !== undefined ? 404 : 0;
+    };
+    let documentMarker = statusMarker();
     let lastPageviewPath = '';
     let lastPageviewAt = 0;
     let currentPageId = generateUUID();
@@ -459,7 +426,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
     let visibleTimeView: VisibleTimeView | null = null;
     let pageFrozen = false;
 
-    const canMeasureVisibleTime = () => !isTrackingOptedOut(win) && (config.collectDnt || navigator.doNotTrack !== '1');
+    const canMeasure = () => !isTrackingOptedOut(win) && (config.collectDnt || navigator.doNotTrack !== '1');
 
     // Beacon cannot prevent the browser from putting the current query in Referer.
     const canSendBeacon = () => typeof navigator.sendBeacon === 'function' && !config.disableBeacon && !location.search;
@@ -475,7 +442,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
         if (!view || !visibleTimeEndpoint) {
             return;
         }
-        if (!canMeasureVisibleTime()) {
+        if (!canMeasure()) {
             visibleTimeView = null;
             return;
         }
@@ -498,7 +465,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
         if (canSendBeacon() && navigator.sendBeacon(visibleTimeEndpoint, body)) {
             return;
         }
-        fetch(visibleTimeEndpoint, { method: 'POST', body, keepalive: true, credentials: 'omit', referrerPolicy: 'no-referrer' }).catch(ignoreError);
+        fetch(visibleTimeEndpoint, { method: 'POST', body, keepalive: true, credentials: 'omit', referrerPolicy: 'no-referrer' }).catch(noop);
     };
 
     const queueActivationRequest = (request: PendingActivationRequest) => {
@@ -543,7 +510,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
     };
 
     const sendRequest = (request: PendingRequest, fromQueue = false) => {
-        if (!active || (request.respectOptOut && isTrackingOptedOut(win))) {
+        if (!active || (request.respectOptOut && !canMeasure())) {
             return;
         }
         const headers = { 'Content-Type': 'application/json' };
@@ -568,8 +535,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
                     throw new Error(`tracker_request_failed_${response.status}`);
                 }
             })
-            .catch((error) => {
-                ignoreError(error);
+            .catch(() => {
                 if (!fromQueue) {
                     queueRequest(request);
                 } else {
@@ -626,9 +592,8 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
                 on(win, 'pagehide', finishHandshake);
             }
         }
-    } catch (error) {
+    } catch {
         finishHandshake();
-        ignoreError(error);
     }
     const sendJson = (endpoint: string, payload: object, respectOptOut?: boolean) => {
         const request = { endpoint, body: JSON.stringify(payload), respectOptOut };
@@ -647,7 +612,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
         return initialReferrer || null;
     };
 
-    const emitEvent = (name: string, properties: EventProperties = {}, declarative?: boolean) => {
+    const emitEvent = (name: string, properties: EventProperties = {}, respectOptOut?: boolean) => {
         refreshSessionId();
         const payload: EventPayload = {
             n: name,
@@ -660,13 +625,13 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
             tv: config.trackerVersion
         };
         if (awaitingActivation) {
-            if (declarative && isTrackingOptedOut(win)) {
+            if (respectOptOut && isTrackingOptedOut(win)) {
                 return;
             }
-            queueActivationRequest({ kind: 'event', endpoint: config.eventEndpoint, payload: JSON.parse(JSON.stringify(payload)) as EventPayload, declarative });
+            queueActivationRequest({ kind: 'event', endpoint: config.eventEndpoint, payload: JSON.parse(JSON.stringify(payload)) as EventPayload, respectOptOut });
             return;
         }
-        sendJson(config.eventEndpoint, payload, declarative);
+        sendJson(config.eventEndpoint, payload, respectOptOut);
     };
 
     if (config.webVitalsBundleUrl) {
@@ -698,6 +663,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
         const currentPath = location.pathname;
         const now = Date.now();
 
+        if (!canMeasure()) return;
         refreshSessionId();
 
         if (currentPath === lastPageviewPath && now - lastPageviewAt < DUPLICATE_PAGEVIEW_WINDOW_MS) {
@@ -713,8 +679,14 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
 
         checkpointVisibleTime(true);
         currentPageId = generateUUID();
+        const marker = statusMarker();
+        const initial = documentPath === currentPath;
+        const status = initial ? marker || (win.performance.getEntriesByType?.('navigation')?.[0] as PerformanceNavigationTiming | undefined)?.responseStatus : marker !== documentMarker ? marker : 0;
+        if (initial) documentMarker = marker;
+        else if (marker !== documentMarker) documentMarker = 0;
         const payload = {
             path: currentPath,
+            sc: status && status >= 400 && status <= 599 && Number.isInteger(status) ? status : undefined,
             referrer: referrer || null,
             ua: navigator.userAgent,
             vp_w: win.innerWidth,
@@ -729,8 +701,9 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
             tsrc: config.trackerSource,
             tv: config.trackerVersion
         };
-        sendJson(config.pageEndpoint, payload, config.enablePaidSignals);
-        if (visibleTimeEndpoint && canMeasureVisibleTime()) {
+        documentPath = undefined;
+        sendJson(config.pageEndpoint, payload, config.enablePaidSignals || !!payload.sc);
+        if (visibleTimeEndpoint) {
             visibleTimeView = { startedAt: null, elapsedMs: 0, sentMs: -1, checkpoints: 0 };
             resumeVisibleTime();
         }
@@ -744,6 +717,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
         if (!active) {
             return;
         }
+        if (documentPath !== location.pathname) documentPath = undefined;
         if (awaitingActivation) {
             pendingPageview = true;
             return;
@@ -772,7 +746,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
                         r: currentReferrer(),
                         path: location.pathname || '/'
                     },
-                    request.declarative
+                    request.respectOptOut
                 );
                 continue;
             }
@@ -858,9 +832,9 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
     }
 
     // Flush a pending BroadcastChannel handshake before user interactions that may navigate immediately.
-    const emitInteraction: InteractionEventSender = (name, properties, declarative) => {
+    const emitInteraction: InteractionEventSender = (name, properties, respectOptOut) => {
         if (handshake !== undefined) finishHandshake();
-        emitEvent(name, properties, declarative);
+        emitEvent(name, properties, respectOptOut);
     };
     bindAutoTracking(document, () => new URL(location.href), config, emitInteraction, on);
 
@@ -937,7 +911,7 @@ function shouldDeferNamedClick(target: Element): boolean {
 
 function bindAutoTracking(document: Document, getCurrentUrl: () => URL, options: TrackerOptions, emitEvent: InteractionEventSender, on: ListenerRegistrar): void {
     const { enableDeclarativeEvents, disableFormTracking } = options;
-    const trackLinks = !options.disableOutboundTracking || !options.disableDownloadTracking;
+    const trackLinks = !options.disableOutboundTracking || !options.disableDownloadTracking || options.telClicks || options.mailtoClicks;
     if (trackLinks || enableDeclarativeEvents) {
         const handleLinkInteraction = (event: MouseEvent) => {
             if ((event.type === 'click' && event.button !== 0) || (event.type === 'auxclick' && event.button !== 1)) {
@@ -967,7 +941,7 @@ function bindAutoTracking(document: Document, getCurrentUrl: () => URL, options:
                 return;
             }
 
-            const trackedEvent = classifyLinkEvent(link, getCurrentUrl());
+            const trackedEvent = classifyLinkEvent(link, getCurrentUrl(), options);
             if (!trackedEvent) {
                 return;
             }
@@ -980,7 +954,7 @@ function bindAutoTracking(document: Document, getCurrentUrl: () => URL, options:
                 return;
             }
 
-            emitEvent(trackedEvent.name, trackedEvent.properties);
+            emitEvent(trackedEvent.name, trackedEvent.properties, trackedEvent.respectOptOut);
         };
 
         on(document, 'click', handleLinkInteraction as EventListener, true);

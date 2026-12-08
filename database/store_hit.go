@@ -48,6 +48,7 @@ var hitAppenderColumns = []string{
 	"utm_content",
 	"qr_code_id",
 	"paid_click",
+	"status_code",
 }
 
 type hitAppenderValueFunc func(*api.Hit) driver.Value
@@ -82,6 +83,7 @@ var hitAppenderValueFns = map[string]hitAppenderValueFunc{
 	"utm_term":        func(hit *api.Hit) driver.Value { return nullableStringPtr(hit.UTMTerm) },
 	"utm_content":     func(hit *api.Hit) driver.Value { return nullableStringPtr(hit.UTMContent) },
 	"qr_code_id":      func(hit *api.Hit) driver.Value { return nullableDuckDBUUIDPtr(hit.QRCodeID) },
+	"status_code":     func(hit *api.Hit) driver.Value { return nullableIntPtr(hit.StatusCode) },
 	"paid_click":      func(hit *api.Hit) driver.Value { return nullableBoolPtr(hit.PaidClick) },
 }
 
@@ -294,7 +296,7 @@ func (s *Store) GetHits(ctx context.Context, params api.HitQueryParams) (*api.Pa
             h.id, h.site_id, h.session_id, h.page_id, h.timestamp, h.path, h.hostname, h.referrer, h.user_agent,
             h.viewport_width, h.viewport_height, h.screen_width, h.screen_height, h.language, h.country_code,
             h.region, h.city, h.provider, h.asn, h.asn_org,
-            h.utm_source, h.utm_medium, h.utm_campaign, h.utm_term, h.utm_content, h.qr_code_id, h.is_unique, h.paid_click,
+            h.utm_source, h.utm_medium, h.utm_campaign, h.utm_term, h.utm_content, h.qr_code_id, h.is_unique, h.paid_click, h.status_code,
             COALESCE(h.device_type, hk_device(h.user_agent, h.viewport_width)), COALESCE(h.browser, hk_browser(h.user_agent))
 	` + baseQuery // whitelisted
 
@@ -310,7 +312,7 @@ func (s *Store) GetHits(ctx context.Context, params api.HitQueryParams) (*api.Pa
 		if err := rows.Scan(
 			&hit.ID, &hit.SiteID, &hit.SessionID, &hit.PageID, &hit.Timestamp, &hit.Path, &hit.Hostname, &hit.Referrer,
 			&hit.UserAgent, &hit.ViewportWidth, &hit.ViewportHeight, &hit.ScreenWidth,
-			&hit.ScreenHeight, &hit.Language, &hit.CountryCode, &hit.Region, &hit.City, &hit.Provider, &hit.ASN, &hit.ASNOrg, &hit.UTMSource, &hit.UTMMedium, &hit.UTMCampaign, &hit.UTMTerm, &hit.UTMContent, &hit.QRCodeID, &hit.IsUnique, &hit.PaidClick, &hit.DeviceType, &hit.Browser,
+			&hit.ScreenHeight, &hit.Language, &hit.CountryCode, &hit.Region, &hit.City, &hit.Provider, &hit.ASN, &hit.ASNOrg, &hit.UTMSource, &hit.UTMMedium, &hit.UTMCampaign, &hit.UTMTerm, &hit.UTMContent, &hit.QRCodeID, &hit.IsUnique, &hit.PaidClick, &hit.StatusCode, &hit.DeviceType, &hit.Browser,
 		); err != nil {
 			return nil, err
 		}
@@ -364,7 +366,7 @@ func (s *Store) getHitsSingleScan(ctx context.Context, baseQuery string, args []
 			h.id, h.site_id, h.session_id, h.page_id, h.timestamp, h.path, h.hostname, h.referrer, h.user_agent,
 			h.viewport_width, h.viewport_height, h.screen_width, h.screen_height, h.language, h.country_code,
 			h.region, h.city, h.provider, h.asn, h.asn_org,
-			h.utm_source, h.utm_medium, h.utm_campaign, h.utm_term, h.utm_content, h.qr_code_id, h.is_unique, h.paid_click,
+			h.utm_source, h.utm_medium, h.utm_campaign, h.utm_term, h.utm_content, h.qr_code_id, h.is_unique, h.paid_click, h.status_code,
 			COALESCE(h.device_type, hk_device(h.user_agent, h.viewport_width)), COALESCE(h.browser, hk_browser(h.user_agent))
 		FROM (SELECT COUNT(*) AS total FROM matched) counts
 		LEFT JOIN (
@@ -395,7 +397,7 @@ func (s *Store) getHitsSingleScan(ctx context.Context, baseQuery string, args []
 			&hitID, &siteID, &sessionID, &pageID, &ts, &path, &hit.Hostname, &hit.Referrer,
 			&hit.UserAgent, &hit.ViewportWidth, &hit.ViewportHeight, &hit.ScreenWidth,
 			&hit.ScreenHeight, &hit.Language, &hit.CountryCode, &hit.Region, &hit.City, &hit.Provider, &hit.ASN, &hit.ASNOrg,
-			&hit.UTMSource, &hit.UTMMedium, &hit.UTMCampaign, &hit.UTMTerm, &hit.UTMContent, &hit.QRCodeID, &hit.IsUnique, &hit.PaidClick, &hit.DeviceType, &hit.Browser,
+			&hit.UTMSource, &hit.UTMMedium, &hit.UTMCampaign, &hit.UTMTerm, &hit.UTMContent, &hit.QRCodeID, &hit.IsUnique, &hit.PaidClick, &hit.StatusCode, &hit.DeviceType, &hit.Browser,
 		); err != nil {
 			return nil, err
 		}
@@ -482,6 +484,7 @@ func (s *Store) ExportHitsCSV(ctx context.Context, params api.HitQueryParams, w 
 		"qr_code_id",
 		"is_unique",
 		"paid_click",
+		"status_code",
 	}); err != nil {
 		return fmt.Errorf("failed to write csv header: %w", err)
 	}
@@ -498,7 +501,7 @@ func (s *Store) ExportHitsCSV(ctx context.Context, params api.HitQueryParams, w 
 			qrCodeID                                             uuid.NullUUID
 			viewportWidth, viewportHeight                        sql.NullInt32
 			screenWidth, screenHeight                            sql.NullInt32
-			asn                                                  sql.NullInt32
+			asn, statusCode                                      sql.NullInt32
 			isUnique, paidClick                                  sql.NullBool
 		)
 		if err := rows.Scan(
@@ -530,6 +533,7 @@ func (s *Store) ExportHitsCSV(ctx context.Context, params api.HitQueryParams, w 
 			&qrCodeID,
 			&isUnique,
 			&paidClick,
+			&statusCode,
 		); err != nil {
 			return fmt.Errorf("failed to scan export row: %w", err)
 		}
@@ -563,6 +567,7 @@ func (s *Store) ExportHitsCSV(ctx context.Context, params api.HitQueryParams, w 
 			nullUUID(qrCodeID),
 			nullBool(isUnique),
 			nullBool(paidClick),
+			nullInt32(statusCode),
 		}
 		if err := writer.Write(record); err != nil {
 			return fmt.Errorf("failed to write csv record: %w", err)
@@ -669,7 +674,7 @@ func (s *Store) buildHitExportQuery(ctx context.Context, params api.HitQueryPara
             h.id, h.site_id, h.session_id, h.page_id, h.timestamp, h.path, h.hostname, h.referrer, h.user_agent,
             h.viewport_width, h.viewport_height, h.screen_width, h.screen_height, h.language, h.country_code,
             h.region, h.city, h.provider, h.asn, h.asn_org,
-            h.utm_source, h.utm_medium, h.utm_campaign, h.utm_term, h.utm_content, h.qr_code_id, h.is_unique, h.paid_click
+            h.utm_source, h.utm_medium, h.utm_campaign, h.utm_term, h.utm_content, h.qr_code_id, h.is_unique, h.paid_click, h.status_code
 	` + baseQuery
 
 	return selectQuery, args, nil

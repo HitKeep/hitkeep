@@ -187,7 +187,8 @@
         "googleSearchConsoleAria": "Zur Google-Search-Console-Integration",
         "webVitals": "Web Vitals",
         "webVitalsAria": "Web-Vitals-Analyse öffnen",
-        "qrCodes": "QR codes"
+        "qrCodes": "QR codes",
+        "brokenLinks": "Defekte Links"
     },
     "overview": {
         "title": "Übersicht",
@@ -2392,7 +2393,11 @@
                 "title": "KI-Assistent für die Einrichtung nutzen",
                 "description": "Verbinde deinen Coding-Assistenten per MCP, damit er Tracking installiert, Hits prüft und Ziele direkt anlegt.",
                 "action": "Assistent verbinden"
-            }
+            },
+            "telClicksLabel": "Klicks auf Telefonlinks",
+            "telClicksDescription": "Erfasst tel_click ohne Telefonnummer. Stelle das aktualisierte Snippet bereit.",
+            "mailtoClicksLabel": "Klicks auf E-Mail-Links",
+            "mailtoClicksDescription": "Erfasst mailto_click ohne Adresse oder Nachricht. Stelle das aktualisierte Snippet bereit."
         }
     },
     "admin": {
@@ -4748,5 +4753,35 @@
         "missing": "Dieses Segment wurde gelöscht. Lade die Liste erneut.",
         "invalid": "Verwende einen Namen mit 1–80 Zeichen und 1–12 gültige Regeln mit Werten bis zu 512 Byte.",
         "unavailable": "Die Anfrage ist fehlgeschlagen. Versuche es erneut."
+    },
+    "brokenLinks": {
+        "columns": {
+            "path": "Fehlender Pfad",
+            "hits": "Seitenaufrufe",
+            "visitors": "Besucher",
+            "change": "Änderung",
+            "firstSeen": "Zuerst gesehen",
+            "lastSeen": "Zuletzt gesehen",
+            "status": "HTTP-Status"
+        },
+        "sources": {
+            "count": "{{hits}} von {{total}} fehlerhaften Seitenaufrufen in dieser Gruppe",
+            "title": "Verweisende Seiten",
+            "all": "Alle Quellen",
+            "internal": "Intern",
+            "external": "Extern",
+            "unknown": "Direkt oder unbekannt"
+        },
+        "new": "Neu",
+        "empty": {
+            "title": "Keine Treffer in diesem Zeitraum"
+        },
+        "setup": {
+            "title": "Noch keine Aufrufe von Fehlerseiten",
+            "description": "Moderne Browser melden 4xx- und 5xx-Seitenaufrufe automatisch über responseStatus. Setze für SPA-Routen oder ältere Browser vor dem Erfassen des Aufrufs <html data-hk-status=\"404\"> oder <html data-hk-404>. Sende bei serverseitiger Erfassung status_code mit dem HTML-Seitenaufruf. Erfasse jede Navigation nur einmal.",
+            "prompt": "Setze für SPA-Routen oder ältere Browser vor dem Erfassen des Aufrufs <html data-hk-status=\"404\"> oder <html data-hk-404>. Sende bei serverseitiger Erfassung status_code mit dem HTML-Seitenaufruf. Erfasse jede Navigation nur einmal."
+        },
+        "error": "Der Bericht zu defekten Links konnte nicht geladen werden.",
+        "allStatuses": "Alle Statuscodes"
     }
 }
