@@ -4,38 +4,43 @@ ARG GOLANG_VERSION=required-by-hk
 ARG NODE_VERSION=required-by-hk
 ARG NPM_VERSION
 
-FROM node:${NODE_VERSION}-bookworm AS frontend-dev
+# Run Node on the host build platform; Angular output is arch-independent,
+# avoiding QEMU emulation during cross-arch local-image builds.
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION}-bookworm-slim AS frontend-dev
 
 ARG NPM_VERSION
-RUN npm install --global "npm@${NPM_VERSION}"
+RUN --mount=type=cache,target=/root/.npm \
+    npm install --global "npm@${NPM_VERSION}"
 
 FROM frontend-dev AS frontend-builder
 
 WORKDIR /workspace/frontend/dashboard
 
-COPY frontend/dashboard/package.json frontend/dashboard/package-lock.json frontend/dashboard/.npmrc ./
-COPY frontend/dashboard/patches ./patches
+COPY --link frontend/dashboard/package.json frontend/dashboard/package-lock.json frontend/dashboard/.npmrc ./
+COPY --link frontend/dashboard/patches ./patches
 RUN --mount=type=cache,target=/root/.npm \
     npm ci --no-fund --no-audit
 
-COPY frontend/dashboard ./
-RUN mkdir -p /workspace/public && npm run build:prod
+COPY --link frontend/dashboard ./
+RUN --mount=type=cache,target=/workspace/frontend/dashboard/.angular/cache \
+    mkdir -p /workspace/public && npm run build:prod
 
 FROM golang:${GOLANG_VERSION} AS source-builder
 
-ARG GO_BUILD_TAGS
-ARG HITKEEP_VERSION="snapshot"
-
 WORKDIR /workspace
 
-COPY go.mod go.sum ./
+COPY --link go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod \
     go mod download
 
-# .dockerignore keeps the context to sources; go build compiles only what
-# cmd/hitkeep imports, so new or removed packages need no change here.
-COPY . .
-COPY --from=frontend-builder /workspace/public/ ./public/
+# Exclude frontend/ so dashboard edits do not invalidate the Go source layer;
+# .dockerignore keeps the context to sources, and go build compiles only what
+# cmd/hitkeep imports.
+COPY --exclude=frontend . .
+COPY --link --from=frontend-builder /workspace/public/ ./public/
+
+ARG GO_BUILD_TAGS
+ARG HITKEEP_VERSION="snapshot"
 
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
@@ -48,27 +53,15 @@ RUN --mount=type=cache,target=/go/pkg/mod \
       -o /out/hitkeep \
       ./cmd/hitkeep/main.go
 
-FROM --platform=$BUILDPLATFORM busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662 AS data-dir
+FROM --platform=$BUILDPLATFORM busybox@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4 AS data-dir
 
 RUN mkdir -p /var/lib/hitkeep/data
 
-FROM gcr.io/distroless/cc-debian13:nonroot@sha256:29ee70762214fe8190cea04ef1c0a84a8365879e047ce8f911ae5a5ab2355fa2 AS runtime
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:46bae1955087b0be4992274c775bbc94896c664fad4a45c0ab0cbbb6d4cf47ea AS runtime
 
-ARG HITKEEP_VERSION='snapshot'
-ARG HITKEEP_VARIANT='self-hosted'
-
-LABEL org.opencontainers.image.title="HitKeep" \
-    org.opencontainers.image.description="Privacy-first analytics for humans and AI agents, self-hosted or in EU/US cloud." \
-    org.opencontainers.image.url="https://hitkeep.com" \
-    org.opencontainers.image.source="https://github.com/HitKeep/hitkeep.git" \
-    org.opencontainers.image.version="${HITKEEP_VERSION}" \
-    org.opencontainers.image.authors="Pascale Beier (@PascaleBeier)" \
-    org.opencontainers.image.licenses="MIT" \
-    io.hitkeep.variant="${HITKEEP_VARIANT}"
-
-COPY --from=data-dir --chown=nonroot:nonroot /var/lib/hitkeep/data /var/lib/hitkeep/data
-
-COPY duckdbextensions/LICENSE.* /usr/share/licenses/hitkeep/
+# Distroless nonroot is UID/GID 65532; numeric IDs keep --link layers base-independent.
+COPY --link --from=data-dir --chown=65532:65532 /var/lib/hitkeep/data /var/lib/hitkeep/data
+COPY --link duckdbextensions/LICENSE.* /usr/share/licenses/hitkeep/
 
 WORKDIR /app
 
@@ -84,11 +77,23 @@ EXPOSE 8080 7946
 
 ENTRYPOINT ["hitkeep"]
 
+ARG HITKEEP_VERSION='snapshot'
+ARG HITKEEP_VARIANT='self-hosted'
+
+LABEL org.opencontainers.image.title="HitKeep" \
+    org.opencontainers.image.description="Privacy-first analytics for humans and AI agents, self-hosted or in EU/US cloud." \
+    org.opencontainers.image.url="https://hitkeep.com" \
+    org.opencontainers.image.source="https://github.com/HitKeep/hitkeep.git" \
+    org.opencontainers.image.version="${HITKEEP_VERSION}" \
+    org.opencontainers.image.authors="Pascale Beier (@PascaleBeier)" \
+    org.opencontainers.image.licenses="MIT" \
+    io.hitkeep.variant="${HITKEEP_VARIANT}"
+
 # Local builds compile from source inside BuildKit, so they work from macOS,
 # Linux, ARM64, and AMD64 without a host Go/CGo toolchain.
 FROM runtime AS local-image
 
-COPY --from=source-builder --chmod=755 /out/hitkeep /usr/local/bin/hitkeep
+COPY --link --from=source-builder --chmod=755 /out/hitkeep /usr/local/bin/hitkeep
 
 # CI remains the default target and packages its already-built, audited public
 # binaries. Cloud binaries are never copied into this release image.
@@ -96,4 +101,4 @@ FROM runtime AS release
 
 ARG TARGETARCH
 
-COPY --chmod=755 hitkeep-linux-${TARGETARCH} /usr/local/bin/hitkeep
+COPY --link --chmod=755 hitkeep-linux-${TARGETARCH} /usr/local/bin/hitkeep
