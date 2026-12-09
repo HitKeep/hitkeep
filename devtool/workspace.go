@@ -45,13 +45,14 @@ func resolveWorkspaceBase(path string) (Workspace, error) {
 		return Workspace{}, err
 	}
 	leasePath := filepath.Join(workspace.StateDir, "workspace.json")
-	if saved, loadErr := loadWorkspace(leasePath); loadErr == nil && saved.Ports.Backend != 0 && saved.Ports.E2E != 0 {
-		workspace.Ports = saved.Ports
-		setWorkspaceURLs(&workspace)
-		return workspace, nil
-	}
-	if err := os.MkdirAll(filepath.Join(workspace.StateDir, "runs"), 0o700); err != nil {
-		return Workspace{}, fmt.Errorf("create workspace state: %w", err)
+	if reader, err := lockExisting(filepath.Join(stateRoot, "workspace-ports.lock"), syscall.LOCK_SH); err == nil {
+		saved, loadErr := loadWorkspace(leasePath)
+		unlockStateRoot(reader)
+		if loadErr == nil && saved.Root == workspace.Root && saved.ID == workspace.ID && saved.Ports.Backend != 0 && saved.Ports.E2E != 0 {
+			workspace.Ports = saved.Ports
+			setWorkspaceURLs(&workspace)
+			return workspace, nil
+		}
 	}
 	lock, err := lockStateRoot(stateRoot, "workspace-ports")
 	if err != nil {
@@ -59,9 +60,13 @@ func resolveWorkspaceBase(path string) (Workspace, error) {
 	}
 	defer func() { unlockStateRoot(lock) }()
 
+	if err := os.MkdirAll(filepath.Join(workspace.StateDir, "runs"), 0o700); err != nil {
+		return Workspace{}, fmt.Errorf("create workspace state: %w", err)
+	}
 	changedLease := false
 	if saved, loadErr := loadWorkspace(leasePath); loadErr == nil {
 		workspace.Ports = saved.Ports
+		changedLease = saved.Root != workspace.Root || saved.ID != workspace.ID
 	}
 	if workspace.Ports.Backend == 0 {
 		workspace.Ports, err = allocatePorts(stateRoot, workspace.ID)
@@ -174,9 +179,8 @@ func ListWorkspaces(path string) ([]Workspace, error) {
 			workspace.DirtyCount = len(changedPaths)
 			workspace.ChangedPaths, workspace.ChangedPathsTruncated = boundedStrings(changedPaths, maxStructuredPaths)
 			workspace.ActiveRuns = runSummariesFromState(workspace.StateDir, true, 10)
-			var devRecord devSessionRecord
-			if raw, readErr := os.ReadFile(filepath.Join(workspace.StateDir, "dev", "session.json")); readErr == nil && json.Unmarshal(raw, &devRecord) == nil {
-				status := devRecord.DevStatus
+			app := App{workspace: workspace}
+			if status, err := app.devStatusUnlocked(); err == nil {
 				workspace.Dev = &status
 			}
 			workspaces[index] = workspace
@@ -367,6 +371,10 @@ func workspaceRootAlive(root string) bool {
 }
 
 func lockStateRoot(stateRoot, name string) (*os.File, error) {
+	return lockStateRootMode(stateRoot, name, syscall.LOCK_EX)
+}
+
+func lockStateRootMode(stateRoot, name string, mode int) (*os.File, error) {
 	if err := os.MkdirAll(stateRoot, 0o700); err != nil {
 		return nil, err
 	}
@@ -374,7 +382,7 @@ func lockStateRoot(stateRoot, name string) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
+	if err := syscall.Flock(int(file.Fd()), mode); err != nil {
 		_ = file.Close()
 		return nil, err
 	}

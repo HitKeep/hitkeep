@@ -9,8 +9,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -141,17 +142,22 @@ func (a *App) safeArtifactPath(path string) (string, os.FileInfo, error) {
 		return "", nil, err
 	}
 	relative, err := filepath.Rel(stateRoot, clean)
-	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+	if err != nil || relative == "." || !filepath.IsLocal(relative) {
 		return "", nil, fmt.Errorf("artifact path escapes workspace state: %s", path)
 	}
-	info, err := os.Lstat(clean)
+	realRoot, err := filepath.EvalSymlinks(stateRoot)
 	if err != nil {
 		return "", nil, err
 	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return "", nil, fmt.Errorf("artifact path is a symlink: %s", path)
+	realPath, err := filepath.EvalSymlinks(clean)
+	if err != nil {
+		return "", nil, err
 	}
-	return clean, info, nil
+	if realPath != filepath.Join(realRoot, relative) {
+		return "", nil, fmt.Errorf("artifact path contains a symlink: %s", path)
+	}
+	info, err := os.Lstat(clean)
+	return clean, info, err
 }
 
 func artifactDigest(path string, info os.FileInfo) (string, error) {
@@ -173,7 +179,19 @@ func artifactDigest(path string, info os.FileInfo) (string, error) {
 func (a *App) maintainArtifacts() artifactMaintenanceResult {
 	result := artifactMaintenanceResult{CheckedAt: time.Now().UTC()}
 	marker := filepath.Join(a.workspace.StateDir, "artifacts", ".last-maintenance")
-	if info, err := os.Stat(marker); err == nil && time.Since(info.ModTime()) < time.Hour {
+	if recentlyMaintained(marker, time.Hour) {
+		return result
+	}
+	lock, err := lockStateRootMode(a.workspace.StateDir, "artifact-index", syscall.LOCK_EX|syscall.LOCK_NB)
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		return result
+	}
+	if err != nil {
+		result.Error = err.Error()
+		return result
+	}
+	defer unlockStateRoot(lock)
+	if recentlyMaintained(marker, time.Hour) {
 		return result
 	}
 	index, err := a.loadArtifactIndex()
@@ -181,7 +199,31 @@ func (a *App) maintainArtifacts() artifactMaintenanceResult {
 		result.Error = err.Error()
 		return result
 	}
-	sort.SliceStable(index.Entries, func(i, j int) bool { return index.Entries[i].CreatedAt.After(index.Entries[j].CreatedAt) })
+	protected := map[string]bool{}
+	for _, entry := range index.Entries {
+		if entry.Kind == "run" && len(entry.ProtectedBy) > 0 {
+			protected[entry.OwnerID] = true
+		}
+	}
+	if err := a.pruneRunHistory(protected); err != nil {
+		result.Error = err.Error()
+		return result
+	}
+	runsDir := filepath.Join(a.workspace.StateDir, "runs")
+	index.Entries = slices.DeleteFunc(index.Entries, func(entry artifactEntry) bool {
+		if entry.Kind != "run" || filepath.Dir(entry.Path) != runsDir {
+			return false
+		}
+		_, err := os.Lstat(entry.Path)
+		return os.IsNotExist(err)
+	})
+	slices.SortStableFunc(index.Entries, func(a, b artifactEntry) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	root, err := os.OpenRoot(a.workspace.StateDir)
+	if err != nil {
+		result.Error = err.Error()
+		return result
+	}
+	defer root.Close()
 	keptScreenshots := 0
 	for position := range index.Entries {
 		entry := &index.Entries[position]
@@ -195,12 +237,16 @@ func (a *App) maintainArtifacts() artifactMaintenanceResult {
 		if safeErr != nil {
 			continue
 		}
-		quarantine := clean + ".quarantine"
-		if renameErr := os.Rename(clean, quarantine); renameErr != nil {
+		relative, err := filepath.Rel(a.workspace.StateDir, clean)
+		if err != nil {
 			continue
 		}
-		if removeErr := os.RemoveAll(quarantine); removeErr != nil {
-			_ = os.Rename(quarantine, clean)
+		quarantine := relative + ".quarantine"
+		if renameErr := root.Rename(relative, quarantine); renameErr != nil {
+			continue
+		}
+		if removeErr := root.RemoveAll(quarantine); removeErr != nil {
+			_ = root.Rename(quarantine, relative)
 			continue
 		}
 		entry.State = "stale"
@@ -210,7 +256,8 @@ func (a *App) maintainArtifacts() artifactMaintenanceResult {
 	index.UpdatedAt = result.CheckedAt
 	if err := writeJSONAtomic(a.artifactIndexPath(), index); err != nil {
 		result.Error = err.Error()
+	} else if err := writeJSONAtomic(marker, result.CheckedAt); err != nil {
+		result.Error = err.Error()
 	}
-	_ = os.WriteFile(marker, []byte(result.CheckedAt.Format(time.RFC3339Nano)), 0o600)
 	return result
 }

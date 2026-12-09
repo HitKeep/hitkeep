@@ -122,6 +122,15 @@ func TestGetRunReconcilesExitedWorker(t *testing.T) {
 	if got.Status != "failed" || got.PID != 0 || got.FinishedAt == nil || got.ExitCode == nil {
 		t.Fatalf("exited worker was not reconciled: %+v", got)
 	}
+	if _, err := app.QAPlan(t.Context(), "changed", "HEAD"); err != nil {
+		t.Fatal(err)
+	}
+	if stored, err := app.readRun(run.ID); err != nil || stored.Status != "running" || stored.PID != run.PID {
+		t.Fatalf("status or plan changed the durable record: %+v, %v", stored, err)
+	}
+	if _, err := os.Stat(filepath.Join(app.workspace.StateDir, "run-"+run.ID+".lock")); !os.IsNotExist(err) {
+		t.Fatalf("status or plan created a run lock: %v", err)
+	}
 }
 
 func TestValidateWorkspacePathRejectsEscapes(t *testing.T) {

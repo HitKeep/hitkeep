@@ -95,7 +95,7 @@ func cacheCommand(options *options) *cobra.Command {
 		return app.PruneCache(olderThan, apply)
 	})}
 	prune.Flags().BoolVar(&apply, "apply", false, "remove listed entries (default is dry run)")
-	prune.Flags().DurationVar(&olderThan, "older-than", 30*24*time.Hour, "minimum unused age")
+	prune.Flags().DurationVar(&olderThan, "older-than", 30*24*time.Hour, "minimum unused age for whole entries (oversized Go build caches use their own retention window)")
 	command.AddCommand(prune)
 	return command
 }

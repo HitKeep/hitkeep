@@ -471,3 +471,60 @@ func TestExecuteRunLateCancellationDoesNotRegressTerminal(t *testing.T) {
 	}
 	assertFinalizedRun(t, app, current)
 }
+
+func TestRunRetentionKeepsActiveAndRecentHistory(t *testing.T) {
+	app, _ := prepareFinalizationRun(t)
+	dir := filepath.Join(app.workspace.StateDir, "runs")
+	id := func(i int) string { return fmt.Sprintf("20261201T000000-%08x", i) }
+	for i := range retainedRuns + 2 {
+		status := "passed"
+		if i == 0 {
+			status = "running"
+		}
+		run := Run{ID: id(i), Status: status, Request: RunRequest{Kind: "qa"}, StartedAt: time.Unix(int64(i), 0), PID: os.Getpid()}
+		if i == 1 {
+			run.Status = "running"
+			run.PID = 1 << 30
+		}
+		if err := app.writeRun(run); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(filepath.Join(dir, id(i)+".json"), run.StartedAt, run.StartedAt); err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range []string{filepath.Join(dir, id(i)+".log"), filepath.Join(dir, id(i)+".go-test.log"), filepath.Join(app.workspace.StateDir, "run-"+id(i)+".lock")} {
+			if err := os.WriteFile(path, nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	orphan := filepath.Join(app.workspace.StateDir, "run-"+id(999)+".lock")
+	if err := os.WriteFile(orphan, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.prepareRunTempEnvironment(id(1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, id(1)), 0700); err != nil {
+		t.Fatal(err)
+	}
+	held := filepath.Join(app.workspace.StateDir, "run-"+id(888)+".lock")
+	f, err := lockStateRoot(app.workspace.StateDir, "run-"+id(888))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlockStateRoot(f)
+	if result := app.maintainArtifacts(); result.Error != "" {
+		t.Fatal(result.Error)
+	}
+	for _, path := range []string{orphan, filepath.Join(dir, id(1)), app.runTempRoot(id(1)), filepath.Join(dir, id(1)+".log"), filepath.Join(dir, id(1)+".go-test.log"), filepath.Join(dir, id(1)+".json"), filepath.Join(app.workspace.StateDir, "run-"+id(2)+".lock")} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("retired path remains %s: %v", path, err)
+		}
+	}
+	for _, path := range []string{held, filepath.Join(dir, id(0)+".json"), filepath.Join(dir, id(0)+".log"), filepath.Join(dir, id(2)+".go-test.log"), filepath.Join(app.workspace.StateDir, "run-"+id(0)+".lock")} {
+		if _, err := os.Stat(path); err != nil {
+			t.Error(err)
+		}
+	}
+}

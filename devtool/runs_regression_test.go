@@ -32,6 +32,10 @@ func TestStartRunDeduplicatesAtomicallyAcrossAppInstances(t *testing.T) {
 		apps[index] = app
 	}
 	starts := make([]RunStart, callers)
+	orphan := Run{ID: "old-launch", Status: "queued", Request: RunRequest{Kind: "setup"}}
+	if err := apps[0].writeRun(orphan); err != nil {
+		t.Fatal(err)
+	}
 	errorsByCaller := make([]error, callers)
 	ready := make(chan struct{})
 	var wait sync.WaitGroup
@@ -60,6 +64,9 @@ func TestStartRunDeduplicatesAtomicallyAcrossAppInstances(t *testing.T) {
 	}
 	if err := syscall.Kill(-run.PID, syscall.SIGKILL); err != nil {
 		t.Fatalf("stop test worker: %v", err)
+	}
+	if old, err := apps[0].GetRun(orphan.ID); err != nil || old.Status != "failed" {
+		t.Fatalf("abandoned launch = %+v, %v", old, err)
 	}
 }
 

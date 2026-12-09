@@ -30,7 +30,31 @@ cache_root=${HK_CACHE_DIR:-${state_root}/bin}
 bootstrap_cache_root=${state_root}/bootstrap
 bootstrap_mod_cache=${bootstrap_cache_root}/go-mod
 bootstrap_build_cache=${bootstrap_cache_root}/go-build
-mkdir -p "$cache_root" "$bootstrap_mod_cache" "$bootstrap_build_cache"
+# The inherited file description keeps the lease until the launcher or binary exits.
+lock_fd9() {
+  mode=$1
+  shift
+  if [ "$host_goos" = linux ] && command -v flock >/dev/null 2>&1; then
+    if [ "$mode" = x ]; then
+      flock -x -w 60 9
+      return $?
+    fi
+    flock -s 9 || return 1
+    [ "$#" -eq 0 ] || [ "$1" -ef /proc/self/fd/9 ] || return 75
+  else
+    perl -MFcntl=:flock -e '
+      open my $lease, "<&=9" or die $!;
+      my $exclusive = shift eq "x";
+      alarm 60 if $exclusive;
+      flock $lease, ($exclusive ? LOCK_EX : LOCK_SH) or die $!;
+      alarm 0;
+      if (@ARGV) {
+        my @held = stat $lease;
+        my @current = stat $ARGV[0];
+        exit 75 unless @current && $held[0] == $current[0] && $held[1] == $current[1];
+      }' "$mode" "$@"
+  fi
+}
 
 if command -v shasum >/dev/null 2>&1; then
   key=$(
@@ -49,28 +73,26 @@ else
 fi
 
 binary="$cache_root/hk-$key"
-if [ ! -x "$binary" ]; then
-  lock="$binary.lock"
-  attempts=0
-  while ! mkdir "$lock" 2>/dev/null; do
-    if [ -x "$binary" ]; then
-      break
-    fi
-    attempts=$((attempts + 1))
-    if [ "$attempts" -ge 600 ]; then
-      echo "timed out waiting for another hk bootstrap" >&2
-      exit 1
-    fi
-    sleep 0.1
-  done
-fi
-
-if [ ! -x "$binary" ]; then
+bootstrap() (
+  mkdir -p "$cache_root" "$bootstrap_cache_root"
+  exec 9<"$state_root"
+  lock_fd9 s
+  # Keep the shared lease on fd 8 while serializing builders of this binary cache.
+  exec 8<&9 9<>"$cache_root/.bootstrap.lock"
+  if ! lock_fd9 x; then
+    [ ! -x "$binary" ] || exit 0
+    echo "could not acquire the hk bootstrap lock within 60 seconds" >&2
+    exit 1
+  fi
+  [ ! -x "$binary" ] || exit 0
   temporary="$binary.tmp.$$"
-  trap 'rm -f "$temporary"; rmdir "$lock" 2>/dev/null || true' EXIT HUP INT TERM
+  trap 'rm -f "$temporary"' EXIT
   if command -v go >/dev/null 2>&1 && [ "$(go env GOVERSION 2>/dev/null || true)" = "go$go_version" ]; then
     (cd "$root" && go build -trimpath -ldflags "-X main.version=dev-$key" -o "$temporary" ./cmd/hk)
   elif command -v docker >/dev/null 2>&1; then
+    mkdir -p "$bootstrap_mod_cache" "$bootstrap_build_cache"
+    # A container may outlive a killed Docker client.
+    : > "$bootstrap_cache_root/.docker-cache"
     docker run --rm \
       --user "$(id -u):$(id -g)" \
       -e CGO_ENABLED=0 \
@@ -92,8 +114,20 @@ if [ ! -x "$binary" ]; then
   fi
   chmod 755 "$temporary"
   mv "$temporary" "$binary"
-  rmdir "$lock" 2>/dev/null || true
-  trap - EXIT HUP INT TERM
+)
+if [ ! -x "$binary" ]; then
+  bootstrap
 fi
 
-exec "$binary" "$@"
+# Pruning can retire an idle binary between its existence check and exec.
+launch_cached() {
+  lock_fd9 s "$binary" || return $?
+  exec "$binary" "$@"
+}
+launch_cached "$@" 9<"$binary" || {
+  status=$?
+  if [ "$status" -eq 75 ] || [ ! -x "$binary" ]; then
+    exec "$root/hk" "$@"
+  fi
+  exit "$status"
+}

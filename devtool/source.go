@@ -173,11 +173,7 @@ func (a *App) runFrontendFormatter(ctx context.Context, formatter, directory, mo
 	command := exec.CommandContext(ctx, formatter, mode) //nolint:gosec // executable is workspace-pinned and arguments are closed
 	command.Dir = directory
 	command.Env = a.commandEnvironment([]string{"NO_COLOR=1", "TERM=dumb"})
-	buffer := &boundedBuffer{limit: maxFixOutputBytes}
-	command.Stdout = buffer
-	command.Stderr = buffer
-	err := command.Run()
-	return buffer.Bytes(), err
+	return a.sourceCommandOutput(command)
 }
 
 func frontendChangedFiles(output []byte, workspaceRoot, frontendDir string) []string {
@@ -263,9 +259,18 @@ func (a *App) runGoFix(ctx context.Context, diff bool) ([]byte, error) {
 	command := exec.CommandContext(ctx, a.commandExecutable("go"), args...) //nolint:gosec // fixed managed executable and closed arguments
 	command.Dir = a.workspace.Root
 	command.Env = a.commandEnvironment([]string{"GOFLAGS=" + goFlagsForTags(variant.BuildTags)})
+	return a.sourceCommandOutput(command)
+}
+
+func (a *App) sourceCommandOutput(command *exec.Cmd) ([]byte, error) {
 	buffer := &boundedBuffer{limit: maxFixOutputBytes}
 	command.Stdout = buffer
 	command.Stderr = buffer
+	lease, err := a.leaseCommandCache(command)
+	if err != nil {
+		return nil, err
+	}
+	defer lease.Close()
 	runErr := command.Run()
 	return buffer.Bytes(), runErr
 }
