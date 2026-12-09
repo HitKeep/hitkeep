@@ -17,7 +17,7 @@ rollback_archive=""
 platform=""
 temp_dir="$(mktemp -d "${TMPDIR:-/tmp}/hitkeep-smoke.XXXXXX")"
 fixture_manifest="tests/fixtures/release-fixtures.json"
-rollback_helper_image="busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662"
+rollback_helper_image="busybox@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"
 
 fixture_bin=""
 fixture() {
