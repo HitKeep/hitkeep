@@ -31,14 +31,14 @@
         "@angular/forms": "^22.3.2",
         "@angular/platform-browser": "^22.3.2",
         "@angular/router": "^22.3.2",
-        "@fontsource-variable/lexend": "^5.3.0",
+        "@fontsource-variable/lexend": "^5.3.1",
         "@jsverse/transloco-locale": "^8.4.0",
         "@openng/icons": "^1.0.0",
-        "@openng/optimus-ui": "^2.2.0",
-        "@openng/optimus-ui-locale": "^2.2.0",
-        "@openng/optimus-ui-tailwindcss": "^2.2.0",
-        "@openng/optimus-ui-themes": "^2.2.0",
-        "@scalar/api-reference": "^1.86.1",
+        "@openng/optimus-ui": "^2.2.1",
+        "@openng/optimus-ui-locale": "^2.2.1",
+        "@openng/optimus-ui-tailwindcss": "^2.2.1",
+        "@openng/optimus-ui-themes": "^2.2.1",
+        "@scalar/api-reference": "^1.87.1",
         "@tailwindcss/postcss": "^4.3.5",
         "circle-flags": "^2.8.3",
         "echarts": "^6.1.0",
@@ -66,15 +66,15 @@
         "@vitest/browser-playwright": "^5.1.2",
         "@vitest/coverage-v8": "^5.1.2",
         "angular-eslint": "22.8.0",
-        "baseline-browser-mapping": "^2.11.41",
+        "baseline-browser-mapping": "^2.11.43",
         "esbuild": "0.28.2",
         "eslint": "^10.16.0",
         "jsdom": "^31.0.1",
-        "oxfmt": "^0.81.0",
+        "oxfmt": "^0.82.0",
         "playwright": "^1.65.2",
         "postcss": "^8.5.34",
         "typescript": "~6.0.3",
-        "typescript-eslint": "8.74.0",
+        "typescript-eslint": "8.75.0",
         "vitest": "^5.1.2"
     },
     "engines": {
@@ -96,10 +96,10 @@
     "overrides": {
         "vite": "8.3.8",
         "@jsverse/transloco-optimize": {
-            "glob": "^15.0.0"
+            "glob": "^15.0.3"
         },
         "@scalar/json-magic": {
-            "undici": "^8.14.0"
+            "undici": "^8.14.1"
         },
         "zod": "4.6.7"
     },
@@ -120,6 +120,6 @@
         "msgpackr-extract@3.0.7": true
     },
     "patchedDependencies": {
-        "@openng/optimus-ui@2.2.0": "patches/@openng/optimus-ui@2.2.0.patch"
+        "@openng/optimus-ui@2.2.1": "patches/@openng/optimus-ui@2.2.1.patch"
     }
 }
