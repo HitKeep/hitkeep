@@ -3,10 +3,12 @@ package devtool
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -27,78 +29,96 @@ type dockerVolume struct {
 }
 
 func (a *App) CacheStatus() (CacheReport, error) {
+	return a.cacheReport(false)
+}
+
+func (a *App) cacheReport(maintenance bool) (CacheReport, error) {
 	root := filepath.Dir(filepath.Dir(a.workspace.StateDir))
 	report := CacheReport{Root: root}
-	linkedSnapshots := activeFrontendSnapshots(root)
-
-	binaries, err := cacheChildren(filepath.Join(root, "bin"), "hk-binary", func(entry os.DirEntry) bool {
-		return !entry.IsDir() && strings.HasPrefix(entry.Name(), "hk-") && !strings.Contains(entry.Name(), ".tmp")
+	children := func(dir, kind string, include func(os.DirEntry) bool) ([]CacheEntry, error) {
+		return cacheChildren(dir, kind, !maintenance, include)
+	}
+	binaries, err := children(filepath.Join(root, "bin"), "hk-binary", func(entry os.DirEntry) bool {
+		return entry.Type().IsRegular() && strings.HasPrefix(entry.Name(), "hk-") && !strings.Contains(entry.Name(), ".tmp")
 	})
 	if err != nil {
 		return report, err
 	}
 	slices.SortFunc(binaries, func(left, right CacheEntry) int { return right.LastUsedAt.Compare(left.LastUsedAt) })
+	var running []string
+	if len(binaries) > 3 {
+		running = runningCacheBinaries()
+	}
 	for index := range binaries {
-		binaries[index].InUse = sameFilePath(binaries[index].Path, a.executable) || index < 3
+		binaries[index].InUse = sameFilePath(binaries[index].Path, a.executable) || index < 3 || binaryRunning(binaries[index].Key, running) || lockInUse(binaries[index].Path)
 		binaries[index].Prunable = !binaries[index].InUse
 	}
 	report.Entries = append(report.Entries, binaries...)
 
-	snapshots, err := cacheChildren(filepath.Join(root, "shared", "frontend"), "frontend-snapshot", func(entry os.DirEntry) bool {
-		return entry.IsDir() && !strings.HasSuffix(entry.Name(), ".lock")
-	})
-	if err != nil {
-		return report, err
-	}
-	for index := range snapshots {
-		snapshots[index].InUse = linkedSnapshots[filepath.Clean(snapshots[index].Path)]
-		snapshots[index].Prunable = !snapshots[index].InUse
-	}
-	report.Entries = append(report.Entries, snapshots...)
-
-	toolchains, err := cacheChildren(filepath.Join(root, "shared", "toolchains"), "managed-toolchain", func(entry os.DirEntry) bool {
+	toolchains, err := children(filepath.Join(root, "shared", "toolchains"), "managed-toolchain", func(entry os.DirEntry) bool {
 		return entry.IsDir() && !strings.HasPrefix(entry.Name(), ".")
 	})
 	if err != nil {
 		return report, err
 	}
-	managedPaths, managedPathsErr := a.managedToolchainPaths()
+	pinned, active := a.cacheOwners(root)
+	busy := active || !maintenance && lockInUse(root)
 	for index := range toolchains {
-		toolchains[index].InUse = managedPathsErr == nil && (sameFilePath(toolchains[index].Path, managedPaths.GoRoot) || sameFilePath(toolchains[index].Path, managedPaths.NodeRoot))
+		toolchains[index].InUse = pinned == nil || pinned[toolchains[index].Path] || busy || !strings.HasSuffix(toolchains[index].Key, "-"+runtime.GOOS+"-"+runtime.GOARCH)
 		toolchains[index].Prunable = !toolchains[index].InUse
 	}
 	report.Entries = append(report.Entries, toolchains...)
 
-	bootstrapCaches, err := cacheChildren(filepath.Join(root, "bootstrap"), "bootstrap-cache", func(entry os.DirEntry) bool {
-		return entry.IsDir() && (entry.Name() == "go-build" || entry.Name() == "go-mod")
-	})
-	if err != nil {
-		return report, err
-	}
-	report.Entries = append(report.Entries, bootstrapCaches...)
+	if !maintenance {
+		linkedSnapshots := activeFrontendSnapshots(root)
+		snapshots, err := children(filepath.Join(root, "shared", "frontend"), "frontend-snapshot", func(entry os.DirEntry) bool {
+			return entry.IsDir() && !strings.HasSuffix(entry.Name(), ".lock")
+		})
+		if err != nil {
+			return report, err
+		}
+		for index := range snapshots {
+			snapshots[index].InUse = busy || linkedSnapshots == nil || linkedSnapshots[snapshots[index].Key]
+			snapshots[index].Prunable = !snapshots[index].InUse
+		}
+		report.Entries = append(report.Entries, snapshots...)
 
+		bootstrapCaches, err := children(filepath.Join(root, "bootstrap"), "bootstrap-cache", func(entry os.DirEntry) bool {
+			return entry.IsDir() && (entry.Name() == "go-build" || entry.Name() == "go-mod")
+		})
+		if err != nil {
+			return report, err
+		}
+		bootstrapInUse := len(bootstrapCaches) > 0 && (lockInUse(root) || bootstrapBuildActive(root))
+		for i := range bootstrapCaches {
+			bootstrapCaches[i].InUse = bootstrapInUse
+			bootstrapCaches[i].Prunable = !bootstrapCaches[i].InUse
+		}
+		report.Entries = append(report.Entries, bootstrapCaches...)
+
+		report.Entries = append(report.Entries, a.dockerComposeCacheVolumes()...)
+	}
 	for _, name := range []string{"go-build", "go-mod", "npm", "playwright"} {
+		if maintenance && name != "go-build" {
+			continue
+		}
 		path := filepath.Join(root, "shared", name)
 		entry, statErr := cachePath(path, "managed-cache", name)
 		if statErr == nil {
-			entry.InUse = true
+			entry.InUse = name != "go-build" || busy
+			entry.Prunable = !entry.InUse && entry.Bytes > goBuildCacheLimit
 			report.Entries = append(report.Entries, entry)
 		} else if !os.IsNotExist(statErr) {
 			return report, statErr
 		}
 	}
 
-	report.Entries = append(report.Entries, a.dockerComposeCacheVolumes()...)
-
-	workspaces, err := cacheChildren(filepath.Join(root, "workspaces"), "workspace-state", func(entry os.DirEntry) bool { return entry.IsDir() })
+	workspaces, err := children(filepath.Join(root, "workspaces"), "workspace-state", func(entry os.DirEntry) bool { return entry.IsDir() })
 	if err != nil {
 		return report, err
 	}
 	for index := range workspaces {
-		lease, loadErr := loadWorkspace(filepath.Join(workspaces[index].Path, "workspace.json"))
-		active := len(runSummariesFromState(workspaces[index].Path, true, 1)) > 0
-		alive := loadErr == nil && workspaceRootAlive(lease.Root)
-		workspaces[index].InUse = workspaces[index].Key == a.workspace.ID || alive || active
+		workspaces[index].InUse = a.keepWorkspace(workspaces[index])
 		workspaces[index].Prunable = !workspaces[index].InUse
 	}
 	report.Entries = append(report.Entries, workspaces...)
@@ -127,22 +147,66 @@ func (a *App) PruneCache(olderThan time.Duration, apply bool) (CachePruneResult,
 }
 
 func (a *App) pruneCacheReport(report CacheReport, olderThan time.Duration, apply bool) (CachePruneResult, error) {
-	result := CachePruneResult{DryRun: !apply, OlderThan: olderThan.String()}
-	cutoff := time.Now().Add(-olderThan)
-	for _, entry := range report.Entries {
-		if entry.Prunable && entry.LastUsedAt.Before(cutoff) {
-			result.Candidates = append(result.Candidates, entry)
-			result.CandidateBytes += entry.Bytes
-		}
-	}
 	if !apply {
-		return result, nil
+		return a.applyCacheReport(report, olderThan, false, nil)
 	}
 	lock, err := lockStateRoot(report.Root, "cache-prune")
 	if err != nil {
-		return result, err
+		return CachePruneResult{}, err
 	}
 	defer unlockStateRoot(lock)
+	users, err := tryLockExisting(report.Root)
+	if err != nil && !errors.Is(err, syscall.EWOULDBLOCK) {
+		return CachePruneResult{}, err
+	}
+	defer unlockStateRoot(users)
+	return a.applyCacheReport(report, olderThan, true, users)
+}
+
+func (a *App) applyCacheReport(report CacheReport, olderThan time.Duration, apply bool, users *os.File) (CachePruneResult, error) {
+	result := CachePruneResult{DryRun: !apply, OlderThan: olderThan.String()}
+	cutoff := time.Now().Add(-olderThan)
+	var trimPlan []goCacheFile
+	for _, entry := range report.Entries {
+		if !entry.Prunable {
+			continue
+		}
+		if entry.Kind == "managed-cache" && entry.Key == "go-build" {
+			var err error
+			trimPlan, err = goBuildTrimPlan(entry.Path)
+			if err != nil {
+				return result, err
+			}
+			entry.Bytes = 0
+			for _, file := range trimPlan {
+				entry.Bytes += file.bytes
+			}
+			if entry.Bytes == 0 {
+				continue
+			}
+		} else if !entry.LastUsedAt.Before(cutoff) {
+			continue
+		}
+		result.Candidates = append(result.Candidates, entry)
+		result.CandidateBytes += entry.Bytes
+	}
+	if !apply || len(result.Candidates) == 0 {
+		return result, nil
+	}
+	root, err := os.OpenRoot(report.Root)
+	if err != nil {
+		return result, err
+	}
+	defer root.Close()
+	realRoot, err := filepath.EvalSymlinks(report.Root)
+	if err != nil {
+		return result, err
+	}
+	pinned, active := a.cacheOwners(report.Root)
+	var running []string
+	if slices.ContainsFunc(result.Candidates, func(e CacheEntry) bool { return e.Kind == "hk-binary" }) {
+		running = runningCacheBinaries()
+	}
 	for _, entry := range result.Candidates {
 		if entry.Kind == dockerComposeCacheKind {
 			if !a.removeDockerComposeCacheVolume(entry.Key) {
@@ -152,36 +216,131 @@ func (a *App) pruneCacheReport(report CacheReport, olderThan time.Duration, appl
 			result.RemovedBytes += entry.Bytes
 			continue
 		}
-		if !pathWithin(report.Root, entry.Path) {
+		if !pathWithin(report.Root, entry.Path) || filepath.Clean(entry.Path) == filepath.Clean(report.Root) {
 			return result, fmt.Errorf("refuse cache path outside managed root: %s", entry.Path)
 		}
+		realPath, err := filepath.EvalSymlinks(entry.Path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return result, err
+		}
+		relativePath, _ := filepath.Rel(report.Root, entry.Path)
+		if realPath != filepath.Join(realRoot, relativePath) {
+			return result, fmt.Errorf("refuse symlinked cache path: %s", entry.Path)
+		}
 		release := func() {}
-		removalPath := entry.Path
-		if entry.Kind == "frontend-snapshot" {
-			var acquired bool
-			release, acquired = trySnapshotLock(entry.Path + ".lock")
-			if !acquired {
+		removalPath := relativePath
+		switch entry.Kind {
+		case "workspace-state":
+			if retiredWorkspace.MatchString(entry.Key) {
+				break
+			}
+			// Serialize retiring a lease with opening or allocating that workspace.
+			ports, err := lockStateRootMode(report.Root, "workspace-ports", syscall.LOCK_EX|syscall.LOCK_NB)
+			if errors.Is(err, syscall.EWOULDBLOCK) {
 				continue
 			}
-			if activeFrontendSnapshots(report.Root)[filepath.Clean(entry.Path)] {
-				release()
+			if err != nil {
+				return result, err
+			}
+			if a.keepWorkspace(entry) {
+				unlockStateRoot(ports)
 				continue
 			}
-			removalPath = fmt.Sprintf("%s.prune-%d-%d", entry.Path, os.Getpid(), time.Now().UnixNano())
-			if renameErr := os.Rename(entry.Path, removalPath); renameErr != nil {
-				release()
+			retired := fmt.Sprintf("%s.prune-%d", relativePath, time.Now().UnixNano())
+			err = root.Rename(relativePath, retired)
+			unlockStateRoot(ports)
+			if err != nil {
+				return result, err
+			}
+			removalPath = retired
+		case "managed-toolchain":
+			if users == nil || active || pinned == nil || pinned[entry.Path] {
+				continue
+			}
+			installer, err := lockStateRootMode(filepath.Join(report.Root, "shared"), "managed-toolchains-"+runtime.GOOS+"-"+runtime.GOARCH, syscall.LOCK_EX|syscall.LOCK_NB)
+			if errors.Is(err, syscall.EWOULDBLOCK) {
+				continue
+			}
+			if err != nil {
+				return result, err
+			}
+			release = func() { unlockStateRoot(installer) }
+		case "managed-cache":
+			if entry.Key != "go-build" || users == nil || active {
+				continue
+			}
+			bytes, err := trimGoBuildCache(root, trimPlan)
+			if bytes > 0 {
+				entry.Bytes = bytes
+				result.Removed = append(result.Removed, entry)
+				result.RemovedBytes += bytes
+			}
+			if err != nil {
+				return result, err
+			}
+			continue
+		case "bootstrap-cache":
+			if users == nil || bootstrapBuildActive(report.Root) {
+				continue
+			}
+			fresh, err := cachePath(entry.Path, entry.Kind, entry.Key)
+			if err != nil {
+				return result, err
+			}
+			if !fresh.LastUsedAt.Before(cutoff) {
+				continue
+			}
+			if err := makeTreeOwnerWritable(root, relativePath); err != nil {
+				return result, err
+			}
+		case "hk-binary":
+			if binaryRunning(entry.Key, running) {
+				continue
+			}
+			f, err := tryLockExisting(entry.Path)
+			if err != nil {
+				continue
+			}
+			info, err := f.Stat()
+			if err != nil || !info.ModTime().Before(cutoff) {
+				unlockStateRoot(f)
+				continue
+			}
+			release = func() { unlockStateRoot(f) }
+		case "frontend-snapshot":
+			if users == nil || active {
+				continue
+			}
+			lock, err := lockStateRootMode(filepath.Dir(entry.Path), entry.Key, syscall.LOCK_EX|syscall.LOCK_NB)
+			if errors.Is(err, syscall.EWOULDBLOCK) {
+				continue
+			}
+			if err != nil {
+				return result, err
+			}
+			if linked := activeFrontendSnapshots(report.Root); linked == nil || linked[entry.Key] {
+				unlockStateRoot(lock)
+				continue
+			}
+			removalPath = fmt.Sprintf("%s.prune-%d-%d", relativePath, os.Getpid(), time.Now().UnixNano())
+			renameErr := root.Rename(relativePath, removalPath)
+			unlockStateRoot(lock)
+			if renameErr != nil {
 				if os.IsNotExist(renameErr) {
 					continue
 				}
 				return result, fmt.Errorf("retire managed cache %s: %w", entry.Path, renameErr)
 			}
-			release()
-			release = func() {}
-			if err := makeTreeOwnerWritable(removalPath); err != nil {
+			if err := makeTreeOwnerWritable(root, removalPath); err != nil {
 				return result, fmt.Errorf("prepare managed cache %s for removal: %w", entry.Path, err)
 			}
+		default:
+			return result, fmt.Errorf("unknown managed cache kind %q", entry.Kind)
 		}
-		removeErr := os.RemoveAll(removalPath)
+		removeErr := root.RemoveAll(removalPath)
 		release()
 		if removeErr != nil {
 			return result, fmt.Errorf("remove managed cache %s: %w", entry.Path, removeErr)
@@ -281,8 +440,8 @@ func validDockerVolumeName(name string) bool {
 	return true
 }
 
-func makeTreeOwnerWritable(root string) error {
-	rooted, err := os.OpenRoot(root)
+func makeTreeOwnerWritable(root *os.Root, path string) error {
+	rooted, err := root.OpenRoot(path)
 	if err != nil {
 		return err
 	}
@@ -302,7 +461,7 @@ func makeTreeOwnerWritable(root string) error {
 	})
 }
 
-func cacheChildren(root, kind string, include func(os.DirEntry) bool) ([]CacheEntry, error) {
+func cacheChildren(root, kind string, measure bool, include func(os.DirEntry) bool) ([]CacheEntry, error) {
 	entries, err := os.ReadDir(root)
 	if os.IsNotExist(err) {
 		return nil, nil
@@ -315,7 +474,23 @@ func cacheChildren(root, kind string, include func(os.DirEntry) bool) ([]CacheEn
 		if !include(child) {
 			continue
 		}
-		entry, err := cachePath(filepath.Join(root, child.Name()), kind, child.Name())
+		info, err := child.Info()
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		entry := CacheEntry{Path: filepath.Join(root, child.Name()), Kind: kind, Key: child.Name(), LastUsedAt: info.ModTime().UTC()}
+		if info.Mode().IsRegular() {
+			entry.Bytes = info.Size()
+		}
+		if measure && child.IsDir() {
+			entry, err = cachePath(entry.Path, kind, entry.Key)
+		}
+		if os.IsNotExist(err) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -347,24 +522,38 @@ func cachePath(path, kind, key string) (CacheEntry, error) {
 
 func activeFrontendSnapshots(stateRoot string) map[string]bool {
 	active := map[string]bool{}
-	paths, _ := filepath.Glob(filepath.Join(stateRoot, "workspaces", "*", "workspace.json"))
-	for _, leasePath := range paths {
-		workspace, err := loadWorkspace(leasePath)
-		if err != nil || !workspaceRootAlive(workspace.Root) {
+	frontend, err := filepath.EvalSymlinks(filepath.Join(stateRoot, "shared", "frontend"))
+	if err != nil {
+		return nil
+	}
+	workspaces := filepath.Join(stateRoot, "workspaces")
+	dirs, err := os.ReadDir(workspaces)
+	if err != nil {
+		return nil
+	}
+	for _, dir := range dirs {
+		if !dir.IsDir() || retiredWorkspace.MatchString(dir.Name()) {
 			continue
 		}
-		link, err := os.Readlink(filepath.Join(workspace.Root, "frontend", "dashboard", "node_modules"))
+		workspace, live, err := cacheWorkspace(filepath.Join(workspaces, dir.Name()))
 		if err != nil {
+			return nil
+		}
+		if !live {
 			continue
 		}
-		if !filepath.IsAbs(link) {
-			link = filepath.Join(workspace.Root, "frontend", "dashboard", link)
+		modules := filepath.Join(workspace.Root, "frontend", "dashboard", "node_modules")
+		target, err := filepath.EvalSymlinks(modules)
+		if os.IsNotExist(err) {
+			continue
 		}
-		link = filepath.Clean(link)
-		if filepath.Base(link) == "node_modules" {
-			link = filepath.Dir(link)
+		if err != nil {
+			return nil
 		}
-		active[link] = true
+		if relative, err := filepath.Rel(frontend, target); err == nil && filepath.IsLocal(relative) {
+			key, _, _ := strings.Cut(relative, string(filepath.Separator))
+			active[key] = true
+		}
 	}
 	return active
 }
@@ -378,19 +567,4 @@ func sameFilePath(left, right string) bool {
 func pathWithin(root, candidate string) bool {
 	relative, err := filepath.Rel(root, candidate)
 	return err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
-}
-
-func trySnapshotLock(path string) (func(), bool) {
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		return func() {}, false
-	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		_ = file.Close()
-		return func() {}, false
-	}
-	return func() {
-		_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
-		_ = file.Close()
-	}, true
 }

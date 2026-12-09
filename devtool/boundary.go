@@ -9,15 +9,8 @@ import (
 
 const productionCommandPackage = "./cmd/hitkeep"
 
-var developerPackagePrefixes = []string{"hitkeep/devtool", "hitkeep/devtool"}
-
 func isDeveloperPackage(packageName string) bool {
-	for _, prefix := range developerPackagePrefixes {
-		if packageName == prefix || strings.HasPrefix(packageName, prefix+"/") {
-			return true
-		}
-	}
-	return false
+	return packageName == "hitkeep/devtool" || strings.HasPrefix(packageName, "hitkeep/devtool/")
 }
 
 // ValidateProductionBoundary proves that no canonical production build variant
@@ -30,7 +23,12 @@ func (a *App) ValidateProductionBoundary(ctx context.Context) error {
 		command := exec.CommandContext(ctx, a.commandExecutable("go"), arguments...) //nolint:gosec // The executable and arguments come from closed catalogs.
 		command.Dir = a.workspace.Root
 		command.Env = a.commandEnvironment(nil)
+		lease, err := a.leaseCommandCache(command)
+		if err != nil {
+			return err
+		}
 		output, err := command.CombinedOutput()
+		_ = lease.Close()
 		if err != nil {
 			return fmt.Errorf("inspect %s production dependencies: %w: %s", variant.ID, err, boundedCommandOutput(output))
 		}

@@ -114,12 +114,14 @@ Formatting and pinned Go migrations are part of the developer platform rather th
 
 `fmt` owns Go and frontend formatting; Go remains the default scope for compatibility. `fix` owns pinned Go migrations. Their `check` modes are non-mutating and are what QA uses. The developer MCP does not expose source-rewrite tools, so an agent must make this mutation explicitly through the confined CLI and review the resulting diff.
 
-Shared dependency snapshots and workspace state are inspectable. Pruning is always a dry run unless `--apply` is supplied, and it can remove only hk-managed entries:
+Use `cache status` to inspect managed storage and `cache prune` to preview eligible entries. Add `--apply` to remove them.
 
 ```bash
 ./hk cache status
 ./hk cache prune
 ```
+
+When a finite run finishes, hk checks at most once a day for retired workspaces, unused toolchains, and old developer binaries. It keeps the three newest binaries and skips leased caches. Above 5 GiB, it trims the oldest Go build entries and gives entries used in the last 24 hours a grace period. Workspace artifact maintenance keeps the 50 most recently completed runs with their logs, plus active runs. An explicit cache prune can also reclaim idle bootstrap caches.
 
 ## Build and Smoke Test
 

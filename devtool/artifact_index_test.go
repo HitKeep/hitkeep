@@ -38,6 +38,13 @@ func TestArtifactIndexRejectsEscapesAndReconstructs(t *testing.T) {
 	if err := app.registerArtifactPaths("screenshot", "escape", "source", []string{link}); err == nil {
 		t.Fatal("symlink escape was indexed")
 	}
+	alias := filepath.Join(stateDir, "artifacts", "parent")
+	if err := os.Symlink(filepath.Dir(outside), alias); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := app.safeArtifactPath(filepath.Join(alias, filepath.Base(outside))); err == nil {
+		t.Fatal("artifact beneath a symlink was accepted")
+	}
 
 	if err := os.Remove(app.artifactIndexPath()); err != nil {
 		t.Fatal(err)
@@ -70,5 +77,33 @@ func TestRegisterArtifactPathsSkipsVirtualImageArtifacts(t *testing.T) {
 	}
 	if len(index.Entries) != 1 || index.Entries[0].Path != log {
 		t.Fatalf("unexpected indexed artifacts: %+v", index.Entries)
+	}
+}
+
+func TestMaintenanceDropsMissingRunLogsOnly(t *testing.T) {
+	app := &App{workspace: Workspace{StateDir: t.TempDir()}}
+	dir := filepath.Join(app.workspace.StateDir, "runs")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(dir, "old.log")
+	binary := filepath.Join(app.workspace.StateDir, "hitkeep")
+	for _, path := range []string{log, binary} {
+		if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := app.registerArtifactPaths("run", "old", "", []string{log, binary}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(log); err != nil {
+		t.Fatal(err)
+	}
+	if result := app.maintainArtifacts(); result.Error != "" {
+		t.Fatal(result.Error)
+	}
+	index, err := app.loadArtifactIndex()
+	if err != nil || len(index.Entries) != 1 || index.Entries[0].Path != binary {
+		t.Fatalf("retained index = %+v, %v", index, err)
 	}
 }

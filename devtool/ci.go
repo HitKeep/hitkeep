@@ -178,7 +178,12 @@ func (a *App) listGoPackages(ctx context.Context, variant Variant) ([]string, er
 	list := exec.CommandContext(ctx, a.commandExecutable("go"), "list", "-json", "./...") //nolint:gosec // fixed managed executable and arguments
 	list.Dir = a.workspace.Root
 	list.Env = a.commandEnvironment([]string{"GOFLAGS=" + goFlagsForTags(variant.BuildTags)})
+	lease, err := a.leaseCommandCache(list)
+	if err != nil {
+		return nil, err
+	}
 	output, err := list.Output()
+	_ = lease.Close()
 	if err != nil {
 		return nil, fmt.Errorf("list %s Go packages: %w", variant.ID, err)
 	}

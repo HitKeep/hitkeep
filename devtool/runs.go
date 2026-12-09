@@ -46,6 +46,17 @@ func (a *App) StartRun(ctx context.Context, request RunRequest) (RunStart, error
 		return RunStart{}, fmt.Errorf("inspect active runs: %w", err)
 	}
 	for _, existing := range runs {
+		// Older launchers could exit with a queued record before publishing a PID.
+		if existing.Status == "queued" && existing.PID == 0 {
+			existing.Status = "failed"
+			existing.Error = "run launcher exited before starting the worker"
+			existing.FinishedAt = new(time.Now().UTC())
+			existing.ExitCode = new(1)
+			if err := a.writeRun(existing); err != nil {
+				return RunStart{}, err
+			}
+			continue
+		}
 		if isTerminal(existing.Status) {
 			continue
 		}
@@ -70,11 +81,6 @@ func (a *App) StartRun(ctx context.Context, request RunRequest) (RunStart, error
 			run.GateResults = append(run.GateResults, GateResult{GateID: gateID, Status: "queued", LogPath: filepath.Join(a.workspace.StateDir, "runs", id+"."+gateID+".log")})
 		}
 	}
-	if err := a.writeRun(run); err != nil {
-		_ = a.removeRunTempRoot(id)
-		return RunStart{}, err
-	}
-
 	// Launch through the selected worktree so every durable worker uses source-fresh hk logic.
 	launcher := filepath.Join(a.workspace.Root, "hk")
 	if info, statErr := os.Stat(launcher); statErr != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
@@ -252,6 +258,11 @@ func (a *App) ExecuteRun(ctx context.Context, runID string) error {
 			a.watchRunCancellation(runContext, run.ID, cancel)
 		}()
 		defer func() { cancel(); <-watchStopped }()
+		lease, err := a.cacheUseLock()
+		if err != nil {
+			return err
+		}
+		defer lease.Close()
 		run.GateResults, err = a.executeRequest(runContext, run.ID, run.Request, logFile)
 		return err
 	}()
@@ -268,14 +279,11 @@ func (a *App) ExecuteRun(ctx context.Context, runID string) error {
 	fingerprint, _ := DeveloperSourceFingerprint(a.workspace.Root)
 	// Indexing and screenshot retention remain best effort (reused gates may have no new log).
 	_ = a.registerArtifactPaths("run", run.ID, fingerprint, paths)
-	_ = a.maintainArtifacts()
-
 	// Serialize cancellation's read/modify/write with cleanup and terminal publication.
 	lock, err := lockStateRoot(a.workspace.StateDir, "run-"+run.ID)
 	if err != nil {
 		return errors.Join(execErr, fmt.Errorf("lock run completion: %w", err))
 	}
-	defer unlockStateRoot(lock)
 	for _, path := range []string{a.runCancellationPath(run.ID), a.runReadyPath(run.ID)} {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			execErr = errors.Join(execErr, fmt.Errorf("remove run marker: %w", err))
@@ -300,19 +308,57 @@ func (a *App) ExecuteRun(ctx context.Context, runID string) error {
 		run.Status = "passed"
 	}
 	run.ExitCode = &exitCode
-	if err := a.writeRun(run); err != nil {
+	err = a.writeRun(run)
+	unlockStateRoot(lock)
+	if err != nil {
 		return errors.Join(execErr, err)
 	}
+	_ = a.maintainArtifacts()
+	a.maintainCache()
 	return execErr
 }
 
 func (a *App) GetRun(runID string) (Run, error) {
+	run, err := a.readRun(runID)
+	if err != nil || !exitedRunWorker(run) {
+		return run, err
+	}
+	// The worker may have published its terminal record after our first read.
+	run, err = a.readRun(runID)
+	if err != nil || !exitedRunWorker(run) {
+		return run, err
+	}
+	info, err := os.Stat(filepath.Join(a.workspace.StateDir, "runs", runID+".json"))
+	if err != nil {
+		return Run{}, err
+	}
+	lastUpdate := info.ModTime().UTC()
+	exitCode := 1
+	if run.Status == "cancelling" {
+		run.Status = "cancelled"
+		run.Error = "run worker exited after cancellation was requested"
+		exitCode = 130
+	} else {
+		run.Status = "failed"
+		run.Error = "run worker exited before recording completion"
+	}
+	run.PID = 0
+	run.ExitCode = &exitCode
+	run.FinishedAt = &lastUpdate
+	return run, nil
+}
+
+func (a *App) readRun(runID string) (Run, error) {
 	if err := validateRunID(runID); err != nil {
 		return Run{}, err
 	}
-	path := filepath.Join(a.workspace.StateDir, "runs", runID+".json")
+	root, err := os.OpenRoot(a.workspace.StateDir)
+	if err != nil {
+		return Run{}, err
+	}
+	defer root.Close()
 	var run Run
-	raw, err := os.ReadFile(path)
+	raw, err := root.ReadFile(filepath.Join("runs", runID+".json"))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return run, fmt.Errorf("run %q not found", runID)
@@ -322,10 +368,12 @@ func (a *App) GetRun(runID string) (Run, error) {
 	if err := json.Unmarshal(raw, &run); err != nil {
 		return run, fmt.Errorf("decode run: %w", err)
 	}
+	if run.ID != runID {
+		return Run{}, fmt.Errorf("run record ID does not match %q", runID)
+	}
 	if !finiteRunKind(run.Request.Kind) {
 		return Run{}, fmt.Errorf("run %q is not a finite operation", runID)
 	}
-	run = a.reconcileExitedWorker(run)
 	return run, nil
 }
 
@@ -341,10 +389,8 @@ func (a *App) ListRuns(limit int) ([]Run, error) {
 	slices.Reverse(paths)
 	runs := make([]Run, 0, min(limit, len(paths)))
 	for _, path := range paths {
-		var run Run
-		raw, readErr := os.ReadFile(path)
-		if readErr == nil && json.Unmarshal(raw, &run) == nil && finiteRunKind(run.Request.Kind) {
-			run = a.reconcileExitedWorker(run)
+		run, err := a.GetRun(strings.TrimSuffix(filepath.Base(path), ".json"))
+		if err == nil {
 			runs = append(runs, run)
 			if len(runs) >= limit {
 				break
@@ -354,29 +400,8 @@ func (a *App) ListRuns(limit int) ([]Run, error) {
 	return runs, nil
 }
 
-func (a *App) reconcileExitedWorker(run Run) Run {
-	if isTerminal(run.Status) || run.PID <= 0 || time.Since(run.StartedAt) < 2*time.Second {
-		return run
-	}
-	if err := syscall.Kill(run.PID, 0); err == nil || !errors.Is(err, syscall.ESRCH) {
-		return run
-	}
-	finished := time.Now().UTC()
-	exitCode := 1
-	if run.Status == "cancelling" {
-		run.Status = "cancelled"
-		run.Error = "run worker exited after cancellation was requested"
-		exitCode = 130
-		_ = os.Remove(a.runCancellationPath(run.ID))
-	} else {
-		run.Status = "failed"
-		run.Error = "run worker exited before recording completion"
-	}
-	run.PID = 0
-	run.ExitCode = &exitCode
-	run.FinishedAt = &finished
-	_ = a.writeRun(run)
-	return run
+func exitedRunWorker(run Run) bool {
+	return !isTerminal(run.Status) && run.PID > 0 && time.Since(run.StartedAt) >= 2*time.Second && processExited(run.PID)
 }
 
 func (a *App) TailLog(runID string, limit int) (LogTail, error) {
@@ -467,8 +492,9 @@ func (a *App) TailGateLogAfter(runID, gateID string, limit, cursor int) (LogTail
 }
 
 func (a *App) CancelRun(runID string) (Run, error) {
-	if err := validateRunID(runID); err != nil {
-		return Run{}, err
+	run, err := a.GetRun(runID)
+	if err != nil || isTerminal(run.Status) {
+		return run, err
 	}
 	lock, err := lockStateRoot(a.workspace.StateDir, "run-"+runID)
 	if err != nil {
@@ -476,7 +502,7 @@ func (a *App) CancelRun(runID string) (Run, error) {
 	}
 	defer unlockStateRoot(lock)
 
-	run, err := a.GetRun(runID)
+	run, err = a.GetRun(runID)
 	if err != nil {
 		return Run{}, err
 	}
@@ -1228,6 +1254,11 @@ func (a *App) runCommand(ctx context.Context, writer io.Writer, spec commandSpec
 	redacted := &redactingWriter{writer: writer}
 	command.Stdout = redacted
 	command.Stderr = redacted
+	lease, err := a.leaseCommandCache(command)
+	if err != nil {
+		return err
+	}
+	defer lease.Close()
 	runErr := command.Run()
 	flushErr := redacted.Flush()
 	if runErr != nil {
@@ -1309,10 +1340,10 @@ func runSummariesFromState(stateDir string, activeOnly bool, limit int) []RunSum
 	slices.Sort(paths)
 	slices.Reverse(paths)
 	var summaries []RunSummary
+	app := App{workspace: Workspace{StateDir: stateDir}}
 	for _, path := range paths {
-		var run Run
-		raw, err := os.ReadFile(path)
-		if err != nil || json.Unmarshal(raw, &run) != nil || !finiteRunKind(run.Request.Kind) || activeOnly && isTerminal(run.Status) {
+		run, err := app.GetRun(strings.TrimSuffix(filepath.Base(path), ".json"))
+		if err != nil || activeOnly && isTerminal(run.Status) {
 			continue
 		}
 		summaries = append(summaries, summarizeRun(run))

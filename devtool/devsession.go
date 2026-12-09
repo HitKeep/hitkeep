@@ -654,13 +654,9 @@ func (a *App) devStatusUnlocked() (DevStatus, error) {
 		return DevStatus{}, err
 	}
 	if devStateActive(record.State) && record.SupervisorPID > 0 && time.Since(record.UpdatedAt) > 2*time.Second && !processAlive(record.SupervisorPID) {
-		now := time.Now().UTC()
 		record.State = DevStateFailed
 		record.Error = "development supervisor exited before recording completion"
-		record.StoppedAt = &now
-		record.UpdatedAt = now
-		record.SupervisorPID = 0
-		_ = a.writeDevRecord(record)
+		record.StoppedAt = &record.UpdatedAt
 	}
 	return record.DevStatus, nil
 }

@@ -134,6 +134,9 @@ func TestDevStatusReconcilesExitedSupervisor(t *testing.T) {
 	if status.State != DevStateFailed || status.Error == "" || status.StoppedAt == nil {
 		t.Fatalf("exited supervisor was not reconciled: %+v", status)
 	}
+	if stored, err := app.readDevRecord(); err != nil || stored.State != record.State {
+		t.Fatalf("status changed the durable session: %+v, %v", stored, err)
+	}
 }
 
 func TestForegroundDevStopsEverythingOnCancellation(t *testing.T) {
