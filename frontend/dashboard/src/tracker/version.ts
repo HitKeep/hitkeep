@@ -1,1 +1,1 @@
-export const TRACKER_VERSION = '2.21.0'; // x-release-please-version
+export const TRACKER_VERSION = '2.21.1'; // x-release-please-version
