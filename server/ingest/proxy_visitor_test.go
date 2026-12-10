@@ -117,34 +117,65 @@ func TestProxyVisitorIPRoutes(t *testing.T) {
 	if err != nil || stats.TotalRequests != 2 {
 		t.Fatalf("AI fetch fallback records: %+v, %v", stats, err)
 	}
-	// The proxy address changes analytics metadata, while direct and explicit-ID
-	// browser requests continue to use the original session-counting inputs.
-	var previous api.Hit
-	for _, token := range []string{"", scoped, ""} {
-		r := httptest.NewRequest(http.MethodPost, "/ingest", strings.NewReader(fmt.Sprintf(`{"path":"/","ua":"Browser","session_id":%q}`, id)))
+	post := func(path, topic, body, peer, forwarded, token string) []byte {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		r.RemoteAddr = peer + ":80"
 		r.Header.Set("Origin", "https://example.com")
-		r.Header.Set("X-HitKeep-Visitor-IP", "8.8.8.8")
+		r.Header.Set("User-Agent", "Browser")
+		if forwarded != "" {
+			r.Header.Set("X-HitKeep-Visitor-IP", forwarded)
+		}
 		if token != "" {
 			r.Header.Set("Authorization", "Bearer "+token)
 		}
 		producer.messages = nil
-		mux.ServeHTTP(httptest.NewRecorder(), r)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != http.StatusAccepted {
+			t.Fatalf("%s returned %d", path, w.Code)
+		}
+		return producer.onlyMessage(t, topic)
+	}
+	pageview := func(peer, forwarded, token, browserID string) api.Hit {
+		t.Helper()
+		body := fmt.Sprintf(`{"path":"/","session_id":%q}`, browserID)
 		var hit api.Hit
-		if err := json.Unmarshal(producer.onlyMessage(t, "hits"), &hit); err != nil {
+		if err := json.Unmarshal(post("/ingest", "hits", body, peer, forwarded, token), &hit); err != nil {
 			t.Fatal(err)
 		}
-		if token != "" && (stringValue(hit.CountryCode) != "US" || stringValue(hit.City) != "Mountain View" || stringValue(hit.Provider) != "Google LLC" || hit.ASN == nil || *hit.ASN != 15169) {
-			t.Fatalf("forwarded metadata: %+v", hit)
-		}
-		if token == "" && hit.ASN != nil && *hit.ASN == 15169 {
-			t.Fatal("unauthenticated request used forwarded metadata")
-		}
-		if previous.SessionID != legacyuuid.Nil && previous.SessionID != hit.SessionID {
-			t.Fatal("IP override changed explicit-ID browser counting")
-		}
-		previous = hit
+		return hit
 	}
-
+	const visitor, edge = "8.8.8.8", "192.0.2.1"
+	direct := pageview(visitor, "", "", uuid.NewV7().String())
+	proxied := pageview(edge, visitor, scoped, id)
+	if direct.SessionID == legacyuuid.Nil || direct.SessionID != proxied.SessionID {
+		t.Fatal("direct and proxied pageviews from the same visitor must share a session")
+	}
+	if stringValue(proxied.CountryCode) != "US" || stringValue(proxied.City) != "Mountain View" || stringValue(proxied.Provider) != "Google LLC" || proxied.ASN == nil || *proxied.ASN != 15169 {
+		t.Fatalf("forwarded metadata: %+v", proxied)
+	}
+	if pageview(edge, "192.0.2.42", scoped, id).SessionID == proxied.SessionID {
+		t.Fatal("distinct visitor addresses behind the same proxy must have distinct sessions")
+	}
+	untrusted := pageview(edge, visitor, "", id)
+	if untrusted.SessionID != pageview(edge, "", "", id).SessionID || untrusted.SessionID == proxied.SessionID || (untrusted.ASN != nil && *untrusted.ASN == 15169) {
+		t.Fatal("an unauthenticated address must not affect session or network attribution")
+	}
+	for _, route := range []struct{ path, topic, body string }{
+		{"/ingest/event", "events", fmt.Sprintf(`{"n":"click","sid":%q}`, id)},
+		{"/ingest/web-vitals", "web_vitals", fmt.Sprintf(`{"n":"LCP","v":10,"p":"/","sid":%q,"pid":%q}`, id, id)},
+	} {
+		var record struct {
+			SessionID legacyuuid.UUID `json:"session_id"`
+		}
+		if err := json.Unmarshal(post(route.path, route.topic, route.body, edge, visitor, scoped), &record); err != nil {
+			t.Fatal(err)
+		}
+		if record.SessionID != direct.SessionID {
+			t.Fatalf("%s did not join the visitor's pageview session", route.path)
+		}
+	}
 }
 
 func proxyOAuthToken(t *testing.T, app *shared.Context, user, site legacyuuid.UUID, scope string) string {

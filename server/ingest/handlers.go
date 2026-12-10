@@ -610,10 +610,9 @@ type browserIngestContext struct {
 }
 
 type browserVisitor struct {
-	ip          string
-	country     string
-	addr        netip.Addr
-	sessionAddr netip.Addr // Browser counting always uses the original request IP.
+	ip      string
+	country string
+	addr    netip.Addr
 }
 
 func (h *handler) browserVisitor(r *http.Request, siteID uuid.UUID) browserVisitor {
@@ -622,10 +621,10 @@ func (h *handler) browserVisitor(r *http.Request, siteID uuid.UUID) browserVisit
 	addr, _ := shared.ParseAddr(ip)
 	if token := shared.BearerToken(r); token != "" {
 		if forwarded, ok := shared.ParseForwardedVisitorIP(r); ok && h.canForwardVisitorIP(r.Context(), token, siteID) {
-			return browserVisitor{ip: forwarded.String(), country: countryCodeFromVisitorAddr(forwarded), addr: forwarded, sessionAddr: addr}
+			return browserVisitor{ip: forwarded.String(), country: countryCodeFromVisitorAddr(forwarded), addr: forwarded}
 		}
 	}
-	return browserVisitor{ip: ip, country: shared.CountryCodeFromRequestWithIP(r, proxies, ip), addr: addr, sessionAddr: addr}
+	return browserVisitor{ip: ip, country: shared.CountryCodeFromRequestWithIP(r, proxies, ip), addr: addr}
 }
 
 func (h *handler) canForwardVisitorIP(ctx context.Context, token string, siteID uuid.UUID) bool {
@@ -770,7 +769,7 @@ func (h *handler) handleIngestLeader(w http.ResponseWriter, r *http.Request) {
 	device, browser := database.ClassifyHitAgent(resolvedUA, r.Header.Get("Sec-Ch-Ua-Mobile"), r.Header.Get("Sec-Ch-Ua-Platform"), payload.VPWidth)
 	hit := api.Hit{
 		SiteID:         site.ID,
-		SessionID:      h.visitors.resolveAddr(site.ID, ingest.sessionAddr, resolvedUA, payload.SessionID, now),
+		SessionID:      h.visitors.resolveAddr(site.ID, ingest.addr, resolvedUA, payload.SessionID, now),
 		PageID:         payload.PageID,
 		Timestamp:      now,
 		Path:           payload.Path,
@@ -904,7 +903,7 @@ func (h *handler) handleIngestWebVitalsLeader(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	vital.SessionID = h.visitors.resolveAddr(site.ID, ingest.sessionAddr, resolvedUA, vital.SessionID, vital.Timestamp)
+	vital.SessionID = h.visitors.resolveAddr(site.ID, ingest.addr, resolvedUA, vital.SessionID, vital.Timestamp)
 	if err := h.publishJSON("web_vitals", vital); err != nil {
 		shared.LoggerFromContext(r.Context()).Error("Failed to publish web vital to NSQ", "error", err, "site_id", site.ID)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
@@ -1028,7 +1027,7 @@ func (h *handler) handleIngestEventLeader(w http.ResponseWriter, r *http.Request
 	now := time.Now().UTC()
 	event := api.Event{
 		SiteID:         site.ID,
-		SessionID:      h.visitors.resolveAddr(site.ID, ingest.sessionAddr, resolvedUA, payload.SessionID, now),
+		SessionID:      h.visitors.resolveAddr(site.ID, ingest.addr, resolvedUA, payload.SessionID, now),
 		Name:           payload.Name,
 		Properties:     payload.Properties,
 		Timestamp:      now,
