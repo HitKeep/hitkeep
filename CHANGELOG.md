@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.21.1 (2026-12-10)
+
+## What's Changed
+* fix(ingest): resolve browser sessions using the authenticated visitor address by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/534
+* fix(teams): enforce current membership permissions on changes by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/536
+
+
+**Full Changelog**: https://github.com/HitKeep/hitkeep/compare/v2.21.0...v2.21.1
+
 ## 2.21.0 (2026-12-09)
 
 ## What's Changed
