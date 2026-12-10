@@ -23,6 +23,8 @@ const (
 )
 
 var ErrTenantMembershipRequired = errors.New("tenant membership required")
+var ErrTeamMemberForbidden = errors.New("team member change forbidden")
+var ErrTeamMemberNotFound = errors.New("team member not found")
 var ErrTeamLastOwner = errors.New("team must retain at least one owner")
 var ErrUserOnlyTeam = errors.New("user cannot leave their only team")
 var ErrTeamInviteAlreadyPending = errors.New("team invite already pending")
@@ -180,8 +182,12 @@ func (s *Store) IsTenantMember(ctx context.Context, tenantID, userID uuid.UUID) 
 }
 
 func (s *Store) GetTenantRole(ctx context.Context, tenantID, userID uuid.UUID) (string, error) {
+	return getTenantRole(ctx, s.db, tenantID, userID)
+}
+
+func getTenantRole(ctx context.Context, q tenantRowQueryer, tenantID, userID uuid.UUID) (string, error) {
 	var role string
-	err := s.db.QueryRowContext(ctx,
+	err := q.QueryRowContext(ctx,
 		`SELECT tm.role
 		FROM tenant_members tm
 		JOIN tenants t ON t.id = tm.tenant_id
@@ -190,7 +196,7 @@ func (s *Store) GetTenantRole(ctx context.Context, tenantID, userID uuid.UUID) (
 		tenantID, userID,
 	).Scan(&role)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("no access to tenant")
+		return "", ErrTenantMembershipRequired
 	}
 	if err != nil {
 		return "", fmt.Errorf("could not query tenant role: %w", err)

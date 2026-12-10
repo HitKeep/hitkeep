@@ -132,15 +132,8 @@ func (s *Store) ListTeamMembers(ctx context.Context, tenantID uuid.UUID) ([]api.
 func (s *Store) AddTeamMember(ctx context.Context, tenantID, userID uuid.UUID, role string, addedBy uuid.UUID) error {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
-	if err := s.requireAccountNotRemoving(ctx, userID); err != nil {
+	if err := s.requireTeamMembershipWritable(ctx, tenantID, userID); err != nil {
 		return err
-	}
-	closed, err := s.IsClosedCloudAccount(ctx, tenantID, "", "")
-	if err != nil {
-		return err
-	}
-	if closed {
-		return ErrAccountDeletionBlocked
 	}
 	role = strings.TrimSpace(strings.ToLower(role))
 	if role != TenantRoleOwner {
@@ -153,7 +146,7 @@ func (s *Store) AddTeamMember(ctx context.Context, tenantID, userID uuid.UUID, r
 		return fmt.Errorf("invalid tenant role")
 	}
 
-	_, err = s.db.ExecContext(ctx, `
+	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO tenant_members (tenant_id, user_id, role, added_by)
 		VALUES (?, ?, ?, ?)
 		ON CONFLICT (tenant_id, user_id) DO UPDATE SET
@@ -167,6 +160,73 @@ func (s *Store) AddTeamMember(ctx context.Context, tenantID, userID uuid.UUID, r
 	s.invalidateAllSiteRolesForUser(userID)
 
 	return nil
+}
+
+func (s *Store) requireTeamMembershipWritable(ctx context.Context, tenantID, userID uuid.UUID) error {
+	if err := s.requireAccountNotRemoving(ctx, userID); err != nil {
+		return err
+	}
+	closed, err := s.IsClosedCloudAccount(ctx, tenantID, "", "")
+	if err != nil {
+		return err
+	}
+	if closed {
+		return ErrAccountDeletionBlocked
+	}
+	return nil
+}
+
+// managedTeamMemberRole checks both current roles in the transaction that writes the change.
+func managedTeamMemberRole(ctx context.Context, tx *sql.Tx, teamID, actorID, targetID uuid.UUID) (string, error) {
+	actor, err := getTenantRole(ctx, tx, teamID, actorID)
+	if err != nil {
+		return "", err
+	}
+	if actor != TenantRoleOwner && actor != TenantRoleAdmin {
+		return "", ErrTeamMemberForbidden
+	}
+	target, err := getTenantRole(ctx, tx, teamID, targetID)
+	if errors.Is(err, ErrTenantMembershipRequired) {
+		return "", ErrTeamMemberNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	if !CanAssignTenantRole(actor, target) {
+		return "", ErrTeamMemberForbidden
+	}
+	return target, nil
+}
+
+func (s *Store) UpdateTeamMemberRole(ctx context.Context, teamID, actorID, targetID uuid.UUID, role string) (string, error) {
+	if actorID == targetID || (role != TenantRoleMember && role != TenantRoleAdmin) {
+		return "", ErrTeamMemberForbidden
+	}
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	if err := s.requireTeamMembershipWritable(ctx, teamID, targetID); err != nil {
+		return "", err
+	}
+	var previous string
+	err := s.Transact(ctx, func(tx *sql.Tx) error {
+		current, err := managedTeamMemberRole(ctx, tx, teamID, actorID, targetID)
+		if err != nil {
+			return err
+		}
+		if current == TenantRoleOwner {
+			if err := requireAnotherTeamOwner(ctx, tx, teamID, targetID); err != nil {
+				return err
+			}
+		}
+		previous = current
+		_, err = tx.ExecContext(ctx, `UPDATE tenant_members SET role=?, added_by=?, added_at=NOW() WHERE tenant_id=? AND user_id=?`, role, actorID, teamID, targetID)
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	s.invalidateAllSiteRolesForUser(targetID)
+	return previous, nil
 }
 
 func (s *Store) CreateTeamInvite(
@@ -705,9 +765,22 @@ func setActiveTenantTx(ctx context.Context, tx *sql.Tx, userID, tenantID uuid.UU
 }
 
 func (s *Store) RemoveTeamMember(ctx context.Context, tenantID, userID uuid.UUID) error {
+	return s.removeTeamMember(ctx, tenantID, userID, nil)
+}
+
+func (s *Store) RemoveTeamMemberAs(ctx context.Context, tenantID, actorID, targetID uuid.UUID) error {
+	return s.removeTeamMember(ctx, tenantID, targetID, &actorID)
+}
+
+func (s *Store) removeTeamMember(ctx context.Context, tenantID, userID uuid.UUID, actorID *uuid.UUID) error {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
 	err := s.Transact(ctx, func(tx *sql.Tx) error {
+		if actorID != nil {
+			if _, err := managedTeamMemberRole(ctx, tx, tenantID, *actorID, userID); err != nil {
+				return err
+			}
+		}
 		if err := requireAnotherTeamOwner(ctx, tx, tenantID, userID); err != nil {
 			return err
 		}
@@ -721,7 +794,7 @@ func (s *Store) RemoveTeamMember(ctx context.Context, tenantID, userID uuid.UUID
 			return fmt.Errorf("could not remove tenant member: %w", err)
 		}
 		if rowsAffected == 0 {
-			return fmt.Errorf("tenant member not found")
+			return ErrTeamMemberNotFound
 		}
 
 		if err := removeUserTenantScopedSiteAccessTx(ctx, tx, tenantID, userID); err != nil {
