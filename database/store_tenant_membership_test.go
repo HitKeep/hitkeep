@@ -2,7 +2,11 @@ package database
 
 import (
 	"context"
+	"errors"
+	"sync"
 	"testing"
+
+	"github.com/google/uuid"
 
 	"hitkeep/auth"
 )
@@ -219,5 +223,93 @@ func TestAcceptedTeamInviteMakesPendingSiteAccessEffective(t *testing.T) {
 	}
 	if role != auth.SiteViewer {
 		t.Fatalf("expected effective site role %q, got %q", auth.SiteViewer, role)
+	}
+}
+
+func TestManagedTeamMemberRoles(t *testing.T) {
+	t.Parallel()
+	s := setupTenantStore(t)
+	ctx := t.Context()
+	newUser := func(email string) uuid.UUID {
+		t.Helper()
+		id, err := s.CreateUser(ctx, email, "hash")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	owner := newUser("owner@example.test")
+	admin := newUser("admin@example.test")
+	member := newUser("member@example.test")
+	team, err := s.CreateTenant(ctx, owner, "Role review", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddTeamMember(ctx, team.ID, admin, TenantRoleAdmin, owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddTeamMember(ctx, team.ID, member, TenantRoleMember, owner); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		actor, target uuid.UUID
+		want          error
+	}{
+		{admin, owner, ErrTeamMemberForbidden},
+		{member, admin, ErrTeamMemberForbidden},
+		{uuid.New(), member, ErrTenantMembershipRequired},
+		{owner, uuid.New(), ErrTeamMemberNotFound},
+	} {
+		if _, err := s.UpdateTeamMemberRole(ctx, team.ID, tc.actor, tc.target, TenantRoleMember); !errors.Is(err, tc.want) {
+			t.Fatalf("role update returned %v, want %v", err, tc.want)
+		}
+		if err := s.RemoveTeamMemberAs(ctx, team.ID, tc.actor, tc.target); !errors.Is(err, tc.want) {
+			t.Fatalf("removal returned %v, want %v", err, tc.want)
+		}
+	}
+	if role, err := s.GetTenantRole(ctx, team.ID, owner); err != nil || role != TenantRoleOwner {
+		t.Fatalf("owner role after denials = %q, %v", role, err)
+	}
+	if err := s.RemoveTeamMemberAs(ctx, team.ID, owner, owner); !errors.Is(err, ErrTeamLastOwner) {
+		t.Fatalf("expected continuing ownership, got %v", err)
+	}
+	secondOwner := newUser("second-owner@example.test")
+	if err := s.AddTeamMember(ctx, team.ID, secondOwner, TenantRoleOwner, owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateTeamMemberRole(ctx, team.ID, admin, owner, TenantRoleMember); !errors.Is(err, ErrTeamMemberForbidden) {
+		t.Fatalf("role change with two owners returned %v", err)
+	}
+	if previous, err := s.UpdateTeamMemberRole(ctx, team.ID, admin, member, TenantRoleAdmin); err != nil || previous != TenantRoleMember {
+		t.Fatalf("member promotion returned %q, %v", previous, err)
+	}
+	if err := s.TransferTeamOwnership(ctx, team.ID, owner, member); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateTeamMemberRole(ctx, team.ID, admin, member, TenantRoleMember); !errors.Is(err, ErrTeamMemberForbidden) {
+		t.Fatalf("role change after transfer returned %v", err)
+	}
+
+	var wg sync.WaitGroup
+	outcomes := make(chan error, 2)
+	for _, pair := range [][2]uuid.UUID{{member, secondOwner}, {secondOwner, member}} {
+		wg.Go(func() {
+			_, err := s.UpdateTeamMemberRole(ctx, team.ID, pair[0], pair[1], TenantRoleMember)
+			outcomes <- err
+		})
+	}
+	wg.Wait()
+	close(outcomes)
+	var applied int
+	for err := range outcomes {
+		if err == nil {
+			applied++
+		} else if !errors.Is(err, ErrTeamMemberForbidden) {
+			t.Fatal(err)
+		}
+	}
+	if remaining, err := s.CountTeamOwners(ctx, team.ID); err != nil || applied != 1 || remaining != 1 {
+		t.Fatalf("changes applied=%d, owners=%d, err=%v", applied, remaining, err)
 	}
 }

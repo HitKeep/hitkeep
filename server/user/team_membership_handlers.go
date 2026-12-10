@@ -58,7 +58,6 @@ func (h *handler) handleAddTeamMember() http.HandlerFunc {
 
 		var targetUserID uuid.UUID
 		wasMember := false
-		previousRole := ""
 		requiresPasswordSetup := false
 		if user != nil {
 			targetUserID = user.ID
@@ -74,13 +73,7 @@ func (h *handler) handleAddTeamMember() http.HandlerFunc {
 				http.Error(w, "Cannot change your own role", http.StatusConflict)
 				return
 			}
-			if isMember {
-				wasMember = true
-				existingRole, roleErr := h.ctx.Store.GetTenantRole(r.Context(), teamID, targetUserID)
-				if roleErr == nil {
-					previousRole = existingRole
-				}
-			}
+			wasMember = isMember
 		} else {
 			requiresPasswordSetup = true
 			if h.ctx.Config.CloudHosted && !limitsBypassed {
@@ -107,7 +100,7 @@ func (h *handler) handleAddTeamMember() http.HandlerFunc {
 		}
 
 		if wasMember {
-			h.updateExistingTeamMember(w, r, teamID, actorID, targetUserID, email, role, previousRole)
+			h.updateExistingTeamMember(w, r, teamID, actorID, targetUserID, email, role)
 			return
 		}
 
@@ -115,16 +108,17 @@ func (h *handler) handleAddTeamMember() http.HandlerFunc {
 	}
 }
 
-func (h *handler) updateExistingTeamMember(w http.ResponseWriter, r *http.Request, teamID, actorID, targetUserID uuid.UUID, email, role, previousRole string) {
-	if err := h.ctx.Store.AddTeamMember(r.Context(), teamID, targetUserID, role, actorID); err != nil {
+func (h *handler) updateExistingTeamMember(w http.ResponseWriter, r *http.Request, teamID, actorID, targetUserID uuid.UUID, email, role string) {
+	previous, err := h.ctx.Store.UpdateTeamMemberRole(r.Context(), teamID, actorID, targetUserID, role)
+	if err != nil {
+		if writeTeamMemberMutationError(w, err) {
+			return
+		}
 		shared.LoggerFromContext(r.Context()).Error("Failed to update team member", "error", err, "team_id", teamID, "target_user_id", targetUserID, "actor_id", actorID)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
 	}
-	details := fmt.Sprintf("Member %s set to role %s", email, role)
-	if previousRole != "" {
-		details = fmt.Sprintf("Member %s role changed from %s to %s", email, previousRole, role)
-	}
+	details := fmt.Sprintf("Member %s role changed from %s to %s", email, previous, role)
 	targetID := targetUserID
 	h.appendTeamAudit(r, teamID, actorID, "member.role_updated", details, &targetID)
 
@@ -516,6 +510,20 @@ func (h *handler) handleArchiveTeam() http.HandlerFunc {
 	}
 }
 
+func writeTeamMemberMutationError(w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, database.ErrTenantMembershipRequired), errors.Is(err, database.ErrTeamMemberForbidden):
+		http.Error(w, "Access denied", http.StatusForbidden)
+	case errors.Is(err, database.ErrTeamMemberNotFound):
+		http.Error(w, "Team member not found", http.StatusNotFound)
+	case errors.Is(err, database.ErrTeamLastOwner):
+		http.Error(w, "Team must retain at least one owner", http.StatusBadRequest)
+	default:
+		return false
+	}
+	return true
+}
+
 func (h *handler) handleRemoveTeamMember() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		actorID := shared.GetUserIDFromContext(r)
@@ -533,36 +541,8 @@ func (h *handler) handleRemoveTeamMember() http.HandlerFunc {
 			return
 		}
 
-		actorRole, err := h.ctx.Store.GetTenantRole(r.Context(), teamID, actorID)
-		if err != nil || !canManageTeam(actorRole) {
-			http.Error(w, "Access denied", http.StatusForbidden)
-			return
-		}
-
-		targetRole, err := h.ctx.Store.GetTenantRole(r.Context(), teamID, targetUserID)
-		if err != nil {
-			http.Error(w, "Team member not found", http.StatusNotFound)
-			return
-		}
-		if !database.CanAssignTenantRole(actorRole, targetRole) {
-			http.Error(w, "Access denied", http.StatusForbidden)
-			return
-		}
-
-		ownerCount, err := h.ctx.Store.CountTeamOwners(r.Context(), teamID)
-		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to count team owners", "error", err, "team_id", teamID)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
-			return
-		}
-		if targetRole == database.TenantRoleOwner && ownerCount <= 1 {
-			http.Error(w, "Cannot remove last owner", http.StatusBadRequest)
-			return
-		}
-
-		if err := h.ctx.Store.RemoveTeamMember(r.Context(), teamID, targetUserID); err != nil {
-			if strings.Contains(strings.ToLower(err.Error()), "not found") {
-				http.Error(w, "Team member not found", http.StatusNotFound)
+		if err := h.ctx.Store.RemoveTeamMemberAs(r.Context(), teamID, actorID, targetUserID); err != nil {
+			if writeTeamMemberMutationError(w, err) {
 				return
 			}
 			shared.LoggerFromContext(r.Context()).Error("Failed to remove team member", "error", err, "team_id", teamID, "target_user_id", targetUserID, "actor_id", actorID)

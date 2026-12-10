@@ -586,7 +586,7 @@ func openAPIV1CorePaths() map[string]any {
 		"/api/user/teams/{id}/members": map[string]any{
 			"get": op([]string{"Teams"}, "List team members", "Lists members for the specified team.", secCookie(), []any{paramRef("#/components/parameters/teamID")}, nil,
 				map[string]any{"200": jsonSchemaResp("Team members", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/TeamMember"}})}),
-			"post": op([]string{"Teams"}, "Invite team member", "Creates a pending invite for a user or updates the role of an existing member.", secCookie(), []any{paramRef("#/components/parameters/teamID")},
+			"post": op([]string{"Teams"}, "Invite team member", "Creates an invitation or updates an existing member within the acting user’s team role permissions.", secCookie(), []any{paramRef("#/components/parameters/teamID")},
 				jsonBody(map[string]any{
 					"type": "object",
 					"properties": map[string]any{
@@ -604,8 +604,10 @@ func openAPIV1CorePaths() map[string]any {
 							"invite":    map[string]any{"$ref": "#/components/schemas/TeamInvite"},
 						},
 					}),
+					"400": errResp("Invalid request or last team owner"),
 					"403": errResp("Access denied"),
-					"409": errResp("Invite already pending"),
+					"404": errResp("Team member not found"),
+					"409": errResp("Invite or role change conflicts with current state"),
 				}),
 		},
 		"/api/user/teams/{id}/invites": map[string]any{
