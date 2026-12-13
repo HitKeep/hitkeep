@@ -27,7 +27,12 @@ describe('Search Console routing', () => {
         TestBed.configureTestingModule({
             imports: [
                 TranslocoTestingModule.forRoot({
-                    langs: { en: { searchConsole: { performance: 'Performance', states: { denied: 'Access denied', cancelled: 'Authorization cancelled' } }, integration: { googleSearchConsole: { labels: { connection: 'Connection' } } } } },
+                    langs: {
+                        en: {
+                            searchConsole: { performance: 'Performance', explore: { title: 'Explore' }, states: { denied: 'Access denied', cancelled: 'Authorization cancelled' } },
+                            integration: { googleSearchConsole: { labels: { connection: 'Connection' } } }
+                        }
+                    },
                     translocoConfig: { availableLangs: ['en'], defaultLang: 'en' }
                 })
             ],
@@ -56,6 +61,17 @@ describe('Search Console routing', () => {
         expect(harness.routeNativeElement?.textContent).toContain('Access denied');
         expect(harness.routeNativeElement?.querySelector('app-google-search-console-page')).toBeNull();
         expect(router.url).toBe('/search-console?tab=performance');
+        expect(service.getStatus).not.toHaveBeenCalled();
+        expect(service.listProperties).not.toHaveBeenCalled();
+    });
+
+    it('allows a viewer to open Explore directly without mounting Connection', async () => {
+        const harness = await RouterTestingHarness.create();
+        await harness.navigateByUrl('/search-console?tab=explore', SearchConsolePage);
+        await harness.fixture.whenStable();
+        expect(harness.routeNativeElement?.querySelector('app-search-console-explore')).toBeTruthy();
+        expect(harness.routeNativeElement?.querySelector('app-google-search-console-page')).toBeNull();
+        expect(service.getSiteMapping).toHaveBeenCalledTimes(1);
         expect(service.getStatus).not.toHaveBeenCalled();
         expect(service.listProperties).not.toHaveBeenCalled();
     });

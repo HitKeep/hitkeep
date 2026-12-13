@@ -13,9 +13,11 @@ import { GoogleSearchConsolePage } from '@pages/integration/google-search-consol
 import { injectReportRange } from '@services/report-range-preferences.service';
 import { injectSearchConsoleScope, supportsSearchConsoleFilters } from '@services/search-console-state';
 
+import { SearchConsoleExplore } from './explore';
+
 @Component({
     selector: 'app-search-console',
-    imports: [PageFrame, ReportRangeToolbar, TabsModule, MessageModule, ButtonModule, TranslocoPipe, GoogleSearchConsolePage, SearchConsoleDrilldown],
+    imports: [PageFrame, ReportRangeToolbar, TabsModule, MessageModule, ButtonModule, TranslocoPipe, GoogleSearchConsolePage, SearchConsoleDrilldown, SearchConsoleExplore],
     templateUrl: './search-console.html',
     changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -26,7 +28,10 @@ export class SearchConsolePage {
     private readonly reportRange = injectReportRange({ value: '28d' });
     protected readonly scope = injectSearchConsoleScope();
     protected readonly canConfigure = computed(() => this.scope()?.manageSite || this.scope()?.manageTeam);
-    protected readonly tab = computed(() => (this.query().get('tab') === 'connection' && this.canConfigure() ? 'connection' : 'performance'));
+    protected readonly tab = computed(() => {
+        const tab = this.query().get('tab');
+        return tab === 'explore' || (tab === 'connection' && this.canConfigure()) ? tab : 'performance';
+    });
     protected readonly notice = linkedSignal({ source: () => ({ scope: this.scope(), tab: this.tab() }), computation: (): string | null => null });
     protected readonly filters = injectRouteFilters();
     protected readonly supported = computed(() => !this.filters.invalid().length && supportsSearchConsoleFilters(this.filters.rules()));
@@ -65,7 +70,7 @@ export class SearchConsolePage {
     }
 
     protected changeTab(tab: string | number | undefined) {
-        if (tab === this.tab() || (tab !== 'performance' && !(tab === 'connection' && this.canConfigure()))) return;
+        if (tab === this.tab() || (tab !== 'performance' && tab !== 'explore' && !(tab === 'connection' && this.canConfigure()))) return;
         this.notice.set(null);
         void this.router.navigate([], { relativeTo: this.route, queryParams: { tab, oauth: null }, queryParamsHandling: 'merge' });
     }

@@ -2,7 +2,6 @@ package searchconsolereports
 
 import (
 	"cmp"
-	"context"
 	"encoding/base64"
 	"net/http"
 	"net/url"
@@ -78,15 +77,7 @@ func (h *handler) handleGetPerformance(w http.ResponseWriter, r *http.Request) {
 // Recheck authority and the owner-bound revision after the tenant transaction,
 // without holding the control store lifecycle lock during the scan or response.
 func (h *handler) writePerformance(w http.ResponseWriter, r *http.Request, mapping *database.GoogleSearchConsoleSiteMapping, report api.SearchConsolePerformance) {
-	if client, ok := r.Context().Value(shared.APIClientAuthKey).(*database.APIClientAuth); ok {
-		current, err := h.ctx.Store.RevalidateAPIClientAuth(r.Context(), client)
-		if err != nil || current == nil {
-			http.Error(w, "Access denied", http.StatusForbidden)
-			return
-		}
-		r = r.WithContext(context.WithValue(r.Context(), shared.APIClientAuthKey, current))
-	}
-	h.ctx.RequirePermission(auth.PermSiteView)(func(w http.ResponseWriter, r *http.Request) {
+	h.ctx.RecheckSiteView(func(w http.ResponseWriter, r *http.Request) {
 		current, err := h.ctx.Store.GetGoogleSearchConsoleSiteMappingForTeam(r.Context(), mapping.SiteID, mapping.TeamID)
 		if err != nil {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
