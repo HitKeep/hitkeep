@@ -29,6 +29,7 @@ import { aiCategoryLabel } from '@features/analytics/ai-category-labels';
 import { KpiComparisonCards } from '@features/analytics/components/kpi-comparison-cards';
 import { kpiBaseline, type KpiComparisonCard } from '@features/analytics/components/kpi-comparison-metric';
 import { MetricCardGroup, MetricCardGroupRowClick, MetricCardGroupTab } from '@features/analytics/components/metric-card-group';
+import { ChartToggle } from '@core/charts/chart-toggle';
 import { SeriesChart, SeriesChartPoint, SeriesDefinition } from '@features/analytics/components/series-chart';
 import { injectAIActivityQuery, type AIActivityQueryMode } from '@features/analytics/services/ai-activity-query';
 import { isIntradayPeriod, previousPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
@@ -80,6 +81,7 @@ interface AIAgentKpiCard extends KpiComparisonCard {
         CopyControl,
         ReportFilterToolbar,
         KpiComparisonCards,
+        ChartToggle,
         SeriesChart,
         MetricCardGroup,
         ExportSplitButton,

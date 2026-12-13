@@ -235,5 +235,28 @@ export function injectExploreReport() {
         })
     );
 
-    return { state, target, scope, latestDay: latestDay.asReadonly(), range, valid, setRange, zoomed, zoom, resetZoom, activeFilters, filter, clearFilters, table: table.asReadonly(), canSelectTable, selectTable, changeTable, report, page, loading, error, reload };
+    return {
+        state,
+        target,
+        scope,
+        latestDay: latestDay.asReadonly(),
+        range,
+        valid,
+        setRange,
+        zoomed,
+        zoom,
+        resetZoom,
+        activeFilters,
+        filter,
+        clearFilters,
+        table: table.asReadonly(),
+        canSelectTable,
+        selectTable,
+        changeTable,
+        report,
+        page,
+        loading,
+        error,
+        reload
+    };
 }

@@ -114,6 +114,7 @@
                 <p class="mb-2 text-sm text-muted-color">{{ 'searchConsole.states.gaps' | transloco }}</p>
                 }
                 <app-series-chart
+                    ariaLabelKey="searchConsole.sections.trend"
                     [data]="points"
                     [series]="chartSeries()"
                     [showZeroValues]="true"

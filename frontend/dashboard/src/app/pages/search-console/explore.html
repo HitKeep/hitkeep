@@ -130,12 +130,9 @@
 
     @if (view.zoomed() && !view.loading() && (view.error() || !hasDailyMetrics())) {
     <div>
-        <button type="button" pButton severity="secondary" size="small" [outlined]="true" [disabled]="zoomDisabled()" (click)="view.resetZoom()">
-            <i class="pi pi-undo" aria-hidden="true"></i>{{ 'chartZoom.reset' | transloco }}
-        </button>
+        <button type="button" pButton severity="secondary" size="small" [outlined]="true" [disabled]="zoomDisabled()" (click)="view.resetZoom()"><i class="pi pi-undo" aria-hidden="true"></i>{{ 'chartZoom.reset' | transloco }}</button>
     </div>
-    }
-    @if (view.report(); as report) {
+    } @if (view.report(); as report) {
     <section class="flex min-w-0 flex-col gap-3" [attr.aria-busy]="view.loading()" [attr.aria-label]="'searchConsole.sections.trend' | transloco">
         @if (showingPriorRange()) {
         <strong class="text-sm">{{ date(report.from) }} – {{ date(report.to) }}</strong>

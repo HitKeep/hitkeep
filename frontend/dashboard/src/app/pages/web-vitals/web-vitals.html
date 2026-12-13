@@ -116,6 +116,8 @@
                 }
             </div>
             <app-series-chart
+                ariaLabelKey="webVitals.chart.title"
+                [ariaMetric]="selectedMetric()"
                 [zoomEnabled]="true"
                 (rangeZoom)="reportRange.zoom($event)"
                 [currentPeriod]="loadedPeriod()"

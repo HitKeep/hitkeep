@@ -1,20 +1,21 @@
 <div class="surface-card rounded-xl border border-surface text-sm tabular-nums">
     @let comparison = previous(); @if (hasSearch()) {
     <div class="strip" role="group" [attr.aria-label]="'searchConsole.title' | transloco">
-        @for (metric of kpis(); track metric.key) {
+        @for (metric of kpis(); track metric.key) { @let separate = metric.key === 'ctr' || metric.key === 'average_position'; @let hint = separate ? ('searchConsole.overlay.soloHint' | transloco) : null;
         <button
             type="button"
             class="kpi"
-            [style.--series]="colors()[metric.key]"
-            [attr.aria-pressed]="active().includes(metric.key)"
-            [attr.aria-disabled]="active().length === 1 && active()[0] === metric.key ? true : null"
-            [attr.aria-description]="metric.value === null ? ('comparison.unavailable' | transloco) : null"
+            [seriesColor]="colors()[metric.key]"
+            [appChartToggle]="active().includes(metric.key)"
+            [locked]="active().length === 1 && active()[0] === metric.key"
+            [attr.aria-description]="metric.value === null ? ('comparison.unavailable' | transloco) : hint"
+            [attr.title]="hint"
             [disabled]="!metric.path"
-            (click)="toggle(metric.key)"
+            (toggled)="toggle(metric.key)"
         >
-            <span class="flex items-center gap-2 font-medium">
-                <span class="swatch" aria-hidden="true"></span>
-                {{ metric.label | transloco }}
+            <span class="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+                <span class="hk-chart-key" aria-hidden="true"></span>
+                {{ metric.label | transloco }} @if (separate) { <span aria-hidden="true" class="rounded border border-surface px-1 text-xs text-muted-color">{{ 'searchConsole.overlay.solo' | transloco }}</span> }
             </span>
             <span class="flex flex-wrap items-center justify-between gap-x-2">
                 <strong class="value">{{ metric.value ?? '—' }}</strong>
@@ -53,15 +54,15 @@
             <button
                 class="native"
                 type="button"
-                [style.--series]="colors()[metric.key]"
-                [attr.aria-pressed]="active().includes(metric.key)"
-                [attr.aria-disabled]="active().length === 1 && active()[0] === metric.key ? true : null"
+                [seriesColor]="colors()[metric.key]"
+                [appChartToggle]="active().includes(metric.key)"
+                [locked]="active().length === 1 && active()[0] === metric.key"
                 [attr.aria-description]="description"
                 [attr.title]="description"
                 [disabled]="metric.total === null"
-                (click)="toggle(metric.key)"
+                (toggled)="toggle(metric.key)"
             >
-                <span class="swatch" aria-hidden="true"></span>
+                <span class="hk-chart-key" aria-hidden="true"></span>
                 {{ metric.label | transloco }}
                 <strong>{{ metric.total === null ? '—' : formats().count.format(metric.total) }}</strong>
             </button>
@@ -74,7 +75,22 @@
             } }
         </div>
         } @if (series().length) {
-        <app-series-chart [data]="points()" [series]="series()" [showZeroValues]="true" [minInterval]="solo() ? 0 : 1" [valueFormatter]="valueFormatter()" design="line" />
+        <app-series-chart
+            ariaLabelKey="searchConsole.sections.trend"
+            [showLegend]="false"
+            [currentPeriod]="chartPeriod()"
+            [zoomEnabled]="zoomEnabled()"
+            [localZoom]="true"
+            [canResetZoom]="canResetZoom()"
+            (rangeZoom)="zoom($event)"
+            (zoomReset)="resetZoom()"
+            [data]="points()"
+            [series]="series()"
+            [showZeroValues]="true"
+            [minInterval]="solo() ? 0 : 1"
+            [valueFormatter]="valueFormatter()"
+            design="line"
+        />
         } @if (hasContext()) {
         <details class="mt-1">
             <summary class="cursor-pointer py-2 font-medium">{{ 'searchConsole.overlay.daily' | transloco }}</summary>
