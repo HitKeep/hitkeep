@@ -5,18 +5,31 @@ import (
 	"testing"
 )
 
-func TestRejectDeveloperDependencies(t *testing.T) {
-	if err := rejectDeveloperDependencies("self-hosted", "standard/library\nhitkeep/server\n"); err != nil {
+func TestProductionDependencies(t *testing.T) {
+	if err := checkProductionDependencies("self-hosted", "standard/library\nhitkeep/server/cloud\nhitkeep/devtools\n"); err != nil {
 		t.Fatalf("runtime-only dependency graph was rejected: %v", err)
 	}
 	for _, dependency := range []string{
 		"hitkeep/devtool",
 		"hitkeep/devtool/cli",
 		"hitkeep/devtool/devmcp",
-		"hitkeep/devtool/cli",
 	} {
-		if err := rejectDeveloperDependencies("cloud", dependency+"\n"); err == nil {
-			t.Fatalf("developer dependency %q was accepted", dependency)
+		for _, variant := range []string{"self-hosted", "cloud"} {
+			if err := checkProductionDependencies(variant, dependency+"\n"); err == nil {
+				t.Fatalf("%s accepted developer dependency %q", variant, dependency)
+			}
+		}
+	}
+	for _, dependency := range []string{
+		"github.com/stripe/stripe-go/v87",
+		"github.com/stripe/stripe-go/v87/webhook",
+		"codeberg.org/go-pdf/fpdf",
+	} {
+		if err := checkProductionDependencies("cloud", dependency); err != nil {
+			t.Fatal(err)
+		}
+		if err := checkProductionDependencies("self-hosted", "hitkeep/server\n"+dependency+"\n"); err == nil || !strings.Contains(err.Error(), dependency) {
+			t.Fatalf("missing self-hosted diagnostic for %q: %v", dependency, err)
 		}
 	}
 }
