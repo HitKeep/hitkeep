@@ -239,11 +239,11 @@ func (b *ReportContentBuilder) Build(ctx context.Context, request ReportContentR
 			var current, previous mailables.ReportStats
 			if err == nil {
 				current, err = reportStats(ctx, store, site.ID, request.RecipientUserID, request.PeriodStart, request.PeriodEnd,
-					database.SiteStatsSections{TopLists: !portfolio, Goals: true})
+					database.ReportStatsSections{Rankings: !portfolio, Goals: true})
 			}
 			if err == nil && compare {
 				previous, err = reportStats(ctx, store, site.ID, request.RecipientUserID, priorStart, priorEnd,
-					database.SiteStatsSections{Goals: portfolio})
+					database.ReportStatsSections{Goals: portfolio})
 			}
 			if err != nil {
 				if !portfolio || ctx.Err() != nil {
@@ -321,8 +321,8 @@ func (b *ReportContentBuilder) Build(ctx context.Context, request ReportContentR
 	}
 }
 
-func reportStats(ctx context.Context, store *database.Store, siteID, userID uuid.UUID, start, end time.Time, sections database.SiteStatsSections) (mailables.ReportStats, error) {
-	stats, err := store.GetSiteStatsSections(ctx, api.AnalyticsParams{
+func reportStats(ctx context.Context, store *database.Store, siteID, userID uuid.UUID, start, end time.Time, sections database.ReportStatsSections) (mailables.ReportStats, error) {
+	stats, err := store.GetReportStats(ctx, api.AnalyticsParams{
 		SiteID: siteID, UserID: userID, Start: start, End: inclusivePeriodEnd(start, end),
 	}, sections)
 	if err != nil {
