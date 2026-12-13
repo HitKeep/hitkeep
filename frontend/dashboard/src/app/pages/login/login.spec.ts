@@ -572,6 +572,45 @@ describe('Login', () => {
         expect(component['mfaHasEmailLink']()).toBe(true);
     });
 
+    it('submits only the displayed code and retains leading zeroes', async () => {
+        component['enterMfaState']({ status: 'mfa_required', challenge_token: 'both', factors: ['recovery_code', 'totp'] });
+        await fixture.whenStable();
+        const host = fixture.nativeElement as HTMLElement;
+        expect(host.querySelector('#mfaCode')?.getAttribute('autocomplete')).toBe('one-time-code');
+        expect(host.querySelector('#recoveryCode')).toBeNull();
+        expect(host.querySelector('[href^="/signup"]')).toBeNull();
+        component['loginForm'].mfaCode().control().setValue('012345');
+        component.onSubmit();
+        expect(authMock.verifyMfaTotp).toHaveBeenCalledWith('both', '012345');
+        expect(authMock.verifyMfaRecoveryCode).not.toHaveBeenCalled();
+    });
+
+    it('switches to a recovery code without retaining or submitting the authenticator code', async () => {
+        component['enterMfaState']({ status: 'mfa_required', challenge_token: 'both', factors: ['totp', 'recovery_code'] });
+        component['loginForm'].mfaCode().control().setValue('123456');
+        component['switchCodeMethod']();
+        await fixture.whenStable();
+        expect(fixture.nativeElement.querySelector('#mfaCode')).toBeNull();
+        expect(component['loginForm'].mfaCode().value()).toBe('');
+        component['loginForm'].recoveryCode().control().setValue('ABCD-EFGH');
+        component.onSubmit();
+        expect(authMock.verifyMfaRecoveryCode).toHaveBeenCalledWith('both', 'ABCD-EFGH');
+        expect(authMock.verifyMfaTotp).not.toHaveBeenCalled();
+    });
+
+    it('offers a fresh sign-in when the only factor is unavailable', async () => {
+        component['isPasskeySupported'].set(false);
+        component['loginForm'].password().control().setValue('test-only');
+        component['enterMfaState']({ status: 'mfa_required', challenge_token: 'one', factors: ['passkey'] });
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).toContain('login.errors.passkeyNotSupported');
+        expect(fixture.nativeElement.textContent).not.toContain('login.sendEmailLink');
+        component['restartSignIn']();
+        expect(component['isMfaRequired']()).toBe(false);
+        expect(component['loginForm'].password().value()).toBe('');
+        expect(component['isLoading']()).toBe(false);
+    });
+
     it('renders one MFA fallback divider for passkey and email-link alternatives', () => {
         component['isPasskeySupported'].set(true);
         component['mfaChallengeToken'].set('challenge-fallback');

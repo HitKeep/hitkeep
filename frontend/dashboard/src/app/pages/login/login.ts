@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
 
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -12,7 +12,6 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { InputTextModule } from '@openng/optimus-ui/inputtext';
 import { CheckboxModule } from '@openng/optimus-ui/checkbox';
-import { InputOtpModule } from '@openng/optimus-ui/inputotp';
 import { MessageModule } from '@openng/optimus-ui/message';
 
 import { AuthCard } from '@core/components/auth-card/auth-card';
@@ -44,7 +43,7 @@ const SESSION_END_NOTICES = {
 @Component({
     selector: 'app-login',
     standalone: true,
-    imports: [AuthCard, PasswordInput, AuthDivider, AuthMethods, Brand, ReactiveFormsModule, ButtonModule, InputTextModule, CheckboxModule, InputOtpModule, MessageModule, RouterLink, TranslocoPipe],
+    imports: [AuthCard, PasswordInput, AuthDivider, AuthMethods, Brand, ReactiveFormsModule, ButtonModule, InputTextModule, CheckboxModule, MessageModule, RouterLink, TranslocoPipe],
     templateUrl: './login.html',
     styleUrl: './login.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -96,8 +95,12 @@ export class Login {
     protected readonly mfaHasEmailLink = computed(() => this.mfaFactors().includes('email_link'));
     protected readonly mfaHasVisiblePasskey = computed(() => this.isPasskeySupported() && this.mfaHasPasskey());
     protected readonly mfaHasActionFallback = computed(() => this.mfaHasVisiblePasskey() || this.mfaHasEmailLink());
-    protected readonly mfaHasFallback = computed(() => this.mfaHasRecoveryCode() || this.mfaHasActionFallback());
-    protected readonly mfaShowsFallbackDivider = computed(() => this.mfaHasFallback() && (this.mfaHasTotp() || (this.mfaHasRecoveryCode() && this.mfaHasActionFallback())));
+    private readonly recoverySelected = signal(false);
+    private readonly challengeInput = viewChild<ElementRef<HTMLInputElement>>('challengeInput');
+    protected readonly usingRecovery = computed(() => this.mfaHasRecoveryCode() && (!this.mfaHasTotp() || this.recoverySelected()));
+    protected readonly hasCodeInput = computed(() => this.mfaHasTotp() || this.mfaHasRecoveryCode());
+    protected readonly sendingMfaLink = signal(false);
+    protected readonly mfaBusy = computed(() => this.oauth.resuming() || this.isLoading() || this.isPasskeyLoading() || this.sendingMfaLink());
     protected readonly showSignupLink = computed(() => Boolean(this.cloudStatus()?.hosted && this.cloudStatus()?.signup_enabled));
     protected readonly signupQueryParams = ((): { lang: string } | { returnUrl: string; lang?: string } | (CloudPurchaseIntent & { lang?: string; oauth?: string }) | null => {
         const params = this.route.snapshot.queryParamMap;
@@ -186,6 +189,7 @@ export class Login {
     protected readonly loginForm = compatForm(this.loginModel);
 
     constructor() {
+        afterRenderEffect(() => this.challengeInput()?.nativeElement.focus());
         this.destroyRef.onDestroy(() => this.abortPasskeyPrompt());
         // Browser history state can outlive the navigation that created it. Only
         // honour state carried by this router navigation, so a direct or reloaded
@@ -428,21 +432,16 @@ export class Login {
 
     onSubmit(event?: Event): void {
         event?.preventDefault();
-        if (this.oauth.resuming() || this.isLoading() || this.isPasskeyLoading() || this.isSSOLoading() || this.socialLoading()) return;
+        if (this.mfaBusy() || this.isSSOLoading() || this.socialLoading()) return;
         this.passkeyNotice.set(false);
         if (this.isMfaRequired()) {
-            if (this.mfaHasTotp()) {
-                this.verifyTotpMfa();
-                return;
-            }
-            if (this.mfaHasRecoveryCode()) {
-                this.verifyRecoveryCodeMfa();
-                return;
-            }
-            if (this.mfaHasPasskey()) {
+            if (this.usingRecovery()) return this.verifyRecoveryCodeMfa();
+            if (this.mfaHasTotp()) return this.verifyTotpMfa();
+            if (this.mfaHasVisiblePasskey()) {
                 void this.onPasskeyLogin();
                 return;
             }
+            if (this.mfaHasEmailLink()) return this.requestEmailLinkMfa();
             this.errorMessage.set('login.errors.unexpected');
             return;
         }
@@ -502,7 +501,7 @@ export class Login {
     }
 
     protected async onPasskeyLogin(): Promise<void> {
-        if (this.isPasskeyLoading() || this.isLoading() || this.oauth.resuming() || this.isSSOLoading() || this.socialLoading()) return;
+        if (this.mfaBusy() || this.isSSOLoading() || this.socialLoading()) return;
         if (!this.isPasskeySupported()) {
             this.errorMessage.set('login.errors.passkeyNotSupported');
             return;
@@ -512,6 +511,7 @@ export class Login {
         this.abortPasskeyPrompt(false);
         this.isPasskeyLoading.set(true);
         this.passkeyNotice.set(false);
+        this.infoMessage.set(null);
         this.errorMessage.set(null);
         await this.requestPasskey(false);
     }
@@ -520,7 +520,25 @@ export class Login {
         if (this.shouldAttemptConditionalPasskey(true)) void this.startConditionalPasskeyLogin();
     }
 
+    protected switchCodeMethod(): void {
+        if (this.mfaBusy() || !this.mfaHasTotp() || !this.mfaHasRecoveryCode()) return;
+        this.recoverySelected.update((selected) => !selected);
+        this.loginForm.mfaCode().control().reset('');
+        this.loginForm.recoveryCode().control().reset('');
+        this.errorMessage.set(null);
+        this.infoMessage.set(null);
+        this.passkeyNotice.set(false);
+    }
+
+    protected restartSignIn(): void {
+        if (this.mfaBusy()) return;
+        this.clearMfaState();
+        this.pendingSocialReturnUrl.set(null);
+        this.selectAuthMethod('password');
+    }
+
     protected clearMfaState(): void {
+        this.recoverySelected.set(false);
         this.mfaChallengeToken.set(null);
         this.mfaFactors.set([]);
         this.mfaPasskeyOptions.set(null);
@@ -630,6 +648,10 @@ export class Login {
             return;
         }
         const factors: MfaFactor[] = resp.factors && resp.factors.length > 0 ? resp.factors : resp.passkey ? ['passkey'] : ['totp'];
+        this.loginForm.password().control().reset('');
+        this.sessionEndReason.set(null);
+        this.passkeyNotice.set(false);
+        this.recoverySelected.set(false);
         this.mfaChallengeToken.set(resp.challenge_token);
         this.mfaFactors.set(factors);
         this.mfaPasskeyOptions.set(resp.passkey ?? null);
@@ -673,6 +695,7 @@ export class Login {
     }
 
     protected verifyRecoveryCodeMfa(): void {
+        if (this.mfaBusy() || !this.usingRecovery()) return;
         this.abortPasskeyPrompt();
         const challengeToken = this.mfaChallengeToken();
         if (!challengeToken) {
@@ -706,6 +729,8 @@ export class Login {
     }
 
     protected requestEmailLinkMfa(): void {
+        if (this.mfaBusy() || !this.mfaHasEmailLink()) return;
+        this.passkeyNotice.set(false);
         this.abortPasskeyPrompt();
         const challengeToken = this.mfaChallengeToken();
         if (!challengeToken) {
@@ -713,12 +738,12 @@ export class Login {
             return;
         }
 
-        this.isLoading.set(true);
+        this.sendingMfaLink.set(true);
         this.errorMessage.set(null);
         this.infoMessage.set(null);
         this.auth
             .requestMfaEmailLink(challengeToken, this.pendingSocialReturnUrl() ?? this.resolveReturnUrl())
-            .pipe(finalize(() => this.isLoading.set(false)))
+            .pipe(finalize(() => this.sendingMfaLink.set(false)))
             .subscribe({
                 next: () => {
                     this.infoMessage.set('login.emailLinkSent');

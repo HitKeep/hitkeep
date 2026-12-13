@@ -455,6 +455,14 @@
     gap: 0.5rem;
 }
 
+.hk-auth-code.p-inputtext {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.32em;
+    text-align: center;
+    font-size: 1.25rem;
+    min-height: 2.75rem;
+}
+
 .hk-auth-field-label {
     color: var(--p-text-color);
     font-size: 0.875rem;

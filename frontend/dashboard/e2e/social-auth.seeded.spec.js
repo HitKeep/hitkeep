@@ -31,7 +31,7 @@ test("deterministic social provider double reaches the existing MFA flow", async
     await page.route("**/api/auth/social/complete", async (route) => {
         completionPayload = route.request().postDataJSON();
         await route.fulfill({
-            json: { status: "mfa_required", challenge_token: "provider-double-challenge", factors: ["totp"] }
+            json: { status: "mfa_required", challenge_token: "provider-double-challenge", factors: ["totp", "recovery_code"] }
         });
     });
 
@@ -39,6 +39,25 @@ test("deterministic social provider double reaches the existing MFA flow", async
     await page.getByRole("button", { name: "Continue with Google" }).click();
 
     await expect(page.getByRole("heading", { name: "Two-factor verification" })).toBeVisible();
+    const otp = page.getByLabel("Authenticator code", { exact: true });
+    await expect(otp).toBeFocused();
+    await expect(otp).toHaveAttribute("autocomplete", "one-time-code");
+    await expect(page.getByRole("button", { name: "Email me a sign-in link" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Use recovery code" }).click();
+    const backup = page.getByLabel("Recovery code", { exact: true });
+    await expect(backup).toBeFocused();
+    await expect(otp).toHaveCount(0);
+    let submitted;
+    await page.route("**/api/auth/mfa/recovery-code/verify", (route) => {
+        submitted = route.request().postDataJSON();
+        return route.fulfill({ status: 401 });
+    });
+    await backup.fill("TEST-CODE");
+    await backup.press("Enter");
+    await expect(page.getByRole("alert")).toBeVisible();
+    expect(submitted).toMatchObject({ challenge_token: "provider-double-challenge", code: "TEST-CODE" });
+    await page.getByRole("button", { name: "Use an authenticator code" }).click();
+    await expect(otp).toBeFocused();
     expect(startPayload).toEqual({ flow: "login", return_url: "/", remember_me: false });
     expect(completionPayload).toEqual({ completion_token: "provider-double-token" });
 });

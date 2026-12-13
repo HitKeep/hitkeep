@@ -3,8 +3,8 @@
         <app-auth-card>
             <header class="hk-auth-header">
                 <app-brand size="large" />
-                <h1 id="login-title" class="hk-auth-title">{{ "login.signIn" | transloco }}</h1>
-                @if (authMode() !== 'password') {
+                <h1 id="login-title" class="hk-auth-title">{{ (isMfaRequired() ? "login.mfaTitle" : "login.signIn") | transloco }}</h1>
+                @if (!isMfaRequired() && authMode() !== 'password') {
                 <p class="hk-auth-subtitle">{{ authSubtitleKey() | transloco }}</p>
                 }
             </header>
@@ -83,49 +83,53 @@
                     [fluid]="true"
                     [disabled]="oauth.resuming() || isLoading() || isPasskeyLoading() || isSSOLoading() || socialLoading() !== null"
                 />
-                } @else {
-                <div class="hk-auth-field">
-                    <h2 class="text-base font-semibold text-[var(--p-text-color)] m-0">{{ "login.mfaTitle" | transloco }}</h2>
-                    <p class="hk-auth-subtitle">{{ "login.mfaSubtitle" | transloco }}</p>
-                </div>
-
-                @if (mfaHasTotp()) {
-                <div class="hk-auth-field">
-                    <label for="mfaCode" class="hk-auth-field-label">{{ "login.totpCodeLabel" | transloco }}</label>
-                    <p-inputotp inputId="mfaCode" [formControl]="loginForm.mfaCode().control()" [length]="6" [integerOnly]="true" [invalid]="loginForm.mfaCode().touched() && loginForm.mfaCode().invalid()" />
-                </div>
-
-                <p-button [label]="'login.verifyTotp' | transloco" type="submit" [loading]="isLoading() || oauth.resuming()" [fluid]="true" [disabled]="oauth.resuming() || isLoading() || isPasskeyLoading() || loginForm.mfaCode().invalid()" />
-                } @if (mfaHasFallback()) { @if (mfaShowsFallbackDivider()) {
-                <app-auth-divider labelKey="login.or" />
-                } @if (mfaHasRecoveryCode()) {
-
+                } @else { @if (usingRecovery()) {
                 <div class="hk-auth-field">
                     <label for="recoveryCode" class="hk-auth-field-label">{{ "login.recoveryCodeLabel" | transloco }}</label>
                     <input
+                        #challengeInput
                         pInputText
                         id="recoveryCode"
                         type="text"
                         autocapitalize="characters"
+                        autocomplete="off"
                         spellcheck="false"
                         [formControl]="loginForm.recoveryCode().control()"
                         [fluid]="true"
                         [placeholder]="'login.recoveryCodePlaceholder' | transloco"
-                        [class.ng-invalid]="loginForm.recoveryCode().touched() && loginForm.recoveryCode().invalid()"
-                        [class.ng-dirty]="loginForm.recoveryCode().dirty()"
+                        [attr.aria-invalid]="loginForm.recoveryCode().touched() && loginForm.recoveryCode().invalid() ? true : null"
                     />
                 </div>
-
+                } @else if (mfaHasTotp()) {
+                <div class="hk-auth-field">
+                    <label for="mfaCode" class="hk-auth-field-label">{{ "login.totpCodeLabel" | transloco }}</label>
+                    <input
+                        #challengeInput
+                        pInputText
+                        id="mfaCode"
+                        type="text"
+                        class="hk-auth-code"
+                        inputmode="numeric"
+                        autocomplete="one-time-code"
+                        maxlength="6"
+                        [fluid]="true"
+                        aria-describedby="mfa-help"
+                        [formControl]="loginForm.mfaCode().control()"
+                        [attr.aria-invalid]="loginForm.mfaCode().touched() && loginForm.mfaCode().invalid() ? true : null"
+                    />
+                    <small id="mfa-help" class="hk-auth-field-help">{{ "login.mfaSubtitle" | transloco }}</small>
+                </div>
+                } @if (hasCodeInput()) {
                 <p-button
-                    [label]="'login.verifyRecoveryCode' | transloco"
-                    type="button"
+                    [label]="(usingRecovery() ? 'login.verifyRecoveryCode' : 'login.verifyTotp') | transloco"
+                    type="submit"
                     [loading]="isLoading() || oauth.resuming()"
                     [fluid]="true"
-                    [disabled]="oauth.resuming() || isLoading() || isPasskeyLoading() || loginForm.recoveryCode().invalid()"
-                    (onClick)="verifyRecoveryCodeMfa()"
+                    [disabled]="mfaBusy() || (usingRecovery() ? loginForm.recoveryCode().invalid() : loginForm.mfaCode().invalid())"
                 />
+                } @if (hasCodeInput() && mfaHasActionFallback()) {
+                <app-auth-divider labelKey="login.or" />
                 } @if (mfaHasActionFallback()) {
-
                 <div class="hk-auth-actions-stack">
                     @if (mfaHasVisiblePasskey()) {
                     <p-button
@@ -133,34 +137,40 @@
                         type="button"
                         icon="pi pi-key"
                         [ariaLabel]="'login.signInWithPasskey' | transloco"
-                        severity="secondary"
-                        [outlined]="true"
+                        [severity]="hasCodeInput() ? 'secondary' : 'primary'"
+                        [outlined]="hasCodeInput()"
                         [fluid]="true"
                         [loading]="isPasskeyLoading()"
-                        [disabled]="oauth.resuming() || isLoading() || isPasskeyLoading()"
+                        [disabled]="mfaBusy()"
                         (onClick)="onPasskeyLogin()"
                     />
                     } @if (mfaHasEmailLink()) {
-
                     <p-button
                         [label]="'login.sendEmailLink' | transloco"
+                        [ariaLabel]="'login.sendEmailLink' | transloco"
                         type="button"
                         icon="pi pi-envelope"
+                        [loading]="sendingMfaLink()"
                         severity="secondary"
                         [outlined]="true"
                         [fluid]="true"
-                        [loading]="isLoading() || oauth.resuming()"
-                        [disabled]="oauth.resuming() || isLoading() || isPasskeyLoading()"
+                        [disabled]="mfaBusy()"
                         (onClick)="requestEmailLinkMfa()"
                     />
                     }
                 </div>
-                } } }
+                } @else if (!hasCodeInput()) {
+                <p-message severity="warn" role="alert">{{ 'login.errors.passkeyNotSupported' | transloco }}</p-message>
+                } @if (mfaHasTotp() && mfaHasRecoveryCode()) {
+                <button type="button" class="hk-auth-link hk-method-switch" [disabled]="mfaBusy()" (click)="switchCodeMethod()">{{ (usingRecovery() ? 'login.useAuthenticator' : 'login.verifyRecoveryCode') | transloco }}</button>
+                }
+                <button type="button" class="hk-auth-link-muted hk-method-switch" [disabled]="mfaBusy()" (click)="restartSignIn()">{{ 'password.forgot.backToSignIn' | transloco }}</button>
+                }
             </form>
         </app-auth-card>
 
         <footer class="hk-auth-footer">
-            @if (showSignupLink()) {
+            @if (!isMfaRequired() && showSignupLink()) {
             <p class="hk-auth-footer-text flex flex-wrap items-center justify-center gap-x-1 mb-2">
                 <span>{{ "login.cloudSignupPrompt" | transloco }}</span>
                 <a routerLink="/signup" [queryParams]="signupQueryParams" class="hk-auth-link">{{ "login.cloudSignupAction" | transloco }}</a>
