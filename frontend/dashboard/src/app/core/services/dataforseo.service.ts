@@ -24,8 +24,9 @@ export interface DataForSEOSelection {
 }
 
 export interface DataForSEOCitations {
-    mentions: number;
-    ai_search_volume: number;
+    no_data: boolean;
+    mentions: number | null;
+    ai_search_volume: number | null;
     cost_usd: number;
 }
 
@@ -103,16 +104,16 @@ export class DataForSEOService {
                     result.location_code !== location_code ||
                     result.language_code !== language_code ||
                     result.platform !== platform ||
-                    !Number.isSafeInteger(result.mentions) ||
-                    result.mentions < 0 ||
-                    !Number.isSafeInteger(result.ai_search_volume) ||
-                    result.ai_search_volume < 0 ||
+                    typeof result.no_data !== 'boolean' ||
+                    (result.no_data
+                        ? result.mentions !== null || result.ai_search_volume !== null
+                        : result.mentions === null || !Number.isSafeInteger(result.mentions) || result.mentions < 0 || result.ai_search_volume === null || !Number.isSafeInteger(result.ai_search_volume) || result.ai_search_volume < 0) ||
                     !Number.isFinite(result.cost_usd) ||
                     result.cost_usd < 0
                 ) {
                     throw new Error('Invalid DataForSEO citations response');
                 }
-                return { mentions: result.mentions, ai_search_volume: result.ai_search_volume, cost_usd: result.cost_usd };
+                return { no_data: result.no_data, mentions: result.mentions, ai_search_volume: result.ai_search_volume, cost_usd: result.cost_usd };
             })
         );
     }

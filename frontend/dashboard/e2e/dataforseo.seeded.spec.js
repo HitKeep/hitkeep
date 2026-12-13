@@ -141,7 +141,7 @@ test("DataForSEO keyboard review confirms just one paid lookup on mobile", async
         requests.push(request.postDataJSON());
         const target = { revision, site_id: site.id, domain: site.domain, ...market, platform: "chat_gpt" };
         expect(requests[0]).toEqual({ ...target, confirm_paid: true, request_id: expect.any(String) });
-        await route.fulfill({ json: { team_id, ...target, mentions: 1234, ai_search_volume: 5678, cost_usd: 0.109 } });
+        await route.fulfill({ json: { team_id, ...target, no_data: false, mentions: 1234, ai_search_volume: 5678, cost_usd: 0.109 } });
     });
 
     await login(page, "/integration/dataforseo");

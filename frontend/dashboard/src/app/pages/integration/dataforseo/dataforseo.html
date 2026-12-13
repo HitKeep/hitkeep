@@ -65,6 +65,7 @@
                         </p>
                         @if (result === 'review') {
                         <div id="dataforseo-estimate">
+                            <p class="mb-1 mt-0">{{ 'integration.dataforseo.citations.saved' | transloco }}</p>
                             {{ 'integration.dataforseo.citations.estimate' | transloco: { cost: usd().format(0.101) } }}
                             <a href="https://dataforseo.com/pricing/ai-optimization/llm-mentions" target="_blank" rel="noopener noreferrer" class="font-medium text-primary hover:underline">
                                 {{ 'integration.dataforseo.citations.pricing' | transloco }} <i class="pi pi-external-link text-xs" aria-hidden="true"></i>
@@ -78,6 +79,12 @@
                         </div>
                         } @else { @if (result) {
                         <dl class="m-0 grid min-w-0 gap-3 sm:grid-cols-3" role="status">
+                            @if (result.no_data || result.mentions === null || result.ai_search_volume === null) {
+                            <div class="sm:col-span-2">
+                                <dt class="text-muted-color">{{ 'integration.dataforseo.citations.title' | transloco }}</dt>
+                                <dd class="m-0">{{ 'integration.dataforseo.citations.noData' | transloco }}</dd>
+                            </div>
+                            } @else {
                             <div>
                                 <dt class="text-muted-color">{{ 'integration.dataforseo.citations.mentions' | transloco }}</dt>
                                 <dd class="m-0 text-lg font-semibold tabular-nums">{{ result.mentions | translocoDecimal }}</dd>
@@ -86,6 +93,7 @@
                                 <dt class="text-muted-color">{{ 'integration.dataforseo.citations.volume' | transloco }}</dt>
                                 <dd class="m-0 text-lg font-semibold tabular-nums">{{ result.ai_search_volume | translocoDecimal }}</dd>
                             </div>
+                            }
                             <div>
                                 <dt class="text-muted-color">{{ 'integration.dataforseo.citations.cost' | transloco }}</dt>
                                 <dd class="m-0 text-lg font-semibold tabular-nums">{{ usd().format(result.cost_usd) }}</dd>

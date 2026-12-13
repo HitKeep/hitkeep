@@ -356,6 +356,15 @@
             "complete": "Klaar."
         },
         "tools": {
+            "searchPerformance": "Zoekprestaties",
+            "searchContext": "Zoekverkeer en siteverkeer",
+            "searchLandings": "Resultaten van landingspagina’s",
+            "dataForSeo": "Opgeslagen AI-bronvermeldingen",
+            "aiActivity": "AI-activiteit",
+            "visibleTime": "Zichtbare tijd",
+            "trackingStatus": "Trackingstatus",
+            "excludedCrawlers": "Uitgesloten crawlers",
+            "ga4Views": "Geïmporteerde GA4-weergaven",
             "siteOverview": "Siteoverzicht",
             "eventNames": "Eventnamen",
             "eventBreakdown": "Eventuitsplitsing",
@@ -3945,6 +3954,8 @@
                 "unavailable": "HitKeep kon het verzoek niet voltooien. Probeer het later opnieuw."
             },
             "citations": {
+                "noData": "Geen bijpassende brongegevens voor deze markt.",
+                "saved": "Wie de site mag bekijken, ziet de laatste 100 controles van de afgelopen 90 dagen.",
                 "invalid": "Er is geen betaalde aanvraag verstuurd. Controleer de markt en gebruik een openbaar domein van maximaal 63 tekens zonder www.",
                 "title": "AI-bronvermeldingen",
                 "hint": "Kies een markt en platform voor {{domain}}. Controleer de kosten voor je de aanvraag verstuurt.",

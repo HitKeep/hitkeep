@@ -163,7 +163,7 @@ describe('DataForSEO team settings', () => {
             const paid = { method: 'POST', url: base + '/citations' };
             const copy = labels.citations;
             const target = { revision: saved.revision, site_id: site.id, domain: site.domain, location_code: 2276, language_code: 'de', platform: 'chat_gpt' };
-            const response = { team_id: saved.team_id, ...target, mentions: 1234, ai_search_volume: 5678, cost_usd: 0.109 };
+            const response = { team_id: saved.team_id, ...target, no_data: false, mentions: 1234, ai_search_volume: 5678, cost_usd: 0.109 };
 
             async function review() {
                 TestBed.inject(SiteService).activeSite.set(site);
@@ -222,6 +222,18 @@ describe('DataForSEO team settings', () => {
                 await filter('Germany English');
                 expect(root.textContent).not.toContain('0,109');
                 http.expectNone(() => true);
+            });
+
+            it('shows the charge and no source data without inventing zero metrics', async () => {
+                await review();
+                expect(root.textContent).toContain(copy.saved);
+                await click(copy.confirm);
+                http.expectOne(paid).flush({ ...response, no_data: true, mentions: null, ai_search_volume: null, cost_usd: 0.1 });
+                await fixture.whenStable();
+                expect(root.textContent).toContain(copy.noData);
+                expect(root.textContent).toContain(copy.cost);
+                expect(root.textContent).not.toContain(copy.volume);
+                http.expectNone(paid);
             });
 
             it('invalidates a visible confirmation on a site change and aborts a lookup on a rename', async () => {
