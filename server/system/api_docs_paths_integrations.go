@@ -27,11 +27,12 @@ func openAPIV1IntegrationPaths() map[string]any {
 				}),
 		},
 		"/api/user/teams/{id}/integrations/google-search-console/properties": map[string]any{
-			"get": op([]string{"Integrations"}, "List Google Search Console properties", "Lists Search Console properties visible to the connected team account and caches non-secret property metadata.", secCookie(), []any{paramRef("#/components/parameters/teamID")}, nil,
+			"get": op([]string{"Integrations"}, "List Google Search Console properties", "Each successful response replaces the team's available properties, including an empty list. Disconnecting or reconnecting clears the list. Existing mappings and imported reports are retained.", secCookie(), []any{paramRef("#/components/parameters/teamID")}, nil,
 				map[string]any{
 					"200": jsonSchemaResp("Google Search Console properties", googleSearchConsolePropertiesSchema()),
 					"403": errResp("Access denied"),
-					"412": errResp("Google Search Console is not connected"),
+					"412": errResp("Google Search Console is disconnected (not_connected), or the connection or property list changed during the request (properties_changed)"),
+					"502": errResp("Could not retrieve a complete property list from Google"),
 				}),
 		},
 		"/api/sites/{id}/integrations/google-search-console": map[string]any{
@@ -42,7 +43,7 @@ func openAPIV1IntegrationPaths() map[string]any {
 				}),
 		},
 		"/api/sites/{id}/integrations/google-search-console/property": map[string]any{
-			"put": op([]string{"Integrations"}, "Map Search Console property", "Maps a visible Search Console property to a HitKeep site. Replacing the property resets sync status and schedules an initial import. Saving the same property preserves progress.", secCookie(), []any{paramRef("#/components/parameters/siteID")},
+			"put": op([]string{"Integrations"}, "Map Search Console property", "Site administrators can map a known matching URI from the team's current property list without permission to list the account. Replacing the property resets sync status and schedules an initial import. Saving the same property preserves progress.", secCookie(), []any{paramRef("#/components/parameters/siteID")},
 				jsonBody(map[string]any{
 					"type":       "object",
 					"properties": map[string]any{"property_uri": map[string]any{"type": "string"}},

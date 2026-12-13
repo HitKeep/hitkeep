@@ -109,6 +109,7 @@ func (h *handler) handleConnectGoogleSearchConsole() http.HandlerFunc {
 
 func (h *handler) handleListGoogleSearchConsoleProperties() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
 		userID := shared.GetUserIDFromContext(r)
 		if userID == uuid.Nil {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
@@ -143,7 +144,15 @@ func (h *handler) handleListGoogleSearchConsoleProperties() http.HandlerFunc {
 			return
 		}
 
-		resp, err := h.cacheGoogleSearchConsoleProperties(r, teamID, userID, properties)
+		resp, err := h.cacheGoogleSearchConsoleProperties(r, teamID, userID, conn.PropertyRevision, properties)
+		if errors.Is(err, database.ErrTenantMembershipRequired) {
+			http.Error(w, "Forbidden", http.StatusForbidden)
+			return
+		}
+		if errors.Is(err, database.ErrGoogleSearchConsolePropertiesChanged) {
+			writeTeamActionError(r.Context(), w, http.StatusPreconditionFailed, "properties_changed", "Google Search Console connection or properties changed. Refresh to try again.")
+			return
+		}
 		if err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to cache Google Search Console properties", "category", searchconsole.ClassifyError(err), "team_id", teamID)
 			http.Error(w, "Could not cache Google Search Console properties", http.StatusInternalServerError)
@@ -154,15 +163,12 @@ func (h *handler) handleListGoogleSearchConsoleProperties() http.HandlerFunc {
 	}
 }
 
-func (h *handler) cacheGoogleSearchConsoleProperties(r *http.Request, teamID, userID uuid.UUID, properties []searchconsole.Property) (api.GoogleSearchConsolePropertiesResponse, error) {
+func (h *handler) cacheGoogleSearchConsoleProperties(r *http.Request, teamID, userID, revision uuid.UUID, properties []searchconsole.Property) (api.GoogleSearchConsolePropertiesResponse, error) {
 	resp := api.GoogleSearchConsolePropertiesResponse{Properties: make([]api.GoogleSearchConsoleProperty, 0, len(properties))}
 	inputs := make([]database.GoogleSearchConsolePropertyInput, 0, len(properties))
 	seenAt := time.Now().UTC()
 	for _, property := range properties {
 		propertyURI := strings.TrimSpace(property.URI)
-		if propertyURI == "" {
-			continue
-		}
 		permissionLevel := strings.TrimSpace(property.PermissionLevel)
 		inputs = append(inputs, database.GoogleSearchConsolePropertyInput{
 			TeamID:          teamID,
@@ -179,7 +185,15 @@ func (h *handler) cacheGoogleSearchConsoleProperties(r *http.Request, teamID, us
 	if err != nil {
 		return api.GoogleSearchConsolePropertiesResponse{}, err
 	}
-	if err := h.ctx.Store.UpsertGoogleSearchConsolePropertiesWithAudit(r.Context(), inputs, audit); err != nil {
+	// Access and the grant can change while Google is responding.
+	release := h.ctx.Store.SerializeGoogleSearchConsoleConnection()
+	defer release()
+	available, err := h.ctx.HumanSessionUserAvailable(r.Context(), userID)
+	role, roleErr := h.ctx.Store.GetTenantRole(r.Context(), teamID, userID)
+	if err != nil || !available || roleErr != nil || !canManageTeam(role) {
+		return api.GoogleSearchConsolePropertiesResponse{}, database.ErrTenantMembershipRequired
+	}
+	if err := h.ctx.Store.ReplaceGoogleSearchConsolePropertiesWithAudit(r.Context(), revision, inputs, audit); err != nil {
 		return api.GoogleSearchConsolePropertiesResponse{}, err
 	}
 	return resp, nil
@@ -233,16 +247,6 @@ func (h *handler) handleMapGoogleSearchConsoleSiteProperty() http.HandlerFunc {
 			http.Error(w, "property_uri is required", http.StatusBadRequest)
 			return
 		}
-		property, err := h.ctx.Store.GetGoogleSearchConsoleProperty(r.Context(), teamID, propertyURI)
-		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to validate Google Search Console property", "category", searchconsole.ClassifyError(err), "team_id", teamID, "site_id", siteID)
-			http.Error(w, "Could not validate Google Search Console property", http.StatusInternalServerError)
-			return
-		}
-		if property == nil {
-			http.Error(w, "Google Search Console property is not available for this team", http.StatusBadRequest)
-			return
-		}
 		if !h.requireGoogleSearchConsolePropertyMatchesSite(w, r, teamID, siteID, propertyURI) {
 			return
 		}
@@ -253,13 +257,21 @@ func (h *handler) handleMapGoogleSearchConsoleSiteProperty() http.HandlerFunc {
 			http.Error(w, "Could not map Google Search Console property", http.StatusInternalServerError)
 			return
 		}
-		if err := h.ctx.Store.UpsertGoogleSearchConsoleSiteMappingWithAudit(r.Context(), database.GoogleSearchConsoleSiteMappingInput{
+		err = h.ctx.Store.UpsertGoogleSearchConsoleSiteMappingWithAudit(r.Context(), database.GoogleSearchConsoleSiteMappingInput{
 			SiteID:      siteID,
 			TeamID:      teamID,
 			PropertyURI: propertyURI,
 			MappedBy:    userID,
 			MappedAt:    time.Now().UTC(),
-		}, audit); err != nil {
+		}, audit)
+		switch {
+		case errors.Is(err, database.ErrGoogleSearchConsolePropertyUnavailable):
+			http.Error(w, "Google Search Console property is not available for this team", http.StatusBadRequest)
+			return
+		case errors.Is(err, database.ErrGoogleSearchConsoleMappingChanged):
+			writeTeamActionError(r.Context(), w, http.StatusPreconditionFailed, "not_connected", "Google Search Console is not connected")
+			return
+		case err != nil:
 			shared.LoggerFromContext(r.Context()).Error("Failed to map Google Search Console property", "category", searchconsole.ClassifyError(err), "team_id", teamID, "site_id", siteID)
 			http.Error(w, "Could not map Google Search Console property", http.StatusInternalServerError)
 			return

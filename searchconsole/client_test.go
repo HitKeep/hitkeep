@@ -132,6 +132,37 @@ func TestGoogleClientListPropertiesUsesOfficialSitesEndpoint(t *testing.T) {
 	}
 }
 
+func TestGoogleClientListPropertiesRequiresCompleteList(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		ok     bool
+	}{
+		{"empty", http.StatusOK, `{}`, true},
+		{"no web properties", http.StatusOK, `{"siteEntry":[{"siteUrl":"sc-creator-profile:example.test"}]}`, true},
+		{"partial", http.StatusPartialContent, `{"siteEntry":[{"siteUrl":"sc-domain:example.test"}]}`, false},
+		{"null response", http.StatusOK, `null`, false},
+		{"missing entry", http.StatusOK, `{"siteEntry":[{"siteUrl":"sc-domain:example.test"},null]}`, false},
+		{"blank entry", http.StatusOK, `{"siteEntry":[{"siteUrl":" "}]}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer server.Close()
+			client := NewGoogleClient(OAuthConfig{ClientID: "test", ClientSecret: "test", TokenURL: server.URL, APIBaseURL: server.URL})
+			properties, err := client.ListProperties(t.Context(), Token{AccessToken: "test", Expiry: time.Now().Add(time.Hour)})
+			if len(properties) != 0 || (err == nil) != tc.ok || (!tc.ok && ClassifyError(err) != CategoryGoogleUnavailable) {
+				t.Fatalf("got %d properties with error %v", len(properties), err)
+			}
+		})
+	}
+}
+
 func TestClassifyErrorDetectsDisabledSearchConsoleAPI(t *testing.T) {
 	err := &googleapi.Error{
 		Code:    http.StatusForbidden,
