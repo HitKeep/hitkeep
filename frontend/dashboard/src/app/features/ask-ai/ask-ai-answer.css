@@ -84,6 +84,7 @@
     font-size: 0.86rem;
     font-weight: 650;
     margin-bottom: 0.55rem;
+    overflow-wrap: anywhere;
 }
 
 .ai-canvas {
@@ -98,12 +99,20 @@
 .ai-table {
     border: 1px solid var(--ai-border);
     border-radius: 0.7rem;
+    max-height: 20rem;
     overflow: auto;
+}
+
+.ai-table:focus-visible,
+.ai-chart summary:focus-visible {
+    outline: 2px solid var(--p-primary-color);
+    outline-offset: 2px;
 }
 
 .ai-table table {
     border-collapse: collapse;
     min-width: 100%;
+    font-variant-numeric: tabular-nums;
 }
 
 .ai-table th,
@@ -111,17 +120,20 @@
     border-bottom: 1px solid var(--ai-border);
     font-size: 0.84rem;
     padding: 0.5rem 0.65rem;
-    text-align: left;
+    text-align: start;
     white-space: nowrap;
 }
 
-.ai-table th {
+.ai-table thead th {
     background: var(--ai-subtle);
     color: var(--ai-muted);
     font-size: 0.74rem;
     font-weight: 650;
+    position: sticky;
+    top: 0;
 }
 
+.ai-table tbody tr:last-child th,
 .ai-table tbody tr:last-child td {
     border-bottom: 0;
 }
