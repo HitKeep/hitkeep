@@ -3777,7 +3777,7 @@
         "title": "AI Agents",
         "hero": {
             "title": "AI agent traffic over time",
-            "description": "How AI agents crawl your pages and how many human visits their answers send back.",
+            "description": "Compare AI agent requests with human visits from known AI referrers.",
             "series": {
                 "aiRequests": "AI requests",
                 "referralVisits": "AI referral visits",
@@ -3813,19 +3813,19 @@
         },
         "fetchDepth": {
             "title": "Crawler fetch depth",
-            "description": "What forwarded CDN, edge and server logs add on top: crawlers your tracking never sees, their status codes, response times, bytes served and how fetches turn into visits.",
+            "description": "Forwarded CDN, edge and server logs show crawler requests, status codes, response times and bytes served.",
             "docsAction": "Setup guide",
-            "note": "Correlated visits count later AI-referred visits on the same path inside the selected range.",
+            "note": "Within the selected range, a session matches a fetch if its first AI-referred visit to the same path occurs at fetch time or up to 30 days later. Any known AI referrer can match. Each session counts once per path and once overall.",
             "groups": {
                 "volume": "Fetch volume",
-                "correlation": "Fetch-to-visit",
+                "correlation": "Fetches and AI referrals",
                 "health": "Delivery health"
             },
             "kpis": {
                 "totalFetches": "Total fetches",
-                "correlatedPaths": "Correlated paths",
-                "aiReferredVisits": "Later AI-referred visits",
-                "uncorrelatedFetches": "Uncorrelated fetches",
+                "correlatedPaths": "Matched paths",
+                "aiReferredVisits": "Matched visits",
+                "uncorrelatedFetches": "Unmatched fetches",
                 "errorRate4xx": "4xx rate",
                 "errorRate5xx": "5xx rate",
                 "medianResponse": "Median response",
@@ -3834,7 +3834,7 @@
             "tables": {
                 "title": "Correlation breakdowns",
                 "citationYield": {
-                    "title": "Citation yield"
+                    "title": "AI referral visits by path"
                 },
                 "opportunityPages": {
                     "title": "Opportunity pages"

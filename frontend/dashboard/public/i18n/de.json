@@ -3777,7 +3777,7 @@
         "title": "AI Agents",
         "hero": {
             "title": "KI-Agenten-Traffic im Zeitverlauf",
-            "description": "Wie KI-Agenten deine Seiten abrufen und wie viele Besuche ihre Antworten zurückbringen.",
+            "description": "Vergleiche Anfragen von KI-Agenten mit Besuchen von Menschen über bekannte KI-Verweisquellen.",
             "series": {
                 "aiRequests": "KI-Anfragen",
                 "referralVisits": "KI-Verweisbesuche",
@@ -3813,19 +3813,19 @@
         },
         "fetchDepth": {
             "title": "Crawler-Fetch-Tiefe",
-            "description": "Was weitergeleitete CDN-, Edge- und Server-Logs zusätzlich zeigen: Crawler, die dein Tracking nie sieht, ihre Statuscodes, Antwortzeiten, ausgelieferten Bytes und wie aus Fetches Besuche werden.",
+            "description": "Weitergeleitete CDN-, Edge- und Server-Logs zeigen Crawler-Anfragen, Statuscodes, Antwortzeiten und ausgelieferte Bytes.",
             "docsAction": "Setup-Leitfaden",
-            "note": "Korrelierte Besuche zählen spätere KI-vermittelte Besuche auf demselben Pfad im gewählten Zeitraum.",
+            "note": "Eine Sitzung passt zu einem Fetch, wenn ihr erster KI-Verweisbesuch auf demselben Pfad zeitgleich oder bis zu 30 Tage später erfolgt. Beide Ereignisse müssen im gewählten Zeitraum liegen. Jede bekannte KI-Verweisquelle kommt infrage. Jede Sitzung zählt einmal pro Pfad und einmal insgesamt.",
             "groups": {
                 "volume": "Fetch-Volumen",
-                "correlation": "Fetch zu Besuch",
+                "correlation": "Fetches und KI-Verweise",
                 "health": "Auslieferungsqualität"
             },
             "kpis": {
                 "totalFetches": "Fetches gesamt",
-                "correlatedPaths": "Korrelierte Pfade",
-                "aiReferredVisits": "Spätere AI-vermittelte Besuche",
-                "uncorrelatedFetches": "Nicht korrelierte Fetches",
+                "correlatedPaths": "Passende Pfade",
+                "aiReferredVisits": "Passende Besuche",
+                "uncorrelatedFetches": "Fetches ohne Treffer",
                 "errorRate4xx": "4xx-Rate",
                 "errorRate5xx": "5xx-Rate",
                 "medianResponse": "Median-Antwort",
@@ -3834,7 +3834,7 @@
             "tables": {
                 "title": "Korrelationsaufschlüsselungen",
                 "citationYield": {
-                    "title": "Zitationsausbeute"
+                    "title": "KI-Verweisbesuche je Pfad"
                 },
                 "opportunityPages": {
                     "title": "Chancen-Seiten"

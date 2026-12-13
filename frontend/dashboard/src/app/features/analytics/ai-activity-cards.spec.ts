@@ -19,7 +19,7 @@ describe('buildAIActivityCardGroups', () => {
                                 fetchDepth: {
                                     tables: {
                                         title: 'Correlation breakdowns',
-                                        citationYield: { title: 'Citation yield' },
+                                        citationYield: { title: 'AI referral visits by path' },
                                         opportunityPages: { title: 'Opportunity pages' },
                                         failureHotspots: { title: 'Failure hotspots' }
                                     }
@@ -151,7 +151,7 @@ describe('buildAIActivityCardGroups', () => {
 
         expect(group?.label).toBe('Correlation breakdowns');
         expect(group?.cards.map((card) => card.id)).toEqual(['citation-yield', 'opportunity-pages', 'failure-hotspots']);
-        expect(group?.cards.map((card) => card.title)).toEqual(['Citation yield', 'Opportunity pages', 'Failure hotspots']);
+        expect(group?.cards.map((card) => card.title)).toEqual(['AI referral visits by path', 'Opportunity pages', 'Failure hotspots']);
         // Rows arrive pre-mapped, so each card keeps the caller's array identity.
         expect(group?.cards[0].data).toBe(rows.citationPaths);
         expect(group?.cards[1].data).toBe(rows.opportunityPages);

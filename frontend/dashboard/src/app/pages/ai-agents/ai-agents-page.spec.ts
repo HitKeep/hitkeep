@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { TranslocoTestingModule } from '@jsverse/transloco';
+import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { Subject } from 'rxjs';
 import { vi } from 'vitest';
@@ -19,6 +19,8 @@ import { ShareService } from '@services/share.service';
 import { aiActivityStat, emptyAIActivityComparison, emptyAIActivityReport, emptyAIFetchCorrelation } from '@testing/empty-ai-activity-report';
 import { flushAnnotations } from '@testing/annotations';
 import { flushSetupState } from '@testing/setup-state';
+import de from '../../../../public/i18n/de.json';
+import en from '../../../../public/i18n/en.json';
 import { AIAgentsPage } from './ai-agents-page';
 
 interface StatStrip {
@@ -108,6 +110,7 @@ describe('AIAgentsPage', () => {
                 AIAgentsPage,
                 TranslocoTestingModule.forRoot({
                     langs: {
+                        de: { aiAgents: de.aiAgents, common: de.common },
                         en: {
                             aiAgents: {
                                 title: 'AI Agents',
@@ -121,7 +124,7 @@ describe('AIAgentsPage', () => {
                                 },
                                 hero: {
                                     title: 'AI activity over time',
-                                    description: 'How AI agents move through your site.',
+                                    description: en.aiAgents.hero.description,
                                     series: {
                                         aiRequests: 'AI requests',
                                         referralVisits: 'AI referral visits',
@@ -136,30 +139,7 @@ describe('AIAgentsPage', () => {
                                     description: 'Forward your CDN, edge or server logs.',
                                     docsAction: 'Read the setup guide'
                                 },
-                                fetchDepth: {
-                                    title: 'Crawler fetch depth',
-                                    description: 'What forwarded logs add on top.',
-                                    docsAction: 'Setup guide',
-                                    note: 'Correlated visits include later AI-referred visits on the same path.',
-                                    groups: { volume: 'Fetch volume', correlation: 'Fetch-to-visit', health: 'Delivery health' },
-                                    kpis: {
-                                        totalFetches: 'Total fetches',
-                                        correlatedPaths: 'Correlated paths',
-                                        aiReferredVisits: 'Later AI-referred visits',
-                                        uncorrelatedFetches: 'Uncorrelated fetches',
-                                        errorRate4xx: '4xx rate',
-                                        errorRate5xx: '5xx rate',
-                                        medianResponse: 'Median response',
-                                        bytesServed: 'Bytes served'
-                                    },
-                                    tables: {
-                                        title: 'Correlation breakdowns',
-                                        citationYield: { title: 'Citation yield' },
-                                        opportunityPages: { title: 'Opportunity pages' },
-                                        failureHotspots: { title: 'Failure hotspots' }
-                                    },
-                                    exportStatus: { success: 'Export download started.', error: 'Failed to export.' }
-                                }
+                                fetchDepth: en.aiAgents.fetchDepth
                             },
                             common: {
                                 noSiteSelected: 'No site selected',
@@ -188,7 +168,7 @@ describe('AIAgentsPage', () => {
                             }
                         }
                     },
-                    translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
+                    translocoConfig: { availableLangs: ['en', 'de'], defaultLang: 'en', reRenderOnLangChange: true },
                     preloadLangs: true
                 })
             ],
@@ -198,7 +178,7 @@ describe('AIAgentsPage', () => {
                 provideRouter([]),
                 provideTranslocoLocale({
                     defaultLocale: 'en-US',
-                    langToLocaleMapping: { en: 'en-US', 'en-US': 'en-US' }
+                    langToLocaleMapping: { en: 'en-US', 'en-US': 'en-US', de: 'de-DE' }
                 }),
                 {
                     provide: RealtimeService,
@@ -215,14 +195,17 @@ describe('AIAgentsPage', () => {
         selectSite();
     });
 
-    afterEach(() => {
-        // AI agent icons are a decorative, page-agnostic lookup; drain it plus any
-        // untouched setup-state probe so `verify()` only reports real leftovers.
+    // The chart and icon requests also count towards fixture stability.
+    function flushSupportingRequests(): void {
         for (const request of httpMock.match((candidate) => candidate.url === '/api/ai-agents')) {
             request.flush({ agents: [], ai_referrers: [] });
         }
         flushSetupState(httpMock, 'site-1');
         flushAnnotations(httpMock);
+    }
+
+    afterEach(() => {
+        flushSupportingRequests();
         httpMock.verify();
     });
 
@@ -474,7 +457,7 @@ describe('AIAgentsPage', () => {
         flushCorrelation(emptyAIFetchCorrelation({ summary: { total_fetches: 12500, fetched_paths: 14, correlated_paths: 5, ai_referred_visits: 9, uncorrelated_fetches: 40 } }));
 
         expect(instance().showHealthStrip()).toBe(true);
-        // How much was fetched, what it was worth, how it was served — three
+        // Fetch volume, visit matches and delivery health — three
         // strips a reader can compare within. No merged number (paths_crawled,
         // unique_agents) sneaks in under the log-ingest heading.
         expect(instance().fetchDepthGroups()).toEqual([
@@ -489,12 +472,12 @@ describe('AIAgentsPage', () => {
             },
             {
                 id: 'correlation',
-                label: 'Fetch-to-visit',
+                label: 'Fetches and AI referrals',
                 isLoading: false,
                 stats: [
-                    { label: 'Correlated paths', value: '5' },
-                    { label: 'Later AI-referred visits', value: '9' },
-                    { label: 'Uncorrelated fetches', value: '40' }
+                    { label: 'Matched paths', value: '5' },
+                    { label: 'Matched visits', value: '9' },
+                    { label: 'Unmatched fetches', value: '40' }
                 ]
             },
             {
@@ -515,7 +498,7 @@ describe('AIAgentsPage', () => {
         expect(strip.textContent).not.toContain('14');
         // Three labelled strips, eight tiles, one card — and the export tools ride
         // in that card's header.
-        expect([...strip.querySelectorAll('h3')].map((heading: HTMLElement) => heading.textContent?.trim())).toEqual(['Fetch volume', 'Fetch-to-visit', 'Delivery health']);
+        expect([...strip.querySelectorAll('h3')].map((heading: HTMLElement) => heading.textContent?.trim())).toEqual(['Fetch volume', 'Fetches and AI referrals', 'Delivery health']);
         expect(strip.querySelectorAll('.stat-groups__tile').length).toBe(8);
         const card = fixture.nativeElement.querySelector('[data-testid="ai-visibility-fetch-depth"]');
         expect(card.querySelector('app-export-split-button')).not.toBeNull();
@@ -553,6 +536,8 @@ describe('AIAgentsPage', () => {
 
         const requests = matching(CORRELATION_URL);
         expect(requests.length).toBe(1);
+        // The guidance describes the endpoint's default 30-day window.
+        expect(requests[0].request.params.has('window_days')).toBe(false);
         requests[0].flush(
             emptyAIFetchCorrelation({
                 summary: { total_fetches: 120, fetched_paths: 14, correlated_paths: 5, ai_referred_visits: 9, uncorrelated_fetches: 40 },
@@ -569,7 +554,7 @@ describe('AIAgentsPage', () => {
             .cardGroups()
             .find((group) => group.id === 'correlation');
         expect(correlation?.label).toBe('Correlation breakdowns');
-        expect(correlation?.cards.map((card) => card.title)).toEqual(['Citation yield', 'Opportunity pages', 'Failure hotspots']);
+        expect(correlation?.cards.map((card) => card.title)).toEqual(['AI referral visits by path', 'Opportunity pages', 'Failure hotspots']);
         // Share-of-total is meaningless for correlation rows, so the column is off.
         expect(correlation?.cards.map((card) => card.showShare)).toEqual([false, false, false]);
         // One grid holds every breakdown, and the standalone correlation section is gone.
@@ -586,7 +571,51 @@ describe('AIAgentsPage', () => {
         }
     });
 
-    it('takes the per-path citation list from the server and names hotspots by agent and prefix', () => {
+    it('explains same-path matches and distinguishes per-path visits from distinct sessions across paths', async () => {
+        create();
+        flushActivity(emptyAIActivityReport({ fetch_count: 4, referral_visits: 8 }));
+        answerSetupState(true);
+        // One session matched both paths. The overall total is four even
+        // though the per-path counts sum to five.
+        flushCorrelation(
+            emptyAIFetchCorrelation({
+                summary: { total_fetches: 4, fetched_paths: 3, correlated_paths: 2, ai_referred_visits: 4, uncorrelated_fetches: 1 },
+                citation_paths: [
+                    { path: '/guide', fetch_count: 2, ai_referred_visits: 3 },
+                    { path: '/docs', fetch_count: 1, ai_referred_visits: 2 },
+                    { path: '/other', fetch_count: 1, ai_referred_visits: 0 }
+                ]
+            })
+        );
+        flushSupportingRequests();
+        await fixture.whenStable();
+
+        const page: HTMLElement = fixture.nativeElement;
+        const card = page.querySelector('[data-testid="metric-card-group-correlation"]')!;
+        const summary = page.querySelector('[data-testid="ai-visibility-stat-group-correlation"]')!;
+        const guidance = page.querySelector('[data-testid="ai-visibility-fetch-depth"]')!;
+        const values = (parent: Element, selector: string) => Array.from(parent.querySelectorAll(selector), (node) => node.textContent?.trim());
+        expect(card.querySelector('p-tab')?.textContent?.trim()).toBe('AI referral visits by path');
+        expect(values(card, '.metric-list__label')).toEqual(['/guide', '/docs', '/other']);
+        expect(values(card, '.metric-list__value')).toEqual(['3', '2', '0']);
+        expect(card.querySelector('.metric-list__share')).toBeNull();
+        expect(values(summary, 'dt')).toEqual(['Matched paths', 'Matched visits', 'Unmatched fetches']);
+        expect(values(summary, 'dd')).toEqual(['2', '4', '1']);
+        expect(guidance.textContent).toContain('Within the selected range');
+        expect(guidance.textContent).toContain('first AI-referred visit to the same path occurs at fetch time or up to 30 days later');
+        expect(guidance.textContent).toContain('Any known AI referrer can match');
+        expect(guidance.textContent).toContain('once per path and once overall');
+
+        TestBed.inject(TranslocoService).setActiveLang('de');
+        await fixture.whenStable();
+        expect(card.querySelector('p-tab')?.textContent?.trim()).toBe('KI-Verweisbesuche je Pfad');
+        expect(summary.textContent).toContain('Passende Besuche');
+        expect(guidance.textContent).toContain(de.aiAgents.fetchDepth.note);
+        expect(values(card, '.metric-list__value')).toEqual(['3', '2', '0']);
+        httpMock.expectNone((request) => request.url === CORRELATION_URL);
+    });
+
+    it('takes the per-path visit counts from the server and names hotspots by agent and prefix', () => {
         create();
         flushActivity(emptyAIActivityReport({ fetch_count: 120 }));
         answerSetupState(true);
@@ -702,7 +731,7 @@ describe('AIAgentsPage', () => {
         ).toEqual([]);
         expect(fixture.nativeElement.querySelector('[data-testid="metric-card-group-correlation"]')).toBeNull();
         // The footnote explains tiles this strip does not have.
-        expect(fixture.nativeElement.querySelector('[data-testid="ai-visibility-fetch-depth"]').textContent).not.toContain('Correlated visits include');
+        expect(fixture.nativeElement.querySelector('[data-testid="ai-visibility-fetch-depth"]').textContent).not.toContain(en.aiAgents.fetchDepth.note);
         httpMock.expectNone(SETUP_STATE_URL);
         httpMock.expectNone(CORRELATION_URL);
     });
