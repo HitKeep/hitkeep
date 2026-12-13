@@ -12,6 +12,10 @@ test("protected routes redirect to login and return after authentication", async
     await page.locator('button[type="submit"]').first().click();
 
     await expect(page).toHaveURL(/\/events(?:\?.*)?$/);
+    // The new local day can have no events yet, even though sign-in succeeded.
+    const range = page.getByRole("button", { name: "28d", exact: true });
+    await range.click();
+    await expect(range).toHaveAttribute("aria-pressed", "true");
     const choices = page.getByRole("region", { name: "Event shortcuts" });
     const shortcut = choices.getByRole("button").first();
     await expect(shortcut).toBeVisible();
