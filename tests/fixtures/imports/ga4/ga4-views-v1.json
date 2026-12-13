@@ -1,0 +1,46 @@
+{
+  "schema": "hitkeep.ga4.views.v1",
+  "source_sha256": "7897094d82c53b323c8df224494051751501d29ec52a5ec79d572507b0d6e3ca",
+  "host": "example.org",
+  "time_zone": "UTC",
+  "from": "2026-04-01",
+  "to": "2026-04-07",
+  "report": {
+    "check": "eventCount",
+    "dimension": "date",
+    "event": "page_view",
+    "metric": "screenPageViews",
+    "platform": "web"
+  },
+  "total_views": 28,
+  "days": [
+    {
+      "date": "2026-04-01",
+      "views": 1
+    },
+    {
+      "date": "2026-04-02",
+      "views": 2
+    },
+    {
+      "date": "2026-04-03",
+      "views": 3
+    },
+    {
+      "date": "2026-04-04",
+      "views": 4
+    },
+    {
+      "date": "2026-04-05",
+      "views": 5
+    },
+    {
+      "date": "2026-04-06",
+      "views": 6
+    },
+    {
+      "date": "2026-04-07",
+      "views": 7
+    }
+  ]
+}

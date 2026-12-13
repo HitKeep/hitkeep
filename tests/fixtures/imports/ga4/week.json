@@ -1,0 +1,185 @@
+{
+  "compatibility": {
+    "dimensionCompatibilities": [
+      {
+        "dimensionMetadata": {
+          "apiName": "date"
+        },
+        "compatibility": "COMPATIBLE"
+      },
+      {
+        "dimensionMetadata": {
+          "apiName": "platform"
+        },
+        "compatibility": "COMPATIBLE"
+      },
+      {
+        "dimensionMetadata": {
+          "apiName": "streamId"
+        },
+        "compatibility": "COMPATIBLE"
+      },
+      {
+        "dimensionMetadata": {
+          "apiName": "hostName"
+        },
+        "compatibility": "COMPATIBLE"
+      },
+      {
+        "dimensionMetadata": {
+          "apiName": "eventName"
+        },
+        "compatibility": "COMPATIBLE"
+      }
+    ],
+    "metricCompatibilities": [
+      {
+        "metricMetadata": {
+          "apiName": "screenPageViews"
+        },
+        "compatibility": "COMPATIBLE"
+      },
+      {
+        "metricMetadata": {
+          "apiName": "eventCount"
+        },
+        "compatibility": "COMPATIBLE"
+      }
+    ]
+  },
+  "views": {
+    "dimensionHeaders": [
+      {
+        "name": "date"
+      }
+    ],
+    "metricHeaders": [
+      {
+        "name": "screenPageViews",
+        "type": "TYPE_INTEGER"
+      }
+    ],
+    "metadata": {
+      "timeZone": "UTC"
+    },
+    "propertyQuota": {
+      "tokensPerDay": {"remaining":9},
+      "tokensPerHour": {"remaining":9},
+      "tokensPerProjectPerHour": {"remaining":9},
+      "serverErrorsPerProjectPerHour": {"remaining":9},
+      "concurrentRequests": {"remaining":9},
+      "potentiallyThresholdedRequestsPerHour": {"remaining":9}
+    },
+    "rowCount": 7,
+    "rows": [
+      {
+        "dimensionValues": [{"value":"20260401"}],
+        "metricValues": [{"value":"1"}]
+      },
+      {
+        "dimensionValues": [{"value":"20260402"}],
+        "metricValues": [{"value":"2"}]
+      },
+      {
+        "dimensionValues": [{"value":"20260403"}],
+        "metricValues": [{"value":"3"}]
+      },
+      {
+        "dimensionValues": [{"value":"20260404"}],
+        "metricValues": [{"value":"4"}]
+      },
+      {
+        "dimensionValues": [{"value":"20260405"}],
+        "metricValues": [{"value":"5"}]
+      },
+      {
+        "dimensionValues": [{"value":"20260406"}],
+        "metricValues": [{"value":"6"}]
+      },
+      {
+        "dimensionValues": [{"value":"20260407"}],
+        "metricValues": [{"value":"7"}]
+      }
+    ]
+  },
+  "events": {
+    "dimensionHeaders": [
+      {
+        "name": "date"
+      }
+    ],
+    "metricHeaders": [
+      {
+        "name": "eventCount",
+        "type": "TYPE_INTEGER"
+      }
+    ],
+    "metadata": {
+      "timeZone": "UTC"
+    },
+    "propertyQuota": {
+      "tokensPerDay": {"remaining":9},
+      "tokensPerHour": {"remaining":9},
+      "tokensPerProjectPerHour": {"remaining":9},
+      "serverErrorsPerProjectPerHour": {"remaining":9},
+      "concurrentRequests": {"remaining":9},
+      "potentiallyThresholdedRequestsPerHour": {"remaining":9}
+    },
+    "rowCount": 7,
+    "rows": [
+      {
+        "dimensionValues": [{"value":"20260401"}],
+        "metricValues": [{"value":"1"}]
+      },
+      {
+        "dimensionValues": [{"value":"20260402"}],
+        "metricValues": [{"value":"2"}]
+      },
+      {
+        "dimensionValues": [{"value":"20260403"}],
+        "metricValues": [{"value":"3"}]
+      },
+      {
+        "dimensionValues": [{"value":"20260404"}],
+        "metricValues": [{"value":"4"}]
+      },
+      {
+        "dimensionValues": [{"value":"20260405"}],
+        "metricValues": [{"value":"5"}]
+      },
+      {
+        "dimensionValues": [{"value":"20260406"}],
+        "metricValues": [{"value":"6"}]
+      },
+      {
+        "dimensionValues": [{"value":"20260407"}],
+        "metricValues": [{"value":"7"}]
+      }
+    ]
+  },
+  "total": {
+    "metricHeaders": [
+      {
+        "name": "screenPageViews",
+        "type": "TYPE_INTEGER"
+      }
+    ],
+    "metadata": {
+      "timeZone": "UTC"
+    },
+    "propertyQuota": {
+      "tokensPerDay": {"remaining":9},
+      "tokensPerHour": {"remaining":9},
+      "tokensPerProjectPerHour": {"remaining":9},
+      "serverErrorsPerProjectPerHour": {"remaining":9},
+      "concurrentRequests": {"remaining":9},
+      "potentiallyThresholdedRequestsPerHour": {"remaining":9}
+    },
+    "rowCount": 1,
+    "rows": [
+      {
+        "metricValues": [{"value":"28"}]
+      }
+    ]
+  }
+}
