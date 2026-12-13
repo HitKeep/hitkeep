@@ -142,6 +142,34 @@ func requireToken(t *testing.T, status int, result tokenResponse) {
 	}
 }
 
+func TestOAuthJSONResponse(t *testing.T) {
+	for _, tt := range []struct {
+		value  any
+		status int
+		body   string
+	}{
+		{[]string(nil), http.StatusCreated, "[]"},
+		{string([]byte{0xff}), http.StatusInternalServerError, `{"error":"server_error"}`},
+	} {
+		w := httptest.NewRecorder()
+		writeJSON(w, http.StatusCreated, tt.value)
+		if w.Code != tt.status || w.Body.String() != tt.body || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Pragma") != "no-cache" {
+			t.Fatalf("unexpected response %d %s %v", w.Code, w.Body.String(), w.Header())
+		}
+	}
+}
+
+func TestOAuthTokenFormRejectsClientAssertions(t *testing.T) {
+	for _, key := range []string{"client_assertion", "client_assertion_type"} {
+		form := url.Values{"client_id": {"test-client"}, key: {"unsupported"}}
+		r := httptest.NewRequest(http.MethodPost, "/oauth/token", strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if _, err := parseTokenForm(httptest.NewRecorder(), r); !errors.Is(err, fosite.ErrInvalidClient) {
+			t.Errorf("%s: got %v, want invalid client", key, err)
+		}
+	}
+}
+
 func TestOAuthProviderPKCEBindingRollbackAndSignatureOnly(t *testing.T) {
 	f := newProviderFixture(t)
 	code, verifier := f.authorize(t)
