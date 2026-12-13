@@ -40,6 +40,64 @@ func TestRecordHitActivityPruneRetriesAfterFailure(t *testing.T) {
 	}
 }
 
+func TestTrackerMetadataFollowsOneLatestHitOrEvent(t *testing.T) {
+	t.Parallel()
+	store := setupTenantStore(t)
+	ctx := t.Context()
+	user, err := store.CreateUser(ctx, "tracker@example.com", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, err := store.CreateSite(ctx, user, "tracker.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	base := now.Add(-time.Minute)
+	hit := func(offset time.Duration, source, version string) *api.Hit {
+		return &api.Hit{SiteID: site.ID, Timestamp: base.Add(offset), TrackerSource: source, TrackerVersion: version}
+	}
+	event := func(offset time.Duration, source, version string) *api.Event {
+		return &api.Event{SiteID: site.ID, Timestamp: base.Add(offset), Name: "click", TrackerSource: source, TrackerVersion: version}
+	}
+	check := func(writeErr error, source, version string) {
+		t.Helper()
+		if writeErr != nil {
+			t.Fatal(writeErr)
+		}
+		status, err := store.GetSiteTrackingStatus(ctx, site.ID, now)
+		if err != nil || status == nil {
+			t.Fatalf("get tracking status: %+v, err %v", status, err)
+		}
+		if status.TrackerSource != source || status.TrackerVersion != version {
+			t.Fatalf("got tracker (%q, %q), want (%q, %q)", status.TrackerSource, status.TrackerVersion, source, version)
+		}
+	}
+
+	check(store.RecordHitActivity(ctx, []*api.Hit{
+		hit(2*time.Second, "browser", "2"), hit(0, "older", "9"),
+	}), "browser", "2")
+	check(store.RecordEventActivity(ctx, []*api.Event{
+		event(4*time.Second, "hk.js", ""), event(time.Second, "older", "1"),
+	}), "hk.js", "")
+	// Each late batch advances its own timestamp but is older than the other kind.
+	check(store.RecordHitActivity(ctx, []*api.Hit{hit(3*time.Second, "z", "3")}), "hk.js", "")
+	check(store.RecordHitActivity(ctx, []*api.Hit{hit(6*time.Second, "", "6")}), "", "6")
+	check(store.RecordEventActivity(ctx, []*api.Event{event(5*time.Second, "z", "5")}), "", "6")
+	check(store.RecordEventActivity(ctx, []*api.Event{event(7*time.Second, " ", "")}), "", "")
+
+	// At TIMESTAMPTZ precision the pair breaks ties, including across batches.
+	tie := 8 * time.Second
+	check(store.RecordHitActivity(ctx, []*api.Hit{
+		hit(tie+100, "b", ""), hit(tie+900, "a", "9"),
+	}), "b", "")
+	check(store.RecordEventActivity(ctx, []*api.Event{
+		event(tie, "b", "2"), event(tie, "b", "1"),
+	}), "b", "2")
+	check(store.RecordHitActivity(ctx, []*api.Hit{hit(tie, "a", "9")}), "b", "2")
+	check(store.RecordHitActivity(ctx, []*api.Hit{hit(tie, "c", "")}), "c", "")
+}
+
 // The batched activity writer must preserve the per-hit upsert semantics:
 // first_hit_at = min, last_hit_at = max, hostname follows the latest hit but
 // never regresses to empty, and hourly counts sum across the batch.

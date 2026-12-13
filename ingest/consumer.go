@@ -12,7 +12,6 @@ import (
 	"hitkeep/api"
 	"hitkeep/database"
 	"hitkeep/hklog"
-	json "hitkeep/jsonapi"
 	"hitkeep/realtime"
 	"hitkeep/webhooks"
 )
@@ -366,7 +365,7 @@ func processMessage[T siteIdentifiable](
 	m.DisableAutoResponse()
 
 	var v T
-	if err := json.Unmarshal(m.Body, &v); err != nil {
+	if err := decodeMessage(m.Body, &v); err != nil {
 		c.logger.Error("Failed to unmarshal "+kind+" from NSQ", "error", err, "body_bytes", len(m.Body))
 		m.Finish()
 		return nil
