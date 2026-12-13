@@ -21,7 +21,7 @@ func TestAgentOptimizedCommandUsesSupportedStructuredFlags(t *testing.T) {
 		{name: "go test", in: []string{"go", "test", "./..."}, want: []string{"go", "test", "-json", "./..."}},
 		{name: "go vet", in: []string{"go", "vet", "./..."}, want: []string{"go", "vet", "-json", "./..."}},
 		{name: "staticcheck", in: []string{"go", "run", "honnef.co/go/tools/cmd/staticcheck@v1", "./..."}, want: []string{"go", "run", "honnef.co/go/tools/cmd/staticcheck@v1", "-f=json", "./..."}},
-		{name: "govulncheck", in: []string{"go", "run", "golang.org/x/vuln/cmd/govulncheck@v1", "./..."}, want: []string{"go", "run", "golang.org/x/vuln/cmd/govulncheck@v1", "-format=json", "./..."}},
+		{name: "govulncheck preserves failure status", in: []string{"go", "run", "golang.org/x/vuln/cmd/govulncheck@v1", "./..."}, want: []string{"go", "run", "golang.org/x/vuln/cmd/govulncheck@v1", "./..."}},
 		{name: "golangci", in: []string{"golangci-lint", "run"}, want: []string{"golangci-lint", "run", "--output.text.path=", "--output.json.path=stdout", "--show-stats=false", "--color=never"}},
 		{name: "golangci via go run", in: []string{"go", "run", "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2", "run"}, want: []string{"go", "run", "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2", "run", "--output.text.path=", "--output.json.path=stdout", "--show-stats=false", "--color=never"}},
 		{name: "zizmor", in: []string{"zizmor", ".github"}, want: []string{"zizmor", ".github", "--format=json", "--no-progress", "--color=never"}},
