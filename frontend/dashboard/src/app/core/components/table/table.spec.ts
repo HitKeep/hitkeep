@@ -86,7 +86,10 @@ describe('AppTable', () => {
         await fixture.whenStable();
     });
 
-    afterEach(() => localStorage.clear());
+    afterEach(() => {
+        vi.restoreAllMocks();
+        localStorage.clear();
+    });
 
     it('renders sorted rows, default cells, custom cells, and a frozen actions column', () => {
         expect(names()).toEqual(['=Gamma', 'Alpha', 'Beta']);
@@ -215,7 +218,6 @@ describe('AppTable', () => {
         embedded.set(false);
         await settle();
         expect(fixture.nativeElement.querySelector('[data-testid="table-export"]')).toBeTruthy();
-        download.mockRestore();
     });
 
     it('shows skeleton rows while the first load is in flight', async () => {
