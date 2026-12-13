@@ -4,10 +4,13 @@
         <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
         <span>{{ "common.loading" | transloco }}</span>
     </div>
-    } @else if (errorKey()) {
+    } @else if (!qr()) {
     <div class="qr-share-state">
         <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
-        <h1>{{ errorKey()! | transloco }}</h1>
+        <h1>{{ "qrCodes.share.invalid" | transloco }}</h1>
+        @if (token()?.trim()) {
+        <p-button icon="pi pi-refresh" [label]="'common.actions.retry' | transloco" (onClick)="retryMetadata()" />
+        }
     </div>
     } @else if (qr(); as qrCode) {
     <header class="qr-share-header">
@@ -23,10 +26,10 @@
         [timeRanges]="timeRanges()"
         [selectedRange]="selectedRange()"
         [customRangeDates]="customRangeDates()"
-        [loading]="statsLoading()"
+        [loading]="stats.loading()"
         (selectedRangeChange)="selectedRange.set($event)"
         (customRangeDatesChange)="customRangeDates.set($event)"
-        (refresh)="refresh()"
+        (refresh)="stats.refresh()"
     />
 
     <main class="qr-share-grid">
@@ -51,8 +54,12 @@
         </section>
 
         <section class="qr-share-analytics">
+            @let snapshot = stats.snapshot();
+            @if (stats.error()) {
+            <app-page-state titleKey="qrCodes.errors.stats" messageKey="qrCodes.errors.retry" icon="pi pi-exclamation-triangle" actionLabelKey="common.actions.retry" actionIcon="pi pi-refresh" (actionClicked)="stats.refresh()" />
+            } @else if (stats.loading() || snapshot) {
             <div class="qr-share-kpis">
-                @for (card of kpis(); track card.label) {
+                @for (card of stats.kpis(); track card.label) {
                 <app-kpi-card [label]="card.label" [value]="card.value" [loading]="card.loading" valueClass="text-2xl xl:text-3xl font-bold" />
                 }
             </div>
@@ -67,10 +74,23 @@
                         <p-splitbutton icon="pi pi-download" [label]="'qrCodes.actions.takeout' | transloco" size="small" severity="secondary" [model]="takeoutMenuItems()" appendTo="body" (onClick)="exportTakeout('xlsx')" />
                     </div>
                 </div>
-                <app-series-chart [data]="series()" [series]="seriesConfig()" [isLoading]="statsLoading()" [emptyTitle]="'qrCodes.analytics.emptyTitle' | transloco" [emptyDescription]="'qrCodes.analytics.emptyDescription' | transloco" />
+                @if (takeoutFailed()) {
+                <p role="alert">{{ "qrCodes.errors.takeout" | transloco }}</p>
+                }
+                <app-series-chart
+                    ariaLabelKey="qrCodes.analytics.opensTitle"
+                    [data]="snapshot?.series ?? []"
+                    [series]="stats.seriesConfig()"
+                    [isLoading]="stats.loading()"
+                    [currentPeriod]="snapshot?.period ?? null"
+                    [isShortRange]="snapshot?.intraday ?? false"
+                    [emptyTitle]="'qrCodes.analytics.emptyTitle' | transloco"
+                    [emptyDescription]="'qrCodes.analytics.emptyDescription' | transloco"
+                />
             </section>
 
-            <app-metric-card-group [tabs]="metricTabs()" />
+            <app-metric-card-group [tabs]="stats.metricTabs()" />
+            }
         </section>
     </main>
     }

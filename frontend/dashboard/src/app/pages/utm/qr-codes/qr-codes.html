@@ -2,20 +2,20 @@
     <p-confirmdialog />
 
     @if (isDetailRoute()) {
-    <app-report-range-toolbar [loading]="isStatsLoading()" (refresh)="refresh()">
+    <app-report-range-toolbar [loading]="campaigns.isLoading() || stats.loading()" (refresh)="refresh()">
         @if (!isShareMode()) {
         <p-button toolbar-right icon="pi pi-plus" [label]="'qrCodes.actions.create' | transloco" size="small" (onClick)="openCreate()" />
         }
     </app-report-range-toolbar>
-    } @if (siteService.isLoading() || isLoading()) {
+    } @if (siteService.isLoading() || campaigns.isLoading()) {
     <div class="qr-codes-loading">
         <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
         <span>{{ "common.loading" | transloco }}</span>
     </div>
     } @else if (!siteService.activeSite()) {
     <app-page-state titleKey="common.noSiteSelected" messageKey="utm.noSiteDescription" icon="pi pi-globe" />
-    } @else if (errorKey()) {
-    <app-page-state [titleKey]="errorKey()!" messageKey="qrCodes.errors.retry" icon="pi pi-exclamation-triangle" />
+    } @else if (campaigns.error()) {
+    <app-page-state titleKey="qrCodes.errors.load" messageKey="qrCodes.errors.retry" icon="pi pi-exclamation-triangle" actionLabelKey="common.actions.retry" actionIcon="pi pi-refresh" (actionClicked)="refresh()" />
     } @else if (!isDetailRoute()) {
     <section class="qr-codes-resource">
         <div class="qr-codes-section-header">
@@ -154,8 +154,12 @@
             </section>
         </div>
 
+        @let snapshot = stats.snapshot();
+        @if (stats.error()) {
+        <app-page-state titleKey="qrCodes.errors.stats" messageKey="qrCodes.errors.retry" icon="pi pi-exclamation-triangle" actionLabelKey="common.actions.retry" actionIcon="pi pi-refresh" (actionClicked)="stats.refresh()" />
+        } @else if (stats.loading() || snapshot) {
         <div class="qr-codes-kpis">
-            @for (card of kpis(); track card.label) {
+            @for (card of stats.kpis(); track card.label) {
             <app-kpi-card [label]="card.label" [value]="card.value" [loading]="card.loading" valueClass="text-2xl xl:text-3xl font-bold" />
             }
         </div>
@@ -168,10 +172,20 @@
                 </div>
                 <p-splitbutton icon="pi pi-download" [label]="'qrCodes.actions.takeout' | transloco" severity="secondary" size="small" [model]="takeoutMenuItems(qr)" appendTo="body" (onClick)="exportTakeout(qr, 'xlsx')" />
             </div>
-            <app-series-chart [data]="openSeries()" [series]="openSeriesConfig()" [isLoading]="isStatsLoading()" [emptyTitle]="'qrCodes.analytics.emptyTitle' | transloco" [emptyDescription]="'qrCodes.analytics.emptyDescription' | transloco" />
+            <app-series-chart
+                ariaLabelKey="qrCodes.analytics.opensTitle"
+                [data]="snapshot?.series ?? []"
+                [series]="stats.seriesConfig()"
+                [isLoading]="stats.loading()"
+                [currentPeriod]="snapshot?.period ?? null"
+                [isShortRange]="snapshot?.intraday ?? false"
+                [emptyTitle]="'qrCodes.analytics.emptyTitle' | transloco"
+                [emptyDescription]="'qrCodes.analytics.emptyDescription' | transloco"
+            />
         </section>
 
-        <app-metric-card-group [tabs]="metricTabs()" />
+        <app-metric-card-group [tabs]="stats.metricTabs()" />
+        }
     </section>
     } @else {
     <app-page-state titleKey="qrCodes.errors.notFound" messageKey="qrCodes.errors.retry" icon="pi pi-qrcode" />

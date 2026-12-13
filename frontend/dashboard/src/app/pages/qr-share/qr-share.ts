@@ -7,19 +7,29 @@ import { TagModule } from '@openng/optimus-ui/tag';
 import { MenuItem } from '@openng/optimus-ui/api';
 import { buildTakeoutExportMenuItems, TakeoutExportFormat } from '@core/export/export-formats';
 import { CopyControl } from '@components/copy-control/copy-control';
+import { PageState } from '@components/page-state/page-state';
 import { DEFAULT_RANGE_OPTIONS, findLinkedPreset, RangeOption, RangeToolbar, resolveDateRange, selectDefaultRange } from '@components/range-toolbar/range-toolbar';
 import { KpiCard } from '@features/analytics/components/kpi-card';
-import { MetricCardGroup, MetricCardGroupTab } from '@features/analytics/components/metric-card-group';
-import { SeriesChart, SeriesChartPoint, SeriesDefinition } from '@features/analytics/components/series-chart';
+import { MetricCardGroup } from '@features/analytics/components/metric-card-group';
+import { SeriesChart } from '@features/analytics/components/series-chart';
+import { SiteAnnotationsService } from '@features/annotations/site-annotations.service';
 import { QRCodePreview } from '@features/qr/qr-code-preview';
-import { QRCode, QRCodeSummary } from '@models/analytics.types';
+import { QRCode } from '@models/analytics.types';
+import { injectQRAnalytics } from '@pages/utm/qr-codes/qr-analytics';
 import { QRCodesService, buildQRCodeDestination } from '@services/qr-codes.service';
-import { finalize, Subscription } from 'rxjs';
+import { first } from 'rxjs';
 
 @Component({
     selector: 'app-qr-share-page',
     standalone: true,
-    imports: [TranslocoPipe, ButtonModule, SplitButtonModule, TagModule, CopyControl, RangeToolbar, KpiCard, MetricCardGroup, SeriesChart, QRCodePreview],
+    imports: [TranslocoPipe, ButtonModule, SplitButtonModule, TagModule, CopyControl, PageState, RangeToolbar, KpiCard, MetricCardGroup, SeriesChart, QRCodePreview],
+    // A QR-only link bypasses the dashboard share guard. Never use a signed-in viewer's site notes.
+    providers: [
+        {
+            provide: SiteAnnotationsService,
+            useValue: { annotations: signal([]), canWrite: signal(false), load: () => undefined } satisfies Pick<SiteAnnotationsService, 'annotations' | 'canWrite' | 'load'>
+        }
+    ],
     templateUrl: './qr-share.html',
     styleUrl: './qr-share.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -31,17 +41,26 @@ export class QRSharePage {
     protected readonly token = input<string>();
     protected readonly range = input<string>();
 
-    protected readonly qr = signal<QRCode | null>(null);
-    protected readonly summary = signal<QRCodeSummary | null>(null);
-    protected readonly series = signal<SeriesChartPoint[]>([]);
+    protected readonly qr = linkedSignal({ source: this.token, computation: (): QRCode | null => null });
     protected readonly loading = signal(true);
-    protected readonly statsLoading = signal(false);
-    protected readonly errorKey = signal<string | null>(null);
-    private readonly refreshSequence = signal(0);
+    protected readonly takeoutFailed = signal(false);
+    private readonly metadataRevision = signal(0);
 
     protected readonly timeRanges = signal<RangeOption[]>(DEFAULT_RANGE_OPTIONS);
     protected readonly selectedRange = linkedSignal(() => findLinkedPreset(this.timeRanges(), this.range()) ?? selectDefaultRange(this.timeRanges()));
     protected readonly customRangeDates = signal<Date[] | null>(null);
+    protected readonly stats = injectQRAnalytics(
+        () => {
+            const token = this.token()?.trim();
+            const qr = this.qr();
+            const period = resolveDateRange(this.selectedRange(), this.customRangeDates());
+            return token && qr && period ? { token, qr, period } : undefined;
+        },
+        ({ token, period }) => ({
+            summary: this.service.qrShareSummary(token, period.from, period.to),
+            opens: this.service.qrShareOpenSeries(token, period.from, period.to)
+        })
+    );
     protected readonly assetURL = computed(() => {
         const token = this.token()?.trim();
         return token && this.qr()?.has_asset ? this.service.qrShareAssetURL(token) : null;
@@ -63,128 +82,52 @@ export class QRSharePage {
         );
     });
 
-    protected readonly kpis = computed(() => {
-        const summary = this.summary();
-        const loading = this.statsLoading();
-        return [
-            { label: this.transloco.translate('qrCodes.kpis.opens'), value: summary?.open_count ?? 0, loading },
-            { label: this.transloco.translate('dashboard.kpis.pageviews'), value: summary?.pageviews ?? 0, loading },
-            { label: this.transloco.translate('dashboard.traffic.visitors'), value: summary?.visitors ?? 0, loading }
-        ];
-    });
-    protected readonly seriesConfig = computed<SeriesDefinition[]>(() => [
-        {
-            key: 'opens',
-            label: this.transloco.translate('qrCodes.kpis.opens'),
-            color: '#2563eb',
-            gradientFrom: 'rgba(37, 99, 235, 0.22)',
-            gradientTo: 'rgba(37, 99, 235, 0.02)'
-        }
-    ]);
-    protected readonly metricTabs = computed<MetricCardGroupTab[]>(() => {
-        const summary = this.summary();
-        const loading = this.statsLoading();
-        return [
-            {
-                id: 'qr',
-                label: this.transloco.translate('qrCodes.analytics.fullAnalytics'),
-                icon: 'pi-chart-line',
-                cards: [
-                    { id: 'pages', title: this.transloco.translate('common.metrics.topPages'), icon: 'pi-file', data: summary?.top_pages ?? [], isLoading: loading },
-                    { id: 'referrers', title: this.transloco.translate('common.metrics.topReferrers'), icon: 'pi-link', data: summary?.top_referrers ?? [], isLoading: loading },
-                    { id: 'devices', title: this.transloco.translate('common.metrics.devices'), icon: 'pi-desktop', data: summary?.top_devices ?? [], isLoading: loading },
-                    { id: 'countries', title: this.transloco.translate('common.metrics.countries'), icon: 'pi-globe', data: summary?.top_countries ?? [], isLoading: loading, showCountryFlags: true, showCountryNames: true }
-                ]
-            }
-        ];
-    });
-
     constructor() {
         effect((onCleanup) => {
+            this.metadataRevision();
             const token = this.token()?.trim();
-            this.qr.set(null);
-            this.summary.set(null);
-            this.series.set([]);
-            this.errorKey.set(null);
+            this.takeoutFailed.set(false);
             this.loading.set(true);
             if (!token) {
-                this.errorKey.set('qrCodes.share.invalid');
                 this.loading.set(false);
                 return;
             }
 
-            const subscription = this.service.getQRShare(token).subscribe({
-                next: (qr) => {
-                    this.qr.set(qr);
-                    this.loading.set(false);
-                },
-                error: () => {
-                    this.errorKey.set('qrCodes.share.invalid');
-                    this.loading.set(false);
-                }
-            });
-            onCleanup(() => subscription.unsubscribe());
-        });
-
-        effect((onCleanup) => {
-            this.refreshSequence();
-            const token = this.token()?.trim();
-            const qr = this.qr();
-            const range = this.currentDateRange();
-            if (!token || !qr || !range) return;
-            const subscription = this.loadStats(token, range.from, range.to);
+            const subscription = this.service
+                .getQRShare(token)
+                .pipe(first())
+                .subscribe({
+                    next: (qr) => {
+                        if (this.token()?.trim() !== token) return;
+                        this.qr.set(qr);
+                        this.loading.set(false);
+                    },
+                    error: () => this.loading.set(false)
+                });
             onCleanup(() => subscription.unsubscribe());
         });
     }
 
-    protected refresh(): void {
-        this.refreshSequence.update((sequence) => sequence + 1);
+    protected retryMetadata(): void {
+        this.metadataRevision.update((revision) => revision + 1);
     }
 
     protected exportTakeout(format: TakeoutExportFormat): void {
         const token = this.token()?.trim();
         const qr = this.qr();
         if (!token || !qr) return;
+        this.takeoutFailed.set(false);
         this.service
             .downloadQRShareTakeout(token, qr, format)
             .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe({ error: () => this.errorKey.set('qrCodes.errors.takeout') });
+            .subscribe({
+                error: () => {
+                    if (this.token()?.trim() === token && this.qr() === qr) this.takeoutFailed.set(true);
+                }
+            });
     }
 
     protected takeoutMenuItems(): MenuItem[] {
         return buildTakeoutExportMenuItems(this.transloco, (format) => this.exportTakeout(format));
-    }
-
-    private loadStats(token: string, from: string, to: string): Subscription {
-        this.statsLoading.set(true);
-        const subscriptions = new Subscription();
-        let pending = 2;
-        const markComplete = () => {
-            pending -= 1;
-            if (pending === 0) this.statsLoading.set(false);
-        };
-        subscriptions.add(
-            this.service
-                .qrShareSummary(token, from, to)
-                .pipe(finalize(markComplete))
-                .subscribe({
-                    next: (summary) => this.summary.set(summary),
-                    error: () => this.errorKey.set('qrCodes.errors.stats')
-                })
-        );
-        subscriptions.add(
-            this.service
-                .qrShareOpenSeries(token, from, to)
-                .pipe(finalize(markComplete))
-                .subscribe({
-                    next: (points) => this.series.set(points.map((point) => ({ time: point.time, opens: point.opens }))),
-                    error: () => this.errorKey.set('qrCodes.errors.stats')
-                })
-        );
-        return subscriptions;
-    }
-
-    private currentDateRange(): { from: string; to: string } | null {
-        return resolveDateRange(this.selectedRange(), this.customRangeDates());
     }
 }
