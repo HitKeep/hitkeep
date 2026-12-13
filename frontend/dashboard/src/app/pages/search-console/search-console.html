@@ -21,7 +21,11 @@
                         [loading]="report()?.loading() ?? false"
                         (rangeChange)="selectRange($event)"
                         (refresh)="refresh()"
-                    />
+                    >
+                        @if (zoomOrigin() && !report()?.trend()) {
+                        <button toolbar-right type="button" pButton severity="secondary" [outlined]="true" (click)="resetZoom()"><i class="pi pi-undo" aria-hidden="true"></i>{{ 'chartZoom.reset' | transloco }}</button>
+                        }
+                    </app-report-range-toolbar>
                     @if (filters.rules().length || filters.invalid().length) {
                     <div class="flex flex-wrap items-center gap-2">
                         @if (!supported()) {
@@ -30,7 +34,18 @@
                         <p-button icon="pi pi-filter-slash" severity="secondary" [outlined]="true" [label]="'table.clearFilters' | transloco" (onClick)="filters.set([])" />
                     </div>
                     } } @if (supported() && range(); as period) {
-                    <app-search-console-drilldown [active]="tab() === 'performance'" [from]="period.from" [to]="period.to" [path]="filter('path')" [country]="filter('country')" [device]="filter('device')" [refreshKey]="refreshKey()" />
+                    <app-search-console-drilldown
+                        [active]="tab() === 'performance'"
+                        [from]="period.from"
+                        [to]="period.to"
+                        [path]="filter('path')"
+                        [country]="filter('country')"
+                        [device]="filter('device')"
+                        [refreshKey]="refreshKey()"
+                        [zoomed]="!!zoomOrigin()"
+                        (rangeZoom)="zoom($event)"
+                        (zoomReset)="resetZoom()"
+                    />
                     }
                 </section>
             </p-tabpanel>

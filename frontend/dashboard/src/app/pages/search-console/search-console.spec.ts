@@ -110,6 +110,32 @@ describe('Search Console routing', () => {
         }
     });
 
+    it('zooms Pacific days across a DST change and restores the original custom range without changing dashboard preferences', async () => {
+        const harness = await RouterTestingHarness.create('/search-console?tab=performance&from=2026-03-01&to=2026-03-12&filter=path:%2Fdocs#report');
+        await harness.fixture.whenStable();
+        const report = harness.fixture.debugElement.query(By.directive(SearchConsoleDrilldown)).componentInstance as SearchConsoleDrilldown;
+        const router = TestBed.inject(Router);
+        const settings = TestBed.inject(ReportRangePreferencesService);
+        const save = vi.spyOn(settings, 'saveSelection');
+        const zoom = async (from: string, to: string) => {
+            report.rangeZoom.emit({ from: from + 'T00:00:00.000Z', to: to + 'T23:59:59.999Z' });
+            await harness.fixture.whenStable();
+            harness.detectChanges();
+            expect(router.parseUrl(router.url).queryParams).toEqual({ tab: 'performance', filter: 'path:/docs', from, to });
+            expect(report.zoomed()).toBe(true);
+        };
+        await zoom('2026-03-06', '2026-03-10');
+        await zoom('2026-03-08', '2026-03-09');
+        report.zoomReset.emit();
+        await harness.fixture.whenStable();
+        harness.detectChanges();
+        expect(report.zoomed()).toBe(false);
+        expect(router.parseUrl(router.url).queryParams).toEqual({ tab: 'performance', filter: 'path:/docs', from: '2026-03-01', to: '2026-03-12' });
+        expect(router.parseUrl(router.url).fragment).toBe('report');
+        expect(save).not.toHaveBeenCalled();
+        expect(settings.preZoom()).toBeNull();
+    });
+
     it('shows the dates touched by a legacy hourly link as a calendar range', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         try {
