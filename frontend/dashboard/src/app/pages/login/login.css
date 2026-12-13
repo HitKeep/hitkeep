@@ -3,12 +3,8 @@
 }
 
 .hk-auth-actions-stack {
-    align-items: center;
-    display: flex;
-    flex-direction: column;
+    display: grid;
     gap: 0.75rem;
-    margin-inline: auto;
-    width: min(100%, 18rem);
 }
 
 .hk-remember {
@@ -31,4 +27,9 @@
     color: var(--p-text-muted-color);
     font-size: 0.8125rem;
     font-weight: 400;
+}
+
+.hk-method-switch {
+    min-height: 2.75rem;
+    cursor: pointer;
 }
