@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -16,38 +15,22 @@ import (
 func parseLandingParams(r *http.Request) (database.SearchConsoleLandingParams, bool) {
 	var p database.SearchConsoleLandingParams
 	values, err := url.ParseQuery(r.URL.RawQuery)
-	if err != nil || len(r.Header.Values("X-Hitkeep-Search-Query")) != 0 {
-		return p, false
-	}
-	for name, entries := range values {
-		if len(entries) != 1 || entries[0] == "" {
-			return p, false
-		}
-		switch name {
-		case "from", "to", "mapping_revision", "goal_id":
-		default:
-			return p, false
-		}
-	}
-	p.From, err = time.Parse(time.DateOnly, values.Get("from"))
 	if err != nil {
 		return p, false
 	}
-	p.To, err = time.Parse(time.DateOnly, values.Get("to"))
-	if err != nil {
-		return p, false
-	}
-	p.MappingRevision, err = uuid.Parse(values.Get("mapping_revision"))
-	if err != nil || len(values.Get("mapping_revision")) != 36 {
-		return p, false
-	}
-	if id := values.Get("goal_id"); id != "" {
+	if values.Has("goal_id") {
+		id := values.Get("goal_id")
 		p.GoalID, err = uuid.Parse(id)
-		if err != nil || len(id) != 36 || p.GoalID == uuid.Nil {
+		if err != nil || len(values["goal_id"]) != 1 || len(id) != 36 || p.GoalID == uuid.Nil {
 			return p, false
 		}
+		values.Del("goal_id")
 	}
-	var ok bool
+	dates, ok := parseNativeRange(r, values)
+	if !ok {
+		return p, false
+	}
+	p.From, p.To, p.MappingRevision = dates.From, dates.To, dates.MappingRevision
 	p.Page, ok = exactFilter(r, "X-HitKeep-Search-Page", 4096)
 	if !ok || !p.Valid() {
 		return p, false
@@ -66,49 +49,16 @@ func (h *handler) handleGetLandings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid landing report parameters", http.StatusBadRequest)
 		return
 	}
-	mapping, err := h.searchConsoleMappingForReport(r, siteID)
-	if err != nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+	source := h.resolveNativeReport(w, r, siteID, p.MappingRevision)
+	if source == nil {
 		return
 	}
-	if mapping == nil || mapping.Revision != p.MappingRevision {
-		http.Error(w, "Search Console mapping changed", http.StatusPreconditionFailed)
-		return
-	}
-	site, err := h.ctx.Store.GetSiteByID(r.Context(), siteID)
-	if err != nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-		return
-	}
-	if site == nil {
-		http.Error(w, "Site changed", http.StatusPreconditionFailed)
-		return
-	}
-	store, teamID, err := h.ctx.TenantStores.ResolveSiteStore(r.Context(), siteID)
-	if err != nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-		return
-	}
-	if teamID != mapping.TeamID {
-		http.Error(w, "Search Console mapping changed", http.StatusPreconditionFailed)
-		return
-	}
-	report, err := store.GetSearchConsoleLandings(r.Context(), *site, *mapping, p)
-	h.writeLandings(w, r, mapping, site, report, err)
+	report, err := source.store.GetSearchConsoleLandings(r.Context(), *source.site, *source.mapping, p)
+	h.writeLandings(w, r, source.mapping, source.site, report, err)
 }
 
 func (h *handler) writeLandings(w http.ResponseWriter, r *http.Request, mapping *database.GoogleSearchConsoleSiteMapping, site *api.Site, report api.SearchConsoleLandings, readErr error) {
-	h.withCurrentMapping(w, r, mapping, func(w http.ResponseWriter, r *http.Request) {
-		current, err := h.ctx.Store.GetSiteByID(r.Context(), mapping.SiteID)
-		if err != nil {
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
-			return
-		}
-		if current == nil || current.ID != site.ID || current.Domain != site.Domain ||
-			current.DataRetentionDays != site.DataRetentionDays || !current.CreatedAt.Equal(site.CreatedAt) {
-			http.Error(w, "Site changed", http.StatusPreconditionFailed)
-			return
-		}
+	h.withCurrentSite(w, r, mapping, site, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(readErr, database.ErrGoalNotFound):
 			http.Error(w, "Goal unavailable", http.StatusNotFound)

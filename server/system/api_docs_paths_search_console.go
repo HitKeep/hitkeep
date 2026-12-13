@@ -2,6 +2,9 @@ package system
 
 func openAPIV1SearchConsoleReportPaths() map[string]any {
 	return map[string]any{
+		"/api/sites/{id}/search-console/context": map[string]any{
+			"get": searchConsoleContextOp(),
+		},
 		"/api/sites/{id}/search-console/landings": map[string]any{
 			"get": searchConsoleLandingsOp(),
 		},
@@ -25,6 +28,16 @@ func openAPIV1SearchConsoleReportPaths() map[string]any {
 				map[string]any{"name": "dimension", "in": "query", "required": true, "description": "Breakdown dimension.", "schema": map[string]any{"type": "string", "enum": []string{"country", "device"}}},
 			), nil, searchConsoleReportResponses("#/components/schemas/SearchConsoleDimensionResponse")),
 		},
+	}
+}
+
+func searchConsoleNativeParams() []any {
+	date := map[string]any{"type": "string", "format": "date"}
+	return []any{
+		paramRef("#/components/parameters/siteID"),
+		map[string]any{"name": "from", "in": "query", "required": true, "description": "First Pacific calendar date.", "schema": date},
+		map[string]any{"name": "to", "in": "query", "required": true, "description": "Last Pacific calendar date.", "schema": date},
+		map[string]any{"name": "mapping_revision", "in": "query", "required": true, "description": "Original opaque revision from the performance response.", "schema": map[string]any{"type": "string", "format": "uuid"}},
 	}
 }
 
