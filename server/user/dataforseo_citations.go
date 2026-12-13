@@ -47,7 +47,7 @@ func (h *handler) dataForSEOCitations(w http.ResponseWriter, r *http.Request, te
 		return
 	}
 	scope := database.DataForSEOCitationScope{
-		TeamID: teamID, ActorID: actor, SiteID: in.SiteID, Domain: in.Domain, Connection: conn,
+		TeamID: teamID, ActorID: actor, SiteID: in.SiteID, CitationTarget: in.CitationTarget, Connection: conn,
 	}
 	if err := store.CheckDataForSEOCitation(ctx, scope); err != nil {
 		writeDataForSEOError(ctx, w, err)
@@ -80,7 +80,8 @@ func (h *handler) dataForSEOCitations(w http.ResponseWriter, r *http.Request, te
 		writeDataForSEOError(ctx, w, lookupErr)
 		return
 	}
-	if err := store.ReserveDataForSEOCitation(ctx, scope, in.RequestID); err != nil {
+	reservation, err := store.ReserveDataForSEOCitation(ctx, scope, in.RequestID)
+	if err != nil {
 		writeDataForSEOError(ctx, w, err)
 		return
 	}
@@ -89,17 +90,25 @@ func (h *handler) dataForSEOCitations(w http.ResponseWriter, r *http.Request, te
 		writeDataForSEOError(ctx, w, errDataForSEONode)
 		return
 	}
-	if err := store.CheckDataForSEOCitation(ctx, scope); err != nil {
-		writeDataForSEOError(ctx, w, err)
+	if lookupErr != nil {
+		if err := store.CheckDataForSEOCitation(ctx, scope); err != nil {
+			writeDataForSEOError(ctx, w, err)
+			return
+		}
+		writeDataForSEOError(ctx, w, lookupErr)
 		return
 	}
-	if lookupErr != nil {
-		writeDataForSEOError(ctx, w, lookupErr)
+	var mentions, volume *int64
+	if !metrics.NoData {
+		mentions, volume = &metrics.Mentions, &metrics.AISearchVolume
+	}
+	if err := store.SaveDataForSEOCitation(ctx, reservation, mentions, volume); err != nil {
+		writeDataForSEOError(ctx, w, err)
 		return
 	}
 	shared.WriteJSON(ctx, w, http.StatusOK, map[string]any{
 		"team_id": teamID, "revision": conn.Revision, "site_id": in.SiteID, "domain": in.Domain,
 		"location_code": in.LocationCode, "language_code": in.LanguageCode, "platform": in.Platform,
-		"mentions": metrics.Mentions, "ai_search_volume": metrics.AISearchVolume, "cost_usd": metrics.CostUSD,
+		"no_data": metrics.NoData, "mentions": mentions, "ai_search_volume": volume, "cost_usd": metrics.CostUSD,
 	})
 }

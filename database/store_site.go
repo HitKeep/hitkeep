@@ -185,7 +185,9 @@ func (s *Store) createSite(ctx context.Context, userID, expectedTenantID uuid.UU
 func (s *Store) UpdateSiteTenant(ctx context.Context, siteID, tenantID uuid.UUID) error {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
-	if err := updateSiteTenant(ctx, s.db, siteID, tenantID); err != nil {
+	if err := s.Transact(ctx, func(tx *sql.Tx) error {
+		return updateSiteTenant(ctx, tx, siteID, tenantID)
+	}); err != nil {
 		return err
 	}
 	s.invalidateSiteTenantID(siteID)
@@ -203,7 +205,7 @@ func updateSiteTenant(ctx context.Context, exec sqlExecContext, siteID, tenantID
 	if err != nil {
 		return fmt.Errorf("could not update site tenant mapping: %w", err)
 	}
-	return nil
+	return clearDataForSEOCitations(ctx, exec, siteID, tenantID)
 }
 
 func (s *Store) GetSites(ctx context.Context, userID uuid.UUID) ([]api.Site, error) {
@@ -539,6 +541,11 @@ func (s *Store) updateSiteIndexed(ctx context.Context, siteID uuid.UUID, domain 
 		if _, err := tx.ExecContext(ctx, "UPDATE sites SET domain = ?, user_id = ? WHERE id = ?", domain, successorID, siteID); err != nil {
 			return fmt.Errorf("could not update site domain: %w", err)
 		}
+		if domain != previousDomain {
+			if err := clearDataForSEOCitations(ctx, tx, siteID, uuid.Nil); err != nil {
+				return err
+			}
+		}
 		return moveSiteForeignKeys(ctx, tx, refs, shadowSiteID, siteID)
 	}); err != nil {
 		// Best-effort rollback to keep references on the original site if the update sequence fails.
@@ -610,6 +617,8 @@ func (s *Store) DeleteSite(ctx context.Context, siteID uuid.UUID) error {
 		return err
 	}
 	defer s.excludedCrawlers.gate.release()
+	s.dataForSEOCitationMu.Lock()
+	defer s.dataForSEOCitationMu.Unlock()
 	// Best-effort domain read for cache invalidation; tenant-store mirrors
 	// carry a reduced sites schema, so only the domain column is portable.
 	var domain string

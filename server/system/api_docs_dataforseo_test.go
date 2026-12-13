@@ -40,7 +40,7 @@ func TestDataForSEOOpenAPIKeepsCredentialsWriteOnlyWithoutAI(t *testing.T) {
 		if suffix == "/citations" {
 			input := properties(requireMap(t, operation, "requestBody"))
 			if len(input) != 8 || input["site_id"] == nil || input["request_id"] == nil || requireMap(t, input, "confirm_paid")["const"] != true || input["password"] != nil ||
-				len(output) != 10 || output["cost_usd"] == nil || output["mentions"] == nil || output["ai_search_volume"] == nil || responses["502"] == nil {
+				len(output) != 11 || output["cost_usd"] == nil || output["no_data"] == nil || output["mentions"] == nil || output["ai_search_volume"] == nil || responses["502"] == nil {
 				t.Fatal("citation lookup requires an explicit paid confirmation and aggregate-only response")
 			}
 		} else if suffix == "/markets" {
@@ -62,6 +62,30 @@ func TestDataForSEOOpenAPIKeepsCredentialsWriteOnlyWithoutAI(t *testing.T) {
 			if input["revision"] == nil || requireMap(t, input, "login")["writeOnly"] != true || requireMap(t, input, "password")["writeOnly"] != true {
 				t.Fatalf("unexpected %s credential schema", method)
 			}
+		}
+	}
+}
+
+func TestDataForSEOCitationHistoryOpenAPI(t *testing.T) {
+	const route = "/api/sites/{id}/dataforseo/citations"
+	paths := requireMap(t, OpenAPISpecV1("https://hitkeep.test"), "paths")
+	item := requireMap(t, paths, route)
+	get := requireMap(t, item, "get")
+	if len(item) != 1 || get["x-hitkeep-oauth-scope"] != "analytics:read" {
+		t.Fatal("citation history must be a scoped read")
+	}
+	ok := requireMap(t, requireMap(t, get, "responses"), "200")
+	schema := requireMap(t, requireMap(t, requireMap(t, ok, "content"), "application/json"), "schema")
+	report := requireMap(t, schema, "properties")
+	rows := requireMap(t, requireMap(t, report, "snapshots"), "items")
+	fields := requireMap(t, rows, "properties")
+	if len(fields) != 7 || report["truncated"] == nil || fields["no_data"] == nil || fields["captured_at"] == nil ||
+		fields["cost_usd"] != nil || fields["domain"] != nil || fields["request_id"] != nil || fields["revision"] != nil {
+		t.Fatal("unexpected saved citation fields")
+	}
+	for _, key := range []string{"mentions", "ai_search_volume"} {
+		if !slices.Equal(requireMap(t, fields, key)["type"].([]string), []string{"integer", "null"}) {
+			t.Fatalf("missing coverage must allow a null %s", key)
 		}
 	}
 }

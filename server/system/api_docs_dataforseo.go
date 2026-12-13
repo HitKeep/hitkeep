@@ -106,20 +106,22 @@ func openAPIV1DataForSEOPaths() map[string]any {
 	citationInput["confirm_paid"] = map[string]any{"type": "boolean", "const": true}
 	citationRequest := jsonBody(map[string]any{"type": "object", "additionalProperties": false, "properties": citationInput,
 		"required": []string{"revision", "request_id", "site_id", "domain", "location_code", "language_code", "platform", "confirm_paid"}})
-	count := map[string]any{"type": "integer", "format": "int64", "minimum": 0, "maximum": 9007199254740991}
+	count := map[string]any{"type": []string{"integer", "null"}, "format": "int64", "minimum": 0, "maximum": 9007199254740991}
+	selection["no_data"] = map[string]any{"type": "boolean", "description": "True if the provider returned no matching row. Both metrics are null in that case. A measured zero is a number."}
 	selection["team_id"] = id
 	selection["mentions"] = count
 	selection["ai_search_volume"] = count
 	selection["cost_usd"] = map[string]any{"type": "number", "minimum": 0}
 	citationOutput := map[string]any{"type": "object", "additionalProperties": false, "properties": selection,
-		"required": []string{"team_id", "revision", "site_id", "domain", "location_code", "language_code", "platform", "mentions", "ai_search_volume", "cost_usd"}}
+		"required": []string{"team_id", "revision", "site_id", "domain", "location_code", "language_code", "platform", "no_data", "mentions", "ai_search_volume", "cost_usd"}}
 	citationResponses := responses(citationOutput, true, true)
 	citationResponses["200"] = jsonSchemaResp("Source citations, estimated AI search volume and provider-reported task cost in USD for one exact market.", citationOutput)
-	citationResponses["409"] = failure("Connection or domain changed, or this confirmation was already used. Check provider billing before another lookup.", "stale_revision", "duplicate_request")
+	citationResponses["409"] = failure("Connection, domain or site state changed, or this confirmation was already used. Check provider billing before another lookup.", "stale_revision", "duplicate_request")
 	citationResponses["502"] = failure("Unverified or missing result. A charge may still have occurred.", "provider_unavailable")
 	return map[string]any{
+		"/api/sites/{id}/dataforseo/citations": dataForSEOCitationHistoryPath(selection),
 		base + "/citations": map[string]any{
-			"post": op([]string{"Integrations"}, "Check AI source citations", access+"Also requires site.manage_team on the selected site. Confirm a paid lookup with a fresh request UUID. After a free market check, sends one domain, market and platform to DataForSEO LLM Mentions Target Metrics Lite with source-only matching and a one-row limit. Records the request ID for duplicate protection in the team audit log. Results are not saved. An interrupted or failed response can still incur a charge. Never retry automatically.", secCookie(), []any{team}, citationRequest, citationResponses),
+			"post": op([]string{"Integrations"}, "Check AI source citations", access+"Also requires site.manage_team on the selected site. Confirm a paid lookup with a fresh request UUID. After a free market check, sends one domain, market and platform to DataForSEO LLM Mentions Target Metrics Lite with source-only matching and a one-row limit. Records the request ID for duplicate protection in the team audit log. Validated results become available to site viewers for up to 90 days, limited to the latest 100 checks per site. Cost is returned only to the caller. An interrupted or failed response can still incur a charge. Never retry automatically.", secCookie(), []any{team}, citationRequest, citationResponses),
 		},
 		base + "/status": map[string]any{
 			"get": op([]string{"Integrations"}, "Get DataForSEO status", access+"Reads local status without contacting DataForSEO.", secCookie(), []any{team}, nil, responses(status, false, false)),
@@ -134,5 +136,45 @@ func openAPIV1DataForSEOPaths() map[string]any {
 			"put":    op([]string{"Integrations"}, "Save or replace DataForSEO credentials", access+check+"Encrypts and replaces the team connection only after successful validation.", secCookie(), []any{team}, credentials, responses(status, true, true)),
 			"delete": op([]string{"Integrations"}, "Disconnect DataForSEO", access+"Requires an existing connection and the latest revision. Clears both stored credentials locally, even after key loss or rotation. Does not decrypt credentials, contact DataForSEO or revoke provider access.", secCookie(), []any{team, revision}, nil, responses(status, true, false)),
 		},
+	}
+}
+
+func dataForSEOCitationHistoryPath(selection map[string]any) map[string]any {
+	timestamp := map[string]any{"type": "string", "format": "date-time"}
+	params := []any{
+		paramRef("#/components/parameters/siteID"),
+		map[string]any{"name": "from", "in": "query", "required": true, "description": "Inclusive capture time.", "schema": timestamp},
+		map[string]any{"name": "to", "in": "query", "required": true, "description": "Exclusive capture time, at most 90 days after from.", "schema": timestamp},
+		map[string]any{"name": "platform", "in": "query", "schema": selection["platform"]},
+		map[string]any{"name": "location_code", "in": "query", "schema": selection["location_code"]},
+		map[string]any{"name": "language_code", "in": "query", "schema": selection["language_code"]},
+		map[string]any{"name": "limit", "in": "query", "schema": map[string]any{"type": "integer", "minimum": 1, "maximum": 100, "default": 30}},
+	}
+	snapshot := map[string]any{
+		"type": "object", "additionalProperties": false,
+		"required": []string{"captured_at", "platform", "location_code", "language_code", "no_data", "mentions", "ai_search_volume"},
+		"properties": map[string]any{
+			"captured_at": timestamp, "platform": selection["platform"], "location_code": selection["location_code"],
+			"language_code": selection["language_code"], "no_data": selection["no_data"],
+			"mentions": selection["mentions"], "ai_search_volume": selection["ai_search_volume"],
+		},
+	}
+	report := map[string]any{
+		"type": "object", "additionalProperties": false, "required": []string{"snapshots", "truncated"},
+		"properties": map[string]any{
+			"snapshots": map[string]any{"type": "array", "maxItems": 100, "items": snapshot},
+			"truncated": map[string]any{"type": "boolean", "description": "More matching snapshots are available than the requested limit."},
+		},
+	}
+	const description = "Requires site.view. Reads local source-only observations for the site's current domain and team connection, newest first. No provider requests or charges. Each snapshot measures one market at lookup time. Do not sum repeated checks. At most the latest 100 checks per site are visible within 90 days. Expired rows are pruned on the next successful check. Replacing or disconnecting credentials, transferring or renaming the site, resetting statistics or deleting the site clears its history."
+	return map[string]any{
+		"get": op([]string{"Sites"}, "Read saved DataForSEO AI source citations", description, secAnyAuth(), params, nil, map[string]any{
+			"200": jsonSchemaResp("Saved AI source citation snapshots", report),
+			"400": desc("Invalid site, time window or filter"),
+			"401": desc("Authentication required"),
+			"403": desc("Site access denied"),
+			"429": desc("Too many requests"),
+			"503": desc("Local store unavailable"),
+		}),
 	}
 }
