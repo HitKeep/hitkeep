@@ -3760,14 +3760,11 @@
         "series": {
             "title": "Event activiteit",
             "description": "Gebeurtenissen gedurende de geselecteerde periode.",
-            "emptyTitle": "Geen gebeurtenisgegevens",
-            "emptyDescription": "Selecteer een gebeurtenis om de activiteit in de loop van de tijd te bekijken.",
             "emptySelectedTitle": "Geen activiteit voor dit event",
             "emptySelectedDescription": "Er zijn geen overeenkomende events in de geselecteerde periode."
         },
         "breakdown": {
             "title": "Uitsplitsing van eigendommen",
-            "selectEventFirst": "Selecteer een gebeurtenis om een ​​overzicht van de eigendommen te bekijken.",
             "selectPropertyFirst": "Selecteer een woning om de specificatie te bekijken."
         },
         "kpis": {
@@ -3775,7 +3772,9 @@
         },
         "importedLimitations": {
             "title": "Geïmporteerde geaggregeerde beperkingen"
-        }
+        },
+        "available": "Snelkeuzes voor gebeurtenissen",
+        "namesFailed": "Kan de gebeurtenissen niet laden."
     },
     "aiAgents": {
         "title": "AI Agents",

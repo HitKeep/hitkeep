@@ -73,6 +73,7 @@ describe('Events', () => {
                                 title: 'Events',
                                 docsAction: 'Auto-tracking guide',
                                 noSiteDescription: 'Select or create a site to view event analytics.',
+                                available: 'Event shortcuts',
                                 eventNameLabel: 'Event',
                                 eventNamePlaceholder: 'Select an event',
                                 propertyKeyLabel: 'Break down by',
@@ -85,6 +86,7 @@ describe('Events', () => {
                                     description: 'Event occurrences over the selected period.',
                                     emptyTitle: 'No event data',
                                     emptySelectedTitle: 'No activity for this event',
+                                    emptySelectedDescription: 'There are no matching events in the selected period.',
                                     emptyDescription: 'Select an event to view activity over time.'
                                 },
                                 breakdown: {
@@ -223,7 +225,34 @@ describe('Events', () => {
         answerSetupState({ has_custom_events: true });
 
         expect(fixture.nativeElement.querySelector('[data-testid="events-setup-callout"]')).toBeNull();
-        expect(fixture.nativeElement.textContent).toContain('Select an event to view a property breakdown.');
+        expect(fixture.nativeElement.textContent).toContain('There are no matching events in the selected period.');
+        expect(fixture.nativeElement.querySelector('app-series-chart')).toBeNull();
+    });
+
+    it('offers only events observed in the range until a selection opens the report', async () => {
+        const page = fixture.nativeElement as HTMLElement;
+        expect(page.textContent).not.toContain('No event data');
+        expect(page.querySelector('#property-key-select')).toBeNull();
+        const choices = Array.from(page.querySelectorAll<HTMLButtonElement>('section[aria-labelledby="available-events"] button'));
+        expect(choices.map((b) => b.textContent.trim())).toEqual(['outbound_click', 'newsletter_signup']);
+        choices[1].click();
+        await fixture.whenStable();
+        expect(page.querySelector('#property-key-select')).toBeTruthy();
+        expect(page.querySelector('#available-events')).toBeNull();
+        expect(page.querySelector('#event-name-select')?.textContent).toContain('newsletter_signup');
+    });
+
+    it('offers a retry instead of showing zero activity when event discovery fails', () => {
+        const names = vi.spyOn(analyticsServiceStub, 'getEventNames').mockReturnValueOnce(throwError(() => new Error('offline')));
+        fixture = TestBed.createComponent(Events);
+        fixture.detectChanges();
+        const retry = fixture.nativeElement.querySelector('[data-testid="event-names-error"] button') as HTMLButtonElement;
+        expect(retry).toBeTruthy();
+        expect(fixture.nativeElement.querySelector('#available-events')).toBeNull();
+        retry.click();
+        fixture.detectChanges();
+        expect(names).toHaveBeenCalledTimes(2);
+        expect(fixture.nativeElement.querySelector('#available-events')).not.toBeNull();
     });
 
     it('never shows the callout while the setup state is still unknown', () => {

@@ -3760,14 +3760,11 @@
         "series": {
             "title": "Event-Aktivität",
             "description": "Event-Vorkommen im ausgewählten Zeitraum.",
-            "emptyTitle": "Keine Event-Daten",
-            "emptyDescription": "Wähle ein Event, um die Aktivität im Zeitverlauf anzuzeigen.",
             "emptySelectedTitle": "Keine Aktivität für dieses Event",
             "emptySelectedDescription": "Im ausgewählten Zeitraum gibt es keine passenden Events."
         },
         "breakdown": {
             "title": "Eigenschaftsaufschlüsselung",
-            "selectEventFirst": "Wähle ein Event aus, um eine Eigenschaftsaufschlüsselung anzuzeigen.",
             "selectPropertyFirst": "Wähle eine Eigenschaft aus, um die Aufschlüsselung anzuzeigen."
         },
         "kpis": {
@@ -3775,7 +3772,9 @@
         },
         "importedLimitations": {
             "title": "Einschränkungen importierter Aggregatdaten"
-        }
+        },
+        "available": "Ereignis-Schnellauswahl",
+        "namesFailed": "Die Ereignisliste konnte nicht geladen werden."
     },
     "aiAgents": {
         "title": "AI Agents",

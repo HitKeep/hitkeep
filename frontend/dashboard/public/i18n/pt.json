@@ -3760,14 +3760,11 @@
         "series": {
             "title": "Atividade do evento",
             "description": "Ocorrências de eventos no período selecionado.",
-            "emptyTitle": "Nenhum dado de evento",
-            "emptyDescription": "Selecione um evento para visualizar a atividade ao longo do tempo.",
             "emptySelectedTitle": "Nenhuma atividade para este evento",
             "emptySelectedDescription": "Não há eventos correspondentes no período selecionado."
         },
         "breakdown": {
             "title": "Detalhamento de propriedade",
-            "selectEventFirst": "Selecione um evento para visualizar o detalhamento da propriedade.",
             "selectPropertyFirst": "Selecione uma propriedade para visualizar o detalhamento."
         },
         "kpis": {
@@ -3775,7 +3772,9 @@
         },
         "importedLimitations": {
             "title": "Limitações de agregados importados"
-        }
+        },
+        "available": "Atalhos de eventos",
+        "namesFailed": "Não foi possível carregar os eventos."
     },
     "aiAgents": {
         "title": "AI Agents",

@@ -3760,14 +3760,11 @@
         "series": {
             "title": "Event activity",
             "description": "Event occurrences over the selected period.",
-            "emptyTitle": "No event data",
-            "emptyDescription": "Select an event to view activity over time.",
             "emptySelectedTitle": "No activity for this event",
             "emptySelectedDescription": "There are no matching events in the selected period."
         },
         "breakdown": {
             "title": "Property breakdown",
-            "selectEventFirst": "Select an event to view a property breakdown.",
             "selectPropertyFirst": "Select a property to view the breakdown."
         },
         "kpis": {
@@ -3775,7 +3772,9 @@
         },
         "importedLimitations": {
             "title": "Imported aggregate limitations"
-        }
+        },
+        "available": "Event shortcuts",
+        "namesFailed": "Couldn’t load the event list."
     },
     "aiAgents": {
         "title": "AI Agents",
