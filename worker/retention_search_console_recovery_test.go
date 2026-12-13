@@ -1,0 +1,270 @@
+package worker
+
+import (
+	"fmt"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"hitkeep/api"
+	"hitkeep/database"
+)
+
+func TestRetentionSearchConsoleOfflineRecovery(t *testing.T) {
+	ctx := t.Context()
+	store := newTestStore(t)
+	site := seedSite(t, ctx, store, 7)
+	first := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+	last := first.AddDate(0, 0, 1)
+	overall := database.SearchConsoleV2Key{
+		SiteID: site, PropertyURI: "sc-domain:example.org", Revision: uuid.New(),
+		Scope: database.SearchConsoleScopeOverall,
+	}
+	ai := overall
+	ai.Scope = database.SearchConsoleScopeGenerativeAI
+
+	// Each scope has two page facts on the first date and no results at
+	// all on the second. Include an integer too large for a DOUBLE.
+	const clicks = 1<<53 + 1
+	publish := func(t *testing.T, target *database.Store, key database.SearchConsoleV2Key, end time.Time, empty bool) uuid.UUID {
+		t.Helper()
+		run, err := target.BeginSearchConsoleV2Import(ctx, key, first, end)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for day := first; !day.After(end); day = day.AddDate(0, 0, 1) {
+			for _, dataset := range database.SearchConsoleV2Datasets(key.Scope) {
+				cell := database.SearchConsoleV2Cell{Date: day, Dataset: dataset}
+				if !empty && day.Equal(first) {
+					switch dataset {
+					case "property":
+						cell.AggregationType = "byProperty"
+						cell.Facts = []database.SearchConsoleV2Fact{{Clicks: clicks, Impressions: clicks + 1}}
+					case "pages":
+						cell.AggregationType = "byPage"
+						cell.Facts = []database.SearchConsoleV2Fact{{Page: "/a", Clicks: 1, Impressions: 2}, {Page: "/b", Impressions: 3}}
+					case "detail":
+						cell.AggregationType = "byPage"
+						cell.Facts = []database.SearchConsoleV2Fact{{Query: "fixture", Page: "/a", Country: "us", Device: "mobile", Impressions: 4, Position: new(2.25)}}
+					}
+				}
+				if err := target.StageSearchConsoleV2Cell(ctx, run, cell); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if err := target.PublishSearchConsoleV2Import(ctx, run); err != nil {
+			t.Fatal(err)
+		}
+		return run.Generation
+	}
+
+	generations := map[database.SearchConsoleV2Key]uuid.UUID{
+		overall: publish(t, store, overall, last, false),
+		ai:      publish(t, store, ai, last, false),
+	}
+	before := make(map[database.SearchConsoleV2Key][]database.SearchConsoleV2Coverage)
+	for key := range generations {
+		cells, err := store.SearchConsoleV2Coverage(ctx, key, first, last)
+		if err != nil || len(cells) != 2*len(database.SearchConsoleV2Datasets(key.Scope)) {
+			t.Fatalf("fixture coverage %s: %+v %v", key.Scope, cells, err)
+		}
+		before[key] = cells
+	}
+	stageRetentionCell(t, ctx, store, ai, first)
+	if err := store.CreateHit(ctx, &api.Hit{
+		SiteID: site, SessionID: uuid.New(), PageID: uuid.New(), Timestamp: first, Path: "/archive",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Identical imported rows must survive COPY and EXCEPT ALL with their
+	// original multiplicity, even in a mixed archive.
+	if err := store.Exec(ctx, `
+		INSERT INTO imported_traffic_daily (site_id, import_id, date, source_file)
+		SELECT ?, ?, ?, 'fixture.csv' FROM range(2)
+	`, site, uuid.New(), first); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "site_fixture.parquet")
+	w := NewRetentionWorker(nil, dir, 7, nil)
+	if err := w.archiveAndPrune(ctx, store.DB(), site, last.AddDate(0, 0, 1), archive); err != nil {
+		t.Fatal(err)
+	}
+
+	// 20 cells across both dates and scopes, plus one extra row per pages
+	// result on the first date. Only seven rows carry actual facts.
+	const projected = 22
+	t.Run("fresh tenant and replay", func(t *testing.T) {
+		path := newRetentionRecoveryTenant(t, site, nil)
+		for i := range 2 {
+			summary, err := database.ImportRetentionArchives(ctx, path, []string{archive})
+			if err != nil || summary.Files != 1 {
+				t.Fatalf("attempt %d: %+v %v", i+1, summary, err)
+			}
+			for source, count := range map[string]int64{"search_console_v2": projected, "hits": 1, "imported_traffic_daily": 2} {
+				if summary.Imported[source] != int64(1-i)*count || summary.Skipped[source] != int64(i)*count {
+					t.Fatalf("attempt %d: %+v", i+1, summary)
+				}
+			}
+		}
+		restored := openRetentionRecoveryTenant(t, path)
+		for key, want := range before {
+			got, err := restored.SearchConsoleV2Coverage(ctx, key, first, last)
+			if err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("coverage %s: %+v want %+v, err=%v", key.Scope, got, want, err)
+			}
+			remapped, otherProperty, otherSite := key, key, key
+			remapped.Revision = uuid.New()
+			otherProperty.PropertyURI = "https://example.org/"
+			otherSite.SiteID = uuid.New()
+			for _, wrong := range []database.SearchConsoleV2Key{remapped, otherProperty, otherSite} {
+				if leaked, err := restored.SearchConsoleV2Coverage(ctx, wrong, first, last); err != nil || len(leaked) != 0 {
+					t.Fatalf("coverage escaped its original mapping: %+v %v", leaked, err)
+				}
+			}
+		}
+		var valid bool
+		err := restored.DB().QueryRowContext(ctx, `
+			SELECT (SELECT count(*) FROM search_console_v2_imports) = 0
+				AND (SELECT count(*) FROM search_console_v2_cells) = 20
+				AND (SELECT count(*) FROM search_console_v2_facts) = 7
+				AND count(*) = 7
+				AND count(*) FILTER (WHERE f.dataset = 'property' AND clicks = ? AND impressions = ?) = 2
+				AND count(*) FILTER (WHERE f.dataset = 'pages' AND f.page IN ('/a', '/b') AND f.position IS NULL) = 4
+				AND count(*) FILTER (WHERE f.query = 'fixture' AND f.country = 'USA' AND f.device = 'MOBILE' AND f.position = 2.25) = 1
+			FROM search_console_v2_cells c
+			JOIN search_console_v2_facts f USING (site_id, scope, generation, date, dataset)
+			WHERE c.site_id = ? AND c.mapping_revision = ? AND c.property_uri = ? AND c.date = ?
+				AND ((c.scope = 'overall' AND c.generation = ?) OR (c.scope = 'generativeAi' AND c.generation = ?))
+		`, int64(clicks), int64(clicks+1), site, overall.Revision, overall.PropertyURI, first, generations[overall], generations[ai]).Scan(&valid)
+		if err != nil || !valid {
+			t.Fatalf("restored incorrect facts or staging: %v", err)
+		}
+	})
+
+	t.Run("existing publication and pending generation win", func(t *testing.T) {
+		var newer uuid.UUID
+		path := newRetentionRecoveryTenant(t, site, func(tenant *database.Store) {
+			newer = publish(t, tenant, ai, first, true)
+			// A tenant backup taken before the archived publication.
+			if err := tenant.Exec(ctx, `
+				INSERT INTO search_console_v2_imports (site_id, scope, property_uri, mapping_revision, generation, start_date, end_date)
+				VALUES (?, ?, ?, ?, ?, ?, ?)
+			`, site, overall.Scope, overall.PropertyURI, overall.Revision, generations[overall], first, last); err != nil {
+				t.Fatal(err)
+			}
+		})
+		summary, err := database.ImportRetentionArchives(ctx, path, []string{archive})
+		// Only the empty AI date is safe to insert.
+		if err != nil || summary.Imported["search_console_v2"] != 2 || summary.Skipped["search_console_v2"] != projected-2 {
+			t.Fatalf("unexpected conflict summary: %+v %v", summary, err)
+		}
+		restored := openRetentionRecoveryTenant(t, path)
+		var valid bool
+		err = restored.DB().QueryRowContext(ctx, `
+			SELECT count(*) = 4 AND count(*) FILTER (WHERE generation = ?) = 2
+				AND count(*) FILTER (WHERE generation = ? AND date = ?) = 2
+				AND (SELECT count(*) FROM search_console_v2_facts) = 0
+				AND (SELECT count(*) FROM search_console_v2_imports WHERE generation = ?) = 1
+			FROM search_console_v2_cells
+		`, newer, generations[ai], last, generations[overall]).Scan(&valid)
+		if err != nil || !valid {
+			t.Fatalf("overwrote active or staged data: %v", err)
+		}
+	})
+
+	t.Run("foreign site", func(t *testing.T) {
+		path := newRetentionRecoveryTenant(t, uuid.New(), nil)
+		summary, err := database.ImportRetentionArchives(ctx, path, []string{archive})
+		if err != nil || summary.Imported["search_console_v2"] != 0 || summary.Skipped["search_console_v2"] != projected {
+			t.Fatalf("foreign site: %+v %v", summary, err)
+		}
+	})
+
+	rewrite := func(t *testing.T, query string) string {
+		t.Helper()
+		file := filepath.Join(t.TempDir(), "fixture.parquet")
+		// #nosec G201 -- fixed test projections and escaped temporary paths.
+		sql := fmt.Sprintf("COPY (WITH src AS (SELECT * FROM read_parquet('%s')) %s) TO '%s' (FORMAT PARQUET)",
+			strings.ReplaceAll(archive, "'", "''"), query, strings.ReplaceAll(file, "'", "''"))
+		if err := store.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+
+	t.Run("legacy projection without identity", func(t *testing.T) {
+		path := newRetentionRecoveryTenant(t, site, nil)
+		file := rewrite(t, "SELECT * EXCLUDE (mapping_revision, generation) FROM src")
+		summary, err := database.ImportRetentionArchives(ctx, path, []string{file})
+		if err != nil || summary.Imported["search_console_v2"] != 0 || summary.Skipped["search_console_v2"] != projected || summary.Imported["hits"] != 1 {
+			t.Fatalf("legacy projection: %+v %v", summary, err)
+		}
+	})
+
+	t.Run("invalid files roll back every source", func(t *testing.T) {
+		path := newRetentionRecoveryTenant(t, site, nil)
+		for _, query := range []string{
+			"SELECT * FROM src WHERE dataset IS DISTINCT FROM 'detail'",
+			"SELECT * FROM src WHERE page IS DISTINCT FROM '/b'",
+			"SELECT * REPLACE (CASE WHEN page = '/b' THEN '/a' ELSE page END AS page) FROM src",
+			"SELECT * REPLACE (CASE WHEN dataset = 'pages' THEN uuid() ELSE generation END AS generation) FROM src",
+			"SELECT * REPLACE (NULL::UUID AS mapping_revision) FROM src",
+			"SELECT * REPLACE (coalesce(clicks, 0) AS clicks) FROM src",
+			"SELECT * REPLACE (NULL::TIMESTAMPTZ AS published_at) FROM src",
+			"SELECT *, now() AS retired_at FROM src",
+			"SELECT * REPLACE ('search_console_v2_imports' AS _source) FROM src",
+			"SELECT * REPLACE ('search_console_v2_cells' AS _source) FROM src",
+			"SELECT * REPLACE ('search_console_v2_facts' AS _source) FROM src",
+		} {
+			summary, err := database.ImportRetentionArchives(ctx, path, []string{rewrite(t, query)})
+			if err == nil || !strings.Contains(err.Error(), "Search Console") || summary.Files != 0 || len(summary.Imported) != 0 {
+				t.Fatalf("invalid archive %q: %+v %v", query, summary, err)
+			}
+		}
+		restored := openRetentionRecoveryTenant(t, path)
+		var rows int
+		err := restored.DB().QueryRowContext(ctx, `
+			SELECT (SELECT count(*) FROM hits) + (SELECT count(*) FROM imported_traffic_daily)
+				+ (SELECT count(*) FROM search_console_v2_imports) + (SELECT count(*) FROM search_console_v2_cells)
+				+ (SELECT count(*) FROM search_console_v2_facts)
+		`).Scan(&rows)
+		if err != nil || rows != 0 {
+			t.Fatalf("partial restore: %d rows, err=%v", rows, err)
+		}
+	})
+}
+
+func newRetentionRecoveryTenant(t *testing.T, site uuid.UUID, seed func(*database.Store)) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "restore.db")
+	store := openRetentionRecoveryTenant(t, path)
+	if err := store.MigrateTenant(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpsertSiteMirror(t.Context(), &api.Site{ID: site, Domain: "example.org"}); err != nil {
+		t.Fatal(err)
+	}
+	if seed != nil {
+		seed(store)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func openRetentionRecoveryTenant(t *testing.T, path string) *database.Store {
+	t.Helper()
+	store := database.NewStore(path)
+	if err := store.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	return store
+}

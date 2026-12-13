@@ -1,0 +1,132 @@
+package system
+
+import "hitkeep/database"
+
+func searchConsolePerformanceOp() map[string]any {
+	description := "Read the current mapping's published final Web data locally. Requires site view access. " +
+		"Use 1–90 inclusive Pacific dates. The overview and daily series use property totals unless filtered. " +
+		"Exact filters apply together. Each panel selects its narrowest available dataset. " +
+		"Appearance is an unfiltered overall table only. Its categories overlap. " +
+		"Generative AI is a subset of overall, available from 2026-05-18, supporting only pages and a page filter, without position. " +
+		"Sorting and pagination require a table. Omit unused parameters. Duplicate, empty and unknown parameters are invalid."
+	date := map[string]any{"type": "string", "format": "date"}
+	params := []any{
+		paramRef("#/components/parameters/siteID"),
+		map[string]any{"name": "from", "in": "query", "required": true, "description": "First Pacific calendar date.", "schema": date},
+		map[string]any{"name": "to", "in": "query", "required": true, "description": "Last Pacific calendar date.", "schema": date},
+		map[string]any{"name": "scope", "in": "query", "schema": map[string]any{"type": "string", "enum": []string{"overall", "generativeAi"}, "default": "overall"}},
+		map[string]any{"name": "table", "in": "query", "description": "Select one table or omit for the overview and series alone.", "schema": performanceTableNameSchema()},
+		map[string]any{"name": "X-HitKeep-Search-Query", "in": "header", "description": "Exact overall query filter, encoded as unpadded base64url of 1–2048 UTF-8 bytes without control characters. Keep sensitive values out of URLs and logs.", "schema": map[string]any{"type": "string", "pattern": "^[A-Za-z0-9_-]+$", "minLength": 2, "maxLength": 2731}},
+		map[string]any{"name": "page", "in": "query", "description": "Exact HTTP or HTTPS page URL without credentials, up to 4096 UTF-8 bytes.", "schema": map[string]any{"type": "string", "format": "uri", "maxLength": 4096}},
+		map[string]any{"name": "country", "in": "query", "description": "Overall country code, case insensitive.", "schema": map[string]any{"type": "string", "pattern": "^[a-zA-Z]{2,3}$"}},
+		map[string]any{"name": "device", "in": "query", "description": "Overall device, case insensitive.", "schema": map[string]any{"type": "string", "pattern": "^([Dd][Ee][Ss][Kk][Tt][Oo][Pp]|[Mm][Oo][Bb][Ii][Ll][Ee]|[Tt][Aa][Bb][Ll][Ee][Tt])$"}},
+		map[string]any{"name": "sort", "in": "query", "description": "Nulls sort last. Metric ties use ascending value.", "schema": map[string]any{"type": "string", "enum": []string{"clicks", "impressions", "ctr", "average_position", "value"}, "default": "clicks"}},
+		map[string]any{"name": "direction", "in": "query", "schema": map[string]any{"type": "string", "enum": []string{"asc", "desc"}, "default": "desc"}},
+		map[string]any{"name": "limit", "in": "query", "schema": map[string]any{"type": "integer", "enum": []int{25, 50, 100}, "default": 25}},
+		map[string]any{"name": "offset", "in": "query", "schema": map[string]any{"type": "integer", "minimum": 0, "maximum": database.SearchConsolePerformanceMaxOffset, "default": 0}},
+	}
+	plain := func(message string) map[string]any {
+		return map[string]any{
+			"description": message,
+			"content":     map[string]any{"text/plain": map[string]any{"schema": map[string]any{"type": "string"}}},
+		}
+	}
+	ok := jsonRefResp("Search Console performance", "#/components/schemas/SearchConsolePerformance")
+	ok["headers"] = map[string]any{"Cache-Control": map[string]any{"schema": map[string]any{"type": "string", "const": "private, no-store"}}}
+	unavailable := plain("Service or database unavailable")
+	unavailable["content"].(map[string]any)["application/json"] = map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/DatabaseUnavailable"}}
+	return op([]string{"Reports"}, "Get Search Console performance", description, secAnyAuth(), params, nil, map[string]any{
+		"200": ok,
+		"400": plain("Invalid dates, filters or table parameters"),
+		"401": plain("Unauthorized"),
+		"403": plain("Access denied"),
+		"412": plain("Search Console property is unmapped or the mapping changed"),
+		"429": plain("Too many requests"),
+		"500": plain("Report unavailable"),
+		"503": unavailable,
+	})
+}
+
+func performanceTableNameSchema() map[string]any {
+	return map[string]any{"type": "string", "enum": []string{"queries", "pages", "countries", "devices", "appearance"}}
+}
+
+func openAPIV1SearchConsolePerformanceSchemas() map[string]any {
+	date := map[string]any{"type": "string", "format": "date"}
+	timestamp := map[string]any{"type": []string{"string", "null"}, "format": "date-time"}
+	count := map[string]any{"type": "integer", "minimum": 0}
+	coverage := map[string]any{"$ref": "#/components/schemas/SearchConsolePerformanceCoverage"}
+	metrics := map[string]any{"$ref": "#/components/schemas/SearchConsolePerformanceMetrics"}
+	optionalMetrics := map[string]any{"anyOf": []any{metrics, map[string]any{"type": "null"}}}
+	return map[string]any{
+		"SearchConsolePerformance": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"data_source": map[string]any{"type": "string", "const": "google_search_console"},
+				"scope":       map[string]any{"type": "string", "enum": []string{"overall", "generativeAi"}},
+				"from":        date,
+				"to":          date,
+				"coverage":    coverage,
+				"overview":    optionalMetrics,
+				"series":      map[string]any{"type": "array", "minItems": 1, "maxItems": 90, "items": map[string]any{"$ref": "#/components/schemas/SearchConsolePerformancePoint"}},
+				"previous": map[string]any{
+					"type": []string{"object", "null"}, "description": "Immediately preceding equal-length overview only when both periods have full, comparable coverage. A missing comparison implies no change estimate.",
+					"properties": map[string]any{"from": date, "to": date, "overview": metrics},
+					"required":   []string{"from", "to", "overview"},
+				},
+				"table": map[string]any{"anyOf": []any{map[string]any{"$ref": "#/components/schemas/SearchConsolePerformanceTable"}, map[string]any{"type": "null"}}},
+			},
+			"required": []string{"data_source", "scope", "from", "to", "coverage", "overview", "series", "previous", "table"},
+		},
+		"SearchConsolePerformanceMetrics": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"clicks":           count,
+				"impressions":      count,
+				"ctr":              map[string]any{"type": []string{"number", "null"}, "description": "Clicks divided by impressions, null without impressions."},
+				"average_position": map[string]any{"type": []string{"number", "null"}, "description": "Weighted by impressions with known position. Null when unavailable and always for generative AI."},
+			},
+			"required": []string{"clicks", "impressions", "ctr", "average_position"},
+		},
+		"SearchConsolePerformancePoint": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"date":    date,
+				"status":  map[string]any{"type": "string", "enum": []string{"available", "empty", "missing", "unsupported", "no_match"}, "description": "Empty means a successful response with no rows. Missing, unsupported and no matching returned row have null metrics."},
+				"metrics": optionalMetrics,
+			},
+			"required": []string{"date", "status", "metrics"},
+		},
+		"SearchConsolePerformanceCoverage": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"dataset":           map[string]any{"type": "string", "enum": []string{"property", "queries", "pages", "countries", "devices", "audience", "appearance", "detail"}},
+				"covered_days":      count,
+				"missing_days":      count,
+				"unsupported_days":  count,
+				"empty_days":        map[string]any{"type": "integer", "minimum": 0, "description": "Covered days with no returned rows before filtering."},
+				"truncated":         map[string]any{"type": "boolean", "description": "At least one covered day reached the import row limit."},
+				"partial":           map[string]any{"type": "boolean", "description": "Coverage gaps, truncation, unmatched overview filters, pagination cap or possible omission of anonymous data in queries and detail."},
+				"last_imported_at":  timestamp,
+				"last_published_at": timestamp,
+			},
+			"required": []string{"dataset", "covered_days", "missing_days", "unsupported_days", "empty_days", "truncated", "partial", "last_imported_at", "last_published_at"},
+		},
+		"SearchConsolePerformanceTable": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"name":     performanceTableNameSchema(),
+				"limit":    map[string]any{"type": "integer", "enum": []int{25, 50, 100}},
+				"offset":   count,
+				"has_more": map[string]any{"type": "boolean", "description": "Another page can be requested by adding limit to offset."},
+				"coverage": coverage,
+				"rows": map[string]any{"type": "array", "maxItems": 100, "items": map[string]any{
+					"allOf": []any{metrics, map[string]any{
+						"type": "object", "properties": map[string]any{"value": map[string]any{"type": "string"}}, "required": []string{"value"},
+					}},
+				}},
+			},
+			"required": []string{"name", "limit", "offset", "has_more", "coverage", "rows"},
+		},
+	}
+}

@@ -1267,12 +1267,39 @@ func TestOpenAPISpecV1IncludesSearchConsoleReportPaths(t *testing.T) {
 	schemas := requireMap(t, components, "schemas")
 
 	for _, schemaName := range []string{
+		"SearchConsolePerformance",
+		"SearchConsolePerformanceCoverage",
+		"SearchConsolePerformanceMetrics",
+		"SearchConsolePerformancePoint",
+		"SearchConsolePerformanceTable",
 		"SearchConsoleOverview",
 		"SearchConsoleSeriesResponse",
 		"SearchConsoleDimensionResponse",
 	} {
 		if _, ok := schemas[schemaName]; !ok {
 			t.Fatalf("expected %s schema to exist", schemaName)
+		}
+	}
+
+	performance := requireMap(t, requireMap(t, paths, "/api/sites/{id}/search-console/performance"), "get")
+	params := performance["parameters"].([]any)
+	for _, name := range []string{"from", "to", "scope", "page", "country", "device", "table", "sort", "direction", "offset", "limit", "X-HitKeep-Search-Query"} {
+		if !hasNamedParam(params, name) {
+			t.Fatalf("missing performance parameter %s", name)
+		}
+	}
+	if hasNamedParam(params, "query") {
+		t.Fatal("query text must stay out of URLs")
+	}
+	okResponse := requireMap(t, requireMap(t, performance, "responses"), "200")
+	content := requireMap(t, requireMap(t, okResponse, "content"), "application/json")
+	if requireMap(t, content, "schema")["$ref"] != "#/components/schemas/SearchConsolePerformance" {
+		t.Fatal("wrong performance response")
+	}
+	fields := requireMap(t, requireMap(t, schemas, "SearchConsolePerformanceMetrics"), "properties")
+	for _, field := range []string{"ctr", "average_position"} {
+		if !slices.Equal(asStringSlice(t, requireMap(t, fields, field)["type"]), []string{"number", "null"}) {
+			t.Fatalf("expected nullable %s", field)
 		}
 	}
 

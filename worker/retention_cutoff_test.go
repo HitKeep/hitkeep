@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"hitkeep/api"
+	"hitkeep/database"
 )
 
 func TestRetentionDailyCutoffMatchesExportAndPrune(t *testing.T) {
@@ -34,6 +35,31 @@ func TestRetentionDailyCutoffMatchesExportAndPrune(t *testing.T) {
 			}
 		}
 	}
+	for _, day := range []string{expired, retained} {
+		if err := store.Exec(ctx, "INSERT INTO hit_rollups_daily (site_id, bucket, visitors, pageviews) VALUES (?, ?, 1, 1)", site, day); err != nil {
+			t.Fatal(err)
+		}
+	}
+	key := database.SearchConsoleV2Key{
+		SiteID: site, PropertyURI: "sc-domain:fixture.test", Revision: uuid.New(),
+		Scope: database.SearchConsoleScopeGenerativeAI,
+	}
+	last := cutoff.UTC().Truncate(24 * time.Hour)
+	first := last.AddDate(0, 0, -1)
+	run, err := store.BeginSearchConsoleV2Import(ctx, key, first, last)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, day := range []time.Time{first, last} {
+		for _, dataset := range database.SearchConsoleV2Datasets(key.Scope) {
+			if err := store.StageSearchConsoleV2Cell(ctx, run, database.SearchConsoleV2Cell{Date: day, Dataset: dataset}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := store.PublishSearchConsoleV2Import(ctx, run); err != nil {
+		t.Fatal(err)
+	}
 	for _, at := range []time.Time{cutoff.Add(-time.Second), cutoff} {
 		if err := store.CreateHit(ctx, &api.Hit{
 			SiteID: site, SessionID: uuid.New(), PageID: uuid.New(), Timestamp: at, Path: "/cutoff",
@@ -41,16 +67,36 @@ func TestRetentionDailyCutoffMatchesExportAndPrune(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	counts, err := countRetainedRows(ctx, store.DB(), site, cutoff)
+	tx, err := store.DB().BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts, err := countRetainedRows(ctx, tx, site, cutoff)
+	if rollbackErr := tx.Rollback(); rollbackErr != nil {
+		t.Fatal(rollbackErr)
+	}
 	if err != nil || counts.Hits != 1 || counts.ImportedTraffic != 1 || counts.ImportedDimensions != 1 ||
 		counts.ImportedEvents != 1 || counts.ImportedEventDimensions != 1 || counts.ImportedEventProperties != 1 ||
-		counts.SearchConsoleFacts != 1 {
+		counts.SearchConsoleFacts != 1 || !counts.SearchConsoleV2Due || counts.Rollups != 1 {
 		t.Fatalf("expired counts=%+v, err=%v", counts, err)
 	}
 	archive := filepath.Join(t.TempDir(), "cutoff.parquet")
 	w := NewRetentionWorker(newTestTenantMgr(t, store), filepath.Dir(archive), 365, nil)
-	if err := w.archiveAndPrune(ctx, store.DB(), site, cutoff, archive, counts); err != nil {
+	if err := w.archiveAndPrune(ctx, store.DB(), site, cutoff, archive); err != nil {
 		t.Fatal(err)
+	}
+	var valid bool
+	err = store.DB().QueryRowContext(ctx, `
+		SELECT count(*) FILTER (WHERE _source = 'search_console_v2') = 2
+			AND bool_and(date = ? AND generation = ?) FILTER (WHERE _source = 'search_console_v2')
+			AND (SELECT count(*) = 2 AND bool_and(date = ?) FROM search_console_v2_cells WHERE site_id = ?)
+			AND count(*) FILTER (WHERE _source = 'hit_rollups_daily') = 1
+			AND bool_and(bucket::DATE = ?) FILTER (WHERE _source = 'hit_rollups_daily')
+			AND (SELECT count(*) = 1 AND bool_and(bucket = ?) FROM hit_rollups_daily WHERE site_id = ?)
+		FROM read_parquet(?)
+	`, expired, run.Generation, retained, site, expired, retained, site, archive).Scan(&valid)
+	if err != nil || !valid {
+		t.Fatalf("wrong archive or retention boundary for empty cells and daily buckets: %v", err)
 	}
 	for table := range seeds {
 		var cold, hot string

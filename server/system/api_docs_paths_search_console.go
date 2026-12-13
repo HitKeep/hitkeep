@@ -2,6 +2,9 @@ package system
 
 func openAPIV1SearchConsoleReportPaths() map[string]any {
 	return map[string]any{
+		"/api/sites/{id}/search-console/performance": map[string]any{
+			"get": searchConsolePerformanceOp(),
+		},
 		"/api/sites/{id}/search-console/overview": map[string]any{
 			"get": searchConsoleReportOp("Get Search Console overview", "Returns aggregate Google Search Console clicks, impressions, CTR, and average position for a mapped site.", "#/components/schemas/SearchConsoleOverview"),
 		},

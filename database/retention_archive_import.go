@@ -15,8 +15,8 @@ import (
 )
 
 // RetentionArchiveImportSummary reports what an archive import inserted per
-// table and how many source rows it left out because they were already
-// present or referenced a missing parent row.
+// source and how many rows it skipped. For search_console_v2 one projected
+// row represents a fact or a successful empty cell.
 type RetentionArchiveImportSummary struct {
 	Files    int
 	Imported map[string]int64
@@ -48,7 +48,8 @@ func DiscoverLocalRetentionArchives(archivePath string, tenantID uuid.UUID, incl
 // into an existing tenant database file. Imports are idempotent: rows that
 // already exist are not duplicated, and rows whose parent row (for example a
 // deleted site or goal) no longer exists are skipped instead of violating
-// foreign keys. HitKeep must be stopped: DuckDB allows only one writer.
+// foreign keys. Each file commits as a unit. HitKeep must be stopped:
+// DuckDB allows only one writer.
 func ImportRetentionArchives(ctx context.Context, tenantPath string, files []string, opts ...StoreOption) (RetentionArchiveImportSummary, error) {
 	summary := RetentionArchiveImportSummary{Imported: map[string]int64{}, Skipped: map[string]int64{}}
 	if len(files) == 0 {
@@ -109,6 +110,14 @@ func importRetentionArchiveFile(ctx context.Context, db *sql.DB, catalog, file s
 	}
 	members := make(map[string]struct{}, len(sources))
 	for _, source := range sources {
+		// Physical tables can contain unpublished imports or detached facts.
+		// Only the joined recovery projection may restore Search Console v2.
+		if strings.HasPrefix(source, "search_console_v2_") {
+			return errors.New("unexpected internal Search Console archive source")
+		}
+		if source == "search_console_v2" {
+			continue
+		}
 		if slices.Contains(catalogTables, source) {
 			members[source] = struct{}{}
 		}
@@ -124,19 +133,37 @@ func importRetentionArchiveFile(ctx context.Context, db *sql.DB, catalog, file s
 	// orderChildrenFirst returns children before parents; import parents first.
 	slices.Reverse(ordered)
 
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	pending := RetentionArchiveImportSummary{Imported: map[string]int64{}, Skipped: map[string]int64{}}
 	for _, table := range ordered {
-		columns, err := listCatalogColumnTypes(ctx, db, catalog, table)
+		columns, err := listCatalogColumnTypes(ctx, tx, catalog, table)
 		if err != nil {
 			return err
 		}
-		if err := importArchiveTable(ctx, db, file, table, columns, parquetColumns, edges, summary); err != nil {
+		if err := importArchiveTable(ctx, tx, file, table, columns, parquetColumns, edges, &pending); err != nil {
 			return fmt.Errorf("import table %s: %w", table, err)
 		}
+	}
+	if slices.Contains(sources, "search_console_v2") {
+		if err := importSearchConsoleV2Archive(ctx, tx, file, parquetColumns, &pending); err != nil {
+			return fmt.Errorf("import Search Console archive: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	for source, imported := range pending.Imported {
+		summary.Imported[source] += imported
+		summary.Skipped[source] += pending.Skipped[source]
 	}
 	return nil
 }
 
-func importArchiveTable(ctx context.Context, db *sql.DB, file, table string, columns []catalogColumnType, parquetColumns []string, edges []fkEdge, summary *RetentionArchiveImportSummary) error {
+func importArchiveTable(ctx context.Context, tx *sql.Tx, file, table string, columns []catalogColumnType, parquetColumns []string, edges []fkEdge, summary *RetentionArchiveImportSummary) error {
 	types := make(map[string]string, len(columns))
 	copyColumns := make([]catalogColumnType, 0, len(columns))
 	for _, column := range columns {
@@ -206,7 +233,7 @@ func importArchiveTable(ctx context.Context, db *sql.DB, file, table string, col
 	var total int64
 	// #nosec G201 -- the table literal comes from the tenant catalog and the path is escaped.
 	countQuery := fmt.Sprintf("SELECT COUNT(*) FROM read_parquet('%s') src WHERE src._source = '%s'", escapeSQLString(file), table)
-	if err := db.QueryRowContext(ctx, countQuery).Scan(&total); err != nil {
+	if err := tx.QueryRowContext(ctx, countQuery).Scan(&total); err != nil {
 		return err
 	}
 	if total == 0 {
@@ -235,11 +262,6 @@ func importArchiveTable(ctx context.Context, db *sql.DB, file, table string, col
 		strings.Join(selects, ", "), escapeSQLString(file), strings.Join(guards, " AND "),
 		strings.Join(targetSelects, ", "), quoteDuckDBIdentifier(table), conflictClause,
 	)
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
 	result, err := tx.ExecContext(ctx, insertQuery)
 	if err != nil {
 		return err
@@ -256,9 +278,6 @@ func importArchiveTable(ctx context.Context, db *sql.DB, file, table string, col
 			return err
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
 	summary.Imported[table] += inserted
 	summary.Skipped[table] += total - inserted
 	return nil
@@ -269,7 +288,7 @@ type catalogColumnType struct {
 	DataType string
 }
 
-func listCatalogColumnTypes(ctx context.Context, db *sql.DB, catalog, table string) ([]catalogColumnType, error) {
+func listCatalogColumnTypes(ctx context.Context, db sqlQueryContext, catalog, table string) ([]catalogColumnType, error) {
 	rows, err := db.QueryContext(ctx, `
 		SELECT column_name, data_type FROM duckdb_columns()
 		WHERE database_name = ? AND table_name = ?

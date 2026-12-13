@@ -100,7 +100,7 @@ func NewRetentionWorker(tenantMgr *database.TenantStoreManager, archivePath stri
 // existing deployments. Non-default tenants are isolated under tenants/<id>/...
 // For s3:// paths, all tenants are always isolated under tenants/<id>/...
 func (w *RetentionWorker) archiveFilename(siteID, tenantID, defaultTenantID uuid.UUID) string {
-	name := fmt.Sprintf("site_%s_%d.parquet", siteID, time.Now().Unix())
+	name := fmt.Sprintf("site_%s_%d.parquet", siteID, time.Now().UnixNano())
 
 	if IsS3ArchivePath(w.path) {
 		return joinArchivePath(w.path, "tenants", tenantID.String(), "sites", siteID.String(), name)
@@ -195,41 +195,16 @@ func (w *RetentionWorker) processSitePolicy(ctx context.Context, policy retentio
 		return
 	}
 
-	db := tenantStore.DB()
-	counts, err := countRetainedRows(ctx, db, policy.ID, cutoff)
-	if err != nil {
-		hklog.LoggerFromContext(ctx).Error("Failed to count rows for retention", "error", err, "site_id", policy.ID)
-		return
-	}
 	if err := w.pruneArchivedQRAssets(ctx, policy.ID, cutoff); err != nil {
 		hklog.LoggerFromContext(ctx).Error("Failed to prune archived QR assets", "error", err, "site_id", policy.ID)
 		return
 	}
-	if !counts.hasColdData() && !counts.SearchConsoleV2Due {
-		if counts.DirtyRollupBuckets > 0 {
-			if _, err := db.ExecContext(ctx, "DELETE FROM rollup_dirty_buckets WHERE site_id = ? AND bucket < ?", policy.ID, cutoff); err != nil {
-				hklog.LoggerFromContext(ctx).Error("Failed to prune expired dirty rollup buckets", "error", err, "site_id", policy.ID)
-			}
-		}
-		return
-	}
-
-	hklog.LoggerFromContext(ctx).Debug("Archiving old data", counts.logAttrs(policy.ID, cutoff)...)
-
 	filename := w.archiveFilename(policy.ID, policy.TenantID, defaultTenantID)
-	if err := ensureArchiveParent(filename); err != nil {
-		hklog.LoggerFromContext(ctx).Error("Failed to create archive destination", "error", err, "site_id", policy.ID, "tenant_id", policy.TenantID, "path", filename)
-		return
-	}
-
 	if err := tenantStore.WithPageVisibleTimeRetention(func() error {
-		return w.archiveAndPrune(ctx, db, policy.ID, cutoff, filename, counts)
+		return w.archiveAndPrune(ctx, tenantStore.DB(), policy.ID, cutoff, filename)
 	}); err != nil {
 		hklog.LoggerFromContext(ctx).Error("Failed to archive and prune retained rows", "error", err, "site_id", policy.ID)
-		return
 	}
-
-	hklog.LoggerFromContext(ctx).Debug("Retention process completed", "site_id", policy.ID, "tenant_id", policy.TenantID, "archive", filename)
 }
 
 func (w *RetentionWorker) pruneArchivedQRAssets(ctx context.Context, siteID uuid.UUID, cutoff time.Time) error {
@@ -261,7 +236,7 @@ func (w *RetentionWorker) pruneArchivedQRAssets(ctx context.Context, siteID uuid
 	return nil
 }
 
-func countRetainedRows(ctx context.Context, db *sql.DB, siteID uuid.UUID, cutoff time.Time) (retentionCounts, error) {
+func countRetainedRows(ctx context.Context, db *sql.Tx, siteID uuid.UUID, cutoff time.Time) (retentionCounts, error) {
 	var counts retentionCounts
 	queries := []retentionCountQuery{
 		{name: "hits", query: "SELECT COUNT(*) FROM hits WHERE site_id = ? AND timestamp < ?", assign: func(v int64) { counts.Hits = v }},
@@ -287,15 +262,16 @@ func countRetainedRows(ctx context.Context, db *sql.DB, siteID uuid.UUID, cutoff
 	// A pending window can expire before its first cell. Check metadata
 	// rather than counting high-cardinality facts on every retention run.
 	if err := db.QueryRowContext(ctx, `
-		SELECT EXISTS (SELECT 1 FROM search_console_v2_cells WHERE site_id = $1 AND date < $2)
-			OR EXISTS (SELECT 1 FROM search_console_v2_imports WHERE site_id = $1 AND start_date < $2)
+		SELECT EXISTS (SELECT 1 FROM search_console_v2_cells WHERE site_id = $1 AND date < CAST($2 AS DATE))
+			OR EXISTS (SELECT 1 FROM search_console_v2_imports WHERE site_id = $1 AND start_date < CAST($2 AS DATE))
 	`, siteID, retentionCutoffDate(cutoff)).Scan(&counts.SearchConsoleV2Due); err != nil {
 		return counts, fmt.Errorf("check Search Console retention: %w", err)
 	}
 	for _, table := range retentionRollupTables {
 		var count int64
-		query := "SELECT COUNT(*) FROM " + table + " WHERE site_id = ? AND bucket < ?"
-		if err := db.QueryRowContext(ctx, query, siteID, cutoff).Scan(&count); err != nil {
+		predicate, dateOnly := retentionRollupPredicate(table)
+		query := "SELECT COUNT(*) FROM " + table + predicate
+		if err := db.QueryRowContext(ctx, query, siteID, retentionCutoffArg(cutoff, dateOnly)).Scan(&count); err != nil {
 			return counts, fmt.Errorf("count %s: %w", table, err)
 		}
 		counts.Rollups += count
@@ -346,40 +322,56 @@ func ensureArchiveParent(filename string) error {
 	return os.MkdirAll(filepath.Dir(filename), 0755)
 }
 
-func (w *RetentionWorker) archiveAndPrune(ctx context.Context, db *sql.DB, siteID uuid.UUID, cutoff time.Time, filename string, counts retentionCounts) error {
-	query := buildRetentionExportQuery(siteID, cutoff, filename)
+func (w *RetentionWorker) archiveAndPrune(ctx context.Context, db *sql.DB, siteID uuid.UUID, cutoff time.Time, filename string) error {
+	cutoff = cutoff.UTC().Truncate(time.Microsecond)
 	return database.WithDuckDBSession(ctx, db, database.DuckDBSessionOptions{
 		S3: s3ConfigForSession(IsS3ArchivePath(w.path), w.s3Config),
 	}, func(conn *sql.Conn) error {
-		// Use one DuckDB snapshot. Rows arriving after COPY starts must
-		// survive until a later archive includes them.
+		// Counts gate individual deletes. Read them in COPY's snapshot so
+		// late arrivals cannot be archived now and pruned on a later run.
 		tx, err := conn.BeginTx(ctx, nil)
 		if err != nil {
 			return fmt.Errorf("start retention transaction: %w", err)
 		}
 		defer func() { _ = tx.Rollback() }()
+		counts, err := countRetainedRows(ctx, tx, siteID, cutoff)
+		if err != nil {
+			return fmt.Errorf("count rows for retention: %w", err)
+		}
 		export := counts.hasColdData()
-		if !export {
+		if !export && counts.SearchConsoleV2Due {
 			// Clean up a canceled backfill without writing a staging archive.
 			if err := tx.QueryRowContext(ctx, `
 				SELECT EXISTS (SELECT 1 FROM search_console_v2_cells
-					WHERE site_id = ? AND date < ? AND published_at IS NOT NULL AND retired_at IS NULL)
+					WHERE site_id = ? AND date < CAST(? AS DATE) AND published_at IS NOT NULL AND retired_at IS NULL)
 			`, siteID, retentionCutoffDate(cutoff)).Scan(&export); err != nil {
 				return fmt.Errorf("check published Search Console coverage: %w", err)
 			}
 		}
 		if export {
-			if _, err := tx.ExecContext(ctx, query); err != nil {
+			hklog.LoggerFromContext(ctx).Debug("Archiving old data", counts.logAttrs(siteID, cutoff)...)
+			if err := ensureArchiveParent(filename); err != nil {
+				return fmt.Errorf("create archive destination: %w", err)
+			}
+			if _, err := tx.ExecContext(ctx, buildRetentionExportQuery(siteID, cutoff, filename)); err != nil {
 				return fmt.Errorf("export data to parquet: %w", err)
 			}
 		}
-		if err := database.PruneSearchConsoleV2Tx(ctx, tx, siteID, cutoff); err != nil {
-			return err
+		if counts.SearchConsoleV2Due {
+			if err := database.PruneSearchConsoleV2Tx(ctx, tx, siteID, cutoff); err != nil {
+				return err
+			}
 		}
 		if err := pruneRetainedRows(ctx, tx, siteID, cutoff, counts); err != nil {
 			return err
 		}
-		return tx.Commit()
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+		if export {
+			hklog.LoggerFromContext(ctx).Debug("Retention process completed", "site_id", siteID, "archive", filename)
+		}
+		return nil
 	})
 }
 
@@ -390,7 +382,7 @@ func buildRetentionExportQuery(siteID uuid.UUID, cutoff time.Time, filename stri
 	parts := make([]string, 0, len(retentionArchiveSources)+2)
 	for _, source := range retentionArchiveSources {
 		cutoffValue := timestampCutoff
-		if source.cutoffColumn == "date" {
+		if source.cutoffColumn == "date" || (source.cutoffColumn == "bucket" && !strings.HasSuffix(source.table, "_hourly")) {
 			cutoffValue = dateCutoff
 		}
 		//nolint:gosec // source names are a closed internal registry; IDs and dates are generated values.
@@ -399,11 +391,11 @@ func buildRetentionExportQuery(siteID uuid.UUID, cutoff time.Time, filename stri
 			source.table, source.table, siteID, source.cutoffColumn, cutoffValue,
 		))
 	}
-	// Preserve successful empty days. Never expose unfinished or superseded
-	// generations, mapping revisions or internal staging identifiers.
+	// This private recovery projection needs the original grant and generation.
+	// An empty cell has one row with all fact columns NULL.
 	// #nosec G201 -- the site ID and date are formatted from typed values.
 	parts = append(parts, fmt.Sprintf(`
-		SELECT 'search_console_v2' AS _source, c.site_id, c.property_uri, c.date,
+		SELECT 'search_console_v2' AS _source, c.site_id, c.property_uri, c.mapping_revision, c.generation, c.date,
 			c.scope, c.dataset, c.aggregation_type, c.row_count, c.truncated,
 			c.imported_at, c.published_at, f.query, f.page, f.country, f.device,
 			f.appearance, f.clicks, f.impressions, f.position
@@ -423,7 +415,7 @@ func buildRetentionExportQuery(siteID uuid.UUID, cutoff time.Time, filename stri
 		WHERE p.site_id = '%[1]s'
 	`, siteID, timestampCutoff))
 	return fmt.Sprintf("COPY (%s) TO '%s' (FORMAT PARQUET, COMPRESSION 'SNAPPY');",
-		strings.Join(parts, " UNION BY NAME "), safeFilename)
+		strings.Join(parts, " UNION ALL BY NAME "), safeFilename)
 }
 
 func pruneRetainedRows(ctx context.Context, tx *sql.Tx, siteID uuid.UUID, cutoff time.Time, counts retentionCounts) error {
@@ -457,7 +449,7 @@ func execRetentionDeletes(ctx context.Context, tx *sql.Tx, siteID uuid.UUID, cut
 }
 
 func retentionDeleteQueries(counts retentionCounts) []retentionDeleteQuery {
-	return []retentionDeleteQuery{
+	base := []retentionDeleteQuery{
 		{count: counts.Hits, label: "hits", query: "DELETE FROM hits WHERE site_id = ? AND timestamp < ?"},
 		{count: counts.Events, label: "events", query: "DELETE FROM events WHERE site_id = ? AND timestamp < ?"},
 		{count: counts.WebVitals, label: "web vitals", query: "DELETE FROM web_vitals WHERE site_id = ? AND timestamp < ?"},
@@ -470,19 +462,24 @@ func retentionDeleteQueries(counts retentionCounts) []retentionDeleteQuery {
 		{count: counts.ImportedEventProperties, label: "imported event properties", query: "DELETE FROM imported_event_properties_daily WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true},
 		{count: counts.SearchConsoleFacts, label: "Search Console facts", query: "DELETE FROM search_console_facts WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true},
 		{count: counts.DirtyRollupBuckets, label: "dirty rollup buckets", query: "DELETE FROM rollup_dirty_buckets WHERE site_id = ? AND bucket < ?"},
-		{count: counts.Rollups, label: "hourly rollups", query: "DELETE FROM hit_rollups_hourly WHERE site_id = ? AND bucket < ?"},
-		{count: counts.Rollups, label: "daily rollups", query: "DELETE FROM hit_rollups_daily WHERE site_id = ? AND bucket < ?"},
-		{count: counts.Rollups, label: "monthly rollups", query: "DELETE FROM hit_rollups_monthly WHERE site_id = ? AND bucket < ?"},
-		{count: counts.Rollups, label: "hourly goal rollups", query: "DELETE FROM goal_rollups_hourly WHERE site_id = ? AND bucket < ?"},
-		{count: counts.Rollups, label: "daily goal rollups", query: "DELETE FROM goal_rollups_daily WHERE site_id = ? AND bucket < ?"},
-		{count: counts.Rollups, label: "monthly goal rollups", query: "DELETE FROM goal_rollups_monthly WHERE site_id = ? AND bucket < ?"},
-		{count: counts.Rollups, label: "hourly funnel rollups", query: "DELETE FROM funnel_rollups_hourly WHERE site_id = ? AND bucket < ?"},
-		{count: counts.Rollups, label: "daily funnel rollups", query: "DELETE FROM funnel_rollups_daily WHERE site_id = ? AND bucket < ?"},
-		{count: counts.Rollups, label: "monthly funnel rollups", query: "DELETE FROM funnel_rollups_monthly WHERE site_id = ? AND bucket < ?"},
-		{count: counts.Rollups, label: "hourly session rollups", query: "DELETE FROM session_rollups_hourly WHERE site_id = ? AND bucket < ?"},
-		{count: counts.Rollups, label: "daily session rollups", query: "DELETE FROM session_rollups_daily WHERE site_id = ? AND bucket < ?"},
-		{count: counts.Rollups, label: "monthly session rollups", query: "DELETE FROM session_rollups_monthly WHERE site_id = ? AND bucket < ?"},
 	}
+	if counts.Rollups == 0 {
+		return base
+	}
+	queries := make([]retentionDeleteQuery, 0, len(base)+len(retentionRollupTables))
+	queries = append(queries, base...)
+	for _, table := range retentionRollupTables {
+		predicate, dateOnly := retentionRollupPredicate(table)
+		queries = append(queries, retentionDeleteQuery{count: counts.Rollups, label: table, query: "DELETE FROM " + table + predicate, dateOnly: dateOnly})
+	}
+	return queries
+}
+
+func retentionRollupPredicate(table string) (string, bool) {
+	if strings.HasSuffix(table, "_hourly") {
+		return " WHERE site_id = ? AND bucket < ?", false
+	}
+	return " WHERE site_id = ? AND bucket < CAST(? AS DATE)", true
 }
 
 type retentionArchiveSource struct {

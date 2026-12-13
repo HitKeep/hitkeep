@@ -59,6 +59,7 @@ var opportunityDigestPreviewItemOpenAPISchema = map[string]any{
 func openAPIV1Schemas() map[string]any {
 	return mergeOpenAPIMapGroups(
 		openAPIV1AnalyticsSchemas(),
+		openAPIV1SearchConsolePerformanceSchemas(),
 		openAPIV1WebVitalSchemas(),
 		openAPIV1QRSchemas(),
 		openAPIV1AccountSchemas(),

@@ -91,7 +91,8 @@ func TestHandleUserTakeoutSupportsAllFormats(t *testing.T) {
 }
 
 func TestHandleSiteTakeoutSupportsAllFormats(t *testing.T) {
-	h, store, _, siteID := setupTakeoutHandlerTestEnv(t)
+	h, store, userID, siteID := setupTakeoutHandlerTestEnv(t)
+	app := &shared.Context{Store: store}
 	t.Cleanup(func() { _ = store.Close() })
 
 	tests := []struct {
@@ -117,7 +118,8 @@ func TestHandleSiteTakeoutSupportsAllFormats(t *testing.T) {
 			req.SetPathValue("id", tc.siteID)
 
 			w := httptest.NewRecorder()
-			h.handleSiteTakeout().ServeHTTP(w, req)
+			req = req.WithContext(context.WithValue(req.Context(), shared.UserIDKey, userID))
+			h.handleSiteTakeout(app).ServeHTTP(w, req)
 
 			if w.Code != tc.expectedStatus {
 				t.Fatalf("expected status %d, got %d (body: %s)", tc.expectedStatus, w.Code, w.Body.String())
@@ -140,6 +142,62 @@ func TestHandleSiteTakeoutSupportsAllFormats(t *testing.T) {
 				RecordType: "hit",
 				Path:       "/takeout",
 			})
+		})
+	}
+}
+
+func TestSiteTakeoutRechecksViewBeforeServingFile(t *testing.T) {
+	h, store, owner, site := setupTakeoutHandlerTestEnv(t)
+	ctx := t.Context()
+	app := &shared.Context{Store: store}
+	viewer, err := store.CreateUser(ctx, "takeout-reader@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AddSiteMember(ctx, site, viewer, auth.SiteViewer, owner); err != nil {
+		t.Fatal(err)
+	}
+	client, token, err := store.CreateAPIClient(ctx, owner, "Export reader", "test", auth.InstanceUser, map[uuid.UUID]auth.SiteRole{site: auth.SiteViewer}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant, err := store.GetAPIClientAuth(ctx, token)
+	if err != nil || grant == nil {
+		t.Fatalf("missing API grant: %v", err)
+	}
+	for _, test := range []struct {
+		name   string
+		caller context.Context
+		revoke func() error
+	}{
+		{"user", context.WithValue(ctx, shared.UserIDKey, viewer), func() error { return store.RemoveSiteMember(ctx, site, viewer, owner) }},
+		{"client", context.WithValue(context.WithValue(ctx, shared.UserIDKey, owner), shared.APIClientAuthKey, grant), func() error { return store.DeleteAPIClient(ctx, owner, client.ID) }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			req := httptest.NewRequestWithContext(test.caller, http.MethodGet, "/api/sites/"+site.String()+"/takeout", nil)
+			req.SetPathValue("id", site.String())
+			initial := httptest.NewRecorder()
+			app.RequirePermission(auth.PermSiteView)(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			})(initial, req)
+			if initial.Code != http.StatusNoContent {
+				t.Fatal("viewer lacked initial access")
+			}
+			filename, err := h.service.ExportSiteData(ctx, site, "json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := test.revoke(); err != nil {
+				t.Fatal(err)
+			}
+			w := httptest.NewRecorder()
+			h.deliverSiteExport(app, w, req, filename)
+			if w.Code != http.StatusForbidden || w.Header().Get("Content-Disposition") != "" || strings.Contains(w.Body.String(), "record_type") {
+				t.Fatal("export served after access was revoked")
+			}
+			if _, err := os.Stat(filename); !os.IsNotExist(err) {
+				t.Fatalf("expected private file removal on denial: %v", err)
+			}
 		})
 	}
 }
