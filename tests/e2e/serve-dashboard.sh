@@ -33,7 +33,7 @@ join_public_url() {
 
 PORT="${HITKEEP_E2E_PORT:-8098}"
 PUBLIC_PATH="${HITKEEP_E2E_PUBLIC_PATH:-/}"
-BASE_URL="$(join_public_url "${HITKEEP_BASE_URL:-http://127.0.0.1:${PORT}}" "${PUBLIC_PATH}")"
+BASE_URL="$(join_public_url "${HITKEEP_BASE_URL:-http://localhost:${PORT}}" "${PUBLIC_PATH}")"
 EMAIL="${HITKEEP_E2E_EMAIL:-demo@example.com}"
 PASSWORD="${HITKEEP_E2E_PASSWORD:-demo1234}"
 DAYS="${HITKEEP_E2E_DAYS:-30}"

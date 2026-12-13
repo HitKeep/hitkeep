@@ -6,7 +6,7 @@ const dashboardDir = __dirname;
 const repoRoot = path.resolve(dashboardDir, '../..');
 const port = Number(process.env.HITKEEP_E2E_PORT || 8098);
 const publicPath = normalizePublicPath(process.env.HITKEEP_E2E_PUBLIC_PATH || '/');
-const rootBaseURL = process.env.HITKEEP_BASE_URL || `http://127.0.0.1:${port}`;
+const rootBaseURL = process.env.HITKEEP_BASE_URL || `http://localhost:${port}`;
 const baseURL = trimTrailingSlash(joinPublicURL(rootBaseURL, publicPath));
 const workers = process.env.CI ? 1 : parsePositiveInteger(process.env.HITKEEP_E2E_WORKERS, 1);
 

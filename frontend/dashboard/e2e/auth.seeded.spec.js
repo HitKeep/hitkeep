@@ -54,7 +54,9 @@ test("invite links open the invitation acceptance page for unauthenticated recip
     await expectAuthPage(page, "Accept invitation");
 });
 
-test("placeholder invite links set a password and sign the invitee in", async ({ page }) => {
+// Each WebAuthn test must own its account. A new passkey enables MFA and
+// would otherwise affect every other test that uses the seeded administrator.
+async function acceptNewMemberInvite(page) {
     const smtp = await startSmtpCapture();
     try {
         await login(page, "/dashboard");
@@ -78,6 +80,53 @@ test("placeholder invite links set a password and sign the invitee in", async ({
     } finally {
         await smtp.close();
     }
+}
+
+test("placeholder invite links set a password and sign the invitee in", async ({ page }) => {
+    await acceptNewMemberInvite(page);
+});
+
+test("a verified passkey signs in directly and remembers only the opted-in session", async ({ page, context }) => {
+    await acceptNewMemberInvite(page);
+    const client = await context.newCDPSession(page);
+    await client.send("WebAuthn.enable");
+    await client.send("WebAuthn.addVirtualAuthenticator", {
+        options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true }
+    });
+    await page.getByRole("button", { name: "Open user menu" }).click();
+    await page.getByRole("menuitem", { name: "Settings" }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await page.getByRole("tab", { name: "Security" }).click();
+    await page.locator("#passkey-name").fill("Test authenticator");
+    await page.getByRole("button", { name: /Add passkey/ }).click();
+    await expect(page.getByText("Test authenticator", { exact: true })).toBeVisible();
+    await logoutViaApi(page);
+
+    await page.goto("/login?returnUrl=%2Fsettings");
+    const remember = page.locator("#rememberMe");
+    await expect(remember).not.toBeChecked();
+    await remember.focus();
+    await page.keyboard.press("Space");
+    await expect(remember).toBeChecked();
+    await page.getByRole("button", { name: "Sign in with passkey" }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    const session = await page.request.get("/api/auth/session");
+    expect((await session.json()).remembered).toBe(true);
+
+    // Simulate expiry of the short access cookie in this disposable context.
+    await context.clearCookies({ name: "hk_token" });
+    await page.reload();
+    await expect(page.getByRole("tab", { name: "Security" })).toBeVisible();
+    await page.getByRole("button", { name: "Open user menu" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expectAuthPage(page, "Sign in");
+    expect((await context.cookies()).some(({ name }) => name === "hk_remember_me")).toBe(false);
+    await expect(remember).not.toBeChecked();
+    await page.getByRole("button", { name: "Sign in with passkey" }).click();
+    await expect(page.getByRole("button", { name: "Open user menu" })).toBeVisible();
+    const shortSession = await page.request.get("/api/auth/session");
+    expect((await shortSession.json()).remembered).toBeFalsy();
+    await client.detach();
 });
 
 test("existing user invite links use login and return to invite acceptance", async ({ page }) => {
