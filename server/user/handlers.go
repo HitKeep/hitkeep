@@ -266,6 +266,14 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 		SitePerm:    authcore.PermSiteManageTeam,
 		RateLimiter: ctx.ApiLimiter,
 	}, h.handleRequestGoogleSearchConsoleSiteSync()))
+	mux.HandleFunc("GET /api/sites/{id}/integrations/google-search-console/sync-v2", ctx.Handler(shared.HandlerConfig{
+		SitePerm:    authcore.PermSiteManageTeam,
+		RateLimiter: ctx.ApiLimiter,
+	}, h.handleSearchConsoleV2Refresh()))
+	mux.HandleFunc("POST /api/sites/{id}/integrations/google-search-console/sync-v2", ctx.Handler(shared.HandlerConfig{
+		SitePerm:    authcore.PermSiteManageTeam,
+		RateLimiter: ctx.ApiLimiter,
+	}, h.handleSearchConsoleV2Refresh()))
 	mux.HandleFunc("DELETE /api/user/teams/{id}/integrations/google-search-console", ctx.Handler(shared.HandlerConfig{
 		TeamCap:     authcore.CapTeamManageIntegrations,
 		RateLimiter: ctx.ApiLimiter,

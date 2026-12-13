@@ -47,6 +47,9 @@ var defaultTenantSplitFixtureTables = []string{
 	"rollup_dirty_buckets",
 	"search_console_facts",
 	"search_console_totals_days",
+	"search_console_v2_cells",
+	"search_console_v2_facts",
+	"search_console_v2_imports",
 	"session_rollups_daily",
 	"session_rollups_hourly",
 	"session_rollups_monthly",
@@ -858,6 +861,17 @@ func TestTenantStoreManagerUsesOneAttachedDataPlane(t *testing.T) {
 	if err := defaultStore.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM hits WHERE site_id = ?", otherSite.ID).Scan(&crossedHits); err != nil || crossedHits != 0 {
 		t.Fatalf("attached appender leaked into default catalog: hits=%d err=%v", crossedHits, err)
 	}
+	// The native appender and checkpoint SQL must use the same catalog,
+	// including when an interrupted refresh replaces a previously staged cell.
+	key := searchConsoleV2TestKey(otherSite.ID)
+	refresh := seedSearchConsoleV2Lifecycle(t, otherStore, key)
+	stageSearchConsoleV2(t, otherStore, refresh, refresh.StartDate, "property", SearchConsoleV2Fact{Clicks: 1, Impressions: 2})
+	stageSearchConsoleV2(t, otherStore, refresh, refresh.StartDate, "pages", SearchConsoleV2Fact{Page: "https://example.test/", Clicks: 1, Impressions: 2})
+	requireNoDatabaseGoogleSearchConsoleError(t, otherStore.PublishSearchConsoleV2Import(ctx, refresh))
+	assertSearchConsoleV2Active(t, otherStore, key, "property", 1, 1)
+	assertSearchConsoleV2Active(t, otherStore, key, "pages", 1, 1)
+	assertTableCount(t, ctx, defaultStore, "search_console_v2_facts", "site_id", otherSite.ID, 0)
+	assertTableCount(t, ctx, defaultStore, "search_console_v2_cells", "site_id", otherSite.ID, 0)
 	for _, store := range []*Store{defaultStore, otherStore} {
 		if _, err := store.DB().ExecContext(ctx, "CREATE TABLE IF NOT EXISTS attachment_probe (site_id UUID, value VARCHAR)"); err != nil {
 			_ = mgr.Close()

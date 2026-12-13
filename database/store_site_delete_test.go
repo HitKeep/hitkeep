@@ -14,10 +14,12 @@ func TestDeleteSiteRemovesAllSiteData(t *testing.T) {
 	store := newSharedTestFixtureStore(t)
 
 	siteID, goalID, funnelID := seedSiteData(t, ctx, store)
+	pending := seedSearchConsoleV2Lifecycle(t, store, searchConsoleV2TestKey(siteID))
 
 	if err := store.DeleteSite(ctx, siteID); err != nil {
 		t.Fatalf("delete site: %v", err)
 	}
+	assertSearchConsoleV2Cleared(t, store, pending)
 
 	assertTableCount(t, ctx, store, "sites", "id", siteID, 0)
 
@@ -43,6 +45,7 @@ func TestResetSiteStatsClearsMeasuredDataOnly(t *testing.T) {
 
 	siteID, goalID, funnelID := seedSiteData(t, ctx, store)
 	seedSiteStatsResetData(t, ctx, store, siteID)
+	pending := seedSearchConsoleV2Lifecycle(t, store, searchConsoleV2TestKey(siteID))
 
 	result, err := store.ResetSiteStats(ctx, siteID)
 	if err != nil {
@@ -58,6 +61,7 @@ func TestResetSiteStatsClearsMeasuredDataOnly(t *testing.T) {
 		t.Fatalf("expected 1 completed import to be marked deleted, got %d", result.ImportsMarkedDeleted)
 	}
 	assertResetFamilies(t, result.FamiliesCleared, "native", "rollups", "web_vitals", "imports", "search_console", "activity", "ai", "qr")
+	assertSearchConsoleV2Cleared(t, store, pending)
 
 	for _, table := range []string{
 		"hits",
