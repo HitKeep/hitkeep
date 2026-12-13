@@ -5,11 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+
+	"hitkeep/searchconsole"
 )
 
 type GoogleSearchConsoleConnectionInput struct {
@@ -67,6 +68,7 @@ type GoogleSearchConsoleSiteMappingInput struct {
 }
 
 type GoogleSearchConsoleSiteMapping struct {
+	Revision    uuid.UUID
 	SiteID      uuid.UUID
 	TeamID      uuid.UUID
 	PropertyURI string
@@ -110,6 +112,7 @@ type GoogleSearchConsoleSyncState struct {
 }
 
 type GoogleSearchConsoleSyncCandidate struct {
+	Revision      uuid.UUID
 	SiteID        uuid.UUID
 	TeamID        uuid.UUID
 	State         string
@@ -140,7 +143,11 @@ func (s *Store) SerializeGoogleSearchConsoleConnection() func() {
 }
 
 func (s *Store) UpsertGoogleSearchConsoleConnection(ctx context.Context, input GoogleSearchConsoleConnectionInput) error {
-	return upsertGoogleSearchConsoleConnection(ctx, s.db, input)
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	return s.Transact(ctx, func(tx *sql.Tx) error {
+		return upsertGoogleSearchConsoleConnection(ctx, tx, input)
+	})
 }
 
 func (s *Store) UpsertGoogleSearchConsoleConnectionWithAudit(ctx context.Context, input GoogleSearchConsoleConnectionInput, audit AuditEntryParams) error {
@@ -193,6 +200,23 @@ func upsertGoogleSearchConsoleConnection(ctx context.Context, exec sqlExecContex
 	)
 	if err != nil {
 		return fmt.Errorf("upsert Google Search Console connection: %w", err)
+	}
+	// A response from the previous grant cannot publish under the new grant.
+	if _, err := exec.ExecContext(ctx, `
+		UPDATE google_search_console_site_mappings SET revision = uuid() WHERE team_id = ?
+	`, input.TeamID); err != nil {
+		return fmt.Errorf("invalidate prior Search Console grant: %w", err)
+	}
+	// Resume authorization failures with the last good coverage intact. Keep
+	// quota delays and invalid report requests paused on their own terms.
+	if _, err := exec.ExecContext(ctx, `
+		UPDATE google_search_console_sync_state
+		SET state = 'pending', manual = false, next_retry_at = NULL, last_error_category = '', updated_at = now()
+		WHERE team_id = ? AND state = 'needs_attention'
+			AND last_error_category IN ('authorization_revoked', 'token_refresh_failed', 'credentials_invalid',
+				'credentials_missing', 'property_access_lost', 'api_disabled')
+	`, input.TeamID); err != nil {
+		return fmt.Errorf("resume Search Console sync after reconnect: %w", err)
 	}
 	return nil
 }
@@ -261,10 +285,14 @@ func (s *Store) GetGoogleSearchConsoleConnection(ctx context.Context, teamID uui
 }
 
 func (s *Store) DisconnectGoogleSearchConsoleConnection(ctx context.Context, teamID uuid.UUID, disconnectedAt time.Time) error {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 	return disconnectGoogleSearchConsoleConnection(ctx, s.db, teamID, disconnectedAt)
 }
 
 func (s *Store) DisconnectGoogleSearchConsoleConnectionWithAudit(ctx context.Context, teamID uuid.UUID, disconnectedAt time.Time, audit AuditEntryParams) error {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 	return s.Transact(ctx, func(tx *sql.Tx) error {
 		if err := disconnectGoogleSearchConsoleConnection(ctx, tx, teamID, disconnectedAt); err != nil {
 			return err
@@ -363,25 +391,14 @@ func (s *Store) GetGoogleSearchConsoleProperty(ctx context.Context, teamID uuid.
 }
 
 func (s *Store) UpsertGoogleSearchConsoleSiteMapping(ctx context.Context, input GoogleSearchConsoleSiteMappingInput) error {
-	return upsertGoogleSearchConsoleSiteMapping(ctx, s.db, input)
+	return s.saveGoogleSearchConsoleMapping(ctx, input, nil)
 }
 
 func (s *Store) UpsertGoogleSearchConsoleSiteMappingWithAudit(ctx context.Context, input GoogleSearchConsoleSiteMappingInput, audit AuditEntryParams) error {
-	return s.Transact(ctx, func(tx *sql.Tx) error {
-		if err := upsertGoogleSearchConsoleSiteMapping(ctx, tx, input); err != nil {
-			return err
-		}
-		return appendAuditEntryTx(ctx, tx, audit)
-	})
+	return s.saveGoogleSearchConsoleMapping(ctx, input, &audit)
 }
 
-func upsertGoogleSearchConsoleSiteMapping(ctx context.Context, exec sqlExecContext, input GoogleSearchConsoleSiteMappingInput) error {
-	if input.SiteID == uuid.Nil {
-		return fmt.Errorf("site id is required")
-	}
-	if input.TeamID == uuid.Nil {
-		return fmt.Errorf("team id is required")
-	}
+func (s *Store) saveGoogleSearchConsoleMapping(ctx context.Context, input GoogleSearchConsoleSiteMappingInput, audit *AuditEntryParams) error {
 	propertyURI := strings.TrimSpace(input.PropertyURI)
 	if propertyURI == "" {
 		return fmt.Errorf("property uri is required")
@@ -390,30 +407,87 @@ func upsertGoogleSearchConsoleSiteMapping(ctx context.Context, exec sqlExecConte
 		input.MappedAt = time.Now().UTC()
 	}
 
-	_, err := exec.ExecContext(ctx, `
-		INSERT INTO google_search_console_site_mappings (
-			site_id, team_id, property_uri, mapped_by_user_id, mapped_at, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, now(), now())
-		ON CONFLICT (site_id) DO UPDATE SET
-			team_id = excluded.team_id,
-			property_uri = excluded.property_uri,
-			mapped_by_user_id = excluded.mapped_by_user_id,
-			mapped_at = excluded.mapped_at,
-			updated_at = now()
-	`, input.SiteID, input.TeamID, propertyURI, nullableUUID(input.MappedBy), input.MappedAt.UTC())
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	previous, err := s.googleSearchConsoleMappingForChange(ctx, input.SiteID, input.TeamID, audit, propertyURI)
 	if err != nil {
-		return fmt.Errorf("upsert Google Search Console site mapping: %w", err)
+		return err
 	}
-	return nil
+	return s.Transact(ctx, func(tx *sql.Tx) error {
+		if previous == nil || previous.PropertyURI != propertyURI {
+			// The scheduler treats a committed mapping without state as due.
+			// Do not carry any coverage, manual flag or retry across mappings.
+			if err := deleteGoogleSearchConsoleSyncState(ctx, tx, input.SiteID); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO google_search_console_site_mappings (
+					site_id, team_id, property_uri, mapped_by_user_id, mapped_at, revision
+				) VALUES (?, ?, ?, ?, ?, uuid())
+				ON CONFLICT (site_id) DO UPDATE SET
+					team_id = excluded.team_id,
+					property_uri = excluded.property_uri,
+					mapped_by_user_id = excluded.mapped_by_user_id,
+					mapped_at = excluded.mapped_at,
+					updated_at = now(),
+					revision = excluded.revision
+			`, input.SiteID, input.TeamID, propertyURI, nullableUUID(input.MappedBy), input.MappedAt.UTC()); err != nil {
+				return fmt.Errorf("upsert Google Search Console site mapping: %w", err)
+			}
+		}
+		if audit != nil {
+			return appendAuditEntryTx(ctx, tx, *audit)
+		}
+		return nil
+	})
 }
+
+// Called under lifecycleMu so a transfer or another save cannot change the
+// owner or the previous URI between building the audit and committing it.
+func (s *Store) googleSearchConsoleMappingForChange(ctx context.Context, siteID, teamID uuid.UUID, audit *AuditEntryParams, next string) (*GoogleSearchConsoleSiteMapping, error) {
+	owner, err := s.querySiteTenantID(ctx, siteID)
+	if err != nil {
+		return nil, err
+	}
+	if owner != teamID || (audit != nil && audit.TeamID != owner) {
+		return nil, ErrActiveTenantChanged
+	}
+	previous, err := s.GetGoogleSearchConsoleSiteMappingForTeam(ctx, siteID, teamID)
+	if err != nil {
+		return nil, err
+	}
+	if audit != nil {
+		conn, err := s.GetGoogleSearchConsoleConnection(ctx, teamID)
+		if err != nil {
+			return nil, err
+		}
+		if conn == nil || !conn.Connected {
+			return nil, ErrGoogleSearchConsoleMappingChanged
+		}
+		if audit.Details == "" {
+			old := ""
+			if previous != nil {
+				old = previous.PropertyURI
+			}
+			audit.Details = "old_property_uri=" + old + ";new_property_uri=" + next
+		}
+	}
+	return previous, nil
+}
+
+// Only current owners may use a mapping, even if legacy rows survived a move.
+const googleSearchConsoleMappingsSQL = `
+	FROM google_search_console_site_mappings m
+	JOIN site_tenants st ON st.site_id = m.site_id AND st.tenant_id = m.team_id`
 
 func (s *Store) GetGoogleSearchConsoleSiteMapping(ctx context.Context, siteID uuid.UUID) (*GoogleSearchConsoleSiteMapping, error) {
 	var mapping GoogleSearchConsoleSiteMapping
 	var mappedByRaw sql.NullString
 	err := s.db.QueryRowContext(ctx, `
-		SELECT site_id, team_id, property_uri, CAST(mapped_by_user_id AS VARCHAR), mapped_at, created_at, updated_at
-		FROM google_search_console_site_mappings
-		WHERE site_id = ?
+		SELECT m.site_id, m.team_id, m.property_uri, CAST(m.mapped_by_user_id AS VARCHAR),
+			m.mapped_at, m.created_at, m.updated_at, m.revision
+		`+googleSearchConsoleMappingsSQL+`
+		WHERE m.site_id = ?
 		LIMIT 1
 	`, siteID).Scan(
 		&mapping.SiteID,
@@ -423,6 +497,7 @@ func (s *Store) GetGoogleSearchConsoleSiteMapping(ctx context.Context, siteID uu
 		&mapping.MappedAt,
 		&mapping.CreatedAt,
 		&mapping.UpdatedAt,
+		&mapping.Revision,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -447,10 +522,19 @@ func (s *Store) GetGoogleSearchConsoleSiteMappingForTeam(ctx context.Context, si
 }
 
 func (s *Store) DeleteGoogleSearchConsoleSiteMapping(ctx context.Context, siteID uuid.UUID) error {
-	return deleteGoogleSearchConsoleSiteMapping(ctx, s.db, siteID)
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	return s.Transact(ctx, func(tx *sql.Tx) error {
+		return deleteGoogleSearchConsoleSiteMapping(ctx, tx, siteID)
+	})
 }
 
 func (s *Store) DeleteGoogleSearchConsoleSiteMappingWithAudit(ctx context.Context, siteID uuid.UUID, audit AuditEntryParams) error {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	if _, err := s.googleSearchConsoleMappingForChange(ctx, siteID, audit.TeamID, &audit, ""); err != nil {
+		return err
+	}
 	return s.Transact(ctx, func(tx *sql.Tx) error {
 		if err := deleteGoogleSearchConsoleSiteMapping(ctx, tx, siteID); err != nil {
 			return err
@@ -486,10 +570,78 @@ func (s *Store) transferSiteTeamWithAudit(ctx context.Context, siteID, destinati
 }
 
 func deleteGoogleSearchConsoleSiteMapping(ctx context.Context, exec sqlExecContext, siteID uuid.UUID) error {
+	if err := deleteGoogleSearchConsoleSyncState(ctx, exec, siteID); err != nil {
+		return err
+	}
 	if _, err := exec.ExecContext(ctx, "DELETE FROM google_search_console_site_mappings WHERE site_id = ?", siteID); err != nil {
 		return fmt.Errorf("delete Google Search Console site mapping: %w", err)
 	}
 	return nil
+}
+
+func deleteGoogleSearchConsoleSyncState(ctx context.Context, exec sqlExecContext, siteID uuid.UUID) error {
+	if _, err := exec.ExecContext(ctx, "DELETE FROM google_search_console_sync_state WHERE site_id = ?", siteID); err != nil {
+		return fmt.Errorf("delete Google Search Console sync state: %w", err)
+	}
+	return nil
+}
+
+var ErrGoogleSearchConsoleMappingChanged = errors.New("search console mapping or connection changed")
+
+// ClaimGoogleSearchConsoleImport prevents simultaneous imports from racing to
+// overwrite the same day. A replacement mapping can start immediately, even
+// when the old provider call is still blocked.
+func (m *TenantStoreManager) ClaimGoogleSearchConsoleImport(revision uuid.UUID) (release func(), claimed bool) {
+	if _, running := m.searchConsoleImports.LoadOrStore(revision, struct{}{}); running {
+		return nil, false
+	}
+	return func() { m.searchConsoleImports.Delete(revision) }, true
+}
+
+// WithGoogleSearchConsoleMapping serializes a local write with mapping, grant
+// and ownership changes. Never make provider requests inside the callback.
+func (s *Store) WithGoogleSearchConsoleMapping(ctx context.Context, mapping GoogleSearchConsoleSiteMapping, write func() error) error {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	var current bool
+	if err := s.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 `+googleSearchConsoleMappingsSQL+`
+			JOIN google_search_console_connections c ON c.team_id = m.team_id AND c.connected
+			WHERE m.site_id = ? AND m.team_id = ? AND m.property_uri = ? AND m.revision = ?)
+	`, mapping.SiteID, mapping.TeamID, mapping.PropertyURI, mapping.Revision).Scan(&current); err != nil {
+		return fmt.Errorf("validate Search Console mapping: %w", err)
+	}
+	if !current {
+		return ErrGoogleSearchConsoleMappingChanged
+	}
+	return write()
+}
+
+// RequestGoogleSearchConsoleSync records the manual request only for the
+// exact mapping the site manager was authorized to refresh.
+func (s *Store) RequestGoogleSearchConsoleSync(ctx context.Context, mapping GoogleSearchConsoleSiteMapping, audit AuditEntryParams) error {
+	return s.WithGoogleSearchConsoleMapping(ctx, mapping, func() error {
+		if audit.TeamID != mapping.TeamID {
+			return ErrActiveTenantChanged
+		}
+		previous, err := s.GetGoogleSearchConsoleSyncState(ctx, mapping.SiteID)
+		if err != nil {
+			return err
+		}
+		input := GoogleSearchConsoleSyncStateInput{
+			SiteID:        mapping.SiteID,
+			TeamID:        mapping.TeamID,
+			State:         "pending",
+			LastAttemptAt: new(time.Now().UTC()),
+			Manual:        true,
+		}
+		if previous != nil {
+			input.ImportedStartDate = previous.ImportedStartDate
+			input.ImportedEndDate = previous.ImportedEndDate
+			input.LastSuccessAt = previous.LastSuccessAt
+		}
+		return s.UpsertGoogleSearchConsoleSyncStateWithAudit(ctx, input, audit)
+	})
 }
 
 func (s *Store) UpsertGoogleSearchConsoleSyncState(ctx context.Context, input GoogleSearchConsoleSyncStateInput) error {
@@ -560,11 +712,12 @@ func (s *Store) GetGoogleSearchConsoleSyncState(ctx context.Context, siteID uuid
 	var state GoogleSearchConsoleSyncState
 	var importedStart, importedEnd, lastSuccess, lastAttempt, nextRetry sql.NullTime
 	err := s.db.QueryRowContext(ctx, `
-		SELECT site_id, team_id, state, imported_start_date, imported_end_date,
+		SELECT ss.site_id, ss.team_id, ss.state, imported_start_date, imported_end_date,
 			last_success_at, last_attempt_at, last_error_category, next_retry_at,
-			manual, COALESCE(totals_backfilled_property_uri, ''), updated_at
-		FROM google_search_console_sync_state
-		WHERE site_id = ?
+			manual, COALESCE(totals_backfilled_property_uri, ''), ss.updated_at
+		`+googleSearchConsoleMappingsSQL+`
+		JOIN google_search_console_sync_state ss ON ss.site_id = m.site_id AND ss.team_id = m.team_id
+		WHERE m.site_id = ?
 		LIMIT 1
 	`, siteID).Scan(
 		&state.SiteID,
@@ -586,6 +739,10 @@ func (s *Store) GetGoogleSearchConsoleSyncState(ctx context.Context, siteID uuid
 	if err != nil {
 		return nil, fmt.Errorf("get Google Search Console sync state: %w", err)
 	}
+	// Older aggregate clients also recognize quota_exceeded.
+	if state.LastErrorCategory != "" && state.LastErrorCategory != "quota_exceeded" {
+		state.LastErrorCategory = string(searchconsole.SafeCategory(searchconsole.ErrorCategory(state.LastErrorCategory)))
+	}
 	state.ImportedStartDate = nullableTimeValue(importedStart)
 	state.ImportedEndDate = nullableTimeValue(importedEnd)
 	state.LastSuccessAt = nullableTimeValue(lastSuccess)
@@ -594,48 +751,16 @@ func (s *Store) GetGoogleSearchConsoleSyncState(ctx context.Context, siteID uuid
 	return &state, nil
 }
 
-func (s *Store) GetLatestGoogleSearchConsoleErrorMessage(ctx context.Context, teamID, siteID uuid.UUID, notBefore time.Time) (string, error) {
-	var details string
-	err := s.db.QueryRowContext(ctx, `
-		SELECT details
-		FROM instance_audit_log
-		WHERE team_id = ?
-			AND action = 'google_search_console.sync_failed'
-			AND target_type = 'site'
-			AND target_id = ?
-			AND created_at >= ?
-		ORDER BY created_at DESC
-		LIMIT 1
-	`, teamID, siteID.String(), notBefore.UTC()).Scan(&details)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("get latest Google Search Console audit error: %w", err)
-	}
-	const marker = ";error_message="
-	index := strings.Index(details, marker)
-	if index < 0 {
-		return "", nil
-	}
-	encoded := strings.TrimSpace(details[index+len(marker):])
-	message, err := strconv.Unquote(encoded)
-	if err != nil {
-		return encoded, nil
-	}
-	return message, nil
-}
-
 func (s *Store) PruneGoogleSearchConsoleErrorMessages(ctx context.Context, before time.Time) (int64, error) {
 	if before.IsZero() {
 		return 0, fmt.Errorf("search console error retention cutoff is required")
 	}
 	auditResult, err := s.db.ExecContext(ctx, `
 			UPDATE instance_audit_log
-			SET details = split_part(details, ';error_message=', 1)
+			SET details = `+auditDetailsSQL+`
 			WHERE action = 'google_search_console.sync_failed'
 				AND created_at < ?
-				AND strpos(details, ';error_message=') > 0
+				AND (strpos(details, ';error_message=') > 0 OR strpos(details, ';provider_reason=') > 0)
 	`, before.UTC())
 	if err != nil {
 		return 0, fmt.Errorf("prune retained Google Search Console audit errors: %w", err)
@@ -657,18 +782,19 @@ func (s *Store) ListGoogleSearchConsoleSyncCandidates(ctx context.Context, now t
 	recurringBefore := now.UTC().Add(-24 * time.Hour)
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT
+			m.revision,
 			m.site_id,
 			m.team_id,
 			COALESCE(ss.state, 'idle') AS state,
 			ss.last_success_at,
 			ss.next_retry_at,
 			COALESCE(ss.manual, false) AS manual
-		FROM google_search_console_site_mappings m
+		`+googleSearchConsoleMappingsSQL+`
 		JOIN google_search_console_connections c
 			ON c.team_id = m.team_id
 			AND c.connected = true
 		LEFT JOIN google_search_console_sync_state ss
-			ON ss.site_id = m.site_id
+			ON ss.site_id = m.site_id AND ss.team_id = m.team_id
 		WHERE
 			ss.site_id IS NULL
 			OR ss.state = 'pending'
@@ -691,6 +817,7 @@ func (s *Store) ListGoogleSearchConsoleSyncCandidates(ctx context.Context, now t
 		var candidate GoogleSearchConsoleSyncCandidate
 		var lastSuccess, nextRetry sql.NullTime
 		if err := rows.Scan(
+			&candidate.Revision,
 			&candidate.SiteID,
 			&candidate.TeamID,
 			&candidate.State,
@@ -715,7 +842,7 @@ func (s *Store) GetGoogleSearchConsoleSystemStatus(ctx context.Context) (GoogleS
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM google_search_console_connections WHERE connected = true`).Scan(&status.ConnectedTeams); err != nil {
 		return status, fmt.Errorf("count Google Search Console connected teams: %w", err)
 	}
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM google_search_console_site_mappings`).Scan(&status.MappedSites); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) `+googleSearchConsoleMappingsSQL).Scan(&status.MappedSites); err != nil {
 		return status, fmt.Errorf("count Google Search Console mapped sites: %w", err)
 	}
 
@@ -729,7 +856,8 @@ func (s *Store) GetGoogleSearchConsoleSystemStatus(ctx context.Context) (GoogleS
 			MAX(last_success_at),
 			MAX(last_attempt_at),
 			MIN(next_retry_at)
-		FROM google_search_console_sync_state
+		`+googleSearchConsoleMappingsSQL+`
+		JOIN google_search_console_sync_state ss ON ss.site_id = m.site_id AND ss.team_id = m.team_id
 	`).Scan(
 		&status.PendingSyncs,
 		&status.RunningSyncs,

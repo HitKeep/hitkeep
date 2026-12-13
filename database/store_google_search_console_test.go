@@ -2,12 +2,15 @@ package database
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+
+	"hitkeep/database/migrations"
 )
 
 func TestGoogleSearchConsoleConnectionRoundTripAndDisconnect(t *testing.T) {
@@ -80,7 +83,7 @@ func TestGetGoogleSearchConsoleConnectionMissing(t *testing.T) {
 	}
 }
 
-func TestPruneGoogleSearchConsoleErrorMessagesRetainsMetadataAndRecentPayloads(t *testing.T) {
+func TestGoogleSearchConsoleLegacyErrorsAreHiddenBeforePruning(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	store := newSharedTestFixtureStore(t)
@@ -106,7 +109,7 @@ func TestPruneGoogleSearchConsoleErrorMessagesRetainsMetadataAndRecentPayloads(t
 	} {
 		if err := store.AppendAuditEntry(ctx, AuditEntryParams{
 			TeamID: teamID, Action: "google_search_console.sync_failed", TargetType: "site", TargetID: input.siteID.String(), Outcome: "failure",
-			Details: `outcome=failed;stage=query;category=credentials_invalid;http_status=400;error_message=` + strconv.Quote(input.message),
+			Details: `outcome=failed;stage=query;category=credentials_invalid;http_status=400;provider_reason="private-reason";error_message=` + strconv.Quote(input.message),
 		}); err != nil {
 			t.Fatalf("seed audit entry: %v", err)
 		}
@@ -118,13 +121,31 @@ func TestPruneGoogleSearchConsoleErrorMessagesRetainsMetadataAndRecentPayloads(t
 		t.Fatalf("age recent audit entry: %v", err)
 	}
 
-	message, err := store.GetLatestGoogleSearchConsoleErrorMessage(ctx, teamID, recentSite.ID, now.AddDate(0, 0, -30))
-	if err != nil || message != "recent provider payload" {
-		t.Fatalf("derive recent error from audit log: message=%q err=%v", message, err)
+	want := "outcome=failed;stage=query;category=credentials_invalid;http_status=400"
+	team, total, err := store.ListTeamAuditEntries(ctx, teamID, "google_search_console.sync_failed", 10, 0)
+	if err != nil || total != 2 || len(team) != 2 || team[0].Details != want || team[1].Details != want {
+		t.Fatalf("team audit: %+v, %v", team, err)
 	}
-	message, err = store.GetLatestGoogleSearchConsoleErrorMessage(ctx, teamID, oldSite.ID, oldAttempt.Add(-time.Hour))
-	if err != nil || message != "old provider payload" {
-		t.Fatalf("derive old error from audit log: message=%q err=%v", message, err)
+	filter := InstanceAuditFilter{Action: "google_search_console.sync_failed"}
+	instance, total, err := store.ListInstanceAuditEntries(ctx, filter)
+	if err != nil || total != 2 || len(instance) != 2 || instance[0].Details != want || instance[1].Details != want {
+		t.Fatalf("instance audit: %+v, %v", instance, err)
+	}
+	export, err := store.ExportInstanceAuditEntries(ctx, filter)
+	if err != nil || len(export) != 2 || export[0].Details != want || export[1].Details != want {
+		t.Fatalf("export: %+v, %v", export, err)
+	}
+	for _, query := range []string{"provider payload", "private-reason"} {
+		filter.Query = query
+		if _, total, err := store.ListInstanceAuditEntries(ctx, filter); err != nil || total != 0 {
+			t.Fatalf("instance audit search: %d, %v", total, err)
+		}
+		if entries, err := store.ExportInstanceAuditEntries(ctx, filter); err != nil || len(entries) != 0 {
+			t.Fatalf("export search: %+v, %v", entries, err)
+		}
+		if _, total, err := store.ListTeamAuditEntriesFiltered(ctx, teamID, TeamAuditFilter{Query: query}); err != nil || total != 0 {
+			t.Fatalf("team audit search: %d, %v", total, err)
+		}
 	}
 
 	pruned, err := store.PruneGoogleSearchConsoleErrorMessages(ctx, now.AddDate(0, 0, -30))
@@ -134,30 +155,12 @@ func TestPruneGoogleSearchConsoleErrorMessagesRetainsMetadataAndRecentPayloads(t
 	if pruned != 1 {
 		t.Fatalf("expected one audit payload pruned, got %d", pruned)
 	}
-	message, err = store.GetLatestGoogleSearchConsoleErrorMessage(ctx, teamID, oldSite.ID, oldAttempt.Add(-time.Hour))
-	if err != nil || message != "" {
-		t.Fatalf("expected old audit payload scrubbed: message=%q err=%v", message, err)
+	var details string
+	if err := store.DB().QueryRowContext(ctx, "SELECT details FROM instance_audit_log WHERE target_id = ?", oldSite.ID.String()).Scan(&details); err != nil || details != want {
+		t.Fatalf("pruned legacy details: %q, %v", details, err)
 	}
-	message, err = store.GetLatestGoogleSearchConsoleErrorMessage(ctx, teamID, recentSite.ID, now.AddDate(0, 0, -30))
-	if err != nil || message != "recent provider payload" {
-		t.Fatalf("expected recent audit payload retained: message=%q err=%v", message, err)
-	}
-
-	entries, total, err := store.ListTeamAuditEntries(ctx, teamID, "google_search_console.sync_failed", 10, 0)
-	if err != nil {
-		t.Fatalf("list audit entries: %v", err)
-	}
-	if total != 2 || len(entries) != 2 {
-		t.Fatalf("expected both audit events retained, got total=%d entries=%+v", total, entries)
-	}
-	for _, entry := range entries {
-		hasPayload := strings.Contains(entry.Details, ";error_message=")
-		if entry.TargetID == oldSite.ID.String() && hasPayload {
-			t.Fatalf("expected old audit payload scrubbed: %+v", entry)
-		}
-		if entry.TargetID == recentSite.ID.String() && !hasPayload {
-			t.Fatalf("expected recent audit payload retained: %+v", entry)
-		}
+	if err := store.DB().QueryRowContext(ctx, "SELECT details FROM instance_audit_log WHERE target_id = ?", recentSite.ID.String()).Scan(&details); err != nil || !strings.Contains(details, "recent provider payload") {
+		t.Fatalf("expected recent legacy details to remain until retention cutoff: %q, %v", details, err)
 	}
 }
 
@@ -172,6 +175,7 @@ func TestGoogleSearchConsoleMappingWithAuditRollsBackWhenAuditFails(t *testing.T
 		t.Fatalf("create site: %v", err)
 	}
 
+	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleConnection(ctx, GoogleSearchConsoleConnectionInput{TeamID: teamID}))
 	err = store.UpsertGoogleSearchConsoleSiteMappingWithAudit(ctx, GoogleSearchConsoleSiteMappingInput{
 		SiteID:      site.ID,
 		TeamID:      teamID,
@@ -204,6 +208,159 @@ func TestGoogleSearchConsoleMappingWithAuditRollsBackWhenAuditFails(t *testing.T
 	}
 	if total != 0 || len(entries) != 0 {
 		t.Fatalf("expected no partial audit entry, got total=%d entries=%+v", total, entries)
+	}
+}
+
+func TestGoogleSearchConsoleMappingOwnsProgressAndAudit(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := newSharedTestFixtureStore(t)
+	userID, teamID := createGoogleSearchConsoleTestTeam(t, store)
+	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleConnection(ctx, GoogleSearchConsoleConnectionInput{TeamID: teamID}))
+	siteID := seedGoogleSearchConsoleCandidateSite(t, store, userID, teamID, "remap.example.com")
+	audit := AuditEntryParams{TeamID: teamID, ActorID: userID, Action: "google_search_console.property_mapped"}
+	badAudit := AuditEntryParams{TeamID: teamID}
+	getMapping := func() *GoogleSearchConsoleSiteMapping {
+		t.Helper()
+		mapping, err := store.GetGoogleSearchConsoleSiteMapping(ctx, siteID)
+		requireNoDatabaseGoogleSearchConsoleError(t, err)
+		return mapping
+	}
+	original := getMapping()
+	now := time.Now().UTC().Truncate(time.Second)
+	save := func(property string, entry AuditEntryParams) error {
+		return store.UpsertGoogleSearchConsoleSiteMappingWithAudit(ctx, GoogleSearchConsoleSiteMappingInput{
+			SiteID: siteID, TeamID: teamID, MappedBy: userID, MappedAt: original.MappedAt, PropertyURI: property,
+		}, entry)
+	}
+	checkProgress := func() {
+		t.Helper()
+		state, err := store.GetGoogleSearchConsoleSyncState(ctx, siteID)
+		requireNoDatabaseGoogleSearchConsoleError(t, err)
+		if state == nil || state.LastSuccessAt == nil || !state.LastSuccessAt.Equal(now) || state.TotalsBackfilledPropertyURI != original.PropertyURI || getMapping().Revision != original.Revision {
+			t.Fatalf("lost progress or revision: %+v", state)
+		}
+	}
+	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleSyncState(ctx, GoogleSearchConsoleSyncStateInput{
+		SiteID: siteID, TeamID: teamID, State: "succeeded", LastSuccessAt: &now, TotalsBackfilledPropertyURI: original.PropertyURI,
+	}))
+	requireNoDatabaseGoogleSearchConsoleError(t, save(" "+original.PropertyURI+" ", audit))
+	checkProgress()
+	if err := save("https://remap.example.com/", badAudit); err == nil {
+		t.Fatal("remap committed without an audit")
+	}
+	if err := store.DeleteGoogleSearchConsoleSiteMappingWithAudit(ctx, siteID, badAudit); err == nil {
+		t.Fatal("unmap committed without an audit")
+	}
+	checkProgress()
+	for _, status := range []string{"succeeded", "needs_attention", "failed"} {
+		// A replacement must never inherit range, error, manual priority or backoff.
+		requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleSyncState(ctx, GoogleSearchConsoleSyncStateInput{
+			SiteID: siteID, TeamID: teamID, State: status, LastSuccessAt: &now, ImportedStartDate: &now, ImportedEndDate: &now,
+			NextRetryAt: new(now.Add(time.Hour)), Manual: true, LastErrorCategory: "property_access_lost", TotalsBackfilledPropertyURI: original.PropertyURI,
+		}))
+		requireNoDatabaseGoogleSearchConsoleError(t, save("https://remap.example.com/", audit))
+		candidates, err := store.ListGoogleSearchConsoleSyncCandidates(ctx, now, 1)
+		if err != nil || len(candidates) != 1 || candidates[0].SiteID != siteID || candidates[0].State != "idle" || candidates[0].Manual || candidates[0].LastSuccessAt != nil || candidates[0].NextRetryAt != nil {
+			t.Fatalf("replacement after %s not due for initial sync: %+v, %v", status, candidates, err)
+		}
+		if state, err := store.GetGoogleSearchConsoleSyncState(ctx, siteID); err != nil || state != nil {
+			t.Fatalf("inherited status after %s: %+v, %v", status, state, err)
+		}
+		requireNoDatabaseGoogleSearchConsoleError(t, save(original.PropertyURI, audit))
+	}
+	if getMapping().Revision == original.Revision {
+		t.Fatal("reused original revision on A to B to A")
+	}
+	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleSyncState(ctx, GoogleSearchConsoleSyncStateInput{
+		SiteID: siteID, TeamID: teamID, State: "needs_attention", LastErrorCategory: "authorization_revoked",
+	}))
+	audit.Action = "google_search_console.property_unmapped"
+	requireNoDatabaseGoogleSearchConsoleError(t, store.DeleteGoogleSearchConsoleSiteMappingWithAudit(ctx, siteID, audit))
+	system, err := store.GetGoogleSearchConsoleSystemStatus(ctx)
+	if err != nil || system.MappedSites != 0 || system.NeedsAttentionSyncs != 0 || getMapping() != nil {
+		t.Fatalf("stale system status after unmap: %+v, %v", system, err)
+	}
+	audit.Action = "google_search_console.property_mapped"
+	requireNoDatabaseGoogleSearchConsoleError(t, save(original.PropertyURI, audit))
+	if state, err := store.GetGoogleSearchConsoleSyncState(ctx, siteID); err != nil || state != nil {
+		t.Fatalf("inherited status after re-adding property: %+v, %v", state, err)
+	}
+	other := uuid.New()
+	if err := store.UpsertGoogleSearchConsoleSiteMapping(ctx, GoogleSearchConsoleSiteMappingInput{SiteID: siteID, TeamID: other, PropertyURI: original.PropertyURI}); !errors.Is(err, ErrActiveTenantChanged) {
+		t.Fatalf("foreign team remap: %v", err)
+	}
+	if err := store.DeleteGoogleSearchConsoleSiteMappingWithAudit(ctx, siteID, AuditEntryParams{TeamID: other, Action: "google_search_console.property_unmapped"}); !errors.Is(err, ErrActiveTenantChanged) {
+		t.Fatalf("foreign team unmap: %v", err)
+	}
+}
+
+func TestGoogleSearchConsoleReconnectResumesAuthorizationOnlyAfterCommit(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := newSharedTestFixtureStore(t)
+	userID, teamID := createGoogleSearchConsoleTestTeam(t, store)
+	conn := GoogleSearchConsoleConnectionInput{TeamID: teamID, ConnectedAt: time.Now().UTC()}
+	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleConnection(ctx, conn))
+	siteID := seedGoogleSearchConsoleCandidateSite(t, store, userID, teamID, "reconnect.example.com")
+	mapping, err := store.GetGoogleSearchConsoleSiteMapping(ctx, siteID)
+	requireNoDatabaseGoogleSearchConsoleError(t, err)
+	last := time.Now().UTC().Truncate(time.Second)
+	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleSyncState(ctx, GoogleSearchConsoleSyncStateInput{
+		SiteID: siteID, TeamID: teamID, State: "needs_attention", LastSuccessAt: &last, LastErrorCategory: "authorization_revoked",
+	}))
+	if err := store.UpsertGoogleSearchConsoleConnectionWithAudit(ctx, conn, AuditEntryParams{TeamID: teamID}); err == nil {
+		t.Fatal("reconnected without audit")
+	}
+	if state, err := store.GetGoogleSearchConsoleSyncState(ctx, siteID); err != nil || state == nil || state.State != "needs_attention" {
+		t.Fatalf("failed reconnect changed status: %+v, %v", state, err)
+	}
+	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleConnectionWithAudit(ctx, conn, AuditEntryParams{TeamID: teamID, Action: "google_search_console.connected"}))
+	state, err := store.GetGoogleSearchConsoleSyncState(ctx, siteID)
+	if err != nil || state == nil || state.State != "pending" || state.LastErrorCategory != "" || state.LastSuccessAt == nil || !state.LastSuccessAt.Equal(last) {
+		t.Fatalf("reconnect did not preserve prior coverage and resume sync: %+v, %v", state, err)
+	}
+	if err := store.WithGoogleSearchConsoleMapping(ctx, *mapping, func() error { return nil }); !errors.Is(err, ErrGoogleSearchConsoleMappingChanged) {
+		t.Fatalf("previous grant still authorized: %v", err)
+	}
+	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleSyncState(ctx, GoogleSearchConsoleSyncStateInput{
+		SiteID: siteID, TeamID: teamID, State: "needs_attention", LastErrorCategory: "invalid_report_request",
+	}))
+	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleConnection(ctx, conn))
+	if due, err := store.ListGoogleSearchConsoleSyncCandidates(ctx, last, 10); err != nil || len(due) != 0 {
+		t.Fatalf("reconnect retried invalid report: %+v, %v", due, err)
+	}
+}
+
+func TestGoogleSearchConsoleUpgradeDropsInconsistentLegacyProgress(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := newSharedTestFixtureStore(t)
+	userID, teamID := createGoogleSearchConsoleTestTeam(t, store)
+	siteID := seedGoogleSearchConsoleCandidateSite(t, store, userID, teamID, "upgrade.example.com")
+	migration, err := migrations.Fs.ReadFile("2026_12_13_000000_bind_search_console_sync_to_mapping.sql")
+	requireNoDatabaseGoogleSearchConsoleError(t, err)
+	for _, tc := range []struct {
+		teamID   uuid.UUID
+		property string
+		success  time.Time
+		keep     bool
+	}{
+		{teamID, "sc-domain:other.example.com", time.Now(), false},
+		{teamID, "", time.Now().Add(-time.Hour), false},
+		{uuid.New(), "", time.Now(), false},
+		{teamID, "sc-domain:upgrade.example.com", time.Now(), true},
+	} {
+		_, err := store.DB().ExecContext(ctx, `INSERT OR REPLACE INTO google_search_console_sync_state
+			(site_id, team_id, state, totals_backfilled_property_uri, last_success_at) VALUES (?, ?, 'succeeded', ?, ?)`, siteID, tc.teamID, tc.property, tc.success)
+		requireNoDatabaseGoogleSearchConsoleError(t, err)
+		_, err = store.DB().ExecContext(ctx, string(migration))
+		requireNoDatabaseGoogleSearchConsoleError(t, err)
+		var exists bool
+		err = store.DB().QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM google_search_console_sync_state WHERE site_id = ?)", siteID).Scan(&exists)
+		if err != nil || exists != tc.keep {
+			t.Fatalf("legacy progress %+v: exists=%v, err=%v", tc, exists, err)
+		}
 	}
 }
 

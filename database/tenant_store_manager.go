@@ -51,6 +51,9 @@ type TenantStoreManager struct {
 	// explicit SyncSite calls bypass it and force a refresh.
 	recentSyncs *lru.LRU[siteSyncKey, struct{}]
 
+	// HTTP and scheduled workers share the same manager.
+	searchConsoleImports sync.Map // mapping revision -> struct{}
+
 	defaultID uuid.UUID
 
 	maintenanceCtx context.Context
@@ -533,7 +536,8 @@ func (m *TenantStoreManager) transferSite(ctx context.Context, siteID, destinati
 		}
 	}
 
-	if err := m.shared.transferSiteTeamWithAudit(ctx, siteID, destinationTenantID, searchConsoleMapping != nil, auditEntries); err != nil {
+	// A stale mapping for the destination must not become active on transfer.
+	if err := m.shared.transferSiteTeamWithAudit(ctx, siteID, destinationTenantID, true, auditEntries); err != nil {
 		return fmt.Errorf("update shared site transfer records: %w", err)
 	}
 	return m.SyncSite(ctx, siteID)
@@ -872,6 +876,13 @@ func copySiteAnalyticsTable(ctx context.Context, sourceDB, destinationDB *sql.DB
 	deleteQuery := fmt.Sprintf("DELETE FROM %s WHERE site_id = ?", table)
 	if _, err := destinationDB.ExecContext(ctx, deleteQuery, siteID); err != nil {
 		return fmt.Errorf("clear destination rows: %w", err)
+	}
+
+	// Search Console history and checkpoints belong to the granting team.
+	// Clear the destination as usual and keep the family in source cleanup,
+	// but never transfer those rows under the recipient's Google grant.
+	if strings.HasPrefix(table, "search_console_") {
+		return nil
 	}
 
 	// #nosec G201 -- table is validated via isSafeIdentifier before formatting.

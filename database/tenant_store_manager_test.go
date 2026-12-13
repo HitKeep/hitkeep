@@ -695,6 +695,17 @@ func TestTransferSiteMovesAnalyticsToDestinationTenant(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetSiteTenantID before transfer: %v", err)
 	}
+	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleSyncState(ctx, GoogleSearchConsoleSyncStateInput{
+		SiteID: site.ID, TeamID: sourceTeamID, State: "needs_attention", LastErrorCategory: "property_access_lost",
+	}))
+	if _, err := store.DB().ExecContext(ctx, `INSERT INTO search_console_facts (site_id, property_uri, date, clicks)
+		VALUES (?, 'sc-domain:source-team.example.com', current_date, 17)`, site.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.DB().ExecContext(ctx, `INSERT INTO search_console_totals_days (site_id, property_uri, data_state, date)
+		VALUES (?, 'sc-domain:source-team.example.com', 'final', current_date)`, site.ID); err != nil {
+		t.Fatal(err)
+	}
 	if err := mgr.TransferSite(ctx, site.ID, destinationTeam.ID, AuditEntryParams{
 		ActorID:     userID,
 		TeamID:      sourceTeamID,
@@ -808,6 +819,17 @@ func TestTransferSiteMovesAnalyticsToDestinationTenant(t *testing.T) {
 	}
 
 	requireNoGoogleSearchConsoleSiteMapping(t, store, site.ID)
+	var remaining int
+	if err := store.DB().QueryRowContext(ctx, "SELECT count(*) FROM google_search_console_sync_state WHERE site_id = ?", site.ID).Scan(&remaining); err != nil || remaining != 0 {
+		t.Fatalf("previous owner's sync status survived transfer: %d, %v", remaining, err)
+	}
+	for _, db := range []*Store{store, tenantStore} {
+		if err := db.DB().QueryRowContext(ctx, `SELECT
+			(SELECT count(*) FROM search_console_facts WHERE site_id = ?) +
+			(SELECT count(*) FROM search_console_totals_days WHERE site_id = ?)`, site.ID, site.ID).Scan(&remaining); err != nil || remaining != 0 {
+			t.Fatalf("previous owner's Search Console data survived transfer: %d, %v", remaining, err)
+		}
+	}
 	entries, total, err := store.ListTeamAuditEntries(ctx, sourceTeamID, "google_search_console.property_unmapped", 5, 0)
 	if err != nil {
 		t.Fatalf("ListTeamAuditEntries: %v", err)

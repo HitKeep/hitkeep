@@ -4,21 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 	"google.golang.org/api/googleapi"
 	"google.golang.org/api/option"
 	searchconsoleapi "google.golang.org/api/searchconsole/v1"
-)
-
-const (
-	MaxErrorDiagnosticBytes       = 64 << 10
-	errorDiagnosticTruncatedLabel = "\n[truncated by HitKeep]"
 )
 
 const ReadOnlyScope = "https://www.googleapis.com/auth/webmasters.readonly"
@@ -54,6 +50,7 @@ const (
 	CategoryPropertyAccessLost   ErrorCategory = "property_access_lost"
 	CategoryCredentialsInvalid   ErrorCategory = "credentials_invalid"
 	CategoryCredentialsMissing   ErrorCategory = "credentials_missing"
+	CategoryInvalidReportRequest ErrorCategory = "invalid_report_request"
 	CategoryAPIDisabled          ErrorCategory = "api_disabled"
 	CategoryGoogleUnavailable    ErrorCategory = "google_unavailable"
 	CategoryUnknown              ErrorCategory = "unknown"
@@ -61,23 +58,39 @@ const (
 
 type ErrorCategory string
 
+// ErrorCategories is the closed set used for status, logging and API documentation.
+func ErrorCategories() []string {
+	return []string{
+		string(CategoryQuotaLimited), string(CategoryAuthorizationRevoked), string(CategoryTokenRefreshFailed),
+		string(CategoryPropertyAccessLost), string(CategoryCredentialsInvalid), string(CategoryCredentialsMissing),
+		string(CategoryAPIDisabled), string(CategoryInvalidReportRequest), string(CategoryGoogleUnavailable), string(CategoryUnknown),
+	}
+}
+
+// SafeCategory also handles untrusted values from older persisted state.
+func SafeCategory(category ErrorCategory) ErrorCategory {
+	if slices.Contains(ErrorCategories(), string(category)) {
+		return category
+	}
+	return CategoryUnknown
+}
+
 type ErrorDiagnostic struct {
-	Category       ErrorCategory
-	HTTPStatus     int
-	ProviderReason string
-	Message        string
+	Category   ErrorCategory
+	HTTPStatus int
 }
 
 type Error struct {
-	Category ErrorCategory
-	Err      error
+	Category   ErrorCategory
+	HTTPStatus int
+	Err        error `json:"-"`
 }
 
 func (e *Error) Error() string {
-	if e == nil || e.Err == nil {
+	if e == nil {
 		return string(CategoryUnknown)
 	}
-	return e.Err.Error()
+	return string(SafeCategory(e.Category))
 }
 
 func (e *Error) Unwrap() error {
@@ -87,20 +100,37 @@ func (e *Error) Unwrap() error {
 	return e.Err
 }
 
+// Keep cancellation semantics without retaining the provider's response, URL,
+// headers or message anywhere in the returned error chain.
 func ClassifiedError(category ErrorCategory, err error) error {
-	if err == nil {
-		err = fmt.Errorf("%s", category)
+	result := &Error{Category: SafeCategory(category), HTTPStatus: errorHTTPStatus(err)}
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		result.Err = context.DeadlineExceeded
+	case errors.Is(err, context.Canceled):
+		result.Err = context.Canceled
 	}
-	return &Error{Category: category, Err: err}
+	return result
 }
 
 func ClassifyError(err error) ErrorCategory {
 	if err == nil {
 		return ""
 	}
-	var classified *Error
-	if errors.As(err, &classified) && classified.Category != "" {
-		return classified.Category
+	if classified, ok := errors.AsType[*Error](err); ok {
+		return SafeCategory(classified.Category)
+	}
+	if tokenErr, ok := errors.AsType[*oauth2.RetrieveError](err); ok {
+		switch {
+		case tokenErr.ErrorCode == "invalid_client":
+			return CategoryCredentialsInvalid
+		case errorHTTPStatus(err) == http.StatusTooManyRequests:
+			return CategoryQuotaLimited
+		case errorHTTPStatus(err) >= 500:
+			return CategoryGoogleUnavailable
+		default:
+			return CategoryTokenRefreshFailed
+		}
 	}
 	if googleErr, ok := errors.AsType[*googleapi.Error](err); ok {
 		return classifyGoogleAPIError(googleErr)
@@ -121,62 +151,22 @@ func ClassifyError(err error) ErrorCategory {
 }
 
 func DiagnoseError(err error) ErrorDiagnostic {
-	diagnostic := ErrorDiagnostic{Category: ClassifyError(err)}
-	if err == nil {
-		return diagnostic
-	}
-
-	if googleErr, ok := errors.AsType[*googleapi.Error](err); ok {
-		diagnostic.HTTPStatus = googleErr.Code
-		diagnostic.ProviderReason = googleAPIErrorReason(googleErr)
-		diagnostic.Message = boundErrorDiagnostic(googleAPIErrorMessage(googleErr))
-		return diagnostic
-	}
-
-	diagnostic.Message = boundErrorDiagnostic(err.Error())
-	return diagnostic
+	return ErrorDiagnostic{Category: ClassifyError(err), HTTPStatus: errorHTTPStatus(err)}
 }
 
-func boundErrorDiagnostic(value string) string {
-	value = strings.TrimSpace(value)
-	if len(value) <= MaxErrorDiagnosticBytes {
-		return value
+func errorHTTPStatus(err error) int {
+	var status int
+	if classified, ok := errors.AsType[*Error](err); ok {
+		status = classified.HTTPStatus
+	} else if googleErr, ok := errors.AsType[*googleapi.Error](err); ok {
+		status = googleErr.Code
+	} else if tokenErr, ok := errors.AsType[*oauth2.RetrieveError](err); ok && tokenErr.Response != nil {
+		status = tokenErr.Response.StatusCode
 	}
-	cutoff := MaxErrorDiagnosticBytes - len(errorDiagnosticTruncatedLabel)
-	for cutoff > 0 && !utf8.RuneStart(value[cutoff]) {
-		cutoff--
+	if status < 100 || status > 599 {
+		return 0
 	}
-	return value[:cutoff] + errorDiagnosticTruncatedLabel
-}
-
-func googleAPIErrorReason(err *googleapi.Error) string {
-	if err == nil {
-		return ""
-	}
-	for _, item := range err.Errors {
-		if reason := strings.TrimSpace(item.Reason); reason != "" {
-			return reason
-		}
-	}
-	return ""
-}
-
-func googleAPIErrorMessage(err *googleapi.Error) string {
-	if err == nil {
-		return ""
-	}
-	message := strings.TrimSpace(err.Message)
-	if message == "" {
-		for _, item := range err.Errors {
-			if message = strings.TrimSpace(item.Message); message != "" {
-				break
-			}
-		}
-	}
-	if message == "" && err.Code > 0 {
-		message = http.StatusText(err.Code)
-	}
-	return message
+	return status
 }
 
 func classifyGoogleAPIError(err *googleapi.Error) ErrorCategory {
@@ -196,7 +186,12 @@ func classifyGoogleAPIError(err *googleapi.Error) ErrorCategory {
 		return CategoryGoogleUnavailable
 	}
 	if err.Code == http.StatusBadRequest {
-		return CategoryCredentialsInvalid
+		for _, item := range err.Errors {
+			if item.Reason == "invalidCredentials" || item.Reason == "authError" {
+				return CategoryCredentialsInvalid
+			}
+		}
+		return CategoryInvalidReportRequest
 	}
 	return CategoryUnknown
 }
@@ -287,7 +282,7 @@ func (c *GoogleClient) ExchangeCode(ctx context.Context, code string, redirectUR
 	}
 	token, err := oauthConfig.Exchange(ctx, strings.TrimSpace(code))
 	if err != nil {
-		return Token{}, fmt.Errorf("exchange Google Search Console OAuth code: %w", err)
+		return Token{}, ClassifiedError(ClassifyError(err), err)
 	}
 	return Token{
 		AccessToken:  token.AccessToken,
@@ -311,7 +306,7 @@ func (c *GoogleClient) ListProperties(ctx context.Context, token Token) ([]Prope
 	}
 	response, err := service.Sites.List().Context(ctx).Do()
 	if err != nil {
-		return nil, fmt.Errorf("list Google Search Console properties: %w", err)
+		return nil, ClassifiedError(ClassifyError(err), err)
 	}
 	properties := make([]Property, 0, len(response.SiteEntry))
 	for _, site := range response.SiteEntry {
@@ -359,7 +354,7 @@ func (c *GoogleClient) QuerySearchAnalytics(ctx context.Context, token Token, qu
 		}
 		response, err := service.Searchanalytics.Query(strings.TrimSpace(query.SiteURL), request).Context(ctx).Do()
 		if err != nil {
-			return nil, fmt.Errorf("query Google Search Console search analytics: %w", err)
+			return nil, ClassifiedError(ClassifyError(err), err)
 		}
 		if len(rows)+len(response.Rows) > maxSearchAnalyticsRows {
 			return nil, fmt.Errorf("query Google Search Console search analytics exceeds %d rows", maxSearchAnalyticsRows)
@@ -449,7 +444,7 @@ func (c *GoogleClient) oauthConfig(redirectURL string) (*oauth2.Config, error) {
 	clientID := strings.TrimSpace(c.config.ClientID)
 	clientSecret := strings.TrimSpace(c.config.ClientSecret)
 	if clientID == "" || clientSecret == "" {
-		return nil, fmt.Errorf("google search console OAuth credentials are not configured")
+		return nil, ClassifiedError(CategoryCredentialsMissing, nil)
 	}
 	redirectURL = strings.TrimSpace(redirectURL)
 	if redirectURL == "" {
@@ -477,7 +472,8 @@ func defaultString(value string, fallback string) string {
 }
 
 func NewOfficialService(ctx context.Context, httpClient *http.Client, apiBaseURL ...string) (*searchconsoleapi.Service, error) {
-	opts := []option.ClientOption{}
+	// SDK debug logging includes HTTP requests and responses.
+	opts := []option.ClientOption{option.WithLogger(slog.New(slog.DiscardHandler))}
 	if httpClient != nil {
 		opts = append(opts, option.WithHTTPClient(httpClient))
 	}
@@ -486,7 +482,7 @@ func NewOfficialService(ctx context.Context, httpClient *http.Client, apiBaseURL
 	}
 	service, err := searchconsoleapi.NewService(ctx, opts...)
 	if err != nil {
-		return nil, fmt.Errorf("create Google Search Console service: %w", err)
+		return nil, ClassifiedError(ClassifyError(err), err)
 	}
 	return service, nil
 }

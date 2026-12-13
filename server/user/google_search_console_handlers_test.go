@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -621,7 +622,44 @@ func TestGoogleSearchConsoleManualSyncRunsImmediatelyAndAudits(t *testing.T) {
 	}
 }
 
-func TestGoogleSearchConsoleManualSyncFailureDoesNotExposeUpstreamResponseBody(t *testing.T) {
+func TestGoogleSearchConsoleManualSyncReturnsReplacementWithoutStaleFailure(t *testing.T) {
+	t.Parallel()
+	h, store, userID := setupUserSecurityTestEnv(t)
+	defer store.Close()
+	const original = "sc-domain:manual.example.com"
+	const replacement = "https://manual.example.com/"
+	teamID, site := seedGoogleSearchConsoleMappableSite(t, store, userID, "manual.example.com", original)
+	input := database.GoogleSearchConsoleSiteMappingInput{SiteID: site.ID, TeamID: teamID, MappedBy: userID, PropertyURI: original}
+	if err := store.UpsertGoogleSearchConsoleSiteMapping(t.Context(), input); err != nil {
+		t.Fatal(err)
+	}
+	seedSucceededGoogleSearchConsoleSyncState(t, store, site.ID, teamID)
+	if err := store.UpsertGoogleSearchConsoleProperty(t.Context(), database.GoogleSearchConsolePropertyInput{TeamID: teamID, URI: replacement}); err != nil {
+		t.Fatal(err)
+	}
+	mux := googleSearchConsoleUserMux(h)
+	route := "/api/sites/" + site.ID.String() + "/integrations/google-search-console"
+	remap := withTestUser(httptest.NewRequest(http.MethodPut, route+"/property", strings.NewReader(`{"property_uri":"https://manual.example.com/"}`)), userID)
+	remapped := httptest.NewRecorder()
+	h.ctx.SearchConsole = &fakeSearchConsoleClient{
+		onQuery:  sync.OnceFunc(func() { mux.ServeHTTP(remapped, remap) }),
+		queryErr: &googleapi.Error{Code: http.StatusForbidden},
+	}
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, withTestUser(httptest.NewRequest(http.MethodPost, route+"/sync", nil), userID))
+	if remapped.Code != http.StatusOK || rec.Code != http.StatusOK {
+		t.Fatalf("remap %d, manual sync %d", remapped.Code, rec.Code)
+	}
+	var response api.GoogleSearchConsoleSiteMappingResponse
+	if err := json.UnmarshalRead(rec.Body, &response); err != nil || response.PropertyURI != replacement || response.SyncStatus != nil {
+		t.Fatalf("late manual response: %+v, %v", response, err)
+	}
+	if _, total, err := store.ListTeamAuditEntries(t.Context(), teamID, "google_search_console.sync_failed", 5, 0); err != nil || total != 0 {
+		t.Fatalf("late failure audit: %d, %v", total, err)
+	}
+}
+
+func TestGoogleSearchConsoleManualSyncFailureDoesNotExposeProviderDiagnostics(t *testing.T) {
 	t.Parallel()
 	responseBody := `{"error":{"code":400,"message":"Invalid Search Console request","status":"INVALID_ARGUMENT"}}`
 	h, store, userID := setupUserSecurityTestEnv(t)
@@ -629,9 +667,10 @@ func TestGoogleSearchConsoleManualSyncFailureDoesNotExposeUpstreamResponseBody(t
 	h.ctx.SearchConsole = &fakeSearchConsoleClient{
 		queryErr: &googleapi.Error{
 			Code:    http.StatusBadRequest,
-			Message: "Invalid Search Console request fallback",
+			Message: "synthetic-private-message",
+			Header:  http.Header{"X-Test": {"synthetic-private-header"}},
 			Body:    responseBody,
-			Errors:  []googleapi.ErrorItem{{Reason: "invalidArgument"}},
+			Errors:  []googleapi.ErrorItem{{Reason: "synthetic-private-reason"}},
 		},
 	}
 	teamID, site := seedGoogleSearchConsoleMappableSite(t, store, userID, "manual-sync-failure.example.com", "sc-domain:manual-sync-failure.example.com")
@@ -656,23 +695,43 @@ func TestGoogleSearchConsoleManualSyncFailureDoesNotExposeUpstreamResponseBody(t
 	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
 		t.Fatalf("decode sync response: %v", err)
 	}
-	wantErrorMessage := "Invalid Search Console request fallback"
-	if response.SyncStatus == nil || response.SyncStatus.LastErrorMessage != wantErrorMessage {
-		t.Fatalf("expected safe provider message in sync status, got %+v", response.SyncStatus)
+	status := response.SyncStatus
+	if status == nil || status.LastErrorCategory != "invalid_report_request" || status.State != "needs_attention" || status.NextRetryAt != nil {
+		t.Fatalf("expected invalid report without retry, got %+v", status)
+	}
+	if strings.Contains(w.Body.String(), "synthetic-private") || strings.Contains(w.Body.String(), "last_error_message") {
+		t.Fatalf("exposed provider details: %s", w.Body)
+	}
+	entries := requireGoogleSearchConsoleAuditEntries(t, store, teamID, "google_search_console.sync_failed")
+	if entries[0].Details != "outcome=failed;stage=query;category=invalid_report_request;http_status=400" {
+		t.Fatalf("unexpected failure audit: %q", entries[0].Details)
 	}
 
-	entries := requireGoogleSearchConsoleAuditEntries(t, store, teamID, "google_search_console.sync_failed")
-	details := entries[0].Details
-	for _, expected := range []string{"stage=query", "category=credentials_invalid", "http_status=400", `provider_reason="invalidArgument"`, "error_message="} {
-		if !strings.Contains(details, expected) {
-			t.Fatalf("expected %q in failure audit: %q", expected, details)
-		}
+	// Older failures may still contain diagnostics during the retention window.
+	if _, err := store.DB().ExecContext(t.Context(), "UPDATE instance_audit_log SET details = ? WHERE action = 'google_search_console.sync_failed'", `outcome=failed;error_message="synthetic-private-legacy"`); err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(details, `error_message="`+wantErrorMessage+`"`) {
-		t.Fatalf("failure audit did not include the safe provider message: %q", details)
+	if _, err := store.DB().ExecContext(t.Context(), "UPDATE google_search_console_sync_state SET last_error_category = ? WHERE site_id = ?", "synthetic-private-category", site.ID); err != nil {
+		t.Fatal(err)
 	}
-	if strings.Contains(details, responseBody) {
-		t.Fatalf("failure audit exposed the upstream response body: %q", details)
+	viewer, err := store.CreateUser(t.Context(), "legacy-viewer@example.com", "hashed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AddSiteMember(t.Context(), site.ID, viewer, authcore.SiteViewer, userID); err != nil {
+		t.Fatal(err)
+	}
+	route := "/api/sites/" + site.ID.String() + "/integrations/google-search-console"
+	req = withTestUser(httptest.NewRequest(http.MethodGet, route, nil), viewer)
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "synthetic-private") || !strings.Contains(w.Body.String(), `"last_error_category":"unknown"`) {
+		t.Fatalf("legacy failure response: %d %s", w.Code, w.Body)
+	}
+	w = httptest.NewRecorder()
+	mux.ServeHTTP(w, withTestUser(httptest.NewRequest(http.MethodPost, route+"/sync", nil), viewer))
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("viewer manual sync: %d", w.Code)
 	}
 }
 
@@ -868,6 +927,7 @@ type fakeSearchConsoleClient struct {
 	properties  []searchconsole.Property
 	listedToken searchconsole.Token
 	rows        []searchconsole.SearchAnalyticsRow
+	onQuery     func()
 	queryErr    error
 }
 
@@ -891,6 +951,9 @@ func (c *fakeSearchConsoleClient) ListProperties(ctx context.Context, token sear
 }
 
 func (c *fakeSearchConsoleClient) QuerySearchAnalytics(ctx context.Context, token searchconsole.Token, query searchconsole.SearchAnalyticsQuery) ([]searchconsole.SearchAnalyticsRow, error) {
+	if c.onQuery != nil {
+		c.onQuery()
+	}
 	if c.queryErr != nil {
 		return nil, c.queryErr
 	}
@@ -968,13 +1031,11 @@ func seedStaleGoogleSearchConsoleMapping(t *testing.T, store *database.Store, si
 	if _, err := store.DB().ExecContext(context.Background(), "INSERT INTO tenants (id, name, created_at) VALUES (?, ?, now())", previousTeamID, "Previous Team"); err != nil {
 		t.Fatalf("insert previous team: %v", err)
 	}
-	if err := store.UpsertGoogleSearchConsoleSiteMapping(context.Background(), database.GoogleSearchConsoleSiteMappingInput{
-		SiteID:      siteID,
-		TeamID:      previousTeamID,
-		PropertyURI: "sc-domain:previous-team.example.com",
-		MappedBy:    userID,
-		MappedAt:    time.Now().UTC(),
-	}); err != nil {
+	// Reproduce a legacy ownership mismatch that current writes reject.
+	if _, err := store.DB().ExecContext(t.Context(), `
+		INSERT INTO google_search_console_site_mappings (site_id, team_id, property_uri, mapped_by_user_id)
+		VALUES (?, ?, 'sc-domain:previous-team.example.com', ?)
+	`, siteID, previousTeamID, userID); err != nil {
 		t.Fatalf("seed stale mapping: %v", err)
 	}
 }

@@ -42,7 +42,7 @@ func openAPIV1IntegrationPaths() map[string]any {
 				}),
 		},
 		"/api/sites/{id}/integrations/google-search-console/property": map[string]any{
-			"put": op([]string{"Integrations"}, "Map Search Console property", "Maps a visible Search Console property to a HitKeep site.", secCookie(), []any{paramRef("#/components/parameters/siteID")},
+			"put": op([]string{"Integrations"}, "Map Search Console property", "Maps a visible Search Console property to a HitKeep site. Replacing the property resets sync status and schedules an initial import. Saving the same property preserves progress.", secCookie(), []any{paramRef("#/components/parameters/siteID")},
 				jsonBody(map[string]any{
 					"type":       "object",
 					"properties": map[string]any{"property_uri": map[string]any{"type": "string"}},
@@ -54,7 +54,7 @@ func openAPIV1IntegrationPaths() map[string]any {
 					"403": errResp("Access denied"),
 					"412": errResp("Google Search Console is not connected"),
 				}),
-			"delete": op([]string{"Integrations"}, "Unmap Search Console property", "Removes the Search Console property mapping from a HitKeep site.", secCookie(), []any{paramRef("#/components/parameters/siteID")}, nil,
+			"delete": op([]string{"Integrations"}, "Unmap Search Console property", "Removes the mapping and sync status. Imported history stays in the same team and is hidden while unmapped.", secCookie(), []any{paramRef("#/components/parameters/siteID")}, nil,
 				map[string]any{
 					"200": jsonSchemaResp("Google Search Console site mapping", googleSearchConsoleSiteMappingSchema()),
 					"403": errResp("Access denied"),
@@ -62,11 +62,11 @@ func openAPIV1IntegrationPaths() map[string]any {
 				}),
 		},
 		"/api/sites/{id}/integrations/google-search-console/sync": map[string]any{
-			"post": op([]string{"Integrations"}, "Request Search Console sync", "Queues a manual Search Console import for the mapped site and returns the current mapping sync status.", secCookie(), []any{paramRef("#/components/parameters/siteID")}, nil,
+			"post": op([]string{"Integrations"}, "Request Search Console sync", "Requests an immediate import for the current mapping. Returns current status and discards any late results for a replaced mapping.", secCookie(), []any{paramRef("#/components/parameters/siteID")}, nil,
 				map[string]any{
 					"200": jsonSchemaResp("Google Search Console site mapping", googleSearchConsoleSiteMappingSchema()),
 					"403": errResp("Access denied"),
-					"412": errResp("Google Search Console is not connected or the site is not mapped"),
+					"412": errResp("Google Search Console is disconnected, unmapped, or the mapping changed before the request was recorded"),
 				}),
 		},
 		"/api/user/teams/{id}/integrations/google-search-console": map[string]any{

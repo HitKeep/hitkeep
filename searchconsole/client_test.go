@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unicode/utf8"
 
+	"golang.org/x/oauth2"
 	"google.golang.org/api/googleapi"
 
 	json "hitkeep/jsonapi"
@@ -140,41 +140,49 @@ func TestClassifyErrorDetectsDisabledSearchConsoleAPI(t *testing.T) {
 	}
 }
 
-func TestDiagnoseErrorDoesNotExposeGoogleAPIResponseBody(t *testing.T) {
-	responseBody := `{"error":{"code":400,"message":"Invalid request","status":"INVALID_ARGUMENT"}}`
-	err := fmt.Errorf("wrapped query failure: %w", &googleapi.Error{
-		Code:    http.StatusBadRequest,
-		Message: "Invalid request fallback",
-		Body:    responseBody,
-		Errors: []googleapi.ErrorItem{
-			{Reason: "invalidArgument", Message: "fallback message"},
-		},
-	})
-
-	diagnostic := DiagnoseError(err)
-	if diagnostic.Category != CategoryCredentialsInvalid {
-		t.Fatalf("expected credentials-invalid category, got %q", diagnostic.Category)
-	}
-	if diagnostic.HTTPStatus != http.StatusBadRequest || diagnostic.ProviderReason != "invalidArgument" {
-		t.Fatalf("unexpected Google API diagnostic: %+v", diagnostic)
-	}
-	if diagnostic.Message == responseBody || diagnostic.Message != "Invalid request fallback" {
-		t.Fatalf("expected safe provider message without upstream response body, got %q", diagnostic.Message)
+func TestDiagnoseErrorKeepsOnlyAllowlistedCategoryAndBoundedStatus(t *testing.T) {
+	const private = "synthetic-private-diagnostic"
+	for _, tc := range []struct {
+		err      error
+		category ErrorCategory
+		status   int
+	}{
+		{&googleapi.Error{Code: 400, Message: private, Body: private, Header: http.Header{"X-Test": {private}}, Errors: []googleapi.ErrorItem{{Reason: "invalidArgument", Message: private}}}, CategoryInvalidReportRequest, 400},
+		{&googleapi.Error{Code: 400, Errors: []googleapi.ErrorItem{{Reason: "invalidCredentials"}}}, CategoryCredentialsInvalid, 400},
+		{&oauth2.RetrieveError{Response: &http.Response{StatusCode: 400}, ErrorCode: "invalid_grant", Body: []byte(private)}, CategoryTokenRefreshFailed, 400},
+		{&oauth2.RetrieveError{Response: &http.Response{StatusCode: 401}, ErrorCode: "invalid_client"}, CategoryCredentialsInvalid, 401},
+		{&googleapi.Error{Code: 401}, CategoryAuthorizationRevoked, 401},
+		{&googleapi.Error{Code: 403, Errors: []googleapi.ErrorItem{{Reason: "userRateLimitExceeded"}}}, CategoryQuotaLimited, 403},
+		{&googleapi.Error{Code: 429}, CategoryQuotaLimited, 429},
+		{&googleapi.Error{Code: 503}, CategoryGoogleUnavailable, 503},
+		{&googleapi.Error{Code: -1, Body: private}, CategoryUnknown, 0},
+		{&Error{Category: private, HTTPStatus: 12345}, CategoryUnknown, 0},
+	} {
+		err := fmt.Errorf("wrapped: %w", tc.err)
+		safe := ClassifiedError(ClassifyError(err), err)
+		want := ErrorDiagnostic{Category: tc.category, HTTPStatus: tc.status}
+		if got := DiagnoseError(safe); got != want || safe.Error() != string(tc.category) {
+			t.Errorf("got diagnostic %+v, error %q, want %+v", got, safe, want)
+		}
 	}
 }
 
-func TestDiagnoseErrorBoundsPathologicalMessagesWithoutBreakingUTF8(t *testing.T) {
-	message := strings.Repeat("é", MaxErrorDiagnosticBytes)
-	diagnostic := DiagnoseError(&googleapi.Error{Code: http.StatusBadRequest, Message: message})
+func TestGoogleClientDiscardsProviderErrorPayload(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Test", "synthetic-private-header")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"error":{"code":400,"message":"synthetic-private-message","errors":[{"reason":"synthetic-private-reason"}]}}`)
+	}))
+	defer server.Close()
 
-	if len(diagnostic.Message) > MaxErrorDiagnosticBytes {
-		t.Fatalf("expected diagnostic at most %d bytes, got %d", MaxErrorDiagnosticBytes, len(diagnostic.Message))
+	client := NewGoogleClient(OAuthConfig{ClientID: "id", ClientSecret: "secret", APIBaseURL: server.URL})
+	_, err := client.QuerySearchAnalytics(t.Context(), Token{AccessToken: "access", Expiry: time.Now().Add(time.Hour)}, SearchAnalyticsQuery{SiteURL: "sc-domain:example.com"})
+	if err == nil || err.Error() != string(CategoryInvalidReportRequest) || DiagnoseError(err).HTTPStatus != 400 {
+		t.Fatalf("unexpected query error: %v", err)
 	}
-	if !utf8.ValidString(diagnostic.Message) {
-		t.Fatalf("expected valid UTF-8 after truncation")
-	}
-	if !strings.HasSuffix(diagnostic.Message, errorDiagnosticTruncatedLabel) {
-		t.Fatalf("expected an explicit truncation marker, got suffix %q", diagnostic.Message[len(diagnostic.Message)-64:])
+	if strings.Contains(fmt.Sprintf("%#v", err), "synthetic-private") {
+		t.Fatal("retained provider payload")
 	}
 }
 
