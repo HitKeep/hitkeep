@@ -1,6 +1,6 @@
-import { previousPeriod } from '@core/analytics/comparison-period';
+import { formatCompactComparisonPeriod, previousPeriod } from '@core/analytics/comparison-period';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { signal, WritableSignal } from '@angular/core';
@@ -8,7 +8,7 @@ import { TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { By } from '@angular/platform-browser';
 import { NumberFlowComponent } from 'ng-number-flow';
-import { of, Subject } from 'rxjs';
+import { EMPTY, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { Events } from '@pages/events/events';
@@ -84,6 +84,7 @@ describe('Events', () => {
                                     title: 'Event activity',
                                     description: 'Event occurrences over the selected period.',
                                     emptyTitle: 'No event data',
+                                    emptySelectedTitle: 'No activity for this event',
                                     emptyDescription: 'Select an event to view activity over time.'
                                 },
                                 breakdown: {
@@ -112,11 +113,15 @@ describe('Events', () => {
                                 filteredBadge: 'Filtered'
                             },
                             common: {
+                                loadingSiteData: 'Loading site data',
+                                seriesLoadFailed: 'Could not load the chart and totals.',
+                                seriesRefreshFailed: 'Could not refresh the chart and totals. Showing results for {{period}}.',
                                 searchPlaceholder: 'Search...',
                                 noSiteSelected: 'No site selected',
                                 removeFilterAria: 'Remove filter',
                                 actions: {
                                     clearAll: 'Clear all',
+                                    retry: 'Retry',
                                     close: 'Close'
                                 },
                                 metrics: {
@@ -252,6 +257,68 @@ describe('Events', () => {
         fixture.detectChanges();
         await vi.waitFor(() => expect(document.body.querySelector('[data-testid="kpi-comparison"]')).toBeNull());
         expect(document.activeElement).toBe(trigger);
+    });
+
+    it('retries only the failed event series and treats a successful empty response as zero', async () => {
+        const timeseries = vi.spyOn(analyticsServiceStub, 'getEventTimeseries')
+            .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })))
+            .mockReturnValue(of([]));
+        const audience = vi.spyOn(analyticsServiceStub, 'getEventAudience');
+        const page: HTMLElement = fixture.nativeElement;
+        component['selectEvent']('newsletter_signup');
+        await fixture.whenStable();
+        expect(page.querySelector('[data-testid="series-error"] [role="alert"]')?.textContent).toContain('Could not load the chart and totals.');
+        expect(page.querySelector('app-series-chart')).toBeNull();
+        expect(page.querySelector('[data-testid="event-total-label"]')).toBeNull();
+
+        timeseries.mockClear();
+        page.querySelector<HTMLButtonElement>('[data-testid="series-error"] button')!.click();
+        await fixture.whenStable();
+        expect(timeseries).toHaveBeenCalledTimes(2);
+        expect(audience).toHaveBeenCalledTimes(1);
+        expect(page.querySelector('[data-testid="series-error"] [role="alert"]')).toBeNull();
+        expect(page.querySelector('app-series-chart')?.textContent).toContain('No activity for this event');
+        expect(page.querySelector('[data-testid="event-total-label"]')).not.toBeNull();
+        expect(component['totalEventCount']()).toBe(0);
+    });
+
+    it('labels a retained period and drops it on a property change even when the new request fails', () => {
+        const timeseries = vi.spyOn(analyticsServiceStub, 'getEventTimeseries');
+        component['selectEvent']('newsletter_signup');
+        component['selectedPropertyKey'].set('target_host');
+        TestBed.tick();
+        const period = component['seriesRange']()!;
+        timeseries.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+        component['retrySeries']();
+        TestBed.tick();
+        expect(component['totalEventCount']()).toBe(12);
+        expect(fixture.nativeElement.querySelector('[data-testid="series-error"] [role="alert"]').textContent).toContain(formatCompactComparisonPeriod(period, 'en-US'));
+
+        component['togglePropertyValueFilter']('second.example');
+        TestBed.tick();
+        expect(component['seriesFailed']()).toBe(true);
+        expect(component['seriesRange']()).toBeNull();
+        expect(component['eventSeries']()).toEqual([]);
+        expect(component['comparisonEventSeries']()).toEqual([]);
+    });
+
+    it('keeps the current event when comparison fails and clears on an interrupted login', () => {
+        const timeseries = vi.spyOn(analyticsServiceStub, 'getEventTimeseries')
+            .mockReturnValueOnce(of([{ time: '2026-07-01', count: 9 }]))
+            .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })));
+        component['selectEvent']('newsletter_signup');
+        TestBed.tick();
+        expect(component['totalEventCount']()).toBe(9);
+        expect(component['comparisonRange']()).toBeNull();
+        expect(component['seriesFailed']()).toBe(false);
+        expect(fixture.nativeElement.querySelector('app-series-chart [role="application"]').getAttribute('aria-label')).toContain('Event activity');
+
+        timeseries.mockReturnValueOnce(EMPTY);
+        component['retrySeries']();
+        TestBed.tick();
+        expect(component['seriesFailed']()).toBe(true);
+        expect(component['seriesRange']()).toBeNull();
+        expect(component['isLoadingEventSeries']()).toBe(false);
     });
 
     it('marks automatic events in the event dropdown', async () => {

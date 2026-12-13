@@ -1,5 +1,5 @@
 <div class="flex flex-col min-h-full w-full bg-[var(--p-surface-ground)] transition-colors duration-200">
-    <app-report-range-toolbar [loading]="isLoading()">
+    <app-report-range-toolbar [loading]="isLoading()" (refresh)="retrySeries()">
         <app-docs-link toolbar-right [href]="addEventsDocsUrl" labelKey="events.docsAction" variant="outlined" />
     </app-report-range-toolbar>
 
@@ -110,7 +110,7 @@
                     </div>
                     <p class="text-sm text-[var(--p-text-muted-color)] mt-1">{{ "events.series.description" | transloco }}</p>
                 </div>
-                @if (selectedEvent()) {
+                @if (selectedEvent() && (seriesRange() || showEventTotalSkeleton())) {
                 <div class="text-right shrink-0">
                     @if (showEventTotalSkeleton()) {
                     <p-skeleton width="80px" height="2rem" />
@@ -124,7 +124,17 @@
                 </div>
                 }
             </div>
+            @if (seriesFailed()) {
+            <div data-testid="series-error" class="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-surface bg-[var(--p-content-background)] p-3">
+                <p role="alert" class="min-w-0 flex-1 basis-48 text-sm"><i class="pi pi-exclamation-triangle me-2 text-muted-color" aria-hidden="true"></i>{{ retainedPeriod() ? ('common.seriesRefreshFailed' | transloco: { period: retainedPeriod() }) : ('common.seriesLoadFailed' | transloco) }}</p>
+                <p-button [label]="'common.actions.retry' | transloco" size="small" [outlined]="true" [loading]="isLoadingEventSeries()" (onClick)="retrySeries()" />
+            </div>
+            }
+            @if (showEventTotalSkeleton() && !seriesFailed()) {
+            <p role="status" class="flex h-64 items-center justify-center text-sm text-muted-color sm:h-72">{{ 'common.loadingSiteData' | transloco }}</p>
+            } @else if (!seriesFailed() || seriesRange()) {
             <app-series-chart
+                ariaLabelKey="events.series.title"
                 [zoomEnabled]="true"
                 (rangeZoom)="reportRange.zoom($event)"
                 [data]="eventSeriesChart()"
@@ -137,6 +147,7 @@
                 [currentPeriod]="seriesRange()"
                 [previousPeriod]="comparisonRange()"
             />
+            }
         </p-card>
     </div>
 

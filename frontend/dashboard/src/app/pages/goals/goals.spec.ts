@@ -1,4 +1,5 @@
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { formatCompactComparisonPeriod } from '@core/analytics/comparison-period';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ApplicationRef, signal } from '@angular/core';
@@ -169,6 +170,65 @@ describe('Goals', () => {
         second.complete();
 
         expect(component.goalSeries()).toEqual([{ time: '2026-07-01', conversions: 2 }]);
+    });
+
+    it('retains a dated snapshot only for the same goal and discards it on access loss', () => {
+        const page = TestBed.runInInjectionContext(() => new Goals());
+        const load = (id: string, day: string) => page['loadReporting']('site-1', day, day, [id], [id]);
+        const time = '2026-07-01T00:00:00Z';
+        analyticsServiceStub.getGoalTimeseries.mockReturnValue(of([{ time, conversions: 7 }]));
+        load(goal.id, time);
+        const prior = page['seriesRange']()!;
+        statsServiceStub.fetchStats.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })));
+        load(goal.id, '2026-07-02T00:00:00Z');
+        expect(page['seriesFailed']()).toBe(true);
+        expect(page['retainedPeriod']()).toBe(formatCompactComparisonPeriod(prior, 'en-US'));
+        expect(page['kpis']()[0].value).toBe(7);
+
+        const pending = new Subject<GoalSeriesPoint[]>();
+        analyticsServiceStub.getGoalTimeseries.mockReturnValueOnce(pending);
+        load('goal-2', time);
+        expect(page['seriesRange']()).toBeNull();
+        expect(page['goalSeries']()).toEqual([]);
+        expect(page['baselineStats']()).toBeNull();
+        pending.error(new HttpErrorResponse({ status: 503 }));
+        expect(page['seriesFailed']()).toBe(true);
+        expect(page['seriesLoading']()).toBe(false);
+        expect(page['stats']()).toBeNull();
+        expect(page['comparisonGoalSeries']()).toEqual([]);
+
+        load('goal-2', time);
+        expect(page['seriesFailed']()).toBe(false);
+        analyticsServiceStub.getGoalTimeseries.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 403 })));
+        load('goal-2', time);
+        expect(page['seriesRange']()).toBeNull();
+        expect(page['stats']()).toBeNull();
+        expect(page['baselineStats']()).toBeNull();
+    });
+
+    it('hides failed goal totals and retries the report without reloading traffic records or definitions', async () => {
+        analyticsServiceStub.getGoals.mockReturnValueOnce(of([goal]));
+        analyticsServiceStub.getGoalTimeseries.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })));
+        const fixture = TestBed.createComponent(Goals);
+        const root: HTMLElement = fixture.nativeElement;
+        await vi.waitFor(() => {
+            TestBed.tick();
+            expect(root.querySelector('[data-testid="series-error"] button')).not.toBeNull();
+        });
+        expect(root.querySelector('app-series-chart, app-kpi-comparison-cards')).toBeNull();
+        expect(root.querySelector('[data-testid="goals-table"]')).not.toBeNull();
+        expect(root.querySelector('app-conversion-subject-card')).not.toBeNull();
+        analyticsServiceStub.getGoalTimeseries.mockClear();
+        statsServiceStub.fetchStats.mockClear();
+        root.querySelector<HTMLButtonElement>('[data-testid="series-error"] button')!.click();
+        TestBed.tick();
+        expect(analyticsServiceStub.getGoals).toHaveBeenCalledTimes(1);
+        expect(analyticsServiceStub.getGoalTimeseries).toHaveBeenCalledTimes(2);
+        expect(statsServiceStub.fetchStats).toHaveBeenCalledTimes(2);
+        expect(fixture.componentInstance['trafficRefreshKey']()).toBe(0);
+        expect(root.querySelector('app-series-chart')?.textContent).toContain(en.goals.series.emptyTitle);
+        expect(root.querySelector('app-series-chart [role="group"]')?.getAttribute('aria-label')).toContain(en.goals.series.title);
+        expect(root.querySelectorAll('app-kpi-card')).toHaveLength(3);
     });
 
     it('loads only baseline suggestions for an empty goal cohort on entry and refresh', async () => {

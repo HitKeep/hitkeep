@@ -1,4 +1,6 @@
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
+import { HttpErrorResponse } from '@angular/common/http';
+import { isTransientReportError } from '@core/analytics/transient-report-error';
 import { ReportFilterToolbar } from '@features/segments/report-filter-toolbar';
 import { encodeFilter } from '@core/analytics/filter-rules';
 import { injectRouteFilters } from '@core/analytics/route-filters';
@@ -16,9 +18,9 @@ import { ProgressBarModule } from '@openng/optimus-ui/progressbar';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { TagModule } from '@openng/optimus-ui/tag';
 import { TooltipModule } from '@openng/optimus-ui/tooltip';
-import { catchError, finalize, forkJoin, of, Subscription } from 'rxjs';
+import { catchError, finalize, forkJoin, of, Subscription, throwError, throwIfEmpty } from 'rxjs';
 import { SITE_CAPABILITIES } from '@core/access/capabilities';
-import { isIntradayPeriod, previousPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
+import { formatCompactComparisonPeriod, isIntradayPeriod, previousPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
 import { HITKEEP_CHART_PALETTE } from '@core/charts/hitkeep-chart-options';
 import { CompactDurationPipe } from '@core/i18n/compact-duration.pipe';
 import { formatCompactDuration, localeForLanguage } from '@core/i18n/duration-format';
@@ -107,7 +109,8 @@ export class Funnels {
     private lastSiteId: string | null = null;
     private createRequested = false;
     private reportingRequest: Subscription | null = null;
-    private reportingSequence = 0;
+    private seriesScope = '';
+    protected readonly seriesFailed = signal(false);
 
     private readonly definitions = injectConversionDefinitions((siteId) => this.analytics.getFunnels(siteId));
     protected readonly funnels = this.definitions.items;
@@ -208,6 +211,10 @@ export class Funnels {
     });
     protected trafficRefreshKey = signal(0);
     protected readonly seriesRange = signal<ComparisonPeriod | null>(null);
+    protected readonly retainedPeriod = computed(() => {
+        const range = this.seriesRange();
+        return range ? formatCompactComparisonPeriod(range, localeForLanguage(this.activeLanguage())) : null;
+    });
     protected readonly comparisonRange = signal<ComparisonPeriod | null>(null);
     protected readonly isShortRange = computed(() => isIntradayPeriod(this.seriesRange()));
     protected stats = this.statsQuery.stats;
@@ -359,7 +366,11 @@ export class Funnels {
             const dates = this.reportRange.currentDateRange();
             const funnels = this.funnels();
             const selected = this.selectedFunnelId();
-            if (!site || !dates || this.loading() || this.loadError()) return;
+            if (!site || !dates || this.loading() || this.loadError() || this.routeFilters.invalid().length) {
+                this.reportingRequest?.unsubscribe();
+                this.clearSeries();
+                return;
+            }
             if (this.createRequested && this.canManage()) {
                 this.createRequested = false;
                 this.openCreate();
@@ -443,7 +454,7 @@ export class Funnels {
             });
     }
     protected readonly onDefinitionsChanged = this.definitions.reload;
-    protected refresh(mode: StatsQueryMode = 'blocking') {
+    protected refresh(mode: StatsQueryMode | 'retry' = 'blocking') {
         const site = this.siteService.activeSite();
         if (!site || this.loading()) return;
         if (this.loadError()) {
@@ -452,43 +463,48 @@ export class Funnels {
         }
         const dates = this.reportRange.currentDateRange();
         if (!dates) return;
-        this.trafficRefreshKey.update((key) => key + 1);
+        if (mode !== 'retry') this.trafficRefreshKey.update((key) => key + 1);
         const selected = this.selectedFunnelId();
         this.loadReporting(site.id, dates.from, dates.to, selected ? [selected] : [], mode);
-        if (selected) this.stepReport.reload();
+        if (selected && mode !== 'retry') this.stepReport.reload();
     }
-    private loadReporting(siteId: string, from: string, to: string, funnelIds: string[], mode: StatsQueryMode = 'blocking') {
-        const sequence = ++this.reportingSequence;
+    private clearSeries(): void {
+        this.funnelSeries.set([]);
+        this.comparisonFunnelSeries.set([]);
+        this.seriesRange.set(null);
+        this.comparisonRange.set(null);
+        this.seriesFailed.set(false);
+    }
+    private loadReporting(siteId: string, from: string, to: string, funnelIds: string[], mode: StatsQueryMode | 'retry' = 'blocking') {
         this.reportingRequest?.unsubscribe();
         if (this.routeFilters.invalid().length) return;
         const filters = this.routeFilters.rules();
-        const request = new Subscription();
-        this.reportingRequest = request;
+        const scope = JSON.stringify([siteId, funnelIds, filters]);
+        if (scope !== this.seriesScope) this.clearSeries();
+        this.seriesScope = scope;
         const comparison = previousPeriod(from, to, this.reportRange.selectedRange().value);
-        this.statsQuery.load({ siteId, from, to, comparison, funnelIds, filters, mode });
-        const blocking = mode === 'blocking';
-        if (blocking) this.seriesLoading.set(true);
-        request.add(
-            forkJoin({
-                current: this.analytics.getFunnelTimeseries(siteId, from, to, funnelIds, filters),
-                previous: this.analytics.getFunnelTimeseries(siteId, comparison.from, comparison.to, funnelIds, filters).pipe(catchError(() => of(null)))
-            })
-                .pipe(finalize(() => sequence === this.reportingSequence && this.seriesLoading.set(false)))
-                .subscribe({
-                    next: ({ current, previous }) => {
-                        this.funnelSeries.set(current ?? []);
-                        this.comparisonFunnelSeries.set(previous ?? []);
-                        this.seriesRange.set({ from, to });
-                        this.comparisonRange.set(previous ? comparison : null);
-                    },
-                    error: () => {
-                        this.funnelSeries.set([]);
-                        this.comparisonFunnelSeries.set([]);
-                        this.seriesRange.set(null);
-                        this.comparisonRange.set(null);
-                    }
-                })
-        );
+        if (mode !== 'retry') this.statsQuery.load({ siteId, from, to, comparison, funnelIds, filters, mode });
+        this.seriesLoading.set(mode !== 'background');
+        this.reportingRequest = forkJoin({
+            current: this.analytics.getFunnelTimeseries(siteId, from, to, funnelIds, filters),
+            previous: this.analytics.getFunnelTimeseries(siteId, comparison.from, comparison.to, funnelIds, filters).pipe(
+                catchError((error) => error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403) ? throwError(() => error) : of(null))
+            )
+        })
+            .pipe(throwIfEmpty(), finalize(() => this.seriesLoading.set(false)))
+            .subscribe({
+                next: ({ current, previous }) => {
+                    this.seriesFailed.set(false);
+                    this.funnelSeries.set(current ?? []);
+                    this.comparisonFunnelSeries.set(previous ?? []);
+                    this.seriesRange.set({ from, to });
+                    this.comparisonRange.set(previous ? comparison : null);
+                },
+                error: (error) => {
+                    if (!isTransientReportError(error)) this.clearSeries();
+                    this.seriesFailed.set(true);
+                }
+            });
     }
     protected selectBreakdown(dimension: FunnelBreakdownDimension | '' | null) {
         const next = dimension ?? '';
