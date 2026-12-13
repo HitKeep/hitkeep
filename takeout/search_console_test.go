@@ -221,7 +221,7 @@ func TestTakeoutSearchConsoleRejectsStaleSelection(t *testing.T) {
 			ctx, store, service, userID, siteID := setupTakeoutFixture(t)
 			m := mapTakeoutSite(t, store, siteID, "sc-domain:takeout.test")
 			insertTakeoutQuery(t, store, m, time.Now().UTC().AddDate(0, 0, -31), "excluded-history")
-			sources, err := service.takeoutSourcesForSites(ctx, nil, []uuid.UUID{siteID})
+			plan, err := service.prepareTakeout(ctx, uuid.Nil, siteID)
 			requireTakeoutSuccess(t, err)
 			switch change {
 			case "retention":
@@ -235,7 +235,7 @@ func TestTakeoutSearchConsoleRejectsStaleSelection(t *testing.T) {
 				requireTakeoutSuccess(t, err)
 				requireTakeoutSuccess(t, store.TransferSiteTeamWithAudit(ctx, siteID, destination.ID, false, nil))
 			}
-			file, err := service.exportData(ctx, "site", siteID, "json", sources)
+			file, err := service.exportData(ctx, plan, "json")
 			if !errors.Is(err, database.ErrGoogleSearchConsoleMappingChanged) || file != "" {
 				t.Fatalf("stale export returned %q, %v", file, err)
 			}
@@ -265,6 +265,7 @@ func TestTakeoutSearchConsoleUserRequiresCurrentReportAccess(t *testing.T) {
 	requireTakeoutSuccess(t, err)
 	m := mapTakeoutSite(t, store, site.ID, "sc-domain:invite.test")
 	insertTakeoutQuery(t, store, m, time.Now().UTC(), "viewer-report")
+	createTakeoutHit(t, store, site.ID, "/viewer-hit")
 	requireTakeoutSuccess(t, store.AddPendingSiteMemberInviteAccess(ctx, site.ID, viewerID, auth.SiteViewer, ownerID))
 
 	check := func(want bool) {
@@ -273,18 +274,18 @@ func TestTakeoutSearchConsoleUserRequiresCurrentReportAccess(t *testing.T) {
 		requireTakeoutSuccess(t, err)
 		raw, err := os.ReadFile(file)
 		requireTakeoutSuccess(t, err)
-		if strings.Contains(string(raw), "viewer-report") != want {
-			t.Fatalf("expected report access %v", want)
+		if strings.Contains(string(raw), "viewer-report") != want || strings.Contains(string(raw), "/viewer-hit") != want {
+			t.Fatalf("expected report and hit access %v", want)
 		}
 		service.CleanupExportFile(file)
 	}
 	check(false)
 	requireTakeoutSuccess(t, store.AddTeamMember(ctx, team.ID, viewerID, database.TenantRoleMember, ownerID))
 	check(true)
-	sources, err := service.takeoutSourcesForSites(ctx, &viewerID, []uuid.UUID{site.ID})
+	plan, err := service.prepareTakeout(ctx, viewerID, uuid.Nil)
 	requireTakeoutSuccess(t, err)
 	requireTakeoutSuccess(t, store.RemoveSiteMember(ctx, site.ID, viewerID, ownerID))
-	if file, err := service.exportData(ctx, "user", viewerID, "json", sources); file != "" || !errors.Is(err, database.ErrGoogleSearchConsoleMappingChanged) {
+	if file, err := service.exportData(ctx, plan, "json"); file != "" || !errors.Is(err, database.ErrGoogleSearchConsoleMappingChanged) {
 		t.Fatalf("released revoked viewer export: %q, %v", file, err)
 	}
 	check(false)

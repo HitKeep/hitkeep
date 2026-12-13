@@ -3,9 +3,12 @@ package takeout
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,31 +46,69 @@ func NewTakeoutServiceWithTenantStores(store *database.Store, tenantStores *data
 }
 
 func (s *TakeoutService) ExportUserData(ctx context.Context, userID uuid.UUID, format string) (string, error) {
-	sites, err := s.store.ListAccessibleSitesForTakeout(ctx, userID)
-	if err != nil {
-		return "", fmt.Errorf("failed to resolve accessible sites: %w", err)
-	}
-	ids := make([]uuid.UUID, len(sites))
-	for i, site := range sites {
-		ids[i] = site.ID
-	}
-	sources, err := s.takeoutSourcesForSites(ctx, &userID, ids)
+	plan, err := s.prepareTakeout(ctx, userID, uuid.Nil)
 	if err != nil {
 		return "", err
 	}
-	return s.exportData(ctx, "user", userID, format, sources)
+	return s.exportData(ctx, plan, format)
 }
 
 // ExportSiteData exports active data for a site authorized by the caller.
 func (s *TakeoutService) ExportSiteData(ctx context.Context, siteID uuid.UUID, format string) (string, error) {
-	sources, err := s.takeoutSourcesForSites(ctx, nil, []uuid.UUID{siteID})
+	plan, err := s.prepareTakeout(ctx, uuid.Nil, siteID)
 	if err != nil {
 		return "", err
 	}
-	return s.exportData(ctx, "site", siteID, format, sources)
+	return s.exportData(ctx, plan, format)
 }
 
-func (s *TakeoutService) exportData(ctx context.Context, label string, id uuid.UUID, format string, sources []takeoutStoreSource) (string, error) {
+var errTakeoutAccessChanged = errors.New("takeout site access or ownership changed")
+
+type takeoutPlan struct {
+	userID, siteID uuid.UUID
+	sites          map[uuid.UUID]database.TakeoutSite
+	sources        []takeoutStoreSource
+}
+
+func (s *TakeoutService) prepareTakeout(ctx context.Context, userID, siteID uuid.UUID) (*takeoutPlan, error) {
+	sites, err := s.store.TakeoutSites(ctx, userID, siteID)
+	if err != nil {
+		return nil, fmt.Errorf("resolve takeout sites: %w", err)
+	}
+	if siteID != uuid.Nil && len(sites) != 1 {
+		return nil, errTakeoutAccessChanged
+	}
+	sources, err := s.takeoutSourcesForSites(ctx, userID, sites)
+	if err != nil {
+		return nil, err
+	}
+	return &takeoutPlan{userID: userID, siteID: siteID, sites: sites, sources: sources}, nil
+}
+
+// Recheck all selected sites after the last COPY. New access elsewhere cannot
+// broaden the file or invalidate a selection that is still authorized.
+func (s *TakeoutService) validateTakeout(ctx context.Context, plan *takeoutPlan) error {
+	current, err := s.store.TakeoutSites(ctx, plan.userID, plan.siteID)
+	if err != nil {
+		return fmt.Errorf("recheck takeout sites: %w", err)
+	}
+	for id, selected := range plan.sites {
+		site, ok := current[id]
+		if selected.Revision != uuid.Nil && selected != site {
+			return database.ErrGoogleSearchConsoleMappingChanged
+		}
+		if !ok || site.TeamID != selected.TeamID {
+			return errTakeoutAccessChanged
+		}
+	}
+	return nil
+}
+
+func (s *TakeoutService) exportData(ctx context.Context, plan *takeoutPlan, format string) (string, error) {
+	label, id := "site", plan.siteID
+	if plan.userID != uuid.Nil {
+		label, id = "user", plan.userID
+	}
 	if err := os.MkdirAll(s.path, 0o700); err != nil {
 		return "", fmt.Errorf("failed to create export directory: %w", err)
 	}
@@ -77,12 +118,12 @@ func (s *TakeoutService) exportData(ctx context.Context, label string, id uuid.U
 		return "", err
 	}
 	// Intermediate Parquet copies must use the final format's text rules.
-	for i := range sources {
-		sources[i].Source.Spreadsheet = format == exportfmt.FormatCSV || format == exportfmt.FormatXLSX
+	for i := range plan.sources {
+		plan.sources[i].Source.Spreadsheet = format == exportfmt.FormatCSV || format == exportfmt.FormatXLSX
 	}
-	_, err = s.exportTakeoutFromSources(ctx, label, filename, format, exportfmt.DuckDBCopyOptions(format), sources)
+	_, err = s.exportTakeoutFromSources(ctx, label, filename, format, exportfmt.DuckDBCopyOptions(format), plan.sources)
 	if err == nil {
-		err = s.validateSearchConsoleMappings(ctx, sources)
+		err = s.validateTakeout(ctx, plan)
 	}
 	if err != nil {
 		s.CleanupExportFile(filename)
@@ -160,7 +201,7 @@ type takeoutQuerySource struct {
 	IncludeAnalytics bool
 	IncludeControl   bool
 	UserID           *uuid.UUID
-	SearchConsole    []database.SearchConsoleTakeoutMapping
+	SearchConsole    []database.TakeoutSite
 	Spreadsheet      bool
 }
 
@@ -232,12 +273,13 @@ func (s *TakeoutService) exportTakeoutFromStore(ctx context.Context, store *data
 	return filename, nil
 }
 
-func (s *TakeoutService) takeoutSourcesForSites(ctx context.Context, userID *uuid.UUID, ids []uuid.UUID) ([]takeoutStoreSource, error) {
-	mappings, err := s.store.SearchConsoleTakeoutMappings(ctx, userID, ids)
-	if err != nil {
-		return nil, fmt.Errorf("resolve Search Console takeout mappings: %w", err)
+func (s *TakeoutService) takeoutSourcesForSites(ctx context.Context, actor uuid.UUID, selected map[uuid.UUID]database.TakeoutSite) ([]takeoutStoreSource, error) {
+	var userID *uuid.UUID
+	if actor != uuid.Nil {
+		userID = &actor
 	}
-	if len(mappings) > 0 && !s.tenantStores.TenantDataPlaneEnabled() {
+	ids := slices.Collect(maps.Keys(selected))
+	if len(ids) > 0 && !s.tenantStores.TenantDataPlaneEnabled() {
 		split, err := s.store.HasDefaultTenantSplit(ctx)
 		if err != nil {
 			return nil, err
@@ -257,8 +299,8 @@ func (s *TakeoutService) takeoutSourcesForSites(ctx context.Context, userID *uui
 			if err != nil {
 				return nil, fmt.Errorf("failed to resolve analytics store for site %s: %w", id, err)
 			}
-			if mapping, ok := mappings[id]; ok && mapping.TeamID != teamID {
-				return nil, database.ErrGoogleSearchConsoleMappingChanged
+			if selected[id].TeamID != teamID {
+				return nil, errTakeoutAccessChanged
 			}
 			store = resolved
 		}
@@ -268,7 +310,7 @@ func (s *TakeoutService) takeoutSourcesForSites(ctx context.Context, userID *uui
 	analytics := func(store *database.Store, sites []uuid.UUID) takeoutStoreSource {
 		source := takeoutQuerySource{WhereClause: takeoutWhereClauseForSiteIDs(sites), IncludeAnalytics: true}
 		for _, id := range sites {
-			if m, ok := mappings[id]; ok {
+			if m := selected[id]; m.Revision != uuid.Nil {
 				source.SearchConsole = append(source.SearchConsole, m)
 			}
 		}
