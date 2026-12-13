@@ -9,11 +9,13 @@ import (
 	"github.com/google/uuid"
 
 	"hitkeep/api"
+	"hitkeep/importables"
 )
 
 const ImportOverlapPolicySkipNativeDay = "skip_native_day"
 
 type ImportOverlapPlan struct {
+	separateHistory   *api.ImportOverlapSummary
 	NativeTrafficDays map[string]struct{}
 	NativeEventDays   map[string]struct{}
 	NativeEventKeys   map[string]struct{}
@@ -86,6 +88,9 @@ func (s *Store) AnnotateImportManifestOverlap(ctx context.Context, siteID uuid.U
 			NativeEventKeys:   map[string]struct{}{},
 		}, nil
 	}
+	if manifest.Provider == importables.ProviderGA4 {
+		return s.ga4Overlap(ctx, siteID, manifest)
+	}
 	manifest.Overlap.Policy = ImportOverlapPolicySkipNativeDay
 	if manifest.DateStart == nil || manifest.DateEnd == nil {
 		return &ImportOverlapPlan{
@@ -126,6 +131,10 @@ func (p *ImportOverlapPlan) SkipEvent(date time.Time, eventName string) bool {
 
 func (p *ImportOverlapPlan) Annotate(manifest *api.ImportManifest) {
 	if manifest == nil {
+		return
+	}
+	if p != nil && p.separateHistory != nil {
+		manifest.Overlap = *p.separateHistory
 		return
 	}
 	manifest.Overlap.Policy = ImportOverlapPolicySkipNativeDay

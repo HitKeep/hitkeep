@@ -22,6 +22,7 @@ func TestRetentionDailyCutoffMatchesExportAndPrune(t *testing.T) {
 	const retained = "2026-08-02"
 	seeds := map[string]string{
 		"imported_traffic_daily":          "INSERT INTO imported_traffic_daily (site_id, date, import_id, source_file) VALUES (?, ?, uuid(), 'traffic.csv')",
+		"imported_ga4_views_daily":        "INSERT INTO imported_ga4_views_daily (site_id, date, import_id, views) VALUES (?, ?, uuid(), 12)",
 		"imported_dimension_daily":        "INSERT INTO imported_dimension_daily (site_id, date, import_id, source_file, dimension, name) VALUES (?, ?, uuid(), 'traffic.csv', 'city', 'Bonn')",
 		"imported_event_daily":            "INSERT INTO imported_event_daily (site_id, date, import_id, source_file, event_name) VALUES (?, ?, uuid(), 'events.csv', 'signup')",
 		"imported_event_dimensions_daily": "INSERT INTO imported_event_dimensions_daily (site_id, date, import_id, source_file, event_name, dimension, name) VALUES (?, ?, uuid(), 'events.csv', 'signup', 'city', 'Bonn')",
@@ -77,7 +78,7 @@ func TestRetentionDailyCutoffMatchesExportAndPrune(t *testing.T) {
 	}
 	if err != nil || counts.Hits != 1 || counts.ImportedTraffic != 1 || counts.ImportedDimensions != 1 ||
 		counts.ImportedEvents != 1 || counts.ImportedEventDimensions != 1 || counts.ImportedEventProperties != 1 ||
-		counts.SearchConsoleFacts != 1 || !counts.SearchConsoleV2Due || counts.Rollups != 1 {
+		counts.SearchConsoleFacts != 1 || counts.ImportedGA4Views != 1 || !counts.SearchConsoleV2Due || counts.Rollups != 1 {
 		t.Fatalf("expired counts=%+v, err=%v", counts, err)
 	}
 	archive := filepath.Join(t.TempDir(), "cutoff.parquet")

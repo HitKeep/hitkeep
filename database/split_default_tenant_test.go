@@ -41,6 +41,7 @@ var defaultTenantSplitFixtureTables = []string{
 	"imported_event_daily",
 	"imported_event_dimensions_daily",
 	"imported_event_properties_daily",
+	"imported_ga4_views_daily",
 	"imported_traffic_daily",
 	"page_visible_time",
 	"qr_code_opens",

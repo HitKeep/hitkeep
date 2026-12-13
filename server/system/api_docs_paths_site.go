@@ -433,9 +433,9 @@ func openAPIV1AdminSitePaths() map[string]any {
 				})}),
 		},
 		"/api/sites/{id}/imports/{provider}/uploads": map[string]any{
-			"post": op([]string{"Imports"}, "Create import upload", "Creates a staged import upload session. Use chunk upload endpoints to send the declared ZIP or CSV files.", secAnyAuth(), []any{
+			"post": op([]string{"Imports"}, "Create import upload", "Creates a staged import upload session. Use chunk uploads for ZIP or CSV files. For ga4, upload exactly one unmodified ga4-views-v1.json from the local GA4 preview command, at most 8192 bytes. Never upload credentials.", secAnyAuth(), []any{
 				paramRef("#/components/parameters/siteID"),
-				map[string]any{"name": "provider", "in": "path", "required": true, "schema": map[string]any{"type": "string", "enum": []string{"plausible", "simpleanalytics"}}},
+				map[string]any{"name": "provider", "in": "path", "required": true, "schema": map[string]any{"type": "string", "enum": []string{"plausible", "simpleanalytics", "ga4"}}},
 			}, jsonBody(map[string]any{"type": "object", "properties": map[string]any{"files": map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": map[string]any{"filename": map[string]any{"type": "string"}, "size_bytes": map[string]any{"type": "integer"}, "sha256": map[string]any{"type": "string", "description": "Optional lowercase or uppercase hex SHA-256 checksum for the staged file."}}, "required": []string{"filename", "size_bytes"}}}}, "required": []string{"files"}}),
 				map[string]any{"200": jsonSchemaResp("Upload session", map[string]any{"type": "object", "additionalProperties": true}), "400": errResp("Invalid upload"), "413": errResp("Import exceeds maximum staged size")}),
 		},
@@ -449,10 +449,10 @@ func openAPIV1AdminSitePaths() map[string]any {
 				map[string]any{"200": jsonSchemaResp("Chunk progress", map[string]any{"type": "object", "additionalProperties": true}), "409": errResp("Upload not accepting chunks")}),
 		},
 		"/api/sites/{id}/imports/uploads/{importID}/validate": map[string]any{
-			"post": op([]string{"Imports"}, "Validate import upload", "Scans staged files row by row and returns the validation manifest without committing analytics rows.", secAnyAuth(), []any{
+			"post": op([]string{"Imports"}, "Validate import upload", "Validates staged files without committing analytics rows. GA4 requires the destination host and 1–31 consecutive property dates ending at least eight days ago. Overlaps with native hits and other traffic imports are informational. A GA4 date conflict rejects the window. Check site retention before importing. Dates before the UTC cutoff day may be archived on the next run.", secAnyAuth(), []any{
 				paramRef("#/components/parameters/siteID"),
 				map[string]any{"name": "importID", "in": "path", "required": true, "schema": map[string]any{"type": "string", "format": "uuid"}},
-			}, nil, map[string]any{"200": jsonRefResp("Import job", "#/components/schemas/ImportJob"), "400": errResp("Validation failed")}),
+			}, nil, map[string]any{"200": jsonRefResp("Import job", "#/components/schemas/ImportJob"), "400": errResp("Validation failed"), "409": errResp("Invalid state, duplicate source or overlapping GA4 dates")}),
 		},
 		"/api/sites/{id}/imports": map[string]any{
 			"get": op([]string{"Imports"}, "List site imports", "Lists import jobs for the site.", secAnyAuth(), []any{paramRef("#/components/parameters/siteID")}, nil,
@@ -467,6 +467,20 @@ func openAPIV1AdminSitePaths() map[string]any {
 				paramRef("#/components/parameters/siteID"),
 				map[string]any{"name": "importID", "in": "path", "required": true, "schema": map[string]any{"type": "string", "format": "uuid"}},
 			}, nil, map[string]any{"200": jsonRefResp("Status", "#/components/schemas/Status"), "409": errResp("Import still running")}),
+		},
+		"/api/sites/{id}/imports/{importID}/ga4-views": map[string]any{
+			"get": op([]string{"Imports"}, "Get GA4 web views", "Returns retained days of one completed GA4 import in property date order. After earlier days expire, partial is true and the series covers only consecutive dates through the original end date. The job manifest keeps its original range. Requires site.manage_data or instance.manage_imports. History remains separate from analytics and reports. Counts are decimal strings to preserve precision.", secAnyAuth(), []any{
+				paramRef("#/components/parameters/siteID"),
+				map[string]any{"name": "importID", "in": "path", "required": true, "schema": map[string]any{"type": "string", "format": "uuid"}},
+			}, nil, map[string]any{
+				"200": jsonRefResp("GA4 web views", "#/components/schemas/GA4Views"),
+				"400": errResp("Invalid identifier"),
+				"401": errResp("Authentication required"),
+				"403": errResp("Import management permission required"),
+				"404": errResp("No completed GA4 history, no retained dates, a gap or a missing end date"),
+				"500": errResp("Could not read GA4 history"),
+				"503": errResp("Analytics store unavailable"),
+			}),
 		},
 		"/api/sites/{id}/imports/{importID}/start": map[string]any{
 			"post": op([]string{"Imports"}, "Start validated import", "Starts a previously validated import job in the background.", secAnyAuth(), []any{

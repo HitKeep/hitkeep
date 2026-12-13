@@ -454,10 +454,31 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 				"reason":      map[string]any{"type": "string"},
 			},
 		},
+		"GA4Views": map[string]any{
+			"type":     "object",
+			"required": []string{"time_zone", "total_views", "days"},
+			"properties": map[string]any{
+				"time_zone":   map[string]any{"type": "string", "description": "IANA time zone of the GA4 property."},
+				"total_views": map[string]any{"type": "string", "pattern": "^(0|[1-9][0-9]{0,18})$", "description": "Exact sum of the returned days only."},
+				"partial":     map[string]any{"type": "boolean", "description": "True when earlier dates are no longer available. Omitted for the full import."},
+				"days": map[string]any{
+					"type": "array", "minItems": 1, "maxItems": 31,
+					"items": map[string]any{
+						"type":     "object",
+						"required": []string{"date", "views"},
+						"properties": map[string]any{
+							"date":  map[string]any{"type": "string", "format": "date"},
+							"views": map[string]any{"type": "string", "pattern": "^(0|[1-9][0-9]{0,18})$"},
+						},
+					},
+				},
+			},
+		},
 		"ImportOverlapSummary": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"policy":                      map[string]any{"type": "string", "enum": []string{"skip_native_day"}},
+				"policy":                      map[string]any{"type": "string", "enum": []string{"skip_native_day", "separate_history"}},
+				"imported_traffic_days":       map[string]any{"type": "integer", "description": "GA4 property days intersecting other imported UTC traffic dates. Omitted when zero."},
 				"native_traffic_days":         map[string]any{"type": "integer"},
 				"native_event_days":           map[string]any{"type": "integer"},
 				"native_event_keys":           map[string]any{"type": "integer"},
@@ -494,6 +515,7 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 			"properties": map[string]any{
 				"provider":                 map[string]any{"type": "string"},
 				"source_hash":              map[string]any{"type": "string"},
+				"time_zone":                map[string]any{"type": "string", "description": "For GA4 only. Date bounds are property calendar labels encoded as UTC midnight. Read their date portions without time zone conversion."},
 				"date_start":               map[string]any{"type": "string", "format": "date-time"},
 				"date_end":                 map[string]any{"type": "string", "format": "date-time"},
 				"files":                    map[string]any{"type": "array", "items": map[string]any{"type": "string"}},

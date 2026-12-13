@@ -39,6 +39,7 @@ type retentionCounts struct {
 	AIFetches               int64
 	QROpens                 int64
 	ImportedTraffic         int64
+	ImportedGA4Views        int64
 	ImportedDimensions      int64
 	ImportedEvents          int64
 	ImportedEventDimensions int64
@@ -245,6 +246,7 @@ func countRetainedRows(ctx context.Context, db *sql.Tx, siteID uuid.UUID, cutoff
 		{name: "ai fetches", query: "SELECT COUNT(*) FROM ai_fetches WHERE site_id = ? AND timestamp < ?", assign: func(v int64) { counts.AIFetches = v }},
 		{name: "qr code opens", query: "SELECT COUNT(*) FROM qr_code_opens WHERE site_id = ? AND timestamp < ?", assign: func(v int64) { counts.QROpens = v }},
 		{name: "imported traffic", query: "SELECT COUNT(*) FROM imported_traffic_daily WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true, assign: func(v int64) { counts.ImportedTraffic = v }},
+		{name: "imported GA4 views", query: "SELECT COUNT(*) FROM imported_ga4_views_daily WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true, assign: func(v int64) { counts.ImportedGA4Views = v }},
 		{name: "imported dimensions", query: "SELECT COUNT(*) FROM imported_dimension_daily WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true, assign: func(v int64) { counts.ImportedDimensions = v }},
 		{name: "imported events", query: "SELECT COUNT(*) FROM imported_event_daily WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true, assign: func(v int64) { counts.ImportedEvents = v }},
 		{name: "imported event dimensions", query: "SELECT COUNT(*) FROM imported_event_dimensions_daily WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true, assign: func(v int64) { counts.ImportedEventDimensions = v }},
@@ -286,6 +288,7 @@ func (c retentionCounts) hasColdData() bool {
 		c.AIFetches > 0 ||
 		c.QROpens > 0 ||
 		c.ImportedTraffic > 0 ||
+		c.ImportedGA4Views > 0 ||
 		c.ImportedDimensions > 0 ||
 		c.ImportedEvents > 0 ||
 		c.ImportedEventDimensions > 0 ||
@@ -303,6 +306,7 @@ func (c retentionCounts) logAttrs(siteID uuid.UUID, cutoff time.Time) []any {
 		"ai_fetches", c.AIFetches,
 		"qr_code_opens", c.QROpens,
 		"imported_traffic", c.ImportedTraffic,
+		"imported_ga4_views", c.ImportedGA4Views,
 		"imported_dimensions", c.ImportedDimensions,
 		"imported_events", c.ImportedEvents,
 		"imported_event_dimensions", c.ImportedEventDimensions,
@@ -456,6 +460,7 @@ func retentionDeleteQueries(counts retentionCounts) []retentionDeleteQuery {
 		{count: counts.AIFetches, label: "ai fetches", query: "DELETE FROM ai_fetches WHERE site_id = ? AND timestamp < ?"},
 		{count: counts.QROpens, label: "qr code opens", query: "DELETE FROM qr_code_opens WHERE site_id = ? AND timestamp < ?"},
 		{count: counts.ImportedTraffic, label: "imported traffic", query: "DELETE FROM imported_traffic_daily WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true},
+		{count: counts.ImportedGA4Views, label: "imported GA4 views", query: "DELETE FROM imported_ga4_views_daily WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true},
 		{count: counts.ImportedDimensions, label: "imported dimensions", query: "DELETE FROM imported_dimension_daily WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true},
 		{count: counts.ImportedEvents, label: "imported events", query: "DELETE FROM imported_event_daily WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true},
 		{count: counts.ImportedEventDimensions, label: "imported event dimensions", query: "DELETE FROM imported_event_dimensions_daily WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true},
@@ -501,6 +506,7 @@ var retentionArchiveSources = []retentionArchiveSource{
 	{table: "ai_fetches", cutoffColumn: "timestamp"},
 	{table: "qr_code_opens", cutoffColumn: "timestamp"},
 	{table: "imported_traffic_daily", cutoffColumn: "date"},
+	{table: "imported_ga4_views_daily", cutoffColumn: "date"},
 	{table: "imported_dimension_daily", cutoffColumn: "date"},
 	{table: "imported_event_daily", cutoffColumn: "date"},
 	{table: "imported_event_dimensions_daily", cutoffColumn: "date"},
