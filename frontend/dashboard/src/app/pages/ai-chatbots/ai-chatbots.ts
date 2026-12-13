@@ -5,12 +5,13 @@ import { encodeFilter } from '@core/analytics/filter-rules';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { catchError, finalize, forkJoin, map, of, Subscription } from 'rxjs';
+import { catchError, finalize, forkJoin, map, of, Subscription, throwIfEmpty } from 'rxjs';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
 import { SiteService } from '@features/sites/services/site.service';
+import { formatStatsPeriods, isStatsAccessFailure } from '@features/analytics/services/stats-query';
 import { toggleDimensionFilter } from '@core/analytics/filter-utils';
 import { AnalyticsService, EventDimensionFilter } from '@core/services/analytics.service';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
@@ -93,9 +94,19 @@ export class AIChatbots {
     private readonly activeLanguage = injectActiveLang();
 
     private seriesRequest?: Subscription;
-    private audienceRequest?: Subscription;
+    private detailsRequest?: Subscription;
+    private scopeRequest?: Subscription;
+    private loadedSubject: string | null = null;
+    private accessLost = false;
+    protected readonly seriesFailed = signal(false);
+    protected readonly comparisonFailed = signal(false);
+    protected readonly detailsFailed = signal(false);
+    protected readonly scopeFailed = signal(false);
+    protected readonly failed = computed(() => this.seriesFailed() || this.comparisonFailed() || this.detailsFailed() || this.scopeFailed());
     protected readonly seriesRange = signal<ComparisonPeriod | null>(null);
     protected readonly comparisonRange = signal<ComparisonPeriod | null>(null);
+    private readonly detailsRange = signal<ComparisonPeriod | null>(null);
+    protected readonly retainedPeriod = computed(() => formatStatsPeriods(this.seriesRange(), this.comparisonRange(), this.activeLanguage(), this.transloco.translate('comparison.vsLabel')));
     protected readonly kpiUpdateKey = signal(0);
 
     protected readonly selectedScopeKey = signal<ScopeKey>('provider');
@@ -118,20 +129,20 @@ export class AIChatbots {
 
     protected readonly isLoadingBreakdowns = signal(false);
     protected readonly isLoadingSeries = signal(false);
-    protected readonly isLoadingAudience = signal(false);
+    protected readonly isLoadingScope = signal(false);
     protected readonly isExporting = signal(false);
     protected readonly exportState = signal<'idle' | 'success' | 'error'>('idle');
 
     protected readonly activeSite = computed(() => this.siteService.activeSite());
     protected readonly noSite = computed(() => !this.activeSite());
-    protected readonly isLoading = computed(() => this.isLoadingSeries() || this.isLoadingBreakdowns() || this.isLoadingAudience());
+    protected readonly isLoading = computed(() => this.isLoadingSeries() || this.isLoadingBreakdowns() || this.isLoadingScope());
 
     /**
      * True only once the shared setup state confirms the site never sent a
      * chatbot event. Zeros inside the range with data elsewhere stay on the
      * regular empty states.
      */
-    protected readonly needsSetup = computed(() => this.setupState.needsSetup(this.activeSite()?.id, 'has_chatbot_events', this.totalStarted(), this.isLoading()));
+    protected readonly needsSetup = computed(() => !this.failed() && this.setupState.needsSetup(this.activeSite()?.id, 'has_chatbot_events', this.seriesRange() ? this.totalStarted() : null, this.isLoading()));
 
     protected readonly scopeKeyOptions = computed(() => {
         this.activeLanguage();
@@ -262,9 +273,12 @@ export class AIChatbots {
     });
     protected readonly metricCardTabs = computed<MetricCardGroupTab<AudienceDimensionFilterType>[]>(() => {
         this.activeLanguage();
-        const audience = this.audience();
-        const loadingBreakdowns = this.isLoadingBreakdowns();
-        const loadingAudience = this.isLoadingAudience();
+        // Either request can finish first. Only show rows for the plotted window.
+        const period = this.seriesRange();
+        const details = this.detailsRange();
+        const aligned = period && details && period.from === details.from && period.to === details.to;
+        const audience = aligned ? this.audience() : null;
+        const loadingBreakdowns = !aligned || this.isLoadingBreakdowns();
         return [
             {
                 id: 'content',
@@ -278,21 +292,21 @@ export class AIChatbots {
                                   id: 'intents',
                                   title: this.transloco.translate('aiChatbots.breakdowns.intents'),
                                   icon: 'pi-send',
-                                  data: this.topIntents(),
+                                  data: aligned ? this.topIntents() : [],
                                   isLoading: loadingBreakdowns
                               },
                               {
                                   id: 'chatbot-providers',
                                   title: this.transloco.translate('aiChatbots.breakdowns.providers'),
                                   icon: 'pi-globe',
-                                  data: this.topProviders(),
+                                  data: aligned ? this.topProviders() : [],
                                   isLoading: loadingBreakdowns
                               },
                               {
                                   id: 'surfaces',
                                   title: this.transloco.translate('aiChatbots.breakdowns.surfaces'),
                                   icon: 'pi-window-maximize',
-                                  data: this.topSurfaces(),
+                                  data: aligned ? this.topSurfaces() : [],
                                   isLoading: loadingBreakdowns
                               }
                           ]),
@@ -303,7 +317,7 @@ export class AIChatbots {
                         data: audience?.top_pages ?? [],
                         linkMode: 'path',
                         siteDomain: this.activeSite()?.domain ?? null,
-                        isLoading: loadingAudience,
+                        isLoading: loadingBreakdowns,
                         isRowClickable: true,
                         activeValue: this.activeDimensionFilterValue('path'),
                         filterType: 'path'
@@ -321,7 +335,7 @@ export class AIChatbots {
                         icon: 'pi-link',
                         data: audience?.top_referrers ?? [],
                         linkMode: 'url',
-                        isLoading: loadingAudience,
+                        isLoading: loadingBreakdowns,
                         isRowClickable: true,
                         activeValue: this.activeDimensionFilterValue('referrer'),
                         filterType: 'referrer'
@@ -338,7 +352,7 @@ export class AIChatbots {
                         title: this.transloco.translate('common.metrics.devices'),
                         icon: 'pi-mobile',
                         data: audience?.top_devices ?? [],
-                        isLoading: loadingAudience,
+                        isLoading: loadingBreakdowns,
                         isRowClickable: true,
                         activeValue: this.activeDimensionFilterValue('device'),
                         filterType: 'device'
@@ -355,7 +369,7 @@ export class AIChatbots {
                         title: this.transloco.translate('common.metrics.countries'),
                         icon: 'pi-globe',
                         data: audience?.top_countries ?? [],
-                        isLoading: loadingAudience,
+                        isLoading: loadingBreakdowns,
                         showCountryFlags: true,
                         showCountryNames: true,
                         isRowClickable: true,
@@ -367,7 +381,7 @@ export class AIChatbots {
                         title: this.transloco.translate('common.metrics.cities'),
                         icon: 'pi-map-marker',
                         data: audience?.top_cities ?? [],
-                        isLoading: loadingAudience,
+                        isLoading: loadingBreakdowns,
                         isRowClickable: true,
                         activeValue: this.activeDimensionFilterValue('city'),
                         filterType: 'city'
@@ -377,7 +391,7 @@ export class AIChatbots {
                         title: this.transloco.translate('common.metrics.providers'),
                         icon: 'pi-server',
                         data: audience?.top_providers ?? [],
-                        isLoading: loadingAudience,
+                        isLoading: loadingBreakdowns,
                         isRowClickable: true,
                         activeValue: this.activeDimensionFilterValue('provider'),
                         filterType: 'provider'
@@ -387,7 +401,7 @@ export class AIChatbots {
                         title: this.transloco.translate('common.metrics.asns'),
                         icon: 'pi-sitemap',
                         data: audience?.top_asns ?? [],
-                        isLoading: loadingAudience,
+                        isLoading: loadingBreakdowns,
                         isRowClickable: true,
                         activeValue: this.activeDimensionFilterValue('asn'),
                         filterType: 'asn'
@@ -398,7 +412,9 @@ export class AIChatbots {
     });
 
     constructor() {
+        const siteId = computed(() => this.activeSite()?.id);
         effect(() => {
+            siteId();
             this.selectedScopeKey();
             untracked(() => {
                 if (this.selectedScopeValue() !== null) {
@@ -410,14 +426,15 @@ export class AIChatbots {
         effect(() => {
             const site = this.activeSite();
             this.reportRange.selectedRange();
-            this.selectedScopeKey();
-            if (!site) {
+            const dates = this.getCurrentDateRange();
+            if (!site || !dates || this.routeFilters.invalid().length) {
+                this.scopeRequest?.unsubscribe();
                 this.scopeValues.set([]);
+                this.scopeFailed.set(false);
                 return;
             }
-            const dates = this.getCurrentDateRange();
-            if (!dates) return;
-            this.loadScopeValues(site.id, dates.from, dates.to, this.selectedScopeKey());
+            const key = this.selectedScopeKey();
+            untracked(() => this.loadScopeValues(site.id, dates.from, dates.to, key));
         });
 
         effect(() => {
@@ -425,24 +442,12 @@ export class AIChatbots {
             this.reportRange.selectedRange();
             const scopeFilter = this.activeScopeFilter();
             const dimFilters = this.audienceDimFilters();
-            if (!site || this.routeFilters.invalid().length) {
-                this.audienceRequest?.unsubscribe();
-                this.seriesRequest?.unsubscribe();
-                this.seriesRange.set(null);
-                this.series.set(createEmptySeries());
-                this.comparisonSeries.set(createEmptySeries());
-                this.topIntents.set([]);
-                this.topProviders.set([]);
-                this.topSurfaces.set([]);
-                this.audience.set(null);
-                this.comparisonRange.set(null);
+            const dates = this.getCurrentDateRange();
+            if (!site || !dates || this.routeFilters.invalid().length) {
+                this.clearReport();
                 return;
             }
-
-            const dates = this.getCurrentDateRange();
-            if (!dates) return;
             untracked(() => this.loadPrimaryData(site.id, dates.from, dates.to, scopeFilter, dimFilters));
-            this.loadAudience(site.id, dates.from, dates.to, scopeFilter, dimFilters);
         });
         this.realtimeRefresh.registerUntilDestroyed(this.destroyRef, {
             siteId: () => this.activeSite()?.id ?? null,
@@ -499,22 +504,54 @@ export class AIChatbots {
         const dimFilters = this.audienceDimFilters();
         this.loadScopeValues(site.id, dates.from, dates.to, this.selectedScopeKey(), mode);
         this.loadPrimaryData(site.id, dates.from, dates.to, scopeFilter, dimFilters, mode);
-        this.loadAudience(site.id, dates.from, dates.to, scopeFilter, dimFilters, mode);
     }
 
-    private loadPrimaryData(siteId: string, from: string, to: string, scopeFilter: ScopeFilter | null, filters: EventDimensionFilter[] = [], mode: DataLoadMode = 'blocking') {
-        const blocking = mode === 'blocking' || this.isLoadingSeries();
+    private clearDetails() {
+        this.detailsRange.set(null);
+        this.topIntents.set([]);
+        this.topProviders.set([]);
+        this.topSurfaces.set([]);
+        this.audience.set(null);
+    }
+
+    private clearReport() {
         this.seriesRequest?.unsubscribe();
-        if (blocking) {
-            this.isLoadingSeries.set(true);
-            this.isLoadingBreakdowns.set(true);
-        }
+        this.detailsRequest?.unsubscribe();
+        this.loadedSubject = null;
+        this.seriesRange.set(null);
+        this.comparisonRange.set(null);
+        this.series.set(createEmptySeries());
+        this.comparisonSeries.set(createEmptySeries());
+        this.clearDetails();
+        this.seriesFailed.set(false);
+        this.comparisonFailed.set(false);
+        this.detailsFailed.set(false);
+    }
+
+    private clearIfAccessLost(error: unknown) {
+        if (!isStatsAccessFailure(error)) return;
+        this.accessLost = true;
+        this.scopeRequest?.unsubscribe();
+        this.scopeValues.set([]);
+        this.selectedScopeValue.set(null);
+        this.clearReport();
+        this.seriesFailed.set(true);
+    }
+
+    private loadPrimaryData(siteId: string, from: string, to: string, scopeFilter: ScopeFilter | null, filters: EventDimensionFilter[], mode: DataLoadMode = 'blocking') {
+        if (this.accessLost) return;
+        const subject = JSON.stringify([siteId, scopeFilter, filters]);
+        if (this.loadedSubject !== subject) this.clearReport();
+        const blocking = mode === 'blocking' || this.isLoadingSeries() || !this.seriesRange();
+        this.seriesRequest?.unsubscribe();
+        this.detailsRequest?.unsubscribe();
+        this.isLoadingSeries.set(blocking);
 
         const comparison = previousPeriod(from, to, this.reportRange.selectedRange().value);
         const loadedComparison = this.comparisonRange();
         const reuseComparison = !blocking && loadedComparison?.from === comparison.from && loadedComparison.to === comparison.to;
         const loadSeries = (period: ComparisonPeriod) => {
-            const timeseries = (event: string) => this.analyticsService.getEventTimeseries(siteId, period.from, period.to, event, scopeFilter?.key, scopeFilter?.value, filters).pipe(map((data) => data ?? []));
+            const timeseries = (event: string) => this.analyticsService.getEventTimeseries(siteId, period.from, period.to, event, scopeFilter?.key, scopeFilter?.value, filters).pipe(throwIfEmpty(), map((data) => data ?? []));
             return forkJoin({
                 started: timeseries(CHATBOT_EVENTS.started),
                 sent: timeseries(CHATBOT_EVENTS.sent),
@@ -524,84 +561,94 @@ export class AIChatbots {
                 assisted: timeseries(CHATBOT_EVENTS.assisted)
             });
         };
-        this.seriesRequest = forkJoin({
-            current: loadSeries({ from, to }),
-            previous: reuseComparison ? of(this.comparisonSeries()) : loadSeries(comparison).pipe(catchError(() => of(null))),
-            intents: filters.length ? of([]) : this.analyticsService.getEventPropertyBreakdown(siteId, from, to, CHATBOT_EVENTS.sent, 'intent'),
-            providers: filters.length ? of([]) : this.analyticsService.getEventPropertyBreakdown(siteId, from, to, CHATBOT_EVENTS.started, 'provider'),
-            surfaces: filters.length ? of([]) : this.analyticsService.getEventPropertyBreakdown(siteId, from, to, CHATBOT_EVENTS.started, 'surface')
-        })
+        const current = loadSeries({ from, to });
+        const previous = reuseComparison
+            ? of(this.comparisonSeries())
+            : loadSeries(comparison).pipe(
+                  catchError((error) => {
+                      if (isStatsAccessFailure(error)) throw error;
+                      return of(null);
+                  })
+              );
+        this.seriesRequest = forkJoin({ current, previous })
             .pipe(
                 takeUntilDestroyed(this.destroyRef),
-                finalize(() => {
-                    if (blocking) {
-                        this.isLoadingSeries.set(false);
-                        this.isLoadingBreakdowns.set(false);
-                    }
-                })
+                finalize(() => this.isLoadingSeries.set(false))
             )
             .subscribe({
-                next: ({ current, previous, intents, providers, surfaces }) => {
+                next: ({ current, previous }) => {
+                    this.loadedSubject = subject;
+                    this.seriesFailed.set(false);
+                    this.comparisonFailed.set(!previous);
                     this.series.set(current);
                     this.comparisonSeries.set(previous ?? createEmptySeries());
                     this.seriesRange.set({ from, to });
                     this.comparisonRange.set(previous ? comparison : null);
-                    this.topIntents.set(intents ?? []);
-                    this.topProviders.set(providers ?? []);
-                    this.topSurfaces.set(surfaces ?? []);
                     if (!blocking) this.kpiUpdateKey.update((key) => key + 1);
                 },
-                error: () => {
-                    if (blocking) {
-                        this.series.set(createEmptySeries());
-                        this.comparisonSeries.set(createEmptySeries());
-                        this.seriesRange.set(null);
-                        this.comparisonRange.set(null);
-                        this.topIntents.set([]);
-                        this.topProviders.set([]);
-                        this.topSurfaces.set([]);
-                    }
+                error: (error) => {
+                    this.clearIfAccessLost(error);
+                    this.seriesFailed.set(true);
                 }
             });
+
+        // A failed or slow breakdown must not prevent the timeline from settling.
+        if (!this.accessLost) this.loadDetails(siteId, from, to, scopeFilter, filters, blocking);
     }
 
     private loadScopeValues(siteId: string, from: string, to: string, key: ScopeKey, mode: DataLoadMode = 'blocking') {
-        const blocking = mode === 'blocking' || this.isLoadingBreakdowns();
-        if (blocking) this.isLoadingBreakdowns.set(true);
-        this.analyticsService
+        // A full refresh or site switch starts here. A filter change alone cannot resume a denied report.
+        this.accessLost = false;
+        const blocking = mode === 'blocking' || this.isLoadingScope();
+        this.scopeRequest?.unsubscribe();
+        this.isLoadingScope.set(blocking);
+        if (blocking) this.scopeValues.set([]);
+        this.scopeRequest = this.analyticsService
             .getEventPropertyBreakdown(siteId, from, to, CHATBOT_EVENTS.started, key)
             .pipe(
-                finalize(() => {
-                    if (blocking) this.isLoadingBreakdowns.set(false);
-                })
+                throwIfEmpty(),
+                takeUntilDestroyed(this.destroyRef),
+                finalize(() => this.isLoadingScope.set(false))
             )
             .subscribe({
-                next: (data) => this.scopeValues.set(data ?? []),
-                error: () => {
-                    if (blocking) this.scopeValues.set([]);
+                next: (data) => {
+                    this.scopeValues.set(data ?? []);
+                    this.scopeFailed.set(false);
+                },
+                error: (error) => {
+                    this.scopeValues.set([]);
+                    this.scopeFailed.set(true);
+                    this.clearIfAccessLost(error);
                 }
             });
     }
 
-    private loadAudience(siteId: string, from: string, to: string, scopeFilter: ScopeFilter | null, filters: EventDimensionFilter[] = [], mode: DataLoadMode = 'blocking') {
-        const blocking = mode === 'blocking' || this.isLoadingAudience();
-        this.audienceRequest?.unsubscribe();
-        if (blocking) this.isLoadingAudience.set(true);
-        const propertyKey = scopeFilter?.key;
-        const propertyValue = scopeFilter?.value;
-
-        this.audienceRequest = this.analyticsService
-            .getEventAudience(siteId, from, to, CHATBOT_EVENTS.started, propertyKey, propertyValue, filters)
+    private loadDetails(siteId: string, from: string, to: string, scopeFilter: ScopeFilter | null, filters: EventDimensionFilter[], blocking: boolean) {
+        this.isLoadingBreakdowns.set(blocking);
+        const breakdown = (event: string, key: string) => (filters.length ? of([]) : this.analyticsService.getEventPropertyBreakdown(siteId, from, to, event, key).pipe(throwIfEmpty()));
+        this.detailsRequest = forkJoin({
+            intents: breakdown(CHATBOT_EVENTS.sent, 'intent'),
+            providers: breakdown(CHATBOT_EVENTS.started, 'provider'),
+            surfaces: breakdown(CHATBOT_EVENTS.started, 'surface'),
+            audience: this.analyticsService.getEventAudience(siteId, from, to, CHATBOT_EVENTS.started, scopeFilter?.key, scopeFilter?.value, filters).pipe(throwIfEmpty())
+        })
             .pipe(
                 takeUntilDestroyed(this.destroyRef),
-                finalize(() => {
-                    if (blocking) this.isLoadingAudience.set(false);
-                })
+                finalize(() => this.isLoadingBreakdowns.set(false))
             )
             .subscribe({
-                next: (data) => this.audience.set(data),
-                error: () => {
-                    if (blocking) this.audience.set(null);
+                next: ({ intents, providers, surfaces, audience }) => {
+                    this.detailsFailed.set(false);
+                    this.detailsRange.set({ from, to });
+                    this.topIntents.set(intents ?? []);
+                    this.topProviders.set(providers ?? []);
+                    this.topSurfaces.set(surfaces ?? []);
+                    this.audience.set(audience);
+                },
+                error: (error) => {
+                    this.clearDetails();
+                    this.detailsFailed.set(true);
+                    this.clearIfAccessLost(error);
                 }
             });
     }

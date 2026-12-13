@@ -1,15 +1,16 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal, WritableSignal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
-import { Observable, of, Subject } from 'rxjs';
+import { EMPTY, Observable, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { previousPeriod } from '@core/analytics/comparison-period';
+import { SeriesChart } from '@features/analytics/components/series-chart';
 import { AnalyticsService } from '@core/services/analytics.service';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { TakeoutDownloadService } from '@services/takeout-download.service';
@@ -53,12 +54,16 @@ describe('AIChatbots', () => {
         started: EventSeriesPoint[];
         /** While set, every in-range request stays pending so loading flags stay observable. */
         pending: Subject<EventSeriesPoint[]> | null;
+        previousUnavailable?: boolean;
     };
 
     const inRange = <T>(value: T): Observable<T> => (plan.pending ? (plan.pending.asObservable() as unknown as Observable<T>) : of(value));
 
     const analyticsServiceStub = {
-        getEventTimeseries: vi.fn((_siteId: string, from: string, _to: string, eventName: string) => inRange(from === rangeFrom && eventName === CHAT_STARTED_EVENT ? plan.started : [])),
+        getEventTimeseries: vi.fn((_siteId: string, from: string, _to: string, eventName: string) => {
+            if (plan.previousUnavailable && from !== rangeFrom) return throwError(() => new Error('comparison'));
+            return inRange(from === rangeFrom && eventName === CHAT_STARTED_EVENT ? plan.started : []);
+        }),
         getEventPropertyBreakdown: vi.fn(() => inRange<{ name: string; value: number }[]>([])),
         getEventAudience: vi.fn(() => inRange(null))
     };
@@ -91,8 +96,10 @@ describe('AIChatbots', () => {
                 TranslocoTestingModule.forRoot({
                     langs: {
                         en: {
+                            comparison: { vsLabel: 'vs.' },
                             aiChatbots: {
                                 title: 'AI Chatbots',
+                                chart: { title: 'Chatbot activity', unavailable: 'Chatbot activity unavailable.' },
                                 docsAction: 'Instrumentation guide',
                                 setup: {
                                     title: 'Instrument your chatbot',
@@ -114,12 +121,15 @@ describe('AIChatbots', () => {
                                     citationCtr: 'Citation CTR'
                                 },
                                 breakdowns: {
+                                    unavailable: 'Breakdowns unavailable.',
                                     intents: 'Intents',
                                     providers: 'Chatbot providers',
                                     surfaces: 'Surfaces'
                                 }
                             },
                             common: {
+                                actions: { retry: 'Retry' },
+                                report: { comparisonUnavailable: 'Comparison unavailable.', retained: 'Showing data for {{period}}.' },
                                 metricGroups: {
                                     content: 'Content',
                                     acquisition: 'Acquisition',
@@ -199,6 +209,121 @@ describe('AIChatbots', () => {
         create();
 
         expect(component).toBeTruthy();
+    });
+
+    it('keeps the current chart when a breakdown fails and retries without replacing it', () => {
+        plan.started = [{ time: rangeFrom, count: 4 }];
+        const intents = new Subject<{ name: string; value: number }[]>();
+        analyticsServiceStub.getEventPropertyBreakdown.mockReturnValueOnce(of([])).mockReturnValueOnce(intents);
+        create();
+
+        const chart = fixture.debugElement.query(By.directive(SeriesChart)).componentInstance;
+        expect(chart.ariaLabelKey()).toBe('aiChatbots.chart.title');
+        expect(component['isLoadingSeries']()).toBe(false);
+        expect(component['totalStarted']()).toBe(4);
+        intents.error(new Error('unavailable'));
+        fixture.detectChanges();
+
+        const error = fixture.nativeElement.querySelector('[data-testid="chatbots-load-error"]');
+        expect(error.textContent).toContain('Breakdowns unavailable.');
+        expect(component['totalStarted']()).toBe(4);
+        expect(fixture.nativeElement.querySelector('app-metric-card-group')).toBeNull();
+        error.querySelector('button').click();
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="chatbots-load-error"]')).toBeNull();
+        expect(fixture.debugElement.query(By.directive(SeriesChart)).componentInstance).toBe(chart);
+        expect(fixture.nativeElement.querySelector('app-metric-card-group')).not.toBeNull();
+    });
+
+    it('holds new breakdowns until the plotted window matches their dates', () => {
+        plan.started = [{ time: rangeFrom, count: 4 }];
+        create();
+        const original = component['seriesRange']()!;
+        const next = { ...original, to: new Date(Date.parse(original.to) + 1000).toISOString() };
+        vi.spyOn(TestBed.inject(ReportRangePreferencesService), 'currentDateRange').mockReturnValue(next);
+        const pending = new Subject<EventSeriesPoint[]>();
+        analyticsServiceStub.getEventTimeseries.mockReturnValueOnce(pending);
+        const rows = [{ name: 'pricing', value: 2 }];
+        analyticsServiceStub.getEventPropertyBreakdown.mockReturnValueOnce(of([])).mockReturnValueOnce(of(rows));
+        const intents = () => instance().metricCardTabs()[0].cards.find((card) => card.id === 'intents')?.data;
+
+        instance().refreshData('background');
+        expect(component['seriesRange']()).toEqual(original);
+        expect(intents()).toEqual([]);
+        pending.next(plan.started);
+        pending.complete();
+        expect(component['seriesRange']()).toEqual(next);
+        expect(intents()).toEqual(rows);
+    });
+
+    it('drops only the baseline after a comparison failure', () => {
+        plan.started = [{ time: rangeFrom, count: 4 }];
+        create();
+        expect(component['comparisonRange']()).not.toBeNull();
+        plan.previousUnavailable = true;
+        plan.started = [{ time: rangeFrom, count: 6 }];
+        instance().refreshData();
+        fixture.detectChanges();
+
+        expect(component['totalStarted']()).toBe(6);
+        expect(component['comparisonRange']()).toBeNull();
+        expect(component['kpiCards']()[0].previous).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="chatbots-load-error"]').textContent).toContain('Comparison unavailable.');
+        expect(fixture.nativeElement.querySelector('app-series-chart')).not.toBeNull();
+    });
+
+    it('clears the previous site and its selector on a failed switch, without suggesting setup', () => {
+        plan.started = [{ time: rangeFrom, count: 4 }];
+        const oldScope = new Subject<{ name: string; value: number }[]>();
+        analyticsServiceStub.getEventPropertyBreakdown.mockReturnValueOnce(oldScope);
+        create();
+        expect(component['totalStarted']()).toBe(4);
+        expect(oldScope.observed).toBe(true);
+        analyticsServiceStub.getEventTimeseries.mockReturnValueOnce(throwError(() => new Error('unavailable')));
+        activeSite.set({ ...activeSite()!, id: 'site-2' });
+        fixture.detectChanges();
+
+        expect(oldScope.observed).toBe(false);
+        expect(component['seriesRange']()).toBeNull();
+        expect(component['comparisonRange']()).toBeNull();
+        expect(fixture.nativeElement.querySelector('app-series-chart')).toBeNull();
+        expect(fixture.nativeElement.querySelector('app-kpi-comparison-cards')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="chatbots-load-error"]').textContent).toContain('Chatbot activity unavailable.');
+        httpMock.expectNone('/api/sites/site-2/setup-state');
+    });
+
+    it('does not reuse an unfiltered chart when a chatbot selection fails', () => {
+        plan.started = [{ time: rangeFrom, count: 4 }];
+        create();
+        analyticsServiceStub.getEventTimeseries.mockReturnValueOnce(throwError(() => new Error('unavailable')));
+        component['selectedScopeValue'].set('assistant');
+        fixture.detectChanges();
+
+        expect(component['seriesRange']()).toBeNull();
+        expect(component['comparisonRange']()).toBeNull();
+        expect(fixture.nativeElement.querySelector('app-series-chart')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="chatbots-load-error"] button')).not.toBeNull();
+        httpMock.expectNone(SETUP_STATE_URL);
+    });
+
+    it.each([401, 403, 'session ended'])('clears even a retained snapshot when access is lost (%s)', (status) => {
+        plan.started = [{ time: rangeFrom, count: 4 }];
+        create();
+        const loaded = component['seriesRange']();
+        analyticsServiceStub.getEventTimeseries.mockReturnValueOnce(throwError(() => new Error('unavailable')));
+        instance().refreshData('background');
+        fixture.detectChanges();
+        expect(component['seriesRange']()).toEqual(loaded);
+        expect(fixture.nativeElement.querySelector('[data-testid="chatbots-load-error"]').textContent).toContain(component['retainedPeriod']());
+
+        analyticsServiceStub.getEventTimeseries.mockReturnValueOnce(typeof status === 'number' ? throwError(() => new HttpErrorResponse({ status })) : EMPTY);
+        instance().refreshData('background');
+        fixture.detectChanges();
+        expect(component['seriesRange']()).toBeNull();
+        expect(component['chartSeries']()).toEqual([]);
+        expect(fixture.nativeElement.querySelector('app-series-chart')).toBeNull();
+        expect(fixture.nativeElement.querySelector('app-kpi-comparison-cards')).toBeNull();
+        httpMock.expectNone(SETUP_STATE_URL);
     });
 
     it('keeps chatbot provider cards separate from network provider cards', () => {
@@ -337,6 +462,7 @@ describe('AIChatbots', () => {
         answerSetupState({ has_chatbot_events: true });
 
         expect(fixture.nativeElement.querySelector('[data-testid="ai-chatbots-setup-callout"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="chatbots-load-error"]')).toBeNull();
         expect(fixture.nativeElement.querySelector('app-kpi-card')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('app-metric-card-group')).not.toBeNull();
     });
