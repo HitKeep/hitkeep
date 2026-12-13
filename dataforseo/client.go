@@ -29,9 +29,6 @@ func (c Credentials) Check(ctx context.Context, transport http.RoundTripper) err
 }
 
 func (c Credentials) lookup(ctx context.Context, transport http.RoundTripper) ([]catalogLocation, error) {
-	if c.login == "" || c.password == "" || transport == nil {
-		return nil, ErrUnavailable
-	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
@@ -39,10 +36,27 @@ func (c Credentials) lookup(ctx context.Context, transport http.RoundTripper) ([
 	if err != nil {
 		return nil, ErrUnavailable
 	}
+	body, err := c.roundTrip(req, transport)
+	if err != nil {
+		return nil, err
+	}
+	return decodeCatalog(body)
+}
+
+func (c Credentials) roundTrip(req *http.Request, transport http.RoundTripper) ([]byte, error) {
+	if c.login == "" || c.password == "" || transport == nil || req.Context().Err() != nil {
+		return nil, ErrUnavailable
+	}
+	// Saved credentials are scoped to these two LLM Mentions operations.
+	catalogLookup := req.Method == http.MethodGet && req.URL.String() == marketsURL
+	citationLookup := req.Method == http.MethodPost && req.URL.String() == citationsURL
+	if req.Host != req.URL.Host || (!catalogLookup && !citationLookup) {
+		return nil, ErrUnavailable
+	}
 	req.SetBasicAuth(c.login, c.password)
 	req.Header.Set("Accept", "application/json")
 	resp, err := transport.RoundTrip(req)
-	if err != nil {
+	if err != nil || resp == nil || resp.Body == nil {
 		return nil, ErrUnavailable
 	}
 	defer resp.Body.Close()
@@ -52,10 +66,10 @@ func (c Credentials) lookup(ctx context.Context, transport http.RoundTripper) ([
 		return nil, ErrRejected
 	case http.StatusOK:
 		body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
-		if err != nil || len(body) > maxBody {
+		if err != nil || len(body) > maxBody || req.Context().Err() != nil {
 			return nil, ErrUnavailable
 		}
-		return decodeCatalog(body)
+		return body, nil
 	default:
 		return nil, ErrUnavailable
 	}

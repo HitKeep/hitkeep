@@ -26,6 +26,7 @@ func (h *handler) registerDataForSEO(mux *http.ServeMux, transport http.RoundTri
 	config.RateLimiter = h.ctx.AuthLimiter
 	mux.HandleFunc("POST /api/user/teams/{id}/integrations/dataforseo/test", h.ctx.Handler(config, handle))
 	mux.HandleFunc(dataForSEOMarketsPattern, h.ctx.Handler(config, handle))
+	mux.HandleFunc(dataForSEOCitationsPattern, h.ctx.Handler(config, handle))
 	mux.HandleFunc("PUT /api/user/teams/{id}/integrations/dataforseo", h.ctx.Handler(config, handle))
 	mux.HandleFunc("DELETE /api/user/teams/{id}/integrations/dataforseo", h.ctx.Handler(config, handle))
 }
@@ -70,6 +71,10 @@ func (h *handler) handleDataForSEO(transport http.RoundTripper) http.HandlerFunc
 		}
 		teamID, ok := shared.PathUUID(w, r, "id", "Invalid team ID")
 		if !ok {
+			return
+		}
+		if r.Pattern == dataForSEOCitationsPattern {
+			h.dataForSEOCitations(w, r, teamID, transport)
 			return
 		}
 		// Read the bounded body before checking the active team and revision.
@@ -239,6 +244,8 @@ func writeDataForSEOError(ctx context.Context, w http.ResponseWriter, err error)
 		http.Error(w, "Forbidden", http.StatusForbidden)
 	case errors.Is(err, errDataForSEORequest):
 		writeTeamActionError(ctx, w, http.StatusBadRequest, "invalid_request", "Invalid DataForSEO request")
+	case errors.Is(err, database.ErrDataForSEODuplicate):
+		writeTeamActionError(ctx, w, http.StatusConflict, "duplicate_request", "DataForSEO lookup already requested")
 	case errors.Is(err, database.ErrDataForSEOStale):
 		writeTeamActionError(ctx, w, http.StatusConflict, "stale_revision", "Reload the connection status")
 	case errors.Is(err, errDataForSEOEncryption):
