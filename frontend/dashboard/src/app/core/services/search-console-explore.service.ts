@@ -55,6 +55,14 @@ export interface WebReport extends PacificRange {
     } | null;
 }
 
+export interface SearchContextRange extends PacificRange {
+    mapping_revision: string;
+}
+
+export interface SearchContext extends SearchContextRange {
+    series: { date: string; sessions: number | null; ai_referrals: number | null; ai_requests: number | null }[];
+}
+
 export interface LandingSelection extends PacificRange {
     site: string;
     page: string;
@@ -125,6 +133,11 @@ export class SearchConsoleExploreService {
             if (value) headers = headers.set(name, encodeExactFilter(value));
         }
         return this.http.get<WebReport>(`/api/sites/${encodeURIComponent(site)}/search-console/performance`, { params, headers, transferCache: false });
+    }
+
+    context(site: string, { from, to, mapping_revision }: SearchContextRange) {
+        // Site-wide traffic shares only the Pacific calendar and mapping with Search.
+        return this.http.get<SearchContext>(`/api/sites/${encodeURIComponent(site)}/search-console/context`, { params: { from, to, mapping_revision }, transferCache: false });
     }
 
     landings(selection: LandingSelection, goalId: string | null) {

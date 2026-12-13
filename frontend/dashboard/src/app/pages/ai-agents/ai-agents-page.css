@@ -1,3 +1,112 @@
 :host {
     display: block;
 }
+
+/* The page legend owns the minimum-one selection rule. A second legend
+   would allow hiding the last series without changing the selectors. */
+:host ::ng-deep #ai-traffic-timeline app-chart-legend {
+    display: none;
+}
+
+.traffic-metric {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    max-width: 100%;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--p-content-border-color);
+    border-radius: var(--p-border-radius-md);
+    color: var(--p-text-color);
+    cursor: pointer;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.traffic-metric:hover {
+    background: var(--p-content-hover-background);
+}
+
+.traffic-metric[aria-pressed="true"] {
+    background: var(--p-highlight-background);
+    border-color: var(--p-primary-color);
+    color: var(--p-highlight-color);
+}
+
+.traffic-metric[aria-pressed="false"] {
+    text-decoration: line-through;
+    color: var(--p-text-muted-color);
+}
+
+.traffic-metric[aria-disabled="true"] {
+    cursor: default;
+}
+
+.breakdown-toggle:focus-visible,
+.traffic-metric:focus-visible {
+    outline: 2px solid var(--p-primary-color);
+    outline-offset: 2px;
+}
+
+.breakdown-toggle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    min-height: 2.75rem;
+    width: 100%;
+    border-radius: var(--p-border-radius-md);
+    padding: 0.5rem 0.75rem;
+    text-align: start;
+    color: var(--p-text-color);
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.breakdown-toggle:hover,
+.breakdown-toggle[aria-expanded="true"] {
+    background: var(--p-content-hover-background);
+}
+
+.breakdown-toggle span + span {
+    border-inline-start: 1px solid var(--p-content-border-color);
+    padding-inline-start: 0.75rem;
+}
+
+app-metric-card-group {
+    --metric-card-group-card-height: 24rem;
+}
+
+/* Each section has at most two lists. Give a lone list the whole row. */
+:host ::ng-deep app-metric-card-group .metric-card-group__grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+}
+
+/* Keep labels readable when translated or viewed in a narrow panel. */
+:host ::ng-deep app-stat-groups .stat-groups {
+    max-width: none;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: 1rem;
+}
+
+:host ::ng-deep app-stat-groups .stat-groups__strip {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.375rem;
+}
+
+:host ::ng-deep app-stat-groups .stat-groups__tile {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 0.5rem;
+    padding: 0.375rem 0.625rem;
+}
+
+:host ::ng-deep app-stat-groups .stat-groups__tile dt {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}

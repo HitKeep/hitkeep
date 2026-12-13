@@ -3848,7 +3848,15 @@
                 "error": "Failed to export AI fetch data. Please try again."
             }
         },
-        "noSiteDescription": "Select a site to see AI agent traffic."
+        "noSiteDescription": "Select a site to see AI agent traffic.",
+        "views": {
+            "referralSessions": "AI referral sessions",
+            "trackedHits": "Tracked agent hits",
+            "logRequests": "Server log requests",
+            "pageviewScope": "Before AI filters",
+            "matching": "How visits are matched",
+            "correlationError": "Couldn’t load matched visits."
+        }
     },
     "aiChatbots": {
         "title": "AI Chatbots",
@@ -4251,9 +4259,9 @@
             "intro": "Saved Google data is final and uses Pacific time. Each report refreshes separately from Performance.",
             "overall": "Overall Web",
             "generativeAi": "Google AI",
-            "ai": "Overall Web includes AI Mode and AI Overviews. Google combines both here, without query or position data. AI referrals and citations are separate.",
-            "aiFilters": "Filter by country, device or both. Clear filters to switch between pages and audience breakdowns.",
-            "scopeReset": "Switching between Overall Web and Google AI clears your filters.",
+            "ai": "AI Overviews + AI Mode · included in Web",
+            "aiFilters": "Clear filters to switch between pages and audiences.",
+            "scopeReset": "Switching sources resets filters.",
             "from": "From",
             "to": "To",
             "reload": "Reload saved data",
@@ -4282,7 +4290,7 @@
             "truncated": "Google’s row limit was reached.",
             "anonymous": "These results can omit anonymous queries.",
             "refresh": "Refresh from Google",
-            "quota": "Refreshing the selected dates uses Google’s read-only API quota, even with filters. It pauses after one minute or when you leave this view.",
+            "quota": "Uses Google quota for all selected dates. Pauses after a minute or when you leave.",
             "noDates": "No dates are available to refresh.",
             "limits": "Available refresh dates",
             "progress": "Saved {{done}} of {{total}} daily datasets",
@@ -4299,7 +4307,24 @@
             "success": "Refresh published."
         },
         "performance": "Performance",
-        "open": "Open Search Console"
+        "open": "Open Search Console",
+        "controls": {
+            "days": "{{days}} days",
+            "pacific": "Pacific time",
+            "sync": "Sync",
+            "scheduled": "Open scheduled Web report"
+        },
+        "overlay": {
+            "siteWide": "Site-wide",
+            "unfiltered": "Search filters don’t apply",
+            "sessions": "Observed sessions",
+            "aiReferrals": "AI referral sessions",
+            "aiRequests": "AI agent requests",
+            "requestSources": "Tracked AI hits and log requests",
+            "daily": "Daily site-wide activity",
+            "unavailable": "Site-wide activity unavailable",
+            "partial": "Totals include only available days."
+        }
     },
     "ecommerce": {
         "mixedCurrency": "This report contains more than one currency. Use one reporting currency per site; HitKeep does not convert currencies.",

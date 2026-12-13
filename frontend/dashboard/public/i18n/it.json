@@ -3848,7 +3848,15 @@
                 "error": "Esportazione dei dati AI fetch non riuscita. Riprova."
             }
         },
-        "noSiteDescription": "Seleziona un sito per vedere il traffico degli agenti IA."
+        "noSiteDescription": "Seleziona un sito per vedere il traffico degli agenti IA.",
+        "views": {
+            "referralSessions": "Sessioni da referral IA",
+            "trackedHits": "Hit degli agenti monitorati",
+            "logRequests": "Richieste dai log del server",
+            "pageviewScope": "Prima dei filtri IA",
+            "matching": "Come si abbinano le visite",
+            "correlationError": "Impossibile caricare le visite abbinate."
+        }
     },
     "aiChatbots": {
         "title": "Chatbot AI",
@@ -4251,9 +4259,9 @@
             "intro": "Dati definitivi di Google in ora del Pacifico. Ogni report si aggiorna indipendentemente da Rendimento.",
             "overall": "Web complessivo",
             "generativeAi": "IA di Google",
-            "ai": "«Web complessivo» include AI Mode e AI Overviews. Google li raggruppa qui senza query né posizioni. I referral e le citazioni dell’IA sono misure distinte.",
-            "aiFilters": "Filtra per paese, dispositivo o entrambi. Rimuovi i filtri per passare dalle pagine ai dati sul pubblico o viceversa.",
-            "scopeReset": "Il passaggio tra Web complessivo e IA di Google cancella i filtri.",
+            "ai": "AI Overview e AI Mode · inclusi nel Web",
+            "aiFilters": "Rimuovi i filtri per passare da pagine a segmenti di pubblico e viceversa.",
+            "scopeReset": "Cambiando origine si azzerano i filtri.",
             "from": "Dal",
             "to": "Al",
             "reload": "Ricarica dati salvati",
@@ -4282,7 +4290,7 @@
             "truncated": "Raggiunto il limite di righe di Google.",
             "anonymous": "Le query anonime possono mancare.",
             "refresh": "Aggiorna da Google",
-            "quota": "L’aggiornamento delle date scelte usa la quota dell’API di Google in sola lettura anche con i filtri. Si sospende dopo un minuto o quando lasci questa vista.",
+            "quota": "Usa la quota di Google per tutte le date. Si interrompe dopo un minuto o quando esci.",
             "noDates": "Nessuna data disponibile per l’aggiornamento.",
             "limits": "Date disponibili per l’aggiornamento",
             "progress": "Salvati {{done}} di {{total}} set di dati giornalieri",
@@ -4299,7 +4307,24 @@
             "success": "Aggiornamento pubblicato."
         },
         "performance": "Rendimento",
-        "open": "Apri Search Console"
+        "open": "Apri Search Console",
+        "controls": {
+            "days": "{{days}} giorni",
+            "pacific": "Ora del Pacifico",
+            "sync": "Sincronizza",
+            "scheduled": "Apri il report web pianificato"
+        },
+        "overlay": {
+            "siteWide": "Intero sito",
+            "unfiltered": "Senza filtri di ricerca",
+            "sessions": "Sessioni osservate",
+            "aiReferrals": "Sessioni da referral IA",
+            "aiRequests": "Richieste degli agenti IA",
+            "requestSources": "Hit IA monitorati e richieste dai log",
+            "daily": "Attività giornaliera del sito",
+            "unavailable": "Attività del sito non disponibile",
+            "partial": "I totali includono solo i giorni disponibili."
+        }
     },
     "ecommerce": {
         "mixedCurrency": "Questo report contiene più valute. Usa una sola valuta di report per sito; HitKeep non converte le valute.",

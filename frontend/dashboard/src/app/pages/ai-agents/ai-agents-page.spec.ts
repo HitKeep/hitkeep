@@ -109,65 +109,7 @@ describe('AIAgentsPage', () => {
             imports: [
                 AIAgentsPage,
                 TranslocoTestingModule.forRoot({
-                    langs: {
-                        de: { aiAgents: de.aiAgents, common: de.common },
-                        en: {
-                            aiAgents: {
-                                title: 'AI Agents',
-                                noSiteDescription: 'Select a site to see AI agent traffic.',
-                                kpis: {
-                                    aiRequests: 'AI requests',
-                                    referralVisits: 'AI referral visits',
-                                    pathsCrawled: 'Pages crawled',
-                                    shareOfPageviews: 'Share of pageviews',
-                                    note: 'Tracked hits and forwarded logs are merged.'
-                                },
-                                hero: {
-                                    title: 'AI activity over time',
-                                    description: en.aiAgents.hero.description,
-                                    series: {
-                                        aiRequests: 'AI requests',
-                                        referralVisits: 'AI referral visits',
-                                        crawlerFetches: 'Crawler fetches (log ingest)'
-                                    }
-                                },
-                                groups: { activity: 'AI activity', byCategory: 'By category', fetchDepth: 'Fetch depth' },
-                                cards: { paths: 'Pages crawled', families: 'Operators', resourceTypes: 'Resource types', errorPaths: 'Error paths' },
-                                provenance: { hint: 'tracked {{tracked}} · logs {{fetched}}' },
-                                enrich: {
-                                    title: 'See the crawlers your tracker misses',
-                                    description: 'Forward your CDN, edge or server logs.',
-                                    docsAction: 'Read the setup guide'
-                                },
-                                fetchDepth: en.aiAgents.fetchDepth
-                            },
-                            common: {
-                                noSiteSelected: 'No site selected',
-                                removeFilterAria: 'Remove filter',
-                                preparing: 'Preparing…',
-                                actions: { clearAll: 'Clear all', refresh: 'Refresh', exportCsv: 'Export CSV' },
-                                exportFormats: { csv: 'CSV', xlsx: 'Excel', parquet: 'Parquet', json: 'JSON', ndjson: 'NDJSON' },
-                                filters: {
-                                    dimensions: { ai_bot: 'AI agent', ai_bot_category: 'AI category', path: 'Page path', ai_source: 'AI source' },
-                                    operators: { eq: 'is' },
-                                    ruleLabel: '{{dimension}} {{operator}} {{value}}',
-                                    aiBot: 'AI agent: {{value}}',
-                                    aiBotCategory: 'AI category: {{value}}',
-                                    aiSource: 'AI source: {{value}}',
-                                    page: 'Page: {{value}}'
-                                },
-                                metrics: { aiBots: 'AI agents', aiBotCategories: 'Agent categories', aiSources: 'AI referrers' },
-                                aiCategories: {
-                                    ai_training_crawler: 'Training crawlers',
-                                    ai_search_indexer: 'Search indexers',
-                                    ai_assistant: 'Assistants',
-                                    ai_agent: 'Agents',
-                                    ai_coding_agent: 'Coding agents',
-                                    other_ai: 'Other AI'
-                                }
-                            }
-                        }
-                    },
+                    langs: { en, de },
                     translocoConfig: { availableLangs: ['en', 'de'], defaultLang: 'en', reRenderOnLangChange: true },
                     preloadLangs: true
                 })
@@ -235,30 +177,34 @@ describe('AIAgentsPage', () => {
         httpMock.expectNone(CORRELATION_URL);
     });
 
-    it('maps four merged KPIs with deltas from the report comparison', () => {
+    it('compares referral sessions, pageviews, requests and paths against their own baselines', () => {
         create();
         const [request] = matching(ACTIVITY_URL);
         const period = { from: request.request.params.get('compare_from'), to: request.request.params.get('compare_to') };
         request.flush(
             emptyAIActivityReport({
                 ai_requests: 120,
+                tracked_hits: 80,
+                fetch_count: 40,
                 referral_visits: 30,
                 paths_crawled: 8,
                 pageviews: 600,
-                comparison: emptyAIActivityComparison({ ai_requests: 100, referral_visits: 60, paths_crawled: 4, pageviews: 400 })
+                comparison: emptyAIActivityComparison({ ai_requests: 100, tracked_hits: 70, fetch_count: 30, referral_visits: 60, paths_crawled: 4, pageviews: 400 })
             })
         );
         fixture.detectChanges();
 
+        answerSetupState(true);
+        flushCorrelation();
         const cards = instance().kpiCards();
-        expect(cards.map((card) => card.id)).toEqual(['ai_requests', 'referral_visits', 'paths_crawled', 'share_of_pageviews']);
-        expect(cards.map((card) => card.label)).toEqual(['AI requests', 'AI referral visits', 'Pages crawled', 'Share of pageviews']);
-        expect(cards.map((card) => card.value)).toEqual([120, 30, 8, 20]);
-        expect(cards.map(kpiDelta)).toEqual([20, -50, 100, -20]);
-        expect(cards.map((card) => card.previous)).toEqual([100, 60, 4, 25].map((value) => ({ period, value })));
-        expect(cards[3].suffix).toBe('%');
+        expect(cards.map((card) => card.id)).toEqual(['referral_visits', 'pageviews', 'ai_requests', 'paths_crawled']);
+        expect(cards.map((card) => card.label)).toEqual(['AI referral visits', 'Pageviews', 'AI requests', 'Pages crawled']);
+        expect(cards.map((card) => card.value)).toEqual([30, 600, 120, 8]);
+        expect(cards.map(kpiDelta)).toEqual([-50, 50, 20, 100]);
+        expect(cards.map((card) => card.previous)).toEqual([60, 400, 100, 4].map((value) => ({ period, value })));
+        expect(cards[2].description).toBe('tracked 80 · logs 40');
         expect(fixture.nativeElement.querySelectorAll('[data-testid="ai-agent-traffic-kpis"] app-kpi-card').length).toBe(4);
-        expect(fixture.nativeElement.textContent).toContain('Tracked hits and forwarded logs are merged.');
+        expect(fixture.nativeElement.textContent).not.toContain(en.aiAgents.kpis.note);
     });
 
     it('leaves deltas empty without a comparison baseline', () => {
@@ -272,46 +218,92 @@ describe('AIAgentsPage', () => {
         ).toEqual([null, null, null, null]);
     });
 
-    it('renders the share of pageviews as zero without pageviews', () => {
+    const metricButtons = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button[aria-controls="ai-traffic-timeline"]'));
+
+    it('defaults to actual traffic for a log-only site and never divides log requests by pageviews', () => {
         create();
-        flushActivity(emptyAIActivityReport({ ai_requests: 5, pageviews: 0 }));
+        flushActivity(emptyAIActivityReport({ ai_requests: 5, fetch_count: 5, pageviews: 0 }));
+        answerSetupState(true);
+        flushCorrelation();
 
-        expect(instance().kpiCards()[3].value).toBe(0);
-    });
-
-    it('feeds the hero chart from the report series with two series while no logs contribute', () => {
-        create();
-        flushActivity(
-            emptyAIActivityReport({
-                series: [{ time: BUCKET, ai_requests: 12, tracked_hits: 12, fetch_count: 0, referral_visits: 3 }]
-            })
-        );
-
-        expect(instance().heroChartData()).toEqual([{ time: BUCKET, ai_requests: 12, tracked_hits: 12, fetch_count: 0, referral_visits: 3 }]);
+        expect(
+            instance()
+                .kpiCards()
+                .map(({ value }) => value)
+        ).toEqual([0, 0, 5, 0]);
         expect(
             instance()
                 .chartConfig()
-                .map((series) => series.key)
-        ).toEqual(['ai_requests', 'referral_visits']);
+                .map(({ key }) => key)
+        ).toContain('fetch_count');
+        expect(fixture.nativeElement.textContent).not.toContain(en.aiAgents.kpis.shareOfPageviews);
+    });
+
+    it('offers only sessions and tracked agent hits without log data', () => {
+        create();
+        const point = { time: BUCKET, ai_requests: 12, tracked_hits: 12, fetch_count: 0, referral_visits: 0 };
+        flushActivity(emptyAIActivityReport({ ai_requests: 12, tracked_hits: 12, series: [point] }));
+
+        expect(instance().heroChartData()).toEqual([point]);
+        expect(
+            instance()
+                .chartConfig()
+                .map(({ key }) => key)
+        ).toEqual(['referral_visits', 'tracked_hits']);
+        expect(metricButtons().map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'true']);
         expect(fixture.nativeElement.querySelector('[data-testid="ai-agents-hero-chart"]')).not.toBeNull();
         expect(fixture.nativeElement.querySelector('[data-testid="ai-agents-page-chips"]')).not.toBeNull();
     });
 
-    it('adds the dashed fetch sub-series once forwarded logs contribute', () => {
+    it('overlays distinct units, keeps the last series and preserves keyboard focus without reloading', async () => {
         create();
-        flushActivity(
-            emptyAIActivityReport({
-                fetch_count: 40,
-                series: [{ time: BUCKET, ai_requests: 52, tracked_hits: 12, fetch_count: 40, referral_visits: 3 }]
-            })
-        );
+        const point = { time: BUCKET, ai_requests: 52, tracked_hits: 12, fetch_count: 40, referral_visits: 3 };
+        flushActivity(emptyAIActivityReport({ ...point, series: [point] }));
         answerSetupState(true);
         flushCorrelation();
+        flushSupportingRequests();
+        await fixture.whenStable();
 
-        const series = instance().chartConfig();
-        expect(series.map((definition) => definition.key)).toEqual(['ai_requests', 'referral_visits', 'fetch_count']);
-        expect(series[2].dashed).toBe(true);
-        expect(series[2].label).toBe('Crawler fetches (log ingest)');
+        const page: HTMLElement = fixture.nativeElement;
+        const chart = page.querySelector('app-series-chart');
+        const buttons = metricButtons();
+        const keys = () =>
+            instance()
+                .chartConfig()
+                .map((series) => series.key);
+        expect(buttons.map((button) => button.getAttribute('aria-pressed'))).toEqual(['true', 'true', 'true']);
+        expect(keys()).toEqual(['referral_visits', 'tracked_hits', 'fetch_count']);
+        expect(
+            instance()
+                .chartConfig()
+                .map((series) => series.label)
+        ).toEqual(buttons.map((button) => button.textContent?.trim()));
+        const toggle = (index: number) => {
+            const button = buttons[index];
+            button.focus();
+            button.click();
+            fixture.detectChanges();
+            expect(document.activeElement).toBe(button);
+            expect(page.querySelector('app-series-chart')).toBe(chart);
+        };
+        toggle(1);
+        expect(keys()).toEqual(['referral_visits', 'fetch_count']);
+        toggle(0);
+        expect(buttons[2].getAttribute('aria-disabled')).toBe('true');
+        toggle(2);
+        expect(keys()).toEqual(['fetch_count']);
+        toggle(1);
+        expect(keys()).toEqual(['tracked_hits', 'fetch_count']);
+        expect(buttons[2].getAttribute('aria-disabled')).toBe('false');
+
+        const label = buttons[2].textContent;
+        TestBed.inject(TranslocoService).setActiveLang('de');
+        await fixture.whenStable();
+        expect(buttons[2].textContent).not.toBe(label);
+        expect(buttons[2].getAttribute('aria-pressed')).toBe('true');
+        expect(instance().chartConfig()[1].label).toBe(buttons[2].textContent?.trim());
+        expect(matching(ACTIVITY_URL)).toHaveLength(0);
+        expect(matching(CORRELATION_URL)).toHaveLength(0);
     });
 
     it('builds the merged breakdowns as one filterable card group set', () => {
@@ -332,6 +324,91 @@ describe('AIAgentsPage', () => {
         expect(activity[2].siteDomain).toBe('example.com');
         expect(activity.every((card) => card.showProvenance === true)).toBe(true);
         expect(fixture.nativeElement.querySelector('app-metric-card-group')).not.toBeNull();
+    });
+
+    it('keeps activity and referral matches visible and discloses category and log lists on demand', () => {
+        create();
+        const agent = aiActivityStat('GPTBot', 2, 5);
+        flushActivity(
+            emptyAIActivityReport({
+                ai_requests: 7,
+                tracked_hits: 2,
+                fetch_count: 5,
+                top_agents: [agent],
+                top_agents_by_category: { ai_training_crawler: [agent] },
+                top_families: [aiActivityStat('OpenAI', 0, 5)]
+            })
+        );
+        answerSetupState(true);
+        flushCorrelation();
+
+        const page: HTMLElement = fixture.nativeElement;
+        const button = page.querySelector<HTMLButtonElement>('button[aria-controls="ai-traffic-details"]')!;
+        const main = page.querySelector('[data-testid="metric-card-group-ai-activity"]');
+        const details = page.querySelector('#ai-traffic-details')!;
+        expect(main).not.toBeNull();
+        expect(page.querySelector('[data-testid="metric-card-group-correlation"]')).not.toBeNull();
+        expect(details.querySelector('app-metric-card-group')).toBeNull();
+        expect(button.getAttribute('aria-expanded')).toBe('false');
+        expect(button.textContent).toContain(en.aiAgents.groups.byCategory);
+        expect(button.textContent).toContain(en.aiAgents.groups.fetchDepth);
+        button.focus();
+        button.click();
+        fixture.detectChanges();
+        expect(button.getAttribute('aria-expanded')).toBe('true');
+        expect(document.activeElement).toBe(button);
+        expect(details.querySelector('[data-testid="metric-card-group-by-category"]')).not.toBeNull();
+        expect(details.querySelector('[data-testid="metric-card-group-fetch-depth"]')).not.toBeNull();
+        expect(
+            instance()
+                .cardGroups()
+                .flatMap(({ cards }) => cards)
+                .every((card) => card.showShare === false)
+        ).toBe(true);
+        button.click();
+        fixture.detectChanges();
+        expect(details.querySelector('app-metric-card-group')).toBeNull();
+        expect(page.querySelector('[data-testid="metric-card-group-ai-activity"]')).toBe(main);
+        expect(matching(ACTIVITY_URL)).toHaveLength(0);
+        expect(matching(CORRELATION_URL)).toHaveLength(0);
+    });
+
+    it('keeps filters and a retry action available instead of showing zero traffic on failure', () => {
+        create();
+        matching(ACTIVITY_URL)[0].flush(null, { status: 503, statusText: 'Unavailable' });
+        fixture.detectChanges();
+
+        const page: HTMLElement = fixture.nativeElement;
+        expect(page.textContent).toContain(en.trafficRecords.errorTitle);
+        expect(page.querySelector('app-kpi-comparison-cards')).toBeNull();
+        expect(page.querySelector('app-report-filter-toolbar')).not.toBeNull();
+        page.querySelector<HTMLButtonElement>('p-message button')!.click();
+        fixture.detectChanges();
+        expect(flushActivity()).toHaveLength(1);
+        expect(page.querySelector('app-kpi-comparison-cards')).not.toBeNull();
+    });
+
+    it('keeps real log stats and export available when visit matching fails', () => {
+        create();
+        flushActivity(emptyAIActivityReport({ ai_requests: 5, fetch_count: 5 }));
+        answerSetupState(true);
+        matching(CORRELATION_URL)[0].flush(null, { status: 503, statusText: 'Unavailable' });
+        fixture.detectChanges();
+
+        const page: HTMLElement = fixture.nativeElement;
+        expect(
+            instance()
+                .fetchDepthGroups()
+                .map(({ id }) => id)
+        ).toEqual(['volume', 'health']);
+        expect(page.querySelector('[data-testid="metric-card-group-correlation"]')).toBeNull();
+        expect(page.querySelector('app-export-split-button')).not.toBeNull();
+        expect(page.querySelector('[data-testid="ai-visibility-fetch-depth"] p-message')).not.toBeNull();
+        page.querySelector<HTMLButtonElement>('[data-testid="ai-visibility-fetch-depth"] p-message button')!.click();
+        fixture.detectChanges();
+        flushActivity(emptyAIActivityReport({ ai_requests: 5, fetch_count: 5 }));
+        expect(flushCorrelation()).toBe(1);
+        expect(page.querySelector('[data-testid="metric-card-group-correlation"]')).not.toBeNull();
     });
 
     it('labels the active AI report rules', async () => {
@@ -413,7 +490,9 @@ describe('AIAgentsPage', () => {
         expect(instance().showEnrichCallout()).toBe(true);
         const callout = fixture.nativeElement.querySelector('[data-testid="ai-agents-enrich-callout"]');
         expect(callout).not.toBeNull();
-        expect(callout.textContent).toContain('See the crawlers your tracker misses');
+        expect(callout.textContent).toContain(en.aiAgents.enrich.title);
+        expect(callout.textContent).not.toContain(en.aiAgents.enrich.description);
+        expect(callout.querySelector('[data-testid="setup-callout-copy-agent-prompt"]')).not.toBeNull();
         expect(callout.querySelector('a').getAttribute('href')).toBe(DOCS_URL);
         expect(instance().showHealthStrip()).toBe(false);
         expect(instance().showFetchTools()).toBe(false);
@@ -436,6 +515,10 @@ describe('AIAgentsPage', () => {
         expect(instance().showEnrichCallout()).toBe(false);
         expect(fixture.nativeElement.querySelector('[data-testid="ai-agents-enrich-callout"]')).toBeNull();
         expect(fixture.nativeElement.querySelector('app-metric-card-group')).not.toBeNull();
+        const guide = fixture.nativeElement.querySelector('[data-testid="ai-visibility-fetch-depth"]');
+        expect(guide.querySelector('a').getAttribute('href')).toBe(DOCS_URL);
+        expect(guide.querySelector('app-copy-control')).toBeNull();
+        expect(guide.textContent).toContain(en.common.empty.noDataDescription);
         // Nothing to correlate in this range, so the fetch-only endpoints stay untouched.
         httpMock.expectNone(CORRELATION_URL);
     });
@@ -557,7 +640,7 @@ describe('AIAgentsPage', () => {
         expect(correlation?.cards.map((card) => card.title)).toEqual(['AI referral visits by path', 'Opportunity pages', 'Failure hotspots']);
         // Share-of-total is meaningless for correlation rows, so the column is off.
         expect(correlation?.cards.map((card) => card.showShare)).toEqual([false, false, false]);
-        // One grid holds every breakdown, and the standalone correlation section is gone.
+        // Correlation and activity share the primary grid.
         expect(fixture.nativeElement.querySelectorAll('app-metric-card-group').length).toBe(1);
         const headings = [...fixture.nativeElement.querySelectorAll('h2, h3')].map((heading: HTMLElement) => heading.textContent?.trim());
         expect(headings.filter((heading) => heading === 'Fetch-to-visit correlation').length).toBe(0);
@@ -601,7 +684,11 @@ describe('AIAgentsPage', () => {
         expect(card.querySelector('.metric-list__share')).toBeNull();
         expect(values(summary, 'dt')).toEqual(['Matched paths', 'Matched visits', 'Unmatched fetches']);
         expect(values(summary, 'dd')).toEqual(['2', '4', '1']);
-        expect(guidance.textContent).toContain('Within the selected range');
+        const definition = guidance.querySelector('details')!;
+        expect(definition.open).toBe(false);
+        definition.querySelector('summary')!.click();
+        expect(definition.open).toBe(true);
+        expect(definition.textContent).toContain('Within the selected range');
         expect(guidance.textContent).toContain('first AI-referred visit to the same path occurs at fetch time or up to 30 days later');
         expect(guidance.textContent).toContain('Any known AI referrer can match');
         expect(guidance.textContent).toContain('once per path and once overall');
@@ -693,6 +780,8 @@ describe('AIAgentsPage', () => {
         flushActivity(
             emptyAIActivityReport({
                 ai_requests: 52,
+                tracked_hits: 12,
+                referral_visits: 3,
                 fetch_count: 40,
                 paths_crawled: 14,
                 total_bytes: 1024,
@@ -701,12 +790,13 @@ describe('AIAgentsPage', () => {
             })
         );
 
-        expect(instance().kpiCards()[0].value).toBe(52);
+        expect(instance().kpiCards()[2].value).toBe(52);
+        expect(metricButtons()).toHaveLength(3);
         expect(
             instance()
                 .chartConfig()
-                .map((series) => series.key)
-        ).toEqual(['ai_requests', 'referral_visits', 'fetch_count']);
+                .map(({ key }) => key)
+        ).toEqual(['referral_visits', 'tracked_hits', 'fetch_count']);
         expect(instance().showHealthStrip()).toBe(true);
         expect(instance().showFetchTools()).toBe(false);
         expect(instance().showEnrichCallout()).toBe(false);
@@ -778,6 +868,16 @@ describe('AIAgentsPage', () => {
             flushCorrelation(emptyAIFetchCorrelation({ summary: { total_fetches: 120, fetched_paths: 4, correlated_paths: 2, ai_referred_visits: 3, uncorrelated_fetches: 1 } }));
             expect(instance().correlation()).not.toBeNull();
 
+            metricButtons()[0].click();
+            fixture.detectChanges();
+            metricButtons()[1].click();
+            fixture.detectChanges();
+            expect(
+                instance()
+                    .chartConfig()
+                    .map(({ key }) => key)
+            ).toEqual(['fetch_count']);
+
             // A realtime refresh reissues both requests; the correlation one is left open.
             realtimeEvents.next({ type: 'analytics.changed', site_id: 'site-1', kinds: ['ai_fetch'], changed_at: BUCKET, bucket_start: BUCKET, counts: { ai_fetch: 2 } });
             await vi.advanceTimersByTimeAsync(800);
@@ -790,6 +890,11 @@ describe('AIAgentsPage', () => {
 
             expect(instance().showFetchTools()).toBe(false);
             expect(pending[0].cancelled).toBe(true);
+            expect(
+                instance()
+                    .chartConfig()
+                    .map(({ key }) => key)
+            ).toEqual(['referral_visits', 'tracked_hits']);
             expect(instance().correlation()).toBeNull();
         } finally {
             vi.useRealTimers();
@@ -813,7 +918,8 @@ describe('AIAgentsPage', () => {
         fresh[0].flush(emptyAIActivityReport({ ai_requests: 222 }));
         fixture.detectChanges();
 
-        expect(instance().kpiCards()[0].value).toBe(222);
+        expect(instance().kpiCards()[2].value).toBe(222);
+        expect(instance().kpiCards()[1].description).toBe(TestBed.inject(TranslocoService).translate('aiAgents.views.pageviewScope'));
         expect(instance().agentName()).toBe('ClaudeBot');
     });
 

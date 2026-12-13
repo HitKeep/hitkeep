@@ -31,7 +31,10 @@ export class SearchConsolePage {
     protected readonly scope = injectSearchConsoleScope();
     protected readonly canConfigure = computed(() => this.scope()?.manageSite || this.scope()?.manageTeam);
     protected readonly tab = computed(() => {
-        const tab = this.query().get('tab');
+        const query = this.query();
+        const tab = query.get('tab');
+        // Preserve scheduled report links and their global date and path filters.
+        if (!tab && !['range', 'from', 'to', 'filter', 'oauth'].some((key) => query.has(key))) return 'explore';
         return tab === 'explore' || (tab === 'connection' && this.canConfigure()) ? tab : 'performance';
     });
     protected readonly notice = linkedSignal({ source: () => ({ scope: this.scope(), tab: this.tab() }), computation: (): string | null => null });

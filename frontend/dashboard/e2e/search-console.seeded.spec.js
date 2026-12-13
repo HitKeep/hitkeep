@@ -15,7 +15,7 @@ async function useSeededSearchSite(page, locale, domain = "acme-analytics.io") {
 
 test("links a stale report to the team's recovery controls after access is revoked", async ({ page }) => {
     await useSeededSearchSite(page, "en", "search-reconnect.example.com");
-    await login(page, "/search-console");
+    await login(page, "/search-console?tab=performance");
     const report = page.getByTestId("search-console-drilldown");
     await expect(report).toContainText("Authorization revoked");
     await expect(report).toContainText("Data may be out of date.");
@@ -49,12 +49,22 @@ test("explores the published AI audience separately from pages without starting 
     page.on("request", (request) => {
         if (request.method() === "POST" && request.url().includes("/google-search-console/sync-v2")) writes.push(request.method());
     });
-    await login(page, "/search-console?tab=explore");
+    await login(page, "/search-console");
     const report = page.locator("app-search-console-explore");
     const button = (name) => report.getByRole("button", { name, exact: true });
     const group = report.getByRole("group", { name: "Group by" });
     await expect(button("privacy friendly analytics")).toBeVisible();
-    await expect(report.locator("app-kpi-card")).toHaveCount(4);
+    const chart = report.locator("app-search-context-chart");
+    await expect(chart.locator(".kpi")).toHaveCount(4);
+    const sessions = chart.getByRole("button", { name: /Observed sessions/ });
+    const referrals = chart.getByRole("button", { name: /AI referral sessions/ });
+    await expect(sessions).toHaveAttribute("aria-pressed", "true");
+    await referrals.press("Enter");
+    await expect(referrals).toHaveAttribute("aria-pressed", "true");
+    await expect(sessions).toHaveAttribute("aria-pressed", "true");
+    await referrals.press("Space");
+    await expect(referrals).toHaveAttribute("aria-pressed", "false");
+    await expect(report.locator(".sync-controls")).toBeHidden();
     const selectedStyle = (button) =>
         button.evaluate((element) => {
             const { backgroundColor, borderColor, fontWeight } = getComputedStyle(element);
@@ -62,7 +72,7 @@ test("explores the published AI audience separately from pages without starting 
         });
     const activeStyle = await selectedStyle(button("Overall Web"));
     await button("Google AI").click();
-    await expect(report.locator("app-kpi-card")).toHaveCount(3);
+    await expect(report.locator("app-search-context-chart .kpi")).toHaveCount(3);
     await expect(button("Google AI")).toHaveAttribute("aria-pressed", "true");
     await expect.poll(() => selectedStyle(button("Google AI"))).toEqual(activeStyle);
     await expect.poll(() => selectedStyle(button("Overall Web"))).not.toEqual(activeStyle);
@@ -177,10 +187,11 @@ test("keeps legacy Connection and Performance keyboard accessible on a narrow da
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await connection.focus();
     await page.keyboard.press("ArrowLeft");
-    await expect(page.getByRole("tab", { name: "Erkunden", exact: true })).toBeFocused();
-    await page.keyboard.press("ArrowLeft");
     const performance = page.getByRole("tab", { name: "Leistung", exact: true });
     await expect(performance).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByRole("tab", { name: "Erkunden", exact: true })).toBeFocused();
+    await page.keyboard.press("ArrowRight");
     await page.keyboard.press("Enter");
     await expect(performance).toHaveAttribute("aria-selected", "true");
     const report = page.getByTestId("search-console-drilldown");
