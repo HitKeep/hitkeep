@@ -494,6 +494,21 @@ describe('Explore', () => {
         expect(refresh).toHaveBeenCalledTimes(1);
     });
 
+    it('shows one publication time when both timestamps round to the same minute', async () => {
+        performance.mockImplementation((_site, scope, range, _filters, options) => {
+            const report = snapshot(scope, range, options);
+            report.coverage.last_published_at = '2026-06-09T00:00:03Z';
+            return of(report);
+        });
+        const fixture = TestBed.createComponent(SearchConsoleExplore);
+        await fixture.whenStable();
+        const el: HTMLElement = fixture.nativeElement;
+        const overview = el.querySelector('app-kpi-card')?.closest('section');
+        expect(overview?.textContent).toContain(en.searchConsole.explore.published);
+        expect(overview?.textContent).not.toContain(en.searchConsole.explore.imported);
+        expect(el.querySelector('.breakdown')?.textContent).toContain(en.searchConsole.explore.imported);
+    });
+
     it('exposes server ordering and a reversible exact row filter without appearance drilldowns', async () => {
         const fixture = TestBed.createComponent(SearchConsoleExplore);
         await fixture.whenStable();

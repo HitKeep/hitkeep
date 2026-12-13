@@ -55,8 +55,17 @@ test("explores the published AI audience separately from pages without starting 
     const group = report.getByRole("group", { name: "Group by" });
     await expect(button("privacy friendly analytics")).toBeVisible();
     await expect(report.locator("app-kpi-card")).toHaveCount(4);
+    const selectedStyle = (button) =>
+        button.evaluate((element) => {
+            const { backgroundColor, borderColor, fontWeight } = getComputedStyle(element);
+            return [backgroundColor, borderColor, fontWeight];
+        });
+    const activeStyle = await selectedStyle(button("Overall Web"));
     await button("Google AI").click();
     await expect(report.locator("app-kpi-card")).toHaveCount(3);
+    await expect(button("Google AI")).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => selectedStyle(button("Google AI"))).toEqual(activeStyle);
+    await expect.poll(() => selectedStyle(button("Overall Web"))).not.toEqual(activeStyle);
     await expect(group.getByRole("button", { name: "Queries" })).toBeDisabled();
     const pageLink = button("https://acme-analytics.io/docs");
     await expect(pageLink).toBeVisible();

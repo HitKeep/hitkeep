@@ -35,6 +35,18 @@ th:first-child {
     overflow-wrap: anywhere;
 }
 
+@media (max-width: 40rem) {
+    details th,
+    details td {
+        padding-inline: 0.25rem;
+    }
+
+    details th:first-child {
+        min-width: 0;
+        overflow-wrap: normal;
+    }
+}
+
 tbody th {
     font-weight: 500;
 }
@@ -91,6 +103,7 @@ summary:focus-visible,
     overflow-wrap: normal;
 }
 
+.scope-picker button[aria-pressed="true"],
 .breakdown button[aria-pressed="true"] {
     background: var(--p-highlight-background);
     border-color: var(--p-primary-color);
