@@ -121,7 +121,7 @@ func (h *handler) handleVisibleTime(quota *visibleTimeQuota) http.HandlerFunc {
 		}
 
 		visitor := h.browserVisitor(r, site.ID)
-		if !h.allowBrowserTraffic(w, site.ID, blocking.TrafficExclusionContext{
+		if !h.allowBrowserTraffic(w, r, site.ID, blocking.TrafficExclusionContext{
 			IP:          visitor.ip,
 			CountryCode: visitor.country,
 			UserAgent:   r.UserAgent(),
