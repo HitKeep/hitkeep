@@ -622,7 +622,6 @@
                 "title": "Alle zugänglichen Sites",
                 "description": "Lade Analysedaten für jede Site herunter, auf die du Zugriff hast.",
                 "primaryAction": "Alle Sites herunterladen",
-                "otherFormats": "Weitere Formate",
                 "success": "Analytics-Export für alle zugänglichen Sites wurde heruntergeladen.",
                 "error": "Export fehlgeschlagen. Bitte erneut versuchen."
             },
@@ -886,7 +885,8 @@
             "edit": "Edit",
             "delete": "Löschen",
             "archive": "Archive",
-            "remove": "Entfernen"
+            "remove": "Entfernen",
+            "otherFormats": "Weitere Formate"
         },
         "previous": "Zurück",
         "next": "Weiter",

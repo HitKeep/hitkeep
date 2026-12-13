@@ -16,7 +16,7 @@ test("export format menus download all-sites and per-site takeouts", async ({ pa
         await expect(page.getByRole("heading", { name: /^Alle zugänglichen Sites$/ })).toBeVisible();
         await expect(page.getByRole("heading", { name: /^Site-Exporte$/ })).toBeVisible();
 
-        const allSitesMenu = page.locator('[data-testid="all-sites-export-primary"] .p-splitbutton-dropdown').first();
+        const allSitesMenu = page.getByRole("button", { name: "Weitere Formate", exact: true });
         await expect(allSitesMenu).toBeVisible();
         await allSitesMenu.click();
 
@@ -29,7 +29,7 @@ test("export format menus download all-sites and per-site takeouts", async ({ pa
         const siteRow = page.locator(".site-export-row").filter({ hasText: extraSite.domain }).first();
         await expect(siteRow).toBeVisible();
 
-        const siteExportMenu = siteRow.locator(".p-splitbutton-dropdown").first();
+        const siteExportMenu = siteRow.getByRole("button", { name: `Weitere Formate · ${extraSite.domain}`, exact: true });
         await expect(siteExportMenu).toBeVisible();
         await siteExportMenu.click();
 

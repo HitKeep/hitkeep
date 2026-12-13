@@ -622,7 +622,6 @@
                 "title": "Todos os sites acessíveis",
                 "description": "Baixe dados analíticos de todos os sites que você pode acessar.",
                 "primaryAction": "Baixar todos os sites",
-                "otherFormats": "Outros formatos",
                 "success": "Exportação de dados analíticos de todos os sites acessíveis baixada.",
                 "error": "A exportação falhou. Tente novamente."
             },
@@ -886,7 +885,8 @@
             "refresh": "Atualizar",
             "retry": "Tentar novamente",
             "save": "Salvar",
-            "more": "Mais ações"
+            "more": "Mais ações",
+            "otherFormats": "Outros formatos"
         },
         "yes": "Sim",
         "no": "Não",

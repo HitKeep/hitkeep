@@ -622,7 +622,6 @@
                 "title": "Alle toegankelijke sites",
                 "description": "Download analytics-gegevens voor elke site waartoe je toegang hebt.",
                 "primaryAction": "Alle sites downloaden",
-                "otherFormats": "Andere formaten",
                 "success": "Alle toegankelijke export van siteanalyses gedownload.",
                 "error": "Exporteren is mislukt. Probeer het opnieuw."
             },
@@ -886,7 +885,8 @@
             "edit": "Edit",
             "delete": "Verwijderen",
             "archive": "Archive",
-            "remove": "Verwijderen"
+            "remove": "Verwijderen",
+            "otherFormats": "Andere formaten"
         },
         "yes": "Ja",
         "no": "Nee",

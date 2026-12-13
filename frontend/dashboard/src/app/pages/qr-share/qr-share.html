@@ -70,7 +70,16 @@
                         <p class="mt-1 text-sm font-normal text-muted-color">{{ "qrCodes.analytics.opensDescription" | transloco }}</p>
                     </div>
                     <div class="qr-share-actions">
-                        <p-splitbutton icon="pi pi-download" [label]="'qrCodes.actions.takeout' | transloco" size="small" severity="secondary" [model]="takeoutMenuItems()" appendTo="body" (onClick)="exportTakeout('xlsx')" />
+                        <p-splitbutton
+                            icon="pi pi-download"
+                            [label]="'qrCodes.actions.takeout' | transloco"
+                            size="small"
+                            severity="secondary"
+                            [expandAriaLabel]="('common.actions.otherFormats' | transloco) + ' · ' + ('qrCodes.actions.takeout' | transloco)"
+                            [model]="takeoutMenuItems()"
+                            appendTo="body"
+                            (onClick)="exportTakeout('xlsx')"
+                        />
                     </div>
                 </div>
                 @if (takeoutFailed()) {

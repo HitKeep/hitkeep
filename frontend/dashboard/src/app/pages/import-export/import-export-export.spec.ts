@@ -32,6 +32,7 @@ describe('ImportExportExportPage', () => {
                         en: {
                             imports: { ga4: en.imports.ga4 },
                             common: {
+                                actions: { otherFormats: 'Other formats' },
                                 exportFormats: {
                                     csv: 'CSV',
                                     xlsx: 'XLSX',
@@ -48,7 +49,6 @@ describe('ImportExportExportPage', () => {
                                         title: 'All accessible sites',
                                         description: 'Download analytics data for every site you can access.',
                                         primaryAction: 'Download all sites',
-                                        otherFormats: 'Other formats',
                                         success: 'All accessible site analytics export downloaded.',
                                         error: 'Export failed. Try again.'
                                     },
@@ -126,6 +126,12 @@ describe('ImportExportExportPage', () => {
         expect(createObjectURLSpy).toHaveBeenCalled();
         expect(clickSpy).toHaveBeenCalled();
         expect(revokeObjectURLSpy).toHaveBeenCalledWith('blob:test-url');
+    });
+
+    it('names each format menu with its export scope', () => {
+        setSites([site('site-1', 'alpha.example.com')]);
+        const controls = fixture.nativeElement.querySelectorAll('.p-splitbutton-dropdown') as NodeListOf<HTMLButtonElement>;
+        expect(Array.from(controls, (control) => control.getAttribute('aria-label'))).toEqual(['Other formats', 'Other formats · alpha.example.com']);
     });
 
     it('keeps per-site rows usable while the all-sites export is pending', () => {
