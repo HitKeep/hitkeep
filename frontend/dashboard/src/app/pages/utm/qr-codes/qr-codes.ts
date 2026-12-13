@@ -1,6 +1,6 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal } from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { rxResource, takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormControl, FormGroup, FormsModule, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
@@ -26,17 +26,17 @@ import { ReportRangeToolbar } from '@components/report-range-toolbar/report-rang
 import { AppTable, AppTableCell, AppTableColumn } from '@components/table/table';
 import { TableRowActionItem } from '@components/table-row-actions/table-row-actions';
 import { KpiCard } from '@features/analytics/components/kpi-card';
-import { MetricCardGroup, MetricCardGroupTab } from '@features/analytics/components/metric-card-group';
-import { SeriesChart, SeriesChartPoint, SeriesDefinition } from '@features/analytics/components/series-chart';
+import { MetricCardGroup } from '@features/analytics/components/metric-card-group';
+import { SeriesChart } from '@features/analytics/components/series-chart';
 import { QRCodePreview } from '@features/qr/qr-code-preview';
 import { SiteSelectOption } from '@features/sites/components/site-select-option';
 import { SiteService } from '@features/sites/services/site.service';
-import { MetricStat, QRCode, QRCodeRequest, QRCodeShareLink, QRCodeStyle, QRCodeSummary, Site } from '@models/analytics.types';
+import { MetricStat, QRCode, QRCodeRequest, QRCodeShareLink, QRCodeStyle, Site } from '@models/analytics.types';
 import { QRCodesService, buildQRCodeDestination, qrExportFilename } from '@services/qr-codes.service';
 import { ShareService } from '@services/share.service';
 import { injectReportRange } from '@services/report-range-preferences.service';
+import { injectQRAnalytics } from './qr-analytics';
 
-type QRMetricGroup = 'pages' | 'referrers' | 'devices' | 'countries';
 type QRExportSize = 1024 | 2048 | 4096;
 
 interface ShareNotice {
@@ -101,15 +101,17 @@ export class QRCodesPage {
     private readonly confirmation = inject(ConfirmationService);
     private readonly reportRange = injectReportRange();
 
-    protected readonly qrs = signal<QRCode[]>([]);
-    protected readonly summary = signal<QRCodeSummary | null>(null);
-    protected readonly openSeries = signal<SeriesChartPoint[]>([]);
+    protected readonly campaigns = rxResource({
+        params: () => {
+            const siteID = this.siteService.activeSite()?.id;
+            return siteID ? { siteID, token: this.share.token() } : undefined;
+        },
+        stream: ({ params }) => this.service.list(params.siteID)
+    });
+    protected readonly qrs = computed(() => (this.campaigns.hasValue() ? this.campaigns.value() : []));
     protected readonly shares = signal<QRCodeShareLink[]>([]);
-    protected readonly isLoading = signal(false);
-    protected readonly isStatsLoading = signal(false);
     protected readonly isSaving = signal(false);
     protected readonly isUploading = signal(false);
-    protected readonly errorKey = signal<string | null>(null);
     protected readonly saveErrorKey = signal<string | null>(null);
     protected readonly selectedFile = signal<File | null>(null);
     protected readonly selectedFilePreviewURL = signal<string | null>(null);
@@ -140,8 +142,6 @@ export class QRCodesPage {
     protected readonly shareActionLoading = (link: QRCodeShareLink) => this.deletingShareID() === link.id;
     protected readonly pageNotice = signal<ShareNotice | null>(null);
 
-    private listRequestID = 0;
-    private statsRequestID = 0;
     private sharesRequestID = 0;
 
     protected readonly qrID = input<string>();
@@ -168,10 +168,21 @@ export class QRCodesPage {
 
     protected readonly selectedQR = computed(() => {
         const id = this.qrID();
-        const items = this.qrs();
-        if (id) return items.find((qr) => qr.id === id) ?? null;
-        return null;
+        const siteID = this.siteService.activeSite()?.id;
+        if (!id || !siteID || this.campaigns.isLoading()) return null;
+        return this.qrs().find((qr) => qr.id === id && qr.site_id === siteID) ?? null;
     });
+    protected readonly stats = injectQRAnalytics(
+        () => {
+            const qr = this.selectedQR();
+            const period = this.reportRange.currentDateRange();
+            return qr && period ? { qr, period } : undefined;
+        },
+        ({ qr, period }) => ({
+            summary: this.service.summary(qr.site_id, qr.id, period.from, period.to),
+            opens: this.service.openSeries(qr.site_id, qr.id, period.from, period.to)
+        })
+    );
 
     protected readonly dotOptions = computed(() =>
         QR_DOT_OPTIONS.map((value) => ({
@@ -203,93 +214,22 @@ export class QRCodesPage {
         return `${this.service.assetURL(qr.site_id, qr.id)}?v=${encodeURIComponent(qr.updated_at)}`;
     });
 
-    protected readonly kpis = computed(() => {
-        this.activeLanguage();
-        const summary = this.summary();
-        const loading = this.isStatsLoading();
-        return [
-            {
-                label: this.transloco.translate('qrCodes.kpis.opens'),
-                value: summary?.open_count ?? 0,
-                loading
-            },
-            {
-                label: this.transloco.translate('dashboard.kpis.pageviews'),
-                value: summary?.pageviews ?? 0,
-                loading
-            },
-            {
-                label: this.transloco.translate('dashboard.traffic.visitors'),
-                value: summary?.visitors ?? 0,
-                loading
-            }
-        ];
-    });
-
-    protected readonly openSeriesConfig = computed<SeriesDefinition[]>(() => {
-        this.activeLanguage();
-        return [
-            {
-                key: 'opens',
-                label: this.transloco.translate('qrCodes.kpis.opens'),
-                color: '#2563eb',
-                gradientFrom: 'rgba(37, 99, 235, 0.22)',
-                gradientTo: 'rgba(37, 99, 235, 0.02)'
-            }
-        ];
-    });
-
-    protected readonly metricTabs = computed<MetricCardGroupTab<QRMetricGroup>[]>(() => {
-        this.activeLanguage();
-        const summary = this.summary();
-        const loading = this.isStatsLoading();
-        return [
-            {
-                id: 'qr',
-                label: this.transloco.translate('qrCodes.analytics.fullAnalytics'),
-                icon: 'pi-chart-line',
-                cards: [
-                    { id: 'pages', title: this.transloco.translate('common.metrics.topPages'), icon: 'pi-file', data: summary?.top_pages ?? [], isLoading: loading },
-                    { id: 'referrers', title: this.transloco.translate('common.metrics.topReferrers'), icon: 'pi-link', data: summary?.top_referrers ?? [], isLoading: loading },
-                    { id: 'devices', title: this.transloco.translate('common.metrics.devices'), icon: 'pi-desktop', data: summary?.top_devices ?? [], isLoading: loading },
-                    { id: 'countries', title: this.transloco.translate('common.metrics.countries'), icon: 'pi-globe', data: summary?.top_countries ?? [], isLoading: loading, showCountryFlags: true, showCountryNames: true }
-                ]
-            }
-        ];
-    });
-
     constructor() {
         this.destroyRef.onDestroy(() => this.clearSelectedFile());
 
         effect(() => {
-            const site = this.siteService.activeSite();
-            this.loadList(site?.id ?? null);
-        });
-
-        effect(() => {
-            const site = this.siteService.activeSite();
-            const qr = this.selectedQR();
-            const range = this.currentDateRange();
-            if (!site || !qr || !range) {
-                this.summary.set(null);
-                this.openSeries.set([]);
-                this.shares.set([]);
-                return;
-            }
-            this.loadStats(site.id, qr.id, range.from, range.to);
-            this.loadShares(site.id, qr.id);
+            this.siteService.activeSite();
+            this.share.token();
+            this.qrID();
+            this.sharesRequestID++;
+            this.shares.set([]);
+            this.sharesLoading.set(false);
+            this.onShareDialogVisibleChange(false);
         });
     }
 
     protected refresh(): void {
-        const site = this.siteService.activeSite();
-        this.loadList(site?.id ?? null);
-        const qr = this.selectedQR();
-        const range = this.currentDateRange();
-        if (site && qr && range) {
-            this.loadStats(site.id, qr.id, range.from, range.to);
-            this.loadShares(site.id, qr.id);
-        }
+        this.campaigns.reload();
     }
 
     protected openCreate(): void {
@@ -661,66 +601,6 @@ export class QRCodesPage {
         );
     }
 
-    private loadList(siteID: string | null): void {
-        const requestID = ++this.listRequestID;
-        this.qrs.set([]);
-        this.summary.set(null);
-        this.openSeries.set([]);
-        if (!siteID) return;
-
-        this.isLoading.set(true);
-        this.errorKey.set(null);
-        this.service
-            .list(siteID)
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe({
-                next: (qrs) => {
-                    if (requestID !== this.listRequestID) return;
-                    this.qrs.set(qrs);
-                },
-                error: () => {
-                    if (requestID !== this.listRequestID) return;
-                    this.errorKey.set('qrCodes.errors.load');
-                },
-                complete: () => {
-                    if (requestID === this.listRequestID) this.isLoading.set(false);
-                }
-            });
-    }
-
-    private loadStats(siteID: string, qrID: string, from: string, to: string): void {
-        const requestID = ++this.statsRequestID;
-        this.isStatsLoading.set(true);
-        this.service
-            .summary(siteID, qrID, from, to)
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe({
-                next: (summary) => {
-                    if (requestID !== this.statsRequestID) return;
-                    this.summary.set(summary);
-                },
-                error: () => {
-                    if (requestID !== this.statsRequestID) return;
-                    this.errorKey.set('qrCodes.errors.stats');
-                },
-                complete: () => {
-                    if (requestID === this.statsRequestID) this.isStatsLoading.set(false);
-                }
-            });
-        this.service
-            .openSeries(siteID, qrID, from, to)
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe({
-                next: (points) => {
-                    if (requestID !== this.statsRequestID) return;
-                    this.openSeries.set(points.map((point) => ({ time: point.time, opens: point.opens })));
-                },
-                error: () => {
-                    if (requestID === this.statsRequestID) this.errorKey.set('qrCodes.errors.stats');
-                }
-            });
-    }
-
     private loadShares(siteID: string, qrID: string): void {
         if (this.isShareMode()) return;
         const requestID = ++this.sharesRequestID;
@@ -735,7 +615,7 @@ export class QRCodesPage {
                 },
                 error: () => {
                     if (requestID === this.sharesRequestID) {
-                        this.errorKey.set('qrCodes.errors.share');
+                        this.shareNotice.set({ kind: 'error', key: 'qrCodes.errors.share' });
                         this.sharesLoading.set(false);
                     }
                 },
@@ -849,10 +729,6 @@ export class QRCodesPage {
             warnings.push(this.transloco.translate('qrCodes.warnings.reservedParam'));
         }
         return warnings;
-    }
-
-    private currentDateRange(): { from: string; to: string } | null {
-        return this.reportRange.currentDateRange();
     }
 
     private urlValidator(control: AbstractControl<string>): ValidationErrors | null {
