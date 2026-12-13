@@ -71,9 +71,9 @@ export function injectExploreReport() {
         return { site: user.site.id, property: mapping.property_uri, revision: mapping.mapping_revision, scope: scope(), manager: user.manageSite && mapping.can_manage };
     });
 
-    const week = settledWeek();
-    const range = signal(week);
-    const valid = computed(() => validRange(range(), week.to));
+    const range = signal(settledWeek());
+    const latestDay = signal(range().to);
+    const valid = computed(() => validRange(range(), latestDay()));
     const filters = linkedSignal<ExactFilters>(() => {
         target();
         return {};
@@ -94,6 +94,7 @@ export function injectExploreReport() {
     const refreshKey = signal(0);
 
     function reload() {
+        latestDay.set(settledWeek().to);
         if (!target()) retryKey.update((key) => key + 1);
         else refreshKey.update((key) => key + 1);
     }
@@ -184,6 +185,7 @@ export function injectExploreReport() {
     }
 
     function setRange(value: PacificRange) {
+        latestDay.set(settledWeek().to);
         range.set(value);
         changeTable({});
     }
@@ -212,5 +214,5 @@ export function injectExploreReport() {
         })
     );
 
-    return { state, target, scope, week, range, valid, setRange, activeFilters, filter, clearFilters, table: table.asReadonly(), canSelectTable, selectTable, changeTable, report, page, loading, error, reload };
+    return { state, target, scope, latestDay: latestDay.asReadonly(), range, valid, setRange, activeFilters, filter, clearFilters, table: table.asReadonly(), canSelectTable, selectTable, changeTable, report, page, loading, error, reload };
 }

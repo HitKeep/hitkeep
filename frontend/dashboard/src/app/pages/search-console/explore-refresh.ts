@@ -76,6 +76,8 @@ export function injectExploreRefresh(view: ReturnType<typeof injectExploreReport
     effect((cleanup) => {
         const target = view.target();
         checkKey();
+        // A tab reopened after Pacific midnight may have a new eligible day.
+        view.latestDay();
         checking.set(false);
         if (!target?.manager) return;
         checking.set(true);

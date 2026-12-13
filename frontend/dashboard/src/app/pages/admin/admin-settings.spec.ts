@@ -2,11 +2,14 @@ import { signal } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { TranslocoTestingModule } from '@jsverse/transloco';
+import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { ConfirmationService } from '@openng/optimus-ui/api';
 import { provideRouter } from '@angular/router';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { vi } from 'vitest';
+
+import en from '../../../../public/i18n/en.json';
+import nl from '../../../../public/i18n/nl.json';
 
 import { INSTANCE_CAPABILITIES } from '@core/access/capabilities';
 import { AccessService } from '@services/access.service';
@@ -723,22 +726,9 @@ describe('AdminSettings rendered system status', () => {
             imports: [
                 AdminSettings,
                 TranslocoTestingModule.forRoot({
-                    langs: {
-                        en: {
-                            admin: {
-                                system: {
-                                    health: {
-                                        ip2locationAttribution: 'HitKeep uses the IP2Location LITE database for IP geolocation.'
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    translocoConfig: {
-                        availableLangs: ['en'],
-                        defaultLang: 'en'
-                    },
-                    preloadLangs: true
+                    langs: { en, nl },
+                    preloadLangs: true,
+                    translocoConfig: { availableLangs: ['en', 'nl'], defaultLang: 'en', reRenderOnLangChange: true }
                 })
             ],
             providers: [
@@ -799,14 +789,14 @@ describe('AdminSettings rendered system status', () => {
             is_leader: true
         });
         httpMock.expectOne('/api/admin/system/search-console').flush({
-            status: 'disabled',
-            credentials_status: 'missing',
+            status: 'degraded',
+            credentials_status: 'configured',
             worker_status: 'disabled',
-            sync_status: 'idle',
-            connected_teams: 0,
-            mapped_sites: 0,
-            pending_syncs: 0,
-            running_syncs: 0,
+            sync_status: 'running',
+            connected_teams: 1,
+            mapped_sites: 7,
+            pending_syncs: 2,
+            running_syncs: 3,
             failed_syncs: 0,
             needs_attention_syncs: 0
         });
@@ -843,6 +833,26 @@ describe('AdminSettings rendered system status', () => {
         });
         httpMock.expectOne('/api/admin/system/report').flush('# HitKeep System Report');
     }
+
+    it('labels both queued and running Search Console syncs in the Dutch operator total', () => {
+        const fixture = TestBed.createComponent(AdminSettings);
+        fixture.detectChanges();
+        flushRuntimeStatusRequests();
+        fixture.detectChanges();
+        const card = fixture.nativeElement.querySelector('[aria-labelledby="runtime-search-console-title"]') as HTMLElement;
+        const valueFor = (label: string) => {
+            const field = Array.from(card.querySelectorAll('dt, .admin-metric span')).find((item) => item.textContent?.trim() === label);
+            return field?.nextElementSibling?.textContent?.trim();
+        };
+        expect(valueFor('Queued or running')).toBe('5');
+
+        TestBed.inject(TranslocoService).setActiveLang('nl');
+        fixture.detectChanges();
+        expect(valueFor('In de wachtrij of bezig')).toBe('5');
+        expect(valueFor('Gekoppelde sites')).toBe('7');
+        expect(valueFor('Achtergrondproces')).toBe('Uitgeschakeld');
+        expect(valueFor('Synchronisatie')).toBe('Bezig');
+    });
 
     it('shows public IP2Location attribution on the runtime status card', () => {
         const fixture = TestBed.createComponent(AdminSettings);

@@ -2998,10 +2998,10 @@
                 "title": "Search Console",
                 "credentials": "Zugangsdaten",
                 "worker": "Worker",
-                "sync": "Sync",
+                "sync": "Synchronisierung",
                 "connectedTeams": "Verbundene Teams",
                 "mappedSites": "Zugeordnete Sites",
-                "inFlight": "Laufend",
+                "inFlight": "Ausstehend oder aktiv",
                 "issues": "Probleme",
                 "lastAttempt": "Letzter Versuch",
                 "lastSuccess": "Letzter Erfolg",
@@ -3009,7 +3009,7 @@
                 "status": {
                     "healthy": "Fehlerfrei",
                     "idle": "Inaktiv",
-                    "syncing": "Synchronisiert",
+                    "syncing": "Synchronisierung läuft",
                     "degraded": "Eingeschränkt",
                     "needs_attention": "Aufmerksamkeit nötig",
                     "not_configured": "Nicht konfiguriert"
@@ -3990,7 +3990,7 @@
             },
             "actions": {
                 "refresh": "Aktualisieren",
-                "docs": "Setup-Doku",
+                "docs": "Einrichtungsanleitung",
                 "connect": "Verbinden",
                 "reconnect": "Erneut verbinden",
                 "disconnect": "Trennen",
@@ -4000,7 +4000,7 @@
                 "confirmRemoveMapping": "Zuordnung entfernen?",
                 "syncNow": "Jetzt synchronisieren",
                 "syncRequesting": "Wird angefordert...",
-                "syncQueued": "Eingereiht",
+                "syncQueued": "In der Warteschlange",
                 "syncRunning": "Läuft"
             },
             "sync": {
@@ -4010,10 +4010,10 @@
                 "failed": "Fehlgeschlagen",
                 "needs_attention": "Aufmerksamkeit nötig",
                 "idle": "Noch kein Sync",
-                "manualPending": "Manueller Sync eingereiht.",
-                "queuedFeedback": "Sync eingereiht.",
-                "runningFeedback": "Sync läuft.",
-                "succeededWithRange": "{{start}}-{{end}} importiert.",
+                "manualPending": "Die manuelle Synchronisierung steht in der Warteschlange.",
+                "queuedFeedback": "Synchronisierung in der Warteschlange.",
+                "runningFeedback": "Synchronisierung läuft.",
+                "succeededWithRange": "Daten vom {{start}} bis zum {{end}} importiert.",
                 "noHistory": "Noch keine Importe.",
                 "quota_limited": "Kontingent begrenzt",
                 "authorization_revoked": "Autorisierung widerrufen",
@@ -4040,7 +4040,7 @@
                 "noMappingSync": "Ordne zuerst eine Search-Console-Property zu.",
                 "syncRequested": "Sync angefordert.",
                 "disconnectSuccess": "Getrennt.",
-                "reconnectHint": "Erneut verbinden, um Zugriff zu erneuern."
+                "reconnectHint": "Verbinde Search Console erneut, um den Zugriff wiederherzustellen."
             },
             "confirm": {
                 "disconnectMessage": "Wenn du die Verbindung trennst, stoppen die Importe für alle Sites, die diese Teamverbindung nutzen. Importierte Daten bleiben verfügbar.",
@@ -4055,7 +4055,7 @@
                 "disconnect": "Trennen fehlgeschlagen.",
                 "properties": "Properties nicht verfügbar.",
                 "apiDisabled": "Search-Console-API aktivieren und aktualisieren.",
-                "reconnect": "Erneut verbinden, um Zugriff zu erneuern.",
+                "reconnect": "Verbinde Search Console erneut, um den Zugriff wiederherzustellen.",
                 "propertyAccess": "Property-Zugriff verloren.",
                 "mapping": "Zuordnung nicht verfügbar.",
                 "mapProperty": "Zuordnung fehlgeschlagen.",
@@ -4106,7 +4106,7 @@
         },
         "landings": {
             "open": "Erfasste Einstiege aus allen Quellen anzeigen",
-            "title": "HitKeep · Alle erfassten Einstiege für diese Website und diesen Pfad",
+            "title": "Erfasste Einstiege",
             "back": "Zurück zu Erkunden",
             "sources": "Diese Sitzungen umfassen alle Zugriffsquellen, unabhängig von den Search Console-Filtern. Sie lassen sich keinen einzelnen Google-Klicks oder Suchanfragen zuordnen.",
             "timing": "HitKeep fasst Hosts mit und ohne www zusammen und ignoriert URL-Parameter. Nur Aktivitäten im jeweiligen Zeitraum nach Pazifikzeit zählen. Eine Einzelseitensitzung hat in diesem Zeitraum genau einen erfassten Seitenaufruf.",
@@ -4124,10 +4124,10 @@
         },
         "explore": {
             "title": "Erkunden",
-            "intro": "Erkunden zeigt lokal gespeicherte endgültige Google-Daten. Jede Ansicht wird unabhängig von den geplanten Webberichten unter „Leistung“ aktualisiert. Es gilt die Pazifikzeit.",
+            "intro": "Endgültige Google-Daten nach pazifischer Zeit. Jeder Bericht wird unabhängig vom Tab „Leistung“ aktualisiert.",
             "overall": "Web insgesamt",
             "generativeAi": "Google KI",
-            "ai": "KI-Modus und Übersichten mit KI sind zusammen in „Web insgesamt“ enthalten. Nur einmal zählen. Google meldet Seiten, Länder und Geräte ohne Suchanfragen oder Position. KI-Verweise und Zitate Dritter sind eigene Messgrößen.",
+            "ai": "„Web insgesamt“ enthält den KI-Modus und Übersichten mit KI. Google fasst beide hier zusammen, ohne Suchanfragen oder Positionen. KI-Verweise und Zitate sind separate Messwerte.",
             "aiFilters": "Filtere nach Land, Gerät oder beidem. Entferne die Filter, um zwischen Seiten und Zielgruppen zu wechseln.",
             "scopeReset": "Beim Wechsel zwischen „Web insgesamt“ und „Google KI“ werden deine Filter entfernt.",
             "from": "Von",
