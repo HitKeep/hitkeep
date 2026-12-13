@@ -1,5 +1,7 @@
 package system
 
+import "maps"
+
 func openAPIV1DataForSEOPaths() map[string]any {
 	const base = "/api/user/teams/{id}/integrations/dataforseo"
 	const access = "Requires a human session with team.manage_integrations on the active team (owner or admin). "
@@ -12,7 +14,7 @@ func openAPIV1DataForSEOPaths() map[string]any {
 		"properties": map[string]any{
 			"team_id":         id,
 			"revision":        id,
-			"available":       map[string]any{"type": "boolean", "description": "Persistent encryption is configured and any stored credentials can be opened. Required for testing, saving and loading markets. Disconnecting an existing connection does not require encryption."},
+			"available":       map[string]any{"type": "boolean", "description": "Persistent encryption is configured and any stored credentials can be opened. Required for testing, saving, loading markets and checking citations. Disconnecting an existing connection does not require encryption."},
 			"connected":       map[string]any{"type": "boolean", "description": "A validated pair is stored. This does not check current provider access."},
 			"last_checked_at": map[string]any{"type": []string{"string", "null"}, "format": "date-time", "description": "Successful validation at save time, or null when disconnected."},
 		},
@@ -92,7 +94,33 @@ func openAPIV1DataForSEOPaths() map[string]any {
 	marketResponses := responses(markets, false, true)
 	marketResponses["200"] = jsonSchemaResp("Supported markets for the saved team connection", markets)
 	marketResponses["409"] = failure("No saved connection, stale revision or changed team selection. Reload status.", "stale_revision")
+	selection := map[string]any{
+		"revision": id, "site_id": id,
+		"domain":        map[string]any{"type": "string", "minLength": 1, "maxLength": 63, "description": "Exact current public site host, without scheme or www prefix. Subdomains excluded."},
+		"location_code": map[string]any{"type": "integer", "format": "int32", "minimum": 1},
+		"language_code": map[string]any{"type": "string", "pattern": "^[a-z]{2}(-[A-Z]{2})?$"},
+		"platform":      map[string]any{"type": "string", "enum": []string{"google", "chat_gpt"}, "description": "Google AI Overviews or ChatGPT."},
+	}
+	citationInput := maps.Clone(selection)
+	citationInput["request_id"] = id
+	citationInput["confirm_paid"] = map[string]any{"type": "boolean", "const": true}
+	citationRequest := jsonBody(map[string]any{"type": "object", "additionalProperties": false, "properties": citationInput,
+		"required": []string{"revision", "request_id", "site_id", "domain", "location_code", "language_code", "platform", "confirm_paid"}})
+	count := map[string]any{"type": "integer", "format": "int64", "minimum": 0, "maximum": 9007199254740991}
+	selection["team_id"] = id
+	selection["mentions"] = count
+	selection["ai_search_volume"] = count
+	selection["cost_usd"] = map[string]any{"type": "number", "minimum": 0}
+	citationOutput := map[string]any{"type": "object", "additionalProperties": false, "properties": selection,
+		"required": []string{"team_id", "revision", "site_id", "domain", "location_code", "language_code", "platform", "mentions", "ai_search_volume", "cost_usd"}}
+	citationResponses := responses(citationOutput, true, true)
+	citationResponses["200"] = jsonSchemaResp("Source citations, estimated AI search volume and provider-reported task cost in USD for one exact market.", citationOutput)
+	citationResponses["409"] = failure("Connection or domain changed, or this confirmation was already used. Check provider billing before another lookup.", "stale_revision", "duplicate_request")
+	citationResponses["502"] = failure("Unverified or missing result. A charge may still have occurred.", "provider_unavailable")
 	return map[string]any{
+		base + "/citations": map[string]any{
+			"post": op([]string{"Integrations"}, "Check AI source citations", access+"Also requires site.manage_team on the selected site. Confirm a paid lookup with a fresh request UUID. After a free market check, sends one domain, market and platform to DataForSEO LLM Mentions Target Metrics Lite with source-only matching and a one-row limit. Records the request ID for duplicate protection in the team audit log. Results are not saved. An interrupted or failed response can still incur a charge. Never retry automatically.", secCookie(), []any{team}, citationRequest, citationResponses),
+		},
 		base + "/status": map[string]any{
 			"get": op([]string{"Integrations"}, "Get DataForSEO status", access+"Reads local status without contacting DataForSEO.", secCookie(), []any{team}, nil, responses(status, false, false)),
 		},
