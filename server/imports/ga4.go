@@ -26,7 +26,11 @@ func (h *handler) handleGA4Views() http.HandlerFunc {
 			return
 		}
 		job, err := h.ctx.Store.GetSiteImport(r.Context(), siteID, importID)
-		if err != nil || job == nil || job.Provider != importables.ProviderGA4 || job.Status != database.ImportStatusCompleted {
+		if err != nil {
+			writeImportLookupError(w, r, err, "GA4 history not found")
+			return
+		}
+		if job == nil || job.Provider != importables.ProviderGA4 || job.Status != database.ImportStatusCompleted {
 			http.Error(w, "GA4 history not found", http.StatusNotFound)
 			return
 		}

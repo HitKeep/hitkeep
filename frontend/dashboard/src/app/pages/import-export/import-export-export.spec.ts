@@ -7,6 +7,7 @@ import { SiteService } from '@features/sites/services/site.service';
 import { MenuItem } from '@openng/optimus-ui/api';
 import { vi } from 'vitest';
 
+import en from '../../../../public/i18n/en.json';
 import { ImportExportExportPage } from './import-export-export';
 import { TranslocoHttpLoader } from '../../transloco-loader';
 
@@ -29,6 +30,7 @@ describe('ImportExportExportPage', () => {
                 TranslocoTestingModule.forRoot({
                     langs: {
                         en: {
+                            imports: { ga4: en.imports.ga4 },
                             common: {
                                 exportFormats: {
                                     csv: 'CSV',
@@ -93,6 +95,12 @@ describe('ImportExportExportPage', () => {
         expect(text).toContain('Download analytics data for every site you can access.');
         expect(text).not.toContain('account export');
         expect(text).not.toContain('profile export');
+    });
+
+    it('explains the GA4 exclusion for both export scopes without fetching private import data', () => {
+        setSites([site('site-1', 'alpha.example.com')]);
+        expect(fixture.nativeElement.textContent).toContain(en.imports.ga4.takeout);
+        httpMock.expectNone((request) => request.url.includes('/import'));
     });
 
     it('downloads all accessible sites as xlsx by default and blocks double-submit while pending', () => {

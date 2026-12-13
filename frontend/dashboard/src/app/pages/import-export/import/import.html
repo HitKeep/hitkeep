@@ -1,21 +1,28 @@
-<div class="imports-page flex h-full w-full flex-col bg-[var(--p-surface-ground)] transition-colors duration-200">
+<div class="imports-page @container flex h-full w-full flex-col bg-[var(--p-surface-ground)] transition-colors duration-200">
     @if (!activeSite()) {
     <app-page-state titleKey="common.noSiteSelected" messageKey="imports.noSiteDescription" icon="pi pi-globe" />
     } @else if (!canImport()) {
     <app-page-state titleKey="imports.permission.title" messageKey="imports.permission.description" icon="pi pi-lock" />
     } @else {
-    <div class="grid w-full grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <div class="grid w-full grid-cols-1 gap-6 @min-[100rem]:grid-cols-2">
         <p-card styleClass="imports-card shadow-sm border border-surface-200 dark:border-surface-700 surface-card">
             <section class="space-y-5" aria-labelledby="imports-flow-title">
                 <div class="flex flex-col gap-3 border-b border-surface-200 pb-5 dark:border-surface-700 md:flex-row md:items-start md:justify-between">
                     <h2 id="imports-flow-title" class="m-0 text-lg font-semibold">{{ "imports.flow.title" | transloco }}</h2>
                     @if (currentJob()) {
-                    <p-button [label]="'imports.actions.newImport' | transloco" icon="pi pi-plus" severity="secondary" size="small" [outlined]="true" (onClick)="resetFlow()" />
+                    <p-button [label]="'imports.actions.newImport' | transloco" icon="pi pi-plus" severity="secondary" size="small" [outlined]="true" [disabled]="isBusy()" (onClick)="resetFlow()" />
                     }
                 </div>
 
                 @if (errorMessage()) {
                 <p-message severity="error" styleClass="w-full">{{ errorMessage() }}</p-message>
+                } @if (ga4Notice(); as notice) {
+                <p-message severity="error" styleClass="w-full">
+                    <span class="[overflow-wrap:anywhere]">{{ notice.key | transloco: { file: ga4Filename, id: notice.id, date: notice.date } }}</span>
+                    @if (conflictingJob(); as match) {
+                    <p-button [label]="'imports.ga4.title' | transloco" [text]="true" size="small" icon="pi pi-chart-bar" (onClick)="openHistory(match, $event)" />
+                    }
+                </p-message>
                 } @if (step() === 'driver') {
                 <section class="space-y-3" aria-labelledby="imports-provider-title">
                     <h3 id="imports-provider-title" class="m-0 text-base font-semibold">{{ "imports.providers.title" | transloco }}</h3>
@@ -58,14 +65,31 @@
                         <div class="min-w-0">
                             <h3 id="imports-upload-title">{{ selectedProviderName() }}</h3>
                         </div>
-                        <p-button [label]="'imports.actions.changeProvider' | transloco" icon="pi pi-sync" severity="secondary" size="small" [outlined]="true" (onClick)="changeProvider()" />
+                        <p-button [label]="'imports.actions.changeProvider' | transloco" icon="pi pi-sync" severity="secondary" size="small" [outlined]="true" [disabled]="isBusy()" (onClick)="changeProvider()" />
                     </div>
+
+                    @if (isGa4()) {
+                    <div class="space-y-3 text-sm [overflow-wrap:anywhere]">
+                        <p>{{ "imports.ga4.separate" | transloco }}</p>
+                        <p class="text-muted-color">{{ "imports.ga4.takeout" | transloco }}</p>
+                        <details>
+                            <summary class="cursor-pointer font-medium text-primary">{{ "imports.ga4.prepare" | transloco }}</summary>
+                            <div class="mt-3 space-y-3">
+                                <p>{{ "imports.ga4.preview" | transloco: { variable: "HITKEEP_GA4_CREDENTIALS_FILE" } }}</p>
+                                <code class="block rounded bg-surface-100 p-3 dark:bg-surface-800">hitkeep import ga4-preview --property 987654 --stream 123456 --host example.org --time-zone UTC --from 2026-04-01 --to 2026-04-07</code>
+                                <p>{{ "imports.ga4.export" | transloco: { flag: "--export-dir DIR" } }}</p>
+                                <a class="font-medium text-primary underline" [href]="importGuideUrl('ga4')" target="_blank" rel="noopener noreferrer">{{ "imports.providers.guide" | transloco }}</a>
+                            </div>
+                        </details>
+                        <p-message severity="warn" styleClass="w-full">{{ "imports.ga4.choose" | transloco: { file: ga4Filename } }}</p-message>
+                    </div>
+                    }
 
                     <p-fileupload
                         #fileUpload
                         mode="advanced"
                         styleClass="imports-fileupload"
-                        [multiple]="true"
+                        [multiple]="!isGa4()"
                         [customUpload]="true"
                         [accept]="acceptedFileInput()"
                         [disabled]="isBusy()"
@@ -79,18 +103,25 @@
                         (uploadHandler)="uploadAndValidate($event)"
                     >
                         <ng-template pTemplate="header" let-files let-chooseCallback="chooseCallback" let-clearCallback="clearCallback" let-uploadCallback="uploadCallback">
+                            @if (!isGa4() || files.length > 0) {
                             <div class="imports-fileupload__header">
                                 <div class="imports-fileupload__summary">
+                                    @if (!isGa4()) {
                                     <strong>{{ files.length | number }}</strong>
                                     <span>{{ "imports.files.count" | transloco }}</span>
+                                    }
                                     <small>{{ formatBytes(selectedFileBytes()) }}</small>
                                 </div>
                                 <div class="imports-fileupload__actions">
-                                    <p-button [label]="'imports.files.addMore' | transloco" icon="pi pi-folder-open" severity="secondary" [outlined]="true" [disabled]="isBusy()" (onClick)="chooseCallback()" />
-                                    <p-button [label]="'imports.actions.clearFiles' | transloco" icon="pi pi-times" severity="secondary" [text]="true" [disabled]="isBusy() || files.length === 0" (onClick)="clearCallback()" />
-                                    <p-button [label]="'imports.actions.uploadValidate' | transloco" icon="pi pi-check-circle" [loading]="isBusy()" [disabled]="files.length === 0" (onClick)="uploadCallback()" />
+                                    @let pickLabel = (isGa4() ? 'imports.ga4.pick' : 'imports.files.addMore') | transloco;
+                                    <p-button [label]="pickLabel" [ariaLabel]="pickLabel" icon="pi pi-folder-open" severity="secondary" [outlined]="true" [disabled]="isBusy()" (onClick)="chooseCallback()" />
+                                    @let clearLabel = 'imports.actions.clearFiles' | transloco;
+                                    <p-button [label]="clearLabel" [ariaLabel]="clearLabel" icon="pi pi-times" severity="secondary" [text]="true" [disabled]="isBusy() || files.length === 0" (onClick)="clearCallback()" />
+                                    @let uploadLabel = 'imports.actions.uploadValidate' | transloco;
+                                    <p-button [label]="uploadLabel" [ariaLabel]="uploadLabel" icon="pi pi-check-circle" [loading]="isBusy()" [disabled]="selectedFiles().length === 0" (onClick)="uploadCallback()" />
                                 </div>
                             </div>
+                            }
                         </ng-template>
 
                         <ng-template pTemplate="content" let-files let-messages="messages" let-removeFileCallback="removeFileCallback" let-chooseCallback="chooseCallback">
@@ -100,7 +131,7 @@
                                 } @if (files.length === 0) {
                                 <button type="button" class="imports-upload-empty" [disabled]="isBusy()" (click)="chooseCallback()">
                                     <i class="pi pi-upload" aria-hidden="true"></i>
-                                    <span>{{ "imports.dropzone.title" | transloco }}</span>
+                                    <span>{{ (isGa4() ? "imports.ga4.pick" : "imports.dropzone.title") | transloco }}</span>
                                 </button>
                                 } @else {
                                 <div class="imports-file-list">
@@ -122,14 +153,18 @@
                         </ng-template>
                     </p-fileupload>
                 </section>
-                } @if (currentJob(); as job) {
+                } @if (awaitingGa4History()) {
+                <span role="status">{{ (historyFailed() ? "imports.errors.loadHistory" : "common.loading") | transloco }}</span>
+                } @else if (currentJob(); as job) {
                 <section class="space-y-5" aria-labelledby="imports-validation-title">
                     <div class="flex flex-col gap-3 border-b border-surface-200 pb-4 dark:border-surface-700 sm:flex-row sm:items-start sm:justify-between">
-                        <h3 id="imports-validation-title" class="m-0 text-base font-semibold">{{ "imports.validation.title" | transloco }}</h3>
+                        <h3 id="imports-validation-title" class="m-0 text-base font-semibold">{{ (job.provider === "ga4" ? "imports.ga4.title" : "imports.validation.title") | transloco }}</h3>
                         <p-tag [value]="('imports.status.' + job.status) | transloco" [severity]="statusSeverity(job.status)" />
                     </div>
 
-                    @if (manifest(); as manifest) {
+                    @if (job.provider === 'ga4') { @if (ga4Available() && job.site_id === activeSite()?.id && deletingId() !== job.id) {
+                    <app-ga4-history [job]="job" />
+                    } } @else if (manifest(); as manifest) {
                     <div class="imports-manifest-grid grid grid-cols-1 gap-3 md:grid-cols-4">
                         <div class="imports-metric rounded-lg border border-surface-200 bg-surface-50 p-3 dark:border-surface-700 dark:bg-surface-800">
                             <span>{{ "imports.metrics.rowsAccepted" | transloco }}</span>
@@ -227,8 +262,12 @@
                     </p-message>
                     } } @if (job.status === 'validated') {
                     <div class="flex justify-end border-t border-surface-200 pt-5 dark:border-surface-700">
-                        <p-button [label]="'imports.actions.startImport' | transloco" icon="pi pi-play" [loading]="isBusy()" (onClick)="startImport()" />
+                        @let startLabel = 'imports.actions.startImport' | transloco;
+                        <p-button [label]="startLabel" [ariaLabel]="startLabel" icon="pi pi-play" [loading]="isBusy()" [disabled]="deletingId() === job.id" (onClick)="startImport()" />
                     </div>
+                    } @else if (pollFailed()) {
+                    <p-message severity="error" styleClass="w-full">{{ "imports.ga4.pollFailed" | transloco }}</p-message>
+                    <p-button [label]="'common.actions.retry' | transloco" severity="secondary" [outlined]="true" icon="pi pi-refresh" (onClick)="retryPoll()" />
                     } @else if (['queued', 'running'].includes(job.status)) {
                     <div class="space-y-3">
                         <p-progressbar mode="indeterminate" />
@@ -237,7 +276,7 @@
                     } @else if (job.status === 'completed') {
                     <p-message severity="success" styleClass="w-full">{{ "imports.completed" | transloco }}</p-message>
                     } @else if (job.status === 'failed' || job.status === 'validation_failed') {
-                    <p-message severity="error" styleClass="w-full">{{ job.error || ("imports.errors.generic" | transloco) }}</p-message>
+                    <p-message severity="error" styleClass="w-full">{{ job.provider === "ga4" ? ("imports.ga4.failed" | transloco) : job.error || ("imports.errors.generic" | transloco) }}</p-message>
                     }
                 </section>
                 }
@@ -246,17 +285,45 @@
 
         <p-card styleClass="imports-card shadow-sm border border-surface-200 dark:border-surface-700 surface-card">
             <section class="space-y-4" aria-labelledby="imports-history-title">
-                <div class="flex items-start justify-between gap-3">
-                    <h2 id="imports-history-title" class="m-0 text-lg font-semibold">{{ "imports.history.title" | transloco }}</h2>
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <h2 #historyTitle id="imports-history-title" tabindex="-1" class="m-0 text-lg font-semibold">{{ "imports.history.title" | transloco }}</h2>
                     <p-button [label]="'common.actions.refresh' | transloco" icon="pi pi-refresh" severity="secondary" size="small" [text]="true" (onClick)="refreshHistory()" />
                 </div>
 
-                @if (history().length === 0) {
+                @if (historyFailed()) {
+                <p-message severity="error" styleClass="w-full">{{ "imports.errors.loadHistory" | transloco }}</p-message>
+                } @else if (loadingHistory() && history().length === 0) {
+                <span role="status">{{ "common.loading" | transloco }}</span>
+                } @else if (history().length === 0) {
                 <p-message severity="secondary" styleClass="w-full">{{ "imports.history.empty" | transloco }}</p-message>
                 } @else {
-                <app-table [value]="history()" [columns]="historyColumns" stateKey="import-jobs" [defaultSort]="{ field: 'created_at', order: -1 }" data-testid="import-jobs-table">
+                <app-table class="imports-history" [value]="history()" [columns]="historyColumns" stateKey="import-jobs" [defaultSort]="{ field: 'created_at', order: -1 }" data-testid="import-jobs-table">
+                    <ng-template appTableCell="provider" let-job>
+                        @if (canOpenGa4(job)) {
+                        <button
+                            type="button"
+                            class="imports-ga4 max-w-44 cursor-pointer text-start whitespace-normal focus-visible:outline-2 focus-visible:outline-offset-2 @lg:max-w-none"
+                            data-testid="ga4-open"
+                            aria-haspopup="dialog"
+                            (click)="openHistory(job, $event)"
+                        >
+                            <span class="text-primary underline">{{ "imports.ga4.title" | transloco }}</span>
+                            @if (originalRange(job); as range) {
+                            <small class="block text-xs tabular-nums">
+                                <span class="sr-only @lg:not-sr-only @lg:whitespace-nowrap">{{ "imports.ga4.originalRange" | transloco: { range } }}</span>
+                                <span aria-hidden="true" class="whitespace-nowrap @lg:hidden">{{ range }}</span>
+                            </small>
+                            }
+                            <small class="block font-mono text-xs text-muted-color">…{{ job.id.slice(-8) }}</small>
+                        </button>
+                        } @else if (job.provider === 'ga4') {
+                        <span class="imports-ga4">{{ "imports.ga4.title" | transloco }}</span>
+                        } @else { {{ job.provider }} }
+                    </ng-template>
                     <ng-template appTableCell="status" let-job><p-tag [value]="('imports.status.' + job.status) | transloco" [severity]="statusSeverity(job.status)" /></ng-template>
-                    <ng-template appTableCell="rows_imported" let-job>{{ job.rows_imported || job.rows_scanned | number }}</ng-template>
+                    <ng-template appTableCell="rows_imported" let-job>
+                        @if (job.provider === 'ga4') { {{ "imports.ga4.days" | transloco }} · {{ job.rows_imported | number }} } @else { {{ job.rows_imported || job.rows_scanned | number }} }
+                    </ng-template>
                     <ng-template appTableSlot="actions" let-job>
                         <p-button
                             icon="pi pi-trash"
@@ -264,9 +331,10 @@
                             size="small"
                             [text]="true"
                             [rounded]="true"
-                            [ariaLabel]="'imports.actions.delete' | transloco"
-                            [disabled]="['queued', 'running', 'validating'].includes(job.status)"
-                            (onClick)="deleteImport(job)"
+                            [ariaLabel]="job.provider === 'ga4' ? ('imports.ga4.deleteLabel' | transloco: { id: job.id }) : ('imports.actions.delete' | transloco)"
+                            [loading]="deletingId() === job.id"
+                            [disabled]="isBusy() || !!deletingId() || ['queued', 'running', 'validating'].includes(job.status)"
+                            (onClick)="requestDelete(job, $event)"
                         />
                     </ng-template>
                 </app-table>
@@ -274,5 +342,46 @@
             </section>
         </p-card>
     </div>
+    @if (ga4Available()) {
+    <app-dialog-shell
+        [title]="'imports.ga4.title' | transloco"
+        [visible]="!!historyJob()"
+        (visibleChange)="$event || historyId.set('')"
+        (closed)="restoreFocus(historyTitle)"
+        [secondaryLabel]="'common.actions.close' | transloco"
+        [showPrimary]="false"
+    >
+        @if (historyJob(); as job) {
+        <app-ga4-history [job]="job" />
+        }
+    </app-dialog-shell>
+    } @let pending = pendingDelete();
+    <app-dialog-shell
+        [role]="'alertdialog'"
+        [visible]="!!pending"
+        [title]="'imports.ga4.deleteTitle' | transloco"
+        [secondaryLabel]="'common.actions.cancel' | transloco"
+        [primaryLabel]="'imports.actions.delete' | transloco"
+        primarySeverity="danger"
+        [primaryDisabled]="!!pending && pending.status === 'completed' && !originalRange(pending)"
+        [busy]="!!deletingId()"
+        [primaryLoading]="!!deletingId()"
+        (visibleChange)="$event || pendingDelete.set(null)"
+        (closed)="restoreFocus(historyTitle)"
+        (primaryAction)="pending && deleteImport(pending)"
+    >
+        @if (pending; as job) {
+        <div class="space-y-3 [overflow-wrap:anywhere]">
+            <strong>{{ activeSite()?.domain }}</strong>
+            @if (originalRange(job); as range) {
+            <p class="tabular-nums">{{ "imports.ga4.originalRange" | transloco: { range } }} · {{ job.manifest?.time_zone }}</p>
+            } @else if (job.status === 'completed') {
+            <p-message severity="error">{{ "imports.ga4.retry" | transloco }}</p-message>
+            }
+            <code class="block text-sm text-muted-color">{{ job.id }}</code>
+            <p>{{ "imports.ga4.deleteWarning" | transloco }}</p>
+        </div>
+        }
+    </app-dialog-shell>
     }
 </div>

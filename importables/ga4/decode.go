@@ -14,10 +14,28 @@ import (
 
 var fingerprint = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// DecodeSnapshot accepts only bytes the local exporter could have emitted.
+// ValidateSnapshot checks a local export before any upload. Only the server
+// knows the destination host and must use DecodeSnapshot for replay.
+func ValidateSnapshot(data []byte, now time.Time) error {
+	_, err := decodeSnapshot(data, now)
+	return err
+}
+
+// DecodeSnapshot requires a canonical export for the exact destination host.
+func DecodeSnapshot(data []byte, siteDomain string, now time.Time) (*Snapshot, error) {
+	s, err := decodeSnapshot(data, now)
+	if err != nil {
+		return nil, err
+	}
+	if s.Host != siteDomain {
+		return nil, errors.New("GA4 host must match the destination site")
+	}
+	return s, nil
+}
+
 // The export omits property and stream IDs, so the digest cannot authenticate
 // the source or prove that the uploader ran the reports.
-func DecodeSnapshot(data []byte, siteDomain string, now time.Time) (*Snapshot, error) {
+func decodeSnapshot(data []byte, now time.Time) (*Snapshot, error) {
 	var s Snapshot
 	if len(data) > MaxSnapshotBytes || json.UnmarshalStrict(data, &s) != nil ||
 		s.Schema != snapshotSchema || !maps.Equal(s.Report, reportDefinition()) {
@@ -25,9 +43,6 @@ func DecodeSnapshot(data []byte, siteDomain string, now time.Time) (*Snapshot, e
 	}
 	if !fingerprint.MatchString(s.SourceSHA256) || strings.Trim(s.SourceSHA256, "0") == "" {
 		return nil, errors.New("invalid GA4 source fingerprint")
-	}
-	if s.Host != siteDomain {
-		return nil, errors.New("GA4 host must match the destination site")
 	}
 	q := Query{Host: s.Host, TimeZone: s.TimeZone, From: s.From, To: s.To}
 	if err := q.validateWindow(now); err != nil {

@@ -384,6 +384,22 @@ func stopTestImportRunner(t *testing.T, runner *importRunner) {
 	}
 }
 
+func assertImportConflict(t *testing.T, w *httptest.ResponseRecorder, code string, id uuid.UUID, day string) {
+	t.Helper()
+	var got map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusConflict ||
+		w.Header().Get("Content-Type") != "application/json" || got["code"] != code || got["message"] == "" {
+		t.Fatalf("expected 409 %s, got %d %q: %v", code, w.Code, w.Body.String(), err)
+	}
+	wantID := ""
+	if id != uuid.Nil {
+		wantID = id.String()
+	}
+	if got["conflicting_import_id"] != wantID || got["conflicting_date"] != day {
+		t.Fatalf("wrong conflict details: %v", got)
+	}
+}
+
 func TestUploadChunkRejectsSparseOutOfOrderProgress(t *testing.T) {
 	h, store, site := setupImportHandlerTest(t)
 	defer store.Close()
@@ -393,9 +409,7 @@ func TestUploadChunkRejectsSparseOutOfOrderProgress(t *testing.T) {
 	file := upload.Files[0]
 
 	chunkW := uploadImportChunk(t, h, site.ID, upload.ImportID, file.ID, int64(len(visitorsCSV)-1), visitorsCSV[len(visitorsCSV)-1:])
-	if chunkW.Code != http.StatusConflict {
-		t.Fatalf("expected sparse chunk to be rejected with 409, got %d body=%s", chunkW.Code, chunkW.Body.String())
-	}
+	assertImportConflict(t, chunkW, "import_state_conflict", uuid.Nil, "")
 
 	staged, err := store.GetImportFile(context.Background(), upload.ImportID, file.ID)
 	if err != nil {
@@ -582,9 +596,7 @@ func TestValidateRejectsDuplicateCompletedSourceHash(t *testing.T) {
 	secondUpload := createImportUpload(t, h, site, []testUploadFile{{filename: "traffic.csv", body: visitorsCSV}})
 	uploadFileByName(t, h, site, secondUpload, "traffic.csv", visitorsCSV)
 	validateW, _ = validateImportUpload(t, h, site, secondUpload.ImportID)
-	if validateW.Code != http.StatusConflict {
-		t.Fatalf("expected duplicate source validation to return 409, got %d body=%s", validateW.Code, validateW.Body.String())
-	}
+	assertImportConflict(t, validateW, "import_duplicate_source", firstUpload.ImportID, "")
 	if !strings.Contains(validateW.Body.String(), "already been imported") {
 		t.Fatalf("expected duplicate import error, got %s", validateW.Body.String())
 	}

@@ -170,11 +170,14 @@ func TestGA4HistoryOverlapUsesPropertyDays(t *testing.T) {
 	if completed.Overlap != want {
 		t.Fatalf("unexpected completion overlap: %+v", completed.Overlap)
 	}
-	if err := store.Exec(ctx, `INSERT INTO imported_ga4_views_daily VALUES (?, uuid(), ?, 0)`, site.ID, day); err != nil {
+	existing := uuid.New()
+	if err := store.Exec(ctx, `INSERT INTO imported_ga4_views_daily VALUES (?, ?, ?, 0)`, site.ID, existing, day); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.AnnotateImportManifestOverlap(ctx, site.ID, m); !errors.Is(err, ErrGA4DateConflict) {
-		t.Fatalf("expected GA4 date conflict, got %v", err)
+	_, err = store.AnnotateImportManifestOverlap(ctx, site.ID, m)
+	conflict, ok := errors.AsType[*GA4DateConflictError](err)
+	if !errors.Is(err, ErrGA4DateConflict) || !ok || conflict.ImportID != existing || !conflict.Date.Equal(day) {
+		t.Fatalf("expected one overlapping day from %s, got %+v", existing, err)
 	}
 }
 

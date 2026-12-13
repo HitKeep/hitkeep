@@ -88,6 +88,7 @@ export interface ImportEventDimensionCoverage {
 export interface ImportOverlapSummary {
     policy: string;
     native_traffic_days: number;
+    imported_traffic_days?: number;
     native_event_days: number;
     native_event_keys: number;
     estimated_skipped_rows: number;
@@ -98,6 +99,7 @@ export interface ImportOverlapSummary {
 export interface ImportManifest {
     provider: string;
     source_hash: string;
+    time_zone?: string;
     date_start?: string;
     date_end?: string;
     files: string[];
@@ -134,6 +136,13 @@ export interface ImportJob {
     finished_at?: string;
 }
 
+export interface Ga4Views {
+    time_zone: string;
+    total_views: string;
+    partial?: boolean;
+    days: { date: string; views: string }[];
+}
+
 export interface ImportListResponse {
     imports: ImportJob[];
 }
@@ -165,6 +174,10 @@ export class ImportsService {
 
     get(siteId: string, importId: string) {
         return this.http.get<ImportJob>(`/api/sites/${siteId}/imports/${importId}`);
+    }
+
+    ga4Views(siteId: string, importId: string) {
+        return this.http.get<Ga4Views>(`/api/sites/${siteId}/imports/${importId}/ga4-views`);
     }
 
     list(siteId: string) {

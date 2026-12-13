@@ -446,13 +446,13 @@ func openAPIV1AdminSitePaths() map[string]any {
 				map[string]any{"name": "fileID", "in": "path", "required": true, "schema": map[string]any{"type": "string", "format": "uuid"}},
 				map[string]any{"name": "offset", "in": "query", "required": true, "schema": map[string]any{"type": "integer", "minimum": 0}},
 			}, map[string]any{"required": true, "content": map[string]any{"application/octet-stream": map[string]any{"schema": map[string]any{"type": "string", "format": "binary"}}}},
-				map[string]any{"200": jsonSchemaResp("Chunk progress", map[string]any{"type": "object", "additionalProperties": true}), "409": errResp("Upload not accepting chunks")}),
+				map[string]any{"200": jsonSchemaResp("Chunk progress", map[string]any{"type": "object", "additionalProperties": true}), "409": jsonRefResp("Upload state or offset conflict (import_state_conflict)", "#/components/schemas/ImportConflict")}),
 		},
 		"/api/sites/{id}/imports/uploads/{importID}/validate": map[string]any{
-			"post": op([]string{"Imports"}, "Validate import upload", "Validates staged files without committing analytics rows. GA4 requires the destination host and 1–31 consecutive property dates ending at least eight days ago. Overlaps with native hits and other traffic imports are informational. A GA4 date conflict rejects the window. Check site retention before importing. Dates before the UTC cutoff day may be archived on the next run.", secAnyAuth(), []any{
+			"post": op([]string{"Imports"}, "Validate import upload", "Validates staged files without committing analytics rows. Interrupted validations are marked failed and their staged files discarded. Refresh the job and upload the files again if validation was interrupted. GA4 requires the destination host and 1–31 consecutive property dates ending at least eight days ago. Overlaps with native hits and other traffic imports are informational. A GA4 date conflict rejects the window. Check site retention before importing. Dates before the UTC cutoff day may be archived on the next run.", secAnyAuth(), []any{
 				paramRef("#/components/parameters/siteID"),
 				map[string]any{"name": "importID", "in": "path", "required": true, "schema": map[string]any{"type": "string", "format": "uuid"}},
-			}, nil, map[string]any{"200": jsonRefResp("Import job", "#/components/schemas/ImportJob"), "400": errResp("Validation failed"), "409": errResp("Invalid state, duplicate source or overlapping GA4 dates")}),
+			}, nil, map[string]any{"200": jsonRefResp("Import job", "#/components/schemas/ImportJob"), "400": errResp("Validation failed"), "404": errResp("Import not found"), "500": errResp("Could not read or save validation"), "409": jsonRefResp("Validation conflict (import_state_conflict, import_duplicate_source or ga4_date_conflict)", "#/components/schemas/ImportConflict")}),
 		},
 		"/api/sites/{id}/imports": map[string]any{
 			"get": op([]string{"Imports"}, "List site imports", "Lists import jobs for the site.", secAnyAuth(), []any{paramRef("#/components/parameters/siteID")}, nil,
@@ -462,14 +462,14 @@ func openAPIV1AdminSitePaths() map[string]any {
 			"get": op([]string{"Imports"}, "Get import", "Returns import status, files, and validation manifest.", secAnyAuth(), []any{
 				paramRef("#/components/parameters/siteID"),
 				map[string]any{"name": "importID", "in": "path", "required": true, "schema": map[string]any{"type": "string", "format": "uuid"}},
-			}, nil, map[string]any{"200": jsonRefResp("Import job", "#/components/schemas/ImportJob")}),
+			}, nil, map[string]any{"200": jsonRefResp("Import job", "#/components/schemas/ImportJob"), "404": errResp("Import not found"), "500": errResp("Could not read import")}),
 			"delete": op([]string{"Imports"}, "Delete import", "Deletes imported aggregate rows for the selected import and marks its history row deleted.", secAnyAuth(), []any{
 				paramRef("#/components/parameters/siteID"),
 				map[string]any{"name": "importID", "in": "path", "required": true, "schema": map[string]any{"type": "string", "format": "uuid"}},
-			}, nil, map[string]any{"200": jsonRefResp("Status", "#/components/schemas/Status"), "409": errResp("Import still running")}),
+			}, nil, map[string]any{"200": jsonRefResp("Status", "#/components/schemas/Status"), "409": jsonRefResp("Active import (import_state_conflict)", "#/components/schemas/ImportConflict")}),
 		},
 		"/api/sites/{id}/imports/{importID}/ga4-views": map[string]any{
-			"get": op([]string{"Imports"}, "Get GA4 web views", "Returns retained days of one completed GA4 import in property date order. After earlier days expire, partial is true and the series covers only consecutive dates through the original end date. The job manifest keeps its original range. Requires site.manage_data or instance.manage_imports. History remains separate from analytics and reports. Counts are decimal strings to preserve precision.", secAnyAuth(), []any{
+			"get": op([]string{"Imports"}, "Get GA4 web views", "Returns retained days of one completed GA4 import in property date order. After earlier days expire, partial is true and the series covers only consecutive dates through the original end date. The job manifest keeps its original range. Requires site.manage_data or instance.manage_imports. History remains separate from analytics and reports. General site and user takeout exclude this manager-only GA4 history. Counts are decimal strings to preserve precision.", secAnyAuth(), []any{
 				paramRef("#/components/parameters/siteID"),
 				map[string]any{"name": "importID", "in": "path", "required": true, "schema": map[string]any{"type": "string", "format": "uuid"}},
 			}, nil, map[string]any{
@@ -486,7 +486,7 @@ func openAPIV1AdminSitePaths() map[string]any {
 			"post": op([]string{"Imports"}, "Start validated import", "Starts a previously validated import job in the background.", secAnyAuth(), []any{
 				paramRef("#/components/parameters/siteID"),
 				map[string]any{"name": "importID", "in": "path", "required": true, "schema": map[string]any{"type": "string", "format": "uuid"}},
-			}, nil, map[string]any{"200": jsonRefResp("Import job", "#/components/schemas/ImportJob"), "409": errResp("Import is not validated")}),
+			}, nil, map[string]any{"200": jsonRefResp("Import job", "#/components/schemas/ImportJob"), "409": jsonRefResp("Import is not validated (import_state_conflict)", "#/components/schemas/ImportConflict")}),
 		},
 		"/api/sites/{id}/hits": map[string]any{
 			"get": op([]string{"Sites"}, "Get site hits", "Returns paginated raw hits.", secAnyAuth(), []any{
@@ -730,10 +730,10 @@ func openAPIV1AdminSitePaths() map[string]any {
 		},
 
 		"/api/user/takeout": map[string]any{
-			"get": op([]string{"Takeout"}, "User takeout", "Exports all user data across sites as xlsx/csv/parquet/json/ndjson.", secCookie(), []any{paramRef("#/components/parameters/format")}, nil, map[string]any{"200": desc("Export file stream")}),
+			"get": op([]string{"Takeout"}, "User takeout", "Exports user data across sites as xlsx/csv/parquet/json/ndjson. General takeout excludes GA4 web view history, which is available separately to import managers.", secCookie(), []any{paramRef("#/components/parameters/format")}, nil, map[string]any{"200": desc("Export file stream")}),
 		},
 		"/api/sites/{id}/takeout": map[string]any{
-			"get": op([]string{"Takeout"}, "Site takeout", "Exports site data as xlsx/csv/parquet/json/ndjson.", secCookie(), []any{paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/format")}, nil, map[string]any{"200": desc("Export file stream")}),
+			"get": op([]string{"Takeout"}, "Site takeout", "Exports site data as xlsx/csv/parquet/json/ndjson. General takeout excludes GA4 web view history, which is available separately to import managers.", secCookie(), []any{paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/format")}, nil, map[string]any{"200": desc("Export file stream")}),
 		},
 
 		"/api/reports": map[string]any{

@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -37,6 +38,9 @@ type handler struct {
 	ctx      *shared.Context
 	registry *importables.Registry
 	runner   *importRunner
+
+	// Validation, deletion and startup recovery must not share a stage.
+	stageOwners sync.Map // importRequest -> struct{}
 }
 
 func Register(mux *http.ServeMux, ctx *shared.Context) func(context.Context) error {
@@ -278,7 +282,7 @@ func (h *handler) handleUploadChunk() http.HandlerFunc {
 		}
 		job, err := h.ctx.Store.GetSiteImport(r.Context(), siteID, importID)
 		if err != nil || job == nil {
-			http.Error(w, "Import not found", http.StatusNotFound)
+			writeImportLookupError(w, r, err, "Import not found")
 			return
 		}
 		var body io.Reader = r.Body
@@ -295,17 +299,17 @@ func (h *handler) handleUploadChunk() http.HandlerFunc {
 			job, release, err = h.ctx.Store.SiteImportForMutation(r.Context(), siteID, importID)
 			defer release()
 			if err != nil || job == nil {
-				http.Error(w, "Import not found", http.StatusNotFound)
+				writeImportLookupError(w, r, err, "Import not found")
 				return
 			}
 		}
 		if job.Status != database.ImportStatusUploading {
-			http.Error(w, "Import is not accepting uploads", http.StatusConflict)
+			writeStateConflict(w, r, "Import is not accepting uploads")
 			return
 		}
 		file, err := h.ctx.Store.GetImportFile(r.Context(), importID, fileID)
 		if err != nil {
-			http.Error(w, "Import file not found", http.StatusNotFound)
+			writeImportLookupError(w, r, err, "Import file not found")
 			return
 		}
 		offset, err := strconv.ParseInt(strings.TrimSpace(r.URL.Query().Get("offset")), 10, 64)
@@ -314,7 +318,7 @@ func (h *handler) handleUploadChunk() http.HandlerFunc {
 			return
 		}
 		if offset > file.BytesReceived {
-			http.Error(w, "Chunk offset is beyond uploaded range", http.StatusConflict)
+			writeStateConflict(w, r, "Chunk offset is beyond uploaded range")
 			return
 		}
 		if offset < file.BytesReceived {
@@ -327,7 +331,7 @@ func (h *handler) handleUploadChunk() http.HandlerFunc {
 				return
 			}
 			if read > replayLimit {
-				http.Error(w, "Chunk overlaps uploaded boundary", http.StatusConflict)
+				writeStateConflict(w, r, "Chunk overlaps uploaded boundary")
 				return
 			}
 			shared.WriteJSON(r.Context(), w, http.StatusOK, api.ImportChunkResponse{ImportID: importID, FileID: fileID, BytesReceived: file.BytesReceived, Complete: file.BytesReceived >= file.SizeBytes})
@@ -400,13 +404,19 @@ func (h *handler) handleValidateUpload() http.HandlerFunc {
 		job, release, err := h.ctx.Store.SiteImportForMutation(r.Context(), siteID, importID)
 		defer release()
 		if err != nil || job == nil {
-			http.Error(w, "Import not found", http.StatusNotFound)
+			writeImportLookupError(w, r, err, "Import not found")
 			return
 		}
 		if job.Status != database.ImportStatusUploading && job.Status != database.ImportStatusValidationFailed {
-			http.Error(w, "Import cannot be validated", http.StatusConflict)
+			writeStateConflict(w, r, "Import cannot be validated")
 			return
 		}
+		key := importRequest{siteID: siteID, importID: importID}
+		if _, busy := h.stageOwners.LoadOrStore(key, struct{}{}); busy {
+			writeStateConflict(w, r, "Import is busy")
+			return
+		}
+		defer h.stageOwners.Delete(key)
 		provider, ok := h.registry.Provider(job.Provider)
 		if !ok {
 			http.Error(w, "Unknown importer", http.StatusBadRequest)
@@ -416,49 +426,59 @@ func (h *handler) handleValidateUpload() http.HandlerFunc {
 		if actorID == uuid.Nil {
 			actorID = importActorID(job)
 		}
-		appendValidationFailed := func(message string) {
-			h.appendImportAudit(r.Context(), r, siteID, importID, actorID, job.Provider, "import.validation_failed", "failure", message)
-		}
 		if err := h.ctx.Store.MarkImportValidating(r.Context(), siteID, importID); err != nil {
+			if errors.Is(err, database.ErrImportValidationState) {
+				writeStateConflict(w, r, "Import cannot be validated")
+				return
+			}
+			// A canceled write can have committed before the driver returned.
+			h.failValidation(r.Context(), r, job, "", true)
 			shared.LoggerFromContext(r.Context()).Error("Failed to mark import validating", "error", err, "import_id", importID)
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
+		// No success transition means an interruption unless we recorded
+		// a specific validation error. Run before releasing the stage.
+		var failure string
+		var validated, discard bool
+		defer func() {
+			if !validated {
+				h.failValidation(r.Context(), r, job, failure, discard)
+			}
+		}()
 		h.appendImportAudit(r.Context(), r, siteID, importID, actorID, job.Provider, "import.validation_started", "success", fmt.Sprintf("%s import validation started", job.Provider))
 
 		sourceSet, err := h.sourceSet(r.Context(), siteID, importID, true)
 		if err != nil {
 			if job.Provider == importables.ProviderGA4 {
-				h.cleanupStagedFiles(importID)
+				discard = true
 			}
-			_ = h.ctx.Store.MarkImportValidationFailed(r.Context(), siteID, importID, err.Error())
-			appendValidationFailed(err.Error())
+			failure = err.Error()
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		duplicate, err := h.ctx.Store.CompletedImportExistsForSourceHash(r.Context(), siteID, job.Provider, sourceSet.SourceHash, importID)
+		duplicate, err := h.ctx.Store.CompletedImportForSourceHash(r.Context(), siteID, job.Provider, sourceSet.SourceHash, importID)
 		if err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to check duplicate import source", "error", err, "import_id", importID)
-			_ = h.ctx.Store.MarkImportValidationFailed(r.Context(), siteID, importID, "could not check duplicate imports")
-			appendValidationFailed("could not check duplicate imports")
+			failure = "could not check duplicate imports"
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
-		if duplicate {
+		if duplicate != uuid.Nil {
 			errMsg := "this source has already been imported"
-			_ = h.ctx.Store.MarkImportValidationFailed(r.Context(), siteID, importID, errMsg)
-			appendValidationFailed(errMsg)
-			http.Error(w, errMsg, http.StatusConflict)
+			failure = errMsg
+			shared.WriteJSON(r.Context(), w, http.StatusConflict, importConflict{
+				Code: "import_duplicate_source", Message: errMsg, ConflictingImportID: duplicate,
+			})
 			return
 		}
 		manifest, err := provider.Validate(r.Context(), sourceSet)
 		if err != nil {
 			if job.Provider == importables.ProviderGA4 {
 				// A wrong JSON file may contain credentials. Never keep it for replay.
-				h.cleanupStagedFiles(importID)
+				discard = true
 			}
-			_ = h.ctx.Store.MarkImportValidationFailed(r.Context(), siteID, importID, err.Error())
-			appendValidationFailed(err.Error())
+			failure = err.Error()
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
@@ -466,32 +486,41 @@ func (h *handler) handleValidateUpload() http.HandlerFunc {
 		analyticsStore, err := h.ctx.AnalyticsStore(r.Context(), siteID)
 		if err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to resolve analytics store", "error", err, "site_id", siteID)
-			_ = h.ctx.Store.MarkImportValidationFailed(r.Context(), siteID, importID, "could not resolve analytics store")
-			appendValidationFailed("could not resolve analytics store")
+			failure = "could not resolve analytics store"
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
 		if _, err := analyticsStore.AnnotateImportManifestOverlap(r.Context(), siteID, manifest); err != nil {
-			if errors.Is(err, database.ErrGA4DateConflict) {
+			if conflict, ok := errors.AsType[*database.GA4DateConflictError](err); ok {
 				message := database.ErrGA4DateConflict.Error()
-				_ = h.ctx.Store.MarkImportValidationFailed(r.Context(), siteID, importID, message)
-				appendValidationFailed(message)
-				http.Error(w, message, http.StatusConflict)
+				failure = message
+				shared.WriteJSON(r.Context(), w, http.StatusConflict, importConflict{
+					Code: "ga4_date_conflict", Message: message, ConflictingImportID: conflict.ImportID,
+					ConflictingDate: conflict.Date.Format(time.DateOnly),
+				})
 				return
 			}
 			shared.LoggerFromContext(r.Context()).Error("Failed to calculate import overlap", "error", err, "site_id", siteID, "import_id", importID)
-			_ = h.ctx.Store.MarkImportValidationFailed(r.Context(), siteID, importID, "could not calculate native overlap")
-			appendValidationFailed("could not calculate native overlap")
+			failure = "could not calculate native overlap"
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
 		if err := h.ctx.Store.MarkImportValidated(r.Context(), siteID, importID, sourceSet.SourceHash, manifest); err != nil {
+			if errors.Is(err, database.ErrImportValidationState) {
+				writeStateConflict(w, r, "Import cannot be validated")
+				return
+			}
 			shared.LoggerFromContext(r.Context()).Error("Failed to save import validation", "error", err, "import_id", importID)
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
+		validated = true
 		h.appendImportAudit(r.Context(), r, siteID, importID, actorID, job.Provider, "import.validated", "success", fmt.Sprintf("%s import validated with %d accepted row(s)", job.Provider, manifest.RowsAccepted))
-		job, _ = h.ctx.Store.GetSiteImport(r.Context(), siteID, importID)
+		job, err = h.ctx.Store.GetSiteImport(r.Context(), siteID, importID)
+		if err != nil {
+			writeImportLookupError(w, r, err, "Import not found")
+			return
+		}
 		shared.WriteJSON(r.Context(), w, http.StatusOK, job)
 	}
 }
@@ -508,7 +537,7 @@ func (h *handler) handleGetImport() http.HandlerFunc {
 		}
 		job, err := h.ctx.Store.GetSiteImport(r.Context(), siteID, importID)
 		if err != nil || job == nil {
-			http.Error(w, "Import not found", http.StatusNotFound)
+			writeImportLookupError(w, r, err, "Import not found")
 			return
 		}
 		shared.WriteJSON(r.Context(), w, http.StatusOK, job)
@@ -544,11 +573,11 @@ func (h *handler) handleStartImport() http.HandlerFunc {
 		job, release, err := h.ctx.Store.SiteImportForMutation(r.Context(), siteID, importID)
 		defer release()
 		if err != nil || job == nil {
-			http.Error(w, "Import not found", http.StatusNotFound)
+			writeImportLookupError(w, r, err, "Import not found")
 			return
 		}
 		if job.Status != database.ImportStatusValidated {
-			http.Error(w, "Import must be validated before it can start", http.StatusConflict)
+			writeStateConflict(w, r, "Import must be validated before it can start")
 			return
 		}
 		if _, ok := h.registry.Provider(job.Provider); !ok {
@@ -585,7 +614,11 @@ func (h *handler) handleStartImport() http.HandlerFunc {
 			return
 		}
 
-		job, _ = h.ctx.Store.GetSiteImport(r.Context(), siteID, importID)
+		job, err = h.ctx.Store.GetSiteImport(r.Context(), siteID, importID)
+		if err != nil {
+			writeImportLookupError(w, r, err, "Import not found")
+			return
+		}
 		shared.WriteJSON(r.Context(), w, http.StatusOK, job)
 	}
 }
@@ -603,13 +636,19 @@ func (h *handler) handleDeleteImport() http.HandlerFunc {
 		job, release, err := h.ctx.Store.SiteImportForMutation(r.Context(), siteID, importID)
 		defer release()
 		if err != nil || job == nil {
-			http.Error(w, "Import not found", http.StatusNotFound)
+			writeImportLookupError(w, r, err, "Import not found")
 			return
 		}
 		if job.Status == database.ImportStatusRunning || job.Status == database.ImportStatusQueued || job.Status == database.ImportStatusValidating {
-			http.Error(w, "Import is still running", http.StatusConflict)
+			writeStateConflict(w, r, "Import is still running")
 			return
 		}
+		key := importRequest{siteID: siteID, importID: importID}
+		if _, busy := h.stageOwners.LoadOrStore(key, struct{}{}); busy {
+			writeStateConflict(w, r, "Import is busy")
+			return
+		}
+		defer h.stageOwners.Delete(key)
 		analyticsStore, err := h.ctx.AnalyticsStore(r.Context(), siteID)
 		if err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to resolve analytics store", "error", err, "site_id", siteID)
@@ -638,7 +677,7 @@ func (h *handler) handleDeleteImport() http.HandlerFunc {
 		if deletedRows > 0 {
 			h.publishJobChange(job, deletedRows)
 		}
-		h.cleanupStagedFiles(importID)
+		h.cleanupStagedFiles(context.WithoutCancel(r.Context()), siteID, importID)
 		shared.WriteJSON(r.Context(), w, http.StatusOK, map[string]string{"status": "deleted"})
 	}
 }
@@ -769,7 +808,7 @@ func (h *handler) runImportContext(ctx context.Context, siteID, importID uuid.UU
 		},
 	})
 	h.publishJobChange(job, sink.Rows())
-	h.cleanupStagedFiles(importID)
+	h.cleanupStagedFiles(context.WithoutCancel(ctx), siteID, importID)
 }
 
 func (h *handler) publishImportChange(siteID uuid.UUID, rows int64) {
@@ -900,15 +939,31 @@ func (h *handler) stagedPath(relativePath string) string {
 	return filepath.Join(h.ctx.Config.DataPath, clean)
 }
 
-func (h *handler) cleanupStagedFiles(importID uuid.UUID) {
-	files, err := h.ctx.Store.ListImportFiles(context.Background(), importID)
+func (h *handler) cleanupStagedFiles(ctx context.Context, siteID, importID uuid.UUID) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	files, err := h.ctx.Store.ListImportFiles(ctx, importID)
 	if err != nil {
+		shared.LoggerFromContext(ctx).Error("Failed to list staged files for cleanup", "error", err, "import_id", importID)
 		return
 	}
 	cleanedAt := time.Now().UTC()
 	for _, file := range files {
-		if err := os.Remove(h.stagedPath(file.RelativePath)); err == nil || os.IsNotExist(err) {
-			_ = h.ctx.Store.MarkImportFileCleaned(context.Background(), importID, file.ID, cleanedAt)
+		if ctx.Err() != nil {
+			return
+		}
+		// Only remove the path generated for this upload and site.
+		path := filepath.Join("imports", siteID.String(), file.ID.String()+"-"+sanitizeUploadFilename(file.Filename))
+		if file.RelativePath != path {
+			shared.LoggerFromContext(ctx).Error("Invalid import stage path", "import_id", importID, "file_id", file.ID)
+			continue
+		}
+		if err := os.Remove(h.stagedPath(path)); err != nil && !os.IsNotExist(err) {
+			shared.LoggerFromContext(ctx).Error("Failed to remove staged file", "import_id", importID, "file_id", file.ID)
+			continue
+		}
+		if err := h.ctx.Store.MarkImportFileCleaned(ctx, importID, file.ID, cleanedAt); err != nil {
+			shared.LoggerFromContext(ctx).Error("Failed to record staged file cleanup", "error", err, "import_id", importID, "file_id", file.ID)
 		}
 	}
 }
