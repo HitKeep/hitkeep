@@ -149,7 +149,11 @@ describe('QRSharePage route inputs', () => {
         expect(chart().data()).toEqual([{ time: first.period.from, opens: 7 }]);
         expect(chart().currentPeriod()).toEqual(first.period);
         expect(chart().isShortRange()).toBe(true);
-        expect(chart().series().map(({ key }) => key)).toEqual(['opens']);
+        expect(
+            chart()
+                .series()
+                .map(({ key }) => key)
+        ).toEqual(['opens']);
         expect(chart().ariaLabelKey()).toBe('qrCodes.analytics.opensTitle');
         expect(TestBed.inject(SiteAnnotationsService).load).not.toHaveBeenCalled();
         expect(el.querySelector('.chart-note-button')).toBeNull();

@@ -81,18 +81,9 @@
     <app-invalid-filter-notice (remove)="routeFilters.set(routeFilters.rules())" />
     } @else if (siteService.activeSite()) { @if (!isShareMode() && siteService.activeSite(); as site) {
     <app-early-warning-strip [site]="site.id" (filter)="filterDimension('path', $event)" />
-    }
-    @if (statsFailed()) {
-    <p-message class="mb-4" [severity]="stats() ? 'warn' : 'error'" data-testid="stats-load-error">
-        @if (retainedPeriod(); as period) {
-        {{ "common.report.retained" | transloco: { period } }}
-        } @else {
-        {{ "trafficRecords.errorTitle" | transloco }}
-        }
-        <p-button size="small" severity="secondary" [text]="true" [loading]="isStatsLoading()" [label]="'common.actions.retry' | transloco" (onClick)="refreshAll()" />
-    </p-message>
-    }
-    @if (!statsFailed() || stats()) {
+    } @if (statsFailed()) {
+    <app-chart-load-error data-testid="stats-load-error" [retainedPeriod]="retainedPeriod()" [loading]="isStatsLoading()" (retry)="refreshAll()" />
+    } @if (!statsFailed() || stats()) {
     <app-kpi-comparison-cards [cards]="kpiCards()" [currentPeriod]="liveMonitor() ? null : seriesRange()" gridClass="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6" class="mb-4" />
     @if (comparisonPeriods(); as periods) {
     <app-dashboard-comparison-notes [periods]="periods" />
@@ -145,9 +136,7 @@
         (rowClicked)="onMetricCardClick($event)"
         (actionClicked)="onMetricCardAction($event)"
     />
-    }
-
-    @if (!embed.isEmbedMode()) {
+    } @if (!embed.isEmbedMode()) {
     <app-traffic-records-card
         class="mb-6 block"
         [segmentable]="true"

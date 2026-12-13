@@ -1,3 +1,4 @@
+import { ChartLoadError } from '@features/analytics/components/chart-load-error';
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
 import { HttpErrorResponse } from '@angular/common/http';
 import { isTransientReportError } from '@core/analytics/transient-report-error';
@@ -52,6 +53,7 @@ import { injectActiveLang } from '@core/i18n/active-lang';
 @Component({
     selector: 'app-goals',
     imports: [
+        ChartLoadError,
         InvalidFilterNotice,
         ReportFilterToolbar,
         ButtonModule,
@@ -414,11 +416,14 @@ export class Goals {
             cohort: this.statsService.fetchStats(siteId, from, to, filters, cohortIds, [], undefined, comparison),
             baseline: this.statsService.fetchStats(siteId, from, to, filters, [], [], undefined, comparison),
             current: this.analytics.getGoalTimeseries(siteId, from, to, seriesIds, filters),
-            previous: this.analytics.getGoalTimeseries(siteId, comparison.from, comparison.to, seriesIds, filters).pipe(
-                catchError((error) => error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403) ? throwError(() => error) : of(null))
-            )
+            previous: this.analytics
+                .getGoalTimeseries(siteId, comparison.from, comparison.to, seriesIds, filters)
+                .pipe(catchError((error) => (error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403) ? throwError(() => error) : of(null))))
         })
-            .pipe(throwIfEmpty(), finalize(() => this.seriesLoading.set(false)))
+            .pipe(
+                throwIfEmpty(),
+                finalize(() => this.seriesLoading.set(false))
+            )
             .subscribe({
                 next: ({ cohort, baseline, current, previous }) => {
                     this.seriesFailed.set(false);

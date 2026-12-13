@@ -30,28 +30,13 @@
         [docsUrl]="docsUrl"
         [agentPrompt]="activeSite()?.domain ? ('aiChatbots.setup.agentPrompt' | transloco: { domain: activeSite()!.domain, docsUrl: docsUrl }) : null"
     />
-    } @else {
-    @if (failed()) {
+    } @else { @if (failed()) {
     <p-message class="mb-4" [severity]="seriesFailed() && !seriesRange() ? 'error' : 'warn'" data-testid="chatbots-load-error">
-        @if (seriesFailed()) {
-            @if (retainedPeriod(); as period) {
-            {{ "common.report.retained" | transloco: { period } }}
-            } @else {
-            {{ "aiChatbots.chart.unavailable" | transloco }}
-            }
-        } @else {
-            @if (comparisonFailed()) {
-            {{ "common.report.comparisonUnavailable" | transloco }}
-            }
-            @if (detailsFailed() || scopeFailed()) {
-            {{ "aiChatbots.breakdowns.unavailable" | transloco }}
-            }
-        }
+        @if (seriesFailed()) { @if (retainedPeriod(); as period) { {{ "common.report.retained" | transloco: { period } }} } @else { {{ "aiChatbots.chart.unavailable" | transloco }} } } @else { @if (comparisonFailed()) { {{
+        "common.report.comparisonUnavailable" | transloco }} } @if (detailsFailed() || scopeFailed()) { {{ "aiChatbots.breakdowns.unavailable" | transloco }} } }
         <p-button size="small" severity="secondary" [text]="true" [loading]="isLoadingSeries()" [label]="'common.actions.retry' | transloco" (onClick)="refreshData()" />
     </p-message>
-    }
-    @let showSeries = isLoadingSeries() || seriesRange();
-    @if (showSeries) {
+    } @let showSeries = isLoadingSeries() || seriesRange(); @if (showSeries) {
     <app-kpi-comparison-cards [cards]="kpiCards()" [currentPeriod]="seriesRange()" gridClass="grid grid-cols-2 lg:grid-cols-3" class="mb-6" />
     }
 
@@ -121,9 +106,7 @@
 
     @if (audienceDimFilters().length) {
     <p-message severity="info">{{ 'common.filters.unsupportedProperties' | transloco }}</p-message>
-    }
-    @if (!detailsFailed() && !seriesFailed()) {
+    } @if (!detailsFailed() && !seriesFailed()) {
     <app-metric-card-group [tabs]="metricCardTabs()" (rowClicked)="onMetricCardClick($event)" />
-    }
-    }
+    } }
 </div>

@@ -1,3 +1,4 @@
+import { ChartLoadError } from '@features/analytics/components/chart-load-error';
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
 import { injectRouteFilters } from '@core/analytics/route-filters';
 import type { FilterRule } from '@core/analytics/filter-rules';
@@ -9,7 +10,6 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { TranslocoDecimalPipe, TranslocoLocaleService } from '@jsverse/transloco-locale';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
-import { MessageModule } from '@openng/optimus-ui/message';
 import { SiteService } from '@features/sites/services/site.service';
 import { formatStatsPeriods, injectStatsQuery, type StatsQueryMode } from '@features/analytics/services/stats-query';
 import type { FilterScopeChip } from '@components/filter-chip-row/filter-chip-row';
@@ -31,7 +31,7 @@ type MetricFilter = FilterRule;
 @Component({
     selector: 'app-utm-analytics',
     standalone: true,
-    imports: [InvalidFilterNotice, TranslocoPipe, TranslocoDecimalPipe, ButtonModule, CardModule, MessageModule, ReportFilterToolbar, PageState, ReportRangeToolbar, KpiComparisonCards, MetricCardGroup, SeriesChart],
+    imports: [ChartLoadError, InvalidFilterNotice, TranslocoPipe, TranslocoDecimalPipe, ButtonModule, CardModule, ReportFilterToolbar, PageState, ReportRangeToolbar, KpiComparisonCards, MetricCardGroup, SeriesChart],
     templateUrl: './utm-analytics.html',
     styleUrl: './utm-analytics.css',
     changeDetection: ChangeDetectionStrategy.OnPush

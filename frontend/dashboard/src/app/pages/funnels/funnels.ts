@@ -1,3 +1,4 @@
+import { ChartLoadError } from '@features/analytics/components/chart-load-error';
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
 import { HttpErrorResponse } from '@angular/common/http';
 import { isTransientReportError } from '@core/analytics/transient-report-error';
@@ -55,6 +56,7 @@ import { EmbedService } from '@services/embed.service';
 @Component({
     selector: 'app-funnels',
     imports: [
+        ChartLoadError,
         InvalidFilterNotice,
         ReportFilterToolbar,
         ButtonModule,
@@ -488,11 +490,14 @@ export class Funnels {
         this.seriesLoading.set(mode !== 'background');
         this.reportingRequest = forkJoin({
             current: this.analytics.getFunnelTimeseries(siteId, from, to, funnelIds, filters),
-            previous: this.analytics.getFunnelTimeseries(siteId, comparison.from, comparison.to, funnelIds, filters).pipe(
-                catchError((error) => error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403) ? throwError(() => error) : of(null))
-            )
+            previous: this.analytics
+                .getFunnelTimeseries(siteId, comparison.from, comparison.to, funnelIds, filters)
+                .pipe(catchError((error) => (error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403) ? throwError(() => error) : of(null))))
         })
-            .pipe(throwIfEmpty(), finalize(() => this.seriesLoading.set(false)))
+            .pipe(
+                throwIfEmpty(),
+                finalize(() => this.seriesLoading.set(false))
+            )
             .subscribe({
                 next: ({ current, previous }) => {
                     this.seriesFailed.set(false);

@@ -54,8 +54,7 @@
         </section>
 
         <section class="qr-share-analytics">
-            @let snapshot = stats.snapshot();
-            @if (stats.error()) {
+            @let snapshot = stats.snapshot(); @if (stats.error()) {
             <app-page-state titleKey="qrCodes.errors.stats" messageKey="qrCodes.errors.retry" icon="pi pi-exclamation-triangle" actionLabelKey="common.actions.retry" actionIcon="pi pi-refresh" (actionClicked)="stats.refresh()" />
             } @else if (stats.loading() || snapshot) {
             <div class="qr-share-kpis">

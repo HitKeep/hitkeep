@@ -551,7 +551,11 @@ export class AIChatbots {
         const loadedComparison = this.comparisonRange();
         const reuseComparison = !blocking && loadedComparison?.from === comparison.from && loadedComparison.to === comparison.to;
         const loadSeries = (period: ComparisonPeriod) => {
-            const timeseries = (event: string) => this.analyticsService.getEventTimeseries(siteId, period.from, period.to, event, scopeFilter?.key, scopeFilter?.value, filters).pipe(throwIfEmpty(), map((data) => data ?? []));
+            const timeseries = (event: string) =>
+                this.analyticsService.getEventTimeseries(siteId, period.from, period.to, event, scopeFilter?.key, scopeFilter?.value, filters).pipe(
+                    throwIfEmpty(),
+                    map((data) => data ?? [])
+                );
             return forkJoin({
                 started: timeseries(CHATBOT_EVENTS.started),
                 sent: timeseries(CHATBOT_EVENTS.sent),

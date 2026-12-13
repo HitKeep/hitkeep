@@ -8,18 +8,9 @@
         <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
         <span>{{ "common.loadingSiteData" | transloco }}</span>
     </div>
-    } @else if (siteService.activeSite()) {
-    @if (statsFailed()) {
-    <p-message class="mb-4" [severity]="stats() ? 'warn' : 'error'" data-testid="stats-load-error">
-        @if (retainedPeriod(); as period) {
-        {{ "common.report.retained" | transloco: { period } }}
-        } @else {
-        {{ "trafficRecords.errorTitle" | transloco }}
-        }
-        <p-button size="small" severity="secondary" [text]="true" [loading]="isStatsLoading()" [label]="'common.actions.retry' | transloco" (onClick)="refreshStats()" />
-    </p-message>
-    }
-    @if (!statsFailed() || stats()) {
+    } @else if (siteService.activeSite()) { @if (statsFailed()) {
+    <app-chart-load-error data-testid="stats-load-error" [retainedPeriod]="retainedPeriod()" [loading]="isStatsLoading()" (retry)="refreshStats()" />
+    } @if (!statsFailed() || stats()) {
     <app-kpi-comparison-cards [cards]="utmKpis()" [currentPeriod]="seriesRange()" gridClass="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5" class="mb-6" />
 
     <div class="mb-6">
@@ -80,8 +71,7 @@
 
     @if (!statsFailed()) {
     <app-metric-card-group class="mb-6" [tabs]="metricCardTabs()" [breakdownRequest]="breakdownRequest()" [filterChips]="filterChips()" [scopeChips]="scopeChips()" (clearFilters)="clearFilter()" (rowClicked)="onMetricCardClick($event)" />
-    }
-    } @else {
+    } } @else {
     <app-page-state titleKey="common.noSiteSelected" messageKey="utm.noSiteDescription" icon="pi pi-globe" />
     }
 </div>

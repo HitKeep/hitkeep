@@ -194,7 +194,6 @@
         "title": "Overview",
         "toolbarAria": "Site overview controls",
         "gridAria": "Sites overview",
-        "chartAria": "Traffic trend for {{site}}",
         "searchPlaceholder": "Filter sites",
         "searchLabel": "Filter sites",
         "sortLabel": "Sort sites",
@@ -232,7 +231,8 @@
             "switchToTeam": "Switch to team",
             "switchToTeamAria": "Switch to team {{team}}",
             "noSites": "No sites in this team yet."
-        }
+        },
+        "pageviewsChartAria": "Pageviews for {{site}}, {{period}}. Total {{total}}."
     },
     "applicationError": {
         "loading": {
@@ -1118,6 +1118,11 @@
             "ai_assistants": "AI assistants",
             "direct": "Direct",
             "unassigned": "Unassigned"
+        },
+        "seriesLoadFailed": "Could not load the chart and totals.",
+        "report": {
+            "retained": "Refresh failed. Showing data for {{period}}.",
+            "comparisonUnavailable": "Comparison unavailable."
         }
     },
     "dashboard": {
@@ -1405,12 +1410,13 @@
         },
         "steps": {
             "title": "Step performance",
-            "retention": "{{rate}}% retained",
             "dropoff": "{{count}} dropped",
             "completionTime": "Median completion time {{duration}}",
             "transitionTime": "{{duration}} median to next step",
             "dwellTime": "Median time on page {{duration}}",
-            "largestDropoff": "Largest drop-off"
+            "largestDropoff": "Largest drop-off",
+            "retainedFromPrevious": "Retained from previous step",
+            "shareOfEntries": "Share of entries"
         },
         "list": {
             "title": "Funnels",
@@ -3899,12 +3905,14 @@
             "title": "Conversation activity",
             "description": "See how chatbot sessions progress over time, from the first message to handoff and assisted outcomes.",
             "emptyTitle": "No chatbot activity",
-            "emptyDescription": "Track assistant.chat_started and related events to populate this report."
+            "emptyDescription": "Track assistant.chat_started and related events to populate this report.",
+            "unavailable": "Could not load chatbot activity."
         },
         "breakdowns": {
             "intents": "Top intents",
             "providers": "Top providers",
-            "surfaces": "Top surfaces"
+            "surfaces": "Top surfaces",
+            "unavailable": "Some breakdowns are unavailable."
         },
         "exportStatus": {
             "success": "Export download started.",
