@@ -3873,6 +3873,7 @@
         "dataforseo": {
             "title": "DataForSEO",
             "connection": "Teamverbinding",
+            "docs": "Installatiegids",
             "connected": "Verbonden",
             "disconnected": "Niet verbonden",
             "unavailable": "Niet beschikbaar",
@@ -3893,14 +3894,27 @@
             "saved": "Verbinding geverifieerd en opgeslagen.",
             "removed": "Verbinding verwijderd uit HitKeep.",
             "unreadable": "HitKeep kan de opgeslagen inloggegevens niet lezen. Vraag je beheerder om de oorspronkelijke HITKEEP_JWT_SECRET te herstellen. Als je de verbinding verbreekt, verwijder je de lokale verbinding en herstel je de sleutel niet.",
+            "cloudUnreadable": "HitKeep kan de opgeslagen inloggegevens niet lezen. Neem contact op met HitKeep-support. Als je de verbinding verbreekt, verwijder je de lokale verbinding en herstel je de sleutel niet.",
+            "markets": {
+                "load": "Markten laden",
+                "hide": "Markten verbergen",
+                "hint": "Controleer met de opgeslagen verbinding welke platforms beschikbaar zijn. Er worden geen sitegegevens verstuurd.",
+                "title": "Ondersteunde markten en platforms",
+                "search": "Zoeken op regio of taal",
+                "count": "{{shown}} van {{total}} getoond",
+                "empty": "Geen overeenkomende markten.",
+                "google": "Google AI Overviews",
+                "chatGPT": "ChatGPT"
+            },
             "errors": {
                 "encryption": "Vraag je beheerder om een vaste HITKEEP_JWT_SECRET van minstens 32 bytes in te stellen of de oorspronkelijke sleutel te herstellen.",
+                "cloudEncryption": "HitKeep kan de API-inloggegevens niet versleutelen. Neem contact op met HitKeep-support.",
                 "login": "Vul een API-gebruikersnaam in van maximaal 256 bytes, zonder dubbele punten, stuurtekens of spaties aan het begin of einde.",
                 "password": "Vul een API-wachtwoord in van maximaal 512 bytes, zonder stuurtekens of spaties aan het begin of einde.",
                 "invalid": "Controleer beide API-inloggegevens en probeer het opnieuw.",
                 "rejected": "DataForSEO heeft deze inloggegevens geweigerd. Controleer ze in ‘API Access’.",
                 "stale": "Het team of de verbinding is gewijzigd. Controleer de huidige status voordat je het opnieuw probeert.",
-                "access": "Je kunt deze verbinding niet beheren. Controleer je actieve team en rechten.",
+                "access": "We konden je toegang niet bevestigen. Probeer het opnieuw om je actieve team en rechten te controleren.",
                 "rateLimited": "Te veel pogingen. Wacht even en probeer het opnieuw.",
                 "provider": "DataForSEO is niet beschikbaar. Probeer het later opnieuw.",
                 "unavailable": "HitKeep kon het verzoek niet voltooien. Probeer het later opnieuw."

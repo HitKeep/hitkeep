@@ -3873,6 +3873,7 @@
         "dataforseo": {
             "title": "DataForSEO",
             "connection": "Team connection",
+            "docs": "Setup docs",
             "connected": "Connected",
             "disconnected": "Not connected",
             "unavailable": "Unavailable",
@@ -3893,14 +3894,27 @@
             "saved": "Connection verified and saved.",
             "removed": "Connection removed from HitKeep.",
             "unreadable": "HitKeep cannot read the saved credentials. Ask your administrator to restore the original HITKEEP_JWT_SECRET. Disconnecting deletes the local connection and cannot recover the key.",
+            "cloudUnreadable": "HitKeep cannot read the saved credentials. Contact HitKeep support. Disconnecting deletes the local connection and cannot recover the key.",
+            "markets": {
+                "load": "Load markets",
+                "hide": "Hide markets",
+                "hint": "Check platform support using the saved connection. No site data is sent.",
+                "title": "Supported markets and platforms",
+                "search": "Search by region or language",
+                "count": "Showing {{shown}} of {{total}}",
+                "empty": "No matching markets.",
+                "google": "Google AI Overviews",
+                "chatGPT": "ChatGPT"
+            },
             "errors": {
                 "encryption": "Ask your administrator to configure a persistent HITKEEP_JWT_SECRET of at least 32 bytes or restore the original key.",
+                "cloudEncryption": "HitKeep cannot encrypt API credentials. Contact HitKeep support.",
                 "login": "Enter an API login of up to 256 bytes without colons, control characters or spaces at either end.",
                 "password": "Enter an API password of up to 512 bytes without control characters or spaces at either end.",
                 "invalid": "Check both API credentials and try again.",
                 "rejected": "DataForSEO rejected these credentials. Check API Access.",
                 "stale": "The team or connection changed. Review the latest status before trying again.",
-                "access": "You cannot manage this connection. Check your active team and permissions.",
+                "access": "We couldn’t verify your access. Retry to check your active team and permissions.",
                 "rateLimited": "Too many attempts. Wait before trying again.",
                 "provider": "DataForSEO is unavailable. Try again later.",
                 "unavailable": "HitKeep could not complete the request. Try again later."

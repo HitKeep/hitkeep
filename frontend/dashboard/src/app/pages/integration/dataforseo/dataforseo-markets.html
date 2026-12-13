@@ -1,0 +1,27 @@
+<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+    <label for="dataforseo-market-search" class="font-medium">{{ 'integration.dataforseo.markets.search' | transloco }}</label>
+    <span role="status" class="text-muted-color tabular-nums">
+        @if (matches().length) { {{ 'integration.dataforseo.markets.count' | transloco: { shown: (matches().length | translocoDecimal), total: (markets().length | translocoDecimal) } }} } @else { {{ 'integration.dataforseo.markets.empty' | transloco
+        }} }
+    </span>
+</div>
+<input #search pInputText id="dataforseo-market-search" type="search" class="min-h-11 w-full min-w-0" autocomplete="off" spellcheck="false" aria-controls="dataforseo-market-list" (input)="query.set(search.value); list.scrollTop = 0" />
+<div #list id="dataforseo-market-list" role="region" [attr.aria-label]="'integration.dataforseo.markets.title' | transloco" class="max-h-80 overflow-y-auto rounded-md focus-visible:outline-primary" [attr.tabindex]="matches().length ? 0 : null">
+    <ul class="m-0 list-none divide-y divide-surface p-0">
+        @for (row of matches(); track row.key) {
+        <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-2 pe-2">
+            <div class="grid min-w-0 gap-0.5">
+                <bdi class="font-medium">{{ row.region }}</bdi>
+                <span class="text-muted-color">@if (row.language) { {{ row.language }} · }{{ row.code }}</span>
+            </div>
+            <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+                @if (row.platforms.includes('google')) {
+                <p-tag severity="secondary" [value]="'integration.dataforseo.markets.google' | transloco" />
+                } @if (row.platforms.includes('chat_gpt')) {
+                <p-tag severity="secondary" [value]="'integration.dataforseo.markets.chatGPT' | transloco" />
+                }
+            </div>
+        </li>
+        }
+    </ul>
+</div>

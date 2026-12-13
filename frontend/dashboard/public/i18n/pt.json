@@ -3873,6 +3873,7 @@
         "dataforseo": {
             "title": "DataForSEO",
             "connection": "Conexão da equipe",
+            "docs": "Guia de configuração",
             "connected": "Conectado",
             "disconnected": "Desconectado",
             "unavailable": "Indisponível",
@@ -3893,14 +3894,27 @@
             "saved": "Conexão verificada e salva.",
             "removed": "Conexão removida do HitKeep.",
             "unreadable": "O HitKeep não consegue ler as credenciais salvas. Peça ao administrador para restaurar o valor original de HITKEEP_JWT_SECRET. Desconectar exclui a conexão local e não recupera a chave.",
+            "cloudUnreadable": "O HitKeep não consegue ler as credenciais salvas. Entre em contato com o suporte do HitKeep. Desconectar exclui a conexão local e não recupera a chave.",
+            "markets": {
+                "load": "Carregar mercados",
+                "hide": "Ocultar mercados",
+                "hint": "Consulte as plataformas disponíveis com a conexão salva. Nenhum dado do site é enviado.",
+                "title": "Mercados e plataformas disponíveis",
+                "search": "Buscar por região ou idioma",
+                "count": "Exibindo {{shown}} de {{total}}",
+                "empty": "Nenhum mercado encontrado.",
+                "google": "Google AI Overviews",
+                "chatGPT": "ChatGPT"
+            },
             "errors": {
                 "encryption": "Peça ao administrador para configurar um valor persistente de pelo menos 32 bytes para HITKEEP_JWT_SECRET ou restaurar a chave original.",
+                "cloudEncryption": "O HitKeep não consegue criptografar as credenciais da API. Entre em contato com o suporte do HitKeep.",
                 "login": "Informe um login de até 256 bytes, sem dois-pontos, caracteres de controle ou espaços no início ou no fim.",
                 "password": "Informe uma senha de API de até 512 bytes, sem caracteres de controle ou espaços no início ou no fim.",
                 "invalid": "Verifique as duas credenciais da API e tente novamente.",
                 "rejected": "O DataForSEO recusou as credenciais. Confira os dados em “API Access”.",
                 "stale": "A equipe ou a conexão mudou. Confira o status atual antes de tentar novamente.",
-                "access": "Você não pode gerenciar esta conexão. Verifique a equipe ativa e suas permissões.",
+                "access": "Não foi possível confirmar seu acesso. Tente novamente para verificar sua equipe ativa e suas permissões.",
                 "rateLimited": "Muitas tentativas. Aguarde antes de tentar novamente.",
                 "provider": "O DataForSEO está indisponível. Tente novamente mais tarde.",
                 "unavailable": "O HitKeep não conseguiu concluir a solicitação. Tente novamente mais tarde."

@@ -10,6 +10,8 @@ describe('DataForSEOService', () => {
     const checked = '2026-02-01T09:00:00Z';
     const saved = { ...initial, revision: '00000000-0000-0000-0000-000000000002', connected: true, last_checked_at: checked };
     const draft = { login: 'fixture', password: 'sample', unrelated: 'discard' };
+    const market = { location_code: 2276, location_name: 'Germany', language_code: 'de', platforms: ['chat_gpt', 'google'] };
+    const catalog = { team_id: saved.team_id, revision: saved.revision, markets: [market] };
     let http: HttpTestingController;
     let service: DataForSEOService;
 
@@ -20,6 +22,36 @@ describe('DataForSEOService', () => {
     });
 
     afterEach(() => http.verify());
+
+    it('requests markets with only the saved revision and keeps each pair separate', async () => {
+        const connection = { ...saved, ...draft };
+        const read = firstValueFrom(service.loadMarkets(connection));
+        const post = http.expectOne({ method: 'POST', url: `${base}/markets` });
+        expect(post.request.body).toEqual({ revision: saved.revision });
+        expect(post.request.detectContentTypeHeader()).toBe('application/json');
+        expect(post.request.cache).toBe('no-store');
+        expect(post.request.redirect).toBe('error');
+        const other = { ...market, language_code: 'en', platforms: ['google'] };
+        post.flush({ ...catalog, markets: [{ ...market, ...draft }, other] });
+        expect(await read).toEqual([market, other]);
+    });
+
+    it.each([
+        { team_id: 'another' },
+        { revision: initial.revision },
+        { markets: [] },
+        { markets: [market, { ...market, platforms: ['google'] }] },
+        { markets: [{ ...market, location_code: '2276' }] },
+        { markets: [{ ...market, location_name: 'x'.repeat(81) }] },
+        { markets: [{ ...market, language_code: 'zh_TW' }] },
+        { markets: [{ ...market, platforms: [] }] },
+        { markets: [{ ...market, platforms: ['other'] }] },
+        { markets: [{ ...market, platforms: ['google', 'google'] }] }
+    ])('rejects mismatched or malformed market catalogs %o', async (change) => {
+        const read = firstValueFrom(service.loadMarkets(saved));
+        http.expectOne(`${base}/markets`).flush({ ...catalog, ...change });
+        await expect(read).rejects.toThrow('Invalid DataForSEO market');
+    });
 
     it('keeps credentials only in test and save JSON and uses the returned revision for disconnect', async () => {
         const read = firstValueFrom(service.getStatus(initial.team_id));
