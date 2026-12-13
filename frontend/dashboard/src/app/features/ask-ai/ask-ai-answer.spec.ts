@@ -128,6 +128,10 @@ describe('AskAIAnswer charts', () => {
         expect(text('th[scope="col"]')).toEqual(['Day', 'Visits', 'Pageviews']);
         expect(text('th[scope="row"]')).toEqual(['Jul 1, 2026', 'Jul 2, 2026']);
         expect(text('td')).toEqual(['0', '1,234', '—', '100']);
+        region.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        fixture.detectChanges();
+        expect(details.getAttribute('aria-expanded')).toBe('false');
+        expect(document.activeElement).toBe(details);
     });
 
     it('keeps table-only results directly available without plot controls', () => {

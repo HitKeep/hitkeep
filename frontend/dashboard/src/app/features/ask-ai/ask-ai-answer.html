@@ -53,7 +53,7 @@
                 </div>
                 <app-chart-toolbar #tools [design]="plot.design()" (designChange)="plot.design.set($event)" />
                 @if (tools.expanded()) {
-                <div (keydown.escape)="tools.close()"><ng-container [ngTemplateOutlet]="dataTable" /></div>
+                <div tabindex="-1" (keydown.escape)="tools.close($event)"><ng-container [ngTemplateOutlet]="dataTable" /></div>
                 } }
             </div>
             }

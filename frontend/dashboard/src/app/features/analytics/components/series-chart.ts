@@ -159,7 +159,7 @@ interface InspectedPeriod {
                 }
             </app-chart-toolbar>
             @if (reader(); as page) {
-                <div class="mt-2 rounded-lg border border-surface px-3 pb-2 text-sm tabular-nums" (keydown.escape)="tools.close()">
+                <div class="mt-2 rounded-lg border border-surface px-3 pb-2 text-sm tabular-nums" tabindex="-1" (keydown.escape)="tools.close($event)">
                     <div class="flex items-center justify-between gap-2">
                         <button
                             type="button"

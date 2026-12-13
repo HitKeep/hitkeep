@@ -5,6 +5,7 @@ import { By } from '@angular/platform-browser';
 import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { SeriesChart, snapChartRange } from '@features/analytics/components/series-chart';
+import { ChartDesignPreferencesService } from '@services/chart-design-preferences.service';
 import { ReportSubjectService } from '@services/report-subject.service';
 import { SiteAnnotationsService } from '@features/annotations/site-annotations.service';
 import type { Annotation } from '@models/analytics.types';
@@ -48,6 +49,7 @@ describe('SeriesChart', () => {
 
     beforeEach(async () => {
         notes = stubAnnotations();
+        const design = signal<string | null>(null);
         pointer = new BehaviorSubject<{ matches: boolean }>({ matches: true });
         await TestBed.configureTestingModule({
             imports: [
@@ -84,6 +86,7 @@ describe('SeriesChart', () => {
                 })
             ],
             providers: [
+                { provide: ChartDesignPreferencesService, useValue: {design, setDesign: (value: string) => design.set(value)} },
                 { provide: SiteAnnotationsService, useValue: notes },
                 { provide: BreakpointObserver, useValue: { observe: () => pointer } },
                 provideTranslocoLocale({
@@ -203,6 +206,7 @@ describe('SeriesChart', () => {
         fixture.nativeElement.querySelector('input[value="bar"]').click();
         fixture.detectChanges();
         expect(current.getAttribute('aria-pressed')).toBe('false');
+        expect(component['effectiveDesign']()).toBe('bar');
         fixture.componentRef.setInput('comparisonData', []);
         fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('app-chart-legend button')).toBeNull();

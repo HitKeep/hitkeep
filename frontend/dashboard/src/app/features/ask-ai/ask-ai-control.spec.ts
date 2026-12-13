@@ -320,7 +320,11 @@ describe('AskAIControl charts', () => {
 
         const answer = fixture.debugElement.query(By.directive(AskAIAnswer)).componentInstance as { answer(): AskAIResponse | null; chartOptionCache(): Map<AskAIChart, { options: InspectableChartOption }> };
         const barOptions = answer.chartOptionCache().get(answer.answer()!.charts[1]!)!.options;
-        expect(document.body.querySelector('.ai-chart details table')?.textContent).toContain('12');
+        const values = document.body.querySelector<HTMLButtonElement>('.ai-chart app-chart-toolbar button')!;
+        values.click();
+        fixture.detectChanges();
+        expect(values.getAttribute('aria-expanded')).toBe('true');
+        expect(document.body.querySelector('.ai-chart table')?.textContent).toContain('12');
         expect(barOptions.aria.label.description).toBe('Top sources');
         expect(barOptions.series[0]?.type).toBe('bar');
         expect(barOptions.series[0]?.name).toBe('Visits');
