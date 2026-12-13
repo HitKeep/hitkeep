@@ -37,6 +37,10 @@ func TestRecordActivityBuildsTrackingStatus(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("record hit activity: %v", err)
 	}
+	hitStatus, err := store.GetSiteTrackingStatus(ctx, site.ID, now)
+	if err != nil || hitStatus == nil || hitStatus.TrackerSource != "wordpress" || hitStatus.TrackerVersion != longVersion[:64] {
+		t.Fatalf("expected trimmed and bounded tracker fields, got %+v, err %v", hitStatus, err)
+	}
 	if err := store.RecordEventActivity(ctx, []*api.Event{{
 		SiteID:         site.ID,
 		Name:           "outbound_click",
@@ -63,8 +67,8 @@ func TestRecordActivityBuildsTrackingStatus(t *testing.T) {
 	if status.TrackerSource != "wordpress" {
 		t.Fatalf("expected trimmed tracker source, got %q", status.TrackerSource)
 	}
-	if len(status.TrackerVersion) > 64 {
-		t.Fatalf("expected tracker version to be length-limited, got %d", len(status.TrackerVersion))
+	if status.TrackerVersion != "2.3.0" {
+		t.Fatalf("expected latest event version, got %q", status.TrackerVersion)
 	}
 	if status.LastAutomaticEventName != "outbound_click" {
 		t.Fatalf("expected automatic event, got %q", status.LastAutomaticEventName)

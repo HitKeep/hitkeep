@@ -600,6 +600,21 @@ func newConsumerTestMessage(body []byte) *nsq.Message {
 	return msg
 }
 
+// DeliverForTest lets external tests exercise the real handlers without a broker.
+func (c *Consumer) DeliverForTest(topic string, sequence byte, body []byte) error {
+	msg := newConsumerTestMessage(body)
+	msg.ID[0] = sequence
+	msg.Attempts = 1
+	switch topic {
+	case "hits":
+		return c.handleHit(msg)
+	case "events":
+		return c.handleEvent(msg)
+	default:
+		return errors.New("unexpected test topic")
+	}
+}
+
 func setupConsumerStore(t *testing.T) *database.Store {
 	t.Helper()
 	store := testdb.Shared(t)

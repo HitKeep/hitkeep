@@ -22,6 +22,7 @@ import (
 	authcore "hitkeep/auth"
 	"hitkeep/blocking"
 	"hitkeep/database"
+	queue "hitkeep/ingest"
 	"hitkeep/ipmeta"
 	json "hitkeep/jsonapi"
 	"hitkeep/oauth"
@@ -272,7 +273,7 @@ func (h *handler) handleServerPageviewIngestLeader() http.HandlerFunc {
 			w.WriteHeader(http.StatusAccepted)
 			return
 		}
-		if err := h.publishJSON("hits", hit); err != nil {
+		if err := h.publishJSON("hits", queue.NewHitMessage(&hit)); err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to publish server-side hit to NSQ", "error", err, "site_id", ingestCtx.site.ID)
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
@@ -371,7 +372,7 @@ func (h *handler) handleServerEventIngestLeader() http.HandlerFunc {
 			w.WriteHeader(http.StatusAccepted)
 			return
 		}
-		if err := h.publishJSON("events", event); err != nil {
+		if err := h.publishJSON("events", queue.NewEventMessage(&event)); err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to publish server-side event to NSQ", "error", err, "site_id", ingestCtx.site.ID)
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
@@ -806,7 +807,7 @@ func (h *handler) handleIngestLeader(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
-	if err := h.publishJSON("hits", hit); err != nil {
+	if err := h.publishJSON("hits", queue.NewHitMessage(&hit)); err != nil {
 		shared.LoggerFromContext(r.Context()).Error("Failed to publish hit to NSQ", "error", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return
@@ -935,8 +936,8 @@ func webVitalFromPayload(siteID uuid.UUID, payload webVitalPayload, timestamp ti
 		Path:           path,
 		NavigationType: normalizeWebVitalNavigationType(payload.NavigationType),
 		Timestamp:      timestamp,
-		TrackerSource:  trimTrackerField(payload.TrackerSource),
-		TrackerVersion: trimTrackerField(payload.TrackerVersion),
+		TrackerSource:  api.TrimTrackerField(payload.TrackerSource),
+		TrackerVersion: api.TrimTrackerField(payload.TrackerVersion),
 	}, "", true
 }
 
@@ -949,19 +950,11 @@ func trimWebVitalMetricID(value string) string {
 }
 
 func normalizeWebVitalNavigationType(value string) *string {
-	value = trimTrackerField(value)
+	value = api.TrimTrackerField(value)
 	if value == "" {
 		return nil
 	}
 	return &value
-}
-
-func trimTrackerField(value string) string {
-	value = strings.TrimSpace(value)
-	if len(value) > 64 {
-		return value[:64]
-	}
-	return value
 }
 
 func sanitizeBrowserPath(rawPath string) string {
@@ -1039,7 +1032,7 @@ func (h *handler) handleIngestEventLeader(w http.ResponseWriter, r *http.Request
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
-	if err := h.publishJSON("events", event); err != nil {
+	if err := h.publishJSON("events", queue.NewEventMessage(&event)); err != nil {
 		shared.LoggerFromContext(r.Context()).Error("Failed to publish event to NSQ", "error", err)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return

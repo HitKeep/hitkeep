@@ -31,19 +31,23 @@ var automaticActivityEvents = map[string]struct{}{
 	"form_submit":    {},
 }
 
-func normalizeTrackerMetadata(source, version string) (string, string) {
-	source = strings.TrimSpace(source)
-	version = strings.TrimSpace(version)
-	if source == "" {
-		source = "hk.js"
+type trackerMetadata struct {
+	source  string
+	version string
+}
+
+// Match the TIMESTAMPTZ precision and tuple order in newerTrackerSQL.
+// For tied observations, compare the reported strings lexically so batch
+// order never decides the pair. A newer observation can clear either field.
+func (m *trackerMetadata) observe(at, previous time.Time, source, version string) {
+	ts, last := at.UnixMicro(), previous.UnixMicro()
+	if ts < last {
+		return
 	}
-	if len(source) > 64 {
-		source = source[:64]
+	source, version = api.TrimTrackerField(source), api.TrimTrackerField(version)
+	if ts > last || source > m.source || (source == m.source && version > m.version) {
+		m.source, m.version = source, version
 	}
-	if len(version) > 64 {
-		version = version[:64]
-	}
-	return source, version
 }
 
 // siteHitActivity accumulates one batch's hits for a site, mirroring the
@@ -53,8 +57,7 @@ type siteHitActivity struct {
 	firstAt  time.Time
 	lastAt   time.Time
 	hostname string
-	source   string
-	version  string
+	trackerMetadata
 }
 
 type activityCountKey struct {
@@ -90,7 +93,6 @@ func (s *Store) prepareHitActivity(ctx context.Context, hits []*api.Hit) (func(*
 			continue
 		}
 		ts := hit.Timestamp.UTC()
-		source, version := normalizeTrackerMetadata(hit.TrackerSource, hit.TrackerVersion)
 		hostname := ""
 		if hit.Hostname != nil {
 			hostname = strings.TrimSpace(*hit.Hostname)
@@ -98,22 +100,18 @@ func (s *Store) prepareHitActivity(ctx context.Context, hits []*api.Hit) (func(*
 
 		agg, ok := summaries[hit.SiteID]
 		if !ok {
-			agg = &siteHitActivity{firstAt: ts, lastAt: ts, hostname: hostname}
+			agg = &siteHitActivity{firstAt: ts, lastAt: ts}
 			summaries[hit.SiteID] = agg
-		} else {
-			if ts.Before(agg.firstAt) {
-				agg.firstAt = ts
-			}
-			if !ts.Before(agg.lastAt) {
-				agg.lastAt = ts
-				if hostname != "" {
-					agg.hostname = hostname
-				}
-			}
 		}
-		agg.source = source
-		if version != "" {
-			agg.version = version
+		agg.observe(ts, agg.lastAt, hit.TrackerSource, hit.TrackerVersion)
+		if ts.Before(agg.firstAt) {
+			agg.firstAt = ts
+		}
+		if !ts.Before(agg.lastAt) {
+			agg.lastAt = ts
+			if hostname != "" {
+				agg.hostname = hostname
+			}
 		}
 
 		counts[activityCountKey{siteID: hit.SiteID, bucketUnix: ts.Truncate(time.Hour).Unix()}]++
@@ -181,8 +179,7 @@ type siteEventActivity struct {
 	autoAt   time.Time
 	autoName string
 	hasAuto  bool
-	source   string
-	version  string
+	trackerMetadata
 }
 
 // RecordEventActivity summarizes the batch per site, mirroring
@@ -207,15 +204,16 @@ func (s *Store) prepareEventActivity(ctx context.Context, events []*api.Event) (
 			continue
 		}
 		ts := event.Timestamp.UTC()
-		source, version := normalizeTrackerMetadata(event.TrackerSource, event.TrackerVersion)
 		name := strings.TrimSpace(event.Name)
 		_, isAutomatic := automaticActivityEvents[name]
 
 		agg, ok := summaries[event.SiteID]
 		if !ok {
-			agg = &siteEventActivity{lastAt: ts, lastName: name}
+			agg = &siteEventActivity{lastAt: ts}
 			summaries[event.SiteID] = agg
-		} else if !ts.Before(agg.lastAt) {
+		}
+		agg.observe(ts, agg.lastAt, event.TrackerSource, event.TrackerVersion)
+		if !ts.Before(agg.lastAt) {
 			agg.lastAt = ts
 			if name != "" {
 				agg.lastName = name
@@ -225,10 +223,6 @@ func (s *Store) prepareEventActivity(ctx context.Context, events []*api.Event) (
 			agg.autoAt = ts
 			agg.autoName = name
 			agg.hasAuto = true
-		}
-		agg.source = source
-		if version != "" {
-			agg.version = version
 		}
 
 		counts[activityCountKey{siteID: event.SiteID, bucketUnix: ts.Truncate(time.Hour).Unix()}]++
@@ -285,6 +279,19 @@ func (s *Store) resolveActivityTenants(
 	return tenants, nil
 }
 
+// Hits and events share one pair. Each insert supplies just one timestamp,
+// while the stored pair belongs to the maximum of both activity timestamps.
+const newerTrackerSQL = `
+	(GREATEST(excluded.last_hit_at, excluded.last_event_at),
+	 COALESCE(excluded.tracker_source, ''), COALESCE(excluded.tracker_version, ''))
+	>
+	(COALESCE(GREATEST(site_activity_summary.last_hit_at, site_activity_summary.last_event_at), '-infinity'::TIMESTAMPTZ),
+	 COALESCE(site_activity_summary.tracker_source, ''), COALESCE(site_activity_summary.tracker_version, ''))`
+
+const updateTrackerSQL = `
+			tracker_source = CASE WHEN ` + newerTrackerSQL + ` THEN excluded.tracker_source ELSE site_activity_summary.tracker_source END,
+			tracker_version = CASE WHEN ` + newerTrackerSQL + ` THEN excluded.tracker_version ELSE site_activity_summary.tracker_version END,`
+
 func upsertSiteHitActivitiesTx(ctx context.Context, tx *sql.Tx, summaries map[uuid.UUID]*siteHitActivity, tenants map[uuid.UUID]uuid.UUID) error {
 	if len(summaries) == 0 {
 		return nil
@@ -319,8 +326,7 @@ func upsertSiteHitActivitiesTx(ctx context.Context, tx *sql.Tx, summaries map[uu
 					THEN COALESCE(excluded.last_hostname, site_activity_summary.last_hostname)
 				ELSE site_activity_summary.last_hostname
 			END,
-			tracker_source = COALESCE(excluded.tracker_source, site_activity_summary.tracker_source),
-			tracker_version = COALESCE(excluded.tracker_version, site_activity_summary.tracker_version),
+			`+updateTrackerSQL+`
 			updated_at = excluded.updated_at
 	`, args...); err != nil {
 		return fmt.Errorf("upsert site hit activity: %w", err)
@@ -376,8 +382,7 @@ func upsertSiteEventActivitiesTx(ctx context.Context, tx *sql.Tx, summaries map[
 					THEN COALESCE(excluded.last_automatic_event_name, site_activity_summary.last_automatic_event_name)
 				ELSE site_activity_summary.last_automatic_event_name
 			END,
-			tracker_source = COALESCE(excluded.tracker_source, site_activity_summary.tracker_source),
-			tracker_version = COALESCE(excluded.tracker_version, site_activity_summary.tracker_version),
+			`+updateTrackerSQL+`
 			updated_at = excluded.updated_at
 	`, args...); err != nil {
 		return fmt.Errorf("upsert site event activity: %w", err)
