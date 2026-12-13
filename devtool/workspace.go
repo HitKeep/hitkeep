@@ -310,8 +310,9 @@ func setWorkspaceURLs(workspace *Workspace) {
 		return
 	}
 	workspace.URLs = URLs{
-		API:     "http://127.0.0.1:" + strconv.Itoa(workspace.Ports.Backend),
-		Web:     "http://127.0.0.1:" + strconv.Itoa(workspace.Ports.Frontend),
+		API: "http://127.0.0.1:" + strconv.Itoa(workspace.Ports.Backend),
+		// Web is also HITKEEP_PUBLIC_URL. WebAuthn requires a domain for the relying party.
+		Web:     "http://localhost:" + strconv.Itoa(workspace.Ports.Frontend),
 		Mailpit: "http://127.0.0.1:" + strconv.Itoa(workspace.Ports.MailUI),
 	}
 }

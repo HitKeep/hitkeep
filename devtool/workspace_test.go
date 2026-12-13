@@ -14,6 +14,16 @@ import (
 	json "hitkeep/jsonapi"
 )
 
+func TestWorkspaceWebOriginSupportsPasskeys(t *testing.T) {
+	var workspace Workspace
+	workspace.Ports.Backend = 19001
+	workspace.Ports.Frontend = 19002
+	setWorkspaceURLs(&workspace)
+	if got := workspace.URLs.Web; got != "http://localhost:19002" {
+		t.Fatalf("web origin must use a WebAuthn-compatible host, got %q", got)
+	}
+}
+
 func TestRunCommandPreservesContextCancellation(t *testing.T) {
 	root := initTestRepository(t)
 	t.Setenv("HK_STATE_DIR", filepath.Join(t.TempDir(), "state"))
