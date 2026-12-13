@@ -1,0 +1,21 @@
+Subject: Bestätige deine Identität bei HitKeep
+
+Kontosicherheit
+
+Bestätige deine Identität
+
+Öffne diesen persönlichen Link nur, wenn du die Löschung deines HitKeep-Kontos beantragt hast.
+
+Link gültig bis: 29. September 2026 · 08:04 UTC
+
+Identität bestätigen
+https://app.hitkeep.example/api/auth/mfa/email-link/verify?token=preview
+
+Wenn die Anfrage nicht von dir kam, öffne den Link nicht und gib ihn nicht weiter.
+
+-- 
+Für dein Konto wurde eine Identitätsprüfung angefordert.
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
+Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
+Impressum: https://hitkeep.com/legal/imprint/

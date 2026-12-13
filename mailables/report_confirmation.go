@@ -7,38 +7,31 @@ import (
 	"hitkeep/mailer"
 )
 
-type ReportRecipientConfirmation struct {
-	LocaleCode    string
-	Link          string
-	TeamName      string
-	ReportName    string
-	Frequency     string
-	SiteDomains   string
-	ExpiresInDays int
-}
-
 func NewReportRecipientConfirmation(link, locale string, metadata api.ReportRecipientConfirmation) mailer.Mailable {
+	locale = mailer.NormalizeLocale(locale)
+	facts := []noticeFact{{
+		Label: mailer.Translate(locale, "reports.confirmation.schedule"),
+		Value: LocalizedFrequencyLabel(locale, string(metadata.Schedule.Frequency)),
+	}}
 	domains := make([]string, 0, len(metadata.Sites))
 	for _, site := range metadata.Sites {
 		domains = append(domains, site.Domain)
 	}
-	return &ReportRecipientConfirmation{
-		LocaleCode:    locale,
-		Link:          link,
-		TeamName:      metadata.TeamName,
-		ReportName:    metadata.ReportName,
-		Frequency:     mailer.Translate(locale, "freq."+string(metadata.Schedule.Frequency)),
-		SiteDomains:   strings.Join(domains, ", "),
-		ExpiresInDays: 7,
+	if len(domains) > 0 {
+		facts = append(facts, noticeFact{Label: mailer.Translate(locale, "reports.confirmation.sites"), Value: strings.Join(domains, ", ")})
+	}
+	return &notice{
+		LocaleCode:  locale,
+		SubjectLine: mailer.Translatef(locale, "subject.report_confirmation", metadata.TeamName),
+		Preview:     mailer.Translate(locale, "reports.confirmation.preview"),
+		Context:     mailer.Translate(locale, "reports.confirmation.context"),
+		Title:       mailer.Translate(locale, "reports.confirmation.heading"),
+		Body:        mailer.Translatef(locale, "reports.confirmation.body", metadata.TeamName, metadata.ReportName),
+		Facts:       append(facts, expiryFacts(locale, metadata.ExpiresAt)...),
+		ActionLabel: mailer.Translate(locale, "reports.confirmation.button"),
+		ActionURL:   link,
+		Private:     true,
+		Closing:     mailer.Translate(locale, "reports.confirmation.disclaimer"),
+		Reason:      mailer.Translatef(locale, "reports.confirmation.reason", metadata.TeamName),
 	}
 }
-
-func (m *ReportRecipientConfirmation) Subject() string {
-	return mailer.Translatef(m.LocaleCode, "subject.report_confirmation", m.ReportName, m.TeamName)
-}
-
-func (m *ReportRecipientConfirmation) Template() string { return "report_confirmation.mjml" }
-
-func (m *ReportRecipientConfirmation) Data() any { return m }
-
-func (m *ReportRecipientConfirmation) Locale() string { return m.LocaleCode }

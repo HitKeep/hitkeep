@@ -4,32 +4,20 @@ package mailables
 
 import "hitkeep/mailer"
 
-type EmailVerification struct {
-	LocaleCode string
-	Link       string
-	TeamName   string
-}
-
 func NewEmailVerification(link, teamName, locale string) mailer.Mailable {
-	return &EmailVerification{Link: link, TeamName: teamName, LocaleCode: locale}
-}
-
-func (m *EmailVerification) Subject() string {
-	return mailer.Translate(m.LocaleCode, "subject.email_verification")
-}
-
-func (m *EmailVerification) Template() string {
-	return "email_verification.mjml"
-}
-
-func (m *EmailVerification) Data() any {
-	return struct {
-		Link     string
-		TeamName string
-	}{
-		Link:     m.Link,
-		TeamName: m.TeamName,
+	locale = mailer.NormalizeLocale(locale)
+	// A resend keeps the original expiry. Neither caller supplies its timestamp.
+	return &notice{
+		LocaleCode:  locale,
+		SubjectLine: mailer.Translate(locale, "subject.email_verification"),
+		Preview:     mailer.Translate(locale, "signup.verify.preview"),
+		Context:     mailer.Translate(locale, "signup.verify.context"),
+		Title:       mailer.Translate(locale, "signup.verify.heading"),
+		Body:        mailer.Translatef(locale, "signup.verify.body", teamName),
+		ActionLabel: mailer.Translate(locale, "signup.verify.button"),
+		ActionURL:   link,
+		Private:     true,
+		Closing:     mailer.Translate(locale, "signup.verify.closing"),
+		Reason:      mailer.Translate(locale, "signup.verify.reason"),
 	}
 }
-
-func (m *EmailVerification) Locale() string { return m.LocaleCode }

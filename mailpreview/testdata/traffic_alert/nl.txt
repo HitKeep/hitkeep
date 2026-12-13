@@ -1,19 +1,21 @@
-Subject: Verkeersdaling · shop.example
+Subject: Verkeersdaling op shop.example
 
-Verkeersdaling · shop.example
+shop.example · Verkeersmelding
 
-30 paginaweergaven, 90 verwacht
+Minder paginaweergaven dan verwacht
+
+Controleer of het trackingscript op de livewebsite wordt geladen en vergelijk daarna de verwijzende bronnen.
+
+Gemeten paginaweergaven: 30
+Verwachte paginaweergaven: 90
+
+Periode: 29 september 2026 · 07:00–08:00 UTC
+
+De verwachte waarde is de mediaan voor dezelfde uren in eerdere weken.
 
 -- 
-Gemaakt met HitKeep
-Het privacyvriendelijke single-binary analyticsplatform.
-https://hitkeep.com
-
-Colofon: https://hitkeep.com/legal/imprint/
+E-mailmeldingen zijn ingeschakeld voor shop.example.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacybeleid: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep op sociale media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Colofon: https://hitkeep.com/legal/imprint/

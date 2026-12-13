@@ -344,6 +344,9 @@ func TestNativeManagementPrimaryCompletesOnlyAfterAllMFA(t *testing.T) {
 				if requested.Code != 200 {
 					t.Fatalf("email request=%d", requested.Code)
 				}
+				if !strings.Contains(driver.textBody, "account change in the HitKeep app") || strings.Contains(driver.textBody, "delete your HitKeep account") {
+					t.Fatal("the email must identify the native account change")
+				}
 				token := extractMagicLinkToken(t, driver.textBody)
 				h.handleMFAEmailLinkVerify()(completed, httptest.NewRequest("GET", "/api/auth/mfa/email-link/verify?token="+token, nil))
 			}

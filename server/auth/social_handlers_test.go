@@ -510,6 +510,10 @@ func TestMicrosoftFirstAccountLinkSendsHitKeepConfirmation(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"verification_sent"`) {
 		t.Fatalf("expected Microsoft confirmation response, got %d: %s", w.Code, w.Body.String())
 	}
+	validity := mailer.Translatef("en", "auth.social_confirmation.minutes", int(database.PendingSocialConfirmationTTL/time.Minute))
+	if !strings.Contains(driver.subject, "Microsoft") || !strings.Contains(driver.textBody, validity) {
+		t.Fatal("expected the provider and the issued confirmation lifetime")
+	}
 	const marker = "/api/auth/social/confirm?token="
 	index := strings.Index(driver.textBody, marker)
 	if index == -1 {

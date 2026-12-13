@@ -1,0 +1,21 @@
+Subject: Verifique sua identidade no HitKeep
+
+Segurança da conta
+
+Verifique sua identidade
+
+Use este link privado apenas se você iniciou uma alteração na conta pelo aplicativo HitKeep.
+
+O link expira em: 29 Setembro 2026 · 08:04 UTC
+
+Verificar minha identidade
+https://app.hitkeep.example/api/auth/mfa/email-link/verify?token=preview
+
+Se não solicitou essa alteração, não abra nem compartilhe o link.
+
+-- 
+Foi solicitada uma verificação de identidade para sua conta.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
+Política de privacidade: https://hitkeep.com/legal/privacy-policy/
+Aviso legal: https://hitkeep.com/legal/imprint/

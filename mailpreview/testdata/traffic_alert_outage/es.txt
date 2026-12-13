@@ -1,0 +1,21 @@
+Subject: Posible interrupción en shop.example
+
+shop.example · Alerta de tráfico
+
+No se registraron páginas vistas
+
+Abre una página publicada y consulta la vista en tiempo real. Un período sin actividad no basta para confirmar una interrupción.
+
+Páginas vistas registradas: 0
+Páginas vistas previstas: 800
+
+Período: 29 sep 2026 · 07:00–08:00 UTC
+
+El valor previsto es la mediana de las mismas horas de las semanas anteriores.
+
+-- 
+Las alertas por correo están activadas para shop.example.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
+Política de privacidad: https://hitkeep.com/legal/privacy-policy/
+Aviso legal: https://hitkeep.com/legal/imprint/

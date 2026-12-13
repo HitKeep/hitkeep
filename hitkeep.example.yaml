@@ -198,6 +198,8 @@ social-microsoft-tenant: "common"
 social-signup-enabled: false
 
 # email settings
+# Public HTTPS contact URL for the email footer (type: string; default: "unset"; sensitive)
+# mail-contact-url:
 # Mail driver (type: string; default: "smtp")
 mail-driver: "smtp"
 # Mail encryption (type: string; default: "tls")
@@ -208,12 +210,16 @@ mail-from-address: "hitkeep@localhost"
 mail-from-name: "HitKeep"
 # SMTP Host (type: string; default: "")
 mail-host: ""
+# Public HTTPS imprint URL for the email footer (type: string; default: "unset"; sensitive)
+# mail-imprint-url:
 # Disable Cert validation (type: boolean; default: "false")
 mail-insecure-skip-verify: false
 # SMTP Password (type: string; default: "unset"; sensitive)
 # mail-password:
 # SMTP Port (type: integer; default: "587")
 mail-port: 587
+# Public HTTPS privacy URL for the email footer (type: string; default: "unset"; sensitive)
+# mail-privacy-url:
 # SMTP Username (type: string; default: "")
 mail-username: ""
 

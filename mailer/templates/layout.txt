@@ -1,15 +1,24 @@
 {{ template "content" .Data }}
 
 {{ "-- " }}
-{{ t "footer.powered_by" }} HitKeep
-{{ t "footer.tagline" }}
-https://hitkeep.com
+{{ block "delivery" .Data }}{{ t "reports.received_because" }}
+{{ with .SettingsURL }}{{ t "reports.manage_preferences" }}: {{ . }}
+{{ end }}{{ with .UnsubscribeURL }}{{ t "reports.unsubscribe" }}: {{ . }}
+{{ end }}{{ end -}}
+{{ .Meta.Footer.Name }}
+{{ with .Meta.Footer.Contact }}{{ t "footer.contact" }}: {{ . }}
+{{ end }}{{ with .Meta.Footer.Privacy }}{{ t "footer.privacy_policy" }}: {{ . }}
+{{ end }}{{ with .Meta.Footer.Imprint }}{{ t "footer.imprint" }}: {{ . }}
+{{ end -}}
 
-{{ t "footer.imprint" }}: https://hitkeep.com/legal/imprint/
-{{ t "footer.privacy_policy" }}: https://hitkeep.com/legal/privacy-policy/
+{{ define "facts" }}{{ range . }}
+{{ .Label }}: {{ .Value }}{{ end }}{{ end }}
 
-{{ t "footer.social.profiles" }}:
-{{ t "footer.social.github" }}: https://github.com/HitKeep/hitkeep
-{{ t "footer.social.linkedin" }}: https://www.linkedin.com/company/hitkeep
-{{ t "footer.social.x" }}: https://x.com/gethitkeep
-{{ t "footer.social.bluesky" }}: https://bsky.app/profile/hitkeep.com
+{{ define "bars" }}{{ template "facts" . }}{{ end }}
+
+{{ define "reportMetrics" }}{{ range . }}
+{{ .Label }}: {{ .Value }}{{ with .Change }} ({{ . }}){{ end }}{{ end }}{{ end }}
+
+{{ define "action" }}{{ with . }}
+{{ .Label }}
+{{ .URL }}{{ end }}{{ end }}

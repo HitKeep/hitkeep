@@ -1,26 +1,19 @@
-Subject: You've been invited to join shop.example on HitKeep
+Subject: Invitation to shop.example
 
-You've been invited!
-====================
+Site invitation
 
-Hello,
+Access shop.example
 
-Jane Doe has invited you to join shop.example on HitKeep.
+Jane Doe invited you. Set a password to accept.
 
-Click the button below to accept the invitation and set up your account.
+Set password and accept
+https://app.hitkeep.example/accept-invite?token=preview
 
-Accept Invitation: https://app.hitkeep.example/accept-invite?token=preview
+If you weren’t expecting this invitation, check with the sender first.
 
 -- 
-Powered by HitKeep
-The privacy-first, single-binary analytics platform.
-https://hitkeep.com
-
-Imprint: https://hitkeep.com/legal/imprint/
+Jane Doe invited this address to shop.example.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacy Policy: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep on Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Imprint: https://hitkeep.com/legal/imprint/

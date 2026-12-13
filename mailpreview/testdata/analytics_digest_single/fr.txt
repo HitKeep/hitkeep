@@ -1,34 +1,27 @@
 Subject: Votre résumé hebdomadaire d'analytique - 22-28 sept. 2026
 
+shop.example · 22-28 sept. 2026
+
 Résumé d'analytique hebdomadaire
-22-28 sept. 2026
-Évolution: Pages vues · Visiteurs · Objectifs atteints
 
-Site
-----------
-shop.example: 48 213 Pages vues (+18%), 12 877 Visiteurs (−3%), 0 Objectifs atteints (—)
-  Tableau de bord: https://app.hitkeep.example/dashboard
-
-Voir le tableau de bord →: https://app.hitkeep.example/dashboard
+Les variations sont calculées par rapport à la période précédente.
 
 
----
-Vous recevez cet e-mail parce que les rapports d'analytique sont activés.
-Gérer les préférences: https://app.hitkeep.example/settings
+Pages vues: 48 213 (+18%)
+Sessions: 12 877 (−3%)
+
+Objectifs atteints: 0 (Aucune activité)
 
 
+Voir le rapport
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
 
 
 -- 
-Propulsé par HitKeep
-La plateforme d'analytique respectueuse de la vie privée en binaire unique.
-https://hitkeep.com
-
-Mentions légales: https://hitkeep.com/legal/imprint/
+Vous recevez ce rapport planifié car votre adresse figure dans la liste des destinataires.
+Gérer les préférences: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Se désabonner de ce rapport: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Politique de confidentialité: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep sur les réseaux sociaux:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Mentions légales: https://hitkeep.com/legal/imprint/

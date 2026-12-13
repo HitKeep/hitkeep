@@ -1,0 +1,21 @@
+Subject: Possible outage at shop.example
+
+shop.example · Traffic alert
+
+No pageviews recorded
+
+Open a published page and check the live view. A quiet period alone doesn’t prove an outage.
+
+Recorded pageviews: 0
+Expected pageviews: 800
+
+Period: Sep 29, 2026 · 07:00–08:00 UTC
+
+Expected traffic is the median for the same hours in previous weeks.
+
+-- 
+Email alerts are enabled for shop.example.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
+Privacy Policy: https://hitkeep.com/legal/privacy-policy/
+Imprint: https://hitkeep.com/legal/imprint/

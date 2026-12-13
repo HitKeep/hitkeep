@@ -1,0 +1,19 @@
+Subject: Invitación a shop.example
+
+Invitación a un sitio
+
+Accede a shop.example
+
+Jane Doe te ha invitado. Inicia sesión con esta dirección de correo para aceptar la invitación.
+
+Iniciar sesión para aceptar
+https://app.hitkeep.example/login?returnUrl=%2Faccept-invite%3Ftoken%3Dpreview
+
+Si no esperabas esta invitación, consulta primero con quien te la envió.
+
+-- 
+Jane Doe envió a esta dirección una invitación a shop.example.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
+Política de privacidad: https://hitkeep.com/legal/privacy-policy/
+Aviso legal: https://hitkeep.com/legal/imprint/

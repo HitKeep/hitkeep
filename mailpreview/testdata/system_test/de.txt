@@ -1,0 +1,16 @@
+Subject: HitKeep-Test zur E-Mail-Zustellung
+
+E-Mail-Zustellung
+
+Deine Testnachricht ist angekommen
+
+Du musst nichts tun. Um Verzögerungen zu erkennen, vergleiche die Sendezeit mit der Empfangszeit.
+
+Gesendet: 29. September 2026 · 08:00 UTC
+
+-- 
+Ein Administrator hat diese Testnachricht an deine Adresse gesendet.
+Northwind Studio
+Kontakt: https://northwind.example/help
+Datenschutzerklärung: https://northwind.example/privacy
+Impressum: https://northwind.example/legal

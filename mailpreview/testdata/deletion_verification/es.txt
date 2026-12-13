@@ -1,0 +1,21 @@
+Subject: Verifica tu identidad en HitKeep
+
+Seguridad de la cuenta
+
+Verifica tu identidad
+
+Usa este enlace privado solo si solicitaste eliminar tu cuenta de HitKeep.
+
+El enlace caduca el: 29 sep 2026 · 08:04 UTC
+
+Verificar mi identidad
+https://app.hitkeep.example/api/auth/mfa/email-link/verify?token=preview
+
+Si no solicitaste este cambio, no abras ni compartas el enlace.
+
+-- 
+Se solicitó verificar tu identidad para esta cuenta.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
+Política de privacidad: https://hitkeep.com/legal/privacy-policy/
+Aviso legal: https://hitkeep.com/legal/imprint/

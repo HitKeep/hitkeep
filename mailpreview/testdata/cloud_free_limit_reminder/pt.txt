@@ -1,30 +1,20 @@
-Subject: Você atingiu os limites do plano gratuito
+Subject: Sua equipe atingiu um limite do plano gratuito
 
-Sua equipe está no limite do plano gratuito
-===========================================
+Acme Analytics · Plano gratuito
 
-Acme Analytics atingiu a capacidade do plano gratuito (1 sites, 1 membros).
+Um limite do plano foi atingido
 
-Faça upgrade para o Pro para adicionar mais sites e colegas sem interrupção.
+Confira a capacidade da equipe antes de adicionar um site ou convidar alguém.
 
-Ver planos e fazer upgrade: https://app.hitkeep.example/settings/billing
+Sites permitidos: 3
+Membros permitidos: 3
 
---
-
-O HitKeep é totalmente open source – incluindo todos os recursos pagos. Os planos pagos financiam a hospedagem e o desenvolvimento.
-Prefere nos apoiar de outra forma? Patrocine o desenvolvimento open source: https://github.com/sponsors/pascalebeier
-Ou simplesmente espalhe a palavra – ajuda mais do que você imagina.
+Ver resumo da equipe
+https://app.hitkeep.example/admin/team/overview
 
 -- 
-Desenvolvido por HitKeep
-A plataforma de análise focada em privacidade em um único binário.
-https://hitkeep.com
-
-Aviso legal: https://hitkeep.com/legal/imprint/
+Seu espaço de trabalho atingiu o limite de sites ou membros.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
 Política de privacidade: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep nas redes sociais:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Aviso legal: https://hitkeep.com/legal/imprint/

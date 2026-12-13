@@ -1,24 +1,19 @@
-Subject: Vérifiez votre e-mail - HitKeep
+Subject: Confirmez votre adresse e-mail pour HitKeep
 
-Vérifiez votre e-mail
-=====================
+Configuration de l’espace de travail
 
-Vous êtes à une étape de créer votre espace de travail Acme Analytics sur HitKeep.
+Confirmez votre adresse e-mail
 
-Vérifier l'e-mail: https://app.hitkeep.example/signup/verify?token=preview
+Confirmez votre adresse pour configurer Acme Analytics.
 
-Ce lien expire dans 24 heures.
+Confirmer mon adresse
+https://app.hitkeep.example/api/cloud/signup/verify?token=preview
+
+Si vous n’avez pas demandé cette inscription, ignorez cet e-mail.
 
 -- 
-Propulsé par HitKeep
-La plateforme d'analytique respectueuse de la vie privée en binaire unique.
-https://hitkeep.com
-
-Mentions légales: https://hitkeep.com/legal/imprint/
+Cette adresse a été utilisée pour créer un espace de travail HitKeep.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Politique de confidentialité: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep sur les réseaux sociaux:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Mentions légales: https://hitkeep.com/legal/imprint/

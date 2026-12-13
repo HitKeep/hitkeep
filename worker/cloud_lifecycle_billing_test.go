@@ -15,6 +15,7 @@ import (
 	"hitkeep/config"
 	"hitkeep/database"
 	"hitkeep/hklog"
+	"hitkeep/mailables"
 	"hitkeep/mailer"
 	"hitkeep/testutil/testdb"
 )
@@ -90,7 +91,7 @@ func TestCloudLifecycleWorkerSendsPreTrimWarningBeforeFirstRollOff(t *testing.T)
 		t.Fatalf("unexpected pre-trim message: %+v", message)
 	}
 
-	rollOffDate := firstHit.UTC().AddDate(0, 0, database.CloudFreePlanRetentionDays).Format("2006-01-02")
+	rollOffDate := mailables.FormatSingleDayLabel("en", firstHit.UTC().AddDate(0, 0, database.CloudFreePlanRetentionDays))
 	found := false
 	for _, send := range driver.sends {
 		if strings.Contains(send.textBody, rollOffDate) && strings.Contains(send.textBody, "pretrim-worker.example") {
@@ -167,9 +168,8 @@ func TestCloudLifecycleWorkerUsesConfiguredLinks(t *testing.T) {
 	seedWorkerCloudLifecycleTeam(t, store, "links@example.com", "links.example", database.CloudPlanPro, database.CloudSubscriptionStatusActive, ptrWorkerTime(now.Add(-time.Hour)))
 	driver := &cloudLifecycleWorkerMailDriver{}
 	conf := cloudLifecycleWorkerConfig()
-	conf.PublicURL = "https://cloud.hitkeep.eu"
-	conf.MCPDocsURL = "https://docs.hitkeep.test"
-	conf.CloudSupportURL = "https://support.hitkeep.test"
+	conf.PublicURL = "https://cloud.hitkeep.eu/prefix"
+	conf.MCPDocsURL = "https://docs.hitkeep.test/manual"
 	worker := NewCloudLifecycleWorker(mgr, mailer.NewWithDriver(driver, nil), conf)
 
 	worker.RunAt(context.Background(), now)
@@ -177,16 +177,29 @@ func TestCloudLifecycleWorkerUsesConfiguredLinks(t *testing.T) {
 	if len(driver.sends) != 1 {
 		t.Fatalf("expected one welcome send for paid team, got %d", len(driver.sends))
 	}
-	body := driver.sends[0].textBody
-	for _, want := range []string{
-		"https://cloud.hitkeep.eu/admin/team",
-		"https://docs.hitkeep.test/guides/introduction/",
-		"https://docs.hitkeep.test/guides/integrations/wordpress/",
-		"https://support.hitkeep.test",
-	} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("expected text body to contain %q, got %q", want, body)
+	for _, body := range []string{driver.sends[0].textBody, driver.sends[0].htmlBody} {
+		if !strings.Contains(body, "https://cloud.hitkeep.eu/prefix/admin/team") || !strings.Contains(body, "links.example") {
+			t.Fatal("expected paid welcome to identify the site and open team settings on the configured instance")
 		}
+		if strings.Contains(body, "docs.hitkeep.test") || strings.Contains(body, "60 days") {
+			t.Fatal("unexpected installation link or free retention note after a paid site's first hit")
+		}
+	}
+	links := cloudLifecycleLinks(conf)
+	if links.DocsURL != "https://docs.hitkeep.test/manual/guides/introduction/" || links.OverviewURL != "https://cloud.hitkeep.eu/prefix/admin/team/overview" {
+		t.Fatal("expected docs and team overview links to preserve their respective prefixes")
+	}
+}
+
+func TestCloudWelcomeNeedsFirstHitEvidence(t *testing.T) {
+	links := cloudLifecycleLinks(cloudLifecycleWorkerConfig())
+	recipient := database.CloudLifecycleRecipient{Locale: "en", TenantName: "Example", SiteDomain: "pending.example"}
+	preview, err := mailer.Render(cloudLifecycleMailable(database.CloudLifecycleMessageWelcome, recipient, links), mailer.RenderOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.Subject != mailer.Translate("en", "subject.cloud_welcome") || strings.Contains(preview.Text, "pending.example") {
+		t.Fatal("a configured site alone must not trigger first-pageview copy")
 	}
 }
 
@@ -280,8 +293,13 @@ func TestCloudMonthlyHitWarningPerMonth(t *testing.T) {
 		}
 		worker.processKind(t.Context(), database.CloudLifecycleMessageMonthlyHitWarning, when)
 		worker.processKind(t.Context(), database.CloudLifecycleMessageMonthlyHitWarning, when.Add(time.Hour))
-		if len(driver.sends) != month+1 || !strings.Contains(driver.sends[month].textBody, "seven days") {
+		if len(driver.sends) != month+1 {
 			t.Fatalf("expected one specific quota warning per month, got %d messages", len(driver.sends))
+		}
+		for _, value := range []string{"8,000", "10,000", "12,000", "7 days", "UTC", "/admin/team/overview"} {
+			if !strings.Contains(driver.sends[month].textBody, value) || !strings.Contains(driver.sends[month].htmlBody, value) {
+				t.Errorf("monthly warning missing %q", value)
+			}
 		}
 		key := database.CloudLifecycleDeliveryKey(database.CloudLifecycleMessageMonthlyHitWarning, when)
 		message, err := store.GetCloudLifecycleMessage(t.Context(), team.TenantID, team.UserID, key)

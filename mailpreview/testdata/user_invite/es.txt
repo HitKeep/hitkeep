@@ -1,26 +1,19 @@
-Subject: Has sido invitado a unirte a shop.example en HitKeep
+Subject: Invitación a shop.example
 
-Has sido invitado
-=================
+Invitación a un sitio
 
-Hola,
+Accede a shop.example
 
-Jane Doe te ha invitado a unirte a shop.example en HitKeep.
+Jane Doe te ha invitado. Crea una contraseña para aceptar la invitación.
 
-Haz clic en el botón de abajo para aceptar la invitación y configurar tu cuenta.
+Crear contraseña y aceptar
+https://app.hitkeep.example/accept-invite?token=preview
 
-Aceptar invitación: https://app.hitkeep.example/accept-invite?token=preview
+Si no esperabas esta invitación, consulta primero con quien te la envió.
 
 -- 
-Impulsado por HitKeep
-La plataforma de analítica centrada en la privacidad y en un solo binario.
-https://hitkeep.com
-
-Aviso legal: https://hitkeep.com/legal/imprint/
+Jane Doe envió a esta dirección una invitación a shop.example.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
 Política de privacidad: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep en redes sociales:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Aviso legal: https://hitkeep.com/legal/imprint/

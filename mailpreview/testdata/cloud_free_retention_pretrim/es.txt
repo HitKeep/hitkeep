@@ -1,33 +1,19 @@
-Subject: Tus datos más antiguos de HitKeep empezarán a eliminarse pronto
+Subject: Los hits más antiguos caducan a partir del 6 oct 2026 (UTC)
 
-Tus datos más antiguos empezarán a eliminarse pronto
-====================================================
+shop.example · Plan gratuito
 
-El plan Free conserva 60 días de datos. A partir del October 6, 2026, se eliminarán los hits más antiguos de shop.example.
+Los hits más antiguos caducan a partir del 6 oct 2026 (UTC)
 
-Mejora tu plan antes de esa fecha para conservar todo tu historial para comparar tendencias, auditorías e informes.
+Desde esa fecha, los hits de hace más de 60 días dejarán de estar disponibles en tu panel.
 
-Ver planes y mejorar: https://app.hitkeep.example/settings/billing
+Abrir ajustes del equipo
+https://app.hitkeep.example/admin/team
 
-Puedes seguir exportando y revisando los datos actuales desde el panel.
-Abrir panel: https://app.hitkeep.example/dashboard
-
---
-
-HitKeep es completamente de código abierto, incluidas todas las funciones de pago. Los planes de pago financian el alojamiento y el desarrollo.
-¿Prefieres apoyarnos de otra manera? Patrocina el desarrollo de código abierto: https://github.com/sponsors/pascalebeier
-O simplemente corre la voz: ayuda más de lo que crees.
+Antes de esa fecha, exporta desde el panel los datos que necesites.
 
 -- 
-Impulsado por HitKeep
-La plataforma de analítica centrada en la privacidad y en un solo binario.
-https://hitkeep.com
-
-Aviso legal: https://hitkeep.com/legal/imprint/
+Los primeros hits de Acme Analytics caducarán pronto.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
 Política de privacidad: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep en redes sociales:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Aviso legal: https://hitkeep.com/legal/imprint/

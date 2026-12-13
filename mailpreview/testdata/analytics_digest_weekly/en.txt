@@ -1,38 +1,39 @@
 Subject: Your Weekly Analytics Digest - Sep 22–28, 2026
 
-Weekly Analytics Digest
 Sep 22–28, 2026
-Change: Pageviews · Visitors · Goal Completions
 
-Site
-----------
-shop.example: 48,213 Pageviews (+18%), 12,877 Visitors (−3%), 400 Goal Completions (+5%)
-  Dashboard: https://app.hitkeep.example/dashboard
-blog.example.org: 912 Pageviews (−39%), 610 Visitors (−32%), 0 Goal Completions (—)
-  Dashboard: https://app.hitkeep.example/dashboard
-docs.a-rather-long-subdomain.example.com: 0 Pageviews (—), 0 Visitors (—), 0 Goal Completions (—)
-  Dashboard: https://app.hitkeep.example/dashboard
+Weekly Analytics Digest
 
-View Dashboard →: https://app.hitkeep.example/dashboard
+Pageviews · shop.example +7,211 · blog.example.org −588. Changes are relative to the previous period.
+
+shop.example
+Pageviews   48,213 (+18%)
+Sessions   12,877 (−3%)
+Goal Completions   400 (+5%)
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
+
+blog.example.org
+Pageviews   912 (−39%)
+Sessions   610 (−32%)
+Goal Completions   0 (No activity)
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000002&to=2026-09-28
+
+docs.a-rather-long-subdomain.example.com
+Pageviews   0 (No activity)
+Sessions   0 (No activity)
+Goal Completions   0 (No activity)
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000003&to=2026-09-28
 
 
----
-You received this email because you have analytics reports enabled.
-Manage preferences: https://app.hitkeep.example/settings
-
-
+Open dashboard
+https://app.hitkeep.example/dashboard
 
 
 -- 
-Powered by HitKeep
-The privacy-first, single-binary analytics platform.
-https://hitkeep.com
-
-Imprint: https://hitkeep.com/legal/imprint/
+You receive this scheduled report because this address is on its recipient list.
+Manage preferences: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Unsubscribe from this report: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacy Policy: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep on Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Imprint: https://hitkeep.com/legal/imprint/

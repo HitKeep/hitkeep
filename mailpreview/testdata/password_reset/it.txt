@@ -1,24 +1,19 @@
-Subject: Reimposta la tua password HitKeep
+Subject: Reimposta la password di HitKeep
 
-Reimposta password
-==================
+Sicurezza dell’account
 
-Ciao,
+Scegli una nuova password
 
-Abbiamo ricevuto una richiesta per reimpostare la password della tua istanza di analitica HitKeep.
+Se hai chiesto di reimpostare la password, usa questo link personale.
 
-Reimposta password: https://app.hitkeep.example/reset-password?token=preview
+Reimposta la password
+https://app.hitkeep.example/reset-password?token=preview
+
+Se non hai fatto questa richiesta, ignora l’email. La password resterà invariata.
 
 -- 
-Offerto da HitKeep
-La piattaforma di analitica privacy-first in un unico binario.
-https://hitkeep.com
-
-Note legali: https://hitkeep.com/legal/imprint/
+Qualcuno ha chiesto di reimpostare la password per questo indirizzo.
+HitKeep Cloud
+Contatti: https://hitkeep.com/support/help/
 Informativa sulla privacy: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep sui social media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Note legali: https://hitkeep.com/legal/imprint/

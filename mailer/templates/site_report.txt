@@ -1,38 +1,19 @@
-{{ define "content" }}{{ tf "reports.title" .FreqLabel }}
-{{ .SiteDomain }} · {{ .PeriodLabel }}
+{{ define "content" -}}
+{{ .Context }}
 
-{{ t "reports.metrics_section" }}
-{{ rule "-" (t "reports.metrics_section") }}
-{{ t "reports.pageviews" }}:    {{ formatInt .Current.Pageviews }} ({{ percentChange .Current.Pageviews .Previous.Pageviews }})
-{{ t "reports.visitors" }}:     {{ formatInt .Current.Visitors }} ({{ percentChange .Current.Visitors .Previous.Visitors }})
-{{ t "reports.bounce_rate" }}:  {{ formatPercent .Current.BounceRate }}
-{{ t "reports.avg_duration" }}: {{ formatDuration .Current.AvgSessionDuration }}
+{{ .Title }}
 
-{{ if .Current.TopPages }}
-{{ t "reports.top_pages" }}
-{{ rule "-" (t "reports.top_pages") }}
-{{ range $i, $p := .Current.TopPages }}{{ if lt $i 5 }}{{ $p.Name }}: {{ formatInt $p.Value }}
+{{ .Body }}
+{{ with .Content.Metrics }}
+{{ template "reportMetrics" . }}
+{{ end }}{{ with .Content.Days }}
+{{ t "reports.daily_pageviews" }}
+{{ range . }}{{ .Date }}   {{ .Value }}
+{{ end }}{{ end }}{{ with .Bars }}
+{{ t "reports.pageviews" }}
+{{ template "bars" . }}
+{{ end }}{{ with .Facts }}
+{{ template "facts" . }}
+{{ end }}{{ if .ActionURL }}
+{{ template "action" (action .ActionLabel .ActionURL) }}
 {{ end }}{{ end }}
-{{ end }}
-{{ if .Current.TopReferrers }}
-{{ t "reports.top_referrers" }}
-{{ rule "-" (t "reports.top_referrers") }}
-{{ range $i, $r := .Current.TopReferrers }}{{ if lt $i 5 }}{{ $r.Name }}: {{ formatInt $r.Value }}
-{{ end }}{{ end }}
-{{ end }}
-{{ if .Current.Goals }}
-{{ t "reports.goal_completions" }}
-{{ rule "-" (t "reports.goal_completions") }}
-{{ range .Current.Goals }}{{ .Name }}: {{ formatInt .Conversions }}
-{{ end }}
-{{ end }}
-{{ if .DashURL }}{{ t "reports.view_full_dashboard" }}: {{ .DashURL }}
-{{ end }}
-
----
-{{ t "reports.received_because" }}
-{{ if .SettingsURL }}{{ t "reports.manage_preferences" }}: {{ .SettingsURL }}
-{{ end }}
-{{ if .UnsubscribeURL }}{{ t "reports.unsubscribe" }}: {{ .UnsubscribeURL }}
-{{ end }}
-{{ end }}

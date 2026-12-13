@@ -1,38 +1,39 @@
 Subject: Il tuo riepilogo settimanale di analitica - 22-28 set 2026
 
-Riepilogo di analitica settimanale
 22-28 set 2026
-Variazione: Visualizzazioni pagina · Visitatori · Obiettivi completati
 
-Sito
-----------
-shop.example: 48.213 Visualizzazioni pagina (+18%), 12.877 Visitatori (−3%), 400 Obiettivi completati (+5%)
-  Dashboard: https://app.hitkeep.example/dashboard
-blog.example.org: 912 Visualizzazioni pagina (−39%), 610 Visitatori (−32%), 0 Obiettivi completati (—)
-  Dashboard: https://app.hitkeep.example/dashboard
-docs.a-rather-long-subdomain.example.com: 0 Visualizzazioni pagina (—), 0 Visitatori (—), 0 Obiettivi completati (—)
-  Dashboard: https://app.hitkeep.example/dashboard
+Riepilogo di analitica settimanale
 
-Apri la dashboard →: https://app.hitkeep.example/dashboard
+Visualizzazioni pagina · shop.example +7.211 · blog.example.org −588. Le variazioni si riferiscono al periodo precedente.
+
+shop.example
+Visualizzazioni pagina   48.213 (+18%)
+Sessioni   12.877 (−3%)
+Obiettivi completati   400 (+5%)
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
+
+blog.example.org
+Visualizzazioni pagina   912 (−39%)
+Sessioni   610 (−32%)
+Obiettivi completati   0 (Nessuna attività)
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000002&to=2026-09-28
+
+docs.a-rather-long-subdomain.example.com
+Visualizzazioni pagina   0 (Nessuna attività)
+Sessioni   0 (Nessuna attività)
+Obiettivi completati   0 (Nessuna attività)
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000003&to=2026-09-28
 
 
----
-Hai ricevuto questa email perché hai attivato i report di analitica.
-Gestisci preferenze: https://app.hitkeep.example/settings
-
-
+Apri il pannello
+https://app.hitkeep.example/dashboard
 
 
 -- 
-Offerto da HitKeep
-La piattaforma di analitica privacy-first in un unico binario.
-https://hitkeep.com
-
-Note legali: https://hitkeep.com/legal/imprint/
+Ricevi questo report programmato perché il tuo indirizzo è tra i destinatari.
+Gestisci preferenze: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Annulla questo report: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contatti: https://hitkeep.com/support/help/
 Informativa sulla privacy: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep sui social media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Note legali: https://hitkeep.com/legal/imprint/

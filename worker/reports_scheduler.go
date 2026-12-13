@@ -212,56 +212,92 @@ func (b *ReportContentBuilder) Build(ctx context.Context, request ReportContentR
 	if len(sites) == 0 {
 		return nil, false, nil
 	}
-	freqLabel := mailables.LocalizedReportFrequencyLabel(request.RecipientLocale, string(report.Schedule.Frequency))
-	periodLabel := localizedScheduledPeriodLabel(request.RecipientLocale, report.Schedule, request.PeriodStart, request.PeriodEnd)
-	settingsURL := appurl.Path(b.pubURL, "/settings/reports") + "?report=" + report.ID.String()
-	if request.SelfContained {
-		settingsURL = ""
+	locale := request.RecipientLocale
+	schedule := report.Schedule
+	frequency := string(schedule.Frequency)
+	freqLabel := mailables.LocalizedReportFrequencyLabel(locale, frequency)
+	periodLabel := localizedScheduledPeriodLabel(locale, schedule, request.PeriodStart, request.PeriodEnd)
+	var settingsURL string
+	if !request.SelfContained && report.ID != uuid.Nil {
+		settingsURL = appurl.Path(b.pubURL, "/settings/reports") + "?report=" + report.ID.String()
 	}
 
 	switch report.Preset {
-	case api.ReportPresetSiteSummary:
-		site := sites[0]
-		current, previous, trend, err := b.siteReportStats(ctx, site.ID, request.RecipientUserID, report.Schedule, request.ScheduledFor)
+	case api.ReportPresetSiteSummary, api.ReportPresetPortfolioDigest:
+		start, end, priorStart, priorEnd, err := reporting.PeriodBounds(schedule, request.ScheduledFor)
 		if err != nil {
 			return nil, false, err
 		}
-		dashboardURL := b.reportDashboardURL(site.ID, report.Schedule, request.PeriodStart, request.PeriodEnd)
-		if request.SelfContained {
-			dashboardURL = ""
-		}
-		return mailables.NewSiteAnalyticsReport(request.RecipientLocale, site.Domain, periodLabel, freqLabel,
-			dashboardURL, settingsURL, current, previous, trend), true, nil
-
-	case api.ReportPresetPortfolioDigest:
+		// Use the actual delivery window for totals and links. Do not compare
+		// it to a different schedule if the definition changed after a claim.
+		compare := start.Equal(request.PeriodStart) && end.Equal(request.PeriodEnd)
+		portfolio := report.Preset == api.ReportPresetPortfolioDigest
 		entries := make([]mailables.DigestSiteEntry, 0, len(sites))
+		available := 0
 		for _, site := range sites {
-			current, previous, _, err := b.siteReportStats(ctx, site.ID, request.RecipientUserID, report.Schedule, request.ScheduledFor)
+			store, err := b.resolveAnalyticsStore(ctx, site.ID)
+			var current, previous mailables.ReportStats
+			if err == nil {
+				current, err = reportStats(ctx, store, site.ID, request.RecipientUserID, request.PeriodStart, request.PeriodEnd,
+					database.SiteStatsSections{TopLists: !portfolio, Goals: true})
+			}
+			if err == nil && compare {
+				previous, err = reportStats(ctx, store, site.ID, request.RecipientUserID, priorStart, priorEnd,
+					database.SiteStatsSections{Goals: portfolio})
+			}
 			if err != nil {
+				if !portfolio || ctx.Err() != nil {
+					return nil, false, err
+				}
+				entries = append(entries, mailables.DigestSiteEntry{Domain: site.Domain, Unavailable: true})
 				continue
 			}
-			dashURL := b.reportDashboardURL(site.ID, report.Schedule, request.PeriodStart, request.PeriodEnd)
-			if request.SelfContained {
-				dashURL = ""
+
+			var dashURL string
+			if !request.SelfContained {
+				dashURL = b.reportDashboardURL(site.ID, schedule, request.PeriodStart, request.PeriodEnd)
 			}
+			if !portfolio {
+				loc, err := time.LoadLocation(schedule.Timezone)
+				if err != nil {
+					return nil, false, err
+				}
+				period := mailables.ReportPeriod{Start: request.PeriodStart.In(loc), End: request.PeriodEnd.In(loc)}
+				previous.Unavailable = !compare
+				if compare {
+					period.PreviousLabel = reportPeriodLabel(locale, schedule.Frequency, priorStart.In(loc), priorEnd.In(loc))
+				}
+				if !request.SelfContained && current.Pageviews > 0 && schedule.Frequency == api.ReportFrequencyWeekly {
+					// The chart is optional. Missing or incomplete data falls back to period totals.
+					period.Days, err = store.GetDailyPageviewsForPeriod(ctx, site.ID, period.Start, period.End)
+					if err != nil {
+						if ctx.Err() != nil {
+							return nil, false, ctx.Err()
+						}
+						period.Days = nil
+					}
+				}
+				return mailables.NewSiteAnalyticsReport(locale, site.Domain, periodLabel, freqLabel,
+					dashURL, settingsURL, current, previous, period), true, nil
+			}
+			available++
 			entries = append(entries, mailables.DigestSiteEntry{
-				Domain: site.Domain, DashURL: dashURL,
+				Domain: site.Domain, DashURL: dashURL, PreviousUnavailable: !compare,
 				Pageviews: current.Pageviews, PrevPageviews: previous.Pageviews,
-				Visitors: current.Visitors, PrevVisitors: previous.Visitors,
+				Sessions: current.Sessions, PrevSessions: previous.Sessions,
 				Goals: goalCompletions(current.Goals), PrevGoals: goalCompletions(previous.Goals),
 			})
 		}
-		if len(entries) == 0 {
+		if available == 0 {
 			return nil, false, nil
 		}
-		digestFreq := mailables.LocalizedDigestFrequencyLabel(request.RecipientLocale, string(report.Schedule.Frequency))
-		subjectFreq := mailables.LocalizedDigestSubjectFrequencyLabel(request.RecipientLocale, string(report.Schedule.Frequency))
-		dashboardURL := appurl.Path(b.pubURL, "/dashboard")
-		if request.SelfContained {
-			dashboardURL = ""
+		var dashboardURL string
+		if !request.SelfContained {
+			dashboardURL = appurl.Path(b.pubURL, "/dashboard")
 		}
-		return mailables.NewAnalyticsDigestWithSubjectLabel(request.RecipientLocale, periodLabel, digestFreq,
-			subjectFreq, dashboardURL, settingsURL, entries), true, nil
+		return mailables.NewAnalyticsDigestWithSubjectLabel(locale, periodLabel,
+			mailables.LocalizedDigestFrequencyLabel(locale, frequency), mailables.LocalizedDigestSubjectFrequencyLabel(locale, frequency),
+			dashboardURL, settingsURL, entries), true, nil
 
 	case api.ReportPresetOpportunityBrief:
 		site := sites[0]
@@ -285,46 +321,18 @@ func (b *ReportContentBuilder) Build(ctx context.Context, request ReportContentR
 	}
 }
 
-func (b *ReportContentBuilder) siteReportStats(ctx context.Context, siteID, userID uuid.UUID, schedule api.ReportSchedule, scheduledFor time.Time) (mailables.ReportStats, mailables.ReportStats, []int, error) {
-	start, end, previousStart, previousEnd, err := reporting.PeriodBounds(schedule, scheduledFor)
+func reportStats(ctx context.Context, store *database.Store, siteID, userID uuid.UUID, start, end time.Time, sections database.SiteStatsSections) (mailables.ReportStats, error) {
+	stats, err := store.GetSiteStatsSections(ctx, api.AnalyticsParams{
+		SiteID: siteID, UserID: userID, Start: start, End: inclusivePeriodEnd(start, end),
+	}, sections)
 	if err != nil {
-		return mailables.ReportStats{}, mailables.ReportStats{}, nil, err
-	}
-	store, err := b.resolveAnalyticsStore(ctx, siteID)
-	if err != nil {
-		return mailables.ReportStats{}, mailables.ReportStats{}, nil, err
-	}
-	currentStats, err := store.GetSiteStats(ctx, api.AnalyticsParams{SiteID: siteID, UserID: userID, Start: start, End: inclusivePeriodEnd(start, end)})
-	if err != nil {
-		return mailables.ReportStats{}, mailables.ReportStats{}, nil, err
-	}
-	previousStats, err := store.GetSiteStats(ctx, api.AnalyticsParams{SiteID: siteID, UserID: userID, Start: previousStart, End: inclusivePeriodEnd(previousStart, previousEnd)})
-	if err != nil {
-		return mailables.ReportStats{}, mailables.ReportStats{}, nil, err
-	}
-	current := reportStats(currentStats)
-	previous := reportStats(previousStats)
-	trend, err := store.GetDailyPageviewsForPeriod(ctx, siteID, start, end)
-	if err != nil {
-		trend = nil
-	}
-	return current, previous, trend, nil
-}
-
-func reportStats(stats *api.SiteStats) mailables.ReportStats {
-	topPages := stats.TopPages
-	if len(topPages) > 5 {
-		topPages = topPages[:5]
-	}
-	topReferrers := stats.TopReferrers
-	if len(topReferrers) > 5 {
-		topReferrers = topReferrers[:5]
+		return mailables.ReportStats{}, err
 	}
 	return mailables.ReportStats{
-		Pageviews: stats.TotalPageviews, Visitors: stats.UniqueSessions,
+		Pageviews: stats.TotalPageviews, Sessions: stats.UniqueSessions,
 		BounceRate: stats.BounceRate, AvgSessionDuration: stats.AvgSessionDuration,
-		TopPages: topPages, TopReferrers: topReferrers, Goals: stats.Goals,
-	}
+		TopPages: stats.TopPages, TopReferrers: stats.TopReferrers, Goals: stats.Goals,
+	}, nil
 }
 
 func goalCompletions(goals []api.GoalStats) int {

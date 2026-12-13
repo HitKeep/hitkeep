@@ -309,7 +309,7 @@ func (h *handler) handlePreviewReport() http.HandlerFunc {
 		// nothing rendered is persisted.
 		var rendered mailer.Rendered
 		if shouldSend && email != nil {
-			rendered, err = mailer.Render(email, mailer.RenderOptions{})
+			rendered, err = mailer.Render(email, mailer.RenderOptions{Config: h.ctx.Config})
 			if err != nil {
 				writeReportError(r.Context(), w, http.StatusUnprocessableEntity, "content_unavailable", "Report content is unavailable")
 				return

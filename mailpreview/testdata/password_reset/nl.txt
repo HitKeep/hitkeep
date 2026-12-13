@@ -1,24 +1,19 @@
-Subject: Reset je HitKeep-wachtwoord
+Subject: Stel je HitKeep-wachtwoord opnieuw in
 
-Wachtwoord resetten
-===================
+Accountbeveiliging
 
-Hallo,
+Kies een nieuw wachtwoord
 
-We hebben een verzoek ontvangen om het wachtwoord voor je HitKeep analytics-instance te resetten.
+Gebruik deze persoonlijke link als je je wachtwoord opnieuw wilt instellen.
 
-Wachtwoord resetten: https://app.hitkeep.example/reset-password?token=preview
+Wachtwoord opnieuw instellen
+https://app.hitkeep.example/reset-password?token=preview
+
+Heb je dit niet aangevraagd? Negeer deze e-mail. Je wachtwoord blijft hetzelfde.
 
 -- 
-Gemaakt met HitKeep
-Het privacyvriendelijke single-binary analyticsplatform.
-https://hitkeep.com
-
-Colofon: https://hitkeep.com/legal/imprint/
+Iemand heeft voor dit adres een nieuw wachtwoord aangevraagd.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacybeleid: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep op sociale media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Colofon: https://hitkeep.com/legal/imprint/

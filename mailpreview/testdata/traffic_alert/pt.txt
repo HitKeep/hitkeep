@@ -1,19 +1,21 @@
-Subject: Queda de tráfego · shop.example
+Subject: Queda de tráfego em shop.example
 
-Queda de tráfego · shop.example
+shop.example · Alerta de tráfego
 
-30 visualizações, 90 esperadas
+Menos visualizações do que o esperado
+
+Confira se o script de rastreamento carrega no site publicado e compare as origens do tráfego.
+
+Visualizações registradas: 30
+Visualizações esperadas: 90
+
+Período: 29 Setembro 2026 · 07:00–08:00 UTC
+
+O valor esperado é a mediana dos mesmos horários nas semanas anteriores.
 
 -- 
-Desenvolvido por HitKeep
-A plataforma de análise focada em privacidade em um único binário.
-https://hitkeep.com
-
-Aviso legal: https://hitkeep.com/legal/imprint/
+Os alertas por e-mail estão ativados para shop.example.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
 Política de privacidade: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep nas redes sociais:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Aviso legal: https://hitkeep.com/legal/imprint/

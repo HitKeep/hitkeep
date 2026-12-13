@@ -1,0 +1,16 @@
+Subject: HitKeep delivery test
+
+Email delivery
+
+Your test message arrived
+
+You don’t need to do anything. To check for delays, compare the send time with the time this email arrived.
+
+Sent: Sep 29, 2026 · 08:00 UTC
+
+-- 
+An administrator sent this test to your address.
+Northwind Studio
+Contact: https://northwind.example/help
+Privacy Policy: https://northwind.example/privacy
+Imprint: https://northwind.example/legal

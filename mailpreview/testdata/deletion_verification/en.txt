@@ -1,0 +1,21 @@
+Subject: Verify your identity for HitKeep
+
+Account security
+
+Verify your identity
+
+Use this private link only if you started a request to delete your HitKeep account.
+
+Link expires: Sep 29, 2026 · 08:04 UTC
+
+Verify my identity
+https://app.hitkeep.example/api/auth/mfa/email-link/verify?token=preview
+
+If you didn’t request this change, don’t open or share the link.
+
+-- 
+An identity check was requested for your account.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
+Privacy Policy: https://hitkeep.com/legal/privacy-policy/
+Imprint: https://hitkeep.com/legal/imprint/

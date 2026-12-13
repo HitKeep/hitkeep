@@ -1,24 +1,19 @@
-Subject: Redefinir sua senha do HitKeep
+Subject: Redefina sua senha do HitKeep
 
-Redefinir Senha
-===============
+Segurança da conta
 
-Olá,
+Escolha uma nova senha
 
-Recebemos uma solicitação para redefinir a senha da sua instância do HitKeep.
+Se você solicitou a redefinição da senha, use este link privado.
 
-Redefinir Senha: https://app.hitkeep.example/reset-password?token=preview
+Redefinir senha
+https://app.hitkeep.example/reset-password?token=preview
+
+Se não fez essa solicitação, ignore este e-mail. Sua senha continuará a mesma.
 
 -- 
-Desenvolvido por HitKeep
-A plataforma de análise focada em privacidade em um único binário.
-https://hitkeep.com
-
-Aviso legal: https://hitkeep.com/legal/imprint/
+Alguém solicitou a redefinição da senha deste endereço.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
 Política de privacidade: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep nas redes sociais:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Aviso legal: https://hitkeep.com/legal/imprint/

@@ -1,38 +1,21 @@
-Subject: Rapport quotidien pour new.example - 22-28 sept. 2026
+Subject: Rapport quotidien pour new.example - 28-28 sept. 2026
 
-Rapport d'analytique quotidien
-new.example · 22-28 sept. 2026
+new.example · 28-28 sept. 2026
 
-Indicateurs
------------
-Pages vues:    0 (—)
-Visiteurs:     0 (—)
-Taux de rebond:  0,0%
-Durée moyenne: 0 s
+Aucune page vue enregistrée
+
+Si vous attendiez du trafic, ouvrez une page publiée et vérifiez la vue en temps réel.
 
 
-
-
-Voir le tableau de bord complet →: https://app.hitkeep.example/dashboard
-
-
----
-Vous recevez cet e-mail parce que les rapports d'analytique sont activés.
-Gérer les préférences: https://app.hitkeep.example/settings
-
-
+Ouvrir le tableau de bord
+https://app.hitkeep.example/dashboard?from=2026-09-28&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
 
 
 -- 
-Propulsé par HitKeep
-La plateforme d'analytique respectueuse de la vie privée en binaire unique.
-https://hitkeep.com
-
-Mentions légales: https://hitkeep.com/legal/imprint/
+Vous recevez ce rapport planifié car votre adresse figure dans la liste des destinataires.
+Gérer les préférences: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Se désabonner de ce rapport: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Politique de confidentialité: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep sur les réseaux sociaux:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Mentions légales: https://hitkeep.com/legal/imprint/

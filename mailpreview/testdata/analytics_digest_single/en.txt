@@ -1,34 +1,27 @@
 Subject: Your Weekly Analytics Digest - Sep 22–28, 2026
 
+shop.example · Sep 22–28, 2026
+
 Weekly Analytics Digest
-Sep 22–28, 2026
-Change: Pageviews · Visitors · Goal Completions
 
-Site
-----------
-shop.example: 48,213 Pageviews (+18%), 12,877 Visitors (−3%), 0 Goal Completions (—)
-  Dashboard: https://app.hitkeep.example/dashboard
-
-View Dashboard →: https://app.hitkeep.example/dashboard
+Changes are relative to the previous period.
 
 
----
-You received this email because you have analytics reports enabled.
-Manage preferences: https://app.hitkeep.example/settings
+Pageviews: 48,213 (+18%)
+Sessions: 12,877 (−3%)
+
+Goal Completions: 0 (No activity)
 
 
+View report
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
 
 
 -- 
-Powered by HitKeep
-The privacy-first, single-binary analytics platform.
-https://hitkeep.com
-
-Imprint: https://hitkeep.com/legal/imprint/
+You receive this scheduled report because this address is on its recipient list.
+Manage preferences: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Unsubscribe from this report: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacy Policy: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep on Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Imprint: https://hitkeep.com/legal/imprint/

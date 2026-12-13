@@ -1,33 +1,17 @@
-Subject: Conserva más de 60 días de datos de HitKeep
+Subject: Cuánto tiempo conserva HitKeep los datos de tu sitio
 
-Tu plan Free conserva 60 días de datos
-======================================
+shop.example · Plan gratuito
 
-Acme Analytics está recibiendo tráfico de shop.example. En el plan Free, los hits se conservan durante 60 días.
+HitKeep conserva los datos de los últimos 60 días
 
-Actualiza para conservar más historial para comparar tendencias, auditorías e informes.
+Cada día se eliminan del historial los hits más antiguos. Expórtalos desde el panel antes de que caduquen.
 
-Ver planes y mejorar: https://app.hitkeep.example/settings/billing
-
-Puedes seguir exportando y revisando los datos actuales desde el panel.
-Abrir panel: https://app.hitkeep.example/dashboard
-
---
-
-HitKeep es completamente de código abierto, incluidas todas las funciones de pago. Los planes de pago financian el alojamiento y el desarrollo.
-¿Prefieres apoyarnos de otra manera? Patrocina el desarrollo de código abierto: https://github.com/sponsors/pascalebeier
-O simplemente corre la voz: ayuda más de lo que crees.
+Abrir ajustes del equipo
+https://app.hitkeep.example/admin/team
 
 -- 
-Impulsado por HitKeep
-La plataforma de analítica centrada en la privacidad y en un solo binario.
-https://hitkeep.com
-
-Aviso legal: https://hitkeep.com/legal/imprint/
+Esta política de retención se aplica a Acme Analytics.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
 Política de privacidad: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep en redes sociales:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Aviso legal: https://hitkeep.com/legal/imprint/

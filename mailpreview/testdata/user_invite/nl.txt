@@ -1,26 +1,19 @@
-Subject: Je bent uitgenodigd om shop.example op HitKeep te gebruiken
+Subject: Uitnodiging voor shop.example
 
-Je bent uitgenodigd!
-====================
+Uitnodiging voor een website
 
-Hallo,
+Krijg toegang tot shop.example
 
-Jane Doe heeft je uitgenodigd om shop.example op HitKeep te gebruiken.
+Jane Doe heeft je uitgenodigd. Stel een wachtwoord in om de uitnodiging te accepteren.
 
-Klik op de knop hieronder om de uitnodiging te accepteren en je account in te stellen.
+Wachtwoord instellen en accepteren
+https://app.hitkeep.example/accept-invite?token=preview
 
-Uitnodiging accepteren: https://app.hitkeep.example/accept-invite?token=preview
+Verwachtte je deze uitnodiging niet? Neem dan eerst contact op met de afzender.
 
 -- 
-Gemaakt met HitKeep
-Het privacyvriendelijke single-binary analyticsplatform.
-https://hitkeep.com
-
-Colofon: https://hitkeep.com/legal/imprint/
+Jane Doe heeft dit adres uitgenodigd voor shop.example.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacybeleid: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep op sociale media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Colofon: https://hitkeep.com/legal/imprint/

@@ -1,42 +1,41 @@
 package mailables
 
-import "hitkeep/mailer"
+import (
+	"strings"
 
-// UserInvite implements the mailer.Mailable interface
-type UserInvite struct {
-	LocaleCode string
-	Link       string
-	SiteName   string
-	Inviter    string
-}
+	"hitkeep/mailer"
+)
 
-func NewUserInvite(link, siteName, inviter, locale string) mailer.Mailable {
-	return &UserInvite{
-		LocaleCode: locale,
-		Link:       link,
-		SiteName:   siteName,
-		Inviter:    inviter,
+func NewUserInvite(link, siteName, inviter string, requiresPasswordSetup bool, locale string) mailer.Mailable {
+	if strings.TrimSpace(siteName) == "" {
+		siteName = mailer.Translate(locale, "invite.user.site")
 	}
+	m := invitation(link, siteName, inviter, requiresPasswordSetup, locale)
+	m.Context = mailer.Translate(locale, "invite.user.context")
+	m.Title = mailer.Translatef(locale, "invite.user.heading", siteName)
+	return m
 }
 
-func (m *UserInvite) Subject() string {
-	return mailer.Translatef(m.LocaleCode, "subject.user_invite", m.SiteName)
-}
-
-func (m *UserInvite) Template() string {
-	return "user_invite.mjml"
-}
-
-func (m *UserInvite) Data() any {
-	return struct {
-		Link     string
-		SiteName string
-		Inviter  string
-	}{
-		Link:     m.Link,
-		SiteName: m.SiteName,
-		Inviter:  m.Inviter,
+func invitation(link, target, inviter string, requiresPasswordSetup bool, locale string) *notice {
+	locale = mailer.NormalizeLocale(locale)
+	if strings.TrimSpace(inviter) == "" {
+		inviter = mailer.Translate(locale, "invite.sender")
 	}
+	m := &notice{
+		LocaleCode:  locale,
+		SubjectLine: mailer.Translatef(locale, "subject.invitation", target),
+		Preview:     mailer.Translatef(locale, "invite.preview", inviter, target),
+		ActionURL:   link,
+		Private:     true,
+		Closing:     mailer.Translate(locale, "invite.closing"),
+		Reason:      mailer.Translatef(locale, "invite.reason", inviter, target),
+	}
+	if requiresPasswordSetup {
+		m.Body = mailer.Translatef(locale, "invite.body_new", inviter)
+		m.ActionLabel = mailer.Translate(locale, "invite.button_new")
+	} else {
+		m.Body = mailer.Translatef(locale, "invite.body_existing", inviter)
+		m.ActionLabel = mailer.Translate(locale, "invite.button_existing")
+	}
+	return m
 }
-
-func (m *UserInvite) Locale() string { return m.LocaleCode }

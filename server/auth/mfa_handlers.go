@@ -198,11 +198,24 @@ func (h *handler) handleMFAEmailLinkRequest() http.HandlerFunc {
 			returnPath = challenge.NativeReturnPath
 		}
 		tokenID := h.ctx.AuthState.CreateMFAEmailLink(challengeID, returnPath, challenge.ExpiresAt)
-		expiresInMinutes := max(int(time.Until(challenge.ExpiresAt).Minutes()), 1)
 		verifyURL := appurl.Path(h.ctx.Config.PublicURL, "/api/auth/mfa/email-link/verify?token="+tokenID.String())
 		locale := h.preferredMailLocale(r, user.ID)
 
-		if err := h.ctx.Mailer.Send(user.Email, mailables.NewMFAMagicLink(verifyURL, locale, expiresInMinutes)); err != nil {
+		// Only the stored challenge can identify a sensitive account action.
+		makeMessage := mailables.NewMFAMagicLink
+		if shared.AccountDeletionHandle(challenge.NativeReturnPath) != "" {
+			makeMessage = mailables.NewDeletionVerification
+		} else if handle := shared.NativeAuthHandle(challenge.NativeReturnPath); handle != "" {
+			if entry, ok := h.ctx.AuthState.GetNativeAuth(handle); ok {
+				switch entry.Start.Purpose {
+				case "account_delete":
+					makeMessage = mailables.NewDeletionVerification
+				case "management":
+					makeMessage = mailables.NewManagementVerification
+				}
+			}
+		}
+		if err := h.ctx.Mailer.Send(user.Email, makeMessage(verifyURL, locale, challenge.ExpiresAt)); err != nil {
 			details := mailer.DescribeError(err)
 			shared.LoggerFromContext(r.Context()).Error("Failed to send mfa email link", "error_code", "smtp_send_failed", "error_stage", details.Stage, "error_kind", details.Kind, "error_message", details.Message, "smtp_code", details.SMTPCode, "user_id", user.ID)
 			http.Error(w, "Failed to send email sign-in link", http.StatusBadGateway)

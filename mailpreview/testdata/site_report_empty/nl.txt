@@ -1,38 +1,21 @@
-Subject: Dagelijks rapport voor new.example - sep 22–28, 2026
+Subject: Dagelijks rapport voor new.example - 28-28 sep 2026
 
-Dagelijks Analytics-rapport
-new.example · sep 22–28, 2026
+new.example · 28-28 sep 2026
 
-Metrics
--------
-Pageviews:    0 (—)
-Bezoekers:     0 (—)
-Bouncepercentage:  0,0%
-Gem. duur: 0 sec.
+Geen paginaweergaven geregistreerd
+
+Verwachtte je verkeer? Bezoek een gepubliceerde pagina en controleer de liveweergave.
 
 
-
-
-Volledig dashboard bekijken →: https://app.hitkeep.example/dashboard
-
-
----
-Je ontvangt deze e-mail omdat je analytics-rapporten hebt ingeschakeld.
-Voorkeuren beheren: https://app.hitkeep.example/settings
-
-
+Dashboard openen
+https://app.hitkeep.example/dashboard?from=2026-09-28&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
 
 
 -- 
-Gemaakt met HitKeep
-Het privacyvriendelijke single-binary analyticsplatform.
-https://hitkeep.com
-
-Colofon: https://hitkeep.com/legal/imprint/
+Je ontvangt dit geplande rapport omdat je adres op de verzendlijst staat.
+Voorkeuren beheren: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Afmelden voor dit rapport: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacybeleid: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep op sociale media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Colofon: https://hitkeep.com/legal/imprint/

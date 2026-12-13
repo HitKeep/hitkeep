@@ -1,30 +1,20 @@
-Subject: Du hast die Limits des kostenlosen Tarifs erreicht
+Subject: Dein Team hat ein Limit des kostenlosen Tarifs erreicht
 
-Dein Team ist am Limit des kostenlosen Tarifs
-=============================================
+Acme Analytics · Kostenloser Tarif
 
-Acme Analytics hat die Kapazität des kostenlosen Tarifs erreicht (1 Websites, 1 Team-Mitglieder).
+Ein Tariflimit ist erreicht
 
-Mit einem Upgrade auf Pro fügst du ohne Unterbrechung weitere Websites und Teammitglieder hinzu.
+Prüfe vor dem Hinzufügen einer Website oder einer Einladung, ob noch Platz ist.
 
-Tarife ansehen & upgraden: https://app.hitkeep.example/settings/billing
+Maximale Anzahl an Websites: 3
+Maximale Anzahl an Mitgliedern: 3
 
---
-
-HitKeep ist vollständig Open Source – einschließlich aller Bezahlfunktionen. Bezahlte Tarife finanzieren Hosting und Weiterentwicklung.
-Möchtest du uns anders unterstützen? Unterstütze die Open-Source-Entwicklung: https://github.com/sponsors/pascalebeier
-Oder erzähle einfach weiter von HitKeep – das hilft mehr, als du denkst.
+Teamübersicht öffnen
+https://app.hitkeep.example/admin/team/overview
 
 -- 
-Bereitgestellt von HitKeep
-Die datenschutzfreundliche Analytics-Plattform als Single Binary.
-https://hitkeep.com
-
-Impressum: https://hitkeep.com/legal/imprint/
+Dein Workspace hat das Limit für Websites oder Mitglieder erreicht.
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
 Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep auf Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Impressum: https://hitkeep.com/legal/imprint/

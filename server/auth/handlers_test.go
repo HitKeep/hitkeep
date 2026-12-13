@@ -1033,6 +1033,14 @@ func TestHandleMFAEmailLinkRequestAndVerify(t *testing.T) {
 	if !strings.Contains(drv.textBody, "Anmeldung abschließen") {
 		t.Fatalf("expected localized German body, got:\n%s", drv.textBody)
 	}
+	challengeID, err := uuid.Parse(loginResp.ChallengeToken)
+	if err != nil {
+		t.Fatalf("parse challenge token: %v", err)
+	}
+	challenge, ok := h.ctx.AuthState.GetPasskeyLoginChallenge(challengeID)
+	if !ok || !strings.Contains(drv.textBody, challenge.ExpiresAt.UTC().Format("15:04 UTC")) {
+		t.Fatal("sign-in email must show the actual challenge expiry")
+	}
 
 	token := extractMagicLinkToken(t, drv.textBody)
 	verifyReq := httptest.NewRequest(http.MethodGet, "/api/auth/mfa/email-link/verify?token="+token, nil)
@@ -1067,10 +1075,6 @@ func TestHandleMFAEmailLinkRequestAndVerify(t *testing.T) {
 		t.Fatalf("expected remember me cookie after email-link verification")
 	}
 
-	challengeID, err := uuid.Parse(loginResp.ChallengeToken)
-	if err != nil {
-		t.Fatalf("parse challenge token: %v", err)
-	}
 	if _, found := h.ctx.AuthState.GetPasskeyLoginChallenge(challengeID); found {
 		t.Fatal("expected mfa challenge to be deleted after email-link verification")
 	}

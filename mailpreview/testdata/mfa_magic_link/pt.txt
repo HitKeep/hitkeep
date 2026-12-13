@@ -1,26 +1,21 @@
-Subject: Conclua seu login no HitKeep
+Subject: Conclua o acesso ao HitKeep
 
-Concluir login
-==============
+Segurança da conta
 
-Olá,
+Conclua o acesso
 
-Recebemos uma solicitação para concluir o login na sua conta do HitKeep.
+Use este link privado para concluir o acesso. Não o compartilhe.
 
-Concluir Login: https://app.hitkeep.example/mfa/magic?token=preview
+O link expira em: 29 Setembro 2026 · 08:04 UTC
 
-Este link de login expira em 15 minutos.
+Concluir acesso
+https://app.hitkeep.example/api/auth/mfa/email-link/verify?token=preview
+
+Se não tentou entrar, não abra o link.
 
 -- 
-Desenvolvido por HitKeep
-A plataforma de análise focada em privacidade em um único binário.
-https://hitkeep.com
-
-Aviso legal: https://hitkeep.com/legal/imprint/
+Alguém solicitou um link de acesso à sua conta.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
 Política de privacidade: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep nas redes sociais:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Aviso legal: https://hitkeep.com/legal/imprint/

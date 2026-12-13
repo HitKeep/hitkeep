@@ -1,16 +1,82 @@
 package mailables
 
-import "hitkeep/mailer"
+import (
+	"math"
+	"time"
+
+	"golang.org/x/text/language"
+	"golang.org/x/text/message"
+
+	"hitkeep/mailer"
+)
 
 type TrafficAlert struct {
 	LocaleCode, Domain, Kind string
 	Observed                 int64
 	Expected                 float64
+	Start, End               time.Time
 }
 
 func (m TrafficAlert) Subject() string {
-	return mailer.Translate(m.LocaleCode, "traffic."+m.Kind) + " · " + m.Domain
+	switch m.Kind {
+	case "spike":
+		return mailer.Translatef(m.LocaleCode, "traffic.spike", m.Domain)
+	case "drop":
+		return mailer.Translatef(m.LocaleCode, "traffic.drop", m.Domain)
+	case "outage":
+		return mailer.Translatef(m.LocaleCode, "traffic.outage", m.Domain)
+	default:
+		return mailer.Translatef(m.LocaleCode, "traffic.context", m.Domain)
+	}
 }
-func (m TrafficAlert) Template() string { return "traffic_alert.mjml" }
-func (m TrafficAlert) Data() any        { return m }
+
+func (m TrafficAlert) Template() string { return "notice.mjml" }
 func (m TrafficAlert) Locale() string   { return m.LocaleCode }
+
+func (m TrafficAlert) Data() any {
+	locale := mailer.NormalizeLocale(m.LocaleCode)
+	printer := message.NewPrinter(language.Make(locale))
+	recorded := printer.Sprintf("%d", m.Observed)
+	expected := printer.Sprintf("%.0f", m.Expected)
+	// The median of an even number of weeks can be half a pageview.
+	if math.Trunc(m.Expected) != m.Expected {
+		expected = printer.Sprintf("%.1f", m.Expected)
+	}
+	peak := max(float64(m.Observed), m.Expected)
+	n := &notice{
+		LocaleCode:  locale,
+		SubjectLine: m.Subject(),
+		Preview:     mailer.Translatef(locale, "traffic.counts", recorded, expected),
+		Context:     mailer.Translatef(locale, "traffic.context", m.Domain),
+		Bars: []noticeBar{
+			{Label: mailer.Translate(locale, "traffic.recorded"), Value: recorded, Width: scaledBar(float64(m.Observed), peak, 100)},
+			{Label: mailer.Translate(locale, "traffic.expected"), Value: expected, Width: scaledBar(m.Expected, peak, 100)},
+		},
+		Closing: mailer.Translate(locale, "traffic.baseline"),
+		Reason:  mailer.Translatef(locale, "traffic.reason", m.Domain),
+	}
+	if !m.Start.IsZero() && m.End.After(m.Start) {
+		start, end := m.Start.UTC(), m.End.UTC()
+		var window string
+		if start.Year() == end.Year() && start.YearDay() == end.YearDay() {
+			window = FormatSingleDayLabel(locale, start) + " · " + start.Format("15:04") + "–" + end.Format("15:04 UTC")
+		} else {
+			window = formatMailTime(locale, start) + " – " + formatMailTime(locale, end)
+		}
+		n.Facts = []noticeFact{{Label: mailer.Translate(locale, "traffic.window"), Value: window}}
+	}
+	switch m.Kind {
+	case "outage":
+		n.Title = mailer.Translate(locale, "traffic.outage_heading")
+		n.Body = mailer.Translate(locale, "traffic.outage_body")
+	case "drop":
+		n.Title = mailer.Translate(locale, "traffic.drop_heading")
+		n.Body = mailer.Translate(locale, "traffic.drop_body")
+	case "spike":
+		n.Title = mailer.Translate(locale, "traffic.spike_heading")
+		n.Body = mailer.Translate(locale, "traffic.spike_body")
+	default:
+		n.Title = n.Preview
+	}
+	return n
+}

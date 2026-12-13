@@ -1,33 +1,17 @@
-Subject: Conservez plus de 60 jours de données HitKeep
+Subject: Combien de temps HitKeep conserve les données de votre site
 
-Votre offre Free conserve 60 jours de données
-=============================================
+shop.example · Offre gratuite
 
-Acme Analytics reçoit du trafic de shop.example. Avec l'offre Free, les hits sont conservés pendant 60 jours.
+HitKeep conserve les données des 60 derniers jours
 
-Passez à une offre supérieure pour conserver plus d'historique pour les comparaisons de tendances, les audits et les rapports.
+Chaque jour, les hits les plus anciens sortent de votre historique. Exportez-les à temps depuis le tableau de bord.
 
-Voir les offres et mettre à niveau: https://app.hitkeep.example/settings/billing
-
-Vous pouvez toujours exporter et consulter les données actuelles depuis le tableau de bord.
-Ouvrir le tableau de bord: https://app.hitkeep.example/dashboard
-
---
-
-HitKeep est entièrement open source – y compris toutes les fonctionnalités payantes. Les offres payantes financent l'hébergement et le développement.
-Vous préférez nous soutenir autrement ? Sponsorisez le développement open source: https://github.com/sponsors/pascalebeier
-Ou parlez simplement de HitKeep autour de vous – cela aide plus que vous ne le pensez.
+Ouvrir les paramètres de l’équipe
+https://app.hitkeep.example/admin/team
 
 -- 
-Propulsé par HitKeep
-La plateforme d'analytique respectueuse de la vie privée en binaire unique.
-https://hitkeep.com
-
-Mentions légales: https://hitkeep.com/legal/imprint/
+Cette durée de conservation s’applique à Acme Analytics.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Politique de confidentialité: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep sur les réseaux sociaux:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Mentions légales: https://hitkeep.com/legal/imprint/

@@ -10,22 +10,12 @@ import (
 	"github.com/google/uuid"
 
 	"hitkeep/api"
-	"hitkeep/appurl"
 	json "hitkeep/jsonapi"
+	"hitkeep/mailables"
 	"hitkeep/mailer"
 	"hitkeep/server/shared"
 	"hitkeep/worker"
 )
-
-// testMailable satisfies mailer.Mailable for sending a test email.
-type testMailable struct {
-	subject string
-	link    string
-}
-
-func (m *testMailable) Subject() string  { return m.subject }
-func (m *testMailable) Template() string { return "password_reset.mjml" }
-func (m *testMailable) Data() any        { return map[string]string{"Link": m.link} }
 
 func (h *handler) handleRefreshSpamFilter() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -152,11 +142,13 @@ func (h *handler) handleTestMail() http.HandlerFunc {
 		}
 		recipient = strings.TrimSpace(parsedRecipient.Address)
 
-		mailable := &testMailable{
-			subject: "HitKeep System Test Email — " + time.Now().UTC().Format(time.RFC3339),
-			link:    appurl.Path(h.ctx.Config.PublicURL, "/admin/system"),
+		locale := "en"
+		if actorID != uuid.Nil {
+			if preferred, err := h.ctx.Store.GetUserLocale(r.Context(), actorID); err == nil {
+				locale = preferred
+			}
 		}
-		err = h.ctx.Mailer.Send(recipient, mailable)
+		err = h.ctx.Mailer.Send(recipient, mailables.NewSystemTest(locale, time.Now().UTC()))
 
 		if err != nil {
 			details := mailer.DescribeError(err)

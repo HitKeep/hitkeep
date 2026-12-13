@@ -1,23 +1,17 @@
-Subject: Connect your site to HitKeep
+Subject: Connectez votre site à HitKeep
 
-Connect your site to HitKeep
+Aide à la configuration
 
-Add your site in the dashboard, copy its tracking script into your page, and open it in a browser. Your first visit will appear in the dashboard.
+Commencez à suivre les visites
 
-Ouvrir le tableau de bord: https://app.hitkeep.example/dashboard
+Copiez le script de votre site depuis HitKeep. Ajoutez-le au site en ligne, puis ouvrez une page pour le tester.
 
-Lire la documentation: https://hitkeep.com/docs/
+Lire le guide d’installation
+https://hitkeep.com/guides/introduction/
 
 -- 
-Propulsé par HitKeep
-La plateforme d'analytique respectueuse de la vie privée en binaire unique.
-https://hitkeep.com
-
-Mentions légales: https://hitkeep.com/legal/imprint/
+Votre espace de travail n’a pas encore enregistré de page vue.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Politique de confidentialité: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep sur les réseaux sociaux:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Mentions légales: https://hitkeep.com/legal/imprint/

@@ -78,6 +78,9 @@ type Config struct {
 	MailPassword           string `env:"HITKEEP_MAIL_PASSWORD"            default:""         desc:"SMTP Password"                                            sensitive:"redact"`
 	MailFromAddress        string `env:"HITKEEP_MAIL_FROM_ADDRESS"        default:"hitkeep@localhost" desc:"From Email"`
 	MailFromName           string `env:"HITKEEP_MAIL_FROM_NAME"           default:"HitKeep"  desc:"From Name"`
+	MailContactURL         string `env:"HITKEEP_MAIL_CONTACT_URL" default:"" desc:"Public HTTPS contact URL for the email footer" sensitive:"url"`
+	MailImprintURL         string `env:"HITKEEP_MAIL_IMPRINT_URL" default:"" desc:"Public HTTPS imprint URL for the email footer" sensitive:"url"`
+	MailPrivacyURL         string `env:"HITKEEP_MAIL_PRIVACY_URL" default:"" desc:"Public HTTPS privacy URL for the email footer" sensitive:"url"`
 
 	SpamFilterAutoUpdate        bool   `env:"HITKEEP_SPAM_FILTER_AUTO_UPDATE"         default:"false" desc:"Automatically refresh OSS spam filter feeds on the leader node (disabled by default for airgapped/offline installs)"`
 	SpamFilterPath              string `env:"HITKEEP_SPAM_FILTER_PATH"                 default:""     desc:"Path to cached spam filter data (defaults to <data-path>/spam-filter.json)"`

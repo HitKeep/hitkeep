@@ -1,33 +1,19 @@
-Subject: Your oldest HitKeep data starts rolling off soon
+Subject: Older hits start expiring on Oct 6, 2026 (UTC)
 
-Your oldest data starts rolling off soon
-========================================
+shop.example · Free plan
 
-The Free plan keeps 60 days of data. Starting October 6, 2026, the oldest hits from shop.example will be removed.
+Older hits start expiring on Oct 6, 2026 (UTC)
 
-Upgrade before then to keep your full history for trend comparisons, audits, and reporting.
+From that date, hits older than 60 days will no longer be available in your dashboard.
 
-See plans & upgrade: https://app.hitkeep.example/settings/billing
+Open team settings
+https://app.hitkeep.example/admin/team
 
-You can still export and review current data from the dashboard.
-Open dashboard: https://app.hitkeep.example/dashboard
-
---
-
-HitKeep is fully open source — including every paid feature. Paid plans fund hosting and ongoing development.
-Prefer to support us another way? Sponsor the open-source development: https://github.com/sponsors/pascalebeier
-Or simply spread the word — it helps more than you think.
+Export any data you need from the dashboard before then.
 
 -- 
-Powered by HitKeep
-The privacy-first, single-binary analytics platform.
-https://hitkeep.com
-
-Imprint: https://hitkeep.com/legal/imprint/
+The first hits for Acme Analytics will expire soon.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacy Policy: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep on Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Imprint: https://hitkeep.com/legal/imprint/

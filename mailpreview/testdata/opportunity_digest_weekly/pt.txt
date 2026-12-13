@@ -1,37 +1,28 @@
 Subject: 1 oportunidade de Semanal para shop.example - 22-28 Set 2026
 
-Resumo de Oportunidades Semanal
-22-28 Set 2026
-Principais recomendações para shop.example.
+shop.example · Resumo de Oportunidades Semanal
 
 Revisar abandono do checkout
+
 A conversão do checkout é de 42%.
-Impacto: $1,200 | Pontuação: 91 | Confiança: high
-Próxima ação: Inspecione a fricção no checkout antes de enviar mais tráfego.
-Evidência:
-- Taxa de conversão do checkout: 42%
-https://app.hitkeep.example/opportunities#00000000-0000-0000-0000-000000000014
-
-Ver oportunidades →: https://app.hitkeep.example/opportunities
 
 
----
-Você recebeu este e-mail porque os resumos de oportunidades estão ativados.
-Gerenciar preferências: https://app.hitkeep.example/settings
+Taxa de conversão do checkout: 42%
+Confiança: Alta
+Pontuação de prioridade: 91
+
+Inspecione a fricção no checkout antes de enviar mais tráfego.
 
 
+Revisar oportunidades
+https://app.hitkeep.example/opportunities?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
 
 
 -- 
-Desenvolvido por HitKeep
-A plataforma de análise focada em privacidade em um único binário.
-https://hitkeep.com
-
-Aviso legal: https://hitkeep.com/legal/imprint/
+Recebe este relatório agendado porque o seu endereço consta na lista de destinatários.
+Gerenciar preferências: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Cancelar este relatório: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
 Política de privacidade: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep nas redes sociais:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Aviso legal: https://hitkeep.com/legal/imprint/

@@ -1,59 +1,34 @@
-Subject: Maandelijks rapport voor docs.a-rather-long-subdomain.example.com - sep 22–28, 2026
+Subject: Maandelijks rapport voor docs.a-rather-long-subdomain.example.com - 1-31 aug 2026
 
-Maandelijks Analytics-rapport
-docs.a-rather-long-subdomain.example.com · sep 22–28, 2026
+docs.a-rather-long-subdomain.example.com · 1-31 aug 2026
 
-Metrics
--------
-Pageviews:    9.120 (−78%)
-Bezoekers:     3.021 (−77%)
-Bouncepercentage:  41,3%
+Het aantal paginaweergaven daalde met 78%
+
+Pageviews −31.882 · Sessies −10.289
+
+Pageviews
+
+1-31 aug 2026: 9.120
+1-31 jul 2026: 41.002
+
+
+Sessies: 3.021 (−77%)
+Bouncepercentage: 41,3%
 Gem. duur: 2 min. 34 sec.
+Top pagina's: /blog/a-very-long-article-slug-about-privacy-first-analytics-without-cookies-and-consent-banners (4.210) · / (2.040)
+Top referrers: google.com (5.120) · news.ycombinator.com (2.230) · chatgpt.com (812) · github.com (640) · duckduckgo.com (301)
+Doelconversies: Signup · 312  •  Checkout · 88
 
 
-Top pagina's
-------------
-/blog/a-very-long-article-slug-about-privacy-first-analytics-without-cookies-and-consent-banners: 4.210
-/: 2.040
-
-
-
-Top referrers
--------------
-google.com: 5.120
-news.ycombinator.com: 2.230
-chatgpt.com: 812
-github.com: 640
-duckduckgo.com: 301
-
-
-
-Doelconversies
---------------
-Signup: 312
-Checkout: 88
-
-
-Volledig dashboard bekijken →: https://app.hitkeep.example/dashboard
-
-
----
-Je ontvangt deze e-mail omdat je analytics-rapporten hebt ingeschakeld.
-Voorkeuren beheren: https://app.hitkeep.example/settings
-
-
+Rapport bekijken
+https://app.hitkeep.example/dashboard?from=2026-08-01&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-08-31
 
 
 -- 
-Gemaakt met HitKeep
-Het privacyvriendelijke single-binary analyticsplatform.
-https://hitkeep.com
-
-Colofon: https://hitkeep.com/legal/imprint/
+Je ontvangt dit geplande rapport omdat je adres op de verzendlijst staat.
+Voorkeuren beheren: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Afmelden voor dit rapport: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacybeleid: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep op sociale media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Colofon: https://hitkeep.com/legal/imprint/

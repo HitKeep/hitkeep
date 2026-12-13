@@ -533,8 +533,13 @@ func TestHandleResendSignupVerificationSendsExistingLocalizedLink(t *testing.T) 
 	if got := extractCloudSignupToken(t, mailDriver.htmlBody+"\n"+mailDriver.textBody); got != token {
 		t.Fatalf("resent token = %q, want %q", got, token)
 	}
-	if !strings.Contains(mailDriver.htmlBody+mailDriver.textBody, "Beispielteam") {
-		t.Fatalf("expected stored localized team name in resent email")
+	for _, body := range []string{mailDriver.htmlBody, mailDriver.textBody} {
+		if !strings.Contains(body, "Beispielteam") || !strings.Contains(body, mailer.Translate("de", "signup.verify.heading")) {
+			t.Fatal("expected stored locale and team name in resent email")
+		}
+		if strings.Contains(body, "24 Stunden") {
+			t.Fatal("a resend must not promise a fresh verification period")
+		}
 	}
 	var gotExpiresAt time.Time
 	if err := store.DB().QueryRowContext(context.Background(), `SELECT expires_at FROM pending_signups WHERE token = ?`, token).Scan(&gotExpiresAt); err != nil {

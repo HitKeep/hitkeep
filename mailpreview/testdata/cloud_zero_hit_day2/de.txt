@@ -1,23 +1,17 @@
 Subject: Verbinde deine Website mit HitKeep
 
-Verbinde deine Website mit HitKeep
+Hilfe zur Einrichtung
 
-Füge deine Website im Dashboard hinzu, kopiere das Tracking-Skript in deine Seite und öffne sie im Browser. Dein erster Seitenaufruf erscheint im Dashboard.
+Erfasse deine ersten Besuche
 
-Dashboard öffnen: https://app.hitkeep.example/dashboard
+Kopiere das Skript für deine Website aus HitKeep. Binde es auf der Website ein und öffne zum Test eine veröffentlichte Seite.
 
-Dokumentation lesen: https://hitkeep.com/docs/
+Einrichtungsanleitung lesen
+https://hitkeep.com/guides/introduction/
 
 -- 
-Bereitgestellt von HitKeep
-Die datenschutzfreundliche Analytics-Plattform als Single Binary.
-https://hitkeep.com
-
-Impressum: https://hitkeep.com/legal/imprint/
+Dein Workspace hat noch keinen Seitenaufruf erfasst.
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
 Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep auf Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Impressum: https://hitkeep.com/legal/imprint/

@@ -134,7 +134,11 @@ func sendTrafficAlert(ctx context.Context, m *database.TenantStoreManager, mail 
 		} else if mail == nil {
 			deliveryErr = errors.Join(deliveryErr, errors.New("traffic alert mail unavailable"))
 		} else {
-			deliveryErr = errors.Join(deliveryErr, mail.Send(email, mailables.TrafficAlert{LocaleCode: locale, Domain: s.domain, Kind: warning.Status, Observed: warning.Observed, Expected: warning.Expected}))
+			deliveryErr = errors.Join(deliveryErr, mail.Send(email, mailables.TrafficAlert{
+				LocaleCode: locale, Domain: s.domain, Kind: warning.Status,
+				Observed: warning.Observed, Expected: warning.Expected,
+				Start: warning.Start, End: warning.End,
+			}))
 		}
 	}
 	if deliveryErr != nil {

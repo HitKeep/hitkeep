@@ -1,30 +1,20 @@
-Subject: You've reached the Free plan limits
+Subject: Your team reached a Free plan limit
 
-Your team is at the Free plan limit
-===================================
+Acme Analytics · Free plan
 
-Acme Analytics has reached the capacity of the Free plan (1 sites, 1 team members).
+A plan limit was reached
 
-Upgrade to Pro to add more sites and teammates without interruption.
+Check your team’s capacity before adding a site or inviting someone.
 
-See plans & upgrade: https://app.hitkeep.example/settings/billing
+Sites allowed: 3
+Members allowed: 3
 
---
-
-HitKeep is fully open source — including every paid feature. Paid plans fund hosting and ongoing development.
-Prefer to support us another way? Sponsor the open-source development: https://github.com/sponsors/pascalebeier
-Or simply spread the word — it helps more than you think.
+View team overview
+https://app.hitkeep.example/admin/team/overview
 
 -- 
-Powered by HitKeep
-The privacy-first, single-binary analytics platform.
-https://hitkeep.com
-
-Imprint: https://hitkeep.com/legal/imprint/
+Your workspace reached a site or member limit.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacy Policy: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep on Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Imprint: https://hitkeep.com/legal/imprint/

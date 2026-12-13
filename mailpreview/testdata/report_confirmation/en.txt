@@ -1,28 +1,23 @@
-Subject: Weekly executive summary: confirm reports from Acme Analytics
+Subject: Confirm report emails from Acme Analytics
 
-Confirm scheduled reports
-=========================
+Report invitation
 
-Acme Analytics wants to send you the scheduled report “Weekly executive summary”. Confirm before any analytics data is emailed to you.
+Receive this report by email?
+
+Acme Analytics invited you to receive “Weekly executive summary” on the schedule below.
 
 Schedule: Weekly
 Sites: shop.example, blog.example.org
+Link expires: Oct 6, 2026 · 08:00 UTC
 
-Confirm report emails: https://app.hitkeep.example/reports/confirm?token=preview
+Confirm report emails
+https://app.hitkeep.example/report-confirmation?token=preview
 
-This confirmation link expires in 7 days.
-Confirming does not create an account or grant access to HitKeep or the team.
+Confirming only subscribes you to this report. It gives you no account or team access. To decline, ignore this email.
 
 -- 
-Powered by HitKeep
-The privacy-first, single-binary analytics platform.
-https://hitkeep.com
-
-Imprint: https://hitkeep.com/legal/imprint/
+Acme Analytics proposed your address as a report recipient.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacy Policy: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep on Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Imprint: https://hitkeep.com/legal/imprint/

@@ -1,0 +1,21 @@
+Subject: Möglicher Ausfall bei shop.example
+
+shop.example · Traffic-Hinweis
+
+Keine Seitenaufrufe erfasst
+
+Öffne eine veröffentlichte Seite und prüfe die Live-Ansicht. Eine ruhige Phase allein belegt keinen Ausfall.
+
+Erfasste Seitenaufrufe: 0
+Erwartete Seitenaufrufe: 800
+
+Zeitraum: 29. September 2026 · 07:00–08:00 UTC
+
+Der erwartete Wert ist der Median für dieselben Stunden in den Vorwochen.
+
+-- 
+Für shop.example sind E-Mail-Benachrichtigungen aktiviert.
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
+Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
+Impressum: https://hitkeep.com/legal/imprint/

@@ -1,34 +1,27 @@
 Subject: Deine wöchentliche Analytics-Übersicht - 22.-28. September 2026
 
+shop.example · 22.-28. September 2026
+
 Wöchentliche Analytics-Übersicht
-22.-28. September 2026
-Änderung: Seitenaufrufe · Besucher · Zielabschlüsse
 
-Website
-----------
-shop.example: 48.213 Seitenaufrufe (+18%), 12.877 Besucher (−3%), 0 Zielabschlüsse (—)
-  Dashboard: https://app.hitkeep.example/dashboard
-
-Dashboard ansehen →: https://app.hitkeep.example/dashboard
+Änderungen beziehen sich auf den vorherigen Zeitraum.
 
 
----
-Du hast diese E-Mail erhalten, weil Analytics-Berichte für dich aktiviert sind.
-Einstellungen verwalten: https://app.hitkeep.example/settings
+Seitenaufrufe: 48.213 (+18%)
+Sitzungen: 12.877 (−3%)
+
+Zielabschlüsse: 0 (Keine Aktivität)
 
 
+Bericht ansehen
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
 
 
 -- 
-Bereitgestellt von HitKeep
-Die datenschutzfreundliche Analytics-Plattform als Single Binary.
-https://hitkeep.com
-
-Impressum: https://hitkeep.com/legal/imprint/
+Du erhältst diesen geplanten Bericht, weil deine Adresse in der Empfängerliste steht.
+Einstellungen verwalten: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Diesen Bericht abbestellen: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
 Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep auf Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Impressum: https://hitkeep.com/legal/imprint/

@@ -1,38 +1,21 @@
-Subject: Daily Report for new.example - Sep 22–28, 2026
+Subject: Daily Report for new.example - Sep 28–28, 2026
 
-Daily Analytics Report
-new.example · Sep 22–28, 2026
+new.example · Sep 28–28, 2026
 
-Metrics
--------
-Pageviews:    0 (—)
-Visitors:     0 (—)
-Bounce Rate:  0.0%
-Avg. Duration: 0 sec
+No pageviews recorded
+
+If you expected traffic, visit a published page and check the live view.
 
 
-
-
-View Full Dashboard →: https://app.hitkeep.example/dashboard
-
-
----
-You received this email because you have analytics reports enabled.
-Manage preferences: https://app.hitkeep.example/settings
-
-
+Open dashboard
+https://app.hitkeep.example/dashboard?from=2026-09-28&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
 
 
 -- 
-Powered by HitKeep
-The privacy-first, single-binary analytics platform.
-https://hitkeep.com
-
-Imprint: https://hitkeep.com/legal/imprint/
+You receive this scheduled report because this address is on its recipient list.
+Manage preferences: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Unsubscribe from this report: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacy Policy: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep on Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Imprint: https://hitkeep.com/legal/imprint/

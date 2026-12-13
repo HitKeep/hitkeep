@@ -1,0 +1,4 @@
+# Plain-text snapshots preserve the RFC 3676 signature separator ("-- ").
+*/*.txt whitespace=-blank-at-eol
+# Keep the compiler's exact HTML, including indentation in conditional blocks.
+*/*.html whitespace=-blank-at-eol

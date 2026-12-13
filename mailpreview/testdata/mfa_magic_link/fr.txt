@@ -1,26 +1,21 @@
-Subject: Terminez votre connexion HitKeep
+Subject: Terminez votre connexion à HitKeep
+
+Sécurité du compte
+
+Terminez votre connexion
+
+Utilisez ce lien personnel pour terminer votre connexion. Ne le partagez pas.
+
+Expiration du lien: 29 septembre 2026 · 08:04 UTC
 
 Terminer la connexion
-=====================
+https://app.hitkeep.example/api/auth/mfa/email-link/verify?token=preview
 
-Bonjour,
-
-Nous avons reçu une demande pour terminer la connexion à votre compte HitKeep.
-
-Terminer la connexion: https://app.hitkeep.example/mfa/magic?token=preview
-
-Ce lien de connexion expire dans 15 minutes.
+Si vous n’avez pas tenté de vous connecter, n’ouvrez pas ce lien.
 
 -- 
-Propulsé par HitKeep
-La plateforme d'analytique respectueuse de la vie privée en binaire unique.
-https://hitkeep.com
-
-Mentions légales: https://hitkeep.com/legal/imprint/
+Un lien de connexion a été demandé pour votre compte.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Politique de confidentialité: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep sur les réseaux sociaux:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Mentions légales: https://hitkeep.com/legal/imprint/

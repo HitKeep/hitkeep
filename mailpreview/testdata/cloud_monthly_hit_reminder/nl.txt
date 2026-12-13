@@ -1,23 +1,22 @@
-Subject: Free-abonnement: waarschuwing over je maandverbruik
+Subject: Bekijk je maandelijkse HitKeep-verbruik
 
-Free-abonnement: waarschuwing over je maandverbruik
+Gratis abonnement · Kalendermaand (UTC)
 
-Je team heeft minstens 80% van de 10.000 maandelijkse hits verbruikt. De meting pauzeert pas als jullie deze kalendermaand (UTC) meer dan 12.000 hits bereiken én er minstens zeven dagen zijn verstreken sinds deze e-mail is verzonden. De meting wordt hervat aan het begin van de volgende maand of zodra je upgradet. Bij Pro en Business loopt de meting ook boven de maandlimiet door.
+Je hebt deze maand minstens 8.000 hits verbruikt
 
-Dashboard openen: https://app.hitkeep.example/dashboard
+Je abonnement omvat 10.000 hits per maand. De meting pauzeert alleen als aan beide voorwaarden is voldaan.
 
-Lees de documentatie: https://hitkeep.com/docs/
+Verbruik: De volgende hit zou het totaal deze maand boven 12.000 brengen
+Termijn: Minstens 7 dagen sinds de waarschuwing aan je team deze maand
+
+Teamoverzicht bekijken
+https://app.hitkeep.example/admin/team/overview
+
+Na een pauze wordt de meting hervat aan het begin van de volgende maand (UTC) of zodra je overstapt op een betaald abonnement.
 
 -- 
-Gemaakt met HitKeep
-Het privacyvriendelijke single-binary analyticsplatform.
-https://hitkeep.com
-
-Colofon: https://hitkeep.com/legal/imprint/
+Je team heeft de maandelijkse waarschuwingsdrempel bereikt.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacybeleid: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep op sociale media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Colofon: https://hitkeep.com/legal/imprint/

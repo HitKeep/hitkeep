@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"hitkeep/api"
 )
 
 type reportAccessibleSite struct {
@@ -75,36 +77,43 @@ func (s *Store) CanAccessSiteForReports(ctx context.Context, userID, siteID uuid
 	return count > 0, nil
 }
 
-// GetDailyPageviewsForPeriod returns daily pageview counts from hit_rollups_daily
-// for the given site over [start, end), ordered oldest-first.
-func (s *Store) GetDailyPageviewsForPeriod(ctx context.Context, siteID uuid.UUID, start, end time.Time) ([]int, error) {
-	refreshEnd := end
-	if end.After(start) {
-		refreshEnd = end.Add(-time.Nanosecond)
+// GetDailyPageviewsForPeriod returns observed daily buckets only. Daily rollups
+// and imported aggregates both use UTC. A local date that spans parts of two
+// buckets cannot be reconstructed from them, so omit that chart.
+func (s *Store) GetDailyPageviewsForPeriod(ctx context.Context, siteID uuid.UUID, start, end time.Time) ([]api.ChartDataPoint, error) {
+	if !end.After(start) || !start.Equal(dateOnly(start.UTC())) || !end.Equal(dateOnly(end.UTC())) {
+		return nil, nil
 	}
-	if err := s.refreshDirtyRollupsInRange(ctx, siteID, dirtyRollupHit, rollupDaily, start, refreshEnd); err != nil {
+	start, end = start.UTC(), end.UTC()
+	if err := s.refreshDirtyRollupsInRange(ctx, siteID, dirtyRollupHit, rollupDaily, start, end.Add(-time.Nanosecond)); err != nil {
 		return nil, fmt.Errorf("refresh daily hit rollups: %w", err)
 	}
 
+	// Match the KPI population for complete unfiltered days. Do not generate
+	// dates for missing rows, since missing coverage is different from zero.
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT pageviews
-		FROM hit_rollups_daily
-		WHERE site_id = ?
-		  AND bucket >= ? AND bucket < ?
-		ORDER BY bucket ASC
-	`, siteID, start.Format("2006-01-02"), end.Format("2006-01-02"))
+		SELECT bucket, SUM(pageviews)
+		FROM (
+			SELECT bucket, pageviews FROM hit_rollups_daily
+			WHERE site_id = ? AND bucket >= ? AND bucket < ?
+			UNION ALL
+			SELECT date AS bucket, pageviews FROM imported_traffic_daily
+			WHERE site_id = ? AND date >= ? AND date < ?
+		) AS daily
+		GROUP BY bucket ORDER BY bucket
+	`, siteID, start, end, siteID, start, end)
 	if err != nil {
 		return nil, fmt.Errorf("query daily pageviews: %w", err)
 	}
 	defer rows.Close()
 
-	var result []int
+	var result []api.ChartDataPoint
 	for rows.Next() {
-		var pageviews int
-		if err := rows.Scan(&pageviews); err != nil {
+		var day api.ChartDataPoint
+		if err := rows.Scan(&day.Time, &day.Pageviews); err != nil {
 			return nil, fmt.Errorf("scan daily pageviews: %w", err)
 		}
-		result = append(result, pageviews)
+		result = append(result, day)
 	}
 	return result, rows.Err()
 }

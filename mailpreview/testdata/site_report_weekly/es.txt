@@ -1,62 +1,41 @@
 Subject: Informe semanal para shop.example - 22-28 sep 2026
 
-Informe de analítica semanal
 shop.example · 22-28 sep 2026
 
-Métricas
---------
-Páginas vistas:    48.213 (+18%)
-Visitantes:     12.877 (−3%)
-Porcentaje de rebote:  41,3%
+Las páginas vistas aumentaron 18%
+
+El día con más tráfico fue el vie 25 sep 2026, con 8.100 páginas vistas.
+
+
+Páginas vistas: 48.213 (+18%)
+Sesiones: 12.877 (−3%)
+
+Páginas vistas por día
+2026-09-22   5.200
+2026-09-23   6.100
+2026-09-24   7.400
+2026-09-25   8.100
+2026-09-26   7.900
+2026-09-27   6.200
+2026-09-28   7.313
+
+
+Porcentaje de rebote: 41,3%
 Duración media: 2 min 34 s
+Páginas principales: / (12.040) · /pricing (6.120) · /docs/getting-started (3.302) · /blog/privacy-first-analytics (2.210) · /about (1.201)
+Referencias principales: google.com (5.120) · news.ycombinator.com (2.230) · chatgpt.com (812) · github.com (640) · duckduckgo.com (301)
+Objetivos completados: Signup · 312  •  Checkout · 88
 
 
-Páginas principales
--------------------
-/: 12.040
-/pricing: 6.120
-/docs/getting-started: 3.302
-/blog/privacy-first-analytics: 2.210
-/about: 1.201
-
-
-
-Referencias principales
------------------------
-google.com: 5.120
-news.ycombinator.com: 2.230
-chatgpt.com: 812
-github.com: 640
-duckduckgo.com: 301
-
-
-
-Objetivos completados
----------------------
-Signup: 312
-Checkout: 88
-
-
-Ver panel completo →: https://app.hitkeep.example/dashboard
-
-
----
-Recibiste este correo porque tienes activados los informes de analítica.
-Administrar preferencias: https://app.hitkeep.example/settings
-
-
+Ver informe
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
 
 
 -- 
-Impulsado por HitKeep
-La plataforma de analítica centrada en la privacidad y en un solo binario.
-https://hitkeep.com
-
-Aviso legal: https://hitkeep.com/legal/imprint/
+Recibes este informe programado porque tu dirección está en la lista de destinatarios.
+Administrar preferencias: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Cancelar este informe: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
 Política de privacidad: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep en redes sociales:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Aviso legal: https://hitkeep.com/legal/imprint/

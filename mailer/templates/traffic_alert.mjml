@@ -1,5 +1,0 @@
-{{ define "preheader" }}{{ .Subject }}{{ end }}
-{{ define "content" }}
-<mj-text font-size="20px" font-weight="600">{{ .Subject }}</mj-text>
-<mj-text>{{ tf "traffic.counts" .Observed .Expected }}</mj-text>
-{{ end }}

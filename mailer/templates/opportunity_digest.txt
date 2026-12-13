@@ -1,22 +1,18 @@
-{{ define "content" }}{{ tf "opportunities.digest.title" .FreqLabel }}
-{{ .PeriodLabel }}
-{{ tf "opportunities.digest.subtitle" .SiteDomain }}
+{{ define "content" -}}
+{{ .Context }}
 
-{{ range .Items }}{{ .Title }}
-{{ .Digest }}
-{{ t "opportunities.digest.impact" }}: {{ .ImpactValue }} | {{ t "opportunities.digest.score" }}: {{ formatInt .Score }} | {{ t "opportunities.digest.confidence" }}: {{ .Confidence }}
-{{ t "opportunities.digest.next_action" }}: {{ .Action }}
-{{ if .Evidence }}{{ t "opportunities.digest.evidence" }}:
-{{ range .Evidence }}- {{ .Label }}: {{ .Value }}
-{{ end }}{{ end }}{{ if .URL }}{{ .URL }}{{ end }}
-
-{{ end }}{{ if .OpportunitiesURL }}{{ t "opportunities.digest.view_opportunities" }}: {{ .OpportunitiesURL }}
-{{ end }}
-
----
-{{ t "opportunities.digest.received_because" }}
-{{ if .SettingsURL }}{{ t "reports.manage_preferences" }}: {{ .SettingsURL }}
-{{ end }}
-{{ if .UnsubscribeURL }}{{ t "reports.unsubscribe" }}: {{ .UnsubscribeURL }}
-{{ end }}
-{{ end }}
+{{ .Title }}
+{{ with .Body }}
+{{ . }}
+{{ end }}{{ range $index, $item := .Content }}{{ if $index }}
+{{ .Title }}
+{{ with .Digest }}
+{{ . }}
+{{ end }}{{ end }}{{ with .Facts }}
+{{ template "facts" . }}
+{{ end }}{{ with .Action }}
+{{ . }}
+{{ end }}{{ with .URL }}{{ . }}
+{{ end }}{{ end }}{{ if .ActionURL }}
+{{ template "action" (action .ActionLabel .ActionURL) }}
+{{ end }}{{ end }}

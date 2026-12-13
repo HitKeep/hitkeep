@@ -1,0 +1,21 @@
+Subject: Picco di traffico su shop.example
+
+shop.example · Avviso sul traffico
+
+Più visualizzazioni del previsto
+
+Controlla le pagine più viste e i siti di provenienza. Se hai modificato il sito di recente, verifica che lo script di monitoraggio non sia installato due volte.
+
+Visualizzazioni registrate: 1.600
+Visualizzazioni previste: 800
+
+Periodo: 29 settembre 2026 · 07:00–08:00 UTC
+
+Il valore previsto è la mediana delle stesse ore nelle settimane precedenti.
+
+-- 
+Gli avvisi via email sono attivi per shop.example.
+HitKeep Cloud
+Contatti: https://hitkeep.com/support/help/
+Informativa sulla privacy: https://hitkeep.com/legal/privacy-policy/
+Note legali: https://hitkeep.com/legal/imprint/

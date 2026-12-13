@@ -1,37 +1,28 @@
 Subject: 1 wöchentliche Chance für shop.example - 22.-28. September 2026
 
-Wöchentliche Chancen-Übersicht
-22.-28. September 2026
-Top-Empfehlungen für shop.example.
+shop.example · Wöchentliche Chancen-Übersicht
 
 Checkout-Abbruch prüfen
+
 Die Checkout-Conversion liegt bei 42%.
-Wirkung: $1,200 | Score: 91 | Sicherheit: high
-Nächste Aktion: Prüfe Checkout-Reibung, bevor du mehr Traffic hinzufügst.
-Belege:
-- Checkout-Conversion-Rate: 42%
-https://app.hitkeep.example/opportunities#00000000-0000-0000-0000-000000000014
-
-Chancen ansehen →: https://app.hitkeep.example/opportunities
 
 
----
-Du erhältst diese E-Mail, weil Chancen-Digests aktiviert sind.
-Einstellungen verwalten: https://app.hitkeep.example/settings
+Checkout-Conversion-Rate: 42%
+Sicherheit: Hoch
+Prioritätswert: 91
+
+Prüfe Checkout-Reibung, bevor du mehr Traffic hinzufügst.
 
 
+Chancen prüfen
+https://app.hitkeep.example/opportunities?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
 
 
 -- 
-Bereitgestellt von HitKeep
-Die datenschutzfreundliche Analytics-Plattform als Single Binary.
-https://hitkeep.com
-
-Impressum: https://hitkeep.com/legal/imprint/
+Du erhältst diesen geplanten Bericht, weil deine Adresse in der Empfängerliste steht.
+Einstellungen verwalten: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Diesen Bericht abbestellen: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
 Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep auf Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Impressum: https://hitkeep.com/legal/imprint/

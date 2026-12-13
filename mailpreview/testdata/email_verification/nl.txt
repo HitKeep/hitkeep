@@ -1,24 +1,19 @@
-Subject: Verifieer je e-mail - HitKeep
+Subject: Bevestig je e-mailadres voor HitKeep
 
-Verifieer je e-mail
-===================
+Workspace instellen
 
-Je bent nog een stap verwijderd van het maken van je Acme Analytics-workspace op HitKeep.
+Bevestig je e-mailadres
 
-E-mail verifieren: https://app.hitkeep.example/signup/verify?token=preview
+Bevestig je adres om Acme Analytics in te stellen.
 
-Deze link verloopt over 24 uur.
+E-mailadres bevestigen
+https://app.hitkeep.example/api/cloud/signup/verify?token=preview
+
+Heb je je niet aangemeld? Negeer dan deze e-mail.
 
 -- 
-Gemaakt met HitKeep
-Het privacyvriendelijke single-binary analyticsplatform.
-https://hitkeep.com
-
-Colofon: https://hitkeep.com/legal/imprint/
+Dit adres is gebruikt om een HitKeep-workspace te registreren.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacybeleid: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep op sociale media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Colofon: https://hitkeep.com/legal/imprint/

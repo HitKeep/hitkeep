@@ -1,37 +1,28 @@
-Subject: 1 wekelijkse kans voor shop.example - sep 22–28, 2026
+Subject: 1 wekelijkse kans voor shop.example - 22-28 sep 2026
 
-Wekelijks kansenoverzicht
-sep 22–28, 2026
-Belangrijkste aanbevelingen voor shop.example.
+shop.example · Wekelijks kansenoverzicht
 
 Bekijk checkout-uitval
+
 De checkout-conversie is 42%.
-Impact: $1,200 | Score: 91 | Vertrouwen: high
-Volgende actie: Onderzoek checkoutfrictie voordat je meer verkeer toevoegt.
-Bewijs:
-- Checkout-conversieratio: 42%
-https://app.hitkeep.example/opportunities#00000000-0000-0000-0000-000000000014
-
-Bekijk kansen →: https://app.hitkeep.example/opportunities
 
 
----
-Je ontvangt deze e-mail omdat kansendigesten zijn ingeschakeld.
-Voorkeuren beheren: https://app.hitkeep.example/settings
+Checkout-conversieratio: 42%
+Vertrouwen: Hoog
+Prioriteitsscore: 91
+
+Onderzoek checkoutfrictie voordat je meer verkeer toevoegt.
 
 
+Kansen bekijken
+https://app.hitkeep.example/opportunities?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
 
 
 -- 
-Gemaakt met HitKeep
-Het privacyvriendelijke single-binary analyticsplatform.
-https://hitkeep.com
-
-Colofon: https://hitkeep.com/legal/imprint/
+Je ontvangt dit geplande rapport omdat je adres op de verzendlijst staat.
+Voorkeuren beheren: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Afmelden voor dit rapport: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacybeleid: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep op sociale media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Colofon: https://hitkeep.com/legal/imprint/

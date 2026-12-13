@@ -196,11 +196,11 @@ func (h *handler) sendTeamInviteEmail(r *http.Request, teamID, actorID uuid.UUID
 		return
 	}
 
-	teamName := "HitKeep Team"
+	teamName := ""
 	if team, err := h.ctx.Store.GetTenant(r.Context(), teamID); err == nil && team != nil {
 		teamName = team.Name
 	}
-	inviterName := "Someone"
+	inviterName := ""
 	if inviter, err := h.ctx.Store.GetUserByID(r.Context(), actorID); err == nil && inviter != nil {
 		inviterName = inviter.Email
 	}

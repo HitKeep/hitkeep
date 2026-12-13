@@ -1,0 +1,21 @@
+Subject: Pic de trafic sur shop.example
+
+shop.example · Alerte de trafic
+
+Plus de pages vues que prévu
+
+Consultez les pages les plus vues et les sites référents. Si vous avez modifié le site récemment, vérifiez que le script de suivi n’est pas installé deux fois.
+
+Pages vues enregistrées: 1 600
+Pages vues attendues: 800
+
+Période: 29 septembre 2026 · 07:00–08:00 UTC
+
+La valeur attendue correspond à la médiane des mêmes heures au cours des semaines précédentes.
+
+-- 
+Les alertes par e-mail sont activées pour shop.example.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
+Politique de confidentialité: https://hitkeep.com/legal/privacy-policy/
+Mentions légales: https://hitkeep.com/legal/imprint/

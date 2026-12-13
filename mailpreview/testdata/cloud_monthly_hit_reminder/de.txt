@@ -1,23 +1,22 @@
-Subject: Free-Tarif: Hinweis zu deinem Monatskontingent
+Subject: Prüfe deinen Monatsverbrauch bei HitKeep
 
-Free-Tarif: Hinweis zu deinem Monatskontingent
+Kostenloser Tarif · Kalendermonat (UTC)
 
-Dein Team hat mindestens 80 % der 10.000 monatlichen Hits verbraucht. Das Tracking pausiert erst, wenn ihr in diesem Kalendermonat (UTC) mehr als 12.000 Hits erreicht und seit dem Versand dieser E-Mail mindestens sieben Tage vergangen sind. Zum Monatswechsel oder mit einem Upgrade läuft das Tracking wieder. Bei Pro und Business läuft es auch über das Monatskontingent hinaus weiter.
+Du hast diesen Monat mindestens 8.000 Hits verbraucht
 
-Dashboard öffnen: https://app.hitkeep.example/dashboard
+Dein Tarif umfasst 10.000 Hits pro Monat. Das Tracking pausiert nur, wenn beide Bedingungen erfüllt sind.
 
-Dokumentation lesen: https://hitkeep.com/docs/
+Verbrauch: Der nächste Hit würde die Grenze von 12.000 Hits in diesem Monat überschreiten
+Zeitpunkt: Mindestens 7 Tage seit der Warnung an dein Team in diesem Monat
+
+Teamübersicht öffnen
+https://app.hitkeep.example/admin/team/overview
+
+Nach einer Pause läuft das Tracking zum nächsten Monatsbeginn (UTC) oder beim Wechsel in einen kostenpflichtigen Tarif weiter.
 
 -- 
-Bereitgestellt von HitKeep
-Die datenschutzfreundliche Analytics-Plattform als Single Binary.
-https://hitkeep.com
-
-Impressum: https://hitkeep.com/legal/imprint/
+Dein Team hat die monatliche Warnschwelle erreicht.
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
 Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep auf Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Impressum: https://hitkeep.com/legal/imprint/

@@ -1,59 +1,34 @@
-Subject: Report mensile per docs.a-rather-long-subdomain.example.com - 22-28 set 2026
+Subject: Report mensile per docs.a-rather-long-subdomain.example.com - 1-31 ago 2026
 
-Report di analitica mensile
-docs.a-rather-long-subdomain.example.com · 22-28 set 2026
+docs.a-rather-long-subdomain.example.com · 1-31 ago 2026
 
-Metriche
---------
-Visualizzazioni pagina:    9.120 (−78%)
-Visitatori:     3.021 (−77%)
-Frequenza di rimbalzo:  41,3%
+Calo delle visualizzazioni del 78%
+
+Visualizzazioni pagina −31.882 · Sessioni −10.289
+
+Visualizzazioni pagina
+
+1-31 ago 2026: 9.120
+1-31 lug 2026: 41.002
+
+
+Sessioni: 3.021 (−77%)
+Frequenza di rimbalzo: 41,3%
 Durata media: 2 min 34 s
+Pagine principali: /blog/a-very-long-article-slug-about-privacy-first-analytics-without-cookies-and-consent-banners (4.210) · / (2.040)
+Referrer principali: google.com (5.120) · news.ycombinator.com (2.230) · chatgpt.com (812) · github.com (640) · duckduckgo.com (301)
+Obiettivi completati: Signup · 312  •  Checkout · 88
 
 
-Pagine principali
------------------
-/blog/a-very-long-article-slug-about-privacy-first-analytics-without-cookies-and-consent-banners: 4.210
-/: 2.040
-
-
-
-Referrer principali
--------------------
-google.com: 5.120
-news.ycombinator.com: 2.230
-chatgpt.com: 812
-github.com: 640
-duckduckgo.com: 301
-
-
-
-Obiettivi completati
---------------------
-Signup: 312
-Checkout: 88
-
-
-Apri la dashboard completa →: https://app.hitkeep.example/dashboard
-
-
----
-Hai ricevuto questa email perché hai attivato i report di analitica.
-Gestisci preferenze: https://app.hitkeep.example/settings
-
-
+Visualizza il report
+https://app.hitkeep.example/dashboard?from=2026-08-01&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-08-31
 
 
 -- 
-Offerto da HitKeep
-La piattaforma di analitica privacy-first in un unico binario.
-https://hitkeep.com
-
-Note legali: https://hitkeep.com/legal/imprint/
+Ricevi questo report programmato perché il tuo indirizzo è tra i destinatari.
+Gestisci preferenze: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Annulla questo report: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contatti: https://hitkeep.com/support/help/
 Informativa sulla privacy: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep sui social media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Note legali: https://hitkeep.com/legal/imprint/

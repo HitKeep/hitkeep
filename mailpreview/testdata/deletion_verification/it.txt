@@ -1,0 +1,21 @@
+Subject: Verifica la tua identità su HitKeep
+
+Sicurezza dell’account
+
+Verifica la tua identità
+
+Apri questo link personale solo se hai richiesto l’eliminazione del tuo account HitKeep.
+
+Scadenza del link: 29 settembre 2026 · 08:04 UTC
+
+Verifica la mia identità
+https://app.hitkeep.example/api/auth/mfa/email-link/verify?token=preview
+
+Se non hai richiesto questa modifica, non aprire né condividere il link.
+
+-- 
+È stata richiesta una verifica dell’identità per il tuo account.
+HitKeep Cloud
+Contatti: https://hitkeep.com/support/help/
+Informativa sulla privacy: https://hitkeep.com/legal/privacy-policy/
+Note legali: https://hitkeep.com/legal/imprint/

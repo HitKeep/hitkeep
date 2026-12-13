@@ -1,19 +1,21 @@
-Subject: Traffic-Rückgang · shop.example
+Subject: Traffic-Rückgang bei shop.example
 
-Traffic-Rückgang · shop.example
+shop.example · Traffic-Hinweis
 
-30 Seitenaufrufe, 90 erwartet
+Weniger Seitenaufrufe als erwartet
+
+Prüfe, ob das Tracking-Skript auf der Website lädt. Vergleiche dann die Verweisquellen.
+
+Erfasste Seitenaufrufe: 30
+Erwartete Seitenaufrufe: 90
+
+Zeitraum: 29. September 2026 · 07:00–08:00 UTC
+
+Der erwartete Wert ist der Median für dieselben Stunden in den Vorwochen.
 
 -- 
-Bereitgestellt von HitKeep
-Die datenschutzfreundliche Analytics-Plattform als Single Binary.
-https://hitkeep.com
-
-Impressum: https://hitkeep.com/legal/imprint/
+Für shop.example sind E-Mail-Benachrichtigungen aktiviert.
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
 Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep auf Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Impressum: https://hitkeep.com/legal/imprint/
