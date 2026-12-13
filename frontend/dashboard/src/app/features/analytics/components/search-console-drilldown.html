@@ -109,7 +109,7 @@
         } @else {
         <p-card class="surface-card min-w-0 border border-surface shadow-sm">
             <section aria-labelledby="search-console-trend-title">
-                <h3 id="search-console-trend-title" class="mb-2 text-base font-semibold">{{ 'searchConsole.sections.trend' | transloco }}</h3>
+                <h3 id="search-console-trend-title" class="hk-chart-heading">{{ 'searchConsole.sections.trend' | transloco }}</h3>
                 @if (chartData(); as points) { @if (hasGaps()) {
                 <p class="mb-2 text-sm text-muted-color">{{ 'searchConsole.states.gaps' | transloco }}</p>
                 }

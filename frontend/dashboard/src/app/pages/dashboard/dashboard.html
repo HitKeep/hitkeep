@@ -91,14 +91,12 @@
 
     <!-- Traffic Chart -->
     <div class="mb-6">
-        <p-card class="shadow-sm border border-surface-200 dark:border-surface-700 surface-card">
-            <div class="flex items-center justify-between mb-4">
-                <div class="flex items-center gap-2">
-                    <h3 class="text-lg font-semibold">{{ "dashboard.chartTitleOverview" | transloco }}</h3>
-                    @if (hasFilters()) {
-                    <span class="inline-flex items-center px-2 py-0.5 rounded-full border border-[var(--p-primary-color)] text-xs font-medium"> {{ "dashboard.filteredBadge" | transloco }} </span>
-                    }
-                </div>
+        <p-card styleClass="hk-card">
+            <div class="hk-chart-heading">
+                <h3>{{ 'dashboard.chartTitleOverview' | transloco }}</h3>
+                @if (hasFilters()) {
+                <span class="hk-chart-filtered">{{ 'dashboard.filteredBadge' | transloco }}</span>
+                }
             </div>
             <app-traffic-chart
                 [zoomEnabled]="!liveMonitor()"

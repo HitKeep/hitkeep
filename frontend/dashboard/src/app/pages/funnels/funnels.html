@@ -44,12 +44,9 @@
     } @let showSeries = !!seriesRange() || (!seriesFailed() && !seriesLoading() && !loading()); @if (showSeries) {
     <app-kpi-comparison-cards [cards]="kpis()" [currentPeriod]="seriesRange()" gridClass="grid grid-cols-2 sm:grid-cols-3" class="mb-6" />
     } @if (showSeries || selectedFunnel() || !seriesFailed()) {
-    <p-card class="mb-6 block">
+    <p-card styleClass="hk-card" class="mb-6 block">
         @if (showSeries) {
-        <div class="mb-4">
-            <h2 class="text-lg font-semibold">{{ selectedFunnel()?.name || ('funnels.series.title' | transloco) }}</h2>
-            <p class="text-sm text-muted-color mt-1">{{ 'funnels.series.workspaceDescription' | transloco }}</p>
-        </div>
+        <h2 class="hk-chart-heading">{{ selectedFunnel()?.name || ('funnels.series.title' | transloco) }}</h2>
         <app-series-chart
             ariaLabelKey="funnels.series.title"
             [zoomEnabled]="true"
@@ -140,7 +137,7 @@
                             <p-progressbar
                                 [value]="share * 100"
                                 [showValue]="false"
-                                [dt]="{ height: '0.375rem' }"
+                                [dt]="{ height: '0.5rem' }"
                                 class="mt-2 block w-full"
                                 [attr.aria-label]="step.name + ' · ' + ('funnels.steps.shareOfEntries' | transloco)"
                                 [attr.aria-valuetext]="rateFormatter().format(share)"

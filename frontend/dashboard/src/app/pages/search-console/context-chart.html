@@ -5,6 +5,7 @@
         <button
             type="button"
             class="kpi"
+            [class.exclusive]="separate"
             [seriesColor]="colors()[metric.key]"
             [appChartToggle]="active().includes(metric.key)"
             [locked]="!metric.path || (active().length === 1 && active()[0] === metric.key)"
@@ -43,7 +44,7 @@
 
     <div class="p-3">
         @if (!stale()) {
-        <div class="mb-2 flex flex-wrap items-center gap-2" role="group" [attr.aria-label]="'searchConsole.overlay.siteWide' | transloco" [attr.aria-busy]="context.isLoading()">
+        <div class="hk-chart-metrics" role="group" [attr.aria-label]="'searchConsole.overlay.siteWide' | transloco" [attr.aria-busy]="context.isLoading()">
             <span class="scope flex flex-col text-xs text-muted-color">
                 <strong class="text-color">{{ 'searchConsole.overlay.siteWide' | transloco }}</strong>
                 @if (filtered()) { {{ 'searchConsole.overlay.unfiltered' | transloco }} }
