@@ -7,7 +7,7 @@ test("reporting creates a browser-timezone schedule and supports its delivery co
     try {
         const name = `E2E morning summary ${Date.now()}`;
         await login(page, "/settings/reports");
-        await expect(page.getByText("Create reliable, scheduled analytics reports for yourself or your team.")).toBeVisible();
+        await expect(page.getByRole("button", { name: "New report", exact: true })).toBeEnabled();
 
         await page.getByTestId("new-report").click();
         const editor = page.getByRole("dialog", { name: "Create report" });

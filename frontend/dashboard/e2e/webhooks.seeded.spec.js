@@ -19,7 +19,7 @@ test("webhook admin can create, test, inspect, rotate, and delete an endpoint", 
     try {
         const address = receiver.address();
         await login(page, "/integration/webhooks");
-        await expect(page.getByText("Send signed operational events to your systems without delaying product actions.")).toBeVisible();
+        await expect(page.getByRole("button", { name: "Create webhook" })).toBeEnabled();
 
         await page.getByRole("button", { name: "Create webhook" }).click();
         await page.getByLabel("Name").fill("E2E receiver");
