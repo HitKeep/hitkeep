@@ -1,10 +1,13 @@
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
+import { HttpErrorResponse } from '@angular/common/http';
+import { isTransientReportError } from '@core/analytics/transient-report-error';
 import { injectRouteFilters } from '@core/analytics/route-filters';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { CardModule } from '@openng/optimus-ui/card';
+import { ButtonModule } from '@openng/optimus-ui/button';
 import { SkeletonModule } from '@openng/optimus-ui/skeleton';
 import { DocsLink } from '@components/docs-link/docs-link';
 import { MessageModule } from '@openng/optimus-ui/message';
@@ -15,17 +18,16 @@ import { MetricCardConfig, MetricCardGroup, MetricCardGroupRowClick, MetricCardG
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { SeriesChart, SeriesDefinition, SeriesChartPoint } from '@features/analytics/components/series-chart';
 import { MetricStat, EventSeriesPoint, EventAudience } from '@models/analytics.types';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, EMPTY, finalize, forkJoin, of, Subscription } from 'rxjs';
+import { catchError, EMPTY, finalize, forkJoin, of, throwError, throwIfEmpty } from 'rxjs';
 import { injectActiveLang } from '@core/i18n/active-lang';
-import { isIntradayPeriod, previousPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
+import { localeForLanguage } from '@core/i18n/duration-format';
+import { formatCompactComparisonPeriod, isIntradayPeriod, previousPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
 import { KpiComparisonDialog } from '@features/analytics/components/kpi-comparison-dialog';
 import { KpiComparisonTrigger } from '@features/analytics/components/kpi-comparison-trigger';
 import { kpiBaseline, type KpiComparisonCard, kpiDelta } from '@features/analytics/components/kpi-comparison-metric';
 import { RealtimeRefreshCoordinator } from '@services/realtime-refresh-coordinator.service';
 import { REALTIME_EVENT_KINDS } from '@services/realtime.service';
 import { injectReportRange } from '@services/report-range-preferences.service';
-import { injectSkeletonGate } from '@services/report-subject.service';
 import { SetupStateService } from '@services/setup-state.service';
 import type { FilterChipItem } from '@components/filter-chip-row/filter-chip-row';
 import { ReportFilterToolbar } from '@features/segments/report-filter-toolbar';
@@ -60,6 +62,7 @@ const AUTOMATIC_EVENT_NAMES = Object.keys(AUTOMATIC_EVENT_META);
         ReactiveFormsModule,
         TranslocoPipe,
         SelectModule,
+        ButtonModule,
         CardModule,
         SkeletonModule,
         DocsLink,
@@ -111,8 +114,14 @@ export class Events {
     protected isLoadingEventSeries = signal(false);
     protected isLoadingAudience = signal(false);
 
-    private seriesRequest?: Subscription;
+    private readonly seriesRetry = signal(0);
+    private seriesScope = '';
+    protected readonly seriesFailed = signal(false);
     protected readonly seriesRange = signal<ComparisonPeriod | null>(null);
+    protected readonly retainedPeriod = computed(() => {
+        const range = this.seriesRange();
+        return range ? formatCompactComparisonPeriod(range, localeForLanguage(this.activeLanguage())) : null;
+    });
     protected readonly comparisonRange = signal<ComparisonPeriod | null>(null);
     protected readonly isShortRange = computed(() => isIntradayPeriod(this.seriesRange()));
 
@@ -132,7 +141,7 @@ export class Events {
     });
     protected readonly totalEventDelta = computed(() => kpiDelta(this.totalEventKpi()));
     protected readonly isLoading = computed(() => this.isLoadingNames() || this.isLoadingEventSeries());
-    protected readonly showEventTotalSkeleton = injectSkeletonGate(this.isLoadingEventSeries, () => this.eventSeries().length > 0);
+    protected readonly showEventTotalSkeleton = computed(() => this.isLoadingEventSeries() && !this.seriesRange());
 
     protected readonly activeSite = computed(() => this.siteService.activeSite());
     protected readonly noSite = computed(() => !this.activeSite());
@@ -351,29 +360,25 @@ export class Events {
         });
 
         // Load event timeseries (primary + comparison) when event/range/propertyFilter/dimFilter changes
-        effect(() => {
+        effect((onCleanup) => {
             const site = this.activeSite();
             const eventName = this.selectedEvent();
             const propKey = this.selectedPropertyKey();
             const propValue = this.selectedPropertyValue();
             const dimFilters = this.audienceDimFilters();
-            this.reportRange.selectedRange();
             this.realtimeRefreshKey();
+            this.seriesRetry();
 
-            if (!site || !eventName || this.routeFilters.invalid().length) {
-                this.seriesRequest?.unsubscribe();
-                this.eventSeries.set([]);
-                this.comparisonEventSeries.set([]);
-                this.seriesRange.set(null);
-                this.comparisonRange.set(null);
+            const dates = this.getCurrentDateRange();
+            if (!site || !eventName || !dates || this.routeFilters.invalid().length) {
+                this.clearSeries();
                 return;
             }
-            const dates = this.getCurrentDateRange();
-            if (!dates) return;
 
             const filterKey = propKey && propValue ? propKey : undefined;
             const filterVal = propKey && propValue ? propValue : undefined;
-            this.loadEventTimeseries(site.id, dates.from, dates.to, eventName, filterKey, filterVal, dimFilters);
+            const request = this.loadEventTimeseries(site.id, dates.from, dates.to, eventName, filterKey, filterVal, dimFilters);
+            onCleanup(() => request.unsubscribe());
         });
 
         // Load breakdown when event/propertyKey/range changes
@@ -513,30 +518,45 @@ export class Events {
             .subscribe((data) => this.breakdown.set(data));
     }
 
+    protected retrySeries(): void {
+        this.seriesRetry.update((revision) => revision + 1);
+    }
+
+    private clearSeries(): void {
+        this.eventSeries.set([]);
+        this.comparisonEventSeries.set([]);
+        this.seriesRange.set(null);
+        this.comparisonRange.set(null);
+        this.seriesFailed.set(false);
+    }
+
     private loadEventTimeseries(siteId: string, from: string, to: string, eventName: string, propertyKey?: string, propertyValue?: string, filters: EventDimensionFilter[] = []) {
-        this.seriesRequest?.unsubscribe();
+        const scope = JSON.stringify([siteId, eventName, propertyKey, propertyValue, filters]);
+        if (scope !== this.seriesScope) this.clearSeries();
+        this.seriesScope = scope;
         this.isLoadingEventSeries.set(true);
         const comparison = previousPeriod(from, to, this.reportRange.selectedRange().value);
-        this.seriesRequest = forkJoin({
+        return forkJoin({
             current: this.analyticsService.getEventTimeseries(siteId, from, to, eventName, propertyKey, propertyValue, filters),
-            previous: this.analyticsService.getEventTimeseries(siteId, comparison.from, comparison.to, eventName, propertyKey, propertyValue, filters).pipe(catchError(() => of(null)))
+            previous: this.analyticsService.getEventTimeseries(siteId, comparison.from, comparison.to, eventName, propertyKey, propertyValue, filters).pipe(
+                catchError((error) => error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403) ? throwError(() => error) : of(null))
+            )
         })
             .pipe(
-                takeUntilDestroyed(this.destroyRef),
+                throwIfEmpty(),
                 finalize(() => this.isLoadingEventSeries.set(false))
             )
             .subscribe({
                 next: ({ current, previous }) => {
+                    this.seriesFailed.set(false);
                     this.eventSeries.set(current ?? []);
                     this.comparisonEventSeries.set(previous ?? []);
                     this.seriesRange.set({ from, to });
                     this.comparisonRange.set(previous ? comparison : null);
                 },
-                error: () => {
-                    this.eventSeries.set([]);
-                    this.comparisonEventSeries.set([]);
-                    this.seriesRange.set(null);
-                    this.comparisonRange.set(null);
+                error: (error) => {
+                    if (!isTransientReportError(error)) this.clearSeries();
+                    this.seriesFailed.set(true);
                 }
             });
     }

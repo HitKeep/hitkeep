@@ -1,4 +1,6 @@
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
+import { HttpErrorResponse } from '@angular/common/http';
+import { isTransientReportError } from '@core/analytics/transient-report-error';
 import { ReportFilterToolbar } from '@features/segments/report-filter-toolbar';
 import { injectRouteFilters } from '@core/analytics/route-filters';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
@@ -12,9 +14,10 @@ import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
 import { ConfirmDialogModule } from '@openng/optimus-ui/confirmdialog';
 import { MessageModule } from '@openng/optimus-ui/message';
-import { catchError, EMPTY, finalize, forkJoin, of, Subscription } from 'rxjs';
+import { catchError, EMPTY, finalize, forkJoin, of, Subscription, throwError, throwIfEmpty } from 'rxjs';
 import { SITE_CAPABILITIES } from '@core/access/capabilities';
-import { isIntradayPeriod, previousPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
+import { formatCompactComparisonPeriod, isIntradayPeriod, previousPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
+import { localeForLanguage } from '@core/i18n/duration-format';
 import { safeRate } from '@core/analytics/delta-utils';
 import { HITKEEP_CHART_PALETTE } from '@core/charts/hitkeep-chart-options';
 import { CopyControl } from '@components/copy-control/copy-control';
@@ -94,6 +97,8 @@ export class Goals {
     private lastSiteId: string | null = null;
     private createRequested = false;
     private reportingRequest: Subscription | null = null;
+    private seriesScope = '';
+    protected readonly seriesFailed = signal(false);
 
     private readonly definitions = injectConversionDefinitions((siteId) => this.analytics.getGoals(siteId));
     protected readonly goals = this.definitions.items;
@@ -123,6 +128,7 @@ export class Goals {
         { field: 'conversions', headerKey: 'goals.kpis.conversions', type: 'number', align: 'end', total: true },
         { field: 'conversion_rate', headerKey: 'common.kpis.conversionRate', type: 'number', align: 'end' }
     ];
+    protected readonly definitionColumns = this.goalColumns.filter(({ field }) => field !== 'conversions' && field !== 'conversion_rate');
     protected readonly isSelectedGoal = (goal: Goal) => goal.id === this.selectedGoalId();
     protected readonly goalActionLoading = (goal: Goal) => this.deletingGoalId() === goal.id;
     protected subjectControl = new FormControl<string | null>(null);
@@ -137,6 +143,10 @@ export class Goals {
     protected trafficRefreshKey = signal(0);
     protected isRefreshing = computed(() => this.goalsLoading() || this.seriesLoading());
     protected readonly seriesRange = signal<ComparisonPeriod | null>(null);
+    protected readonly retainedPeriod = computed(() => {
+        const range = this.seriesRange();
+        return range ? formatCompactComparisonPeriod(range, localeForLanguage(this.activeLanguage())) : null;
+    });
     private readonly statsComparisonRange = signal<ComparisonPeriod | null>(null);
     protected readonly comparisonRange = signal<ComparisonPeriod | null>(null);
     protected readonly isShortRange = computed(() => isIntradayPeriod(this.seriesRange()));
@@ -264,7 +274,11 @@ export class Goals {
             const dates = this.reportRange.currentDateRange();
             const goals = this.goals();
             const selected = this.selectedGoalId();
-            if (!site || !dates || this.goalsLoading() || this.goalsError()) return;
+            if (!site || !dates || this.goalsLoading() || this.goalsError() || this.routeFilters.invalid().length) {
+                this.reportingRequest?.unsubscribe();
+                this.clearReport();
+                return;
+            }
             if (this.createRequested && this.canManage()) {
                 this.createRequested = false;
                 this.openCreate();
@@ -350,7 +364,7 @@ export class Goals {
             });
     }
     protected readonly onDefinitionsChanged = this.definitions.reload;
-    protected refresh(mode: StatsQueryMode = 'blocking') {
+    protected refresh(mode: StatsQueryMode | 'retry' = 'blocking') {
         const site = this.siteService.activeSite();
         if (!site || this.goalsLoading()) return;
         if (this.goalsError()) {
@@ -359,27 +373,38 @@ export class Goals {
         }
         const dates = this.reportRange.currentDateRange();
         if (!dates) return;
-        this.trafficRefreshKey.update((key) => key + 1);
+        if (mode !== 'retry') this.trafficRefreshKey.update((key) => key + 1);
         const selected = this.selectedGoalId();
-        this.loadReporting(site.id, dates.from, dates.to, selected ? [selected] : this.goals().map((goal) => goal.id), selected ? [selected] : [], mode);
+        this.loadReporting(site.id, dates.from, dates.to, selected ? [selected] : this.goals().map((goal) => goal.id), selected ? [selected] : [], mode === 'retry' ? 'blocking' : mode);
+    }
+    private clearReport(): void {
+        this.statsComparisonRange.set(null);
+        this.stats.set(null);
+        this.baselineStats.set(null);
+        this.goalSeries.set([]);
+        this.comparisonGoalSeries.set([]);
+        this.seriesRange.set(null);
+        this.comparisonRange.set(null);
+        this.seriesFailed.set(false);
     }
     private loadReporting(siteId: string, from: string, to: string, cohortIds: string[], seriesIds: string[], mode: StatsQueryMode = 'blocking') {
         this.reportingRequest?.unsubscribe();
         if (this.routeFilters.invalid().length) return;
         const filters = this.routeFilters.rules();
+        const scope = JSON.stringify([siteId, cohortIds, seriesIds, filters]);
+        if (scope !== this.seriesScope) this.clearReport();
+        this.seriesScope = scope;
         this.seriesLoading.set(mode === 'blocking');
         const comparison = previousPeriod(from, to, this.reportRange.selectedRange().value);
         if (cohortIds.length === 0) {
-            this.statsComparisonRange.set(null);
-            this.stats.set(null);
-            this.goalSeries.set([]);
-            this.comparisonGoalSeries.set([]);
-            this.seriesRange.set(null);
-            this.comparisonRange.set(null);
             this.reportingRequest = this.statsService
                 .fetchStats(siteId, from, to, filters, [], [], undefined, comparison)
                 .pipe(
-                    catchError(() => EMPTY),
+                    throwIfEmpty(),
+                    catchError(() => {
+                        this.baselineStats.set(null);
+                        return EMPTY;
+                    }),
                     finalize(() => this.seriesLoading.set(false))
                 )
                 .subscribe((baseline) => this.baselineStats.set(baseline));
@@ -389,11 +414,14 @@ export class Goals {
             cohort: this.statsService.fetchStats(siteId, from, to, filters, cohortIds, [], undefined, comparison),
             baseline: this.statsService.fetchStats(siteId, from, to, filters, [], [], undefined, comparison),
             current: this.analytics.getGoalTimeseries(siteId, from, to, seriesIds, filters),
-            previous: this.analytics.getGoalTimeseries(siteId, comparison.from, comparison.to, seriesIds, filters).pipe(catchError(() => of(null)))
+            previous: this.analytics.getGoalTimeseries(siteId, comparison.from, comparison.to, seriesIds, filters).pipe(
+                catchError((error) => error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403) ? throwError(() => error) : of(null))
+            )
         })
-            .pipe(finalize(() => this.seriesLoading.set(false)))
+            .pipe(throwIfEmpty(), finalize(() => this.seriesLoading.set(false)))
             .subscribe({
                 next: ({ cohort, baseline, current, previous }) => {
+                    this.seriesFailed.set(false);
                     this.statsComparisonRange.set(comparison);
                     this.stats.set(cohort);
                     this.baselineStats.set(baseline);
@@ -402,8 +430,9 @@ export class Goals {
                     this.seriesRange.set({ from, to });
                     this.comparisonRange.set(previous ? comparison : null);
                 },
-                error: () => {
-                    // Keep the last complete report and its bounds after a failed refresh.
+                error: (error) => {
+                    if (!isTransientReportError(error)) this.clearReport();
+                    this.seriesFailed.set(true);
                 }
             });
     }

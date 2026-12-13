@@ -1,11 +1,11 @@
 import { previousPeriod } from '@core/analytics/comparison-period';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ApplicationRef, signal } from '@angular/core';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { TRANSLOCO_LOCALE_CONFIG, TRANSLOCO_LOCALE_LANG_MAPPING, TranslocoLocaleService } from '@jsverse/transloco-locale';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 
@@ -212,6 +212,50 @@ describe('Funnels', () => {
         expect(statsServiceStub.fetchStats).toHaveBeenCalledWith('site-1', from, to, filters, [], [funnel.id], undefined, comparison);
         expect(analyticsServiceStub.getFunnelTimeseries.mock.calls.map((args) => args[4])).toEqual([filters, filters]);
         expect(analyticsServiceStub.getFunnelStats).toHaveBeenCalledWith('site-1', funnel.id, expect.any(String), expect.any(String), { breakdown: '', filters });
+    });
+
+    it('keeps step details available on failure and retries just the current and previous funnel timeseries', async () => {
+        vi.spyOn(TestBed.inject(ActivatedRoute), 'queryParamMap', 'get').mockReturnValue(of(convertToParamMap({ funnel: funnel.id })));
+        analyticsServiceStub.getFunnels.mockReturnValueOnce(of([funnel]));
+        analyticsServiceStub.getFunnelTimeseries.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })));
+        const fixture = TestBed.createComponent(Funnels);
+        const root: HTMLElement = fixture.nativeElement;
+        await vi.waitFor(() => {
+            TestBed.tick();
+            expect(root.querySelector('[data-testid="series-error"] button')).not.toBeNull();
+            expect(root.querySelector('#funnel-steps-heading')).not.toBeNull();
+        });
+        expect(root.querySelector('app-series-chart, app-kpi-comparison-cards')).toBeNull();
+        analyticsServiceStub.getFunnelTimeseries.mockClear();
+        root.querySelector<HTMLButtonElement>('[data-testid="series-error"] button')!.click();
+        TestBed.tick();
+        expect(analyticsServiceStub.getFunnelTimeseries).toHaveBeenCalledTimes(2);
+        expect(analyticsServiceStub.getFunnelStats).toHaveBeenCalledTimes(1);
+        expect(analyticsServiceStub.getFunnels).toHaveBeenCalledTimes(1);
+        expect(statsServiceStub.fetchStats).toHaveBeenCalledTimes(1);
+        expect(fixture.componentInstance['trafficRefreshKey']()).toBe(0);
+        expect(root.querySelector('app-series-chart')?.textContent).toContain(en.funnels.series.emptyTitle);
+        expect(root.querySelector('app-series-chart [role="group"]')?.getAttribute('aria-label')).toContain(en.funnels.series.title);
+        expect(root.querySelectorAll('app-kpi-card')).toHaveLength(3);
+    });
+
+    it('keeps current counts through a previous-only failure and isolates retained results by site', () => {
+        const page = TestBed.runInInjectionContext(() => new Funnels());
+        const time = '2026-07-01T00:00:00Z';
+        const failure = throwError(() => new HttpErrorResponse({ status: 503 }));
+        analyticsServiceStub.getFunnelTimeseries.mockReturnValueOnce(of([{ time, entries: 6, completions: 3 }])).mockReturnValue(failure);
+        page['loadReporting']('site-1', time, time, []);
+        expect(page['kpis']().map(({ value }) => value)).toEqual([6, 3, 50]);
+        expect(page['comparisonRange']()).toBeNull();
+        expect(page['seriesFailed']()).toBe(false);
+        page['loadReporting']('site-1', time, time, [], 'background');
+        expect(page['seriesFailed']()).toBe(true);
+        expect(page['seriesRange']()).toEqual({ from: time, to: time });
+        expect(page['kpis']()[0].value).toBe(6);
+        page['loadReporting']('site-2', time, time, []);
+        expect(page['seriesFailed']()).toBe(true);
+        expect(page['seriesRange']()).toBeNull();
+        expect(page['funnelSeries']()).toEqual([]);
     });
 
     it('shows measured timings, the largest loss and a navigable segment comparison', async () => {
