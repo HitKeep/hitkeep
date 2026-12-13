@@ -20,6 +20,7 @@ export type ExportStatusState = 'idle' | 'success' | 'error';
         <p-splitButton
             icon="pi pi-download"
             [label]="isExporting() ? ('common.preparing' | transloco) : ('common.actions.exportCsv' | transloco)"
+            [expandAriaLabel]="'common.actions.otherFormats' | transloco"
             [model]="menuItems()"
             [disabled]="disabled()"
             styleClass="p-button-outlined p-button-sm"

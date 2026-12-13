@@ -622,7 +622,6 @@
                 "title": "All accessible sites",
                 "description": "Download analytics data for every site you can access.",
                 "primaryAction": "Download all sites",
-                "otherFormats": "Other formats",
                 "success": "All accessible site analytics export downloaded.",
                 "error": "Export failed. Try again."
             },
@@ -886,7 +885,8 @@
             "more": "More actions",
             "edit": "Edit",
             "delete": "Delete",
-            "archive": "Archive"
+            "archive": "Archive",
+            "otherFormats": "Other formats"
         },
         "yes": "Yes",
         "no": "No",

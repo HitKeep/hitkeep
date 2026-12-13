@@ -622,7 +622,6 @@
                 "title": "Tutti i siti accessibili",
                 "description": "Scarica i dati di analisi per tutti i siti a cui hai accesso.",
                 "primaryAction": "Scarica tutti i siti",
-                "otherFormats": "Altri formati",
                 "success": "Esportazione dei dati di analisi per tutti i siti accessibili scaricata.",
                 "error": "Esportazione non riuscita. Riprova."
             },
@@ -886,7 +885,8 @@
             "edit": "Edit",
             "delete": "Elimina",
             "archive": "Archive",
-            "remove": "Rimuovi"
+            "remove": "Rimuovi",
+            "otherFormats": "Altri formati"
         },
         "previous": "Precedente",
         "next": "Successivo",

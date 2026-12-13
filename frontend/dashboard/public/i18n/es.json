@@ -622,7 +622,6 @@
                 "title": "Todos los sitios accesibles",
                 "description": "Descarga datos de analítica de todos los sitios a los que tienes acceso.",
                 "primaryAction": "Descargar todos los sitios",
-                "otherFormats": "Otros formatos",
                 "success": "Exportación de analítica de todos los sitios accesibles descargada.",
                 "error": "Error al exportar. Inténtalo de nuevo."
             },
@@ -886,7 +885,8 @@
             "edit": "Editar",
             "delete": "Eliminar",
             "archive": "Archivar",
-            "remove": "Quitar"
+            "remove": "Quitar",
+            "otherFormats": "Otros formatos"
         },
         "previous": "Anterior",
         "next": "Siguiente",

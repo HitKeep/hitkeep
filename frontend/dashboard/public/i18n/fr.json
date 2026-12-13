@@ -622,7 +622,6 @@
                 "title": "Tous les sites accessibles",
                 "description": "Téléchargez les données d’analyse de tous les sites auxquels vous avez accès.",
                 "primaryAction": "Télécharger tous les sites",
-                "otherFormats": "Autres formats",
                 "success": "Export des données d’analyse de tous les sites accessibles téléchargé.",
                 "error": "Échec de l’export. Veuillez réessayer."
             },
@@ -886,7 +885,8 @@
             "edit": "Edit",
             "delete": "Supprimer",
             "archive": "Archive",
-            "remove": "Supprimer"
+            "remove": "Supprimer",
+            "otherFormats": "Autres formats"
         },
         "previous": "Précédent",
         "next": "Suivant",

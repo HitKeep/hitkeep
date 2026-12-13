@@ -124,6 +124,7 @@
                         [label]="'qrCodes.actions.exportArtwork' | transloco"
                         size="small"
                         severity="secondary"
+                        [expandAriaLabel]="('common.actions.otherFormats' | transloco) + ' · ' + ('qrCodes.actions.exportArtwork' | transloco)"
                         [model]="printExportMenuItems(detailPreview, qr)"
                         appendTo="body"
                         (onClick)="exportQR(detailPreview, qr, 'svg')"
@@ -169,7 +170,16 @@
                     <h3>{{ "qrCodes.analytics.opensTitle" | transloco }}</h3>
                     <p class="mt-1 text-sm font-normal text-muted-color">{{ "qrCodes.analytics.opensDescription" | transloco }}</p>
                 </div>
-                <p-splitbutton icon="pi pi-download" [label]="'qrCodes.actions.takeout' | transloco" severity="secondary" size="small" [model]="takeoutMenuItems(qr)" appendTo="body" (onClick)="exportTakeout(qr, 'xlsx')" />
+                <p-splitbutton
+                    icon="pi pi-download"
+                    [label]="'qrCodes.actions.takeout' | transloco"
+                    severity="secondary"
+                    size="small"
+                    [expandAriaLabel]="('common.actions.otherFormats' | transloco) + ' · ' + ('qrCodes.actions.takeout' | transloco)"
+                    [model]="takeoutMenuItems(qr)"
+                    appendTo="body"
+                    (onClick)="exportTakeout(qr, 'xlsx')"
+                />
             </div>
             <app-series-chart
                 ariaLabelKey="qrCodes.analytics.opensTitle"
