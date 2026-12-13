@@ -36,15 +36,13 @@ test("QR campaigns render seeded analytics, exports, redirect attribution, and r
     await expect(page.locator("app-kpi-card").filter({ hasText: "Opens" }).first()).toBeVisible();
 
     await expect(page.locator("app-qr-code-preview").first()).toBeVisible();
-    const svgDownloadPromise = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Export artwork" }).click();
-    const svgDownload = await svgDownloadPromise;
+    const artwork = page.locator(".qr-codes-preview-card__actions");
+    const primary = artwork.getByRole("button", { name: "Export artwork" }).and(artwork.locator("button:not([aria-haspopup])"));
+    const [svgDownload] = await Promise.all([page.waitForEvent("download"), primary.click()]);
     expect(svgDownload.suggestedFilename()).toMatch(/acme-analytics-io-conference-booth-poster-print-vector\.svg$/);
 
-    const pngDownloadPromise = page.waitForEvent("download");
-    await page.locator(".qr-codes-preview-card__actions .p-splitbutton-dropdown").click();
-    await page.getByRole("menuitem", { name: "PNG 2048 px" }).click();
-    const pngDownload = await pngDownloadPromise;
+    await artwork.getByRole("button", { name: "Other formats · Export artwork", exact: true }).click();
+    const [pngDownload] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "PNG 2048 px" }).click()]);
     expect(pngDownload.suggestedFilename()).toMatch(/acme-analytics-io-conference-booth-poster-print-2048px\.png$/);
 
     for (const format of ["csv", "xlsx", "parquet", "json", "ndjson"]) {
