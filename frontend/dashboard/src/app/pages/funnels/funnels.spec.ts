@@ -81,7 +81,15 @@ describe('Funnels', () => {
         await TestBed.configureTestingModule({
             imports: [
                 TranslocoTestingModule.forRoot({
-                    langs: { en },
+                    langs: {
+                        en: {
+                            ...en,
+                            funnels: {
+                                ...en.funnels,
+                                steps: { ...en.funnels.steps, retainedFromPrevious: 'Retained from previous step', shareOfEntries: 'Share of entries' }
+                            }
+                        }
+                    },
                     translocoConfig: {
                         availableLangs: ['en'],
                         defaultLang: 'en'
@@ -285,6 +293,13 @@ describe('Funnels', () => {
         const element: HTMLElement = fixture.nativeElement;
         await vi.waitFor(() => expect(element.querySelectorAll('ol > li')).toHaveLength(3));
         const list = element.querySelector('ol')!;
+        expect(list.children[0].textContent).not.toContain('Retained from previous step');
+        expect(list.children[2].textContent).toMatch(/Retained from previous step\s*80%/);
+        expect(list.children[2].textContent).toMatch(/Share of entries\s*40%/);
+        expect(Array.from(list.querySelectorAll('[role="progressbar"]'), (bar) => bar.getAttribute('aria-valuenow'))).toEqual(['100', '50', '40']);
+        const lastBar = list.children[2].querySelector('[role="progressbar"]')!;
+        expect(lastBar.getAttribute('aria-label')).toBe('purchase · Share of entries');
+        expect(lastBar.getAttribute('aria-valuetext')).toBe('40%');
         expect(list.textContent).toContain('Median time on page 0s');
         expect(list.textContent).toContain('42s median to next step');
         expect(list.textContent?.match(/median to next step/g)).toHaveLength(1);
@@ -312,6 +327,36 @@ describe('Funnels', () => {
         page['selectBreakdown'](null);
         expect(page['breakdown']()).toBe('');
         expect(navigation).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: { breakdown: null } }));
+    });
+
+    it('distinguishes zero completions from missing denominators in the chart totals and steps', async () => {
+        vi.spyOn(TestBed.inject(ActivatedRoute), 'queryParamMap', 'get').mockReturnValue(of(convertToParamMap({ funnel: funnel.id })));
+        analyticsServiceStub.getFunnels.mockReturnValueOnce(of([funnel]));
+        const steps = [
+            { step_index: 0, name: 'start', visitors: 5, dropoff: 0, conversion_rate: 100 },
+            { step_index: 1, name: 'cart', visitors: 0, dropoff: 5, conversion_rate: 0 },
+            { step_index: 2, name: 'end', visitors: 0, dropoff: 0, conversion_rate: 0 }
+        ];
+        const stats = { funnel_id: funnel.id, name: funnel.name, steps, total_entries: 5, total_completions: 0, overall_conversion_rate: 0 };
+        analyticsServiceStub.getFunnelStats.mockReturnValueOnce(of(stats));
+        analyticsServiceStub.getFunnelTimeseries.mockReturnValueOnce(of([{ time: '2026-07-01', entries: 5, completions: 0 }]));
+        const fixture = TestBed.createComponent(Funnels);
+        const page = fixture.componentInstance;
+        const root: HTMLElement = fixture.nativeElement;
+        TestBed.tick();
+        await vi.waitFor(() => expect(root.querySelectorAll('ol > li')).toHaveLength(3));
+        const items = root.querySelectorAll('ol > li');
+        expect(items[1].textContent).toMatch(/Retained from previous step\s*0%/);
+        expect(items[2].textContent).toMatch(/Retained from previous step\s*Unavailable/);
+        expect(items[2].textContent).toMatch(/Share of entries\s*0%/);
+        expect(page['kpis']()[2]).toMatchObject({ value: 0, previous: null });
+
+        analyticsServiceStub.getFunnelStats.mockReturnValueOnce(of({ ...stats, total_entries: 0, steps: steps.map((step) => ({ ...step, visitors: 0, dropoff: 0 })) }));
+        page['refresh']();
+        TestBed.tick();
+        await vi.waitFor(() => expect(root.querySelector('ol > li')?.textContent).toMatch(/Share of entries\s*Unavailable/));
+        expect(root.querySelector('ol p-progressbar')).toBeNull();
+        expect(page['kpis']()[2].value).toBe(en.comparison.unavailable);
     });
 
     it('localizes channel segments for the table and export and keeps Other separate', () => {
