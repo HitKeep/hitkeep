@@ -706,6 +706,10 @@ func TestTransferSiteMovesAnalyticsToDestinationTenant(t *testing.T) {
 		VALUES (?, 'sc-domain:source-team.example.com', 'final', current_date)`, site.ID); err != nil {
 		t.Fatal(err)
 	}
+	sourceRun := seedSearchConsoleV2Lifecycle(t, store, searchConsoleV2TestKey(site.ID))
+	destination, err := mgr.ForTenant(ctx, destinationTeam.ID)
+	requireNoDatabaseGoogleSearchConsoleError(t, err)
+	destinationRun := seedSearchConsoleV2Lifecycle(t, destination, searchConsoleV2TestKey(site.ID))
 	if err := mgr.TransferSite(ctx, site.ID, destinationTeam.ID, AuditEntryParams{
 		ActorID:     userID,
 		TeamID:      sourceTeamID,
@@ -819,6 +823,8 @@ func TestTransferSiteMovesAnalyticsToDestinationTenant(t *testing.T) {
 	}
 
 	requireNoGoogleSearchConsoleSiteMapping(t, store, site.ID)
+	assertSearchConsoleV2Cleared(t, store, sourceRun)
+	assertSearchConsoleV2Cleared(t, tenantStore, destinationRun)
 	var remaining int
 	if err := store.DB().QueryRowContext(ctx, "SELECT count(*) FROM google_search_console_sync_state WHERE site_id = ?", site.ID).Scan(&remaining); err != nil || remaining != 0 {
 		t.Fatalf("previous owner's sync status survived transfer: %d, %v", remaining, err)

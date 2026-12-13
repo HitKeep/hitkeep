@@ -223,20 +223,27 @@ type SearchAnalyticsQuery struct {
 	DataState       string
 	AggregationType string
 	RowLimit        int64
+	// Scope selects strict final Web reporting. Omit it for legacy requests.
+	Scope string
+	// Metadata is optional output for a scoped query, including empty results.
+	// Use a separate destination for each concurrent call.
+	Metadata *SearchAnalyticsMetadata
 }
 
 type SearchAnalyticsRow struct {
-	Date            time.Time
-	Query           string
-	Page            string
-	Country         string
-	Device          string
-	Clicks          int
-	Impressions     int
-	CTR             float64
-	Position        float64
-	AggregationType string
-	DataState       string
+	Date              time.Time
+	Query             string
+	Page              string
+	Country           string
+	Device            string
+	Appearance        string
+	Clicks            int
+	Impressions       int
+	CTR               float64
+	Position          float64
+	PositionAvailable bool // Populated for scoped queries only.
+	AggregationType   string
+	DataState         string
 }
 
 type OAuthConfig struct {
@@ -310,20 +317,31 @@ func (c *GoogleClient) ListProperties(ctx context.Context, token Token) ([]Prope
 	}
 	properties := make([]Property, 0, len(response.SiteEntry))
 	for _, site := range response.SiteEntry {
-		if site == nil || strings.TrimSpace(site.SiteUrl) == "" {
+		if site == nil {
+			continue
+		}
+		uri := strings.TrimSpace(site.SiteUrl)
+		if uri == "" || isCreatorProfile(uri) {
 			continue
 		}
 		properties = append(properties, Property{
-			URI:             strings.TrimSpace(site.SiteUrl),
+			URI:             uri,
 			PermissionLevel: strings.TrimSpace(site.PermissionLevel),
 		})
 	}
 	return properties, nil
 }
 
+func isCreatorProfile(uri string) bool {
+	return strings.HasPrefix(strings.ToLower(uri), "sc-creator-profile:")
+}
+
 func (c *GoogleClient) QuerySearchAnalytics(ctx context.Context, token Token, query SearchAnalyticsQuery) ([]SearchAnalyticsRow, error) {
 	ctx, cancel := googleOperationContext(ctx)
 	defer cancel()
+	if query.Metadata != nil {
+		*query.Metadata = SearchAnalyticsMetadata{}
+	}
 	httpClient, err := c.httpClient(ctx, token)
 	if err != nil {
 		return nil, err
@@ -331,6 +349,9 @@ func (c *GoogleClient) QuerySearchAnalytics(ctx context.Context, token Token, qu
 	service, err := NewOfficialService(ctx, httpClient, c.config.APIBaseURL)
 	if err != nil {
 		return nil, err
+	}
+	if query.Scope != "" {
+		return queryFinalWeb(ctx, service, query)
 	}
 	dimensions := upperDimensions(query.Dimensions)
 	dataState := strings.ToUpper(defaultString(query.DataState, DataStateFinal))

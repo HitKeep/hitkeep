@@ -69,6 +69,7 @@ func openAPIV1IntegrationPaths() map[string]any {
 					"412": errResp("Google Search Console is disconnected, unmapped, or the mapping changed before the request was recorded"),
 				}),
 		},
+		"/api/sites/{id}/integrations/google-search-console/sync-v2": searchConsoleV2RefreshPath(),
 		"/api/user/teams/{id}/integrations/google-search-console": map[string]any{
 			"delete": op([]string{"Integrations"}, "Disconnect Google Search Console", "Disconnects the team-level Google Search Console connection and clears stored token material.", secCookie(), []any{paramRef("#/components/parameters/teamID")}, nil,
 				map[string]any{

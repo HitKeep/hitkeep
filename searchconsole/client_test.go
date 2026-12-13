@@ -98,6 +98,8 @@ func TestGoogleClientListPropertiesUsesOfficialSitesEndpoint(t *testing.T) {
 		_ = json.MarshalWrite(w, map[string]any{
 			"siteEntry": []map[string]string{
 				{"siteUrl": "sc-domain:example.com", "permissionLevel": "SITE_OWNER"},
+				{"siteUrl": "sc-creator-profile:example.com/channel", "permissionLevel": "SITE_OWNER"},
+				{"siteUrl": " SC-CREATOR-PROFILE:example.com/channel ", "permissionLevel": "SITE_FULL_USER"},
 				{"siteUrl": "https://www.example.com/", "permissionLevel": "SITE_FULL_USER"},
 			},
 		})
@@ -124,6 +126,9 @@ func TestGoogleClientListPropertiesUsesOfficialSitesEndpoint(t *testing.T) {
 	}
 	if properties[0].URI != "sc-domain:example.com" || properties[0].PermissionLevel != "SITE_OWNER" {
 		t.Fatalf("unexpected first property: %+v", properties[0])
+	}
+	if properties[1].URI != "https://www.example.com/" || properties[1].PermissionLevel != "SITE_FULL_USER" {
+		t.Fatalf("unexpected URL-prefix property: %+v", properties[1])
 	}
 }
 
@@ -236,7 +241,10 @@ func TestGoogleClientQuerySearchAnalyticsUsesFinalDataState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("query search analytics: %v", err)
 	}
-	for _, expected := range []string{`"dataState":"FINAL"`, `"startDate":"2026-05-01"`, `"endDate":"2026-05-03"`, `"dimensions":["DATE","QUERY","PAGE","COUNTRY","DEVICE"]`} {
+	if strings.Contains(requestBody, `"scope"`) {
+		t.Fatalf("legacy requests must omit the performance scope, got %s", requestBody)
+	}
+	for _, expected := range []string{`"type":"WEB"`, `"aggregationType":"AUTO"`, `"dataState":"FINAL"`, `"startDate":"2026-05-01"`, `"endDate":"2026-05-03"`, `"dimensions":["DATE","QUERY","PAGE","COUNTRY","DEVICE"]`} {
 		if !strings.Contains(requestBody, expected) {
 			t.Fatalf("expected request body to contain %s, got %s", expected, requestBody)
 		}
