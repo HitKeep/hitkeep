@@ -1,4 +1,4 @@
-<app-page-frame [subtitle]="'assistants.description' | transloco">
+<app-page-frame>
     <div class="grid min-w-0 gap-4">
         <app-settings-card [title]="'assistants.endpoint' | transloco" titleId="assistant-endpoint-title" icon="pi pi-link">
             @if (endpoint()) {
@@ -42,8 +42,15 @@
                 </div>
                 }
             </div>
+            <nav settings-card-footer class="flex flex-wrap gap-2" [attr.aria-label]="'assistants.connections' | transloco">
+                <a pButton [outlined]="true" severity="secondary" size="small" routerLink="/settings/connected-applications"><span pButtonLabel>{{ 'oauth.applicationsTitle' | transloco }}</span></a>
+                @if (canManageClients()) {
+                <a pButton [outlined]="true" severity="secondary" size="small" routerLink="/integration/oauth-clients"><span pButtonLabel>{{ 'oauthClients.title' | transloco }}</span></a>
+                }
+            </nav>
         </app-settings-card>
 
+        @if (endpoint()) {
         <app-settings-card [title]="'assistants.setupTitle' | transloco" [subtitle]="'assistants.setup' | transloco" titleId="assistant-setup-title" icon="pi pi-desktop">
             <div settings-card-body class="grid gap-3 text-sm">
                 <p class="text-color">{{ 'assistants.access' | transloco }}</p>
@@ -56,17 +63,15 @@
                     </li>
                     }
                 </ul>
-                <p class="text-muted-color">{{ 'assistants.availability' | transloco }}</p>
-                <p class="text-muted-color">{{ 'assistants.registrationHint' | transloco }}</p>
+                <details class="text-muted-color">
+                    <summary class="cursor-pointer py-2 font-medium text-color">{{ 'assistants.connectionHelp' | transloco }}</summary>
+                    <p>{{ 'assistants.availability' | transloco }}</p>
+                    <p>{{ 'assistants.registrationHint' | transloco }}</p>
+                </details>
             </div>
-            <nav settings-card-footer class="flex flex-wrap gap-2" [attr.aria-label]="'assistants.connections' | transloco">
-                <a pButton [outlined]="true" severity="secondary" size="small" routerLink="/settings/connected-applications"><span pButtonLabel>{{ 'oauth.applicationsTitle' | transloco }}</span></a>
-                @if (canManageClients()) {
-                <a pButton [outlined]="true" severity="secondary" size="small" routerLink="/integration/oauth-clients"><span pButtonLabel>{{ 'oauthClients.title' | transloco }}</span></a>
-                }
-            </nav>
         </app-settings-card>
 
+        }
         <app-settings-card [title]="'assistants.skillsTitle' | transloco" [subtitle]="'assistants.skillsDescription' | transloco" titleId="assistant-skills-title" icon="pi pi-code">
             <div settings-card-body class="grid min-w-0 gap-3">
                 <app-code-block [code]="skillsInstallCommand" data-testid="assistants-copy-skills-command" />

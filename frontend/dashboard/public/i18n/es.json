@@ -2,7 +2,6 @@
     "assistants": {
         "legacy": "Las conexiones existentes con clientes API de acceso limitado pueden seguir disponibles. Consulta los clientes API para la configuración manual.",
         "title": "Asistentes",
-        "description": "Conecta tu asistente a los sitios que elijas en HitKeep.",
         "available": "Configurado para conectar asistentes",
         "endpoint": "Endpoint MCP",
         "copy": "Copiar endpoint",
@@ -20,7 +19,7 @@
         "availability": "Las conexiones personalizadas son independientes de la instalación opcional de skills o plugins. La disponibilidad depende de tu cuenta del asistente y del acceso a la red.",
         "registrationHint": "Si tu asistente requiere un ID de cliente registrado, pide a tu administrador que registre su URL de devolución exacta.",
         "skillsTitle": "Skills de análisis opcionales",
-        "skillsDescription": "Instala los skills oficiales de análisis de HitKeep desde HitKeep/skills para que los asistentes externos sigan los mismos procedimientos de evidencia y privacidad que Ask AI. Instalar skills no concede acceso a los datos.",
+        "skillsDescription": "Añade las guías de análisis de HitKeep a tu asistente. Instalarlas no da acceso a los datos.",
         "skillsGuide": "Guía de skills",
         "skillsRepo": "HitKeep/skills en GitHub",
         "starterTitle": "Prueba una pregunta",
@@ -30,7 +29,8 @@
         "claudeCliLabel": "Claude Code CLI",
         "codexCliLabel": "Codex CLI",
         "nextStepDashboard": "Volver al panel",
-        "copyStarterPrompt": "Copiar prompt inicial"
+        "copyStarterPrompt": "Copiar prompt inicial",
+        "connectionHelp": "Ayuda con la conexión"
     },
     "oauth": {
         "agentCodeLabel": "Código de tu asistente",
@@ -814,7 +814,6 @@
             "confirmRevokeInvite": "¿Revocar la invitación de {{email}}?",
             "confirmTransferOwnership": "¿Transferir la propiedad del equipo a {{email}}? Tú pasarás a ser administrador.",
             "pendingTitle": "Invitaciones pendientes",
-            "pendingSubtitle": "Invitaciones que aún no han sido aceptadas.",
             "pendingEmpty": "No hay invitaciones pendientes.",
             "expiresLabel": "Caduca",
             "invite": {
@@ -1542,12 +1541,10 @@
     },
     "utmBuilder": {
         "breadcrumb": "Generador UTM",
-        "subtitle": "Genera enlaces de campaña etiquetados para rastrear fuentes de tráfico en tus analíticas.",
         "form": {
             "title": "Construye tu enlace",
             "siteSelectLabel": "Rellenar desde un sitio",
             "siteSelectPlaceholder": "Seleccionar un sitio…",
-            "siteSelectHint": "Al seleccionar un sitio se rellena el campo de URL abajo.",
             "websiteUrlLabel": "URL del sitio web",
             "websiteUrlHint": "La URL completa que deseas rastrear, incluyendo https://.",
             "sourceLabel": "Fuente de campaña",
@@ -1751,7 +1748,6 @@
             "subtitle": "Administra la seguridad y las preferencias de tu cuenta.",
             "profile": {
                 "title": "Perfil",
-                "description": "Actualiza tus datos personales y tu correo de inicio de sesión.",
                 "emailLabel": "Correo electrónico",
                 "emailPlaceholder": "you@example.com",
                 "givenNameLabel": "Nombre",
@@ -1791,7 +1787,6 @@
             }
         },
         "reports": {
-            "subtitle": "Crea informes de analíticas fiables y programados para ti o tu equipo.",
             "newReport": "Nuevo informe",
             "mailUnavailable": "SMTP no está disponible. Puedes crear y editar borradores, pero no activar, probar ni reintentar informes.",
             "mailUnavailableDraft": "El envío de correo no está disponible. Guarda el informe como borrador hasta configurar SMTP.",
@@ -2333,7 +2328,6 @@
             "install": {
                 "title": "Instalar HitKeep en {{ domain }}",
                 "titleFallback": "Instalar HitKeep",
-                "subtitle": "Elige cómo envía datos este sitio. Todos los métodos informan al mismo panel.",
                 "methodLabel": "Método de instalación",
                 "methods": {
                     "cloudflare-worker": "Cloudflare Worker",
@@ -2727,10 +2721,6 @@
                 "status": {
                     "enabled": "Activado",
                     "disabled": "Desactivado"
-                },
-                "provider": {
-                    "title": "Proveedor de identidad",
-                    "description": "HitKeep admite actualmente OpenID Connect basado en estándares."
                 },
                 "callbackURL": {
                     "label": "URL de retorno",
@@ -3390,19 +3380,10 @@
                     "loading": "Cargando",
                     "unknown": "Desconocido"
                 },
-                "healthDescription": "Señales de preparación del nodo actual y del almacén embebido.",
                 "searchConsoleDescription": "Estado de credenciales, worker y sincronización en los equipos conectados.",
-                "aiDescription": "Preparación del proveedor y presupuestos locales de solicitudes y tokens.",
-                "overviewDescription": "Build, versión, URL pública y modo de ejecución.",
-                "featuresDescription": "Interruptores de funciones de operador y capacidades de runtime reportadas por la instancia.",
                 "mcpDescription": "Acceso de solo lectura para asistentes, endpoint y herramientas de documentación.",
                 "storageDescription": "Archivos DuckDB, almacenamiento de tenants y disponibilidad de disco.",
-                "databaseDescription": "Recuperación, checkpoints, archivos, memoria y espacio en disco de DuckDB.",
                 "ingestDescription": "Volumen reciente de tracking y tráfico bloqueado en la instancia.",
-                "cachesDescription": "Ocupación de cachés LRU para auth, clientes API y rate limiting.",
-                "backupsDescription": "Destino de copias de seguridad, retención y estado de las ejecuciones recientes.",
-                "spamDescription": "Frescura de la caché antispam y control de actualización manual.",
-                "importCleanupDescription": "Retención de importaciones preparadas, limpieza pendiente y resultados de la última ejecución.",
                 "mailDescription": "Configuración de transporte de correo redactada y envío de prueba seguro.",
                 "usersDescription": "Roles de instancia, recuperación y acceso de administradores.",
                 "sitesDescription": "Todos los sitios visibles para administradores de instancia.",
@@ -3663,7 +3644,6 @@
             "defaultLabel": "Idioma predeterminado",
             "defaultPlaceholder": "Selecciona un idioma predeterminado",
             "searchPlaceholder": "Buscar por idioma o código ISO",
-            "defaultHint": "Este es el idioma principal de la interfaz del panel.",
             "rtlBadge": "RTL"
         }
     },
@@ -3979,7 +3959,6 @@
             }
         },
         "webhooks": {
-            "subtitle": "Envía eventos operativos firmados sin retrasar las acciones del producto.",
             "listLabel": "Webhooks configurados",
             "scopes": {
                 "label": "Ámbito del webhook",
@@ -4075,7 +4054,6 @@
                 "clients": "Clientes",
                 "reference": "Referencia"
             },
-            "subtitle": "Crea y administra clientes API para integraciones.",
             "manageTeamClients": "Administrar clientes API del equipo"
         },
         "apiReference": {
@@ -4384,12 +4362,10 @@
         },
         "products": {
             "title": "Productos principales",
-            "description": "Consulta qué productos generan más ingresos y pedidos completados.",
             "empty": "Ningún artículo comprado coincide con los filtros actuales."
         },
         "sources": {
             "title": "Fuentes de ingresos",
-            "description": "Atribuye los ingresos a la fuente, el medio, la campaña y el referente.",
             "empty": "Ninguna fuente de ingresos coincide con los filtros actuales."
         },
         "columns": {
@@ -4661,13 +4637,13 @@
         },
         "distribution": {
             "title": "Mezcla de valoraciones",
-            "description": "Muestras de {{metric}} de todo el sitio. Haz clic en una valoración para encontrar páginas en esa banda de calidad."
+            "description": "Elige una categoría para filtrar páginas por las muestras de {{metric}} de todo el sitio."
         },
         "pages": {
             "title": "Desglose por página",
-            "description": "Todas las rutas con muestras de {{metric}} en el rango seleccionado. Haz clic en una valoración de la mezcla de arriba para ordenar las páginas que requieren atención.",
+            "description": "Páginas con muestras de {{metric}} en este periodo.",
             "filteredTitle": "Páginas {{metric}} {{rating}}",
-            "filteredDescription": "Se muestran las rutas que produjeron muestras {{rating}} de {{metric}} en el rango seleccionado. Acota el rango temporal superior para inspeccionar una ventana de incidencia concreta.",
+            "filteredDescription": "Páginas con muestras de {{metric}} de categoría «{{rating}}».",
             "empty": "Ninguna muestra de Web Vitals coincide con los filtros actuales."
         },
         "breakdown": {

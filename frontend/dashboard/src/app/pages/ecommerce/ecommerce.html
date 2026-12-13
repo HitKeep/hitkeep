@@ -90,9 +90,7 @@
 
                 <p-tabpanels>
                     <p-tabpanel value="products">
-                        <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                            <p class="text-sm text-[var(--p-text-muted-color)]">{{ "ecommerce.products.description" | transloco }}</p>
-                        </div>
+                        <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"></div>
                         <app-table
                             [value]="products()"
                             [columns]="productColumns"
@@ -119,9 +117,7 @@
                     </p-tabpanel>
 
                     <p-tabpanel value="sources">
-                        <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                            <p class="text-sm text-[var(--p-text-muted-color)]">{{ "ecommerce.sources.description" | transloco }}</p>
-                        </div>
+                        <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"></div>
                         <app-table
                             [value]="sources()"
                             [columns]="sourceColumns"

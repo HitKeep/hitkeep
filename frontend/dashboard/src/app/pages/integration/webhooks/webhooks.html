@@ -1,6 +1,4 @@
 <div class="webhooks-page">
-    <p class="webhooks-page__subtitle webhooks-page__subtitle--intro">{{ "integration.webhooks.subtitle" | transloco }}</p>
-
     <main class="webhooks-page__content">
         @let agentPrompt = canManageCurrentScope() ? ('integration.webhooks.agentPrompt' | transloco: { target: scope() === 'site' ? activeSite()?.domain : ('integration.webhooks.scopes.instance' | transloco) }) : null; @if (scopeOptions().length) {
         <header class="webhooks-toolbar">

@@ -56,6 +56,8 @@ describe('AssistantsPage', () => {
     it('shows viewer guidance and prefixed personal revocation without client-administration permission', () => {
         const element: HTMLElement = fixture.nativeElement;
         expect(element.querySelector('input')?.value).toBe(canonicalEndpoint);
+        expect(element.querySelector('#assistant-setup-title')).not.toBeNull();
+        expect(element.querySelector('details')?.open).toBe(false);
         expect(element.querySelector('input')?.readOnly).toBe(true);
         expect(element.querySelector('[data-testid="assistants-claude-cli"]')?.textContent).toContain(`claude mcp add --transport http hitkeep ${canonicalEndpoint}`);
         expect(element.querySelector('[data-testid="assistants-codex-cli"]')?.textContent).toContain(`codex mcp add hitkeep --url ${canonicalEndpoint}`);
@@ -94,6 +96,8 @@ describe('AssistantsPage', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="assistants-copy-endpoint"]')).toBeNull();
         expect(fixture.nativeElement.querySelector('[data-testid="assistants-copy-setup-prompt"]')).toBeNull();
         expect(fixture.nativeElement.textContent).toContain('assistants.unavailable');
+        expect(fixture.nativeElement.querySelector('#assistant-setup-title')).toBeNull();
+        expect(fixture.nativeElement.querySelector('a[href="/prefix/settings/connected-applications"]')).not.toBeNull();
         expect(fixture.nativeElement.textContent).toContain('assistants.legacy');
         expect(fixture.nativeElement.querySelector('a[href="/prefix/integration/api-clients"]')).not.toBeNull();
         expect(copy).not.toHaveBeenCalled();

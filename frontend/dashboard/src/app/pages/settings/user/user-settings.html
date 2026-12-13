@@ -8,7 +8,7 @@
         <p-tabpanels>
             <p-tabpanel value="account">
                 <div class="settings-panel-grid settings-panel-grid--account">
-                    <app-settings-card [title]="'settings.user.profile.title' | transloco" [subtitle]="'settings.user.profile.description' | transloco" icon="pi pi-user">
+                    <app-settings-card [title]="'settings.user.profile.title' | transloco" icon="pi pi-user">
                         <div settings-card-body class="settings-form-stack">
                             @if (profileLoadError(); as profileLoadErrorKey) {
                             <div class="settings-alert settings-alert--error">{{ profileLoadErrorKey | transloco }}</div>
@@ -149,7 +149,6 @@
                                         </div>
                                     </ng-template>
                                 </p-select>
-                                <p class="settings-field-hint">{{ "preferences.language.defaultHint" | transloco }}</p>
                             </div>
                         </div>
                     </app-settings-card>
