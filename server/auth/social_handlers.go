@@ -782,10 +782,8 @@ func (h *handler) sendSocialConfirmation(r *http.Request, completion shared.Soci
 		locale = h.preferredMailLocale(r, *targetUserID)
 	}
 	confirmURL := appurl.Path(h.ctx.Config.PublicURL, "/api/auth/social/confirm?token="+url.QueryEscape(token))
-	if err := h.ctx.Mailer.Send(targetEmail, mailables.NewSocialConfirmation(confirmURL, providerDisplayName(completion.Provider), locale, 30)); err != nil {
-		return err
-	}
-	return nil
+	lifetime := int(database.PendingSocialConfirmationTTL / time.Minute)
+	return h.ctx.Mailer.Send(targetEmail, mailables.NewSocialConfirmation(confirmURL, providerDisplayName(completion.Provider), locale, lifetime))
 }
 
 func providerDisplayName(provider string) string {

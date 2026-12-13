@@ -85,7 +85,7 @@ func (h *handler) dropMonthlyHitAt(ctx context.Context, siteID uuid.UUID, now ti
 				if err != nil {
 					return false, err
 				}
-				entry.remaining.Store(database.CloudFreePlanMonthlyHitLimit*12/10 - hits)
+				entry.remaining.Store(database.CloudFreePlanMonthlyHitPause - hits)
 			}
 		}
 		until := now.Add(time.Minute)
