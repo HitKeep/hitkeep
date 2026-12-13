@@ -17,7 +17,7 @@ import type { HitkeepChartDesign } from './hitkeep-chart-options';
             type="button"
             class="ms-auto inline-flex min-h-11 items-center gap-2 rounded px-2 text-sm hover:bg-emphasis aria-expanded:bg-emphasis focus-visible:outline-2"
             [attr.aria-expanded]="expanded()"
-            (click)="expanded.set(!expanded())"
+            (keydown.escape)="expanded() && close($event)" (click)="expanded.set(!expanded())"
         >
             <i class="pi pi-list" aria-hidden="true"></i>
             {{ 'common.chartDesign.values' | transloco }}
@@ -33,7 +33,8 @@ export class ChartToolbar {
     readonly expanded = model(false);
     private readonly values = viewChild.required<ElementRef<HTMLButtonElement>>('values');
 
-    close(): void {
+    close(event: Event): void {
+        event.stopPropagation();
         this.expanded.set(false);
         this.values().nativeElement.focus();
     }
