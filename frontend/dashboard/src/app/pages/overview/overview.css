@@ -4,16 +4,16 @@
     flex-direction: column;
     gap: 1rem;
     --hk-ov-border: var(--p-content-border-color);
-    --hk-ov-chart-fill: color-mix(in srgb, var(--p-primary-color) 16%, transparent);
-    --hk-ov-chart-line: var(--p-primary-color);
+    --hk-ov-chart-fill: color-mix(in srgb, var(--p-indigo-500) 16%, transparent);
+    --hk-ov-chart-line: var(--p-indigo-500);
 }
 
 /* The chart pane's surface is the shared `tile` token, so it is absent here —
    only the primary-tinted chart treatment is a real per-scheme difference. */
 :host-context(.p-dark) .hk-overview-page {
     --hk-ov-border: color-mix(in srgb, var(--p-content-border-color) 86%, var(--p-primary-color));
-    --hk-ov-chart-fill: color-mix(in srgb, var(--p-primary-color) 23%, transparent);
-    --hk-ov-chart-line: color-mix(in srgb, var(--p-primary-color) 90%, var(--p-text-color));
+    --hk-ov-chart-fill: color-mix(in srgb, var(--p-indigo-500) 23%, transparent);
+    --hk-ov-chart-line: color-mix(in srgb, var(--p-indigo-500) 90%, var(--p-text-color));
 }
 
 app-report-range-toolbar + .hk-overview-toolbar {

@@ -138,11 +138,13 @@
                 <div class="grid min-w-0 content-center gap-2 p-4">
                     <div class="flex min-w-0 items-center justify-between gap-3">
                         <span class="text-sm text-[var(--p-text-muted-color)]">{{ "admin.system.storage.diskUsage" | transloco }}</span>
-                        <strong class="truncate text-base font-semibold text-[var(--p-text-color)]"> @if (systemStorage()) { {{ diskUsedPercent() }}% } @else { - } </strong>
+                        <strong class="truncate text-base font-semibold text-[var(--p-text-color)]"> @if ((systemStorage()?.disk_total_bytes ?? 0) > 0) { {{ diskUsedPercent() }}% } @else { - } </strong>
                     </div>
-                    <div class="h-1.5 overflow-hidden rounded-full bg-[var(--p-content-border-color)]" aria-hidden="true">
+                    @if ((systemStorage()?.disk_total_bytes ?? 0) > 0) {
+                    <div class="hk-meter" aria-hidden="true">
                         <span class="block h-full rounded-full" [class]="diskUsedPercent() > 90 ? 'bg-[var(--p-red-500)]' : 'bg-[var(--p-primary-color)]'" [style.width.%]="diskUsedPercent()"></span>
                     </div>
+                    }
                 </div>
             </div>
             <footer class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-[var(--p-content-border-color)] px-4 py-2">
@@ -306,9 +308,11 @@
                                         <span class="text-sm text-[var(--p-text-muted-color)]">{{ "admin.system.ai.requests" | transloco }}</span>
                                         <strong class="truncate text-sm font-semibold text-[var(--p-text-color)]">{{ aiRequestUsageMetric() }}</strong>
                                     </div>
-                                    <div class="h-1.5 overflow-hidden rounded-full bg-[var(--p-content-border-color)]" aria-hidden="true">
+                                    @if ((ai.request_limit ?? 0) > 0) {
+                                    <div class="hk-meter" aria-hidden="true">
                                         <span class="block h-full rounded-full bg-[var(--p-primary-color)]" [style.width.%]="aiRequestBudgetPercent()"></span>
                                     </div>
+                                    }
                                     <small class="truncate text-xs text-[var(--p-text-muted-color)]">{{ "admin.system.ai.budgetWindow" | transloco }}: {{ formatMinutes(ai.budget_window_minutes) }}</small>
                                 </div>
                                 <div class="grid min-w-0 gap-2 py-4 md:pl-4">
@@ -316,9 +320,11 @@
                                         <span class="text-sm text-[var(--p-text-muted-color)]">{{ "admin.system.ai.tokens" | transloco }}</span>
                                         <strong class="truncate text-sm font-semibold text-[var(--p-text-color)]">{{ aiTokenUsageMetric() }}</strong>
                                     </div>
-                                    <div class="h-1.5 overflow-hidden rounded-full bg-[var(--p-content-border-color)]" aria-hidden="true">
+                                    @if ((ai.token_limit ?? 0) > 0) {
+                                    <div class="hk-meter" aria-hidden="true">
                                         <span class="block h-full rounded-full bg-[var(--p-primary-color)]" [style.width.%]="aiTokenBudgetPercent()"></span>
                                     </div>
+                                    }
                                     <small class="truncate text-xs text-[var(--p-text-muted-color)]">{{ "admin.system.ai.budgetWindow" | transloco }}: {{ formatMinutes(ai.budget_window_minutes) }}</small>
                                 </div>
                             </div>
@@ -649,7 +655,7 @@
                                     <h3 id="operations-database-memory-title">{{ "admin.system.storage.memory" | transloco }}</h3>
                                     <strong>{{ formatBytesValue(duckdbMemoryTotalBytes()) }}</strong>
                                 </div>
-                                <div class="admin-memory__bar" aria-hidden="true">
+                                <div class="admin-memory__bar hk-meter" aria-hidden="true">
                                     @for (row of duckdbMemoryRows(); track row.tag) {
                                     <span class="admin-memory__segment" [style.background]="memorySwatchColor(row.swatch)" [style.width.%]="row.percent"></span>
                                     }
@@ -660,6 +666,7 @@
                                         <span class="admin-memory__swatch" [style.background]="memorySwatchColor(row.swatch)" aria-hidden="true"></span>
                                         <span class="admin-memory__tag admin-mono">{{ row.tag }}</span>
                                         <span class="admin-memory__bytes">{{ formatBytesValue(row.bytes) }}</span>
+                                        <span class="admin-memory__share">{{ row.share }}</span>
                                     </li>
                                     }
                                 </ul>

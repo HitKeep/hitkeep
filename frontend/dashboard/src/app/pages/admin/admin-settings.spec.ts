@@ -62,6 +62,8 @@ interface AdminSettingsTestAccess {
     };
     isCheckpointingDatabase(): boolean;
     isLoadingDatabaseOverview(): boolean;
+    duckdbMemoryRows(): { tag: string; percent: number; share: string; bytes: number }[];
+    duckdbMemoryTotalBytes(): number;
     loadSystemDatabase(): void;
     loadSystemDatabaseOverview(): void;
     checkpointDatabase(): void;
@@ -456,6 +458,21 @@ describe('AdminSettings', () => {
             key: 'admin.system.spam.refreshTriggered'
         });
         expect(component.spamActionStatusMessage()).toBe('Spam filter refreshed.');
+    });
+
+    it('keeps tiny memory categories proportional and groups the smallest allocations', () => {
+        component.loadSystemDatabaseOverview();
+        httpMock.expectOne('/api/admin/system/database').flush({});
+        httpMock.expectOne('/api/admin/system/storage').flush({
+            duckdb_memory: [1, 2, 0, 3, 4, 5, 9980, 5].map((memory_bytes, i) => ({ tag: 'group-' + i, memory_bytes }))
+        });
+        const rows = component.duckdbMemoryRows();
+        expect(component.duckdbMemoryTotalBytes()).toBe(10000);
+        expect(rows).toHaveLength(6);
+        expect(rows[0]).toMatchObject({ tag: 'group-6', share: '99.8%' });
+        expect(rows.at(-1)?.bytes).toBe(3);
+        expect(rows.at(-1)?.percent).toBeCloseTo(0.03);
+        expect(rows.reduce((sum, row) => sum + row.percent, 0)).toBeCloseTo(100);
     });
 
     it('loads recovery and storage status as one database overview', () => {

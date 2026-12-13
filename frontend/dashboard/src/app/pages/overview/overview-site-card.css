@@ -120,12 +120,13 @@
     stroke-linecap: round;
     stroke-linejoin: round;
     stroke-width: 2.25;
+    vector-effect: non-scaling-stroke;
     transition: stroke-width 160ms ease;
 }
 
 .hk-overview-card__content:hover .hk-overview-card__chart polygon,
 .hk-overview-card__content:focus-visible .hk-overview-card__chart polygon {
-    fill: color-mix(in srgb, var(--p-primary-color) 26%, transparent);
+    fill: color-mix(in srgb, var(--hk-ov-chart-line) 26%, transparent);
 }
 
 .hk-overview-card__content:hover .hk-overview-card__chart polyline,

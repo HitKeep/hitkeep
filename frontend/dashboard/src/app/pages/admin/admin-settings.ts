@@ -296,33 +296,28 @@ export class AdminSettings implements OnInit {
             metaLabel: sizeLabel
         }));
     });
+    private readonly memoryUsage = computed(() => (this.systemStorage()?.duckdb_memory ?? []).filter((stat) => Number.isFinite(stat.memory_bytes) && stat.memory_bytes > 0).sort((a, b) => b.memory_bytes - a.memory_bytes));
     protected readonly duckdbMemoryRows = computed(() => {
-        this.activeLanguage();
-        const stats = (this.systemStorage()?.duckdb_memory ?? []).filter((stat) => stat.memory_bytes > 0);
-        const total = stats.reduce((sum, stat) => sum + stat.memory_bytes, 0);
+        const format = new Intl.NumberFormat(this.activeLanguage(), { style: 'percent', maximumSignificantDigits: 3 });
+        const stats = this.memoryUsage();
+        const total = this.duckdbMemoryTotalBytes();
         if (total === 0) return [];
         const top = stats.slice(0, 5).map((stat, index) => ({
             tag: stat.tag,
             bytes: stat.memory_bytes,
-            percent: Math.max((stat.memory_bytes / total) * 100, 1),
+            percent: (stat.memory_bytes / total) * 100,
+            share: format.format(stat.memory_bytes / total),
             swatch: index
         }));
         const restBytes = stats.slice(5).reduce((sum, stat) => sum + stat.memory_bytes, 0);
         if (restBytes > 0) {
-            top.push({ tag: this.transloco.translate('admin.system.storage.memoryOther'), bytes: restBytes, percent: Math.max((restBytes / total) * 100, 1), swatch: 5 });
+            top.push({ tag: this.transloco.translate('admin.system.storage.memoryOther'), bytes: restBytes, percent: (restBytes / total) * 100, share: format.format(restBytes / total), swatch: 5 });
         }
         return top;
     });
-    protected readonly duckdbMemoryTotalBytes = computed(() => (this.systemStorage()?.duckdb_memory ?? []).reduce((sum, stat) => sum + stat.memory_bytes, 0));
+    protected readonly duckdbMemoryTotalBytes = computed(() => this.memoryUsage().reduce((sum, stat) => sum + stat.memory_bytes, 0));
     protected readonly isLoadingDatabaseOverview = computed(() => this.isLoadingDatabase() || this.isLoadingStorage());
-    private static readonly memorySwatchColors = [
-        'var(--p-primary-color)',
-        'color-mix(in srgb, var(--p-primary-color) 72%, transparent)',
-        'color-mix(in srgb, var(--p-primary-color) 52%, transparent)',
-        'color-mix(in srgb, var(--p-primary-color) 36%, transparent)',
-        'color-mix(in srgb, var(--p-primary-color) 22%, transparent)',
-        'color-mix(in srgb, var(--p-text-muted-color) 35%, transparent)'
-    ];
+    private static readonly memorySwatchColors = ['var(--p-indigo-500)', 'var(--p-teal-600)', 'var(--p-amber-600)', 'var(--p-blue-500)', 'var(--p-rose-500)', 'var(--p-text-muted-color)'];
 
     protected memorySwatchColor(index: number): string {
         return AdminSettings.memorySwatchColors[Math.min(index, AdminSettings.memorySwatchColors.length - 1)];
