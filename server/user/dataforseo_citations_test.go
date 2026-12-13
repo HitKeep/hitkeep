@@ -60,7 +60,7 @@ func citationSetup(t *testing.T) (*dataForSEOFixture, *citationTransport, citati
 		t.Fatal(err)
 	}
 	return f, tr, citationRequest{Revision: saved.Revision, SiteID: site.ID, RequestID: uuid.New(), ConfirmPaid: true,
-		CitationTarget: dataforseo.CitationTarget{Domain: "example.com", LocationCode: 2276, LanguageCode: "de", Platform: "google"}}
+		Domain: "example.com", LocationCode: 2276, LanguageCode: "de", Platform: "google"}
 }
 
 func citationBody(t *testing.T, input citationRequest) string {

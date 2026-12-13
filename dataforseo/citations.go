@@ -98,18 +98,18 @@ func (c Credentials) Citations(ctx context.Context, transport http.RoundTripper,
 // explicit source scope and subdomain exclusion, before trusting any row.
 func (t CitationTarget) matchesTask(raw json.RawMessage) bool {
 	var echo struct {
-		Request  citationTask `json:",inline"`
-		API      string       `json:"api"`
-		Function string       `json:"function"`
+		citationTask
+		API      string `json:"api"`
+		Function string `json:"function"`
 	}
 	if json.UnmarshalStrict(raw, &echo) != nil ||
 		(echo.API != "" && echo.API != "ai_optimization") ||
 		(echo.Function != "" && echo.Function != "target_metrics_lite") ||
-		echo.Request.LocationCode != t.LocationCode || echo.Request.LanguageCode != t.LanguageCode ||
-		echo.Request.Platform != t.Platform || echo.Request.Limit != 1 || len(echo.Request.Target) != 1 {
+		echo.LocationCode != t.LocationCode || echo.LanguageCode != t.LanguageCode ||
+		echo.Platform != t.Platform || echo.Limit != 1 || len(echo.Target) != 1 {
 		return false
 	}
-	domain := echo.Request.Target[0]
+	domain := echo.Target[0]
 	return domain.Domain == t.Domain && domain.SearchFilter == "include" &&
 		len(domain.SearchScope) == 1 && domain.SearchScope[0] == "sources" &&
 		domain.IncludeSubdomains != nil && !*domain.IncludeSubdomains
