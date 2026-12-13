@@ -16,20 +16,48 @@ import (
 )
 
 func TestSearchConsoleV2PacificDates(t *testing.T) {
-	for _, tc := range []struct{ instant, latest string }{
-		{"2026-03-09T06:59:59Z", "2026-03-05"},
-		{"2026-03-09T07:00:00Z", "2026-03-06"},
-		{"2026-11-02T07:59:59Z", "2026-10-29"},
-		{"2026-11-02T08:00:00Z", "2026-10-30"},
+	for _, tc := range []struct{ instant, earliest, latest string }{
+		{"2026-03-09T06:59:59Z", "2024-11-08", "2026-03-05"},
+		{"2026-03-09T07:00:00Z", "2024-11-09", "2026-03-06"},
+		{"2026-11-02T07:59:59Z", "2025-07-01", "2026-10-29"},
+		{"2026-11-02T08:00:00Z", "2025-07-02", "2026-10-30"},
+		{"2026-06-30T12:00:00Z", "2025-02-28", "2026-06-27"},
+		{"2029-06-30T12:00:00Z", "2028-02-29", "2029-06-27"},
+		{"2026-11-01T06:59:59Z", "2025-06-30", "2026-10-28"},
 	} {
 		now, err := time.Parse(time.RFC3339, tc.instant)
 		if err != nil {
 			t.Fatal(err)
 		}
 		earliest, latest, err := searchConsoleV2Dates(now, 0, "overall")
-		if err != nil || !earliest.IsZero() || latest.Format(time.DateOnly) != tc.latest || latest.Location() != time.UTC {
+		if err != nil || earliest.Format(time.DateOnly) != tc.earliest || latest.Format(time.DateOnly) != tc.latest ||
+			earliest.Location() != time.UTC || latest.Location() != time.UTC {
 			t.Fatalf("bounds at %s: %v, %v, %v", tc.instant, earliest, latest, err)
 		}
+	}
+}
+
+func TestSearchConsoleV2FetchFloor(t *testing.T) {
+	now := time.Date(2026, 12, 14, 4, 0, 0, 0, time.UTC) // Dec 13 in Pacific time.
+	for _, tc := range []struct {
+		scope     string
+		retention int
+		want      string
+	}{
+		{"overall", 0, "2025-08-13"},
+		{"overall", 730, "2025-08-13"},
+		{"overall", 7, "2026-12-07"},
+		{"generativeAi", 0, "2026-05-18"},
+		{"generativeAi", 7, "2026-12-07"},
+	} {
+		minDate, _, err := searchConsoleV2Dates(now, tc.retention, tc.scope)
+		if err != nil || minDate.Format(time.DateOnly) != tc.want {
+			t.Fatalf("minimum for %+v: %v, %v", tc, minDate, err)
+		}
+	}
+	minDate, _, err := searchConsoleV2Dates(now.AddDate(2, 0, 0), 0, "generativeAi")
+	if err != nil || minDate.Format(time.DateOnly) != "2027-08-13" {
+		t.Fatalf("AI floor stopped moving: %v, %v", minDate, err)
 	}
 }
 
@@ -174,6 +202,27 @@ func TestSearchConsoleV2BoundedOverallRefresh(t *testing.T) {
 	}
 }
 
+func TestSearchConsoleV2ShortBudgetDefersNextCell(t *testing.T) {
+	f := newV2Fixture(t)
+	req := f.start("generativeAi", 1)
+	// Model a shortened parent deadline. Stage the completed property and
+	// leave pages for a fresh request, without recording a provider failure.
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	pending, err := f.advance(ctx, req)
+	if err != nil || pending.State != "pending" || pending.CompletedCells != 1 || pending.NextRetryAt != nil || len(f.source.calls) != 1 {
+		t.Fatalf("short refresh: %+v, %v", pending, err)
+	}
+	day := time.Time(*req.EndDate)
+	if active, err := f.tenant.SearchConsoleV2Coverage(t.Context(), f.key(req.Scope), day, day); err != nil || len(active) != 0 {
+		t.Fatalf("partial publication: %+v, %v", active, err)
+	}
+	done, err := f.advance(t.Context(), resumeV2(pending))
+	if err != nil || done.State != "succeeded" || len(f.source.calls) != 3 || !slices.Equal(f.source.calls[1].Dimensions, []string{"date", "page"}) {
+		t.Fatalf("resume: %+v, %v", done, err)
+	}
+}
+
 func TestSearchConsoleV2QuotaIsDurableAndScoped(t *testing.T) {
 	ctx := t.Context()
 	f := newV2Fixture(t)
@@ -183,16 +232,26 @@ func TestSearchConsoleV2QuotaIsDurableAndScoped(t *testing.T) {
 			t.Fatalf("unexpected scope: %+v", q)
 		}
 		if slices.Equal(q.Dimensions, []string{"date"}) {
-			return nil, nil
+			q.Metadata.AggregationType = "byProperty"
+			return []searchconsole.SearchAnalyticsRow{{
+				Date: q.StartDate, Clicks: 2, Impressions: 6, DataState: searchconsole.DataStateFinal, AggregationType: "byProperty",
+			}}, nil
 		}
-		if !slices.Equal(q.Dimensions, []string{"date", "page"}) {
+		if slices.Equal(q.Dimensions, []string{"date", "page"}) {
+			q.Metadata.AggregationType = "byPage"
+			return []searchconsole.SearchAnalyticsRow{{
+				Date: q.StartDate, Page: "https://v2.example.test/", Clicks: 2, Impressions: 6, PositionAvailable: true, Position: 3,
+				DataState: searchconsole.DataStateFinal, AggregationType: "byPage",
+			}}, nil
+		}
+		if !slices.Equal(q.Dimensions, []string{"date", "country", "device"}) {
 			t.Fatalf("unexpected dimensions: %v", q.Dimensions)
 		}
 		return []searchconsole.SearchAnalyticsRow{{}}, errors.New("quota limit private upstream message")
 	}
 	failed, err := f.advance(ctx, start)
 	if err != nil || failed.State != "failed" || failed.ErrorCategory != "quota_limited" || failed.NextRetryAt == nil ||
-		!failed.NextRetryAt.Equal(f.now.Add(6*time.Hour)) || failed.CompletedCells != 1 || failed.TotalCells != 2 {
+		!failed.NextRetryAt.Equal(f.now.Add(6*time.Hour)) || failed.CompletedCells != 2 || failed.TotalCells != 3 {
 		t.Fatalf("quota failure: %+v, %v", failed, err)
 	}
 	entries, total, err := f.shared.ListTeamAuditEntries(ctx, f.teamID, "google_search_console.sync_v2_failed", 10, 0)
@@ -205,8 +264,10 @@ func TestSearchConsoleV2QuotaIsDurableAndScoped(t *testing.T) {
 		t.Fatalf("lost progress: %+v, %v", reloaded, err)
 	}
 	resume := resumeV2(failed)
-	for _, req := range []api.SearchConsoleV2RefreshRequest{resume, f.start("generativeAi", 2)} {
-		if status, err := f.advance(ctx, req); err != nil || status.State != "failed" || status.Generation != failed.Generation || len(f.source.calls) != 2 {
+	replacement := f.start("generativeAi", 2)
+	replacement.ReplaceGeneration = &failed.Generation
+	for _, req := range []api.SearchConsoleV2RefreshRequest{resume, replacement} {
+		if status, err := f.advance(ctx, req); err != nil || status.State != "failed" || status.Generation != failed.Generation || len(f.source.calls) != 3 {
 			t.Fatalf("backoff bypassed: %+v, %v", status, err)
 		}
 	}
@@ -216,18 +277,112 @@ func TestSearchConsoleV2QuotaIsDurableAndScoped(t *testing.T) {
 	}
 	f.now = *failed.NextRetryAt
 	f.source.query = func(q searchconsole.SearchAnalyticsQuery) ([]searchconsole.SearchAnalyticsRow, error) {
-		if !slices.Equal(q.Dimensions, []string{"date", "page"}) {
-			t.Fatalf("refetched empty property: %+v", q)
+		if !slices.Equal(q.Dimensions, []string{"date", "country", "device"}) {
+			t.Fatalf("refetched completed cell: %+v", q)
 		}
-		q.Metadata.AggregationType = "byPage"
+		q.Metadata.AggregationType = "byProperty"
 		return []searchconsole.SearchAnalyticsRow{{
-			Date: q.StartDate, Page: "https://v2.example.test/", Clicks: 2, Impressions: 6, PositionAvailable: true, Position: 3,
-			DataState: searchconsole.DataStateFinal, AggregationType: "byPage",
+			Date: q.StartDate, Country: "DEU", Device: "TABLET", Clicks: 2, Impressions: 6, PositionAvailable: true, Position: 3,
+			DataState: searchconsole.DataStateFinal, AggregationType: "byProperty",
 		}}, nil
 	}
 	ok, err := f.advance(ctx, resume)
-	if err != nil || ok.State != "succeeded" || ok.ErrorCategory != "" || ok.NextRetryAt != nil || len(f.source.calls) != 11 {
+	if err != nil || ok.State != "succeeded" || ok.ErrorCategory != "" || ok.NextRetryAt != nil || len(f.source.calls) != 12 || ok.CompletedCells != 3 {
 		t.Fatalf("retry: %+v, %v", ok, err)
+	}
+}
+
+func TestSearchConsoleV2ConflictRecovery(t *testing.T) {
+	ctx := t.Context()
+	f := newV2Fixture(t)
+	start := f.start("generativeAi", 1)
+	day := time.Time(*start.StartDate)
+	key := f.key(start.Scope)
+	// Simulate a pause after an empty DATE response. Rows are available
+	// when the next request resumes at the first breakdown.
+	run, err := f.tenant.BeginSearchConsoleV2Import(ctx, key, day, day)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.tenant.StageSearchConsoleV2Cell(ctx, run, database.SearchConsoleV2Cell{Date: day, Dataset: "property"}); err != nil {
+		t.Fatal(err)
+	}
+	f.source.query = func(q searchconsole.SearchAnalyticsQuery) ([]searchconsole.SearchAnalyticsRow, error) {
+		row := searchconsole.SearchAnalyticsRow{
+			Date: q.StartDate, Clicks: 2, Impressions: 6, DataState: searchconsole.DataStateFinal, AggregationType: "byProperty",
+		}
+		switch {
+		case slices.Equal(q.Dimensions, []string{"date", "page"}):
+			row.AggregationType, row.Page = "byPage", "https://v2.example.test/"
+		case !slices.Equal(q.Dimensions, []string{"date"}):
+			return nil, nil
+		}
+		q.Metadata.AggregationType = row.AggregationType
+		return []searchconsole.SearchAnalyticsRow{row}, nil
+	}
+	resume := api.SearchConsoleV2RefreshRequest{MappingRevision: key.Revision, Scope: key.Scope, Generation: &run.Generation}
+	conflict, err := f.advance(ctx, resume)
+	if err != nil || conflict.State != "failed" || conflict.ErrorCategory != "google_unavailable" || conflict.NextRetryAt == nil ||
+		!conflict.NextRetryAt.Equal(f.now.Add(time.Hour)) || conflict.CompletedCells != 0 || conflict.Generation != run.Generation {
+		t.Fatalf("empty property and active page published: %+v, %v", conflict, err)
+	}
+	if active, err := f.tenant.SearchConsoleV2Coverage(ctx, key, day, day); err != nil || len(active) != 0 {
+		t.Fatalf("conflict leaked into reports: %+v, %v", active, err)
+	}
+	entries, total, err := f.shared.ListTeamAuditEntries(ctx, f.teamID, "google_search_console.sync_v2_failed", 10, 0)
+	if err != nil || total != 1 || !strings.Contains(entries[0].Details, "reason=inconsistent_property;category=google_unavailable") {
+		t.Fatalf("missing safe recovery audit: %+v, %v", entries, err)
+	}
+	before := len(f.source.calls)
+	if status, err := f.advance(ctx, resume); err != nil || status.State != "failed" || len(f.source.calls) != before {
+		t.Fatalf("bypassed conflict backoff: %+v, %v", status, err)
+	}
+	f.now = *conflict.NextRetryAt
+	ok, err := f.advance(ctx, resume)
+	if err != nil || ok.State != "succeeded" || ok.ErrorCategory != "" || ok.NextRetryAt != nil ||
+		len(f.source.calls)-before != len(database.SearchConsoleV2Datasets(start.Scope)) {
+		t.Fatalf("conflict retry: %+v, %v", ok, err)
+	}
+	report, err := f.tenant.GetSearchConsolePerformance(ctx, key, database.SearchConsolePerformanceParams{
+		From: day, To: day, Table: "pages", Sort: "clicks", Direction: "desc", Limit: 25,
+	})
+	if err != nil || report.Overview == nil || report.Overview.Clicks != 2 || len(report.Table.Rows) != 1 || report.Table.Rows[0].Clicks != 2 {
+		t.Fatalf("retry leaked old facts or lost measurements: %+v, %v", report, err)
+	}
+}
+
+func TestSearchConsoleV2ReplacementRequiresObservedGeneration(t *testing.T) {
+	ctx := t.Context()
+	f := newV2Fixture(t)
+	original, err := f.advance(ctx, f.start("overall", 3))
+	if err != nil || original.State != "pending" {
+		t.Fatalf("first start: %+v, %v", original, err)
+	}
+	next := f.start("overall", 2)
+	if _, err := f.advance(ctx, next); !errors.Is(err, ErrSearchConsoleV2Pending) {
+		t.Fatalf("delayed start: %v", err)
+	}
+	stale := uuid.New()
+	next.ReplaceGeneration = &stale
+	if _, err := f.advance(ctx, next); !errors.Is(err, database.ErrSearchConsoleV2Stale) {
+		t.Fatalf("stale replacement: %v", err)
+	}
+	resume := resumeV2(original)
+	resume.ReplaceGeneration = &original.Generation
+	if _, err := f.advance(ctx, resume); !errors.Is(err, ErrSearchConsoleV2Request) {
+		t.Fatalf("resume cannot replace: %v", err)
+	}
+	got, err := f.worker().SearchConsoleV2Status(ctx, f.mapping, original.Scope)
+	if err != nil || got.Generation != original.Generation || got.CompletedCells != 8 || len(f.source.calls) != 8 {
+		t.Fatalf("lost staged cells: %+v, %v", got, err)
+	}
+	next.ReplaceGeneration = &original.Generation
+	replaced, err := f.advance(ctx, next)
+	if err != nil || replaced.Generation == original.Generation || replaced.State != "pending" {
+		t.Fatalf("explicit replacement: %+v, %v", replaced, err)
+	}
+	if _, err := f.advance(ctx, next); !errors.Is(err, database.ErrSearchConsoleV2Stale) || len(f.source.calls) != 16 {
+		t.Fatalf("replayed replacement: %v", err)
 	}
 }
 
@@ -255,19 +410,24 @@ func TestSearchConsoleV2CancellationAndReplacement(t *testing.T) {
 		t.Fatalf("canceled run: %+v, %v", pending, err)
 	}
 	f.source.query = nil
-	replacement, err := f.advance(ctx, f.start("generativeAi", 5))
-	if err != nil || replacement.State != "pending" || pending.Generation == replacement.Generation || replacement.CompletedCells != 8 {
+	next := f.start("generativeAi", 90)
+	next.ReplaceGeneration = &pending.Generation
+	replacement, err := f.advance(ctx, next)
+	if err != nil || replacement.State != "pending" || pending.Generation == replacement.Generation || replacement.CompletedCells != 8 || replacement.TotalCells != 270 {
 		t.Fatalf("replacement: %+v, %v", replacement, err)
 	}
 	if _, err := f.advance(ctx, resumeV2(pending)); !errors.Is(err, database.ErrSearchConsoleV2Stale) || len(f.source.calls) != 10 {
 		t.Fatalf("stale resume: %v", err)
 	}
-	f.source.query = func(searchconsole.SearchAnalyticsQuery) ([]searchconsole.SearchAnalyticsRow, error) {
+	f.source.query = func(q searchconsole.SearchAnalyticsQuery) ([]searchconsole.SearchAnalyticsRow, error) {
+		if !slices.Equal(q.Dimensions, []string{"date", "country", "device"}) || !q.StartDate.Equal(time.Time(*req.EndDate).AddDate(0, 0, -2)) {
+			t.Fatalf("did not resume at third day audience: %+v", q)
+		}
 		return nil, searchconsole.ClassifiedError(searchconsole.CategoryInvalidReportRequest, nil)
 	}
 	failed, err := f.advance(ctx, resumeV2(replacement))
 	if err != nil || failed.State != "failed" || failed.CompletedCells != 8 || len(f.source.calls) != 11 {
-		t.Fatalf("failure on oldest day: %+v, %v", failed, err)
+		t.Fatalf("failure on third day: %+v, %v", failed, err)
 	}
 	if err := f.shared.SetSiteRetentionDaysSystem(ctx, f.site.ID, 4, false); err != nil {
 		t.Fatal(err)
@@ -280,7 +440,7 @@ func TestSearchConsoleV2CancellationAndReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	short, err := f.advance(ctx, resumeV2(replacement))
-	if err != nil || short.State != "succeeded" || short.ErrorCategory != "" || short.TotalCells != 4 || short.CompletedCells != 4 || len(f.source.calls) != 11 {
+	if err != nil || short.State != "succeeded" || short.ErrorCategory != "" || short.TotalCells != 6 || short.CompletedCells != 6 || len(f.source.calls) != 11 {
 		t.Fatalf("did not publish retained staged days: %+v, %v", short, err)
 	}
 }
@@ -293,7 +453,7 @@ func TestSearchConsoleV2RejectsLateResults(t *testing.T) {
 			req := f.start("generativeAi", 1)
 			expected := database.ErrGoogleSearchConsoleMappingChanged
 			f.source.query = func(q searchconsole.SearchAnalyticsQuery) ([]searchconsole.SearchAnalyticsRow, error) {
-				if len(f.source.calls) == 1 {
+				if len(f.source.calls) < 3 {
 					return nil, nil
 				}
 				var err error
@@ -328,7 +488,7 @@ func TestSearchConsoleV2RejectsLateResults(t *testing.T) {
 				return nil, nil
 			}
 			_, err := f.advance(ctx, req)
-			if !errors.Is(err, expected) || len(f.source.calls) != 2 {
+			if !errors.Is(err, expected) || len(f.source.calls) != 3 {
 				t.Fatalf("late response: %v, expected %v", err, expected)
 			}
 			day := time.Time(*req.EndDate)
@@ -340,7 +500,7 @@ func TestSearchConsoleV2RejectsLateResults(t *testing.T) {
 				if _, err := f.worker().SearchConsoleV2Status(ctx, f.mapping, req.Scope); !errors.Is(err, expected) {
 					t.Fatalf("stale status: %v", err)
 				}
-				if _, err := f.advance(ctx, req); !errors.Is(err, expected) || len(f.source.calls) != 2 {
+				if _, err := f.advance(ctx, req); !errors.Is(err, expected) || len(f.source.calls) != 3 {
 					t.Fatalf("stale start: %v", err)
 				}
 			}

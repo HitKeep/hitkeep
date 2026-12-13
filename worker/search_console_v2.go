@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,14 +20,18 @@ var (
 	ErrSearchConsoleV2Pending = errors.New("continue the pending Search Console generation")
 
 	// Limit all manual V2 imports together, including concurrent sites using
-	// one grant. A cell can require up to three Google requests with paging.
-	searchConsoleV2Pace  = rate.NewLimiter(5, 1)
-	searchConsolePacific = sync.OnceValues(func() (*time.Location, error) {
-		return time.LoadLocation("America/Los_Angeles")
-	})
+	// one grant. A daily cell needs at most two default-size pages.
+	searchConsoleV2Pace = rate.NewLimiter(5, 1)
 )
 
-const searchConsoleV2BatchSize = 8
+const (
+	searchConsoleV2BatchSize    = 8
+	searchConsoleV2FetchTimeout = 45 * time.Second
+
+	// SearchConsoleV2RefreshTimeout leaves room for staging and publication
+	// within the dashboard's one-minute pause. Earlier cancellations still win.
+	SearchConsoleV2RefreshTimeout = searchConsoleV2FetchTimeout + 10*time.Second
+)
 
 type searchConsoleV2Refresh struct {
 	shared  *database.Store
@@ -67,21 +70,13 @@ func (w *SearchConsoleSyncWorker) resolveV2Refresh(ctx context.Context, mapping 
 }
 
 func searchConsoleV2Dates(now time.Time, retentionDays int, scope string) (time.Time, time.Time, error) {
-	pacific, err := searchConsolePacific()
+	earliest, latest, err := searchconsole.FinalWebDates(now, scope)
 	if err != nil {
 		return time.Time{}, time.Time{}, err
 	}
-	// Convert the calendar label before doing arithmetic, even across DST.
-	year, month, day := now.In(pacific).Date()
-	latest := time.Date(year, month, day-3, 0, 0, 0, 0, time.UTC)
-	var earliest time.Time
 	if retentionDays > 0 {
-		earliest = searchConsoleDate(now.AddDate(0, 0, -retentionDays))
-	}
-	if scope == database.SearchConsoleScopeGenerativeAI {
-		floor := time.Date(2026, 5, 18, 0, 0, 0, 0, time.UTC)
-		if earliest.Before(floor) {
-			earliest = floor
+		if cutoff := searchConsoleDate(now.UTC().AddDate(0, 0, -retentionDays)); cutoff.After(earliest) {
+			earliest = cutoff
 		}
 	}
 	return earliest, latest, nil
@@ -113,10 +108,7 @@ func (r *searchConsoleV2Refresh) loadBounds(ctx context.Context) error {
 func (r *searchConsoleV2Refresh) status() api.SearchConsoleV2RefreshStatus {
 	status := api.SearchConsoleV2RefreshStatus{
 		SiteID: r.key.SiteID, MappingRevision: r.key.Revision, PropertyURI: r.key.PropertyURI,
-		Scope: r.key.Scope, State: "idle", MaxDate: api.NewDateOnly(r.maxDate),
-	}
-	if !r.minDate.IsZero() {
-		status.MinDate = api.NewDateOnlyPtr(&r.minDate)
+		Scope: r.key.Scope, State: "idle", MinDate: api.NewDateOnlyPtr(&r.minDate), MaxDate: api.NewDateOnly(r.maxDate),
 	}
 	if r.run != nil {
 		status.State = "pending"
@@ -197,7 +189,7 @@ func (r *searchConsoleV2Refresh) validWindow(start, end time.Time) bool {
 func (r *searchConsoleV2Refresh) prepare(ctx context.Context, req api.SearchConsoleV2RefreshRequest) (*database.GoogleSearchConsoleConnection, error) {
 	var start, end time.Time
 	if req.Generation != nil {
-		if *req.Generation == uuid.Nil || req.StartDate != nil || req.EndDate != nil {
+		if *req.Generation == uuid.Nil || req.ReplaceGeneration != nil || req.StartDate != nil || req.EndDate != nil {
 			return nil, ErrSearchConsoleV2Request
 		}
 		if r.run == nil || r.run.Generation != *req.Generation || !r.validWindow(r.run.StartDate, r.run.EndDate) {
@@ -212,13 +204,23 @@ func (r *searchConsoleV2Refresh) prepare(ctx context.Context, req api.SearchCons
 		if !r.validWindow(start, end) {
 			return nil, ErrSearchConsoleV2Request
 		}
+		// The import claim protects the read and start together. A second
+		// manager may have started work since the caller last read status.
+		if req.ReplaceGeneration != nil {
+			if *req.ReplaceGeneration == uuid.Nil {
+				return nil, ErrSearchConsoleV2Request
+			}
+			if r.run == nil || *req.ReplaceGeneration != r.run.Generation {
+				return nil, database.ErrSearchConsoleV2Stale
+			}
+		}
+		if r.run != nil && (req.ReplaceGeneration == nil || (r.run.StartDate.Equal(start) && r.run.EndDate.Equal(end))) {
+			return nil, ErrSearchConsoleV2Pending
+		}
 	}
 	// Starting a different range must not bypass an active quota delay.
 	if r.run != nil && r.run.NextRetryAt != nil && r.now().Before(*r.run.NextRetryAt) {
 		return nil, nil
-	}
-	if req.Generation == nil && r.run != nil && r.run.StartDate.Equal(start) && r.run.EndDate.Equal(end) {
-		return nil, ErrSearchConsoleV2Pending
 	}
 	conn, err := r.shared.GetGoogleSearchConsoleConnection(ctx, r.mapping.TeamID)
 	if err != nil {
@@ -270,11 +272,13 @@ func (r *searchConsoleV2Refresh) nextCells() []searchConsoleV2CellID {
 
 func (r *searchConsoleV2Refresh) advance(ctx context.Context, source searchconsole.Client, token searchconsole.Token) (api.SearchConsoleV2RefreshStatus, error) {
 	var empty api.SearchConsoleV2RefreshStatus
-	// Reserve time for the local status read and publication after fetching.
-	batchCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
+	// Both pages share the fetch budget. Either page can be the slower one.
+	batchCtx, cancel := context.WithTimeout(ctx, searchConsoleV2FetchTimeout)
 	defer cancel()
 	for i, id := range r.nextCells() {
-		if deadline, ok := batchCtx.Deadline(); ok && i > 0 && time.Until(deadline) < 5*time.Second {
+		// Once we have progress, defer the next cell to a fresh call if
+		// less than half the budget remains. Pages cannot be staged alone.
+		if deadline, ok := batchCtx.Deadline(); ok && i > 0 && time.Until(deadline) < searchConsoleV2FetchTimeout/2 {
 			break
 		}
 		if err := searchConsoleV2Pace.Wait(batchCtx); err != nil {
@@ -297,6 +301,8 @@ func (r *searchConsoleV2Refresh) advance(ctx context.Context, source searchconso
 			if errors.Is(err, context.Canceled) {
 				return empty, context.Canceled
 			}
+			// Only a spent local budget after progress warrants continuation.
+			// Back off on a failed first cell instead of looping on pending.
 			if i > 0 && errors.Is(err, context.DeadlineExceeded) && batchCtx.Err() != nil {
 				break
 			}
@@ -311,7 +317,14 @@ func (r *searchConsoleV2Refresh) advance(ctx context.Context, source searchconso
 			return empty, err
 		}
 	}
-	return r.finish(ctx)
+	status, err := r.finish(ctx)
+	if errors.Is(err, database.ErrSearchConsoleV2Inconsistent) {
+		// Publication has already released the lifecycle lock and removed
+		// the conflicting dates from progress. Use normal retry and audit.
+		r.audit.Details += ";reason=inconsistent_property"
+		return r.fail(ctx, searchconsole.ErrorDiagnostic{Category: searchconsole.CategoryGoogleUnavailable})
+	}
+	return status, err
 }
 
 func (r *searchConsoleV2Refresh) checkWindow(ctx context.Context) error {

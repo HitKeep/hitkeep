@@ -867,6 +867,7 @@ func TestTenantStoreManagerUsesOneAttachedDataPlane(t *testing.T) {
 	refresh := seedSearchConsoleV2Lifecycle(t, otherStore, key)
 	stageSearchConsoleV2(t, otherStore, refresh, refresh.StartDate, "property", SearchConsoleV2Fact{Clicks: 1, Impressions: 2})
 	stageSearchConsoleV2(t, otherStore, refresh, refresh.StartDate, "pages", SearchConsoleV2Fact{Page: "https://example.test/", Clicks: 1, Impressions: 2})
+	stageSearchConsoleV2(t, otherStore, refresh, refresh.StartDate, "audience")
 	requireNoDatabaseGoogleSearchConsoleError(t, otherStore.PublishSearchConsoleV2Import(ctx, refresh))
 	assertSearchConsoleV2Active(t, otherStore, key, "property", 1, 1)
 	assertSearchConsoleV2Active(t, otherStore, key, "pages", 1, 1)

@@ -1,19 +1,24 @@
 package api
 
-import "time"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 // SearchConsolePerformance contains final Web results from one tenant snapshot.
 // Unavailable metrics and comparisons are explicit nulls.
 type SearchConsolePerformance struct {
-	DataSource string                           `json:"data_source"`
-	Scope      string                           `json:"scope"`
-	From       DateOnly                         `json:"from"`
-	To         DateOnly                         `json:"to"`
-	Coverage   SearchConsolePerformanceCoverage `json:"coverage"`
-	Overview   *SearchConsolePerformanceMetrics `json:"overview"`
-	Series     []SearchConsolePerformancePoint  `json:"series"`
-	Previous   *SearchConsolePerformancePeriod  `json:"previous"`
-	Table      *SearchConsolePerformanceTable   `json:"table"`
+	MappingRevision uuid.UUID                        `json:"mapping_revision"`
+	DataSource      string                           `json:"data_source"`
+	Scope           string                           `json:"scope"`
+	From            DateOnly                         `json:"from"`
+	To              DateOnly                         `json:"to"`
+	Coverage        SearchConsolePerformanceCoverage `json:"coverage"`
+	Overview        *SearchConsolePerformanceMetrics `json:"overview"`
+	Series          []SearchConsolePerformancePoint  `json:"series"`
+	Previous        *SearchConsolePerformancePeriod  `json:"previous"`
+	Table           *SearchConsolePerformanceTable   `json:"table"`
 }
 
 type SearchConsolePerformanceCoverage struct {

@@ -1,4 +1,4 @@
-import { HttpClient, HttpHeaders, HttpParams, HttpUrlEncodingCodec } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 
 export type WebScope = 'overall' | 'generativeAi';
@@ -38,6 +38,7 @@ export interface ReportCoverage {
 }
 
 export interface WebReport extends PacificRange {
+    mapping_revision: string;
     data_source: 'google_search_console';
     scope: WebScope;
     coverage: ReportCoverage;
@@ -59,7 +60,7 @@ interface RefreshIdentity {
     mapping_revision: string;
 }
 
-export type RefreshStep = RefreshIdentity & ({ start_date: string; end_date: string } | { generation: string });
+export type RefreshStep = RefreshIdentity & ({ start_date: string; end_date: string; replace_generation?: string } | { generation: string });
 
 export interface RefreshStatus extends RefreshIdentity {
     site_id: string;
@@ -76,33 +77,30 @@ export interface RefreshStatus extends RefreshIdentity {
     next_retry_at?: string;
 }
 
-// HttpParams normally leaves semicolons literal. The report endpoint
-// rejects unescaped semicolons, including those inside exact page URLs.
-class ReportParamCodec extends HttpUrlEncodingCodec {
-    override encodeValue(value: string) {
-        return encodeURIComponent(value);
-    }
-}
-
 @Service()
 export class SearchConsoleExploreService {
     private readonly http = inject(HttpClient);
 
     performance(site: string, scope: WebScope, range: PacificRange, filters: ExactFilters, table?: ReportTable) {
-        let params = new HttpParams({ encoder: new ReportParamCodec(), fromObject: { scope, from: range.from, to: range.to, ...table } });
-        for (const key of ['page', 'country', 'device'] as const) {
+        let params = new HttpParams({ fromObject: { scope, from: range.from, to: range.to, ...table } });
+        for (const key of ['country', 'device'] as const) {
             const value = filters[key];
             if (value) params = params.set(key, value);
         }
-        // Keep the exact query out of URLs, including when it contains URL syntax.
+        // Exact pages may include query strings. Keep both out of access logs.
         let headers = new HttpHeaders();
-        if (filters.query) {
-            const bytes = new TextEncoder().encode(filters.query);
+        for (const [key, name] of [
+            ['query', 'X-HitKeep-Search-Query'],
+            ['page', 'X-HitKeep-Search-Page']
+        ] as const) {
+            const value = filters[key];
+            if (!value) continue;
+            const bytes = new TextEncoder().encode(value);
             const encoded = btoa(String.fromCharCode(...bytes))
                 .replaceAll('+', '-')
                 .replaceAll('/', '_')
                 .replace(/=+$/, '');
-            headers = headers.set('X-HitKeep-Search-Query', encoded);
+            headers = headers.set(name, encoded);
         }
         return this.http.get<WebReport>(`/api/sites/${encodeURIComponent(site)}/search-console/performance`, { params, headers, transferCache: false });
     }

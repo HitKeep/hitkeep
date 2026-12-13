@@ -90,7 +90,10 @@ func searchConsoleTakeoutSelect(mappings []database.SearchConsoleTakeoutMapping,
 			AND (m.first_date = '' OR c.date >= NULLIF(m.first_date, '')::DATE)
 			AND c.row_count > 0
 			AND ((c.scope = 'overall' AND c.dataset IN ('property', 'queries', 'pages', 'countries', 'devices', 'appearance', 'audience', 'detail'))
-				OR (c.scope = 'generativeAi' AND c.dataset IN ('property', 'pages') AND c.date >= DATE '2026-05-18'))
+				OR (c.scope = 'generativeAi' AND c.date >= DATE '2026-05-18'
+					AND (c.dataset IN ('property', 'pages') OR
+						(c.dataset = 'audience' AND c.aggregation_type = 'byProperty'
+							AND regexp_full_match(f.country, '[A-Z]{3}') AND f.device IN ('DESKTOP', 'MOBILE', 'TABLET')))))
 			AND ((c.aggregation_type = 'byProperty' AND c.dataset NOT IN ('pages', 'detail'))
 				OR (c.aggregation_type = 'byPage' AND c.dataset <> 'property'))
 	`, text("c.property_uri"), text("f.query"), text("f.page"), text("f.country"), text("f.device"), text("f.appearance"))

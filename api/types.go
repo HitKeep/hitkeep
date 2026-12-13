@@ -363,6 +363,7 @@ type GoogleSearchConsoleSiteMappingResponse struct {
 	PropertyURI             string                         `json:"property_uri,omitempty"`
 	PropertyPermissionLevel string                         `json:"property_permission_level,omitempty"`
 	MappedAt                *time.Time                     `json:"mapped_at,omitempty"`
+	MappingRevision         uuid.UUID                      `json:"mapping_revision,omitzero"`
 	CanManage               bool                           `json:"can_manage"`
 	SyncStatus              *GoogleSearchConsoleSyncStatus `json:"sync_status,omitempty"`
 }

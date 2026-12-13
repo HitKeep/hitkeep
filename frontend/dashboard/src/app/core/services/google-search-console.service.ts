@@ -49,6 +49,7 @@ export interface GoogleSearchConsoleSiteMapping {
     property_uri?: string;
     property_permission_level?: string;
     mapped_at?: string;
+    mapping_revision?: string;
     can_manage: boolean;
     sync_status?: GoogleSearchConsoleSyncStatus;
 }

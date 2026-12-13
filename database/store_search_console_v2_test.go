@@ -115,8 +115,13 @@ func TestSearchConsoleV2OverallRequiresEveryDatasetAndPreservesV1(t *testing.T) 
 	assertSearchConsoleV2Active(t, store, key, "property", 1, exact)
 	assertSearchConsoleV2Active(t, store, ai, "property", 0, 0)
 	stageSearchConsoleV2(t, store, aiRun, day, "pages")
+	if err := store.PublishSearchConsoleV2Import(ctx, aiRun); !errors.Is(err, ErrSearchConsoleV2Incomplete) {
+		t.Fatalf("published AI with no audience checkpoint: %v", err)
+	}
+	stageSearchConsoleV2(t, store, aiRun, day, "audience", SearchConsoleV2Fact{Country: "usa", Device: "mobile", Clicks: 1, Impressions: 3})
 	requireNoDatabaseGoogleSearchConsoleError(t, store.PublishSearchConsoleV2Import(ctx, aiRun))
 	assertSearchConsoleV2Active(t, store, ai, "property", 1, 5)
+	assertSearchConsoleV2Active(t, store, ai, "audience", 1, 1)
 	assertSearchConsoleV2Active(t, store, key, "property", 1, exact)
 }
 
@@ -129,6 +134,7 @@ func TestSearchConsoleV2RefreshResumesAndReplacesOnlyCoveredWindow(t *testing.T)
 	last := first.AddDate(0, 0, 1)
 	initial := beginSearchConsoleV2(t, store, key, first, last)
 	for _, day := range []time.Time{first, last} {
+		stageSearchConsoleV2(t, store, initial, day, "audience")
 		stageSearchConsoleV2(t, store, initial, day, "property", SearchConsoleV2Fact{Clicks: 8, Impressions: 11})
 		stageSearchConsoleV2(t, store, initial, day, "pages", SearchConsoleV2Fact{Page: "https://example.test/old", Clicks: 4, Impressions: 5})
 	}
@@ -150,6 +156,7 @@ func TestSearchConsoleV2RefreshResumesAndReplacesOnlyCoveredWindow(t *testing.T)
 	if again := beginSearchConsoleV2(t, store, key, last, last); again.Generation != refresh.Generation {
 		t.Fatal("same window discarded staging")
 	}
+	stageSearchConsoleV2(t, store, *resumed, last, "audience")
 	stageSearchConsoleV2(t, store, *resumed, last, "property", SearchConsoleV2Fact{Clicks: 2, Impressions: 3})
 	// Fail after the old cell has been removed and a new row appended.
 	duplicate := SearchConsoleV2Fact{Clicks: 99, Impressions: 100}
@@ -169,9 +176,9 @@ func TestSearchConsoleV2RefreshResumesAndReplacesOnlyCoveredWindow(t *testing.T)
 		t.Fatalf("reused published generation: %v", err)
 	}
 	cells, err = store.SearchConsoleV2Coverage(ctx, key, first.AddDate(0, 0, -1), last)
-	if err != nil || len(cells) != 4 || !cells[0].Date.Equal(first) || !cells[2].Date.Equal(last) ||
-		cells[2].Dataset != "pages" || cells[2].RowCount != 0 || cells[2].Truncated || cells[2].PublishedAt == nil ||
-		cells[2].ImportedAt.IsZero() || cells[2].AggregationType != "byPage" {
+	if err != nil || len(cells) != 6 || !cells[0].Date.Equal(first) || !cells[4].Date.Equal(last) ||
+		cells[4].Dataset != "pages" || cells[4].RowCount != 0 || cells[4].Truncated || cells[4].PublishedAt == nil ||
+		cells[4].ImportedAt.IsZero() || cells[4].AggregationType != "byPage" {
 		t.Fatalf("expected gap then two covered dates with vanished pages: %+v, %v", cells, err)
 	}
 	// Retain one superseded window only until the next import starts writing.
@@ -179,7 +186,7 @@ func TestSearchConsoleV2RefreshResumesAndReplacesOnlyCoveredWindow(t *testing.T)
 	next := beginSearchConsoleV2(t, store, key, last, last)
 	stageSearchConsoleV2(t, store, next, last, "property")
 	assertTableCount(t, ctx, store, "search_console_v2_facts", "site_id", key.SiteID, 3)
-	assertTableCount(t, ctx, store, "search_console_v2_cells", "site_id", key.SiteID, 5)
+	assertTableCount(t, ctx, store, "search_console_v2_cells", "site_id", key.SiteID, 7)
 }
 
 func TestSearchConsoleV2BoundsAndTruncation(t *testing.T) {
@@ -211,6 +218,14 @@ func TestSearchConsoleV2BoundsAndTruncation(t *testing.T) {
 	for _, cell := range []SearchConsoleV2Cell{
 		{Date: day.AddDate(0, 0, 1), Dataset: "pages"},
 		{Date: day, Dataset: "queries"},
+		{Date: day, Dataset: "appearance"},
+		{Date: day, Dataset: "countries"},
+		{Date: day, Dataset: "devices"},
+		{Date: day, Dataset: "audience", AggregationType: "byPage"},
+		{Date: day, Dataset: "audience", AggregationType: "byProperty", Facts: []SearchConsoleV2Fact{{Country: "USA", Device: "TV"}}},
+		{Date: day, Dataset: "audience", AggregationType: "byProperty", Facts: []SearchConsoleV2Fact{{Country: "123", Device: "mobile"}}},
+		{Date: day, Dataset: "audience", AggregationType: "byProperty", Facts: []SearchConsoleV2Fact{{Country: "USA", Device: "mobile", Page: page.Page}}},
+		{Date: day, Dataset: "audience", AggregationType: "byProperty", Facts: []SearchConsoleV2Fact{{Country: "USA", Device: "mobile", Position: new(1.5)}}},
 		{Date: day, Dataset: "property", AggregationType: "auto"},
 		{Date: day, Dataset: "property", AggregationType: "byProperty", Facts: []SearchConsoleV2Fact{page}},
 		{Date: day, Dataset: "property", AggregationType: "byProperty", Facts: []SearchConsoleV2Fact{{Position: new(1.5)}}},
@@ -230,10 +245,11 @@ func TestSearchConsoleV2BoundsAndTruncation(t *testing.T) {
 	}
 	rows = rows[:SearchConsoleV2RowLimit]
 	stageSearchConsoleV2(t, store, run, day, "pages", rows...)
-	stageSearchConsoleV2(t, store, run, day, "property")
+	stageSearchConsoleV2(t, store, run, day, "audience")
+	stageSearchConsoleV2(t, store, run, day, "property", SearchConsoleV2Fact{Clicks: 50000, Impressions: 100000})
 	requireNoDatabaseGoogleSearchConsoleError(t, store.PublishSearchConsoleV2Import(ctx, run))
 	cells, err := store.SearchConsoleV2Coverage(ctx, key, day, day)
-	if err != nil || len(cells) != 2 || !cells[0].Truncated || cells[0].RowCount != 50000 || cells[1].Truncated {
+	if err != nil || len(cells) != 3 || cells[0].Truncated || !cells[1].Truncated || cells[1].RowCount != 50000 || cells[2].Truncated {
 		t.Fatalf("unexpected truncation: %+v, %v", cells, err)
 	}
 	assertSearchConsoleV2Active(t, store, key, "pages", 50000, 50000)
@@ -270,9 +286,63 @@ func TestSearchConsoleV2FailureBoundToPendingGeneration(t *testing.T) {
 	if err != nil || pending == nil || pending.ErrorCategory != "" || pending.NextRetryAt != nil || len(cells) != 2 {
 		t.Fatalf("failure did not clear on progress: %+v, %v, %v", pending, cells, err)
 	}
+	stageSearchConsoleV2(t, store, *pending, day, "audience")
 	requireNoDatabaseGoogleSearchConsoleError(t, store.PublishSearchConsoleV2Import(ctx, *pending))
 	beginSearchConsoleV2(t, store, key, day, day)
 	if err := store.RecordSearchConsoleV2Failure(ctx, run, "quota_limited", &retry); !errors.Is(err, ErrSearchConsoleV2Stale) {
 		t.Fatalf("late error: %v", err)
 	}
+}
+
+func TestSearchConsoleV2InvalidatesOnlyConflictingDates(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := newSearchConsoleTenantTestStore(t)
+	key := searchConsoleV2TestKey(uuid.New())
+	key.Scope = SearchConsoleScopeOverall
+	first := searchConsoleV2TestDay
+	last := first.AddDate(0, 0, 1)
+	datasets := SearchConsoleV2Datasets(key.Scope)
+	run := beginSearchConsoleV2(t, store, key, first, last)
+	for _, dataset := range datasets {
+		if dataset == "property" {
+			stageSearchConsoleV2(t, store, run, first, dataset, SearchConsoleV2Fact{Clicks: 1, Impressions: 5})
+		} else {
+			stageSearchConsoleV2(t, store, run, first, dataset)
+		}
+		if dataset == "audience" {
+			stageSearchConsoleV2(t, store, run, last, dataset, SearchConsoleV2Fact{Country: "USA", Device: "MOBILE", Clicks: 4, Impressions: 8})
+		} else {
+			stageSearchConsoleV2(t, store, run, last, dataset)
+		}
+	}
+	if err := store.PublishSearchConsoleV2Import(ctx, run); !errors.Is(err, ErrSearchConsoleV2Inconsistent) {
+		t.Fatalf("published without a property observation: %v", err)
+	}
+	pending, cells, err := store.PendingSearchConsoleV2Import(ctx, key)
+	if err != nil || pending == nil || pending.Generation != run.Generation || len(cells) != len(datasets) {
+		t.Fatalf("lost unaffected progress: %+v, %+v, %v", pending, cells, err)
+	}
+	for _, cell := range cells {
+		if !cell.Date.Equal(first) {
+			t.Fatalf("kept a conflicting checkpoint: %+v", cell)
+		}
+	}
+	assertSearchConsoleV2Active(t, store, key, "property", 0, 0)
+	if err := store.PublishSearchConsoleV2Import(ctx, run); !errors.Is(err, ErrSearchConsoleV2Incomplete) {
+		t.Fatalf("invalidated cells counted as complete: %v", err)
+	}
+	for _, dataset := range datasets {
+		switch dataset {
+		case "property":
+			stageSearchConsoleV2(t, store, run, last, dataset, SearchConsoleV2Fact{Clicks: 2, Impressions: 6})
+		case "audience":
+			stageSearchConsoleV2(t, store, run, last, dataset, SearchConsoleV2Fact{Country: "USA", Device: "MOBILE", Clicks: 2, Impressions: 6})
+		default:
+			stageSearchConsoleV2(t, store, run, last, dataset)
+		}
+	}
+	requireNoDatabaseGoogleSearchConsoleError(t, store.PublishSearchConsoleV2Import(ctx, run))
+	assertSearchConsoleV2Active(t, store, key, "property", 2, 3)
+	assertSearchConsoleV2Active(t, store, key, "audience", 1, 2)
 }

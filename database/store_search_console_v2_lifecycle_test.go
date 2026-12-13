@@ -15,6 +15,7 @@ func seedSearchConsoleV2Lifecycle(t *testing.T, store *Store, key SearchConsoleV
 	run := beginSearchConsoleV2(t, store, key, day, day)
 	stageSearchConsoleV2(t, store, run, day, "property", SearchConsoleV2Fact{Clicks: 3, Impressions: 4})
 	stageSearchConsoleV2(t, store, run, day, "pages")
+	stageSearchConsoleV2(t, store, run, day, "audience")
 	requireNoDatabaseGoogleSearchConsoleError(t, store.PublishSearchConsoleV2Import(t.Context(), run))
 	refresh := beginSearchConsoleV2(t, store, key, day, day)
 	stageSearchConsoleV2(t, store, refresh, day, "property", SearchConsoleV2Fact{Clicks: 7, Impressions: 8})
@@ -58,6 +59,7 @@ func TestSearchConsoleV2RemappingRejectsLatePublicationAndResumption(t *testing.
 	}
 	// Provider response returned after the mapping changed back to the same URI.
 	stageSearchConsoleV2(t, tenant, refresh, day, "pages")
+	stageSearchConsoleV2(t, tenant, refresh, day, "audience")
 	err = control.WithGoogleSearchConsoleMapping(ctx, *old, func() error {
 		return tenant.PublishSearchConsoleV2Import(ctx, refresh)
 	})
@@ -89,12 +91,13 @@ func TestSearchConsoleV2RemappingRejectsLatePublicationAndResumption(t *testing.
 		t.Fatalf("old generation still pending: %v", err)
 	}
 	stageSearchConsoleV2(t, tenant, next, day, "pages")
+	stageSearchConsoleV2(t, tenant, next, day, "audience")
 	requireNoDatabaseGoogleSearchConsoleError(t, control.WithGoogleSearchConsoleMapping(ctx, *current, func() error {
 		return tenant.PublishSearchConsoleV2Import(ctx, next)
 	}))
 	assertSearchConsoleV2Active(t, tenant, key, "property", 0, 0)
 	assertSearchConsoleV2Active(t, tenant, refresh.Key, "property", 0, 0)
-	if cells, err := tenant.SearchConsoleV2Coverage(ctx, key, day, day); err != nil || len(cells) != 2 {
+	if cells, err := tenant.SearchConsoleV2Coverage(ctx, key, day, day); err != nil || len(cells) != 3 {
 		t.Fatalf("missing empty publication: %+v, %v", cells, err)
 	}
 	assertTableCount(t, ctx, control, "search_console_v2_cells", "site_id", siteID, 0)
@@ -133,6 +136,7 @@ func TestSearchConsoleV2RetentionPreservesResumableDaysAndOtherSites(t *testing.
 	assertTableCount(t, ctx, store, "search_console_v2_facts", "site_id", key.SiteID, 1)
 	assertTableCount(t, ctx, store, "search_console_v2_cells", "site_id", key.SiteID, 1)
 	stageSearchConsoleV2(t, store, *pending, cutoff, "pages")
+	stageSearchConsoleV2(t, store, *pending, cutoff, "audience")
 	requireNoDatabaseGoogleSearchConsoleError(t, store.PublishSearchConsoleV2Import(ctx, *pending))
 	assertSearchConsoleV2Active(t, store, key, "property", 1, 6)
 	expired := beginSearchConsoleV2(t, store, key, cutoff, cutoff)

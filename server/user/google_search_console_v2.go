@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -70,7 +69,7 @@ func (h *handler) advanceSearchConsoleV2(w http.ResponseWriter, r *http.Request,
 	if err != nil {
 		return api.SearchConsoleV2RefreshStatus{}, err
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), worker.SearchConsoleV2RefreshTimeout)
 	defer cancel()
 	return syncer.AdvanceSearchConsoleV2(ctx, mapping, req, audit)
 }

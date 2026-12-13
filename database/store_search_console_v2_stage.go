@@ -30,8 +30,8 @@ func (s *Store) StageSearchConsoleV2Cell(ctx context.Context, run SearchConsoleV
 		}
 		cell.AggregationType = "byProperty"
 	case "bypage", "by_page":
-		if cell.Dataset == "property" {
-			return errors.New("property totals require property aggregation")
+		if cell.Dataset == "property" || (run.Key.Scope == SearchConsoleScopeGenerativeAI && cell.Dataset == "audience") {
+			return errors.New("Search Console dataset requires property aggregation")
 		}
 		cell.AggregationType = "byPage"
 	case "":
@@ -124,6 +124,11 @@ func appendSearchConsoleV2Facts(ctx context.Context, conn *sql.Conn, run SearchC
 			fact.Device = strings.ToUpper(strings.TrimSpace(fact.Device))
 			if !fact.matchesDataset(cell.Dataset) || fact.Clicks < 0 || fact.Impressions < 0 {
 				return errors.New("invalid Search Console dimensions or counts")
+			}
+			if run.Key.Scope == SearchConsoleScopeGenerativeAI && cell.Dataset == "audience" &&
+				(len(fact.Country) != 3 || !validPerformanceCountry(fact.Country) ||
+					(fact.Device != "DESKTOP" && fact.Device != "MOBILE" && fact.Device != "TABLET")) {
+				return errors.New("invalid Search Console audience")
 			}
 			dimensions := [5]string{fact.Query, fact.Page, fact.Country, fact.Device, fact.Appearance}
 			if seen[dimensions] {

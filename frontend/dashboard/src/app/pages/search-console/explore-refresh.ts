@@ -7,7 +7,7 @@ import { syncFailureKey } from '@services/search-console-state';
 import { ExploreTarget, injectExploreReport, validRange } from './explore-report';
 
 function matches(target: ExploreTarget, value: RefreshStatus) {
-    return value.site_id === target.site && value.property_uri === target.property && value.scope === target.scope && !!value.mapping_revision;
+    return value.site_id === target.site && value.property_uri === target.property && value.scope === target.scope && value.mapping_revision === target.revision;
 }
 
 function unfinished(value: RefreshStatus) {
@@ -53,6 +53,13 @@ export function injectExploreRefresh(view: ReturnType<typeof injectExploreReport
             return;
         }
         const wasRunning = running();
+        if (wasRunning && (code === 409 || (code === 412 && reason instanceof HttpErrorResponse && reason.error?.code === 'stale_generation'))) {
+            stop('searchConsole.explore.changed');
+            status.set(null);
+            checkKey.update((key) => key + 1);
+            view.reload();
+            return;
+        }
         stop(code === 412 ? 'searchConsole.explore.disconnected' : wasRunning ? 'searchConsole.explore.interrupted' : 'integration.googleSearchConsole.errors.load');
         status.set(null);
         if (wasRunning) view.reload();
@@ -60,6 +67,7 @@ export function injectExploreRefresh(view: ReturnType<typeof injectExploreReport
 
     function check() {
         if (running() || checking()) return;
+        notice.set(null);
         checkKey.update((key) => key + 1);
         view.reload();
     }
@@ -71,7 +79,6 @@ export function injectExploreRefresh(view: ReturnType<typeof injectExploreReport
         checking.set(false);
         if (!target?.manager) return;
         checking.set(true);
-        notice.set(null);
         const request = untracked(() =>
             api
                 .status(target.site, target.scope)
@@ -166,7 +173,7 @@ export function injectExploreRefresh(view: ReturnType<typeof injectExploreReport
                 api.refresh(site, step).subscribe({
                     next: (value) => {
                         if (!ready() || !target) return;
-                        if (!matches(target, value) || value.mapping_revision !== identity.mapping_revision) {
+                        if (!matches(target, value)) {
                             stop();
                             view.state.reject();
                             return;
@@ -202,7 +209,7 @@ export function injectExploreRefresh(view: ReturnType<typeof injectExploreReport
                 .subscribe({
                     next: (value) => {
                         if (!ready()) return;
-                        if (!matches(target, value) || value.mapping_revision !== identity.mapping_revision) {
+                        if (!matches(target, value)) {
                             stop();
                             view.state.reject();
                             return;
@@ -216,8 +223,10 @@ export function injectExploreRefresh(view: ReturnType<typeof injectExploreReport
                         } else if (unfinished(value) && sameWindow(value, range)) {
                             if (value.generation) send({ ...identity, generation: value.generation });
                             else failed(null);
-                        } else if (value.state === 'idle' || unfinished(value)) {
+                        } else if (value.state === 'idle') {
                             send({ ...identity, start_date: range.from, end_date: range.to });
+                        } else if (unfinished(value) && value.generation) {
+                            send({ ...identity, start_date: range.from, end_date: range.to, replace_generation: value.generation });
                         } else {
                             failed(null);
                         }

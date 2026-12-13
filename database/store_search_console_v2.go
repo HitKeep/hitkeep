@@ -15,14 +15,15 @@ import (
 )
 
 const (
-	SearchConsoleScopeOverall      = "overall"
-	SearchConsoleScopeGenerativeAI = "generativeAi"
-	SearchConsoleV2RowLimit        = 50000
+	SearchConsoleScopeOverall      = searchconsole.ScopeOverall
+	SearchConsoleScopeGenerativeAI = searchconsole.ScopeGenerativeAI
+	SearchConsoleV2RowLimit        = searchconsole.DailyRowLimit
 )
 
 var (
-	ErrSearchConsoleV2Incomplete = errors.New("incomplete Search Console import")
-	ErrSearchConsoleV2Stale      = errors.New("stale Search Console import")
+	ErrSearchConsoleV2Incomplete   = errors.New("incomplete Search Console import")
+	ErrSearchConsoleV2Stale        = errors.New("Search Console import no longer pending")
+	ErrSearchConsoleV2Inconsistent = errors.New("empty Search Console property conflicts with observed data")
 )
 
 // SearchConsoleV2Key identifies final Web data in the owning tenant store.
@@ -72,7 +73,7 @@ func SearchConsoleV2Datasets(scope string) []string {
 	case SearchConsoleScopeOverall:
 		return []string{"property", "queries", "pages", "countries", "devices", "appearance", "audience", "detail"}
 	case SearchConsoleScopeGenerativeAI:
-		return []string{"property", "pages"}
+		return []string{"property", "pages", "audience"}
 	default:
 		return nil
 	}
@@ -97,7 +98,7 @@ func (s *Store) BeginSearchConsoleV2Import(ctx context.Context, key SearchConsol
 		end.Before(start) || end.After(start.AddDate(0, 0, 89)) {
 		return run, errors.New("invalid Search Console import key or window")
 	}
-	if key.Scope == SearchConsoleScopeGenerativeAI && start.Before(time.Date(2026, 5, 18, 0, 0, 0, 0, time.UTC)) {
+	if key.Scope == SearchConsoleScopeGenerativeAI && start.Before(firstPerformanceAIDay) {
 		return run, errors.New("no Search Console generative AI data before May 18, 2026")
 	}
 
@@ -244,10 +245,21 @@ func searchConsoleV2Coverage(ctx context.Context, db sqlQueryContext, key Search
 // PublishSearchConsoleV2Import must run under WithGoogleSearchConsoleMapping.
 // Flip only cell metadata. A refreshed window keeps the rest of the same
 // mapping's history, while a new mapping starts with no inherited dates.
+// On ErrSearchConsoleV2Inconsistent the generation remains resumable, with
+// only the conflicting dates invalidated and all published data intact.
 func (s *Store) PublishSearchConsoleV2Import(ctx context.Context, run SearchConsoleV2Import) error {
-	return s.Transact(ctx, func(tx *sql.Tx) error {
-		if _, err := run.take(ctx, tx); err != nil {
+	var retry bool
+	err := s.Transact(ctx, func(tx *sql.Tx) error {
+		writes, err := run.take(ctx, tx)
+		if err != nil {
 			return err
+		}
+		retry, err = run.invalidateConflictingDays(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if retry {
+			return run.save(ctx, tx, writes)
 		}
 		key := run.Key
 		if _, err := tx.ExecContext(ctx, `
@@ -295,4 +307,34 @@ func (s *Store) PublishSearchConsoleV2Import(ctx context.Context, run SearchCons
 		}
 		return nil
 	})
+	if err == nil && retry {
+		return ErrSearchConsoleV2Inconsistent
+	}
+	return err
+}
+
+// A missing DATE row cannot disprove observations from another dataset or
+// erase a published measurement. Invalidate the entire staged day, including
+// any sibling fetched before a pause. Re-staging deletes its old facts outside
+// the lifecycle lock. Until then retired cells are invisible to resume.
+func (run SearchConsoleV2Import) invalidateConflictingDays(ctx context.Context, tx *sql.Tx) (bool, error) {
+	key := run.Key
+	result, err := tx.ExecContext(ctx, `
+		UPDATE search_console_v2_cells SET retired_at = now()
+		WHERE site_id = $1 AND scope = $2 AND property_uri = $3 AND mapping_revision = $4
+			AND generation = $5 AND published_at IS NULL AND retired_at IS NULL
+			AND date IN (
+				SELECT date FROM search_console_v2_cells
+				WHERE site_id = $1 AND scope = $2 AND property_uri = $3 AND mapping_revision = $4
+					AND date BETWEEN $6 AND $7 AND retired_at IS NULL
+					AND (generation = $5 OR published_at IS NOT NULL)
+				GROUP BY date
+				HAVING bool_or(generation = $5 AND dataset = 'property' AND row_count = 0)
+					AND max(row_count) > 0
+			)`, key.SiteID, key.Scope, key.PropertyURI, key.Revision, run.Generation, run.StartDate, run.EndDate)
+	if err != nil {
+		return false, fmt.Errorf("check Search Console property coverage: %w", err)
+	}
+	count, err := result.RowsAffected()
+	return count > 0, err
 }

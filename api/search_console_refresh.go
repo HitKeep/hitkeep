@@ -9,11 +9,12 @@ import (
 // SearchConsoleV2RefreshRequest starts one explicit window or continues the
 // exact pending generation returned by a previous refresh or status read.
 type SearchConsoleV2RefreshRequest struct {
-	Scope           string     `json:"scope"`
-	MappingRevision uuid.UUID  `json:"mapping_revision"`
-	StartDate       *DateOnly  `json:"start_date,omitempty"`
-	EndDate         *DateOnly  `json:"end_date,omitempty"`
-	Generation      *uuid.UUID `json:"generation,omitempty"`
+	Scope             string     `json:"scope"`
+	MappingRevision   uuid.UUID  `json:"mapping_revision"`
+	StartDate         *DateOnly  `json:"start_date,omitempty"`
+	EndDate           *DateOnly  `json:"end_date,omitempty"`
+	Generation        *uuid.UUID `json:"generation,omitempty"`
+	ReplaceGeneration *uuid.UUID `json:"replace_generation,omitempty"`
 }
 
 // SearchConsoleV2RefreshStatus describes staged work. Published report

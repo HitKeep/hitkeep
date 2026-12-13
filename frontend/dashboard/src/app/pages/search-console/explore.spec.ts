@@ -22,7 +22,7 @@ import { SearchConsoleExplore } from './explore';
 import { injectExploreRefresh } from './explore-refresh';
 import { canFilter, injectExploreReport, settledWeek, validRange } from './explore-report';
 
-const mapping = { site_id: 'site', team_id: 'team', can_manage: true, mapped: true, mapped_at: '2026-05-01T00:00:00Z', property_uri: 'sc-domain:example.test' };
+const mapping = { mapping_revision: 'revision', site_id: 'site', team_id: 'team', can_manage: true, mapped: true, mapped_at: '2026-05-01T00:00:00Z', property_uri: 'sc-domain:example.test' };
 const metrics = { clicks: 3, impressions: 15, ctr: 0.2, average_position: null };
 const coverage = { covered_days: 7, empty_days: 0, missing_days: 0, unsupported_days: 0, partial: false, truncated: false, last_imported_at: '2026-06-09T00:00:00Z', last_published_at: '2026-06-09T01:00:00Z' };
 const week = { from: '2026-06-01', to: '2026-06-07' };
@@ -32,8 +32,11 @@ const pending: RefreshStatus = { ...idle, state: 'pending', start_date: week.fro
 function snapshot(scope: WebScope, range: PacificRange, options?: ReportTable): WebReport {
     const ai = scope === 'generativeAi';
     const query = options?.table === 'queries';
+    const audience = ai && (options?.table === 'countries' || options?.table === 'devices');
+    const values = { countries: 'USA', devices: 'MOBILE', queries: 'exact query', pages: ai ? 'https://example.test/ai' : 'https://example.test/web', appearance: 'VIDEO' };
     return {
         data_source: 'google_search_console',
+        mapping_revision: mapping.mapping_revision,
         scope,
         ...range,
         coverage: { ...coverage, dataset: 'property' },
@@ -46,8 +49,8 @@ function snapshot(scope: WebScope, range: PacificRange, options?: ReportTable): 
                   limit: options.limit,
                   offset: options.offset,
                   has_more: options.offset === 0,
-                  coverage: { ...coverage, dataset: options.table, partial: query },
-                  rows: [{ value: query ? 'exact query' : ai ? 'https://example.test/ai' : 'https://example.test/web', ...metrics }]
+                  coverage: { ...coverage, dataset: audience ? 'audience' : options.table, partial: query },
+                  rows: [{ value: values[options.table], ...metrics }]
               }
             : null
     };
@@ -157,6 +160,95 @@ describe('Explore', () => {
         expect(refresh).not.toHaveBeenCalled();
     });
 
+    it('still supports Overall Web detail and position across page and audience filters', () => {
+        const { view } = open();
+        view.filter('queries', 'exact query');
+        view.selectTable('pages');
+        view.filter('pages', 'https://example.test/web');
+        view.selectTable('countries');
+        view.filter('countries', 'USA');
+        view.selectTable('devices');
+        view.filter('devices', 'MOBILE');
+        view.changeTable({ sort: 'average_position' });
+        TestBed.tick();
+        expect(performance).toHaveBeenLastCalledWith('site', 'overall', week, { query: 'exact query', page: 'https://example.test/web', country: 'USA', device: 'MOBILE' }, expect.objectContaining({ table: 'devices', sort: 'average_position' }));
+    });
+
+    it('keeps AI ranking and exact filters when moving between countries and devices', () => {
+        const { view } = open();
+        view.scope.set('generativeAi');
+        view.selectTable('countries');
+        view.changeTable({ sort: 'ctr', direction: 'asc', limit: 50, offset: 50 });
+        TestBed.tick();
+        expect(view.page()?.offset).toBe(50);
+        view.filter('countries', 'USA');
+        view.selectTable('devices');
+        TestBed.tick();
+        const order = { sort: 'ctr', direction: 'asc', limit: 50, offset: 0 };
+        expect(performance).toHaveBeenLastCalledWith('site', 'generativeAi', week, { country: 'USA' }, { ...order, table: 'devices' });
+        view.filter('devices', 'MOBILE');
+        TestBed.tick();
+        expect(performance).toHaveBeenLastCalledWith('site', 'generativeAi', week, { country: 'USA', device: 'MOBILE' }, { ...order, table: 'devices' });
+
+        const calls = performance.mock.calls.length;
+        view.selectTable('pages');
+        view.filter('pages', 'https://example.test/ai');
+        view.selectTable('appearance');
+        view.selectTable('queries');
+        view.filter('queries', 'unsupported');
+        view.changeTable({ sort: 'average_position' });
+        TestBed.tick();
+        expect(performance).toHaveBeenCalledTimes(calls);
+        expect(view.activeFilters()).toHaveLength(2);
+        expect(view.table()).toEqual({ ...order, table: 'devices' });
+
+        view.filter('countries');
+        view.selectTable('countries');
+        TestBed.tick();
+        expect(performance).toHaveBeenLastCalledWith('site', 'generativeAi', week, { device: 'MOBILE' }, { ...order, table: 'countries' });
+        view.clearFilters();
+        view.selectTable('pages');
+        view.filter('pages', 'https://example.test/ai');
+        view.selectTable('devices');
+        view.filter('countries', 'USA');
+        TestBed.tick();
+        expect(performance).toHaveBeenLastCalledWith('site', 'generativeAi', week, { page: 'https://example.test/ai' }, { ...order, table: 'pages' });
+        expect(status).not.toHaveBeenCalled();
+        expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it('keeps property totals when the AI audience checkpoint is missing and leaves filtered gaps empty', () => {
+        performance.mockImplementation((_site, scope, range, filters, options) => {
+            const result = snapshot(scope, range, options);
+            if (scope === 'generativeAi' && result.table?.name === 'devices') {
+                result.table.coverage = { ...coverage, dataset: 'audience', covered_days: 0, missing_days: 7, partial: true, last_imported_at: null, last_published_at: null };
+                result.table.rows = [];
+                result.table.has_more = false;
+                if (filters.country) {
+                    result.coverage = result.table.coverage;
+                    result.overview = null;
+                    result.series = [{ date: range.from, status: 'missing', metrics: null }];
+                }
+            }
+            return of(result);
+        });
+        const { view } = open();
+        view.scope.set('generativeAi');
+        view.selectTable('devices');
+        TestBed.tick();
+        expect(view.report()?.overview).toEqual(metrics);
+        expect(view.report()?.coverage).toMatchObject({ dataset: 'property', partial: false });
+        expect(view.page()?.coverage).toMatchObject({ dataset: 'audience', missing_days: 7, partial: true });
+        expect(view.page()?.rows).toEqual([]);
+        view.selectTable('countries');
+        view.filter('countries', 'USA');
+        view.selectTable('devices');
+        TestBed.tick();
+        expect(view.report()?.overview).toBeNull();
+        expect(view.report()?.series[0].metrics).toBeNull();
+        expect(view.report()?.previous).toBeNull();
+    });
+
     it('discards results and exact filters if the same property was mapped again during the report', () => {
         const { view } = open();
         const late = new Subject<WebReport>();
@@ -169,6 +261,34 @@ describe('Explore', () => {
         expect(view.activeFilters()).toEqual([]);
         TestBed.tick();
         expect(performance).toHaveBeenLastCalledWith('site', 'overall', week, {}, expect.any(Object));
+    });
+
+    it('drops exact filters when the grant changes without a new mapping timestamp', () => {
+        const { view } = open();
+        getSiteMapping.mockReturnValue(of({ ...mapping, mapping_revision: 'regranted' }));
+        performance.mockReturnValueOnce(of(snapshot('overall', week))).mockReturnValueOnce(of({ ...snapshot('overall', week), mapping_revision: 'regranted' }));
+        view.filter('queries', 'prior grant');
+        TestBed.tick();
+        expect(view.activeFilters()).toEqual([]);
+        expect(performance).toHaveBeenLastCalledWith('site', 'overall', week, {}, expect.any(Object));
+        expect(view.report()?.mapping_revision).toBe('regranted');
+    });
+
+    it('rejects stale results even if the current mapping still appears unchanged', () => {
+        performance.mockReturnValue(of({ ...snapshot('overall', week), mapping_revision: 'old' }));
+        const { view } = open();
+        expect(view.target()).toBeNull();
+        expect(view.report()).toBeNull();
+        expect(view.page()).toBeNull();
+    });
+
+    it('ignores initial refresh status from another grant on the same property', () => {
+        status.mockReturnValue(of({ ...pending, mapping_revision: 'old' }));
+        const { sync, view } = open(true);
+        sync.start();
+        expect(refresh).not.toHaveBeenCalled();
+        expect(view.target()).toBeNull();
+        expect(view.report()).toBeNull();
     });
 
     it('retains the same report on local reload and drops late responses on team change', () => {
@@ -274,6 +394,27 @@ describe('Explore', () => {
         expect(view.target()).toBeNull();
     });
 
+    it('replaces only the unfinished window that the manager saw', () => {
+        status.mockReturnValue(of({ ...pending, start_date: '2026-05-31' }));
+        const { sync } = open(true);
+        sync.start();
+        expect(refresh).toHaveBeenCalledWith('site', { scope: 'overall', mapping_revision: 'revision', start_date: week.from, end_date: week.to, replace_generation: 'run' });
+        sync.pause();
+    });
+
+    it.each([409, 412])('reloads progress once without repeating a conflicting write (%i)', (code) => {
+        const { sync } = open(true);
+        status.mockReturnValueOnce(of(idle)).mockReturnValue(of(pending));
+        refresh.mockReturnValue(throwError(() => new HttpErrorResponse({ status: code, error: { code: code === 412 ? 'stale_generation' : 'generation_required' } })));
+        sync.start();
+        TestBed.tick();
+        expect(sync.notice()).toBe('searchConsole.explore.changed');
+        expect(sync.resume()).toBe(true);
+        expect(sync.running()).toBe(false);
+        expect(refresh).toHaveBeenCalledTimes(1);
+        expect(status).toHaveBeenCalledTimes(3);
+    });
+
     it('honors quota backoff across ranges and never treats failures as pending', () => {
         const { view, sync } = open(true);
         refresh.mockReturnValue(of({ ...pending, state: 'failed', error_category: 'quota_limited', next_retry_at: '2026-06-10T13:00:00Z' }));
@@ -346,6 +487,41 @@ describe('Explore', () => {
         expect(performance).toHaveBeenLastCalledWith('site', 'overall', expect.any(Object), {}, expect.any(Object));
     });
 
+    it('explains disabled AI tables and lets readers explicitly undo exact filters', async () => {
+        const fixture = TestBed.createComponent(SearchConsoleExplore);
+        await fixture.whenStable();
+        const el: HTMLElement = fixture.nativeElement;
+        const labels = en.searchConsole.explore;
+        const button = (name: string) => Array.from(el.querySelectorAll('button')).find((item) => item.textContent?.trim() === name)!;
+        const click = async (name: string) => {
+            button(name).click();
+            await fixture.whenStable();
+        };
+        await click(labels.generativeAi);
+        expect(el.querySelector('#explore-ai-filters')?.textContent).toContain(labels.aiFilters);
+        expect(button(labels.queries).disabled).toBe(true);
+        expect(button(labels.appearance).disabled).toBe(true);
+        await click(labels.devices);
+        await click('MOBILE');
+        expect(button(labels.pages).disabled).toBe(true);
+        expect(button(labels.overall).getAttribute('aria-describedby')).toBe('explore-scope-reset');
+        expect(el.textContent).toContain(labels.scopeReset);
+        await click(labels.countries);
+        await click('USA');
+        expect(performance).toHaveBeenLastCalledWith('site', 'generativeAi', expect.any(Object), { country: 'USA', device: 'MOBILE' }, expect.objectContaining({ table: 'countries' }));
+        await click(en.common.actions.clearAll);
+        expect(button(labels.pages).disabled).toBe(false);
+        await click(labels.pages);
+        await click('https://example.test/ai');
+        expect(button(labels.countries).disabled).toBe(true);
+        expect(button(labels.devices).disabled).toBe(true);
+        el.querySelector<HTMLButtonElement>('app-filter-chip-row button')!.click();
+        await fixture.whenStable();
+        expect(button(labels.countries).disabled).toBe(false);
+        expect(button(labels.devices).disabled).toBe(false);
+        expect(el.querySelector('#explore-scope-reset')).toBeNull();
+    });
+
     it('compares only the returned overview even when the query panel omits anonymous rows', async () => {
         performance.mockImplementation((_site, scope, range, _filters, options) => {
             const result = snapshot(scope, range, options);
@@ -396,6 +572,7 @@ describe('Explore', () => {
         TestBed.inject(TranslocoService).setActiveLang('de');
         await fixture.whenStable();
         expect(el.textContent).toContain(de.searchConsole.explore.ai);
+        expect(el.textContent).toContain(de.searchConsole.explore.aiFilters);
         expect(chart().series()[0].label).toBe(de.searchConsole.kpis.clicks);
         expect(status).not.toHaveBeenCalled();
     });
