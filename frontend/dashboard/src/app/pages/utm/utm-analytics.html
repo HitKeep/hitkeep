@@ -14,13 +14,8 @@
     <app-kpi-comparison-cards [cards]="utmKpis()" [currentPeriod]="seriesRange()" gridClass="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5" class="mb-6" />
 
     <div class="mb-6">
-        <p-card class="shadow-sm border border-surface-200 dark:border-surface-700 surface-card">
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
-                <div>
-                    <h3 class="text-lg font-semibold">{{ "utm.series.title" | transloco }}</h3>
-                    <p class="text-sm text-[var(--p-text-muted-color)]">{{ "utm.series.description" | transloco }}</p>
-                </div>
-            </div>
+        <p-card styleClass="hk-card">
+            <h3 class="hk-chart-heading">{{ "utm.series.title" | transloco }}</h3>
             <app-series-chart
                 ariaLabelKey="utm.series.title"
                 [zoomEnabled]="true"

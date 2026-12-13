@@ -66,17 +66,12 @@
 
     @if (showSeries) {
     <div class="mb-6">
-        <p-card class="shadow-sm border border-surface-200 dark:border-surface-700 surface-card">
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-4">
-                <div>
-                    <div class="flex items-center gap-2">
-                        <h3 class="text-lg font-semibold">{{ "aiChatbots.chart.title" | transloco }}</h3>
-                        @if (filterChips().length > 0) {
-                        <span class="inline-flex items-center px-2 py-0.5 rounded-full border border-[var(--p-primary-color)] text-xs font-medium">{{ "dashboard.filteredBadge" | transloco }}</span>
-                        }
-                    </div>
-                    <p class="text-sm text-[var(--p-text-muted-color)] mt-1">{{ "aiChatbots.chart.description" | transloco }}</p>
-                </div>
+        <p-card styleClass="hk-card">
+            <div class="hk-chart-heading">
+                <h3>{{ 'aiChatbots.chart.title' | transloco }}</h3>
+                @if (filterChips().length > 0) {
+                <span class="hk-chart-filtered">{{ 'dashboard.filteredBadge' | transloco }}</span>
+                }
             </div>
             <app-series-chart
                 ariaLabelKey="aiChatbots.chart.title"

@@ -164,10 +164,10 @@
         </div>
 
         <section class="qr-codes-analytics-panel">
-            <div class="qr-codes-section-header">
+            <div class="hk-chart-heading justify-between">
                 <div>
                     <h3>{{ "qrCodes.analytics.opensTitle" | transloco }}</h3>
-                    <p>{{ "qrCodes.analytics.opensDescription" | transloco }}</p>
+                    <p class="mt-1 text-sm font-normal text-muted-color">{{ "qrCodes.analytics.opensDescription" | transloco }}</p>
                 </div>
                 <p-splitbutton icon="pi pi-download" [label]="'qrCodes.actions.takeout' | transloco" severity="secondary" size="small" [model]="takeoutMenuItems(qr)" appendTo="body" (onClick)="exportTakeout(qr, 'xlsx')" />
             </div>

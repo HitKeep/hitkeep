@@ -90,7 +90,9 @@ Pageviews and supported automatic interaction events—outbound clicks, file dow
 
 ## Explore HitKeep
 
-Select metrics above a chart to compare them. Switch between **Area**, **Line** and **Bars** below the plot, or open **Values** for exact readings. On time charts, hover, tap or use the arrow keys to inspect a point. Choose **Add note** where available to mark a change.
+Select metrics above the chart. Checkmarks let you overlay several metrics. Round controls switch between measures with different units. Use **Previous** beside a metric to add its earlier values as a dashed line.
+
+Switch between **Area**, **Line** and **Bars** below the plot. On time charts, hover, tap or use the arrow keys to inspect a point. Open **Values** to drag through the dates and step through exact readings. Choose **Add note** where available to mark a change.
 
 To zoom into a report, drag across at least two intervals or hold Shift and use the arrow keys, then press Enter. Escape cancels a selection. **Reset zoom** restores the original dates. On touch screens, use the date picker. Search Console Explore keeps its own Pacific dates. Dashboard links preserve the selected window, and scheduled links with calendar dates open at local day boundaries.
 
