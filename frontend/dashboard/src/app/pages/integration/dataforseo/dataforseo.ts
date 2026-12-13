@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, Signal, afterNextRender, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { FormField, form, required, validate } from '@angular/forms/signals';
 import { Router } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -12,18 +12,26 @@ import { Observable, Subscription, first } from 'rxjs';
 
 import { PageFrame } from '@components/page-frame/page-frame';
 import { TEAM_CAPABILITIES } from '@core/access/capabilities';
+import { injectActiveLang } from '@core/i18n/active-lang';
+import { getBaseLanguage } from '@core/i18n/locale-utils';
+import { DASHBOARD_LANGUAGE_CODES } from '@core/i18n/supported-locales';
 import { SettingsCard } from '@features/settings/components/settings-card';
+import { MainLayoutContextService } from '@layout/main-layout-context.service';
 import { AccessService } from '@services/access.service';
 import { AuthService } from '@services/auth.service';
-import { DataForSEOService, DataForSEOStatus } from '@services/dataforseo.service';
-import { TeamService } from '@services/team.service';
+import { DashboardBootstrap, DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
+import { DataForSEOMarket, DataForSEOService, DataForSEOStatus } from '@services/dataforseo.service';
+import { EmbedService } from '@services/embed.service';
+import { SessionEndNavigationService } from '@services/session-end-navigation.service';
+import { UserProfileService } from '@services/user-profile.service';
+import { DataForSEOMarkets } from './dataforseo-markets';
 
-type Operation = 'load' | 'test' | 'save' | 'disconnect';
+type Operation = 'load' | 'test' | 'save' | 'disconnect' | 'markets';
 type Mode = 'summary' | 'edit' | 'confirm';
 
 @Component({
     selector: 'app-dataforseo-page',
-    imports: [PageFrame, SettingsCard, TranslocoPipe, TranslocoDatePipe, FormField, ButtonModule, InputTextModule, MessageModule, TagModule],
+    imports: [PageFrame, SettingsCard, TranslocoPipe, TranslocoDatePipe, FormField, ButtonModule, InputTextModule, MessageModule, TagModule, DataForSEOMarkets],
     templateUrl: './dataforseo.html',
     host: {
         class: 'block min-w-0',
@@ -33,29 +41,65 @@ type Mode = 'summary' | 'edit' | 'confirm';
     changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class DataForSEOPage {
-    private readonly teams = inject(TeamService);
+    private readonly layout = inject(MainLayoutContextService);
+    private readonly teams = this.layout.teamService;
     private readonly access = inject(AccessService);
     private readonly auth = inject(AuthService);
+    private readonly embed = inject(EmbedService);
+    private readonly bootstrap = inject(DashboardBootstrapService);
+    private readonly language = injectActiveLang();
+    private readonly profile = inject(UserProfileService);
+    private readonly sessionEnd = inject(SessionEndNavigationService);
     private readonly api = inject(DataForSEOService);
     private readonly router = inject(Router);
+    private readonly injector = inject(Injector);
+    private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly suspended = signal(false);
     private readonly editor = viewChild<ElementRef<HTMLFormElement>>('editor');
+    private readonly login = viewChild<ElementRef<HTMLInputElement>>('login');
+    private readonly editButton = viewChild<ElementRef<HTMLButtonElement>>('editButton');
+    private readonly disconnectButton = viewChild<ElementRef<HTMLButtonElement>>('disconnectButton');
+    private readonly cancelButton = viewChild<ElementRef<HTMLButtonElement>>('cancelButton');
+    private readonly guidance = viewChild<unknown, ElementRef<HTMLElement>>('guidance', { read: ElementRef });
     private request?: Subscription;
+
+    protected readonly docsURL = computed(() => {
+        const language = getBaseLanguage(this.language());
+        const prefix = DASHBOARD_LANGUAGE_CODES.find((code) => code === language && code !== 'en');
+        return `https://hitkeep.com${prefix ? '/' + prefix : ''}/guides/integrations/dataforseo/`;
+    });
 
     // Use a fresh identity on every team or permission change. Reading the underlying
     // signals also catches A → B → A before Angular runs the effect again.
-    protected readonly scope = computed(() => {
+    private readonly context = computed(() => {
         if (this.suspended() || this.auth.status() !== 'authenticated' || this.auth.signingOut() || this.auth.sessionExpired()) return null;
-        if (!this.access.canAdministerActiveTeam(TEAM_CAPABILITIES.manageIntegrations)) return null;
-        const team = this.teams.activeTeam();
-        return team && { id: team.id, name: team.name };
+        if (this.embed.isEmbedMode() || this.layout.shareService.isShareMode() || this.layout.isTeamSwitchPending() || this.teams.isSwitching()) return null;
+        return { id: this.teams.activeTeamId(), team: this.teams.activeTeam(), permissions: this.access.context(), userId: this.profile.profile()?.id };
+    });
+    protected readonly refreshing = linkedSignal({ source: this.context, computation: () => false });
+    protected readonly needsAccess = computed(() => {
+        const context = this.context();
+        return !!context && (!context.id || context.permissions?.active_team_id !== context.id);
+    });
+    protected readonly scope = computed(() => {
+        const team = this.context()?.team;
+        if (!team || !this.access.canAdministerActiveTeam(TEAM_CAPABILITIES.manageIntegrations)) return null;
+        return { id: team.id, name: team.name };
     });
     private loadedScope: { id: string; name: string } | null = null;
 
     private readonly status = signal<DataForSEOStatus | null>(null);
+    protected readonly markets = signal<DataForSEOMarket[] | null>(null);
     protected readonly pending = signal<Operation | null>(null);
     protected readonly mode = signal<Mode>('summary');
-    protected readonly error = signal('');
+    private readonly error = signal('');
+    protected readonly encryptionGuidance = computed(() => {
+        const hosted = this.bootstrap.cloudHosted();
+        const status = this.status();
+        if (status?.connected && !status.available) return hosted ? 'integration.dataforseo.cloudUnreadable' : 'integration.dataforseo.unreadable';
+        return hosted ? 'integration.dataforseo.errors.cloudEncryption' : 'integration.dataforseo.errors.encryption';
+    });
+    protected readonly errorKey = computed(() => (this.error() === 'encryption_unavailable' ? this.encryptionGuidance() : this.error()));
     protected readonly success = signal('');
     protected readonly attempted = signal(false);
     private readonly draft = signal({ login: '', password: '' });
@@ -67,12 +111,38 @@ export class DataForSEOPage {
     });
 
     constructor() {
+        // The template can detach the editor before the scope cleanup reads its view query.
         effect((onCleanup) => {
+            const form = this.editor()?.nativeElement;
+            if (form) onCleanup(() => form.reset());
+        });
+        effect((onCleanup) => {
+            const context = this.context();
+            if (!context) return;
+            if (this.refreshing()) {
+                const read = untracked(() =>
+                    this.bootstrap
+                        .fetch({ cache: 'no-store', transferCache: false })
+                        .pipe(first())
+                        .subscribe({
+                            next: (result) => {
+                                if (context !== this.context()) return;
+                                this.refreshing.set(false);
+                                this.restoreTeam(result, context.userId);
+                            },
+                            error: () => {
+                                if (context === this.context()) this.refreshing.set(false);
+                            }
+                        })
+                );
+                onCleanup(() => read.unsubscribe());
+                return;
+            }
             const scope = this.scope();
             if (!scope) {
                 // The layout normally returns to Overview when switching teams.
                 // Also cover an in-place permission revocation on this route.
-                if (!this.suspended() && this.auth.isAuthenticated() && !this.auth.signingOut() && !this.auth.sessionExpired() && !this.teams.isSwitching() && this.access.context()?.active_team_id === this.teams.activeTeamId()) {
+                if (!this.needsAccess()) {
                     void this.router.navigateByUrl('/dashboard', { replaceUrl: true });
                 }
                 return;
@@ -95,21 +165,61 @@ export class DataForSEOPage {
         this.suspended.set(false);
     }
 
-    protected reload(): void {
+    protected retry(): void {
+        if (!this.context() || this.refreshing() || this.pending() || this.currentStatus()) return;
+        if (!this.needsAccess() && (!this.scope() || !this.error())) return;
+        this.layout.perms.permissions.set(null);
+        this.refreshing.set(true);
+    }
+
+    private restoreTeam(result: DashboardBootstrap, userId: string | undefined): void {
+        if (!result?.profile?.id || !userId) return;
+        if (result.profile.id !== userId) {
+            this.auth.markUnauthenticated();
+            this.sessionEnd.restartAfterAccountChange();
+            return;
+        }
+        const id = result.teams?.active_team_id;
+        if (!id || id !== result.permissions?.active_team_id || !Array.isArray(result.teams.teams) || !result.teams.teams.some((team) => team?.id === id) || !Array.isArray(result.sites)) return;
+        this.teams.applyTeams(result.teams);
+        this.layout.siteService.applySites(result.sites);
+        this.layout.perms.applyPermissions(result.permissions);
+    }
+
+    private reload(failure?: 'encryption_unavailable'): void {
         const scope = this.scope();
         if (!scope || scope !== this.loadedScope || this.pending()) return;
         this.reset();
         this.run('load', this.api.getStatus(scope.id), (status) => {
             this.status.set(status);
             this.mode.set(status.available && !status.connected ? 'edit' : 'summary');
+            // A recovered status should not silently hide the failed action.
+            if (failure && status.available) this.error.set(failure);
         });
+    }
+
+    protected loadMarkets(): void {
+        const status = this.currentStatus();
+        if (!status?.connected || !status.available || this.mode() !== 'summary' || this.pending() || this.markets()) return;
+        this.run('markets', this.api.loadMarkets(status), (markets) => this.markets.set(markets));
+    }
+
+    protected closeMarkets(): void {
+        if (this.pending() === 'markets') this.stopRequest();
+        this.markets.set(null);
     }
 
     protected changeMode(mode: Mode): void {
         const status = this.currentStatus();
-        if (!status || this.pending() || (mode === 'edit' && !status.available) || (mode === 'confirm' && !status.connected)) return;
+        if (!status || (mode === 'edit' && !status.available) || (mode === 'confirm' && !status.connected)) return;
+        this.closeMarkets();
+        if (this.pending()) return;
+        const previous = this.mode();
         this.clearDraft();
         this.mode.set(mode);
+        if (mode === 'edit') this.focusAfterRender(this.login);
+        else if (mode === 'confirm') this.focusAfterRender(this.cancelButton);
+        else this.focusAfterRender(previous === 'confirm' ? this.disconnectButton : this.editButton);
     }
 
     protected edited(): void {
@@ -150,10 +260,29 @@ export class DataForSEOPage {
     }
 
     private applyStatus(status: DataForSEOStatus, message: string): void {
+        this.markets.set(null);
         this.clearDraft();
         this.mode.set('summary');
         this.status.set(status);
         if (status.available || !status.connected) this.success.set(message);
+        this.focusAfterRender(status.available ? this.editButton : this.guidance);
+    }
+
+    private focusAfterRender(target: Signal<ElementRef<HTMLElement> | undefined>): void {
+        const scope = this.scope();
+        afterNextRender(
+            {
+                write: () => {
+                    if (this.scope() !== scope || !this.currentStatus()) return;
+                    const host = this.host.nativeElement;
+                    const { activeElement, body } = host.ownerDocument;
+                    // A slow save must not pull focus back from the navigation.
+                    if (activeElement && activeElement !== body && !host.contains(activeElement)) return;
+                    target()?.nativeElement.focus();
+                }
+            },
+            { injector: this.injector }
+        );
     }
 
     private run<T>(operation: Operation, request: Observable<T>, accept: (result: T) => void): void {
@@ -185,21 +314,18 @@ export class DataForSEOPage {
         const code = failure instanceof HttpErrorResponse ? failure.error?.code : undefined;
         if (status === 401 || status === 403) {
             this.reset();
-            this.error.set('integration.dataforseo.errors.access');
+            this.layout.perms.permissions.set(null);
         } else if (status === 429) {
             this.error.set('integration.dataforseo.errors.rateLimited');
         } else if ((status === 409 || code === 'stale_revision') && operation !== 'load') {
             this.reload();
             this.error.set('integration.dataforseo.errors.stale');
         } else if (code === 'encryption_unavailable') {
-            if (operation !== 'load') {
-                this.reload();
-            } else {
-                this.error.set('integration.dataforseo.errors.encryption');
-            }
+            if (operation === 'load') this.error.set('encryption_unavailable');
+            else this.reload('encryption_unavailable');
         } else if (code === 'credentials_rejected') {
             this.error.set('integration.dataforseo.errors.rejected');
-        } else if (code === 'invalid_request') {
+        } else if (code === 'invalid_request' && operation !== 'markets') {
             this.error.set('integration.dataforseo.errors.invalid');
         } else if (code === 'provider_unavailable') {
             this.error.set('integration.dataforseo.errors.provider');
@@ -226,6 +352,7 @@ export class DataForSEOPage {
 
     private reset(): void {
         this.stopRequest();
+        this.markets.set(null);
         this.clearDraft();
         this.mode.set('summary');
         this.status.set(null);

@@ -98,6 +98,24 @@ describe('DashboardBootstrapService', () => {
         expect(service.assistants()).toEqual({ enabled: false });
     });
 
+    it('can read fresh team context without hydrating services or bypassing normal auth handling', () => {
+        const received = vi.fn();
+        service.fetch({ cache: 'no-store', transferCache: false }).subscribe(received);
+        const req = httpMock.expectOne('/api/user/bootstrap');
+        expect(req.request.context.get(SKIP_AUTH_REDIRECT)).toBe(false);
+        expect(req.request.cache).toBe('no-store');
+        expect(req.request.transferCache).toBe(false);
+        req.flush(bootstrap);
+
+        expect(received).toHaveBeenCalledWith(bootstrap);
+        expect(auth.applySession).not.toHaveBeenCalled();
+        expect(profile.applyProfile).not.toHaveBeenCalled();
+        expect(teams.applyTeams).not.toHaveBeenCalled();
+        expect(permissions.applyPermissions).not.toHaveBeenCalled();
+        expect(sites.applySites).not.toHaveBeenCalled();
+        expect(service.status()).toBeNull();
+    });
+
     it('loads dashboard bootstrap once and hydrates app services', () => {
         service.load().subscribe();
 

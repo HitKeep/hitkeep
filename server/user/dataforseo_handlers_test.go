@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,8 +22,9 @@ import (
 )
 
 const dataForSEOTestCatalog = `{"status_code":20000,"status_message":"private-marker","cost":0,"tasks_count":1,"tasks_error":0,
-	"tasks":[{"status_code":20000,"cost":0,"result_count":1,"result":[{"location_code":2276,
-	"available_languages":[{"language_code":"de","available_platforms":["google"]}]}]}]}`
+	"tasks":[{"status_code":20000,"cost":0,"id":"private-marker","result_count":1,"result":[{"location_code":2276,
+	"location_name":"Germany","available_languages":[{"language_code":"de","language_name":"private-marker",
+	"responses_count":123,"available_platforms":["google","chat_gpt"]}]}]}]}`
 
 type dataForSEOFixture struct {
 	t            *testing.T
@@ -31,6 +33,7 @@ type dataForSEOFixture struct {
 	actor, team  uuid.UUID
 	logs         bytes.Buffer
 	response     string
+	wantPassword string
 	calls        int
 	duringCheck  func()
 	extraHeaders http.Header
@@ -58,8 +61,9 @@ func (f *dataForSEOFixture) RoundTrip(r *http.Request) (*http.Response, error) {
 	f.calls++
 	login, password, ok := r.BasicAuth()
 	if !ok || login != "test-api-login" || (password != "first-marker" && password != "second-marker") ||
+		(f.wantPassword != "" && password != f.wantPassword) ||
 		r.Method != "GET" || r.URL.String() != "https://api.dataforseo.com/v3/ai_optimization/llm_mentions/locations_and_languages" ||
-		r.Body != nil || r.Header.Get("Cookie") != "" {
+		r.Body != nil || len(r.Header) != 2 || r.Header.Get("Accept") != "application/json" {
 		f.t.Fatal("expected only a Basic-authenticated free market lookup")
 	}
 	if hook := f.duringCheck; hook != nil {
@@ -133,6 +137,10 @@ func dataForSEOBody(revision uuid.UUID, password string) string {
 	return `{"login":"test-api-login","password":"` + password + `","revision":"` + revision.String() + `"}`
 }
 
+func dataForSEOMarketsBody(revision uuid.UUID) string {
+	return `{"revision":"` + revision.String() + `"}`
+}
+
 func (f *dataForSEOFixture) stored(status dataForSEOStatus, password string) string {
 	f.t.Helper()
 	conn, err := f.h.ctx.Store.GetDataForSEOConnection(f.t.Context(), f.team, f.actor)
@@ -198,9 +206,11 @@ func TestDataForSEOTeamConnectionLifecycle(t *testing.T) {
 		{"", 502, "provider_unavailable"},
 	} {
 		f.response = tc.response
-		body := f.request("PUT", "", second, tc.status)
-		if !strings.Contains(body, tc.code) || f.stored(saved, "first-marker") != original {
-			t.Fatal("failed replacement must leave the previous pair intact")
+		for _, req := range [][2]string{{"POST", "/test"}, {"PUT", ""}} {
+			body := f.request(req[0], req[1], second, tc.status)
+			if !strings.Contains(body, tc.code) || f.stored(saved, "first-marker") != original {
+				t.Fatal("failed check must leave the previous pair intact")
+			}
 		}
 	}
 	f.response = dataForSEOTestCatalog
@@ -306,6 +316,9 @@ func TestDataForSEODisconnectUnreadableConnection(t *testing.T) {
 			}
 			replacement := dataForSEOBody(current.Revision, "second-marker")
 			f.request("POST", "/test", replacement, 503)
+			if body := f.request("POST", "/markets", dataForSEOMarketsBody(current.Revision), 503); !strings.Contains(body, "encryption_unavailable") {
+				t.Fatal("unreadable connection must block market access")
+			}
 			f.request("PUT", "", replacement, 503)
 			suffix := "?revision=" + current.Revision.String()
 			f.h.ctx.Cluster = bootstrapClusterState(false)
@@ -351,15 +364,19 @@ func TestDataForSEORequiresHumanManagerThroughoutLookup(t *testing.T) {
 	body := dataForSEOBody(f.status().Revision, "first-marker")
 	f.actor = uuid.Nil
 	f.request("GET", "/status", "", 401)
+	f.request("POST", "/markets", dataForSEOMarketsBody(f.team), 401)
 	f.actor = owner
 	f.extraHeaders.Set("Authorization", "Bearer fixture")
 	f.request("GET", "/status", "", 401)
+	f.request("POST", "/markets", dataForSEOMarketsBody(f.team), 401)
 	f.extraHeaders.Del("Authorization")
 	f.extraHeaders.Set("X-Api-Key", "fixture")
 	f.request("PUT", "", body, 401)
+	f.request("POST", "/markets", dataForSEOMarketsBody(f.team), 401)
 	f.extraHeaders.Del("X-Api-Key")
 	f.h.ctx.Cluster = bootstrapClusterState(false)
 	f.request("PUT", "", body, 503)
+	f.request("POST", "/markets", dataForSEOMarketsBody(f.team), 503)
 	f.h.ctx.Cluster = nil
 	member, err := s.CreateUser(t.Context(), "member@example.test", "hash")
 	if err != nil {
@@ -368,6 +385,7 @@ func TestDataForSEORequiresHumanManagerThroughoutLookup(t *testing.T) {
 	f.actor = member
 	for _, tc := range [][3]string{
 		{"GET", "/status", ""}, {"POST", "/test", body}, {"PUT", "", body}, {"DELETE", "?revision=" + f.team.String(), ""},
+		{"POST", "/markets", dataForSEOMarketsBody(f.team)},
 	} {
 		if got := f.request(tc[0], tc[1], tc[2], 403); strings.Contains(got, "connected") || strings.Contains(got, "revision") {
 			t.Fatal("status leaked to member")
@@ -393,9 +411,23 @@ func TestDataForSEORequiresHumanManagerThroughoutLookup(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.actor = member
-	if !f.decodeStatus(f.request("PUT", "", body, 200)).Connected {
+	saved := f.decodeStatus(f.request("PUT", "", body, 200))
+	if !saved.Connected {
 		t.Fatal("active admin could not save")
 	}
+	markets := dataForSEOMarketsBody(saved.Revision)
+	f.request("POST", "/markets", markets, 200)
+	f.duringCheck = func() {
+		if _, err := s.UpdateTeamMemberRole(t.Context(), f.team, owner, member, database.TenantRoleMember); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.request("POST", "/markets", markets, 403)
+	f.request("POST", "/markets", markets, 403)
+	if f.calls != 4 {
+		t.Fatal("revoked admin performed another lookup")
+	}
+	f.actor = owner
 	f.h.ctx.Store = nil
 	f.request("GET", "/status", "", 503)
 }
@@ -420,30 +452,53 @@ func TestDataForSEOIsolationAndLateEdits(t *testing.T) {
 	first := dataForSEOBody(initial.Revision, "first-marker")
 	saved := f.decodeStatus(f.request("PUT", "", first, 200))
 	second := dataForSEOBody(saved.Revision, "second-marker")
-	for _, tc := range [][2]string{{"POST", "/test"}, {"PUT", ""}} {
+	markets := dataForSEOMarketsBody(saved.Revision)
+	lookups := [][3]string{{"POST", "/test", second}, {"PUT", "", second}, {"POST", "/markets", markets}}
+	for _, tc := range lookups {
 		f.duringCheck = func() { activate(teamB.ID) }
-		f.request(tc[0], tc[1], second, 403)
+		f.request(tc[0], tc[1], tc[2], 403)
 		if other := f.status(); other.Connected || other.Revision == initial.Revision {
 			t.Fatal("second team inherited the first team's connection")
 		}
 		f.request("PUT", "", first, 409)
 		f.team = teamA
 		f.request("GET", "/status", "", 403)
+		f.request("POST", "/markets", markets, 403)
 		f.request("DELETE", "?revision="+saved.Revision.String(), "", 403)
 		activate(teamA)
 		f.stored(saved, "first-marker")
 	}
-	if f.calls != 3 {
+	if f.calls != 4 {
 		t.Fatal("unexpected requests across teams")
 	}
-	for _, tc := range [][2]string{{"POST", "/test"}, {"PUT", ""}} {
+	for _, tc := range lookups {
 		f.duringCheck = func() {
 			activate(teamB.ID)
 			activate(teamA)
 		}
-		f.request(tc[0], tc[1], second, 409)
+		f.request(tc[0], tc[1], tc[2], 409)
 		f.stored(saved, "first-marker")
 	}
+	// A rejected or unavailable provider must not mask a change of team,
+	// even if the user returns to their original team during validation.
+	for _, response := range []string{`{"status_code":40100,"status_message":"private-marker"}`, ""} {
+		f.response = response
+		for _, tc := range lookups {
+			f.duringCheck = func() { activate(teamB.ID) }
+			f.request(tc[0], tc[1], tc[2], 403)
+			activate(teamA)
+			f.duringCheck = func() {
+				activate(teamB.ID)
+				activate(teamA)
+			}
+			f.request(tc[0], tc[1], tc[2], 409)
+			f.stored(saved, "first-marker")
+		}
+	}
+	if _, total, err := s.ListTeamAuditEntries(t.Context(), teamA, "dataforseo.replaced", 10, 0); err != nil || total != 0 {
+		t.Fatal("stale lookup recorded a replacement")
+	}
+	f.response = dataForSEOTestCatalog
 	// Commit a disconnect before the pending replacement receives its result.
 	f.duringCheck = func() {
 		f.request("DELETE", "?revision="+saved.Revision.String(), "", 200)
@@ -451,5 +506,93 @@ func TestDataForSEOIsolationAndLateEdits(t *testing.T) {
 	f.request("PUT", "", second, 409)
 	if f.status().Connected {
 		t.Fatal("late replacement restored a disconnected pair")
+	}
+}
+
+func TestDataForSEOMarketsRequireExplicitRequestAndSavedRevision(t *testing.T) {
+	t.Parallel()
+	f := newDataForSEOFixture(t)
+	start := f.status()
+	old := dataForSEOMarketsBody(start.Revision)
+	if body := f.request("POST", "/markets", old, 409); !strings.Contains(body, "stale_revision") {
+		t.Fatal("missing connection must require a fresh status")
+	}
+	saved := f.decodeStatus(f.request("PUT", "", dataForSEOBody(start.Revision, "first-marker"), 200))
+	before := f.stored(saved, "first-marker")
+	body := dataForSEOMarketsBody(saved.Revision)
+	f.request("GET", "/markets", "", 405)
+	f.request("POST", "/markets", old, 409)
+	f.request("POST", "/markets?extra=1", body, 400)
+	for _, invalid := range []string{
+		"", "{}", dataForSEOMarketsBody(uuid.Nil), `{"revision":"invalid"}`, body + "{}", body + strings.Repeat(" ", 8<<10),
+		dataForSEOBody(saved.Revision, "second-marker"),
+		strings.Replace(body, "{", `{"login":"",`, 1),
+		strings.Replace(body, "{", `{"domain":"example.com",`, 1),
+		strings.Replace(body, "{", `{"revision":null,`, 1),
+	} {
+		f.request("POST", "/markets", invalid, 400)
+	}
+	if f.calls != 1 {
+		t.Fatal("only the save should have used the provider")
+	}
+	f.wantPassword = "first-marker"
+	result := f.request("POST", "/markets", body, 200)
+	var got struct {
+		TeamID   uuid.UUID           `json:"team_id"`
+		Revision uuid.UUID           `json:"revision"`
+		Markets  []dataforseo.Market `json:"markets"`
+	}
+	if json.UnmarshalStrict([]byte(result), &got) != nil || got.TeamID != f.team || got.Revision != saved.Revision ||
+		len(got.Markets) != 1 || got.Markets[0].LocationCode != 2276 || got.Markets[0].LocationName != "Germany" ||
+		got.Markets[0].LanguageCode != "de" || !slices.Equal(got.Markets[0].Platforms, []string{"google", "chat_gpt"}) || f.calls != 2 {
+		t.Fatal("expected one free lookup with only the requested team's supported choices")
+	}
+
+	for _, tc := range []struct {
+		response string
+		status   int
+		code     string
+	}{
+		{`{"status_code":40100,"status_message":"private-marker"}`, 422, "credentials_rejected"},
+		{strings.Replace(dataForSEOTestCatalog, "Germany", "<private-marker>", 1), 502, "provider_unavailable"},
+		{"", 502, "provider_unavailable"},
+	} {
+		f.response = tc.response
+		failure := f.request("POST", "/markets", body, tc.status)
+		if !strings.Contains(failure, tc.code) || strings.Contains(failure, "markets") {
+			t.Fatal("unexpected provider error or partial results")
+		}
+	}
+	_, total, err := f.h.ctx.Store.ListTeamAuditEntries(t.Context(), f.team, "", 10, 0)
+	if err != nil || total != 1 || f.stored(saved, "first-marker") != before || f.calls != 5 {
+		t.Fatal("market lookup changed the saved connection, audit or request count")
+	}
+}
+
+func TestDataForSEOMarketsDiscardLateResults(t *testing.T) {
+	t.Parallel()
+	f := newDataForSEOFixture(t)
+	saved := f.decodeStatus(f.request("PUT", "", dataForSEOBody(f.status().Revision, "first-marker"), 200))
+	body := dataForSEOMarketsBody(saved.Revision)
+	f.duringCheck = func() { f.h.ctx.Cluster = bootstrapClusterState(false) }
+	f.request("POST", "/markets", body, 503)
+	f.h.ctx.Cluster = nil
+
+	f.duringCheck = func() {
+		f.request("PUT", "", dataForSEOBody(saved.Revision, "second-marker"), 200)
+	}
+	if failure := f.request("POST", "/markets", body, 409); !strings.Contains(failure, "stale_revision") || strings.Contains(failure, "Germany") {
+		t.Fatal("late lookup survived credential rotation")
+	}
+	f.request("POST", "/markets", body, 409)
+	revision := f.status().Revision
+	f.wantPassword = "second-marker"
+	f.request("POST", "/markets", dataForSEOMarketsBody(revision), 200)
+	f.duringCheck = func() {
+		f.request("DELETE", "?revision="+revision.String(), "", 200)
+	}
+	f.request("POST", "/markets", dataForSEOMarketsBody(revision), 409)
+	if f.status().Connected || f.calls != 6 {
+		t.Fatal("disconnect or stale revision allowed another lookup")
 	}
 }

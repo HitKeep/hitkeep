@@ -1,8 +1,13 @@
 <app-page-frame>
-    @if (scope(); as team) { @let connection = currentStatus(); @let busy = pending();
-    <app-settings-card class="max-w-3xl wrap-anywhere" titleId="dataforseo-heading" icon="pi pi-database" [title]="'integration.dataforseo.connection' | transloco" [subtitle]="team.name">
-        <div settings-card-header class="max-w-full shrink-0">
-            @if (connection) {
+    @let team = scope(); @if (team || needsAccess()) { @let connection = currentStatus(); @let busy = refreshing() ? 'load' : pending();
+    <app-settings-card class="max-w-3xl wrap-anywhere" titleId="dataforseo-heading" icon="pi pi-database" [title]="'integration.dataforseo.connection' | transloco" [subtitle]="team?.name ?? ''">
+        <div settings-card-header class="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 max-sm:w-full max-sm:justify-between">
+            @if (team) {
+            <a pButton class="min-h-11 max-w-full whitespace-normal" [href]="docsURL()" target="_blank" rel="noopener noreferrer" severity="secondary" [outlined]="true">
+                <span pButtonLabel class="min-w-0 whitespace-normal">{{ 'integration.dataforseo.docs' | transloco }}</span>
+                <i pButtonIcon class="pi pi-external-link" aria-hidden="true"></i>
+            </a>
+            } @if (connection) {
             <p-tag
                 [severity]="!connection.available ? 'warn' : connection.connected ? 'success' : 'secondary'"
                 [value]="(!connection.available ? 'integration.dataforseo.unavailable' : connection.connected ? 'integration.dataforseo.connected' : 'integration.dataforseo.disconnected') | transloco"
@@ -13,18 +18,49 @@
         <div settings-card-body class="flex min-w-0 flex-col gap-4 text-sm leading-relaxed">
             @if (busy) {
             <span role="status" [class.sr-only]="busy !== 'load'">{{ 'common.loading' | transloco }}</span>
-            } @if (connection) { @if (!connection.available) {
-            <p-message severity="warn" role="alert">{{ (connection.connected ? 'integration.dataforseo.unreadable' : 'integration.dataforseo.errors.encryption') | transloco }}</p-message>
-            } @if (connection.last_checked_at; as date) {
+            } @else if (needsAccess()) {
+            <p-message severity="error" role="alert">{{ 'integration.dataforseo.errors.access' | transloco }}</p-message>
+            } @if (team && connection?.last_checked_at; as date) {
             <dl class="m-0 flex flex-wrap gap-x-3 gap-y-1">
                 <dt class="font-medium">{{ 'integration.dataforseo.verified' | transloco }}</dt>
                 <dd class="m-0 text-muted-color"><time [attr.datetime]="date">{{ date | translocoDate: { dateStyle: 'medium', timeStyle: 'short' } }}</time></dd>
             </dl>
+            } @if (team && (connection || errorKey()) && mode() !== 'confirm') {
+            <p class="m-0">{{ 'integration.dataforseo.scope' | transloco }}</p>
+            } @if (connection && team) { @if (!connection.available) {
+            <p-message #guidance tabindex="-1" severity="warn" role="alert">{{ encryptionGuidance() | transloco }}</p-message>
             } @if (mode() === 'confirm') {
             <p-message severity="warn" role="alert">{{ 'integration.dataforseo.confirm' | transloco: { team: team.name } }}</p-message>
-            } @else if (connection.available) {
-            <p class="m-0">{{ 'integration.dataforseo.scope' | transloco }}</p>
-            @if (mode() === 'edit') {
+            } @else if (connection.available) { @if (connection.connected && mode() === 'summary') {
+            <div class="border-t border-surface pt-3">
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <button
+                        pButton
+                        type="button"
+                        class="min-h-11 max-w-full whitespace-normal"
+                        severity="secondary"
+                        [outlined]="true"
+                        [disabled]="!!busy"
+                        [loading]="busy === 'markets'"
+                        aria-controls="dataforseo-markets"
+                        aria-describedby="dataforseo-markets-hint"
+                        [attr.aria-expanded]="!!markets()"
+                        (click)="markets() ? closeMarkets() : loadMarkets()"
+                    >
+                        {{ (markets() ? 'integration.dataforseo.markets.hide' : 'integration.dataforseo.markets.load') | transloco }}
+                    </button>
+                    @if (busy === 'markets') {
+                    <button pButton type="button" class="min-h-11" severity="secondary" [text]="true" (click)="closeMarkets()">{{ 'common.actions.cancel' | transloco }}</button>
+                    }
+                    <span id="dataforseo-markets-hint" class="min-w-0 flex-1 basis-60 text-muted-color">{{ 'integration.dataforseo.markets.hint' | transloco }}</span>
+                </div>
+                <div id="dataforseo-markets" [attr.aria-busy]="busy === 'markets'">
+                    @if (markets(); as rows) {
+                    <app-dataforseo-markets [markets]="rows" />
+                    }
+                </div>
+            </div>
+            } @if (mode() === 'edit') {
             <form #editor id="dataforseo-form" class="flex min-w-0 flex-col gap-4" autocomplete="off" method="post" novalidate aria-labelledby="dataforseo-heading" (submit)="$event.preventDefault(); submit('save')">
                 <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                     <span class="text-muted-color">{{ 'integration.dataforseo.instructions' | transloco }}</span>
@@ -37,6 +73,7 @@
                     <div class="grid min-w-0 gap-2">
                         <label class="font-medium" for="dataforseo-login">{{ 'integration.dataforseo.login' | transloco }}</label>
                         <input
+                            #login
                             pInputText
                             id="dataforseo-login"
                             type="text"
@@ -76,28 +113,30 @@
                     </div>
                 </fieldset>
             </form>
-            } } } @if (error(); as key) {
+            } } } @if (errorKey(); as key) {
             <p-message severity="error" role="alert">{{ key | transloco }}</p-message>
             } @if (success(); as key) {
             <p-message severity="success" role="status">{{ key | transloco }}</p-message>
             }
         </div>
 
-        @if (connection ? connection.available || connection.connected : !busy) {
+        @if (connection ? connection.available || connection.connected : !busy && (needsAccess() || errorKey())) {
         <div settings-card-footer class="flex w-full min-w-0 flex-wrap justify-end gap-2 **:whitespace-normal">
             @if (connection) { @if (mode() !== 'summary') {
-            <button pButton type="button" class="settings-action-btn min-h-11 sm:mr-auto" severity="secondary" [text]="true" [disabled]="busy === 'save' || busy === 'disconnect'" (click)="cancel()">{{ 'common.actions.cancel' | transloco }}</button>
+            <button #cancelButton pButton type="button" class="settings-action-btn min-h-11 sm:mr-auto" severity="secondary" [text]="true" [disabled]="busy === 'save' || busy === 'disconnect'" (click)="cancel()">
+                {{ 'common.actions.cancel' | transloco }}
+            </button>
             } @if (mode() === 'confirm') {
             <button pButton type="button" class="settings-action-btn min-h-11" severity="danger" [disabled]="!!busy" [loading]="busy === 'disconnect'" (click)="disconnect()">{{ 'integration.dataforseo.confirmDisconnect' | transloco }}</button>
             } @else if (mode() === 'edit' && connection.available) {
             <button pButton type="button" class="settings-action-btn min-h-11" severity="secondary" [outlined]="true" [disabled]="!!busy" [loading]="busy === 'test'" (click)="submit('test')">{{ 'integration.dataforseo.test' | transloco }}</button>
             <button pButton type="submit" form="dataforseo-form" class="settings-action-btn min-h-11" [disabled]="!!busy" [loading]="busy === 'save'">{{ 'integration.dataforseo.save' | transloco }}</button>
             } @else { @if (connection.connected) {
-            <button pButton type="button" class="settings-action-btn min-h-11 sm:mr-auto" severity="danger" [outlined]="true" (click)="changeMode('confirm')">{{ 'integration.dataforseo.disconnect' | transloco }}</button>
+            <button #disconnectButton pButton type="button" class="settings-action-btn min-h-11 sm:mr-auto" severity="danger" [outlined]="true" (click)="changeMode('confirm')">{{ 'integration.dataforseo.disconnect' | transloco }}</button>
             } @if (connection.available) {
-            <button pButton type="button" class="settings-action-btn min-h-11" (click)="changeMode('edit')">{{ (connection.connected ? 'integration.dataforseo.replace' : 'integration.dataforseo.connect') | transloco }}</button>
+            <button #editButton pButton type="button" class="settings-action-btn min-h-11" (click)="changeMode('edit')">{{ (connection.connected ? 'integration.dataforseo.replace' : 'integration.dataforseo.connect') | transloco }}</button>
             } } } @else if (!busy) {
-            <button pButton type="button" class="settings-action-btn min-h-11" severity="secondary" [outlined]="true" (click)="reload()">{{ 'common.actions.retry' | transloco }}</button>
+            <button pButton type="button" class="settings-action-btn min-h-11" severity="secondary" [outlined]="true" (click)="retry()">{{ 'common.actions.retry' | transloco }}</button>
             }
         </div>
         }

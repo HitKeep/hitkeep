@@ -17,12 +17,15 @@ import (
 	"hitkeep/server/shared"
 )
 
+const dataForSEOMarketsPattern = "POST /api/user/teams/{id}/integrations/dataforseo/markets"
+
 func (h *handler) registerDataForSEO(mux *http.ServeMux, transport http.RoundTripper) {
 	config := shared.HandlerConfig{TeamCap: auth.CapTeamManageIntegrations, HumanOnly: true, RateLimiter: h.ctx.ApiLimiter}
 	handle := h.handleDataForSEO(transport)
 	mux.HandleFunc("GET /api/user/teams/{id}/integrations/dataforseo/status", h.ctx.Handler(config, handle))
 	config.RateLimiter = h.ctx.AuthLimiter
 	mux.HandleFunc("POST /api/user/teams/{id}/integrations/dataforseo/test", h.ctx.Handler(config, handle))
+	mux.HandleFunc(dataForSEOMarketsPattern, h.ctx.Handler(config, handle))
 	mux.HandleFunc("PUT /api/user/teams/{id}/integrations/dataforseo", h.ctx.Handler(config, handle))
 	mux.HandleFunc("DELETE /api/user/teams/{id}/integrations/dataforseo", h.ctx.Handler(config, handle))
 }
@@ -93,6 +96,29 @@ func (h *handler) handleDataForSEO(transport http.RoundTripper) http.HandlerFunc
 			return
 		}
 		key := h.ctx.Config.PersistentJWTSecret()
+		if r.Pattern == dataForSEOMarketsPattern {
+			if revision != conn.Revision || conn.EncryptedCredentials == "" {
+				writeDataForSEOError(ctx, w, database.ErrDataForSEOStale)
+				return
+			}
+			saved, err := dataforseo.OpenCredentials(key, teamID, revision, conn.EncryptedCredentials)
+			if err != nil {
+				writeDataForSEOError(ctx, w, errDataForSEOEncryption)
+				return
+			}
+			markets, lookupErr := saved.Markets(ctx, transport)
+			if err := h.confirmDataForSEOLookup(ctx, teamID, actorID, conn); err != nil {
+				writeDataForSEOError(ctx, w, err)
+				return
+			}
+			if lookupErr != nil {
+				writeDataForSEOError(ctx, w, lookupErr)
+				return
+			}
+			shared.WriteJSON(ctx, w, http.StatusOK, map[string]any{"team_id": teamID, "revision": revision, "markets": markets})
+			return
+		}
+
 		// Disconnect only clears an existing pair. The store rechecks the
 		// snapshot and authority without needing to open the ciphertext.
 		if r.Method != http.MethodDelete {
@@ -113,18 +139,25 @@ func (h *handler) handleDataForSEO(transport http.RoundTripper) http.HandlerFunc
 		}
 		next := database.DataForSEOConnection{Revision: uuid.New()}
 		if r.Method != http.MethodDelete {
-			err = pair.Check(ctx, transport)
-			if h.ctx.Cluster != nil && !h.ctx.Cluster.IsLeader() {
+			lookupErr := pair.Check(ctx, transport)
+			// A failed save, like a test, will not reach the store's write check.
+			// A stale team or revision takes precedence over a provider error.
+			if lookupErr != nil || r.Method == http.MethodPost {
+				if err := h.confirmDataForSEOLookup(ctx, teamID, actorID, conn); err != nil {
+					writeDataForSEOError(ctx, w, err)
+					return
+				}
+			} else if h.ctx.Cluster != nil && !h.ctx.Cluster.IsLeader() {
 				writeDataForSEOError(ctx, w, errDataForSEONode)
 				return
 			}
-			if err != nil {
-				writeDataForSEOError(ctx, w, err)
+			if lookupErr != nil {
+				writeDataForSEOError(ctx, w, lookupErr)
 				return
 			}
 			checked := time.Now().UTC().Truncate(time.Microsecond)
 			if r.Method == http.MethodPost {
-				h.finishDataForSEOTest(w, r, teamID, actorID, conn, checked)
+				shared.WriteJSON(ctx, w, http.StatusOK, map[string]any{"team_id": teamID, "revision": revision, "checked_at": checked})
 				return
 			}
 			next.LastCheckedAt = &checked
@@ -142,20 +175,20 @@ func (h *handler) handleDataForSEO(transport http.RoundTripper) http.HandlerFunc
 	}
 }
 
-// The read-only test needs the same post-lookup authority and revision
+// Read-only lookups need the same post-lookup authority and revision
 // checks that the store performs transactionally for saves.
-func (h *handler) finishDataForSEOTest(w http.ResponseWriter, r *http.Request, teamID, actorID uuid.UUID, previous database.DataForSEOConnection, checked time.Time) {
-	ctx := r.Context()
+func (h *handler) confirmDataForSEOLookup(ctx context.Context, teamID, actorID uuid.UUID, previous database.DataForSEOConnection) error {
+	if h.ctx.Cluster != nil && !h.ctx.Cluster.IsLeader() {
+		return errDataForSEONode
+	}
 	conn, err := h.ctx.Store.GetDataForSEOConnection(ctx, teamID, actorID)
 	if err != nil {
-		writeDataForSEOError(ctx, w, err)
-		return
+		return err
 	}
 	if !conn.Matches(previous) {
-		writeDataForSEOError(ctx, w, database.ErrDataForSEOStale)
-		return
+		return database.ErrDataForSEOStale
 	}
-	shared.WriteJSON(ctx, w, http.StatusOK, map[string]any{"team_id": teamID, "revision": conn.Revision, "checked_at": checked})
+	return nil
 }
 
 func readDataForSEORequest(w http.ResponseWriter, r *http.Request) (dataforseo.Credentials, uuid.UUID, error) {
@@ -171,14 +204,26 @@ func readDataForSEORequest(w http.ResponseWriter, r *http.Request) (dataforseo.C
 		return dataforseo.Credentials{}, revision, nil
 	}
 
+	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || media != "application/json" || r.URL.RawQuery != "" {
+		return dataforseo.Credentials{}, uuid.Nil, errDataForSEORequest
+	}
+	body := http.MaxBytesReader(w, r.Body, 8<<10)
+	if r.Pattern == dataForSEOMarketsPattern {
+		var input struct {
+			Revision uuid.UUID `json:"revision"`
+		}
+		if json.UnmarshalReadStrict(body, &input) != nil || input.Revision == uuid.Nil {
+			return dataforseo.Credentials{}, uuid.Nil, errDataForSEORequest
+		}
+		return dataforseo.Credentials{}, input.Revision, nil
+	}
 	var input struct {
 		Login    string    `json:"login"`
 		Password string    `json:"password"`
 		Revision uuid.UUID `json:"revision"`
 	}
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/json" || r.URL.RawQuery != "" ||
-		json.UnmarshalReadStrict(http.MaxBytesReader(w, r.Body, 8<<10), &input) != nil || input.Revision == uuid.Nil {
+	if json.UnmarshalReadStrict(body, &input) != nil || input.Revision == uuid.Nil {
 		return dataforseo.Credentials{}, uuid.Nil, errDataForSEORequest
 	}
 	pair, err := dataforseo.NewCredentials(input.Login, input.Password)

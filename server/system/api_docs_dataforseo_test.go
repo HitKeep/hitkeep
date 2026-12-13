@@ -16,7 +16,8 @@ func TestDataForSEOOpenAPIKeepsCredentialsWriteOnlyWithoutAI(t *testing.T) {
 		schema := requireMap(t, requireMap(t, content, "application/json"), "schema")
 		return requireMap(t, schema, "properties")
 	}
-	for method, suffix := range map[string]string{"get": "/status", "post": "/test", "put": "", "delete": ""} {
+	for _, route := range [][2]string{{"get", "/status"}, {"post", "/test"}, {"post", "/markets"}, {"put", ""}, {"delete", ""}} {
+		method, suffix := route[0], route[1]
 		operation := requireMap(t, requireMap(t, paths, base+suffix), method)
 		security := operation["security"].([]any)
 		if len(security) != 1 || security[0].(map[string]any)["cookieAuth"] == nil {
@@ -36,7 +37,21 @@ func TestDataForSEOOpenAPIKeepsCredentialsWriteOnlyWithoutAI(t *testing.T) {
 		if !slices.Contains(codes, "service_unavailable") || slices.Contains(codes, "encryption_unavailable") != lookup {
 			t.Fatalf("unexpected %s availability errors", method)
 		}
-		if lookup {
+		if suffix == "/markets" {
+			input := properties(requireMap(t, operation, "requestBody"))
+			if len(input) != 1 || input["revision"] == nil || len(output) != 3 || responses["422"] == nil || responses["502"] == nil {
+				t.Fatal("market lookup must take only the saved revision and document provider failures")
+			}
+			item := requireMap(t, requireMap(t, output, "markets"), "items")
+			choice := requireMap(t, item, "properties")
+			if len(choice) != 4 || choice["location_code"] == nil || choice["location_name"] == nil || choice["language_code"] == nil {
+				t.Fatal("unexpected market fields")
+			}
+			platform := requireMap(t, requireMap(t, choice, "platforms"), "items")
+			if !slices.Equal(platform["enum"].([]string), []string{"google", "chat_gpt"}) {
+				t.Fatal("unexpected market platforms")
+			}
+		} else if lookup {
 			input := properties(requireMap(t, operation, "requestBody"))
 			if input["revision"] == nil || requireMap(t, input, "login")["writeOnly"] != true || requireMap(t, input, "password")["writeOnly"] != true {
 				t.Fatalf("unexpected %s credential schema", method)

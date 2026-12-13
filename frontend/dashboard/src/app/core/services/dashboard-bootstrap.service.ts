@@ -42,11 +42,15 @@ export class DashboardBootstrapService {
     load() {
         this.isLoading.set(true);
         const context = new HttpContext().set(SKIP_AUTH_REDIRECT, true);
-        return this.http.get<DashboardBootstrap>('/api/user/bootstrap', { context }).pipe(
-            timeout({ first: ROUTE_CRITICAL_REQUEST_TIMEOUT_MS }),
+        return this.fetch({ context }).pipe(
             tap((bootstrap) => this.applyBootstrap(bootstrap)),
             finalize(() => this.isLoading.set(false))
         );
+    }
+
+    /** Read without hydrating the dashboard until the caller has checked the current context. */
+    fetch(options: { context?: HttpContext; cache?: RequestCache; transferCache?: boolean }) {
+        return this.http.get<DashboardBootstrap>('/api/user/bootstrap', options).pipe(timeout({ first: ROUTE_CRITICAL_REQUEST_TIMEOUT_MS }));
     }
 
     applyBootstrap(bootstrap: DashboardBootstrap) {
