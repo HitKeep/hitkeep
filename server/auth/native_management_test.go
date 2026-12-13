@@ -266,10 +266,7 @@ func TestNativeManagementPrimaryCompletesOnlyAfterAllMFA(t *testing.T) {
 			if err := store.EnableUserTOTP(t.Context(), id, secret); err != nil {
 				t.Fatal(err)
 			}
-			code, err := security.GenerateCurrentTOTPCode(secret, time.Now())
-			if err != nil {
-				t.Fatal(err)
-			}
+			var recoveryCode string
 			fixture, err := testutil.NewPasskeyFixture()
 			if err != nil {
 				t.Fatal(err)
@@ -284,8 +281,8 @@ func TestNativeManagementPrimaryCompletesOnlyAfterAllMFA(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				code = codes[0]
-				hash, err := security.HashRecoveryCode(code)
+				recoveryCode = codes[0]
+				hash, err := security.HashRecoveryCode(recoveryCode)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -323,13 +320,17 @@ func TestNativeManagementPrimaryCompletesOnlyAfterAllMFA(t *testing.T) {
 			}
 			completed := httptest.NewRecorder()
 			switch factor {
-			case "totp", "recovery_code":
-				body, _ := json.Marshal(mfaTotpVerifyRequest{ChallengeToken: challenge.ChallengeToken, Code: code})
-				if factor == "totp" {
-					h.handleMFATOTPVerify()(completed, deletionJSONRequest("/api/auth/mfa/totp/verify", body))
-				} else {
-					h.handleMFARecoveryCodeVerify()(completed, deletionJSONRequest("/api/auth/mfa/recovery-code/verify", body))
+			case "totp":
+				// Password verification can cross a strict TOTP boundary.
+				code, err := security.GenerateCurrentTOTPCode(secret, time.Now())
+				if err != nil {
+					t.Fatal(err)
 				}
+				body, _ := json.Marshal(mfaTotpVerifyRequest{ChallengeToken: challenge.ChallengeToken, Code: code})
+				h.handleMFATOTPVerify()(completed, deletionJSONRequest("/api/auth/mfa/totp/verify", body))
+			case "recovery_code":
+				body, _ := json.Marshal(mfaTotpVerifyRequest{ChallengeToken: challenge.ChallengeToken, Code: recoveryCode})
+				h.handleMFARecoveryCodeVerify()(completed, deletionJSONRequest("/api/auth/mfa/recovery-code/verify", body))
 			case "passkey":
 				credential, err := fixture.AssertionResponse(challenge.Passkey.Challenge, "https://example.test", "example.test", id[:], 1, true)
 				if err != nil {
