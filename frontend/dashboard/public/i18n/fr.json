@@ -3918,6 +3918,8 @@
             "verified": "Dernière vérification",
             "scope": "HitKeep utilise cette connexion uniquement pour la visibilité et les citations dans les réponses d’IA. Le test, l’enregistrement et le chargement des marchés sont gratuits. Ces identifiants donnent accès à toutes les API DataForSEO.",
             "instructions": "Copiez les identifiants depuis « API Access ». Le mot de passe de votre compte est différent.",
+            "signup": "Créer un compte DataForSEO",
+            "commission": "HitKeep peut recevoir une commission si vous vous inscrivez ici et effectuez un achat.",
             "apiAccess": "DataForSEO API Access",
             "login": "Identifiant API",
             "password": "Mot de passe API",

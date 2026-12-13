@@ -3918,6 +3918,8 @@
             "verified": "Zuletzt geprüft",
             "scope": "HitKeep nutzt die Verbindung nur für KI-Sichtbarkeit und Quellenangaben. Tests, Speichern und das Laden der Märkte sind kostenlos. Die Zugangsdaten gelten für alle DataForSEO-APIs.",
             "instructions": "Kopiere die API-Zugangsdaten aus „API Access“. Dein Kontopasswort ist ein anderes.",
+            "signup": "DataForSEO-Konto erstellen",
+            "commission": "Wenn du dich hier registrierst und etwas kaufst, erhält HitKeep möglicherweise eine Provision.",
             "apiAccess": "DataForSEO API Access",
             "login": "API-Login",
             "password": "API-Passwort",

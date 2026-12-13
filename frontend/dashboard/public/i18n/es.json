@@ -3918,6 +3918,8 @@
             "verified": "Última verificación",
             "scope": "HitKeep solo usa esta conexión para medir la visibilidad y las citas en respuestas de IA. Probar, guardar y cargar mercados es gratis. Las credenciales dan acceso a todas las API de DataForSEO.",
             "instructions": "Copia las credenciales de «API Access». La contraseña de tu cuenta es distinta.",
+            "signup": "Crear una cuenta de DataForSEO",
+            "commission": "HitKeep puede recibir una comisión si te registras aquí y realizas una compra.",
             "apiAccess": "DataForSEO API Access",
             "login": "Usuario de la API",
             "password": "Contraseña de la API",

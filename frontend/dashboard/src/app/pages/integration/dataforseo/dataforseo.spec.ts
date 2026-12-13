@@ -556,6 +556,12 @@ describe('DataForSEO team settings', () => {
         expect(input('password').type).toBe('password');
         expect(input('password').autocomplete).toBe('new-password');
         expect(input('login').autocomplete).toBe('off');
+        const signup = root.querySelector<HTMLAnchorElement>('a[rel~="sponsored"]')!;
+        expect(signup.href).toBe('https://hitkeep.com/go/dataforseo/');
+        expect(signup.textContent.trim()).toBe(labels.signup);
+        expect(signup.getAttribute('referrerpolicy')).toBe('no-referrer');
+        expect(signup.relList.contains('noreferrer')).toBe(true);
+        expect(signup.parentElement!.textContent).toContain(labels.commission);
         const link = root.querySelector<HTMLAnchorElement>('form a')!;
         expect(link.href).toBe('https://app.dataforseo.com/api-access');
         expect(link.rel).toContain('noreferrer');
@@ -629,8 +635,10 @@ describe('DataForSEO team settings', () => {
         await fixture.whenStable();
         expect(password.value).toBe('');
         expect(root.textContent).toContain(labels.saved);
+        expect(root.querySelector('a[rel~="sponsored"]')).toBeNull();
         expect(root.querySelector('time')?.dateTime).toBe(saved.last_checked_at);
         await click(labels.replace);
+        expect(root.querySelector('a[rel~="sponsored"]')).toBeNull();
         expect(input('login').value).toBe('');
         expect(input('password').value).toBe('');
         await fill();
