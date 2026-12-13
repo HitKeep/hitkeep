@@ -59,14 +59,14 @@ func hasCrawlerMarker(s string) bool {
 // Ingest exclusions need stronger evidence than the substring matches used for
 // analytics. Keep only explicitly named bot products from autonomous categories.
 // In particular, a browser or assistant appearing in the catalog is not enough.
-var crawlerProducts = sync.OnceValue(func() map[string]struct{} {
-	products := make(map[string]struct{})
+var crawlerProducts = sync.OnceValue(func() map[string]string {
+	products := make(map[string]string)
 	for _, m := range botMatchers() {
 		if m.identity.Category != CategorySearchIndexer && m.identity.Category != CategoryTrainingCrawler {
 			continue
 		}
 		if hasCrawlerMarker(m.token) {
-			products[m.token] = struct{}{}
+			products[m.token] = m.identity.Name
 		}
 	}
 	return products
@@ -75,20 +75,39 @@ var crawlerProducts = sync.OnceValue(func() map[string]struct{} {
 // IsDeclaredCrawler matches a whole crawler product, optionally followed by a version.
 // A product mentioned only inside another name or a URL must not discard a visit.
 func IsDeclaredCrawler(userAgent string) bool {
+	return DeclaredCrawlerProduct(userAgent) != ""
+}
+
+// DeclaredCrawlerProduct returns only a catalog name. Never retain an arbitrary
+// field from the request, which could include identifiers or a unique version.
+func DeclaredCrawlerProduct(userAgent string) string {
 	normalized := strings.ToLower(userAgent)
 	if !hasCrawlerMarker(normalized) {
-		return false
+		return ""
 	}
 	products := crawlerProducts()
 	for field := range strings.FieldsFuncSeq(normalized, func(r rune) bool {
 		return r == ' ' || r == '\t' || r == ';' || r == '(' || r == ')' || r == ','
 	}) {
 		product, _, _ := strings.Cut(field, "/")
-		if _, found := products[product]; found {
-			return true
+		if name, found := products[product]; found {
+			return name
 		}
 	}
-	return false
+	return ""
+}
+
+var knownCrawlerProducts = sync.OnceValue(func() map[string]bool {
+	names := make(map[string]bool)
+	for _, name := range crawlerProducts() {
+		names[name] = true
+	}
+	return names
+})
+
+// KnownCrawlerProduct restricts stored counters to the same finite vocabulary.
+func KnownCrawlerProduct(name string) bool {
+	return knownCrawlerProducts()[name]
 }
 
 func ClassifyResourceType(contentType string) string {

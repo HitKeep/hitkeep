@@ -35,6 +35,7 @@ func TestBrowserIngestCrawlerSignals(t *testing.T) {
 	const browser = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 	const crawler = browser + "; compatible; OAI-SearchBot/1.4; +https://openai.com/searchbot"
 	id := uuid.NewV7().String()
+	start := time.Now()
 	for _, route := range []struct{ path, body string }{
 		{"/ingest", `{"path":"/","referrer":"https://chatgpt.com/","ua":%q}`},
 		{"/ingest/event", `{"n":"click","ua":%q}`},
@@ -48,6 +49,7 @@ func TestBrowserIngestCrawlerSignals(t *testing.T) {
 			{"proxy header", crawler, browser, true, true},
 			{"direct header", crawler, browser, false, true},
 			{"tracker only", browser, crawler, false, true},
+			{"both declared", crawler, "GPTBot/1.0", false, true},
 			{"browser", browser, browser, true, false},
 			{"assistant", "ChatGPT-User/1.0", browser, false, false},
 		} {
@@ -78,6 +80,23 @@ func TestBrowserIngestCrawlerSignals(t *testing.T) {
 				}
 			})
 		}
+	}
+	report, err := store.GetExcludedCrawlers(t.Context(), site, start, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var totals [4]int64
+	for _, row := range report.Rows {
+		if row.Product != "OAI-SearchBot" {
+			t.Fatalf("unexpected crawler product %q", row.Product)
+		}
+		totals[0] += row.Pageviews
+		totals[1] += row.Events
+		totals[2] += row.WebVitals
+		totals[3] += row.VisibleTime
+	}
+	if totals != [4]int64{4, 4, 4, 2} {
+		t.Fatalf("excluded browser requests = %v", totals)
 	}
 }
 

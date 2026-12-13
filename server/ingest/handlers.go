@@ -702,14 +702,21 @@ func (h *handler) decodeBrowserPayload(w http.ResponseWriter, r *http.Request, p
 	return true
 }
 
-func (h *handler) allowBrowserTraffic(w http.ResponseWriter, r *http.Request, siteID uuid.UUID, traffic blocking.TrafficExclusionContext) bool {
+func (h *handler) allowBrowserTraffic(w http.ResponseWriter, r *http.Request, siteID uuid.UUID, signal database.ExcludedCrawlerSignal, traffic blocking.TrafficExclusionContext) bool {
 	// A crawler can run the tracker with a generic navigator.userAgent while
 	// declaring its identity in the HTTP header (or vice versa).
 	header := r.UserAgent()
-	crawler := aianalytics.IsDeclaredCrawler(header) ||
-		(traffic.UserAgent != header && aianalytics.IsDeclaredCrawler(traffic.UserAgent))
-	if crawler || (h.ctx.IPFilter != nil && h.ctx.IPFilter.EvaluateTraffic(siteID, traffic).Blocked) {
+	product := aianalytics.DeclaredCrawlerProduct(header)
+	if product == "" && traffic.UserAgent != header {
+		product = aianalytics.DeclaredCrawlerProduct(traffic.UserAgent)
+	}
+	if product != "" || (h.ctx.IPFilter != nil && h.ctx.IPFilter.EvaluateTraffic(siteID, traffic).Blocked) {
 		h.recordRejection()
+		if product != "" && h.ctx.Store != nil {
+			if err := h.ctx.Store.RecordExcludedCrawler(r.Context(), siteID, product, signal); err != nil && r.Context().Err() == nil {
+				shared.LoggerFromContext(r.Context()).Warn("Could not record excluded crawler count", "error", err)
+			}
+		}
 		w.WriteHeader(http.StatusAccepted)
 		return false
 	}
@@ -757,7 +764,7 @@ func (h *handler) handleIngestLeader(w http.ResponseWriter, r *http.Request) {
 		payload.Referrer = sanitizeReferrer(payload.Referrer)
 	}
 	resolvedUA := trafficUserAgent(payload.UserAgent, r.UserAgent())
-	if !h.allowBrowserTraffic(w, r, site.ID, blocking.TrafficExclusionContext{UserAgent: resolvedUA, Path: payload.Path}) {
+	if !h.allowBrowserTraffic(w, r, site.ID, database.ExcludedPageview, blocking.TrafficExclusionContext{UserAgent: resolvedUA, Path: payload.Path}) {
 		return
 	}
 
@@ -899,7 +906,7 @@ func (h *handler) handleIngestWebVitalsLeader(w http.ResponseWriter, r *http.Req
 		return
 	}
 	resolvedUA := trafficUserAgent(payload.UserAgent, r.UserAgent())
-	if !h.allowBrowserTraffic(w, r, site.ID, blocking.TrafficExclusionContext{UserAgent: resolvedUA, Path: payload.Path}) {
+	if !h.allowBrowserTraffic(w, r, site.ID, database.ExcludedWebVitals, blocking.TrafficExclusionContext{UserAgent: resolvedUA, Path: payload.Path}) {
 		return
 	}
 
@@ -1015,7 +1022,7 @@ func (h *handler) handleIngestEventLeader(w http.ResponseWriter, r *http.Request
 	}
 	payload.Referrer = sanitizeReferrer(payload.Referrer)
 	resolvedUA := trafficUserAgent(payload.UserAgent, r.UserAgent())
-	if !h.allowBrowserTraffic(w, r, site.ID, blocking.TrafficExclusionContext{UserAgent: resolvedUA, Path: payload.Path}) {
+	if !h.allowBrowserTraffic(w, r, site.ID, database.ExcludedEvent, blocking.TrafficExclusionContext{UserAgent: resolvedUA, Path: payload.Path}) {
 		return
 	}
 
