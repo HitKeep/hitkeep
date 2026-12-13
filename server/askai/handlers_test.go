@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 
 	hitai "hitkeep/ai"
+	"hitkeep/analyticstools"
 	"hitkeep/api"
 	authcore "hitkeep/auth"
 	"hitkeep/config"
@@ -238,6 +239,36 @@ func TestAskAIRejectsAPIClientsBeforeSitePermissionChecks(t *testing.T) {
 	}
 }
 
+func TestAskAIReadsBoundReportsWithoutDashboardFilters(t *testing.T) {
+	mux, _, siteID, userID, ai := setupAskAIHandlerTestEnv(t, askAITestConfig())
+	ai.output = &hitai.AskAIOutput{AnswerMarkdown: "No evidence yet."}
+	rec := requestAskAIWithBody(t, mux, siteID, askAISessionCookie(t, userID), "", `{"query":"Read saved reports","from":"2026-06-01","to":"2026-06-25","route":"/dashboard"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("unexpected response %d", rec.Code)
+	}
+	called := 0
+	for _, tool := range ai.last.Tools {
+		switch tool.Name {
+		case analyticstools.ToolTrackingStatus, analyticstools.ToolGA4Views, analyticstools.ToolDataForSEOCitations:
+			args := "{}"
+			if tool.Name == analyticstools.ToolGA4Views {
+				args = `{"from":"2026-04-01","to":"2026-04-02"}`
+			}
+			if tool.Name == analyticstools.ToolDataForSEOCitations {
+				args = `{"platform":"google","from":"2026-04-01T00:00:00Z","to":"2026-04-03T00:00:00Z"}`
+			}
+			called++
+			output, err := tool.Execute(t.Context(), []byte(args))
+			if err != nil || !strings.Contains(output, tool.Name) || strings.Contains(string(tool.InputSchema), "site_id") {
+				t.Fatalf("invalid bound %s read: %v", tool.Name, err)
+			}
+		}
+	}
+	if called != 3 {
+		t.Fatalf("called %d reports", called)
+	}
+}
+
 func TestAskAIHumanSessionUsesScopedToolsAndSkills(t *testing.T) {
 	mux, store, siteID, userID, ai := setupAskAIHandlerTestEnv(t, askAITestConfig())
 	ai.output = &hitai.AskAIOutput{
@@ -265,9 +296,12 @@ func TestAskAIHumanSessionUsesScopedToolsAndSkills(t *testing.T) {
 	if ai.last.SiteID != siteID || ai.last.TeamID == uuid.Nil {
 		t.Fatalf("expected site/team scoping, got site=%s team=%s", ai.last.SiteID, ai.last.TeamID)
 	}
-	if len(ai.last.Tools) == 0 {
-		t.Fatal("expected read-only aggregate tools to be supplied")
+	for _, report := range analyticstools.Analytics() {
+		if ai.last.ToolTitles[report.Name] != report.Title {
+			t.Fatalf("missing Ask AI report %s", report.Name)
+		}
 	}
+
 	if !strings.Contains(ai.last.SkillText, "General analytics procedure") {
 		t.Fatal("expected public HitKeep skills to be supplied")
 	}

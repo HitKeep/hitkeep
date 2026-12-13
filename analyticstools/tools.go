@@ -59,7 +59,9 @@ func Titles(tools ...Tool) map[string]string {
 
 // Analytics returns every site analytics tool.
 func Analytics() []Tool {
-	return append(Evidence(), BrokenLinks, Breakdown, Annotations, SavedSegments, FunnelStats, EntryJourneys, QRCampaigns, SearchConsoleStatus, SearchConsole)
+	return append(Evidence(), BrokenLinks, Breakdown, Annotations, SavedSegments, FunnelStats, EntryJourneys, QRCampaigns, SearchConsoleStatus, SearchConsole,
+		SearchConsolePerformance, SearchConsoleContext, SearchConsoleLandings,
+		DataForSEOCitations, AIActivity, VisibleTime, TrackingStatus, ExcludedCrawlers, GA4Views)
 }
 
 type siteOverviewInput struct {
@@ -74,7 +76,7 @@ type siteOverviewInput struct {
 var overviewSections = []string{"chart", "pages", "sources", "audience", "ai", "utm", "goals"}
 
 var SiteOverview = Define(ToolSiteOverview, "Get HitKeep Site Overview",
-	"Read traffic KPIs (pageviews, sessions, bounce rate, duration, pages/session) plus optional sections (chart, pages, sources, audience, ai, utm, goals). Pass compare_from/compare_to for comparisons and request only needed sections.",
+	"Read traffic KPIs (pageviews, sessions, bounce rate, duration, pages/session), paid signal sessions with their measured denominator, import exclusions and optional sections (chart, pages, sources, audience, ai, utm, goals). Pass compare_from/compare_to for comparisons and request only needed sections.",
 	func(ctx context.Context, call Call, in siteOverviewInput) (SiteOverviewOutput, error) {
 		sections, err := parseOverviewSections(in.Sections)
 		if err != nil {

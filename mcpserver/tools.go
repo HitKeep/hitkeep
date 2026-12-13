@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	stdUUID "uuid"
 
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -49,13 +50,38 @@ func (s *service) resolveSite(ctx context.Context, siteID uuid.UUID) (analyticst
 	if !ok || !role.HasPermission(authcore.PermSiteView) {
 		return analyticstools.Site{}, errors.New("forbidden")
 	}
+
+	teamID, err := s.store.GetSiteTenantID(ctx, siteID)
+	if err != nil || (authz.TenantID != uuid.Nil && authz.TenantID != teamID) {
+		return analyticstools.Site{}, errors.New("forbidden")
+	}
 	analytics := s.store
 	if s.tenantStores != nil {
-		if analytics, _, err = s.tenantStores.ResolveSiteStore(ctx, siteID); err != nil {
-			return analyticstools.Site{}, err
+		var routed uuid.UUID
+		if analytics, routed, err = s.tenantStores.ResolveSiteStore(ctx, siteID); err != nil || routed != teamID {
+			return analyticstools.Site{}, errors.New("site unavailable")
 		}
 	}
-	return analyticstools.Site{ID: siteID, UserID: authz.UserID, Control: s.store, Analytics: analytics}, nil
+	check := func(ctx context.Context, permission authcore.Permission) error {
+		current, err := s.store.RevalidateAPIClientAuth(ctx, authz)
+		if err != nil || current == nil || !current.SiteRoles[siteID].HasPermission(permission) {
+			return errors.New("forbidden")
+		}
+		site, err := s.store.GetSiteResource(ctx, stdUUID.UUID(siteID))
+		if err != nil || uuid.UUID(site.TeamID) != teamID {
+			return errors.New("forbidden")
+		}
+		return nil
+	}
+	return analyticstools.Site{ID: siteID, TeamID: teamID, UserID: authz.UserID, Control: s.store, Analytics: analytics,
+		Recheck: func(ctx context.Context) error { return check(ctx, authcore.PermSiteView) },
+		CheckImports: func(ctx context.Context) error {
+			if !role.HasPermission(authcore.PermSiteManageData) {
+				return errors.New("forbidden")
+			}
+			return check(ctx, authcore.PermSiteManageData)
+		},
+	}, nil
 }
 
 func (s *service) listSites(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, listSitesOutput, error) {

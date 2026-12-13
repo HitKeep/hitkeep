@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	stdUUID "uuid"
 
 	publicskills "github.com/HitKeep/skills"
 	"github.com/google/uuid"
@@ -605,7 +606,29 @@ func (h *handler) prepareAskAI(w http.ResponseWriter, r *http.Request) (askAIPre
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
 		return prepared, false
 	}
-	toolSite := analyticstools.Site{ID: siteID, UserID: userID, Control: h.ctx.Store, Analytics: analyticsStore}
+	check := func(ctx context.Context, permission authcore.Permission) error {
+		resource, err := h.ctx.Store.GetSiteResource(ctx, stdUUID.UUID(siteID))
+		if err != nil || uuid.UUID(resource.TeamID) != teamID {
+			return errors.New("forbidden")
+		}
+		role, err := h.ctx.Store.GetInstanceRole(ctx, userID)
+		if err != nil {
+			return errors.New("forbidden")
+		}
+		if (permission == authcore.PermSiteManageData && role.HasPermission(authcore.PermInstanceManageImports)) ||
+			(permission == authcore.PermSiteView && role.HasPermission(permission)) {
+			return nil
+		}
+		siteRole, err := h.ctx.Store.GetSiteRoleForTenant(ctx, stdUUID.UUID(userID), stdUUID.UUID(siteID), resource.TeamID)
+		if err != nil || !siteRole.HasPermission(permission) {
+			return errors.New("forbidden")
+		}
+		return nil
+	}
+	toolSite := analyticstools.Site{ID: siteID, TeamID: teamID, UserID: userID, Control: h.ctx.Store, Analytics: analyticsStore,
+		Recheck:      func(ctx context.Context) error { return check(ctx, authcore.PermSiteView) },
+		CheckImports: func(ctx context.Context) error { return check(ctx, authcore.PermSiteManageData) },
+	}
 	tools := append(analyticstools.Analytics(), opportunities.ReadTool)
 	tools = append(tools, analyticstools.DocsTools(h.docs)...)
 	aiTools := analyticstools.GoAI(analyticstools.Scope{

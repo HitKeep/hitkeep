@@ -55,7 +55,7 @@ func (s *Server) registerA2ARoutes(mux *http.ServeMux) {
 			}
 			return
 		}
-		serveA2AMessage(w, r, s.a2aScope(grant), analyticstools.Analytics())
+		serveA2AMessage(w, r, s.a2aScope(grant), a2aAnalytics())
 	}
 	handler := s.ctx.Handler(shared.HandlerConfig{RateLimiter: s.ctx.ApiLimiter}, func(w http.ResponseWriter, r *http.Request) {
 		if !s.ctx.A2AAvailable() {
@@ -65,6 +65,11 @@ func (s *Server) registerA2ARoutes(mux *http.ServeMux) {
 		authenticated(w, r)
 	})
 	mux.HandleFunc("/api/a2a/", handler)
+}
+
+// A2A uses only delegated analytics access. It cannot read managed imports.
+func a2aAnalytics() []analyticstools.Tool {
+	return slices.DeleteFunc(analyticstools.Analytics(), func(tool analyticstools.Tool) bool { return tool.Name == analyticstools.ToolGA4Views })
 }
 
 func (s *Server) a2aScope(grant *auth.OAuthGrant) analyticstools.Scope {
@@ -79,7 +84,12 @@ func (s *Server) a2aScope(grant *auth.OAuthGrant) analyticstools.Scope {
 		if err != nil {
 			return analyticstools.Site{}, errA2AAnalyticsUnavailable
 		}
-		return analyticstools.Site{ID: siteID, UserID: legacyuuid.UUID(grant.UserID), Control: s.ctx.Store, Analytics: store}, nil
+		return analyticstools.Site{ID: siteID, TeamID: legacyuuid.UUID(grant.TeamID), Recheck: func(ctx context.Context) error {
+			if !s.ctx.A2AAvailable() {
+				return shared.ErrOAuthAccessDenied
+			}
+			return s.ctx.AuthorizeOAuthSite(ctx, grant, uuid.UUID(siteID), s.ctx.OAuthProvider.Resource("api"), oauth.ScopeAnalyticsRead, auth.PermSiteView)
+		}, UserID: legacyuuid.UUID(grant.UserID), Control: s.ctx.Store, Analytics: store}, nil
 	}}
 }
 
@@ -200,7 +210,7 @@ func (s *Server) a2aCard(base *url.URL) any {
 		return nil
 	}
 	skills := []map[string]any{}
-	tools := analyticstools.Analytics()
+	tools := a2aAnalytics()
 	adapted := analyticstools.GoAI(analyticstools.Scope{MaxRangeDays: 31}, tools...)
 	for i, tool := range tools {
 		skills = append(skills, map[string]any{"id": tool.Name, "name": tool.Title, "description": tool.Description + " Send one data part: {tool: skill id, arguments: tool input including site_id}. Maximum range 31 days. Input JSON Schema: " + string(adapted[i].InputSchema), "tags": []string{"analytics", "read-only"}})

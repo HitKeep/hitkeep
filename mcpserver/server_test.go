@@ -880,6 +880,39 @@ func TestMCPToolDeniesUnscopedSite(t *testing.T) {
 	}
 }
 
+func TestMCPHistoryUsesClientGrantAndSite(t *testing.T) {
+	store, site, reader := setupMCPStore(t)
+	_, manager, err := store.CreateAPIClient(t.Context(), site.UserID, "history-reader", "", authcore.InstanceUser, map[uuid.UUID]authcore.SiteRole{site.ID: authcore.SiteOwner}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conf := testMCPConfig(t, "")
+	server := httptest.NewServer(NewHandler(conf, store, nil, nil, testMCPLogger()))
+	defer server.Close()
+	for _, tc := range []struct {
+		token   string
+		allowed bool
+	}{{reader, false}, {manager, true}} {
+		session := connectMCPClient(t, server.URL+conf.MCPPath, tc.token)
+		for _, read := range []struct {
+			name    string
+			args    map[string]any
+			allowed bool
+		}{
+			{analyticstools.ToolGA4Views, map[string]any{"from": "2026-04-01", "to": "2026-04-01"}, tc.allowed},
+			{analyticstools.ToolDataForSEOCitations, map[string]any{"platform": "google"}, true},
+			{analyticstools.ToolTrackingStatus, map[string]any{}, true},
+		} {
+			read.args["site_id"] = site.ID.String()
+			response, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: read.name, Arguments: read.args})
+			if err != nil || response.IsError == read.allowed {
+				t.Fatalf("%s: expected allowed=%t, err=%v", read.name, read.allowed, err)
+			}
+		}
+		_ = session.Close()
+	}
+}
+
 func TestMCPToolRequiresExplicitSiteGrantEvenForOwnerAPIClient(t *testing.T) {
 	store, site, _ := setupMCPStore(t)
 	ctx := context.Background()

@@ -187,6 +187,11 @@ func TestA2ARealAnalyticsConsentAndAuthority(t *testing.T) {
 		if enabled && !strings.Contains(card.Body.String(), analyticstools.ToolSavedSegments) {
 			t.Fatal("A2A card lacks segment catalog")
 		}
+		if enabled && (strings.Contains(card.Body.String(), analyticstools.ToolGA4Views) ||
+			!strings.Contains(card.Body.String(), analyticstools.ToolSearchConsolePerformance) ||
+			!strings.Contains(card.Body.String(), analyticstools.ToolDataForSEOCitations)) {
+			t.Fatal("A2A card must advertise analytics reports within its OAuth scope")
+		}
 		if card.Code != want {
 			t.Fatalf("AI=%v card=%d %s", enabled, card.Code, card.Body.String())
 		}

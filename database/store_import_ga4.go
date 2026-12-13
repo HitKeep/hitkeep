@@ -148,11 +148,6 @@ func (s *Store) GA4ViewsForImport(ctx context.Context, job *api.ImportJob) (*api
 		job.RowsImported < 1 || job.RowsImported > 31 || job.Manifest == nil {
 		return nil, nil
 	}
-	m := job.Manifest
-	if m.DateStart == nil || m.DateEnd == nil || m.TimeZone == "" ||
-		!m.DateEnd.Equal(m.DateStart.AddDate(0, 0, int(job.RowsImported)-1)) {
-		return nil, nil
-	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT date, views FROM imported_ga4_views_daily
 		WHERE site_id = ? AND import_id = ?
@@ -162,29 +157,38 @@ func (s *Store) GA4ViewsForImport(ctx context.Context, job *api.ImportJob) (*api
 		return nil, fmt.Errorf("read GA4 history: %w", err)
 	}
 	defer rows.Close()
-	result := &api.GA4Views{TimeZone: m.TimeZone}
+	var days []api.GA4ViewDay
 	for rows.Next() {
 		var date time.Time
 		var views int64
 		if err := rows.Scan(&date, &views); err != nil {
 			return nil, err
 		}
-		if int64(len(result.Days)) >= job.RowsImported || !date.Equal(m.DateEnd.AddDate(0, 0, -len(result.Days))) {
-			return nil, nil
-		}
-		if views < 0 || views > math.MaxInt64-result.TotalViews {
-			return nil, errors.New("inconsistent GA4 history")
-		}
-		result.Days = append(result.Days, api.GA4ViewDay{Date: date.Format(time.DateOnly), Views: views})
-		result.TotalViews += views
+		days = append(days, api.GA4ViewDay{Date: date.Format(time.DateOnly), Views: views})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if len(result.Days) == 0 {
+	return validatedGA4Views(job.Manifest, job.RowsImported, days)
+}
+
+// Both the import screen and the cross-import report require the retained
+// tail to be contiguous. Days are ordered newest first and owned by the caller.
+func validatedGA4Views(m *api.ImportManifest, rowsImported int64, days []api.GA4ViewDay) (*api.GA4Views, error) {
+	if m == nil || rowsImported < 1 || rowsImported > 31 || m.DateStart == nil || m.DateEnd == nil || m.TimeZone == "" ||
+		!m.DateEnd.Equal(m.DateStart.AddDate(0, 0, int(rowsImported)-1)) || len(days) == 0 || int64(len(days)) > rowsImported {
 		return nil, nil
 	}
+	result := &api.GA4Views{TimeZone: m.TimeZone, Days: days, Partial: int64(len(days)) < rowsImported}
+	for i, day := range days {
+		if day.Date != m.DateEnd.AddDate(0, 0, -i).Format(time.DateOnly) {
+			return nil, nil
+		}
+		if day.Views < 0 || day.Views > math.MaxInt64-result.TotalViews {
+			return nil, errors.New("inconsistent GA4 history")
+		}
+		result.TotalViews += day.Views
+	}
 	slices.Reverse(result.Days)
-	result.Partial = int64(len(result.Days)) < job.RowsImported
 	return result, nil
 }
