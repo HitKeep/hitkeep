@@ -16,7 +16,9 @@ import (
 
 // RetentionArchiveImportSummary reports what an archive import inserted per
 // source and how many rows it skipped. For search_console_v2 one projected
-// row represents a fact or a successful empty cell.
+// row represents a fact or a successful empty cell. Monthly snapshots count
+// as skipped until reconciliation inserts a new key. The summary includes
+// committed work even when unresolved monthly conflicts return an error.
 type RetentionArchiveImportSummary struct {
 	Files    int
 	Imported map[string]int64
@@ -110,12 +112,23 @@ func importRetentionArchives(ctx context.Context, control *Store, tenantID uuid.
 	}
 	for _, archive := range archives {
 		if err := importRetentionArchiveFile(ctx, conn, catalog, archive, tables, edges, &summary); err != nil {
+			if summary.hasPendingMonths() {
+				return summary, fmt.Errorf("earlier archive files committed with monthly rollups pending. Retry the full archive set after fixing %s: %w", archive.path, err)
+			}
 			return summary, fmt.Errorf("import retention archive %s: %w", archive.path, err)
 		}
 		summary.Files++
 	}
+	conflicts, err := restoreArchiveMonths(ctx, conn, &summary)
+	if err != nil {
+		return summary, fmt.Errorf("archive files committed but monthly rollup recovery failed, retry the full batch: %w", err)
+	}
 	if _, err := conn.ExecContext(ctx, "CHECKPOINT;"); err != nil {
 		return summary, fmt.Errorf("checkpoint tenant database after archive import: %w", err)
+	}
+	if len(conflicts) > 0 {
+		return summary, fmt.Errorf("partial archive recovery committed all recoverable data. Unresolved monthly rollup conflicts left gaps (%s). "+
+			"Supply missing facts or reconcile conflicting copies, then safely retry the full archive set", strings.Join(conflicts, ", "))
 	}
 	return summary, nil
 }
@@ -261,6 +274,23 @@ func importArchiveTable(ctx context.Context, tx *sql.Tx, file, table string, col
 		return err
 	}
 	if total == 0 {
+		return nil
+	}
+
+	if isArchiveMonthlyRollup(table) {
+		// A later file can contain different totals for the same key. Keep
+		// all scoped candidates until the raw inputs have finished importing.
+		// #nosec G201 -- fixed monthly tables, validated columns and escaped file path.
+		stage := fmt.Sprintf(`
+			CREATE TEMP TABLE IF NOT EXISTS archive_%[1]s AS SELECT * FROM %[1]s LIMIT 0;
+			INSERT INTO archive_%[1]s (%[2]s)
+			SELECT %[3]s FROM read_parquet('%[4]s') src WHERE %[5]s
+		`, table, strings.Join(names, ", "), strings.Join(selects, ", "), escapeSQLString(file), strings.Join(guards, " AND "))
+		if _, err := tx.ExecContext(ctx, stage); err != nil {
+			return err
+		}
+		summary.Imported[table] = 0
+		summary.Skipped[table] = total
 		return nil
 	}
 
