@@ -25,12 +25,12 @@ test("reporting creates a browser-timezone schedule and supports its delivery co
         await expect(editor.getByTestId("report-email-subject")).toContainText("Daily Report for");
         await expect(envelope).toContainText("08:15");
         await expect(envelope).toContainText(`(${timezone})`);
-        await expect(
-            editor
-                .frameLocator('[data-testid="report-email-frame"]')
-                .getByText(/Analytics Report/)
-                .first()
-        ).toBeVisible();
+        // The headline depends on traffic in the two completed reporting periods.
+        const preview = editor.frameLocator('[data-testid="report-email-frame"]');
+        const headline = preview.getByRole("heading", { level: 1 });
+        await expect(headline).toBeVisible();
+        await expect(headline).toHaveText(/^(Daily Analytics Report|No pageviews recorded|Pageviews (rose by .+|fell by .+|were unchanged))$/);
+        await expect(preview.getByRole("link", { name: /^(View report|Open dashboard)$/ })).toBeVisible();
 
         await editor.getByTestId("report-status").click();
         await page.getByRole("option", { name: "Active", exact: true }).click();
