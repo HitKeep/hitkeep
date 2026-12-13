@@ -1,69 +1,69 @@
 <div class="flex flex-col min-h-full w-full bg-[var(--p-surface-ground)] transition-colors duration-200">
     @if (showOnboarding()) { @let progress = onboardingProgress();
-    <section class="mb-4 grid gap-4 rounded-border border border-surface bg-surface-0 p-4 dark:bg-surface-900" aria-labelledby="dashboard-onboarding-title">
-        <div class="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div class="grid min-w-0 gap-1">
-                <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-                    <h2 id="dashboard-onboarding-title" class="font-medium text-color">{{ 'dashboard.onboarding.title' | transloco }}</h2>
-                    <span class="text-muted-color">{{ 'dashboard.onboarding.progress' | transloco: progress }}</span>
-                </div>
+    <section class="mb-4 rounded-border border border-surface bg-surface-0 px-4 py-2 dark:bg-surface-900" aria-labelledby="dashboard-onboarding-title">
+        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <h2 id="dashboard-onboarding-title" class="min-w-0">
+                <button
+                    type="button"
+                    class="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-2 rounded-border text-start text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    [attr.aria-expanded]="checklistExpanded()"
+                    aria-controls="dashboard-onboarding-checklist"
+                    (click)="checklistExpanded.set(!checklistExpanded())"
+                >
+                    <i aria-hidden="true" class="pi text-xs" [class.pi-chevron-up]="checklistExpanded()" [class.pi-chevron-down]="!checklistExpanded()"></i>
+                    {{ 'dashboard.onboarding.title' | transloco }}
+                    <span class="text-muted-color font-normal">{{ 'dashboard.onboarding.progress' | transloco: progress }}</span>
+                    <span class="sr-only">{{ (checklistExpanded() ? 'dashboard.onboarding.hideChecklist' : 'dashboard.onboarding.showChecklist') | transloco }}</span>
+                </button>
+            </h2>
+            <div class="flex min-w-0 items-center gap-2">
                 @if (currentOnboardingStep(); as step) {
-                <p class="text-base font-semibold text-color">{{ onboardingStepLabel(step) }}</p>
+                <p-button data-testid="onboarding-primary-action" [label]="onboardingStepAction(step)" size="small" (onClick)="runOnboardingAction(step)" />
+                }
+                <p-button
+                    data-testid="onboarding-dismiss"
+                    variant="text"
+                    severity="secondary"
+                    icon="pi pi-times"
+                    [ariaLabel]="'dashboard.onboarding.dismiss' | transloco"
+                    [attr.title]="'dashboard.onboarding.dismiss' | transloco"
+                    (onClick)="dismissOnboarding()"
+                />
+            </div>
+        </div>
+        <div id="dashboard-onboarding-checklist" [hidden]="!checklistExpanded()">
+            @if (checklistExpanded()) {
+            <div class="grid gap-4 border-t border-surface pt-4 pb-2">
+                <div class="flex flex-wrap items-center gap-2" role="group" aria-labelledby="dashboard-onboarding-intent-prompt">
+                    <span id="dashboard-onboarding-intent-prompt" class="mr-1 text-sm text-muted-color">{{ 'dashboard.onboarding.intents.prompt' | transloco }}</span>
+                    @for (intent of intents; track intent) {
+                    <button
+                        type="button"
+                        class="cursor-pointer min-h-11 rounded-border border border-surface px-3 py-1.5 text-sm font-medium text-color transition-colors hover:border-primary hover:bg-emphasis focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-contrast disabled:cursor-wait"
+                        [disabled]="savingIntent()"
+                        [attr.aria-pressed]="onboarding.onboarding()?.intent === intent"
+                        (click)="chooseIntent(intent)"
+                    >
+                        {{ ('dashboard.onboarding.intents.' + intent) | transloco }}
+                    </button>
+                    }
+                </div>
+                <app-workflow-progress
+                    [steps]="onboardingRailSteps()"
+                    [ariaLabel]="'dashboard.onboarding.checklist' | transloco"
+                    [completedLabel]="'dashboard.onboarding.done' | transloco"
+                    [interactive]="true"
+                    (stepSelected)="selectOnboardingStep($event)"
+                />
+                @if (currentOnboardingStep()?.key === 'connect_agent') {
+                <app-agent-setup-pill />
                 }
             </div>
-            @if (currentOnboardingStep(); as step) { @if (step.key === 'connect_agent') {
-            <app-agent-setup-pill />
-            }
-            <p-button data-testid="onboarding-primary-action" [label]="onboardingStepAction(step)" size="small" (onClick)="runOnboardingAction(step)" />
-            }
-        </div>
-        <p-progressbar
-            class="h-1.5"
-            [value]="progress.total ? (progress.complete / progress.total) * 100 : 0"
-            [showValue]="false"
-            aria-labelledby="dashboard-onboarding-title"
-            [attr.aria-valuetext]="'dashboard.onboarding.progress' | transloco: progress"
-        />
-        <div class="flex flex-wrap items-center gap-2" role="group" aria-labelledby="dashboard-onboarding-intent-prompt">
-            <span id="dashboard-onboarding-intent-prompt" class="mr-1 text-sm text-muted-color">{{ 'dashboard.onboarding.intents.prompt' | transloco }}</span>
-            @for (intent of intents; track intent) {
-            <button
-                type="button"
-                class="cursor-pointer rounded-full border border-surface px-3 py-1.5 text-xs font-medium text-color transition-colors hover:border-primary hover:bg-emphasis focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-contrast disabled:cursor-wait"
-                [disabled]="savingIntent()"
-                [attr.aria-pressed]="onboarding.onboarding()?.intent === intent"
-                (click)="chooseIntent(intent)"
-            >
-                {{ ('dashboard.onboarding.intents.' + intent) | transloco }}
-            </button>
             }
         </div>
         @if (intentFailed()) {
         <p-message severity="error">{{ 'dashboard.onboarding.intents.failed' | transloco }}</p-message>
         }
-        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-surface pt-2">
-            <p-button
-                variant="text"
-                severity="secondary"
-                size="small"
-                [icon]="checklistExpanded() ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
-                [label]="(checklistExpanded() ? 'dashboard.onboarding.hideChecklist' : 'dashboard.onboarding.showChecklist') | transloco"
-                [pt]="{ root: { 'aria-expanded': checklistExpanded().toString(), 'aria-controls': 'dashboard-onboarding-checklist' } }"
-                (onClick)="checklistExpanded.set(!checklistExpanded())"
-            />
-            <p-button variant="text" severity="secondary" size="small" [label]="'dashboard.onboarding.dismiss' | transloco" (onClick)="dismissOnboarding()" data-testid="onboarding-dismiss" />
-        </div>
-        <div id="dashboard-onboarding-checklist" [hidden]="!checklistExpanded()">
-            @if (checklistExpanded()) {
-            <app-workflow-progress
-                [steps]="onboardingRailSteps()"
-                [ariaLabel]="'dashboard.onboarding.checklist' | transloco"
-                [completedLabel]="'dashboard.onboarding.done' | transloco"
-                [interactive]="true"
-                (stepSelected)="selectOnboardingStep($event)"
-            />
-            }
-        </div>
     </section>
     } @if (siteService.activeSite()) { @if (liveMonitor()) {
     <div class="mb-6 flex items-center gap-3">

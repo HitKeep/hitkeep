@@ -209,7 +209,6 @@
         },
         "actions": {
             "addSite": "Aggiungi sito",
-            "openDashboard": "Apri dashboard",
             "openDashboardFor": "Apri dashboard per {{site}}"
         },
         "empty": {
@@ -1211,14 +1210,7 @@
                 "connect_agent": "Collega il tuo assistente IA"
             },
             "actions": {
-                "import_plausible": "Importa da Plausible",
-                "create_goal": "Crea il tuo primo obiettivo",
-                "create_site": "Crea sito",
-                "verify_tracking": "Verifica tracking",
-                "automatic_events": "Apri tracking",
-                "invite_teammate": "Invita",
-                "schedule_report": "Programma",
-                "connect_agent": "Collega assistente"
+                "verify_tracking": "Verifica tracking"
             },
             "showChecklist": "Mostra tutti i passaggi",
             "hideChecklist": "Nascondi passaggi",

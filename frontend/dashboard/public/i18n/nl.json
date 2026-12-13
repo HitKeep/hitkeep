@@ -209,7 +209,6 @@
         },
         "actions": {
             "addSite": "Site toevoegen",
-            "openDashboard": "Dashboard openen",
             "openDashboardFor": "Dashboard voor {{site}} openen"
         },
         "empty": {
@@ -1211,14 +1210,7 @@
                 "connect_agent": "AI-assistent verbinden"
             },
             "actions": {
-                "import_plausible": "Importeren uit Plausible",
-                "create_goal": "Je eerste doel maken",
-                "create_site": "Maak een site",
-                "verify_tracking": "Controleer tracking",
-                "automatic_events": "Volgen openen",
-                "invite_teammate": "Uitnodiging",
-                "schedule_report": "Schema",
-                "connect_agent": "Assistent verbinden"
+                "verify_tracking": "Controleer tracking"
             },
             "showChecklist": "Alle stappen tonen",
             "hideChecklist": "Stappen verbergen",

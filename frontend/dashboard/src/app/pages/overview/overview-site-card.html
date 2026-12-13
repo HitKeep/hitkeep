@@ -2,6 +2,7 @@
     <article
         class="hk-overview-card__content"
         role="link"
+        [class.hk-overview-card__content--quiet]="row().quiet"
         [attr.tabindex]="disabled() ? -1 : 0"
         [attr.aria-disabled]="disabled()"
         [attr.aria-label]="'overview.actions.openDashboardFor' | transloco: { site: row().site.domain }"
@@ -20,7 +21,13 @@
                     }
                 </div>
             </div>
+            <span class="hk-overview-card__cta" aria-hidden="true">
+                <i [class]="pending() ? 'pi pi-spin pi-spinner' : 'pi pi-arrow-right'"></i>
+            </span>
         </header>
+        @if (row().quiet) {
+        <p [id]="'overview-metrics-' + row().site.id" class="text-sm text-muted-color">{{ "overview.empty.noTraffic" | transloco }}</p>
+        } @else {
 
         <div class="hk-overview-card__chart" [attr.role]="row().sparkline ? 'img' : null" [attr.aria-label]="row().sparkline ? row().sparklineAria : null">
             @if (row().status === "loading") {
@@ -67,10 +74,7 @@
             } @else if (row().status === "ready" && !statsLoading()) {
             <span class="text-xs text-muted-color">{{ "comparison.previousPeriod" | transloco }} · {{ "comparison.unavailable" | transloco }}</span>
             }
-            <span class="hk-overview-card__cta" aria-hidden="true">
-                <span>{{ "overview.actions.openDashboard" | transloco }}</span>
-                <i [class]="pending() ? 'pi pi-spin pi-spinner' : 'pi pi-arrow-right'" aria-hidden="true"></i>
-            </span>
         </footer>
+        }
     </article>
 </p-card>

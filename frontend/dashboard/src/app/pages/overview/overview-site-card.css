@@ -1,6 +1,11 @@
 :host {
     display: block;
     height: 100%;
+    grid-row: span 3;
+}
+
+:host(.quiet) {
+    grid-row: span 1;
 }
 
 .hk-overview-card {
@@ -40,6 +45,11 @@
         background-color 160ms ease,
         box-shadow 160ms ease,
         transform 160ms ease;
+}
+
+.hk-overview-card__content--quiet {
+    min-height: 0;
+    gap: 0.5rem;
 }
 
 .hk-overview-card__content[aria-disabled="true"] {
@@ -191,11 +201,7 @@
     margin-inline-start: auto;
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
-    color: var(--p-primary-color);
-    font-size: 0.875rem;
-    font-weight: 650;
-    line-height: 1.2;
+    color: var(--p-text-muted-color);
 }
 
 .hk-overview-card__cta i {

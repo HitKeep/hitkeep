@@ -21,11 +21,13 @@ export interface OverviewSiteRow {
     sparkline: OverviewSparkline | null;
     sparklineAria: string;
     hasTraffic: boolean;
+    quiet: boolean;
     searchText: string;
 }
 
 @Component({
     selector: 'app-overview-site-card',
+    host: { '[class.quiet]': 'row().quiet' },
     imports: [CardModule, MessageModule, SiteFavicon, SkeletonModule, TranslocoPipe],
     templateUrl: './overview-site-card.html',
     styleUrl: './overview-site-card.css',
