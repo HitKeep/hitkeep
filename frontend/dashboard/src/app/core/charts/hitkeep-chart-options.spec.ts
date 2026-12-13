@@ -24,8 +24,6 @@ describe('hitkeep chart options', () => {
             id: 'views',
             label: 'Pageviews',
             color: '#6366f1',
-            gradientFrom: 'rgba(99, 102, 241, 0.5)',
-            gradientTo: 'rgba(99, 102, 241, 0)',
             data: [10, 20]
         }
     ];
@@ -43,7 +41,16 @@ describe('hitkeep chart options', () => {
         expect(options.aria.label.description).toBe('Traffic chart');
         expect(options.tooltip.trigger).toBe('axis');
         expect(options.xAxis.boundaryGap).toBe(false);
-        expect(options.yAxis.splitNumber).toBe(6);
+        expect(options.yAxis.splitNumber).toBe(5);
+        expect(options.xAxis).toMatchObject({ axisLabel: { alignMaxLabel: 'right', hideOverlap: true } });
+        expect(options.series[0]?.areaStyle).toMatchObject({
+            color: {
+                colorStops: [
+                    { offset: 0, color: 'rgba(99, 102, 241, 0.32)' },
+                    { offset: 1, color: 'rgba(99, 102, 241, 0.015)' }
+                ]
+            }
+        });
         expect(options.series[0]?.type).toBe('line');
         expect(options.series[0]?.areaStyle).toBeTruthy();
         expect(options.series[0]?.showSymbol).toBe(false);

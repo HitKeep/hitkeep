@@ -516,16 +516,12 @@ export class SearchConsoleDrilldown {
             {
                 key: 'clicks',
                 label: this.transloco.translate('searchConsole.kpis.clicks'),
-                color: '#2563eb',
-                gradientFrom: 'rgba(37, 99, 235, 0.2)',
-                gradientTo: 'rgba(37, 99, 235, 0.02)'
+                color: '#2563eb'
             },
             {
                 key: 'impressions',
                 label: this.transloco.translate('searchConsole.kpis.impressions'),
-                color: '#059669',
-                gradientFrom: 'rgba(5, 150, 105, 0.18)',
-                gradientTo: 'rgba(5, 150, 105, 0.02)'
+                color: '#059669'
             }
         ];
     });

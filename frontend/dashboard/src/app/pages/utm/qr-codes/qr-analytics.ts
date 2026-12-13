@@ -50,9 +50,7 @@ export function injectQRAnalytics<T extends { qr: QRCode; period: DateRange }>(r
             {
                 key: 'opens',
                 label: transloco.translate('qrCodes.kpis.opens'),
-                color: '#2563eb',
-                gradientFrom: 'rgba(37, 99, 235, 0.22)',
-                gradientTo: 'rgba(37, 99, 235, 0.02)'
+                color: '#2563eb'
             }
         ];
     });

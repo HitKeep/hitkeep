@@ -361,11 +361,14 @@ describe('EcommercePage', () => {
         expect(chart.data()[0]).toEqual({ time: '2026-03-07T00:00:00Z', revenue: 120 });
         expect(chart.valueFormatter()?.(120)).toBe('$120.00');
 
-        const options = fixture.nativeElement.querySelectorAll('[data-testid="ecommerce-chart-metric"] p-togglebutton') as NodeListOf<HTMLElement>;
+        const options = fixture.nativeElement.querySelectorAll('[data-testid="ecommerce-chart-metric"] button') as NodeListOf<HTMLElement>;
         const orders = Array.from(options).find((option) => option.textContent?.trim() === 'Orders');
-        expect(orders).toBeDefined();
+        expect(options[0].getAttribute('aria-pressed')).toBe('true');
+        expect(orders?.getAttribute('aria-pressed')).toBe('false');
         orders?.click();
         fixture.detectChanges();
+        expect(orders?.getAttribute('aria-pressed')).toBe('true');
+        expect(options[0].getAttribute('aria-pressed')).toBe('false');
 
         expect(chart.series().map(({ key }) => key)).toEqual(['orders']);
         expect(chart.data()[0]).toEqual({ time: '2026-03-07T00:00:00Z', orders: 1 });

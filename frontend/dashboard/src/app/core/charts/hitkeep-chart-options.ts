@@ -74,11 +74,10 @@ export interface HitkeepChartSeries {
     label: string;
     color: string;
     data: (number | null)[];
-    gradientFrom?: string;
-    gradientTo?: string;
     design?: HitkeepChartDesign;
     dashed?: boolean;
     muted?: boolean;
+    comparisonFor?: string;
     smooth?: boolean;
     /** Team notes drawn on this series, by category index. */
     annotations?: HitkeepChartAnnotations;
@@ -114,7 +113,7 @@ interface LinearGradientFill {
 export function hitkeepChartTheme(isDark: boolean): HitkeepChartTheme {
     return {
         textColor: isDark ? '#94a3b8' : '#64748b',
-        gridColor: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
+        gridColor: isDark ? 'rgba(161, 161, 170, 0.18)' : 'rgba(100, 116, 139, 0.18)',
         tooltipBackgroundColor: isDark ? 'rgba(15, 23, 42, 0.94)' : 'rgba(255, 255, 255, 0.96)',
         tooltipTextColor: isDark ? '#f8fafc' : '#0f172a',
         tooltipBorderColor: isDark ? '#334155' : '#e2e8f0',
@@ -136,6 +135,7 @@ export function buildHitkeepChartOptions(input: BuildHitkeepChartOptionsInput) {
     const design = input.design ?? 'area';
     const hasBarSeries = input.series.some((series) => resolveSeriesDesign(series, design) === 'bar');
     const option = {
+        textStyle: { fontFamily: '"Lexend Variable", system-ui, sans-serif', fontSize: 11 },
         animationDuration: motionDuration(260),
         animationDurationUpdate: motionDuration(240),
         animationEasingUpdate: 'cubicOut' as const,
@@ -165,7 +165,8 @@ export function buildHitkeepChartOptions(input: BuildHitkeepChartOptionsInput) {
             backgroundColor: input.theme.tooltipBackgroundColor,
             borderColor: input.theme.tooltipBorderColor,
             borderWidth: 1,
-            padding: [8, 10],
+            padding: [10, 12],
+            extraCssText: 'border-radius: 10px; box-shadow: 0 5px 18px rgba(15,23,42,.12);',
             textStyle: {
                 color: input.theme.tooltipTextColor,
                 fontSize: 12
@@ -190,6 +191,8 @@ export function buildHitkeepChartOptions(input: BuildHitkeepChartOptionsInput) {
             axisLabel: {
                 color: input.theme.textColor,
                 formatter: input.axisLabelFormatter,
+                alignMaxLabel: 'right',
+                showMaxLabel: true,
                 hideOverlap: true,
                 margin: 12
             },
@@ -200,7 +203,7 @@ export function buildHitkeepChartOptions(input: BuildHitkeepChartOptionsInput) {
         yAxis: {
             type: 'value',
             minInterval: input.minInterval,
-            splitNumber: input.yAxisTicks ?? 6,
+            splitNumber: input.yAxisTicks ?? 5,
             axisLabel: {
                 color: input.theme.textColor,
                 formatter: input.valueFormatter ?? ((value: number) => formatChartValue(value, input.locale))
@@ -209,6 +212,7 @@ export function buildHitkeepChartOptions(input: BuildHitkeepChartOptionsInput) {
             axisTick: { show: false },
             splitLine: {
                 lineStyle: {
+                    type: [3, 4],
                     color: input.theme.gridColor
                 }
             }
@@ -328,7 +332,9 @@ function buildSeriesOption(series: HitkeepChartSeries, defaultDesign: HitkeepCha
         sampling: 'lttb',
         lineStyle: {
             color: series.color,
-            width: series.muted ? 1.5 : 2,
+            cap: 'round',
+            join: 'round',
+            width: series.muted ? 1.5 : 2.25,
             type: series.muted ? 'dashed' : series.dashed ? 'dotted' : 'solid'
         },
         itemStyle: {
@@ -412,8 +418,8 @@ function resolveSeriesDesign(series: HitkeepChartSeries, defaultDesign: HitkeepC
 }
 
 function gradientFill(series: HitkeepChartSeries): string | LinearGradientFill {
-    const start = series.gradientFrom ?? withChartAlpha(series.color, 0.28);
-    const end = series.gradientTo ?? withChartAlpha(series.color, 0);
+    const start = withChartAlpha(series.color, 0.32);
+    const end = withChartAlpha(series.color, 0.015);
     return {
         type: 'linear',
         x: 0,

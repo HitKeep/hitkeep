@@ -42,25 +42,16 @@
     </div>
 
     <div class="mb-6">
-        <p-card class="shadow-sm border border-surface-200 dark:border-surface-700 surface-card">
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
-                <div>
-                    <h3 id="ecommerce-chart-heading" class="text-lg font-semibold">{{ (selectedChartMetric() === "revenue" ? "ecommerce.chart.title" : "ecommerce.chart.orders") | transloco }}</h3>
-                    <p class="text-sm text-[var(--p-text-muted-color)]">{{ "ecommerce.chart.description" | transloco }}</p>
-                </div>
-                <p-selectbutton
-                    [options]="chartMetrics()"
-                    [ngModel]="selectedChartMetric()"
-                    (ngModelChange)="selectedChartMetric.set($event)"
-                    optionLabel="label"
-                    optionValue="key"
-                    [allowEmpty]="false"
-                    size="small"
-                    ariaLabelledBy="ecommerce-chart-heading"
-                    data-testid="ecommerce-chart-metric"
-                />
+        <p-card styleClass="hk-card">
+            <h3 id="ecommerce-chart-heading" class="hk-chart-heading">{{ (selectedChartMetric() === "revenue" ? "ecommerce.chart.title" : "ecommerce.chart.orders") | transloco }}</h3>
+            <div class="hk-chart-metrics" role="group" aria-labelledby="ecommerce-chart-heading" data-testid="ecommerce-chart-metric">
+                @for (metric of chartMetrics(); track metric.key) {
+                <button type="button" class="exclusive" [appChartToggle]="metric.key === selectedChartMetric()" [seriesColor]="chartColor(metric.color)" [locked]="metric.key === selectedChartMetric()" (toggled)="selectedChartMetric.set(metric.key)">
+                    <span aria-hidden="true" class="hk-chart-key"></span>
+                    {{ metric.label }}
+                </button>
+                }
             </div>
-
             <app-series-chart
                 [ariaLabelKey]="selectedChartMetric() === 'revenue' ? 'ecommerce.chart.title' : 'ecommerce.chart.orders'"
                 [zoomEnabled]="true"

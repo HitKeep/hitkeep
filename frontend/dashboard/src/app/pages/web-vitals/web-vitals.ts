@@ -20,6 +20,7 @@ import { FilterChipItem, FilterChipRow } from '@components/filter-chip-row/filte
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { NoSiteSelected } from '@components/no-site-selected/no-site-selected';
 import { SetupCallout } from '@components/setup-callout/setup-callout';
+import { ChartToggle } from '@core/charts/chart-toggle';
 import { SeriesChart, SeriesChartPoint, SeriesDefinition } from '@features/analytics/components/series-chart';
 import { SiteFavicon } from '@features/sites/components/site-favicon';
 import { WebVitalDimension, WebVitalDimensionRow, WebVitalMetric, WebVitalMetricBreakdown, WebVitalPageRow, WebVitalRating, WebVitalSeriesPoint, WebVitalSummaryMetric } from '@models/analytics.types';
@@ -67,7 +68,25 @@ const WEB_VITAL_THRESHOLDS: Record<WebVitalMetric, { good: number; poor: number 
 };
 @Component({
     selector: 'app-web-vitals',
-    imports: [InvalidFilterNotice, SiteFavicon, FormsModule, TranslocoPipe, ButtonModule, CardModule, SelectModule, TabsModule, AppTable, AppTableCell, TagModule, FilterChipRow, ReportRangeToolbar, SeriesChart, NoSiteSelected, SetupCallout],
+    imports: [
+        ChartToggle,
+        InvalidFilterNotice,
+        SiteFavicon,
+        FormsModule,
+        TranslocoPipe,
+        ButtonModule,
+        CardModule,
+        SelectModule,
+        TabsModule,
+        AppTable,
+        AppTableCell,
+        TagModule,
+        FilterChipRow,
+        ReportRangeToolbar,
+        SeriesChart,
+        NoSiteSelected,
+        SetupCallout
+    ],
     templateUrl: './web-vitals.html',
     styleUrl: './web-vitals.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -247,9 +266,7 @@ export class WebVitalsPage {
             {
                 key: 'p75',
                 label: this.transloco.translate('webVitals.chart.p75', { metric: this.selectedMetric() }),
-                color: '#2563eb',
-                gradientFrom: 'rgba(37, 99, 235, 0.3)',
-                gradientTo: 'rgba(37, 99, 235, 0)'
+                color: '#2563eb'
             }
         ];
     });
@@ -326,12 +343,6 @@ export class WebVitalsPage {
 
     protected selectMetric(metric: WebVitalMetric) {
         this.selectedMetric.set(metric);
-    }
-
-    protected handleMetricCardKeydown(event: KeyboardEvent, metric: WebVitalMetric) {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
-        event.preventDefault();
-        this.selectMetric(metric);
     }
 
     protected clearPathFilter() {

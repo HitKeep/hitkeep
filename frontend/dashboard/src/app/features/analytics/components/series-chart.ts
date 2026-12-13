@@ -6,7 +6,6 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { TranslocoLocaleService } from '@jsverse/transloco-locale';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import type { ECharts, EChartsCoreOption, EChartsInitOpts } from 'echarts/core';
-import { ButtonModule } from '@openng/optimus-ui/button';
 import { ChartToolbar } from '@core/charts/chart-toolbar';
 import { formatCompactComparisonPeriod, formatComparisonPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
 import { bindAnnotationInteractions, type AnnotationMarkerKind } from '@core/charts/annotation-interactions';
@@ -28,8 +27,6 @@ export interface SeriesDefinition {
     key: string;
     label: string;
     color: string;
-    gradientFrom?: string;
-    gradientTo?: string;
     design?: HitkeepChartDesign;
     dashed?: boolean;
     smooth?: boolean;
@@ -44,13 +41,14 @@ interface PointTooltipParam {
 
 interface InspectedPeriod {
     title: string;
-    rows: { label: string; value: string }[];
+    previous: boolean;
+    rows: { label: string; value: string; color: string; trend: boolean }[];
 }
 
 @Component({
     selector: 'app-series-chart',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [ChartLegend, AnnotationStrip, ButtonModule, ChartToolbar, NgxEchartsDirective, TranslocoPipe],
+    imports: [ChartLegend, AnnotationStrip, ChartToolbar, NgxEchartsDirective, TranslocoPipe],
     providers: [provideHitkeepEcharts()],
     host: { '(document:keydown.escape)': 'clearBrush()' },
     styles: [
@@ -83,7 +81,7 @@ interface InspectedPeriod {
     template: `
         @let inspectable = hasData() && !showSkeleton();
         @if (inspectable) {
-            <app-chart-legend [showControls]="showLegend()" [series]="renderedSeries()" [instance]="chartInstance()" [hidden]="hiddenSeries()" />
+            <app-chart-legend [baseline]="explicitComparison()" [showControls]="showLegend()" [series]="renderedSeries()" [instance]="chartInstance()" [hidden]="hiddenSeries()" />
         }
         <div
             class="h-64 sm:h-72 min-w-0 w-full relative rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
@@ -100,19 +98,6 @@ interface InspectedPeriod {
             (keydown)="inspectable && onInspectionKey($event)"
             (blur)="closeInspection()"
         >
-            @if (zoomEnabled() && (localZoom() ? canResetZoom() : reportRange.preZoom())) {
-                <p-button
-                    class="absolute end-1 top-0 z-1"
-                    severity="secondary"
-                    size="small"
-                    icon="pi pi-undo"
-                    [outlined]="true"
-                    [rounded]="true"
-                    [label]="'chartZoom.reset' | transloco"
-                    [ariaLabel]="'chartZoom.reset' | transloco"
-                    (onClick)="localZoom() ? zoomReset.emit() : reportRange.resetZoom()"
-                />
-            }
             @if (showSkeleton()) {
                 <div class="flex items-center justify-center h-full" aria-live="polite">
                     <i class="pi pi-spin pi-spinner text-4xl text-[var(--p-primary-color)]" aria-hidden="true"></i>
@@ -155,23 +140,23 @@ interface InspectedPeriod {
                 </div>
             }
             <app-chart-toolbar #tools [design]="effectiveDesign()" [showDesign]="showDesignSelector()" (designChange)="setSelectedDesign($event)" [expanded]="readerIndex() !== null" (expandedChange)="toggleReader()">
+                @if (zoomEnabled() && (localZoom() ? canResetZoom() : reportRange.preZoom())) {
+                    <button type="button" class="hk-chart-action" (click)="localZoom() ? zoomReset.emit() : reportRange.resetZoom()">
+                        <i class="pi pi-undo" aria-hidden="true"></i>
+                        {{ 'chartZoom.reset' | transloco }}
+                    </button>
+                }
                 @if (notes.canWrite()) {
-                    <p-button
-                        class="chart-note-button"
-                        styleClass="min-h-11"
-                        type="button"
-                        size="small"
-                        severity="secondary"
-                        icon="pi pi-bookmark"
-                        [text]="true"
-                        [label]="'annotations.add' | transloco"
-                        [ariaLabel]="'annotations.add' | transloco"
-                        (onClick)="addNote()"
-                    />
+                    <span class="chart-note-button">
+                        <button type="button" class="hk-chart-action" (click)="addNote()">
+                            <i class="pi pi-bookmark" aria-hidden="true"></i>
+                            {{ 'annotations.add' | transloco }}
+                        </button>
+                    </span>
                 }
             </app-chart-toolbar>
             @if (reader(); as page) {
-                <div class="mt-2 rounded-lg border border-surface px-3 pb-2 text-sm tabular-nums" tabindex="-1" (keydown.escape)="tools.close($event)">
+                <div class="hk-chart-reader" tabindex="-1" (keydown.escape)="tools.close($event)">
                     <div class="flex items-center justify-between gap-2">
                         <button
                             type="button"
@@ -182,7 +167,20 @@ interface InspectedPeriod {
                         >
                             <i class="pi pi-chevron-left" aria-hidden="true"></i>
                         </button>
-                        <span class="text-muted-color">{{ page.position }}</span>
+                        @if (page.last > 0) {
+                            <input
+                                #cursor
+                                type="range"
+                                class="min-w-0 flex-1 h-11 cursor-pointer"
+                                min="0"
+                                [max]="page.last"
+                                [value]="page.index"
+                                [attr.aria-label]="'common.chartDesign.values' | transloco"
+                                [attr.aria-valuetext]="page.date + ' · ' + page.position"
+                                (input)="readerIndex.set(cursor.valueAsNumber)"
+                            />
+                        }
+                        <span class="text-muted-color text-xs whitespace-nowrap">{{ page.position }}</span>
                         <button
                             type="button"
                             class="size-11 shrink-0 rounded hover:bg-emphasis aria-disabled:opacity-40"
@@ -193,14 +191,17 @@ interface InspectedPeriod {
                             <i class="pi pi-chevron-right" aria-hidden="true"></i>
                         </button>
                     </div>
-                    <div role="status" aria-atomic="true" class="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]">
+                    <div role="status" aria-atomic="true" class="hk-chart-periods">
                         @for (period of page.periods; track $index) {
                             <div>
-                                <strong class="block pb-1">{{ period.title }}</strong>
-                                <dl class="m-0 divide-y divide-surface">
+                                <strong class="hk-chart-period">{{ period.title }}</strong>
+                                <dl class="m-0">
                                     @for (row of period.rows; track $index) {
-                                        <div class="flex justify-between gap-3 py-1">
-                                            <dt class="wrap-anywhere">{{ row.label }}</dt>
+                                        <div class="hk-chart-row">
+                                            <dt>
+                                                <span aria-hidden="true" class="hk-series-sample" [style.--series]="row.color" [class.previous]="period.previous" [class.trend]="row.trend"></span>
+                                                {{ row.label }}
+                                            </dt>
                                             <dd class="m-0 font-medium">{{ row.value }}</dd>
                                         </div>
                                     }
@@ -388,7 +389,6 @@ export class SeriesChart {
         const hidden = untracked(this.hiddenSeries);
         return {
             ...frame,
-            grid: { ...frame.grid, top: this.zoomEnabled() ? 36 : frame.grid.top },
             legend: { ...frame.legend, selected: Object.fromEntries(series.map((item) => [item.label, !hidden.has(item.id)])) },
             tooltip: { ...frame.tooltip, formatter: this.formatPointTooltip, triggerOn: 'mousemove|click' }
         };
@@ -704,14 +704,15 @@ export class SeriesChart {
     private pointDetails(index: number, seriesIds: ReadonlySet<string>): InspectedPeriod[] {
         const format = this.pointFormatters();
         const periods: InspectedPeriod[] = [];
+        const colors = this.renderedSeries();
         for (const previous of [false, true]) {
             const point = (previous ? this.pairedComparison() : this.data())[index];
             if (!point) continue;
-            const rows = this.series().flatMap((series) => {
+            const rows = this.series().flatMap((series, i) => {
                 const id = previous ? `${series.key}-comparison` : series.key;
                 const value = pointValue(point[series.key]);
                 if (!seriesIds.has(id) || (previous && series.includeInComparison === false) || value === null) return [];
-                return [{ label: series.label, value: (this.valueFormatter() ?? format.value.format)(value) }];
+                return [{ label: series.label, color: colors[i]?.color ?? series.color, trend: !!series.dashed, value: (this.valueFormatter() ?? format.value.format)(value) }];
             });
             if (!rows.length) continue;
             const period = previous ? this.previousPeriod() : this.currentPeriod();
@@ -720,7 +721,7 @@ export class SeriesChart {
             if (period && Date.parse(point.time) < Date.parse(period.from)) {
                 title += ` · ${this.transloco.translate('comparison.countedFrom', { time: this.formatPointTime(period.from) })}`;
             }
-            periods.push({ title, rows });
+            periods.push({ title, previous, rows });
         }
         return periods;
     }
@@ -737,20 +738,33 @@ export class SeriesChart {
         const root = this.document.createElement('div');
         root.className = 'hk-chart-point-tooltip';
         root.setAttribute('aria-hidden', 'true');
-        root.style.whiteSpace = 'normal';
-        root.style.maxWidth = 'min(18rem, 65vw)';
+        // Keep the tooltip inside small plots even when a long label wraps.
+        const plot = this.chartInstance()?.getDom();
+        if (plot?.clientWidth) root.style.maxWidth = Math.max(1, plot.clientWidth - 32) + 'px';
+        if (plot?.clientHeight) root.style.maxHeight = Math.max(1, plot.clientHeight - 32) + 'px';
         const index = items[0]?.dataIndex;
         if (this.armedChart || index === undefined) return root;
         const ids = this.readableSeries(items.map(({ seriesId }) => seriesId));
-        for (const { title, rows } of this.pointDetails(index, ids)) {
+        for (const { title, previous, rows } of this.pointDetails(index, ids)) {
             const section = this.document.createElement('div');
-            if (root.childElementCount) section.style.marginTop = '0.5rem';
+
             const heading = this.document.createElement('strong');
+            heading.className = 'hk-chart-period';
             heading.textContent = title;
             section.append(heading);
-            for (const { label, value } of rows) {
+            for (const { label, value, color, trend } of rows) {
                 const row = this.document.createElement('div');
-                row.textContent = `${label}: ${value}`;
+                row.className = 'hk-chart-row';
+                const sample = this.document.createElement('span');
+                sample.className = 'hk-series-sample';
+                sample.classList.toggle('previous', previous);
+                sample.classList.toggle('trend', trend);
+                sample.style.setProperty('--series', color);
+                const name = this.document.createElement('span');
+                name.append(sample, label + ': ');
+                const number = this.document.createElement('span');
+                number.textContent = value;
+                row.append(name, number);
                 section.append(row);
             }
             root.append(section);
@@ -787,8 +801,6 @@ export class SeriesChart {
             label: s.label,
             data: raw.map((d) => pointValue(d[s.key])),
             color: resolveChartColor(s.color),
-            gradientFrom: s.gradientFrom,
-            gradientTo: s.gradientTo,
             design: s.design,
             dashed: s.dashed,
             smooth: s.smooth
@@ -805,6 +817,7 @@ export class SeriesChart {
                 }
                 chartSeries.push({
                     id: `${s.key}-comparison`,
+                    comparisonFor: s.key,
                     label: this.transloco.translate(this.explicitComparison() ? 'comparison.baselineSeries' : 'comparison.seriesLabel', { metric: s.label }),
                     data: cmp.map((d) => pointValue(d[s.key])),
                     color: resolveChartColor(s.color),

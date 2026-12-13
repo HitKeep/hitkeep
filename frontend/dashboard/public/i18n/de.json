@@ -1052,6 +1052,8 @@
             "line": "Linie",
             "bar": "Balken",
             "values": "Werte",
+            "previous": "Vorperiode",
+            "baseline": "Vergleich",
             "last": "Mindestens eine Reihe muss sichtbar bleiben"
         },
         "switchToDarkModeAria": "In den dunklen Modus wechseln",

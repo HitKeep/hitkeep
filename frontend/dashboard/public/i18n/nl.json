@@ -1057,6 +1057,8 @@
             "line": "Lijn",
             "bar": "Balken",
             "values": "Waarden",
+            "previous": "Vorige",
+            "baseline": "Vergelijking",
             "last": "Houd ten minste één reeks zichtbaar"
         },
         "switchToDarkModeAria": "Schakel over naar de donkere modus",
