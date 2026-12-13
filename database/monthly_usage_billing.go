@@ -11,6 +11,13 @@ import (
 	"github.com/google/uuid"
 )
 
+// Use the same thresholds in the warning, recipient selection and hit accounting.
+const (
+	CloudFreePlanMonthlyHitWarning   = CloudFreePlanMonthlyHitLimit * 8 / 10
+	CloudFreePlanMonthlyHitPause     = CloudFreePlanMonthlyHitLimit * 12 / 10
+	CloudFreePlanMonthlyHitGraceDays = 7
+)
+
 type cloudRuntimeState struct {
 	quotaGeneration atomic.Uint64
 	welcomeOnce     sync.Once
@@ -33,7 +40,7 @@ func (s *Store) MonthlyHitGraceExpired(ctx context.Context, teamID uuid.UUID, no
 	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (
         SELECT 1 FROM cloud_lifecycle_messages
         WHERE tenant_id = ? AND kind = ? AND status = ? AND sent_at <= ?
-    )`, teamID, CloudLifecycleDeliveryKey(CloudLifecycleMessageMonthlyHitWarning, now), CloudLifecycleMessageStatusSent, now.Add(-7*24*time.Hour)).Scan(&expired)
+    )`, teamID, CloudLifecycleDeliveryKey(CloudLifecycleMessageMonthlyHitWarning, now), CloudLifecycleMessageStatusSent, now.Add(-CloudFreePlanMonthlyHitGraceDays*24*time.Hour)).Scan(&expired)
 	return expired, err
 }
 

@@ -16,7 +16,8 @@ import (
 	"hitkeep/api"
 )
 
-const pendingSocialConfirmationTTL = 30 * time.Minute
+// PendingSocialConfirmationTTL is the lifetime shown in confirmation emails.
+const PendingSocialConfirmationTTL = 30 * time.Minute
 
 var (
 	ErrSocialIdentityConflict      = errors.New("social identity belongs to another user")
@@ -451,7 +452,7 @@ func (s *Store) CreatePendingSocialConfirmation(ctx context.Context, entry Pendi
 	token := hex.EncodeToString(rawToken)
 	tokenHash := socialConfirmationTokenHash(token)
 	now := time.Now().UTC()
-	entry.ExpiresAt = now.Add(pendingSocialConfirmationTTL)
+	entry.ExpiresAt = now.Add(PendingSocialConfirmationTTL)
 
 	var targetUserID any
 	if entry.TargetUserID != nil && *entry.TargetUserID != uuid.Nil {

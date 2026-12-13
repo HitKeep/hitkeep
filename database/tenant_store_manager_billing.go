@@ -104,7 +104,7 @@ func (m *TenantStoreManager) ListEligibleCloudLifecycleRecipients(ctx context.Co
 				continue
 			}
 		case CloudLifecycleMessageMonthlyHitWarning:
-			if monthly < CloudFreePlanMonthlyHitLimit*8/10 {
+			if monthly < CloudFreePlanMonthlyHitWarning {
 				continue
 			}
 		case CloudLifecycleMessageFreeLimitReminder:
