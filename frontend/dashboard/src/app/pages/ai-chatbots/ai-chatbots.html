@@ -31,7 +31,29 @@
         [agentPrompt]="activeSite()?.domain ? ('aiChatbots.setup.agentPrompt' | transloco: { domain: activeSite()!.domain, docsUrl: docsUrl }) : null"
     />
     } @else {
+    @if (failed()) {
+    <p-message class="mb-4" [severity]="seriesFailed() && !seriesRange() ? 'error' : 'warn'" data-testid="chatbots-load-error">
+        @if (seriesFailed()) {
+            @if (retainedPeriod(); as period) {
+            {{ "common.report.retained" | transloco: { period } }}
+            } @else {
+            {{ "aiChatbots.chart.unavailable" | transloco }}
+            }
+        } @else {
+            @if (comparisonFailed()) {
+            {{ "common.report.comparisonUnavailable" | transloco }}
+            }
+            @if (detailsFailed() || scopeFailed()) {
+            {{ "aiChatbots.breakdowns.unavailable" | transloco }}
+            }
+        }
+        <p-button size="small" severity="secondary" [text]="true" [loading]="isLoadingSeries()" [label]="'common.actions.retry' | transloco" (onClick)="refreshData()" />
+    </p-message>
+    }
+    @let showSeries = isLoadingSeries() || seriesRange();
+    @if (showSeries) {
     <app-kpi-comparison-cards [cards]="kpiCards()" [currentPeriod]="seriesRange()" gridClass="grid grid-cols-2 lg:grid-cols-3" class="mb-6" />
+    }
 
     <p-card class="shadow-sm border border-surface-200 dark:border-surface-700 surface-card mb-6">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -49,7 +71,7 @@
                     optionLabel="label"
                     optionValue="value"
                     [placeholder]="'aiChatbots.filters.allValues' | transloco"
-                    [loading]="isLoadingBreakdowns()"
+                    [loading]="isLoadingScope()"
                     [showClear]="true"
                     class="w-full"
                 />
@@ -57,6 +79,7 @@
         </div>
     </p-card>
 
+    @if (showSeries) {
     <div class="mb-6">
         <p-card class="shadow-sm border border-surface-200 dark:border-surface-700 surface-card">
             <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-4">
@@ -71,6 +94,7 @@
                 </div>
             </div>
             <app-series-chart
+                ariaLabelKey="aiChatbots.chart.title"
                 [zoomEnabled]="true"
                 (rangeZoom)="reportRange.zoom($event)"
                 [data]="chartSeries()"
@@ -85,6 +109,7 @@
             />
         </p-card>
     </div>
+    }
 
     <div class="hk-report-filter-bar mb-6 flex flex-wrap items-center justify-between gap-3">
         <app-report-filter-toolbar [filters]="routeFilters" [window]="reportRange.window()" [chips]="filterChips()" (clearAll)="clearFilters()" />
@@ -97,6 +122,8 @@
     @if (audienceDimFilters().length) {
     <p-message severity="info">{{ 'common.filters.unsupportedProperties' | transloco }}</p-message>
     }
+    @if (!detailsFailed() && !seriesFailed()) {
     <app-metric-card-group [tabs]="metricCardTabs()" (rowClicked)="onMetricCardClick($event)" />
+    }
     }
 </div>
