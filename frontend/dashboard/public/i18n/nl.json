@@ -3893,7 +3893,7 @@
             "tested": "Test geslaagd. De inloggegevens zijn nog niet opgeslagen.",
             "saved": "Verbinding geverifieerd en opgeslagen.",
             "removed": "Verbinding verwijderd uit HitKeep.",
-            "unreadable": "HitKeep kan de opgeslagen inloggegevens niet lezen. Vraag je beheerder om de oorspronkelijke HITKEEP_JWT_SECRET te herstellen. Als je de verbinding verbreekt, verwijder je de lokale verbinding en herstel je de sleutel niet.",
+            "unreadable": "HitKeep kan deze gegevens niet lezen. Laat je beheerder HITKEEP_JWT_SECRET controleren voordat je de koppeling verbreekt. Een wijziging raakt andere teams. Bij het verbreken worden de opgeslagen gegevens van dit team verwijderd.",
             "cloudUnreadable": "HitKeep kan de opgeslagen inloggegevens niet lezen. Neem contact op met HitKeep-support. Als je de verbinding verbreekt, verwijder je de lokale verbinding en herstel je de sleutel niet.",
             "markets": {
                 "load": "Markten laden",
@@ -3907,7 +3907,7 @@
                 "chatGPT": "ChatGPT"
             },
             "errors": {
-                "encryption": "Vraag je beheerder om een vaste HITKEEP_JWT_SECRET van minstens 32 bytes in te stellen of de oorspronkelijke sleutel te herstellen.",
+                "encryption": "Vraag je beheerder of HITKEEP_JWT_SECRET blijvend is ingesteld en minstens 32 bytes lang is. Een wijziging heeft gevolgen voor sessies en andere teams.",
                 "cloudEncryption": "HitKeep kan de API-inloggegevens niet versleutelen. Neem contact op met HitKeep-support.",
                 "login": "Vul een API-gebruikersnaam in van maximaal 256 bytes, zonder dubbele punten, stuurtekens of spaties aan het begin of einde.",
                 "password": "Vul een API-wachtwoord in van maximaal 512 bytes, zonder stuurtekens of spaties aan het begin of einde.",
