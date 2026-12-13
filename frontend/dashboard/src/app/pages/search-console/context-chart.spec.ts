@@ -8,7 +8,7 @@ import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { SeriesChart } from '@features/analytics/components/series-chart';
+import { SeriesChart, snapChartRange } from '@features/analytics/components/series-chart';
 import { SiteAnnotationsService } from '@features/annotations/site-annotations.service';
 import { SearchConsoleExploreService, SearchContext, WebReport } from '@services/search-console-explore.service';
 import de from '../../../../public/i18n/de.json';
@@ -88,6 +88,60 @@ describe('SearchContextChart', () => {
         el.querySelectorAll<HTMLButtonElement>(selector)[index].click();
         await fixture.whenStable();
     }
+
+    it.each([
+        ['2026-03-07', '2026-03-08', '2026-03-09'],
+        ['2026-10-31', '2026-11-01', '2026-11-02']
+    ])('keeps Pacific dates on both sides of a clock change starting %s', async (from, middle, to) => {
+        context.mockReturnValue(of({ ...range, from, to, series: [] }));
+        render({ ...report, from, to, series: [from, middle, to].map((date) => ({ date, status: 'available' as const, metrics })) });
+        await fixture.whenStable();
+        const selected = vi.fn();
+        fixture.componentInstance.rangeZoom.subscribe(selected);
+        const plot = chart();
+        expect(plot.zoomEnabled()).toBe(true);
+        const period = plot.currentPeriod()!;
+        expect(period).toEqual({ from: from + 'T00:00:00.000Z', to: to + 'T23:59:59.999Z' });
+        plot.rangeZoom.emit(snapChartRange(plot.data(), period, [1, 0], [90, 2])!);
+        plot.rangeZoom.emit(snapChartRange(plot.data(), period, [1, 2], [90, 160])!);
+        expect(selected.mock.calls).toEqual([[{ from, to: middle }], [{ from: middle, to }]]);
+        expect(context).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores full, clipped, out-of-range, stale and disabled gestures', async () => {
+        render();
+        await fixture.whenStable();
+        const selected = vi.fn();
+        const reset = vi.fn();
+        fixture.componentInstance.rangeZoom.subscribe(selected);
+        fixture.componentInstance.zoomReset.subscribe(reset);
+        const plot = chart();
+        const period = plot.currentPeriod()!;
+        const valid = { from: period.from, to: '2026-06-02T23:59:59.999Z' };
+        plot.rangeZoom.emit(period);
+        plot.rangeZoom.emit({ ...valid, from: '2026-05-31T00:00:00.000Z' });
+        plot.rangeZoom.emit({ ...valid, to: '2026-06-02T10:30:00.000Z' });
+        plot.rangeZoom.emit({ ...valid, to: '2026-06-01T23:59:59.999Z' });
+        fixture.componentRef.setInput('zoomed', true);
+        for (const disabled of ['stale', 'zoomDisabled']) {
+            fixture.componentRef.setInput(disabled, true);
+            await fixture.whenStable();
+            expect(plot.zoomEnabled()).toBe(false);
+            plot.rangeZoom.emit(valid);
+            fixture.debugElement.query(By.directive(SeriesChart)).triggerEventHandler('zoomReset');
+            fixture.componentRef.setInput(disabled, false);
+        }
+        expect(selected).not.toHaveBeenCalled();
+        expect(reset).not.toHaveBeenCalled();
+    });
+
+    it('does not offer a drag for a single day', async () => {
+        context.mockReturnValue(of({ ...range, to: range.from, series: [] }));
+        render({ ...report, to: range.from, series: [report.series[0]] });
+        await fixture.whenStable();
+        expect(chart().zoomEnabled()).toBe(false);
+        expect(chart().currentPeriod()).toBeNull();
+    });
 
     it('aligns sparse site data by date and preserves nulls, observed zeros and accessible daily totals', async () => {
         render();

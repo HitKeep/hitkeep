@@ -8,12 +8,13 @@ import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { SeriesChart } from '@features/analytics/components/series-chart';
+import { SeriesChart, snapChartRange } from '@features/analytics/components/series-chart';
 import { SiteAnnotationsService } from '@features/annotations/site-annotations.service';
 import { SiteService } from '@features/sites/services/site.service';
 import { AnalyticsService, Goal } from '@services/analytics.service';
 import { GoogleSearchConsoleService } from '@services/google-search-console.service';
 import { PermissionService } from '@services/permission.service';
+import { ReportRangePreferencesService } from '@services/report-range-preferences.service';
 import { LandingReport, PacificRange, RefreshStatus, ReportTable, SearchConsoleExploreService, WebReport, WebScope } from '@services/search-console-explore.service';
 import { ShareService } from '@services/share.service';
 import { TeamService } from '@services/team.service';
@@ -59,6 +60,15 @@ function snapshot(scope: WebScope, range: PacificRange, options?: ReportTable): 
 
 function findButton(el: HTMLElement, name: string) {
     return Array.from(el.querySelectorAll('button')).find((item) => (item.getAttribute('aria-label') ?? item.textContent?.trim()) === name);
+}
+
+function dailySnapshot(scope: WebScope, range: PacificRange, options?: ReportTable): WebReport {
+    const result = snapshot(scope, range, options);
+    const count = (Date.parse(range.to) - Date.parse(range.from)) / 86400000 + 1;
+    result.series = Array.from({ length: count }, (_, i) => ({ date: new Date(Date.parse(range.from) + i * 86400000).toISOString().slice(0, 10), status: 'available' as const, metrics }));
+    result.coverage.covered_days = count;
+    result.overview = { ...metrics, clicks: count * metrics.clicks, impressions: count * metrics.impressions };
+    return result;
 }
 
 describe('Explore', () => {
@@ -131,6 +141,150 @@ describe('Explore', () => {
         expect(to).toBe(settledWeek().to);
         expect(Date.parse(to) - Date.parse(from)).toBe(27 * 86400000);
         expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it('zooms and resets only Explore while keeping the filter, selected metrics and global range intact', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-06-10T12:00:00Z'));
+        performance.mockImplementation((_site, scope, range, _filters, options) => of(dailySnapshot(scope, range, options)));
+        const preferences = TestBed.inject(ReportRangePreferencesService);
+        const globalZoom = vi.spyOn(preferences, 'zoom');
+        const globalReset = vi.spyOn(preferences, 'resetZoom');
+        const fixture = TestBed.createComponent(SearchConsoleExplore);
+        await fixture.whenStable();
+        const root: HTMLElement = fixture.nativeElement;
+        const dates = () => ({ from: root.querySelector<HTMLInputElement>('#explore-from')!.value, to: root.querySelector<HTMLInputElement>('#explore-to')!.value });
+        findButton(root, 'exact query')!.click();
+        await fixture.whenStable();
+        root.querySelectorAll<HTMLButtonElement>('.kpi')[1].click();
+        await fixture.whenStable();
+        const chart: SeriesChart = fixture.debugElement.query(By.directive(SeriesChart)).componentInstance;
+        const drag = (indices: number[]) => chart.rangeZoom.emit(snapChartRange(chart.data(), chart.currentPeriod()!, indices, [10, 120])!);
+        drag([1, 5]);
+        await fixture.whenStable();
+        expect(dates()).toEqual({ from: '2026-06-02', to: '2026-06-06' });
+        expect(performance).toHaveBeenLastCalledWith('site', 'overall', dates(), { query: 'exact query' }, expect.objectContaining({ offset: 0 }));
+        expect(fixture.debugElement.query(By.directive(SeriesChart)).componentInstance).toBe(chart);
+        expect(chart.series().map(({ key }) => key)).toEqual(['clicks', 'impressions']);
+        drag([2, 3]);
+        await fixture.whenStable();
+        expect(dates()).toEqual({ from: '2026-06-04', to: '2026-06-05' });
+        const plot = root.querySelector<HTMLElement>('app-series-chart [aria-keyshortcuts]')!;
+        plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+        await fixture.whenStable();
+        expect(root.querySelector('app-series-chart [role="status"]')?.textContent).toContain(en.searchConsole.kpis.clicks);
+        plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await fixture.whenStable();
+        expect(dates()).toEqual({ from: '2026-06-04', to: '2026-06-05' });
+        expect(root.querySelector('app-series-chart [role="status"]')?.textContent).toBe('');
+        findButton(root, en.chartZoom.reset)!.click();
+        await fixture.whenStable();
+        expect(dates()).toEqual(week);
+        expect(findButton(root, en.chartZoom.reset)).toBeUndefined();
+        expect(performance).toHaveBeenLastCalledWith('site', 'overall', week, { query: 'exact query' }, expect.any(Object));
+        expect(globalZoom).not.toHaveBeenCalled();
+        expect(globalReset).not.toHaveBeenCalled();
+        expect(status).not.toHaveBeenCalled();
+        expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it('keeps loaded data while a zoom is pending and discards it immediately on a scope change', () => {
+        const { view } = open(true);
+        view.changeTable({ table: 'pages', sort: 'ctr', direction: 'asc', offset: 50, limit: 50 });
+        view.filter('countries', 'USA');
+        view.changeTable({ offset: 50 });
+        TestBed.tick();
+        const before = view.report();
+        const late = new Subject<WebReport>();
+        performance.mockReturnValueOnce(late);
+        const narrowed = { from: '2026-06-03', to: week.to };
+        view.zoom(narrowed);
+        TestBed.tick();
+        expect(view.loading()).toBe(true);
+        expect(view.report()).toBe(before);
+        expect(view.page()).toBeNull();
+        expect(performance).toHaveBeenLastCalledWith('site', 'overall', narrowed, { country: 'USA' }, { table: 'pages', sort: 'ctr', direction: 'asc', offset: 0, limit: 50 });
+        view.resetZoom();
+        view.zoom({ from: '2026-06-04', to: week.to });
+        expect(view.range()).toEqual(narrowed);
+        expect(status).toHaveBeenCalledTimes(1);
+        expect(refresh).not.toHaveBeenCalled();
+        view.scope.set('generativeAi');
+        expect(view.zoomed()).toBe(false);
+        expect(view.range()).toEqual(week);
+        expect(view.report()).toBeNull();
+        late.next(snapshot('overall', narrowed));
+        expect(view.report()).toBeNull();
+        status.mockReturnValue(of({ ...idle, scope: 'generativeAi' }));
+        TestBed.tick();
+        expect(late.observed).toBe(false);
+    });
+
+    it('ignores invalid zoom bounds and clears history on explicit calendar selection', () => {
+        const { view } = open();
+        for (const value of [week, { from: '2026-05-31', to: week.to }, { from: week.from, to: week.from }, { from: week.to, to: week.from }]) {
+            view.zoom(value);
+            TestBed.tick();
+        }
+        expect(performance).toHaveBeenCalledTimes(1);
+        view.zoom({ from: '2026-06-04', to: week.to });
+        TestBed.tick();
+        expect(view.zoomed()).toBe(true);
+        const manual = { from: '2026-05-15', to: '2026-05-17' };
+        view.setRange(manual);
+        view.resetZoom();
+        TestBed.tick();
+        expect(view.zoomed()).toBe(false);
+        expect(view.range()).toEqual(manual);
+    });
+
+    it('ignores chart range changes during an explicit Google refresh', async () => {
+        role(true);
+        status.mockReturnValue(of({ ...idle, max_date: settledWeek().to }));
+        performance.mockImplementation((_site, scope, dates, _filters, options) => of(dailySnapshot(scope, dates, options)));
+        refresh.mockReturnValueOnce(new Subject<RefreshStatus>());
+        const fixture = TestBed.createComponent(SearchConsoleExplore);
+        await fixture.whenStable();
+        const root: HTMLElement = fixture.nativeElement;
+        const chart: SeriesChart = fixture.debugElement.query(By.directive(SeriesChart)).componentInstance;
+        const selection = snapChartRange(chart.data(), chart.currentPeriod()!, [1, 3], [20, 90])!;
+        const start = Array.from(root.querySelectorAll('button')).find((button) => button.textContent?.includes(en.searchConsole.explore.refresh));
+        start!.click();
+        await fixture.whenStable();
+        expect(chart.zoomEnabled()).toBe(false);
+        chart.rangeZoom.emit(selection);
+        await fixture.whenStable();
+        expect(performance).toHaveBeenCalledTimes(1);
+        expect(refresh).toHaveBeenCalledTimes(1);
+        fixture.destroy();
+    });
+
+    it.each(['empty', 'failed'])('keeps reset available when the zoom response is %s', async (outcome) => {
+        performance.mockImplementation((_site, scope, dates, _filters, options) => of(dailySnapshot(scope, dates, options)));
+        const fixture = TestBed.createComponent(SearchConsoleExplore);
+        await fixture.whenStable();
+        const root: HTMLElement = fixture.nativeElement;
+        const chart: SeriesChart = fixture.debugElement.query(By.directive(SeriesChart)).componentInstance;
+        const original = chart.currentPeriod()!;
+        const range = snapChartRange(chart.data(), original, [1, 2], [20, 90])!;
+        performance.mockImplementationOnce((_site, scope, dates, _filters, options) => {
+            if (outcome === 'failed') return throwError(() => new HttpErrorResponse({ status: 429 }));
+            const result = dailySnapshot(scope, dates, options);
+            result.overview = null;
+            result.series = result.series.map(({ date }) => ({ date, status: 'no_match' as const, metrics: null }));
+            return of(result);
+        });
+        chart.rangeZoom.emit(range);
+        await fixture.whenStable();
+        if (outcome === 'empty') expect(root.querySelector('app-series-chart')).toBeNull();
+        else {
+            expect(chart.zoomEnabled()).toBe(false);
+            expect(root.textContent).toContain(en.searchConsole.states.partial);
+        }
+        findButton(root, en.chartZoom.reset)!.click();
+        await fixture.whenStable();
+        const restored: SeriesChart = fixture.debugElement.query(By.directive(SeriesChart)).componentInstance;
+        expect(restored.currentPeriod()).toEqual(original);
     });
 
     it('uses settled Pacific days across midnight and DST, rejects overlong or clipped requests', () => {
