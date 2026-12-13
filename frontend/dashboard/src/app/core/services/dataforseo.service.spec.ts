@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
-import { DataForSEOService, DataForSEOStatus } from './dataforseo.service';
+import { DataForSEOMarket, DataForSEOService, DataForSEOStatus } from './dataforseo.service';
 
 describe('DataForSEOService', () => {
     const base = '/api/user/teams/team%2Fa/integrations/dataforseo';
@@ -10,7 +10,7 @@ describe('DataForSEOService', () => {
     const checked = '2026-02-01T09:00:00Z';
     const saved = { ...initial, revision: '00000000-0000-0000-0000-000000000002', connected: true, last_checked_at: checked };
     const draft = { login: 'fixture', password: 'sample', unrelated: 'discard' };
-    const market = { location_code: 2276, location_name: 'Germany', language_code: 'de', platforms: ['chat_gpt', 'google'] };
+    const market: DataForSEOMarket = { location_code: 2276, location_name: 'Germany', language_code: 'de', platforms: ['chat_gpt', 'google'] };
     const catalog = { team_id: saved.team_id, revision: saved.revision, markets: [market] };
     let http: HttpTestingController;
     let service: DataForSEOService;
@@ -51,6 +51,43 @@ describe('DataForSEOService', () => {
         const read = firstValueFrom(service.loadMarkets(saved));
         http.expectOne(`${base}/markets`).flush({ ...catalog, ...change });
         await expect(read).rejects.toThrow('Invalid DataForSEO market');
+    });
+
+    describe('paid citations', () => {
+        const site = { id: 'site', domain: 'example.test' };
+        const choice = { market, platform: 'google' } as const;
+        const target = { revision: saved.revision, site_id: site.id, domain: site.domain, location_code: 2276, language_code: 'de', platform: 'google' };
+        const result = { mentions: 0, ai_search_volume: 0, cost_usd: 0.101 };
+
+        it('sends only the confirmed selection and returns only validated totals', async () => {
+            const read = firstValueFrom(service.checkCitations({ ...saved, ...draft }, site, choice));
+            const post = http.expectOne({ method: 'POST', url: `${base}/citations` });
+            expect(post.request.body).toEqual({ ...target, confirm_paid: true, request_id: expect.stringMatching(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i) });
+            expect(post.request.cache).toBe('no-store');
+            expect(post.request.redirect).toBe('error');
+            post.flush({ team_id: saved.team_id, ...target, ...result, ...draft });
+            expect(await read).toEqual(result);
+        });
+
+        it.each([
+            { team_id: 'other' },
+            { revision: initial.revision },
+            { site_id: 'another' },
+            { domain: 'another.test' },
+            { location_code: 1234 },
+            { language_code: 'en' },
+            { platform: 'chat_gpt' },
+            { mentions: -1 },
+            { mentions: '0' },
+            { ai_search_volume: 1.1 },
+            { ai_search_volume: -1 },
+            { cost_usd: null },
+            { cost_usd: -0.101 }
+        ])('rejects mismatched or malformed citations %o without another request', async (change) => {
+            const read = firstValueFrom(service.checkCitations(saved, site, choice));
+            http.expectOne(`${base}/citations`).flush({ team_id: saved.team_id, ...target, ...result, ...change });
+            await expect(read).rejects.toThrow('Invalid DataForSEO citations');
+        });
     });
 
     it('keeps credentials only in test and save JSON and uses the returned revision for disconnect', async () => {

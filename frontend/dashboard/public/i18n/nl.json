@@ -3916,7 +3916,7 @@
             "disconnected": "Niet verbonden",
             "unavailable": "Niet beschikbaar",
             "verified": "Laatst geverifieerd",
-            "scope": "Deze gegevens geven toegang tot alle API’s van DataForSEO. Bij het testen en opslaan stuurt HitKeep alleen de inloggegevens naar DataForSEO om locaties en talen op te vragen. Er zijn geen betaalde zoekopdrachten.",
+            "scope": "HitKeep gebruikt deze koppeling alleen voor zichtbaarheid en bronvermeldingen in AI-antwoorden. Testen, opslaan en markten laden is gratis. Deze inloggegevens geven toegang tot alle API’s van DataForSEO.",
             "instructions": "Kopieer de API-inloggegevens uit ‘API Access’. Je account heeft een ander wachtwoord.",
             "apiAccess": "DataForSEO API Access",
             "login": "API-gebruikersnaam",
@@ -3936,7 +3936,7 @@
             "markets": {
                 "load": "Markten laden",
                 "hide": "Markten verbergen",
-                "hint": "Controleer met de opgeslagen verbinding welke platforms beschikbaar zijn. Er worden geen sitegegevens verstuurd.",
+                "hint": "Controleer de beschikbaarheid van Google AI Overviews en ChatGPT zonder sitegegevens te delen.",
                 "title": "Ondersteunde markten en platforms",
                 "search": "Zoeken op regio of taal",
                 "count": "{{shown}} van {{total}} getoond",
@@ -3956,6 +3956,18 @@
                 "rateLimited": "Te veel pogingen. Wacht even en probeer het opnieuw.",
                 "provider": "DataForSEO is niet beschikbaar. Probeer het later opnieuw.",
                 "unavailable": "HitKeep kon het verzoek niet voltooien. Probeer het later opnieuw."
+            },
+            "citations": {
+                "title": "AI-bronvermeldingen",
+                "hint": "Kies een markt en platform voor {{domain}}. Controleer de kosten voor je de aanvraag verstuurt.",
+                "review": "Betaalde aanvraag bekijken",
+                "estimate": "DataForSEO ontvangt het domein, de regio, de taal en het platform. Een aanvraag kost ongeveer {{cost}}. De prijs kan variëren.",
+                "pricing": "Tarieven van DataForSEO",
+                "confirm": "Betaalde aanvraag bevestigen",
+                "mentions": "Vermeldingen als bron",
+                "volume": "Geschat AI-zoekvolume",
+                "cost": "Kosten van de aanvraag",
+                "failed": "We konden het resultaat niet verifiëren. Er kunnen kosten in rekening zijn gebracht. Controleer je DataForSEO-account voordat je het opnieuw probeert."
             }
         },
         "webhooks": {

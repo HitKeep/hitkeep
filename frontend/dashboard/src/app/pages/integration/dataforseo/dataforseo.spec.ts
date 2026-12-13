@@ -6,9 +6,10 @@ import { Router, provideRouter } from '@angular/router';
 import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { vi } from 'vitest';
-import { TEAM_CAPABILITIES } from '@core/access/capabilities';
+import { SITE_CAPABILITIES, TEAM_CAPABILITIES } from '@core/access/capabilities';
 import { authInterceptor } from '@core/interceptors/auth.interceptor';
 import { DASHBOARD_LOCALE_MAPPING } from '@core/i18n/supported-locales';
+import { SiteService } from '@features/sites/services/site.service';
 import { MainLayoutContextService } from '@layout/main-layout-context.service';
 import { AuthService } from '@services/auth.service';
 import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
@@ -156,6 +157,126 @@ describe('DataForSEO team settings', () => {
             http.expectOne({ method: 'POST', url }).flush(catalog);
             await fixture.whenStable();
         }
+
+        describe('paid citations', () => {
+            const site = { id: 'site', user_id: profile.id, domain: 'example.test', created_at: '' };
+            const paid = { method: 'POST', url: base + '/citations' };
+            const copy = labels.citations;
+            const target = { revision: saved.revision, site_id: site.id, domain: site.domain, location_code: 2276, language_code: 'de', platform: 'chat_gpt' };
+            const response = { team_id: saved.team_id, ...target, mentions: 1234, ai_search_volume: 5678, cost_usd: 0.109 };
+
+            async function review() {
+                TestBed.inject(SiteService).activeSite.set(site);
+                permissions.applyPermissions({ ...context('a').permissions, site_capabilities: { site: [SITE_CAPABILITIES.manageTeam] } });
+                await load(saved);
+                await inspect();
+                await filter('Germany German');
+                const options = results()[0].querySelectorAll<HTMLInputElement>('input[type=radio]');
+                expect(options).toHaveLength(1);
+                options[0].click();
+                await fixture.whenStable();
+                await click(copy.review);
+                http.expectNone(paid);
+            }
+
+            it('keeps the free catalog and connection controls without an authorized site', async () => {
+                await load(saved);
+                await inspect();
+                TestBed.inject(SiteService).activeSite.set(site);
+                await fixture.whenStable();
+                expect(root.querySelector('input[type=radio]')).toBeNull();
+                expect(root.textContent).not.toContain(site.domain);
+                expect(results()).toHaveLength(4);
+                expect(button(labels.replace).disabled).toBe(false);
+            });
+
+            it('shows the target and fee, allows cancel and consumes each confirmation only once', async () => {
+                await review();
+                const summary = root.querySelector('#dataforseo-selection')!.textContent;
+                for (const text of [site.domain, 'Germany', 'German', labels.markets.chatGPT]) expect(summary).toContain(text);
+                expect(root.querySelector('#dataforseo-estimate')!.textContent).toMatch(/USD\s*0\.101/);
+                expect(root.querySelector<HTMLAnchorElement>('#dataforseo-estimate a')!.href).toBe('https://dataforseo.com/pricing/ai-optimization/llm-mentions');
+                await click(en.common.actions.cancel);
+                http.expectNone(paid);
+                await click(copy.review);
+                const confirm = button(copy.confirm);
+                confirm.click();
+                confirm.click();
+                await fixture.whenStable();
+                const post = http.expectOne(paid);
+                expect(post.request.body).toEqual({ ...target, confirm_paid: true, request_id: expect.any(String) });
+                expect(button(labels.replace).disabled).toBe(true);
+                expect(button(labels.disconnect).disabled).toBe(true);
+                expect(button(labels.markets.hide).disabled).toBe(true);
+                post.flush(response);
+                await fixture.whenStable();
+                expect(root.textContent).toContain(copy.mentions);
+                expect(root.textContent).toContain(copy.volume);
+                expect(root.textContent).toMatch(/USD\s*0\.109/);
+                TestBed.inject(TranslocoService).setActiveLang('de');
+                await fixture.whenStable();
+                expect(root.textContent).toContain(de.integration.dataforseo.citations.cost);
+                expect(root.textContent).toContain('1.234');
+                expect(root.textContent).toContain('5.678');
+                expect(root.textContent).toMatch(/0,109\s*USD/);
+                await filter('Germany English');
+                expect(root.textContent).not.toContain('0,109');
+                http.expectNone(() => true);
+            });
+
+            it('invalidates a visible confirmation on a site change and aborts a lookup on a rename', async () => {
+                await review();
+                const active = TestBed.inject(SiteService).activeSite;
+                active.set(null);
+                active.set(site);
+                button(copy.confirm).click();
+                await fixture.whenStable();
+                http.expectNone(paid);
+                expect(root.textContent).not.toContain(copy.confirm);
+                results()[0].querySelector<HTMLInputElement>('input[type=radio]')!.click();
+                await fixture.whenStable();
+                await click(copy.review);
+                await click(copy.confirm);
+                const request = http.expectOne(paid);
+                active.set({ ...site, domain: 'renamed.test' });
+                await fixture.whenStable();
+                expect(request.cancelled).toBe(true);
+                expect(root.textContent).toContain(copy.failed);
+                expect(root.textContent).not.toContain(site.domain);
+                expect(root.textContent).toContain('renamed.test');
+                expect(button(labels.markets.hide).disabled).toBe(false);
+            });
+
+            it.each([
+                [409, 'duplicate_request'],
+                [409, 'stale_revision'],
+                [400, 'invalid_request'],
+                [403, 'forbidden'],
+                [502, 'provider_unavailable']
+            ] as const)('warns about a possible charge for %s %s without replaying', async (status, code) => {
+                await review();
+                await click(copy.confirm);
+                const post = http.expectOne(paid);
+                post.flush({ code, message: 'private' }, { status, statusText: 'failed' });
+                if (code === 'stale_revision') http.expectOne(base + '/status').flush({ ...saved, revision: initial.revision });
+                await fixture.whenStable();
+                expect(root.textContent).toContain(copy.failed);
+                expect(root.textContent).not.toContain('private');
+                expect(root.textContent).not.toContain(copy.confirm);
+                if (status === 403) expect(permissions.permissions()).toBeNull();
+                if (code === 'stale_revision' || status === 400 || status === 403) expect(search()).toBeNull();
+                http.expectNone(() => true);
+                if (code === 'duplicate_request') {
+                    await click(copy.review);
+                    await click(copy.confirm);
+                    const next = http.expectOne(paid);
+                    expect(next.request.body.request_id).not.toBe(post.request.body.request_id);
+                    next.flush(response);
+                    await fixture.whenStable();
+                    expect(root.textContent).not.toContain(copy.failed);
+                }
+            });
+        });
 
         it('loads once per explicit request, keeps the saved date and searches exact pairs locally', async () => {
             await load(saved);

@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, Injector, Signal, after
 import { FormField, form, required, validate } from '@angular/forms/signals';
 import { Router } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { TranslocoDatePipe } from '@jsverse/transloco-locale';
+import { TranslocoDatePipe, TranslocoDecimalPipe } from '@jsverse/transloco-locale';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { InputTextModule } from '@openng/optimus-ui/inputtext';
 import { MessageModule } from '@openng/optimus-ui/message';
@@ -11,7 +11,7 @@ import { TagModule } from '@openng/optimus-ui/tag';
 import { Observable, Subscription, first } from 'rxjs';
 
 import { PageFrame } from '@components/page-frame/page-frame';
-import { TEAM_CAPABILITIES } from '@core/access/capabilities';
+import { SITE_CAPABILITIES, TEAM_CAPABILITIES } from '@core/access/capabilities';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { getBaseLanguage } from '@core/i18n/locale-utils';
 import { DASHBOARD_LANGUAGE_CODES } from '@core/i18n/supported-locales';
@@ -20,18 +20,18 @@ import { MainLayoutContextService } from '@layout/main-layout-context.service';
 import { AccessService } from '@services/access.service';
 import { AuthService } from '@services/auth.service';
 import { DashboardBootstrap, DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
-import { DataForSEOMarket, DataForSEOService, DataForSEOStatus } from '@services/dataforseo.service';
+import { DataForSEOCitations, DataForSEOMarket, DataForSEOSelection, DataForSEOService, DataForSEOStatus } from '@services/dataforseo.service';
 import { EmbedService } from '@services/embed.service';
 import { SessionEndNavigationService } from '@services/session-end-navigation.service';
 import { UserProfileService } from '@services/user-profile.service';
 import { DataForSEOMarkets } from './dataforseo-markets';
 
-type Operation = 'load' | 'test' | 'save' | 'disconnect' | 'markets';
+type Operation = 'load' | 'test' | 'save' | 'disconnect' | 'markets' | 'citations';
 type Mode = 'summary' | 'edit' | 'confirm';
 
 @Component({
     selector: 'app-dataforseo-page',
-    imports: [PageFrame, SettingsCard, TranslocoPipe, TranslocoDatePipe, FormField, ButtonModule, InputTextModule, MessageModule, TagModule, DataForSEOMarkets],
+    imports: [PageFrame, SettingsCard, TranslocoPipe, TranslocoDatePipe, TranslocoDecimalPipe, FormField, ButtonModule, InputTextModule, MessageModule, TagModule, DataForSEOMarkets],
     templateUrl: './dataforseo.html',
     host: {
         class: 'block min-w-0',
@@ -60,6 +60,7 @@ export class DataForSEOPage {
     private readonly editButton = viewChild<ElementRef<HTMLButtonElement>>('editButton');
     private readonly disconnectButton = viewChild<ElementRef<HTMLButtonElement>>('disconnectButton');
     private readonly cancelButton = viewChild<ElementRef<HTMLButtonElement>>('cancelButton');
+    private readonly reviewButton = viewChild<ElementRef<HTMLButtonElement>>('reviewButton');
     private readonly guidance = viewChild<unknown, ElementRef<HTMLElement>>('guidance', { read: ElementRef });
     private request?: Subscription;
 
@@ -90,6 +91,22 @@ export class DataForSEOPage {
 
     private readonly status = signal<DataForSEOStatus | null>(null);
     protected readonly markets = signal<DataForSEOMarket[] | null>(null);
+    protected readonly citationSite = computed(() => {
+        if (!this.markets() || this.layout.isContextPending()) return null;
+        const status = this.currentStatus();
+        const site = this.layout.siteService.activeSite();
+        if (!status?.connected || !status.available) return null;
+        if (!site?.domain || !this.access.canSite(site.id, SITE_CAPABILITIES.manageTeam) || typeof crypto.randomUUID !== 'function') return null;
+        return { id: site.id, domain: site.domain };
+    });
+    protected readonly selection = linkedSignal({ source: this.citationSite, computation: (): DataForSEOSelection | null => null });
+    protected readonly citations = linkedSignal({ source: this.selection, computation: (): 'review' | DataForSEOCitations | null => null });
+    protected readonly citationFailed = linkedSignal({ source: () => [this.context(), this.layout.siteService.activeSite(), this.markets()], computation: () => false });
+    protected readonly marketLanguage = computed(() => {
+        const code = this.selection()?.market.language_code;
+        return code && new Intl.DisplayNames(this.language(), { type: 'language' }).of(code);
+    });
+    protected readonly usd = computed(() => new Intl.NumberFormat(this.language(), { style: 'currency', currency: 'USD', currencyDisplay: 'code', minimumFractionDigits: 3, maximumFractionDigits: 8 }));
     protected readonly pending = signal<Operation | null>(null);
     protected readonly mode = signal<Mode>('summary');
     private readonly error = signal('');
@@ -111,6 +128,16 @@ export class DataForSEOPage {
     });
 
     constructor() {
+        // Site changes invalidate paid work without interrupting team settings or the free catalog.
+        effect((onCleanup) => {
+            if (!this.citationSite()) return;
+            onCleanup(() => {
+                if (untracked(this.pending) === 'citations') {
+                    this.stopRequest();
+                    this.citationFailed.set(true);
+                }
+            });
+        });
         // The template can detach the editor before the scope cleanup reads its view query.
         effect((onCleanup) => {
             const form = this.editor()?.nativeElement;
@@ -205,8 +232,33 @@ export class DataForSEOPage {
     }
 
     protected closeMarkets(): void {
+        if (this.pending() === 'citations') return;
         if (this.pending() === 'markets') this.stopRequest();
         this.markets.set(null);
+    }
+
+    protected reviewCitations(review: boolean): void {
+        if (this.pending() || !this.selection()) return;
+        this.citations.set(review ? 'review' : null);
+        this.focusAfterRender(review ? this.cancelButton : this.reviewButton);
+    }
+
+    protected confirmCitations(): void {
+        const status = this.currentStatus();
+        const site = this.citationSite();
+        const selection = this.selection();
+        if (this.pending() || this.citations() !== 'review' || !status || !site || !selection) return;
+        if (!this.markets()?.includes(selection.market) || !selection.market.platforms.includes(selection.platform)) return;
+        this.citations.set(null);
+        this.citationFailed.set(false);
+        this.run('citations', this.api.checkCitations(status, site, selection), (result) => {
+            if (this.selection() !== selection) {
+                this.citationFailed.set(true);
+                return;
+            }
+            this.citations.set(result);
+            this.focusAfterRender(this.reviewButton);
+        });
     }
 
     protected changeMode(mode: Mode): void {
@@ -286,7 +338,8 @@ export class DataForSEOPage {
     }
 
     private run<T>(operation: Operation, request: Observable<T>, accept: (result: T) => void): void {
-        const scope = this.scope();
+        const scope = operation === 'citations' ? this.citationSite : this.scope;
+        const current = scope();
         const subscription = new Subscription();
         this.request = subscription;
         this.success.set('');
@@ -296,12 +349,12 @@ export class DataForSEOPage {
         subscription.add(
             request.pipe(first()).subscribe({
                 next: (result) => {
-                    if (this.scope() !== scope) return;
+                    if (scope() !== current) return;
                     this.pending.set(null);
                     accept(result);
                 },
                 error: (error: unknown) => {
-                    if (this.scope() !== scope) return;
+                    if (scope() !== current) return;
                     this.pending.set(null);
                     this.failed(operation, error);
                 }
@@ -312,7 +365,20 @@ export class DataForSEOPage {
     private failed(operation: Operation, failure: unknown): void {
         const status = failure instanceof HttpErrorResponse ? failure.status : 0;
         const code = failure instanceof HttpErrorResponse ? failure.error?.code : undefined;
-        if (status === 401 || status === 403) {
+        if (operation === 'citations') {
+            if (status === 401 || status === 403) {
+                this.reset();
+                this.layout.perms.permissions.set(null);
+            } else if (code === 'stale_revision' || code === 'encryption_unavailable') {
+                this.reload();
+                this.error.set(code === 'stale_revision' ? 'integration.dataforseo.errors.stale' : code);
+            } else if (status === 400) {
+                this.closeMarkets();
+            } else {
+                this.focusAfterRender(this.reviewButton);
+            }
+            this.citationFailed.set(true);
+        } else if (status === 401 || status === 403) {
             this.reset();
             this.layout.perms.permissions.set(null);
         } else if (status === 429) {

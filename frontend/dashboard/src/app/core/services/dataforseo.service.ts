@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { map } from 'rxjs';
+import type { Site } from '@models/analytics.types';
 
 export interface DataForSEOStatus {
     team_id: string;
@@ -15,6 +16,17 @@ export interface DataForSEOMarket {
     location_name: string;
     language_code: string;
     platforms: ('google' | 'chat_gpt')[];
+}
+
+export interface DataForSEOSelection {
+    market: DataForSEOMarket;
+    platform: DataForSEOMarket['platforms'][number];
+}
+
+export interface DataForSEOCitations {
+    mentions: number;
+    ai_search_volume: number;
+    cost_usd: number;
 }
 
 interface MarketResponse {
@@ -73,6 +85,34 @@ export class DataForSEOService {
                     seen.add(key);
                     return { location_code, location_name, language_code, platforms };
                 });
+            })
+        );
+    }
+
+    checkCitations({ team_id, revision }: DataForSEOStatus, { id: site_id, domain }: Pick<Site, 'id' | 'domain'>, { market, platform }: DataForSEOSelection) {
+        const { location_code, language_code } = market;
+        const target = { revision, site_id, domain, location_code, language_code, platform };
+        const body = { ...target, confirm_paid: true, request_id: crypto.randomUUID() };
+        return this.http.post<DataForSEOCitations & typeof target & { team_id: string }>(`${base(team_id)}/citations`, body, options).pipe(
+            map((result) => {
+                if (
+                    result?.team_id !== team_id ||
+                    result.revision !== revision ||
+                    result.site_id !== site_id ||
+                    result.domain !== domain ||
+                    result.location_code !== location_code ||
+                    result.language_code !== language_code ||
+                    result.platform !== platform ||
+                    !Number.isSafeInteger(result.mentions) ||
+                    result.mentions < 0 ||
+                    !Number.isSafeInteger(result.ai_search_volume) ||
+                    result.ai_search_volume < 0 ||
+                    !Number.isFinite(result.cost_usd) ||
+                    result.cost_usd < 0
+                ) {
+                    throw new Error('Invalid DataForSEO citations response');
+                }
+                return { mentions: result.mentions, ai_search_volume: result.ai_search_volume, cost_usd: result.cost_usd };
             })
         );
     }

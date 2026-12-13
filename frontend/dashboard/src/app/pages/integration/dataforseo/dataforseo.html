@@ -55,9 +55,59 @@
                     <span id="dataforseo-markets-hint" class="min-w-0 flex-1 basis-60 text-muted-color">{{ 'integration.dataforseo.markets.hint' | transloco }}</span>
                 </div>
                 <div id="dataforseo-markets" [attr.aria-busy]="busy === 'markets'">
-                    @if (markets(); as rows) {
-                    <app-dataforseo-markets [markets]="rows" />
-                    }
+                    @if (markets(); as rows) { @let site = citationSite(); @let checking = busy === 'citations';
+                    <app-dataforseo-markets [markets]="rows" [domain]="site?.domain" [busy]="checking" [(selection)]="selection" />
+                    @if (selection(); as choice) { @if (site) { @let result = citations();
+                    <div class="mt-2 grid min-w-0 gap-3 border-t border-surface pt-3">
+                        <p id="dataforseo-selection" class="m-0">
+                            <bdi class="font-semibold">{{ site.domain }}</bdi> · <bdi>{{ choice.market.location_name }}</bdi> · {{ marketLanguage() }} ({{ choice.market.language_code }}) · {{ (choice.platform === 'google' ?
+                            'integration.dataforseo.markets.google' : 'integration.dataforseo.markets.chatGPT') | transloco }}
+                        </p>
+                        @if (result === 'review') {
+                        <div id="dataforseo-estimate">
+                            {{ 'integration.dataforseo.citations.estimate' | transloco: { cost: usd().format(0.101) } }}
+                            <a href="https://dataforseo.com/pricing/ai-optimization/llm-mentions" target="_blank" rel="noopener noreferrer" class="font-medium text-primary hover:underline">
+                                {{ 'integration.dataforseo.citations.pricing' | transloco }} <i class="pi pi-external-link text-xs" aria-hidden="true"></i>
+                            </a>
+                        </div>
+                        <div class="flex flex-wrap justify-end gap-2">
+                            <button #cancelButton pButton type="button" class="min-h-11" severity="secondary" [text]="true" (click)="reviewCitations(false)">{{ 'common.actions.cancel' | transloco }}</button>
+                            <button pButton type="button" class="min-h-11 max-w-full whitespace-normal" aria-describedby="dataforseo-selection dataforseo-estimate" (click)="confirmCitations()">
+                                {{ 'integration.dataforseo.citations.confirm' | transloco }}
+                            </button>
+                        </div>
+                        } @else { @if (result) {
+                        <dl class="m-0 grid min-w-0 gap-3 sm:grid-cols-3" role="status">
+                            <div>
+                                <dt class="text-muted-color">{{ 'integration.dataforseo.citations.mentions' | transloco }}</dt>
+                                <dd class="m-0 text-lg font-semibold tabular-nums">{{ result.mentions | translocoDecimal }}</dd>
+                            </div>
+                            <div>
+                                <dt class="text-muted-color">{{ 'integration.dataforseo.citations.volume' | transloco }}</dt>
+                                <dd class="m-0 text-lg font-semibold tabular-nums">{{ result.ai_search_volume | translocoDecimal }}</dd>
+                            </div>
+                            <div>
+                                <dt class="text-muted-color">{{ 'integration.dataforseo.citations.cost' | transloco }}</dt>
+                                <dd class="m-0 text-lg font-semibold tabular-nums">{{ usd().format(result.cost_usd) }}</dd>
+                            </div>
+                        </dl>
+                        }
+                        <button
+                            #reviewButton
+                            pButton
+                            type="button"
+                            class="min-h-11 max-w-full justify-self-end whitespace-normal"
+                            [outlined]="true"
+                            [disabled]="checking"
+                            [loading]="checking"
+                            aria-describedby="dataforseo-selection"
+                            (click)="reviewCitations(true)"
+                        >
+                            {{ 'integration.dataforseo.citations.review' | transloco }}
+                        </button>
+                        }
+                    </div>
+                    } } }
                 </div>
             </div>
             } @if (mode() === 'edit') {
@@ -113,7 +163,9 @@
                     </div>
                 </fieldset>
             </form>
-            } } } @if (errorKey(); as key) {
+            } } } @if (citationFailed()) {
+            <p-message severity="warn" role="alert">{{ 'integration.dataforseo.citations.failed' | transloco }}</p-message>
+            } @if (errorKey(); as key) {
             <p-message severity="error" role="alert">{{ key | transloco }}</p-message>
             } @if (success(); as key) {
             <p-message severity="success" role="status">{{ key | transloco }}</p-message>
@@ -132,9 +184,13 @@
             <button pButton type="button" class="settings-action-btn min-h-11" severity="secondary" [outlined]="true" [disabled]="!!busy" [loading]="busy === 'test'" (click)="submit('test')">{{ 'integration.dataforseo.test' | transloco }}</button>
             <button pButton type="submit" form="dataforseo-form" class="settings-action-btn min-h-11" [disabled]="!!busy" [loading]="busy === 'save'">{{ 'integration.dataforseo.save' | transloco }}</button>
             } @else { @if (connection.connected) {
-            <button #disconnectButton pButton type="button" class="settings-action-btn min-h-11 sm:mr-auto" severity="danger" [outlined]="true" (click)="changeMode('confirm')">{{ 'integration.dataforseo.disconnect' | transloco }}</button>
+            <button #disconnectButton pButton type="button" class="settings-action-btn min-h-11 sm:mr-auto" severity="danger" [outlined]="true" [disabled]="busy === 'citations'" (click)="changeMode('confirm')">
+                {{ 'integration.dataforseo.disconnect' | transloco }}
+            </button>
             } @if (connection.available) {
-            <button #editButton pButton type="button" class="settings-action-btn min-h-11" (click)="changeMode('edit')">{{ (connection.connected ? 'integration.dataforseo.replace' : 'integration.dataforseo.connect') | transloco }}</button>
+            <button #editButton pButton type="button" class="settings-action-btn min-h-11" [disabled]="busy === 'citations'" (click)="changeMode('edit')">
+                {{ (connection.connected ? 'integration.dataforseo.replace' : 'integration.dataforseo.connect') | transloco }}
+            </button>
             } } } @else if (!busy) {
             <button pButton type="button" class="settings-action-btn min-h-11" severity="secondary" [outlined]="true" (click)="retry()">{{ 'common.actions.retry' | transloco }}</button>
             }

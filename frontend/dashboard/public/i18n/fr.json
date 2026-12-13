@@ -3916,7 +3916,7 @@
             "disconnected": "Non connecté",
             "unavailable": "Indisponible",
             "verified": "Dernière vérification",
-            "scope": "Ces identifiants donnent accès à toutes les API DataForSEO. Lors du test et de l’enregistrement, HitKeep envoie uniquement les identifiants à DataForSEO pour consulter les zones géographiques et les langues. Aucune requête payante.",
+            "scope": "HitKeep utilise cette connexion uniquement pour la visibilité et les citations dans les réponses d’IA. Le test, l’enregistrement et le chargement des marchés sont gratuits. Ces identifiants donnent accès à toutes les API DataForSEO.",
             "instructions": "Copiez les identifiants depuis « API Access ». Le mot de passe de votre compte est différent.",
             "apiAccess": "DataForSEO API Access",
             "login": "Identifiant API",
@@ -3936,7 +3936,7 @@
             "markets": {
                 "load": "Charger les marchés",
                 "hide": "Masquer les marchés",
-                "hint": "Vérifiez les plateformes disponibles avec la connexion enregistrée. Aucune donnée du site n’est envoyée.",
+                "hint": "Vérifiez la disponibilité de Google AI Overviews et de ChatGPT sans transmettre de données du site.",
                 "title": "Marchés et plateformes disponibles",
                 "search": "Rechercher par région ou langue",
                 "count": "{{shown}} sur {{total}} affichés",
@@ -3956,6 +3956,18 @@
                 "rateLimited": "Trop de tentatives. Patientez avant de réessayer.",
                 "provider": "DataForSEO est indisponible. Réessayez plus tard.",
                 "unavailable": "HitKeep n’a pas pu traiter la demande. Réessayez plus tard."
+            },
+            "citations": {
+                "title": "Citations dans les réponses d’IA",
+                "hint": "Choisissez un marché et une plateforme pour {{domain}}. Vérifiez le coût avant l’envoi.",
+                "review": "Vérifier la requête payante",
+                "estimate": "DataForSEO reçoit le domaine, la région, la langue et la plateforme. Une requête coûte environ {{cost}}. Les tarifs peuvent varier.",
+                "pricing": "Tarifs DataForSEO",
+                "confirm": "Confirmer la requête payante",
+                "mentions": "Citations comme source",
+                "volume": "Volume estimé des recherches par IA",
+                "cost": "Coût de la requête",
+                "failed": "Impossible de vérifier le résultat. La requête a pu être facturée. Vérifiez votre compte DataForSEO avant de réessayer."
             }
         },
         "webhooks": {
