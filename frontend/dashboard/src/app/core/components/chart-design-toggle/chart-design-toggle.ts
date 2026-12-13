@@ -54,6 +54,23 @@ import type { HitkeepChartDesign } from '@core/charts/hitkeep-chart-options';
                 outline: 2px solid var(--p-primary-color);
                 outline-offset: 1px;
             }
+            @container (max-width: 31rem) {
+                .styles {
+                    display: flex;
+                    width: 100%;
+                }
+                label {
+                    flex: 1;
+                    min-width: 0;
+                    min-height: 2.75rem;
+                    gap: 0.25rem;
+                    padding: 0.375rem 0.25rem;
+                    overflow-wrap: anywhere;
+                }
+                svg {
+                    flex-shrink: 0;
+                }
+            }
             @media (pointer: coarse) {
                 label {
                     min-height: 2.75rem;

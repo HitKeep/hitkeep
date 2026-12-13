@@ -8,6 +8,31 @@ import type { HitkeepChartSeries } from './hitkeep-chart-options';
     selector: 'app-chart-legend',
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [ChartToggle, TranslocoPipe],
+    styles: [
+        `
+            :host {
+                display: block;
+                container-type: inline-size;
+            }
+            @container (max-width: 30rem) {
+                [role='group'] {
+                    display: grid;
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                    align-items: stretch;
+                }
+                button {
+                    min-height: 2.75rem;
+                    gap: 0.375rem;
+                    padding: 0.375rem 0.5rem;
+                    line-height: 1.2;
+                }
+                button:nth-child(odd):has(.dotted),
+                [role='group']:not(:has(.dotted)) button:last-child:nth-child(odd) {
+                    grid-column: span 2;
+                }
+            }
+        `
+    ],
     host: { '(document:keydown.escape)': 'dismissTooltip()' },
     template: `
         @if (showControls() && series().length > 1) {

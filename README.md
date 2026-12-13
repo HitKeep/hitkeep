@@ -90,7 +90,9 @@ Pageviews and supported automatic interaction events—outbound clicks, file dow
 
 ## Explore HitKeep
 
-On desktop, drag across two or more intervals in a report chart to update the entire report. Choose **Add note** to annotate a point or period, or click an existing note to inspect it. Press Escape to cancel, or **Reset zoom** to return to your original dates. On a touch screen or keyboard, use the date picker to enter the interval. Copy the report URL to reopen the exact window. Scheduled links with calendar dates still open at local day boundaries.
+Select metrics above a chart to compare them. Switch between **Area**, **Line** and **Bars** below the plot, or open **Values** for exact readings. On time charts, hover, tap or use the arrow keys to inspect a point. Choose **Add note** where available to mark a change.
+
+To zoom into a report, drag across at least two intervals or hold Shift and use the arrow keys, then press Enter. Escape cancels a selection. **Reset zoom** restores the original dates. On touch screens, use the date picker. Search Console Explore keeps its own Pacific dates. Dashboard links preserve the selected window, and scheduled links with calendar dates open at local day boundaries.
 
 Press **Cmd+K** (macOS) or **Ctrl+K** to find a site across your teams, open a page or settings, apply a report date preset, switch theme, or open Ask AI when available. On public shares, the palette offers shared report pages, applicable date presets, and the theme switch.
 

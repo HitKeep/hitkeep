@@ -86,7 +86,7 @@ describe('SeriesChart', () => {
                 })
             ],
             providers: [
-                { provide: ChartDesignPreferencesService, useValue: {design, setDesign: (value: string) => design.set(value)} },
+                { provide: ChartDesignPreferencesService, useValue: { design, setDesign: (value: string) => design.set(value) } },
                 { provide: SiteAnnotationsService, useValue: notes },
                 { provide: BreakpointObserver, useValue: { observe: () => pointer } },
                 provideTranslocoLocale({
