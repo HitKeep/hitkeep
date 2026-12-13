@@ -1610,24 +1610,25 @@
                 }
             },
             "twoFactor": {
-                "title": "Tweefactorauthenticatie",
+                "title": "Authenticator-app",
                 "description": "Bescherm je account met een eenmalige code van een authenticator-app.",
-                "setupDescription": "Start de setup om een secret te genereren en een 6-cijferige TOTP-code te verifiëren.",
-                "enabledDescription": "Tweefactorauthenticatie is momenteel ingeschakeld voor je account.",
+                "setupDescription": "Scan een QR-code en bevestig met een zescijferige code.",
+                "enabledDescription": "Je authenticator-app is gekoppeld.",
+                "scan": "Scan de QR-code met je authenticator-app of voer de instelsleutel handmatig in. Houd beide geheim.",
                 "secretLabel": "Handmatige instelsleutel",
                 "otpauthLabel": "OTPAuth URI",
                 "verifyCodeLabel": "Verificatiecode",
                 "disableCodeLabel": "Huidige authenticatiecode",
-                "disableHint": "Voer een geldige 6-cijferige code in om tweefactorauthenticatie uit te schakelen.",
+                "disableHint": "Voer de huidige zescijferige code in om deze app te ontkoppelen. Je passkeys blijven werken.",
                 "startSetupAction": "Begin met instellen",
-                "verifyAction": "Tweefactor inschakelen",
-                "disableAction": "Tweefactor uitschakelen",
-                "enabled": "Tweefactorauthenticatie ingeschakeld.",
-                "disabled": "Tweefactorauthenticatie uitgeschakeld.",
+                "verifyAction": "App koppelen",
+                "disableAction": "App ontkoppelen",
+                "enabled": "Authenticator-app gekoppeld.",
+                "disabled": "Authenticator-app ontkoppeld.",
                 "errors": {
                     "startFailed": "Kan de twee-factor-installatie niet starten. Probeer het opnieuw.",
                     "verifyFailed": "Verificatie mislukt. Controleer je code en probeer het opnieuw.",
-                    "disableFailed": "Kan tweefactorauthenticatie niet uitschakelen."
+                    "disableFailed": "Kan de authenticator-app niet ontkoppelen."
                 }
             },
             "passkeys": {
@@ -1639,6 +1640,7 @@
                 "nameHint": "Optioneel label om het apparaat te identificeren.",
                 "addAction": "Wachtwoord toevoegen",
                 "removeAction": "Verwijderen",
+                "cancelled": "Het instellen van de passkey is geannuleerd of verlopen. Je kunt het opnieuw proberen.",
                 "registered": "Wachtwoord geregistreerd.",
                 "deleted": "Wachtwoord verwijderd.",
                 "errors": {

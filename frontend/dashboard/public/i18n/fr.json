@@ -1610,24 +1610,25 @@
                 }
             },
             "twoFactor": {
-                "title": "Authentification à deux facteurs",
+                "title": "Application d’authentification",
                 "description": "Protégez votre compte avec un code à usage unique depuis une application d'authentification.",
-                "setupDescription": "Démarrez la configuration pour générer un secret et vérifier un code TOTP à 6 chiffres.",
-                "enabledDescription": "L'authentification à deux facteurs est actuellement activée sur votre compte.",
+                "setupDescription": "Scannez un code QR, puis confirmez avec un code à six chiffres.",
+                "enabledDescription": "Votre application d’authentification est associée.",
+                "scan": "Scannez le code QR avec votre application d’authentification ou saisissez la clé de configuration manuelle. Gardez les deux confidentiels.",
                 "secretLabel": "Clé de configuration manuelle",
                 "otpauthLabel": "URI OTPAuth",
                 "verifyCodeLabel": "Code de vérification",
                 "disableCodeLabel": "Code actuel de l'application d'authentification",
-                "disableHint": "Entrez un code valide à 6 chiffres pour désactiver l'authentification à deux facteurs.",
+                "disableHint": "Saisissez le code actuel à six chiffres pour dissocier cette application. Vos clés d’accès resteront valides.",
                 "startSetupAction": "Démarrer la configuration",
-                "verifyAction": "Activer l'authentification à deux facteurs",
-                "disableAction": "Désactiver l'authentification à deux facteurs",
-                "enabled": "Authentification à deux facteurs activée.",
-                "disabled": "Authentification à deux facteurs désactivée.",
+                "verifyAction": "Associer l’application",
+                "disableAction": "Dissocier l’application",
+                "enabled": "Application d’authentification associée.",
+                "disabled": "Application d’authentification dissociée.",
                 "errors": {
                     "startFailed": "Impossible de démarrer la configuration de l'authentification à deux facteurs. Veuillez réessayer.",
                     "verifyFailed": "La vérification a échoué. Vérifiez votre code puis réessayez.",
-                    "disableFailed": "Impossible de désactiver l'authentification à deux facteurs."
+                    "disableFailed": "Impossible de dissocier l’application d’authentification."
                 }
             },
             "passkeys": {
@@ -1639,6 +1640,7 @@
                 "nameHint": "Libellé facultatif pour identifier l'appareil.",
                 "addAction": "Ajouter une passkey",
                 "removeAction": "Supprimer",
+                "cancelled": "La configuration de la clé d’accès a été annulée ou a expiré. Vous pouvez réessayer.",
                 "registered": "Passkey enregistrée.",
                 "deleted": "Passkey supprimée.",
                 "errors": {

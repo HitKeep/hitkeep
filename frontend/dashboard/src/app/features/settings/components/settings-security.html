@@ -103,24 +103,55 @@
         <p class="text-sm text-[var(--p-text-color)]">{{ "settings.security.twoFactor.enabledDescription" | transloco }}</p>
         <div class="flex flex-col gap-2">
             <label for="disable-totp-code" class="text-sm font-medium">{{ "settings.security.twoFactor.disableCodeLabel" | transloco }}</label>
-            <p-inputotp inputId="disable-totp-code" [formControl]="form.disableTotpCode().control()" [length]="6" [integerOnly]="true" [invalid]="form.disableTotpCode().touched() && form.disableTotpCode().invalid()" />
-            <small class="text-xs text-muted-color">{{ "settings.security.twoFactor.disableHint" | transloco }}</small>
+            <input
+                pInputText
+                id="disable-totp-code"
+                type="text"
+                class="hk-auth-code"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                maxlength="6"
+                [fluid]="true"
+                aria-describedby="disable-totp-code-help"
+                [formControl]="form.disableTotpCode().control()"
+                [attr.aria-invalid]="form.disableTotpCode().touched() && form.disableTotpCode().invalid() ? true : null"
+            />
+            <small id="disable-totp-code-help" class="text-xs text-muted-color">{{ "settings.security.twoFactor.disableHint" | transloco }}</small>
         </div>
 
         } @else { @if (!totpSetup()) {
         <p class="text-sm text-[var(--p-text-color)]">{{ "settings.security.twoFactor.setupDescription" | transloco }}</p>
-        } @else {
-        <div class="flex flex-col gap-2">
-            <span class="text-sm font-medium">{{ "settings.security.twoFactor.secretLabel" | transloco }}</span>
-            <code class="totp-secret">{{ totpSetup()!.secret }}</code>
-        </div>
-        <div class="flex flex-col gap-2">
-            <label for="totp-uri" class="text-sm font-medium">{{ "settings.security.twoFactor.otpauthLabel" | transloco }}</label>
-            <input id="totp-uri" type="text" class="totp-uri" [value]="totpSetup()!.otpauth_url" readonly />
-        </div>
+        } @else { @if (totpSetup(); as setup) {
+        <p class="text-sm">{{ "settings.security.twoFactor.scan" | transloco }}</p>
+        @if (setup.otpauth_url.startsWith('otpauth://totp/')) { @defer (on immediate) {
+        <app-qr-code-preview class="totp-qr" aria-hidden="true" [data]="setup.otpauth_url" [size]="196" />
+        } }
+        <details>
+            <summary class="text-sm font-medium cursor-pointer">{{ "settings.security.twoFactor.secretLabel" | transloco }}</summary>
+            <div class="flex flex-col gap-2 mt-2">
+                <code class="totp-secret">{{ setup.secret }}</code>
+                <label for="totp-uri" class="text-sm font-medium">{{ "settings.security.twoFactor.otpauthLabel" | transloco }}</label>
+                <input id="totp-uri" type="text" class="totp-uri" [value]="setup.otpauth_url" readonly />
+            </div>
+        </details>
+        }
         <div class="flex flex-col gap-2">
             <label for="totp-code" class="text-sm font-medium">{{ "settings.security.twoFactor.verifyCodeLabel" | transloco }}</label>
-            <p-inputotp inputId="totp-code" [formControl]="form.totpCode().control()" [length]="6" [integerOnly]="true" [invalid]="form.totpCode().touched() && form.totpCode().invalid()" />
+            <input
+                pInputText
+                id="totp-code"
+                type="text"
+                class="hk-auth-code"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                maxlength="6"
+                [fluid]="true"
+                aria-describedby="totp-code-help"
+                [formControl]="form.totpCode().control()"
+                [attr.aria-invalid]="form.totpCode().touched() && form.totpCode().invalid() ? true : null"
+                (keydown.enter)="verifyTotpSetup()"
+            />
+            <small id="totp-code-help" class="text-xs text-muted-color">{{ "login.mfaSubtitle" | transloco }}</small>
         </div>
 
         } } }
@@ -147,6 +178,8 @@
     <div settings-card-body class="flex flex-col gap-4">
         @if (passkeyError()) {
         <p-message severity="error" styleClass="w-full">{{ passkeyError()! | transloco }}</p-message>
+        } @if (passkeyCancelled()) {
+        <p-message severity="info" role="status">{{ "settings.security.passkeys.cancelled" | transloco }}</p-message>
         } @if (passkeySuccess()) {
         <p-message severity="success" styleClass="w-full">{{ passkeySuccess()! | transloco }}</p-message>
         } @if (passkeys().length === 0) {
@@ -167,8 +200,8 @@
 
         <div class="flex flex-col gap-2">
             <label for="passkey-name" class="text-sm font-medium">{{ "settings.security.passkeys.nameLabel" | transloco }}</label>
-            <input id="passkey-name" type="text" class="passkey-name-input" [placeholder]="'settings.security.passkeys.namePlaceholder' | transloco" [formControl]="form.passkeyName().control()" maxlength="64" />
-            <small class="text-xs text-muted-color">{{ "settings.security.passkeys.nameHint" | transloco }}</small>
+            <input id="passkey-name" aria-describedby="passkey-name-hint" type="text" class="passkey-name-input" [placeholder]="'settings.security.passkeys.namePlaceholder' | transloco" [formControl]="form.passkeyName().control()" maxlength="64" />
+            <small id="passkey-name-hint" class="text-xs text-muted-color">{{ "settings.security.passkeys.nameHint" | transloco }}</small>
         </div>
     </div>
 

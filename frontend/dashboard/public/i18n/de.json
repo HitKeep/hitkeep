@@ -1610,24 +1610,25 @@
                 }
             },
             "twoFactor": {
-                "title": "Zwei-Faktor-Authentifizierung",
+                "title": "Authenticator-App",
                 "description": "Schütze dein Konto mit einem Einmalcode aus einer Authenticator-App.",
-                "setupDescription": "Starte die Einrichtung, um einen geheimen Schlüssel zu erstellen und einen 6-stelligen TOTP-Code zu bestätigen.",
-                "enabledDescription": "Die Zwei-Faktor-Authentifizierung ist für dein Konto derzeit aktiviert.",
+                "setupDescription": "Scanne einen QR-Code und bestätige die Einrichtung mit einem sechsstelligen Code.",
+                "enabledDescription": "Deine Authenticator-App ist verbunden.",
+                "scan": "Scanne den QR-Code mit deiner Authenticator-App oder gib den Einrichtungsschlüssel manuell ein. Halte beides geheim.",
                 "secretLabel": "Manueller Einrichtungs-Schlüssel",
                 "otpauthLabel": "OTPAuth-URI",
                 "verifyCodeLabel": "Bestätigungscode",
                 "disableCodeLabel": "Aktueller Authenticator-Code",
-                "disableHint": "Gib einen gültigen 6-stelligen Code ein, um die Zwei-Faktor-Authentifizierung zu deaktivieren.",
+                "disableHint": "Gib den aktuellen sechsstelligen Code ein, um die App zu trennen. Deine Passkeys bleiben gültig.",
                 "startSetupAction": "Einrichtung starten",
-                "verifyAction": "Zwei-Faktor aktivieren",
-                "disableAction": "Zwei-Faktor deaktivieren",
-                "enabled": "Zwei-Faktor-Authentifizierung aktiviert.",
-                "disabled": "Zwei-Faktor-Authentifizierung deaktiviert.",
+                "verifyAction": "App verbinden",
+                "disableAction": "App trennen",
+                "enabled": "Authenticator-App verbunden.",
+                "disabled": "Authenticator-App getrennt.",
                 "errors": {
                     "startFailed": "Die Einrichtung der Zwei-Faktor-Authentifizierung konnte nicht gestartet werden. Bitte versuche es erneut.",
                     "verifyFailed": "Verifizierung fehlgeschlagen. Prüfe deinen Code und versuche es erneut.",
-                    "disableFailed": "Die Zwei-Faktor-Authentifizierung konnte nicht deaktiviert werden."
+                    "disableFailed": "Die Authenticator-App konnte nicht getrennt werden."
                 }
             },
             "passkeys": {
@@ -1639,6 +1640,7 @@
                 "nameHint": "Optionale Bezeichnung zur Identifizierung des Geräts.",
                 "addAction": "Passkey hinzufügen",
                 "removeAction": "Entfernen",
+                "cancelled": "Die Passkey-Einrichtung wurde abgebrochen oder ist abgelaufen. Du kannst es erneut versuchen.",
                 "registered": "Passkey registriert.",
                 "deleted": "Passkey entfernt.",
                 "errors": {

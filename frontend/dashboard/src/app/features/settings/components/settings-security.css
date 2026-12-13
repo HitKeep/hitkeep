@@ -21,19 +21,12 @@
     justify-content: center;
 }
 
-:host ::ng-deep .p-inputotp {
-    justify-content: flex-start;
-}
-
-:host ::ng-deep .p-inputotp-input {
-    border-color: var(--settings-field-border);
-    background: var(--settings-field-bg);
-    color: var(--settings-field-text);
-}
-
-:host ::ng-deep .p-inputotp-input::placeholder {
-    color: var(--settings-field-placeholder);
-    opacity: 1;
+.totp-qr {
+    background: white;
+    padding: 0.75rem;
+    border-radius: 0.5rem;
+    align-self: center;
+    max-width: 100%;
 }
 
 .totp-secret {

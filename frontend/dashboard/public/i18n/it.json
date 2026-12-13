@@ -1610,24 +1610,25 @@
                 }
             },
             "twoFactor": {
-                "title": "Autenticazione a due fattori",
+                "title": "App di autenticazione",
                 "description": "Proteggi il tuo account con un codice monouso da un'app di autenticazione.",
-                "setupDescription": "Avvia la configurazione per generare un segreto e verificare un codice TOTP a 6 cifre.",
-                "enabledDescription": "L'autenticazione a due fattori è attualmente attiva sul tuo account.",
+                "setupDescription": "Scansiona un codice QR e conferma con un codice a sei cifre.",
+                "enabledDescription": "La tua app di autenticazione è collegata.",
+                "scan": "Scansiona il codice QR con la tua app di autenticazione o inserisci la chiave di configurazione manuale. Non condividere né il codice né la chiave.",
                 "secretLabel": "Chiave di configurazione manuale",
                 "otpauthLabel": "URI OTPAuth",
                 "verifyCodeLabel": "Codice di verifica",
                 "disableCodeLabel": "Codice attuale dell'app autenticatore",
-                "disableHint": "Inserisci un codice valido di 6 cifre per disattivare l'autenticazione a due fattori.",
+                "disableHint": "Inserisci il codice attuale a sei cifre per scollegare l’app. Le passkey continueranno a funzionare.",
                 "startSetupAction": "Avvia configurazione",
-                "verifyAction": "Attiva autenticazione a due fattori",
-                "disableAction": "Disattiva autenticazione a due fattori",
-                "enabled": "Autenticazione a due fattori attivata.",
-                "disabled": "Autenticazione a due fattori disattivata.",
+                "verifyAction": "Collega app",
+                "disableAction": "Scollega app",
+                "enabled": "App di autenticazione collegata.",
+                "disabled": "App di autenticazione scollegata.",
                 "errors": {
                     "startFailed": "Impossibile avviare la configurazione dell'autenticazione a due fattori. Riprova.",
                     "verifyFailed": "Verifica non riuscita. Controlla il codice e riprova.",
-                    "disableFailed": "Impossibile disattivare l'autenticazione a due fattori."
+                    "disableFailed": "Impossibile scollegare l’app di autenticazione."
                 }
             },
             "passkeys": {
@@ -1639,6 +1640,7 @@
                 "nameHint": "Etichetta opzionale per identificare il dispositivo.",
                 "addAction": "Aggiungi passkey",
                 "removeAction": "Rimuovi",
+                "cancelled": "La configurazione della passkey è stata annullata o è scaduta. Puoi riprovare.",
                 "registered": "Passkey registrata.",
                 "deleted": "Passkey rimossa.",
                 "errors": {

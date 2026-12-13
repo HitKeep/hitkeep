@@ -1610,24 +1610,25 @@
                 }
             },
             "twoFactor": {
-                "title": "Autenticación en dos pasos",
+                "title": "Aplicación de autenticación",
                 "description": "Protege tu cuenta con un código de un solo uso de una app autenticadora.",
-                "setupDescription": "Inicia la configuración para generar un secreto y verificar un código TOTP de 6 dígitos.",
-                "enabledDescription": "La autenticación en dos pasos está activada en tu cuenta.",
+                "setupDescription": "Escanea un código QR y confirma con un código de seis dígitos.",
+                "enabledDescription": "Tu aplicación de autenticación está vinculada.",
+                "scan": "Escanea el código QR con tu aplicación de autenticación o introduce la clave de configuración manual. No compartas ninguno de los dos.",
                 "secretLabel": "Clave de configuración manual",
                 "otpauthLabel": "URI de OTPAuth",
                 "verifyCodeLabel": "Código de verificación",
                 "disableCodeLabel": "Código actual del autenticador",
-                "disableHint": "Introduce un código válido de 6 dígitos para desactivar la autenticación en dos pasos.",
+                "disableHint": "Introduce el código actual de seis dígitos para desvincular la aplicación. Tus llaves de acceso seguirán funcionando.",
                 "startSetupAction": "Iniciar configuración",
-                "verifyAction": "Activar autenticación en dos pasos",
-                "disableAction": "Desactivar autenticación en dos pasos",
-                "enabled": "Autenticación en dos pasos activada.",
-                "disabled": "Autenticación en dos pasos desactivada.",
+                "verifyAction": "Vincular aplicación",
+                "disableAction": "Desvincular aplicación",
+                "enabled": "Aplicación de autenticación vinculada.",
+                "disabled": "Aplicación de autenticación desvinculada.",
                 "errors": {
                     "startFailed": "No se pudo iniciar la configuración de autenticación en dos pasos. Inténtalo de nuevo.",
                     "verifyFailed": "La verificación falló. Revisa tu código e inténtalo de nuevo.",
-                    "disableFailed": "No se pudo desactivar la autenticación en dos pasos."
+                    "disableFailed": "No se pudo desvincular la aplicación de autenticación."
                 }
             },
             "passkeys": {
@@ -1639,6 +1640,7 @@
                 "nameHint": "Etiqueta opcional para identificar el dispositivo.",
                 "addAction": "Añadir passkey",
                 "removeAction": "Eliminar",
+                "cancelled": "Se canceló la configuración de la clave de acceso o se agotó el tiempo. Puedes volver a intentarlo.",
                 "registered": "Passkey registrada.",
                 "deleted": "Passkey eliminada.",
                 "errors": {

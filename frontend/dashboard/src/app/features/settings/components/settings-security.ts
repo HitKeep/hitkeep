@@ -8,7 +8,8 @@ import { TranslocoPipe } from '@jsverse/transloco';
 // OptimusUI
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { MessageModule } from '@openng/optimus-ui/message';
-import { InputOtpModule } from '@openng/optimus-ui/inputotp';
+import { InputTextModule } from '@openng/optimus-ui/inputtext';
+import { QRCodePreview } from '@features/qr/qr-code-preview';
 import { SettingsCard } from '@features/settings/components/settings-card';
 import { RelativeDateTime } from '@components/relative-date-time/relative-date-time';
 
@@ -23,7 +24,7 @@ import { ActivatedRoute } from '@angular/router';
 
 @Component({
     selector: 'app-settings-security',
-    imports: [ReactiveFormsModule, ButtonModule, PasswordInput, MessageModule, InputOtpModule, SettingsCard, RelativeDateTime, TranslocoPipe],
+    imports: [ReactiveFormsModule, ButtonModule, PasswordInput, MessageModule, InputTextModule, QRCodePreview, SettingsCard, RelativeDateTime, TranslocoPipe],
     templateUrl: './settings-security.html',
     styleUrl: './settings-security.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -50,6 +51,7 @@ export class SettingsSecurity {
     protected readonly totpError = signal<string | null>(null);
     protected readonly totpSuccess = signal<string | null>(null);
     protected readonly passkeyError = signal<string | null>(null);
+    protected readonly passkeyCancelled = signal(false);
     protected readonly passkeySuccess = signal<string | null>(null);
     protected readonly isTotpActionLoading = signal(false);
     protected readonly isPasskeyActionLoading = signal(false);
@@ -187,6 +189,7 @@ export class SettingsSecurity {
     }
 
     protected startTotpSetup(): void {
+        if (this.isTotpActionLoading() || this.totpEnabled()) return;
         this.isTotpActionLoading.set(true);
         this.totpError.set(null);
         this.totpSuccess.set(null);
@@ -206,6 +209,7 @@ export class SettingsSecurity {
     }
 
     protected verifyTotpSetup(): void {
+        if (this.isTotpActionLoading()) return;
         const control = this.form.totpCode().control();
         if (control.invalid || !this.totpSetup()) {
             control.markAsTouched();
@@ -234,6 +238,7 @@ export class SettingsSecurity {
     }
 
     protected disableTotp(): void {
+        if (this.isTotpActionLoading()) return;
         const control = this.form.disableTotpCode().control();
         if (control.invalid || !this.totpEnabled()) {
             control.markAsTouched();
@@ -262,7 +267,8 @@ export class SettingsSecurity {
     }
 
     protected async registerPasskey(): Promise<void> {
-        if (typeof window === 'undefined' || typeof navigator === 'undefined' || !window.PublicKeyCredential || !navigator.credentials) {
+        if (this.isPasskeyActionLoading()) return;
+        if (typeof window === 'undefined' || typeof navigator === 'undefined' || !window.isSecureContext || !window.PublicKeyCredential || typeof navigator.credentials?.create !== 'function') {
             this.passkeyError.set('settings.security.passkeys.errors.notSupported');
             return;
         }
@@ -274,6 +280,7 @@ export class SettingsSecurity {
 
         const requestedName = this.form.passkeyName().value().trim();
         this.isPasskeyActionLoading.set(true);
+        this.passkeyCancelled.set(false);
         this.passkeyError.set(null);
         this.passkeySuccess.set(null);
 
@@ -297,8 +304,12 @@ export class SettingsSecurity {
             this.securityStatus.set(status);
             this.form.passkeyName().control().reset('');
             this.passkeySuccess.set('settings.security.passkeys.registered');
-        } catch {
-            this.passkeyError.set('settings.security.passkeys.errors.registrationFailed');
+        } catch (err) {
+            if (err instanceof DOMException && (err.name === 'NotAllowedError' || err.name === 'AbortError')) {
+                this.passkeyCancelled.set(true);
+            } else {
+                this.passkeyError.set('settings.security.passkeys.errors.registrationFailed');
+            }
         } finally {
             this.isPasskeyActionLoading.set(false);
         }
@@ -306,6 +317,7 @@ export class SettingsSecurity {
 
     protected deletePasskey(passkeyID: string): void {
         this.isPasskeyActionLoading.set(true);
+        this.passkeyCancelled.set(false);
         this.passkeyError.set(null);
         this.passkeySuccess.set(null);
 

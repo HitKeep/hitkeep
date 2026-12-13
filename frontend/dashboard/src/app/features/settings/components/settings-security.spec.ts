@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, DeferBlockState, TestBed } from '@angular/core/testing';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { of } from 'rxjs';
@@ -119,6 +119,24 @@ describe('SettingsSecurity', () => {
             configurable: true,
             value: originalClipboard
         });
+    });
+
+    it('offers local authenticator setup with a manual alternative and one pasteable input', async () => {
+        const setup = { secret: 'example', otpauth_url: 'otpauth://totp/Example', expires_at: '2030-03-10T00:00:00Z' };
+        userSecurityServiceMock.startTotpSetup.mockReturnValueOnce(of(setup));
+        component['startTotpSetup']();
+        await fixture.whenStable();
+        const host = fixture.nativeElement as HTMLElement;
+        const [qr] = await fixture.getDeferBlocks();
+        await qr.render(DeferBlockState.Complete);
+        expect(host.querySelector('app-qr-code-preview svg')).not.toBeNull();
+        expect(host.querySelector('details')?.open).toBe(false);
+        expect(host.querySelector<HTMLInputElement>('#totp-uri')?.value).toBe(setup.otpauth_url);
+        expect(host.querySelector('#totp-code')?.getAttribute('autocomplete')).toBe('one-time-code');
+        component['form'].totpCode().control().setValue('004561');
+        component['verifyTotpSetup']();
+        expect(userSecurityServiceMock.verifyTotpSetup).toHaveBeenCalledWith('004561');
+        expect(component['totpSetup']()).toBeNull();
     });
 
     it('loads the current recovery code status', () => {
