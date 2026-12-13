@@ -7,6 +7,21 @@ import type { HitkeepChartDesign } from './hitkeep-chart-options';
     selector: 'app-chart-toolbar',
     imports: [ChartDesignToggle, TranslocoPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
+    styles: [
+        `
+            :host {
+                container-type: inline-size;
+            }
+            @container (max-width: 31rem) {
+                app-chart-design-toggle {
+                    width: 100%;
+                }
+                button {
+                    margin-inline-start: 0;
+                }
+            }
+        `
+    ],
     host: { class: 'mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-surface pt-2' },
     template: `
         @if (showDesign()) {
@@ -17,7 +32,8 @@ import type { HitkeepChartDesign } from './hitkeep-chart-options';
             type="button"
             class="ms-auto inline-flex min-h-11 items-center gap-2 rounded px-2 text-sm hover:bg-emphasis aria-expanded:bg-emphasis focus-visible:outline-2"
             [attr.aria-expanded]="expanded()"
-            (keydown.escape)="expanded() && close($event)" (click)="expanded.set(!expanded())"
+            (keydown.escape)="expanded() && close($event)"
+            (click)="expanded.set(!expanded())"
         >
             <i class="pi pi-list" aria-hidden="true"></i>
             {{ 'common.chartDesign.values' | transloco }}

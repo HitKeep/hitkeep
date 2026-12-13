@@ -33,6 +33,11 @@
     box-shadow: none;
 }
 
+.kpi > span:first-child {
+    flex-grow: 1;
+    align-content: flex-start;
+}
+
 .value {
     font-size: clamp(1.25rem, 3cqi, 1.625rem);
     font-weight: 600;

@@ -1,4 +1,4 @@
-<div class="surface-card rounded-xl border border-surface text-sm tabular-nums">
+<div class="bg-[var(--p-content-background)] rounded-xl border border-surface text-sm tabular-nums">
     @let comparison = previous(); @if (hasSearch()) {
     <div class="strip" role="group" [attr.aria-label]="'searchConsole.title' | transloco">
         @for (metric of kpis(); track metric.key) { @let separate = metric.key === 'ctr' || metric.key === 'average_position'; @let hint = separate ? ('searchConsole.overlay.soloHint' | transloco) : null;
