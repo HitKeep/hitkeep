@@ -76,6 +76,7 @@ var siteStatsResetAnalyticsSteps = []siteStatsResetStep{
 }
 
 var siteStatsResetSharedSteps = []siteStatsResetStep{
+	{table: "excluded_crawlers", family: "ai", query: "DELETE FROM excluded_crawlers WHERE site_id = ?"},
 	{table: "site_alert_incidents", family: "activity", query: "DELETE FROM site_alert_incidents WHERE site_id = ?"},
 	{table: "opportunities", family: "ai", query: "DELETE FROM opportunities WHERE site_id = ?"},
 	{table: "ai_runs", family: "ai", query: "DELETE FROM ai_runs WHERE site_id = ?"},
@@ -136,7 +137,15 @@ func (s *Store) resetSiteAnalyticsMeasurements(ctx context.Context, siteID uuid.
 }
 
 func (s *Store) resetSiteSharedMeasurements(ctx context.Context, siteID uuid.UUID) (api.SiteStatsResetResponse, error) {
-	return s.resetSiteStatsWithSteps(ctx, siteID, siteStatsResetSharedSteps, true)
+	if err := s.excludedCrawlers.gate.acquire(ctx); err != nil {
+		return api.SiteStatsResetResponse{}, err
+	}
+	defer s.excludedCrawlers.gate.release()
+	result, err := s.resetSiteStatsWithSteps(ctx, siteID, siteStatsResetSharedSteps, true)
+	if err == nil {
+		s.excludedCrawlers.forgetPending(siteID)
+	}
+	return result, err
 }
 
 func (s *Store) resetSiteStatsWithSteps(ctx context.Context, siteID uuid.UUID, steps []siteStatsResetStep, markCompletedImports bool) (api.SiteStatsResetResponse, error) {

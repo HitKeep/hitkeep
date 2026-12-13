@@ -2,6 +2,20 @@ package aianalytics
 
 import "testing"
 
+func TestDeclaredCrawlerProduct(t *testing.T) {
+	for ua, want := range map[string]string{
+		"Browser/2.0; oAi-SeArChBoT/1.4; GPTBot/2": "OAI-SearchBot",
+		"GPTBot/private-version":                   "GPTBot",
+		"Browser (+https://example.test/GPTBot)":   "",
+		"ChatGPT-User/1.0":                         "",
+	} {
+		got := DeclaredCrawlerProduct(ua)
+		if got != want || KnownCrawlerProduct(got) != (want != "") || KnownCrawlerProduct(ua) {
+			t.Errorf("product for %q = %q, want %q", ua, got, want)
+		}
+	}
+}
+
 func TestIsDeclaredCrawler(t *testing.T) {
 	for _, ua := range []string{
 		"Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36; compatible; OAI-SearchBot/1.4; +https://openai.com/searchbot",

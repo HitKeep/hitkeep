@@ -16,6 +16,7 @@ import (
 
 	"hitkeep/api"
 	"hitkeep/blocking"
+	"hitkeep/database"
 	queue "hitkeep/ingest"
 	json "hitkeep/jsonapi"
 	"hitkeep/server/shared"
@@ -121,7 +122,7 @@ func (h *handler) handleVisibleTime(quota *visibleTimeQuota) http.HandlerFunc {
 		}
 
 		visitor := h.browserVisitor(r, site.ID)
-		if !h.allowBrowserTraffic(w, r, site.ID, blocking.TrafficExclusionContext{
+		if !h.allowBrowserTraffic(w, r, site.ID, database.ExcludedVisibleTime, blocking.TrafficExclusionContext{
 			IP:          visitor.ip,
 			CountryCode: visitor.country,
 			UserAgent:   r.UserAgent(),

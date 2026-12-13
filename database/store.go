@@ -74,6 +74,7 @@ type Store struct {
 
 	activityPruneMu   sync.Mutex
 	lastActivityPrune time.Time
+	excludedCrawlers  excludedCrawlerWriter
 
 	trackingDomains atomic.Pointer[trackingDomainPresence]
 
@@ -227,6 +228,7 @@ func NewStore(path string, opts ...StoreOption) *Store {
 		checkpointInterval: defaultMaintenanceCheckpointInterval,
 		checkpointGate:     &sync.Mutex{},
 		connectionGate:     newConnectionGate(16),
+		excludedCrawlers:   excludedCrawlerWriter{gate: newConnectionGate(1)},
 		runtime:            newRuntimeCache(),
 		fatalErrors:        make(chan error, 1),
 	}

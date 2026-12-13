@@ -605,6 +605,11 @@ func (s *Store) DeleteSite(ctx context.Context, siteID uuid.UUID) error {
 	defer s.segmentMu.Unlock()
 	s.visibleTimeMu.Lock()
 	defer s.visibleTimeMu.Unlock()
+	// Exclude counter inserts between the child and site row transactions.
+	if err := s.excludedCrawlers.gate.acquire(ctx); err != nil {
+		return err
+	}
+	defer s.excludedCrawlers.gate.release()
 	// Best-effort domain read for cache invalidation; tenant-store mirrors
 	// carry a reduced sites schema, so only the domain column is portable.
 	var domain string

@@ -442,6 +442,11 @@ func (s *Store) maybePruneSiteActivityCounts(ctx context.Context) error {
 	if err := s.Exec(ctx, "DELETE FROM site_activity_hourly_counts WHERE bucket < ?", cutoff); err != nil {
 		return fmt.Errorf("prune site activity counts: %w", err)
 	}
+	if s.tenantID == uuid.Nil {
+		if err := s.pruneExcludedCrawlers(ctx, now); err != nil {
+			return err
+		}
+	}
 	s.lastActivityPrune = now
 	return nil
 }
