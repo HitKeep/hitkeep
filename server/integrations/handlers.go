@@ -34,11 +34,7 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 	mux.HandleFunc("GET /api/embed/sites/{id}/site", ctx.Handler(shared.HandlerConfig{RateLimiter: ctx.ApiLimiter}, ctx.RequireEmbedAuth(h.embedSite)))
 }
 func response(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(status)
-	_ = json.MarshalWrite(w, value)
+	oauth.WriteJSONResponse(w, status, value)
 }
 func (h *handler) grant(w http.ResponseWriter, r *http.Request) *auth.OAuthGrant {
 	grant, ok := r.Context().Value(shared.OAuthGrantKey).(*auth.OAuthGrant)

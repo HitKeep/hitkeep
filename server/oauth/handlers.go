@@ -2,7 +2,6 @@ package oauth
 
 import (
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"mime"
 	"net/http"
@@ -67,11 +66,7 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 	}
 }
 func response(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.WriteHeader(status)
-	_ = json.MarshalWrite(w, value)
+	provider.WriteJSONResponse(w, status, value)
 }
 func (h *handler) humanUser(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	if _, ok := r.Context().Value(shared.AuthSessionKey).(shared.AuthSessionContext); !ok {

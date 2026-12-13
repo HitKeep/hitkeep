@@ -179,12 +179,25 @@ func (p *Provider) ProtectedResourceMetadata(kind string) http.HandlerFunc {
 	}
 }
 func writeJSON(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Pragma", "no-cache")
+	WriteJSONResponse(w, status, value)
+}
+
+// WriteJSONResponse preserves the OAuth and integration endpoints' JSON v2
+// defaults, including empty arrays for nil slices. Encode before committing.
+func WriteJSONResponse(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	body, err := json.Marshal(value)
+	if err != nil {
+		slog.Error("Failed to encode OAuth or integration response")
+		status = http.StatusInternalServerError
+		body = []byte(`{"error":"server_error"}`)
+	}
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.MarshalWrite(w, value)
+	//nolint:gosec // Body is JSON with an explicit application/json content type.
+	_, _ = w.Write(body)
 }
 func oauthError(w http.ResponseWriter, status int, code string) {
 	writeJSON(w, status, map[string]string{"error": code})

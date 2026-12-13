@@ -217,6 +217,8 @@ func TestOAuthAuthorizationRejectsInvalidOptionalParameters(t *testing.T) {
 		{name: "oversize state", change: func(q url.Values) { q.Set("state", strings.Repeat("s", 1025)) }},
 		{name: "duplicate state", change: func(q url.Values) { q.Set("state", "x"); q.Add("state", "other") }},
 		{name: "no PKCE", change: func(q url.Values) { q.Del("code_challenge") }},
+		{name: "request object", change: func(q url.Values) { q.Set("request", "unsupported") }},
+		{name: "request URI", change: func(q url.Values) { q.Set("request_uri", "https://client.example/request") }},
 		{name: "plain PKCE", change: func(q url.Values) { q.Set("code_challenge_method", "plain") }},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
