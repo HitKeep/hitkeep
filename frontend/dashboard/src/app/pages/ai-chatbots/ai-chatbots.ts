@@ -179,30 +179,22 @@ export class AIChatbots {
             {
                 key: 'started',
                 label: this.transloco.translate('aiChatbots.kpis.conversations'),
-                color: '#0f766e',
-                gradientFrom: 'rgba(15, 118, 110, 0.4)',
-                gradientTo: 'rgba(15, 118, 110, 0.0)'
+                color: '#0f766e'
             },
             {
                 key: 'rendered',
                 label: this.transloco.translate('aiChatbots.kpis.responses'),
-                color: '#2563eb',
-                gradientFrom: 'rgba(37, 99, 235, 0.35)',
-                gradientTo: 'rgba(37, 99, 235, 0.0)'
+                color: '#2563eb'
             },
             {
                 key: 'handoff',
                 label: this.transloco.translate('aiChatbots.kpis.handoffs'),
-                color: '#dc2626',
-                gradientFrom: 'rgba(220, 38, 38, 0.3)',
-                gradientTo: 'rgba(220, 38, 38, 0.0)'
+                color: '#dc2626'
             },
             {
                 key: 'assisted',
                 label: this.transloco.translate('aiChatbots.kpis.assistedConversions'),
-                color: '#a16207',
-                gradientFrom: 'rgba(161, 98, 7, 0.3)',
-                gradientTo: 'rgba(161, 98, 7, 0.0)'
+                color: '#a16207'
             }
         ];
     });

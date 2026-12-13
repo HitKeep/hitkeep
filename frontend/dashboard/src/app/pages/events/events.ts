@@ -176,9 +176,7 @@ export class Events {
             {
                 key: 'count',
                 label: this.transloco.translate('events.kpis.totalEvents'),
-                color: '#6366f1',
-                gradientFrom: 'rgba(99, 102, 241, 0.5)',
-                gradientTo: 'rgba(99, 102, 241, 0.0)'
+                color: '#6366f1'
             }
         ];
     });

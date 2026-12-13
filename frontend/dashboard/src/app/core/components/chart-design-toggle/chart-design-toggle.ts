@@ -21,7 +21,7 @@ import type { HitkeepChartDesign } from '@core/charts/hitkeep-chart-options';
                 padding: 0.1875rem;
                 gap: 0.125rem;
                 border-radius: var(--p-border-radius-lg);
-                background: var(--p-surface-ground);
+                background: color-mix(in srgb, var(--p-content-hover-background) 65%, var(--p-content-background));
                 border: 1px solid var(--p-content-border-color);
             }
             label {
@@ -45,7 +45,7 @@ import type { HitkeepChartDesign } from '@core/charts/hitkeep-chart-options';
                     0 0 0 1px var(--p-content-border-color);
             }
             label:has(:checked) svg {
-                color: var(--p-primary-color);
+                color: var(--p-highlight-color);
             }
             label:hover {
                 color: var(--p-text-color);

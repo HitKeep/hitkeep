@@ -1057,6 +1057,8 @@
             "line": "Line",
             "bar": "Bars",
             "values": "Values",
+            "previous": "Previous",
+            "baseline": "Comparison",
             "last": "Keep at least one series visible"
         },
         "switchToDarkModeAria": "Switch to dark mode",

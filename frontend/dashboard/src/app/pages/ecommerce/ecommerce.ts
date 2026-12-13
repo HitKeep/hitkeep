@@ -4,7 +4,6 @@ import { injectRouteFilters } from '@core/analytics/route-filters';
 import type { FilterRule } from '@core/analytics/filter-rules';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { finalize, forkJoin } from 'rxjs';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { toggleDimensionFilter } from '@core/analytics/filter-utils';
@@ -13,7 +12,8 @@ import { TranslocoLocaleService } from '@jsverse/transloco-locale';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
 import { MessageModule } from '@openng/optimus-ui/message';
-import { SelectButtonModule } from '@openng/optimus-ui/selectbutton';
+import { ChartToggle } from '@core/charts/chart-toggle';
+import { resolveChartColor } from '@core/charts/hitkeep-chart-options';
 import { AppTable, AppTableCell, AppTableColumn } from '@components/table/table';
 import { TabsModule } from '@openng/optimus-ui/tabs';
 import { SiteService } from '@features/sites/services/site.service';
@@ -49,13 +49,11 @@ type DataLoadMode = 'blocking' | 'background';
     imports: [
         InvalidFilterNotice,
         SiteFavicon,
-        FormsModule,
-        ReactiveFormsModule,
         TranslocoPipe,
         ButtonModule,
         CardModule,
         MessageModule,
-        SelectButtonModule,
+        ChartToggle,
         AppTable,
         AppTableCell,
         TabsModule,
@@ -180,22 +178,19 @@ export class EcommercePage {
         const metric = this.selectedChartMetric();
         return this.series().map((point) => ({ time: point.time, [metric]: point[metric] }));
     });
-    protected readonly chartMetrics = computed<SeriesDefinition[]>(() => {
+    protected readonly chartColor = resolveChartColor;
+    protected readonly chartMetrics = computed<(SeriesDefinition & { key: EcommerceChartMetric })[]>(() => {
         this.activeLanguage();
         return [
             {
                 key: 'revenue',
                 label: this.transloco.translate('ecommerce.chart.revenue'),
-                color: '#0f9d58',
-                gradientFrom: 'rgba(15, 157, 88, 0.45)',
-                gradientTo: 'rgba(15, 157, 88, 0.0)'
+                color: '#0f9d58'
             },
             {
                 key: 'orders',
                 label: this.transloco.translate('ecommerce.chart.orders'),
-                color: '#2563eb',
-                gradientFrom: 'rgba(37, 99, 235, 0.35)',
-                gradientTo: 'rgba(37, 99, 235, 0.0)'
+                color: '#2563eb'
             }
         ];
     });

@@ -1,4 +1,47 @@
-// Shared by chart legends, report overlays and the metric cards in Search Console.
+.hk-chart-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 0.875rem;
+    color: var(--p-text-color);
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+
+    h2,
+    h3 {
+        margin: 0;
+        font: inherit;
+    }
+}
+.hk-chart-filtered {
+    border-radius: 0.375rem;
+    background: var(--p-highlight-background);
+    color: var(--p-highlight-color);
+    padding: 0.1875rem 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+}
+.hk-chart-metrics {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    min-width: 0;
+    padding-block: 0.125rem 0.75rem;
+
+    @media (max-width: 40rem) {
+        align-items: stretch;
+
+        button {
+            flex: 1 1 9rem;
+        }
+    }
+}
+
+// Shared metric controls, including the larger Search and Web Vitals cards.
 .hk-chart-toggle {
     display: inline-flex;
     align-items: center;
@@ -7,27 +50,30 @@
     max-width: 100%;
     min-width: 0;
     min-height: 2.5rem;
+    line-height: 1.35;
     text-align: start;
     overflow-wrap: anywhere;
     font-size: 0.8125rem;
     font-weight: 500;
     cursor: pointer;
     border: 1px solid var(--p-content-border-color);
-    border-radius: var(--p-border-radius-md);
+    border-radius: var(--p-border-radius-lg);
     background: var(--p-content-background);
     color: var(--p-text-color);
 
     .hk-chart-key {
         flex: none;
-        width: 0.875rem;
-        height: 0.875rem;
-        border: 2px solid var(--series);
-        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        width: 0.9375rem;
+        height: 0.9375rem;
+        border: 1.5px solid var(--series);
+        border-radius: 0.25rem;
     }
 
     .hk-chart-key.dashed,
     .hk-chart-key.dotted {
-        width: 1.25rem;
+        width: 1.125rem;
         height: 0;
         border-width: 0;
         border-block-start: 3px dashed var(--series);
@@ -39,16 +85,38 @@
     }
 
     &[aria-pressed="true"] {
-        background: color-mix(in srgb, var(--series) 9%, var(--p-content-background));
-        border-color: var(--series);
-        box-shadow: inset 0 0 0 1px var(--series);
+        background: color-mix(in srgb, var(--series) 8%, var(--p-content-background));
+        border-color: color-mix(in srgb, var(--series) 60%, var(--p-content-border-color));
 
-        .hk-chart-key {
-            &:not(.dashed, .dotted) {
-                background: var(--series);
+        .hk-chart-key:not(.dashed, .dotted) {
+            background: var(--series);
+
+            &::after {
+                content: "";
+                width: 0.32rem;
+                height: 0.55rem;
+                border: solid white;
+                border-width: 0 2px 2px 0;
+                transform: translateY(-1px) rotate(45deg);
             }
-            box-shadow: inset 0 0 0 1px var(--p-content-background);
         }
+
+        &:has(.dashed, .dotted) {
+            font-weight: 600;
+            box-shadow: inset 0 -2px var(--series);
+        }
+    }
+
+    // Only one of these measures can be displayed at a time.
+    &.exclusive .hk-chart-key {
+        border-radius: 50%;
+
+        &::after {
+            display: none;
+        }
+    }
+    &.exclusive[aria-pressed="true"] .hk-chart-key {
+        box-shadow: inset 0 0 0 2px var(--p-content-background);
     }
 
     &[aria-pressed="false"] .hk-chart-key:is(.dashed, .dotted) {
@@ -58,7 +126,8 @@
         color: var(--p-text-muted-color);
     }
     &:enabled:not([aria-disabled="true"]):hover {
-        background: color-mix(in srgb, var(--series) 15%, var(--p-content-background));
+        background: color-mix(in srgb, var(--series) 13%, var(--p-content-background));
+        border-color: var(--series);
     }
     &:disabled {
         color: var(--p-text-muted-color);
@@ -79,8 +148,12 @@
             border-color: Highlight;
         }
         &[aria-pressed="true"] .hk-chart-key {
+            border-color: Highlight;
             background: Highlight;
             forced-color-adjust: none;
+            &::after {
+                border-color: HighlightText;
+            }
         }
     }
 }

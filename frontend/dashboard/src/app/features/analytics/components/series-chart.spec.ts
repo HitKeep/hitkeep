@@ -57,7 +57,7 @@ describe('SeriesChart', () => {
                 TranslocoTestingModule.forRoot({
                     langs: {
                         en: {
-                            common: { previous: 'Previous' },
+                            common: { previous: 'Previous', chartDesign: { previous: 'Previous', baseline: 'Comparison' } },
                             comparison: {
                                 baseline: 'Comparison period',
                                 baselineSeries: '{{metric}} (comparison)',
@@ -122,9 +122,7 @@ describe('SeriesChart', () => {
             {
                 key: 'count',
                 label: 'Events',
-                color: '#2563eb',
-                gradientFrom: 'rgba(37, 99, 235, 0.3)',
-                gradientTo: 'rgba(37, 99, 235, 0)'
+                color: '#2563eb'
             }
         ]);
         fixture.detectChanges();
@@ -163,9 +161,7 @@ describe('SeriesChart', () => {
             {
                 key: 'count',
                 label: 'Events',
-                color: '#2563eb',
-                gradientFrom: 'rgba(37, 99, 235, 0.3)',
-                gradientTo: 'rgba(37, 99, 235, 0)'
+                color: '#2563eb'
             }
         ]);
         fixture.componentRef.setInput('design', 'bar');
@@ -214,6 +210,24 @@ describe('SeriesChart', () => {
         expect(tooltipFormatter()([{ dataIndex: 0, seriesId: 'count' }]).textContent).toContain('Events: 5');
     });
 
+    it('pairs comparisons with their metric and leaves trends independent', () => {
+        fixture.componentRef.setInput('data', [{ time: '2026-07-01', count: 5, visitors: 3, trend: 2 }]);
+        fixture.componentRef.setInput('comparisonData', [{ time: '2026-06-30', count: 4, visitors: 2 }]);
+        fixture.componentRef.setInput('series', [
+            { key: 'count', label: 'Events', color: '#6366f1' },
+            { key: 'visitors', label: 'Visitors', color: '#14b8a6' },
+            { key: 'trend', label: 'Trend', color: '#64748b', dashed: true, includeInComparison: false }
+        ]);
+        fixture.detectChanges();
+        const legend = fixture.nativeElement.querySelector('app-chart-legend') as HTMLElement;
+        const pairs = () => Array.from(legend.querySelectorAll('.paired button:last-child'), (el) => el.getAttribute('aria-label'));
+        expect(pairs()).toEqual(['Events · Previous', 'Visitors · Previous']);
+        expect(legend.querySelectorAll('button')).toHaveLength(5);
+        fixture.componentRef.setInput('explicitComparison', true);
+        fixture.detectChanges();
+        expect(pairs()).toEqual(['Events · Comparison', 'Visitors · Comparison']);
+    });
+
     it('lets a touch reader inspect a missing point and a measured zero and return to Values', () => {
         fixture.componentRef.setInput('data', [
             { time: '2026-07-01', ms: null },
@@ -227,6 +241,17 @@ describe('SeriesChart', () => {
         values.click();
         fixture.detectChanges();
         expect(values.getAttribute('aria-expanded')).toBe('true');
+        expect(fixture.nativeElement.querySelector('dd').textContent).toContain('0 ms');
+        const slider = fixture.nativeElement.querySelector('input[type="range"]') as HTMLInputElement;
+        expect(slider.value).toBe('1');
+        slider.value = '0';
+        slider.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        expect(slider.getAttribute('aria-valuetext')).toContain('Jul 1, 2026');
+        expect(fixture.nativeElement.querySelector('dd')).toBeNull();
+        slider.value = '1';
+        slider.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
         expect(fixture.nativeElement.querySelector('dd').textContent).toContain('0 ms');
         const back = fixture.nativeElement.querySelector('button[aria-label="Previous"]') as HTMLButtonElement;
         back.click();
@@ -367,6 +392,8 @@ describe('SeriesChart', () => {
         expect(Array.from(both.querySelectorAll('strong'), (heading) => heading.textContent)).toEqual([expect.stringContaining('11:45'), expect.stringContaining('10:45')]);
         expect(both.textContent).toContain('<b>Events</b>: 0');
         expect(both.querySelector('b')).toBeNull();
+        expect(both.querySelectorAll('.hk-series-sample')).toHaveLength(2);
+        expect(both.querySelectorAll('.hk-series-sample.previous')).toHaveLength(1);
         const priorOnly = formatter(pointsAt(1));
         expect(priorOnly.querySelectorAll('strong')).toHaveLength(1);
         expect(priorOnly.textContent).toContain('11:15');

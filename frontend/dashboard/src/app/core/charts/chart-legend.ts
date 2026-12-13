@@ -8,48 +8,31 @@ import type { HitkeepChartSeries } from './hitkeep-chart-options';
     selector: 'app-chart-legend',
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [ChartToggle, TranslocoPipe],
-    styles: [
-        `
-            :host {
-                display: block;
-                container-type: inline-size;
-            }
-            @container (max-width: 30rem) {
-                [role='group'] {
-                    display: grid;
-                    grid-template-columns: repeat(2, minmax(0, 1fr));
-                    align-items: stretch;
-                }
-                button {
-                    min-height: 2.75rem;
-                    gap: 0.375rem;
-                    padding: 0.375rem 0.5rem;
-                    line-height: 1.2;
-                }
-                button:nth-child(odd):has(.dotted),
-                [role='group']:not(:has(.dotted)) button:last-child:nth-child(odd) {
-                    grid-column: span 2;
-                }
-            }
-        `
-    ],
+    styleUrl: './chart-legend.css',
     host: { '(document:keydown.escape)': 'dismissTooltip()' },
     template: `
         @if (showControls() && series().length > 1) {
-            <div role="group" [attr.aria-label]="'common.chartDesign.series' | transloco" class="flex flex-wrap items-center gap-2 py-2">
-                @for (item of series(); track item.id) {
-                    <button
-                        type="button"
-                        [appChartToggle]="!hidden().has(item.id) && !missing().has(item.id)"
-                        [disabled]="missing().has(item.id)"
-                        [attr.title]="missing().has(item.id) ? ('comparison.unavailable' | transloco) : onlyVisible() === item.id ? ('common.chartDesign.last' | transloco) : null"
-                        [seriesColor]="item.color"
-                        [locked]="missing().has(item.id) || onlyVisible() === item.id"
-                        (toggled)="toggle(item)"
-                    >
-                        <span aria-hidden="true" class="hk-chart-key" [class.dashed]="item.muted" [class.dotted]="item.dashed && !item.muted"></span>
-                        {{ item.label }}
-                    </button>
+            <div role="group" [attr.aria-label]="'common.chartDesign.series' | transloco" class="hk-chart-metrics">
+                @for (group of groups(); track group[0].id) {
+                    <div class="metric" [class.paired]="group.length > 1">
+                        @for (item of group; track item.id) {
+                            @let paired = group.length > 1 && item.muted;
+                            @let caption = paired ? ((baseline() ? 'common.chartDesign.baseline' : 'common.chartDesign.previous') | transloco) : item.label;
+                            <button
+                                type="button"
+                                [appChartToggle]="!hidden().has(item.id) && !missing().has(item.id)"
+                                [disabled]="missing().has(item.id)"
+                                [attr.aria-label]="paired ? group[0].label + ' · ' + caption : null"
+                                [attr.title]="missing().has(item.id) ? ('comparison.unavailable' | transloco) : onlyVisible() === item.id ? ('common.chartDesign.last' | transloco) : paired ? item.label : null"
+                                [seriesColor]="item.color"
+                                [locked]="missing().has(item.id) || onlyVisible() === item.id"
+                                (toggled)="toggle(item)"
+                            >
+                                <span aria-hidden="true" class="hk-chart-key" [class.dashed]="item.muted" [class.dotted]="item.dashed && !item.muted"></span>
+                                {{ caption }}
+                            </button>
+                        }
+                    </div>
                 }
             </div>
         }
@@ -57,9 +40,23 @@ import type { HitkeepChartSeries } from './hitkeep-chart-options';
 })
 export class ChartLegend {
     readonly series = input.required<HitkeepChartSeries[]>();
+    readonly baseline = input(false);
     readonly showControls = input(true);
     readonly instance = model<ECharts | null>(null);
     readonly hidden = model<ReadonlySet<string>>(new Set());
+
+    // Pair by source ID. Labels change with locale and need not be unique.
+    protected readonly groups = computed(() => {
+        const series = this.series();
+        const peers = new Map(series.filter((item) => item.comparisonFor).map((item) => [item.comparisonFor, item]));
+        const ids = new Set(series.map((item) => item.id));
+        return series
+            .filter((item) => !item.comparisonFor || !ids.has(item.comparisonFor))
+            .map((item) => {
+                const peer = peers.get(item.id);
+                return peer ? [item, peer] : [item];
+            });
+    });
 
     protected readonly missing = computed(
         () =>

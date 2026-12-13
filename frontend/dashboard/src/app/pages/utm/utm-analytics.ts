@@ -99,16 +99,12 @@ export class UtmAnalytics {
             {
                 key: 'pageviews',
                 label: this.transloco.translate('dashboard.kpis.pageviews'),
-                color: '#6366f1',
-                gradientFrom: 'rgba(99, 102, 241, 0.5)',
-                gradientTo: 'rgba(99, 102, 241, 0.0)'
+                color: '#6366f1'
             },
             {
                 key: 'visitors',
                 label: this.transloco.translate('dashboard.traffic.visitors'),
-                color: '#14b8a6',
-                gradientFrom: 'rgba(20, 184, 166, 0.5)',
-                gradientTo: 'rgba(20, 184, 166, 0.0)'
+                color: '#14b8a6'
             }
         ];
     });

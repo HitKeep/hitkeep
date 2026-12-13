@@ -40,18 +40,18 @@
 
     <div class="web-vitals-card-grid mb-6">
         @for (card of metricCards(); track card.metric) {
-        <div
-            class="web-vitals-card"
-            role="button"
-            tabindex="0"
+        <button
+            class="web-vitals-card exclusive"
+            type="button"
+            [appChartToggle]="card.selected"
+            [locked]="card.selected"
+            seriesColor="var(--p-blue-500)"
+            (toggled)="selectMetric(card.metric)"
             [class.web-vitals-card--selected]="card.selected"
-            (click)="selectMetric(card.metric)"
-            (keydown)="handleMetricCardKeydown($event, card.metric)"
             [attr.aria-label]="('webVitals.cards.selectMetricAria' | transloco: { metric: card.label }) + ', ' + card.value + (card.rating ? ', ' + ('webVitals.ratings.' + card.rating | transloco) : '')"
-            [attr.aria-pressed]="card.selected"
         >
             <span class="web-vitals-card__top">
-                <span class="text-sm font-semibold text-[var(--p-text-muted-color)]">{{ card.label }}</span>
+                <span class="inline-flex items-center gap-2 font-semibold"><span aria-hidden="true" class="hk-chart-key"></span>{{ card.label }}</span>
                 @if (card.rating) {
                 <p-tag class="web-vitals-card__rating" [value]="'webVitals.ratings.' + card.rating | transloco" [severity]="ratingSeverity(card.rating)" [rounded]="true" />
                 }
@@ -60,7 +60,7 @@
                 <strong>{{ card.value }}</strong>
                 <span>{{ "webVitals.columns.p75" | transloco }} · {{ "webVitals.cards.samples" | transloco: { count: formatNumber(card.samples) } }}</span>
             </span>
-        </div>
+        </button>
         }
     </div>
 
@@ -105,14 +105,14 @@
     </div>
 
     <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4 mb-6">
-        <p-card class="shadow-sm border border-surface-200 dark:border-surface-700 surface-card">
-            <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4 mb-4">
+        <p-card styleClass="hk-card">
+            <div class="hk-chart-heading">
                 <div>
-                    <h3 class="text-lg font-semibold">{{ "webVitals.chart.title" | transloco: { metric: selectedMetric() } }}</h3>
-                    <p class="text-sm text-[var(--p-text-muted-color)]">{{ "webVitals.chart.description" | transloco }}</p>
+                    <h3 class="font-semibold">{{ "webVitals.chart.title" | transloco: { metric: selectedMetric() } }}</h3>
+                    <p class="text-sm text-muted-color font-normal mt-1">{{ "webVitals.chart.description" | transloco }}</p>
                 </div>
                 @if (hasCustomFilters()) {
-                <span class="web-vitals-filtered-badge">{{ "dashboard.filteredBadge" | transloco }}</span>
+                <span class="hk-chart-filtered">{{ "dashboard.filteredBadge" | transloco }}</span>
                 }
             </div>
             <app-series-chart
@@ -162,7 +162,7 @@
                 </span>
                 } }
                 <div>
-                    <div class="web-vitals-distribution" aria-hidden="true">
+                    <div class="hk-meter web-vitals-distribution" aria-hidden="true">
                         <span class="web-vitals-card__strip-good" [style.width.%]="ratingPercent(selected?.good ?? 0, selected?.samples ?? 0)"></span>
                         <span class="web-vitals-card__strip-mid" [style.width.%]="ratingPercent(selected?.needs_improvement ?? 0, selected?.samples ?? 0)"></span>
                         <span class="web-vitals-card__strip-poor" [style.width.%]="ratingPercent(selected?.poor ?? 0, selected?.samples ?? 0)"></span>

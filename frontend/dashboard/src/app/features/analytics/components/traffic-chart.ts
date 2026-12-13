@@ -61,16 +61,12 @@ export class TrafficChart {
             {
                 key: 'pageviews',
                 label: this.transloco.translate('dashboard.kpis.pageviews'),
-                color: '#6366f1',
-                gradientFrom: 'rgba(99, 102, 241, 0.16)',
-                gradientTo: 'rgba(99, 102, 241, 0)'
+                color: '#6366f1'
             },
             {
                 key: 'visitors',
                 label: this.transloco.translate('dashboard.traffic.visitors'),
-                color: '#14b8a6',
-                gradientFrom: 'rgba(13, 148, 136, 0.14)',
-                gradientTo: 'rgba(20, 184, 166, 0)'
+                color: '#14b8a6'
             },
             {
                 key: 'visitors-trend',

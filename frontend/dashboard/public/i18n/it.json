@@ -1052,6 +1052,8 @@
             "line": "Linea",
             "bar": "Barre",
             "values": "Valori",
+            "previous": "Precedente",
+            "baseline": "Confronto",
             "last": "Mantieni visibile almeno una serie"
         },
         "switchToDarkModeAria": "Passa alla modalità scura",

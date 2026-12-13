@@ -1,0 +1,43 @@
+:host {
+    display: block;
+    container-type: inline-size;
+}
+.metric {
+    display: flex;
+    align-self: stretch;
+    min-width: 0;
+    max-width: 100%;
+}
+.paired button:first-child {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+}
+.paired button:last-child {
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+    margin-inline-start: -1px;
+    font-size: 0.75rem;
+}
+.paired button:is([aria-pressed="true"], :hover) {
+    z-index: 1;
+}
+.paired button:focus-visible {
+    z-index: 2;
+}
+@container (max-width: 38rem) {
+    .metric {
+        flex: 1 1 9rem;
+    }
+    .metric.paired {
+        flex-basis: 100%;
+    }
+    button {
+        min-height: 2.75rem;
+    }
+    button:first-child {
+        flex: 1;
+    }
+    .paired button:last-child {
+        flex: 0 0 41%;
+    }
+}
