@@ -7,24 +7,29 @@
         </div>
         @if (answer(); as result) { @if (result.charts.length) {
         <section class="ai-visuals" [attr.aria-label]="'askAi.charts' | transloco">
-            @for (chart of result.charts; track chart.title) {
-            <div class="ai-chart">
+            @for (chart of result.charts; track chart) {
+            <div class="ai-chart" role="group" [attr.aria-label]="chart.title">
                 <h4>{{ chart.title }}</h4>
                 <ng-template #dataTable>
-                    <div class="ai-table">
+                    @let columns = tableColumns().get(chart);
+                    <div class="ai-table" role="region" tabindex="0" [attr.aria-label]="chart.title">
                         <table [attr.aria-label]="chart.title">
                             <thead>
                                 <tr>
-                                    @for (column of tableColumns(chart); track column) {
-                                    <th scope="col">{{ formatColumnHeader(column) }}</th>
+                                    @for (column of columns; track column.key) {
+                                    <th scope="col">{{ column.label }}</th>
                                     }
                                 </tr>
                             </thead>
                             <tbody>
                                 @for (row of chart.rows; track $index) {
                                 <tr>
-                                    @for (column of tableColumns(chart); track column) {
-                                    <td>{{ formatCell(row[column]) }}</td>
+                                    @for (column of columns; track column.key) {
+                                    @if (column.key === chart.x_key && !isTable(chart)) {
+                                    <th scope="row">{{ formatCell(row[column.key]) }}</th>
+                                    } @else {
+                                    <td>{{ formatCell(row[column.key]) }}</td>
+                                    }
                                     }
                                 </tr>
                                 }
@@ -41,16 +46,18 @@
                         aria-hidden="true"
                         class="ai-echarts"
                         [options]="plot.options"
-                        [merge]="plot.merge"
                         (chartInit)="legend.instance.set($event)"
                         (chartLegendSelectChanged)="legend.syncSelection($event.selected)"
                         [initOpts]="chartInitOptions"
                         [autoResize]="true"
                     ></div>
                 </div>
-                <app-chart-legend #legend [series]="plot.series" />
-                <details class="mt-2 text-sm">
-                    <summary class="cursor-pointer">{{ 'askAi.viewChartData' | transloco }}</summary>
+                <app-chart-legend #legend [series]="plot.series" [hidden]="plot.hidden()" (hiddenChange)="plot.hidden.set($event)" />
+                <div class="mt-2 border-t border-[var(--p-content-border-color)] pt-1">
+                    <app-chart-design-toggle [value]="plot.design()" (valueChange)="plot.design.set($event)" />
+                </div>
+                <details class="text-sm">
+                    <summary class="cursor-pointer rounded py-2 font-medium">{{ 'askAi.viewChartData' | transloco }}<span class="sr-only"> {{ chart.title }}</span></summary>
                     <ng-container [ngTemplateOutlet]="dataTable" />
                 </details>
                 }
