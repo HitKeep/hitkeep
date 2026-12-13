@@ -1,4 +1,4 @@
-import { previousPeriod } from '@core/analytics/comparison-period';
+import { formatCompactComparisonPeriod, previousPeriod } from '@core/analytics/comparison-period';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -34,7 +34,7 @@ describe('OverviewPage', () => {
                                 title: 'Overview',
                                 toolbarAria: 'Site overview controls',
                                 gridAria: 'Sites overview',
-                                chartAria: 'Traffic trend for {{site}}',
+                                pageviewsChartAria: 'Pageviews for {{site}}, {{period}}. Total {{total}}.',
                                 searchPlaceholder: 'Filter sites',
                                 searchLabel: 'Filter sites',
                                 sortLabel: 'Sort sites',
@@ -293,7 +293,8 @@ describe('OverviewPage', () => {
         fixture.detectChanges();
 
         const chart = fixture.nativeElement.querySelector('.hk-overview-card__chart') as HTMLElement;
-        expect(chart.getAttribute('aria-label')).toBe('Traffic trend for alpha.example.com');
+        const [from, to] = response.mock.calls[0];
+        expect(chart.getAttribute('aria-label')).toBe(`Pageviews for alpha.example.com, ${formatCompactComparisonPeriod({ from, to }, 'en-US')}. Total 10.`);
         expect(chart.querySelector('circle')).not.toBeNull();
         expect(chart.querySelector('polyline')).toBeNull();
 
