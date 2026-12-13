@@ -37,11 +37,10 @@ func agentOptimizedCommand(args []string) []string {
 				result = slices.Insert(result, 2, "-json")
 			}
 		case "run":
+			// Keep govulncheck in text mode. Its JSON mode exits successfully
+			// even for reachable vulnerabilities, unlike the CI gate.
 			if len(result) > 2 && strings.Contains(result[2], "staticcheck") && !hasArgument(result[3:], "-f") {
 				result = slices.Insert(result, 3, "-f=json")
-			}
-			if len(result) > 2 && strings.Contains(result[2], "govulncheck") && !hasArgument(result[3:], "-format") && !hasExactArgument(result[3:], "-json") {
-				result = slices.Insert(result, 3, "-format=json")
 			}
 			if len(result) > 2 && strings.Contains(result[2], "golangci-lint") {
 				result = appendGolangCIOutputArguments(result)
