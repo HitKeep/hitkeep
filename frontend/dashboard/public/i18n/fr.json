@@ -2439,7 +2439,7 @@
                     "script": "Vérifiez que le script en ligne correspond à la version prévue.",
                     "npm": "Vérifiez que le code déployé appelle init() avec l’hôte prévu.",
                     "wordpress": "Vérifiez l’URL de l’instance dans l’extension et le script chargé.",
-                    "cloudflare-worker": "Pour l’exemple hybride, vérifiez la version déployée du Worker, /hk/hk.js et les deux routes de transfert. Adaptez /hk/ à votre préfixe."
+                    "cloudflare-worker": "Vérifiez la version du Worker et le préfixe du proxy. Si vous passez d’une version antérieure à beta.5, changez une fois l’URL du script, par exemple en /hk/hk.js?v=20261211, et actualisez le HTML en cache."
                 },
                 "pageCheck": "Cherchez POST {{ path }}. Si la requête manque, vérifiez le consentement, Do Not Track, les refus du suivi, les exclusions et les bloqueurs. Ne videz les caches du navigateur ou du réseau de diffusion que si leur contenu est obsolète.",
                 "proxyCheck": "Sur un même appareil, comparez Sec-CH-UA-Mobile et Sec-CH-UA-Platform avec et sans proxy. Vérifiez le transfert des seuls en-têtes envoyés par le navigateur. Leur absence ne suffit pas à identifier un robot.",

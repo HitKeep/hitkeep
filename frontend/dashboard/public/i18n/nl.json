@@ -2439,7 +2439,7 @@
                     "script": "Controleer of het geleverde script overeenkomt met je build.",
                     "npm": "Controleer of de gepubliceerde bundel init() met de juiste host aanroept.",
                     "wordpress": "Controleer de instantie-URL in de plugin en het script dat de plugin laadt.",
-                    "cloudflare-worker": "Controleer voor het hybride voorbeeld de Worker-build, /hk/hk.js en beide doorstuurroutes. Pas /hk/ aan je eigen voorvoegsel aan."
+                    "cloudflare-worker": "Controleer de Worker-versie en je padvoorvoegsel. Werk je bij vanaf een versie van vóór beta.5? Wijzig de script-URL eenmalig, bijvoorbeeld in /hk/hk.js?v=20261211, en vernieuw de HTML in de cache."
                 },
                 "pageCheck": "Zoek naar POST {{ path }}. Ontbreekt het verzoek, controleer dan toestemming, Do Not Track, afmeldingen, uitsluitingen en blokkeringen. Wis browser- of edgecaches alleen bij verouderde inhoud.",
                 "proxyCheck": "Vergelijk op hetzelfde apparaat Sec-CH-UA-Mobile en Sec-CH-UA-Platform met en zonder proxy. Controleer alleen de doorgifte van headers die de browser verstuurt. Ontbrekende hints bewijzen op zichzelf geen botverkeer.",

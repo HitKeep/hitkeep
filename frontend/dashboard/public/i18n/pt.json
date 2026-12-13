@@ -2439,7 +2439,7 @@
                     "script": "Confira se o script publicado corresponde à versão esperada.",
                     "npm": "Confira se o pacote publicado chama init() com o host esperado.",
                     "wordpress": "Confira a URL da instância no plugin e o script carregado por ele.",
-                    "cloudflare-worker": "No exemplo híbrido, verifique a versão do Worker, /hk/hk.js e as duas rotas de encaminhamento. Adapte /hk/ ao seu prefixo."
+                    "cloudflare-worker": "Confira a versão do Worker e o prefixo do proxy. Se estiver atualizando de uma versão anterior à beta.5, altere uma vez a URL do script, por exemplo para /hk/hk.js?v=20261211, e atualize o HTML em cache."
                 },
                 "pageCheck": "Procure POST {{ path }}. Se a solicitação não aparecer, verifique o consentimento, Do Not Track, opções de recusa, exclusões e bloqueadores. Limpe os caches do navegador ou da borda apenas se estiverem desatualizados.",
                 "proxyCheck": "No mesmo dispositivo, compare Sec-CH-UA-Mobile e Sec-CH-UA-Platform com e sem proxy. Confira o encaminhamento apenas dos cabeçalhos enviados pelo navegador. A ausência dessas indicações não comprova tráfego de bots.",

@@ -180,7 +180,7 @@
             <app-code-block [code]="snippets.worker" label="worker.ts" [wrap]="true" data-testid="tracking-worker-wrapper" />
             <app-code-block [code]="snippets.pages" label="functions/_middleware.ts" [wrap]="true" data-testid="tracking-worker-middleware" />
             }
-            <app-code-block [code]="workerScript" [label]="'sites.tracking.install.cloudflareWorker.script' | transloco" data-testid="tracking-worker-script" />
+            <app-code-block [code]="workerScript" [wrap]="true" [label]="'sites.tracking.install.cloudflareWorker.script' | transloco" data-testid="tracking-worker-script" />
             } @case ("wordpress") {
             <p class="tracking-install__description">{{ "sites.tracking.install.wordpress.description" | transloco }}</p>
 

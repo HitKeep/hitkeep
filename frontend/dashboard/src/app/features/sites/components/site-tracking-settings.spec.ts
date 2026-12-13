@@ -379,7 +379,7 @@ describe('SiteTrackingSettings', () => {
         expect(middleware).toContain("mode: 'hybrid'");
         expect(middleware).toContain('token: env.HITKEEP_TOKEN');
         expect(middleware).not.toContain('analytics.example.com');
-        expect(testId('tracking-worker-script')?.textContent).toContain('<script defer src="/hk/hk.js"></script>');
+        expect(testId('tracking-worker-script')?.textContent).toContain('<script defer src="/hk/hk.js?v=20261211"></script>');
     });
 
     it.each(['script', 'npm', 'cloudflare-worker', 'wordpress', 'server'] as const)('copies the %s setup prompt from the footer alongside its guide', async (method) => {
@@ -528,6 +528,7 @@ describe('SiteTrackingSettings', () => {
         internals.selectInstallMethod('cloudflare-worker');
         await fixture.whenStable();
         expect(checks()).toContain(en.sites.tracking.verifier.proxyCheck);
+        expect(checks()).toContain(en.sites.tracking.verifier.build['cloudflare-worker']);
         expect(checks()).toContain('/hk/ingest/visible-time');
         internals.selectInstallMethod('server');
         await fixture.whenStable();

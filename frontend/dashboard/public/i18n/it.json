@@ -2439,7 +2439,7 @@
                     "script": "Controlla che lo script pubblicato corrisponda alla build prevista.",
                     "npm": "Controlla che il bundle pubblicato chiami init() con l’host previsto.",
                     "wordpress": "Controlla l’URL dell’istanza nel plugin e lo script che carica.",
-                    "cloudflare-worker": "Per l’esempio ibrido, verifica la build del Worker, /hk/hk.js ed entrambe le rotte di inoltro. Adatta /hk/ al tuo prefisso."
+                    "cloudflare-worker": "Verifica la versione del Worker e il prefisso del proxy. Se aggiorni da una versione precedente alla beta.5, cambia una volta l’URL dello script, ad esempio in /hk/hk.js?v=20261211, e aggiorna il codice HTML in cache."
                 },
                 "pageCheck": "Cerca POST {{ path }}. Se manca, controlla il consenso, Do Not Track, le rinunce al tracciamento, le esclusioni e i blocchi. Svuota le cache del browser o dell’edge solo se obsolete.",
                 "proxyCheck": "Sullo stesso dispositivo confronta Sec-CH-UA-Mobile e Sec-CH-UA-Platform con e senza proxy. Verifica l’inoltro solo delle intestazioni inviate dal browser. La loro assenza da sola non dimostra che si tratti di bot.",
