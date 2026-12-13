@@ -43,6 +43,7 @@ func (f *transferFixture) importGA4(t *testing.T, domain string) uuid.UUID {
 	ctx := t.Context()
 	control, home := f.manager.shared, f.store(t, f.home)
 	id, file := f.stageGA4Upload(t)
+	requireTransferOK(t, control.MarkImportValidating(ctx, f.site, id))
 	// The upload handler hashes size and digest together for duplicate detection.
 	hash := sha256.Sum256(fmt.Appendf(nil, "%d\x00%s\x00", file.SizeBytes, file.SHA256))
 	sources := importables.SourceSet{SiteDomain: domain, SourceHash: fmt.Sprintf("%x", hash), Files: []importables.SourceFile{file}}

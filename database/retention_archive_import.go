@@ -48,7 +48,7 @@ func DiscoverLocalRetentionArchives(archivePath string, tenantID uuid.UUID, incl
 // into an existing tenant database file. Imports are idempotent: rows that
 // already exist are not duplicated, and rows whose parent row (for example a
 // deleted site or goal) no longer exists are skipped instead of violating
-// foreign keys. Without control metadata GA4 and Search Console v2 are
+// foreign keys. Without control metadata GA4 and Search Console are
 // counted as skipped. HitKeep must be stopped during recovery.
 func ImportRetentionArchives(ctx context.Context, tenantPath string, files []string, opts ...StoreOption) (RetentionArchiveImportSummary, error) {
 	return importRetentionArchives(ctx, nil, uuid.Nil, tenantPath, files, opts...)
@@ -129,7 +129,7 @@ func importRetentionArchiveFile(ctx context.Context, conn *sql.Conn, catalog str
 		if strings.HasPrefix(source, "search_console_v2_") {
 			return errors.New("unexpected internal Search Console archive source")
 		}
-		if source == "search_console_v2" || source == ga4ArchiveSource {
+		if source == "search_console_v2" || source == ga4ArchiveSource || source == webFactSource || source == webCheckpointSource {
 			continue
 		}
 		if slices.Contains(catalogTables, source) {
@@ -160,6 +160,11 @@ func importRetentionArchiveFile(ctx context.Context, conn *sql.Conn, catalog str
 		}
 		if err := importArchiveTable(ctx, tx, file, table, columns, parquetColumns, edges, &pending); err != nil {
 			return fmt.Errorf("import table %s: %w", table, err)
+		}
+	}
+	if slices.Contains(sources, webFactSource) || slices.Contains(sources, webCheckpointSource) {
+		if err := importArchiveWebDays(ctx, tx, archive, &pending); err != nil {
+			return fmt.Errorf("import Search Console Web archive: %w", err)
 		}
 	}
 	if slices.Contains(sources, "search_console_v2") {

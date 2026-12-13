@@ -42,6 +42,9 @@ type SearchConsoleFactScope struct {
 	// TotalsComplete means all query-free totals were fetched for the range,
 	// including dates for which Google returned no rows.
 	TotalsComplete bool
+	// MappingRevision binds a completed Web day to the grant checked at
+	// replacement time. Unbound checkpoints cannot authorize recovery.
+	MappingRevision uuid.UUID
 }
 
 var searchConsoleFactColumns = []string{
@@ -105,16 +108,35 @@ func (s *Store) ReplaceSearchConsoleFacts(ctx context.Context, scope SearchConso
 			return fmt.Errorf("delete replaced Search Console totals checkpoints: %w", err)
 		}
 		if normalizedScope.TotalsComplete {
-			if _, err := conn.ExecContext(ctx, `
-				INSERT INTO search_console_totals_days (site_id, property_uri, data_state, date)
-				SELECT ?, ?, ?, day::DATE
-				FROM generate_series(?::DATE, ?::DATE, INTERVAL 1 DAY) dates(day)
-			`, normalizedScope.SiteID, normalizedScope.PropertyURI, normalizedScope.DataState, normalizedScope.StartDate, normalizedScope.EndDate); err != nil {
+			if err := appendSearchConsoleTotalsDays(conn, normalizedScope, normalizedInputs); err != nil {
 				return fmt.Errorf("record Search Console totals checkpoints: %w", err)
 			}
 		}
 		if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
 			return fmt.Errorf("commit Search Console fact replacement: %w", err)
+		}
+		return nil
+	})
+}
+
+// Count normalized facts before the transaction commits. A later COPY must
+// preserve this count even if it finds no facts for a completed day.
+func appendSearchConsoleTotalsDays(conn *sql.Conn, scope SearchConsoleFactScope, facts []SearchConsoleFactInput) error {
+	counts := make(map[time.Time]int64)
+	for _, fact := range facts {
+		counts[fact.Date]++
+	}
+	var revision driver.Value
+	if scope.MappingRevision != uuid.Nil {
+		revision = duckdb.UUID(scope.MappingRevision)
+	}
+	replaced := time.Now().UTC()
+	columns := []string{"site_id", "property_uri", "data_state", "date", "mapping_revision", "replaced_at", "web_fact_count"}
+	return withAppenderOnConn(conn, "search_console_totals_days", columns, func(appender rowAppender) error {
+		for day := scope.StartDate; !day.After(scope.EndDate); day = day.AddDate(0, 0, 1) {
+			if err := appender.AppendRow(duckdb.UUID(scope.SiteID), scope.PropertyURI, scope.DataState, day, revision, replaced, counts[day]); err != nil {
+				return err
+			}
 		}
 		return nil
 	})

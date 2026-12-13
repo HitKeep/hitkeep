@@ -61,10 +61,24 @@ func TestSearchConsoleRetentionLimitsSyncAndReopensExpiredDays(t *testing.T) {
 	run(7, 6) // The recurring window normally starts eight days ago.
 	dir := t.TempDir()
 	w := NewRetentionWorker(f.tenantMgr, dir, 365, nil)
-	if err := w.archiveAndPrune(ctx, tenant.DB(), f.site.ID, database.RetentionCutoff(now, 7), filepath.Join(dir, "expired.parquet")); err != nil {
+	file := filepath.Join(dir, "expired.parquet")
+	if err := w.archiveAndPrune(ctx, tenant.DB(), f.site.ID, database.RetentionCutoff(now, 7), file); err != nil {
 		t.Fatal(err)
 	}
 	checkCoverage(6)
+	mapping, err := f.shared.GetGoogleSearchConsoleSiteMapping(ctx, f.site.ID)
+	if err != nil || mapping == nil {
+		t.Fatalf("read current grant: %v", err)
+	}
+	var valid bool
+	if err := tenant.DB().QueryRowContext(ctx, `
+		SELECT count(*) = 5 AND bool_and(mapping_revision IS NOT DISTINCT FROM ? AND replaced_at IS NOT NULL)
+			AND count(*) FILTER (WHERE web_fact_count = 0) = 4
+			AND sum(web_fact_count) = (SELECT count(*) FROM read_parquet(?) WHERE _source = 'search_console_facts')
+		FROM read_parquet(?) WHERE _source = 'search_console_totals_days'
+	`, mapping.Revision, file, file).Scan(&valid); err != nil || !valid {
+		t.Fatalf("missing Web checkpoint identity or incorrect fact counts: %v", err)
+	}
 
 	// An earlier property-level marker cannot hide expired facts or empty
 	// checkpoints after an extension. Keep one already completed empty day.
@@ -139,7 +153,7 @@ func TestSearchConsoleRetentionDropsLateDay(t *testing.T) {
 	}
 }
 
-func TestRetentionExpiresEmptySearchConsoleCheckpointsWithoutArchive(t *testing.T) {
+func TestRetentionArchivesEmptySearchConsoleCheckpointsWithoutInferringGrant(t *testing.T) {
 	ctx := t.Context()
 	store := newTestStore(t)
 	id := seedSite(t, ctx, store, 7)
@@ -153,8 +167,17 @@ func TestRetentionExpiresEmptySearchConsoleCheckpointsWithoutArchive(t *testing.
 	if err := w.Run(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if files, err := findParquetFiles(w.path); err != nil || len(files) != 0 {
-		t.Fatalf("bookkeeping-only archives=%v err=%v", files, err)
+	files, err := findParquetFiles(w.path)
+	if err != nil || len(files) != 1 {
+		t.Fatalf("empty-day archives=%v err=%v", files, err)
+	}
+	var valid bool
+	if err := store.DB().QueryRowContext(ctx, `
+		SELECT count(*) = 1 AND bool_and(_source = 'search_console_totals_days' AND date = ?
+			AND mapping_revision IS NULL AND replaced_at IS NOT NULL AND web_fact_count = 0)
+		FROM read_parquet(?)
+	`, old, files[0]).Scan(&valid); err != nil || !valid {
+		t.Fatalf("unbound completed day missing or attributed to a grant: %v", err)
 	}
 	if days, err := store.ListSearchConsoleAudienceTotalsDays(ctx, id, "sc-domain:example.org", old, old); err != nil || len(days) != 0 {
 		t.Fatalf("expired empty checkpoint: %v err=%v", days, err)

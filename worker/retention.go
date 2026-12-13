@@ -331,8 +331,7 @@ func countRetainedRows(ctx context.Context, db *sql.Tx, siteID uuid.UUID, cutoff
 	return counts, nil
 }
 
-// Legacy totals checkpoints expire with their facts, including successful
-// empty days. They are sync bookkeeping and do not trigger an archive.
+// A completed Web day with no facts can supersede an earlier nonempty day.
 func (c retentionCounts) hasColdData() bool {
 	return c.Hits > 0 ||
 		c.Events > 0 ||
@@ -346,6 +345,7 @@ func (c retentionCounts) hasColdData() bool {
 		c.ImportedEventDimensions > 0 ||
 		c.ImportedEventProperties > 0 ||
 		c.SearchConsoleFacts > 0 ||
+		c.SearchConsoleTotalsDays > 0 ||
 		c.Rollups > 0
 }
 
@@ -560,6 +560,7 @@ var retentionArchiveSources = []retentionArchiveSource{
 	{table: "imported_event_dimensions_daily", cutoffColumn: "date"},
 	{table: "imported_event_properties_daily", cutoffColumn: "date"},
 	{table: "search_console_facts", cutoffColumn: "date"},
+	{table: "search_console_totals_days", cutoffColumn: "date"},
 	{table: "hit_rollups_hourly", cutoffColumn: "bucket"},
 	{table: "hit_rollups_daily", cutoffColumn: "bucket"},
 	{table: "hit_rollups_monthly", cutoffColumn: "bucket"},
