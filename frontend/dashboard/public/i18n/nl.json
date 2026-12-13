@@ -4472,7 +4472,6 @@
         "inbox": {
             "ariaLabel": "Kanseninbox",
             "title": "Kanseninbox",
-            "subtitle": "{{count}} geprioriteerde suggesties voor deze periode",
             "cloudBadge": "Cloudklare AI-copy"
         },
         "impact": {
@@ -4606,14 +4605,11 @@
             "notConfiguredHint": "Opgeslagen kansen blijven beschikbaar. Configureer een AI-provider om samenvattingen met modelcontext te vernieuwen.",
             "budgetExhaustedHint": "AI-verversingen zijn gepauzeerd omdat het ingestelde aanvraag- of tokenbudget voor dit venster is opgebruikt."
         },
-        "card": {
-            "priority": "Prioriteit"
-        },
         "detail": {
             "estimatedImpact": "Geschatte impact",
             "priorityScore": "Prioriteitsscore",
             "priorityHint": "Gewogen op bewijs",
-            "why": "Waarom HitKeep denkt dat dit belangrijk is",
+            "why": "Onderbouwing",
             "nextBestAction": "Beste volgende actie",
             "readOnly": "Je hebt alleen-lezen toegang tot deze site. Vraag een sitebeheerder om kansen op te slaan, af te wijzen of als gedaan te markeren."
         },

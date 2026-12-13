@@ -4472,7 +4472,6 @@
         "inbox": {
             "ariaLabel": "Opportunity inbox",
             "title": "Opportunity inbox",
-            "subtitle": "{{count}} ranked suggestions for this range",
             "cloudBadge": "Cloud-ready AI copy"
         },
         "impact": {
@@ -4606,14 +4605,11 @@
             "notConfiguredHint": "Saved opportunities remain available. Configure an AI provider to refresh summaries with model-written context.",
             "budgetExhaustedHint": "AI refreshes are paused because the configured request or token budget is exhausted for this window."
         },
-        "card": {
-            "priority": "Priority"
-        },
         "detail": {
             "estimatedImpact": "Estimated impact",
             "priorityScore": "Priority score",
             "priorityHint": "Evidence weighted",
-            "why": "Why HitKeep thinks this matters",
+            "why": "Evidence",
             "nextBestAction": "Next best action",
             "readOnly": "You have read-only access to this site. Ask a site admin to save, dismiss, or mark opportunities done."
         },

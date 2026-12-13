@@ -4472,7 +4472,6 @@
         "inbox": {
             "ariaLabel": "Bandeja de oportunidades",
             "title": "Bandeja de oportunidades",
-            "subtitle": "{{count}} sugerencias priorizadas para este periodo",
             "cloudBadge": "Texto IA listo para Cloud"
         },
         "impact": {
@@ -4606,14 +4605,11 @@
             "notConfiguredHint": "Las oportunidades guardadas siguen disponibles. Configura un proveedor de IA para actualizar los resúmenes con contexto del modelo.",
             "budgetExhaustedHint": "Las actualizaciones de IA están pausadas porque se agotó el presupuesto de solicitudes o tokens configurado para esta ventana."
         },
-        "card": {
-            "priority": "Prioridad"
-        },
         "detail": {
             "estimatedImpact": "Impacto estimado",
             "priorityScore": "Puntuación de prioridad",
             "priorityHint": "Ponderado por evidencia",
-            "why": "Por qué HitKeep cree que importa",
+            "why": "Evidencia",
             "nextBestAction": "Siguiente mejor acción",
             "readOnly": "Tienes acceso de solo lectura a este sitio. Pide a un administrador del sitio que guarde, descarte o marque las oportunidades como hechas."
         },

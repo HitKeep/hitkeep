@@ -37,16 +37,18 @@
 
         <main class="opportunities-inbox" [attr.aria-label]="'opportunities.inbox.ariaLabel' | transloco">
             <div class="opportunities-inbox__header">
-                <div>
-                    <h2>{{ "opportunities.inbox.title" | transloco }}</h2>
-                    <p>{{ "opportunities.inbox.subtitle" | transloco: { count: visibleOpportunityViews().length } }}</p>
-                </div>
-                @if (aiStatus()) {
+                <h2>{{ "opportunities.inbox.title" | transloco }} <span class="text-sm font-normal text-muted-color">{{ visibleOpportunityViews().length }}</span></h2>
+                @if (aiStatus(); as status) { @if (!status.enabled) {
+                <details class="min-w-0 max-w-md text-sm text-muted-color">
+                    <summary class="cursor-pointer py-2 sm:text-end">{{ aiStatusLabel() }}</summary>
+                    <p>{{ 'opportunities.aiStatus.disabledHint' | transloco }}</p>
+                </details>
+                } @else {
                 <p-tag [value]="aiStatusLabel()" [severity]="aiStatusSeverity()" [icon]="aiStatusIcon()" />
-                }
+                } }
             </div>
             @if (aiStatusMessageKey(); as messageKey) {
-            <p-message styleClass="opportunities-ai-message" [severity]="aiStatusMessageSeverity()" [text]="messageKey | transloco" />
+            <p-message styleClass="opportunities-ai-message" severity="warn" [text]="messageKey | transloco" />
             } @if (visibleOpportunityViews().length) {
             <div class="opportunities-list">
                 @for (opportunity of visibleOpportunityViews(); track opportunity.id) {
@@ -54,7 +56,6 @@
                     [opportunity]="opportunity"
                     [canManage]="canManageActiveSite()"
                     [pending]="pendingStatusId() === opportunity.id"
-                    [priorityLabel]="'opportunities.card.priority' | transloco"
                     [saveLabel]="'opportunities.actions.save' | transloco"
                     [inspectLabel]="'opportunities.actions.inspect' | transloco"
                     (saveClicked)="setStatus($event, 'saved')"

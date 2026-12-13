@@ -32,10 +32,7 @@ export interface OpportunityView {
     impactValue: string;
     impactLabel: string;
     routeLabel: string;
-    routeIcon: string;
-    icon: string;
     severity: TagSeverity;
     score: number;
-    scoreWidth: string;
     evidence: OpportunityEvidenceView[];
 }

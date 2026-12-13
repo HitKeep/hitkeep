@@ -607,6 +607,24 @@ describe('OpportunitiesPage', () => {
         expect(fixture.nativeElement.textContent).not.toContain('Estimated monthly');
     });
 
+    it('retains a visible summary and pressed state when collapsing filters', () => {
+        renderDashboard();
+        const rail = fixture.nativeElement.querySelector('app-opportunity-filter-rail') as HTMLElement;
+        const toggle = rail.querySelector('.filter-toggle') as HTMLButtonElement;
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+        toggle.click();
+        fixture.detectChanges();
+        expect(toggle.getAttribute('aria-expanded')).toBe('true');
+        const ai = Array.from(rail.querySelectorAll('aside button')).find((b) => b.textContent?.includes('AI visibility')) as HTMLButtonElement;
+        ai.click();
+        fixture.detectChanges();
+        toggle.click();
+        fixture.detectChanges();
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+        expect(toggle.textContent).toContain('AI visibility');
+        expect(ai.getAttribute('aria-pressed')).toBe('true');
+    });
+
     it('filters opportunities by AI visibility', () => {
         renderDashboard();
 
@@ -715,7 +733,11 @@ describe('OpportunitiesPage', () => {
     it('renders disabled AI status without secrets', () => {
         renderDashboard({ aiStatus: { status: 'disabled', enabled: false, configured: false } });
         expect(fixture.nativeElement.textContent).toContain('AI disabled');
-        expect(fixture.nativeElement.textContent).toContain('Saved opportunities remain available.');
+        const disclosure = fixture.nativeElement.querySelector('details') as HTMLDetailsElement;
+        expect(disclosure.open).toBe(false);
+        disclosure.querySelector('summary')!.click();
+        expect(disclosure.open).toBe(true);
+        expect(disclosure.textContent).toContain('Saved opportunities remain available.');
         expect(fixture.nativeElement.textContent).not.toContain('sk-');
     });
 
@@ -753,6 +775,16 @@ describe('OpportunitiesPage', () => {
         expect(fixture.nativeElement.textContent).not.toContain('API should not render me');
     });
 
+    function inspectEvidence(): string {
+        const root = fixture.nativeElement as HTMLElement;
+        expect(root.querySelector('.opportunity-detail__evidence')).toBeNull();
+        root.querySelector<HTMLButtonElement>('.opportunity-card__title')!.click();
+        fixture.detectChanges();
+        const evidence = document.body.querySelector('.opportunity-detail__evidence');
+        expect(evidence).toBeTruthy();
+        return evidence!.textContent;
+    }
+
     it('renders evidence detail copy from translation keys and params', () => {
         renderDashboard({
             opportunities: [
@@ -771,8 +803,9 @@ describe('OpportunitiesPage', () => {
             ]
         });
 
-        expect(fixture.nativeElement.textContent).toContain('The checkout rate is 13% below target');
-        expect(fixture.nativeElement.textContent).not.toContain('API should not render this evidence detail');
+        const evidence = inspectEvidence();
+        expect(evidence).toContain('The checkout rate is 13% below target');
+        expect(evidence).not.toContain('API should not render this evidence detail');
     });
 
     it('renders multi-signal AI visibility evidence from translation keys', () => {
@@ -804,9 +837,10 @@ describe('OpportunitiesPage', () => {
             ]
         });
 
-        expect(fixture.nativeElement.textContent).toContain('AI referral visits: 32');
-        expect(fixture.nativeElement.textContent).toContain('Pageviews on AI-touched path: 420');
-        expect(fixture.nativeElement.textContent).not.toContain('opportunities.evidence.ai_referrals');
+        const evidence = inspectEvidence();
+        expect(evidence).toContain('AI referral visits: 32');
+        expect(evidence).toContain('Pageviews on AI-touched path: 420');
+        expect(evidence).not.toContain('opportunities.evidence.ai_referrals');
     });
 
     it('renders setup goal suggestions from translation keys and safe placeholders', () => {
@@ -844,7 +878,8 @@ describe('OpportunitiesPage', () => {
         expect(fixture.nativeElement.textContent).toContain('Create a goal for demo_request');
         expect(fixture.nativeElement.textContent).toContain('demo_request fired 18 times');
         expect(fixture.nativeElement.textContent).toContain('conversion events to measure');
-        expect(fixture.nativeElement.textContent).toContain('Observed event count: 18');
+        const evidence = inspectEvidence();
+        expect(evidence).toContain('Observed event count: 18');
         expect(fixture.nativeElement.textContent).toContain('Event: demo_request');
         expect(fixture.nativeElement.textContent).not.toContain('API should not render me');
     });
@@ -886,7 +921,8 @@ describe('OpportunitiesPage', () => {
         expect(fixture.nativeElement.textContent).toContain('Create a funnel from /pricing to demo_request');
         expect(fixture.nativeElement.textContent).toContain('/pricing has traffic and demo_request fired 18 times');
         expect(fixture.nativeElement.textContent).toContain('funnel steps to measure');
-        expect(fixture.nativeElement.textContent).toContain('Observed conversion events: 18');
+        const evidence = inspectEvidence();
+        expect(evidence).toContain('Observed conversion events: 18');
         expect(fixture.nativeElement.textContent).toContain('Funnel: /pricing');
         expect(fixture.nativeElement.textContent).not.toContain('API should not render me');
     });

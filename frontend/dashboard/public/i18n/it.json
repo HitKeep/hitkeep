@@ -4472,7 +4472,6 @@
         "inbox": {
             "ariaLabel": "Elenco opportunità",
             "title": "Inbox opportunità",
-            "subtitle": "{{count}} suggerimenti prioritari per questo intervallo",
             "cloudBadge": "Copy AI pronto per Cloud"
         },
         "impact": {
@@ -4606,14 +4605,11 @@
             "notConfiguredHint": "Le opportunità salvate restano disponibili. Configura un provider AI per aggiornare i riepiloghi con il contesto del modello.",
             "budgetExhaustedHint": "Gli aggiornamenti AI sono in pausa perché il budget configurato di richieste o token è esaurito per questa finestra."
         },
-        "card": {
-            "priority": "Priorità"
-        },
         "detail": {
             "estimatedImpact": "Impatto stimato",
             "priorityScore": "Punteggio priorità",
             "priorityHint": "Ponderato sulle evidenze",
-            "why": "Perché HitKeep lo considera importante",
+            "why": "Dati a supporto",
             "nextBestAction": "Prossima azione migliore",
             "readOnly": "Hai accesso in sola lettura a questo sito. Chiedi a un admin del sito di salvare, ignorare o segnare le opportunità come completate."
         },
