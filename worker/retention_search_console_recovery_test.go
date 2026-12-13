@@ -47,6 +47,11 @@ func TestRetentionSearchConsoleOfflineRecovery(t *testing.T) {
 					case "pages":
 						cell.AggregationType = "byPage"
 						cell.Facts = []database.SearchConsoleV2Fact{{Page: "/a", Clicks: 1, Impressions: 2}, {Page: "/b", Impressions: 3}}
+					case "audience":
+						if key.Scope == database.SearchConsoleScopeGenerativeAI {
+							cell.AggregationType = "byProperty"
+							cell.Facts = []database.SearchConsoleV2Fact{{Country: "DEU", Device: "TABLET", Clicks: 3, Impressions: 5}}
+						}
 					case "detail":
 						cell.AggregationType = "byPage"
 						cell.Facts = []database.SearchConsoleV2Fact{{Query: "fixture", Page: "/a", Country: "us", Device: "mobile", Impressions: 4, Position: new(2.25)}}
@@ -96,9 +101,9 @@ func TestRetentionSearchConsoleOfflineRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 20 cells across both dates and scopes, plus one extra row per pages
-	// result on the first date. Only seven rows carry actual facts.
-	const projected = 22
+	// 22 cells across both dates and scopes, plus one extra row per pages
+	// result on the first date. Only eight rows carry actual facts.
+	const projected = 24
 	t.Run("fresh tenant and replay", func(t *testing.T) {
 		path := newRetentionRecoveryTenant(t, site, nil)
 		for i := range 2 {
@@ -131,9 +136,11 @@ func TestRetentionSearchConsoleOfflineRecovery(t *testing.T) {
 		var valid bool
 		err := restored.DB().QueryRowContext(ctx, `
 			SELECT (SELECT count(*) FROM search_console_v2_imports) = 0
-				AND (SELECT count(*) FROM search_console_v2_cells) = 20
-				AND (SELECT count(*) FROM search_console_v2_facts) = 7
-				AND count(*) = 7
+				AND (SELECT count(*) FROM search_console_v2_cells) = 22
+				AND (SELECT count(*) FROM search_console_v2_facts) = 8
+				AND count(*) = 8
+				AND count(*) FILTER (WHERE f.scope = 'generativeAi' AND f.dataset = 'audience' AND f.country = 'DEU'
+					AND f.device = 'TABLET' AND f.clicks = 3 AND f.impressions = 5 AND f.position IS NULL) = 1
 				AND count(*) FILTER (WHERE f.dataset = 'property' AND clicks = ? AND impressions = ?) = 2
 				AND count(*) FILTER (WHERE f.dataset = 'pages' AND f.page IN ('/a', '/b') AND f.position IS NULL) = 4
 				AND count(*) FILTER (WHERE f.query = 'fixture' AND f.country = 'USA' AND f.device = 'MOBILE' AND f.position = 2.25) = 1
@@ -161,14 +168,14 @@ func TestRetentionSearchConsoleOfflineRecovery(t *testing.T) {
 		})
 		summary, err := database.ImportRetentionArchives(ctx, path, []string{archive})
 		// Only the empty AI date is safe to insert.
-		if err != nil || summary.Imported["search_console_v2"] != 2 || summary.Skipped["search_console_v2"] != projected-2 {
+		if err != nil || summary.Imported["search_console_v2"] != 3 || summary.Skipped["search_console_v2"] != projected-3 {
 			t.Fatalf("unexpected conflict summary: %+v %v", summary, err)
 		}
 		restored := openRetentionRecoveryTenant(t, path)
 		var valid bool
 		err = restored.DB().QueryRowContext(ctx, `
-			SELECT count(*) = 4 AND count(*) FILTER (WHERE generation = ?) = 2
-				AND count(*) FILTER (WHERE generation = ? AND date = ?) = 2
+			SELECT count(*) = 6 AND count(*) FILTER (WHERE generation = ?) = 3
+				AND count(*) FILTER (WHERE generation = ? AND date = ?) = 3
 				AND (SELECT count(*) FROM search_console_v2_facts) = 0
 				AND (SELECT count(*) FROM search_console_v2_imports WHERE generation = ?) = 1
 			FROM search_console_v2_cells
@@ -210,6 +217,12 @@ func TestRetentionSearchConsoleOfflineRecovery(t *testing.T) {
 	t.Run("invalid files roll back every source", func(t *testing.T) {
 		path := newRetentionRecoveryTenant(t, site, nil)
 		for _, query := range []string{
+			"SELECT * FROM src WHERE scope IS DISTINCT FROM 'generativeAi' OR dataset IS DISTINCT FROM 'audience'",
+			"SELECT * REPLACE (CASE WHEN country = 'DEU' THEN 'byPage' ELSE aggregation_type END AS aggregation_type) FROM src",
+			"SELECT * REPLACE (CASE WHEN country = 'DEU' THEN 'TV' ELSE device END AS device) FROM src",
+			"SELECT * REPLACE (CASE WHEN country = 'DEU' THEN '123' ELSE country END AS country) FROM src",
+			"SELECT * REPLACE (CASE WHEN country = 'DEU' THEN 1.0 ELSE position END AS position) FROM src",
+			"SELECT * REPLACE (CASE WHEN country = 'DEU' THEN '/a' ELSE page END AS page) FROM src",
 			"SELECT * FROM src WHERE dataset IS DISTINCT FROM 'detail'",
 			"SELECT * FROM src WHERE page IS DISTINCT FROM '/b'",
 			"SELECT * REPLACE (CASE WHEN page = '/b' THEN '/a' ELSE page END AS page) FROM src",

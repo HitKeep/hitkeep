@@ -24,9 +24,12 @@ func TestOpenAPISearchConsoleV2Refresh(t *testing.T) {
 			requireMap(t, responses, "409")
 			request := requireMap(t, requireMap(t, operation, "requestBody"), "content")
 			requestSchema := requireMap(t, requireMap(t, request, "application/json"), "schema")
-			if variants, ok := requestSchema["oneOf"].([]any); !ok || len(variants) != 2 {
+			variants, ok := requestSchema["oneOf"].([]any)
+			if !ok || len(variants) != 2 {
 				t.Fatalf("expected start and resume schemas, got %v", requestSchema)
 			}
+			start := variants[0].(map[string]any)
+			requireMap(t, requireMap(t, start, "properties"), "replace_generation")
 		}
 	}
 }

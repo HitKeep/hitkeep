@@ -45,6 +45,8 @@ func seedPerformance(t *testing.T, store *database.Store, mapping *database.Goog
 		case "pages":
 			cell.AggregationType = "byPage"
 			cell.Facts = []database.SearchConsoleV2Fact{{Page: "https://reports.example.com/", Clicks: 3, Impressions: 10}}
+		case "audience":
+			cell.Facts = []database.SearchConsoleV2Fact{{Country: "USA", Device: "MOBILE", Clicks: 1, Impressions: 4}}
 		case "detail":
 			cell.AggregationType = "byPage"
 		}
@@ -114,7 +116,7 @@ func TestPerformanceViewerAndSensitiveFilter(t *testing.T) {
 	req := performanceRequest(site, "", performanceDates+"&table=queries")
 	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: session})
 	r := servePerformance(t, mux, req, http.StatusOK)
-	if r.Scope != "overall" || r.DataSource != "google_search_console" || r.Overview.Clicks != 8 || r.Table.Limit != 25 ||
+	if r.MappingRevision != mapping.Revision || r.Scope != "overall" || r.DataSource != "google_search_console" || r.Overview.Clicks != 8 || r.Table.Limit != 25 ||
 		len(r.Table.Rows) != 1 || r.Table.Rows[0].Value != privateQuery || r.Table.Rows[0].Clicks != 2 || !r.Table.Coverage.Partial {
 		t.Fatal("viewer did not receive the expected property and query rows")
 	}
@@ -129,6 +131,14 @@ func TestPerformanceViewerAndSensitiveFilter(t *testing.T) {
 	r = servePerformance(t, mux, req, http.StatusOK)
 	if r.Scope != "generativeAi" || r.Overview.Clicks != 4 || r.Overview.AveragePosition != nil || r.Table.Rows[0].Clicks != 3 {
 		t.Fatalf("unexpected AI report %+v", r)
+	}
+	req.Header.Set("X-Hitkeep-Search-Query", encoded)
+	servePerformance(t, mux, req, http.StatusBadRequest)
+	req = performanceRequest(site, token, performanceDates+"&scope=generativeAi&country=us&table=devices")
+	r = servePerformance(t, mux, req, http.StatusOK)
+	if r.Coverage.Dataset != "audience" || r.Overview.Clicks != 1 || r.Overview.AveragePosition != nil ||
+		r.Table.Coverage.Dataset != "audience" || len(r.Table.Rows) != 1 || r.Table.Rows[0].Value != "MOBILE" {
+		t.Fatalf("unexpected AI audience %+v", r)
 	}
 	req.Header.Set("X-Hitkeep-Search-Query", encoded)
 	servePerformance(t, mux, req, http.StatusBadRequest)
@@ -154,8 +164,11 @@ func TestPerformanceParameterBounds(t *testing.T) {
 		"table=pages&offset=100001", "table=pages&sort=clicks%20DESC", "table=pages&direction=up",
 		"query=hidden", "page=/relative", "page=%ff", "page=https://user@example.test", "country=123",
 		"device=unknown", "table=appearance&country=US", "appearance=VIDEO", "brand=BRANDED",
-		"scope=generativeAi&table=queries", "scope=generativeAi&country=US", "scope=generativeAi&device=mobile",
-		"scope=generativeAi&table=devices", "scope=generativeAi&table=appearance", "scope=generativeAi&table=pages&sort=average_position",
+		"scope=generativeAi&table=queries", "scope=generativeAi&table=appearance", "scope=generativeAi&table=audience",
+		"scope=generativeAi&table=pages&sort=average_position", "scope=generativeAi&table=countries&sort=average_position",
+		"scope=generativeAi&table=devices&country=USA&sort=average_position",
+		"scope=generativeAi&table=pages&country=US", "scope=generativeAi&table=pages&device=mobile",
+		"page=https://example.test/",
 	} {
 		if _, _, ok := parsePerformanceParams(performanceRequest(site, "", performanceDates+"&"+extra)); ok {
 			t.Fatalf("accepted invalid parameter %q", extra)
@@ -169,9 +182,40 @@ func TestPerformanceParameterBounds(t *testing.T) {
 		}
 	}
 	for _, limit := range []string{"25", "50", "100"} {
-		p, scope, ok := parsePerformanceParams(performanceRequest(site, "", "from=2026-01-01&to=2026-03-31&scope=generativeAi&table=pages&page=https%3A%2F%2Fexample.test%2F&offset=100000&limit="+limit))
+		req := performanceRequest(site, "", "from=2026-01-01&to=2026-03-31&scope=generativeAi&table=pages&offset=100000&limit="+limit)
+		req.Header.Set("X-HitKeep-Search-Page", base64.RawURLEncoding.EncodeToString([]byte("https://example.test/")))
+		p, scope, ok := parsePerformanceParams(req)
 		if !ok || scope != "generativeAi" || p.Sort != "clicks" || p.Direction != "desc" || p.Offset != 100000 || p.Page != "https://example.test/" {
 			t.Fatalf("valid 90-day range and limit %s rejected", limit)
+		}
+	}
+}
+
+func TestPerformancePageHeader(t *testing.T) {
+	const page = "https://example.test/docs;lang=de?q=café&b=2+#section"
+	const header = "X-HitKeep-Search-Page"
+	req := performanceRequest(uuid.New(), "", performanceDates)
+	encode := func(value string) string { return base64.RawURLEncoding.EncodeToString([]byte(value)) }
+	req.Header.Set(header, encode(page))
+	p, _, ok := parsePerformanceParams(req)
+	if !ok || p.Page != page || strings.Contains(req.URL.String(), "docs") {
+		t.Fatal("page URL was not preserved privately")
+	}
+	req.Header.Add(header, encode(page))
+	if _, _, ok := parsePerformanceParams(req); ok {
+		t.Fatal("accepted repeated page")
+	}
+	for _, value := range []string{"", "/relative", "http://", "https://person@example.test/", "https://example.test/\x7f", "https://example.test/\xff", "https://example.test/has spaces", "ftp://example.test/", "https://example.test/" + strings.Repeat("a", 4096)} {
+		req.Header.Set(header, encode(value))
+		if _, _, ok := parsePerformanceParams(req); ok {
+			t.Fatal("accepted invalid page")
+		}
+	}
+	for _, extra := range []string{"country=US", "device=mobile", "table=devices", "table=countries"} {
+		req := performanceRequest(uuid.New(), "", performanceDates+"&scope=generativeAi&"+extra)
+		req.Header.Set(header, encode(page))
+		if _, _, ok := parsePerformanceParams(req); ok {
+			t.Fatalf("combined AI page with %s", extra)
 		}
 	}
 }

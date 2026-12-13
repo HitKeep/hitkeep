@@ -100,14 +100,17 @@ func TestTakeoutSearchConsoleOnlyPublishedMappedFacts(t *testing.T) {
 		INSERT INTO search_console_facts (site_id, property_uri, date, query)
 		VALUES (?, ?, ?, 'excluded-legacy')`, siteID, m.PropertyURI, day))
 	publishTakeoutReport(t, store, m, day, "overall", map[string]database.SearchConsoleV2Fact{
-		"queries": {Query: "excluded-retired"},
+		"property": {Clicks: 1, Impressions: 1},
+		"queries":  {Query: "excluded-retired"},
 	})
 	generation := publishTakeoutReport(t, store, m, day, "overall", map[string]database.SearchConsoleV2Fact{
 		"property": {Clicks: 21, Impressions: 42},
 		"detail":   {Query: "=1+2", Page: "https://takeout.test/product", Country: "us", Device: "desktop", Clicks: 2, Impressions: 3, Position: new(2.25)},
 	})
 	publishTakeoutReport(t, store, m, day, "generativeAi", map[string]database.SearchConsoleV2Fact{
-		"pages": {Page: "https://takeout.test/ai", Clicks: 4, Impressions: 9},
+		"property": {Clicks: 4, Impressions: 9},
+		"pages":    {Page: "https://takeout.test/ai", Clicks: 4, Impressions: 9},
+		"audience": {Country: "DEU", Device: "TABLET", Clicks: 1, Impressions: 6},
 	})
 	// A pending refresh must not hide or replace the published result.
 	pending, err := store.BeginSearchConsoleV2Import(ctx, database.SearchConsoleV2Key{
@@ -150,7 +153,12 @@ func TestTakeoutSearchConsoleOnlyPublishedMappedFacts(t *testing.T) {
 		SELECT site_id, 'generativeAi', generation, date, dataset, 'excluded-scope', page, country, device, appearance, clicks, impressions, position
 		FROM search_console_v2_facts WHERE generation = ? AND dataset = 'detail'`, generation))
 	requireTakeoutSuccess(t, store.Exec(ctx, `
-		UPDATE search_console_v2_facts SET query = 'excluded-dimension', position = 99 WHERE scope = 'generativeAi'`))
+		UPDATE search_console_v2_facts SET query = 'excluded-dimension', appearance = 'excluded-appearance', position = 99
+		WHERE scope = 'generativeAi'`))
+	requireTakeoutSuccess(t, store.Exec(ctx, `
+		INSERT INTO search_console_v2_facts
+		SELECT * REPLACE ('excluded-device' AS device) FROM search_console_v2_facts
+		WHERE scope = 'generativeAi' AND dataset = 'audience'`))
 	requireTakeoutSuccess(t, store.Exec(ctx, `
 		UPDATE search_console_v2_cells SET truncated = true WHERE generation = ? AND dataset = 'detail'`, generation))
 
@@ -182,19 +190,27 @@ func TestTakeoutSearchConsoleOnlyPublishedMappedFacts(t *testing.T) {
 					t.Fatal("lost detail dimensions, position or truncation")
 				}
 			case "property":
-				if row["gsc_scope"] != "overall" || row["gsc_aggregation_type"] != "byProperty" || row["gsc_clicks"] != 21.0 || row["gsc_impressions"] != 42.0 || row["gsc_position"] != nil {
+				overall := row["gsc_scope"] == "overall" && row["gsc_clicks"] == 21.0 && row["gsc_impressions"] == 42.0
+				ai := row["gsc_scope"] == "generativeAi" && row["gsc_clicks"] == 4.0 && row["gsc_impressions"] == 9.0
+				if (!overall && !ai) || row["gsc_aggregation_type"] != "byProperty" || row["gsc_position"] != nil {
 					t.Fatal("incorrect property totals")
 				}
 			case "pages":
 				if row["gsc_scope"] != "generativeAi" || row["gsc_aggregation_type"] != "byPage" || row["gsc_page"] != "https://takeout.test/ai" || row["gsc_query"] != nil || row["gsc_position"] != nil {
 					t.Fatal("incorrect generative AI page")
 				}
+			case "audience":
+				if row["gsc_scope"] != "generativeAi" || row["gsc_aggregation_type"] != "byProperty" ||
+					row["gsc_country"] != "DEU" || row["gsc_device"] != "TABLET" || row["gsc_clicks"] != 1.0 || row["gsc_impressions"] != 6.0 ||
+					row["gsc_query"] != nil || row["gsc_position"] != nil || row["gsc_page"] != nil || row["gsc_appearance"] != nil {
+					t.Fatal("incorrect generative AI audience")
+				}
 			default:
 				t.Fatal("unexpected dataset")
 			}
 		}
-		if count != 3 {
-			t.Fatalf("got %d report facts, want 3", count)
+		if count != 5 {
+			t.Fatalf("got %d report facts, want 5", count)
 		}
 	}
 }

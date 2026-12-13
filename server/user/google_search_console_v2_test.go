@@ -1,6 +1,7 @@
 package user
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	authcore "hitkeep/auth"
 	"hitkeep/database"
 	json "hitkeep/jsonapi"
+	"hitkeep/searchconsole"
 )
 
 type v2RefreshAPI struct {
@@ -82,8 +84,14 @@ func TestSearchConsoleV2ManagementResumesAndAudits(t *testing.T) {
 		return f.call(t, f.owner, http.MethodGet, "?scope=overall", "", http.StatusOK)
 	}
 	idle := read()
-	if idle.State != "idle" || idle.Generation != uuid.Nil || idle.StartDate != nil || idle.Scope != "overall" || f.queries != 0 {
+	if idle.State != "idle" || idle.Generation != uuid.Nil || idle.StartDate != nil || idle.Scope != "overall" || idle.MinDate == nil || f.queries != 0 {
 		t.Fatalf("initial status: %+v", idle)
+	}
+	expired := time.Time(*idle.MinDate).AddDate(0, 0, -1).Format(time.DateOnly)
+	f.call(t, f.owner, http.MethodPost, "", fmt.Sprintf(`{"scope":"overall","mapping_revision":"%s","start_date":"%s","end_date":"%s"}`,
+		idle.MappingRevision, expired, expired), http.StatusBadRequest)
+	if f.queries != 0 {
+		t.Fatal("an expired date reached Google")
 	}
 	end := time.Time(idle.MaxDate)
 	start := fmt.Sprintf(`{"scope":"overall","mapping_revision":"%s","start_date":"%s","end_date":"%s"}`,
@@ -129,6 +137,40 @@ func TestSearchConsoleV2ManagementResumesAndAudits(t *testing.T) {
 			!strings.Contains(audit.Details, "scope=overall") || strings.Contains(audit.Details, "synthetic-private") {
 			t.Fatalf("invalid audit: %+v", audit)
 		}
+	}
+}
+
+type deadlineSearchConsoleClient struct {
+	*fakeSearchConsoleClient
+	deadline time.Time
+}
+
+func (c *deadlineSearchConsoleClient) QuerySearchAnalytics(ctx context.Context, token searchconsole.Token, q searchconsole.SearchAnalyticsQuery) ([]searchconsole.SearchAnalyticsRow, error) {
+	c.deadline, _ = ctx.Deadline()
+	return c.fakeSearchConsoleClient.QuerySearchAnalytics(ctx, token, q)
+}
+
+func TestSearchConsoleV2FirstCellDeadline(t *testing.T) {
+	f := newV2RefreshAPI(t)
+	client := &deadlineSearchConsoleClient{fakeSearchConsoleClient: f.client}
+	f.h.ctx.SearchConsole = client
+	client.queryErr = searchconsole.ClassifiedError(searchconsole.CategoryUnknown, context.DeadlineExceeded)
+	idle := f.call(t, f.owner, http.MethodGet, "?scope=overall", "", http.StatusOK)
+	day := time.Time(idle.MaxDate).Format(time.DateOnly)
+	body := fmt.Sprintf(`{"scope":"overall","mapping_revision":"%s","start_date":"%s","end_date":"%s"}`, idle.MappingRevision, day, day)
+	before := time.Now()
+	failed := f.call(t, f.owner, http.MethodPost, "", body, http.StatusOK)
+	// Observe the deadline through the handler and worker without sleeping.
+	if client.deadline.Before(before.Add(45*time.Second)) || client.deadline.After(time.Now().Add(45*time.Second)) {
+		t.Fatalf("unexpected fetch deadline %v", client.deadline)
+	}
+	if failed.State != "failed" || failed.CompletedCells != 0 || failed.NextRetryAt == nil || failed.NextRetryAt.Before(before.Add(59*time.Minute)) {
+		t.Fatalf("first-cell timeout: %+v", failed)
+	}
+	resume := fmt.Sprintf(`{"scope":"overall","mapping_revision":"%s","generation":"%s"}`, failed.MappingRevision, failed.Generation)
+	blocked := f.call(t, f.owner, http.MethodPost, "", resume, http.StatusOK)
+	if blocked.State != "failed" || f.queries != 1 {
+		t.Fatalf("immediate retry after timeout: %+v, %d queries", blocked, f.queries)
 	}
 }
 

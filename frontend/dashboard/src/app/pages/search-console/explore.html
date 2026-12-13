@@ -16,7 +16,16 @@
     <div class="flex flex-wrap items-end gap-3">
         <div role="group" class="flex flex-wrap gap-1" [attr.aria-label]="'searchConsole.context.label' | transloco">
             @for (scope of scopes; track scope) {
-            <button type="button" pButton [outlined]="scope !== target.scope" [attr.aria-pressed]="scope === target.scope" (click)="view.scope.set(scope)">{{ 'searchConsole.explore.' + scope | transloco }}</button>
+            <button
+                type="button"
+                pButton
+                [outlined]="scope !== target.scope"
+                [attr.aria-pressed]="scope === target.scope"
+                [attr.aria-describedby]="scope !== target.scope && chips().length ? 'explore-scope-reset' : null"
+                (click)="view.scope.set(scope)"
+            >
+                {{ 'searchConsole.explore.' + scope | transloco }}
+            </button>
             }
         </div>
         <label for="explore-from" class="date-field">
@@ -31,7 +40,9 @@
             <i class="pi pi-refresh" aria-hidden="true"></i>{{ 'searchConsole.explore.reload' | transloco }}
         </button>
     </div>
-    @if (!view.valid()) {
+    @if (chips().length) {
+    <p id="explore-scope-reset" class="text-sm text-muted-color">{{ 'searchConsole.explore.scopeReset' | transloco }}</p>
+    } @if (!view.valid()) {
     <p-message severity="warn">{{ 'searchConsole.explore.invalid' | transloco: { max: date(view.week.to) } }}</p-message>
     } @if (ai()) {
     <p class="text-sm">{{ 'searchConsole.explore.ai' | transloco }}</p>
@@ -138,23 +149,16 @@
     </section>
     } @let table = view.table();
     <section class="surface-card flex min-w-0 flex-col gap-3 rounded-xl border border-surface p-3" [attr.aria-busy]="view.loading()" [attr.aria-label]="'table.groupBy' | transloco">
-        <div role="group" class="flex flex-wrap gap-1" [attr.aria-label]="'table.groupBy' | transloco">
+        <div role="group" class="flex flex-wrap gap-1" [attr.aria-label]="'table.groupBy' | transloco" [attr.aria-describedby]="ai() ? 'explore-ai-filters' : null">
             @for (name of dimensions; track name) {
-            <button
-                type="button"
-                pButton
-                severity="secondary"
-                size="small"
-                [outlined]="table.table !== name"
-                [attr.aria-pressed]="table.table === name"
-                [disabled]="(ai() && name !== 'pages') || (name === 'appearance' && view.activeFilters().length > 0)"
-                (click)="view.changeTable({ table: name, sort: 'clicks', direction: 'desc' })"
-            >
+            <button type="button" pButton severity="secondary" size="small" [outlined]="table.table !== name" [attr.aria-pressed]="table.table === name" [disabled]="!view.canSelectTable(name)" (click)="view.selectTable(name)">
                 {{ 'searchConsole.explore.' + name | transloco }}
             </button>
             }
         </div>
-        @if (view.page(); as page) {
+        @if (ai()) {
+        <p id="explore-ai-filters" class="text-sm">{{ 'searchConsole.explore.aiFilters' | transloco }}</p>
+        } @if (view.page(); as page) {
         <ng-container *ngTemplateOutlet="coverage; context: { $implicit: page.coverage }" />
         } @else if (view.report() && !view.loading() && !view.error()) {
         <p role="status">{{ 'searchConsole.explore.tableError' | transloco }}</p>

@@ -87,9 +87,9 @@ func TestRetentionDailyCutoffMatchesExportAndPrune(t *testing.T) {
 	}
 	var valid bool
 	err = store.DB().QueryRowContext(ctx, `
-		SELECT count(*) FILTER (WHERE _source = 'search_console_v2') = 2
+		SELECT count(*) FILTER (WHERE _source = 'search_console_v2') = 3
 			AND bool_and(date = ? AND generation = ?) FILTER (WHERE _source = 'search_console_v2')
-			AND (SELECT count(*) = 2 AND bool_and(date = ?) FROM search_console_v2_cells WHERE site_id = ?)
+			AND (SELECT count(*) = 3 AND bool_and(date = ?) FROM search_console_v2_cells WHERE site_id = ?)
 			AND count(*) FILTER (WHERE _source = 'hit_rollups_daily') = 1
 			AND bool_and(bucket::DATE = ?) FILTER (WHERE _source = 'hit_rollups_daily')
 			AND (SELECT count(*) = 1 AND bool_and(bucket = ?) FROM hit_rollups_daily WHERE site_id = ?)

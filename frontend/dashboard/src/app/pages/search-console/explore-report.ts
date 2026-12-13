@@ -20,6 +20,7 @@ export function validRange({ from, to }: PacificRange, max: string, min?: string
 export interface ExploreTarget {
     site: string;
     property: string;
+    revision: string;
     scope: WebScope;
     manager: boolean;
 }
@@ -44,6 +45,15 @@ export function canFilter(table: Breakdown, value: string): boolean {
     }
 }
 
+// AI pages and audience use separate datasets. No table or
+// filter change may implicitly drop a constraint to cross those datasets.
+function supportsTable(scope: WebScope, filters: ExactFilters, name: Breakdown): boolean {
+    if (scope === 'overall') return name !== 'appearance' || !Object.keys(filters).length;
+    if (filters.query) return false;
+    if (name === 'pages') return !filters.country && !filters.device;
+    return (name === 'countries' || name === 'devices') && !filters.page;
+}
+
 export function injectExploreReport() {
     const api = inject(SearchConsoleExploreService);
     const service = inject(GoogleSearchConsoleService);
@@ -57,8 +67,8 @@ export function injectExploreReport() {
     const target = computed<ExploreTarget | null>(() => {
         const user = access();
         const mapping = state.mapping();
-        if (!user || !mapping?.mapped || !mapping.property_uri) return null;
-        return { site: user.site.id, property: mapping.property_uri, scope: scope(), manager: user.manageSite && mapping.can_manage };
+        if (!user || !mapping?.mapped || !mapping.property_uri || !mapping.mapping_revision) return null;
+        return { site: user.site.id, property: mapping.property_uri, revision: mapping.mapping_revision, scope: scope(), manager: user.manageSite && mapping.can_manage };
     });
 
     const week = settledWeek();
@@ -106,8 +116,7 @@ export function injectExploreReport() {
                         if (scopeRejected(reason) || (reason instanceof HttpErrorResponse && reason.status === 429)) return throwError(() => reason);
                         return read();
                     }),
-                    // Reports carry no property identity. Check again before rendering
-                    // or retaining filters, including when the same URI was remapped.
+                    // A manager can reconnect the same property while the report is in flight.
                     switchMap((result) =>
                         service.getSiteMapping(selected.site).pipe(
                             timeout(30000),
@@ -119,8 +128,20 @@ export function injectExploreReport() {
                     next: ({ result, latest }) => {
                         if (current !== request()) return;
                         loading.set(false);
-                        if (latest.site_id !== selected.site || latest.team_id !== user.teamId || !latest.mapped || latest.property_uri !== selected.property || latest.mapped_at !== mapping.mapped_at || latest.can_manage !== mapping.can_manage) {
+                        if (
+                            latest.site_id !== selected.site ||
+                            latest.team_id !== user.teamId ||
+                            !latest.mapped ||
+                            latest.property_uri !== selected.property ||
+                            latest.mapping_revision !== selected.revision ||
+                            latest.mapped_at !== mapping.mapped_at ||
+                            latest.can_manage !== mapping.can_manage
+                        ) {
                             state.receive(user, latest);
+                            return;
+                        }
+                        if (result.mapping_revision !== selected.revision) {
+                            state.reject();
                             return;
                         }
                         if (
@@ -148,8 +169,18 @@ export function injectExploreReport() {
         cleanup(() => subscription.unsubscribe());
     });
 
+    function canSelectTable(name: Breakdown) {
+        return supportsTable(scope(), filters(), name);
+    }
+
     function changeTable(options: Partial<ReportTable>) {
-        table.update((previous) => ({ ...previous, offset: 0, ...options }));
+        const next = { ...table(), offset: 0, ...options };
+        if (!canSelectTable(next.table) || (scope() === 'generativeAi' && next.sort === 'average_position')) return;
+        table.set(next);
+    }
+
+    function selectTable(name: Breakdown) {
+        changeTable(scope() === 'generativeAi' ? { table: name } : { table: name, sort: 'clicks', direction: 'desc' });
     }
 
     function setRange(value: PacificRange) {
@@ -158,12 +189,13 @@ export function injectExploreReport() {
     }
 
     function filter(dimension: Breakdown, value?: string) {
-        if (dimension === 'appearance' || (scope() === 'generativeAi' && dimension !== 'pages')) return;
+        if (dimension === 'appearance') return;
         const key = filterKeys[dimension];
         const next = { ...filters() };
         if (value === undefined) delete next[key];
         else if (canFilter(dimension, value)) next[key] = value;
         else return;
+        if (!supportsTable(scope(), next, table().table)) return;
         filters.set(next);
         changeTable({});
     }
@@ -180,5 +212,5 @@ export function injectExploreReport() {
         })
     );
 
-    return { state, target, scope, week, range, valid, setRange, activeFilters, filter, clearFilters, table, changeTable, report, page, loading, error, reload };
+    return { state, target, scope, week, range, valid, setRange, activeFilters, filter, clearFilters, table: table.asReadonly(), canSelectTable, selectTable, changeTable, report, page, loading, error, reload };
 }

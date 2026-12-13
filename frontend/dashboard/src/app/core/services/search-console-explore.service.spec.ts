@@ -24,11 +24,11 @@ describe('SearchConsoleExploreService', () => {
         const req = http.expectOne((request) => request.url === report);
         expect(req.request.method).toBe('GET');
         expect(req.request.headers.get('X-HitKeep-Search-Query')).toBe('ICBjYWbDqSDwn4yNPyMmIA');
-        expect(req.request.urlWithParams).not.toContain(';');
+        expect(req.request.headers.get('X-HitKeep-Search-Page')).toBe(btoa(page).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, ''));
+        expect(req.request.urlWithParams).not.toContain('example.test');
         expect(Object.fromEntries(new URL(req.request.urlWithParams, 'https://example.test').searchParams)).toEqual({
             ...range,
             scope: 'overall',
-            page,
             country: 'DEU',
             device: 'MOBILE',
             table: 'pages',
@@ -40,10 +40,31 @@ describe('SearchConsoleExploreService', () => {
         req.flush({});
     });
 
+    it('sends AI country and device filters together without a query header or page', () => {
+        service.performance('site', 'generativeAi', range, { country: 'USA', device: 'MOBILE' }, { table: 'countries', sort: 'ctr', direction: 'asc', limit: 50, offset: 0 }).subscribe();
+        const req = http.expectOne((request) => request.url === report);
+        expect(req.request.method).toBe('GET');
+        expect(req.request.headers.has('X-HitKeep-Search-Query')).toBe(false);
+        expect(req.request.headers.has('X-HitKeep-Search-Page')).toBe(false);
+        expect(Object.fromEntries(new URL(req.request.urlWithParams, 'https://example.test').searchParams)).toEqual({
+            ...range,
+            scope: 'generativeAi',
+            country: 'USA',
+            device: 'MOBILE',
+            table: 'countries',
+            sort: 'ctr',
+            direction: 'asc',
+            limit: '50',
+            offset: '0'
+        });
+        req.flush({});
+    });
+
     it('omits table options and the header for an unfiltered overview', () => {
         service.performance('site', 'generativeAi', range, {}).subscribe();
         const req = http.expectOne(report + '?scope=generativeAi&from=2026-06-01&to=2026-06-07');
         expect(req.request.headers.has('X-HitKeep-Search-Query')).toBe(false);
+        expect(req.request.headers.has('X-HitKeep-Search-Page')).toBe(false);
         req.flush({});
     });
 

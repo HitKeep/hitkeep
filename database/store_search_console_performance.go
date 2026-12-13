@@ -49,12 +49,18 @@ func (p SearchConsolePerformanceParams) Valid(scope string) bool {
 	if p.Table != "" && performanceDimensions[p.Table] == "" {
 		return false
 	}
-	if p.Table == "appearance" && p.dataset("") != "property" {
+	if p.Table == "appearance" && p.dataset(scope, "") != "property" {
 		return false
 	}
 	if scope == SearchConsoleScopeGenerativeAI {
-		if p.Query != "" || p.Country != "" || p.Device != "" || p.Sort == "average_position" ||
-			(p.Table != "" && p.Table != "pages") {
+		if p.Sort == "average_position" {
+			return false
+		}
+		// Include the requested table when checking dimensions. A page
+		// combined with either audience dimension would require detail.
+		switch p.dataset(scope, p.Table) {
+		case "property", "pages", "audience":
+		default:
 			return false
 		}
 	} else if scope != SearchConsoleScopeOverall {
@@ -81,7 +87,7 @@ func validPerformanceCountry(code string) bool {
 
 // Choose by required dimensions, never by which cells happen to have rows.
 // The overview and table can require different datasets for the same filters.
-func (p SearchConsolePerformanceParams) dataset(table string) string {
+func (p SearchConsolePerformanceParams) dataset(scope, table string) string {
 	query := p.Query != "" || table == "queries"
 	page := p.Page != "" || table == "pages"
 	country := p.Country != "" || table == "countries"
@@ -95,7 +101,7 @@ func (p SearchConsolePerformanceParams) dataset(table string) string {
 		return "queries"
 	case page:
 		return "pages"
-	case country && device:
+	case country && device, scope == SearchConsoleScopeGenerativeAI && (country || device):
 		return "audience"
 	case country:
 		return "countries"
@@ -115,7 +121,7 @@ func (s *Store) GetSearchConsolePerformance(ctx context.Context, key SearchConso
 	p.Country = normalizeSearchConsoleCountry(p.Country)
 	p.Device = strings.ToUpper(p.Device)
 	report := api.SearchConsolePerformance{
-		DataSource: "google_search_console", Scope: key.Scope,
+		DataSource: "google_search_console", Scope: key.Scope, MappingRevision: key.Revision,
 		From: api.NewDateOnly(p.From), To: api.NewDateOnly(p.To),
 	}
 	days := int(p.To.Sub(p.From)/(24*time.Hour)) + 1
@@ -127,9 +133,13 @@ func (s *Store) GetSearchConsolePerformance(ctx context.Context, key SearchConso
 		if err != nil {
 			return err
 		}
-		dataset := p.dataset("")
-		current := performancePeriod(cells, key.Scope, dataset, p.From, days)
-		previous := performancePeriod(cells, key.Scope, dataset, previousStart, days)
+		settled, err := settledSearchConsoleDays(ctx, tx, key, previousStart, p.To, cells)
+		if err != nil {
+			return err
+		}
+		dataset := p.dataset(key.Scope, "")
+		current := performancePeriod(cells, settled, key.Scope, dataset, p.From, days)
+		previous := performancePeriod(cells, settled, key.Scope, dataset, previousStart, days)
 		compare := !current.coverage.Partial && !previous.coverage.Partial
 		start := p.From
 		if compare {
@@ -152,7 +162,12 @@ func (s *Store) GetSearchConsolePerformance(ctx context.Context, key SearchConso
 		if p.Table == "" {
 			return nil
 		}
-		table := performancePeriod(cells, key.Scope, p.dataset(p.Table), p.From, days)
+		// A table sourced from the same cells has the same unmatched
+		// filter days. Copy the coverage before applying pagination limits.
+		table := current
+		if source := p.dataset(key.Scope, p.Table); source != dataset {
+			table = performancePeriod(cells, settled, key.Scope, source, p.From, days)
+		}
 		report.Table = &api.SearchConsolePerformanceTable{
 			Name: p.Table, Limit: p.Limit, Offset: p.Offset,
 			Coverage: table.coverage, Rows: []api.SearchConsolePerformanceRow{},
@@ -178,9 +193,9 @@ func (period searchConsolePeriod) hasRows() bool {
 	return period.coverage.CoveredDays > period.coverage.EmptyDays
 }
 
-// A checkpoint proves a response, not a match for every filtered value.
-// Only an explicitly empty cell starts with zero metrics.
-func performancePeriod(cells []SearchConsoleV2Coverage, scope, dataset string, start time.Time, days int) searchConsolePeriod {
+// A FINAL response with no rows can also mean the date isn't ready. A
+// checkpoint still counts as empty, but without evidence it has no metrics.
+func performancePeriod(cells []SearchConsoleV2Coverage, settled map[time.Time]bool, scope, dataset string, start time.Time, days int) searchConsolePeriod {
 	period := searchConsolePeriod{series: make([]api.SearchConsolePerformancePoint, days)}
 	c := &period.coverage
 	c.Dataset = dataset
@@ -213,15 +228,19 @@ func performancePeriod(cells []SearchConsoleV2Coverage, scope, dataset string, s
 		point.Status = "no_match"
 		if cell.RowCount == 0 {
 			point.Status = "empty"
-			point.Metrics = &api.SearchConsolePerformanceMetrics{}
 			c.EmptyDays++
+			if settled[cell.Date.UTC()] {
+				point.Metrics = &api.SearchConsolePerformanceMetrics{}
+			} else {
+				c.Partial = true
+			}
 		}
 	}
 	c.MissingDays = days - c.CoveredDays - c.UnsupportedDays
-	c.Partial = c.CoveredDays != days || c.Truncated || dataset == "queries" || dataset == "detail"
-	if c.CoveredDays > 0 && !period.hasRows() {
+	if c.CoveredDays == days && !c.Partial && !period.hasRows() {
 		period.overview = &api.SearchConsolePerformanceMetrics{}
 	}
+	c.Partial = c.Partial || c.CoveredDays != days || c.Truncated || dataset == "queries" || dataset == "detail"
 	return period
 }
 

@@ -1283,13 +1283,13 @@ func TestOpenAPISpecV1IncludesSearchConsoleReportPaths(t *testing.T) {
 
 	performance := requireMap(t, requireMap(t, paths, "/api/sites/{id}/search-console/performance"), "get")
 	params := performance["parameters"].([]any)
-	for _, name := range []string{"from", "to", "scope", "page", "country", "device", "table", "sort", "direction", "offset", "limit", "X-HitKeep-Search-Query"} {
+	for _, name := range []string{"from", "to", "scope", "X-HitKeep-Search-Page", "country", "device", "table", "sort", "direction", "offset", "limit", "X-HitKeep-Search-Query"} {
 		if !hasNamedParam(params, name) {
 			t.Fatalf("missing performance parameter %s", name)
 		}
 	}
-	if hasNamedParam(params, "query") {
-		t.Fatal("query text must stay out of URLs")
+	if hasNamedParam(params, "query") || hasNamedParam(params, "page") {
+		t.Fatal("query text and page filters must stay out of URLs")
 	}
 	okResponse := requireMap(t, requireMap(t, performance, "responses"), "200")
 	content := requireMap(t, requireMap(t, okResponse, "content"), "application/json")

@@ -123,6 +123,8 @@ func validateSearchConsoleV2Archive(ctx context.Context, tx *sql.Tx) error {
 				AND (country <> '') = (dataset IN ('countries', 'audience', 'detail'))
 				AND (device <> '') = (dataset IN ('devices', 'audience', 'detail'))
 				AND (appearance <> '') = (dataset = 'appearance')
+				AND (scope <> 'generativeAi' OR dataset <> 'audience' OR
+					(regexp_full_match(country, '[A-Z]{3}') AND device IN ('DESKTOP', 'MOBILE', 'TABLET')))
 				AND clicks >= 0 AND impressions >= 0
 				AND (position IS NULL OR (scope = 'overall' AND isfinite(position) AND position >= 0))
 			END) IS TRUE) AS valid_facts
@@ -133,6 +135,8 @@ func validateSearchConsoleV2Archive(ctx context.Context, tx *sql.Tx) error {
 
 	// Prevent lossy casts (including two textual IDs collapsing to one UUID).
 	// All datasets from one publication must travel together on each date.
+	// A two-cell development AI archive is indistinguishable from a lost
+	// audience checkpoint. Reject both rather than manufacture empty days.
 	// A generation may span multiple dates, possibly split across archives.
 	var invalid bool
 	err := tx.QueryRowContext(ctx, `
@@ -156,7 +160,8 @@ func validateSearchConsoleV2Archive(ctx context.Context, tx *sql.Tx) error {
 				AND row_count BETWEEN 0 AND $4 AND truncated = (row_count = $4)
 				AND ((aggregation_type = '' AND row_count = 0)
 					OR (aggregation_type = 'byProperty' AND dataset NOT IN ('pages', 'detail'))
-					OR (aggregation_type = 'byPage' AND dataset <> 'property'))
+					OR (aggregation_type = 'byPage' AND dataset <> 'property'
+						AND (scope <> 'generativeAi' OR dataset = 'pages')))
 				AND valid_facts AND archive_rows = greatest(1, row_count)
 				AND dimension_keys = archive_rows
 			) IS NOT TRUE

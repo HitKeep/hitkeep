@@ -342,7 +342,7 @@ func TestGoogleSearchConsoleAdminCanMapAndReadSiteProperty(t *testing.T) {
 	if err := json.UnmarshalRead(mapW.Body, &mapResp); err != nil {
 		t.Fatalf("decode map response: %v", err)
 	}
-	if !mapResp.Mapped || mapResp.PropertyURI != "sc-domain:example.com" || mapResp.TeamID != teamID {
+	if !mapResp.Mapped || mapResp.MappingRevision == uuid.Nil || mapResp.PropertyURI != "sc-domain:example.com" || mapResp.TeamID != teamID {
 		t.Fatalf("unexpected mapping response: %+v", mapResp)
 	}
 
@@ -352,11 +352,14 @@ func TestGoogleSearchConsoleAdminCanMapAndReadSiteProperty(t *testing.T) {
 	if getW.Code != http.StatusOK {
 		t.Fatalf("expected read status %d, got %d: %s", http.StatusOK, getW.Code, getW.Body.String())
 	}
+	if getW.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatal("mapping revisions must not be cached")
+	}
 	var getResp api.GoogleSearchConsoleSiteMappingResponse
 	if err := json.UnmarshalRead(getW.Body, &getResp); err != nil {
 		t.Fatalf("decode get response: %v", err)
 	}
-	if !getResp.Mapped || getResp.PropertyURI != "sc-domain:example.com" {
+	if !getResp.Mapped || getResp.MappingRevision != mapResp.MappingRevision || getResp.PropertyURI != "sc-domain:example.com" {
 		t.Fatalf("expected active mapping, got %+v", getResp)
 	}
 
@@ -1106,7 +1109,7 @@ func requireGoogleSearchConsoleSiteUnmapped(t *testing.T, mux *http.ServeMux, si
 	if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 		t.Fatalf("decode get response: %v", err)
 	}
-	if resp.Mapped || resp.PropertyURI != "" || resp.TeamID != teamID {
+	if resp.Mapped || resp.MappingRevision != uuid.Nil || resp.PropertyURI != "" || resp.TeamID != teamID {
 		t.Fatalf("expected site to be unmapped for team %s, got %+v", teamID, resp)
 	}
 }

@@ -187,6 +187,7 @@ func (h *handler) cacheGoogleSearchConsoleProperties(r *http.Request, teamID, us
 
 func (h *handler) handleGetGoogleSearchConsoleSiteMapping() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
 		userID := shared.GetUserIDFromContext(r)
 		if userID == uuid.Nil {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
@@ -647,6 +648,7 @@ func (h *handler) googleSearchConsoleSiteMappingResponse(ctx context.Context, si
 		return resp, nil
 	}
 	resp.Mapped = true
+	resp.MappingRevision = mapping.Revision
 	resp.PropertyURI = mapping.PropertyURI
 	mappedAt := mapping.MappedAt
 	resp.MappedAt = &mappedAt

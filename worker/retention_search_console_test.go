@@ -34,6 +34,7 @@ func TestRetentionSearchConsolePublishedAndPending(t *testing.T) {
 		for _, cell := range []database.SearchConsoleV2Cell{
 			{Date: day, Dataset: "property", AggregationType: "byProperty", Facts: []database.SearchConsoleV2Fact{{Clicks: clicks, Impressions: 9}}},
 			{Date: day, Dataset: "pages", AggregationType: "byPage"},
+			{Date: day, Dataset: "audience", AggregationType: "byProperty", Facts: []database.SearchConsoleV2Fact{{Country: "USA", Device: "DESKTOP", Impressions: 5}}},
 		} {
 			if err := store.StageSearchConsoleV2Cell(ctx, run, cell); err != nil {
 				t.Fatal(err)
@@ -55,7 +56,7 @@ func TestRetentionSearchConsolePublishedAndPending(t *testing.T) {
 	if err := w.archiveAndPrune(ctx, store.DB(), site, now.AddDate(0, 0, -7), badPath); err == nil {
 		t.Fatal("expected oversized archive filename to fail")
 	}
-	if got, err := store.SearchConsoleV2Coverage(ctx, key, old, old); err != nil || len(got) != 2 {
+	if got, err := store.SearchConsoleV2Coverage(ctx, key, old, old); err != nil || len(got) != 3 {
 		t.Fatalf("failed archive lost data: %+v %v", got, err)
 	}
 	if run, cells, err := store.PendingSearchConsoleV2Import(ctx, pending); err != nil || run == nil || len(cells) != 1 {
@@ -74,14 +75,14 @@ func TestRetentionSearchConsolePublishedAndPending(t *testing.T) {
 		FROM read_parquet(?)
 		WHERE _source = 'search_console_v2' AND scope = 'generativeAi'
 	`, files[0]).Scan(&rows, &clicks, &emptyDays)
-	if err != nil || rows != 2 || clicks != 3 || emptyDays != 1 {
+	if err != nil || rows != 3 || clicks != 3 || emptyDays != 1 {
 		t.Fatalf("unexpected archived rows=%d clicks=%d empty=%d err=%v", rows, clicks, emptyDays, err)
 	}
 	var other int64
 	if err := store.DB().QueryRowContext(ctx, "SELECT count(*) FROM read_parquet(?) WHERE scope <> 'generativeAi'", files[0]).Scan(&other); err != nil || other != 0 {
 		t.Fatalf("staging data in archive: %d %v", other, err)
 	}
-	if got, err := store.SearchConsoleV2Coverage(ctx, key, old, recent); err != nil || len(got) != 2 || !got[0].Date.Equal(recent) {
+	if got, err := store.SearchConsoleV2Coverage(ctx, key, old, recent); err != nil || len(got) != 3 || !got[0].Date.Equal(recent) {
 		t.Fatalf("remaining coverage: %+v %v", got, err)
 	}
 	if run, _, err := store.PendingSearchConsoleV2Import(ctx, pending); err != nil || run != nil {

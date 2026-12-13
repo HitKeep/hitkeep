@@ -11,7 +11,7 @@ func searchConsoleV2RefreshPath() map[string]any {
 		"oneOf": []any{
 			map[string]any{
 				"type": "object", "additionalProperties": false,
-				"properties": map[string]any{"mapping_revision": id, "scope": scope, "start_date": date, "end_date": date},
+				"properties": map[string]any{"mapping_revision": id, "scope": scope, "start_date": date, "end_date": date, "replace_generation": id},
 				"required":   []string{"mapping_revision", "scope", "start_date", "end_date"},
 			},
 			map[string]any{
@@ -28,7 +28,7 @@ func searchConsoleV2RefreshPath() map[string]any {
 			"property_uri":     map[string]any{"type": "string"},
 			"mapping_revision": id,
 			"scope":            scope,
-			"min_date":         date,
+			"min_date":         map[string]any{"type": "string", "format": "date", "description": "Earliest eligible fetch date. Pacific today minus 16 calendar months, clamped to the target month's last day, or a later site retention or scope cutoff. Previously retained local reports remain readable."},
 			"max_date":         date,
 			"state":            map[string]any{"type": "string", "enum": []string{"idle", "pending", "failed", "succeeded"}},
 			"generation":       id,
@@ -39,11 +39,11 @@ func searchConsoleV2RefreshPath() map[string]any {
 			"error_category":   map[string]any{"type": "string", "enum": searchconsole.ErrorCategories()},
 			"next_retry_at":    map[string]any{"type": "string", "format": "date-time"},
 		},
-		"required": []string{"site_id", "property_uri", "mapping_revision", "scope", "max_date", "state", "completed_cells", "total_cells"},
+		"required": []string{"site_id", "property_uri", "mapping_revision", "scope", "min_date", "max_date", "state", "completed_cells", "total_cells"},
 	}
 	responses := func() map[string]any {
 		return map[string]any{
-			"200": jsonSchemaResp("Progress in date and dataset pairs, including successful empty cells. A non-idle result includes the generation and inclusive window. A failed result includes a recovery category and may specify the earliest retry time.", status),
+			"200": jsonSchemaResp("Progress in date and dataset pairs, including empty responses. A non-idle result includes the generation and inclusive window. A failed result includes a recovery category and may specify the earliest retry time. An empty property conflicting with observed rows returns google_unavailable and resets the affected dates. Resume the generation after next_retry_at. Prior publication is preserved.", status),
 			"400": errResp("Invalid scope, dates or request"),
 			"401": errResp("Unauthorized"),
 			"403": errResp("Access denied or wrong active team"),
@@ -54,13 +54,13 @@ func searchConsoleV2RefreshPath() map[string]any {
 		}
 	}
 	postResponses := responses()
-	postResponses["409"] = errResp("A sync is running or this window already has a pending generation. Read status before continuing.")
+	postResponses["409"] = errResp("A sync is running or the scope has pending work. Read status before continuing.")
 	return map[string]any{
 		"get": internalOp(op([]string{"Integrations"}, "Get final Web refresh status",
 			"Requires site.manage_team. Reads local progress and date limits for one scope. Idle means no unfinished work. Use report coverage to check published dates.",
 			secAnyAuth(), []any{site, map[string]any{"name": "scope", "in": "query", "required": true, "schema": scope}}, nil, responses())),
 		"post": internalOp(op([]string{"Integrations"}, "Advance a final Web refresh",
-			"Requires site.manage_team and the current mapping revision. Start with 1–90 inclusive Pacific dates ending at least three days before today in Pacific time, within site retention and from May 18, 2026 for generativeAi. A different window replaces unfinished work for this scope. Continue with its generation and omit dates. Each call advances up to eight cells. Only succeeded means published. No background retries.",
+			"Requires site.manage_team and the current mapping revision. Start with 1–90 inclusive Pacific dates ending at least three days before today in Pacific time, within the past 16 months, within site retention and from May 18, 2026 for generativeAi. A new window requires idle status. To replace a different unfinished window, include its exact replace_generation with the dates. Continue a pending window with generation alone and omit dates and replace_generation. Each call advances up to eight cells. Each day requires eight cells for overall or three for generativeAi (property, pages and audience). Only succeeded means published. No background retries.",
 			secAnyAuth(), []any{site}, request, postResponses)),
 	}
 }

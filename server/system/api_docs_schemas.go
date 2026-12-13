@@ -1168,6 +1168,7 @@ func googleSearchConsoleSiteMappingSchema() map[string]any {
 			"property_uri":              map[string]any{"type": "string"},
 			"property_permission_level": map[string]any{"type": "string"},
 			"mapped_at":                 map[string]any{"type": "string", "format": "date-time"},
+			"mapping_revision":          map[string]any{"type": "string", "format": "uuid", "description": "Opaque version for this property and Google grant. Present when mapped. Discard prior reports and filters if it changes."},
 			"can_manage":                map[string]any{"type": "boolean"},
 			"sync_status":               googleSearchConsoleSyncStatusSchema(),
 		},

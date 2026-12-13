@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	searchconsoleapi "google.golang.org/api/searchconsole/v1"
 )
@@ -22,7 +24,8 @@ const (
 )
 
 type SearchAnalyticsMetadata struct {
-	// AggregationType is byProperty or byPage. Google may omit it on empty days.
+	// AggregationType is byProperty or byPage, or empty if no rows and
+	// Google didn't resolve the aggregation.
 	AggregationType string
 	// Truncated signals possible loss at Google's daily row limit.
 	Truncated bool
@@ -36,6 +39,8 @@ func finalWebDimensions(q SearchAnalyticsQuery) []string {
 		return []string{"DATE"}
 	case slices.Equal(q.Dimensions, []string{"date", "page"}):
 		return []string{"DATE", "PAGE"}
+	case slices.Equal(q.Dimensions, []string{"date", "country", "device"}):
+		return []string{"DATE", "COUNTRY", "DEVICE"}
 	case q.Scope != ScopeOverall:
 		return nil
 	case slices.Equal(q.Dimensions, []string{"date", "query"}):
@@ -46,8 +51,6 @@ func finalWebDimensions(q SearchAnalyticsQuery) []string {
 		return []string{"DATE", "DEVICE"}
 	case slices.Equal(q.Dimensions, []string{"searchAppearance"}):
 		return []string{"SEARCH_APPEARANCE"}
-	case slices.Equal(q.Dimensions, []string{"date", "country", "device"}):
-		return []string{"DATE", "COUNTRY", "DEVICE"}
 	case slices.Equal(q.Dimensions, []string{"date", "query", "page", "country", "device"}):
 		return []string{"DATE", "QUERY", "PAGE", "COUNTRY", "DEVICE"}
 	default:
@@ -128,13 +131,17 @@ func queryFinalWeb(ctx context.Context, service *searchconsoleapi.Service, q Sea
 	var rows []SearchAnalyticsRow
 	var metadata SearchAnalyticsMetadata
 	seen := make(map[webRowKey]struct{})
+	singleDay := request.StartDate == request.EndDate
 	for range maxSearchAnalyticsPages {
 		request.StartRow = int64(len(rows))
+		if singleDay {
+			request.RowLimit = min(request.RowLimit, DailyRowLimit-request.StartRow)
+		}
 		response, err := service.Searchanalytics.Query(strings.TrimSpace(q.SiteURL), request).Context(ctx).Do()
 		if err != nil {
 			return nil, ClassifiedError(ClassifyError(err), err)
 		}
-		aggregation, ok := finalPageAggregation(response, expected)
+		aggregation, ok := finalPageAggregation(response, request.AggregationType, expected)
 		if !ok || int64(len(response.Rows)) > request.RowLimit || len(rows)+len(response.Rows) > DailyRowLimit {
 			return nil, ClassifiedError(CategoryGoogleUnavailable, nil)
 		}
@@ -149,9 +156,14 @@ func queryFinalWeb(ctx context.Context, service *searchconsoleapi.Service, q Sea
 			seen[key] = struct{}{}
 			rows = append(rows, row)
 		}
-		if int64(len(response.Rows)) < request.RowLimit {
+		if err := ctx.Err(); err != nil {
+			return nil, ClassifiedError(CategoryUnknown, err)
+		}
+		// Google exposes at most 50,000 rows per property, day and type.
+		// A probe beyond that ceiling cannot establish completeness.
+		metadata.Truncated = singleDay && len(rows) == DailyRowLimit
+		if metadata.Truncated || int64(len(response.Rows)) < request.RowLimit {
 			if q.Metadata != nil {
-				metadata.Truncated = len(rows) == DailyRowLimit
 				*q.Metadata = metadata
 			}
 			return rows, nil
@@ -160,7 +172,7 @@ func queryFinalWeb(ctx context.Context, service *searchconsoleapi.Service, q Sea
 	return nil, ClassifiedError(CategoryGoogleUnavailable, nil)
 }
 
-func finalPageAggregation(response *searchconsoleapi.SearchAnalyticsQueryResponse, expected string) (string, bool) {
+func finalPageAggregation(response *searchconsoleapi.SearchAnalyticsQueryResponse, requested, expected string) (string, bool) {
 	if response == nil || response.HTTPStatusCode != http.StatusOK {
 		return "", false
 	}
@@ -172,6 +184,10 @@ func finalPageAggregation(response *searchconsoleapi.SearchAnalyticsQueryRespons
 		return "byPage", expected == "byPage"
 	case "BY_PROPERTY", "byProperty":
 		return "byProperty", expected == "byProperty"
+	case "AUTO", "auto":
+		// An empty page has no metrics to aggregate. Keep any concrete
+		// aggregation from earlier pages and never infer one from AUTO.
+		return "", requested == "AUTO" && len(response.Rows) == 0
 	case "":
 		return "", len(response.Rows) == 0
 	default:
@@ -226,6 +242,11 @@ func finalWebRow(source *searchconsoleapi.ApiDataRow, q SearchAnalyticsQuery, ag
 			}
 			row.Date = date
 		case "query":
+			// Whitespace distinguishes exact query filters and duplicate keys.
+			value = source.Keys[i]
+			if !utf8.ValidString(value) || strings.ContainsFunc(value, unicode.IsControl) {
+				return row, key, false
+			}
 			row.Query = value
 		case "page":
 			u, err := url.Parse(value)

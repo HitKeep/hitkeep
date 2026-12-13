@@ -102,7 +102,7 @@ func parsePerformanceParams(r *http.Request) (database.SearchConsolePerformanceP
 			return p, "", false
 		}
 		switch name {
-		case "scope", "from", "to", "page", "country", "device", "table":
+		case "scope", "from", "to", "country", "device", "table":
 		case "sort", "direction", "limit", "offset":
 			if !values.Has("table") {
 				return p, "", false
@@ -121,26 +121,23 @@ func parsePerformanceParams(r *http.Request) (database.SearchConsolePerformanceP
 		return p, "", false
 	}
 	p.Country, p.Device = values.Get("country"), values.Get("device")
-	p.Page = values.Get("page")
+	var ok bool
+	p.Query, ok = exactFilter(r, "X-HitKeep-Search-Query", 2048)
+	if !ok {
+		return p, "", false
+	}
+	p.Page, ok = exactFilter(r, "X-HitKeep-Search-Page", 4096)
+	if !ok {
+		return p, "", false
+	}
 	if p.Page != "" {
-		if len(p.Page) > 4096 || !utf8.ValidString(p.Page) || strings.ContainsFunc(p.Page, unicode.IsSpace) {
+		if strings.ContainsFunc(p.Page, unicode.IsSpace) {
 			return p, "", false
 		}
 		page, err := url.Parse(p.Page)
 		if err != nil || page.Hostname() == "" || page.User != nil || (page.Scheme != "http" && page.Scheme != "https") {
 			return p, "", false
 		}
-	}
-	// Keep exact query text (including non-ASCII) out of URLs and access logs.
-	if filters := r.Header.Values("X-Hitkeep-Search-Query"); len(filters) > 0 {
-		if len(filters) != 1 || len(filters[0]) > base64.RawURLEncoding.EncodedLen(2048) {
-			return p, "", false
-		}
-		query, err := base64.RawURLEncoding.Strict().DecodeString(filters[0])
-		if err != nil || len(query) == 0 || !utf8.Valid(query) || strings.ContainsFunc(string(query), unicode.IsControl) {
-			return p, "", false
-		}
-		p.Query = string(query)
 	}
 	p.Table = values.Get("table")
 	if p.Table != "" {
@@ -157,4 +154,22 @@ func parsePerformanceParams(r *http.Request) (database.SearchConsolePerformanceP
 		p.Limit, p.Offset = int(limit), int(offset)
 	}
 	return p, scope, p.Valid(scope)
+}
+
+// Page URLs can themselves contain search terms. Keep both filters out of
+// request URLs and use unpadded base64url for non-ASCII header values.
+func exactFilter(r *http.Request, name string, limit int) (string, bool) {
+	values := r.Header.Values(name)
+	if len(values) == 0 {
+		return "", true
+	}
+	if len(values) != 1 || len(values[0]) > base64.RawURLEncoding.EncodedLen(limit) || strings.ContainsAny(values[0], "\r\n") {
+		return "", false
+	}
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(values[0])
+	if err != nil || len(raw) == 0 || !utf8.Valid(raw) {
+		return "", false
+	}
+	value := string(raw)
+	return value, !strings.ContainsFunc(value, unicode.IsControl)
 }
