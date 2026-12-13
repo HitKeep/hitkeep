@@ -10,13 +10,15 @@ import (
 const productionCommandPackage = "./cmd/hitkeep"
 
 func isDeveloperPackage(packageName string) bool {
-	return packageName == "hitkeep/devtool" || strings.HasPrefix(packageName, "hitkeep/devtool/")
+	return inPackageTree(packageName, "hitkeep/devtool")
 }
 
-// ValidateProductionBoundary proves that no canonical production build variant
-// can reach the developer platform through the Go package dependency graph.
-// Go only links packages reachable from the selected main package, so this is
-// the boundary that keeps cmd/hk and its adapters out of the HitKeep binary.
+func inPackageTree(name, root string) bool {
+	return name == root || strings.HasPrefix(name, root+"/")
+}
+
+// ValidateProductionBoundary checks the packages reachable from each production
+// entry point. Both variants share go.mod, including hosted-only dependencies.
 func (a *App) ValidateProductionBoundary(ctx context.Context) error {
 	for _, variant := range CatalogSnapshot().Variants {
 		arguments := []string{"list", "-deps", goTrimpathFlag, "-tags", strings.Join(variant.BuildTags, ","), productionCommandPackage}
@@ -32,18 +34,22 @@ func (a *App) ValidateProductionBoundary(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("inspect %s production dependencies: %w: %s", variant.ID, err, boundedCommandOutput(output))
 		}
-		if err := rejectDeveloperDependencies(variant.ID, string(output)); err != nil {
+		if err := checkProductionDependencies(variant.ID, string(output)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func rejectDeveloperDependencies(variantID, dependencies string) error {
+func checkProductionDependencies(variantID, dependencies string) error {
 	for dependency := range strings.Lines(dependencies) {
 		dependency = strings.TrimSpace(dependency)
 		if isDeveloperPackage(dependency) {
 			return fmt.Errorf("production variant %s depends on developer-only package %s", variantID, dependency)
+		}
+		// The cloud registration stub is shared. Stripe and the DPA renderer are not.
+		if variantID == "self-hosted" && (inPackageTree(dependency, "github.com/stripe/stripe-go") || inPackageTree(dependency, "codeberg.org/go-pdf/fpdf")) {
+			return fmt.Errorf("production variant %s depends on hosted-only package %s", variantID, dependency)
 		}
 	}
 	return nil
