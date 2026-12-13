@@ -3,7 +3,7 @@
 <app-page-frame>
     <div class="reporting-content">
         <div class="reporting-actions">
-            <p-button data-testid="new-report" [label]="'settings.reports.newReport' | transloco" icon="pi pi-plus" (onClick)="openCreate()" />
+            <p-button data-testid="new-report" [label]="'settings.reports.newReport' | transloco" [ariaLabel]="'settings.reports.newReport' | transloco" icon="pi pi-plus" (onClick)="openCreate()" />
         </div>
         @if (!mailAvailable()) {
         <p-message severity="warn" styleClass="w-full mb-5">{{ "settings.reports.mailUnavailable" | transloco }}</p-message>
