@@ -116,6 +116,12 @@
                 <app-series-chart
                     ariaLabelKey="searchConsole.sections.trend"
                     [data]="points"
+                    [currentPeriod]="chartPeriod()"
+                    [localZoom]="true"
+                    [zoomEnabled]="true"
+                    [canResetZoom]="zoomed()"
+                    (rangeZoom)="rangeZoom.emit($event)"
+                    (zoomReset)="zoomReset.emit()"
                     [series]="chartSeries()"
                     [showZeroValues]="true"
                     [isLoading]="panelLoading('series') && !series().length"

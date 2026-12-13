@@ -6,6 +6,7 @@ import { ButtonModule } from '@openng/optimus-ui/button';
 import { MessageModule } from '@openng/optimus-ui/message';
 import { TabsModule } from '@openng/optimus-ui/tabs';
 import { PageFrame } from '@components/page-frame/page-frame';
+import type { DateRange } from '@components/range-toolbar/range-options';
 import type { RangeSelectEvent } from '@components/range-toolbar/range-toolbar';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { injectRouteFilters } from '@core/analytics/route-filters';
@@ -99,9 +100,37 @@ export class SearchConsolePage {
         return this.filters.rules().find((rule) => rule.type === type)?.value ?? null;
     }
 
+    // Calendar labels travel unchanged in links. Converting through browser-local
+    // instants here would shift a selected day across midnight in many time zones.
+    private readonly zoomHistory = linkedSignal({
+        source: () => ({ scope: this.scope(), tab: this.tab() }),
+        computation: (): { origin: ReportRangeSelection; selected: DateRange } | null => null
+    });
+    protected readonly zoomOrigin = computed(() => {
+        const state = this.zoomHistory();
+        const query = this.query();
+        return state && query.get('from') === state.selected.from && query.get('to') === state.selected.to ? state.origin : null;
+    });
+
+    protected zoom(interval: DateRange) {
+        const current = this.range();
+        const from = interval.from.slice(0, 10);
+        const to = interval.to.slice(0, 10);
+        if (!current || this.tab() !== 'performance' || this.report()?.loading() || from >= to || from < current.from.slice(0, 10) || to > current.to.slice(0, 10)) return;
+        const origin = this.zoomOrigin();
+        this.zoomHistory.set({ origin: origin ?? this.calendarSelection(), selected: { from, to } });
+        void this.router.navigate([], { relativeTo: this.route, queryParams: { range: null, from, to }, queryParamsHandling: 'merge', preserveFragment: true, replaceUrl: !!origin });
+    }
+
+    protected resetZoom() {
+        const origin = this.zoomOrigin();
+        if (origin) this.selectRange({ value: origin.range, customRange: origin.customRangeDates });
+    }
+
     protected selectRange({ value: range, customRange }: RangeSelectEvent) {
         const dates = range.value === 'custom' ? searchConsoleDates(customRange) : null;
         if (range.value === 'custom' && !dates) return;
+        this.zoomHistory.set(null);
         const queryParams = dates ? { range: null, ...dates } : { range: range.value, from: null, to: null };
         void this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', preserveFragment: true });
     }

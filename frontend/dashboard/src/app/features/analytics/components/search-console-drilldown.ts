@@ -1,11 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild, TemplateRef, WritableSignal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, output, signal, untracked, viewChild, TemplateRef, WritableSignal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { map, Observable, Subscription, timeout } from 'rxjs';
 import { injectSearchConsoleMapping, injectSearchConsoleScope, scopeRejected, syncFailureKey } from '@services/search-console-state';
 import { encodeFilter } from '@core/analytics/filter-rules';
 import { isSearchConsolePreset } from '@core/analytics/search-console-calendar';
-import type { RangeValue } from '@components/range-toolbar/range-options';
+import type { DateRange, RangeValue } from '@components/range-toolbar/range-options';
 import { RelativeDateTime } from '@components/relative-date-time/relative-date-time';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ButtonModule } from '@openng/optimus-ui/button';
@@ -350,6 +350,11 @@ export class SearchConsoleDrilldown {
     readonly device = input<string | null>(null);
     readonly shareMode = input(false);
     readonly refreshKey = input(0);
+    readonly zoomed = input(false);
+    readonly rangeZoom = output<DateRange>();
+    readonly zoomReset = output<void>();
+    // Use the actual rendered chart to keep reset available even on an empty or failed read.
+    readonly trend = viewChild(SeriesChart);
     private readonly access = injectSearchConsoleScope();
     protected readonly scope = computed(() => (this.shareMode() ? null : this.access()));
     private readonly filters = computed<SearchConsoleReportFilters>(() => ({
@@ -499,6 +504,11 @@ export class SearchConsoleDrilldown {
         ];
     });
     protected readonly chartData = computed(() => dailyPoints(this.series(), this.from(), this.to()));
+    protected readonly chartPeriod = computed(() => {
+        const points = this.chartData();
+        if (!points?.length) return null;
+        return { from: points[0].time + 'T00:00:00.000Z', to: points.at(-1)!.time + 'T23:59:59.999Z' };
+    });
     protected readonly hasGaps = computed(() => this.chartData()?.some((point) => point['clicks'] === null));
     protected readonly chartSeries = computed<SeriesDefinition[]>(() => {
         this.activeLanguage();
