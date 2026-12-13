@@ -3960,6 +3960,7 @@
                 "unavailable": "HitKeep non ha potuto completare la richiesta. Riprova più tardi."
             },
             "citations": {
+                "invalid": "Nessuna richiesta a pagamento inviata. Verifica il mercato e usa un dominio pubblico di massimo 63 caratteri senza www.",
                 "title": "Citazioni nelle risposte IA",
                 "hint": "Scegli il mercato e la piattaforma per {{domain}}. Verifica il costo prima dell’invio.",
                 "review": "Verifica richiesta a pagamento",

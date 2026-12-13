@@ -247,10 +247,20 @@ describe('DataForSEO team settings', () => {
                 expect(button(labels.markets.hide).disabled).toBe(false);
             });
 
+            it('distinguishes a local domain or market rejection from an uncertain charge', async () => {
+                await review();
+                await click(copy.confirm);
+                http.expectOne(paid).flush({ code: 'invalid_request' }, { status: 400, statusText: 'Bad Request' });
+                await fixture.whenStable();
+                expect(root.textContent).toContain(copy.invalid);
+                expect(root.textContent).not.toContain(copy.failed);
+                expect(search()).toBeNull();
+                http.expectNone(() => true);
+            });
+
             it.each([
                 [409, 'duplicate_request'],
                 [409, 'stale_revision'],
-                [400, 'invalid_request'],
                 [403, 'forbidden'],
                 [502, 'provider_unavailable']
             ] as const)('warns about a possible charge for %s %s without replaying', async (status, code) => {
@@ -264,7 +274,7 @@ describe('DataForSEO team settings', () => {
                 expect(root.textContent).not.toContain('private');
                 expect(root.textContent).not.toContain(copy.confirm);
                 if (status === 403) expect(permissions.permissions()).toBeNull();
-                if (code === 'stale_revision' || status === 400 || status === 403) expect(search()).toBeNull();
+                if (code === 'stale_revision' || status === 403) expect(search()).toBeNull();
                 http.expectNone(() => true);
                 if (code === 'duplicate_request') {
                     await click(copy.review);

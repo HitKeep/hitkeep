@@ -3960,6 +3960,7 @@
                 "unavailable": "HitKeep no ha podido completar la solicitud. Inténtalo más tarde."
             },
             "citations": {
+                "invalid": "No se envió ninguna consulta de pago. Comprueba el mercado y usa un dominio público de hasta 63 caracteres sin www.",
                 "title": "Citas en respuestas de IA",
                 "hint": "Elige el mercado y la plataforma para {{domain}}. Revisa el coste antes de enviar la consulta.",
                 "review": "Revisar consulta de pago",

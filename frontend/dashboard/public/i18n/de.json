@@ -3960,6 +3960,7 @@
                 "unavailable": "HitKeep konnte die Anfrage nicht abschließen. Versuche es später erneut."
             },
             "citations": {
+                "invalid": "Keine kostenpflichtige Abfrage gesendet. Prüfe den Markt und verwende eine öffentliche Domain mit maximal 63 Zeichen ohne www.",
                 "title": "KI-Quellenangaben",
                 "hint": "Wähle Markt und Plattform für {{domain}}. Prüfe vor dem Senden die Kosten.",
                 "review": "Kostenpflichtige Abfrage prüfen",

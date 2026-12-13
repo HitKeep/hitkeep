@@ -3960,6 +3960,7 @@
                 "unavailable": "HitKeep kon het verzoek niet voltooien. Probeer het later opnieuw."
             },
             "citations": {
+                "invalid": "Er is geen betaalde aanvraag verstuurd. Controleer de markt en gebruik een openbaar domein van maximaal 63 tekens zonder www.",
                 "title": "AI-bronvermeldingen",
                 "hint": "Kies een markt en platform voor {{domain}}. Controleer de kosten voor je de aanvraag verstuurt.",
                 "review": "Betaalde aanvraag bekijken",

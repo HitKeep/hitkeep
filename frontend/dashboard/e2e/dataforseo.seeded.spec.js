@@ -97,9 +97,36 @@ for (const width of [320, 1280]) {
     });
 }
 
+test("DataForSEO signup is optional and separate from team API access on mobile", async ({ page }) => {
+    await mockTeam(page);
+    await page.setViewportSize({ width: 320, height: 800 });
+    const requests = [];
+    await page.route(connection, async (route) => {
+        const request = route.request();
+        const path = new URL(request.url()).pathname;
+        requests.push(request.method());
+        if (request.method() !== "GET" || !path.endsWith("/status")) return route.abort();
+        const team_id = path.split("/teams/")[1].split("/")[0];
+        await route.fulfill({ json: { team_id, revision, available: true, connected: false, last_checked_at: null } });
+    });
+    await login(page, "/integration/dataforseo");
+    const settings = page.locator("app-dataforseo-page");
+    const signup = settings.getByRole("link", { name: labels.signup });
+    await expect(signup).toHaveAttribute("href", "https://hitkeep.com/go/dataforseo/");
+    await expect(signup).toHaveAttribute("rel", /sponsored/);
+    await expect(settings).toContainText(labels.commission);
+    await expectFits(settings);
+    await signup.focus();
+    await page.keyboard.press("Tab");
+    const access = settings.getByRole("link", { name: labels.apiAccess });
+    await expect(access).toBeFocused();
+    await expect(access).toHaveAttribute("href", "https://app.dataforseo.com/api-access");
+    expect(requests).toEqual(["GET"]);
+});
+
 test("DataForSEO keyboard review confirms just one paid lookup on mobile", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 });
-    const site = { id: "00000000-0000-0000-0000-000000000002", domain: "example.test", user_id: "owner", created_at: "2026-02-01T12:00:00Z" };
+    const site = { id: "00000000-0000-0000-0000-000000000002", domain: "example.com", user_id: "owner", created_at: "2026-02-01T12:00:00Z" };
     await mockTeam(page, site);
     const requests = [];
     await page.route(connection, async (route) => {
@@ -124,6 +151,9 @@ test("DataForSEO keyboard review confirms just one paid lookup on mobile", async
     await settings.getByRole("radio", { name: /Google/ }).press("Space");
     await page.keyboard.press("ArrowRight");
     await expect(settings.getByRole("radio", { name: /ChatGPT/ })).toBeChecked();
+    // The browser updates the radio before Angular renders the review step.
+    await expect(settings.locator("#dataforseo-selection")).toContainText("ChatGPT");
+    await expect(action(labels.citations.review)).toBeVisible();
     await page.keyboard.press("Tab");
     await expect(action(labels.citations.review)).toBeFocused();
     await page.keyboard.press("Enter");
