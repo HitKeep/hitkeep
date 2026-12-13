@@ -57,7 +57,7 @@ describe('DataForSEOService', () => {
         const site = { id: 'site', domain: 'example.test' };
         const choice = { market, platform: 'google' } as const;
         const target = { revision: saved.revision, site_id: site.id, domain: site.domain, location_code: 2276, language_code: 'de', platform: 'google' };
-        const result = { mentions: 0, ai_search_volume: 0, cost_usd: 0.101 };
+        const result = { no_data: false, mentions: 0, ai_search_volume: 0, cost_usd: 0.101 };
 
         it('sends only the confirmed selection and returns only validated totals', async () => {
             const read = firstValueFrom(service.checkCitations({ ...saved, ...draft }, site, choice));
@@ -77,6 +77,10 @@ describe('DataForSEOService', () => {
             { location_code: 1234 },
             { language_code: 'en' },
             { platform: 'chat_gpt' },
+            { no_data: true },
+            { no_data: undefined },
+            { mentions: null },
+            { ai_search_volume: null },
             { mentions: -1 },
             { mentions: '0' },
             { ai_search_volume: 1.1 },

@@ -356,6 +356,15 @@
             "complete": "Listo."
         },
         "tools": {
+            "searchPerformance": "Rendimiento de búsqueda",
+            "searchContext": "Búsqueda y tráfico",
+            "searchLandings": "Resultados de páginas de entrada",
+            "dataForSeo": "Citas de IA guardadas",
+            "aiActivity": "Actividad de IA",
+            "visibleTime": "Tiempo visible",
+            "trackingStatus": "Estado del seguimiento",
+            "excludedCrawlers": "Rastreadores excluidos",
+            "ga4Views": "Vistas de GA4 importadas",
             "siteOverview": "Resumen del sitio",
             "eventNames": "Nombres de eventos",
             "eventBreakdown": "Desglose de eventos",
@@ -3945,6 +3954,8 @@
                 "unavailable": "HitKeep no ha podido completar la solicitud. Inténtalo más tarde."
             },
             "citations": {
+                "noData": "No hay datos de fuentes para este mercado.",
+                "saved": "Quienes pueden ver el sitio tienen acceso a las últimas 100 consultas de los últimos 90 días.",
                 "invalid": "No se envió ninguna consulta de pago. Comprueba el mercado y usa un dominio público de hasta 63 caracteres sin www.",
                 "title": "Citas en respuestas de IA",
                 "hint": "Elige el mercado y la plataforma para {{domain}}. Revisa el coste antes de enviar la consulta.",

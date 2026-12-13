@@ -356,6 +356,15 @@
             "complete": "Ready."
         },
         "tools": {
+            "searchPerformance": "Search performance",
+            "searchContext": "Search and site traffic",
+            "searchLandings": "Landing outcomes",
+            "dataForSeo": "Saved AI citations",
+            "aiActivity": "AI activity",
+            "visibleTime": "Visible time",
+            "trackingStatus": "Tracking status",
+            "excludedCrawlers": "Excluded crawlers",
+            "ga4Views": "Imported GA4 views",
             "siteOverview": "Site overview",
             "eventNames": "Event names",
             "eventBreakdown": "Event breakdown",
@@ -3945,6 +3954,8 @@
                 "unavailable": "HitKeep could not complete the request. Try again later."
             },
             "citations": {
+                "noData": "No matching source data for this market.",
+                "saved": "Site viewers can read the latest 100 checks from the past 90 days.",
                 "invalid": "No paid lookup was sent. Check the market and use a public domain of up to 63 characters without www.",
                 "title": "AI citations",
                 "hint": "Choose a market and platform for {{domain}}. Review the cost before sending.",
