@@ -109,6 +109,7 @@ interface InspectedPeriod {
                     [outlined]="true"
                     [rounded]="true"
                     [label]="'chartZoom.reset' | transloco"
+                    [ariaLabel]="'chartZoom.reset' | transloco"
                     (onClick)="localZoom() ? zoomReset.emit() : reportRange.resetZoom()"
                 />
             }
@@ -155,7 +156,18 @@ interface InspectedPeriod {
             }
             <app-chart-toolbar #tools [design]="effectiveDesign()" [showDesign]="showDesignSelector()" (designChange)="setSelectedDesign($event)" [expanded]="readerIndex() !== null" (expandedChange)="toggleReader()">
                 @if (notes.canWrite()) {
-                    <p-button class="chart-note-button" type="button" size="small" severity="secondary" icon="pi pi-bookmark" [text]="true" [label]="'annotations.add' | transloco" [ariaLabel]="'annotations.add' | transloco" (onClick)="addNote()" />
+                    <p-button
+                        class="chart-note-button"
+                        styleClass="min-h-11"
+                        type="button"
+                        size="small"
+                        severity="secondary"
+                        icon="pi pi-bookmark"
+                        [text]="true"
+                        [label]="'annotations.add' | transloco"
+                        [ariaLabel]="'annotations.add' | transloco"
+                        (onClick)="addNote()"
+                    />
                 }
             </app-chart-toolbar>
             @if (reader(); as page) {
@@ -348,7 +360,7 @@ export class SeriesChart {
         const descriptions = [this.transloco.translate(this.ariaLabelKey(), { count, metric: this.ariaMetric() })];
         const current = this.currentPeriod();
         const previous = this.previousPeriod();
-        if (current) descriptions.push(`${this.transloco.translate('comparison.currentPeriod')}, ${formatComparisonPeriod(current, locale)}.`);
+        if (current) descriptions.push(`${this.transloco.translate('comparison.currentPeriod')}, ${this.localZoom() ? formatCompactComparisonPeriod(current, locale, 'UTC') : formatComparisonPeriod(current, locale)}.`);
         if (previous && this.hasPairedComparison() && this.hasData()) {
             descriptions.push(`${this.transloco.translate(this.comparisonLabelKey())}, ${formatComparisonPeriod(previous, locale)}.`);
         } else if (this.hasComparableSeries() && this.comparisonData().length && !this.pairedComparison().length) {
