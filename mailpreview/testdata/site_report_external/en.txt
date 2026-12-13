@@ -15,9 +15,24 @@ Sep 15–21, 2026: 0
 Sessions: 12,877 (Previously zero)
 Bounce Rate: 41.3%
 Avg. Duration: 2 min 34 sec
-Top Pages: / (12,040) · /pricing (6,120) · /docs/getting-started (3,302) · /blog/privacy-first-analytics (2,210) · /about (1,201)
-Top Referrers: google.com (5,120) · news.ycombinator.com (2,230) · chatgpt.com (812) · github.com (640) · duckduckgo.com (301)
-Goal Completions: Signup · 312  •  Checkout · 88
+
+Top Pages · Pageviews
+/   12,040
+/pricing   6,120
+/docs/getting-started   3,302
+/blog/privacy-first-analytics   2,210
+/about   1,201
+
+Top Referrers · Pageviews
+google.com   5,120
+news.ycombinator.com   2,230
+chatgpt.com   812
+github.com   640
+duckduckgo.com   301
+
+Goal Completions
+Signup   312
+Checkout   88
 
 
 -- 

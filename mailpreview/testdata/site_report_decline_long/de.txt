@@ -15,9 +15,21 @@ Seitenaufrufe
 Sitzungen: 3.021 (−77%)
 Absprungrate: 41,3%
 Durchschn. Dauer: 2 Min. 34 Sek.
-Top-Seiten: /blog/a-very-long-article-slug-about-privacy-first-analytics-without-cookies-and-consent-banners (4.210) · / (2.040)
-Top-Referrer: google.com (5.120) · news.ycombinator.com (2.230) · chatgpt.com (812) · github.com (640) · duckduckgo.com (301)
-Zielabschlüsse: Signup · 312  •  Checkout · 88
+
+Top-Seiten · Seitenaufrufe
+/blog/a-very-long-article-slug-about-privacy-first-analytics-without-cookies-and-consent-banners   4.210
+/   2.040
+
+Top-Referrer · Seitenaufrufe
+google.com   5.120
+news.ycombinator.com   2.230
+chatgpt.com   812
+github.com   640
+duckduckgo.com   301
+
+Zielabschlüsse
+Signup   312
+Checkout   88
 
 
 Bericht ansehen

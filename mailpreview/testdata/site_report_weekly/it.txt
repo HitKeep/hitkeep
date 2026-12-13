@@ -22,9 +22,24 @@ Visualizzazioni giornaliere
 
 Frequenza di rimbalzo: 41,3%
 Durata media: 2 min 34 s
-Pagine principali: / (12.040) · /pricing (6.120) · /docs/getting-started (3.302) · /blog/privacy-first-analytics (2.210) · /about (1.201)
-Referrer principali: google.com (5.120) · news.ycombinator.com (2.230) · chatgpt.com (812) · github.com (640) · duckduckgo.com (301)
-Obiettivi completati: Signup · 312  •  Checkout · 88
+
+Pagine principali · Visualizzazioni pagina
+/   12.040
+/pricing   6.120
+/docs/getting-started   3.302
+/blog/privacy-first-analytics   2.210
+/about   1.201
+
+Referrer principali · Visualizzazioni pagina
+google.com   5.120
+news.ycombinator.com   2.230
+chatgpt.com   812
+github.com   640
+duckduckgo.com   301
+
+Obiettivi completati
+Signup   312
+Checkout   88
 
 
 Visualizza il report

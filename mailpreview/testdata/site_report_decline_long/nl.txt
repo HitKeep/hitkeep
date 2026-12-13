@@ -15,9 +15,21 @@ Pageviews
 Sessies: 3.021 (−77%)
 Bouncepercentage: 41,3%
 Gem. duur: 2 min. 34 sec.
-Top pagina's: /blog/a-very-long-article-slug-about-privacy-first-analytics-without-cookies-and-consent-banners (4.210) · / (2.040)
-Top referrers: google.com (5.120) · news.ycombinator.com (2.230) · chatgpt.com (812) · github.com (640) · duckduckgo.com (301)
-Doelconversies: Signup · 312  •  Checkout · 88
+
+Top pagina's · Pageviews
+/blog/a-very-long-article-slug-about-privacy-first-analytics-without-cookies-and-consent-banners   4.210
+/   2.040
+
+Top referrers · Pageviews
+google.com   5.120
+news.ycombinator.com   2.230
+chatgpt.com   812
+github.com   640
+duckduckgo.com   301
+
+Doelconversies
+Signup   312
+Checkout   88
 
 
 Rapport bekijken

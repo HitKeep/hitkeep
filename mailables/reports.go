@@ -1,10 +1,13 @@
 package mailables
 
 import (
+	"cmp"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
@@ -76,9 +79,27 @@ type reportDay struct {
 	Peak               bool
 }
 
+type reportRanking struct {
+	Heading, Unit, More string
+	Rows                []noticeBar
+}
+
 type siteSummary struct {
-	Metrics []reportMetric
-	Days    []reportDay
+	Metrics    []reportMetric
+	Days       []reportDay
+	Horizontal bool
+	Rankings   []reportRanking
+}
+
+func (m reportMetric) FontSize() int {
+	switch n := utf8.RuneCountInString(m.Value); {
+	case n > 18:
+		return 14
+	case n > 12:
+		return 18
+	default:
+		return 24
+	}
 }
 
 func NewSiteAnalyticsReport(locale, domain, periodLabel, freqLabel, dashURL, settingsURL string, current, previous ReportStats, period ReportPeriod) mailer.Mailable {
@@ -142,7 +163,16 @@ func NewSiteAnalyticsReport(locale, domain, periodLabel, freqLabel, dashURL, set
 	} else if current.Pageviews > 0 || current.Sessions > 0 || previous.Unavailable {
 		summary.Metrics = []reportMetric{views, sessions}
 	}
+	// Seven narrow columns cannot fit more than four digits and a separator
+	// on small screens. Rotate the bars instead of rounding the counts.
+	for _, day := range summary.Days {
+		if utf8.RuneCountInString(day.Value) > 5 {
+			summary.Horizontal = true
+			break
+		}
+	}
 	m.addSiteFacts(locale, printer, current)
+	summary.Rankings = siteRankings(locale, printer, current)
 	m.Content = summary
 	return m
 }
@@ -160,33 +190,54 @@ func (m *reportMail) addSiteFacts(locale string, printer *message.Printer, curre
 			noticeFact{Label: t("reports.avg_duration"), Value: duration},
 		)
 	}
-	for _, list := range []struct {
-		label string
-		rows  []api.MetricStat
-	}{
-		{t("reports.top_pages"), current.TopPages},
-		{t("reports.top_referrers"), current.TopReferrers},
-	} {
-		if len(list.rows) == 0 {
-			continue
-		}
-		const maxRanks = 5
-		values := make([]string, 0, maxRanks+1)
-		for _, row := range list.rows[:min(len(list.rows), maxRanks)] {
-			values = append(values, row.Name+" ("+printer.Sprintf("%d", row.Value)+")")
-		}
-		if more := len(list.rows) - maxRanks; more > 0 {
-			values = append(values, mailer.Translatef(locale, "reports.more", printer.Sprintf("%d", more)))
-		}
-		m.Facts = append(m.Facts, noticeFact{Label: list.label, Value: strings.Join(values, " · ")})
+}
+
+// Keep the first and last parts of an exceptionally long display label.
+// This is never applied to destinations, credentials or measurement values.
+func rankingLabel(label string) string {
+	const limit = 96
+	if utf8.RuneCountInString(label) <= limit {
+		return label
 	}
-	if len(current.Goals) > 0 {
-		goals := make([]string, len(current.Goals))
-		for i, goal := range current.Goals {
-			goals[i] = goal.Name + " · " + printer.Sprintf("%d", goal.Conversions)
+	runes := []rune(label)
+	return string(runes[:56]) + "…" + string(runes[len(runes)-39:])
+}
+
+func siteRankings(locale string, printer *message.Printer, current ReportStats) []reportRanking {
+	const maxRows = 5
+	t := func(key string) string { return mailer.Translate(locale, key) }
+	var rankings []reportRanking
+	add := func(heading, unit string, rows []api.MetricStat, more int) {
+		if len(rows) == 0 {
+			return
 		}
-		m.Facts = append(m.Facts, noticeFact{Label: t("reports.goal_completions"), Value: strings.Join(goals, "  •  ")})
+		group := reportRanking{Heading: t(heading), Unit: unit}
+		for _, row := range rows[:min(len(rows), maxRows)] {
+			group.Rows = append(group.Rows, noticeBar{Label: rankingLabel(row.Name), Value: printer.Sprintf("%d", row.Value), Width: scaledBar(row.Value, rows[0].Value, 100)})
+		}
+		if more > 0 {
+			group.More = mailer.Translatef(locale, "reports.more", printer.Sprintf("%d", more))
+		}
+		rankings = append(rankings, group)
 	}
+	// These are already ranked and limited at the store. The total number of
+	// distinct paths and referrers is unknown.
+	add("reports.top_pages", t("reports.pageviews"), current.TopPages, 0)
+	add("reports.top_referrers", t("reports.pageviews"), current.TopReferrers, 0)
+	// Select the highest counts in bounded space without reordering a shared slice.
+	goals := make([]api.MetricStat, 0, maxRows+1)
+	for _, goal := range current.Goals {
+		row := api.MetricStat{Name: goal.Name, Value: goal.Conversions}
+		i, _ := slices.BinarySearchFunc(goals, row, func(a, b api.MetricStat) int {
+			return cmp.Or(cmp.Compare(b.Value, a.Value), strings.Compare(a.Name, b.Name))
+		})
+		if i < maxRows {
+			goals = slices.Insert(goals, i, row)
+			goals = goals[:min(len(goals), maxRows)]
+		}
+	}
+	add("reports.goal_completions", "", goals, len(current.Goals)-len(goals))
+	return rankings
 }
 
 func compareMetric(locale string, printer *message.Printer, key string, current, previous int, unavailable bool) reportMetric {
@@ -256,7 +307,7 @@ func weeklyPageviews(locale string, printer *message.Printer, period ReportPerio
 		weekdayKey := "reports.day." + strings.ToLower(date.Weekday().String())
 		days[i] = reportDay{
 			Date: date.Format(time.DateOnly), Label: mailer.Translate(locale, weekdayKey),
-			Value: printer.Sprintf("%d", day.Pageviews), Height: scaledBar(day.Pageviews, peak, 94), Peak: i == peakIndex,
+			Value: printer.Sprintf("%d", day.Pageviews), Height: scaledBar(day.Pageviews, peak, 100), Peak: i == peakIndex,
 		}
 		if i == peakIndex {
 			summary = mailer.Translatef(locale, "reports.peak", days[i].Label+" "+FormatSingleDayLabel(locale, date), days[i].Value)

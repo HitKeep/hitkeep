@@ -15,9 +15,24 @@ Páginas vistas
 Sesiones: 12.877 (Antes cero)
 Porcentaje de rebote: 41,3%
 Duración media: 2 min 34 s
-Páginas principales: / (12.040) · /pricing (6.120) · /docs/getting-started (3.302) · /blog/privacy-first-analytics (2.210) · /about (1.201)
-Referencias principales: google.com (5.120) · news.ycombinator.com (2.230) · chatgpt.com (812) · github.com (640) · duckduckgo.com (301)
-Objetivos completados: Signup · 312  •  Checkout · 88
+
+Páginas principales · Páginas vistas
+/   12.040
+/pricing   6.120
+/docs/getting-started   3.302
+/blog/privacy-first-analytics   2.210
+/about   1.201
+
+Referencias principales · Páginas vistas
+google.com   5.120
+news.ycombinator.com   2.230
+chatgpt.com   812
+github.com   640
+duckduckgo.com   301
+
+Objetivos completados
+Signup   312
+Checkout   88
 
 
 -- 

@@ -1,0 +1,54 @@
+Subject: Informe semanal para store.example - 22-28 sep 2026
+
+store.example · 22-28 sep 2026
+
+Las páginas vistas aumentaron 7%
+
+El día con más tráfico fue el vie 25 sep 2026, con 511.400.000 páginas vistas.
+
+
+Páginas vistas: 3.104.600.000 (+7%)
+Sesiones: 901.230.140 (+10%)
+
+Páginas vistas por día
+2026-09-22   389.200.000
+2026-09-23   417.000.000
+2026-09-24   432.000.000
+2026-09-25   511.400.000
+2026-09-26   484.000.000
+2026-09-27   450.000.000
+2026-09-28   421.000.000
+
+
+Porcentaje de rebote: 41,3%
+Duración media: 2 min 34 s
+
+Páginas principales · Páginas vistas
+/store/summer/trail-running/lightweight-shoes   920.345.610
+/   731.217.000
+/collections/summer   456.789.123
+/search   302.419.008
+/checkout   93.741.503
+
+Referencias principales · Páginas vistas
+google.com   872.043.170
+(Direct)   623.500.490
+news.example   418.397.879
+
+Objetivos completados
+Order complete   34.802.144
+Subscription   5.420.119
+
+
+Ver informe
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
+
+
+-- 
+Recibes este informe programado porque tu dirección está en la lista de destinatarios.
+Administrar preferencias: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Cancelar este informe: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
+Política de privacidad: https://hitkeep.com/legal/privacy-policy/
+Aviso legal: https://hitkeep.com/legal/imprint/
