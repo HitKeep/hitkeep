@@ -205,6 +205,10 @@ func getTenantRole(ctx context.Context, q tenantRowQueryer, tenantID, userID uui
 }
 
 func (s *Store) SetActiveTenantID(ctx context.Context, userID, tenantID uuid.UUID) error {
+	// Keep a team switch ordered with the final active-team check on credential writes.
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+
 	isMember, err := s.IsTenantMember(ctx, tenantID, userID)
 	if err != nil {
 		return err

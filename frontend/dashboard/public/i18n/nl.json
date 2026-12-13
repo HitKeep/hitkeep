@@ -3870,6 +3870,42 @@
         }
     },
     "integration": {
+        "dataforseo": {
+            "title": "DataForSEO",
+            "connection": "Teamverbinding",
+            "connected": "Verbonden",
+            "disconnected": "Niet verbonden",
+            "unavailable": "Niet beschikbaar",
+            "verified": "Laatst geverifieerd",
+            "scope": "Deze gegevens geven toegang tot alle API’s van DataForSEO. Bij het testen en opslaan stuurt HitKeep alleen de inloggegevens naar DataForSEO om locaties en talen op te vragen. Er zijn geen betaalde zoekopdrachten.",
+            "instructions": "Kopieer de API-inloggegevens uit ‘API Access’. Je account heeft een ander wachtwoord.",
+            "apiAccess": "DataForSEO API Access",
+            "login": "API-gebruikersnaam",
+            "password": "API-wachtwoord",
+            "test": "Verbinding testen",
+            "save": "Verbinding opslaan",
+            "connect": "Verbinden",
+            "replace": "Inloggegevens vervangen",
+            "disconnect": "Verbinding verbreken",
+            "confirmDisconnect": "Verbreken bevestigen",
+            "confirm": "Verbinding voor {{team}} verbreken? HitKeep verwijdert de inloggegevens van dit team zonder ze bij DataForSEO in te trekken.",
+            "tested": "Test geslaagd. De inloggegevens zijn nog niet opgeslagen.",
+            "saved": "Verbinding geverifieerd en opgeslagen.",
+            "removed": "Verbinding verwijderd uit HitKeep.",
+            "unreadable": "HitKeep kan de opgeslagen inloggegevens niet lezen. Vraag je beheerder om de oorspronkelijke HITKEEP_JWT_SECRET te herstellen. Als je de verbinding verbreekt, verwijder je de lokale verbinding en herstel je de sleutel niet.",
+            "errors": {
+                "encryption": "Vraag je beheerder om een vaste HITKEEP_JWT_SECRET van minstens 32 bytes in te stellen of de oorspronkelijke sleutel te herstellen.",
+                "login": "Vul een API-gebruikersnaam in van maximaal 256 bytes, zonder dubbele punten, stuurtekens of spaties aan het begin of einde.",
+                "password": "Vul een API-wachtwoord in van maximaal 512 bytes, zonder stuurtekens of spaties aan het begin of einde.",
+                "invalid": "Controleer beide API-inloggegevens en probeer het opnieuw.",
+                "rejected": "DataForSEO heeft deze inloggegevens geweigerd. Controleer ze in ‘API Access’.",
+                "stale": "Het team of de verbinding is gewijzigd. Controleer de huidige status voordat je het opnieuw probeert.",
+                "access": "Je kunt deze verbinding niet beheren. Controleer je actieve team en rechten.",
+                "rateLimited": "Te veel pogingen. Wacht even en probeer het opnieuw.",
+                "provider": "DataForSEO is niet beschikbaar. Probeer het later opnieuw.",
+                "unavailable": "HitKeep kon het verzoek niet voltooien. Probeer het later opnieuw."
+            }
+        },
         "webhooks": {
             "subtitle": "Stuur ondertekende operationele gebeurtenissen zonder productacties te vertragen.",
             "listLabel": "Geconfigureerde webhooks",

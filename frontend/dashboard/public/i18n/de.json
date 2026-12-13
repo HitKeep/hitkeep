@@ -3870,6 +3870,42 @@
         }
     },
     "integration": {
+        "dataforseo": {
+            "title": "DataForSEO",
+            "connection": "Teamverbindung",
+            "connected": "Verbunden",
+            "disconnected": "Nicht verbunden",
+            "unavailable": "Nicht verfügbar",
+            "verified": "Zuletzt geprüft",
+            "scope": "Die Zugangsdaten gelten für alle DataForSEO-APIs. Beim Testen und Speichern sendet HitKeep nur die Zugangsdaten an DataForSEO und fragt Standorte und Sprachen ab. Es gibt keine kostenpflichtigen Abfragen.",
+            "instructions": "Kopiere die API-Zugangsdaten aus „API Access“. Dein Kontopasswort ist ein anderes.",
+            "apiAccess": "DataForSEO API Access",
+            "login": "API-Login",
+            "password": "API-Passwort",
+            "test": "Verbindung testen",
+            "save": "Verbindung speichern",
+            "connect": "Verbinden",
+            "replace": "Zugangsdaten ersetzen",
+            "disconnect": "Verbindung trennen",
+            "confirmDisconnect": "Trennung bestätigen",
+            "confirm": "Verbindung für „{{team}}“ trennen? HitKeep löscht die Zugangsdaten dieses Teams. Sie werden bei DataForSEO nicht widerrufen.",
+            "tested": "Test erfolgreich. Die Zugangsdaten wurden noch nicht gespeichert.",
+            "saved": "Verbindung geprüft und gespeichert.",
+            "removed": "Verbindung aus HitKeep entfernt.",
+            "unreadable": "HitKeep kann die gespeicherten Zugangsdaten nicht lesen. Bitte die Administration, das ursprüngliche HITKEEP_JWT_SECRET wiederherzustellen. Beim Trennen wird die lokale Verbindung gelöscht. Der Schlüssel lässt sich so nicht wiederherstellen.",
+            "errors": {
+                "encryption": "Bitte die Administration, ein dauerhaftes HITKEEP_JWT_SECRET mit mindestens 32 Byte einzurichten oder den ursprünglichen Schlüssel wiederherzustellen.",
+                "login": "Gib einen API-Login mit maximal 256 Byte ein. Doppelpunkte, Steuerzeichen und Leerzeichen am Anfang oder Ende sind nicht erlaubt.",
+                "password": "Gib ein API-Passwort mit maximal 512 Byte ein. Steuerzeichen und Leerzeichen am Anfang oder Ende sind nicht erlaubt.",
+                "invalid": "Prüfe beide API-Zugangsdaten und versuche es erneut.",
+                "rejected": "DataForSEO hat die Zugangsdaten abgelehnt. Prüfe sie unter „API Access“.",
+                "stale": "Das Team oder die Verbindung hat sich geändert. Prüfe vor einem neuen Versuch den aktuellen Status.",
+                "access": "Du kannst diese Verbindung nicht verwalten. Prüfe dein aktives Team und deine Berechtigungen.",
+                "rateLimited": "Zu viele Versuche. Warte vor dem nächsten Versuch.",
+                "provider": "DataForSEO ist nicht verfügbar. Versuche es später erneut.",
+                "unavailable": "HitKeep konnte die Anfrage nicht abschließen. Versuche es später erneut."
+            }
+        },
         "webhooks": {
             "subtitle": "Sende signierte Betriebsereignisse, ohne Produktaktionen zu verzögern.",
             "listLabel": "Konfigurierte Webhooks",

@@ -344,6 +344,12 @@ export const routes: Routes = [
                 data: titleData('assistants.title')
             },
             {
+                path: 'integration/dataforseo',
+                loadComponent: () => import('@pages/integration/dataforseo/dataforseo').then((m) => m.DataForSEOPage),
+                canActivate: [capabilityGuard],
+                data: { ...titleData('integration.dataforseo.title', 'team'), activeTeamCapability: TEAM_CAPABILITIES.manageIntegrations, requireTeamAdmin: true }
+            },
+            {
                 path: 'integration/api-clients',
                 loadComponent: () => import('@pages/integration/api-clients/api-clients-hub').then((m) => m.ApiClientsHub),
                 data: titleData('nav.apiClients', 'team'),

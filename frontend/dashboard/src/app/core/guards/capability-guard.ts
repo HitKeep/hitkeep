@@ -9,6 +9,7 @@ export interface CapabilityRouteData {
     instanceCapability?: InstanceCapability;
     activeSiteCapability?: SiteCapability;
     activeTeamCapability?: TeamCapability;
+    requireTeamAdmin?: boolean;
 }
 
 export const capabilityGuard: CanActivateFn = (route) => {
@@ -24,8 +25,9 @@ export const capabilityGuard: CanActivateFn = (route) => {
         if (data.activeSiteCapability && !access.canActiveSite(data.activeSiteCapability)) {
             return router.createUrlTree(['/dashboard']);
         }
-        if (data.activeTeamCapability && !access.canActiveTeam(data.activeTeamCapability)) {
-            return router.createUrlTree(['/dashboard']);
+        if (data.activeTeamCapability) {
+            const allowed = data.requireTeamAdmin ? access.canAdministerActiveTeam(data.activeTeamCapability) : access.canActiveTeam(data.activeTeamCapability);
+            if (!allowed) return router.createUrlTree(['/dashboard']);
         }
         return true;
     };

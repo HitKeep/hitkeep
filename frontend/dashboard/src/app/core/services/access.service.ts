@@ -2,6 +2,7 @@ import { computed, inject, Service } from '@angular/core';
 import { SiteService } from '@features/sites/services/site.service';
 import { INSTANCE_CAPABILITIES, INSTANCE_ROLE_CAPABILITIES, InstanceCapability, SITE_CAPABILITIES, SITE_ROLE_CAPABILITIES, SiteCapability, TEAM_ROLE_CAPABILITIES, TeamCapability } from '@core/access/capabilities';
 import { PermissionService } from '@services/permission.service';
+import { ShareService } from '@services/share.service';
 import { TeamService } from '@services/team.service';
 import { EmbedService } from '@services/embed.service';
 
@@ -9,6 +10,7 @@ import { EmbedService } from '@services/embed.service';
 export class AccessService {
     private readonly embed = inject(EmbedService);
     private readonly permissions = inject(PermissionService);
+    private readonly share = inject(ShareService);
     private readonly sites = inject(SiteService);
     private readonly teams = inject(TeamService);
 
@@ -46,6 +48,17 @@ export class AccessService {
     canActiveSite(capability: SiteCapability | string): boolean {
         const site = this.sites.activeSite();
         return !!site && this.canSite(site.id, capability);
+    }
+
+    // Credential management requires an explicit grant for the current team.
+    // Never fall back to a cached role while permissions are being refreshed.
+    canAdministerActiveTeam(capability: TeamCapability): boolean {
+        if (this.embed.isEmbedMode() || this.share.isShareMode() || this.teams.isSwitching()) return false;
+        const context = this.context();
+        const teamId = this.teams.activeTeamId();
+        const team = this.teams.activeTeam();
+        if (!teamId || context?.active_team_id !== teamId || !team || !Array.isArray(context.active_team_capabilities)) return false;
+        return (team.role === 'owner' || team.role === 'admin') && (context.active_team_role === 'owner' || context.active_team_role === 'admin') && context.active_team_capabilities.includes(capability);
     }
 
     canActiveTeam(capability: TeamCapability | string): boolean {

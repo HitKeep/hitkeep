@@ -3870,6 +3870,42 @@
         }
     },
     "integration": {
+        "dataforseo": {
+            "title": "DataForSEO",
+            "connection": "Connexion de l’équipe",
+            "connected": "Connecté",
+            "disconnected": "Non connecté",
+            "unavailable": "Indisponible",
+            "verified": "Dernière vérification",
+            "scope": "Ces identifiants donnent accès à toutes les API DataForSEO. Lors du test et de l’enregistrement, HitKeep envoie uniquement les identifiants à DataForSEO pour consulter les zones géographiques et les langues. Aucune requête payante.",
+            "instructions": "Copiez les identifiants depuis « API Access ». Le mot de passe de votre compte est différent.",
+            "apiAccess": "DataForSEO API Access",
+            "login": "Identifiant API",
+            "password": "Mot de passe API",
+            "test": "Tester la connexion",
+            "save": "Enregistrer la connexion",
+            "connect": "Connecter",
+            "replace": "Remplacer les identifiants",
+            "disconnect": "Déconnecter",
+            "confirmDisconnect": "Confirmer la déconnexion",
+            "confirm": "Déconnecter l’équipe « {{team}} » ? HitKeep supprimera les identifiants de cette équipe sans les révoquer chez DataForSEO.",
+            "tested": "Test réussi. Les identifiants ne sont pas encore enregistrés.",
+            "saved": "Connexion vérifiée et enregistrée.",
+            "removed": "Connexion supprimée de HitKeep.",
+            "unreadable": "HitKeep ne peut pas lire les identifiants enregistrés. Demandez à votre administrateur de rétablir la valeur initiale de HITKEEP_JWT_SECRET. La déconnexion supprime la connexion locale sans récupérer la clé.",
+            "errors": {
+                "encryption": "Demandez à votre administrateur de définir une valeur persistante d’au moins 32 octets pour HITKEEP_JWT_SECRET ou de restaurer la clé initiale.",
+                "login": "Saisissez un identifiant de 256 octets maximum, sans deux-points, caractère de contrôle ni espace au début ou à la fin.",
+                "password": "Saisissez un mot de passe API de 512 octets maximum, sans caractère de contrôle ni espace au début ou à la fin.",
+                "invalid": "Vérifiez vos deux identifiants API et réessayez.",
+                "rejected": "DataForSEO a refusé ces identifiants. Vérifiez-les dans « API Access ».",
+                "stale": "L’équipe ou la connexion a changé. Vérifiez l’état actuel avant de réessayer.",
+                "access": "Vous ne pouvez pas gérer cette connexion. Vérifiez votre équipe active et vos autorisations.",
+                "rateLimited": "Trop de tentatives. Patientez avant de réessayer.",
+                "provider": "DataForSEO est indisponible. Réessayez plus tard.",
+                "unavailable": "HitKeep n’a pas pu traiter la demande. Réessayez plus tard."
+            }
+        },
         "webhooks": {
             "subtitle": "Envoyez des événements opérationnels signés sans ralentir les actions produit.",
             "listLabel": "Webhooks configurés",

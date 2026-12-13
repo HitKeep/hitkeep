@@ -172,6 +172,16 @@ type Config struct {
 
 	Version          string
 	trustedProxyNets []netip.Prefix
+	generatedJWTKey  bool
+}
+
+// PersistentJWTSecret excludes startup-generated keys and short secrets from
+// encryption of credentials that must remain readable after a restart.
+func (c *Config) PersistentJWTSecret() string {
+	if c == nil || c.generatedJWTKey || len(strings.TrimSpace(c.JWTSecret)) < 32 {
+		return ""
+	}
+	return strings.TrimSpace(c.JWTSecret)
 }
 
 func (c *Config) GetTrustedProxyNetworks() []netip.Prefix { return c.trustedProxyNets }
@@ -207,6 +217,7 @@ func flagName(envKey string) string {
 
 func normalizeConfig(conf *Config, logger *slog.Logger) {
 	if conf.JWTSecret == "" {
+		conf.generatedJWTKey = true
 		bytes := make([]byte, 32)
 		if _, err := rand.Read(bytes); err == nil {
 			conf.JWTSecret = hex.EncodeToString(bytes)
