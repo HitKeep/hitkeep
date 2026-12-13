@@ -2,49 +2,7 @@
     display: block;
 }
 
-/* The page legend owns the minimum-one selection rule. A second legend
-   would allow hiding the last series without changing the selectors. */
-:host ::ng-deep #ai-traffic-timeline app-chart-legend {
-    display: none;
-}
-
-.traffic-metric {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-height: 2.5rem;
-    max-width: 100%;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--p-content-border-color);
-    border-radius: var(--p-border-radius-md);
-    color: var(--p-text-color);
-    cursor: pointer;
-    font-size: 0.8125rem;
-    font-weight: 600;
-    overflow-wrap: anywhere;
-}
-
-.traffic-metric:hover {
-    background: var(--p-content-hover-background);
-}
-
-.traffic-metric[aria-pressed="true"] {
-    background: var(--p-highlight-background);
-    border-color: var(--p-primary-color);
-    color: var(--p-highlight-color);
-}
-
-.traffic-metric[aria-pressed="false"] {
-    text-decoration: line-through;
-    color: var(--p-text-muted-color);
-}
-
-.traffic-metric[aria-disabled="true"] {
-    cursor: default;
-}
-
-.breakdown-toggle:focus-visible,
-.traffic-metric:focus-visible {
+.breakdown-toggle:focus-visible {
     outline: 2px solid var(--p-primary-color);
     outline-offset: 2px;
 }

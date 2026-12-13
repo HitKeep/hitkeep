@@ -62,6 +62,7 @@
             </div>
 
             <app-series-chart
+                [ariaLabelKey]="selectedChartMetric() === 'revenue' ? 'ecommerce.chart.title' : 'ecommerce.chart.orders'"
                 [zoomEnabled]="true"
                 (rangeZoom)="reportRange.zoom($event)"
                 [currentPeriod]="loadedPeriod()"

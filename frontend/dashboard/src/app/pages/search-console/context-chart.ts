@@ -8,6 +8,7 @@ import { HITKEEP_CHART_PALETTE, resolveChartColor } from '@core/charts/hitkeep-c
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { localeForLanguage } from '@core/i18n/duration-format';
 import { KPI_DELTA_FORMAT, kpiDeltaClass } from '@features/analytics/components/kpi-comparison-metric';
+import { ChartToggle } from '@core/charts/chart-toggle';
 import { SeriesChart, SeriesDefinition } from '@features/analytics/components/series-chart';
 import { PacificRange, SearchConsoleExploreService, SearchContext, SearchContextRange, WebMetrics, WebReport } from '@services/search-console-explore.service';
 import { ThemeManagerService } from '@services/theme-manager.service';
@@ -91,7 +92,7 @@ function sparkline(values: (number | null)[]): string {
 
 @Component({
     selector: 'app-search-context-chart',
-    imports: [ButtonModule, SeriesChart, TranslocoPipe],
+    imports: [ButtonModule, ChartToggle, SeriesChart, TranslocoPipe],
     templateUrl: './context-chart.html',
     styleUrl: './context-chart.css',
     changeDetection: ChangeDetectionStrategy.OnPush
