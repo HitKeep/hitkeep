@@ -279,9 +279,8 @@ summary:focus-visible,
     opacity: 0.48;
     cursor: default;
 }
-.search-tools button:enabled:hover,
-.sync-box summary:hover,
-.dimension-picker button:enabled:hover {
+:is(.search-tools, .dimension-picker) button:enabled:hover:not([aria-pressed="true"]),
+.sync-box summary:hover {
     background-color: var(--p-content-hover-background);
     color: var(--p-text-color);
 }
