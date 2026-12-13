@@ -107,7 +107,9 @@
     },
     "chartZoom": {
         "hint": "Arraste sobre pelo menos dois intervalos do gráfico. Pressione Esc para cancelar.",
-        "reset": "Redefinir zoom"
+        "reset": "Redefinir zoom",
+        "keyboard": "Segure Shift e use ← ou → para selecionar um período.",
+        "apply": "Enter para ampliar · Esc para cancelar"
     },
     "nav": {
         "palettePages": "Páginas e configurações",
@@ -1053,7 +1055,9 @@
             "label": "Estilo do gráfico",
             "area": "Área",
             "line": "Linha",
-            "bar": "Barras"
+            "bar": "Barras",
+            "values": "Valores",
+            "last": "Mantenha pelo menos uma série visível"
         },
         "switchToDarkModeAria": "Alternar para modo escuro",
         "switchToLightModeAria": "Alternar para modo claro",
@@ -3734,7 +3738,7 @@
         "relativeChange": "Variação relativa",
         "percentagePoints": "{{value}} pp",
         "pointUnavailable": "Nenhum valor visível neste ponto.",
-        "inspectChartHint": "Use as setas para a esquerda e para a direita para alternar entre os pontos. Pressione Esc para fechar."
+        "inspectChartHint": "Use ← e → para ver os pontos, Home ou End para ir aos extremos e Esc para fechar."
     },
     "events": {
         "setup": {
@@ -4338,7 +4342,9 @@
             "requestSources": "Acessos de IA monitorizados e pedidos dos registos",
             "daily": "Atividade diária do site",
             "unavailable": "Atividade do site indisponível",
-            "partial": "Os totais só incluem os dias disponíveis."
+            "partial": "Os totais só incluem os dias disponíveis.",
+            "solo": "Individual",
+            "soloHint": "Esta métrica usa uma escala diferente e aparece separadamente."
         }
     },
     "ecommerce": {

@@ -1,24 +1,28 @@
 import { TranslocoPipe } from '@jsverse/transloco';
-import { ChangeDetectionStrategy, Component, input, model } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, model } from '@angular/core';
+import { ChartToggle } from './chart-toggle';
 import type { ECharts } from 'echarts/core';
 import type { HitkeepChartSeries } from './hitkeep-chart-options';
 
 @Component({
     selector: 'app-chart-legend',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [TranslocoPipe],
+    imports: [ChartToggle, TranslocoPipe],
     host: { '(document:keydown.escape)': 'dismissTooltip()' },
     template: `
-        @if (series().length > 1) {
-            <div role="group" [attr.aria-label]="'common.chartDesign.series' | transloco" class="mt-1 flex flex-wrap items-center gap-1">
+        @if (showControls() && series().length > 1) {
+            <div role="group" [attr.aria-label]="'common.chartDesign.series' | transloco" class="flex flex-wrap items-center gap-2 py-2">
                 @for (item of series(); track item.id) {
                     <button
                         type="button"
-                        class="inline-flex min-h-9 max-w-full items-center gap-2 rounded border border-transparent px-2 text-left text-xs text-color hover:bg-emphasis aria-[pressed=true]:border-[var(--p-content-border-color)] aria-[pressed=false]:line-through focus-visible:outline-2 focus-visible:outline-offset-2"
-                        [attr.aria-pressed]="!hidden().has(item.id)"
-                        (click)="toggle(item)"
+                        [appChartToggle]="!hidden().has(item.id) && !missing().has(item.id)"
+                        [disabled]="missing().has(item.id)"
+                        [attr.title]="missing().has(item.id) ? ('comparison.unavailable' | transloco) : onlyVisible() === item.id ? ('common.chartDesign.last' | transloco) : null"
+                        [seriesColor]="item.color"
+                        [locked]="onlyVisible() === item.id"
+                        (toggled)="toggle(item)"
                     >
-                        <span aria-hidden="true" class="inline-block w-4 shrink-0 border-t-[3px]" [style.border-top-color]="item.color" [style.border-top-style]="item.muted ? 'dashed' : item.dashed ? 'dotted' : 'solid'"></span>
+                        <span aria-hidden="true" class="hk-chart-key" [class.dashed]="item.muted" [class.dotted]="item.dashed && !item.muted"></span>
                         {{ item.label }}
                     </button>
                 }
@@ -28,8 +32,22 @@ import type { HitkeepChartSeries } from './hitkeep-chart-options';
 })
 export class ChartLegend {
     readonly series = input.required<HitkeepChartSeries[]>();
+    readonly showControls = input(true);
     readonly instance = model<ECharts | null>(null);
     readonly hidden = model<ReadonlySet<string>>(new Set());
+
+    protected readonly missing = computed(
+        () =>
+            new Set(
+                this.series()
+                    .filter((item) => !item.data.some((value) => value !== null))
+                    .map(({ id }) => id)
+            )
+    );
+    protected readonly onlyVisible = computed(() => {
+        const visible = this.series().filter(({ id }) => !this.hidden().has(id) && !this.missing().has(id));
+        return visible.length === 1 ? visible[0].id : null;
+    });
 
     protected toggle(item: HitkeepChartSeries): void {
         const chart = this.instance();

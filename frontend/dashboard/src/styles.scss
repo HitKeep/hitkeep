@@ -1,4 +1,5 @@
 @use "./tailwind.css";
+@use "./app/core/charts/chart-toggle";
 @use "@openng/icons/openng-icons.css";
 
 /* Ask AI Markdown is inserted with Angular's sanitized innerHTML, so its descendants need global, drawer-scoped typography. */

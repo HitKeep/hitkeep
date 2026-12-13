@@ -107,7 +107,9 @@
     },
     "chartZoom": {
         "hint": "Drag across at least two chart intervals. Press Escape to cancel.",
-        "reset": "Reset zoom"
+        "reset": "Reset zoom",
+        "keyboard": "Hold Shift and use ← or → to select a range.",
+        "apply": "Enter to zoom · Esc to cancel"
     },
     "nav": {
         "palettePages": "Pages and settings",
@@ -1053,7 +1055,9 @@
             "label": "Chart style",
             "area": "Area",
             "line": "Line",
-            "bar": "Bars"
+            "bar": "Bars",
+            "values": "Values",
+            "last": "Keep at least one series visible"
         },
         "switchToDarkModeAria": "Switch to dark mode",
         "switchToLightModeAria": "Switch to light mode",
@@ -3734,7 +3738,7 @@
         "relativeChange": "Relative change",
         "percentagePoints": "{{value}} pp",
         "pointUnavailable": "No visible values at this point.",
-        "inspectChartHint": "Use the left and right arrow keys to move between points. Press Escape to close."
+        "inspectChartHint": "Use ← and → to inspect points, Home or End to jump, Esc to close."
     },
     "events": {
         "setup": {
@@ -4338,7 +4342,9 @@
             "requestSources": "Tracked AI hits and log requests",
             "daily": "Daily site-wide activity",
             "unavailable": "Site-wide activity unavailable",
-            "partial": "Totals include only available days."
+            "partial": "Totals include only available days.",
+            "solo": "Solo",
+            "soloHint": "Shows this metric on its own because it uses a different scale."
         }
     },
     "ecommerce": {

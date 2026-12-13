@@ -4,7 +4,7 @@ import type { EChartsInitOpts } from 'echarts/core';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ButtonModule } from '@openng/optimus-ui/button';
-import { ChartDesignToggle } from '@components/chart-design-toggle/chart-design-toggle';
+import { ChartToolbar } from '@core/charts/chart-toolbar';
 import { ChartLegend } from '@core/charts/chart-legend';
 import { buildHitkeepChartOptions, HITKEEP_CHART_PALETTE, hitkeepChartTheme, resolveChartColor, type HitkeepChartDesign, type HitkeepChartSeries } from '@core/charts/hitkeep-chart-options';
 import { provideHitkeepEcharts } from '@core/charts/hitkeep-echarts.provider';
@@ -21,7 +21,7 @@ const markdownConverter = new MarkdownIt({ html: false, linkify: false, typograp
 @Component({
     selector: 'app-ask-ai-answer',
     standalone: true,
-    imports: [ChartLegend, ChartDesignToggle, NgTemplateOutlet, ButtonModule, NgxEchartsDirective, TranslocoPipe],
+    imports: [ChartLegend, ChartToolbar, NgTemplateOutlet, ButtonModule, NgxEchartsDirective, TranslocoPipe],
     providers: [provideHitkeepEcharts()],
     templateUrl: './ask-ai-answer.html',
     styleUrl: './ask-ai-answer.css',
@@ -65,7 +65,9 @@ export class AskAIAnswer {
             }
         }
         for (const row of chart.rows ?? []) for (const key of Object.keys(row)) columns.add(key);
-        return Array.from(columns).slice(0, 12).map((key) => ({ key, label: labels.get(key) ?? this.formatColumnHeader(key) }));
+        return Array.from(columns)
+            .slice(0, 12)
+            .map((key) => ({ key, label: labels.get(key) ?? this.formatColumnHeader(key) }));
     }
     private formatColumnHeader(key: string): string {
         const value = key.trim();

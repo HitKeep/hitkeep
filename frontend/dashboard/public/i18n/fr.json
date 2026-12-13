@@ -107,7 +107,9 @@
     },
     "chartZoom": {
         "hint": "Faites glisser sur au moins deux intervalles du graphique. Appuyez sur Échap pour annuler.",
-        "reset": "Réinitialiser le zoom"
+        "reset": "Réinitialiser le zoom",
+        "keyboard": "Maintenez Maj et utilisez ← ou → pour choisir une période.",
+        "apply": "Entrée pour agrandir · Échap pour annuler"
     },
     "nav": {
         "palettePages": "Pages et paramètres",
@@ -1048,7 +1050,9 @@
             "label": "Style du graphique",
             "area": "Aire",
             "line": "Ligne",
-            "bar": "Barres"
+            "bar": "Barres",
+            "values": "Valeurs",
+            "last": "Gardez au moins une série visible"
         },
         "switchToDarkModeAria": "Passer au mode sombre",
         "switchToLightModeAria": "Passer au mode clair",
@@ -3734,7 +3738,7 @@
         "relativeChange": "Variation relative",
         "percentagePoints": "{{value}} points de pourcentage",
         "pointUnavailable": "Aucune valeur visible à ce point.",
-        "inspectChartHint": "Utilisez les flèches gauche et droite pour changer de point. Appuyez sur Échap pour fermer."
+        "inspectChartHint": "Utilisez ← et → pour lire les points, Début ou Fin pour sauter et Échap pour fermer."
     },
     "events": {
         "setup": {
@@ -4338,7 +4342,9 @@
             "requestSources": "Accès IA suivis et requêtes des journaux",
             "daily": "Activité quotidienne du site",
             "unavailable": "Activité du site indisponible",
-            "partial": "Les totaux incluent uniquement les jours disponibles."
+            "partial": "Les totaux incluent uniquement les jours disponibles.",
+            "solo": "Seul",
+            "soloHint": "Cet indicateur utilise une autre échelle et s’affiche seul."
         }
     },
     "ecommerce": {

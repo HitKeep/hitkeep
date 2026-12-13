@@ -103,8 +103,7 @@
     overflow: auto;
 }
 
-.ai-table:focus-visible,
-.ai-chart summary:focus-visible {
+.ai-table:focus-visible {
     outline: 2px solid var(--p-primary-color);
     outline-offset: 2px;
 }

@@ -1,13 +1,13 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { ChartLegend } from '@core/charts/chart-legend';
-import { ChangeDetectionStrategy, Component, DOCUMENT, ElementRef, DestroyRef, afterRenderEffect, computed, input, inject, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DOCUMENT, ElementRef, DestroyRef, afterRenderEffect, computed, input, inject, linkedSignal, output, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { TranslocoLocaleService } from '@jsverse/transloco-locale';
 import { NgxEchartsDirective } from 'ngx-echarts';
 import type { ECharts, EChartsCoreOption, EChartsInitOpts } from 'echarts/core';
 import { ButtonModule } from '@openng/optimus-ui/button';
-import { ChartDesignToggle } from '@components/chart-design-toggle/chart-design-toggle';
+import { ChartToolbar } from '@core/charts/chart-toolbar';
 import { formatCompactComparisonPeriod, formatComparisonPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
 import { bindAnnotationInteractions, type AnnotationMarkerKind } from '@core/charts/annotation-interactions';
 import { annotationMarkers } from '@core/charts/annotation-markers';
@@ -50,7 +50,7 @@ interface InspectedPeriod {
 @Component({
     selector: 'app-series-chart',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [ChartLegend, AnnotationStrip, ButtonModule, ChartDesignToggle, NgxEchartsDirective, TranslocoPipe],
+    imports: [ChartLegend, AnnotationStrip, ButtonModule, ChartToolbar, NgxEchartsDirective, TranslocoPipe],
     providers: [provideHitkeepEcharts()],
     host: { '(document:keydown.escape)': 'clearBrush()' },
     styles: [
@@ -60,6 +60,16 @@ interface InspectedPeriod {
             }
             :host ::ng-deep .zoom-plot canvas {
                 cursor: crosshair !important;
+            }
+            .chart-key-help {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.25rem 0.75rem;
+                padding: 0.5rem 0.75rem;
+                color: var(--p-text-color);
+                background: var(--p-content-hover-background);
+                border-radius: var(--p-border-radius-md);
+                font-size: 0.8125rem;
             }
             .zoom-preview {
                 position: absolute;
@@ -72,26 +82,40 @@ interface InspectedPeriod {
     ],
     template: `
         @let inspectable = hasData() && !showSkeleton();
+        @if (inspectable) {
+            <app-chart-legend [showControls]="showLegend()" [series]="renderedSeries()" [instance]="chartInstance()" [hidden]="hiddenSeries()" />
+        }
         <div
             class="h-64 sm:h-72 min-w-0 w-full relative rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+            [attr.aria-busy]="isLoading()"
             [attr.role]="inspectable ? 'application' : 'group'"
             [attr.tabindex]="inspectable ? 0 : null"
             [attr.aria-label]="accessibilityLabel()"
-            [attr.aria-description]="inspectable ? ('comparison.inspectChartHint' | transloco) + (canZoom() ? ' ' + ('chartZoom.hint' | transloco) : '') : null"
-            [attr.aria-keyshortcuts]="inspectable ? 'ArrowLeft ArrowRight Escape' : null"
-            (pointerdown)="pointerFocusing = true"
+            [attr.aria-description]="inspectable ? ('comparison.inspectChartHint' | transloco) + (zoomReady() ? ' ' + ('chartZoom.keyboard' | transloco) : '') + (canZoom() ? ' ' + ('chartZoom.hint' | transloco) : '') : null"
+            [attr.aria-keyshortcuts]="inspectable ? (zoomReady() ? 'ArrowLeft ArrowRight Home End Escape Shift+ArrowLeft Shift+ArrowRight Enter' : 'ArrowLeft ArrowRight Home End Escape') : null"
+            (pointerdown)="pointerFocusing = true; closeInspection()"
             (pointerup)="pointerFocusing = false"
             (pointercancel)="pointerFocusing = false"
             (focus)="!pointerFocusing && inspectionIndex.set(0)"
             (keydown)="inspectable && onInspectionKey($event)"
             (blur)="closeInspection()"
         >
-            @if (zoomEnabled() && reportRange.preZoom()) {
-                <p-button class="absolute end-1 top-0 z-1" severity="secondary" size="small" icon="pi pi-undo" [outlined]="true" [rounded]="true" [label]="'chartZoom.reset' | transloco" (onClick)="reportRange.resetZoom()" />
+            @if (zoomEnabled() && (localZoom() ? canResetZoom() : reportRange.preZoom())) {
+                <p-button
+                    class="absolute end-1 top-0 z-1"
+                    severity="secondary"
+                    size="small"
+                    icon="pi pi-undo"
+                    [outlined]="true"
+                    [rounded]="true"
+                    [label]="'chartZoom.reset' | transloco"
+                    (onClick)="localZoom() ? zoomReset.emit() : reportRange.resetZoom()"
+                />
             }
             @if (showSkeleton()) {
                 <div class="flex items-center justify-center h-full" aria-live="polite">
                     <i class="pi pi-spin pi-spinner text-4xl text-[var(--p-primary-color)]" aria-hidden="true"></i>
+                    <span class="sr-only">{{ 'common.loading' | transloco }}</span>
                 </div>
             } @else if (hasData()) {
                 <div echarts aria-hidden="true" class="h-full w-full" [options]="chartFrameOptions()" [initOpts]="chartInitOptions" [autoResize]="true" (chartInit)="onChartInit($event)"></div>
@@ -116,26 +140,68 @@ interface InspectedPeriod {
         </div>
         @if (inspectable) {
             <span class="sr-only" role="status">{{ inspectionAnnouncement() }}</span>
-            <app-chart-legend [series]="renderedSeries()" [instance]="chartInstance()" [hidden]="hiddenSeries()" />
-            @if (showDesignSelector() || notes.canWrite()) {
-                <div class="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-[var(--p-content-border-color)] pt-1">
-                    @if (showDesignSelector()) {
-                        <app-chart-design-toggle [value]="effectiveDesign()" (valueChange)="setSelectedDesign($event)" />
-                    }
-                    @if (notes.canWrite()) {
-                        <p-button
-                            class="chart-note-button"
-                            type="button"
-                            size="small"
-                            severity="secondary"
-                            icon="pi pi-bookmark"
-                            [text]="true"
-                            [label]="'annotations.add' | transloco"
-                            [ariaLabel]="'annotations.add' | transloco"
-                            (onClick)="addNote()"
-                        />
+            @if (inspectionIndex() !== null) {
+                <div class="chart-key-help" aria-hidden="true">
+                    @if (keyboardLabel(); as dates) {
+                        <strong>{{ dates }}</strong>
+                        <span>{{ 'chartZoom.apply' | transloco }}</span>
+                    } @else {
+                        <span>{{ 'comparison.inspectChartHint' | transloco }}</span>
+                        @if (zoomReady()) {
+                            <span>{{ 'chartZoom.keyboard' | transloco }}</span>
+                        }
                     }
                 </div>
+            }
+            <app-chart-toolbar #tools [design]="effectiveDesign()" [showDesign]="showDesignSelector()" (designChange)="setSelectedDesign($event)" [expanded]="readerIndex() !== null" (expandedChange)="toggleReader()">
+                @if (notes.canWrite()) {
+                    <p-button class="chart-note-button" type="button" size="small" severity="secondary" icon="pi pi-bookmark" [text]="true" [label]="'annotations.add' | transloco" [ariaLabel]="'annotations.add' | transloco" (onClick)="addNote()" />
+                }
+            </app-chart-toolbar>
+            @if (reader(); as page) {
+                <div class="mt-2 rounded-lg border border-surface px-3 pb-2 text-sm tabular-nums" (keydown.escape)="tools.close()">
+                    <div class="flex items-center justify-between gap-2">
+                        <button
+                            type="button"
+                            class="size-11 shrink-0 rounded hover:bg-emphasis aria-disabled:opacity-40"
+                            [attr.aria-label]="'common.previous' | transloco"
+                            [attr.aria-disabled]="page.index === 0"
+                            (click)="readerIndex.set(Math.max(0, page.index - 1))"
+                        >
+                            <i class="pi pi-chevron-left" aria-hidden="true"></i>
+                        </button>
+                        <span class="text-muted-color">{{ page.position }}</span>
+                        <button
+                            type="button"
+                            class="size-11 shrink-0 rounded hover:bg-emphasis aria-disabled:opacity-40"
+                            [attr.aria-label]="'common.next' | transloco"
+                            [attr.aria-disabled]="page.index === page.last"
+                            (click)="readerIndex.set(Math.min(page.last, page.index + 1))"
+                        >
+                            <i class="pi pi-chevron-right" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <div role="status" aria-atomic="true" class="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]">
+                        @for (period of page.periods; track $index) {
+                            <div>
+                                <strong class="block pb-1">{{ period.title }}</strong>
+                                <dl class="m-0 divide-y divide-surface">
+                                    @for (row of period.rows; track $index) {
+                                        <div class="flex justify-between gap-3 py-1">
+                                            <dt class="wrap-anywhere">{{ row.label }}</dt>
+                                            <dd class="m-0 font-medium">{{ row.value }}</dd>
+                                        </div>
+                                    }
+                                </dl>
+                            </div>
+                        } @empty {
+                            <span>{{ page.date }} · {{ 'comparison.pointUnavailable' | transloco }}</span>
+                        }
+                    </div>
+                </div>
+            }
+            @if (hasComparableSeries() && comparisonData().length && !pairedComparison().length) {
+                <p class="mt-1 text-sm text-muted-color" role="status">{{ 'comparison.gridMismatch' | transloco }}</p>
             }
             <app-annotation-strip [annotations]="markers().visible" [granularity]="granularity()" (selected)="notes.openExisting($event, granularity())" />
         }
@@ -153,13 +219,19 @@ export class SeriesChart {
     isShortRange = input<boolean>(false);
     emptyTitle = input<string>('');
     emptyDescription = input<string>('');
+    showLegend = input(true);
     zoomEnabled = input(false);
+    // Search Console owns a Pacific-day calendar independent of the dashboard window.
+    localZoom = input(false);
+    canResetZoom = input(false);
+    zoomReset = output<void>();
     rangeZoom = output<ComparisonPeriod>();
     currentPeriod = input<ComparisonPeriod | null>(null);
     previousPeriod = input<ComparisonPeriod | null>(null);
     design = input<HitkeepChartDesign>('area');
     showDesignSelector = input<boolean>(true);
     ariaLabelKey = input<string>('common.seriesChartAria');
+    ariaMetric = input<string>('');
 
     protected readonly chartInitOptions: EChartsInitOpts = { renderer: 'canvas' };
     protected readonly chartInstance = signal<ECharts | null>(null);
@@ -171,11 +243,14 @@ export class SeriesChart {
     private readonly hiddenSeries = computed(() => {
         const choice = this.selection();
         const current = this.hasCurrentData();
-        return new Set(
-            this.renderedSeries()
-                .filter((item) => !(choice.get(item.id) ?? this.defaultVisible(item, current)))
-                .map((item) => item.id)
-        );
+        const lines = this.renderedSeries();
+        const hidden = new Set(lines.filter((item) => !(choice.get(item.id) ?? this.defaultVisible(item, current)) || !item.data.some((value) => value !== null)).map((item) => item.id));
+        // A metric or comparison that was the only visible line can disappear on refresh.
+        if (hidden.size === lines.length) {
+            const available = lines.find((line) => !line.dashed && line.data.some((value) => value !== null)) ?? lines.find((line) => line.data.some((value) => value !== null));
+            if (available) hidden.delete(available.id);
+        }
+        return hidden;
     });
     private prefs = inject(PreferencesService);
     private themeManager = inject(ThemeManagerService);
@@ -270,7 +345,7 @@ export class SeriesChart {
     protected accessibilityLabel = computed(() => {
         const locale = localeForLanguage(this.activeLanguage());
         const count = this.axisPoints().length;
-        const descriptions = [this.transloco.translate(this.ariaLabelKey(), { count })];
+        const descriptions = [this.transloco.translate(this.ariaLabelKey(), { count, metric: this.ariaMetric() })];
         const current = this.currentPeriod();
         const previous = this.previousPeriod();
         if (current) descriptions.push(`${this.transloco.translate('comparison.currentPeriod')}, ${formatComparisonPeriod(current, locale)}.`);
@@ -289,7 +364,7 @@ export class SeriesChart {
         this.themeManager.version();
         const series = this.chartSeries([], [], this.hasPairedComparison());
         const frame = buildHitkeepChartOptions({
-            ariaLabel: this.transloco.translate(this.ariaLabelKey(), { count: 0 }),
+            ariaLabel: this.transloco.translate(this.ariaLabelKey(), { count: 0, metric: this.ariaMetric() }),
             design: this.effectiveDesign(),
             labels: [],
             locale: this.transloco.getActiveLang(),
@@ -298,12 +373,11 @@ export class SeriesChart {
             minInterval: this.minInterval(),
             theme: hitkeepChartTheme(this.prefs.isDarkMode())
         });
-        const choices = untracked(this.selection);
-        const current = this.hasCurrentData();
+        const hidden = untracked(this.hiddenSeries);
         return {
             ...frame,
             grid: { ...frame.grid, top: this.zoomEnabled() ? 36 : frame.grid.top },
-            legend: { ...frame.legend, selected: Object.fromEntries(series.map((item) => [item.label, choices.get(item.id) ?? this.defaultVisible(item, current)])) },
+            legend: { ...frame.legend, selected: Object.fromEntries(series.map((item) => [item.label, !hidden.has(item.id)])) },
             tooltip: { ...frame.tooltip, formatter: this.formatPointTooltip, triggerOn: 'mousemove|click' }
         };
     });
@@ -326,13 +400,29 @@ export class SeriesChart {
             labels,
             axisLabelFormatter: (label, index) => (repeatedFirstDay && index === 1 ? '' : label),
             locale: this.transloco.getActiveLang(),
-            series: this.renderedSeries(),
+            series: this.annotatedSeries(),
             theme: hitkeepChartTheme(this.prefs.isDarkMode())
         });
     });
 
     private readonly finePointer = toSignal(inject(BreakpointObserver).observe('(hover: hover) and (pointer: fine)'), { requireSync: true });
-    protected readonly canZoom = computed(() => this.zoomEnabled() && !this.isLoading() && !!this.currentPeriod() && this.hasCurrentData() && this.data().length >= 2 && this.finePointer().matches);
+    protected readonly zoomReady = computed(() => this.zoomEnabled() && !this.isLoading() && !!this.currentPeriod() && this.hasCurrentData() && this.data().length > 2);
+    protected readonly canZoom = computed(() => this.zoomReady() && this.finePointer().matches);
+    private readonly anchor = linkedSignal({ source: () => [this.data(), this.currentPeriod(), this.zoomReady()], computation: (): number | null => null });
+    private readonly keyboardRange = computed(() => {
+        const first = this.anchor();
+        const last = this.activeInspectionIndex();
+        const period = this.currentPeriod();
+        if (first === null || last === null || !this.zoomReady() || !period || last >= this.data().length) return null;
+        return chartIntervalRange(this.data(), period, first, last);
+    });
+    protected readonly keyboardLabel = computed(() => {
+        const range = this.keyboardRange();
+        if (!range) return '';
+        this.activeLanguage();
+        const utc = !this.isShortRange() && Date.parse(this.data()[0].time) % 86_400_000 === 0;
+        return formatCompactComparisonPeriod(range, this.localeService.getLocale(), utc ? 'UTC' : undefined);
+    });
     private readonly subject = inject(ReportSubjectService);
     protected readonly reportRange = inject(ReportRangePreferencesService);
     protected readonly preview = signal<{ center: number; width: number; label: string } | null>(null);
@@ -448,7 +538,10 @@ export class SeriesChart {
             // for a spinner or an empty state. A new instance re-runs this.
             const chart = this.chartInstance();
             if (!chart || chart.isDisposed()) return;
-            chart.setOption(this.chartMergeOptions(), { replaceMerge: ['series'] });
+            const hidden = this.hiddenSeries();
+            const selected = Object.fromEntries(this.renderedSeries().map(({ id, label }) => [label, !hidden.has(id)]));
+            const patch = this.chartMergeOptions();
+            chart.setOption({ ...patch, legend: { selected } }, { replaceMerge: ['series'] });
         });
         afterRenderEffect(() => {
             const chart = this.chartInstance();
@@ -489,15 +582,50 @@ export class SeriesChart {
         return this.chartSeries(this.data(), this.pairedComparison());
     });
 
+    private readonly annotatedSeries = computed(() => {
+        const lines = this.renderedSeries();
+        if (!lines[0]?.annotations || !this.hiddenSeries().has(lines[0].id)) return lines;
+        // The strip remains available even when only a previous period is drawn.
+        const anchor = lines.find((line) => !line.muted && !this.hiddenSeries().has(line.id));
+        return lines.map((line) => (line === anchor ? { ...line, annotations: lines[0].annotations } : line === lines[0] ? { ...line, annotations: undefined } : line));
+    });
+
     protected readonly inspectionAnnouncement = computed(() => {
         const index = this.activeInspectionIndex();
         if (index === null) return '';
+        const dates = this.keyboardLabel();
+        if (dates) return dates + '. ' + this.transloco.translate('chartZoom.apply');
         const visible = this.readableSeries(this.renderedSeries().map(({ id }) => id));
         const detail = this.pointDetails(index, visible)
             .flatMap(({ title, rows }) => [title, ...rows.map(({ label, value }) => `${label}: ${value}`)])
             .join('. ');
         return detail || `${this.formatPointTime(this.axisPoints()[index].time)}. ${this.transloco.translate('comparison.pointUnavailable')}`;
     });
+
+    protected readonly Math = Math;
+    // On touch screens the tooltip can obscure the plot. Reuse its precise units,
+    // paired intervals and gap handling without mounting a row for every bucket.
+    protected readonly readerIndex = linkedSignal({ source: this.data, computation: (): number | null => null });
+    protected readonly reader = computed(() => {
+        const requested = this.readerIndex();
+        const points = this.axisPoints();
+        if (requested === null || !points.length) return null;
+        const last = points.length - 1;
+        const index = Math.min(requested, last);
+        const visible = this.readableSeries(this.renderedSeries().map(({ id }) => id));
+        const count = new Intl.NumberFormat(localeForLanguage(this.activeLanguage()));
+        return {
+            index,
+            last,
+            position: count.format(index + 1) + ' / ' + count.format(points.length),
+            date: this.formatPointTime(points[index].time),
+            periods: this.pointDetails(index, visible)
+        };
+    });
+
+    protected toggleReader(): void {
+        this.readerIndex.set(this.readerIndex() === null ? Math.max(0, this.data().length - 1) : null);
+    }
 
     private readonly pointFormatters = computed(() => {
         const locale = localeForLanguage(this.activeLanguage());
@@ -512,19 +640,34 @@ export class SeriesChart {
     });
 
     protected onInspectionKey(event: KeyboardEvent): void {
+        if (event.target !== event.currentTarget || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.key === 'Enter' && this.keyboardRange()) {
+            event.preventDefault();
+            const range = this.keyboardRange()!;
+            this.closeInspection();
+            this.rangeZoom.emit(range);
+            return;
+        }
         if (event.key === 'Escape') {
             this.closeInspection();
             return;
         }
         const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
-        if (!step) return;
+        if (!step && event.key !== 'Home' && event.key !== 'End') return;
         event.preventDefault();
         const length = this.axisPoints().length;
         const index = this.activeInspectionIndex() ?? (step > 0 ? -1 : length);
-        this.inspectionIndex.set(Math.max(0, Math.min(index + step, length - 1)));
+        if (event.shiftKey && this.zoomReady()) {
+            if (this.anchor() === null) this.anchor.set(Math.max(0, Math.min(index, this.data().length - 1)));
+        } else {
+            this.anchor.set(null);
+        }
+        const target = event.key === 'Home' ? 0 : event.key === 'End' ? length - 1 : index + step;
+        this.inspectionIndex.set(Math.max(0, Math.min(target, length - 1)));
     }
 
     protected closeInspection(): void {
+        this.anchor.set(null);
         if (this.inspectionIndex() === null) return;
         this.inspectionIndex.set(null);
         const chart = this.chartInstance();
@@ -693,8 +836,12 @@ function isMonthlyGrid(times: number[]): boolean {
 
 export function snapChartRange(data: readonly SeriesChartPoint[], period: ComparisonPeriod, indices: number[], pixels: number[]): ComparisonPeriod | null {
     if (pixels.length !== 2 || Math.abs(pixels[0] - pixels[1]) <= 6 || indices.length !== 2) return null;
-    const i = Math.min(...indices),
-        j = Math.min(data.length - 1, Math.max(...indices));
+    return chartIntervalRange(data, period, indices[0], indices[1]);
+}
+
+function chartIntervalRange(data: readonly SeriesChartPoint[], period: ComparisonPeriod, first: number, last: number): ComparisonPeriod | null {
+    const i = Math.min(first, last),
+        j = Math.min(data.length - 1, Math.max(first, last));
     if (i >= j || !data[i] || !data[j]) return null;
     const start = Date.parse(period.from),
         end = Date.parse(period.to);

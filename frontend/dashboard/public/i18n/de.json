@@ -107,7 +107,9 @@
     },
     "chartZoom": {
         "hint": "Über mindestens zwei Diagrammintervalle ziehen. Mit Escape abbrechen.",
-        "reset": "Zoom zurücksetzen"
+        "reset": "Zoom zurücksetzen",
+        "keyboard": "Mit Umschalt und ← oder → einen Zeitraum auswählen.",
+        "apply": "Eingabe zum Zoomen · Esc zum Abbrechen"
     },
     "nav": {
         "palettePages": "Seiten und Einstellungen",
@@ -1048,7 +1050,9 @@
             "label": "Diagrammtyp",
             "area": "Fläche",
             "line": "Linie",
-            "bar": "Balken"
+            "bar": "Balken",
+            "values": "Werte",
+            "last": "Mindestens eine Reihe muss sichtbar bleiben"
         },
         "switchToDarkModeAria": "In den dunklen Modus wechseln",
         "switchToLightModeAria": "In den hellen Modus wechseln",
@@ -3734,7 +3738,7 @@
         "relativeChange": "Relative Änderung",
         "percentagePoints": "{{value}} Prozentpunkte",
         "pointUnavailable": "An diesem Punkt sind keine Werte sichtbar.",
-        "inspectChartHint": "Mit der linken und rechten Pfeiltaste zwischen Punkten wechseln. Zum Schließen Escape drücken."
+        "inspectChartHint": "Mit ← und → Werte prüfen, mit Pos1 oder Ende springen, mit Esc schließen."
     },
     "events": {
         "setup": {
@@ -4338,7 +4342,9 @@
             "requestSources": "Erfasste KI-Treffer und Anfragen aus Serverlogs",
             "daily": "Tägliche Websiteaktivität",
             "unavailable": "Websiteaktivität nicht verfügbar",
-            "partial": "Summen enthalten nur verfügbare Tage."
+            "partial": "Summen enthalten nur verfügbare Tage.",
+            "solo": "Einzeln",
+            "soloHint": "Diese Kennzahl hat eine eigene Skala und wird einzeln angezeigt."
         }
     },
     "ecommerce": {

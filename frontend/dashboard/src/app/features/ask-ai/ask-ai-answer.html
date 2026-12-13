@@ -24,13 +24,11 @@
                             <tbody>
                                 @for (row of chart.rows; track $index) {
                                 <tr>
-                                    @for (column of columns; track column.key) {
-                                    @if (column.key === chart.x_key && !isTable(chart)) {
+                                    @for (column of columns; track column.key) { @if (column.key === chart.x_key && !isTable(chart)) {
                                     <th scope="row">{{ formatCell(row[column.key]) }}</th>
                                     } @else {
                                     <td>{{ formatCell(row[column.key]) }}</td>
-                                    }
-                                    }
+                                    } }
                                 </tr>
                                 }
                             </tbody>
@@ -40,6 +38,7 @@
                 @if (isTable(chart)) {
                 <ng-container [ngTemplateOutlet]="dataTable" />
                 } @else if (chartOptionCache().get(chart); as plot) {
+                <app-chart-legend #legend [series]="plot.series" [hidden]="plot.hidden()" (hiddenChange)="plot.hidden.set($event)" />
                 <div class="ai-canvas" role="img" [attr.aria-label]="chart.title">
                     <div
                         echarts
@@ -52,15 +51,10 @@
                         [autoResize]="true"
                     ></div>
                 </div>
-                <app-chart-legend #legend [series]="plot.series" [hidden]="plot.hidden()" (hiddenChange)="plot.hidden.set($event)" />
-                <div class="mt-2 border-t border-[var(--p-content-border-color)] pt-1">
-                    <app-chart-design-toggle [value]="plot.design()" (valueChange)="plot.design.set($event)" />
-                </div>
-                <details class="text-sm">
-                    <summary class="cursor-pointer rounded py-2 font-medium">{{ 'askAi.viewChartData' | transloco }}<span class="sr-only"> {{ chart.title }}</span></summary>
-                    <ng-container [ngTemplateOutlet]="dataTable" />
-                </details>
-                }
+                <app-chart-toolbar #tools [design]="plot.design()" (designChange)="plot.design.set($event)" />
+                @if (tools.expanded()) {
+                <div (keydown.escape)="tools.close()"><ng-container [ngTemplateOutlet]="dataTable" /></div>
+                } }
             </div>
             }
         </section>

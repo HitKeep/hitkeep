@@ -6,12 +6,81 @@ import type { HitkeepChartDesign } from '@core/charts/hitkeep-chart-options';
     selector: 'app-chart-design-toggle',
     imports: [TranslocoPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
+    styles: [
+        `
+            :host {
+                display: block;
+                max-width: 100%;
+                min-width: 0;
+            }
+            .styles {
+                display: inline-flex;
+                max-width: 100%;
+                align-items: stretch;
+                flex-wrap: wrap;
+                padding: 0.1875rem;
+                gap: 0.125rem;
+                border-radius: var(--p-border-radius-lg);
+                background: var(--p-surface-ground);
+                border: 1px solid var(--p-content-border-color);
+            }
+            label {
+                display: inline-flex;
+                gap: 0.375rem;
+                align-items: center;
+                justify-content: center;
+                min-height: 2.25rem;
+                padding: 0.375rem 0.625rem;
+                font-size: 0.8125rem;
+                font-weight: 500;
+                color: var(--p-text-muted-color);
+                border-radius: var(--p-border-radius-md);
+                cursor: pointer;
+            }
+            label:has(:checked) {
+                background: var(--p-content-background);
+                color: var(--p-text-color);
+                box-shadow:
+                    0 1px 3px rgb(0 0 0 / 0.12),
+                    0 0 0 1px var(--p-content-border-color);
+            }
+            label:has(:checked) svg {
+                color: var(--p-primary-color);
+            }
+            label:hover {
+                color: var(--p-text-color);
+            }
+            label:has(:focus-visible) {
+                outline: 2px solid var(--p-primary-color);
+                outline-offset: 1px;
+            }
+            @media (pointer: coarse) {
+                label {
+                    min-height: 2.75rem;
+                }
+            }
+            @media (forced-colors: active) {
+                label:has(:checked) {
+                    border: 2px solid Highlight;
+                }
+            }
+        `
+    ],
     template: `
-        <div role="radiogroup" [attr.aria-label]="'common.chartDesign.label' | transloco" class="flex flex-wrap items-center gap-x-1">
-            <span aria-hidden="true" class="mr-1 text-xs font-medium text-muted-color">{{ 'common.chartDesign.label' | transloco }}</span>
+        <div role="radiogroup" [attr.aria-label]="'common.chartDesign.label' | transloco" class="styles">
             @for (design of designs; track design) {
-                <label class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded px-2 text-xs text-color hover:bg-emphasis has-focus-visible:outline-2 has-focus-visible:outline-offset-2">
-                    <input type="radio" [name]="groupName" [value]="design" [checked]="value() === design" class="accent-[var(--p-primary-color)]" (change)="valueChange.emit(design)" />
+                <label>
+                    <input type="radio" [name]="groupName" [value]="design" [checked]="value() === design" class="sr-only" (change)="valueChange.emit(design)" />
+                    <svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        @if (design === 'bar') {
+                            <path d="M4 16V9M10 16V4M16 16v-5" stroke-width="3" />
+                        } @else {
+                            @if (design === 'area') {
+                                <path d="M2 13 7 7l5 3 6-6v13H2Z" fill="currentColor" stroke="none" opacity=".3" />
+                            }
+                            <path d="M2 13 7 7l5 3 6-6" />
+                        }
+                    </svg>
                     {{ 'common.chartDesign.' + design | transloco }}
                 </label>
             }
