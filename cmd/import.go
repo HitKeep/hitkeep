@@ -57,6 +57,7 @@ func newImportCommandRoute(fs afero.Fs, logger *slog.Logger) *cobra.Command {
 		SilenceUsage:  true,
 	}
 	command.AddCommand(
+		newGA4PreviewCommand(fs, http.DefaultTransport),
 		newImportOperationCommand("validate <provider>", "Validate an import", cobra.ExactArgs(1), fs, logger, func(c importCommand, opts importCLIOptions, args []string) error {
 			return c.runValidate(args[0], opts)
 		}),
