@@ -3707,6 +3707,8 @@
         }
     },
     "comparison": {
+        "reviewSiteNotes": "Prüfe die Notizen zur Website, bevor du diese Zeiträume vergleichst.",
+        "betweenPeriods": "Zwischen den Zeiträumen",
         "baseline": "Vergleichszeitraum",
         "baselineSeries": "{{metric}} (Vergleich)",
         "same_weekday": "Gleicher Wochentag letzte Woche",

@@ -19,8 +19,7 @@
                     <span class="tracking-verifier__meta-label">{{ "sites.tracking.verifier.fields.checkedAt" | transloco }}</span>
                     <time [attr.datetime]="checked">{{ checked | translocoDate: { dateStyle: "short", timeStyle: "medium" } }}</time>
                 </span>
-                }
-                } @else if (statusResult() === "unavailable") {
+                } } @else if (statusResult() === "unavailable") {
                 <span class="tracking-verifier__meta" role="status">{{ "sites.tracking.verifier.unavailable" | transloco }}</span>
                 } @else if (isLoadingStatus()) {
                 <span class="tracking-verifier__meta"><i class="pi pi-spin pi-spinner" aria-hidden="true"></i>{{ "common.loading" | transloco }}</span>
@@ -54,9 +53,7 @@
         </div>
 
         @if (status) { @if (status.status === "domain_mismatch") {
-        <p-message severity="warn" styleClass="w-full">
-            {{ "sites.tracking.verifier.mismatchHint" | transloco: { domain, host: status.last_hostname || ("sites.tracking.verifier.unknown" | transloco) } }}
-        </p-message>
+        <p-message severity="warn" styleClass="w-full"> {{ "sites.tracking.verifier.mismatchHint" | transloco: { domain, host: status.last_hostname || ("sites.tracking.verifier.unknown" | transloco) } }} </p-message>
         } @else if (status.status === "waiting") {
         <p-message severity="info" styleClass="w-full" data-testid="tracking-verifier-waiting">
             @if (status.last_event_at || status.last_automatic_event_at) {
@@ -66,15 +63,12 @@
             <span class="block">{{ (polling() ? "sites.tracking.verifier.waitingHint" : "sites.tracking.verifier.paused") | transloco }}</span>
         </p-message>
         } }
-        <div role="status" class="tracking-install__description" [class.sr-only]="!comparison()" data-testid="tracking-verifier-comparison">
-            @if (comparison(); as outcome) { {{ "sites.tracking.verifier." + outcome | transloco }} }
-        </div>
+        <div role="status" class="tracking-install__description" [class.sr-only]="!comparison()" data-testid="tracking-verifier-comparison">@if (comparison(); as outcome) { {{ "sites.tracking.verifier." + outcome | transloco }} }</div>
 
         <div id="tracking-verifier-details" data-testid="tracking-verifier-details" [hidden]="!verifierExpanded()">
             @if (verifierExpanded()) {
             <div class="grid min-w-0 gap-3">
-                @if (status) {
-                @let unknown = "sites.tracking.verifier.unknown" | transloco;
+                @if (status) { @let unknown = "sites.tracking.verifier.unknown" | transloco;
                 <dl class="tracking-verifier__facts grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     @for (observation of observations(); track observation.key) {
                     <div>
@@ -117,23 +111,21 @@
                         <li>{{ "sites.tracking.verifier.pageCheck" | transloco: { path: pageviewURL() } }}</li>
                         @if (method === "cloudflare-worker") {
                         <li>{{ "sites.tracking.verifier.proxyCheck" | transloco }}</li>
-                        }
-                        @if ((method === "script" || method === "npm") && !trackingForm.enableVisibleTime().value()) {
+                        } @if ((method === "script" || method === "npm") && !trackingForm.enableVisibleTime().value()) {
                         <li>{{ "sites.tracking.verifier.snippetDisabled" | transloco }}</li>
                         } @else {
                         <li>{{ "sites.tracking.verifier.visibleCheck" | transloco: { path: pageviewURL() + "/visible-time" } }}</li>
-                        }
-                        }
+                        } }
                         <li>{{ "sites.tracking.verifier.recheckHint" | transloco }}</li>
                     </ol>
                     @if (canMarkChange()) {
-                        <div class="flex flex-wrap items-center gap-2">
-                            <p class="tracking-install__description min-w-0 flex-[1_1_16rem]">{{ "sites.tracking.verifier.noteHint" | transloco }}</p>
-                            <button #markChange pButton type="button" severity="secondary" size="small" [outlined]="true" (click)="markMeasurementChange(markChange)" data-testid="tracking-mark-change">
-                                <i pButtonIcon class="pi pi-pencil" aria-hidden="true"></i>
-                                <span pButtonLabel>{{ "sites.tracking.verifier.markChange" | transloco }}</span>
-                            </button>
-                        </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <p class="tracking-install__description min-w-0 flex-[1_1_16rem]">{{ "sites.tracking.verifier.noteHint" | transloco }}</p>
+                        <button #markChange pButton type="button" severity="secondary" size="small" [outlined]="true" (click)="markMeasurementChange(markChange)" data-testid="tracking-mark-change">
+                            <i pButtonIcon class="pi pi-pencil" aria-hidden="true"></i>
+                            <span pButtonLabel>{{ "sites.tracking.verifier.markChange" | transloco }}</span>
+                        </button>
+                    </div>
                     }
                 </div>
             </div>

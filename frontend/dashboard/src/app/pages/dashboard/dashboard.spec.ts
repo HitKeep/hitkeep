@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { FetchBackend, HttpBackend, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { FetchBackend, HttpBackend, HttpResponse, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, type TestRequest } from '@angular/common/http/testing';
 import { inject } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
@@ -26,6 +26,7 @@ import { TakeoutDownloadService } from '@services/takeout-download.service';
 import { AccessService } from '@services/access.service';
 import type { SiteStats } from '@models/analytics.types';
 import { emptySiteStats } from '@testing/empty-site-stats';
+import en from '../../../../public/i18n/en.json';
 
 describe('Dashboard', () => {
     let component: Dashboard;
@@ -93,7 +94,10 @@ describe('Dashboard', () => {
                                 durationSeconds: '{{seconds}}s'
                             },
                             dashboard: { kpis: { pageviews: 'Pageviews', bounceRate: 'Bounce rate', avgDuration: 'Avg. duration' } },
+                            annotations: en.annotations,
                             comparison: {
+                                reviewSiteNotes: en.comparison.reviewSiteNotes,
+                                betweenPeriods: en.comparison.betweenPeriods,
                                 openMetric: 'Compare {{metric}}',
                                 compare: 'Compare',
                                 absoluteChange: 'Absolute change',
@@ -217,6 +221,46 @@ describe('Dashboard', () => {
         fixture.detectChanges();
         await fixture.whenStable();
         expect(component['explicitComparison']()).toBe(true);
+    });
+
+    it('shows one note hint for a loaded custom comparison and removes it while loading or without a baseline', async () => {
+        initialOnboarding.flush({ complete: true, steps: [] });
+        const ranges = TestBed.inject(ReportRangePreferencesService);
+        ranges.initialize({ value: 'custom' }, null, new Date(2026, 0, 10, 12).toISOString(), new Date(2026, 0, 10, 13).toISOString());
+        ranges.comparison.set({ mode: 'custom', customCompareDates: [new Date(2026, 0, 2)] });
+        TestBed.inject(PermissionService).applyPermissions({ instance_role: 'user', permissions: { 'site-1': 'viewer' } });
+        const date = new Date(2026, 0, 5).toISOString();
+        const note = { id: 'gap', site_id: 'site-1', starts_at: date, body: 'Team note', created_at: date };
+        const reports: Record<string, unknown> = {
+            '/api/sites/site-1/annotations': [note],
+            '/api/sites/site-1/hits': { data: [], total: 0 },
+            '/api/sites/site-1/entry-journeys': { rows: [] }
+        };
+        const backend = vi.spyOn(TestBed.inject(FetchBackend), 'handle').mockImplementation((request) => of(new HttpResponse({ body: reports[request.url] })));
+        const both = emptySiteStats({ comparison: { ...emptyStats(), total_conversions: 0 } });
+        const fetch = vi.mocked(TestBed.inject(StatsService).fetchStats).mockReturnValue(of(both));
+        const hints = () => (fixture.nativeElement as HTMLElement).querySelectorAll('app-dashboard-comparison-notes summary');
+        startTrackingSite();
+        await fixture.whenStable();
+        expect(hints()).toHaveLength(1);
+        expect(hints()[0].textContent).toContain(en.comparison.betweenPeriods);
+        expect(fixture.nativeElement.querySelectorAll('app-kpi-card button[aria-haspopup="dialog"]').length).toBeGreaterThan(1);
+
+        const pending = new ReplaySubject<SiteStats>(1);
+        fetch.mockReturnValue(pending);
+        ranges.comparison.set({ mode: 'custom', customCompareDates: [new Date(2026, 0, 3)] });
+        TestBed.tick();
+        expect(hints()).toHaveLength(0);
+        pending.next(emptyStats());
+        pending.complete();
+        await fixture.whenStable();
+        expect(hints()).toHaveLength(0);
+
+        fetch.mockReturnValue(of(both));
+        component['liveMonitor'].set(true);
+        await fixture.whenStable();
+        expect(hints()).toHaveLength(0);
+        expect(backend.mock.calls.filter(([request]) => request.url.endsWith('/annotations'))).toHaveLength(1);
     });
 
     it('opens one KPI at a time and distinguishes signed changes, zero and missing values', async () => {

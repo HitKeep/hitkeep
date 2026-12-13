@@ -715,15 +715,10 @@ async function captureSiteSettings(page, record) {
     await page.route(pattern, handler);
     try {
         await nav(page, `/sites/${siteId}/settings/tracking`, FORM_SETTLE);
-        await page
-            .getByText(/live tracking verifier/i)
-            .first()
-            .waitFor({ state: "visible", timeout: 8_000 });
-        const details = page.getByRole("button", { name: /details/i }).first();
-        if (await details.count()) {
-            await details.click();
-            await page.waitForTimeout(FORM_SETTLE);
-        }
+        const verifier = page.getByTestId("tracking-verifier");
+        await verifier.getByTestId("tracking-verifier-toggle").getByRole("button").click();
+        await verifier.getByTestId("tracking-measurement-checks").waitFor({ state: "visible", timeout: 8_000 });
+        await page.waitForTimeout(FORM_SETTLE);
         record("feature-tracking-verifier", await shoot(page, "feature-tracking-verifier"));
 
         const advanced = page.getByText(/advanced options/i).first();

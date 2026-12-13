@@ -60,6 +60,7 @@ import { NavigationNoticeService } from '@services/navigation-notice.service';
 
 import { EntryJourneysCard } from '@features/analytics/components/entry-journeys-card';
 import { EarlyWarningStrip } from '@features/analytics/components/early-warning-strip';
+import { DashboardComparisonNotes } from './comparison-notes';
 type MetricFilterType = FilterDimension;
 type DashboardMetricAction = MetricFilterType | ConversionSubject['kind'];
 type MetricFilter = FilterRule;
@@ -91,6 +92,7 @@ interface KpiCardData extends KpiComparisonCard {
         ExportStatusBanner,
         ReportFilterToolbar,
         KpiComparisonCards,
+        DashboardComparisonNotes,
         TrafficChart,
         MetricCardGroup,
         MetricList,
@@ -148,6 +150,16 @@ export class Dashboard {
     protected isAIActivityLoading = this.aiActivityQuery.isLoading;
     protected readonly seriesRange = this.statsQuery.currentRange;
     protected readonly comparisonRange = this.statsQuery.comparisonRange;
+    protected readonly comparisonPeriods = computed(() => {
+        if (this.isShareMode() || this.liveMonitor() || this.isStatsLoading() || this.statsQuery.blockingFailed()) return null;
+        // StatsQuery clears the loaded periods on a site change. Also cover the
+        // interval before the dashboard effect has submitted the new request.
+        const siteId = this.reportRequest()?.siteId;
+        if (!siteId || siteId !== this.breakdownRequest()?.siteId) return null;
+        const current = this.seriesRange();
+        const baseline = this.comparisonRange();
+        return current && baseline ? { siteId, current, baseline } : null;
+    });
     protected readonly explicitComparison = computed(() => !!this.comparisonRange() && (this.reportRange.comparison().mode !== 'previous' || !isPreviousPeriod(this.seriesRange(), this.comparisonRange())));
     protected readonly kpiUpdateKey = signal(0);
     protected selectedConversion = signal<ConversionSubject | null>(null, {

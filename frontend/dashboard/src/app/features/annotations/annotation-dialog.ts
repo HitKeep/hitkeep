@@ -85,16 +85,40 @@ function toFormModel(draft: AnnotationDraft | null): AnnotationFormModel {
                             <div class="col-span-full flex flex-wrap items-center justify-between gap-2">
                                 <small id="annotation-zone" class="text-[var(--p-text-muted-color)] [overflow-wrap:anywhere]">{{ zoneLabel() | transloco: { zone: zone() } }}</small>
                                 @if (!hourly() && draft()?.id) {
-                                    <p-button type="button" size="small" [text]="true" [label]="'annotations.dialog.setTime' | transloco" [disabled]="noteForm.startDate().invalid() || noteForm.endDate().invalid()" (onClick)="editTime(); startDate.focus()" />
+                                    <p-button
+                                        type="button"
+                                        size="small"
+                                        [text]="true"
+                                        [label]="'annotations.dialog.setTime' | transloco"
+                                        [disabled]="noteForm.startDate().invalid() || noteForm.endDate().invalid()"
+                                        (onClick)="editTime(); startDate.focus()"
+                                    />
                                 }
                             </div>
                             <div class="flex min-w-0 flex-col gap-2">
                                 <label for="annotation-start-date" class="text-sm font-semibold text-[var(--p-text-color)]">{{ 'annotations.dialog.startLabel' | transloco }}</label>
-                                <input #startDate pInputText id="annotation-start-date" type="date" class="min-w-0 w-full" [formField]="noteForm.startDate"
-                                    [attr.aria-invalid]="!startsAt() || null" [attr.aria-describedby]="startsAt() ? 'annotation-zone' : 'annotation-zone annotation-start-error'" />
+                                <input
+                                    #startDate
+                                    pInputText
+                                    id="annotation-start-date"
+                                    type="date"
+                                    class="min-w-0 w-full"
+                                    [formField]="noteForm.startDate"
+                                    [attr.aria-invalid]="!startsAt() || null"
+                                    [attr.aria-describedby]="startsAt() ? 'annotation-zone' : 'annotation-zone annotation-start-error'"
+                                />
                                 @if (hourly()) {
-                                    <input pInputText id="annotation-start-time" type="time" step="1" class="min-w-0 w-full" [formField]="noteForm.startTime" [attr.aria-label]="'annotations.dialog.startTimeLabel' | transloco"
-                                        [attr.aria-invalid]="!startsAt() || null" [attr.aria-describedby]="startsAt() ? 'annotation-zone' : 'annotation-zone annotation-start-error'" />
+                                    <input
+                                        pInputText
+                                        id="annotation-start-time"
+                                        type="time"
+                                        step="1"
+                                        class="min-w-0 w-full"
+                                        [formField]="noteForm.startTime"
+                                        [attr.aria-label]="'annotations.dialog.startTimeLabel' | transloco"
+                                        [attr.aria-invalid]="!startsAt() || null"
+                                        [attr.aria-describedby]="startsAt() ? 'annotation-zone' : 'annotation-zone annotation-start-error'"
+                                    />
                                 }
                                 @if (!startsAt()) {
                                     <small id="annotation-start-error" class="text-[var(--p-red-500)]" role="alert">{{ 'annotations.dialog.errors.invalidDateTime' | transloco }}</small>
@@ -115,8 +139,17 @@ function toFormModel(draft: AnnotationDraft | null): AnnotationFormModel {
                                     [attr.aria-describedby]="endError() ? 'annotation-zone annotation-end-error' : 'annotation-zone'"
                                 />
                                 @if (hourly() && noteForm.endDate().value()) {
-                                    <input pInputText id="annotation-end-time" type="time" step="1" class="min-w-0 w-full" [formField]="noteForm.endTime" [attr.aria-label]="'annotations.dialog.endTimeLabel' | transloco"
-                                        [attr.aria-invalid]="!!endError() || null" [attr.aria-describedby]="endError() ? 'annotation-zone annotation-end-error' : 'annotation-zone'" />
+                                    <input
+                                        pInputText
+                                        id="annotation-end-time"
+                                        type="time"
+                                        step="1"
+                                        class="min-w-0 w-full"
+                                        [formField]="noteForm.endTime"
+                                        [attr.aria-label]="'annotations.dialog.endTimeLabel' | transloco"
+                                        [attr.aria-invalid]="!!endError() || null"
+                                        [attr.aria-describedby]="endError() ? 'annotation-zone annotation-end-error' : 'annotation-zone'"
+                                    />
                                 }
                                 @if (endError(); as message) {
                                     <small id="annotation-end-error" class="text-[var(--p-red-500)]" role="alert">{{ message | transloco }}</small>
