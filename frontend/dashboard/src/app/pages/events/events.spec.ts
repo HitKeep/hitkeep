@@ -115,7 +115,7 @@ describe('Events', () => {
                             common: {
                                 loadingSiteData: 'Loading site data',
                                 seriesLoadFailed: 'Could not load the chart and totals.',
-                                seriesRefreshFailed: 'Could not refresh the chart and totals. Showing results for {{period}}.',
+                                report: { retained: 'Refresh failed. Showing data for {{period}}.' },
                                 searchPlaceholder: 'Search...',
                                 noSiteSelected: 'No site selected',
                                 removeFilterAria: 'Remove filter',
@@ -260,7 +260,8 @@ describe('Events', () => {
     });
 
     it('retries only the failed event series and treats a successful empty response as zero', async () => {
-        const timeseries = vi.spyOn(analyticsServiceStub, 'getEventTimeseries')
+        const timeseries = vi
+            .spyOn(analyticsServiceStub, 'getEventTimeseries')
             .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })))
             .mockReturnValue(of([]));
         const audience = vi.spyOn(analyticsServiceStub, 'getEventAudience');
@@ -303,7 +304,8 @@ describe('Events', () => {
     });
 
     it('keeps the current event when comparison fails and clears on an interrupted login', () => {
-        const timeseries = vi.spyOn(analyticsServiceStub, 'getEventTimeseries')
+        const timeseries = vi
+            .spyOn(analyticsServiceStub, 'getEventTimeseries')
             .mockReturnValueOnce(of([{ time: '2026-07-01', count: 9 }]))
             .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })));
         component['selectEvent']('newsletter_signup');

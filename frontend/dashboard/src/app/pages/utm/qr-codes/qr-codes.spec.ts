@@ -99,7 +99,11 @@ describe('QR campaign analytics', () => {
         await fixture.whenStable();
         expect(toolbar().loading()).toBe(false);
         expect(values()).toEqual([6, 8, 5]);
-        expect(chart().series().map(({ key }) => key)).toEqual(['opens']);
+        expect(
+            chart()
+                .series()
+                .map(({ key }) => key)
+        ).toEqual(['opens']);
         expect(chart().ariaLabelKey()).toBe('qrCodes.analytics.opensTitle');
         expect(chart().currentPeriod()).toEqual(day);
         expect(chart().isShortRange()).toBe(true);

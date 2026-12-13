@@ -194,7 +194,6 @@
         "title": "Übersicht",
         "toolbarAria": "Steuerung der Site-Übersicht",
         "gridAria": "Site-Übersicht",
-        "chartAria": "Traffic-Trend für {{site}}",
         "searchPlaceholder": "Sites filtern",
         "searchLabel": "Sites filtern",
         "sortLabel": "Sites sortieren",
@@ -232,7 +231,8 @@
             "switchToTeam": "Zum Team wechseln",
             "switchToTeamAria": "Zum Team {{team}} wechseln",
             "noSites": "Dieses Team hat noch keine Websites."
-        }
+        },
+        "pageviewsChartAria": "Seitenaufrufe für {{site}}, {{period}}. Insgesamt {{total}}."
     },
     "applicationError": {
         "loading": {
@@ -1118,6 +1118,11 @@
             "ai_assistants": "KI-Assistenten",
             "direct": "Direkt",
             "unassigned": "Nicht zugeordnet"
+        },
+        "seriesLoadFailed": "Diagramm und Summen konnten nicht geladen werden.",
+        "report": {
+            "retained": "Aktualisierung fehlgeschlagen. Angezeigt werden die Daten für {{period}}.",
+            "comparisonUnavailable": "Vergleich nicht verfügbar."
         }
     },
     "dashboard": {
@@ -1405,12 +1410,13 @@
         },
         "steps": {
             "title": "Schrittleistung",
-            "retention": "{{rate}} % gehalten",
             "dropoff": "{{count}} abgesprungen",
             "completionTime": "Mediane Abschlusszeit {{duration}}",
             "transitionTime": "{{duration}} im Median bis zum nächsten Schritt",
             "dwellTime": "Mediane Verweildauer {{duration}}",
-            "largestDropoff": "Größter Absprung"
+            "largestDropoff": "Größter Absprung",
+            "retainedFromPrevious": "Vom vorherigen Schritt übernommen",
+            "shareOfEntries": "Anteil an allen Einstiegen"
         },
         "list": {
             "title": "Funnels",
@@ -3899,12 +3905,14 @@
             "title": "Gesprächsaktivität",
             "description": "Sieh, wie sich Chatbot-Sitzungen im Zeitverlauf entwickeln, von der ersten Nachricht bis zur Eskalation und zu unterstützten Ergebnissen.",
             "emptyTitle": "Keine Chatbot-Aktivität",
-            "emptyDescription": "Erfasse assistant.chat_started und verwandte Events, um diesen Bericht zu füllen."
+            "emptyDescription": "Erfasse assistant.chat_started und verwandte Events, um diesen Bericht zu füllen.",
+            "unavailable": "Chatbot-Aktivität konnte nicht geladen werden."
         },
         "breakdowns": {
             "intents": "Top-Intents",
             "providers": "Top-Anbieter",
-            "surfaces": "Top-Oberflächen"
+            "surfaces": "Top-Oberflächen",
+            "unavailable": "Einige Aufschlüsselungen sind nicht verfügbar."
         },
         "exportStatus": {
             "success": "Export-Download gestartet.",

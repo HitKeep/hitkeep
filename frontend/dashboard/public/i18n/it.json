@@ -194,7 +194,6 @@
         "title": "Panoramica",
         "toolbarAria": "Controlli della panoramica siti",
         "gridAria": "Panoramica siti",
-        "chartAria": "Andamento traffico per {{site}}",
         "searchPlaceholder": "Filtra siti",
         "searchLabel": "Filtra siti",
         "sortLabel": "Ordina siti",
@@ -232,7 +231,8 @@
             "switchToTeam": "Passa al team",
             "switchToTeamAria": "Passa al team {{team}}",
             "noSites": "Questo team non ha ancora siti."
-        }
+        },
+        "pageviewsChartAria": "Visualizzazioni di pagina per {{site}}, {{period}}. Totale {{total}}."
     },
     "applicationError": {
         "loading": {
@@ -1118,6 +1118,11 @@
             "ai_assistants": "Assistenti IA",
             "direct": "Diretto",
             "unassigned": "Non assegnato"
+        },
+        "seriesLoadFailed": "Impossibile caricare il grafico e i totali.",
+        "report": {
+            "retained": "Aggiornamento non riuscito. Dati visualizzati per {{period}}.",
+            "comparisonUnavailable": "Confronto non disponibile."
         }
     },
     "dashboard": {
@@ -1405,12 +1410,13 @@
         },
         "steps": {
             "title": "Prestazioni dei passaggi",
-            "retention": "{{rate}}% mantenuto",
             "dropoff": "{{count}} abbandoni",
             "completionTime": "Tempo mediano di completamento: {{duration}}",
             "transitionTime": "{{duration}} di mediana fino al passaggio successivo",
             "dwellTime": "Tempo mediano sulla pagina: {{duration}}",
-            "largestDropoff": "Abbandono maggiore"
+            "largestDropoff": "Abbandono maggiore",
+            "retainedFromPrevious": "Provenienti dal passaggio precedente",
+            "shareOfEntries": "Quota degli ingressi"
         },
         "list": {
             "title": "Funnel",
@@ -3899,12 +3905,14 @@
             "title": "Attività delle conversazioni",
             "description": "Osserva come evolvono nel tempo le sessioni del chatbot, dal primo messaggio al passaggio e ai risultati assistiti.",
             "emptyTitle": "Nessuna attività chatbot",
-            "emptyDescription": "Traccia assistant.chat_started e gli eventi correlati per popolare questo report."
+            "emptyDescription": "Traccia assistant.chat_started e gli eventi correlati per popolare questo report.",
+            "unavailable": "Impossibile caricare l’attività del chatbot."
         },
         "breakdowns": {
             "intents": "Intent principali",
             "providers": "Provider principali",
-            "surfaces": "Superfici principali"
+            "surfaces": "Superfici principali",
+            "unavailable": "Alcune ripartizioni non sono disponibili."
         },
         "exportStatus": {
             "success": "Download dell’esportazione avviato.",

@@ -194,7 +194,6 @@
         "title": "Vue d’ensemble",
         "toolbarAria": "Commandes de la vue d’ensemble des sites",
         "gridAria": "Vue d’ensemble des sites",
-        "chartAria": "Tendance du trafic pour {{site}}",
         "searchPlaceholder": "Filtrer les sites",
         "searchLabel": "Filtrer les sites",
         "sortLabel": "Trier les sites",
@@ -232,7 +231,8 @@
             "switchToTeam": "Passer à l'équipe",
             "switchToTeamAria": "Passer à l'équipe {{team}}",
             "noSites": "Cette équipe n’a pas encore de site."
-        }
+        },
+        "pageviewsChartAria": "Pages vues sur {{site}}, {{period}}. Total de {{total}} vues."
     },
     "applicationError": {
         "loading": {
@@ -1118,6 +1118,11 @@
             "ai_assistants": "Assistants IA",
             "direct": "Direct",
             "unassigned": "Non attribué"
+        },
+        "seriesLoadFailed": "Impossible de charger le graphique et les totaux.",
+        "report": {
+            "retained": "Échec de l’actualisation. Données affichées pour {{period}}.",
+            "comparisonUnavailable": "Comparaison indisponible."
         }
     },
     "dashboard": {
@@ -1405,12 +1410,13 @@
         },
         "steps": {
             "title": "Performance des étapes",
-            "retention": "{{rate}} % retenus",
             "dropoff": "{{count}} abandons",
             "completionTime": "Temps médian de conversion : {{duration}}",
             "transitionTime": "{{duration}} en médiane jusqu’à l’étape suivante",
             "dwellTime": "Temps médian sur la page : {{duration}}",
-            "largestDropoff": "Plus forte perte"
+            "largestDropoff": "Plus forte perte",
+            "retainedFromPrevious": "Rétention depuis l’étape précédente",
+            "shareOfEntries": "Part des entrées"
         },
         "list": {
             "title": "Entonnoirs",
@@ -3899,12 +3905,14 @@
             "title": "Activité des conversations",
             "description": "Voyez comment les sessions du chatbot évoluent dans le temps, du premier message au transfert et aux résultats assistés.",
             "emptyTitle": "Aucune activité chatbot",
-            "emptyDescription": "Suivez assistant.chat_started et les événements associés pour alimenter ce rapport."
+            "emptyDescription": "Suivez assistant.chat_started et les événements associés pour alimenter ce rapport.",
+            "unavailable": "Impossible de charger l’activité du chatbot."
         },
         "breakdowns": {
             "intents": "Principales intentions",
             "providers": "Principaux fournisseurs",
-            "surfaces": "Principales surfaces"
+            "surfaces": "Principales surfaces",
+            "unavailable": "Certaines répartitions sont indisponibles."
         },
         "exportStatus": {
             "success": "Le téléchargement de l’export a commencé.",

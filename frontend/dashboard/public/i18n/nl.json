@@ -194,7 +194,6 @@
         "title": "Overzicht",
         "toolbarAria": "Bediening voor siteoverzicht",
         "gridAria": "Siteoverzicht",
-        "chartAria": "Verkeerstrend voor {{site}}",
         "searchPlaceholder": "Sites filteren",
         "searchLabel": "Sites filteren",
         "sortLabel": "Sites sorteren",
@@ -232,7 +231,8 @@
             "switchToTeam": "Naar team wisselen",
             "switchToTeamAria": "Naar team {{team}} wisselen",
             "noSites": "Dit team heeft nog geen sites."
-        }
+        },
+        "pageviewsChartAria": "Paginaweergaven voor {{site}}, {{period}}. Totaal {{total}}."
     },
     "applicationError": {
         "loading": {
@@ -1118,6 +1118,11 @@
             "ai_assistants": "AI-assistenten",
             "direct": "Direct",
             "unassigned": "Niet toegewezen"
+        },
+        "seriesLoadFailed": "De grafiek en totalen konden niet worden geladen.",
+        "report": {
+            "retained": "Vernieuwen mislukt. Je ziet de gegevens voor {{period}}.",
+            "comparisonUnavailable": "Vergelijking niet beschikbaar."
         }
     },
     "dashboard": {
@@ -1405,12 +1410,13 @@
         },
         "steps": {
             "title": "Stapresultaten",
-            "retention": "{{rate}}% behouden",
             "dropoff": "{{count}} afgehaakt",
             "completionTime": "Mediane tijd tot voltooiing: {{duration}}",
             "transitionTime": "{{duration}} tot de volgende stap (mediaan)",
             "dwellTime": "Mediane tijd op pagina: {{duration}}",
-            "largestDropoff": "Grootste uitval"
+            "largestDropoff": "Grootste uitval",
+            "retainedFromPrevious": "Doorgegaan vanaf de vorige stap",
+            "shareOfEntries": "Aandeel van alle instappers"
         },
         "list": {
             "title": "Funnels",
@@ -3899,12 +3905,14 @@
             "title": "Gespreksactiviteit",
             "description": "Bekijk hoe chatbotsessies in de loop van de tijd verlopen, vanaf het eerste bericht tot de overdracht en de ondersteunde resultaten.",
             "emptyTitle": "Geen chatbotactiviteit",
-            "emptyDescription": "Volg assistent.chat_started en gerelateerde gebeurtenissen om dit rapport in te vullen."
+            "emptyDescription": "Volg assistent.chat_started en gerelateerde gebeurtenissen om dit rapport in te vullen.",
+            "unavailable": "De chatbotactiviteit kon niet worden geladen."
         },
         "breakdowns": {
             "intents": "Top bedoelingen",
             "providers": "Topaanbieders",
-            "surfaces": "Bovenoppervlakken"
+            "surfaces": "Bovenoppervlakken",
+            "unavailable": "Sommige uitsplitsingen zijn niet beschikbaar."
         },
         "exportStatus": {
             "success": "Exportdownload gestart.",

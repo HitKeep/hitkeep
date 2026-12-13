@@ -245,7 +245,10 @@ describe('AIChatbots', () => {
         analyticsServiceStub.getEventTimeseries.mockReturnValueOnce(pending);
         const rows = [{ name: 'pricing', value: 2 }];
         analyticsServiceStub.getEventPropertyBreakdown.mockReturnValueOnce(of([])).mockReturnValueOnce(of(rows));
-        const intents = () => instance().metricCardTabs()[0].cards.find((card) => card.id === 'intents')?.data;
+        const intents = () =>
+            instance()
+                .metricCardTabs()[0]
+                .cards.find((card) => card.id === 'intents')?.data;
 
         instance().refreshData('background');
         expect(component['seriesRange']()).toEqual(original);

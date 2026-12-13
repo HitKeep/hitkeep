@@ -40,17 +40,10 @@
 
     <app-report-filter-toolbar [filters]="routeFilters" [window]="reportRange.window()" class="mb-4" [chips]="routeFilters.chips()" (clearAll)="routeFilters.set([])" />
     @if (seriesFailed()) {
-    <div data-testid="series-error" class="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-surface bg-[var(--p-content-background)] p-3">
-        <p role="alert" class="min-w-0 flex-1 basis-48 text-sm"><i class="pi pi-exclamation-triangle me-2 text-muted-color" aria-hidden="true"></i>{{ retainedPeriod() ? ('common.seriesRefreshFailed' | transloco: { period: retainedPeriod() }) : ('common.seriesLoadFailed' | transloco) }}</p>
-        <p-button [label]="'common.actions.retry' | transloco" size="small" [outlined]="true" [loading]="seriesLoading()" (onClick)="refresh('retry')" />
-    </div>
-    }
-    @let showSeries = !!seriesRange() || (!seriesFailed() && !seriesLoading() && !loading());
-    @if (showSeries) {
+    <app-chart-load-error data-testid="series-error" [retainedPeriod]="retainedPeriod()" [loading]="seriesLoading()" (retry)="refresh('retry')" />
+    } @let showSeries = !!seriesRange() || (!seriesFailed() && !seriesLoading() && !loading()); @if (showSeries) {
     <app-kpi-comparison-cards [cards]="kpis()" [currentPeriod]="seriesRange()" gridClass="grid grid-cols-2 sm:grid-cols-3" class="mb-6" />
-    }
-
-    @if (showSeries || selectedFunnel() || !seriesFailed()) {
+    } @if (showSeries || selectedFunnel() || !seriesFailed()) {
     <p-card class="mb-6 block">
         @if (showSeries) {
         <div class="mb-4">
@@ -73,9 +66,7 @@
         />
         } @else if (!seriesFailed()) {
         <p role="status" class="flex h-64 items-center justify-center text-sm text-muted-color sm:h-72">{{ 'common.loadingSiteData' | transloco }}</p>
-        }
-
-        @if (selectedFunnel()) {
+        } @if (selectedFunnel()) {
         <section class="mt-6 pt-5 border-t border-surface-200 dark:border-surface-700" aria-labelledby="funnel-steps-heading" [attr.aria-busy]="stepReport.isLoading()">
             @let stats = funnelStats();
             <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -125,8 +116,7 @@
                                     {{ 'funnels.steps.retainedFromPrevious' | transloco }}
                                     <strong class="tabular-nums">{{ stats.steps[index - 1].visitors > 0 ? rateFormatter().format(step.conversion_rate / 100) : ('comparison.unavailable' | transloco) }}</strong>
                                 </span>
-                                }
-                                @if (typeof step.median_dwell_seconds === 'number') {
+                                } @if (typeof step.median_dwell_seconds === 'number') {
                                 <span>{{ 'funnels.steps.dwellTime' | transloco: { duration: (step.median_dwell_seconds | compactDuration: activeLanguage()) } }}</span>
                                 }
                             </div>
@@ -227,9 +217,7 @@
         </section>
         }
     </p-card>
-    }
-
-    @if (!embed.isEmbedMode()) {
+    } @if (!embed.isEmbedMode()) {
     <app-traffic-records-card
         [filters]="routeFilters.rules()"
         class="mb-6 block"

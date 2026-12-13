@@ -1,3 +1,4 @@
+import { ChartLoadError } from '@features/analytics/components/chart-load-error';
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
 import { HttpErrorResponse } from '@angular/common/http';
 import { isTransientReportError } from '@core/analytics/transient-report-error';
@@ -57,6 +58,7 @@ const AUTOMATIC_EVENT_NAMES = Object.keys(AUTOMATIC_EVENT_META);
 @Component({
     selector: 'app-events',
     imports: [
+        ChartLoadError,
         InvalidFilterNotice,
         FormsModule,
         ReactiveFormsModule,
@@ -538,9 +540,9 @@ export class Events {
         const comparison = previousPeriod(from, to, this.reportRange.selectedRange().value);
         return forkJoin({
             current: this.analyticsService.getEventTimeseries(siteId, from, to, eventName, propertyKey, propertyValue, filters),
-            previous: this.analyticsService.getEventTimeseries(siteId, comparison.from, comparison.to, eventName, propertyKey, propertyValue, filters).pipe(
-                catchError((error) => error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403) ? throwError(() => error) : of(null))
-            )
+            previous: this.analyticsService
+                .getEventTimeseries(siteId, comparison.from, comparison.to, eventName, propertyKey, propertyValue, filters)
+                .pipe(catchError((error) => (error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403) ? throwError(() => error) : of(null))))
         })
             .pipe(
                 throwIfEmpty(),

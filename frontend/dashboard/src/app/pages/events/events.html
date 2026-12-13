@@ -125,12 +125,8 @@
                 }
             </div>
             @if (seriesFailed()) {
-            <div data-testid="series-error" class="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-surface bg-[var(--p-content-background)] p-3">
-                <p role="alert" class="min-w-0 flex-1 basis-48 text-sm"><i class="pi pi-exclamation-triangle me-2 text-muted-color" aria-hidden="true"></i>{{ retainedPeriod() ? ('common.seriesRefreshFailed' | transloco: { period: retainedPeriod() }) : ('common.seriesLoadFailed' | transloco) }}</p>
-                <p-button [label]="'common.actions.retry' | transloco" size="small" [outlined]="true" [loading]="isLoadingEventSeries()" (onClick)="retrySeries()" />
-            </div>
-            }
-            @if (showEventTotalSkeleton() && !seriesFailed()) {
+            <app-chart-load-error data-testid="series-error" [retainedPeriod]="retainedPeriod()" [loading]="isLoadingEventSeries()" (retry)="retrySeries()" />
+            } @if (showEventTotalSkeleton() && !seriesFailed()) {
             <p role="status" class="flex h-64 items-center justify-center text-sm text-muted-color sm:h-72">{{ 'common.loadingSiteData' | transloco }}</p>
             } @else if (!seriesFailed() || seriesRange()) {
             <app-series-chart

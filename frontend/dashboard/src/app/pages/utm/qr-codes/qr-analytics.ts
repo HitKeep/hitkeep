@@ -11,10 +11,7 @@ import type { QRCode, QRCodeOpenSeriesPoint, QRCodeSummary } from '@models/analy
 
 // Resolve rolling bounds once per request. A change of subject, range or refresh
 // invalidates both responses together, including either half still in flight.
-export function injectQRAnalytics<T extends { qr: QRCode; period: DateRange }>(
-    request: () => T | undefined,
-    read: (params: T) => { summary: Observable<QRCodeSummary>; opens: Observable<QRCodeOpenSeriesPoint[]> }
-) {
+export function injectQRAnalytics<T extends { qr: QRCode; period: DateRange }>(request: () => T | undefined, read: (params: T) => { summary: Observable<QRCodeSummary>; opens: Observable<QRCodeOpenSeriesPoint[]> }) {
     const revision = signal(0);
     const report = rxResource({
         params: () => {

@@ -194,7 +194,6 @@
         "title": "Visão geral",
         "toolbarAria": "Controles da visão geral dos sites",
         "gridAria": "Visão geral dos sites",
-        "chartAria": "Tendência de tráfego de {{site}}",
         "searchPlaceholder": "Filtrar sites",
         "searchLabel": "Filtrar sites",
         "sortLabel": "Ordenar sites",
@@ -232,7 +231,8 @@
             "switchToTeam": "Mudar para a equipa",
             "switchToTeamAria": "Mudar para a equipa {{team}}",
             "noSites": "Esta equipa ainda não tem sites."
-        }
+        },
+        "pageviewsChartAria": "Visualizações de página de {{site}}, {{period}}. Total de {{total}}."
     },
     "applicationError": {
         "loading": {
@@ -1118,6 +1118,11 @@
             "ai_assistants": "Assistentes de IA",
             "direct": "Direto",
             "unassigned": "Não atribuído"
+        },
+        "seriesLoadFailed": "Não foi possível carregar o gráfico e os totais.",
+        "report": {
+            "retained": "A atualização falhou. São apresentados os dados de {{period}}.",
+            "comparisonUnavailable": "Comparação indisponível."
         }
     },
     "dashboard": {
@@ -1405,12 +1410,13 @@
         },
         "steps": {
             "title": "Desempenho das etapas",
-            "retention": "{{rate}}% retido",
             "dropoff": "{{count}} abandonaram",
             "completionTime": "Tempo mediano até a conclusão: {{duration}}",
             "transitionTime": "{{duration}} de mediana até a próxima etapa",
             "dwellTime": "Tempo mediano na página: {{duration}}",
-            "largestDropoff": "Maior abandono"
+            "largestDropoff": "Maior abandono",
+            "retainedFromPrevious": "Retenção desde o passo anterior",
+            "shareOfEntries": "Percentagem das entradas"
         },
         "list": {
             "title": "Funis",
@@ -3899,12 +3905,14 @@
             "title": "Atividade de conversação",
             "description": "Veja como as sessões do chatbot progridem ao longo do tempo, desde a primeira mensagem até a transferência e resultados assistidos.",
             "emptyTitle": "Nenhuma atividade de chatbot",
-            "emptyDescription": "Rastreie assistant.chat_started e eventos relacionados para preencher este relatório."
+            "emptyDescription": "Rastreie assistant.chat_started e eventos relacionados para preencher este relatório.",
+            "unavailable": "Não foi possível carregar a atividade do chatbot."
         },
         "breakdowns": {
             "intents": "Principais intenções",
             "providers": "Principais provedores",
-            "surfaces": "Principais superfícies"
+            "surfaces": "Principais superfícies",
+            "unavailable": "Algumas divisões estão indisponíveis."
         },
         "exportStatus": {
             "success": "Download da exportação iniciado.",

@@ -1,3 +1,4 @@
+import { ChartLoadError } from '@features/analytics/components/chart-load-error';
 import { AgentSetupPill } from '@components/agent-setup-pill/agent-setup-pill';
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
 import { injectRouteFilters } from '@core/analytics/route-filters';
@@ -78,6 +79,7 @@ interface KpiCardData extends KpiComparisonCard {
 @Component({
     selector: 'app-dashboard',
     imports: [
+        ChartLoadError,
         AgentSetupPill,
         InvalidFilterNotice,
         TranslocoPipe,
