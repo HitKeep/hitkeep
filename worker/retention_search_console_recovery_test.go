@@ -237,6 +237,29 @@ func TestRetentionSearchConsoleOfflineRecovery(t *testing.T) {
 	}
 
 	t.Run("current grant and newest whole day in either order", func(t *testing.T) {
+		// A monthly backfill includes both days, even though the first
+		// retention pass archives only one hit. Regeneration after the
+		// prune emits a different snapshot for the very same key.
+		month := first.AddDate(0, -1, 0)
+		session := uuid.New()
+		for day := range 2 {
+			if err := store.CreateHit(ctx, &api.Hit{
+				SiteID: site, SessionID: session, PageID: uuid.New(), Timestamp: month.AddDate(0, 0, day), Path: "/month",
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := store.BackfillRollups(ctx, site); err != nil {
+			t.Fatal(err)
+		}
+		early := filepath.Join(dir, "early.parquet")
+		if err := w.archiveAndPrune(ctx, store.DB(), site, month.AddDate(0, 0, 1), early); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.BackfillRollups(ctx, site); err != nil {
+			t.Fatal(err)
+		}
+
 		// Even a later timestamp cannot make an old grant current. The new
 		// empty publication must win over all four original AI rows.
 		stale := rewrite(t, fmt.Sprintf(`
@@ -266,7 +289,13 @@ func TestRetentionSearchConsoleOfflineRecovery(t *testing.T) {
 		if err := w.archiveAndPrune(ctx, store.DB(), site, last, mixed); err != nil {
 			t.Fatal(err)
 		}
-		for _, files := range [][]string{{stale, archive, mixed}, {mixed, archive, stale}} {
+		for file, want := range map[string]int{early: 2, mixed: 1} {
+			var views int
+			if err := store.DB().QueryRowContext(ctx, "SELECT pageviews FROM read_parquet(?) WHERE _source = 'hit_rollups_monthly'", file).Scan(&views); err != nil || views != want {
+				t.Fatalf("fixture monthly views=%d want=%d err=%v", views, want, err)
+			}
+		}
+		for _, files := range [][]string{{stale, archive, early, mixed}, {mixed, early, archive, stale}} {
 			path := newRetentionRecoveryTenant(t, site, func(dst *database.Store) {
 				if err := dst.Exec(ctx, "INSERT INTO imported_ga4_views_daily VALUES (?, ?, ?, 99)", site, uuid.New(), first); err != nil {
 					t.Fatal(err)
@@ -281,8 +310,10 @@ func TestRetentionSearchConsoleOfflineRecovery(t *testing.T) {
 			for attempt := range 2 {
 				summary, err := store.ImportTenantRetentionArchives(ctx, team, path, files)
 				want := int64(1-attempt) * (projected - 4 + 3)
-				if err != nil || summary.Files != 3 || summary.Imported["search_console_v2"] != want ||
+				if err != nil || summary.Files != 4 || summary.Imported["search_console_v2"] != want ||
 					summary.Skipped["search_console_v2"] != projected+4+3-want || summary.Skipped["imported_ga4_views_daily"] != 1 ||
+					summary.Imported["hit_rollups_monthly"] != int64(1-attempt) || summary.Skipped["hit_rollups_monthly"] != int64(1+attempt) ||
+					summary.Imported["session_rollups_monthly"] != int64(1-attempt) || summary.Skipped["session_rollups_monthly"] != int64(1+attempt) ||
 					summary.Imported["search_console_facts"] != int64(1-attempt) || summary.Imported["search_console_totals_days"] != int64(1-attempt) {
 					t.Fatalf("attempt %d: %+v %v", attempt, summary, err)
 				}
@@ -294,9 +325,14 @@ func TestRetentionSearchConsoleOfflineRecovery(t *testing.T) {
 					AND count(*) FILTER (WHERE generation = ? AND date = ? AND row_count = 0) = 3
 					AND (SELECT count(*) FROM search_console_v2_facts WHERE scope = 'generativeAi') = 0
 					AND (SELECT views FROM imported_ga4_views_daily) = 99
+					AND (SELECT count(*) = 2 AND sum(pageviews) = 2 FROM hit_rollups_hourly)
+					AND (SELECT count(*) = 2 AND sum(pageviews) = 2 FROM hit_rollups_daily)
+					AND (SELECT count(*) = 1 AND bool_and(bucket = ? AND pageviews = 2 AND visitors = 1) FROM hit_rollups_monthly)
+					AND (SELECT count(*) = 1 AND bool_and(bucket = ? AND pageviews = 2 AND sessions = 1
+						AND bounced_sessions = 0 AND duration_sum_seconds = 86400) FROM session_rollups_monthly)
 					AND (SELECT count(*) FROM search_console_facts) = 35001
 				FROM search_console_v2_cells
-			`, ai.Revision, newer, first).Scan(&valid)
+			`, ai.Revision, newer, first, month, month).Scan(&valid)
 			if err != nil || !valid {
 				t.Fatalf("wrong grant, publication or live data: %v", err)
 			}

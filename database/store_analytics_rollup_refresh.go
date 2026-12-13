@@ -178,13 +178,10 @@ func (s *Store) ensureMonthlySessionRollups(ctx context.Context, siteID uuid.UUI
 	return s.ensureMonthlyRollup(ctx, "session_rollups_monthly", siteID, start, end, s.insertMonthlySessionRollups)
 }
 
-func (s *Store) insertMonthlySessionRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
-	if end.Before(start) {
-		return nil
-	}
-	endExclusive := end.AddDate(0, 1, 0)
-
-	_, err := s.db.ExecContext(ctx, `
+// The monthly statements share the aggregation and upsert between normal
+// backfill ranges and recovery restricted to a set of archived keys. Their
+// scope clauses are fixed SQL in both paths.
+const monthlySessionRollupSQL = `
 		WITH session_metrics AS (
 			SELECT
 				site_id,
@@ -192,8 +189,8 @@ func (s *Store) insertMonthlySessionRollups(ctx context.Context, siteID uuid.UUI
 				date_trunc('month', timestamp)::DATE as bucket,
 				COUNT(*) as pvs,
 				EXTRACT('epoch' FROM (MAX(timestamp) - MIN(timestamp))) as duration_seconds
-			FROM hits
-			WHERE site_id = ? AND timestamp >= ? AND timestamp < ?
+			FROM hits h
+			%s
 			GROUP BY site_id, session_id, bucket
 		)
 		INSERT INTO session_rollups_monthly (site_id, bucket, sessions, bounced_sessions, duration_sum_seconds, pageviews)
@@ -211,7 +208,16 @@ func (s *Store) insertMonthlySessionRollups(ctx context.Context, siteID uuid.UUI
 			bounced_sessions = EXCLUDED.bounced_sessions,
 			duration_sum_seconds = EXCLUDED.duration_sum_seconds,
 			pageviews = EXCLUDED.pageviews
-	`, siteID, start, endExclusive)
+	`
+
+func (s *Store) insertMonthlySessionRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
+	if end.Before(start) {
+		return nil
+	}
+	endExclusive := end.AddDate(0, 1, 0)
+
+	query := fmt.Sprintf(monthlySessionRollupSQL, "WHERE site_id = ? AND timestamp >= ? AND timestamp < ?")
+	_, err := s.db.ExecContext(ctx, query, siteID, start, endExclusive)
 	if err != nil {
 		return fmt.Errorf("failed to insert monthly session rollups: %w", err)
 	}
@@ -316,26 +322,29 @@ func (s *Store) BackfillRollups(ctx context.Context, siteID uuid.UUID) error {
 	return nil
 }
 
-func (s *Store) insertMonthlyRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
-	if end.Before(start) {
-		return nil
-	}
-	endExclusive := end.AddDate(0, 1, 0)
-
-	_, err := s.db.ExecContext(ctx, `
+const monthlyHitRollupSQL = `
 		INSERT INTO hit_rollups_monthly (site_id, bucket, pageviews, visitors)
 		SELECT
 			site_id,
 			date_trunc('month', timestamp)::DATE as bucket,
 			COUNT(*) as pageviews,
 			COUNT(DISTINCT session_id) as visitors
-		FROM hits
-		WHERE site_id = ? AND timestamp >= ? AND timestamp < ?
+		FROM hits h
+		%s
 		GROUP BY site_id, bucket
 		ON CONFLICT (site_id, bucket) DO UPDATE SET
 			pageviews = EXCLUDED.pageviews,
 			visitors = EXCLUDED.visitors
-	`, siteID, start, endExclusive)
+	`
+
+func (s *Store) insertMonthlyRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
+	if end.Before(start) {
+		return nil
+	}
+	endExclusive := end.AddDate(0, 1, 0)
+
+	query := fmt.Sprintf(monthlyHitRollupSQL, "WHERE site_id = ? AND timestamp >= ? AND timestamp < ?")
+	_, err := s.db.ExecContext(ctx, query, siteID, start, endExclusive)
 	if err != nil {
 		return fmt.Errorf("failed to insert monthly rollups: %w", err)
 	}
@@ -414,13 +423,7 @@ func (s *Store) insertDailyGoalRollups(ctx context.Context, siteID uuid.UUID, st
 	return nil
 }
 
-func (s *Store) insertMonthlyGoalRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
-	if end.Before(start) {
-		return nil
-	}
-	endExclusive := end.AddDate(0, 1, 0)
-
-	_, err := s.db.ExecContext(ctx, `
+const monthlyGoalRollupSQL = `
 		INSERT INTO goal_rollups_monthly (site_id, goal_id, bucket, conversions)
 		SELECT
 			g.site_id,
@@ -429,7 +432,7 @@ func (s *Store) insertMonthlyGoalRollups(ctx context.Context, siteID uuid.UUID, 
 			COUNT(DISTINCT h.session_id) as conversions
 		FROM goals g
 		JOIN hits h ON h.site_id = g.site_id AND g.type = 'path' AND h.path = g.value
-		WHERE g.site_id = ? AND h.timestamp >= ? AND h.timestamp < ?
+		%s
 		GROUP BY g.site_id, g.id, bucket
 		UNION ALL
 		SELECT
@@ -439,11 +442,23 @@ func (s *Store) insertMonthlyGoalRollups(ctx context.Context, siteID uuid.UUID, 
 			COUNT(DISTINCT e.session_id) as conversions
 		FROM goals g
 		JOIN events e ON e.site_id = g.site_id AND g.type = 'event' AND e.name = g.value
-		WHERE g.site_id = ? AND e.timestamp >= ? AND e.timestamp < ?
+		%s
 		GROUP BY g.site_id, g.id, bucket
 		ON CONFLICT (site_id, goal_id, bucket) DO UPDATE SET
 			conversions = EXCLUDED.conversions
-	`, siteID, start, endExclusive, siteID, start, endExclusive)
+	`
+
+func (s *Store) insertMonthlyGoalRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
+	if end.Before(start) {
+		return nil
+	}
+	endExclusive := end.AddDate(0, 1, 0)
+
+	query := fmt.Sprintf(monthlyGoalRollupSQL,
+		"WHERE g.site_id = ? AND h.timestamp >= ? AND h.timestamp < ?",
+		"WHERE g.site_id = ? AND e.timestamp >= ? AND e.timestamp < ?",
+	)
+	_, err := s.db.ExecContext(ctx, query, siteID, start, endExclusive, siteID, start, endExclusive)
 	if err != nil {
 		return fmt.Errorf("failed to insert monthly goal rollups: %w", err)
 	}
