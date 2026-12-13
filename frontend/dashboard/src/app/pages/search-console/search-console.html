@@ -3,6 +3,7 @@
     <p-tabs class="hk-page-tabs" [value]="tab()" (valueChange)="changeTab($event)" [scrollable]="true">
         <p-tablist [pt]="{ tabList: { 'aria-label': 'nav.googleSearchConsole' | transloco } }">
             <p-tab value="performance" class="min-h-11"> <i class="pi pi-chart-line hidden sm:inline" aria-hidden="true"></i>{{ 'searchConsole.performance' | transloco }} </p-tab>
+            <p-tab value="explore" class="min-h-11"> <i class="pi pi-search hidden sm:inline" aria-hidden="true"></i>{{ 'searchConsole.explore.title' | transloco }} </p-tab>
             @if (canConfigure()) {
             <p-tab value="connection" class="min-h-11"> <i class="pi pi-link hidden sm:inline" aria-hidden="true"></i>{{ 'integration.googleSearchConsole.labels.connection' | transloco }} </p-tab>
             }
@@ -25,6 +26,11 @@
                     <app-search-console-drilldown [active]="tab() === 'performance'" [from]="period.from" [to]="period.to" [path]="filter('path')" [country]="filter('country')" [device]="filter('device')" [refreshKey]="refreshKey()" />
                     }
                 </section>
+            </p-tabpanel>
+            <p-tabpanel value="explore">
+                @if (tab() === 'explore') {
+                <app-search-console-explore />
+                }
             </p-tabpanel>
             @if (canConfigure()) {
             <p-tabpanel value="connection">

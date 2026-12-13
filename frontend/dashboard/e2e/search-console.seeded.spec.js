@@ -56,6 +56,8 @@ test("keeps legacy Connection and Performance keyboard accessible on a narrow da
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await connection.focus();
     await page.keyboard.press("ArrowLeft");
+    await expect(page.getByRole("tab", { name: "Erkunden", exact: true })).toBeFocused();
+    await page.keyboard.press("ArrowLeft");
     const performance = page.getByRole("tab", { name: "Leistung", exact: true });
     await expect(performance).toBeFocused();
     await page.keyboard.press("Enter");

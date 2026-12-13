@@ -1,0 +1,59 @@
+:host {
+    display: block;
+    min-width: 0;
+}
+
+.date-field {
+    display: grid;
+    min-width: 0;
+    gap: 0.25rem;
+    font-size: 0.875rem;
+}
+
+button,
+input {
+    min-height: 2.75rem;
+}
+
+table {
+    width: 100%;
+    font-size: 0.875rem;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+    padding: 0.375rem 0.625rem;
+    border-bottom: 1px solid var(--p-content-border-color);
+}
+
+th:first-child {
+    text-align: start;
+    min-width: 11rem;
+    max-width: 28rem;
+    overflow-wrap: anywhere;
+}
+
+tbody th {
+    font-weight: 500;
+}
+
+th button {
+    cursor: pointer;
+    text-align: inherit;
+    max-width: 100%;
+}
+
+thead button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+th button:focus-visible,
+summary:focus-visible,
+[role="region"]:focus-visible {
+    outline: 2px solid var(--p-primary-color);
+    outline-offset: -2px;
+}

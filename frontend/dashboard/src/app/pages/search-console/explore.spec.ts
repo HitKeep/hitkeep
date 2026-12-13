@@ -1,0 +1,402 @@
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { signal } from '@angular/core';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { provideRouter } from '@angular/router';
+import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
+import { provideTranslocoLocale } from '@jsverse/transloco-locale';
+import { of, Subject, throwError } from 'rxjs';
+import { vi } from 'vitest';
+import { SeriesChart } from '@features/analytics/components/series-chart';
+import { SiteAnnotationsService } from '@features/annotations/site-annotations.service';
+import { SiteService } from '@features/sites/services/site.service';
+import { GoogleSearchConsoleService } from '@services/google-search-console.service';
+import { PermissionService } from '@services/permission.service';
+import { PacificRange, RefreshStatus, ReportTable, SearchConsoleExploreService, WebReport, WebScope } from '@services/search-console-explore.service';
+import { ShareService } from '@services/share.service';
+import { TeamService } from '@services/team.service';
+import de from '../../../../public/i18n/de.json';
+import en from '../../../../public/i18n/en.json';
+import { SearchConsoleExplore } from './explore';
+import { injectExploreRefresh } from './explore-refresh';
+import { canFilter, injectExploreReport, settledWeek, validRange } from './explore-report';
+
+const mapping = { site_id: 'site', team_id: 'team', can_manage: true, mapped: true, mapped_at: '2026-05-01T00:00:00Z', property_uri: 'sc-domain:example.test' };
+const metrics = { clicks: 3, impressions: 15, ctr: 0.2, average_position: null };
+const coverage = { covered_days: 7, empty_days: 0, missing_days: 0, unsupported_days: 0, partial: false, truncated: false, last_imported_at: '2026-06-09T00:00:00Z', last_published_at: '2026-06-09T01:00:00Z' };
+const week = { from: '2026-06-01', to: '2026-06-07' };
+const idle: RefreshStatus = { site_id: 'site', property_uri: mapping.property_uri, scope: 'overall', mapping_revision: 'revision', state: 'idle', max_date: week.to, completed_cells: 0, total_cells: 0 };
+const pending: RefreshStatus = { ...idle, state: 'pending', start_date: week.from, end_date: week.to, generation: 'run', completed_cells: 8, total_cells: 56 };
+
+function snapshot(scope: WebScope, range: PacificRange, options?: ReportTable): WebReport {
+    const ai = scope === 'generativeAi';
+    const query = options?.table === 'queries';
+    return {
+        data_source: 'google_search_console',
+        scope,
+        ...range,
+        coverage: { ...coverage, dataset: 'property' },
+        overview: metrics,
+        previous: null,
+        series: [{ date: range.from, status: 'available', metrics }],
+        table: options
+            ? {
+                  name: options.table,
+                  limit: options.limit,
+                  offset: options.offset,
+                  has_more: options.offset === 0,
+                  coverage: { ...coverage, dataset: options.table, partial: query },
+                  rows: [{ value: query ? 'exact query' : ai ? 'https://example.test/ai' : 'https://example.test/web', ...metrics }]
+              }
+            : null
+    };
+}
+
+describe('Explore', () => {
+    const getSiteMapping = vi.fn<GoogleSearchConsoleService['getSiteMapping']>();
+    const performance = vi.fn<SearchConsoleExploreService['performance']>();
+    const status = vi.fn<SearchConsoleExploreService['status']>();
+    const refresh = vi.fn<SearchConsoleExploreService['refresh']>();
+
+    function role(admin: boolean) {
+        TestBed.inject(PermissionService).applyPermissions({ instance_role: 'user', active_team_id: 'team', active_team_role: admin ? 'member' : 'owner', permissions: { site: admin ? 'admin' : 'viewer' } });
+    }
+
+    function open(manager = false) {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-06-10T12:00:00Z'));
+        role(manager);
+        const view = TestBed.runInInjectionContext(() => injectExploreReport());
+        const sync = TestBed.runInInjectionContext(() => injectExploreRefresh(view));
+        TestBed.tick();
+        return { view, sync };
+    }
+
+    beforeEach(() => {
+        vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+        getSiteMapping.mockReset().mockReturnValue(of(mapping));
+        performance.mockReset().mockImplementation((_site, scope, range, _filters, options) => of(snapshot(scope, range, options)));
+        status.mockReset().mockReturnValue(of(idle));
+        refresh.mockReset().mockReturnValue(of(pending));
+        TestBed.configureTestingModule({
+            imports: [
+                SearchConsoleExplore,
+                TranslocoTestingModule.forRoot({
+                    langs: { en, de },
+                    preloadLangs: true,
+                    translocoConfig: { availableLangs: ['en', 'de'], defaultLang: 'en', reRenderOnLangChange: true }
+                })
+            ],
+            providers: [
+                provideRouter([]),
+                provideHttpClient(),
+                provideHttpClientTesting(),
+                { provide: SiteAnnotationsService, useValue: { annotations: signal([]), canWrite: signal(false), load: vi.fn() } },
+                provideTranslocoLocale({ defaultLocale: 'en-US', langToLocaleMapping: { en: 'en-US', de: 'de-DE' } }),
+                { provide: GoogleSearchConsoleService, useValue: { getSiteMapping } },
+                { provide: SearchConsoleExploreService, useValue: { performance, status, refresh } }
+            ]
+        });
+        TestBed.inject(TeamService).activeTeamId.set('team');
+        TestBed.inject(SiteService).activeSite.set({ id: 'site', user_id: 'user', domain: 'example.test', created_at: '2026-01-01T00:00:00Z' });
+        role(false);
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    });
+
+    it('uses settled Pacific days across midnight and DST, rejects overlong or clipped requests', () => {
+        expect(settledWeek(new Date('2026-03-11T06:59:00Z'))).toEqual({ from: '2026-03-01', to: '2026-03-07' });
+        expect(settledWeek(new Date('2026-03-11T07:00:00Z'))).toEqual({ from: '2026-03-02', to: '2026-03-08' });
+        expect(validRange({ from: '2026-01-01', to: '2026-03-31' }, week.to)).toBe(true);
+        expect(validRange({ from: '2026-01-01', to: '2026-04-01' }, week.to)).toBe(false);
+        expect(validRange(week, week.to, '2026-06-02')).toBe(false);
+        expect(validRange(week, '2026-06-06')).toBe(false);
+        expect(canFilter('queries', 'é'.repeat(1025))).toBe(false);
+        expect(canFilter('pages', 'https://user@example.test/')).toBe(false);
+        expect(canFilter('appearance', 'VIDEO')).toBe(false);
+    });
+
+    it('never reads manager endpoints with only team authority or a read-only mapping', () => {
+        const { view, sync } = open();
+        expect(view.report()?.overview).toEqual(metrics);
+        sync.start();
+        expect(status).not.toHaveBeenCalled();
+        getSiteMapping.mockReturnValue(of({ ...mapping, can_manage: false }));
+        role(true);
+        TestBed.tick();
+        sync.start();
+        expect(status).not.toHaveBeenCalled();
+        expect(refresh).not.toHaveBeenCalled();
+        TestBed.inject(ShareService).setToken('share');
+        expect(view.report()).toBeNull();
+    });
+
+    it('keeps exact filters reversible, resets ranking and removes unsupported filters and sorts on AI', () => {
+        const { view } = open();
+        view.changeTable({ offset: 50, limit: 50, sort: 'average_position' });
+        TestBed.tick();
+        expect(view.page()?.offset).toBe(50);
+        view.filter('queries', '  exact Query  ');
+        view.changeTable({ table: 'pages' });
+        view.filter('pages', 'https://example.test/web');
+        TestBed.tick();
+        expect(performance).toHaveBeenLastCalledWith('site', 'overall', week, { query: '  exact Query  ', page: 'https://example.test/web' }, expect.objectContaining({ offset: 0, limit: 50 }));
+        view.filter('queries');
+        TestBed.tick();
+        expect(view.activeFilters()).toEqual([{ dimension: 'pages', value: 'https://example.test/web' }]);
+        view.scope.set('generativeAi');
+        expect(view.page()).toBeNull();
+        view.filter('queries', 'unsupported');
+        TestBed.tick();
+        expect(performance).toHaveBeenLastCalledWith('site', 'generativeAi', week, {}, { table: 'pages', sort: 'clicks', direction: 'desc', limit: 25, offset: 0 });
+        expect(view.page()?.rows[0].value).toBe('https://example.test/ai');
+        expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it('discards results and exact filters if the same property was mapped again during the report', () => {
+        const { view } = open();
+        const late = new Subject<WebReport>();
+        performance.mockReturnValueOnce(late);
+        view.filter('queries', 'old');
+        TestBed.tick();
+        getSiteMapping.mockReturnValue(of({ ...mapping, mapped_at: '2026-06-08T00:00:00Z' }));
+        late.next(snapshot('overall', week));
+        expect(view.report()).toBeNull();
+        expect(view.activeFilters()).toEqual([]);
+        TestBed.tick();
+        expect(performance).toHaveBeenLastCalledWith('site', 'overall', week, {}, expect.any(Object));
+    });
+
+    it('retains the same report on local reload and drops late responses on team change', () => {
+        const { view } = open();
+        const late = new Subject<WebReport>();
+        performance.mockReturnValueOnce(late);
+        view.reload();
+        TestBed.tick();
+        expect(view.report()?.overview).toEqual(metrics);
+        TestBed.inject(TeamService).activeTeamId.set('another');
+        expect(view.report()).toBeNull();
+        late.next(snapshot('overall', week));
+        TestBed.tick();
+        expect(late.observed).toBe(false);
+        expect(view.report()).toBeNull();
+    });
+
+    it('falls back to a local overview after table failure and clears everything on denied access', () => {
+        const { view } = open();
+        performance.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500 })));
+        view.reload();
+        TestBed.tick();
+        expect(performance).toHaveBeenLastCalledWith('site', 'overall', week, {}, undefined);
+        expect(view.report()?.overview).toEqual(metrics);
+        expect(view.page()).toBeNull();
+        performance.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 403 })));
+        view.reload();
+        TestBed.tick();
+        expect(performance).toHaveBeenCalledTimes(4);
+        expect(view.target()).toBeNull();
+        expect(view.report()).toBeNull();
+    });
+
+    it('still reads published history when refresh is disconnected and never shows server text', () => {
+        status.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 412, error: 'private diagnostics' })));
+        const { view, sync } = open(true);
+        expect(sync.notice()).toBe('searchConsole.explore.disconnected');
+        expect(view.report()?.overview).toEqual(metrics);
+        sync.start();
+        expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it('keeps a pending window explicit and refuses refresh after retention excludes those dates', () => {
+        status.mockReturnValue(of({ ...pending, start_date: '2026-05-31', min_date: '2026-06-01' }));
+        const { view, sync } = open(true);
+        expect(sync.resume()).toBe(false);
+        sync.usePending();
+        expect(view.range().from).toBe('2026-05-31');
+        expect(sync.resume()).toBe(true);
+        expect(sync.inBounds()).toBe(false);
+        sync.start();
+        expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it('only continues a user-started generation, keeps the prior result and reloads after publication', () => {
+        const { view, sync } = open(true);
+        expect(status).toHaveBeenCalledTimes(1);
+        expect(refresh).not.toHaveBeenCalled();
+        refresh.mockReturnValueOnce(of(pending)).mockReturnValueOnce(of({ ...pending, state: 'succeeded', completed_cells: 56 }));
+        sync.start();
+        sync.start();
+        expect(refresh).toHaveBeenCalledTimes(1);
+        expect(refresh).toHaveBeenCalledWith('site', { scope: 'overall', mapping_revision: 'revision', start_date: week.from, end_date: week.to });
+        expect(view.page()?.rows[0].value).toBe('exact query');
+        vi.advanceTimersByTime(300);
+        TestBed.tick();
+        expect(refresh).toHaveBeenCalledTimes(2);
+        expect(refresh).toHaveBeenLastCalledWith('site', { scope: 'overall', mapping_revision: 'revision', generation: 'run' });
+        expect(performance).toHaveBeenCalledTimes(2);
+        expect(sync.running()).toBe(false);
+    });
+
+    it('resumes from a fresh GET, ignores a different generation and never replays a failed write', () => {
+        status.mockReturnValue(of(pending));
+        const { sync } = open(true);
+        expect(sync.resume()).toBe(true);
+        refresh.mockReturnValueOnce(of({ ...pending, generation: 'different' }));
+        sync.start();
+        expect(status).toHaveBeenCalledTimes(2);
+        expect(refresh).toHaveBeenCalledWith('site', { scope: 'overall', mapping_revision: 'revision', generation: 'run' });
+        vi.advanceTimersByTime(1000);
+        expect(refresh).toHaveBeenCalledTimes(1);
+        expect(sync.status()).toBeNull();
+        sync.check();
+        TestBed.tick();
+        refresh.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
+        sync.start();
+        vi.advanceTimersByTime(60000);
+        expect(refresh).toHaveBeenCalledTimes(2);
+        expect(sync.running()).toBe(false);
+        expect(sync.status()).toBeNull();
+    });
+
+    it('does not replace unexpected work or post after a mapping revision change', () => {
+        const { view, sync } = open(true);
+        status.mockReturnValue(of(pending));
+        sync.start();
+        expect(sync.resume()).toBe(true);
+        status.mockReturnValue(of({ ...pending, mapping_revision: 'changed' }));
+        sync.start();
+        expect(refresh).not.toHaveBeenCalled();
+        expect(view.report()).toBeNull();
+        expect(view.target()).toBeNull();
+    });
+
+    it('honors quota backoff across ranges and never treats failures as pending', () => {
+        const { view, sync } = open(true);
+        refresh.mockReturnValue(of({ ...pending, state: 'failed', error_category: 'quota_limited', next_retry_at: '2026-06-10T13:00:00Z' }));
+        sync.start();
+        view.setRange({ from: '2026-06-02', to: week.to });
+        TestBed.tick();
+        vi.advanceTimersByTime(60000);
+        sync.start();
+        expect(sync.running()).toBe(false);
+        expect(sync.failure()).toBe('integration.googleSearchConsole.sync.quota_limited');
+        expect(refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['hidden', 'deadline', 'role', 'site', 'scope'] as const)('cancels an outstanding step on %s and ignores late progress', (reason) => {
+        const { view, sync } = open(true);
+        const late = new Subject<RefreshStatus>();
+        refresh.mockReturnValueOnce(late);
+        sync.start();
+        expect(late.observed).toBe(true);
+        if (reason === 'hidden') {
+            vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+            document.dispatchEvent(new Event('visibilitychange'));
+        } else if (reason === 'deadline') vi.advanceTimersByTime(60000);
+        else if (reason === 'role') role(false);
+        else if (reason === 'site') TestBed.inject(SiteService).activeSite.set(null);
+        else {
+            status.mockReturnValue(of({ ...idle, scope: 'generativeAi' }));
+            view.scope.set('generativeAi');
+        }
+        TestBed.tick();
+        expect(late.observed).toBe(false);
+        late.next(pending);
+        vi.advanceTimersByTime(60000);
+        expect(refresh).toHaveBeenCalledTimes(1);
+        expect(sync.running()).toBe(false);
+    });
+
+    it('lets managers pause by leaving the view without continuing an in-flight request', async () => {
+        role(true);
+        status.mockReturnValue(of({ ...idle, max_date: settledWeek().to }));
+        const step = new Subject<RefreshStatus>();
+        refresh.mockReturnValueOnce(step);
+        const fixture = TestBed.createComponent(SearchConsoleExplore);
+        await fixture.whenStable();
+        const el: HTMLElement = fixture.nativeElement;
+        expect(refresh).not.toHaveBeenCalled();
+        const start = Array.from(el.querySelectorAll('button')).find((button) => button.textContent?.includes(en.searchConsole.explore.refresh));
+        start!.click();
+        expect(step.observed).toBe(true);
+        fixture.destroy();
+        expect(step.observed).toBe(false);
+        expect(refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it('exposes server ordering and a reversible exact row filter without appearance drilldowns', async () => {
+        const fixture = TestBed.createComponent(SearchConsoleExplore);
+        await fixture.whenStable();
+        const el: HTMLElement = fixture.nativeElement;
+        el.querySelector<HTMLButtonElement>('th[aria-sort="descending"] button')!.click();
+        await fixture.whenStable();
+        expect(performance).toHaveBeenLastCalledWith('site', 'overall', expect.any(Object), {}, expect.objectContaining({ sort: 'clicks', direction: 'asc' }));
+        el.querySelector<HTMLButtonElement>('button[aria-describedby="explore-filter-hint"]')!.click();
+        await fixture.whenStable();
+        expect(performance).toHaveBeenLastCalledWith('site', 'overall', expect.any(Object), { query: 'exact query' }, expect.any(Object));
+        const appearance = Array.from(el.querySelectorAll('button')).find((button) => button.textContent?.trim() === en.searchConsole.explore.appearance);
+        expect(appearance?.disabled).toBe(true);
+        el.querySelector<HTMLButtonElement>('app-filter-chip-row button')!.click();
+        await fixture.whenStable();
+        expect(appearance?.disabled).toBe(false);
+        expect(performance).toHaveBeenLastCalledWith('site', 'overall', expect.any(Object), {}, expect.any(Object));
+    });
+
+    it('compares only the returned overview even when the query panel omits anonymous rows', async () => {
+        performance.mockImplementation((_site, scope, range, _filters, options) => {
+            const result = snapshot(scope, range, options);
+            result.previous = { from: '2026-05-25', to: '2026-05-31', overview: { clicks: 0, impressions: 0, average_position: null, ctr: null } };
+            return of(result);
+        });
+        const fixture = TestBed.createComponent(SearchConsoleExplore);
+        await fixture.whenStable();
+        const el: HTMLElement = fixture.nativeElement;
+        expect(el.textContent).toContain(en.searchConsole.explore.anonymous);
+        expect(el.querySelector('app-kpi-card')?.textContent).toContain(en.comparison.previousPeriod + ' · 0');
+        expect(el.textContent).not.toContain(en.searchConsole.explore.noComparison);
+        expect(el.querySelectorAll('app-kpi-card')[3].textContent).toContain('—');
+    });
+
+    it('renders unavailable and empty days distinctly, excludes AI position and updates localized labels', async () => {
+        performance.mockImplementation((_site, scope, range, _filters, options) => {
+            const result = snapshot(scope, range, options);
+            result.coverage = { ...result.coverage, covered_days: 1, empty_days: 1, missing_days: 6, partial: true };
+            result.overview = { clicks: 0, impressions: 0, ctr: null, average_position: null };
+            result.series = [
+                { date: range.from, status: 'missing', metrics: null },
+                { date: range.to, status: 'empty', metrics: result.overview }
+            ];
+            return of(result);
+        });
+        const fixture = TestBed.createComponent(SearchConsoleExplore);
+        await fixture.whenStable();
+        const el: HTMLElement = fixture.nativeElement;
+        expect(el.querySelectorAll('app-kpi-card')).toHaveLength(4);
+        expect(el.textContent).toContain(en.searchConsole.explore.noComparison);
+        expect(el.textContent).toContain(en.searchConsole.explore.missing);
+        expect(el.textContent).toContain(en.searchConsole.explore.empty);
+        expect(el.textContent).not.toContain(en.searchConsole.explore.quota);
+        const chart = (): SeriesChart => fixture.debugElement.query(By.directive(SeriesChart)).componentInstance;
+        expect(
+            chart()
+                .data()
+                .map((point) => point['clicks'])
+        ).toEqual([null, 0]);
+        const button = (name: string) => Array.from(el.querySelectorAll('button')).find((item) => item.textContent?.trim() === name);
+        button(en.searchConsole.explore.generativeAi)!.click();
+        await fixture.whenStable();
+        expect(el.textContent).toContain(en.searchConsole.explore.ai);
+        expect(button(en.searchConsole.explore.queries)?.disabled).toBe(true);
+        expect(el.querySelectorAll('app-kpi-card')).toHaveLength(3);
+        expect(el.textContent).not.toContain(en.searchConsole.kpis.position);
+        TestBed.inject(TranslocoService).setActiveLang('de');
+        await fixture.whenStable();
+        expect(el.textContent).toContain(de.searchConsole.explore.ai);
+        expect(chart().series()[0].label).toBe(de.searchConsole.kpis.clicks);
+        expect(status).not.toHaveBeenCalled();
+    });
+});
