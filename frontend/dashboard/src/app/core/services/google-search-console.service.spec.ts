@@ -46,13 +46,13 @@ describe('GoogleSearchConsoleService', () => {
     it('starts OAuth with a local return path', () => {
         let authURL = '';
 
-        service.connect('team-1', '/integration/google-search-console').subscribe((response) => {
+        service.connect('team-1', '/search-console?tab=connection').subscribe((response) => {
             authURL = response.auth_url;
         });
 
         const req = httpMock.expectOne('/api/user/teams/team-1/integrations/google-search-console/connect');
         expect(req.request.method).toBe('POST');
-        expect(req.request.body).toEqual({ return_path: '/integration/google-search-console' });
+        expect(req.request.body).toEqual({ return_path: '/search-console?tab=connection' });
         req.flush({ auth_url: 'https://accounts.example.test/oauth' });
 
         expect(authURL).toBe('https://accounts.example.test/oauth');

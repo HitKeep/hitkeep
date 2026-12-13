@@ -426,29 +426,21 @@ describe('MainLayout', () => {
         expect(hasTeamLink).toBeFalsy();
     });
 
-    it('should show Search Console setup navigation for team owner/admin role', () => {
-        const navLinks = Array.from(fixture.nativeElement.querySelectorAll('nav a')) as HTMLElement[];
-        const hasSearchConsoleLink = navLinks.some((link: HTMLElement) => link.getAttribute('href') === '/integration/google-search-console');
-        expect(hasSearchConsoleLink).toBeTruthy();
-    });
-
-    it('should hide Search Console setup navigation for team member role', () => {
-        const teamService = TestBed.inject(TeamService);
-        teamService.teams.set([
-            {
-                id: '00000000-0000-0000-0000-000000000001',
-                name: 'Alpha Team',
-                logo_url: '',
-                role: 'member',
-                created_at: '2026-01-01T00:00:00Z'
-            }
-        ]);
-        teamService.activeTeamId.set('00000000-0000-0000-0000-000000000001');
+    it('shows one Search Console link to private site viewers and hides it when access is lost', () => {
+        const permissions = TestBed.inject(PermissionService);
+        TestBed.inject(SiteService).applySites([{ id: 'site', user_id: 'user', domain: 'viewer.example.test', created_at: '2026-01-01T00:00:00Z' }]);
+        permissions.applyPermissions({ instance_role: 'user', active_team_role: 'member', permissions: { site: 'viewer' } });
         fixture.detectChanges();
-
-        const navLinks = Array.from(fixture.nativeElement.querySelectorAll('nav a')) as HTMLElement[];
-        const hasSearchConsoleLink = navLinks.some((link: HTMLElement) => link.getAttribute('href') === '/integration/google-search-console');
-        expect(hasSearchConsoleLink).toBeFalsy();
+        const link = () => fixture.nativeElement.querySelector('nav a[href="/search-console"]');
+        expect(link()).toBeTruthy();
+        expect(fixture.nativeElement.querySelector('nav a[href="/integration/google-search-console"]')).toBeNull();
+        TestBed.inject(ShareService).setToken('share-token');
+        fixture.detectChanges();
+        expect(link()).toBeNull();
+        TestBed.inject(ShareService).clear();
+        permissions.applyPermissions({ instance_role: 'user', active_team_role: 'admin', permissions: {} });
+        fixture.detectChanges();
+        expect(link()).toBeNull();
     });
 
     it('should show Import & Export navigation to site viewers through the smart hub route', () => {

@@ -1,9 +1,13 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { RouterLink, provideRouter } from '@angular/router';
-import { TranslocoTestingModule } from '@jsverse/transloco';
+import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
-import { of } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { PermissionService } from '@services/permission.service';
+import { SiteService } from '@features/sites/services/site.service';
+import { TeamService } from '@services/team.service';
 import { vi } from 'vitest';
 
 import { GoogleSearchConsoleService } from '@services/google-search-console.service';
@@ -57,6 +61,7 @@ describe('SearchConsoleDrilldown', () => {
                 TranslocoTestingModule.forRoot({
                     langs: {
                         en: {
+                            nav: { overview: 'Overview' },
                             common: {
                                 empty: {
                                     noDataTitle: 'No data',
@@ -100,6 +105,8 @@ describe('SearchConsoleDrilldown', () => {
                                 },
                                 states: {
                                     pending: 'Search Console data is being imported.',
+                                    loading: 'Loading Search Console data',
+                                    partial: 'Some data could not be refreshed.',
                                     empty: 'No Search Console rows match this range.',
                                     error: 'Could not load Search Console data.'
                                 },
@@ -110,10 +117,12 @@ describe('SearchConsoleDrilldown', () => {
                                     action: 'Set up Search Console'
                                 }
                             }
-                        }
+                        },
+                        de: { searchConsole: { kpis: { clicks: 'Klicks', impressions: 'Impressionen' }, title: 'Search Console', open: 'Search Console öffnen' } }
                     },
                     translocoConfig: {
-                        availableLangs: ['en'],
+                        availableLangs: ['en', 'de'],
+                        reRenderOnLangChange: true,
                         defaultLang: 'en'
                     }
                 })
@@ -121,6 +130,7 @@ describe('SearchConsoleDrilldown', () => {
             providers: [
                 { provide: GoogleSearchConsoleService, useValue: service },
                 provideRouter([]),
+                provideHttpClient(),
                 provideTranslocoLocale({
                     defaultLocale: 'en-US',
                     langToLocaleMapping: {
@@ -129,12 +139,13 @@ describe('SearchConsoleDrilldown', () => {
                 })
             ]
         }).compileComponents();
+        TestBed.inject(TeamService).activeTeamId.set('team-1');
+        TestBed.inject(SiteService).activeSite.set({ id: 'site-1', domain: 'example.com', user_id: 'user-1', created_at: '2026-01-01T00:00:00Z' });
+        TestBed.inject(PermissionService).applyPermissions({ instance_role: 'user', permissions: { 'site-1': 'viewer' } });
     });
 
     it('renders Search Console KPIs and top rows for a mapped site', async () => {
         fixture = TestBed.createComponent(SearchConsoleDrilldown);
-        fixture.componentRef.setInput('siteId', 'site-1');
-        fixture.componentRef.setInput('siteDomain', 'example.com');
         fixture.componentRef.setInput('from', '2026-05-01T00:00:00Z');
         fixture.componentRef.setInput('to', '2026-05-05T00:00:00Z');
         fixture.detectChanges();
@@ -180,13 +191,12 @@ describe('SearchConsoleDrilldown', () => {
         service.getPages.mockReturnValue(of({ rows: [] }));
         service.getBreakdown.mockReturnValue(of({ rows: [] }));
         fixture = TestBed.createComponent(SearchConsoleDrilldown);
-        fixture.componentRef.setInput('siteId', 'site-1');
         fixture.componentRef.setInput('from', '2026-05-01T23:00:00Z');
         fixture.componentRef.setInput('to', '2026-05-05T22:59:59Z');
         fixture.detectChanges();
         await fixture.whenStable();
         expect(fixture.nativeElement.querySelectorAll('app-kpi-card')).toHaveLength(4);
-        expect(fixture.nativeElement.querySelector('[data-testid="search-console-empty"]')).toBeTruthy();
+        expect(fixture.nativeElement.querySelector('[data-testid="search-console-empty"]').getAttribute('role')).toBe('status');
         expect(fixture.nativeElement.querySelector('app-series-chart, app-metric-card-group')).toBeNull();
         expect(fixture.nativeElement.textContent).toContain('UTC');
 
@@ -213,8 +223,6 @@ describe('SearchConsoleDrilldown', () => {
 
     it('uses the shared metric card pattern without unsupported Search Console groups', async () => {
         fixture = TestBed.createComponent(SearchConsoleDrilldown);
-        fixture.componentRef.setInput('siteId', 'site-1');
-        fixture.componentRef.setInput('siteDomain', 'example.com');
         fixture.componentRef.setInput('from', '2026-05-01T00:00:00Z');
         fixture.componentRef.setInput('to', '2026-05-05T00:00:00Z');
         fixture.detectChanges();
@@ -234,8 +242,6 @@ describe('SearchConsoleDrilldown', () => {
 
     it('shows the dashboard date range and Search Console-supported filters', async () => {
         fixture = TestBed.createComponent(SearchConsoleDrilldown);
-        fixture.componentRef.setInput('siteId', 'site-1');
-        fixture.componentRef.setInput('siteDomain', 'example.com');
         fixture.componentRef.setInput('from', '2026-05-01T00:00:00Z');
         fixture.componentRef.setInput('to', '2026-05-05T00:00:00Z');
         fixture.componentRef.setInput('path', '/docs');
@@ -262,7 +268,6 @@ describe('SearchConsoleDrilldown', () => {
 
     it('reloads reports when the dashboard refresh token changes', async () => {
         fixture = TestBed.createComponent(SearchConsoleDrilldown);
-        fixture.componentRef.setInput('siteId', 'site-1');
         fixture.componentRef.setInput('from', '2026-05-01T00:00:00Z');
         fixture.componentRef.setInput('to', '2026-05-05T00:00:00Z');
         fixture.componentRef.setInput('refreshKey', 0);
@@ -277,12 +282,11 @@ describe('SearchConsoleDrilldown', () => {
         await fixture.whenStable();
 
         expect(service.getOverview).toHaveBeenCalledTimes(2);
-        expect(service.getSiteMapping).toHaveBeenCalledTimes(1);
+        expect(service.getSiteMapping).toHaveBeenCalledTimes(2);
     });
 
-    it('reloads reports without re-fetching mapping when filters change', async () => {
+    it('revalidates the mapping before applying filters', async () => {
         fixture = TestBed.createComponent(SearchConsoleDrilldown);
-        fixture.componentRef.setInput('siteId', 'site-1');
         fixture.componentRef.setInput('from', '2026-05-01T00:00:00Z');
         fixture.componentRef.setInput('to', '2026-05-05T00:00:00Z');
         fixture.detectChanges();
@@ -295,7 +299,7 @@ describe('SearchConsoleDrilldown', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        expect(service.getSiteMapping).not.toHaveBeenCalled();
+        expect(service.getSiteMapping).toHaveBeenCalledTimes(1);
         expect(service.getOverview).toHaveBeenCalledWith('site-1', {
             from: '2026-05-01T00:00:00Z',
             to: '2026-05-05T00:00:00Z',
@@ -308,7 +312,6 @@ describe('SearchConsoleDrilldown', () => {
     it('shows an operator note for readonly unmapped sites without calling report APIs', async () => {
         service.getSiteMapping.mockReturnValueOnce(of({ site_id: 'site-1', team_id: 'team-1', mapped: false, can_manage: false }));
         fixture = TestBed.createComponent(SearchConsoleDrilldown);
-        fixture.componentRef.setInput('siteId', 'site-1');
         fixture.componentRef.setInput('from', '2026-05-01T00:00:00Z');
         fixture.componentRef.setInput('to', '2026-05-05T00:00:00Z');
         fixture.detectChanges();
@@ -323,9 +326,9 @@ describe('SearchConsoleDrilldown', () => {
     });
 
     it('shows a setup link for managers when the site is not mapped', async () => {
+        TestBed.inject(PermissionService).applyPermissions({ instance_role: 'user', permissions: { 'site-1': 'admin' } });
         service.getSiteMapping.mockReturnValueOnce(of({ site_id: 'site-1', team_id: 'team-1', mapped: false, can_manage: true }));
         fixture = TestBed.createComponent(SearchConsoleDrilldown);
-        fixture.componentRef.setInput('siteId', 'site-1');
         fixture.componentRef.setInput('from', '2026-05-01T00:00:00Z');
         fixture.componentRef.setInput('to', '2026-05-05T00:00:00Z');
         fixture.detectChanges();
@@ -336,14 +339,152 @@ describe('SearchConsoleDrilldown', () => {
         const action = fixture.debugElement.query(By.css('[data-testid="search-console-setup-action"]'));
         expect(action).not.toBeNull();
         const routerLink = action.injector.get(RouterLink);
-        expect(routerLink.urlTree?.toString()).toBe('/integration/google-search-console');
+        expect(routerLink.urlTree?.toString()).toBe('/search-console?tab=connection');
         expect(service.getOverview).not.toHaveBeenCalled();
+    });
+
+    function openReport() {
+        fixture = TestBed.createComponent(SearchConsoleDrilldown);
+        fixture.componentRef.setInput('from', '2026-05-01T00:00:00Z');
+        fixture.componentRef.setInput('to', '2026-05-05T00:00:00Z');
+        return fixture.whenStable();
+    }
+
+    it('localizes compact values without loading the detail panels or fetching again on language change', async () => {
+        service.getOverview.mockReturnValue(of({ clicks: 12345, impressions: 50000, ctr: 0.2469, average_position: 8 }));
+        fixture = TestBed.createComponent(SearchConsoleDrilldown);
+        fixture.componentRef.setInput('compact', true);
+        fixture.componentRef.setInput('from', '2026-05-01T00:00:00Z');
+        fixture.componentRef.setInput('to', '2026-05-05T00:00:00Z');
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).toContain('12,345');
+        TestBed.inject(TranslocoService).setActiveLang('de');
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).toContain('12.345');
+        expect(fixture.nativeElement.textContent).toContain('Klicks');
+        expect(service.getOverview).toHaveBeenCalledTimes(1);
+        expect(service.getSeries).not.toHaveBeenCalled();
+    });
+
+    it('keeps only the same property and filter results while independent panels refresh or fail', async () => {
+        await openReport();
+        const pending = new Subject();
+        service.getQueries.mockReturnValueOnce(pending);
+        service.getPages.mockReturnValue(throwError(() => new Error('private provider text')));
+        fixture.componentRef.setInput('refreshKey', 1);
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).toContain('hitkeep analytics');
+        expect(fixture.nativeElement.querySelector('[aria-busy="true"]')).toBeTruthy();
+        expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent).toContain('Loading Search Console data');
+        pending.error(new Error('private provider text'));
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).toContain('hitkeep analytics');
+        expect(fixture.nativeElement.textContent).not.toContain('private provider text');
+        expect(fixture.nativeElement.querySelector('[data-testid="search-console-partial"]').textContent).toContain('Top pages');
+
+        service.getQueries.mockReturnValue(throwError(() => new Error('unavailable')));
+        fixture.componentRef.setInput('path', '/new');
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).not.toContain('hitkeep analytics');
+        expect(fixture.nativeElement.querySelector('app-series-chart')).toBeTruthy();
+
+        service.getSiteMapping.mockReturnValueOnce(of({ site_id: 'site-1', team_id: 'team-1', mapped: true, property_uri: 'https://example.com/new/' }));
+        service.getOverview.mockReturnValueOnce(throwError(() => new Error('unavailable')));
+        fixture.componentRef.setInput('refreshKey', 2);
+        await fixture.whenStable();
+        expect(fixture.nativeElement.querySelector('app-kpi-card')?.textContent).not.toContain('42');
+    });
+
+    it('rechecks the mapping after a tab switch, retaining results during a failed sync only for that property', async () => {
+        await openReport();
+        fixture.componentRef.setInput('active', false);
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).not.toContain('hitkeep analytics');
+        const recheck = new Subject();
+        service.getSiteMapping.mockReturnValueOnce(recheck);
+        service.getQueries.mockReturnValueOnce(throwError(() => new Error('unavailable')));
+        fixture.componentRef.setInput('active', true);
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).not.toContain('hitkeep analytics');
+        recheck.next({
+            site_id: 'site-1',
+            team_id: 'team-1',
+            mapped: true,
+            can_manage: true,
+            property_uri: 'sc-domain:example.com',
+            sync_status: { state: 'failed', last_error_category: 'quota_limited', last_error_message: 'private error', manual: true }
+        });
+        recheck.complete();
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).toContain('hitkeep analytics');
+        expect(fixture.nativeElement.textContent).not.toContain('private error');
+
+        service.getSiteMapping.mockReturnValueOnce(of({ site_id: 'site-1', team_id: 'team-1', mapped: false, can_manage: true }));
+        fixture.componentRef.setInput('refreshKey', 1);
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).not.toContain('hitkeep analytics');
+        expect(fixture.nativeElement.querySelector('[data-testid="search-console-setup-prompt"]')).toBeTruthy();
+    });
+
+    it('suspends reads between team and permission updates and never reuses the previous site’s rows', async () => {
+        const permissions = TestBed.inject(PermissionService);
+        permissions.applyPermissions({ instance_role: 'user', active_team_id: 'team-1', permissions: { 'site-1': 'viewer' } });
+        const previous = new Subject();
+        service.getSeries.mockReturnValueOnce(previous);
+        await openReport();
+        expect(previous.observed).toBe(true);
+        expect(fixture.nativeElement.textContent).toContain('hitkeep analytics');
+
+        TestBed.inject(TeamService).activeTeamId.set('team-2');
+        TestBed.inject(SiteService).activeSite.set({ id: 'site-2', domain: 'other.example.com', user_id: 'user-1', created_at: '2026-01-01T00:00:00Z' });
+        await fixture.whenStable();
+        expect(previous.observed).toBe(false);
+        expect(fixture.nativeElement.textContent).not.toContain('hitkeep analytics');
+        expect(service.getSiteMapping).toHaveBeenCalledTimes(1);
+
+        // Even a matching domain property must start fresh for the new site.
+        service.getSiteMapping.mockReturnValueOnce(
+            of({
+                site_id: 'site-2',
+                team_id: 'team-2',
+                mapped: true,
+                can_manage: true,
+                property_uri: 'sc-domain:example.com',
+                sync_status: { state: 'succeeded', manual: false }
+            })
+        );
+        service.getQueries.mockReturnValueOnce(throwError(() => new Error('unavailable')));
+        permissions.applyPermissions({ instance_role: 'user', active_team_id: 'team-2', permissions: { 'site-2': 'viewer' } });
+        await fixture.whenStable();
+        expect(service.getSiteMapping).toHaveBeenLastCalledWith('site-2');
+        expect(fixture.nativeElement.querySelector('[data-testid="search-console-partial"]')).toBeTruthy();
+        expect(fixture.nativeElement.textContent).not.toContain('hitkeep analytics');
+    });
+
+    it('cancels old requests and discards all results on permission loss', async () => {
+        const pending = new Subject();
+        service.getSeries.mockReturnValue(pending);
+        await openReport();
+        expect(pending.observed).toBe(true);
+        TestBed.inject(PermissionService).applyPermissions({ instance_role: 'user', permissions: {} });
+        await fixture.whenStable();
+        expect(pending.observed).toBe(false);
+        expect(fixture.nativeElement.textContent).not.toContain('hitkeep analytics');
+        expect(fixture.nativeElement.querySelector('app-kpi-card')).toBeNull();
+    });
+
+    it('clears the whole report when a panel signals revoked access or unmapping', async () => {
+        await openReport();
+        service.getSeries.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 403 })));
+        fixture.componentRef.setInput('refreshKey', 1);
+        await fixture.whenStable();
+        expect(fixture.nativeElement.textContent).not.toContain('hitkeep analytics');
+        expect(fixture.nativeElement.querySelector('app-kpi-card')).toBeNull();
     });
 
     it('does not show Search Console setup in share mode', async () => {
         service.getSiteMapping.mockReturnValueOnce(of({ site_id: 'site-1', team_id: 'team-1', mapped: false, can_manage: true }));
         fixture = TestBed.createComponent(SearchConsoleDrilldown);
-        fixture.componentRef.setInput('siteId', 'site-1');
         fixture.componentRef.setInput('shareMode', true);
         fixture.detectChanges();
         await fixture.whenStable();

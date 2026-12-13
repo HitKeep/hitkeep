@@ -28,6 +28,7 @@ import { TrafficChart } from '@features/analytics/components/traffic-chart';
 import { StatsService } from '@features/analytics/services/stats.service';
 import { MetricList } from '@features/analytics/components/metric-list';
 import { MetricCardGroup, MetricCardGroupAction, MetricCardGroupRowClick, MetricCardGroupTab } from '@features/analytics/components/metric-card-group';
+import { supportsSearchConsoleFilters } from '@services/search-console-state';
 import { SearchConsoleDrilldown } from '@features/analytics/components/search-console-drilldown';
 import { type Funnel, type GoalStats, type MetricStat, type SiteStats } from '@models/analytics.types';
 import type { ConversionSubject } from '@features/analytics/models/conversion-subject';
@@ -169,10 +170,8 @@ export class Dashboard {
     protected readonly activeFilters = this.routeFilters.rules;
     private readonly toolbar = viewChild(ReportFilterToolbar);
     protected readonly invalidFilters = this.routeFilters.invalid;
-    protected readonly supportsSearchConsole = computed(() => {
-        const rules = this.activeFilters();
-        return rules.every((f) => (f.operator ?? 'eq') === 'eq' && ['path', 'device', 'country'].includes(f.type)) && new Set(rules.map((f) => f.type)).size === rules.length && !this.requestedConversion();
-    });
+    protected readonly canViewSearchConsole = computed(() => !this.isShareMode() && this.access.canActiveSite(SITE_CAPABILITIES.view));
+    protected readonly supportsSearchConsole = computed(() => !this.invalidFilters().length && supportsSearchConsoleFilters(this.activeFilters()) && !this.requestedConversion());
     protected trafficRefreshKey = signal(0);
     private readonly realtimeRefreshKey = signal(0);
     protected trafficGoalIds = computed(() => {

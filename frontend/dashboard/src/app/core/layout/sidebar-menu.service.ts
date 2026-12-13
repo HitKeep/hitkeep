@@ -170,7 +170,6 @@ export class SidebarMenuService {
         const canViewSystem = () => this.access.hasInstance(INSTANCE_CAPABILITIES.viewSystem);
         const canManageUsers = () => this.access.hasInstance(INSTANCE_CAPABILITIES.manageUsers);
         const canManageTeamSettings = () => this.access.canActiveTeam(TEAM_CAPABILITIES.manageSettings);
-        const canManageIntegrations = () => this.access.canActiveTeam(TEAM_CAPABILITIES.manageIntegrations);
         const canManageWebhooks = () => this.access.hasInstance(INSTANCE_CAPABILITIES.manageWebhooks) || this.access.canActiveSite(SITE_CAPABILITIES.manageWebhooks);
         const supportURL = this.supportUrl();
 
@@ -185,6 +184,7 @@ export class SidebarMenuService {
                 labelKey: 'nav.analytics',
                 items: [
                     { labelKey: 'nav.dashboard', icon: 'pi pi-chart-bar', routerLink: '/dashboard', shareRouterLink: '/dashboard' },
+                    { labelKey: 'nav.googleSearchConsole', icon: 'pi pi-search', routerLink: '/search-console', visible: () => !shareMode && this.access.canActiveSite(SITE_CAPABILITIES.view) },
                     { labelKey: 'nav.opportunities', icon: 'pi pi-compass', routerLink: '/opportunities', shareRouterLink: '/opportunities' },
                     { labelKey: 'nav.goals', icon: 'pi pi-flag', routerLink: '/goals', shareRouterLink: '/goals' },
                     { labelKey: 'nav.funnels', icon: 'pi pi-filter', routerLink: '/funnels', shareRouterLink: '/funnels' },
@@ -211,8 +211,7 @@ export class SidebarMenuService {
                         routerLink: '/integration/api-clients'
                     },
                     { labelKey: 'oauthClients.title', icon: 'pi pi-shield', routerLink: '/integration/oauth-clients', visible: () => this.access.canActiveTeam(TEAM_CAPABILITIES.manageApiClients) },
-                    { labelKey: 'nav.webhooks', icon: 'pi pi-send', routerLink: '/integration/webhooks', visible: canManageWebhooks },
-                    { labelKey: 'nav.googleSearchConsole', icon: 'pi pi-search', routerLink: '/integration/google-search-console', visible: canManageIntegrations }
+                    { labelKey: 'nav.webhooks', icon: 'pi pi-send', routerLink: '/integration/webhooks', visible: canManageWebhooks }
                 ]
             },
             {

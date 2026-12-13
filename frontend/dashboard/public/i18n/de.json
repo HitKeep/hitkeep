@@ -182,7 +182,7 @@
         "systemStatus": "Systemstatus",
         "systemStatusAria": "Zum Systemstatus",
         "googleSearchConsole": "Search Console",
-        "googleSearchConsoleAria": "Zur Google-Search-Console-Integration",
+        "googleSearchConsoleAria": "Search Console öffnen",
         "webVitals": "Web Vitals",
         "webVitalsAria": "Web-Vitals-Analyse öffnen",
         "qrCodes": "QR codes",
@@ -4023,7 +4023,8 @@
                 "credentials_missing": "Zugangsdaten fehlen",
                 "api_disabled": "Search-Console-API deaktiviert",
                 "google_unavailable": "Google nicht verfügbar",
-                "unknown": "Unbekannter Sync-Fehler"
+                "unknown": "Unbekannter Sync-Fehler",
+                "invalid_report_request": "Google hat diese Berichtsanfrage abgelehnt. Wende dich an deinen HitKeep-Administrator."
             },
             "states": {
                 "missingCredentials": "OAuth-Zugangsdaten erforderlich.",
@@ -4042,8 +4043,8 @@
                 "reconnectHint": "Erneut verbinden, um Zugriff zu erneuern."
             },
             "confirm": {
-                "disconnectMessage": "Künftige Importe stoppen. Importierte Daten bleiben.",
-                "removeMappingMessage": "Künftige Importe für diese Site stoppen.",
+                "disconnectMessage": "Wenn du die Verbindung trennst, stoppen die Importe für alle Sites, die diese Teamverbindung nutzen. Importierte Daten bleiben verfügbar.",
+                "removeMappingMessage": "Wenn du die Zuordnung entfernst, stoppen die Importe und die Search Console-Berichte werden nur für diese Site ausgeblendet. Importierte Daten bleiben erhalten.",
                 "disconnectAccept": "Trennen",
                 "removeMappingAccept": "Zuordnung entfernen",
                 "cancel": "Abbrechen"
@@ -4085,15 +4086,26 @@
         },
         "states": {
             "pending": "Search-Console-Daten werden importiert.",
-            "empty": "Keine Zeilen für diesen Zeitraum.",
-            "error": "Search-Console-Daten nicht verfügbar."
+            "empty": "Keine Daten für diesen Zeitraum. Wähle einen früheren Zeitraum. Die jüngsten Tage können noch fehlen.",
+            "error": "Search-Console-Daten nicht verfügbar.",
+            "loading": "Search Console-Daten werden geladen…",
+            "waiting": "Der erste Import steht noch aus. Aktualisiere die Ansicht, um den Fortschritt zu prüfen.",
+            "partial": "Einige Daten konnten nicht aktualisiert werden. Eventuell siehst du noch frühere Ergebnisse.",
+            "stale": "Der letzte Import ist fehlgeschlagen. Die Daten sind möglicherweise veraltet.",
+            "denied": "Du hast keinen Zugriff auf diesen Bereich.",
+            "cancelled": "Die Autorisierung bei Google wurde abgebrochen.",
+            "teamSetup": "Bitte einen Teamadministrator, Google zu verbinden und die Property-Liste zu aktualisieren.",
+            "knownProperty": "Gib die genaue Property-URI aus der Teamliste ein, etwa sc-domain:example.com oder https://example.com/.",
+            "domain": "Eine Domain-Property umfasst alle Subdomains und Protokolle. Die Ergebnisse können auch andere Sites enthalten."
         },
         "setup": {
             "title": "Search Console verbinden",
             "manageText": "Verbinde oder ordne Search Console zu, um hier Suchanfragen zu sehen.",
             "readonlyText": "Bitte dein Team oder die Site-Verantwortlichen, Search Console zu verbinden.",
             "action": "Search Console einrichten"
-        }
+        },
+        "performance": "Leistung",
+        "open": "Search Console öffnen"
     },
     "ecommerce": {
         "mixedCurrency": "Dieser Bericht enthält mehrere Währungen. Verwende pro Website nur eine Berichtswährung; HitKeep rechnet Währungen nicht um.",

@@ -7,7 +7,7 @@ import { cloudSignupGuard } from '@guards/cloud-signup-guard';
 import { importExportDefaultGuard } from '@pages/import-export/import-export-default.guard';
 import { overviewDefaultGuard } from '@pages/overview/overview-default.guard';
 import { siteSettingsSectionGuard, siteSettingsSiteGuard } from '@pages/site-settings/site-settings.guard';
-import { INSTANCE_CAPABILITIES, TEAM_CAPABILITIES } from '@core/access/capabilities';
+import { INSTANCE_CAPABILITIES, SITE_CAPABILITIES, TEAM_CAPABILITIES } from '@core/access/capabilities';
 import type { DashboardTitleScope } from '@services/dashboard-title.service';
 
 const titleData = (titleKey: string, titleScope: DashboardTitleScope = 'none') => ({ titleKey, titleScope });
@@ -186,6 +186,12 @@ export const routes: Routes = [
                 path: 'dashboard',
                 loadComponent: () => import('@pages/dashboard/dashboard').then((m) => m.Dashboard),
                 data: titleData('nav.dashboard', 'site')
+            },
+            {
+                path: 'search-console',
+                loadComponent: () => import('@pages/search-console/search-console').then((m) => m.SearchConsolePage),
+                canActivate: [capabilityGuard],
+                data: { ...titleData('nav.googleSearchConsole', 'site'), activeSiteCapability: SITE_CAPABILITIES.view }
             },
             {
                 path: 'overview',
@@ -373,12 +379,8 @@ export const routes: Routes = [
             },
             {
                 path: 'integration/google-search-console',
-                loadComponent: () => import('@pages/integration/google-search-console/google-search-console').then((m) => m.GoogleSearchConsolePage),
-                canActivate: [capabilityGuard],
-                data: {
-                    ...titleData('nav.googleSearchConsole', 'team'),
-                    activeTeamCapability: TEAM_CAPABILITIES.manageIntegrations
-                }
+                pathMatch: 'full',
+                redirectTo: '/search-console?tab=connection'
             },
             {
                 path: 'import-export',

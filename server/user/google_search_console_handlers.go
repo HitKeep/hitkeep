@@ -75,8 +75,7 @@ func (h *handler) handleConnectGoogleSearchConsole() http.HandlerFunc {
 			return
 		}
 
-		returnPath, ok := decodeGoogleSearchConsoleConnectReturnPath(w, r)
-		if !ok {
+		if !validateGoogleSearchConsoleConnectRequest(w, r) {
 			return
 		}
 		management, valid := shared.NativeManagementReference(r)
@@ -87,7 +86,7 @@ func (h *handler) handleConnectGoogleSearchConsole() http.HandlerFunc {
 		if management != "" && !h.ctx.NativeManagementOperation(w, r, management, shared.NativeManagement{Action: "search_console_connect", TeamID: teamID}, "", true) {
 			return
 		}
-		state := h.ctx.AuthState.CreateGoogleSearchConsoleOAuthState(userID, teamID, returnPath, time.Now().UTC().Add(10*time.Minute))
+		state := h.ctx.AuthState.CreateGoogleSearchConsoleOAuthState(userID, teamID, googleSearchConsoleConnectionPath, time.Now().UTC().Add(10*time.Minute))
 
 		if management != "" {
 			h.ctx.AuthState.BindGoogleSearchConsoleManagement(state, management)
@@ -390,19 +389,41 @@ func (h *handler) runGoogleSearchConsoleManualSync(r *http.Request, mapping data
 	return syncWorker.ImportSiteRevision(r.Context(), mapping.SiteID, mapping.Revision)
 }
 
-func decodeGoogleSearchConsoleConnectReturnPath(w http.ResponseWriter, r *http.Request) (string, bool) {
+const googleSearchConsoleConnectionPath = "/search-console?tab=connection"
+
+// Accept return_path from older dashboards but never redirect to user-supplied paths.
+func validateGoogleSearchConsoleConnectRequest(w http.ResponseWriter, r *http.Request) bool {
 	type request struct {
 		ReturnPath string `json:"return_path"`
 	}
 	var req request
 	if r.Body == nil {
-		return sanitizeGoogleSearchConsoleReturnPath(req.ReturnPath), true
+		return true
 	}
 	if err := json.UnmarshalReadOptionalStrict(http.MaxBytesReader(w, r.Body, 1<<20), &req); err != nil && !errors.Is(err, io.EOF) {
 		http.Error(w, "Invalid JSON payload", http.StatusBadRequest)
-		return "", false
+		return false
 	}
-	return sanitizeGoogleSearchConsoleReturnPath(req.ReturnPath), true
+	return true
+}
+
+// Only consumed, user-bound web states may return to the dashboard. Keep the
+// native management protocol's HTTP failure responses and separate success URL.
+func (h *handler) googleSearchConsoleCallbackFailure(w http.ResponseWriter, r *http.Request, state shared.GoogleSearchConsoleOAuthState, status int, message string) {
+	if state.NativeManagement != "" {
+		http.Error(w, message, status)
+		return
+	}
+	result := "failed"
+	switch status {
+	case http.StatusForbidden:
+		result = "denied"
+	case http.StatusBadRequest:
+		if r.URL.Query().Get("error") == "access_denied" {
+			result = "cancelled"
+		}
+	}
+	http.Redirect(w, r, appurl.Path(h.ctx.Config.PublicURL, googleSearchConsoleConnectionPath+"&oauth="+result), http.StatusFound)
 }
 
 func (h *handler) handleGoogleSearchConsoleCallback() http.HandlerFunc {
@@ -424,7 +445,7 @@ func (h *handler) handleGoogleSearchConsoleCallback() http.HandlerFunc {
 		role, err := h.ctx.Store.GetTenantRole(r.Context(), state.TeamID, userID)
 		if err != nil || !canManageTeam(role) {
 			h.appendGoogleSearchConsoleAudit(r, state.TeamID, userID, "google_search_console.connect_failed", "failure", "permission_lost")
-			http.Error(w, "Forbidden", http.StatusForbidden)
+			h.googleSearchConsoleCallbackFailure(w, r, state, http.StatusForbidden, "Forbidden")
 			return
 		}
 		if state.NativeManagement != "" && !h.ctx.NativeManagementOperation(w, r, state.NativeManagement, shared.NativeManagement{Action: "search_console_connect", TeamID: state.TeamID}, r.URL.Query().Get("state"), false) {
@@ -438,7 +459,7 @@ func (h *handler) handleGoogleSearchConsoleCallback() http.HandlerFunc {
 			http.Redirect(w, r, appurl.Path(h.ctx.Config.PublicURL, shared.NativeManagementReturnPath(state.NativeManagement)), http.StatusSeeOther)
 			return
 		}
-		http.Redirect(w, r, appurl.Path(h.ctx.Config.PublicURL, sanitizeGoogleSearchConsoleReturnPath(state.ReturnPath)), http.StatusFound)
+		http.Redirect(w, r, appurl.Path(h.ctx.Config.PublicURL, googleSearchConsoleConnectionPath+"&oauth=connected"), http.StatusFound)
 	}
 }
 
@@ -453,9 +474,9 @@ func (h *handler) validateGoogleSearchConsoleCallback(w http.ResponseWriter, r *
 		http.Error(w, "Invalid OAuth state", http.StatusBadRequest)
 		return shared.GoogleSearchConsoleOAuthState{}, "", false
 	}
-	if code == "" {
+	if code == "" || r.URL.Query().Has("error") {
 		h.appendGoogleSearchConsoleAudit(r, state.TeamID, userID, "google_search_console.connect_failed", "failure", "missing_code")
-		http.Error(w, "Missing OAuth code", http.StatusBadRequest)
+		h.googleSearchConsoleCallbackFailure(w, r, state, http.StatusBadRequest, "Missing OAuth code")
 		return shared.GoogleSearchConsoleOAuthState{}, "", false
 	}
 	return state, code, true
@@ -467,20 +488,20 @@ func (h *handler) completeGoogleSearchConsoleConnection(w http.ResponseWriter, r
 	if err != nil {
 		h.appendGoogleSearchConsoleAudit(r, teamID, userID, "google_search_console.connect_failed", "failure", "exchange_failed")
 		shared.LoggerFromContext(r.Context()).Warn("Google Search Console OAuth exchange failed", "team_id", teamID)
-		http.Error(w, "Could not connect Google Search Console", http.StatusBadGateway)
+		h.googleSearchConsoleCallbackFailure(w, r, state, http.StatusBadGateway, "Could not connect Google Search Console")
 		return false
 	}
 	if strings.TrimSpace(token.RefreshToken) == "" {
 		h.appendGoogleSearchConsoleAudit(r, teamID, userID, "google_search_console.connect_failed", "failure", "refresh_token_missing")
 		shared.LoggerFromContext(r.Context()).Warn("Google Search Console OAuth exchange did not return a refresh token", "team_id", teamID)
-		http.Error(w, "Could not connect Google Search Console", http.StatusBadGateway)
+		h.googleSearchConsoleCallbackFailure(w, r, state, http.StatusBadGateway, "Could not connect Google Search Console")
 		return false
 	}
 
 	audit, err := h.googleSearchConsoleAuditParams(r, teamID, userID, "google_search_console.connected", "success", "connected")
 	if err != nil {
 		shared.LoggerFromContext(r.Context()).Error("Failed to build Google Search Console connection audit", "category", searchconsole.ClassifyError(err), "team_id", teamID)
-		http.Error(w, "Could not store Google Search Console connection", http.StatusInternalServerError)
+		h.googleSearchConsoleCallbackFailure(w, r, state, http.StatusInternalServerError, "Could not store Google Search Console connection")
 		return false
 	}
 	release := h.ctx.Store.SerializeGoogleSearchConsoleConnection()
@@ -488,7 +509,7 @@ func (h *handler) completeGoogleSearchConsoleConnection(w http.ResponseWriter, r
 	available, err := h.ctx.HumanSessionUserAvailable(r.Context(), userID)
 	role, roleErr := h.ctx.Store.GetTenantRole(r.Context(), teamID, userID)
 	if err != nil || !available || roleErr != nil || !canManageTeam(role) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		h.googleSearchConsoleCallbackFailure(w, r, state, http.StatusForbidden, "Forbidden")
 		return false
 	}
 	persist := func() error {
@@ -500,12 +521,12 @@ func (h *handler) completeGoogleSearchConsoleConnection(w http.ResponseWriter, r
 		err = persist()
 	}
 	if errors.Is(err, shared.ErrNativeManagementUnavailable) || errors.Is(err, shared.ErrNativeAccountMissing) {
-		http.Error(w, "Forbidden", http.StatusForbidden)
+		h.googleSearchConsoleCallbackFailure(w, r, state, http.StatusForbidden, "Forbidden")
 		return false
 	}
 	if err != nil {
 		shared.LoggerFromContext(r.Context()).Error("Failed to store Google Search Console connection", "category", searchconsole.ClassifyError(err), "team_id", teamID)
-		http.Error(w, "Could not store Google Search Console connection", http.StatusInternalServerError)
+		h.googleSearchConsoleCallbackFailure(w, r, state, http.StatusInternalServerError, "Could not store Google Search Console connection")
 		return false
 	}
 	return true
@@ -780,18 +801,6 @@ func (h *handler) googleSearchConsoleSiteAuditParams(r *http.Request, teamID, si
 		Outcome:     googleSearchConsoleAuditOutcome(outcome),
 		Details:     details,
 	})
-}
-
-func sanitizeGoogleSearchConsoleReturnPath(returnPath string) string {
-	returnPath = strings.TrimSpace(returnPath)
-	if returnPath == "" {
-		return "/integration/google-search-console"
-	}
-	parsed, err := url.Parse(returnPath)
-	if err != nil || parsed.IsAbs() || !strings.HasPrefix(returnPath, "/") || strings.HasPrefix(returnPath, "//") {
-		return "/integration/google-search-console"
-	}
-	return returnPath
 }
 
 func databaseGoogleSearchConsoleConnectionInput(teamID, userID uuid.UUID, token searchconsole.Token, connectedAt time.Time) database.GoogleSearchConsoleConnectionInput {

@@ -1,0 +1,43 @@
+<app-page-frame>
+    @if (scope()) {
+    <p-tabs class="hk-page-tabs" [value]="tab()" (valueChange)="changeTab($event)" [scrollable]="true">
+        <p-tablist [pt]="{ tabList: { 'aria-label': 'nav.googleSearchConsole' | transloco } }">
+            <p-tab value="performance" class="min-h-11"> <i class="pi pi-chart-line hidden sm:inline" aria-hidden="true"></i>{{ 'searchConsole.performance' | transloco }} </p-tab>
+            @if (canConfigure()) {
+            <p-tab value="connection" class="min-h-11"> <i class="pi pi-link hidden sm:inline" aria-hidden="true"></i>{{ 'integration.googleSearchConsole.labels.connection' | transloco }} </p-tab>
+            }
+        </p-tablist>
+        <p-tabpanels>
+            <p-tabpanel value="performance">
+                <section class="flex min-w-0 flex-col gap-4" [attr.aria-label]="'searchConsole.performance' | transloco">
+                    @if (tab() === 'performance') { @if (notice(); as message) {
+                    <p-message severity="info" [text]="message | transloco" />
+                    }
+                    <app-report-range-toolbar [loading]="report()?.loading() ?? false" (refresh)="refresh()" />
+                    @if (filters.rules().length || filters.invalid().length) {
+                    <div class="flex flex-wrap items-center gap-2">
+                        @if (!supported()) {
+                        <p-message severity="warn" [text]="'common.filters.unsupportedSearchConsole' | transloco" />
+                        }
+                        <p-button icon="pi pi-filter-slash" severity="secondary" [outlined]="true" [label]="'table.clearFilters' | transloco" (onClick)="filters.set([])" />
+                    </div>
+                    } } @if (supported() && range(); as period) {
+                    <app-search-console-drilldown [active]="tab() === 'performance'" [from]="period.from" [to]="period.to" [path]="filter('path')" [country]="filter('country')" [device]="filter('device')" [refreshKey]="refreshKey()" />
+                    }
+                </section>
+            </p-tabpanel>
+            @if (canConfigure()) {
+            <p-tabpanel value="connection">
+                @if (tab() === 'connection') { @if (notice(); as message) {
+                <p-message class="mb-4 block" severity="warn" [text]="message | transloco" />
+                }
+                <app-google-search-console-page />
+                }
+            </p-tabpanel>
+            }
+        </p-tabpanels>
+    </p-tabs>
+    } @else {
+    <p-message severity="warn" [text]="'searchConsole.states.denied' | transloco" />
+    }
+</app-page-frame>

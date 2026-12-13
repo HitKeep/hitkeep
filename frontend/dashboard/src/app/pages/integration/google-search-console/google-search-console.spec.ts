@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
@@ -8,6 +8,7 @@ import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { SiteService } from '@features/sites/services/site.service';
+import { PermissionService } from '@services/permission.service';
 import { TeamService } from '@services/team.service';
 import { GoogleSearchConsoleService, GoogleSearchConsoleStatus } from '@services/google-search-console.service';
 import { GoogleSearchConsolePage } from './google-search-console';
@@ -17,7 +18,8 @@ describe('GoogleSearchConsolePage', () => {
     let status: GoogleSearchConsoleStatus;
 
     const teamService = {
-        activeTeamId: signal('team-1')
+        activeTeamId: signal('team-1'),
+        activeTeam: () => ({ role: 'member' })
     };
     const siteService = {
         activeSite: signal({
@@ -176,6 +178,7 @@ describe('GoogleSearchConsolePage', () => {
                                         credentials_missing: 'Credentials missing',
                                         api_disabled: 'Search Console API disabled',
                                         google_unavailable: 'Google unavailable',
+                                        invalid_report_request: 'Google rejected this report request. Contact your HitKeep administrator.',
                                         unknown: 'Unknown sync error'
                                     },
                                     states: {
@@ -225,6 +228,7 @@ describe('GoogleSearchConsolePage', () => {
                 })
             ],
             providers: [
+                provideHttpClient(),
                 provideTranslocoLocale({
                     defaultLocale: 'en-US',
                     langToLocaleMapping: {
@@ -237,6 +241,47 @@ describe('GoogleSearchConsolePage', () => {
                 { provide: GoogleSearchConsoleService, useValue: integrationService }
             ]
         }).compileComponents();
+        TestBed.inject(PermissionService).applyPermissions({ instance_role: 'user', active_team_role: 'owner', permissions: { 'site-1': 'admin', 'site-2': 'admin' } });
+    });
+
+    it('allows a site admin to map a known property without team status, property listing or OAuth', async () => {
+        TestBed.inject(PermissionService).applyPermissions({ instance_role: 'user', active_team_role: 'member', permissions: { 'site-1': 'admin' } });
+        fixture = TestBed.createComponent(GoogleSearchConsolePage);
+        await fixture.whenStable();
+        expect(integrationService.getStatus).not.toHaveBeenCalled();
+        expect(integrationService.listProperties).not.toHaveBeenCalled();
+        expect(fixture.nativeElement.querySelector('#gsc-status-title')).toBeNull();
+        const field = fixture.nativeElement.querySelector('#gsc-property-uri') as HTMLInputElement;
+        const submit = fixture.nativeElement.querySelector('[data-testid="gsc-map-property"]') as HTMLButtonElement;
+        field.value = 'sc-domain:unrelated.test';
+        field.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        expect(submit.disabled).toBe(true);
+        field.value = 'sc-domain:example.com';
+        field.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        expect(fixture.nativeElement.querySelector('[data-testid="gsc-domain-warning"]')).toBeTruthy();
+        submit.click();
+        await fixture.whenStable();
+        expect(integrationService.mapSiteProperty).toHaveBeenCalledWith('site-1', 'sc-domain:example.com');
+        fixture.nativeElement.querySelector('[data-testid="gsc-sync-now"]').click();
+        await fixture.whenStable();
+        expect(integrationService.requestSync).toHaveBeenCalledWith('site-1');
+        expect(integrationService.getStatus).not.toHaveBeenCalled();
+    });
+
+    it('cancels a pending team read and removes controls if management access is revoked', async () => {
+        const response = new Subject<GoogleSearchConsoleStatus>();
+        integrationService.getStatus.mockReturnValue(response);
+        fixture = TestBed.createComponent(GoogleSearchConsolePage);
+        await fixture.whenStable();
+        expect(response.observed).toBe(true);
+        TestBed.inject(PermissionService).applyPermissions({ instance_role: 'user', active_team_role: 'member', permissions: { 'site-1': 'viewer' } });
+        await fixture.whenStable();
+        expect(response.observed).toBe(false);
+        expect(fixture.nativeElement.querySelector('button, input, p-select')).toBeNull();
+        expect(integrationService.getStatus).toHaveBeenCalledTimes(1);
+        expect(integrationService.listProperties).not.toHaveBeenCalled();
     });
 
     it('renders missing credential status', () => {
@@ -571,7 +616,7 @@ describe('GoogleSearchConsolePage', () => {
         expect(fixture.nativeElement.textContent).toContain('Sync status');
         expect(fixture.nativeElement.textContent).toContain('Failed');
         expect(fixture.nativeElement.textContent).toContain('Quota limited');
-        expect(fixture.nativeElement.querySelector('[data-testid="gsc-sync-error-details"]')?.textContent).toContain('Quota exceeded for quota metric queries per day');
+        expect(fixture.nativeElement.textContent).not.toContain('Quota exceeded for quota metric queries per day');
         expect(fixture.nativeElement.textContent).not.toContain('2026-04-01');
         expect(fixture.nativeElement.textContent).not.toContain('2026-04-30');
         expect(fixture.nativeElement.textContent).toContain('Next retry');
@@ -673,7 +718,7 @@ describe('GoogleSearchConsolePage', () => {
         integrationService.getSiteMapping = vi.fn(() =>
             of({
                 site_id: 'site-1',
-                team_id: 'team-1',
+                team_id: 'team-2',
                 mapped: true,
                 property_uri: 'sc-domain:example.com',
                 property_permission_level: 'siteOwner',
@@ -681,6 +726,7 @@ describe('GoogleSearchConsolePage', () => {
             })
         );
         teamService.activeTeamId.set('team-2');
+        integrationService.requestSync.mockReturnValue(of({ site_id: 'site-1', team_id: 'team-2', mapped: true, property_uri: 'sc-domain:example.com', can_manage: true, sync_status: { state: 'pending', manual: true } }));
         fixture.detectChanges();
         await fixture.whenStable();
         fixture.detectChanges();
@@ -697,6 +743,36 @@ describe('GoogleSearchConsolePage', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="gsc-sync-feedback"]')?.textContent).toContain('Sync queued.');
         expect(syncButton.disabled).toBe(true);
         expect(syncButton.textContent).toContain('Sync queued');
+    });
+
+    it.each([200, 412])('rechecks the property when a manual sync returns HTTP %i after a remap', async (responseStatus) => {
+        status = { ...status, status: 'connected', configured: true, connected: true, credential_status: 'configured' };
+        const original = { site_id: 'site-1', team_id: 'team-1', mapped: true, can_manage: true, property_uri: 'sc-domain:example.com' };
+        const replacement = { ...original, property_uri: 'https://example.com/' };
+        integrationService.getSiteMapping.mockReturnValueOnce(of(original)).mockReturnValue(
+            of({
+                ...replacement,
+                sync_status: { state: 'needs_attention', last_error_category: 'invalid_report_request', manual: false }
+            })
+        );
+        const response = new Subject();
+        integrationService.requestSync.mockReturnValue(response);
+        fixture = TestBed.createComponent(GoogleSearchConsolePage);
+        await fixture.whenStable();
+        fixture.nativeElement.querySelector('[data-testid="gsc-sync-now"]').click();
+        if (responseStatus === 412) {
+            response.error(new HttpErrorResponse({ status: 412, error: { code: 'not_mapped' } }));
+        } else {
+            response.next({ ...replacement, sync_status: { state: 'succeeded', manual: true } });
+            response.complete();
+        }
+        await fixture.whenStable();
+        expect(integrationService.getSiteMapping).toHaveBeenCalledTimes(2);
+        expect(fixture.nativeElement.textContent).toContain('Mapped to https://example.com/.');
+        expect(fixture.nativeElement.textContent).toContain('Contact your HitKeep administrator.');
+        expect(fixture.nativeElement.textContent).not.toContain('Reconnect to refresh access.');
+        expect(fixture.nativeElement.textContent).not.toContain('Map a Search Console property before syncing.');
+        expect(fixture.nativeElement.textContent).not.toContain('Sync requested.');
     });
 
     it('shows manual sync request failures inside the sync panel', async () => {
@@ -762,9 +838,7 @@ describe('GoogleSearchConsolePage', () => {
         expect(confirmSpy).toHaveBeenCalled();
         expect(integrationService.disconnect).not.toHaveBeenCalled();
 
-        teamService.activeTeamId.set('team-2');
-        fixture.detectChanges();
-
+        status = { ...status, connected: false, status: 'disconnected' };
         confirmSpy.mock.calls[0][0].accept?.();
         fixture.detectChanges();
         await fixture.whenStable();
@@ -774,7 +848,7 @@ describe('GoogleSearchConsolePage', () => {
         expect(fixture.nativeElement.textContent).toContain('Disconnected.');
     });
 
-    it('confirms before removing an existing property mapping for the original site', async () => {
+    it('ignores confirmation of a mapping removal after switching sites', async () => {
         status = {
             status: 'connected',
             configured: true,
@@ -822,7 +896,7 @@ describe('GoogleSearchConsolePage', () => {
         await fixture.whenStable();
         fixture.detectChanges();
 
-        expect(integrationService.unmapSiteProperty).toHaveBeenCalledWith('site-1');
+        expect(integrationService.unmapSiteProperty).not.toHaveBeenCalled();
     });
 
     it('loads the property picker after disassociation and does not keep a stale selected property on refresh failure', async () => {

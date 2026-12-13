@@ -182,7 +182,7 @@
         "systemStatus": "System status",
         "systemStatusAria": "Go to system status",
         "googleSearchConsole": "Search Console",
-        "googleSearchConsoleAria": "Go to Google Search Console integration",
+        "googleSearchConsoleAria": "Open Search Console",
         "webVitals": "Web Vitals",
         "webVitalsAria": "Open Web Vitals analytics",
         "qrCodes": "QR codes",
@@ -4023,7 +4023,8 @@
                 "credentials_missing": "Credentials missing",
                 "api_disabled": "Search Console API disabled",
                 "google_unavailable": "Google unavailable",
-                "unknown": "Unknown sync error"
+                "unknown": "Unknown sync error",
+                "invalid_report_request": "Google rejected this report request. Contact your HitKeep administrator."
             },
             "states": {
                 "missingCredentials": "OAuth credentials required.",
@@ -4042,8 +4043,8 @@
                 "reconnectHint": "Reconnect to refresh access."
             },
             "confirm": {
-                "disconnectMessage": "Future imports stop. Imported data stays.",
-                "removeMappingMessage": "Future imports stop for this site.",
+                "disconnectMessage": "Disconnecting stops imports for all sites using this team’s connection. Imported data stays available.",
+                "removeMappingMessage": "Removing the mapping stops imports and hides Search Console reports for this site only. Imported data is retained.",
                 "disconnectAccept": "Disconnect",
                 "removeMappingAccept": "Remove mapping",
                 "cancel": "Cancel"
@@ -4085,15 +4086,26 @@
         },
         "states": {
             "pending": "Importing Search Console data.",
-            "empty": "No rows for this range.",
-            "error": "Search Console data unavailable."
+            "empty": "No data for this period. Try an earlier range. Recent days may still be missing.",
+            "error": "Search Console data unavailable.",
+            "loading": "Loading Search Console data…",
+            "waiting": "Waiting for the first import. Refresh to check progress.",
+            "partial": "Some data could not be refreshed. Earlier results may still be visible.",
+            "stale": "The latest import failed. Data may be out of date.",
+            "denied": "You do not have access to this section.",
+            "cancelled": "Google authorization was cancelled.",
+            "teamSetup": "Ask a team administrator to connect Google and refresh the property list.",
+            "knownProperty": "Enter the exact property URI from the team’s list, such as sc-domain:example.com or https://example.com/.",
+            "domain": "A domain property includes all subdomains and protocols. Results may include other sites."
         },
         "setup": {
             "title": "Connect Search Console",
             "manageText": "Connect or map Search Console to add search query data here.",
             "readonlyText": "Ask your team or site operator to connect Search Console.",
             "action": "Set up Search Console"
-        }
+        },
+        "performance": "Performance",
+        "open": "Open Search Console"
     },
     "ecommerce": {
         "mixedCurrency": "This report contains more than one currency. Use one reporting currency per site; HitKeep does not convert currencies.",

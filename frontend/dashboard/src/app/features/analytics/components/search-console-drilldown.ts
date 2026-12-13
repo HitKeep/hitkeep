@@ -1,7 +1,11 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild, TemplateRef, WritableSignal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { map, Observable, Subscription, timeout } from 'rxjs';
+import { injectSearchConsoleMapping, injectSearchConsoleScope, scopeRejected, syncFailureKey } from '@services/search-console-state';
+import { encodeFilter } from '@core/analytics/filter-rules';
+import type { RangeValue } from '@components/range-toolbar/range-options';
+import { RelativeDateTime } from '@components/relative-date-time/relative-date-time';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
@@ -9,10 +13,12 @@ import { MessageModule } from '@openng/optimus-ui/message';
 import { TagModule } from '@openng/optimus-ui/tag';
 
 import { MetricStat } from '@models/analytics.types';
-import { GoogleSearchConsoleService, GoogleSearchConsoleSiteMapping, SearchConsoleDimensionRow, SearchConsoleMetricPoint, SearchConsoleOverview, SearchConsoleReportFilters } from '@services/google-search-console.service';
+import { GoogleSearchConsoleService, SearchConsoleDimensionRow, SearchConsoleMetricPoint, SearchConsoleOverview, SearchConsoleReportFilters } from '@services/google-search-console.service';
 import { KPI_ONE_DECIMAL_FORMAT, KPI_PERCENT_FORMAT, KpiCard } from './kpi-card';
 import { MetricCardGroup, MetricCardGroupTab } from './metric-card-group';
 import { SeriesChart, SeriesChartPoint, SeriesDefinition } from './series-chart';
+
+type Panel = 'overview' | 'series' | 'queries' | 'pages' | 'countries' | 'devices';
 
 interface KpiCardData {
     label: string;
@@ -280,50 +286,119 @@ const SEARCH_CONSOLE_ALPHA3_TO_ALPHA2 = new Map(
 
 @Component({
     selector: 'app-search-console-drilldown',
-    imports: [RouterLink, ButtonModule, CardModule, MessageModule, TagModule, TranslocoPipe, KpiCard, MetricCardGroup, SeriesChart],
+    imports: [RelativeDateTime, RouterLink, ButtonModule, CardModule, MessageModule, TagModule, TranslocoPipe, KpiCard, MetricCardGroup, SeriesChart],
     templateUrl: './search-console-drilldown.html',
     styleUrl: './search-console-drilldown.css',
     changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class SearchConsoleDrilldown {
     private readonly service = inject(GoogleSearchConsoleService);
-    private readonly destroyRef = inject(DestroyRef);
     private readonly transloco = inject(TranslocoService);
     private readonly activeLanguage = toSignal(this.transloco.langChanges$, { initialValue: this.transloco.getActiveLang() });
 
-    siteId = input<string | null>(null);
-    siteDomain = input<string | null>(null);
-    from = input<string | null>(null);
-    to = input<string | null>(null);
-    path = input<string | null>(null);
-    country = input<string | null>(null);
-    device = input<string | null>(null);
-    shareMode = input<boolean>(false);
-    refreshKey = input<number>(0);
-
-    protected readonly loading = signal(false);
-    protected readonly error = signal(false);
-    protected readonly mapping = signal<GoogleSearchConsoleSiteMapping | null>(null);
-    protected readonly overview = signal<SearchConsoleOverview | null>(null);
-    protected readonly series = signal<SearchConsoleMetricPoint[]>([]);
-    protected readonly queries = signal<SearchConsoleDimensionRow[]>([]);
-    protected readonly pages = signal<SearchConsoleDimensionRow[]>([]);
-    protected readonly countries = signal<SearchConsoleDimensionRow[]>([]);
-    protected readonly devices = signal<SearchConsoleDimensionRow[]>([]);
-    private mappingRequestID = 0;
-    private reportRequestID = 0;
-
-    protected readonly visible = computed(() => !this.shareMode() && this.mapping()?.mapped === true);
-    protected readonly setupVisible = computed(() => !this.shareMode() && this.mapping()?.mapped === false);
-    protected readonly setupCanManage = computed(() => this.mapping()?.can_manage === true);
-    protected readonly pending = computed(() => {
-        const state = this.mapping()?.sync_status?.state;
-        return state === 'pending' || state === 'running';
+    readonly compact = input(false);
+    readonly active = input(true);
+    readonly preset = input<RangeValue>();
+    readonly from = input<string | null>(null);
+    readonly to = input<string | null>(null);
+    readonly path = input<string | null>(null);
+    readonly country = input<string | null>(null);
+    readonly device = input<string | null>(null);
+    readonly shareMode = input(false);
+    readonly refreshKey = input(0);
+    private readonly access = injectSearchConsoleScope();
+    protected readonly scope = computed(() => (this.shareMode() ? null : this.access()));
+    private readonly filters = computed<SearchConsoleReportFilters>(() => ({
+        from: this.from() ?? undefined,
+        to: this.to() ?? undefined,
+        path: this.path(),
+        country: this.country(),
+        device: this.device()
+    }));
+    private readonly refresh = computed(() => ({ filters: this.filters(), refresh: this.refreshKey() }));
+    private readonly state = injectSearchConsoleMapping(
+        this.scope,
+        this.refresh,
+        computed(() => !this.compact()),
+        this.active
+    );
+    protected readonly mapping = this.state.mapping;
+    protected readonly validated = this.state.validated;
+    protected readonly reportLink = computed(() => {
+        const preset = this.preset();
+        const { from, to, path, country, device } = this.filters();
+        const filter = Object.entries({ path, country, device }).flatMap(([type, value]) => (value ? [encodeFilter({ type, value })] : []));
+        return { tab: 'performance', ...(preset && preset !== 'custom' ? { range: preset } : { from, to }), filter };
     });
+    protected readonly mappingError = this.state.error;
+    protected readonly pending = this.state.pending;
+    protected readonly pendingLabel = computed(() => (this.mapping()?.sync_status ? 'searchConsole.states.pending' : 'searchConsole.states.waiting'));
+    protected readonly domainProperty = computed(() => this.mapping()?.property_uri?.toLowerCase().startsWith('sc-domain:'));
+    protected readonly syncError = computed(() => syncFailureKey(this.mapping()?.sync_status));
+    protected readonly siteDomain = computed(() => this.scope()?.site.domain ?? null);
+    protected readonly setupCanManage = computed(() => this.scope()?.manageTeam || (this.scope()?.manageSite && this.mapping()?.can_manage));
+    protected readonly visible = computed(() => this.mapping()?.mapped === true);
+    protected readonly setupVisible = computed(() => this.mapping()?.mapped === false);
+    protected readonly summaryMetrics = computed(() => {
+        const overview = this.overview();
+        if (!overview) return [];
+        const number = new Intl.NumberFormat(this.activeLanguage());
+        return [
+            { label: 'searchConsole.kpis.clicks', value: number.format(overview.clicks) },
+            { label: 'searchConsole.kpis.impressions', value: number.format(overview.impressions) }
+        ];
+    });
+
+    // Refreshes and sync status changes keep the last good result for each
+    // widget. A new scope, mapping revision or filter starts with no values.
+    private readonly property = computed(() => {
+        const mapping = this.mapping();
+        return mapping?.mapped ? JSON.stringify([mapping.property_uri, mapping.mapped_at, mapping.can_manage]) : null;
+    });
+    private readonly reportKey = computed(() => ({ scope: this.scope(), property: this.property(), filters: this.filters() }));
+    protected readonly overview = this.panel<SearchConsoleOverview | null>(null);
+    protected readonly series = this.panel<SearchConsoleMetricPoint[]>([]);
+    private readonly queries = this.panel<SearchConsoleDimensionRow[]>([]);
+    private readonly pages = this.panel<SearchConsoleDimensionRow[]>([]);
+    private readonly countries = this.panel<SearchConsoleDimensionRow[]>([]);
+    private readonly devices = this.panel<SearchConsoleDimensionRow[]>([]);
+    private readonly waiting = signal<Panel[]>([]);
+    protected readonly failures = this.panel<Panel[]>([]);
+    protected readonly failedSections = computed(() => {
+        const language = this.activeLanguage();
+        const labels: Record<Panel, string> = {
+            overview: 'nav.overview',
+            series: 'searchConsole.sections.trend',
+            queries: 'searchConsole.sections.topQueries',
+            pages: 'searchConsole.sections.topPages',
+            countries: 'searchConsole.sections.countries',
+            devices: 'searchConsole.sections.devices'
+        };
+        return new Intl.ListFormat(language).format(this.failures().map((panel) => this.transloco.translate(labels[panel])));
+    });
+    private readonly unavailable = viewChild<TemplateRef<unknown>>('unavailable');
+    readonly loading = computed(() => this.state.loading() || this.waiting().length > 0);
+
+    private panel<T>(initial: T) {
+        return linkedSignal({ source: this.reportKey, computation: (): T => initial });
+    }
+
+    protected panelLoading(panel: Panel): boolean {
+        return this.waiting().includes(panel);
+    }
+
+    private widget(panel: Panel, rows: SearchConsoleDimensionRow[]) {
+        return {
+            isLoading: !rows.length && this.panelLoading(panel),
+            body: !rows.length && this.failures().includes(panel) ? this.unavailable() : undefined
+        };
+    }
+
     protected readonly emptyReport = computed(() => {
         const overview = this.overview();
         return (
             !this.loading() &&
+            !this.failures().length &&
             !!overview &&
             !overview.clicks &&
             !overview.impressions &&
@@ -399,21 +474,23 @@ export class SearchConsoleDrilldown {
                 label: this.transloco.translate('common.metricGroups.content'),
                 icon: 'pi-file',
                 cards: [
-                    { id: 'queries', title: this.transloco.translate('searchConsole.sections.topQueries'), icon: 'pi-search', data: this.queryMetrics(), isLoading: this.loading() },
-                    { id: 'pages', title: this.transloco.translate('searchConsole.sections.topPages'), icon: 'pi-file', data: this.pageMetrics(), isLoading: this.loading(), linkMode: 'path', siteDomain: this.siteDomain() }
+                    { id: 'queries', title: this.transloco.translate('searchConsole.sections.topQueries'), icon: 'pi-search', data: this.queryMetrics(), ...this.widget('queries', this.queries()) },
+                    { id: 'pages', title: this.transloco.translate('searchConsole.sections.topPages'), icon: 'pi-file', data: this.pageMetrics(), ...this.widget('pages', this.pages()), linkMode: 'path', siteDomain: this.siteDomain() }
                 ]
             },
             {
                 id: 'audience',
                 label: this.transloco.translate('common.metricGroups.audience'),
                 icon: 'pi-users',
-                cards: [{ id: 'devices', title: this.transloco.translate('searchConsole.sections.devices'), icon: 'pi-mobile', data: this.deviceMetrics(), isLoading: this.loading() }]
+                cards: [{ id: 'devices', title: this.transloco.translate('searchConsole.sections.devices'), icon: 'pi-mobile', data: this.deviceMetrics(), ...this.widget('devices', this.devices()) }]
             },
             {
                 id: 'location',
                 label: this.transloco.translate('common.metricGroups.location'),
                 icon: 'pi-map',
-                cards: [{ id: 'countries', title: this.transloco.translate('searchConsole.sections.countries'), icon: 'pi-globe', data: this.countryMetrics(), isLoading: this.loading(), showCountryFlags: true, showCountryNames: true }]
+                cards: [
+                    { id: 'countries', title: this.transloco.translate('searchConsole.sections.countries'), icon: 'pi-globe', data: this.countryMetrics(), ...this.widget('countries', this.countries()), showCountryFlags: true, showCountryNames: true }
+                ]
             }
         ];
     });
@@ -439,106 +516,61 @@ export class SearchConsoleDrilldown {
         return tags;
     });
 
+    private readonly reportVersion = computed(() => {
+        const sync = this.mapping()?.sync_status;
+        return JSON.stringify([sync?.state, sync?.last_success_at]);
+    });
+
     constructor() {
-        effect(() => {
-            const siteID = this.siteId();
-            const shareMode = this.shareMode();
-            const requestID = ++this.mappingRequestID;
-
-            this.clearMapping();
-            if (shareMode || !siteID) {
-                return;
-            }
-
-            this.service
-                .getSiteMapping(siteID)
-                .pipe(takeUntilDestroyed(this.destroyRef))
-                .subscribe({
-                    next: (mapping) => {
-                        if (requestID !== this.mappingRequestID) return;
-                        this.mapping.set(mapping);
-                    },
-                    error: () => {
-                        if (requestID !== this.mappingRequestID) return;
-                        this.error.set(true);
-                    }
-                });
-        });
-
-        effect(() => {
-            const siteID = this.siteId();
-            const from = this.from();
-            const to = this.to();
-            const shareMode = this.shareMode();
-            const mapped = this.mapping()?.mapped === true;
-            const filters = this.reportFilters();
+        effect((cleanup) => {
+            const key = this.reportKey();
+            const compact = this.compact();
+            this.reportVersion();
             this.refreshKey();
-            const requestID = ++this.reportRequestID;
-
-            this.clearReports();
-            if (shareMode || !siteID || !from || !to || !mapped) {
+            if (!this.active() || !this.validated() || this.state.loading() || this.mappingError() || !key.scope || !key.property || !key.filters.from || !key.filters.to) {
+                this.waiting.set([]);
                 return;
             }
-
-            this.loading.set(true);
-            this.loadReports(siteID, filters, requestID);
-        });
-    }
-
-    private loadReports(siteID: string, filters: SearchConsoleReportFilters, requestID: number): void {
-        forkJoin({
-            overview: this.service.getOverview(siteID, filters),
-            series: this.service.getSeries(siteID, filters),
-            queries: this.service.getQueries(siteID, { ...filters, limit: 5 }),
-            pages: this.service.getPages(siteID, { ...filters, limit: 5 }),
-            countries: this.service.getBreakdown(siteID, 'country', { ...filters, limit: 5 }),
-            devices: this.service.getBreakdown(siteID, 'device', { ...filters, limit: 5 })
-        })
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe({
-                next: (report) => {
-                    if (requestID !== this.reportRequestID) return;
-                    this.overview.set(report.overview);
-                    this.series.set(report.series.series);
-                    this.queries.set(report.queries.rows);
-                    this.pages.set(report.pages.rows);
-                    this.countries.set(report.countries.rows);
-                    this.devices.set(report.devices.rows);
-                    this.loading.set(false);
-                },
-                error: () => {
-                    if (requestID !== this.reportRequestID) return;
-                    this.error.set(true);
-                    this.loading.set(false);
-                }
+            const id = key.scope.site.id;
+            const requests = new Subscription();
+            cleanup(() => requests.unsubscribe());
+            untracked(() => {
+                const { filters } = key;
+                const top = { ...filters, limit: 5 };
+                this.waiting.set(compact ? ['overview'] : ['overview', 'series', 'queries', 'pages', 'countries', 'devices']);
+                this.failures.set([]);
+                const load = <T>(panel: Panel, source: Observable<T>, target: WritableSignal<T>) => {
+                    if (requests.closed) return;
+                    const settle = () => this.waiting.update((waiting) => waiting.filter((item) => item !== panel));
+                    requests.add(
+                        source.pipe(timeout(30000)).subscribe({
+                            next: (value) => {
+                                if (key !== this.reportKey()) return;
+                                target.set(value);
+                                settle();
+                            },
+                            error: (reason: unknown) => {
+                                if (key !== this.reportKey()) return;
+                                if (scopeRejected(reason)) {
+                                    requests.unsubscribe();
+                                    this.state.reject();
+                                    return;
+                                }
+                                this.failures.update((items) => [...items, panel]);
+                                settle();
+                            }
+                        })
+                    );
+                };
+                load('overview', this.service.getOverview(id, filters), this.overview);
+                if (compact) return;
+                load('series', this.service.getSeries(id, filters).pipe(map((response) => response.series)), this.series);
+                load('queries', this.service.getQueries(id, top).pipe(map((response) => response.rows)), this.queries);
+                load('pages', this.service.getPages(id, top).pipe(map((response) => response.rows)), this.pages);
+                load('countries', this.service.getBreakdown(id, 'country', top).pipe(map((response) => response.rows)), this.countries);
+                load('devices', this.service.getBreakdown(id, 'device', top).pipe(map((response) => response.rows)), this.devices);
             });
-    }
-
-    private reportFilters(): SearchConsoleReportFilters {
-        return {
-            from: this.from() ?? undefined,
-            to: this.to() ?? undefined,
-            path: this.path(),
-            country: this.country(),
-            device: this.device()
-        };
-    }
-
-    private clearMapping(): void {
-        this.reportRequestID++;
-        this.mapping.set(null);
-        this.clearReports();
-    }
-
-    private clearReports(): void {
-        this.loading.set(false);
-        this.error.set(false);
-        this.overview.set(null);
-        this.series.set([]);
-        this.queries.set([]);
-        this.pages.set([]);
-        this.countries.set([]);
-        this.devices.set([]);
+        });
     }
 
     private rowsToMetricStats(rows: SearchConsoleDimensionRow[], label: (value: string) => string = (value) => value): MetricStat[] {

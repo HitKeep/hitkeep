@@ -1,260 +1,286 @@
-<app-page-frame [subtitle]="'integration.googleSearchConsole.subtitle' | transloco">
-    <p-confirmdialog />
+@if (scope(); as current) {
+<p-confirmdialog />
 
-    <div class="flex w-full flex-col gap-4">
-        @if (errorKey(); as error) {
-        <p-message severity="error" styleClass="w-full" [text]="error | transloco" />
-        } @if (notice(); as currentNotice) {
-        <p-message [severity]="currentNotice.kind === 'success' ? 'success' : 'warn'" styleClass="w-full" [text]="currentNotice.key | transloco" />
+<div class="flex w-full min-w-0 flex-col gap-4 [overflow-wrap:anywhere]" [attr.aria-busy]="loading() || mappingLoading() || busy()">
+    @if (mappingError()) {
+    <p-message severity="error" [text]="'integration.googleSearchConsole.errors.mapping' | transloco" />
+    } @if (loading() || mappingLoading()) {
+    <span class="sr-only" role="status">{{ 'searchConsole.states.loading' | transloco }}</span>
+    } @if (errorKey(); as error) {
+    <p-message severity="error" styleClass="w-full" [text]="error | transloco" />
+    } @if (!syncErrorKey() && notice(); as currentNotice) {
+    <p-message [severity]="currentNotice.kind === 'success' ? 'success' : 'warn'" styleClass="w-full" [text]="currentNotice.key | transloco" />
+    } @if (current.manageTeam) {
+    <app-settings-card titleId="gsc-status-title" [title]="'integration.googleSearchConsole.labels.connection' | transloco" [subtitle]="stateMessageKey() ? (stateMessageKey()! | transloco) : ''" icon="pi pi-search">
+        <div settings-card-header class="flex flex-wrap items-center gap-2">
+            <a
+                pButton
+                class="min-h-11"
+                data-testid="gsc-docs-link"
+                [href]="docsURL"
+                target="_blank"
+                rel="noopener"
+                severity="secondary"
+                [outlined]="true"
+                icon="pi pi-external-link"
+                iconPos="right"
+                [label]="'integration.googleSearchConsole.actions.docs' | transloco"
+                [attr.aria-label]="'integration.googleSearchConsole.actions.docs' | transloco"
+            ></a>
+            @if (status() || loading()) {
+            <p-tag [value]="statusKey() | transloco" [severity]="status()?.connected ? 'success' : status()?.status === 'credentials_missing' ? 'warn' : 'secondary'" />
+            }
+        </div>
+
+        @if (status()?.connected_account_label; as account) {
+        <div settings-card-body>
+            <dl class="m-0 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div class="min-w-0">
+                    <dt class="text-xs font-semibold text-[var(--p-text-muted-color)]">{{ "integration.googleSearchConsole.labels.account" | transloco }}</dt>
+                    <dd class="mt-1 [overflow-wrap:anywhere]">{{ account }}</dd>
+                </div>
+            </dl>
+        </div>
         }
 
-        <app-settings-card titleId="gsc-status-title" [title]="'integration.googleSearchConsole.labels.connection' | transloco" [subtitle]="stateMessageKey() ? (stateMessageKey()! | transloco) : ''" icon="pi pi-search">
-            <div settings-card-header class="flex flex-wrap items-center gap-2">
-                <a
-                    pButton
-                    class="min-h-11"
-                    data-testid="gsc-docs-link"
-                    [href]="docsURL"
-                    target="_blank"
-                    rel="noopener"
-                    severity="secondary"
-                    [outlined]="true"
-                    icon="pi pi-external-link"
-                    iconPos="right"
-                    [label]="'integration.googleSearchConsole.actions.docs' | transloco"
-                    [attr.aria-label]="'integration.googleSearchConsole.actions.docs' | transloco"
-                ></a>
-                <p-tag [value]="statusKey() | transloco" [severity]="status()?.connected ? 'success' : status()?.status === 'credentials_missing' ? 'warn' : 'secondary'" />
-            </div>
-
-            @if (status()?.connected_account_label; as account) {
-            <div settings-card-body>
-                <dl class="m-0 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-                    <div class="min-w-0">
-                        <dt class="text-xs font-semibold text-[var(--p-text-muted-color)]">{{ "integration.googleSearchConsole.labels.account" | transloco }}</dt>
-                        <dd class="mt-1 [overflow-wrap:anywhere]">{{ account }}</dd>
-                    </div>
-                </dl>
-            </div>
+        <div settings-card-footer class="flex flex-wrap justify-end gap-2">
+            <p-button
+                icon="pi pi-refresh"
+                severity="secondary"
+                [outlined]="true"
+                styleClass="min-h-11"
+                [label]="'common.actions.refresh' | transloco"
+                [loading]="loading()"
+                [disabled]="busy()"
+                [pTooltip]="'common.actions.refresh' | transloco"
+                tooltipPosition="bottom"
+                (onClick)="loadStatus()"
+            />
+            @if (status()?.connected) { @if (status()?.can_manage) {
+            <button
+                pButton
+                class="settings-action-btn min-h-11"
+                type="button"
+                data-testid="gsc-reconnect"
+                severity="secondary"
+                [outlined]="true"
+                icon="pi pi-refresh"
+                [loading]="actionBusy()"
+                (click)="connect()"
+                [disabled]="busy() || loading() || !status()?.configured"
+            >
+                {{ "integration.googleSearchConsole.actions.reconnect" | transloco }}
+            </button>
+            <button pButton class="settings-action-btn min-h-11" type="button" data-testid="gsc-disconnect" severity="danger" icon="pi pi-minus-circle" [loading]="actionBusy()" (click)="confirmDisconnect()" [disabled]="busy()">
+                {{ "integration.googleSearchConsole.actions.disconnect" | transloco }}
+            </button>
+            } } @else if (status()?.can_manage) {
+            <button pButton class="settings-action-btn min-h-11" type="button" icon="pi pi-link" [loading]="actionBusy()" (click)="connect()" [disabled]="busy() || loading() || !status()?.configured || !status()?.can_manage">
+                {{ "integration.googleSearchConsole.actions.connect" | transloco }}
+            </button>
             }
+        </div>
+    </app-settings-card>
 
-            <div settings-card-footer class="flex flex-wrap justify-end gap-2">
-                <p-button
-                    icon="pi pi-refresh"
-                    severity="secondary"
-                    [outlined]="true"
-                    styleClass="min-h-11"
-                    [label]="'common.actions.refresh' | transloco"
-                    [loading]="loading()"
-                    [disabled]="actionBusy()"
-                    [pTooltip]="'common.actions.refresh' | transloco"
-                    tooltipPosition="bottom"
-                    (onClick)="loadStatus()"
-                />
-                @if (status()?.connected) { @if (status()?.can_manage) {
-                <button
-                    pButton
-                    class="settings-action-btn min-h-11"
-                    type="button"
-                    data-testid="gsc-reconnect"
-                    severity="secondary"
-                    [outlined]="true"
-                    icon="pi pi-refresh"
-                    [loading]="actionBusy()"
-                    (click)="connect()"
-                    [disabled]="actionBusy() || loading() || !status()?.configured"
-                >
-                    {{ "integration.googleSearchConsole.actions.reconnect" | transloco }}
-                </button>
-                <button pButton class="settings-action-btn min-h-11" type="button" data-testid="gsc-disconnect" severity="danger" icon="pi pi-minus-circle" [loading]="actionBusy()" (click)="confirmDisconnect()" [disabled]="actionBusy()">
-                    {{ "integration.googleSearchConsole.actions.disconnect" | transloco }}
-                </button>
-                } } @else {
-                <button pButton class="settings-action-btn min-h-11" type="button" icon="pi pi-link" [loading]="actionBusy()" (click)="connect()" [disabled]="actionBusy() || loading() || !status()?.configured || !status()?.can_manage">
-                    {{ "integration.googleSearchConsole.actions.connect" | transloco }}
-                </button>
-                }
-            </div>
-        </app-settings-card>
+    } @else {
+    <div class="flex flex-wrap items-center justify-between gap-2">
+        @if (!mapping()?.mapped || syncErrorKey()) {
+        <span class="text-sm text-muted-color">{{ 'searchConsole.states.teamSetup' | transloco }}</span>
+        }
+        <p-button icon="pi pi-refresh" severity="secondary" [outlined]="true" styleClass="min-h-11" [label]="'common.actions.refresh' | transloco" [loading]="mappingLoading()" [disabled]="busy()" (onClick)="loadStatus()" />
+    </div>
+    } @if (!current.manageTeam || status()?.connected || mapping()?.mapped) {
+    <app-settings-card
+        titleId="gsc-property-title"
+        [title]="'integration.googleSearchConsole.labels.propertyMapping' | transloco"
+        [subtitle]="mappingMessageKey() | transloco: { property: mapping()?.property_uri || selectedPropertyURI() }"
+        icon="pi pi-link"
+    >
+        <div settings-card-header>
+            @if (mappingLoading()) {
+            <p-tag [value]="'integration.googleSearchConsole.status.loading' | transloco" severity="secondary" />
+            } @else if (mapping()?.mapped) {
+            <p-tag [value]="'integration.googleSearchConsole.status.mapped' | transloco" severity="success" />
+            } @else {
+            <p-tag [value]="'integration.googleSearchConsole.status.unmapped' | transloco" severity="secondary" />
+            }
+        </div>
 
-        @if (status()?.connected) {
-        <app-settings-card
-            titleId="gsc-property-title"
-            [title]="'integration.googleSearchConsole.labels.propertyMapping' | transloco"
-            [subtitle]="mappingMessageKey() | transloco: { property: mapping()?.property_uri || selectedPropertyURI() }"
-            icon="pi pi-link"
-        >
-            <div settings-card-header>
-                @if (mappingLoading()) {
-                <p-tag [value]="'integration.googleSearchConsole.status.loading' | transloco" severity="secondary" />
-                } @else if (mapping()?.mapped) {
-                <p-tag [value]="'integration.googleSearchConsole.status.mapped' | transloco" severity="success" />
-                } @else {
-                <p-tag [value]="'integration.googleSearchConsole.status.unmapped' | transloco" severity="secondary" />
-                }
-            </div>
-
-            <div settings-card-body class="flex flex-col gap-4">
-                @if (propertyErrorKey(); as propertyError) {
-                <p-message severity="error" styleClass="w-full" [text]="propertyError | transloco" />
-                } @if (mapping() && !canManageMapping()) {
-                <p-message severity="info" styleClass="w-full" [text]="'integration.googleSearchConsole.states.readonly' | transloco" />
-                } @if (activeSite(); as site) {
-                <dl class="m-0 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-                    <div class="min-w-0">
-                        <dt class="text-xs font-semibold text-[var(--p-text-muted-color)]">{{ "integration.googleSearchConsole.labels.site" | transloco }}</dt>
-                        <dd class="mt-1 [overflow-wrap:anywhere]">{{ site.domain }}</dd>
-                    </div>
-                    @if (mapping()?.property_uri; as propertyURI) {
-                    <div class="min-w-0">
-                        <dt class="text-xs font-semibold text-[var(--p-text-muted-color)]">{{ "integration.googleSearchConsole.labels.property" | transloco }}</dt>
-                        <dd class="mt-1 [overflow-wrap:anywhere]">{{ propertyURI }}</dd>
-                    </div>
-                    } @if (mapping()?.property_permission_level; as permission) {
-                    <div class="min-w-0">
-                        <dt class="text-xs font-semibold text-[var(--p-text-muted-color)]">{{ "integration.googleSearchConsole.labels.permission" | transloco }}</dt>
-                        <dd class="mt-1 [overflow-wrap:anywhere]">{{ permission }}</dd>
-                    </div>
-                    }
-                </dl>
-
-                @if (showPropertyPicker()) {
-                <div class="flex max-w-2xl flex-col gap-2">
-                    <label class="text-sm font-medium" for="gsc-property-select">{{ "integration.googleSearchConsole.labels.property" | transloco }}</label>
-                    <p-select
-                        inputId="gsc-property-select"
-                        data-testid="gsc-property-select"
-                        [options]="propertyOptions()"
-                        [ngModel]="selectedPropertyURI()"
-                        (ngModelChange)="selectProperty($event)"
-                        optionLabel="label"
-                        optionValue="value"
-                        [filter]="true"
-                        filterBy="label,value"
-                        [filterPlaceholder]="'integration.googleSearchConsole.labels.searchProperties' | transloco"
-                        appendTo="body"
-                        class="w-full"
-                        [loading]="propertyLoading()"
-                        [disabled]="propertyLoading() || propertyActionBusy() || !mapping()?.can_manage || propertyOptions().length === 0"
-                    />
+        <div settings-card-body class="flex flex-col gap-4">
+            @if (propertyErrorKey(); as propertyError) {
+            <p-message severity="error" styleClass="w-full" [text]="propertyError | transloco" />
+            } @if (mapping() && !mapping()?.can_manage) {
+            <p-message severity="info" styleClass="w-full" [text]="'integration.googleSearchConsole.states.readonly' | transloco" />
+            } @if (activeSite(); as site) {
+            <dl class="m-0 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div class="min-w-0">
+                    <dt class="text-xs font-semibold text-[var(--p-text-muted-color)]">{{ "integration.googleSearchConsole.labels.site" | transloco }}</dt>
+                    <dd class="mt-1 [overflow-wrap:anywhere]">{{ site.domain }}</dd>
                 </div>
-                } } @else {
-                <p-message severity="info" styleClass="w-full" [text]="'integration.googleSearchConsole.states.noSite' | transloco" />
+                @if (mapping()?.property_uri; as propertyURI) {
+                <div class="min-w-0">
+                    <dt class="text-xs font-semibold text-[var(--p-text-muted-color)]">{{ "integration.googleSearchConsole.labels.property" | transloco }}</dt>
+                    <dd class="mt-1 [overflow-wrap:anywhere]">{{ propertyURI }}</dd>
+                </div>
+                } @if (mapping()?.property_permission_level; as permission) {
+                <div class="min-w-0">
+                    <dt class="text-xs font-semibold text-[var(--p-text-muted-color)]">{{ "integration.googleSearchConsole.labels.permission" | transloco }}</dt>
+                    <dd class="mt-1 [overflow-wrap:anywhere]">{{ permission }}</dd>
+                </div>
                 }
-            </div>
+            </dl>
 
-            @if (showPropertyPicker() || (canManageMapping() && mapping()?.mapped)) {
-            <div settings-card-footer class="flex flex-wrap justify-end gap-2">
-                @if (showPropertyPicker()) {
-                <button
-                    pButton
-                    class="settings-action-btn min-h-11"
-                    type="button"
-                    icon="pi pi-link"
-                    data-testid="gsc-map-property"
-                    [loading]="propertyActionBusy()"
-                    (click)="mapSelectedProperty()"
-                    [disabled]="propertyActionBusy() || propertyLoading() || !mapping()?.can_manage || !canMapSelectedProperty()"
-                >
-                    {{ "integration.googleSearchConsole.actions.mapProperty" | transloco }}
-                </button>
-                } @else {
-                <button
-                    pButton
-                    class="settings-action-btn min-h-11"
-                    type="button"
-                    severity="danger"
-                    [outlined]="true"
-                    icon="pi pi-minus-circle"
-                    data-testid="gsc-remove-mapping"
-                    [loading]="propertyActionBusy()"
-                    (click)="confirmRemoveMapping()"
-                    [disabled]="propertyActionBusy()"
-                >
-                    {{ "integration.googleSearchConsole.actions.removeMapping" | transloco }}
-                </button>
-                }
-            </div>
-            }
-        </app-settings-card>
-
-        @if (!mappingLoading()) {
-        <app-settings-card titleId="gsc-sync-title" [title]="'integration.googleSearchConsole.labels.syncStatus' | transloco" [subtitle]="syncSummaryKey() | transloco: syncSummaryParams()" icon="pi pi-sync">
-            <div settings-card-header>
-                <p-tag
-                    [value]="syncStatusKey() | transloco"
-                    [severity]="syncStatus()?.state === 'succeeded' ? 'success' : syncStatus()?.state === 'failed' || syncStatus()?.state === 'needs_attention' ? 'danger' : syncInProgress() ? 'warn' : 'secondary'"
+            @if (showPropertyPicker() && current.manageTeam) {
+            <div class="flex min-w-0 max-w-2xl flex-col gap-2">
+                <label class="text-sm font-medium" for="gsc-property-select">{{ "integration.googleSearchConsole.labels.property" | transloco }}</label>
+                <p-select
+                    inputId="gsc-property-select"
+                    data-testid="gsc-property-select"
+                    [options]="propertyOptions()"
+                    [ngModel]="selectedPropertyURI()"
+                    (ngModelChange)="selectProperty($event)"
+                    optionLabel="label"
+                    optionValue="value"
+                    [filter]="true"
+                    filterBy="label,value"
+                    [filterPlaceholder]="'integration.googleSearchConsole.labels.searchProperties' | transloco"
+                    appendTo="body"
+                    class="w-full"
+                    [loading]="propertyLoading()"
+                    [disabled]="propertyLoading() || busy() || !mapping()?.can_manage || propertyOptions().length === 0"
                 />
             </div>
+            } @else if (showPropertyPicker()) {
+            <div class="flex min-w-0 max-w-2xl flex-col gap-2">
+                <label class="text-sm font-medium" for="gsc-property-uri">{{ 'integration.googleSearchConsole.labels.property' | transloco }}</label>
+                <input
+                    pInputText
+                    id="gsc-property-uri"
+                    type="text"
+                    dir="ltr"
+                    autocomplete="off"
+                    class="min-h-11 w-full"
+                    [ngModel]="selectedPropertyURI()"
+                    (ngModelChange)="selectProperty($event)"
+                    [disabled]="busy()"
+                    aria-describedby="gsc-property-help"
+                />
+                <span id="gsc-property-help" class="text-sm text-muted-color">{{ 'searchConsole.states.knownProperty' | transloco }}</span>
+            </div>
+            } @if (domainProperty()) {
+            <p-message severity="warn" data-testid="gsc-domain-warning" [text]="'searchConsole.states.domain' | transloco" />
+            } }
+        </div>
 
-            <div settings-card-body class="flex flex-col gap-4">
-                @if (syncErrorKey(); as syncError) {
-                <p-message severity="warn" styleClass="w-full">
-                    <ng-template #container>
-                        <div class="min-w-0">
-                            <div>
-                                <strong>{{ "integration.googleSearchConsole.labels.lastError" | transloco }}:</strong>
-                                {{ syncError | transloco }} @if (showReconnectHint()) {
-                                <span>{{ "integration.googleSearchConsole.states.reconnectHint" | transloco }}</span>
-                                }
-                            </div>
-                            @if (syncErrorMessage(); as errorMessage) {
-                            <pre class="mt-2 max-w-full whitespace-pre-wrap break-words font-mono text-xs" data-testid="gsc-sync-error-details">{{ errorMessage }}</pre>
+        @if (showPropertyPicker() || (canManageMapping() && mapping()?.mapped)) {
+        <div settings-card-footer class="flex flex-wrap justify-end gap-2">
+            @if (showPropertyPicker()) {
+            <button
+                pButton
+                class="settings-action-btn min-h-11"
+                type="button"
+                icon="pi pi-link"
+                data-testid="gsc-map-property"
+                [loading]="propertyActionBusy()"
+                (click)="mapSelectedProperty()"
+                [disabled]="busy() || propertyLoading() || !mapping()?.can_manage || !canMapSelectedProperty()"
+            >
+                {{ "integration.googleSearchConsole.actions.mapProperty" | transloco }}
+            </button>
+            } @else {
+            <button
+                pButton
+                class="settings-action-btn min-h-11"
+                type="button"
+                severity="danger"
+                [outlined]="true"
+                icon="pi pi-minus-circle"
+                data-testid="gsc-remove-mapping"
+                [loading]="propertyActionBusy()"
+                (click)="confirmRemoveMapping()"
+                [disabled]="busy()"
+            >
+                {{ "integration.googleSearchConsole.actions.removeMapping" | transloco }}
+            </button>
+            }
+        </div>
+        }
+    </app-settings-card>
+
+    @if (!mappingLoading()) {
+    <app-settings-card titleId="gsc-sync-title" [title]="'integration.googleSearchConsole.labels.syncStatus' | transloco" [subtitle]="syncSummaryKey() | transloco: syncSummaryParams()" icon="pi pi-sync">
+        <div settings-card-header>
+            <p-tag
+                [value]="syncStatusKey() | transloco"
+                [severity]="syncStatus()?.state === 'succeeded' ? 'success' : syncStatus()?.state === 'failed' || syncStatus()?.state === 'needs_attention' ? 'danger' : syncInProgress() ? 'warn' : 'secondary'"
+            />
+        </div>
+
+        <div settings-card-body class="flex flex-col gap-4">
+            @if (syncErrorKey(); as syncError) {
+            <p-message severity="warn" styleClass="w-full">
+                <ng-template #container>
+                    <div class="min-w-0">
+                        <div>
+                            <strong>{{ "integration.googleSearchConsole.labels.lastError" | transloco }}:</strong>
+                            {{ syncError | transloco }} @if (showReconnectHint() && current.manageTeam) {
+                            <span>{{ "integration.googleSearchConsole.states.reconnectHint" | transloco }}</span>
                             }
                         </div>
-                    </ng-template>
-                </p-message>
-                } @if (syncFeedbackKey(); as syncFeedback) {
-                <p-message severity="success" styleClass="w-full" data-testid="gsc-sync-feedback" [text]="syncFeedback | transloco" />
-                } @if (syncActionErrorKey(); as syncActionError) {
-                <p-message severity="error" styleClass="w-full" data-testid="gsc-sync-error" [text]="syncActionError | transloco" />
-                }
-
-                <dl class="m-0 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-                    <div class="min-w-0">
-                        <dt class="text-xs font-semibold text-[var(--p-text-muted-color)]">{{ "integration.googleSearchConsole.labels.lastSuccess" | transloco }}</dt>
-                        <dd class="mt-1"><app-relative-date-time [value]="syncLastSuccessAt()" /></dd>
                     </div>
-                    <div class="min-w-0">
-                        <dt class="text-xs font-semibold text-[var(--p-text-muted-color)]">{{ "integration.googleSearchConsole.labels.lastAttempt" | transloco }}</dt>
-                        <dd class="mt-1"><app-relative-date-time [value]="syncLastAttemptAt()" /></dd>
-                    </div>
-                    <div class="min-w-0">
-                        <dt class="text-xs font-semibold text-[var(--p-text-muted-color)]">{{ "integration.googleSearchConsole.labels.importedRange" | transloco }}</dt>
-                        <dd class="mt-1 [overflow-wrap:anywhere]">{{ syncImportedRangeLabel() }}</dd>
-                    </div>
-                    @if (syncStatus()?.next_retry_at) {
-                    <div class="min-w-0">
-                        <dt class="text-xs font-semibold text-[var(--p-text-muted-color)]">{{ "integration.googleSearchConsole.labels.nextRetry" | transloco }}</dt>
-                        <dd class="mt-1"><app-relative-date-time [value]="syncNextRetryAt()" /></dd>
-                    </div>
-                    }
-                </dl>
-
-                @if (canManageMapping() && !mapping()?.mapped) {
-                <p-message severity="info" styleClass="w-full" data-testid="gsc-sync-mapping-required" [text]="'integration.googleSearchConsole.states.noMappingSync' | transloco" />
-                }
-            </div>
-
-            @if (canManageMapping() && mapping()?.mapped) {
-            <div settings-card-footer class="flex flex-wrap justify-end gap-2">
-                <button
-                    pButton
-                    class="settings-action-btn min-h-11"
-                    type="button"
-                    severity="secondary"
-                    [outlined]="true"
-                    icon="pi pi-sync"
-                    data-testid="gsc-sync-now"
-                    [loading]="syncActionBusy()"
-                    (click)="requestSync()"
-                    [disabled]="syncActionBusy() || syncInProgress()"
-                >
-                    {{ syncButtonKey() | transloco }}
-                </button>
-            </div>
+                </ng-template>
+            </p-message>
+            } @if (syncFeedbackKey(); as syncFeedback) {
+            <p-message severity="success" styleClass="w-full" data-testid="gsc-sync-feedback" [text]="syncFeedback | transloco" />
+            } @if (syncActionErrorKey(); as syncActionError) {
+            <p-message severity="error" styleClass="w-full" data-testid="gsc-sync-error" [text]="syncActionError | transloco" />
             }
-        </app-settings-card>
-        } }
-    </div>
-</app-page-frame>
+
+            <dl class="m-0 grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div class="min-w-0">
+                    <dt class="text-xs font-semibold text-[var(--p-text-muted-color)]">{{ "integration.googleSearchConsole.labels.lastSuccess" | transloco }}</dt>
+                    <dd class="mt-1"><app-relative-date-time [value]="syncLastSuccessAt()" /></dd>
+                </div>
+                <div class="min-w-0">
+                    <dt class="text-xs font-semibold text-[var(--p-text-muted-color)]">{{ "integration.googleSearchConsole.labels.lastAttempt" | transloco }}</dt>
+                    <dd class="mt-1"><app-relative-date-time [value]="syncLastAttemptAt()" /></dd>
+                </div>
+                <div class="min-w-0">
+                    <dt class="text-xs font-semibold text-[var(--p-text-muted-color)]">{{ "integration.googleSearchConsole.labels.importedRange" | transloco }}</dt>
+                    <dd class="mt-1 [overflow-wrap:anywhere]">{{ syncImportedRangeLabel() }}</dd>
+                </div>
+                @if (syncStatus()?.next_retry_at) {
+                <div class="min-w-0">
+                    <dt class="text-xs font-semibold text-[var(--p-text-muted-color)]">{{ "integration.googleSearchConsole.labels.nextRetry" | transloco }}</dt>
+                    <dd class="mt-1"><app-relative-date-time [value]="syncNextRetryAt()" /></dd>
+                </div>
+                }
+            </dl>
+
+            @if (canManageMapping() && !mapping()?.mapped) {
+            <p-message severity="info" styleClass="w-full" data-testid="gsc-sync-mapping-required" [text]="'integration.googleSearchConsole.states.noMappingSync' | transloco" />
+            }
+        </div>
+
+        @if (canManageMapping() && mapping()?.mapped) {
+        <div settings-card-footer class="flex flex-wrap justify-end gap-2">
+            <button
+                pButton
+                class="settings-action-btn min-h-11"
+                type="button"
+                severity="secondary"
+                [outlined]="true"
+                icon="pi pi-sync"
+                data-testid="gsc-sync-now"
+                [loading]="syncActionBusy()"
+                (click)="requestSync()"
+                [disabled]="busy() || syncInProgress()"
+            >
+                {{ syncButtonKey() | transloco }}
+            </button>
+        </div>
+        }
+    </app-settings-card>
+    } }
+</div>
+}
