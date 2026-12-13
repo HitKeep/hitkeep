@@ -810,6 +810,7 @@ export interface NativeAuthStatus {
 }
 
 export interface SystemStatus {
+    remember_me_duration_days?: number;
     native_auth?: NativeAuthStatus;
     needs_setup: boolean;
     version: string;

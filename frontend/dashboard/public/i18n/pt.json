@@ -3399,7 +3399,7 @@
         "userSettings": "Configurações",
         "preferences": "Preferências",
         "sessionStatus": "Sessão: {{remaining}} restante",
-        "rememberedSessionStatus": "Lembrar de mim: {{remaining}} restante",
+        "rememberedSessionStatus": "Sessão ativa até {{expiry}}",
         "extendSession": "Estender sessão",
         "signOut": "Sair"
     },
@@ -3412,6 +3412,7 @@
         "warningDescription": "Você será desconectado em {{remaining}} a menos que estenda a sessão.",
         "policyDescription": "Esta instância está configurada para sessões de painel de {{duration}}.",
         "extendAction": "Manter-se conectado",
+        "signOutFailed": "Não foi possível confirmar a saída. Sua sessão pode continuar aberta neste dispositivo. Verifique a conexão e tente novamente.",
         "signOutAction": "Sair",
         "extendError": "Não foi possível estender a sessão. Faça login novamente se ela expirar."
     },
@@ -3433,7 +3434,10 @@
         "passwordRequired": "A senha é obrigatória.",
         "forgotPassword": "Esqueceu a senha?",
         "rememberMe": "Lembrar de mim",
-        "sessionHelp": "Mantém você conectado neste dispositivo de acordo com a política da instância. O HitKeep ainda exibirá avisos de expiração e solicitará confirmação antes de estender quando necessário.",
+        "rememberForDays": "Manter a sessão por até {{days}} dias",
+        "rememberOneDay": "Manter a sessão por até um dia",
+        "sessionHelp": "Use apenas em um dispositivo pessoal.",
+        "passkeyCancelled": "O login com chave de acesso foi cancelado ou expirou. Tente de novo ou escolha outro método.",
         "signIn": "Entrar",
         "or": "ou",
         "signInWithPasskey": "Entrar com passkey",

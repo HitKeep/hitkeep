@@ -3399,7 +3399,7 @@
         "userSettings": "Paramètres",
         "preferences": "Préférences",
         "sessionStatus": "Session : encore {{remaining}}",
-        "rememberedSessionStatus": "Se souvenir de moi : encore {{remaining}}",
+        "rememberedSessionStatus": "Session active jusqu’au {{expiry}}",
         "extendSession": "Prolonger la session",
         "signOut": "Se déconnecter"
     },
@@ -3412,6 +3412,7 @@
         "warningDescription": "Vous serez déconnecté dans {{remaining}} si vous ne prolongez pas la session.",
         "policyDescription": "Cette instance est configurée avec des sessions de tableau de bord de {{duration}}.",
         "extendAction": "Rester connecté",
+        "signOutFailed": "Impossible de confirmer la déconnexion. Votre session est peut-être encore ouverte sur cet appareil. Vérifiez votre connexion et réessayez.",
         "signOutAction": "Se déconnecter",
         "extendError": "Impossible de prolonger la session. Reconnectez-vous si elle expire."
     },
@@ -3433,7 +3434,10 @@
         "passwordRequired": "Le mot de passe est obligatoire.",
         "forgotPassword": "Mot de passe oublié ?",
         "rememberMe": "Se souvenir de moi",
-        "sessionHelp": "Vous restez connecté sur cet appareil selon la politique de l’instance. HitKeep affiche toujours les avertissements d’expiration et demande confirmation avant de prolonger lorsque c’est nécessaire.",
+        "rememberForDays": "Rester connecté jusqu’à {{days}} jours",
+        "rememberOneDay": "Rester connecté jusqu’à un jour",
+        "sessionHelp": "À utiliser uniquement sur un appareil personnel.",
+        "passkeyCancelled": "La connexion avec une clé d’accès a été annulée ou a expiré. Réessayez ou choisissez une autre méthode.",
         "signIn": "Se connecter",
         "or": "ou",
         "signInWithPasskey": "Se connecter avec une passkey",

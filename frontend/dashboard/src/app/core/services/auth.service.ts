@@ -1,9 +1,14 @@
-import { computed, inject, signal, Service } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { Observable, catchError, finalize, of, tap } from 'rxjs';
+import { DOCUMENT } from '@angular/common';
+import { computed, DestroyRef, inject, Injector, signal, Service } from '@angular/core';
+import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
+import { EMPTY, Observable, Subject, catchError, defer, finalize, of, takeUntil, tap, timeout } from 'rxjs';
 
+import { SKIP_AUTH_REDIRECT } from '@core/interceptors/auth.interceptor';
 import { PublicKeyCredentialAssertionJson, PublicKeyCredentialRequestOptionsJson } from '@core/utils/webauthn';
+import { ROUTE_CRITICAL_REQUEST_TIMEOUT_MS } from '@services/application-error-navigation.service';
+import type { DashboardBootstrap } from '@services/dashboard-bootstrap.service';
 import { SessionEndNavigationService } from '@services/session-end-navigation.service';
+import { UserProfileService } from '@services/user-profile.service';
 
 export type AuthStatus = 'unknown' | 'authenticated' | 'unauthenticated';
 
@@ -103,11 +108,18 @@ export interface AuthSession {
 export class AuthService {
     private http = inject(HttpClient);
     private sessionEndNavigation = inject(SessionEndNavigationService);
+    private readonly injector = inject(Injector);
+    private readonly document = inject(DOCUMENT);
+    private readonly sessionChanged = new Subject<void>();
+    readonly signingOut = signal(false);
+    readonly signOutFailed = signal(false);
+    private clockOffsetMs = 0;
     private ticker: ReturnType<typeof setInterval> | null = null;
     private socialMfaHandoff: SocialCompleteResponse | null = null;
     readonly status = signal<AuthStatus>('unknown');
     readonly session = signal<AuthSession | null>(null);
     readonly sessionLoading = signal(false);
+    readonly sessionCheckFailed = signal(false);
     readonly sessionExtending = signal(false);
     readonly nowMs = signal(Date.now());
     readonly isAuthenticated = computed(() => this.status() === 'authenticated');
@@ -120,8 +132,7 @@ export class AuthService {
     readonly sessionDisplayRemainingMs = computed(() => {
         const session = this.session();
         if (!session) return 0;
-        const expiry = session.remembered && session.remember_expires_at ? session.remember_expires_at : session.expires_at;
-        return Math.max(new Date(expiry).getTime() - this.nowMs(), 0);
+        return Math.max(sessionDeadline(session) - this.nowMs(), 0);
     });
     readonly sessionDisplayRemainingSeconds = computed(() => Math.ceil(this.sessionDisplayRemainingMs() / 1000));
     readonly sessionWarningActive = computed(() => {
@@ -131,6 +142,10 @@ export class AuthService {
         return remaining > 0 && remaining <= session.warning_seconds;
     });
     readonly sessionExpired = computed(() => !!this.session() && this.sessionDisplayRemainingMs() <= 0);
+
+    constructor() {
+        inject(DestroyRef).onDestroy(() => this.clearSession());
+    }
 
     login(credentials: { email: string; password: string; remember_me?: boolean; return_url?: string }): Observable<LoginResponse> {
         return this.http.post<LoginResponse>('/api/login', credentials).pipe(
@@ -203,7 +218,18 @@ export class AuthService {
     }
 
     logout(): Observable<void> {
-        return this.http.post<void>('/api/logout', {}).pipe(tap({ next: () => this.endSession('signed-out'), error: () => this.endSession('signed-out') }));
+        return defer(() => {
+            if (this.signingOut()) return EMPTY;
+            this.signingOut.set(true);
+            this.sessionChanged.next();
+            return this.http.post<void>('/api/logout', {}).pipe(
+                timeout({ first: ROUTE_CRITICAL_REQUEST_TIMEOUT_MS }),
+                tap({ next: () => this.endSession('signed-out'), error: () => this.signOutFailed.set(true) }),
+                finalize(() => {
+                    this.signingOut.set(false);
+                })
+            );
+        });
     }
 
     loadSession(): Observable<AuthSession | null> {
@@ -219,11 +245,64 @@ export class AuthService {
     }
 
     extendSession(): Observable<AuthSession> {
-        this.sessionExtending.set(true);
-        return this.http.post<AuthSession>('/api/auth/session/extend', {}).pipe(
-            tap((session) => this.applySession(session)),
-            finalize(() => this.sessionExtending.set(false))
-        );
+        return defer(() => {
+            if (this.signingOut() || this.sessionLoading() || this.sessionExtending() || this.sessionExpired() || !this.session()?.extendable) return EMPTY;
+            this.sessionExtending.set(true);
+            return this.http.post<AuthSession>('/api/auth/session/extend', {}).pipe(
+                timeout({ first: ROUTE_CRITICAL_REQUEST_TIMEOUT_MS }),
+                takeUntil(this.sessionChanged),
+                tap((session) => this.setSession(session)),
+                finalize(() => this.sessionExtending.set(false))
+            );
+        });
+    }
+
+    // Bootstrap is the read that binds a session and user ID in one response.
+    // Never hydrate the open dashboard with another tab's profile or replay an action.
+    recheckSession(): void {
+        if (!this.sessionExpired() || this.signingOut() || this.sessionExtending() || this.sessionLoading()) return;
+        // Resolve lazily because the profile service itself uses AuthService.
+        const userId = this.injector.get(UserProfileService).profile()?.id;
+        const context = new HttpContext().set(SKIP_AUTH_REDIRECT, true);
+        this.sessionLoading.set(true);
+        this.sessionCheckFailed.set(false);
+        this.http
+            .get<DashboardBootstrap>('/api/user/bootstrap', { context, observe: 'response', cache: 'no-store' })
+            .pipe(
+                timeout({ first: ROUTE_CRITICAL_REQUEST_TIMEOUT_MS }),
+                takeUntil(this.sessionChanged),
+                finalize(() => this.sessionLoading.set(false))
+            )
+            .subscribe({
+                next: ({ body, headers }) => {
+                    if (!body?.session || !body.profile?.id) {
+                        this.sessionCheckFailed.set(true);
+                        return;
+                    }
+                    if (body.profile.id !== userId) {
+                        this.markUnauthenticated();
+                        this.sessionEndNavigation.restartAfterAccountChange();
+                        return;
+                    }
+                    const receivedAt = Date.now();
+                    const serverTime = Date.parse(headers.get('Date') ?? '');
+                    const now = Number.isFinite(serverTime) ? serverTime : receivedAt + this.clockOffsetMs;
+                    const deadline = sessionDeadline(body.session);
+                    if (!Number.isFinite(deadline) || deadline <= now) {
+                        this.sessionCheckFailed.set(true);
+                        return;
+                    }
+                    this.clockOffsetMs = now - receivedAt;
+                    this.setSession(body.session);
+                },
+                error: (error: unknown) => {
+                    if (error instanceof HttpErrorResponse && error.status === 401) {
+                        this.endSession('session-ended');
+                    } else {
+                        this.sessionCheckFailed.set(true);
+                    }
+                }
+            });
     }
 
     requestPasswordReset(email: string, intent?: { plan: string; billing: string }, returnUrl?: string): Observable<void> {
@@ -297,12 +376,22 @@ export class AuthService {
     }
 
     applySession(session: AuthSession) {
+        this.sessionChanged.next();
+        this.setSession(session);
+    }
+
+    private setSession(session: AuthSession) {
+        this.sessionCheckFailed.set(false);
         this.session.set(session);
         this.status.set('authenticated');
         this.startTicker();
     }
 
     private clearSession() {
+        this.signOutFailed.set(false);
+        this.sessionChanged.next();
+        this.sessionCheckFailed.set(false);
+        this.clockOffsetMs = 0;
         this.session.set(null);
         this.stopTicker();
     }
@@ -312,15 +401,21 @@ export class AuthService {
         this.sessionEndNavigation.navigateToLogin(reason);
     }
 
+    private readonly tick = () => {
+        this.nowMs.set(Date.now() + this.clockOffsetMs);
+        if (!this.document.hidden && this.sessionExpired() && !this.sessionCheckFailed()) this.recheckSession();
+    };
+
+    private readonly retryOnline = () => {
+        if (this.sessionCheckFailed()) this.recheckSession();
+    };
+
     private startTicker() {
-        this.nowMs.set(Date.now());
+        this.nowMs.set(Date.now() + this.clockOffsetMs);
         if (this.ticker) return;
-        this.ticker = setInterval(() => {
-            this.nowMs.set(Date.now());
-            if (this.sessionExpired()) {
-                this.endSession('session-ended');
-            }
-        }, 1000);
+        this.document.addEventListener('visibilitychange', this.tick);
+        this.document.defaultView?.addEventListener('online', this.retryOnline);
+        this.ticker = setInterval(this.tick, 1000);
         const nodeTimer = this.ticker as ReturnType<typeof setInterval> & {
             unref?: () => void;
         };
@@ -330,6 +425,13 @@ export class AuthService {
     private stopTicker() {
         if (!this.ticker) return;
         clearInterval(this.ticker);
+        this.document.removeEventListener('visibilitychange', this.tick);
+        this.document.defaultView?.removeEventListener('online', this.retryOnline);
         this.ticker = null;
     }
+}
+
+function sessionDeadline(session: AuthSession): number {
+    const rememberedUntil = session.remembered && session.remember_expires_at ? Date.parse(session.remember_expires_at) : 0;
+    return Math.max(Date.parse(session.expires_at), rememberedUntil);
 }

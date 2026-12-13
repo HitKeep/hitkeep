@@ -6,6 +6,7 @@
         [outlined]="true"
         [fluid]="true"
         [label]="method.labelKey | transloco"
+        [ariaLabel]="method.labelKey | transloco"
         [loading]="method.loading ?? false"
         [disabled]="method.disabled || method.loading || false"
         [class.hk-auth-method-wide]="method.wide"
@@ -20,10 +21,11 @@
     } @else {
     <p-button
         type="button"
-        severity="secondary"
-        [outlined]="true"
+        [severity]="method.primary ? 'primary' : 'secondary'"
+        [outlined]="!method.primary"
         [fluid]="true"
         [label]="method.labelKey | transloco"
+        [ariaLabel]="method.labelKey | transloco"
         [icon]="method.icon"
         [loading]="method.loading ?? false"
         [disabled]="method.disabled || method.loading || false"

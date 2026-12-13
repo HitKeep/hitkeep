@@ -3399,7 +3399,7 @@
         "userSettings": "Instellingen",
         "preferences": "Voorkeuren",
         "sessionStatus": "Sessie:{{remaining}} over",
-        "rememberedSessionStatus": "Onthoud mij:{{remaining}} over",
+        "rememberedSessionStatus": "Aangemeld tot {{expiry}}",
         "extendSession": "Sessie verlengen",
         "signOut": "Meld je af"
     },
@@ -3412,6 +3412,7 @@
         "warningDescription": "Je wordt afgemeld in {{remaining}}, tenzij je de sessie verlengt.",
         "policyDescription": "Dit exemplaar is geconfigureerd voor {{duration}}-dashboardsessies.",
         "extendAction": "Blijf ingelogd",
+        "signOutFailed": "We konden het afmelden niet bevestigen. Je bent mogelijk nog aangemeld op dit apparaat. Controleer je verbinding en probeer het opnieuw.",
         "signOutAction": "Meld je af",
         "extendError": "We konden de sessie niet verlengen. Meld je opnieuw aan als deze verloopt."
     },
@@ -3433,7 +3434,10 @@
         "passwordRequired": "Wachtwoord is vereist.",
         "forgotPassword": "Wachtwoord vergeten?",
         "rememberMe": "Onthoud mij",
-        "sessionHelp": "Houdt je ingelogd op dit apparaat volgens het instancebeleid. HitKeep toont nog steeds waarschuwingen voordat je sessie verloopt en vraagt om actie wanneer verlengen nodig is.",
+        "rememberForDays": "Tot {{days}} dagen ingelogd blijven",
+        "rememberOneDay": "Tot één dag ingelogd blijven",
+        "sessionHelp": "Gebruik dit alleen op een privéapparaat.",
+        "passkeyCancelled": "Aanmelden met een passkey is geannuleerd of verlopen. Probeer het opnieuw of kies een andere methode.",
         "signIn": "Log in",
         "or": "of",
         "signInWithPasskey": "Inloggen met passkey",

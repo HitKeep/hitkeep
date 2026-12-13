@@ -1,29 +1,47 @@
-@if (auth.session(); as session) {
+@if (auth.signOutFailed()) {
 <app-dialog-shell
-    [title]="'session.warningTitle' | transloco"
+    [title]="'session.signOutAction' | transloco"
+    [visible]="true"
+    [busy]="auth.signingOut()"
+    role="alertdialog"
+    width="28rem"
+    [secondaryLabel]="'common.actions.cancel' | transloco"
+    [primaryLabel]="'common.actions.retry' | transloco"
+    (visibleChange)="auth.signOutFailed.set($event)"
+    (primaryAction)="signOut()"
+>
+    <p role="alert">{{ "session.signOutFailed" | transloco }}</p>
+</app-dialog-shell>
+} @else if (auth.session(); as session) {
+<app-dialog-shell
+    [title]="(auth.sessionExpired() ? 'session.label' : 'session.warningTitle') | transloco"
     [visible]="warningVisible()"
     [closable]="false"
     [closeOnEscape]="false"
     role="alertdialog"
     width="28rem"
     [secondaryLabel]="'session.signOutAction' | transloco"
-    [primaryLabel]="'session.extendAction' | transloco"
+    [primaryLabel]="(auth.sessionExpired() ? 'applicationError.actions.tryAgain' : 'session.extendAction') | transloco"
     primaryIcon="pi pi-refresh"
-    [primaryLoading]="auth.sessionExtending()"
-    [primaryDisabled]="auth.sessionExtending()"
+    [showPrimary]="!auth.sessionExpired() || auth.sessionCheckFailed()"
+    [primaryLoading]="auth.sessionExtending() || auth.sessionLoading()"
+    [primaryDisabled]="auth.sessionExtending() || auth.sessionLoading() || (!auth.sessionExpired() && !session.extendable)"
     (secondaryAction)="signOut()"
-    (primaryAction)="extendSession()"
+    (primaryAction)="auth.sessionExpired() ? auth.recheckSession() : extendSession()"
 >
     <section aria-describedby="session-expiry-description" class="hk-session-dialog">
         <div class="hk-session-dialog__icon" aria-hidden="true">
             <i class="pi pi-clock"></i>
         </div>
         <div class="hk-session-dialog__body">
+            @if (auth.sessionExpired()) {
+            <p id="session-expiry-description" role="status">{{ (auth.sessionCheckFailed() ? "applicationError.context.dashboardBootstrap" : "common.loading") | transloco }}</p>
+            } @else {
             <p id="session-expiry-description">{{ "session.warningDescription" | transloco : { remaining: remainingLabel() } }}</p>
             <p class="hk-session-dialog__meta">{{ "session.policyDescription" | transloco : { duration: policyDurationLabel() } }}</p>
             @if (extendError()) {
             <p class="hk-session-dialog__error" role="alert">{{ "session.extendError" | transloco }}</p>
-            }
+            } }
         </div>
     </section>
 </app-dialog-shell>

@@ -76,7 +76,7 @@
                         [ngModelOptions]="{ standalone: true }"
                         [allowEmpty]="false"
                         [fluid]="true"
-                        [disabled]="isOAuthSignup"
+                        [disabled]="isOAuthSignup || busy()"
                         [dt]="jurisdictionDesignTokens"
                         ariaLabelledBy="signup-jurisdiction-label"
                         (onChange)="selectJurisdiction($event.value)"
@@ -147,18 +147,26 @@
                         [fluid]="true"
                         autocomplete="organization"
                         [attr.aria-invalid]="signupForm.teamName().touched() && signupForm.teamName().invalid() ? true : null"
+                        [attr.aria-describedby]="signupForm.teamName().touched() && signupForm.teamName().invalid() ? 'signup-team-error' : 'signup-team-help'"
                         maxlength="120"
-                        [placeholder]="'signup.workspacePlaceholder' | transloco"
                     />
                     @if (signupForm.teamName().touched() && signupForm.teamName().invalid()) {
-                    <p-message severity="error" variant="simple" size="small" role="status">{{ "signup.workspaceTooLong" | transloco }}</p-message>
+                    <p-message id="signup-team-error" severity="error" variant="simple" size="small" role="status">{{ "signup.workspaceTooLong" | transloco }}</p-message>
+                    } @else {
+                    <small id="signup-team-help" class="hk-auth-field-help">{{ "signup.workspacePlaceholder" | transloco }}</small>
                     }
                 </div>
 
                 <div class="hk-auth-field">
                     <div class="flex items-start gap-2">
-                        <p-checkbox [formControl]="signupForm.acceptedTos().control()" [binary]="true" inputId="acceptedTos" />
-                        <label for="acceptedTos" class="text-sm">
+                        <p-checkbox
+                            [formControl]="signupForm.acceptedTos().control()"
+                            [binary]="true"
+                            inputId="acceptedTos"
+                            [invalid]="signupForm.acceptedTos().touched() && signupForm.acceptedTos().invalid()"
+                            [ariaLabelledBy]="signupForm.acceptedTos().touched() && signupForm.acceptedTos().invalid() ? 'terms-label terms-error' : 'terms-label'"
+                        />
+                        <label id="terms-label" for="acceptedTos" class="text-sm">
                             {{ "signup.tosLabel" | transloco }}
                             <a href="https://hitkeep.com/legal/terms-of-service/" target="_blank" rel="noopener" class="hk-auth-link">{{ "signup.tosLink" | transloco }}</a>
                             {{ "signup.tosAnd" | transloco }}
@@ -166,11 +174,11 @@
                         </label>
                     </div>
                     @if (signupForm.acceptedTos().touched() && signupForm.acceptedTos().invalid()) {
-                    <p-message severity="error" variant="simple" size="small" role="status">{{ "signup.tosRequired" | transloco }}</p-message>
+                    <p-message id="terms-error" severity="error" variant="simple" size="small" role="status">{{ "signup.tosRequired" | transloco }}</p-message>
                     }
                 </div>
 
-                <p-button [label]="'signup.submit' | transloco" type="submit" [loading]="isLoading() || oauth.resuming()" [disabled]="oauth.resuming() || isLoading()" [fluid]="true" />
+                <p-button [label]="'signup.submit' | transloco" type="submit" [loading]="isLoading() || oauth.resuming()" [disabled]="busy()" [fluid]="true" />
 
                 <ul class="hk-auth-trust">
                     @if (selectedPlan() === 'free') {

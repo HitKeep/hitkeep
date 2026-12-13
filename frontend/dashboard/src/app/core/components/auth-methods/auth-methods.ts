@@ -11,6 +11,7 @@ export interface AuthMethodOption {
     readonly icon?: string;
     readonly providerIcon?: SocialProviderID;
     readonly wide?: boolean;
+    readonly primary?: boolean;
     readonly loading?: boolean;
     readonly disabled?: boolean;
 }

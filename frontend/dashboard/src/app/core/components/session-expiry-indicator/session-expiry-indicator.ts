@@ -20,7 +20,7 @@ export class SessionExpiryIndicator {
     protected readonly extendError = signal(false);
     protected readonly remainingLabel = computed(() => formatDurationInterval(this.auth.sessionDisplayRemainingSeconds(), this.activeLanguage()));
     protected readonly policyDurationLabel = computed(() => formatDurationInterval(this.auth.session()?.duration_seconds ?? 0, this.activeLanguage()));
-    protected readonly warningVisible = computed(() => this.auth.sessionWarningActive());
+    protected readonly warningVisible = computed(() => this.auth.sessionWarningActive() || this.auth.sessionExpired());
 
     extendSession() {
         this.extendError.set(false);

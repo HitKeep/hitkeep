@@ -23,6 +23,7 @@ import { Brand } from '@components/brand/brand';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { CloudPlanTier, CloudStatus } from '@models/analytics.types';
 import { AnalyticsService } from '@services/analytics.service';
+import { publicAuthStartup } from '@services/public-auth-startup';
 import { OAuthService } from '@services/oauth.service';
 import { CloudSignupTrackingService } from '@services/cloud-signup-tracking.service';
 import { BillingInterval, CloudPlanCode, CloudService, CloudSignupRequest } from '@services/cloud.service';
@@ -79,6 +80,7 @@ export class Signup {
 
     protected readonly isLoading = signal(false);
     protected readonly socialLoading = signal<SocialProviderID | null>(null);
+    protected readonly busy = computed(() => this.oauth.resuming() || this.isLoading() || this.socialLoading() !== null);
     protected readonly socialProviders = signal<readonly SocialProvider[]>([]);
     protected readonly errorMessage = signal<string | null>(null);
     protected readonly cloudStatus = signal<CloudStatus | null>(null);
@@ -119,7 +121,7 @@ export class Signup {
             providerIcon: provider.id,
             wide: true,
             loading: this.socialLoading() === provider.id,
-            disabled: this.oauth.resuming() || this.isLoading() || this.socialLoading() !== null
+            disabled: this.busy()
         }))
     );
     private trackedSignupPageView = false;
@@ -150,40 +152,35 @@ export class Signup {
         this.destroyRef.onDestroy(() => this.clearVerificationResendTimer());
         this.hydrateFromQuery();
         this.redirectToRequestedJurisdiction();
-        this.analytics
-            .getSystemStatus()
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe({
-                next: (status) => {
-                    this.cloudStatus.set(status.cloud ?? null);
-                    if (status.cloud?.hosted && status.cloud.signup_enabled) {
-                        this.cloud
-                            .getPlans()
-                            .pipe(takeUntilDestroyed(this.destroyRef))
-                            .subscribe({
-                                next: (plans) => this.planTiers.set(plans),
-                                error: () => this.planTiers.set([])
-                            });
-                        this.signupTracking.install();
-                        this.trackSignupPageView();
-                        this.trackInitialSignupError();
-                    }
-                },
-                error: (err) => {
-                    console.error('Failed to load cloud status for signup', err);
+        const startup = publicAuthStartup(this.route.snapshot);
+        (startup?.status ?? this.analytics.getSystemStatus()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+            next: (status) => {
+                this.cloudStatus.set(status.cloud ?? null);
+                if (status.cloud?.hosted && status.cloud.signup_enabled) {
+                    this.cloud
+                        .getPlans()
+                        .pipe(takeUntilDestroyed(this.destroyRef))
+                        .subscribe({
+                            next: (plans) => this.planTiers.set(plans),
+                            error: () => this.planTiers.set([])
+                        });
+                    this.signupTracking.install();
+                    this.trackSignupPageView();
+                    this.trackInitialSignupError();
                 }
-            });
-        this.auth
-            .getSocialProviders()
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe({
-                next: (response) => this.socialProviders.set(response.signup_enabled ? response.providers : []),
-                error: () => this.socialProviders.set([])
-            });
+            },
+            error: (err) => {
+                console.error('Failed to load cloud status for signup', err);
+            }
+        });
+        (startup?.social ?? this.auth.getSocialProviders()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+            next: (response) => this.socialProviders.set(response.signup_enabled ? response.providers : []),
+            error: () => this.socialProviders.set([])
+        });
     }
 
     protected selectJurisdiction(jurisdiction: Jurisdiction): void {
-        if (this.isOAuthSignup) return;
+        if (this.isOAuthSignup || this.busy()) return;
         if (jurisdiction === this.currentJurisdiction()) {
             return;
         }
@@ -194,7 +191,7 @@ export class Signup {
 
     protected onSubmit(event?: Event): void {
         event?.preventDefault();
-        if (this.oauth.resuming()) return;
+        if (this.busy()) return;
         if (this.signupForm().invalid()) {
             this.signupForm.email().markAsTouched();
             this.signupForm.password().markAsTouched();
@@ -297,7 +294,7 @@ export class Signup {
     }
 
     protected selectSocialMethod(method: string): void {
-        if (!this.socialProviders().some((provider) => provider.id === method)) return;
+        if (this.busy() || !this.socialProviders().some((provider) => provider.id === method)) return;
         const provider = method as SocialProviderID;
         this.socialLoading.set(provider);
         this.errorMessage.set(null);

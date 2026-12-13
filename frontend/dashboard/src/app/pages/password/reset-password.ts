@@ -5,7 +5,7 @@ import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { compatForm } from '@angular/forms/signals/compat';
 import { ActivatedRoute, Router } from '@angular/router';
 import { finalize } from 'rxjs';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 
 import { nativeAuthReturnPath } from '@core/utils/native-auth';
 
@@ -32,6 +32,7 @@ export class ResetPassword implements OnInit {
     private readonly document = inject(DOCUMENT);
     private route = inject(ActivatedRoute);
     private router = inject(Router);
+    private readonly transloco = inject(TranslocoService);
     private authService = inject(AuthService);
     private readonly purchaseIntent = cloudPurchaseIntent(this.route.snapshot.queryParamMap.get('plan'), this.route.snapshot.queryParamMap.get('billing'));
 
@@ -54,6 +55,7 @@ export class ResetPassword implements OnInit {
 
     onSubmit(event?: Event) {
         event?.preventDefault();
+        if (this.isLoading()) return;
         if (!this.token) return;
         if (this.form().invalid()) {
             this.form.password().markAsTouched();
@@ -81,12 +83,13 @@ export class ResetPassword implements OnInit {
 
     goToLogin() {
         const intent = this.purchaseIntent;
+        const language = this.route.snapshot.queryParamMap.has('lang') ? { lang: this.transloco.getActiveLang() } : {};
         void this.router.navigate(['/login'], {
             queryParams: nativeAuthReturnPath(this.route.snapshot.queryParamMap.get('returnUrl'))
-                ? { returnUrl: this.route.snapshot.queryParamMap.get('returnUrl') }
+                ? { ...language, returnUrl: this.route.snapshot.queryParamMap.get('returnUrl') }
                 : intent.plan === 'free'
-                  ? {}
-                  : { ...cloudPurchaseQuery(intent), returnUrl: cloudBillingReviewUrl(intent) }
+                  ? language
+                  : { ...language, ...cloudPurchaseQuery(intent), returnUrl: cloudBillingReviewUrl(intent) }
         });
     }
 }

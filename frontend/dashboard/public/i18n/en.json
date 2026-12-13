@@ -3399,7 +3399,7 @@
         "userSettings": "Settings",
         "preferences": "Preferences",
         "sessionStatus": "Session: {{remaining}} left",
-        "rememberedSessionStatus": "Remember me: {{remaining}} left",
+        "rememberedSessionStatus": "Signed in until {{expiry}}",
         "extendSession": "Extend session",
         "signOut": "Sign out"
     },
@@ -3412,6 +3412,7 @@
         "warningDescription": "You will be signed out in {{remaining}} unless you extend the session.",
         "policyDescription": "This instance is configured for {{duration}} dashboard sessions.",
         "extendAction": "Stay signed in",
+        "signOutFailed": "We couldn’t confirm sign-out. You may still be signed in on this device. Check your connection and try again.",
         "signOutAction": "Sign out",
         "extendError": "We could not extend the session. Sign in again if it expires."
     },
@@ -3433,7 +3434,10 @@
         "passwordRequired": "Password is required.",
         "forgotPassword": "Forgot password?",
         "rememberMe": "Remember me",
-        "sessionHelp": "Keeps you signed in on this device according to the instance policy. HitKeep still shows expiry warnings and asks before extending when action is needed.",
+        "rememberForDays": "Stay signed in for up to {{days}} days",
+        "rememberOneDay": "Stay signed in for up to one day",
+        "sessionHelp": "Use only on a private device.",
+        "passkeyCancelled": "Passkey sign-in was canceled or timed out. Try again or choose another method.",
         "signIn": "Sign in",
         "or": "or",
         "signInWithPasskey": "Sign in with passkey",

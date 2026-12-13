@@ -1,7 +1,9 @@
 import { reportFilterParams, type FilterRule } from '@core/analytics/filter-rules';
 import { inject, Service } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
+import { SKIP_AUTH_REDIRECT } from '@core/interceptors/auth.interceptor';
+import { defer, Observable, share, timeout } from 'rxjs';
+import { ROUTE_CRITICAL_REQUEST_TIMEOUT_MS } from './application-error-navigation.service';
 import {
     AIActivityReport,
     AIFetchCorrelationReport,
@@ -154,9 +156,11 @@ export type EventDimensionFilter = FilterRule<string>;
 @Service()
 export class AnalyticsService {
     private http = inject(HttpClient);
+    // Public WebMCP and the initial route guard can ask concurrently. Share only the in-flight read.
+    private readonly status = defer(() => this.http.get<SystemStatus>('/api/status', { context: new HttpContext().set(SKIP_AUTH_REDIRECT, true) })).pipe(timeout({ first: ROUTE_CRITICAL_REQUEST_TIMEOUT_MS }), share());
 
     getSystemStatus(): Observable<SystemStatus> {
-        return this.http.get<SystemStatus>('/api/status');
+        return this.status;
     }
 
     /**

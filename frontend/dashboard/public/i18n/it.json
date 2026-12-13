@@ -3399,7 +3399,7 @@
         "userSettings": "Impostazioni",
         "preferences": "Preferenze",
         "sessionStatus": "Sessione: ancora {{remaining}}",
-        "rememberedSessionStatus": "Ricordami: ancora {{remaining}}",
+        "rememberedSessionStatus": "Accesso fino al {{expiry}}",
         "extendSession": "Estendi sessione",
         "signOut": "Disconnetti"
     },
@@ -3412,6 +3412,7 @@
         "warningDescription": "Verrai disconnesso tra {{remaining}} se non estendi la sessione.",
         "policyDescription": "Questa istanza è configurata con sessioni dashboard di {{duration}}.",
         "extendAction": "Resta connesso",
+        "signOutFailed": "Non è stato possibile confermare la disconnessione. La sessione potrebbe essere ancora attiva su questo dispositivo. Controlla la connessione e riprova.",
         "signOutAction": "Disconnetti",
         "extendError": "Non siamo riusciti a estendere la sessione. Accedi di nuovo se scade."
     },
@@ -3433,7 +3434,10 @@
         "passwordRequired": "La password è obbligatoria.",
         "forgotPassword": "Password dimenticata?",
         "rememberMe": "Ricordami",
-        "sessionHelp": "Mantiene l’accesso su questo dispositivo secondo la policy dell’istanza. HitKeep mostra comunque gli avvisi di scadenza e chiede conferma prima di estendere quando serve.",
+        "rememberForDays": "Resta connesso fino a {{days}} giorni",
+        "rememberOneDay": "Resta connesso fino a un giorno",
+        "sessionHelp": "Usa questa opzione solo su un dispositivo personale.",
+        "passkeyCancelled": "L’accesso con passkey è stato annullato o è scaduto. Riprova o scegli un altro metodo.",
         "signIn": "Accedi",
         "or": "o",
         "signInWithPasskey": "Accedi con passkey",

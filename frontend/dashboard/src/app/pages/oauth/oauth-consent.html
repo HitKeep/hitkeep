@@ -18,8 +18,10 @@
                 } @if (profile.profile(); as account) {
                 <div class="oauth-account">
                     <p>{{ 'oauth.signedInAs' | transloco: { email: account.email } }}</p>
-                    <button type="button" class="oauth-sign-out" (click)="accountMenu.signOut()" [disabled]="submitting()">{{ 'userMenu.signOut' | transloco }}</button>
+                    <button type="button" class="oauth-sign-out" (click)="accountMenu.signOut()" [disabled]="submitting() || accountMenu.signingOut()">{{ 'userMenu.signOut' | transloco }}</button>
                 </div>
+                } @if (accountMenu.signOutFailed()) {
+                <p-message severity="error" role="alert">{{ 'session.signOutFailed' | transloco }}</p-message>
                 } @if (decisionErrorKey; as error) {
                 <p-message severity="error" role="alert">{{ error | transloco }}</p-message>
                 } @if (loading()) {

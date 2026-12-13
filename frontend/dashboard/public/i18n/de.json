@@ -3399,7 +3399,7 @@
         "userSettings": "Einstellungen",
         "preferences": "Einstellungen",
         "sessionStatus": "Session: noch {{remaining}}",
-        "rememberedSessionStatus": "Angemeldet bleiben: noch {{remaining}}",
+        "rememberedSessionStatus": "Angemeldet bis {{expiry}}",
         "extendSession": "Session verlängern",
         "signOut": "Abmelden"
     },
@@ -3412,6 +3412,7 @@
         "warningDescription": "Du wirst in {{remaining}} abgemeldet, wenn du die Session nicht verlängerst.",
         "policyDescription": "Diese Instanz ist für Dashboard-Sessions von {{duration}} konfiguriert.",
         "extendAction": "Angemeldet bleiben",
+        "signOutFailed": "Die Abmeldung konnte nicht bestätigt werden. Du bist auf diesem Gerät möglicherweise noch angemeldet. Prüfe deine Verbindung und versuche es erneut.",
         "signOutAction": "Abmelden",
         "extendError": "Die Session konnte nicht verlängert werden. Melde dich erneut an, falls sie abläuft."
     },
@@ -3433,7 +3434,10 @@
         "passwordRequired": "Passwort ist erforderlich.",
         "forgotPassword": "Passwort vergessen?",
         "rememberMe": "Angemeldet bleiben",
-        "sessionHelp": "Hält dich auf diesem Gerät gemäß Instanzrichtlinie angemeldet. HitKeep zeigt weiterhin Ablaufwarnungen und fragt vor einer Verlängerung, wenn eine Aktion nötig ist.",
+        "rememberForDays": "Bis zu {{days}} Tage angemeldet bleiben",
+        "rememberOneDay": "Einen Tag angemeldet bleiben",
+        "sessionHelp": "Nur auf einem privaten Gerät verwenden.",
+        "passkeyCancelled": "Die Passkey-Anmeldung wurde abgebrochen oder ist abgelaufen. Versuche es erneut oder wähle eine andere Methode.",
         "signIn": "Anmelden",
         "or": "oder",
         "signInWithPasskey": "Mit Passkey anmelden",
