@@ -3990,6 +3990,7 @@
             },
             "actions": {
                 "refresh": "Refresh",
+                "refreshProperties": "Refresh properties",
                 "docs": "Setup docs",
                 "connect": "Connect",
                 "reconnect": "Reconnect",
@@ -4028,11 +4029,14 @@
             },
             "states": {
                 "missingCredentials": "OAuth credentials required.",
+                "reconnectCredentials": "The server needs OAuth configuration to reconnect to Google.",
                 "connected": "Connected.",
                 "disconnected": "Not connected.",
                 "propertyMapped": "Mapped to {{property}}.",
                 "propertyUnmapped": "No property mapped.",
                 "loadingMapping": "Loading mapping.",
+                "loadingProperties": "Refreshing properties…",
+                "propertiesRefreshed": "Property list refreshed.",
                 "noProperties": "No properties returned.",
                 "noMatchingProperties": "No matching Search Console properties for this site.",
                 "noSite": "Select a site first.",
@@ -4040,7 +4044,8 @@
                 "noMappingSync": "Map a Search Console property before syncing.",
                 "syncRequested": "Sync requested.",
                 "disconnectSuccess": "Disconnected.",
-                "reconnectHint": "Reconnect to refresh access."
+                "reconnectHint": "Reconnect to refresh access.",
+                "reconnectAfterSetup": "Reconnect to refresh access once OAuth is configured on the server."
             },
             "confirm": {
                 "disconnectMessage": "Disconnecting stops imports for all sites using this team’s connection. Imported data stays available.",
@@ -4054,6 +4059,7 @@
                 "connect": "Connection failed.",
                 "disconnect": "Disconnect failed.",
                 "properties": "Properties unavailable.",
+                "propertiesChanged": "The connection or list changed. Refresh properties to try again.",
                 "apiDisabled": "Enable the Search Console API, then refresh.",
                 "reconnect": "Reconnect to refresh access.",
                 "propertyAccess": "Property access lost.",

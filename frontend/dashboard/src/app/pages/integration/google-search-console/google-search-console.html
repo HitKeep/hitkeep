@@ -6,9 +6,11 @@
     <p-message severity="error" [text]="'integration.googleSearchConsole.errors.mapping' | transloco" />
     } @if (loading() || mappingLoading()) {
     <span class="sr-only" role="status">{{ 'searchConsole.states.loading' | transloco }}</span>
+    } @else if (propertyLoading()) {
+    <span class="sr-only" role="status">{{ 'integration.googleSearchConsole.states.loadingProperties' | transloco }}</span>
     } @if (errorKey(); as error) {
     <p-message severity="error" styleClass="w-full" [text]="error | transloco" />
-    } @if (!syncErrorKey() && notice(); as currentNotice) {
+    } @if (visibleNotice(); as currentNotice) {
     <p-message [severity]="currentNotice.kind === 'success' ? 'success' : 'warn'" styleClass="w-full" [text]="currentNotice.key | transloco" />
     } @if (current.manageTeam) {
     <app-settings-card titleId="gsc-status-title" [title]="'integration.googleSearchConsole.labels.connection' | transloco" [subtitle]="stateMessageKey() ? (stateMessageKey()! | transloco) : ''" icon="pi pi-search">
@@ -45,13 +47,14 @@
 
         <div settings-card-footer class="flex flex-wrap justify-end gap-2">
             <p-button
+                data-testid="gsc-refresh-status"
                 icon="pi pi-refresh"
                 severity="secondary"
                 [outlined]="true"
                 styleClass="min-h-11"
                 [label]="'common.actions.refresh' | transloco"
                 [loading]="loading()"
-                [disabled]="busy()"
+                [disabled]="mutating() || loading() || mappingLoading()"
                 [pTooltip]="'common.actions.refresh' | transloco"
                 tooltipPosition="bottom"
                 (onClick)="loadStatus()"
@@ -122,7 +125,7 @@
                     <dt class="text-xs font-semibold text-[var(--p-text-muted-color)]">{{ "integration.googleSearchConsole.labels.property" | transloco }}</dt>
                     <dd class="mt-1 [overflow-wrap:anywhere]">{{ propertyURI }}</dd>
                 </div>
-                } @if (mapping()?.property_permission_level; as permission) {
+                } @if ((!current.manageTeam || status()?.connected) && !mappingLoading() && !mappingError() && mapping()?.property_permission_level; as permission) {
                 <div class="min-w-0">
                     <dt class="text-xs font-semibold text-[var(--p-text-muted-color)]">{{ "integration.googleSearchConsole.labels.permission" | transloco }}</dt>
                     <dd class="mt-1 [overflow-wrap:anywhere]">{{ permission }}</dd>
@@ -147,7 +150,7 @@
                     appendTo="body"
                     class="w-full"
                     [loading]="propertyLoading()"
-                    [disabled]="propertyLoading() || busy() || !mapping()?.can_manage || propertyOptions().length === 0"
+                    [disabled]="busy() || propertyOptions().length === 0"
                 />
             </div>
             } @else if (showPropertyPicker()) {
@@ -172,22 +175,28 @@
             } }
         </div>
 
-        @if (showPropertyPicker() || (canManageMapping() && mapping()?.mapped)) {
+        @if (canRefreshProperties() || showPropertyPicker() || (canManageMapping() && mapping()?.mapped)) {
         <div settings-card-footer class="flex flex-wrap justify-end gap-2">
-            @if (showPropertyPicker()) {
+            @if (canRefreshProperties()) {
             <button
                 pButton
                 class="settings-action-btn min-h-11"
                 type="button"
-                icon="pi pi-link"
-                data-testid="gsc-map-property"
-                [loading]="propertyActionBusy()"
-                (click)="mapSelectedProperty()"
-                [disabled]="busy() || propertyLoading() || !mapping()?.can_manage || !canMapSelectedProperty()"
+                severity="secondary"
+                [outlined]="true"
+                icon="pi pi-refresh"
+                data-testid="gsc-refresh-properties"
+                [loading]="propertyLoading()"
+                [disabled]="busy()"
+                (click)="refreshProperties()"
             >
+                {{ 'integration.googleSearchConsole.actions.refreshProperties' | transloco }}
+            </button>
+            } @if (showPropertyPicker()) {
+            <button pButton class="settings-action-btn min-h-11" type="button" icon="pi pi-link" data-testid="gsc-map-property" [loading]="propertyActionBusy()" (click)="mapSelectedProperty()" [disabled]="busy() || !canMapSelectedProperty()">
                 {{ "integration.googleSearchConsole.actions.mapProperty" | transloco }}
             </button>
-            } @else {
+            } @else if (canManageMapping() && mapping()?.mapped) {
             <button
                 pButton
                 class="settings-action-btn min-h-11"
@@ -223,8 +232,8 @@
                     <div class="min-w-0">
                         <div>
                             <strong>{{ "integration.googleSearchConsole.labels.lastError" | transloco }}:</strong>
-                            {{ syncError | transloco }} @if (showReconnectHint() && current.manageTeam) {
-                            <span>{{ "integration.googleSearchConsole.states.reconnectHint" | transloco }}</span>
+                            {{ syncError | transloco }} @if (reconnectHintKey(); as hint) {
+                            <span>{{ hint | transloco }}</span>
                             }
                         </div>
                     </div>

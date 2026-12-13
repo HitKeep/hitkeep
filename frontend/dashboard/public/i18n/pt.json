@@ -3990,6 +3990,7 @@
             },
             "actions": {
                 "refresh": "Atualizar",
+                "refreshProperties": "Atualizar propriedades",
                 "docs": "Guia de configuração",
                 "connect": "Conectar",
                 "reconnect": "Reconectar",
@@ -4028,11 +4029,14 @@
             },
             "states": {
                 "missingCredentials": "Credenciais OAuth são obrigatórias.",
+                "reconnectCredentials": "Para se reconectar ao Google, é preciso configurar o OAuth no servidor.",
                 "connected": "Conectado.",
                 "disconnected": "Não conectado.",
                 "propertyMapped": "Mapeado para {{property}}.",
                 "propertyUnmapped": "Nenhuma propriedade mapeada.",
                 "loadingMapping": "Carregando mapeamento.",
+                "loadingProperties": "Atualizando propriedades…",
+                "propertiesRefreshed": "Lista de propriedades atualizada.",
                 "noProperties": "Nenhuma propriedade retornada.",
                 "noMatchingProperties": "Nenhuma propriedade correspondente no Search Console para este site.",
                 "noSite": "Selecione um site primeiro.",
@@ -4040,7 +4044,8 @@
                 "noMappingSync": "Mapeie uma propriedade do Search Console antes de sincronizar.",
                 "syncRequested": "Sincronização solicitada.",
                 "disconnectSuccess": "Desconectado.",
-                "reconnectHint": "Reconecte para atualizar o acesso."
+                "reconnectHint": "Reconecte para atualizar o acesso.",
+                "reconnectAfterSetup": "Depois de configurar o OAuth no servidor, reconecte-se para renovar o acesso."
             },
             "confirm": {
                 "disconnectMessage": "A desconexão interrompe as importações de todos os sites que usam esta conexão da equipe. Os dados importados continuam disponíveis.",
@@ -4054,6 +4059,7 @@
                 "connect": "Conexão falhou.",
                 "disconnect": "Falha ao desconectar.",
                 "properties": "Propriedades indisponíveis.",
+                "propertiesChanged": "A conexão ou a lista mudou. Atualize as propriedades para tentar de novo.",
                 "apiDisabled": "Ative a API do Search Console e atualize a página.",
                 "reconnect": "Reconecte para atualizar o acesso.",
                 "propertyAccess": "Acesso à propriedade perdido.",
