@@ -324,6 +324,9 @@ func (m *TenantStoreManager) SyncSite(ctx context.Context, siteID uuid.UUID) err
 
 // SyncAllTenants eagerly syncs all known sites into their tenant-local stores.
 func (m *TenantStoreManager) SyncAllTenants(ctx context.Context) error {
+	if err := m.resumeSiteTransferCleanup(ctx); err != nil {
+		return err
+	}
 	sites, err := m.shared.ListAllSites(ctx)
 	if err != nil {
 		return fmt.Errorf("list sites for tenant sync: %w", err)
@@ -345,6 +348,9 @@ func (m *TenantStoreManager) DeleteSite(ctx context.Context, siteID uuid.UUID) e
 }
 
 func (m *TenantStoreManager) deleteSite(ctx context.Context, siteID uuid.UUID) error {
+	if err := m.finishSiteTransferCleanup(ctx, siteID); err != nil {
+		return err
+	}
 	if err := m.removeGA4Uploads(ctx, siteID); err != nil {
 		return err
 	}
@@ -372,6 +378,9 @@ func (m *TenantStoreManager) DeleteSiteWithWebhookEvent(ctx context.Context, sit
 }
 
 func (m *TenantStoreManager) deleteSiteWithWebhookEvent(ctx context.Context, siteID uuid.UUID, event WebhookEventInput) ([]WebhookDeliveryJob, error) {
+	if err := m.finishSiteTransferCleanup(ctx, siteID); err != nil {
+		return nil, err
+	}
 	if err := m.removeGA4Uploads(ctx, siteID); err != nil {
 		return nil, err
 	}
@@ -419,6 +428,11 @@ func (m *TenantStoreManager) ResetSiteStats(ctx context.Context, siteID uuid.UUI
 // PurgeArchivedTenant removes the per-tenant analytics database directory and
 // deletes archived control-plane records for a non-default tenant.
 func (m *TenantStoreManager) PurgeArchivedTenant(ctx context.Context, tenantID uuid.UUID) (*api.Team, error) {
+	// Keep cleanup retries from reopening a catalog between removal of the
+	// tenant directory and the schema-driven purge of its cleanup records.
+	m.shared.lifecycleMu.Lock()
+	defer m.shared.lifecycleMu.Unlock()
+
 	team, err := m.shared.GetPurgeableTenant(ctx, tenantID)
 	if err != nil || team == nil {
 		return team, err
@@ -476,12 +490,13 @@ func (m *TenantStoreManager) transferSite(ctx context.Context, siteID, destinati
 		return ErrAccountDeletionBlocked
 	}
 
-	sourceTenantID, err := m.shared.GetSiteTenantID(ctx, siteID)
+	// Ownership decisions that can delete data must bypass the ingest cache.
+	sourceTenantID, err := m.shared.querySiteTenantID(ctx, siteID)
 	if err != nil {
 		return fmt.Errorf("resolve source tenant for site %s: %w", siteID, err)
 	}
 	if sourceTenantID == destinationTenantID {
-		return nil
+		return m.finishSiteTransferCleanup(ctx, siteID)
 	}
 	if maxSites > 0 {
 		count, err := m.shared.CountTeamSites(ctx, destinationTenantID)
@@ -501,14 +516,6 @@ func (m *TenantStoreManager) transferSite(ctx context.Context, siteID, destinati
 		return fmt.Errorf("site %s not found", siteID)
 	}
 
-	sourceStore, err := m.ForTenant(ctx, sourceTenantID)
-	if err != nil {
-		return err
-	}
-	destinationStore, err := m.ForTenant(ctx, destinationTenantID)
-	if err != nil {
-		return err
-	}
 	searchConsoleMapping, err := m.shared.GetGoogleSearchConsoleSiteMappingForTeam(ctx, siteID, sourceTenantID)
 	if err != nil {
 		return fmt.Errorf("load Search Console mapping before site transfer: %w", err)
@@ -520,34 +527,23 @@ func (m *TenantStoreManager) transferSite(ctx context.Context, siteID, destinati
 		return fmt.Errorf("search console transfer audit is required")
 	}
 
-	if destinationStore != m.shared {
-		if err := destinationStore.UpsertSiteMirror(ctx, site); err != nil {
-			return fmt.Errorf("upsert destination site mirror: %w", err)
-		}
+	var active bool
+	if err := m.shared.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM tenants t LEFT JOIN tenant_archives a ON t.id = a.tenant_id
+			WHERE t.id = ? AND a.tenant_id IS NULL)
+	`, destinationTenantID).Scan(&active); err != nil {
+		return err
+	}
+	if !active || destinationTenantID == uuid.Nil {
+		return ErrTenantMembershipRequired
 	}
 
-	if sourceStore != destinationStore {
-		// Retention can archive and prune the same hits while a site is moving.
-		sourceStore.visibleTimeMu.Lock()
-		defer sourceStore.visibleTimeMu.Unlock()
-		destinationStore.visibleTimeMu.Lock()
-		defer destinationStore.visibleTimeMu.Unlock()
-
-		if err := m.shared.AppendAuditEntry(ctx, siteTransferDataMovePreparedAudit(site, sourceTenantID, destinationTenantID, auditEntries)); err != nil {
-			return fmt.Errorf("append site transfer data move audit: %w", err)
-		}
-		copiedTables, err := copySiteAnalyticsBetweenStores(ctx, sourceStore, destinationStore, siteID)
-		if err != nil {
-			return err
-		}
-		if err := deleteSiteAnalyticsOnly(ctx, sourceStore, siteID, copiedTables, sourceStore != m.shared); err != nil {
-			return err
-		}
+	// Drain the previous move before preparing another, including a move back.
+	if err := m.finishSiteTransferCleanup(ctx, siteID); err != nil {
+		return err
 	}
-
-	// A stale mapping for the destination must not become active on transfer.
-	if err := m.shared.transferSiteTeamWithAudit(ctx, siteID, destinationTenantID, true, auditEntries); err != nil {
-		return fmt.Errorf("update shared site transfer records: %w", err)
+	if err := m.moveSiteAnalytics(ctx, site, sourceTenantID, destinationTenantID, auditEntries); err != nil {
+		return err
 	}
 	return m.SyncSite(ctx, siteID)
 }
@@ -852,32 +848,16 @@ func (m *TenantStoreManager) syncSiteTenantData(ctx context.Context, siteID, ten
 	return nil
 }
 
-// copySiteAnalyticsBetweenStores copies the site's rows for every site-scoped
-// table that exists in both schemas (derived from the live schemas, parents
-// before foreign-key children) and returns the copied tables so the caller
-// can clean exactly the same set from the source.
-func copySiteAnalyticsBetweenStores(ctx context.Context, sourceStore, destinationStore *Store, siteID uuid.UUID) ([]string, error) {
-	if sourceStore == nil || destinationStore == nil {
-		return nil, fmt.Errorf("source and destination stores are required")
-	}
-	if sourceStore.db == destinationStore.db {
-		return nil, nil
-	}
-
-	tables, err := listScopedCopyTables(ctx, sourceStore.db, destinationStore.db, "site_id", "sites", siteExtraEdges)
-	if err != nil {
-		return nil, err
-	}
+func copySiteAnalyticsTables(ctx context.Context, sourceDB *sql.DB, destinationDB sqlExecContext, siteID, destinationTenantID uuid.UUID, tables []string) error {
 	for _, table := range tables {
-		if err := copySiteAnalyticsTable(ctx, sourceStore.db, destinationStore.db, table, siteID); err != nil {
-			return nil, fmt.Errorf("copy site analytics table %s: %w", table, err)
+		if err := copySiteAnalyticsTable(ctx, sourceDB, destinationDB, table, siteID, destinationTenantID); err != nil {
+			return fmt.Errorf("copy site analytics table %s: %w", table, err)
 		}
 	}
-
-	return tables, nil
+	return nil
 }
 
-func copySiteAnalyticsTable(ctx context.Context, sourceDB, destinationDB *sql.DB, table string, siteID uuid.UUID) error {
+func copySiteAnalyticsTable(ctx context.Context, sourceDB *sql.DB, destinationDB sqlExecContext, table string, siteID, destinationTenantID uuid.UUID) error {
 	// Replace the site's rows wholesale: the analytics tables carry no unique
 	// constraints (their ART indexes were dropped for memory and ingest
 	// performance), so conflict-based upserts are not available here.
@@ -938,6 +918,13 @@ func copySiteAnalyticsTable(ctx context.Context, sourceDB, destinationDB *sql.DB
 			return fmt.Errorf("scan row: %w", err)
 		}
 		for i := range values {
+			// Activity rows are scoped to both the site and its tenant.
+			// Leaving the old owner here lets its purge erase live activity
+			// after a transfer back to the shared catalog.
+			if columns[i] == "tenant_id" {
+				values[i] = destinationTenantID
+				continue
+			}
 			values[i], err = normalizeAnalyticsTransferValue(values[i], columnTypes[i])
 			if err != nil {
 				return fmt.Errorf("normalize %s.%s: %w", table, columns[i], err)

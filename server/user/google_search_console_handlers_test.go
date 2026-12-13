@@ -1081,9 +1081,11 @@ func seedStaleGoogleSearchConsoleMapping(t *testing.T, store *database.Store, si
 
 func seedSucceededGoogleSearchConsoleSyncState(t *testing.T, store *database.Store, siteID, teamID uuid.UUID) (time.Time, time.Time, time.Time) {
 	t.Helper()
-	importedStart := time.Date(2026, 2, 3, 0, 0, 0, 0, time.UTC)
-	importedEnd := time.Date(2026, 5, 2, 0, 0, 0, 0, time.UTC)
-	lastSuccess := time.Date(2026, 5, 4, 2, 0, 0, 0, time.UTC)
+	// Preserve older history beyond the refresh window but within retention.
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	importedStart := today.AddDate(0, 0, -120)
+	importedEnd := today.AddDate(0, 0, -3)
+	lastSuccess := today.AddDate(0, 0, -1)
 	if err := store.UpsertGoogleSearchConsoleSyncState(context.Background(), database.GoogleSearchConsoleSyncStateInput{
 		SiteID:            siteID,
 		TeamID:            teamID,

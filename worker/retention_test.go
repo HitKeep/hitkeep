@@ -34,6 +34,12 @@ func newTestTenantMgr(t *testing.T, store *database.Store) *database.TenantStore
 	return mgr
 }
 
+// Exercise the archive writer with a fixed cutoff and no control plane.
+// Worker runs use finalizeRetention to authorize the commit.
+func (w *RetentionWorker) archiveAndPrune(ctx context.Context, db *sql.DB, siteID uuid.UUID, cutoff time.Time, filename string) error {
+	return w.archiveRetentionSnapshot(ctx, db, siteID, cutoff, filename, (*sql.Tx).Commit)
+}
+
 // seedSite creates a user and site with the given retention policy in days.
 func seedSite(t *testing.T, ctx context.Context, store *database.Store, retentionDays int) (siteID uuid.UUID) {
 	t.Helper()

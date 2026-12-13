@@ -217,37 +217,54 @@ func (w *SearchConsoleSyncWorker) ImportSiteRevision(ctx context.Context, siteID
 	}
 
 	now := w.now().UTC()
-	windows := searchConsoleSyncWindows(now, state)
-	days := searchConsoleSyncDays(windows)
-	// The first sync, or a manual one, brings every day in the initial range up
-	// to date once per property. After that, manual syncs skip the older days.
-	totalsComplete := state != nil && state.TotalsBackfilledPropertyURI == mapping.PropertyURI
-	if !totalsComplete && (state == nil || state.LastSuccessAt == nil || state.Manual) {
-		days, err = searchConsoleCatchUpDays(ctx, tenantStore, siteID, mapping.PropertyURI, now)
+	// A request can cross UTC midnight or an owner can shorten retention
+	// while Google is responding. Narrow this run, never expand it in flight.
+	var firstRetained time.Time
+	checkRetention := func() error {
+		site, err := shared.SiteRetentionForTenant(ctx, siteID, mapping.TeamID)
 		if err != nil {
 			return err
 		}
-		totalsComplete = true
+		if site == nil {
+			return database.ErrGoogleSearchConsoleMappingChanged
+		}
+		if floor := searchConsoleDate(database.RetentionCutoff(w.now(), site.DataRetentionDays)); floor.After(firstRetained) {
+			firstRetained = floor
+		}
+		return nil
+	}
+	if err := checkRetention(); err != nil {
+		return err
+	}
+	recent := searchConsoleRecentWindow(now)
+	span := recent
+	catchUp := state == nil || state.LastSuccessAt == nil || state.Manual
+	if catchUp {
+		span = searchConsoleInitialWindow(now)
+	}
+	days, err := searchConsoleSyncDays(ctx, tenantStore, *mapping, span, recent.Start, firstRetained)
+	if err != nil {
+		return err
 	}
 	token := googleSearchConsoleToken(conn)
 	importedRows := 0
 	for _, window := range days {
-		// Replace the day only after every request succeeds.
-		queries := searchConsoleSyncQueries(mapping.PropertyURI, window)
-		results := make([][]searchconsole.SearchAnalyticsRow, len(queries))
-		group, groupCtx := errgroup.WithContext(ctx)
-		for i, query := range queries {
-			group.Go(func() (err error) {
-				results[i], err = w.source.QuerySearchAnalytics(groupCtx, token, query)
-				return err
-			})
+		if err := checkRetention(); err != nil {
+			return err
 		}
-		if err := group.Wait(); err != nil {
+		if window.Start.Before(firstRetained) {
+			break
+		}
+		rows, err := w.querySearchConsoleDay(ctx, token, mapping.PropertyURI, window)
+		if err != nil {
 			return w.recordSyncFailure(ctx, *mapping, searchConsoleSyncStageQuery, err)
 		}
-		rows := slices.Concat(results...)
 		inputs := searchConsoleFactInputs(rows, siteID, mapping.PropertyURI, now)
 		if err := shared.WithGoogleSearchConsoleMapping(ctx, *mapping, func() error {
+			// Policy writers share the mapping's lifecycle lock.
+			if err := checkRetention(); err != nil || window.Start.Before(firstRetained) {
+				return err
+			}
 			return tenantStore.ReplaceSearchConsoleFacts(ctx, database.SearchConsoleFactScope{
 				SiteID: siteID, PropertyURI: mapping.PropertyURI, StartDate: window.Start, EndDate: window.End,
 				DataState: searchconsole.DataStateFinal, TotalsComplete: true,
@@ -258,23 +275,28 @@ func (w *SearchConsoleSyncWorker) ImportSiteRevision(ctx context.Context, siteID
 			}
 			return w.recordSyncFailure(ctx, *mapping, searchConsoleSyncStageImport, err)
 		}
+		if window.Start.Before(firstRetained) {
+			break
+		}
 		importedRows += len(rows)
 	}
-	importedStart, importedEnd := mergedSearchConsoleImportedRange(state, windows)
-	successState := database.GoogleSearchConsoleSyncStateInput{
-		SiteID:            siteID,
-		TeamID:            mapping.TeamID,
-		State:             "succeeded",
-		ImportedStartDate: importedStart,
-		ImportedEndDate:   importedEnd,
-		LastSuccessAt:     &now,
-		LastAttemptAt:     &now,
-		Manual:            false,
-	}
-	if totalsComplete {
-		successState.TotalsBackfilledPropertyURI = mapping.PropertyURI
-	}
 	return shared.WithGoogleSearchConsoleMapping(ctx, *mapping, func() error {
+		if err := checkRetention(); err != nil {
+			return err
+		}
+		importedStart, importedEnd := mergedSearchConsoleImportedRange(state, span, firstRetained)
+		successState := database.GoogleSearchConsoleSyncStateInput{
+			SiteID:            siteID,
+			TeamID:            mapping.TeamID,
+			State:             "succeeded",
+			ImportedStartDate: importedStart,
+			ImportedEndDate:   importedEnd,
+			LastSuccessAt:     &now,
+			LastAttemptAt:     &now,
+		}
+		if catchUp && !span.Start.Before(firstRetained) {
+			successState.TotalsBackfilledPropertyURI = mapping.PropertyURI
+		}
 		if err := appendSearchConsoleSyncPreparedAudit(ctx, shared, *mapping, importedRows); err != nil {
 			return err
 		}
@@ -288,66 +310,46 @@ type searchConsoleSyncWindow struct {
 	End   time.Time
 }
 
-func searchConsoleSyncWindows(now time.Time, state *database.GoogleSearchConsoleSyncState) []searchConsoleSyncWindow {
-	if state != nil && state.LastSuccessAt != nil {
-		return []searchConsoleSyncWindow{searchConsoleRecentWindow(now)}
-	}
-	return []searchConsoleSyncWindow{searchConsoleInitialWindow(now)}
-}
-
 func searchConsoleRecentWindow(now time.Time) searchConsoleSyncWindow {
-	end := searchConsoleDate(now.AddDate(0, 0, -2))
+	end := searchConsoleDate(now).AddDate(0, 0, -2)
 	return searchConsoleSyncWindow{Start: end.AddDate(0, 0, -6), End: end}
 }
 
 func searchConsoleInitialWindow(now time.Time) searchConsoleSyncWindow {
-	end := searchConsoleDate(now.AddDate(0, 0, -2))
+	end := searchConsoleRecentWindow(now).End
 	return searchConsoleSyncWindow{Start: end.AddDate(0, 0, -89), End: end}
 }
 
-func searchConsoleSyncDays(windows []searchConsoleSyncWindow) []searchConsoleSyncWindow {
-	var days []searchConsoleSyncWindow
-	for _, window := range windows {
-		start := searchConsoleDate(window.Start)
-		end := searchConsoleDate(window.End)
-		for day := end; !day.Before(start); day = day.AddDate(0, 0, -1) {
-			days = append(days, searchConsoleSyncWindow{Start: day, End: day})
+// Always refresh recent days. For initial and manual catch-up, the old
+// property-wide backfill flag cannot prove that days survived a shorter
+// retention policy. Consult the retained daily checkpoints, including empty
+// days, and fetch only missing older days.
+func searchConsoleSyncDays(ctx context.Context, tenant *database.Store, mapping database.GoogleSearchConsoleSiteMapping, span searchConsoleSyncWindow, recentStart, firstRetained time.Time) ([]searchConsoleSyncWindow, error) {
+	if span.Start.Before(firstRetained) {
+		span.Start = firstRetained
+	}
+	done := make(map[time.Time]bool)
+	if span.Start.Before(recentStart) {
+		withTotals, err := tenant.ListSearchConsoleAudienceTotalsDays(ctx, mapping.SiteID, mapping.PropertyURI, span.Start, recentStart.AddDate(0, 0, -1))
+		if err != nil {
+			return nil, err
+		}
+		for _, day := range withTotals {
+			done[day] = true
 		}
 	}
-	return days
-}
-
-// searchConsoleCatchUpDays returns the recent window's days, then every older
-// day in the initial range without completed totals, newest first. Each day
-// commits on its own, including empty responses, so a sync cut short skips
-// the finished days next time.
-func searchConsoleCatchUpDays(ctx context.Context, tenantStore *database.Store, siteID uuid.UUID, propertyURI string, now time.Time) ([]searchConsoleSyncWindow, error) {
-	recent := searchConsoleRecentWindow(now)
-	older := searchConsoleSyncWindow{Start: searchConsoleInitialWindow(now).Start, End: recent.Start.AddDate(0, 0, -1)}
-	withTotals, err := tenantStore.ListSearchConsoleAudienceTotalsDays(ctx, siteID, propertyURI, older.Start, older.End)
-	if err != nil {
-		return nil, err
-	}
-	done := make(map[string]bool, len(withTotals))
-	for _, day := range withTotals {
-		done[day.Format(time.DateOnly)] = true
-	}
-	days := searchConsoleSyncDays([]searchConsoleSyncWindow{recent})
-	for _, day := range searchConsoleSyncDays([]searchConsoleSyncWindow{older}) {
-		if !done[day.Start.Format(time.DateOnly)] {
-			days = append(days, day)
+	var days []searchConsoleSyncWindow
+	for day := span.End; !day.Before(span.Start); day = day.AddDate(0, 0, -1) {
+		if !done[day] {
+			days = append(days, searchConsoleSyncWindow{Start: day, End: day})
 		}
 	}
 	return days, nil
 }
 
-func mergedSearchConsoleImportedRange(state *database.GoogleSearchConsoleSyncState, windows []searchConsoleSyncWindow) (*time.Time, *time.Time) {
-	if len(windows) == 0 {
-		return nil, nil
-	}
-	start := windows[0].Start
-	end := windows[len(windows)-1].End
-	if state != nil {
+func mergedSearchConsoleImportedRange(state *database.GoogleSearchConsoleSyncState, span searchConsoleSyncWindow, firstRetained time.Time) (*time.Time, *time.Time) {
+	start, end := span.Start, span.End
+	if state != nil && (state.ImportedEndDate == nil || !state.ImportedEndDate.Before(firstRetained)) {
 		if state.ImportedStartDate != nil && state.ImportedStartDate.Before(start) {
 			start = *state.ImportedStartDate
 		}
@@ -355,7 +357,30 @@ func mergedSearchConsoleImportedRange(state *database.GoogleSearchConsoleSyncSta
 			end = *state.ImportedEndDate
 		}
 	}
+	if start.Before(firstRetained) {
+		start = firstRetained
+	}
+	if start.After(end) {
+		return nil, nil
+	}
 	return &start, &end
+}
+
+// Replace the day only after every request succeeds.
+func (w *SearchConsoleSyncWorker) querySearchConsoleDay(ctx context.Context, token searchconsole.Token, property string, window searchConsoleSyncWindow) ([]searchconsole.SearchAnalyticsRow, error) {
+	queries := searchConsoleSyncQueries(property, window)
+	results := make([][]searchconsole.SearchAnalyticsRow, len(queries))
+	group, groupCtx := errgroup.WithContext(ctx)
+	for i, query := range queries {
+		group.Go(func() (err error) {
+			results[i], err = w.source.QuerySearchAnalytics(groupCtx, token, query)
+			return err
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return nil, err
+	}
+	return slices.Concat(results...), nil
 }
 
 // searchConsoleSyncQueries returns one day's requests. Google omits anonymized

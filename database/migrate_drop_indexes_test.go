@@ -515,8 +515,13 @@ func TestCopySiteAnalyticsIsIdempotentWithoutUniqueIndexes(t *testing.T) {
 		t.Fatalf("insert hits: %v", err)
 	}
 
+	tables, err := listScopedCopyTables(ctx, source.db, destination.db, "site_id", "sites", siteExtraEdges)
+	if err != nil {
+		t.Fatal(err)
+	}
+	destinationID := uuid.New()
 	for range 2 {
-		if _, err := copySiteAnalyticsBetweenStores(ctx, source, destination, site.ID); err != nil {
+		if err := copySiteAnalyticsTables(ctx, source.db, destination.db, site.ID, destinationID, tables); err != nil {
 			t.Fatalf("copy site analytics: %v", err)
 		}
 	}

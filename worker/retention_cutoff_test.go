@@ -11,6 +11,33 @@ import (
 	"hitkeep/database"
 )
 
+func TestRetentionCutoffUsesUTCDaysAcrossDST(t *testing.T) {
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		now, cutoff, settled string
+	}{
+		{"2026-04-10T23:30:00Z", "2026-03-11T23:30:00Z", "2026-04-07"},
+		{"2026-11-05T00:30:00Z", "2026-10-06T00:30:00Z", "2026-11-01"},
+	} {
+		now, err := time.Parse(time.RFC3339, tc.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		now = now.In(berlin)
+		cutoff := database.RetentionCutoff(now, 30)
+		if cutoff.Format(time.RFC3339) != tc.cutoff || !database.RetentionCutoff(now, 0).IsZero() {
+			t.Fatalf("retention at %v: %v", now, cutoff)
+		}
+		first, last, err := searchConsoleV2Dates(now, 30, database.SearchConsoleScopeOverall)
+		if err != nil || first.Format(time.DateOnly) != retentionCutoffDate(cutoff) || last.Format(time.DateOnly) != tc.settled {
+			t.Fatalf("UTC retention and Pacific settlement at %v: %v to %v, %v", now, first, last, err)
+		}
+	}
+}
+
 func TestRetentionDailyCutoffMatchesExportAndPrune(t *testing.T) {
 	ctx := t.Context()
 	store := newTestStore(t)

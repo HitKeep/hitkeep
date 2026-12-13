@@ -90,7 +90,7 @@ func (s *Store) SearchConsoleTakeoutMappings(ctx context.Context, userID *uuid.U
 		if days > 0 {
 			// Match the retention worker's inclusive UTC date label even
 			// before the next daily prune.
-			m.FirstDate = now.AddDate(0, 0, -days).UTC().Format(time.DateOnly)
+			m.FirstDate = RetentionCutoff(now, days).Format(time.DateOnly)
 		}
 		mappings[m.SiteID] = m
 	}

@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -26,10 +27,11 @@ type RetentionWorker struct {
 	assets      *assetstore.Store
 }
 
-type retentionSitePolicy struct {
+// The queue pins the original owner, never the retention period.
+type retentionSite struct {
 	ID       uuid.UUID
 	TenantID uuid.UUID
-	Days     int
+	legacy   bool
 }
 
 type retentionCounts struct {
@@ -45,6 +47,7 @@ type retentionCounts struct {
 	ImportedEventDimensions int64
 	ImportedEventProperties int64
 	SearchConsoleFacts      int64
+	SearchConsoleTotalsDays int64
 	SearchConsoleV2Due      bool
 	DirtyRollupBuckets      int64
 	Rollups                 int64
@@ -149,16 +152,20 @@ func (w *RetentionWorker) Run(ctx context.Context) error {
 	}
 
 	defaultTenantID := w.resolveDefaultTenantID(ctx)
-	policies, err := w.loadRetentionPolicies(ctx, defaultTenantID)
+	sites, err := w.loadRetentionSites(ctx, defaultTenantID)
 	if err != nil {
 		return err
 	}
 
-	for _, p := range policies {
-		w.processSitePolicy(ctx, p, defaultTenantID)
+	for _, site := range sites {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := w.processRetentionSite(ctx, site, defaultTenantID); err != nil {
+			hklog.LoggerFromContext(ctx).Error("Failed to archive and prune retained rows", "error", err, "site_id", site.ID, "tenant_id", site.TenantID)
+		}
 	}
-
-	return nil
+	return ctx.Err()
 }
 
 func (w *RetentionWorker) prepareArchiveDestination(ctx context.Context) error {
@@ -187,25 +194,67 @@ func (w *RetentionWorker) resolveDefaultTenantID(ctx context.Context) uuid.UUID 
 	return uuid.Nil
 }
 
-func (w *RetentionWorker) processSitePolicy(ctx context.Context, policy retentionSitePolicy, defaultTenantID uuid.UUID) {
-	cutoff := time.Now().AddDate(0, 0, -policy.Days)
+func (site retentionSite) currentDays(ctx context.Context, control *database.Store) (int, error) {
+	if site.legacy {
+		var days int
+		err := control.DB().QueryRowContext(ctx, "SELECT data_retention_days FROM sites WHERE id = ? AND data_retention_days > 0", site.ID).Scan(&days)
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, nil
+		}
+		return days, err
+	}
+	current, err := control.SiteRetentionForTenant(ctx, site.ID, site.TenantID)
+	if err != nil || current == nil {
+		return 0, err
+	}
+	return current.DataRetentionDays, nil
+}
 
-	tenantStore, err := w.tenantMgr.ForTenant(ctx, policy.TenantID)
+func (w *RetentionWorker) processRetentionSite(ctx context.Context, site retentionSite, defaultTenantID uuid.UUID) error {
+	control := w.tenantMgr.Control()
+	// Don't reopen a former owner's store for a deleted or transferred site.
+	if days, err := site.currentDays(ctx, control); err != nil || days <= 0 {
+		return err
+	}
+	tenant, err := w.tenantMgr.ForTenant(ctx, site.TenantID)
 	if err != nil {
-		hklog.LoggerFromContext(ctx).Error("Failed to resolve tenant store for retention", "error", err, "site_id", policy.ID, "tenant_id", policy.TenantID)
-		return
+		return err
 	}
+	return tenant.WithPageVisibleTimeRetention(func() error {
+		// A transfer may have completed while we waited for this store.
+		days, err := site.currentDays(ctx, control)
+		if err != nil || days <= 0 {
+			return err
+		}
+		cutoff := database.RetentionCutoff(time.Now(), days)
+		filename := w.archiveFilename(site.ID, site.TenantID, defaultTenantID)
+		return w.archiveRetentionSnapshot(ctx, tenant.DB(), site.ID, cutoff, filename, func(tx *sql.Tx) error {
+			return w.finalizeRetention(ctx, site, days, cutoff, tx)
+		})
+	})
+}
 
-	if err := w.pruneArchivedQRAssets(ctx, policy.ID, cutoff); err != nil {
-		hklog.LoggerFromContext(ctx).Error("Failed to prune archived QR assets", "error", err, "site_id", policy.ID)
-		return
-	}
-	filename := w.archiveFilename(policy.ID, policy.TenantID, defaultTenantID)
-	if err := tenantStore.WithPageVisibleTimeRetention(func() error {
-		return w.archiveAndPrune(ctx, tenantStore.DB(), policy.ID, cutoff, filename)
-	}); err != nil {
-		hklog.LoggerFromContext(ctx).Error("Failed to archive and prune retained rows", "error", err, "site_id", policy.ID)
-	}
+// The tenant transaction includes counts, COPY and all tentative deletes.
+// Use a fresh control connection, even on an unsplit installation. Reading
+// the transaction's snapshot would miss a policy change during COPY.
+func (w *RetentionWorker) finalizeRetention(ctx context.Context, site retentionSite, days int, cutoff time.Time, tx *sql.Tx) error {
+	control := w.tenantMgr.Control()
+	return control.WithSiteRetentionPolicy(site.ID, func() error {
+		current, err := site.currentDays(ctx, control)
+		if err != nil {
+			return err
+		}
+		if current <= 0 || current != days {
+			hklog.LoggerFromContext(ctx).Debug("Skipping stale retention snapshot", "site_id", site.ID)
+			return tx.Rollback()
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+		// File deletion cannot roll back. Defer it until the control check
+		// and commit have both succeeded, still under the same policy.
+		return w.pruneArchivedQRAssets(ctx, site.ID, cutoff)
+	})
 }
 
 func (w *RetentionWorker) pruneArchivedQRAssets(ctx context.Context, siteID uuid.UUID, cutoff time.Time) error {
@@ -252,6 +301,7 @@ func countRetainedRows(ctx context.Context, db *sql.Tx, siteID uuid.UUID, cutoff
 		{name: "imported event dimensions", query: "SELECT COUNT(*) FROM imported_event_dimensions_daily WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true, assign: func(v int64) { counts.ImportedEventDimensions = v }},
 		{name: "imported event properties", query: "SELECT COUNT(*) FROM imported_event_properties_daily WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true, assign: func(v int64) { counts.ImportedEventProperties = v }},
 		{name: "Search Console facts", query: "SELECT COUNT(*) FROM search_console_facts WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true, assign: func(v int64) { counts.SearchConsoleFacts = v }},
+		{name: "Search Console checkpoints", query: "SELECT COUNT(*) FROM search_console_totals_days WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true, assign: func(v int64) { counts.SearchConsoleTotalsDays = v }},
 		{name: "dirty rollup buckets", query: "SELECT COUNT(*) FROM rollup_dirty_buckets WHERE site_id = ? AND bucket < ?", assign: func(v int64) { counts.DirtyRollupBuckets = v }},
 	}
 	for _, q := range queries {
@@ -281,6 +331,8 @@ func countRetainedRows(ctx context.Context, db *sql.Tx, siteID uuid.UUID, cutoff
 	return counts, nil
 }
 
+// Legacy totals checkpoints expire with their facts, including successful
+// empty days. They are sync bookkeeping and do not trigger an archive.
 func (c retentionCounts) hasColdData() bool {
 	return c.Hits > 0 ||
 		c.Events > 0 ||
@@ -312,6 +364,7 @@ func (c retentionCounts) logAttrs(siteID uuid.UUID, cutoff time.Time) []any {
 		"imported_event_dimensions", c.ImportedEventDimensions,
 		"imported_event_properties", c.ImportedEventProperties,
 		"search_console_facts", c.SearchConsoleFacts,
+		"search_console_totals_days", c.SearchConsoleTotalsDays,
 		"search_console_v2_due", c.SearchConsoleV2Due,
 		"dirty_rollup_buckets", c.DirtyRollupBuckets,
 		"rollups", c.Rollups,
@@ -326,7 +379,7 @@ func ensureArchiveParent(filename string) error {
 	return os.MkdirAll(filepath.Dir(filename), 0755)
 }
 
-func (w *RetentionWorker) archiveAndPrune(ctx context.Context, db *sql.DB, siteID uuid.UUID, cutoff time.Time, filename string) error {
+func (w *RetentionWorker) archiveRetentionSnapshot(ctx context.Context, db *sql.DB, siteID uuid.UUID, cutoff time.Time, filename string, finalize func(*sql.Tx) error) error {
 	cutoff = cutoff.UTC().Truncate(time.Microsecond)
 	return database.WithDuckDBSession(ctx, db, database.DuckDBSessionOptions{
 		S3: s3ConfigForSession(IsS3ArchivePath(w.path), w.s3Config),
@@ -369,13 +422,7 @@ func (w *RetentionWorker) archiveAndPrune(ctx context.Context, db *sql.DB, siteI
 		if err := pruneRetainedRows(ctx, tx, siteID, cutoff, counts); err != nil {
 			return err
 		}
-		if err := tx.Commit(); err != nil {
-			return err
-		}
-		if export {
-			hklog.LoggerFromContext(ctx).Debug("Retention process completed", "site_id", siteID, "archive", filename)
-		}
-		return nil
+		return finalize(tx)
 	})
 }
 
@@ -466,6 +513,7 @@ func retentionDeleteQueries(counts retentionCounts) []retentionDeleteQuery {
 		{count: counts.ImportedEventDimensions, label: "imported event dimensions", query: "DELETE FROM imported_event_dimensions_daily WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true},
 		{count: counts.ImportedEventProperties, label: "imported event properties", query: "DELETE FROM imported_event_properties_daily WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true},
 		{count: counts.SearchConsoleFacts, label: "Search Console facts", query: "DELETE FROM search_console_facts WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true},
+		{count: counts.SearchConsoleTotalsDays, label: "Search Console checkpoints", query: "DELETE FROM search_console_totals_days WHERE site_id = ? AND date < CAST(? AS DATE)", dateOnly: true},
 		{count: counts.DirtyRollupBuckets, label: "dirty rollup buckets", query: "DELETE FROM rollup_dirty_buckets WHERE site_id = ? AND bucket < ?"},
 	}
 	if counts.Rollups == 0 {
@@ -541,76 +589,33 @@ func s3ConfigForSession(enabled bool, cfg *S3Config) *database.S3SecretConfig {
 	return cfg
 }
 
-func (w *RetentionWorker) loadRetentionPolicies(ctx context.Context, defaultTenantID uuid.UUID) ([]retentionSitePolicy, error) {
-	const tenantAwareQuery = `
-		SELECT s.id, s.data_retention_days, CAST(st.tenant_id AS VARCHAR)
-		FROM sites s
-		LEFT JOIN site_tenants st ON st.site_id = s.id
-		WHERE s.data_retention_days IS NOT NULL AND s.data_retention_days > 0
-	`
-
-	rows, err := w.tenantMgr.Shared().DB().QueryContext(ctx, tenantAwareQuery)
+func (w *RetentionWorker) loadRetentionSites(ctx context.Context, defaultTenantID uuid.UUID) ([]retentionSite, error) {
+	db := w.tenantMgr.Control().DB()
+	rows, err := db.QueryContext(ctx, `
+		SELECT s.id, st.tenant_id
+		FROM sites s JOIN site_tenants st ON st.site_id = s.id
+		WHERE s.data_retention_days > 0
+	`)
+	legacy := isMissingRelationError(err, "site_tenants")
+	if legacy {
+		// Only pre-tenant schemas use the flat fallback. A missing mapping
+		// in a tenant-aware schema is not a grant to prune the default store.
+		rows, err = db.QueryContext(ctx, "SELECT id, ?::UUID FROM sites WHERE data_retention_days > 0", defaultTenantID)
+	}
 	if err != nil {
-		if !isMissingRelationError(err, "site_tenants") {
-			return nil, fmt.Errorf("failed to query retention policies: %w", err)
-		}
-
-		hklog.LoggerFromContext(ctx).Warn("Tenant mapping table not available; falling back to legacy retention layout", "error", err)
-		return w.loadLegacyRetentionPolicies(ctx, defaultTenantID)
+		return nil, fmt.Errorf("query retention sites: %w", err)
 	}
 	defer rows.Close()
 
-	policies := make([]retentionSitePolicy, 0)
+	var sites []retentionSite
 	for rows.Next() {
-		var (
-			policy      retentionSitePolicy
-			tenantIDRaw sql.NullString
-		)
-		if err := rows.Scan(&policy.ID, &policy.Days, &tenantIDRaw); err != nil {
-			hklog.LoggerFromContext(ctx).Error("Failed to scan tenant-aware site policy", "error", err)
-			continue
+		site := retentionSite{legacy: legacy}
+		if err := rows.Scan(&site.ID, &site.TenantID); err != nil {
+			return nil, fmt.Errorf("scan retention site: %w", err)
 		}
-
-		policy.TenantID = defaultTenantID
-		if tenantIDRaw.Valid && strings.TrimSpace(tenantIDRaw.String) != "" {
-			tenantID, parseErr := uuid.Parse(strings.TrimSpace(tenantIDRaw.String))
-			if parseErr != nil {
-				hklog.LoggerFromContext(ctx).Error("Invalid tenant ID in site_tenants mapping", "error", parseErr, "site_id", policy.ID, "raw_tenant_id", tenantIDRaw.String)
-				continue
-			}
-			policy.TenantID = tenantID
-		}
-
-		policies = append(policies, policy)
+		sites = append(sites, site)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to read retention policies: %w", err)
-	}
-
-	return policies, nil
-}
-
-func (w *RetentionWorker) loadLegacyRetentionPolicies(ctx context.Context, defaultTenantID uuid.UUID) ([]retentionSitePolicy, error) {
-	rows, err := w.tenantMgr.Shared().DB().QueryContext(ctx, "SELECT id, data_retention_days FROM sites WHERE data_retention_days IS NOT NULL AND data_retention_days > 0")
-	if err != nil {
-		return nil, fmt.Errorf("failed to query legacy retention policies: %w", err)
-	}
-	defer rows.Close()
-
-	policies := make([]retentionSitePolicy, 0)
-	for rows.Next() {
-		var policy retentionSitePolicy
-		if err := rows.Scan(&policy.ID, &policy.Days); err != nil {
-			hklog.LoggerFromContext(ctx).Error("Failed to scan legacy site policy", "error", err)
-			continue
-		}
-		policy.TenantID = defaultTenantID
-		policies = append(policies, policy)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to read legacy retention policies: %w", err)
-	}
-	return policies, nil
+	return sites, rows.Err()
 }
 
 func IsS3ArchivePath(path string) bool {

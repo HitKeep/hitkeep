@@ -47,9 +47,17 @@ func TestRetentionGA4ArchiveFailureRetryAndRestore(t *testing.T) {
 
 	start := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -60)
 	end := start.AddDate(0, 0, 1)
-	job := &api.ImportJob{
-		SiteID: site, ID: uuid.New(), Provider: importables.ProviderGA4, Status: database.ImportStatusCompleted, RowsImported: 2,
-		Manifest: &api.ImportManifest{DateStart: &start, DateEnd: &end, TimeZone: "UTC"},
+	upload, err := shared.CreateSiteImportUpload(ctx, site, uuid.Nil, importables.ProviderGA4, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest := &api.ImportManifest{Provider: importables.ProviderGA4, DateStart: &start, DateEnd: &end, TimeZone: "UTC"}
+	if err := shared.MarkImportCompleted(ctx, site, upload.ID, 2, manifest); err != nil {
+		t.Fatal(err)
+	}
+	job, err := shared.GetSiteImport(ctx, site, upload.ID)
+	if err != nil {
+		t.Fatal(err)
 	}
 	const insert = "INSERT INTO imported_ga4_views_daily VALUES (?, ?, ?, ?)"
 	for _, store := range []*database.Store{shared, tenant} {
@@ -115,8 +123,11 @@ func TestRetentionGA4ArchiveFailureRetryAndRestore(t *testing.T) {
 	if err := dst.Close(); err != nil {
 		t.Fatal(err)
 	}
+	if summary, err := database.ImportRetentionArchives(ctx, path, files); err != nil || summary.Skipped["imported_ga4_views_daily"] != 2 {
+		t.Fatalf("recovery without job authority: %+v %v", summary, err)
+	}
 	for _, want := range []int64{2, 0} {
-		summary, err := database.ImportRetentionArchives(ctx, path, files)
+		summary, err := shared.ImportTenantRetentionArchives(ctx, team, path, files)
 		if err != nil || len(summary.Imported) != 1 || summary.Imported["imported_ga4_views_daily"] != want {
 			t.Fatalf("restored=%+v, want %d rows, err=%v", summary, want, err)
 		}
