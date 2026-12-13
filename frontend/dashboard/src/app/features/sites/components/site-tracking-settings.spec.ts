@@ -1,4 +1,6 @@
 import { Clipboard } from '@angular/cdk/clipboard';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -6,8 +8,13 @@ import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 
 import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
+import { AccessService } from '@services/access.service';
+import { ShareService } from '@services/share.service';
+import { EmbedService } from '@services/embed.service';
+import { SiteAnnotationsService } from '@features/annotations/site-annotations.service';
 import { SiteService, SiteTrackingStatus } from '@features/sites/services/site.service';
 import de from '../../../../../public/i18n/de.json';
 import en from '../../../../../public/i18n/en.json';
@@ -90,6 +97,8 @@ describe('SiteTrackingSettings', () => {
     let fixture: ComponentFixture<SiteTrackingSettings>;
     let base: HTMLBaseElement;
     let previousBases: HTMLBaseElement[];
+    const activeSite = signal(site);
+    const canWrite = signal(false);
     let siteServiceMock: {
         getTrackingStatus: ReturnType<typeof vi.fn>;
         getTrackingDomainOptions: ReturnType<typeof vi.fn>;
@@ -97,7 +106,11 @@ describe('SiteTrackingSettings', () => {
 
     const testId = (id: string) => fixture.nativeElement.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
     const verifier = () => testId('tracking-verifier')!;
-    const refreshStatus = () => testId('tracking-verifier-refresh')!.querySelector('button')!.click();
+    const refreshButton = () => testId('tracking-verifier-refresh')!.querySelector('button')!;
+    const refreshStatus = () => refreshButton().click();
+    const toggleDetails = () => testId('tracking-verifier-toggle')!.querySelector('button')!;
+    const fact = (label: string) => Array.from(verifier().querySelectorAll('dt')).find((term) => term.textContent?.trim() === label)!.parentElement!;
+    const ui = en.sites.tracking.verifier;
 
     /** Mount the site with one active custom tracking domain and select it. */
     const selectCustomDomain = () => {
@@ -109,6 +122,8 @@ describe('SiteTrackingSettings', () => {
     };
 
     beforeEach(async () => {
+        activeSite.set(site);
+        canWrite.set(false);
         previousBases = Array.from(window.document.head.querySelectorAll('base'));
         previousBases.forEach((entry) => entry.remove());
         base = window.document.createElement('base');
@@ -141,9 +156,14 @@ describe('SiteTrackingSettings', () => {
             ],
             providers: [
                 provideRouter([]),
+                provideHttpClient(),
+                provideHttpClientTesting(),
+                { provide: AccessService, useValue: { canSite: canWrite } },
+                { provide: ShareService, useValue: { isShareMode: signal(false) } },
+                { provide: EmbedService, useValue: { isEmbedMode: signal(false) } },
                 { provide: DashboardBootstrapService, useValue: { assistants: signal({ enabled: false }) } },
                 provideTranslocoLocale({ langToLocaleMapping: { en: 'en-US', de: 'de-DE' } }),
-                { provide: SiteService, useValue: siteServiceMock }
+                { provide: SiteService, useValue: { ...siteServiceMock, activeSite } }
             ]
         }).compileComponents();
 
@@ -365,6 +385,7 @@ describe('SiteTrackingSettings', () => {
     it.each(['script', 'npm', 'cloudflare-worker', 'wordpress', 'server'] as const)('copies the %s setup prompt from the footer alongside its guide', async (method) => {
         const clipboard = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
         fixture.componentRef.setInput('site', site);
+        fixture.detectChanges();
         internals.selectInstallMethod(method);
         await fixture.whenStable();
         const action = method === 'script' ? 'tracking-copy-assistant-prompt' : `tracking-${method}-copy-assistant-prompt`;
@@ -458,39 +479,233 @@ describe('SiteTrackingSettings', () => {
         expect(internals.changedOptionCount()).toBe(1);
     });
 
-    it('reveals the verifier field grid on demand', () => {
-        fixture.componentRef.setInput('site', site);
-        fixture.detectChanges();
-
-        expect(testId('tracking-verifier-details')).toBeNull();
-
-        const toggle = testId('tracking-verifier-toggle');
-        (toggle?.querySelector('button') ?? toggle)?.click();
-        fixture.detectChanges();
-
-        expect(testId('tracking-verifier-details')).toBeTruthy();
-        expect(testId('tracking-verifier-details')?.textContent).not.toContain('hk.js');
-    });
-
-    it('gives browser and server instructions for the configured site', async () => {
+    it('opens checks and refreshes with the keyboard while waiting for the first pageview', async () => {
         fixture.componentRef.setInput('site', site);
         await fixture.whenStable();
+        const toggle = toggleDetails();
+        const details = testId('tracking-verifier-details')!;
+        expect(details.hidden).toBe(true);
+        expect(toggle.getAttribute('aria-controls')).toBe(details.id);
+        toggle.focus();
+        await userEvent.keyboard('{Enter}');
+        await fixture.whenStable();
+        expect(details.hidden).toBe(false);
+        expect(toggle.getAttribute('aria-expanded')).toBe('true');
+        expect(details.textContent).toContain(ui.build.script);
+        expect(details.textContent).toContain('/hitkeep/ingest/visible-time');
+        expect(details.textContent).toContain(ui.recheckHint);
 
+        await userEvent.keyboard('{Tab}');
+        expect(document.activeElement).toBe(refreshButton());
+        await userEvent.keyboard('{Enter}');
+        await fixture.whenStable();
+        expect(testId('tracking-verifier-comparison')?.getAttribute('role')).toBe('status');
+        expect(testId('tracking-verifier-comparison')?.textContent).toContain(ui.unchanged);
+        toggle.focus();
+        await userEvent.keyboard(' ');
+        await fixture.whenStable();
+        expect(details.hidden).toBe(true);
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('keeps the visible-time check separate from receipt and follows the chosen installation method', async () => {
+        siteServiceMock.getTrackingStatus.mockReturnValue(of(liveStatus));
+        fixture.componentRef.setInput('site', site);
+        await fixture.whenStable();
+        const toggle = testId('tracking-verifier-toggle')!.querySelector('button')!;
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+        toggle.click();
+        await fixture.whenStable();
+        expect(toggle.getAttribute('aria-expanded')).toBe('true');
+        expect(toggle.getAttribute('aria-controls')).toBe(testId('tracking-verifier-details')!.id);
+        const checks = () => testId('tracking-measurement-checks')!.textContent;
+        expect(checks()).toContain('ingest/visible-time');
+        expect(checks()).not.toContain(en.sites.tracking.verifier.proxyCheck);
+        internals.trackingForm.enableVisibleTime().control().setValue(false);
+        await fixture.whenStable();
+        expect(checks()).toContain(en.sites.tracking.verifier.snippetDisabled);
+        expect(checks()).not.toContain('ingest/visible-time');
+        internals.selectInstallMethod('cloudflare-worker');
+        await fixture.whenStable();
+        expect(checks()).toContain(en.sites.tracking.verifier.proxyCheck);
+        expect(checks()).toContain('/hk/ingest/visible-time');
+        internals.selectInstallMethod('server');
+        await fixture.whenStable();
+        expect(checks()).toContain(en.sites.tracking.verifier.serverCheck);
+        expect(checks()).not.toContain('ingest/visible-time');
+        expect(checks()).not.toContain(en.sites.tracking.verifier.proxyCheck);
+    });
+
+    it('lets only current editors mark a rollout before any hit and drops the draft on site change', async () => {
+        fixture.componentRef.setInput('site', site);
+        await fixture.whenStable();
+        testId('tracking-verifier-toggle')!.querySelector('button')!.click();
+        await fixture.whenStable();
+        const action = () => testId('tracking-mark-change');
+        expect(action()).toBeNull();
+        expect(verifier().textContent).not.toContain(ui.noteHint);
+        canWrite.set(true);
+        await fixture.whenStable();
+        expect(verifier().textContent).toContain(ui.noteHint);
+        action()!.click();
+        const notes = TestBed.inject(SiteAnnotationsService);
+        expect(notes.draft()).toMatchObject({ granularity: 'hour', endsAt: null, body: '' });
+        activeSite.set({ ...site, id: 'site-2' });
+        await fixture.whenStable();
+        expect(notes.draft()).toBeNull();
+        expect(action()).toBeNull();
+        TestBed.inject(HttpTestingController).expectNone((req) => req.url.includes('/annotations'));
+    });
+
+    it('uses the selected browser host, instance prefix or hybrid example even before a hit', async () => {
+        selectCustomDomain();
+        toggleDetails().click();
         const waiting = () => testId('tracking-verifier-waiting')?.textContent;
-        const ui = en.sites.tracking.verifier;
-        for (const method of ['script', 'npm', 'wordpress'] as const) {
+        const checks = () => testId('tracking-measurement-checks')!.textContent;
+        for (const method of ['script', 'npm', 'wordpress', 'cloudflare-worker'] as const) {
             internals.selectInstallMethod(method);
             await fixture.whenStable();
             expect(waiting()).toContain(ui.waitingBrowser.replace('{{ domain }}', site.domain));
+            expect(checks()).toContain(ui.build[method]);
+            const path = method === 'cloudflare-worker' ? '/hk/ingest' : 'https://analytics.example.com/ingest';
+            expect(checks()).toContain(ui.pageCheck.replace('{{ path }}', path));
+            expect(checks()).toContain(ui.visibleCheck.replace('{{ path }}', path + '/visible-time'));
         }
-
         internals.selectInstallMethod('server');
         await fixture.whenStable();
         expect(waiting()).toContain(ui.waitingServer.replace('{{ domain }}', site.domain));
         expect(waiting()).toContain(ui.waitingHint);
+        expect(checks()).toContain(ui.serverCheck);
+        expect(checks()).not.toContain('ingest/visible-time');
+        expect(checks()).not.toContain(ui.proxyCheck);
     });
 
-    it('keeps a slow poll in flight and uses its accepted hit to show Live', () => {
+    it('keeps event-only evidence separate, with independent event times and reported metadata', async () => {
+        const event = '2026-11-22T03:01:05Z';
+        const automatic = '2026-11-22T01:05:00Z';
+        siteServiceMock.getTrackingStatus.mockReturnValue(of({
+            ...waitingStatus,
+            last_event_at: event,
+            last_event_name: 'signup',
+            last_automatic_event_at: automatic,
+            last_automatic_event_name: 'file_download',
+            tracker_source: 'bundle',
+            updated_at: '2026-11-22T05:00:00Z'
+        }));
+        fixture.componentRef.setInput('site', site);
+        fixture.detectChanges();
+        toggleDetails().click();
+        await fixture.whenStable();
+        expect(verifier().textContent).toContain(ui.eventOnly);
+        expect(fact(ui.fields.lastHit).textContent).toContain(ui.unknown);
+        expect(fact(ui.fields.lastEvent).textContent).toContain('signup');
+        expect(fact(ui.fields.lastEvent).querySelector('time')?.dateTime).toBe(event);
+        expect(fact(ui.fields.automaticEvent).textContent).toContain('file_download');
+        expect(fact(ui.fields.automaticEvent).querySelector('time')?.dateTime).toBe(automatic);
+        expect(fact(ui.fields.source).textContent).toContain('bundle');
+        expect(fact(ui.fields.version).textContent).toContain(ui.unknown);
+        expect(fact(ui.fields.detectedHostname).textContent).toContain(ui.unknown);
+        expect(verifier().textContent).toContain(ui.build.script);
+
+        TestBed.inject(TranslocoService).setActiveLang('de');
+        await fixture.whenStable();
+        const translated = de.sites.tracking.verifier;
+        expect(verifier().textContent).toContain(translated.eventOnly);
+        expect(fact(translated.fields.version).textContent).toContain(translated.unknown);
+        expect(verifier().textContent).toContain(translated.build.script);
+    });
+
+    it('uses server status at the seven-day boundary and compares pageviews, not events or summary writes', () => {
+        vi.useFakeTimers();
+        const checked = '2026-11-29T00:00:00.000Z';
+        vi.setSystemTime(new Date(checked));
+        siteServiceMock.getTrackingStatus.mockReturnValue(of({ ...liveStatus, tracker_version: '2.0', updated_at: '2026-11-28T01:00:00Z' }));
+        fixture.componentRef.setInput('site', site);
+        fixture.detectChanges();
+        toggleDetails().click();
+        fixture.detectChanges();
+        expect(verifier().textContent).toContain(ui.status.live);
+        expect(verifier().querySelector('time[datetime="' + checked + '"]')).toBeTruthy();
+        expect(fact(ui.fields.lastHit).querySelector('time')?.dateTime).toBe(liveStatus.last_hit_at);
+        expect(fact(ui.fields.source).textContent).toContain(ui.unknown);
+        expect(fact(ui.fields.version).textContent).toContain('2.0');
+        expect(fact(ui.fields.detectedHostname).textContent).toContain(ui.unknown);
+        expect(verifier().textContent).not.toContain(ui.newer);
+
+        vi.advanceTimersByTime(3001);
+        expect(siteServiceMock.getTrackingStatus).toHaveBeenCalledTimes(1);
+        siteServiceMock.getTrackingStatus.mockReturnValue(of({ ...liveStatus, status: 'dormant', last_event_at: checked, updated_at: checked }));
+        refreshStatus();
+        fixture.detectChanges();
+        expect(verifier().textContent).toContain(ui.status.dormant);
+        expect(verifier().textContent).toContain(ui.unchanged);
+        expect(verifier().textContent).not.toContain(ui.newer);
+
+        siteServiceMock.getTrackingStatus.mockReturnValue(throwError(() => new Error('offline')));
+        refreshStatus();
+        fixture.detectChanges();
+        expect(verifier().textContent).toContain(ui.unavailable);
+        expect(verifier().querySelector('time')).toBeNull();
+        expect(verifier().textContent).not.toContain(ui.unchanged);
+        expect(verifier().textContent).toContain(ui.build.script);
+
+        siteServiceMock.getTrackingStatus.mockReturnValue(of(liveStatus));
+        refreshStatus();
+        fixture.detectChanges();
+        expect(verifier().textContent).toContain(ui.unchanged);
+        siteServiceMock.getTrackingStatus.mockReturnValue(of({ ...liveStatus, last_hit_at: checked }));
+        refreshStatus();
+        fixture.detectChanges();
+        expect(verifier().textContent).toContain(ui.newer);
+        expect(verifier().textContent).not.toContain(ui.unchanged);
+    });
+
+    it('distinguishes a later pageview within the same millisecond from a replay at an older time', () => {
+        const later = { ...liveStatus, last_hit_at: '2026-11-22T00:00:00.000021Z' };
+        siteServiceMock.getTrackingStatus.mockReturnValueOnce(of(liveStatus)).mockReturnValueOnce(of(later)).mockReturnValueOnce(of(liveStatus));
+        fixture.componentRef.setInput('site', site);
+        fixture.detectChanges();
+        refreshStatus();
+        fixture.detectChanges();
+        expect(verifier().textContent).toContain(ui.newer);
+        refreshStatus();
+        fixture.detectChanges();
+        expect(verifier().textContent).toContain(ui.unchanged);
+    });
+
+    it('preserves a mismatch even for an old hit and distinguishes the page host from the script host', () => {
+        const host = 'alternate.example.test';
+        siteServiceMock.getTrackingStatus.mockReturnValue(of({ ...liveStatus, status: 'domain_mismatch', last_hit_at: '2020-01-01T00:00:00Z', last_hostname: host }));
+        selectCustomDomain();
+        toggleDetails().click();
+        fixture.detectChanges();
+        expect(verifier().textContent).toContain(ui.status.domain_mismatch);
+        expect(verifier().textContent).not.toContain(ui.status.dormant);
+        expect(fact(ui.fields.configuredDomain).textContent).toContain(site.domain);
+        expect(fact(ui.fields.detectedHostname).textContent).toContain(host);
+        expect(verifier().textContent).toContain(ui.mismatchHint.replace('{{ host }}', host).replace('{{ domain }}', site.domain));
+        expect(verifier().textContent).toContain('https://analytics.example.com/ingest');
+    });
+
+    it('marks automatic checks as paused and makes one manual check without restarting polling', () => {
+        vi.useFakeTimers();
+        fixture.componentRef.setInput('site', site);
+        fixture.detectChanges();
+        vi.advanceTimersByTime(120000);
+        fixture.detectChanges();
+        expect(verifier().textContent).toContain(ui.paused);
+        expect(verifier().textContent).not.toContain(ui.waitingHint);
+        const reads = siteServiceMock.getTrackingStatus.mock.calls.length;
+        siteServiceMock.getTrackingStatus.mockReturnValue(of(liveStatus));
+        refreshStatus();
+        fixture.detectChanges();
+        expect(verifier().textContent).toContain(ui.newer);
+        expect(verifier().textContent).not.toContain(ui.paused);
+        vi.advanceTimersByTime(9000);
+        expect(siteServiceMock.getTrackingStatus).toHaveBeenCalledTimes(reads + 1);
+    });
+
+    it('keeps a slow poll in flight and blocks overlapping manual checks', () => {
         vi.useFakeTimers();
         const pending = new Subject<SiteTrackingStatus>();
         siteServiceMock.getTrackingStatus.mockReturnValueOnce(of(waitingStatus)).mockReturnValueOnce(pending);
@@ -500,6 +715,8 @@ describe('SiteTrackingSettings', () => {
 
         vi.advanceTimersByTime(9000);
         fixture.detectChanges();
+        expect(refreshButton().disabled).toBe(true);
+        refreshStatus();
         expect(siteServiceMock.getTrackingStatus).toHaveBeenCalledTimes(2);
 
         pending.next(liveStatus);
@@ -511,6 +728,27 @@ describe('SiteTrackingSettings', () => {
 
         vi.advanceTimersByTime(9000);
         expect(siteServiceMock.getTrackingStatus).toHaveBeenCalledTimes(2);
+    });
+
+    it('bounds a manual recheck and keeps the chosen troubleshooting steps on timeout', () => {
+        vi.useFakeTimers();
+        const pending = new Subject<SiteTrackingStatus>();
+        siteServiceMock.getTrackingStatus.mockReturnValueOnce(of(waitingStatus)).mockReturnValueOnce(pending);
+        fixture.componentRef.setInput('site', site);
+        fixture.detectChanges();
+        internals.selectInstallMethod('cloudflare-worker');
+        toggleDetails().click();
+        vi.advanceTimersByTime(500);
+        refreshStatus();
+        vi.advanceTimersByTime(15000);
+        fixture.detectChanges();
+        expect(pending.observed).toBe(false);
+        expect(siteServiceMock.getTrackingStatus).toHaveBeenCalledTimes(2);
+        expect(refreshButton().disabled).toBe(false);
+        expect(verifier().textContent).toContain(ui.unavailable);
+        expect(verifier().textContent).toContain(ui.proxyCheck);
+        expect(verifier().textContent).toContain('/hk/ingest/visible-time');
+        expect(verifier().querySelector('dl')).toBeNull();
     });
 
     it('reports a failed read and allows a manual retry after polling ends', () => {
@@ -536,11 +774,50 @@ describe('SiteTrackingSettings', () => {
         expect(verifier().querySelector('time')?.dateTime).toBe(liveStatus.last_hit_at);
     });
 
+    it('resets the method, snippet options, custom host and comparison when the selected site changes', () => {
+        const other = { ...site, id: 'site-2', domain: 'other.example.test' };
+        siteServiceMock.getTrackingStatus.mockReturnValue(of(liveStatus));
+        selectCustomDomain();
+        internals.trackingForm.enableVisibleTime().control().setValue(false);
+        internals.trackingForm.enablePaidSignals().control().setValue(true);
+        internals.selectInstallMethod('cloudflare-worker');
+        toggleDetails().click();
+        refreshStatus();
+        fixture.detectChanges();
+        expect(internals.changedOptionCount()).toBe(3);
+        expect(verifier().textContent).toContain(ui.unchanged);
+        expect(verifier().textContent).toContain(ui.proxyCheck);
+
+        // Even a response to the new request can contain another site's payload.
+        fixture.componentRef.setInput('site', other);
+        fixture.detectChanges();
+        expect(testId('tracking-snippet')).toBeTruthy();
+        expect(internals.changedOptionCount()).toBe(0);
+        expect(internals.snippetCode()).toContain('/hitkeep/hk.js');
+        expect(internals.snippetCode()).not.toMatch(/enable-paid-signals|disable-visible-time|analytics.example.com/);
+        expect(testId('tracking-verifier-details')!.hidden).toBe(true);
+        expect(verifier().textContent).toContain(ui.unavailable);
+        expect(verifier().querySelector('time')).toBeNull();
+        expect(verifier().textContent).not.toContain(ui.unchanged);
+        internals.trackingDomainControl.setValue('domain-1');
+        expect(internals.trackerHostURL()).toMatch(/\/hitkeep$/);
+
+        siteServiceMock.getTrackingStatus.mockReturnValue(of({ ...liveStatus, site_id: other.id, configured_domain: other.domain }));
+        refreshStatus();
+        fixture.detectChanges();
+        expect(verifier().textContent).toContain(ui.status.live);
+        expect(verifier().textContent).not.toContain(ui.unchanged);
+        expect(verifier().textContent).not.toContain(ui.newer);
+    });
+
     it('isolates checking and responses by site and cancels pending work on destruction', () => {
         vi.useFakeTimers();
         const otherSite = { ...site, id: 'site-2', domain: 'other.example.com' };
         const oldRequest = new Subject<SiteTrackingStatus>();
         const newRequest = new Subject<SiteTrackingStatus>();
+        const oldDomains = new Subject<typeof customDomainOptions>();
+        const newDomains = new Subject<typeof customDomainOptions>();
+        siteServiceMock.getTrackingDomainOptions.mockReturnValueOnce(oldDomains).mockReturnValueOnce(newDomains);
         siteServiceMock.getTrackingStatus.mockReturnValueOnce(oldRequest).mockReturnValueOnce(newRequest);
         fixture.componentRef.setInput('site', site);
         fixture.detectChanges();
@@ -549,6 +826,7 @@ describe('SiteTrackingSettings', () => {
         oldRequest.next(liveStatus);
         fixture.detectChanges();
         expect(oldRequest.observed).toBe(false);
+        expect(oldDomains.observed).toBe(false);
         expect(verifier().querySelector('time')).toBeNull();
         expect(siteServiceMock.getTrackingStatus.mock.calls).toEqual([[site.id], [otherSite.id]]);
 
@@ -557,6 +835,7 @@ describe('SiteTrackingSettings', () => {
         expect(testId('tracking-verifier-waiting')?.textContent).toContain(otherSite.domain);
         fixture.destroy();
         expect(newRequest.observed).toBe(false);
+        expect(newDomains.observed).toBe(false);
         expect(vi.getTimerCount()).toBe(0);
     });
 });

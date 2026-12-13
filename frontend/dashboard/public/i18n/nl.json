@@ -303,6 +303,9 @@
             "bodyHint": "Iedereen met toegang tot deze site kan notities zien.",
             "remaining": "Nog {{count}}",
             "whenLegend": "Wanneer",
+            "localZone": "Tijden worden weergegeven in je lokale tijdzone ({{zone}}).",
+            "utcDates": "Datums worden weergegeven in UTC.",
+            "setTime": "Tijd instellen",
             "startLabel": "Datum",
             "startTimeLabel": "Starttijd",
             "endLabel": "Tot",
@@ -313,6 +316,7 @@
             "errors": {
                 "bodyRequired": "Schrijf een korte notitie.",
                 "endBeforeStart": "Het einde moet op of na het begin liggen.",
+                "invalidDateTime": "Kies een geldige datum en tijd voor deze tijdzone.",
                 "saveFailed": "De notitie kon niet worden opgeslagen. Probeer het opnieuw.",
                 "deleteFailed": "De notitie kon niet worden verwijderd. Probeer het opnieuw."
             }
@@ -2349,7 +2353,7 @@
                     "copyAction": "Prompt voor codeassistent kopiëren"
                 },
                 "npm": {
-                    "description": "Bundel de getypeerde tracker in een React-, Vue-, Angular- of Astro-app. Geen scripttag, volledige TypeScript-typen en contentblockers filteren hem niet.",
+                    "description": "Bundel de TypeScript-tracker met je React-, Vue-, Angular- of Astro-app zonder aparte scripttag.",
                     "installStep": "1. Installeer het pakket",
                     "initStep": "2. Initialiseer het één keer bij het opstarten",
                     "docsAction": "Handleiding npm-pakket",
@@ -2400,29 +2404,53 @@
                 "selectedHint": "Tracker-URL: https://{{ hostname }}/hk.js"
             },
             "verifier": {
-                "title": "Live tracking-verificateur",
+                "title": "Trackingcontrole",
                 "status": {
                     "waiting": "Wachten",
-                    "live": "Live",
-                    "dormant": "Slaperig",
+                    "live": "Paginaweergave in de afgelopen 7 dagen",
+                    "dormant": "Laatste paginaweergave meer dan 7 dagen geleden",
                     "domain_mismatch": "Domein komt niet overeen"
                 },
-                "waitingBrowser": "Implementeer de tracker en open daarna een gepubliceerde pagina op {{ domain }} waar tracking is toegestaan. Blijft de status op wachten staan, controleer dan of de tracker laadt en bekijk Do Not Track, toestemming en uitsluitingen.",
-                "waitingServer": "Stuur via je serverintegratie een paginaweergave voor een echt bezoek op {{ domain }}. Blijft de status op wachten staan, controleer dan de reactie van de integratie en de toegang tot deze site.",
-                "waitingHint": "De status wordt maximaal twee minuten automatisch gecontroleerd. Je kunt de status op elk moment vernieuwen.",
+                "waitingBrowser": "Open een gepubliceerde pagina op {{ domain }} waar tracking is toegestaan.",
+                "waitingServer": "Stuur via je serverintegratie een paginaweergave voor een echt bezoek aan {{ domain }}.",
+                "waitingHint": "De automatische controle duurt maximaal twee minuten.",
+                "paused": "Automatische controle gepauzeerd. Kies ‘Vernieuwen’ om opnieuw te controleren.",
+                "eventOnly": "Er is een event geregistreerd, maar nog geen paginaweergave.",
                 "unavailable": "De trackingstatus is niet beschikbaar. Kies ‘Vernieuwen’ om het opnieuw te proberen.",
-                "mismatchHint": "De laatst gedetecteerde hostnaam komt niet overeen met het geconfigureerde domein van deze site.",
+                "mismatchHint": "De laatst bekende host van de pagina, {{ host }}, wijkt af van {{ domain }}. Controleer de pagina-URL en de site-instellingen.",
                 "fields": {
-                    "firstHit": "Eerste klap",
-                    "lastHit": "Laatste treffer",
+                    "firstHit": "Eerste paginaweergave",
+                    "lastHit": "Laatste paginaweergave",
                     "lastEvent": "Laatste event",
-                    "detectedHostname": "Hostnaam gedetecteerd",
-                    "automaticEvent": "Laatste automatische gebeurtenis",
-                    "tracker": "Volger"
+                    "automaticEvent": "Laatste automatische event",
+                    "configuredDomain": "Ingesteld domein",
+                    "detectedHostname": "Laatst bekende paginahost",
+                    "source": "Gemelde trackerbron",
+                    "version": "Gemelde trackerversie",
+                    "checkedAt": "Laatst gecontroleerd"
                 },
                 "empty": "Nog niet gezien",
-                "showDetails": "Details",
-                "hideDetails": "Details verbergen"
+                "unknown": "Onbekend",
+                "newer": "Er is een nieuwere paginaweergave. Deze kan van een andere bezoeker zijn.",
+                "unchanged": "Geen nieuwere paginaweergave gevonden.",
+                "showDetails": "Details en controles",
+                "hideDetails": "Details verbergen",
+                "method": "Gekozen methode · {{ method }}",
+                "browserCheck": "Open het paneel Netwerk en laad een pagina op {{ domain }} opnieuw waar tracking is toegestaan.",
+                "build": {
+                    "script": "Controleer of het geleverde script overeenkomt met je build.",
+                    "npm": "Controleer of de gepubliceerde bundel init() met de juiste host aanroept.",
+                    "wordpress": "Controleer de instantie-URL in de plugin en het script dat de plugin laadt.",
+                    "cloudflare-worker": "Controleer voor het hybride voorbeeld de Worker-build, /hk/hk.js en beide doorstuurroutes. Pas /hk/ aan je eigen voorvoegsel aan."
+                },
+                "pageCheck": "Zoek naar POST {{ path }}. Ontbreekt het verzoek, controleer dan toestemming, Do Not Track, afmeldingen, uitsluitingen en blokkeringen. Wis browser- of edgecaches alleen bij verouderde inhoud.",
+                "proxyCheck": "Vergelijk op hetzelfde apparaat Sec-CH-UA-Mobile en Sec-CH-UA-Platform met en zonder proxy. Controleer alleen de doorgifte van headers die de browser verstuurt. Ontbrekende hints bewijzen op zichzelf geen botverkeer.",
+                "visibleCheck": "Gebruik een compatibele browsertracker met zichtbare tijd ingeschakeld. Houd een nieuw geladen pagina even in beeld en wissel dan van tabblad. Zoek naar POST {{ path }}.",
+                "snippetDisabled": "Zichtbare tijd staat uit in dit fragment. Controleer voor de test de instellingen op de gepubliceerde site.",
+                "serverCheck": "Controleer in de serverlogs de pagina-URL, de tokenrechten en het antwoord op de paginaweergave. Opnieuw verzonden weergaven houden de oorspronkelijke bezoektijd. Zichtbare tijd vereist een browsertracker.",
+                "recheckHint": "Vernieuw na de test. Noch deze status noch HTTP 202 bevestigt dat je paginaweergave of zichtbare tijd is opgeslagen.",
+                "noteHint": "Noteer wijzigingen aan tracker, proxy en server afzonderlijk met het werkelijke tijdstip van elke uitrol, de tijdzone en de betrokken statistieken.",
+                "markChange": "Wijziging markeren"
             },
             "assistantBanner": {
                 "title": "Laat je AI-assistent de installatie regelen",

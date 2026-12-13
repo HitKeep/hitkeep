@@ -303,6 +303,9 @@
             "bodyHint": "Alle mit Zugriff auf diese Website sehen Notizen.",
             "remaining": "Noch {{count}}",
             "whenLegend": "Wann",
+            "localZone": "Die Uhrzeiten gelten für deine lokale Zeitzone ({{zone}}).",
+            "utcDates": "Für Datumsangaben gilt UTC.",
+            "setTime": "Uhrzeit festlegen",
             "startLabel": "Datum",
             "startTimeLabel": "Startzeit",
             "endLabel": "Bis",
@@ -313,6 +316,7 @@
             "errors": {
                 "bodyRequired": "Schreib eine kurze Notiz.",
                 "endBeforeStart": "Das Ende muss am oder nach dem Start liegen.",
+                "invalidDateTime": "Wähle ein gültiges Datum und eine gültige Uhrzeit für diese Zeitzone.",
                 "saveFailed": "Die Notiz konnte nicht gespeichert werden. Versuch es erneut.",
                 "deleteFailed": "Die Notiz konnte nicht gelöscht werden. Versuch es erneut."
             }
@@ -2349,7 +2353,7 @@
                     "copyAction": "Prompt für Coding-Assistenten kopieren"
                 },
                 "npm": {
-                    "description": "Binde den typisierten Tracker in eine React-, Vue-, Angular- oder Astro-App ein. Kein Script-Tag, vollständige TypeScript-Typen, und Contentblocker filtern ihn nicht.",
+                    "description": "Binde den TypeScript-Tracker ohne separates Script-Tag in deine React-, Vue-, Angular- oder Astro-App ein.",
                     "installStep": "1. Paket installieren",
                     "initStep": "2. Einmalig beim Start initialisieren",
                     "docsAction": "Anleitung zum npm-Paket",
@@ -2400,29 +2404,53 @@
                 "selectedHint": "Tracker-URL: https://{{ hostname }}/hk.js"
             },
             "verifier": {
-                "title": "Live-Tracking-Prüfung",
+                "title": "Tracking-Prüfung",
                 "status": {
                     "waiting": "Wartet",
-                    "live": "Live",
-                    "dormant": "Inaktiv",
+                    "live": "Seitenaufruf innerhalb von 7 Tagen",
+                    "dormant": "Letzter Seitenaufruf vor über 7 Tagen",
                     "domain_mismatch": "Domain-Abweichung"
                 },
-                "waitingBrowser": "Stelle den Tracker bereit und öffne dann eine veröffentlichte Seite auf {{ domain }}, auf der Tracking zulässig ist. Wenn die Prüfung weiterhin „Wartet“ anzeigt, prüfe, ob der Tracker geladen wird, sowie die Einstellungen für Do Not Track, Einwilligung und Ausschlüsse.",
-                "waitingServer": "Sende über deine Serverintegration einen Seitenaufruf für einen echten Besuch auf {{ domain }}. Wenn die Prüfung weiterhin „Wartet“ anzeigt, prüfe die Antwort der Integration und ihren Zugriff auf diese Website.",
-                "waitingHint": "Die Prüfung läuft bis zu zwei Minuten automatisch. Du kannst sie jederzeit manuell aktualisieren.",
+                "waitingBrowser": "Öffne eine veröffentlichte Seite auf {{ domain }}, auf der Tracking erlaubt ist.",
+                "waitingServer": "Sende über deine Serverintegration einen Seitenaufruf für einen echten Besuch auf {{ domain }}.",
+                "waitingHint": "Die automatische Prüfung läuft bis zu zwei Minuten.",
+                "paused": "Automatische Prüfung pausiert. Wähle „Aktualisieren“, um erneut zu prüfen.",
+                "eventOnly": "Ein Event wurde erfasst, aber noch kein Seitenaufruf.",
                 "unavailable": "Der Tracking-Status ist nicht verfügbar. Versuche es über „Aktualisieren“ erneut.",
-                "mismatchHint": "Der zuletzt erkannte Hostname passt nicht zur konfigurierten Domain dieser Seite.",
+                "mismatchHint": "Der letzte bekannte Seitenhost {{ host }} weicht von {{ domain }} ab. Prüfe die Seiten-URL und die Site-Einstellungen.",
                 "fields": {
-                    "firstHit": "Erster Hit",
-                    "lastHit": "Letzter Hit",
+                    "firstHit": "Erster Seitenaufruf",
+                    "lastHit": "Letzter Seitenaufruf",
                     "lastEvent": "Letztes Event",
-                    "detectedHostname": "Erkannter Hostname",
                     "automaticEvent": "Letztes automatisches Event",
-                    "tracker": "Tracker"
+                    "configuredDomain": "Konfigurierte Domain",
+                    "detectedHostname": "Letzter bekannter Seitenhost",
+                    "source": "Gemeldete Tracker-Quelle",
+                    "version": "Gemeldete Tracker-Version",
+                    "checkedAt": "Zuletzt geprüft"
                 },
                 "empty": "Noch nicht gesehen",
-                "showDetails": "Details",
-                "hideDetails": "Details ausblenden"
+                "unknown": "Unbekannt",
+                "newer": "Ein neuerer Seitenaufruf wurde erfasst. Er kann von einer anderen Person stammen.",
+                "unchanged": "Kein neuerer Seitenaufruf gefunden.",
+                "showDetails": "Details und Prüfung",
+                "hideDetails": "Details ausblenden",
+                "method": "Gewählte Methode · {{ method }}",
+                "browserCheck": "Öffne in den Entwicklertools „Netzwerk“ und lade eine Seite auf {{ domain }} neu, auf der Tracking erlaubt ist.",
+                "build": {
+                    "script": "Prüfe, ob das ausgelieferte Skript deinem Build entspricht.",
+                    "npm": "Prüfe, ob das ausgelieferte Bundle init() mit dem vorgesehenen Host aufruft.",
+                    "wordpress": "Prüfe die Instanz-URL im Plugin und das geladene Skript.",
+                    "cloudflare-worker": "Prüfe beim Hybridbeispiel den Worker-Build, /hk/hk.js und beide Weiterleitungsrouten. Passe /hk/ an dein Präfix an."
+                },
+                "pageCheck": "Suche nach POST {{ path }}. Fehlt die Anfrage, prüfe Einwilligung, Do Not Track, Opt-outs, Ausschlüsse und Blocker. Leere Browser- oder Edge-Caches nur bei veralteten Inhalten.",
+                "proxyCheck": "Vergleiche auf demselben Gerät Sec-CH-UA-Mobile und Sec-CH-UA-Platform mit und ohne Proxy. Prüfe die Weiterleitung nur für Header, die der Browser sendet. Fehlende Hinweise allein belegen keinen Bot-Traffic.",
+                "visibleCheck": "Wenn der Browser-Tracker die Messung der sichtbaren Zeit unterstützt und sie aktiviert ist, lass eine neu geladene Seite kurz sichtbar und wechsle dann den Tab. Suche nach POST {{ path }}.",
+                "snippetDisabled": "Die Messung der sichtbaren Zeit ist in diesem Snippet deaktiviert. Prüfe vor dem Test die tatsächlich verwendeten Einstellungen.",
+                "serverCheck": "Prüfe in den Serverprotokollen die Seiten-URL, die Token-Berechtigung und die Antwort auf den Seitenaufruf. Erneut gesendete Aufrufe behalten die ursprüngliche Besuchszeit. Die Messung der sichtbaren Zeit erfordert einen Browser-Tracker.",
+                "recheckHint": "Aktualisiere nach dem Test. Weder dieser Status noch HTTP 202 bestätigt, dass dein Seitenaufruf oder die sichtbare Zeit gespeichert wurde.",
+                "noteHint": "Notiere Änderungen an Tracker, Proxy und Server getrennt mit dem tatsächlichen Zeitpunkt der jeweiligen Umstellung, der Zeitzone und den betroffenen Kennzahlen.",
+                "markChange": "Änderung markieren"
             },
             "assistantBanner": {
                 "title": "KI-Assistent für die Einrichtung nutzen",

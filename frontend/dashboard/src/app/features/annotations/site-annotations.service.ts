@@ -1,4 +1,4 @@
-import { computed, DOCUMENT, inject, signal, Service } from '@angular/core';
+import { computed, DOCUMENT, inject, linkedSignal, signal, Service } from '@angular/core';
 import { HttpClient, httpResource } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SITE_CAPABILITIES } from '@core/access/capabilities';
@@ -18,6 +18,7 @@ export interface AnnotationDraft {
     endsAt: Date | null;
     body: string;
     granularity: AnnotationGranularity;
+    original?: Pick<Annotation, 'starts_at' | 'ends_at'>;
 }
 
 const TIMELINE_START = '2000-01-01T00:00:00Z';
@@ -36,7 +37,11 @@ export class SiteAnnotationsService {
     private readonly embed = inject(EmbedService);
     private readonly access = inject(AccessService);
 
-    readonly siteId = computed(() => (this.share.isShareMode() || this.embed.isEmbedMode() ? null : (this.sites.activeSite()?.id ?? null)));
+    readonly siteId = computed(() => {
+        if (this.share.isShareMode() || this.embed.isEmbedMode()) return null;
+        const siteId = this.sites.activeSite()?.id;
+        return siteId && this.access.canSite(siteId, SITE_CAPABILITIES.view) ? siteId : null;
+    });
 
     /** Set by the first chart, so pages without charts never ask for notes. */
     private readonly wanted = signal(false);
@@ -53,7 +58,10 @@ export class SiteAnnotationsService {
         };
     });
 
-    readonly annotations = computed<Annotation[]>(() => (this.siteId() && this.list.hasValue() ? this.list.value() : []));
+    readonly annotations = computed<Annotation[]>(() => {
+        const siteId = this.siteId();
+        return siteId && this.list.hasValue() ? this.list.value().filter((note) => note.site_id === siteId) : [];
+    });
 
     readonly canWrite = computed(() => {
         const siteId = this.siteId();
@@ -65,56 +73,72 @@ export class SiteAnnotationsService {
         this.wanted.set(true);
     }
 
-    /** The note the dialog shows; null while it is closed. */
-    readonly draft = signal<AnnotationDraft | null>(null);
-
     private readonly document = inject(DOCUMENT);
-    private trigger: HTMLElement | null = null;
+
+    /** Invalidate the draft and its return focus together on a site or permission change. */
+    private readonly editor = linkedSignal({
+        source: () => ({ siteId: this.siteId(), canWrite: this.canWrite() }),
+        computation: (): { draft: AnnotationDraft | null; trigger: HTMLElement | null; closingFocus?: Element | null } => ({ draft: null, trigger: null })
+    });
+    readonly draft = computed(() => this.editor().draft);
 
     restoreFocus(): void {
-        this.trigger?.focus({ preventScroll: true });
-        this.trigger = null;
+        const { draft, trigger, closingFocus } = this.editor();
+        // A previous hide animation can finish after the next editor has opened.
+        if (draft || !trigger) return;
+        this.editor.set({ draft: null, trigger: null });
+        const active = this.document.activeElement;
+        if (trigger.isConnected && (!active || active === this.document.body || active === closingFocus)) trigger.focus({ preventScroll: true });
     }
 
     open(draft: AnnotationDraft, trigger?: HTMLElement | null): void {
-        const active = this.document.activeElement;
-        this.trigger = trigger ?? (active instanceof HTMLElement ? active : null);
-        this.draft.set(draft);
+        if (this.canWrite()) this.openDraft(draft, trigger);
     }
 
     openExisting(annotation: Annotation, granularity: AnnotationGranularity, trigger?: HTMLElement | null): void {
-        this.open(
+        if (annotation.site_id !== this.siteId()) return;
+        this.openDraft(
             {
                 id: annotation.id,
                 startsAt: new Date(annotation.starts_at),
                 endsAt: annotation.ends_at ? new Date(annotation.ends_at) : null,
                 body: annotation.body,
-                granularity
+                granularity,
+                original: { starts_at: annotation.starts_at, ends_at: annotation.ends_at }
             },
             trigger
         );
     }
 
+    private openDraft(draft: AnnotationDraft, trigger?: HTMLElement | null): void {
+        const active = this.document.activeElement;
+        // Every opening has its own identity, even when reopening the same note.
+        this.editor.set({ draft: { ...draft }, trigger: trigger ?? (active instanceof HTMLElement ? active : null) });
+    }
+
     close(): void {
-        this.draft.set(null);
+        this.editor.update((editor) => ({ ...editor, draft: null, closingFocus: this.document.activeElement }));
     }
 
-    async save(id: string | undefined, input: AnnotationInput): Promise<void> {
-        const url = this.siteUrl();
-        await firstValueFrom(id ? this.http.put<Annotation>(`${url}/${id}`, input) : this.http.post<Annotation>(url, input));
-        this.list.reload();
+    async save(draft: AnnotationDraft, input: AnnotationInput): Promise<void> {
+        const siteId = this.writableSite(draft);
+        const url = `/api/sites/${siteId}/annotations`;
+        await firstValueFrom(draft.id ? this.http.put<Annotation>(`${url}/${draft.id}`, input) : this.http.post<Annotation>(url, input));
+        if (this.siteId() === siteId) this.list.reload();
     }
 
-    async remove(id: string): Promise<void> {
-        await firstValueFrom(this.http.delete<void>(`${this.siteUrl()}/${id}`));
-        this.list.reload();
+    async remove(draft: AnnotationDraft): Promise<void> {
+        const siteId = this.writableSite(draft);
+        if (!draft.id) throw new Error('Cannot delete an unsaved annotation');
+        await firstValueFrom(this.http.delete<void>(`/api/sites/${siteId}/annotations/${draft.id}`));
+        if (this.siteId() === siteId) this.list.reload();
     }
 
-    private siteUrl(): string {
+    private writableSite(draft: AnnotationDraft): string {
         const siteId = this.siteId();
-        if (!siteId) {
-            throw new Error('No active site for annotations');
+        if (!siteId || draft !== this.draft() || !this.canWrite()) {
+            throw new Error('Annotation draft is no longer writable');
         }
-        return `/api/sites/${siteId}/annotations`;
+        return siteId;
     }
 }
