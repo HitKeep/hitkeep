@@ -278,7 +278,7 @@ func (h *handler) handleAcceptInvite() http.HandlerFunc {
 		if !h.bindNativeLogin(r, w, req.ReturnURL, userID) {
 			return
 		}
-		if err := h.issueLoginSession(r.Context(), w, userID, false); err != nil {
+		if _, _, err := h.ctx.IssueLoginSession(r, w, userID, shared.LoginSessionOptions{}); err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to issue invite acceptance session", "error", err, "user_id", userID)
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return

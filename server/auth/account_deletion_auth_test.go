@@ -64,7 +64,7 @@ func TestAccountDeletionPasswordRequiresActualPrimaryAndNewJTI(t *testing.T) {
 	}
 	attempt, hash := deletionAttemptFixture(t, h, id)
 	original := httptest.NewRecorder()
-	if err := h.issueLoginSession(t.Context(), original, id, false); err != nil {
+	if _, _, err := h.ctx.IssueLoginSession(httptest.NewRequest("POST", "/api/login", nil), original, id, shared.LoginSessionOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	oldJTI := responseSessionID(t, h, original)
@@ -78,10 +78,24 @@ func TestAccountDeletionPasswordRequiresActualPrimaryAndNewJTI(t *testing.T) {
 		t.Fatal(failed.Code)
 	}
 	body, _ = json.Marshal(map[string]any{"email": "deletion-password@example.test", "password": "password123", "return_url": shared.AccountDeletionReturnPath(attempt)})
+	remembered, err := store.CreateRememberMeToken(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, before, err := store.ValidateRememberMeSession(t.Context(), remembered)
+	if err != nil {
+		t.Fatal(err)
+	}
 	out := httptest.NewRecorder()
-	h.handleLogin()(out, deletionJSONRequest("/api/login", body))
+	proof := deletionJSONRequest("/api/login", body)
+	proof.AddCookie(&http.Cookie{Name: authcore.RememberMeCookieName, Value: remembered})
+	h.handleLogin()(out, proof)
 	if out.Code != 200 {
 		t.Fatalf("login %d %s", out.Code, out.Body.String())
+	}
+	owner, after, err := store.ValidateRememberMeSession(t.Context(), remembered)
+	if err != nil || owner != id || !after.Equal(before) || len(out.Result().Cookies()) != 1 {
+		t.Fatalf("same-account proof changed persistence: %v", err)
 	}
 	jti := responseSessionID(t, h, out)
 	if jti == oldJTI || !h.ctx.AuthState.AccountDeletionProofVerified(attempt, id, jti, hash) || h.ctx.AuthState.AccountDeletionProofVerified(attempt, id, oldJTI, hash) {

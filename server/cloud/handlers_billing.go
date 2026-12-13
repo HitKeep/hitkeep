@@ -482,7 +482,7 @@ func (h *handler) handleVerifySignup() http.HandlerFunc {
 			http.Error(w, "Native sign-in expired; restart in the app", http.StatusConflict)
 			return
 		}
-		if err := issueLoginSession(r.Context(), w, h.ctx, account.UserID); err != nil {
+		if _, _, err := h.ctx.IssueLoginSession(r, w, account.UserID, shared.LoginSessionOptions{}); err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to issue cloud signup login session", "error", err, "user_id", account.UserID)
 			http.Redirect(w, r, signupURL("expired"), http.StatusFound)
 			return

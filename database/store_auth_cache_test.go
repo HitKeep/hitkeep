@@ -121,3 +121,37 @@ func TestCreateRememberMeSessionWithDuration(t *testing.T) {
 		t.Fatalf("expected remember me expiry around 7 days, got %s", expiresAt)
 	}
 }
+
+func TestRotateRememberMeSessionRequiresLiveMatchingToken(t *testing.T) {
+	t.Parallel()
+	store := setupAuthStore(t)
+	ctx := t.Context()
+	owner, err := store.CreateUser(ctx, "owner@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := store.CreateUser(ctx, "other@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, err := store.CreateRememberMeToken(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertRejected := func(id uuid.UUID, token string) {
+		t.Helper()
+		replacement, expiry, err := store.RotateRememberMeSession(ctx, id, token, time.Hour)
+		if err != nil || replacement != "" || !expiry.IsZero() {
+			t.Fatalf("expected no replacement or deadline: %v", err)
+		}
+	}
+	assertRejected(other, original)
+	if id, err := store.ValidateRememberMeToken(ctx, original); err != nil || id != owner {
+		t.Fatalf("wrong user consumed the original token: %v", err)
+	}
+	if err := store.Exec(ctx, "UPDATE remember_me_tokens SET expires_at = ? WHERE token = ?", time.Now().UTC().Add(-time.Hour), original); err != nil {
+		t.Fatal(err)
+	}
+	assertRejected(owner, original)
+	assertRejected(owner, "unknown")
+}

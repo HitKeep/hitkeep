@@ -50,16 +50,7 @@ func openAPIV1CorePaths() map[string]any {
 		},
 		"/api/status": map[string]any{
 			"get": op([]string{"System"}, "Instance status", "Setup and version status, plus optional managed-cloud metadata.", nil, nil, nil, map[string]any{
-				"200": jsonSchemaResp("Status payload", map[string]any{
-					"type": "object",
-					"properties": map[string]any{
-						"ai_enabled":  map[string]any{"type": "boolean", "description": "Raw instance AI feature flag, independent of Ask AI and provider configuration."},
-						"needs_setup": map[string]any{"type": "boolean"},
-						"version":     map[string]any{"type": "string"},
-						"cloud":       map[string]any{"$ref": "#/components/schemas/CloudStatus"},
-						"ask_ai":      map[string]any{"$ref": "#/components/schemas/AskAIStatus"},
-					},
-				}),
+				"200": jsonRefResp("Status payload", "#/components/schemas/SystemStatus"),
 			}),
 		},
 		"/api/docs/versions": map[string]any{

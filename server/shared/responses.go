@@ -65,12 +65,13 @@ func (c *Context) SystemStatusResponse(ctx context.Context) (api.SystemStatus, e
 		mailStatus = "available"
 	}
 	return api.SystemStatus{
-		AIEnabled:  c.Config.AIEnabled,
-		NativeAuth: c.NativeAuthStatus(),
-		NeedsSetup: userCount == 0 && !c.Config.CloudHosted,
-		Version:    c.Config.Version,
-		Cloud:      c.CloudStatus(),
-		AskAI:      c.askAIStatus(ctx),
+		RememberMeDurationDays: int(c.Config.AuthRememberMeDuration().Hours() / 24),
+		AIEnabled:              c.Config.AIEnabled,
+		NativeAuth:             c.NativeAuthStatus(),
+		NeedsSetup:             userCount == 0 && !c.Config.CloudHosted,
+		Version:                c.Config.Version,
+		Cloud:                  c.CloudStatus(),
+		AskAI:                  c.askAIStatus(ctx),
 		MailDelivery: &api.MailDeliveryStatus{
 			Available: c.Mailer != nil,
 			Status:    mailStatus,

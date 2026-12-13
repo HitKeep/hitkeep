@@ -746,7 +746,7 @@ func (h *handler) handleSocialCloudSignupComplete() http.HandlerFunc {
 		if !h.bindNativeLogin(r, w, completion.ReturnPath, account.UserID) {
 			return
 		}
-		if err := h.issueLoginSession(r.Context(), w, account.UserID, false); err != nil {
+		if _, _, err := h.ctx.IssueLoginSession(r, w, account.UserID, shared.LoginSessionOptions{}); err != nil {
 			writeSocialError(r.Context(), w, http.StatusInternalServerError, "social_signup_failed")
 			return
 		}
@@ -885,7 +885,7 @@ func (h *handler) handleSocialConfirmation() http.HandlerFunc {
 		if !h.bindNativeLogin(r, w, entry.ReturnPath, account.UserID) {
 			return
 		}
-		if err := h.issueLoginSession(r.Context(), w, account.UserID, entry.RememberMe); err != nil {
+		if _, _, err := h.ctx.IssueLoginSession(r, w, account.UserID, shared.LoginSessionOptions{RememberMe: entry.RememberMe}); err != nil {
 			http.Redirect(w, r, appurl.Path(h.ctx.Config.PublicURL, "/signup?error=social_confirmation_invalid"+oauthQuery), http.StatusSeeOther)
 			return
 		}

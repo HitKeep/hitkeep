@@ -363,7 +363,7 @@ func (h *handler) handleNativeExchange() http.HandlerFunc {
 		}
 		original := append([]string(nil), w.Header().Values("Set-Cookie")...)
 		authcore.ClearCookies(w, true)
-		jti, err := h.issueLoginSessionWithID(r.Context(), w, entry.UserID, entry.RememberMe)
+		_, jti, err := h.ctx.IssueLoginSession(r, w, entry.UserID, shared.LoginSessionOptions{RememberMe: entry.RememberMe})
 		if err != nil {
 			w.Header()["Set-Cookie"] = original
 			nativeError(w, r, 503, "temporarily_unavailable")

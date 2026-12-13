@@ -36,11 +36,12 @@ func (h *handler) issueVerifiedLoginSession(r *http.Request, w http.ResponseWrit
 		return fmt.Errorf("reauthentication unavailable")
 	}
 	original := append([]string(nil), w.Header().Values("Set-Cookie")...)
-	jti, err := h.issueLoginSessionWithID(r.Context(), w, id, remember)
+	reauth := h.deletionReauthentication(returnPath)
+	_, jti, err := h.ctx.IssueLoginSession(r, w, id, shared.LoginSessionOptions{RememberMe: remember, Reauthentication: reauth})
 	if err != nil {
 		return err
 	}
-	if h.deletionReauthentication(returnPath) && !h.ctx.AuthState.CompleteAccountDeletionPrimary(returnPath, id, shared.AccountDeletionIssuer(h.ctx.Config.PublicURL), jti) {
+	if reauth && !h.ctx.AuthState.CompleteAccountDeletionPrimary(returnPath, id, shared.AccountDeletionIssuer(h.ctx.Config.PublicURL), jti) {
 		w.Header()["Set-Cookie"] = original
 		return fmt.Errorf("reauthentication unavailable")
 	}
