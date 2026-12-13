@@ -188,8 +188,8 @@ func seedGoogleSearchConsoleMappedSite(ctx context.Context, store *database.Stor
 }
 
 func seedGoogleSearchConsoleFacts(ctx context.Context, tenantMgr *database.TenantStoreManager, siteID, teamID uuid.UUID, propertyURI string, userID uuid.UUID, days int, now time.Time) int {
-	tenantStore, _, err := tenantMgr.ResolveSiteStore(ctx, siteID)
-	if err != nil {
+	tenantStore, owner, err := tenantMgr.ResolveSiteStore(ctx, siteID)
+	if err != nil || owner != teamID {
 		hklog.LoggerFromContext(ctx).Warn("Failed to resolve tenant store for Search Console facts", "site_id", siteID, "error", err)
 		return 0
 	}
@@ -197,7 +197,13 @@ func seedGoogleSearchConsoleFacts(ctx context.Context, tenantMgr *database.Tenan
 		return 0
 	}
 	rows := buildGoogleSearchConsoleFactInputs(siteID, propertyURI, days, now)
-	return upsertGoogleSearchConsoleSeedFacts(ctx, tenantStore, siteID, rows)
+	n := upsertGoogleSearchConsoleSeedFacts(ctx, tenantStore, siteID, rows)
+	if n > 0 {
+		if err := seedFinalWebReports(ctx, tenantMgr.Shared(), tenantStore, teamID, rows, now); err != nil {
+			hklog.LoggerFromContext(ctx).Warn("Failed to seed final Web reports", "site_id", siteID, "error", err)
+		}
+	}
+	return n
 }
 
 func prepareGoogleSearchConsoleFactSeed(ctx context.Context, shared *database.Store, tenantStore *database.Store, siteID, teamID uuid.UUID, propertyURI string, userID uuid.UUID) bool {
@@ -283,6 +289,7 @@ func googleSearchConsoleSeedQueries() []googleSearchConsoleSeedQuery {
 	return []googleSearchConsoleSeedQuery{
 		{"privacy friendly analytics", "/", "US", "DESKTOP", 18, 2.8},
 		{"self hosted web analytics", "/docs", "DE", "DESKTOP", 11, 4.1},
+		{"datenschutzfreundliche webanalyse", "/de", "DE", "MOBILE", 12, 3.8},
 		{"cookie free analytics", "/pricing", "GB", "MOBILE", 9, 5.4},
 		{"google analytics alternative", "/compare/google-analytics", "CA", "MOBILE", 7, 6.2},
 	}

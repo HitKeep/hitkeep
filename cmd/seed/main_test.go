@@ -190,6 +190,32 @@ func TestSeedGoogleSearchConsoleFixturesCreatesMappedReportRows(t *testing.T) {
 	if overview.Clicks == 0 || overview.Impressions == 0 || overview.DataSource != "google_search_console" {
 		t.Fatalf("expected useful Search Console overview, got %+v", overview)
 	}
+
+	var total int64
+	for _, scope := range []string{database.SearchConsoleScopeOverall, database.SearchConsoleScopeGenerativeAI} {
+		key := database.SearchConsoleV2Key{SiteID: primary.ID, PropertyURI: mapping.PropertyURI, Revision: mapping.Revision, Scope: scope}
+		var end time.Time
+		if err := tenantStore.DB().QueryRowContext(ctx, "SELECT max(date) FROM search_console_v2_cells WHERE site_id = ? AND scope = ? AND published_at IS NOT NULL", primary.ID, scope).Scan(&end); err != nil {
+			t.Fatal(err)
+		}
+		params := database.SearchConsolePerformanceParams{From: end.AddDate(0, 0, -6), To: end, Table: "pages", Sort: "clicks", Direction: "desc", Limit: 25}
+		report, err := tenantStore.GetSearchConsolePerformance(ctx, key, params)
+		if err != nil || report.Overview == nil || report.Previous == nil || report.Overview.Clicks == 0 || len(report.Table.Rows) == 0 {
+			t.Fatalf("expected two published weeks for %s: %+v, %v", scope, report, err)
+		}
+		if scope == database.SearchConsoleScopeOverall {
+			total = report.Overview.Clicks
+			continue
+		}
+		if report.Overview.Clicks >= total || report.Overview.AveragePosition != nil {
+			t.Fatal("expected a smaller AI subset without position")
+		}
+		params.Table, params.Country = "devices", "DEU"
+		devices, err := tenantStore.GetSearchConsolePerformance(ctx, key, params)
+		if err != nil || devices.Table == nil || len(devices.Table.Rows) != 2 {
+			t.Fatalf("expected desktop and mobile in Germany: %+v, %v", devices.Table, err)
+		}
+	}
 }
 
 func TestSeedWebVitalsCreatesReportableSamples(t *testing.T) {
