@@ -60,7 +60,7 @@ const DEMO_ASK_AI_STATUS = {
 const DEMO_SITE_DOMAIN = process.env.HITKEEP_SCREENSHOT_SITE ?? "acme-analytics.io";
 // Full runs must replace the entire owned set; omissions must never sync stale assets.
 const EXPECTED_SCREENSHOTS =
-    `admin-sites-list admin-system-activation admin-system-audit admin-system-operations admin-system-status admin-team-api-clients admin-team-audit admin-team-custom-domains admin-team-members admin-team-overview admin-team-settings analytics-ai-agents-traffic analytics-ai-chatbots analytics-ai-visibility-correlation analytics-ai-visibility analytics-annotations-dialog analytics-annotations analytics-ecommerce analytics-events-audience analytics-events analytics-funnels analytics-goals analytics-opportunities analytics-search-console-mobile analytics-search-console analytics-utm analytics-web-vitals-rating-pages analytics-web-vitals dashboard-comparison dashboard-overview dashboard-sites-overview feature-ask-ai-answer feature-ask-ai-budget-selfhost-mobile feature-ask-ai-budget-selfhost feature-ask-ai-empty feature-ask-ai-mobile feature-create-team feature-custom-domain-setup feature-email-reports-mobile feature-email-reports feature-onboarding-checklist feature-report-email-preview feature-share-dashboard feature-shared-table feature-site-tracking feature-site-transfer feature-team-switcher feature-theme-dialog feature-tracking-verifier global_filters global-filters-current-ip-review imports-plausible-events-report imports-plausible-provider imports-plausible-zip-review imports-simple-analytics-upload integration-api-reference integration-google-search-console-mobile integration-google-search-console integration-webhook-deliveries integration-webhook-form integration-webhooks-events integration-webhooks mcp oauth-client-registration oauth-clients oauth-client-details oauth-connected-applications oauth-application-details page-login qr-campaigns-analytics qr-campaigns-editor qr-campaigns-list qr-campaigns-share-links security-2fa-setup security-api-clients security-sso-login security-sso-team-configuration session-expiry-warning settings-profile social-sign-in-providers team-traffic-exclusions-inherited tools-utm-builder wordpress-plugin-oauth-consent`.split(
+    `admin-sites-list admin-system-activation admin-system-audit admin-system-operations admin-system-status admin-team-api-clients admin-team-audit admin-team-custom-domains admin-team-members admin-team-overview admin-team-settings analytics-ai-agents-traffic analytics-ai-chatbots analytics-ai-visibility-correlation analytics-ai-visibility analytics-annotations-dialog analytics-annotations analytics-ecommerce analytics-events-audience analytics-events analytics-funnels analytics-goals analytics-opportunities analytics-search-console-mobile analytics-search-console analytics-search-console-ai analytics-utm analytics-web-vitals-rating-pages analytics-web-vitals dashboard-comparison dashboard-overview dashboard-sites-overview feature-ask-ai-answer feature-ask-ai-budget-selfhost-mobile feature-ask-ai-budget-selfhost feature-ask-ai-empty feature-ask-ai-mobile feature-create-team feature-custom-domain-setup feature-email-reports-mobile feature-email-reports feature-onboarding-checklist feature-report-email-preview feature-share-dashboard feature-shared-table feature-site-tracking feature-site-transfer feature-team-switcher feature-theme-dialog feature-tracking-verifier global_filters global-filters-current-ip-review imports-plausible-events-report imports-plausible-provider imports-plausible-zip-review imports-simple-analytics-upload integration-api-reference integration-google-search-console-mobile integration-google-search-console integration-webhook-deliveries integration-webhook-form integration-webhooks-events integration-webhooks mcp oauth-client-registration oauth-clients oauth-client-details oauth-connected-applications oauth-application-details page-login qr-campaigns-analytics qr-campaigns-editor qr-campaigns-list qr-campaigns-share-links security-2fa-setup security-api-clients security-sso-login security-sso-team-configuration session-expiry-warning settings-profile social-sign-in-providers team-traffic-exclusions-inherited tools-utm-builder wordpress-plugin-oauth-consent`.split(
         /\s+/
     );
 
@@ -458,6 +458,16 @@ async function captureSearchConsoleDrilldown(page, record, slug) {
         });
     await page.waitForTimeout(TABLE_SETTLE);
     record(slug, await shoot(page, slug));
+}
+
+async function captureSearchConsoleAI(page, record) {
+    await nav(page, "/search-console?tab=explore", CHART_SETTLE);
+    await selectSiteByDomain(page);
+    const report = page.locator("app-search-console-explore");
+    await report.getByRole("button", { name: "Google AI", exact: true }).click();
+    await report.getByRole("button", { name: "https://acme-analytics.io/docs", exact: true }).waitFor({ state: "visible" });
+    await page.waitForTimeout(CHART_SETTLE);
+    record("analytics-search-console-ai", await shoot(page, "analytics-search-console-ai"));
 }
 
 async function captureOpportunities(page, record, slug) {
@@ -1259,6 +1269,7 @@ async function run() {
             await captureRoute(page, record, "analytics-utm", "/utm", CHART_SETTLE);
             await captureRoute(page, record, "dashboard-comparison", "/dashboard", CHART_SETTLE);
             await captureSearchConsoleDrilldown(page, record, "analytics-search-console");
+            await captureSearchConsoleAI(page, record);
             await captureAskAI(page, record);
 
             console.log("\n  Settings:");

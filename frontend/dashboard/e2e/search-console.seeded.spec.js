@@ -42,6 +42,42 @@ test("opens the filtered report from the compact dashboard summary without team 
     expect(management).toEqual([]);
 });
 
+test("explores the published AI audience separately from pages without starting a refresh", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await useSeededSearchSite(page, "en");
+    const writes = [];
+    page.on("request", (request) => {
+        if (request.method() === "POST" && request.url().includes("/google-search-console/sync-v2")) writes.push(request.method());
+    });
+    await login(page, "/search-console?tab=explore");
+    const report = page.locator("app-search-console-explore");
+    const button = (name) => report.getByRole("button", { name, exact: true });
+    const group = report.getByRole("group", { name: "Group by" });
+    await expect(button("privacy friendly analytics")).toBeVisible();
+    await expect(report.locator("app-kpi-card")).toHaveCount(4);
+    await button("Google AI").click();
+    await expect(report.locator("app-kpi-card")).toHaveCount(3);
+    await expect(group.getByRole("button", { name: "Queries" })).toBeDisabled();
+    const pageLink = button("https://acme-analytics.io/docs");
+    await expect(pageLink).toBeVisible();
+    const pageRequest = page.waitForRequest((req) => req.url().includes("/search-console/performance") && !!req.headers()["x-hitkeep-search-page"]);
+    await pageLink.click();
+    const req = await pageRequest;
+    expect(new URL(req.url()).searchParams.has("page")).toBe(false);
+    expect(Buffer.from(req.headers()["x-hitkeep-search-page"], "base64url").toString()).toBe("https://acme-analytics.io/docs");
+    await expect(group.getByRole("button", { name: "Countries" })).toBeDisabled();
+    await button("Overall Web").click();
+    await button("Google AI").click();
+    await group.getByRole("button", { name: "Countries" }).click();
+    await button("DEU").click();
+    await expect(group.getByRole("button", { name: "Pages" })).toBeDisabled();
+    await group.getByRole("button", { name: "Devices" }).click();
+    await expect(button("MOBILE")).toBeVisible();
+    await expect(button("DESKTOP")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    expect(writes).toEqual([]);
+});
+
 test("keeps legacy Connection and Performance keyboard accessible on a narrow dark layout", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.addInitScript(() => localStorage.setItem("hk_theme_mode", "dark"));
