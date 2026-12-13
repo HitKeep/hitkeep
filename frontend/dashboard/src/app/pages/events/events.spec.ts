@@ -235,10 +235,12 @@ describe('Events', () => {
         expect(page.querySelector('#property-key-select')).toBeNull();
         const choices = Array.from(page.querySelectorAll<HTMLButtonElement>('section[aria-labelledby="available-events"] button'));
         expect(choices.map((b) => b.textContent.trim())).toEqual(['outbound_click', 'newsletter_signup']);
+        choices[1].focus();
         choices[1].click();
         await fixture.whenStable();
         expect(page.querySelector('#property-key-select')).toBeTruthy();
         expect(page.querySelector('#available-events')).toBeNull();
+        expect(document.activeElement).toBe(page.querySelector('#event-name-select'));
         expect(page.querySelector('#event-name-select')?.textContent).toContain('newsletter_signup');
     });
 
