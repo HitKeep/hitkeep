@@ -869,7 +869,6 @@ test("UTM keeps Analytics as the default alongside Generator and QR codes", asyn
     await login(page, "/utm");
     await expect(page.getByRole("tab", { name: "Analytics", exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(page.locator("app-utm-analytics app-report-range-toolbar")).toBeVisible();
-    await expect(page.locator('[role="application"][aria-description*="Drag across at least two chart intervals"]')).toBeVisible();
     await page.getByRole("tab", { name: /Generator|Builder/ }).click();
     await expect(page).toHaveURL(/\/utm\/builder$/);
     await page.getByRole("tab", { name: "QR codes", exact: true }).click();
@@ -881,6 +880,10 @@ test("UTM keeps Analytics as the default alongside Generator and QR codes", asyn
     await expect(page).toHaveURL(/\/utm$/);
     await page.reload();
     await expect(page.getByRole("tab", { name: "Analytics", exact: true })).toHaveAttribute("aria-selected", "true");
+
+    // Today can have a single interval just after midnight. Keep the default navigation checks above.
+    await selectRange(page, SEEDED_EVENT_RANGE);
+    await expect(page.locator('app-utm-analytics [role="application"][aria-description*="Drag across at least two chart intervals"]')).toBeVisible();
 });
 
 for (const mobile of [false, true]) {
