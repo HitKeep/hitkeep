@@ -526,6 +526,84 @@ func TestValidateRejectsDeclaredChecksumMismatch(t *testing.T) {
 	}
 }
 
+type interruptedImportProvider struct {
+	importables.Provider
+	cancel context.CancelFunc
+	flush  bool
+}
+
+func (p interruptedImportProvider) Import(ctx context.Context, _ importables.SourceSet, sink importables.Sink) (*api.ImportManifest, error) {
+	day := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
+	// Cross the sink's commit boundary, leaving the last row buffered.
+	for i := range 5001 {
+		row := importables.DimensionRow{Date: day, Dimension: "page", Name: fmt.Sprintf("/page/%d", i), Pageviews: 1, SourceFile: "pages.csv"}
+		if err := sink.PutDimension(ctx, row); err != nil {
+			return nil, err
+		}
+	}
+	if p.flush {
+		if err := sink.Flush(ctx); err != nil {
+			return nil, err
+		}
+		p.cancel()
+		return &api.ImportManifest{RowsScanned: 5001}, nil
+	}
+	p.cancel()
+	return nil, ctx.Err()
+}
+
+func TestImportCancellationAtBatchBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		flush  bool
+		status string
+		rows   int64
+	}{
+		{"during input", false, database.ImportStatusFailed, 0},
+		{"after final commit", true, database.ImportStatusCompleted, 5001},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, store, site := setupImportHandlerTest(t)
+			defer store.Close()
+			prepare := func(day string) uuid.UUID {
+				t.Helper()
+				csv := "date,visitors,pageviews,bounces,visits,visit_duration\n" + day + ",5,7,1,3,90\n"
+				upload := createImportUpload(t, h, site, []testUploadFile{{filename: "imported_visitors.csv", body: csv}})
+				uploadFileByName(t, h, site, upload, "imported_visitors.csv", csv)
+				if w, _ := validateImportUpload(t, h, site, upload.ImportID); w.Code != http.StatusOK {
+					t.Fatalf("validate import: %s", w.Body.String())
+				}
+				return upload.ImportID
+			}
+			previous := prepare("2026-03-31")
+			h.runImportContext(t.Context(), site.ID, previous)
+			id := prepare("2026-04-01")
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			h.registry = importables.NewRegistry(interruptedImportProvider{Provider: importables.NewPlausibleProvider(), cancel: cancel, flush: tc.flush})
+			h.runImportContext(ctx, site.ID, id)
+			if ctx.Err() == nil {
+				t.Fatal("provider did not reach the cancellation point")
+			}
+			job, err := store.GetSiteImport(t.Context(), site.ID, id)
+			if err != nil || job == nil {
+				t.Fatalf("load import: %v", err)
+			}
+			if job.Status != tc.status || job.RowsImported != tc.rows {
+				t.Errorf("status %s, rows %d, want %s and %d", job.Status, job.RowsImported, tc.status, tc.rows)
+			}
+			var pages, visits int64
+			err = store.DB().QueryRowContext(t.Context(), `
+				SELECT (SELECT count(*) FROM imported_dimension_daily WHERE site_id = ? AND import_id = ?),
+				       (SELECT visits FROM imported_traffic_daily WHERE site_id = ? AND import_id = ?)
+			`, site.ID, id, site.ID, previous).Scan(&pages, &visits)
+			if err != nil || pages != tc.rows || visits != 3 {
+				t.Fatalf("imported pages %d, previous visits %d, error %v", pages, visits, err)
+			}
+		})
+	}
+}
+
 func TestRunImportFailsWhenStagedFileChangesAfterValidation(t *testing.T) {
 	h, store, site := setupImportHandlerTest(t)
 	defer store.Close()

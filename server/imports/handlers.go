@@ -697,13 +697,13 @@ func (h *handler) runImportContext(ctx context.Context, siteID, importID uuid.UU
 	}
 	actorID := importActorID(job)
 	markFailed := func(message string) {
-		failureCtx := ctx
-		cancel := func() {}
-		if ctx.Err() != nil {
-			failureCtx, cancel = context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		}
+		// Failure recording needs its own budget even if cleanup timed out.
+		failureCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		_ = h.ctx.Store.MarkImportFailed(failureCtx, siteID, importID, message)
+		if err := h.ctx.Store.MarkImportFailed(failureCtx, siteID, importID, message); err != nil {
+			shared.LoggerFromContext(ctx).Error("Failed to record import failure", "error", err, "site_id", siteID, "import_id", importID)
+			return
+		}
 		h.appendImportAudit(failureCtx, nil, siteID, importID, actorID, job.Provider, "import.failed", "failure", message)
 		h.ctx.EmitWebhookEvent(failureCtx, webhooks.Event{
 			Type:   webhooks.EventImportFailed,
@@ -776,11 +776,21 @@ func (h *handler) runImportContext(ctx context.Context, siteID, importID uuid.UU
 		return
 	}
 	manifest, err := provider.Import(ctx, sourceSet, sink)
+	// Providers commit in batches. Once input stops, a runner shutdown must
+	// still allow committed batches to be removed or recorded as complete.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
 	if err != nil {
 		sink.Abort()
-		deletedRows, _ := analyticsStore.DeleteImportedDataForImport(ctx, siteID, importID)
+		deletedRows, cleanupErr := analyticsStore.DeleteImportedDataForImport(ctx, siteID, importID)
+		if cleanupErr != nil {
+			shared.LoggerFromContext(ctx).Error("Failed to remove partial import", "error", cleanupErr, "site_id", siteID, "import_id", importID)
+			markFailed("partial data may remain after import failure. Delete this import to retry cleanup")
+			return
+		}
 		if deletedRows > 0 {
 			h.appendImportAudit(ctx, nil, siteID, importID, actorID, job.Provider, "import.data_cleared", "success", fmt.Sprintf("Cleared %d imported row(s) after failed import", deletedRows))
+			h.publishImportChange(siteID, deletedRows)
 		}
 		markFailed(err.Error())
 		return
@@ -792,8 +802,8 @@ func (h *handler) runImportContext(ctx context.Context, siteID, importID uuid.UU
 		shared.LoggerFromContext(ctx).Error("Failed to annotate completed import overlap", "error", err, "site_id", siteID, "import_id", importID)
 	}
 	if err := h.ctx.Store.MarkImportCompleted(ctx, siteID, importID, sink.Rows(), manifest); err != nil {
+		// Keep the staged files intact. Startup can replay a still-running job.
 		shared.LoggerFromContext(ctx).Error("Failed to mark import completed", "error", err, "import_id", importID)
-		markFailed("could not mark import completed")
 		return
 	}
 	if sink.Rows() > 0 {
