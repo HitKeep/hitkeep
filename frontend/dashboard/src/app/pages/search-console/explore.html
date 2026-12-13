@@ -128,13 +128,32 @@
     }
     <div role="status" class="empty:hidden">@if (view.loading()) { {{ 'searchConsole.states.loading' | transloco }} } @else if (view.error()) { {{ (view.report() ? 'searchConsole.states.partial' : 'searchConsole.states.error') | transloco }} }</div>
 
+    @if (view.zoomed() && !view.loading() && (view.error() || !hasDailyMetrics())) {
+    <div>
+        <button type="button" pButton severity="secondary" size="small" [outlined]="true" [disabled]="zoomDisabled()" (click)="view.resetZoom()">
+            <i class="pi pi-undo" aria-hidden="true"></i>{{ 'chartZoom.reset' | transloco }}
+        </button>
+    </div>
+    }
     @if (view.report(); as report) {
     <section class="flex min-w-0 flex-col gap-3" [attr.aria-busy]="view.loading()" [attr.aria-label]="'searchConsole.sections.trend' | transloco">
+        @if (showingPriorRange()) {
+        <strong class="text-sm">{{ date(report.from) }} – {{ date(report.to) }}</strong>
+        }
         <ng-container *ngTemplateOutlet="coverage; context: { $implicit: report.coverage }" />
         @if (unmatched()) {
         <p class="text-sm">{{ 'searchConsole.explore.unmatched' | transloco }}</p>
         } @if (report.overview || hasDailyMetrics()) {
-        <app-search-context-chart [site]="target.site" [report]="report" [filtered]="chips().length > 0" [stale]="view.loading() || view.error()" />
+        <app-search-context-chart
+            [site]="target.site"
+            [report]="report"
+            [filtered]="chips().length > 0"
+            [stale]="view.error() || (view.loading() && !showingPriorRange())"
+            [zoomed]="view.zoomed()"
+            [zoomDisabled]="zoomDisabled() || !hasDailyMetrics()"
+            (rangeZoom)="!zoomDisabled() && view.zoom($event)"
+            (zoomReset)="!zoomDisabled() && view.resetZoom()"
+        />
         } @else {
         <div class="unavailable">
             <p role="status">{{ (report.coverage.covered_days ? 'table.noResults' : 'searchConsole.explore.unavailable') | transloco }}</p>
