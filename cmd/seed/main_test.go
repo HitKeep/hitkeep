@@ -82,7 +82,7 @@ func TestSeedActivationFixturesKeepsPrimaryDemoSiteFirst(t *testing.T) {
 		t.Fatalf("ensure primary site: %v", err)
 	}
 
-	seedActivationFixtures(ctx, store, userID, primary.ID)
+	seedActivationFixtures(ctx, store, userID, primary.ID, 90)
 
 	sites, err := store.GetSites(ctx, userID)
 	if err != nil {
@@ -113,7 +113,7 @@ func TestSeedGoogleSearchConsoleAndActivationFixturesKeepMappedPrimarySiteFirst(
 	}
 
 	seedGoogleSearchConsoleFixtures(ctx, store, tenantMgr, userID, primary.ID, 90)
-	seedActivationFixtures(ctx, store, userID, primary.ID)
+	seedActivationFixtures(ctx, store, userID, primary.ID, 90)
 
 	sites, err := store.GetSites(ctx, userID)
 	if err != nil {
@@ -124,6 +124,9 @@ func TestSeedGoogleSearchConsoleAndActivationFixturesKeepMappedPrimarySiteFirst(
 	}
 	if sites[0].ID != primary.ID {
 		t.Fatalf("expected mapped primary demo site first, got %s (%s)", sites[0].Domain, sites[0].ID)
+	}
+	if sites[0].CreatedAt.IsZero() || sites[0].CreatedAt.After(time.Now().UTC().AddDate(0, 0, -90)) {
+		t.Fatal("primary demo site must predate its search and traffic history")
 	}
 }
 
@@ -316,6 +319,12 @@ func TestSeedTrafficCreatesDefaultRangeUTMData(t *testing.T) {
 	}
 	if stats.hits == 0 || stats.sessions == 0 {
 		t.Fatalf("expected seeded traffic, got %+v", stats)
+	}
+	var wrongHost int
+	if err := analyticsStore.DB().QueryRowContext(ctx,
+		"SELECT count(*) FROM hits WHERE site_id = ? AND hostname IS DISTINCT FROM ?", site.ID, site.Domain,
+	).Scan(&wrongHost); err != nil || wrongHost != 0 {
+		t.Fatalf("seeded hits without the site hostname: %d, err=%v", wrongHost, err)
 	}
 
 	defaultRangeStart := time.Now().UTC().Truncate(24 * time.Hour)

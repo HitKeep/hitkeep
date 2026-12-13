@@ -17,11 +17,11 @@ import (
 	"hitkeep/server/shared"
 )
 
-func (h *handler) performanceHandler() http.HandlerFunc {
+func (h *handler) privateReport(next http.HandlerFunc) http.HandlerFunc {
 	authorized := h.ctx.Handler(shared.HandlerConfig{
 		SitePerm:    auth.PermSiteView,
 		RateLimiter: h.ctx.ApiLimiter,
-	}, h.handleGetPerformance)
+	}, next)
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		if h.ctx.Store == nil || h.ctx.TenantStores == nil {
@@ -73,10 +73,16 @@ func (h *handler) handleGetPerformance(w http.ResponseWriter, r *http.Request) {
 	h.writePerformance(w, r, mapping, report)
 }
 
+func (h *handler) writePerformance(w http.ResponseWriter, r *http.Request, mapping *database.GoogleSearchConsoleSiteMapping, report api.SearchConsolePerformance) {
+	h.withCurrentMapping(w, r, mapping, func(w http.ResponseWriter, r *http.Request) {
+		shared.WriteJSON(r.Context(), w, http.StatusOK, report)
+	})
+}
+
 // A read can span an ownership change or a remap back to the same property.
 // Recheck authority and the owner-bound revision after the tenant transaction,
 // without holding the control store lifecycle lock during the scan or response.
-func (h *handler) writePerformance(w http.ResponseWriter, r *http.Request, mapping *database.GoogleSearchConsoleSiteMapping, report api.SearchConsolePerformance) {
+func (h *handler) withCurrentMapping(w http.ResponseWriter, r *http.Request, mapping *database.GoogleSearchConsoleSiteMapping, next http.HandlerFunc) {
 	h.ctx.RecheckSiteView(func(w http.ResponseWriter, r *http.Request) {
 		current, err := h.ctx.Store.GetGoogleSearchConsoleSiteMappingForTeam(r.Context(), mapping.SiteID, mapping.TeamID)
 		if err != nil {
@@ -87,7 +93,7 @@ func (h *handler) writePerformance(w http.ResponseWriter, r *http.Request, mappi
 			http.Error(w, "Search Console mapping changed", http.StatusPreconditionFailed)
 			return
 		}
-		shared.WriteJSON(r.Context(), w, http.StatusOK, report)
+		next(w, r)
 	})(w, r)
 }
 

@@ -78,6 +78,70 @@ test("explores the published AI audience separately from pages without starting 
     expect(writes).toEqual([]);
 });
 
+test("opens all-source landing sessions only on request and keeps the selected page", async ({ page }) => {
+    await useSeededSearchSite(page, "en");
+    await page.setViewportSize({ width: 375, height: 812 });
+    const reads = [];
+    const isLanding = (response) => new URL(response.url()).pathname.endsWith("/search-console/landings");
+    page.on("request", (request) => {
+        if (isLanding(request)) reads.push(request);
+    });
+    await login(page, "/search-console?tab=explore");
+    const report = page.locator("app-search-console-explore");
+    const group = report.getByRole("group", { name: "Group by" });
+    // Seeding and this read can straddle Pacific midnight. Both six-day
+    // periods below are entirely inside either fourteen-day publication.
+    const end = report.locator("#explore-to");
+    const lastDay = new Date(await end.inputValue());
+    lastDay.setUTCDate(lastDay.getUTCDate() - 1);
+    const through = lastDay.toISOString().slice(0, 10);
+    const selectedRange = page.waitForResponse((res) => {
+        const url = new URL(res.url());
+        return url.pathname.endsWith("/search-console/performance") && url.searchParams.get("to") === through;
+    });
+    await end.fill(through);
+    await end.blur();
+    expect((await selectedRange).status()).toBe(200);
+    await group.getByRole("button", { name: "Pages", exact: true }).click();
+    const target = "https://acme-analytics.io/pricing";
+    await report.getByRole("button", { name: target, exact: true }).click();
+    const trigger = report.getByRole("button", { name: "View tracked entries from all sources" });
+    await expect(trigger).toBeVisible();
+    expect(reads).toHaveLength(0);
+    const result = page.waitForResponse(isLanding);
+    await trigger.press("Enter");
+    const response = await result;
+    expect(response.status()).toBe(200);
+    expect(reads).toHaveLength(1);
+    expect([...new URL(response.url()).searchParams.keys()].sort()).toEqual(["from", "mapping_revision", "to"]);
+    expect(Buffer.from(reads[0].headers()["x-hitkeep-search-page"], "base64url").toString()).toBe(target);
+    expect(reads[0].headers()["x-hitkeep-search-query"]).toBeUndefined();
+    const { current, previous, goal_id, data_source } = await response.json();
+    expect(data_source).toBe("hitkeep");
+    expect(goal_id).toBeNull();
+    expect(current.sessions).toBeGreaterThan(0);
+    expect(current.one_page_sessions).toBeLessThanOrEqual(current.sessions);
+    expect(previous.sessions).toBeGreaterThan(0);
+    const panel = page.locator("app-explore-landings");
+    await expect(panel).toContainText("all traffic sources");
+    await expect(panel.locator("section")).toHaveCount(2);
+    const selected = page.waitForResponse(isLanding);
+    await panel.getByRole("combobox").click();
+    await page.getByRole("option", { name: "Newsletter Signup", exact: true }).click();
+    const goal = await selected;
+    expect(goal.status()).toBe(200);
+    const withGoal = await goal.json();
+    expect(withGoal.goal_id).toBe(new URL(goal.url()).searchParams.get("goal_id"));
+    expect(withGoal.current.sessions).toBe(current.sessions);
+    expect(withGoal.current.goal_sessions).toBeLessThanOrEqual(current.sessions);
+    await expect(panel.locator("section").first().locator("dd")).toHaveCount(4);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.getByRole("button", { name: "Back to Explore" }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    expect(reads).toHaveLength(2);
+});
+
 test("keeps legacy Connection and Performance keyboard accessible on a narrow dark layout", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.addInitScript(() => localStorage.setItem("hk_theme_mode", "dark"));

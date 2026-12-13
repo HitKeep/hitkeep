@@ -4104,6 +4104,24 @@
             "readonlyText": "Bitte dein Team oder die Site-Verantwortlichen, Search Console zu verbinden.",
             "action": "Search Console einrichten"
         },
+        "landings": {
+            "open": "Erfasste Einstiege aus allen Quellen anzeigen",
+            "title": "HitKeep · Alle erfassten Einstiege für diese Website und diesen Pfad",
+            "back": "Zurück zu Erkunden",
+            "sources": "Diese Sitzungen umfassen alle Zugriffsquellen, unabhängig von den Search Console-Filtern. Sie lassen sich keinen einzelnen Google-Klicks oder Suchanfragen zuordnen.",
+            "timing": "HitKeep fasst Hosts mit und ohne www zusammen und ignoriert URL-Parameter. Nur Aktivitäten im jeweiligen Zeitraum nach Pazifikzeit zählen. Eine Einzelseitensitzung hat in diesem Zeitraum genau einen erfassten Seitenaufruf.",
+            "goalRule": "Eine Sitzung zählt einmal, wenn eine spätere Aktion nach dem Einstieg im selben Zeitraum die aktuelle Zieldefinition erfüllt.",
+            "none": "Kein Ziel",
+            "retryGoals": "Ziele neu laden",
+            "onePage": "Sitzungen mit einer Seite",
+            "rate": "Anteil der Sitzungen mit einer Seite",
+            "noPrevious": "Nicht genügend Daten für den vorherigen Zeitraum.",
+            "invalid": "Ausgewählte Seite und Zeitraum prüfen.",
+            "insufficient": "HitKeep benötigt für diese Tage eine eindeutig zugeordnete Seite in „Web insgesamt“ und genügend erfasste Websiteaktivität.",
+            "limited": "Zu viele Anfragen. Warte vor dem nächsten Versuch.",
+            "failed": "Erfasste Einstiege konnten nicht geladen werden.",
+            "changed": "Die Website oder die Property-Zuordnung hat sich geändert. Lade den Bericht neu und wähle die Seite erneut aus."
+        },
         "explore": {
             "title": "Erkunden",
             "intro": "Erkunden zeigt lokal gespeicherte endgültige Google-Daten. Jede Ansicht wird unabhängig von den geplanten Webberichten unter „Leistung“ aktualisiert. Es gilt die Pazifikzeit.",

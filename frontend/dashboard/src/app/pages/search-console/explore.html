@@ -3,7 +3,7 @@
     @if (view.state.loading()) {
     <p role="status">{{ 'searchConsole.states.loading' | transloco }}</p>
     } @else if (view.state.error()) {
-    <p-message severity="warn">{{ 'integration.googleSearchConsole.errors.mapping' | transloco }}</p-message>
+    <p-message severity="warn">{{ landingNotice() | transloco }}</p-message>
     <div><p-button severity="secondary" [label]="'common.actions.retry' | transloco" (onClick)="view.reload()" /></div>
     } @else if (view.target(); as target) {
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -88,6 +88,25 @@
     <div #filterAnchor tabindex="-1" class="empty:hidden" role="group" [attr.aria-label]="'table.clearFilters' | transloco">
         <app-filter-chip-row [chips]="chips()" (clearAll)="view.clearFilters()" />
     </div>
+    @if (landing(); as selection) {
+    <div>
+        <button #trigger type="button" pButton class="max-w-full whitespace-normal" severity="secondary" [outlined]="true" aria-haspopup="dialog" [attr.aria-expanded]="landingOpen()" (click)="landingOpen.set(true)">
+            <i class="pi pi-sign-in" aria-hidden="true"></i>{{ 'searchConsole.landings.open' | transloco }}
+        </button>
+        <app-dialog-shell
+            [title]="'searchConsole.landings.title' | transloco"
+            [visible]="landingOpen()"
+            (visibleChange)="!$event && landingOpen.set(false)"
+            (closed)="trigger.focus()"
+            [showPrimary]="false"
+            [secondaryLabel]="'searchConsole.landings.back' | transloco"
+        >
+            @if (landingOpen()) {
+            <app-explore-landings [selection]="selection" (invalidated)="invalidateLanding(selection, $event)" />
+            }
+        </app-dialog-shell>
+    </div>
+    }
     <div role="status" class="empty:hidden">@if (view.loading()) { {{ 'searchConsole.states.loading' | transloco }} } @else if (view.error()) { {{ (view.report() ? 'searchConsole.states.partial' : 'searchConsole.states.error') | transloco }} }</div>
 
     @if (view.report(); as report) {

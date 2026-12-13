@@ -1,22 +1,24 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { InputTextModule } from '@openng/optimus-ui/inputtext';
 import { MessageModule } from '@openng/optimus-ui/message';
+import { DialogShell } from '@components/dialog-shell/dialog-shell';
 import { FilterChipItem, FilterChipRow } from '@components/filter-chip-row/filter-chip-row';
 import { HITKEEP_CHART_PALETTE } from '@core/charts/hitkeep-chart-options';
 import { localeForLanguage } from '@core/i18n/duration-format';
 import { KpiCard } from '@features/analytics/components/kpi-card';
 import { SeriesChart, SeriesChartPoint, SeriesDefinition } from '@features/analytics/components/series-chart';
-import { Breakdown, ReportTable, WebMetrics } from '@services/search-console-explore.service';
+import { Breakdown, LandingSelection, ReportTable, WebMetrics } from '@services/search-console-explore.service';
+import { ExploreLandings } from './explore-landings';
 import { injectExploreRefresh } from './explore-refresh';
 import { canFilter, injectExploreReport } from './explore-report';
 
 @Component({
     selector: 'app-search-console-explore',
-    imports: [NgTemplateOutlet, TranslocoPipe, ButtonModule, InputTextModule, MessageModule, KpiCard, SeriesChart, FilterChipRow],
+    imports: [NgTemplateOutlet, TranslocoPipe, ButtonModule, InputTextModule, MessageModule, KpiCard, SeriesChart, FilterChipRow, DialogShell, ExploreLandings],
     templateUrl: './explore.html',
     styleUrl: './explore.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -26,6 +28,15 @@ export class SearchConsoleExplore {
     private readonly language = toSignal(this.i18n.langChanges$, { initialValue: this.i18n.getActiveLang() });
     protected readonly view = injectExploreReport();
     protected readonly sync = injectExploreRefresh(this.view);
+    protected readonly landing = computed<LandingSelection | null>(() => {
+        const report = this.view.report();
+        const target = this.view.target();
+        const page = this.view.activeFilters().find((filter) => filter.dimension === 'pages')?.value;
+        if (!target || !report || !page || this.view.loading() || this.view.error() || report.mapping_revision !== target.revision) return null;
+        return { site: target.site, page, from: report.from, to: report.to, mapping_revision: report.mapping_revision };
+    });
+    protected readonly landingOpen = linkedSignal({ source: this.landing, computation: () => false });
+    protected readonly landingNotice = linkedSignal({ source: this.view.state.error, computation: (): string => 'integration.googleSearchConsole.errors.mapping' });
     protected readonly ai = computed(() => this.view.scope() === 'generativeAi');
     protected readonly scopes = ['overall', 'generativeAi'] as const;
     protected readonly dimensions: Breakdown[] = ['queries', 'pages', 'countries', 'devices', 'appearance'];
@@ -80,6 +91,12 @@ export class SearchConsoleExplore {
         ];
     });
     protected readonly unmatched = computed(() => this.view.report()?.series.some((day) => day.status === 'no_match'));
+
+    protected invalidateLanding(selection: LandingSelection, reason: 'changed' | 'denied') {
+        if (selection !== this.landing() || !this.landingOpen()) return;
+        this.view.state.reject();
+        this.landingNotice.set(reason === 'changed' ? 'searchConsole.landings.changed' : 'searchConsole.states.denied');
+    }
 
     protected metric(values: WebMetrics, key: keyof WebMetrics): string {
         const value = values[key];

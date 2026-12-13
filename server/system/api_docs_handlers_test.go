@@ -1267,6 +1267,8 @@ func TestOpenAPISpecV1IncludesSearchConsoleReportPaths(t *testing.T) {
 	schemas := requireMap(t, components, "schemas")
 
 	for _, schemaName := range []string{
+		"SearchConsoleLandings",
+		"SearchConsoleLandingPeriod",
 		"SearchConsolePerformance",
 		"SearchConsolePerformanceCoverage",
 		"SearchConsolePerformanceMetrics",
@@ -1279,6 +1281,31 @@ func TestOpenAPISpecV1IncludesSearchConsoleReportPaths(t *testing.T) {
 		if _, ok := schemas[schemaName]; !ok {
 			t.Fatalf("expected %s schema to exist", schemaName)
 		}
+	}
+
+	landings := requireMap(t, requireMap(t, paths, "/api/sites/{id}/search-console/landings"), "get")
+	selection := landings["parameters"].([]any)
+	for _, name := range []string{"from", "to", "mapping_revision", "goal_id", "X-HitKeep-Search-Page"} {
+		if !hasNamedParam(selection, name) {
+			t.Fatalf("missing landing parameter %s", name)
+		}
+	}
+	if len(selection) != 6 {
+		t.Fatal("landing report must accept only site, dates, original revision, page header and optional goal")
+	}
+	for _, raw := range selection {
+		p := raw.(map[string]any)
+		if p["name"] == "X-HitKeep-Search-Page" && (p["in"] != "header" || p["required"] != true) {
+			t.Fatal("landing page must be a required header")
+		}
+	}
+	landingResponses := requireMap(t, landings, "responses")
+	for _, status := range []string{"200", "400", "401", "403", "404", "412", "422", "429", "500", "503"} {
+		requireMap(t, landingResponses, status)
+	}
+	landingOK := requireMap(t, requireMap(t, landingResponses, "200"), "content")
+	if requireMap(t, requireMap(t, landingOK, "application/json"), "schema")["$ref"] != "#/components/schemas/SearchConsoleLandings" {
+		t.Fatal("wrong landing response")
 	}
 
 	performance := requireMap(t, requireMap(t, paths, "/api/sites/{id}/search-console/performance"), "get")

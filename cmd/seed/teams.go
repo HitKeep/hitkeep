@@ -172,7 +172,7 @@ func ensureSiteInActiveTeam(ctx context.Context, store *database.Store, userID u
 	return store.CreateSite(ctx, userID, domain)
 }
 
-func seedActivationFixtures(ctx context.Context, store *database.Store, userID, primarySiteID uuid.UUID) {
+func seedActivationFixtures(ctx context.Context, store *database.Store, userID, primarySiteID uuid.UUID, days int) {
 	now := time.Now().UTC()
 
 	primary, err := store.GetSiteByID(ctx, primarySiteID)
@@ -198,17 +198,25 @@ func seedActivationFixtures(ctx context.Context, store *database.Store, userID, 
 		sitesToReset = append(sitesToReset, dormant.ID)
 	}
 
-	// Keep the analytics-rich primary site first in freshly seeded dashboards.
-	if err := store.Exec(ctx, "UPDATE sites SET created_at = ? WHERE id = ?", now, primarySiteID); err != nil {
+	// The primary site must predate its traffic and still be the newest
+	// site in the demo. The dormant fixture has a hit twelve days ago.
+	created := now.AddDate(0, 0, -max(days, 14))
+	for _, fixture := range googleSearchConsoleStatusFixtures() {
+		if err := store.Exec(ctx, "UPDATE sites SET created_at = ? WHERE user_id = ? AND domain = ? AND id <> ?",
+			created.Add(-time.Hour), userID, fixture.domain, primarySiteID); err != nil {
+			hklog.LoggerFromContext(ctx).Warn("Failed to age Search Console fixture", "error", err)
+		}
+	}
+	if err := store.Exec(ctx, "UPDATE sites SET created_at = ? WHERE id = ?", created, primarySiteID); err != nil {
 		hklog.LoggerFromContext(ctx).Warn("Failed to refresh primary demo site timestamp", "site_id", primarySiteID, "error", err)
 	}
 	if waiting != nil {
-		if err := store.Exec(ctx, "UPDATE sites SET created_at = ? WHERE id = ?", now.Add(-2*time.Hour), waiting.ID); err != nil {
+		if err := store.Exec(ctx, "UPDATE sites SET created_at = ? WHERE id = ?", created.Add(-2*time.Hour), waiting.ID); err != nil {
 			hklog.LoggerFromContext(ctx).Warn("Failed to age waiting activation site", "site_id", waiting.ID, "error", err)
 		}
 	}
 	if dormant != nil {
-		if err := store.Exec(ctx, "UPDATE sites SET created_at = ? WHERE id = ?", now.Add(-3*time.Hour), dormant.ID); err != nil {
+		if err := store.Exec(ctx, "UPDATE sites SET created_at = ? WHERE id = ?", created.Add(-3*time.Hour), dormant.ID); err != nil {
 			hklog.LoggerFromContext(ctx).Warn("Failed to age dormant activation site", "site_id", dormant.ID, "error", err)
 		}
 	}

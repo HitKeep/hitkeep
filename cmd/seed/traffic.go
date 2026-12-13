@@ -26,7 +26,8 @@ func seedTraffic(ctx context.Context, store *database.Store, siteID uuid.UUID, d
 	}
 	start := now.AddDate(0, 0, -(numDays - 1)).Truncate(24 * time.Hour)
 
-	internal := "https://" + seedHostname(domain) + "/resources"
+	hostname := seedHostname(domain)
+	internal := "https://" + hostname + "/resources"
 	errorPages := []struct {
 		path string
 		code int
@@ -93,6 +94,7 @@ func seedTraffic(ctx context.Context, store *database.Store, siteID uuid.UUID, d
 					PageID:         uuid.New(),
 					Timestamp:      ts,
 					Path:           page,
+					Hostname:       &hostname,
 					UserAgent:      new(uaEntry.ua),
 					CountryCode:    country,
 					Region:         region,
@@ -133,7 +135,7 @@ func seedTraffic(ctx context.Context, store *database.Store, siteID uuid.UUID, d
 			for _, referrer := range []string{internal, "https://partners.example/resources/acme"} {
 				batch.addHit(&api.Hit{
 					SiteID: siteID, SessionID: uuid.New(), PageID: uuid.New(), Timestamp: randomTimeInElapsedDay(rng, day, now),
-					Path: page.path, StatusCode: &page.code, Referrer: &referrer,
+					Path: page.path, Hostname: &hostname, StatusCode: &page.code, Referrer: &referrer,
 				})
 				stats.sessions++
 				stats.hits++

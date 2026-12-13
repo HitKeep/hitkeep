@@ -4104,6 +4104,24 @@
             "readonlyText": "Pide a tu equipo o al responsable del sitio que conecte Search Console.",
             "action": "Configurar Search Console"
         },
+        "landings": {
+            "open": "Ver entradas registradas de todas las fuentes",
+            "title": "HitKeep · Todas las entradas registradas en este sitio y ruta",
+            "back": "Volver a Explorar",
+            "sources": "Estas sesiones incluyen todas las fuentes de tráfico, independientemente de los filtros de Search Console. No se pueden atribuir a clics o consultas concretos de Google.",
+            "timing": "HitKeep agrupa los dominios con y sin www e ignora los parámetros de la URL. Solo cuenta la actividad de cada periodo según la hora del Pacífico. Una sesión de una página tiene una sola vista registrada en ese periodo.",
+            "goalRule": "Cada sesión cuenta una vez si una acción posterior a la entrada cumple la definición actual del objetivo en ese periodo.",
+            "none": "Sin objetivo",
+            "retryGoals": "Recargar objetivos",
+            "onePage": "Sesiones de una página",
+            "rate": "Porcentaje de sesiones de una página",
+            "noPrevious": "No hay suficientes datos del periodo anterior.",
+            "invalid": "Revisa la página y las fechas seleccionadas.",
+            "insufficient": "HitKeep necesita una coincidencia de página única en Web en general y suficiente actividad registrada en el sitio para estas fechas.",
+            "limited": "Demasiadas solicitudes. Espera antes de volver a intentarlo.",
+            "failed": "No se pudieron cargar las entradas registradas.",
+            "changed": "El sitio o la asignación de propiedad cambió. Vuelve a cargar el informe y selecciona de nuevo la página."
+        },
         "explore": {
             "title": "Explorar",
             "intro": "Explorar muestra datos definitivos de Google guardados localmente. Cada vista se actualiza por separado de los informes web programados de Rendimiento. Las fechas siguen la hora del Pacífico.",

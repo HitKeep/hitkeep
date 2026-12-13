@@ -189,7 +189,7 @@ func main() {
 	stats.sessions += aiSeedStats.sessions + aiSeedStats.botHits
 
 	searchConsoleStats := seedGoogleSearchConsoleFixtures(ctx, store, tenantMgr, userID, siteID, *days)
-	seedActivationFixtures(ctx, store, userID, siteID)
+	seedActivationFixtures(ctx, store, userID, siteID, *days)
 
 	hklog.LoggerFromContext(ctx).Info("Running rollup backfill...")
 	rollupWorker := worker.NewRollupBackfillWorker(tenantMgr)

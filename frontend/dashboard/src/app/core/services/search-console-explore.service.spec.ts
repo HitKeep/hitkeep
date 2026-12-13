@@ -68,6 +68,20 @@ describe('SearchConsoleExploreService', () => {
         req.flush({});
     });
 
+    it('sends only the exact page header and native landing parameters, with no implicit goal', () => {
+        const mapping_revision = '17e7b518-603b-44bb-a5ae-b63bdd5cf31b';
+        const selection = { ...range, site: 'site', mapping_revision, page: 'https://example.test/café?a=1&b=2#top', query: 'private', country: 'USA', device: 'MOBILE', scope: 'generativeAi' };
+        for (const goalId of [null, '771fef27-0096-475e-9eae-610bdfcac4e5']) {
+            service.landings(selection, goalId).subscribe();
+            const req = http.expectOne((request) => request.url === '/api/sites/site/search-console/landings');
+            expect(req.request.method).toBe('GET');
+            expect(req.request.headers.get('X-HitKeep-Search-Page')).toBe('aHR0cHM6Ly9leGFtcGxlLnRlc3QvY2Fmw6k_YT0xJmI9MiN0b3A');
+            expect(req.request.headers.has('X-HitKeep-Search-Query')).toBe(false);
+            expect(Object.fromEntries(new URL(req.request.urlWithParams, 'https://example.test').searchParams)).toEqual({ ...range, mapping_revision, ...(goalId ? { goal_id: goalId } : {}) });
+            req.flush({});
+        }
+    });
+
     it('distinguishes status, explicit start and generation-only continuation', () => {
         service.status('site', 'overall').subscribe();
         const status = http.expectOne(sync + '?scope=overall');

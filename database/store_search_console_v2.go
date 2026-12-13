@@ -22,7 +22,7 @@ const (
 
 var (
 	ErrSearchConsoleV2Incomplete   = errors.New("incomplete Search Console import")
-	ErrSearchConsoleV2Stale        = errors.New("Search Console import no longer pending")
+	ErrSearchConsoleV2Stale        = errors.New("stale Search Console import")
 	ErrSearchConsoleV2Inconsistent = errors.New("empty Search Console property conflicts with observed data")
 )
 
