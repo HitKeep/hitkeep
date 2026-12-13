@@ -1,10 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, model, signal } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TranslocoDecimalPipe } from '@jsverse/transloco-locale';
 import { InputTextModule } from '@openng/optimus-ui/inputtext';
 import { TagModule } from '@openng/optimus-ui/tag';
 import { injectActiveLang } from '@core/i18n/active-lang';
-import type { DataForSEOMarket } from '@services/dataforseo.service';
+import type { DataForSEOMarket, DataForSEOSelection } from '@services/dataforseo.service';
 
 @Component({
     selector: 'app-dataforseo-markets',
@@ -15,6 +15,9 @@ import type { DataForSEOMarket } from '@services/dataforseo.service';
 })
 export class DataForSEOMarkets {
     readonly markets = input.required<DataForSEOMarket[]>();
+    readonly domain = input<string>();
+    readonly busy = input(false);
+    readonly selection = model<DataForSEOSelection | null>(null);
     private readonly language = injectActiveLang();
     protected readonly query = signal('');
 
@@ -27,6 +30,7 @@ export class DataForSEOMarkets {
             .map((market) => {
                 const language = names.of(market.language_code);
                 return {
+                    market,
                     key: `${market.location_code}:${market.language_code}`,
                     region: market.location_name,
                     language,

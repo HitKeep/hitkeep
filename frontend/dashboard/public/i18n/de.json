@@ -3916,7 +3916,7 @@
             "disconnected": "Nicht verbunden",
             "unavailable": "Nicht verfügbar",
             "verified": "Zuletzt geprüft",
-            "scope": "Die Zugangsdaten gelten für alle DataForSEO-APIs. Beim Testen und Speichern sendet HitKeep nur die Zugangsdaten an DataForSEO und fragt Standorte und Sprachen ab. Es gibt keine kostenpflichtigen Abfragen.",
+            "scope": "HitKeep nutzt die Verbindung nur für KI-Sichtbarkeit und Quellenangaben. Tests, Speichern und das Laden der Märkte sind kostenlos. Die Zugangsdaten gelten für alle DataForSEO-APIs.",
             "instructions": "Kopiere die API-Zugangsdaten aus „API Access“. Dein Kontopasswort ist ein anderes.",
             "apiAccess": "DataForSEO API Access",
             "login": "API-Login",
@@ -3936,7 +3936,7 @@
             "markets": {
                 "load": "Märkte laden",
                 "hide": "Märkte ausblenden",
-                "hint": "Prüfe mit der gespeicherten Verbindung, welche Plattformen verfügbar sind. Es werden keine Websitedaten gesendet.",
+                "hint": "Prüfe die Verfügbarkeit für Google AI Overviews und ChatGPT, ohne Websitedaten zu senden.",
                 "title": "Unterstützte Märkte und Plattformen",
                 "search": "Nach Region oder Sprache suchen",
                 "count": "{{shown}} von {{total}} angezeigt",
@@ -3956,6 +3956,18 @@
                 "rateLimited": "Zu viele Versuche. Warte vor dem nächsten Versuch.",
                 "provider": "DataForSEO ist nicht verfügbar. Versuche es später erneut.",
                 "unavailable": "HitKeep konnte die Anfrage nicht abschließen. Versuche es später erneut."
+            },
+            "citations": {
+                "title": "KI-Quellenangaben",
+                "hint": "Wähle Markt und Plattform für {{domain}}. Prüfe vor dem Senden die Kosten.",
+                "review": "Kostenpflichtige Abfrage prüfen",
+                "estimate": "DataForSEO erhält Domain, Region, Sprache und Plattform. Eine Abfrage kostet etwa {{cost}}. Preise können abweichen.",
+                "pricing": "DataForSEO-Preise",
+                "confirm": "Kostenpflichtig abfragen",
+                "mentions": "Nennungen als Quelle",
+                "volume": "Geschätztes KI-Suchvolumen",
+                "cost": "Kosten der Abfrage",
+                "failed": "Das Ergebnis ließ sich nicht bestätigen. Es können Kosten entstanden sein. Prüfe vor einer weiteren Abfrage dein DataForSEO-Konto."
             }
         },
         "webhooks": {

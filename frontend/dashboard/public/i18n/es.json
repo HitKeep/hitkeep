@@ -3916,7 +3916,7 @@
             "disconnected": "Sin conexión",
             "unavailable": "No disponible",
             "verified": "Última verificación",
-            "scope": "Estas credenciales dan acceso a todas las API de DataForSEO. Al probar o guardar, HitKeep solo envía las credenciales a DataForSEO para consultar ubicaciones e idiomas. No se realizan consultas de pago.",
+            "scope": "HitKeep solo usa esta conexión para medir la visibilidad y las citas en respuestas de IA. Probar, guardar y cargar mercados es gratis. Las credenciales dan acceso a todas las API de DataForSEO.",
             "instructions": "Copia las credenciales de «API Access». La contraseña de tu cuenta es distinta.",
             "apiAccess": "DataForSEO API Access",
             "login": "Usuario de la API",
@@ -3936,7 +3936,7 @@
             "markets": {
                 "load": "Cargar mercados",
                 "hide": "Ocultar mercados",
-                "hint": "Consulta las plataformas disponibles con la conexión guardada. No se envían datos del sitio.",
+                "hint": "Comprueba la disponibilidad de Google AI Overviews y ChatGPT sin enviar datos del sitio.",
                 "title": "Mercados y plataformas compatibles",
                 "search": "Buscar por región o idioma",
                 "count": "Se muestran {{shown}} de {{total}}",
@@ -3956,6 +3956,18 @@
                 "rateLimited": "Demasiados intentos. Espera antes de volver a intentarlo.",
                 "provider": "DataForSEO no está disponible. Inténtalo más tarde.",
                 "unavailable": "HitKeep no ha podido completar la solicitud. Inténtalo más tarde."
+            },
+            "citations": {
+                "title": "Citas en respuestas de IA",
+                "hint": "Elige el mercado y la plataforma para {{domain}}. Revisa el coste antes de enviar la consulta.",
+                "review": "Revisar consulta de pago",
+                "estimate": "DataForSEO recibirá el dominio, la región, el idioma y la plataforma. Cada consulta cuesta unos {{cost}}. El precio puede variar.",
+                "pricing": "Precios de DataForSEO",
+                "confirm": "Confirmar consulta de pago",
+                "mentions": "Citas como fuente",
+                "volume": "Volumen de búsqueda estimado en IA",
+                "cost": "Coste de la consulta",
+                "failed": "No pudimos verificar el resultado. Es posible que se haya cobrado la consulta. Revisa tu cuenta de DataForSEO antes de volver a intentarlo."
             }
         },
         "webhooks": {

@@ -7,21 +7,23 @@ const teamName = "InternationaleUnternehmensanalysenUndProduktentwicklung";
 const connection = /\/api\/user\/teams\/[^/]+\/integrations\/dataforseo(?:[/?]|$)/;
 const revision = "00000000-0000-0000-0000-000000000001";
 
-test.beforeEach(async ({ page }) => {
+async function mockTeam(page, site) {
     await page.route("**/api/user/bootstrap", async (route) => {
         const response = await route.fetch();
         const data = await response.json();
         data.preferences.default_locale = "de";
-        data.sites = [];
+        data.sites = site ? [site] : [];
+        if (site) data.permissions.site_capabilities = { [site.id]: ["site.view", "site.manage_team"] };
         const team = data.teams.teams.find((item) => item.id === data.teams.active_team_id);
         Object.assign(team, { name: teamName, role: "admin" });
         Object.assign(data.permissions, { active_team_id: team.id, active_team_role: team.role, active_team_capabilities: ["team.manage_integrations"] });
         await route.fulfill({ response, json: data });
     });
-});
+}
 
 for (const width of [320, 1280]) {
     test(`DataForSEO settings fit a ${width}px viewport without a site`, async ({ page }) => {
+        await mockTeam(page);
         await page.setViewportSize({ width, height: 800 });
         await page.addInitScript((mode) => localStorage.setItem("hk_theme_mode", mode), width === 320 ? "dark" : "light");
 
@@ -95,8 +97,52 @@ for (const width of [320, 1280]) {
     });
 }
 
+test("DataForSEO keyboard review confirms just one paid lookup on mobile", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    const site = { id: "00000000-0000-0000-0000-000000000002", domain: "example.test", user_id: "owner", created_at: "2026-02-01T12:00:00Z" };
+    await mockTeam(page, site);
+    const requests = [];
+    await page.route(connection, async (route) => {
+        const request = route.request();
+        const path = new URL(request.url()).pathname;
+        const team_id = path.split("/teams/")[1].split("/")[0];
+        const market = { location_code: 2276, language_code: "de" };
+        if (request.method() === "GET" && path.endsWith("/status")) return route.fulfill({ json: { team_id, revision, available: true, connected: true, last_checked_at: site.created_at } });
+        if (request.method() !== "POST") return route.abort();
+        if (path.endsWith("/markets")) return route.fulfill({ json: { team_id, revision, markets: [{ ...market, location_name: "Germany", platforms: ["google", "chat_gpt"] }] } });
+        if (!path.endsWith("/citations")) return route.abort();
+        requests.push(request.postDataJSON());
+        const target = { revision, site_id: site.id, domain: site.domain, ...market, platform: "chat_gpt" };
+        expect(requests[0]).toEqual({ ...target, confirm_paid: true, request_id: expect.any(String) });
+        await route.fulfill({ json: { team_id, ...target, mentions: 1234, ai_search_volume: 5678, cost_usd: 0.109 } });
+    });
+
+    await login(page, "/integration/dataforseo");
+    const settings = page.locator("app-dataforseo-page");
+    const action = (name) => settings.getByRole("button", { name, exact: true });
+    await action(labels.markets.load).press("Enter");
+    await settings.getByRole("radio", { name: /Google/ }).press("Space");
+    await page.keyboard.press("ArrowRight");
+    await expect(settings.getByRole("radio", { name: /ChatGPT/ })).toBeChecked();
+    await page.keyboard.press("Tab");
+    await expect(action(labels.citations.review)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(action(de.common.actions.cancel)).toBeFocused();
+    await expect(settings).toContainText("0,101");
+    await expectFits(settings);
+    expect(requests).toHaveLength(0);
+    await page.keyboard.press("Tab");
+    await expect(action(labels.citations.confirm)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(settings).toContainText(labels.citations.volume);
+    await expect(settings).toContainText("0,109");
+    await expectFits(settings);
+    expect(requests).toHaveLength(1);
+});
+
 for (const connected of [false, true]) {
     test(`DataForSEO waits for status and recovers to ${connected ? "unreadable credentials" : "a missing encryption key"}`, async ({ page }) => {
+        await mockTeam(page);
         await page.setViewportSize({ width: 320, height: 800 });
         const release = Promise.withResolvers();
         const methods = [];
@@ -138,7 +184,7 @@ async function expectFits(settings) {
         nodes
             .filter((node) => {
                 const box = node.getBoundingClientRect();
-                return box.left < -1 || box.right > innerWidth + 1 || node.scrollWidth > node.clientWidth + 1 || (node.matches("button, input") && box.height < 40);
+                return box.left < -1 || box.right > innerWidth + 1 || node.scrollWidth > node.clientWidth + 1 || (node.matches("button, input:not([type=radio])") && box.height < 40);
             })
             .map((node) => node.tagName)
     );
