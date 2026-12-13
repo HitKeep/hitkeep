@@ -3960,6 +3960,7 @@
                 "unavailable": "HitKeep n’a pas pu traiter la demande. Réessayez plus tard."
             },
             "citations": {
+                "invalid": "Aucune recherche payante envoyée. Vérifiez le marché et utilisez un domaine public de 63 caractères maximum sans le préfixe www.",
                 "title": "Citations dans les réponses d’IA",
                 "hint": "Choisissez un marché et une plateforme pour {{domain}}. Vérifiez le coût avant l’envoi.",
                 "review": "Vérifier la requête payante",

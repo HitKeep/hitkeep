@@ -372,8 +372,11 @@ export class DataForSEOPage {
             } else if (code === 'stale_revision' || code === 'encryption_unavailable') {
                 this.reload();
                 this.error.set(code === 'stale_revision' ? 'integration.dataforseo.errors.stale' : code);
-            } else if (status === 400) {
+            } else if (status === 400 && code === 'invalid_request') {
+                // HitKeep rejected the domain or market before reserving a paid task.
                 this.closeMarkets();
+                this.error.set('integration.dataforseo.citations.invalid');
+                return;
             } else {
                 this.focusAfterRender(this.reviewButton);
             }

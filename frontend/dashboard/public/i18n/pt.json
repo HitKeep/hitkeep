@@ -3918,8 +3918,8 @@
             "verified": "Última verificação",
             "scope": "O HitKeep usa esta conexão apenas para visibilidade e citações nas respostas de IA. Testar, salvar e carregar mercados é gratuito. As credenciais dão acesso a todas as APIs do DataForSEO.",
             "instructions": "Copie as credenciais em “API Access”. A senha da sua conta é diferente.",
-            "signup": "Criar uma conta na DataForSEO",
-            "commission": "A HitKeep pode receber uma comissão se você se cadastrar aqui e fizer uma compra.",
+            "signup": "Criar uma conta no DataForSEO",
+            "commission": "O HitKeep pode receber uma comissão se você se cadastrar aqui e fizer uma compra.",
             "apiAccess": "DataForSEO API Access",
             "login": "Login da API",
             "password": "Senha da API",
@@ -3960,6 +3960,7 @@
                 "unavailable": "O HitKeep não conseguiu concluir a solicitação. Tente novamente mais tarde."
             },
             "citations": {
+                "invalid": "Nenhuma consulta paga foi enviada. Verifique o mercado e use um domínio público de até 63 caracteres sem www.",
                 "title": "Citações em respostas de IA",
                 "hint": "Escolha o mercado e a plataforma para {{domain}}. Confira o custo antes de enviar.",
                 "review": "Revisar consulta paga",

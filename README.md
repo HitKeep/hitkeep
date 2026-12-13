@@ -94,14 +94,14 @@ On desktop, drag across two or more intervals in a report chart to update the en
 
 Press **Cmd+K** (macOS) or **Ctrl+K** to find a site across your teams, open a page or settings, apply a report date preset, switch theme, or open Ask AI when available. On public shares, the palette offers shared report pages, applicable date presets, and the theme switch.
 
+**AI citations.** To check whether ChatGPT or Google AI Overviews cite your site, [connect your team’s own DataForSEO credentials](https://hitkeep.com/guides/integrations/dataforseo/). Each paid check requires confirmation.
+
+[Create a DataForSEO account](https://hitkeep.com/go/dataforseo/). HitKeep may earn a commission if you sign up here and make a purchase.
+
 <details>
 <summary>See AI visibility, ecommerce, Search Console, Ask AI, and Assistants</summary>
 
 ### AI visibility
-
-To check whether ChatGPT or Google AI Overviews cite your site, [connect your team’s own DataForSEO credentials](https://hitkeep.com/guides/integrations/dataforseo/). Each paid check requires confirmation.
-
-[Create a DataForSEO account](https://hitkeep.com/go/dataforseo/). HitKeep may earn a commission if you sign up here and make a purchase.
 
 ![HitKeep AI visibility report separating crawler fetches, AI referrals, and related activity](./.github/assets/analytics-ai-visibility.png)
 
