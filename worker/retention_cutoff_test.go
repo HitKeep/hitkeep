@@ -55,6 +55,7 @@ func TestRetentionDailyCutoffMatchesExportAndPrune(t *testing.T) {
 		"imported_event_dimensions_daily": "INSERT INTO imported_event_dimensions_daily (site_id, date, import_id, source_file, event_name, dimension, name) VALUES (?, ?, uuid(), 'events.csv', 'signup', 'city', 'Bonn')",
 		"imported_event_properties_daily": "INSERT INTO imported_event_properties_daily (site_id, date, import_id, source_file, event_name, property_key, property_value) VALUES (?, ?, uuid(), 'events.csv', 'signup', 'plan', 'test')",
 		"search_console_facts":            "INSERT INTO search_console_facts (site_id, date, property_uri) VALUES (?, ?, 'sc-domain:fixture.test')",
+		"search_console_totals_days":      "INSERT INTO search_console_totals_days (site_id, date, property_uri, data_state) VALUES (?, ?, 'sc-domain:fixture.test', 'final')",
 	}
 	for _, query := range seeds {
 		for _, day := range []string{expired, retained} {
@@ -105,7 +106,8 @@ func TestRetentionDailyCutoffMatchesExportAndPrune(t *testing.T) {
 	}
 	if err != nil || counts.Hits != 1 || counts.ImportedTraffic != 1 || counts.ImportedDimensions != 1 ||
 		counts.ImportedEvents != 1 || counts.ImportedEventDimensions != 1 || counts.ImportedEventProperties != 1 ||
-		counts.SearchConsoleFacts != 1 || counts.ImportedGA4Views != 1 || !counts.SearchConsoleV2Due || counts.Rollups != 1 {
+		counts.SearchConsoleFacts != 1 || counts.SearchConsoleTotalsDays != 1 || counts.ImportedGA4Views != 1 ||
+		!counts.SearchConsoleV2Due || counts.Rollups != 1 {
 		t.Fatalf("expired counts=%+v, err=%v", counts, err)
 	}
 	archive := filepath.Join(t.TempDir(), "cutoff.parquet")

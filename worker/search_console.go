@@ -267,7 +267,7 @@ func (w *SearchConsoleSyncWorker) ImportSiteRevision(ctx context.Context, siteID
 			}
 			return tenantStore.ReplaceSearchConsoleFacts(ctx, database.SearchConsoleFactScope{
 				SiteID: siteID, PropertyURI: mapping.PropertyURI, StartDate: window.Start, EndDate: window.End,
-				DataState: searchconsole.DataStateFinal, TotalsComplete: true,
+				DataState: searchconsole.DataStateFinal, TotalsComplete: true, MappingRevision: mapping.Revision,
 			}, inputs)
 		}); err != nil {
 			if errors.Is(err, database.ErrGoogleSearchConsoleMappingChanged) {

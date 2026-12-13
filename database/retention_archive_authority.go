@@ -27,6 +27,10 @@ func planRetentionArchives(ctx context.Context, conn *sql.Conn, control *Store, 
 			generation UUID, date DATE, published_at TIMESTAMPTZ, fingerprint UBIGINT
 		);
 		CREATE TEMP TABLE archive_gsc_grants (site_id UUID, property_uri VARCHAR, mapping_revision UUID);
+		CREATE TEMP TABLE archive_web_days (
+			file_index INTEGER, site_id UUID, property_uri VARCHAR, data_state VARCHAR, date DATE,
+			mapping_revision UUID, replaced_at TIMESTAMPTZ, web_fact_count BIGINT, fingerprint UBIGINT, valid BOOLEAN
+		);
 		CREATE TEMP TABLE archive_ga4_rows (file_index INTEGER, site_id UUID, import_id UUID, date DATE, views BIGINT);
 		CREATE TEMP TABLE archive_ga4_jobs (
 			site_id UUID, import_id UUID, first_day DATE, last_day DATE, finished_at TIMESTAMPTZ, completed BOOLEAN
@@ -35,7 +39,7 @@ func planRetentionArchives(ctx context.Context, conn *sql.Conn, control *Store, 
 		return nil, err
 	}
 	archives := make([]retentionArchive, len(files))
-	var hasGA4, hasGSC bool
+	var hasGA4, hasGSC, hasWeb bool
 	for i, file := range files {
 		a := retentionArchive{index: i, path: file}
 		if err := a.inspect(ctx, conn); err != nil {
@@ -44,10 +48,16 @@ func planRetentionArchives(ctx context.Context, conn *sql.Conn, control *Store, 
 		archives[i] = a
 		hasGA4 = hasGA4 || slices.Contains(a.sources, ga4ArchiveSource)
 		hasGSC = hasGSC || slices.Contains(a.sources, "search_console_v2")
+		hasWeb = hasWeb || slices.Contains(a.sources, webCheckpointSource)
 	}
-	if control != nil && (hasGSC || hasGA4) {
+	if control != nil && (hasGSC || hasGA4 || hasWeb) {
 		if err := loadArchiveAuthority(ctx, conn, control, tenantID); err != nil {
 			return nil, err
+		}
+	}
+	if hasWeb {
+		if err := selectArchiveWebDays(ctx, conn); err != nil {
+			return nil, fmt.Errorf("select Search Console Web days: %w", err)
 		}
 	}
 	if hasGSC {
@@ -76,6 +86,11 @@ func (a *retentionArchive) inspect(ctx context.Context, conn *sql.Conn) error {
 	if err != nil {
 		return err
 	}
+	if slices.Contains(a.sources, webCheckpointSource) {
+		if err := collectArchiveWebDays(ctx, conn, *a); err != nil {
+			return fmt.Errorf("inspect Search Console Web archive: %w", err)
+		}
+	}
 	if slices.Contains(a.sources, "search_console_v2") && slices.Contains(a.columns, "mapping_revision") && slices.Contains(a.columns, "generation") {
 		if err := collectArchivePublications(ctx, conn, a.path); err != nil {
 			return fmt.Errorf("inspect Search Console archive: %w", err)
@@ -102,6 +117,7 @@ func loadArchiveAuthority(ctx context.Context, conn *sql.Conn, control *Store, t
 		SELECT site_id, min(ga4_day), max(ga4_day)
 		FROM (
 			SELECT site_id, NULL::DATE AS ga4_day FROM archive_gsc_publications
+			UNION ALL SELECT site_id, NULL::DATE FROM archive_web_days
 			UNION ALL SELECT site_id, date FROM archive_ga4_rows
 		) candidates SEMI JOIN sites s ON candidates.site_id = s.id
 		GROUP BY site_id

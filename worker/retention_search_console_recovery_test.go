@@ -257,7 +257,9 @@ func TestRetentionSearchConsoleOfflineRecovery(t *testing.T) {
 		if err := store.Exec(ctx, "INSERT INTO imported_ga4_views_daily VALUES (?, ?, ?, 2)", site, job.ID, first); err != nil {
 			t.Fatal(err)
 		}
-		if err := store.Exec(ctx, "INSERT INTO search_console_facts (site_id, date, property_uri) VALUES (?, ?, ?)", site, first, ai.PropertyURI); err != nil {
+		if err := store.ReplaceSearchConsoleFacts(ctx, database.SearchConsoleFactScope{
+			SiteID: site, PropertyURI: ai.PropertyURI, MappingRevision: ai.Revision, StartDate: first, EndDate: first, TotalsComplete: true,
+		}, []database.SearchConsoleFactInput{{Date: first}}); err != nil {
 			t.Fatal(err)
 		}
 		mixed := filepath.Join(dir, "mixed.parquet")
@@ -281,7 +283,7 @@ func TestRetentionSearchConsoleOfflineRecovery(t *testing.T) {
 				want := int64(1-attempt) * (projected - 4 + 3)
 				if err != nil || summary.Files != 3 || summary.Imported["search_console_v2"] != want ||
 					summary.Skipped["search_console_v2"] != projected+4+3-want || summary.Skipped["imported_ga4_views_daily"] != 1 ||
-					summary.Imported["search_console_facts"] != int64(1-attempt) {
+					summary.Imported["search_console_facts"] != int64(1-attempt) || summary.Imported["search_console_totals_days"] != int64(1-attempt) {
 					t.Fatalf("attempt %d: %+v %v", attempt, summary, err)
 				}
 			}

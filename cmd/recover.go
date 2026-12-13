@@ -137,7 +137,7 @@ Flags for rebuild-default-tenant:
 Flags for import-archives:
   -db           string   Path to hitkeep.db (default: same as server config)
   -data-path    string   Tenant data directory (default: same as server config)
-  -archive-path string   Local retention archive directory (default: same as server config)
+  -archive-path string   Local archive root containing tenants/ (default: same as server config)
   -tenant       string   Tenant ID to import into (default: the default tenant)
   -yes                   Skip interactive confirmation prompt
 
@@ -983,7 +983,7 @@ func (r recoveryCommand) recoverImportArchives(args []string) error {
 	fs.SetOutput(r.errOut)
 	dbPath := fs.String("db", "", "Path to hitkeep.db (defaults to server config value)")
 	dataPath := fs.String("data-path", "", "Tenant data directory (defaults to server config value)")
-	archivePath := fs.String("archive-path", "", "Local retention archive directory (defaults to server config value)")
+	archivePath := fs.String("archive-path", "", "Local archive root containing tenants/ (defaults to server config value)")
 	tenantFlag := fs.String("tenant", "", "Tenant ID to import into (defaults to the default tenant)")
 	yes := fs.Bool("yes", false, "Skip confirmation prompt")
 	if err := fs.Parse(args); err != nil {
@@ -1036,6 +1036,8 @@ func (r recoveryCommand) recoverImportArchives(args []string) error {
 	}
 	if len(files) == 0 {
 		fmt.Fprintf(r.out, "No retention archives found for tenant %s under %s. Nothing to do.\n", tenantID, *archivePath)
+		fmt.Fprintf(r.out, "Check -archive-path. The archive root should contain tenants/%s/sites/<site-id>/site_*.parquet.\n", tenantID)
+		fmt.Fprintln(r.out, "Only the default tenant also reads files directly in the archive root.")
 		return nil
 	}
 	tenantPath := filepath.Join(*dataPath, "tenants", tenantID.String(), "hitkeep.db")
@@ -1044,9 +1046,10 @@ func (r recoveryCommand) recoverImportArchives(args []string) error {
 	fmt.Fprintf(r.out, "=============================================\n")
 	fmt.Fprintf(r.out, "Tenant DB: %s\n", tenantPath)
 	fmt.Fprintf(r.out, "Archives:  %d parquet file(s) under %s\n\n", len(files), *archivePath)
-	fmt.Fprintln(r.out, "Rows already present are kept once; rows whose parent row no longer")
-	fmt.Fprintln(r.out, "exists are skipped. GA4 and Search Console v2 require matching")
-	fmt.Fprintln(r.out, "jobs and mappings in the control database. HitKeep must be stopped.")
+	fmt.Fprintln(r.out, "Existing rows are kept. Rows with missing parents are skipped.")
+	fmt.Fprintln(r.out, "Recovery checks GA4 jobs and Search Console mappings against the")
+	fmt.Fprintln(r.out, "control database. Legacy Search Console Web days without a verified")
+	fmt.Fprintln(r.out, "checkpoint are skipped. HitKeep must be stopped.")
 	fmt.Fprintln(r.out)
 
 	if !*yes {

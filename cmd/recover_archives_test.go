@@ -20,6 +20,27 @@ import (
 	"hitkeep/testutil/testdb"
 )
 
+func TestRecoverArchivesExplainsMissingTeamLayout(t *testing.T) {
+	ctx := t.Context()
+	controlPath := filepath.Join(t.TempDir(), "hitkeep.db")
+	control := testdb.SharedAt(t, controlPath)
+	if err := control.Close(); err != nil {
+		t.Fatal(err)
+	}
+	team := uuid.NewString()
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "site_flat.parquet"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	err := Recover(ctx, afero.NewOsFs(), []string{
+		"import-archives", "-db", controlPath, "-data-path", t.TempDir(), "-archive-path", root, "-tenant", team,
+	}, strings.NewReader(""), &stdout, &stderr, slog.New(slog.NewTextHandler(io.Discard, nil)), "")
+	if err != nil || !strings.Contains(stdout.String(), "tenants/"+team+"/sites/<site-id>/site_*.parquet") || !strings.Contains(stdout.String(), "Only the default tenant") {
+		t.Fatalf("missing team layout: %v stdout=%q stderr=%q", err, stdout.String(), stderr.String())
+	}
+}
+
 func TestRecoverArchivesUsesCurrentGA4Jobs(t *testing.T) {
 	ctx := t.Context()
 	controlPath := filepath.Join(t.TempDir(), "hitkeep.db")
