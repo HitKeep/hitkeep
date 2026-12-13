@@ -22,6 +22,26 @@ import (
 	"hitkeep/searchconsole"
 )
 
+func TestSearchConsoleRetryPolicy(t *testing.T) {
+	now := time.Date(2026, time.November, 1, 7, 30, 0, 0, time.UTC)
+	delays := map[searchconsole.ErrorCategory]time.Duration{
+		searchconsole.CategoryQuotaLimited:      6 * time.Hour,
+		searchconsole.CategoryGoogleUnavailable: time.Hour,
+		searchconsole.CategoryUnknown:           time.Hour,
+	}
+	for _, name := range searchconsole.ErrorCategories() {
+		category := searchconsole.ErrorCategory(name)
+		want := delays[category]
+		got := searchConsoleRetryTime(now, category)
+		if want == 0 && got != nil {
+			t.Errorf("%s needs intervention, got retry at %s", category, got)
+		}
+		if want != 0 && (got == nil || !got.Equal(now.Add(want))) {
+			t.Errorf("%s retry at %v, want delay %s", category, got, want)
+		}
+	}
+}
+
 func TestSearchConsoleSyncWorkerRunDueFailureUsesStructuredDiagnostics(t *testing.T) {
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
@@ -67,6 +87,169 @@ func TestSearchConsoleSyncWorkerInitialSyncImportsRecentFinalizedRows(t *testing
 	requireSearchConsoleStartAudit(t, fixture.shared, fixture.teamID, fixture.site.ID)
 	requireSearchConsolePreparedAudit(t, fixture.shared, fixture.teamID, fixture.site.ID)
 	requireSearchConsoleImportAudit(t, fixture.shared, fixture.teamID, fixture.site.ID)
+}
+
+func TestSearchConsoleSyncWorkerReplacementStartsFreshHistory(t *testing.T) {
+	ctx := t.Context()
+	f := newSearchConsoleWorkerFixture(t, "remap@test.dev", "remap.example.com")
+	now := time.Date(2026, 5, 5, 12, 0, 0, 0, time.UTC)
+	if err := f.shared.UpsertGoogleSearchConsoleSyncState(ctx, database.GoogleSearchConsoleSyncStateInput{
+		SiteID: f.site.ID, TeamID: f.teamID, State: "needs_attention", LastSuccessAt: &now,
+		ImportedStartDate: new(now.AddDate(-1, 0, 0)), LastErrorCategory: "property_access_lost", TotalsBackfilledPropertyURI: f.propertyURI,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	old, err := f.shared.GetGoogleSearchConsoleSiteMapping(ctx, f.site.ID)
+	if err != nil || old == nil {
+		t.Fatalf("old mapping: %+v, %v", old, err)
+	}
+	const replacement = "https://remap.example.com/"
+	if err := f.shared.UpsertGoogleSearchConsoleSiteMapping(ctx, database.GoogleSearchConsoleSiteMappingInput{
+		SiteID: f.site.ID, TeamID: f.teamID, PropertyURI: replacement,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	source := &fakeSearchConsoleSource{}
+	worker := NewSearchConsoleSyncWorker(f.tenantMgr, source)
+	worker.now = func() time.Time { return now }
+	if err := worker.ImportSiteRevision(ctx, f.site.ID, old.Revision); !errors.Is(err, database.ErrGoogleSearchConsoleMappingChanged) || len(source.queries) != 0 {
+		t.Fatalf("stale candidate imported replacement: %v", err)
+	}
+	if summary, err := worker.RunDue(ctx, 1); err != nil || summary.Succeeded != 1 {
+		t.Fatalf("replacement did not run: %+v, %v", summary, err)
+	}
+	requireInitialSearchConsoleQuery(t, source, replacement)
+	requireSearchConsoleSucceededState(t, f.shared, f.site.ID, "2026-02-03", "2026-05-03")
+}
+
+func TestSearchConsoleSyncWorkerRejectsLateProviderResults(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change string
+		fail   bool
+	}{
+		{"replaced", "replace", false},
+		{"replaced and restored", "restore", false},
+		{"late access loss", "restore", true},
+		{"removed", "remove", false},
+		{"removed and re-added", "readd", false},
+		{"late failure after re-adding", "readd", true},
+		{"disconnected", "disconnect", false},
+		{"reconnected", "reconnect", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			f := newSearchConsoleWorkerFixture(t, "late@test.dev", "late.example.com")
+			now := time.Date(2026, 5, 5, 12, 0, 0, 0, time.UTC)
+			original, err := f.shared.GetGoogleSearchConsoleSiteMapping(ctx, f.site.ID)
+			if err != nil || original == nil {
+				t.Fatalf("mapping: %+v, %v", original, err)
+			}
+			tenant, _, err := f.tenantMgr.ResolveSiteStore(ctx, f.site.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			day := searchConsoleRecentWindow(now).End
+			if err := tenant.ReplaceSearchConsoleFacts(ctx, database.SearchConsoleFactScope{
+				SiteID: f.site.ID, PropertyURI: f.propertyURI, StartDate: day, EndDate: day,
+			}, []database.SearchConsoleFactInput{{Date: day, Query: "previous", Clicks: 7}}); err != nil {
+				t.Fatal(err)
+			}
+			source := &delayedSearchConsoleSource{started: make(chan struct{}), release: make(chan struct{})}
+			if tc.fail {
+				source.err = &googleapi.Error{Code: http.StatusForbidden}
+			}
+			worker := NewSearchConsoleSyncWorker(f.tenantMgr, source)
+			worker.now = func() time.Time { return now }
+			done := make(chan error, 1)
+			go func() { done <- worker.ImportSite(ctx, f.site.ID) }()
+			select {
+			case <-source.started:
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			if tc.change == "replace" {
+				other := NewSearchConsoleSyncWorker(f.tenantMgr, &fakeSearchConsoleSource{})
+				if err := other.ImportSite(ctx, f.site.ID); !errors.Is(err, ErrSearchConsoleSyncInProgress) {
+					t.Fatalf("concurrent sync for the same mapping: %v", err)
+				}
+			}
+			// Mutate while all provider responses are held. Deliberately reuse
+			// mapped_at, including after unmapping and re-adding the same URI.
+			save := func(uri string) {
+				t.Helper()
+				if err := f.shared.UpsertGoogleSearchConsoleSiteMapping(ctx, database.GoogleSearchConsoleSiteMappingInput{
+					SiteID: f.site.ID, TeamID: f.teamID, PropertyURI: uri, MappedAt: original.MappedAt,
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			switch tc.change {
+			case "replace", "restore":
+				save("https://late.example.com/")
+				if tc.change == "restore" {
+					save(f.propertyURI)
+				}
+			case "remove", "readd":
+				if err := f.shared.DeleteGoogleSearchConsoleSiteMapping(ctx, f.site.ID); err != nil {
+					t.Fatal(err)
+				}
+				if tc.change == "readd" {
+					save(f.propertyURI)
+				}
+			case "disconnect", "reconnect":
+				if err := f.shared.DisconnectGoogleSearchConsoleConnection(ctx, f.teamID, now); err != nil {
+					t.Fatal(err)
+				}
+				if tc.change == "reconnect" {
+					if err := f.shared.UpsertGoogleSearchConsoleConnection(ctx, database.GoogleSearchConsoleConnectionInput{TeamID: f.teamID}); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			close(source.release)
+			if err := <-done; !errors.Is(err, database.ErrGoogleSearchConsoleMappingChanged) {
+				t.Fatalf("late writer was not rejected: %v", err)
+			}
+			audit := database.AuditEntryParams{TeamID: f.teamID, Action: "google_search_console.sync_requested"}
+			if err := f.shared.RequestGoogleSearchConsoleSync(ctx, *original, audit); !errors.Is(err, database.ErrGoogleSearchConsoleMappingChanged) {
+				t.Fatalf("stale manual request: %v", err)
+			}
+			if state, err := f.shared.GetGoogleSearchConsoleSyncState(ctx, f.site.ID); err != nil || state != nil {
+				t.Fatalf("late status published: %+v, %v", state, err)
+			}
+			var clicks, checkpoints int
+			if err := tenant.DB().QueryRowContext(ctx, `SELECT
+				(SELECT coalesce(sum(clicks), 0) FROM search_console_facts WHERE site_id = ?),
+				(SELECT count(*) FROM search_console_totals_days WHERE site_id = ?)`, f.site.ID, f.site.ID).Scan(&clicks, &checkpoints); err != nil || clicks != 7 || checkpoints != 0 {
+				t.Fatalf("late response changed facts or checkpoints: %d, %d, %v", clicks, checkpoints, err)
+			}
+			for _, action := range []string{"sync_requested", "sync_import_prepared", "sync_imported", "sync_failed"} {
+				if _, total, err := f.shared.ListTeamAuditEntries(ctx, f.teamID, "google_search_console."+action, 10, 0); err != nil || total != 0 {
+					t.Fatalf("unexpected %s audit: %d, %v", action, total, err)
+				}
+			}
+		})
+	}
+}
+
+type delayedSearchConsoleSource struct {
+	fakeSearchConsoleSource
+	once    sync.Once
+	started chan struct{}
+	release chan struct{}
+}
+
+func (s *delayedSearchConsoleSource) QuerySearchAnalytics(ctx context.Context, token searchconsole.Token, query searchconsole.SearchAnalyticsQuery) ([]searchconsole.SearchAnalyticsRow, error) {
+	s.once.Do(func() { close(s.started) })
+	select {
+	case <-s.release:
+		return s.fakeSearchConsoleSource.QuerySearchAnalytics(ctx, token, query)
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func TestSearchConsoleSyncWorkerQuotaErrorBacksOff(t *testing.T) {
@@ -133,7 +316,7 @@ func TestSearchConsoleSyncWorkerQuotaErrorBacksOff(t *testing.T) {
 	if entries[0].Outcome != "failure" || !strings.Contains(entries[0].Details, "category=quota_limited") {
 		t.Fatalf("unexpected failure audit: %+v", entries[0])
 	}
-	if !strings.Contains(entries[0].Details, "stage=query") || !strings.Contains(entries[0].Details, `error_message="daily quota exceeded"`) {
+	if !strings.Contains(entries[0].Details, "stage=query") || strings.Contains(entries[0].Details, "daily quota exceeded") {
 		t.Fatalf("expected query-stage failure diagnostic, got %+v", entries[0])
 	}
 	requireSearchConsoleStartAudit(t, shared, teamID, site.ID)
@@ -315,8 +498,8 @@ func TestSearchConsoleSyncWorkerAuthFailuresNeedAttentionAndAuditSafeCategories(
 			if entries[0].Outcome != "failure" || !strings.Contains(entries[0].Details, "category="+string(tc.category)) || !strings.Contains(entries[0].Details, "stage=query") {
 				t.Fatalf("expected safe category failure audit, got %+v", entries[0])
 			}
-			if !strings.Contains(entries[0].Details, `error_message="provider auth failed"`) {
-				t.Fatalf("expected provider error in failure audit: %q", entries[0].Details)
+			if strings.Contains(entries[0].Details, "provider auth failed") {
+				t.Fatalf("unexpected provider error in failure audit: %q", entries[0].Details)
 			}
 		})
 	}
@@ -343,12 +526,34 @@ func TestSearchConsoleSyncLogValuesDoNotIncludeUpstreamResponseBody(t *testing.T
 	if fields["stage"] != searchConsoleSyncStageQuery || fields["category"] != searchconsole.CategoryPropertyAccessLost {
 		t.Fatalf("unexpected structured failure fields: %+v", fields)
 	}
-	if fields["http_status"] != http.StatusForbidden || fields["provider_reason"] != "forbidden" {
-		t.Fatalf("expected provider status and reason, got %+v", fields)
+	if fields["http_status"] != http.StatusForbidden || len(fields) != 3 {
+		t.Fatalf("expected only stage, category and bounded HTTP status, got %+v", fields)
 	}
-	message, _ := fields["error_message"].(string)
-	if message == responseBody || message != "Property access denied fallback" {
-		t.Fatalf("expected safe provider message without upstream response body, got %q", message)
+}
+
+func TestSearchConsoleSyncWorkerInvalidRequestDoesNotRetryOrExposeDetails(t *testing.T) {
+	const private = "synthetic-private-diagnostic"
+	var logs bytes.Buffer
+	ctx := hklog.WithLogger(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)))
+	fixture := newSearchConsoleWorkerFixture(t, "report@test.dev", "report.example.com")
+	defer fixture.shared.Close()
+	source := &fakeSearchConsoleSource{err: &googleapi.Error{
+		Code: 400, Message: private, Body: private, Header: http.Header{"X-Test": {private}},
+		Errors: []googleapi.ErrorItem{{Reason: private, Message: private}},
+	}}
+	worker := NewSearchConsoleSyncWorker(fixture.tenantMgr, source)
+	if summary, err := worker.RunDue(ctx, 1); err != nil || summary.Failed != 1 {
+		t.Fatalf("run due: %+v, %v", summary, err)
+	}
+	if strings.Contains(logs.String(), private) || !strings.Contains(logs.String(), "category=invalid_report_request") {
+		t.Fatalf("unexpected diagnostics: %s", logs.String())
+	}
+	var details string
+	if err := fixture.shared.DB().QueryRowContext(ctx, "SELECT details FROM instance_audit_log WHERE action = 'google_search_console.sync_failed'").Scan(&details); err != nil || details != "outcome=failed;stage=query;category=invalid_report_request;http_status=400" {
+		t.Fatalf("stored diagnostic: %q, %v", details, err)
+	}
+	if summary, err := worker.RunDue(ctx, 1); err != nil || summary.Attempted != 0 {
+		t.Fatalf("unexpected automatic retry: %+v, %v", summary, err)
 	}
 }
 

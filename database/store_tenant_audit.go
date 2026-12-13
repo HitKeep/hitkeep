@@ -114,7 +114,7 @@ func (s *Store) ListTeamAuditEntriesFiltered(ctx context.Context, tenantID uuid.
 	}
 	if query := strings.TrimSpace(filter.Query); query != "" {
 		q := "%" + query + "%"
-		whereClauses = append(whereClauses, "(ta.actor_email_snapshot ILIKE ? OR ta.target_label ILIKE ? OR ta.details ILIKE ? OR ta.ip_address ILIKE ? OR ta.ip_country_code ILIKE ? OR ta.request_id ILIKE ?)")
+		whereClauses = append(whereClauses, "(ta.actor_email_snapshot ILIKE ? OR ta.target_label ILIKE ? OR "+auditDetailsSQL+" ILIKE ? OR ta.ip_address ILIKE ? OR ta.ip_country_code ILIKE ? OR ta.request_id ILIKE ?)")
 		args = append(args, q, q, q, q, q, q)
 	}
 	whereClause := "WHERE " + strings.Join(whereClauses, " AND ")
@@ -138,7 +138,7 @@ func (s *Store) ListTeamAuditEntriesFiltered(ctx context.Context, tenantID uuid.
 			ta.id,
 			ta.tenant_id,
 			ta.action,
-			ta.details,
+			`+auditDetailsSQL+`,
 			ta.created_at,
 			CAST(ta.actor_id AS VARCHAR),
 			ta.actor_email_snapshot,

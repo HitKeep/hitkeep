@@ -587,6 +587,9 @@ func seedSearchConsoleNeedsAttentionSystemStatus(t *testing.T, store *database.S
 	if err != nil {
 		t.Fatalf("create tenant: %v", err)
 	}
+	if err := store.SetActiveTenantID(ctx, ownerID, team.ID); err != nil {
+		t.Fatalf("activate Search Console team: %v", err)
+	}
 	site, err := store.CreateSite(ctx, ownerID, "gsc-status.example")
 	if err != nil {
 		t.Fatalf("create site: %v", err)

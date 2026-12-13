@@ -12,6 +12,14 @@ import (
 	"hitkeep/api"
 )
 
+// Pre-upgrade sync failures may include raw provider diagnostics. Project
+// only the fixed fields, also when counting or searching audit entries. An
+// unrecognized format fails closed. All other audit actions are unchanged.
+const auditDetailsSQL = `CASE WHEN action = 'google_search_console.sync_failed' THEN
+	'outcome=failed;' || regexp_extract(details,
+	'^outcome=failed;(?:property_uri=[^;]*;)?((?:stage=(?:connection|query|import|orchestration);)?category=(?:quota_limited|authorization_revoked|token_refresh_failed|property_access_lost|credentials_invalid|credentials_missing|api_disabled|invalid_report_request|google_unavailable|unknown)(?:;http_status=[1-5][0-9]{2})?)(?:;|$)', 1)
+	ELSE details END`
+
 type InstanceAuditParams struct {
 	ActorID       uuid.UUID
 	ActorEmail    string
@@ -194,7 +202,7 @@ func (s *Store) ListInstanceAuditEntries(ctx context.Context, filter InstanceAud
 	}
 	if filter.Query != "" {
 		q := "%" + filter.Query + "%"
-		whereClauses = append(whereClauses, "(ial.actor_email_snapshot ILIKE ? OR ial.target_label ILIKE ? OR ial.details ILIKE ? OR ial.ip_address ILIKE ? OR ial.ip_country_code ILIKE ? OR ial.request_id ILIKE ?)")
+		whereClauses = append(whereClauses, "(ial.actor_email_snapshot ILIKE ? OR ial.target_label ILIKE ? OR "+auditDetailsSQL+" ILIKE ? OR ial.ip_address ILIKE ? OR ial.ip_country_code ILIKE ? OR ial.request_id ILIKE ?)")
 		args = append(args, q, q, q, q, q, q)
 	}
 
@@ -231,7 +239,7 @@ func (s *Store) ListInstanceAuditEntries(ctx context.Context, filter InstanceAud
 			ial.ip_country_code,
 			ial.user_agent,
 			ial.request_id,
-			ial.details
+			`+auditDetailsSQL+`
 		FROM instance_audit_log ial
 		`+whereSQL+`
 		ORDER BY ial.created_at DESC
@@ -325,7 +333,7 @@ func (s *Store) ExportInstanceAuditEntries(ctx context.Context, filter InstanceA
 	}
 	if filter.Query != "" {
 		q := "%" + filter.Query + "%"
-		whereClauses = append(whereClauses, "(ial.actor_email_snapshot ILIKE ? OR ial.target_label ILIKE ? OR ial.details ILIKE ? OR ial.ip_address ILIKE ? OR ial.ip_country_code ILIKE ? OR ial.request_id ILIKE ?)")
+		whereClauses = append(whereClauses, "(ial.actor_email_snapshot ILIKE ? OR ial.target_label ILIKE ? OR "+auditDetailsSQL+" ILIKE ? OR ial.ip_address ILIKE ? OR ial.ip_country_code ILIKE ? OR ial.request_id ILIKE ?)")
 		args = append(args, q, q, q, q, q, q)
 	}
 	args = append(args, limit)
@@ -353,7 +361,7 @@ func (s *Store) ExportInstanceAuditEntries(ctx context.Context, filter InstanceA
 			ial.ip_country_code,
 			ial.user_agent,
 			ial.request_id,
-			ial.details
+			`+auditDetailsSQL+`
 		FROM instance_audit_log ial
 		`+whereSQL+`
 		ORDER BY ial.created_at DESC

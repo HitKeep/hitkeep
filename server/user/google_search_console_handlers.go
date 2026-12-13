@@ -99,7 +99,7 @@ func (h *handler) handleConnectGoogleSearchConsole() http.HandlerFunc {
 		client := h.googleSearchConsoleClient()
 		authURL, err := client.AuthCodeURL(state, h.googleSearchConsoleRedirectURL())
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to build Google Search Console OAuth URL", "error", err, "team_id", teamID)
+			shared.LoggerFromContext(r.Context()).Error("Failed to build Google Search Console OAuth URL", "category", searchconsole.ClassifyError(err), "team_id", teamID)
 			http.Error(w, "Could not start Google Search Console connection", http.StatusInternalServerError)
 			return
 		}
@@ -126,7 +126,7 @@ func (h *handler) handleListGoogleSearchConsoleProperties() http.HandlerFunc {
 		}
 		conn, err := h.ctx.Store.GetGoogleSearchConsoleConnection(r.Context(), teamID)
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to load Google Search Console connection for properties", "error", err, "team_id", teamID)
+			shared.LoggerFromContext(r.Context()).Error("Failed to load Google Search Console connection for properties", "category", searchconsole.ClassifyError(err), "team_id", teamID)
 			http.Error(w, "Could not load Google Search Console connection", http.StatusInternalServerError)
 			return
 		}
@@ -146,7 +146,7 @@ func (h *handler) handleListGoogleSearchConsoleProperties() http.HandlerFunc {
 
 		resp, err := h.cacheGoogleSearchConsoleProperties(r, teamID, userID, properties)
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to cache Google Search Console properties", "error", err, "team_id", teamID)
+			shared.LoggerFromContext(r.Context()).Error("Failed to cache Google Search Console properties", "category", searchconsole.ClassifyError(err), "team_id", teamID)
 			http.Error(w, "Could not cache Google Search Console properties", http.StatusInternalServerError)
 			return
 		}
@@ -200,7 +200,7 @@ func (h *handler) handleGetGoogleSearchConsoleSiteMapping() http.HandlerFunc {
 		role, _ := h.ctx.Store.GetSiteRole(r.Context(), userID, siteID)
 		resp, err := h.googleSearchConsoleSiteMappingResponse(r.Context(), siteID, teamID, googleSearchConsoleRoleCanManageSite(role))
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to load Google Search Console site mapping", "error", err, "site_id", siteID)
+			shared.LoggerFromContext(r.Context()).Error("Failed to load Google Search Console site mapping", "category", searchconsole.ClassifyError(err), "site_id", siteID)
 			http.Error(w, "Could not load Google Search Console site mapping", http.StatusInternalServerError)
 			return
 		}
@@ -235,7 +235,7 @@ func (h *handler) handleMapGoogleSearchConsoleSiteProperty() http.HandlerFunc {
 		}
 		property, err := h.ctx.Store.GetGoogleSearchConsoleProperty(r.Context(), teamID, propertyURI)
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to validate Google Search Console property", "error", err, "team_id", teamID, "site_id", siteID)
+			shared.LoggerFromContext(r.Context()).Error("Failed to validate Google Search Console property", "category", searchconsole.ClassifyError(err), "team_id", teamID, "site_id", siteID)
 			http.Error(w, "Could not validate Google Search Console property", http.StatusInternalServerError)
 			return
 		}
@@ -247,19 +247,9 @@ func (h *handler) handleMapGoogleSearchConsoleSiteProperty() http.HandlerFunc {
 			return
 		}
 
-		oldMapping, err := h.ctx.Store.GetGoogleSearchConsoleSiteMappingForTeam(r.Context(), siteID, teamID)
+		audit, err := h.googleSearchConsoleSiteAuditParams(r, teamID, siteID, userID, "google_search_console.property_mapped", "success", "")
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to load previous Google Search Console site mapping", "error", err, "site_id", siteID)
-			http.Error(w, "Could not map Google Search Console property", http.StatusInternalServerError)
-			return
-		}
-		oldPropertyURI := ""
-		if oldMapping != nil {
-			oldPropertyURI = oldMapping.PropertyURI
-		}
-		audit, err := h.googleSearchConsoleSiteAuditParams(r, teamID, siteID, userID, "google_search_console.property_mapped", "success", googleSearchConsoleMappingAuditDetails(oldPropertyURI, propertyURI))
-		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to build Google Search Console map audit", "error", err, "team_id", teamID, "site_id", siteID)
+			shared.LoggerFromContext(r.Context()).Error("Failed to build Google Search Console map audit", "category", searchconsole.ClassifyError(err), "team_id", teamID, "site_id", siteID)
 			http.Error(w, "Could not map Google Search Console property", http.StatusInternalServerError)
 			return
 		}
@@ -270,14 +260,14 @@ func (h *handler) handleMapGoogleSearchConsoleSiteProperty() http.HandlerFunc {
 			MappedBy:    userID,
 			MappedAt:    time.Now().UTC(),
 		}, audit); err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to map Google Search Console property", "error", err, "team_id", teamID, "site_id", siteID)
+			shared.LoggerFromContext(r.Context()).Error("Failed to map Google Search Console property", "category", searchconsole.ClassifyError(err), "team_id", teamID, "site_id", siteID)
 			http.Error(w, "Could not map Google Search Console property", http.StatusInternalServerError)
 			return
 		}
 
 		resp, err := h.googleSearchConsoleSiteMappingResponse(r.Context(), siteID, teamID, true)
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to load mapped Google Search Console site mapping", "error", err, "site_id", siteID)
+			shared.LoggerFromContext(r.Context()).Error("Failed to load mapped Google Search Console site mapping", "category", searchconsole.ClassifyError(err), "site_id", siteID)
 			http.Error(w, "Could not load Google Search Console site mapping", http.StatusInternalServerError)
 			return
 		}
@@ -299,31 +289,21 @@ func (h *handler) handleUnmapGoogleSearchConsoleSiteProperty() http.HandlerFunc 
 		if !h.requireGoogleSearchConsoleConnectedTeam(w, r, teamID) {
 			return
 		}
-		oldMapping, err := h.ctx.Store.GetGoogleSearchConsoleSiteMappingForTeam(r.Context(), siteID, teamID)
+		audit, err := h.googleSearchConsoleSiteAuditParams(r, teamID, siteID, userID, "google_search_console.property_unmapped", "success", "")
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to load Google Search Console site mapping before unmap", "error", err, "site_id", siteID)
-			http.Error(w, "Could not unmap Google Search Console property", http.StatusInternalServerError)
-			return
-		}
-		oldPropertyURI := ""
-		if oldMapping != nil {
-			oldPropertyURI = oldMapping.PropertyURI
-		}
-		audit, err := h.googleSearchConsoleSiteAuditParams(r, teamID, siteID, userID, "google_search_console.property_unmapped", "success", googleSearchConsoleMappingAuditDetails(oldPropertyURI, ""))
-		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to build Google Search Console unmap audit", "error", err, "team_id", teamID, "site_id", siteID)
+			shared.LoggerFromContext(r.Context()).Error("Failed to build Google Search Console unmap audit", "category", searchconsole.ClassifyError(err), "team_id", teamID, "site_id", siteID)
 			http.Error(w, "Could not unmap Google Search Console property", http.StatusInternalServerError)
 			return
 		}
 		if err := h.ctx.Store.DeleteGoogleSearchConsoleSiteMappingWithAudit(r.Context(), siteID, audit); err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to unmap Google Search Console property", "error", err, "site_id", siteID)
+			shared.LoggerFromContext(r.Context()).Error("Failed to unmap Google Search Console property", "category", searchconsole.ClassifyError(err), "site_id", siteID)
 			http.Error(w, "Could not unmap Google Search Console property", http.StatusInternalServerError)
 			return
 		}
 
 		resp, err := h.googleSearchConsoleSiteMappingResponse(r.Context(), siteID, teamID, true)
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to load unmapped Google Search Console site mapping", "error", err, "site_id", siteID)
+			shared.LoggerFromContext(r.Context()).Error("Failed to load unmapped Google Search Console site mapping", "category", searchconsole.ClassifyError(err), "site_id", siteID)
 			http.Error(w, "Could not load Google Search Console site mapping", http.StatusInternalServerError)
 			return
 		}
@@ -347,7 +327,7 @@ func (h *handler) handleRequestGoogleSearchConsoleSiteSync() http.HandlerFunc {
 		}
 		mapping, err := h.ctx.Store.GetGoogleSearchConsoleSiteMappingForTeam(r.Context(), siteID, teamID)
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to load Google Search Console mapping for sync", "error", err, "site_id", siteID)
+			shared.LoggerFromContext(r.Context()).Error("Failed to load Google Search Console mapping for sync", "category", searchconsole.ClassifyError(err), "site_id", siteID)
 			http.Error(w, "Could not request Google Search Console sync", http.StatusInternalServerError)
 			return
 		}
@@ -356,37 +336,21 @@ func (h *handler) handleRequestGoogleSearchConsoleSiteSync() http.HandlerFunc {
 			return
 		}
 
-		now := time.Now().UTC()
-		previousState, err := h.ctx.Store.GetGoogleSearchConsoleSyncState(r.Context(), siteID)
-		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to load previous Google Search Console sync state", "error", err, "site_id", siteID)
-			http.Error(w, "Could not request Google Search Console sync", http.StatusInternalServerError)
-			return
-		}
-		input := database.GoogleSearchConsoleSyncStateInput{
-			SiteID:        siteID,
-			TeamID:        teamID,
-			State:         "pending",
-			LastAttemptAt: &now,
-			Manual:        true,
-		}
-		if previousState != nil {
-			input.ImportedStartDate = previousState.ImportedStartDate
-			input.ImportedEndDate = previousState.ImportedEndDate
-			input.LastSuccessAt = previousState.LastSuccessAt
-		}
 		audit, err := h.googleSearchConsoleSiteAuditParams(r, teamID, siteID, userID, "google_search_console.sync_requested", "success", "sync_requested")
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to build Google Search Console sync audit", "error", err, "team_id", teamID, "site_id", siteID)
+			shared.LoggerFromContext(r.Context()).Error("Failed to build Google Search Console sync audit", "category", searchconsole.ClassifyError(err), "team_id", teamID, "site_id", siteID)
 			http.Error(w, "Could not request Google Search Console sync", http.StatusInternalServerError)
 			return
 		}
-		if err := h.ctx.Store.UpsertGoogleSearchConsoleSyncStateWithAudit(r.Context(), input, audit); err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to mark Google Search Console sync pending", "error", err, "site_id", siteID)
+		if err := h.ctx.Store.RequestGoogleSearchConsoleSync(r.Context(), *mapping, audit); errors.Is(err, database.ErrGoogleSearchConsoleMappingChanged) {
+			writeTeamActionError(r.Context(), w, http.StatusPreconditionFailed, "not_mapped", "Google Search Console mapping changed")
+			return
+		} else if err != nil {
+			shared.LoggerFromContext(r.Context()).Error("Failed to mark Google Search Console sync pending", "category", searchconsole.ClassifyError(err), "site_id", siteID)
 			http.Error(w, "Could not request Google Search Console sync", http.StatusInternalServerError)
 			return
 		}
-		if err := h.runGoogleSearchConsoleManualSync(r, siteID, teamID); err != nil {
+		if err := h.runGoogleSearchConsoleManualSync(r, *mapping); err != nil && !errors.Is(err, worker.ErrSearchConsoleSyncInProgress) && !errors.Is(err, database.ErrGoogleSearchConsoleMappingChanged) {
 			logValues := make([]any, 0, 14)
 			logValues = append(logValues,
 				"site_id", siteID,
@@ -398,7 +362,7 @@ func (h *handler) handleRequestGoogleSearchConsoleSiteSync() http.HandlerFunc {
 
 		resp, err := h.googleSearchConsoleSiteMappingResponse(r.Context(), siteID, teamID, true)
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to load Google Search Console sync response", "error", err, "site_id", siteID)
+			shared.LoggerFromContext(r.Context()).Error("Failed to load Google Search Console sync response", "category", searchconsole.ClassifyError(err), "site_id", siteID)
 			http.Error(w, "Could not load Google Search Console site mapping", http.StatusInternalServerError)
 			return
 		}
@@ -418,12 +382,12 @@ func (h *handler) requireGoogleSearchConsoleManager(w http.ResponseWriter, r *ht
 	return teamID, true
 }
 
-func (h *handler) runGoogleSearchConsoleManualSync(r *http.Request, siteID, teamID uuid.UUID) error {
+func (h *handler) runGoogleSearchConsoleManualSync(r *http.Request, mapping database.GoogleSearchConsoleSiteMapping) error {
 	if h == nil || h.ctx == nil || h.ctx.TenantStores == nil {
 		return fmt.Errorf("search console sync worker is not configured")
 	}
 	syncWorker := worker.NewSearchConsoleSyncWorker(h.ctx.TenantStores, h.googleSearchConsoleClient())
-	return syncWorker.ImportSite(r.Context(), siteID)
+	return syncWorker.ImportSiteRevision(r.Context(), mapping.SiteID, mapping.Revision)
 }
 
 func decodeGoogleSearchConsoleConnectReturnPath(w http.ResponseWriter, r *http.Request) (string, bool) {
@@ -515,7 +479,7 @@ func (h *handler) completeGoogleSearchConsoleConnection(w http.ResponseWriter, r
 
 	audit, err := h.googleSearchConsoleAuditParams(r, teamID, userID, "google_search_console.connected", "success", "connected")
 	if err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to build Google Search Console connection audit", "error", err, "team_id", teamID)
+		shared.LoggerFromContext(r.Context()).Error("Failed to build Google Search Console connection audit", "category", searchconsole.ClassifyError(err), "team_id", teamID)
 		http.Error(w, "Could not store Google Search Console connection", http.StatusInternalServerError)
 		return false
 	}
@@ -540,7 +504,7 @@ func (h *handler) completeGoogleSearchConsoleConnection(w http.ResponseWriter, r
 		return false
 	}
 	if err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to store Google Search Console connection", "error", err, "team_id", teamID)
+		shared.LoggerFromContext(r.Context()).Error("Failed to store Google Search Console connection", "category", searchconsole.ClassifyError(err), "team_id", teamID)
 		http.Error(w, "Could not store Google Search Console connection", http.StatusInternalServerError)
 		return false
 	}
@@ -566,12 +530,12 @@ func (h *handler) handleDisconnectGoogleSearchConsole() http.HandlerFunc {
 
 		audit, err := h.googleSearchConsoleAuditParams(r, teamID, userID, "google_search_console.disconnected", "success", "disconnected")
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to build Google Search Console disconnect audit", "error", err, "team_id", teamID)
+			shared.LoggerFromContext(r.Context()).Error("Failed to build Google Search Console disconnect audit", "category", searchconsole.ClassifyError(err), "team_id", teamID)
 			http.Error(w, "Could not disconnect Google Search Console", http.StatusInternalServerError)
 			return
 		}
 		if err := h.ctx.Store.DisconnectGoogleSearchConsoleConnectionWithAudit(r.Context(), teamID, time.Now().UTC(), audit); err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to disconnect Google Search Console", "error", err, "team_id", teamID)
+			shared.LoggerFromContext(r.Context()).Error("Failed to disconnect Google Search Console", "category", searchconsole.ClassifyError(err), "team_id", teamID)
 			http.Error(w, "Could not disconnect Google Search Console", http.StatusInternalServerError)
 			return
 		}
@@ -620,7 +584,7 @@ func (h *handler) resolveGoogleSearchConsoleSiteScope(w http.ResponseWriter, r *
 func (h *handler) requireGoogleSearchConsoleConnectedTeam(w http.ResponseWriter, r *http.Request, teamID uuid.UUID) bool {
 	conn, err := h.ctx.Store.GetGoogleSearchConsoleConnection(r.Context(), teamID)
 	if err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to load Google Search Console connection", "error", err, "team_id", teamID)
+		shared.LoggerFromContext(r.Context()).Error("Failed to load Google Search Console connection", "category", searchconsole.ClassifyError(err), "team_id", teamID)
 		http.Error(w, "Could not load Google Search Console connection", http.StatusInternalServerError)
 		return false
 	}
@@ -634,7 +598,7 @@ func (h *handler) requireGoogleSearchConsoleConnectedTeam(w http.ResponseWriter,
 func (h *handler) requireGoogleSearchConsolePropertyMatchesSite(w http.ResponseWriter, r *http.Request, teamID, siteID uuid.UUID, propertyURI string) bool {
 	site, err := h.ctx.Store.GetSiteByID(r.Context(), siteID)
 	if err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to load site for Google Search Console property validation", "error", err, "team_id", teamID, "site_id", siteID)
+		shared.LoggerFromContext(r.Context()).Error("Failed to load site for Google Search Console property validation", "category", searchconsole.ClassifyError(err), "team_id", teamID, "site_id", siteID)
 		http.Error(w, "Could not validate Google Search Console property", http.StatusInternalServerError)
 		return false
 	}
@@ -646,6 +610,9 @@ func (h *handler) requireGoogleSearchConsolePropertyMatchesSite(w http.ResponseW
 }
 
 func (h *handler) googleSearchConsoleSiteMappingResponse(ctx context.Context, siteID, teamID uuid.UUID, canManage bool) (api.GoogleSearchConsoleSiteMappingResponse, error) {
+	// Read property and sync state from the same mapping revision.
+	release := h.ctx.Store.SerializeGoogleSearchConsoleConnection()
+	defer release()
 	resp := api.GoogleSearchConsoleSiteMappingResponse{
 		SiteID:    siteID,
 		TeamID:    teamID,
@@ -675,13 +642,6 @@ func (h *handler) googleSearchConsoleSiteMappingResponse(ctx context.Context, si
 	}
 	if syncState != nil && syncState.TeamID == teamID {
 		resp.SyncStatus = googleSearchConsoleSyncStatusResponse(syncState)
-		if syncState.State == "failed" || syncState.State == "needs_attention" {
-			message, err := h.ctx.Store.GetLatestGoogleSearchConsoleErrorMessage(ctx, teamID, siteID, time.Now().UTC().Add(-database.GoogleSearchConsoleErrorMessageRetention))
-			if err != nil {
-				return resp, err
-			}
-			resp.SyncStatus.LastErrorMessage = message
-		}
 	}
 	return resp, nil
 }
@@ -776,11 +736,11 @@ func newSearchConsoleClientFromHandler(h *handler) searchconsole.Client {
 func (h *handler) appendGoogleSearchConsoleAudit(r *http.Request, teamID, actorID uuid.UUID, action, outcome, detail string) {
 	params, err := h.googleSearchConsoleAuditParams(r, teamID, actorID, action, outcome, detail)
 	if err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to build Google Search Console audit", "error", err, "action", action, "team_id", teamID)
+		shared.LoggerFromContext(r.Context()).Error("Failed to build Google Search Console audit", "category", searchconsole.ClassifyError(err), "action", action, "team_id", teamID)
 		return
 	}
 	if err := h.ctx.Store.AppendAuditEntry(r.Context(), params); err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to append Google Search Console audit", "error", err, "action", action, "team_id", teamID)
+		shared.LoggerFromContext(r.Context()).Error("Failed to append Google Search Console audit", "category", searchconsole.ClassifyError(err), "action", action, "team_id", teamID)
 	}
 }
 
@@ -934,18 +894,18 @@ func googleSearchConsoleSyncStatusResponse(state *database.GoogleSearchConsoleSy
 	if state == nil {
 		return nil
 	}
+	category := ""
+	if state.LastErrorCategory != "" {
+		category = string(searchconsole.SafeCategory(searchconsole.ErrorCategory(state.LastErrorCategory)))
+	}
 	return &api.GoogleSearchConsoleSyncStatus{
 		State:             state.State,
 		ImportedStartDate: api.NewDateOnlyPtr(state.ImportedStartDate),
 		ImportedEndDate:   api.NewDateOnlyPtr(state.ImportedEndDate),
 		LastSuccessAt:     state.LastSuccessAt,
 		LastAttemptAt:     state.LastAttemptAt,
-		LastErrorCategory: state.LastErrorCategory,
+		LastErrorCategory: category,
 		NextRetryAt:       state.NextRetryAt,
 		Manual:            state.Manual,
 	}
-}
-
-func googleSearchConsoleMappingAuditDetails(oldPropertyURI, newPropertyURI string) string {
-	return "old_property_uri=" + strings.TrimSpace(oldPropertyURI) + ";new_property_uri=" + strings.TrimSpace(newPropertyURI)
 }
