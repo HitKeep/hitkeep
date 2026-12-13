@@ -22,7 +22,7 @@ const (
 
 var (
 	ErrSearchConsoleV2Incomplete = errors.New("incomplete Search Console import")
-	ErrSearchConsoleV2Stale      = errors.New("Search Console import no longer pending")
+	ErrSearchConsoleV2Stale      = errors.New("stale Search Console import")
 )
 
 // SearchConsoleV2Key identifies final Web data in the owning tenant store.
@@ -98,7 +98,7 @@ func (s *Store) BeginSearchConsoleV2Import(ctx context.Context, key SearchConsol
 		return run, errors.New("invalid Search Console import key or window")
 	}
 	if key.Scope == SearchConsoleScopeGenerativeAI && start.Before(time.Date(2026, 5, 18, 0, 0, 0, 0, time.UTC)) {
-		return run, errors.New("Search Console generative AI data unavailable before May 18, 2026")
+		return run, errors.New("no Search Console generative AI data before May 18, 2026")
 	}
 
 	err := s.Transact(ctx, func(tx *sql.Tx) error {

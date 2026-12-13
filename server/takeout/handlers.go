@@ -30,7 +30,7 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 	mux.HandleFunc("GET /api/sites/{id}/takeout", ctx.Handler(shared.HandlerConfig{
 		SitePerm:    authcore.PermSiteView,
 		RateLimiter: ctx.ApiLimiter,
-	}, handler.handleSiteTakeout()))
+	}, handler.handleSiteTakeout(ctx)))
 }
 
 func (h *TakeoutHandler) handleUserTakeout() http.HandlerFunc {
@@ -49,14 +49,12 @@ func (h *TakeoutHandler) handleUserTakeout() http.HandlerFunc {
 			return
 		}
 
+		defer h.service.CleanupExportFile(filename)
 		h.serveTakeoutFile(w, r, filename)
-
-		go func() {
-			h.service.CleanupExportFile(filename)
-		}()
 	}
 }
-func (h *TakeoutHandler) handleSiteTakeout() http.HandlerFunc {
+
+func (h *TakeoutHandler) handleSiteTakeout(ctx *shared.Context) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		siteIDStr := r.PathValue("id")
 		siteID, err := uuid.Parse(siteIDStr)
@@ -75,12 +73,15 @@ func (h *TakeoutHandler) handleSiteTakeout() http.HandlerFunc {
 			return
 		}
 
-		h.serveTakeoutFile(w, r, filename)
-
-		go func() {
-			h.service.CleanupExportFile(filename)
-		}()
+		h.deliverSiteExport(ctx, w, r, filename)
 	}
+}
+
+func (h *TakeoutHandler) deliverSiteExport(ctx *shared.Context, w http.ResponseWriter, r *http.Request, filename string) {
+	defer h.service.CleanupExportFile(filename)
+	ctx.RecheckSiteView(func(w http.ResponseWriter, r *http.Request) {
+		h.serveTakeoutFile(w, r, filename)
+	})(w, r)
 }
 
 func (h *TakeoutHandler) serveTakeoutFile(w http.ResponseWriter, r *http.Request, filename string) {
@@ -94,6 +95,7 @@ func (h *TakeoutHandler) serveTakeoutFile(w http.ResponseWriter, r *http.Request
 	}()
 
 	downloadName := exportFile.Name
+	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Content-Disposition", "attachment; filename="+downloadName)
 	w.Header().Set("Content-Type", exportfmt.ContentTypeForFilename(downloadName))
 	http.ServeContent(w, r, downloadName, exportFile.Info.ModTime(), exportFile.File)

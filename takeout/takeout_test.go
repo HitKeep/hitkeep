@@ -27,7 +27,7 @@ import (
 
 func TestTakeoutWebhookExportsExcludeSecretsAndPayloadBodies(t *testing.T) {
 	t.Parallel()
-	query := buildTakeoutQuery([]takeoutQuerySource{{WhereClause: "site_id = 'site-1'", IncludeControl: true}}, "/tmp/takeout.parquet", "PARQUET")
+	query, _ := buildTakeoutQuery([]takeoutQuerySource{{WhereClause: "site_id = 'site-1'", IncludeControl: true}}, "/tmp/takeout.parquet", "PARQUET")
 	for _, required := range []string{"'webhook' AS record_type", "'webhook_event_subscription' AS record_type", "'webhook_delivery' AS record_type", "'webhook_delivery_attempt' AS record_type"} {
 		if !strings.Contains(query, required) {
 			t.Errorf("takeout query missing %s", required)
@@ -42,7 +42,7 @@ func TestTakeoutWebhookExportsExcludeSecretsAndPayloadBodies(t *testing.T) {
 
 func TestUserTakeoutIncludesLinkedSocialIdentityMetadataOnlyForTargetUser(t *testing.T) {
 	userID := uuid.New()
-	query := buildTakeoutQuery([]takeoutQuerySource{{
+	query, _ := buildTakeoutQuery([]takeoutQuerySource{{
 		WhereClause: "FALSE", IncludeControl: true, UserID: &userID,
 	}}, "/tmp/user-takeout.parquet", "PARQUET")
 	for _, expected := range []string{"'social_identity' AS record_type", "provider", "subject", "observed_email", "linked_at", "last_used_at", "WHERE user_id = '" + userID.String() + "'"} {
@@ -56,7 +56,7 @@ func TestUserTakeoutIncludesLinkedSocialIdentityMetadataOnlyForTargetUser(t *tes
 		}
 	}
 
-	siteQuery := buildTakeoutQuery([]takeoutQuerySource{{WhereClause: "site_id = 'site-1'", IncludeControl: true}}, "/tmp/site-takeout.parquet", "PARQUET")
+	siteQuery, _ := buildTakeoutQuery([]takeoutQuerySource{{WhereClause: "site_id = 'site-1'", IncludeControl: true}}, "/tmp/site-takeout.parquet", "PARQUET")
 	if strings.Contains(siteQuery, "social_identity") {
 		t.Fatal("site takeout must not include user-wide social identities")
 	}

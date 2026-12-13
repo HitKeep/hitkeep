@@ -11,7 +11,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"hitkeep/api"
 	"hitkeep/database"
 	"hitkeep/exportfmt"
 )
@@ -44,61 +43,65 @@ func NewTakeoutServiceWithTenantStores(store *database.Store, tenantStores *data
 }
 
 func (s *TakeoutService) ExportUserData(ctx context.Context, userID uuid.UUID, format string) (string, error) {
-	// Ensure export directory exists
-	if err := os.MkdirAll(s.path, 0755); err != nil {
-		return "", fmt.Errorf("failed to create export directory: %w", err)
-	}
-
 	sites, err := s.store.ListAccessibleSitesForTakeout(ctx, userID)
 	if err != nil {
 		return "", fmt.Errorf("failed to resolve accessible sites: %w", err)
 	}
-
-	normalizedFormat := exportfmt.Normalize(format, exportfmt.FormatXLSX)
-	filename := filepath.Join(s.path, fmt.Sprintf("user_takeout_%s_%d.%s", userID, time.Now().Unix(), normalizedFormat))
-
-	if s.tenantStores != nil {
-		sources, err := s.takeoutSourcesForSites(ctx, userID, sites)
-		if err != nil {
-			return "", err
-		}
-		return s.exportTakeoutFromSources(ctx, "user", filename, normalizedFormat, exportfmt.DuckDBCopyOptions(normalizedFormat), sources)
+	ids := make([]uuid.UUID, len(sites))
+	for i, site := range sites {
+		ids[i] = site.ID
 	}
-
-	return s.exportTakeoutFromStore(ctx, s.store, "user", filename, normalizedFormat, exportfmt.DuckDBCopyOptions(normalizedFormat), []takeoutQuerySource{
-		{WhereClause: takeoutWhereClauseForSites(sites), IncludeAnalytics: true, IncludeControl: true, UserID: &userID},
-	})
+	sources, err := s.takeoutSourcesForSites(ctx, &userID, ids)
+	if err != nil {
+		return "", err
+	}
+	return s.exportData(ctx, "user", userID, format, sources)
 }
 
-// ExportSiteData exports active data to the specified format.
-// Format is validated by the handler (xlsx, csv, parquet, json, ndjson).
+// ExportSiteData exports active data for a site authorized by the caller.
 func (s *TakeoutService) ExportSiteData(ctx context.Context, siteID uuid.UUID, format string) (string, error) {
-	if err := os.MkdirAll(s.path, 0755); err != nil {
+	sources, err := s.takeoutSourcesForSites(ctx, nil, []uuid.UUID{siteID})
+	if err != nil {
+		return "", err
+	}
+	return s.exportData(ctx, "site", siteID, format, sources)
+}
+
+func (s *TakeoutService) exportData(ctx context.Context, label string, id uuid.UUID, format string, sources []takeoutStoreSource) (string, error) {
+	if err := os.MkdirAll(s.path, 0o700); err != nil {
 		return "", fmt.Errorf("failed to create export directory: %w", err)
 	}
-
-	normalizedFormat := exportfmt.Normalize(format, exportfmt.FormatXLSX)
-	filename := filepath.Join(s.path, fmt.Sprintf("site_takeout_%s_%d.%s", siteID, time.Now().Unix(), normalizedFormat))
-	whereClause := fmt.Sprintf("site_id = '%s'", siteID)
-
-	store := s.store
-	if s.tenantStores != nil {
-		analyticsStore, _, err := s.tenantStores.ResolveSiteStore(ctx, siteID)
-		if err != nil {
-			return "", fmt.Errorf("failed to resolve site analytics store: %w", err)
-		}
-		store = analyticsStore
-		if analyticsStore != s.store {
-			return s.exportTakeoutFromSources(ctx, "site", filename, normalizedFormat, exportfmt.DuckDBCopyOptions(normalizedFormat), []takeoutStoreSource{
-				{Store: analyticsStore, Source: takeoutQuerySource{WhereClause: whereClause, IncludeAnalytics: true}},
-				{Store: s.store, Source: takeoutQuerySource{WhereClause: whereClause, IncludeControl: true}},
-			})
-		}
+	format = exportfmt.Normalize(format, exportfmt.FormatXLSX)
+	filename, err := s.privateFile(fmt.Sprintf("%s_takeout_%s_*.%s", label, id, format))
+	if err != nil {
+		return "", err
 	}
+	// Intermediate Parquet copies must use the final format's text rules.
+	for i := range sources {
+		sources[i].Source.Spreadsheet = format == exportfmt.FormatCSV || format == exportfmt.FormatXLSX
+	}
+	_, err = s.exportTakeoutFromSources(ctx, label, filename, format, exportfmt.DuckDBCopyOptions(format), sources)
+	if err == nil {
+		err = s.validateSearchConsoleMappings(ctx, sources)
+	}
+	if err != nil {
+		s.CleanupExportFile(filename)
+		return "", err
+	}
+	return filename, nil
+}
 
-	return s.exportTakeoutFromStore(ctx, store, "site", filename, normalizedFormat, exportfmt.DuckDBCopyOptions(normalizedFormat), []takeoutQuerySource{
-		{WhereClause: whereClause, IncludeAnalytics: true, IncludeControl: true},
-	})
+// Concurrent downloads must never overwrite a different authorization snapshot.
+func (s *TakeoutService) privateFile(pattern string) (string, error) {
+	file, err := os.CreateTemp(s.path, pattern)
+	if err != nil {
+		return "", err
+	}
+	if err := file.Close(); err != nil {
+		_ = os.Remove(file.Name())
+		return "", err
+	}
+	return file.Name(), nil
 }
 
 func (s *TakeoutService) ExportQRCodeData(ctx context.Context, siteID, qrCodeID uuid.UUID, format string) (string, error) {
@@ -157,6 +160,8 @@ type takeoutQuerySource struct {
 	IncludeAnalytics bool
 	IncludeControl   bool
 	UserID           *uuid.UUID
+	SearchConsole    []database.SearchConsoleTakeoutMapping
+	Spreadsheet      bool
 }
 
 type takeoutStoreSource struct {
@@ -179,8 +184,11 @@ func (s *TakeoutService) exportTakeoutFromSources(ctx context.Context, label, fi
 		}
 	}()
 
-	for i, source := range sources {
-		tempFile := filepath.Join(s.path, fmt.Sprintf("takeout_merge_%d_%d.parquet", time.Now().UnixNano(), i))
+	for _, source := range sources {
+		tempFile, err := s.privateFile("takeout_merge_*.parquet")
+		if err != nil {
+			return "", err
+		}
 		tempFiles = append(tempFiles, tempFile)
 		if _, err := s.exportTakeoutFromStore(ctx, source.Store, label, tempFile, exportfmt.FormatParquet, exportfmt.DuckDBCopyOptions(exportfmt.FormatParquet), []takeoutQuerySource{source.Source}); err != nil {
 			return "", err
@@ -190,7 +198,8 @@ func (s *TakeoutService) exportTakeoutFromSources(ctx context.Context, label, fi
 		return s.exportTakeoutFromStore(ctx, s.store, label, filename, normalizedFormat, duckFormat, []takeoutQuerySource{{WhereClause: "FALSE"}})
 	}
 
-	query := buildTakeoutMergeQuery(tempFiles, filename, duckFormat)
+	// Keep the private file's permissions instead of replacing it on success.
+	query := buildTakeoutMergeQuery(tempFiles, filename, duckFormat+", USE_TMP_FILE false")
 	err := s.store.WithDuckDBSession(ctx, database.DuckDBSessionOptions{
 		Excel: normalizedFormat == exportfmt.FormatXLSX,
 	}, func(conn *sql.Conn) error {
@@ -207,11 +216,11 @@ func (s *TakeoutService) exportTakeoutFromSources(ctx context.Context, label, fi
 }
 
 func (s *TakeoutService) exportTakeoutFromStore(ctx context.Context, store *database.Store, label, filename, normalizedFormat, duckFormat string, sources []takeoutQuerySource) (string, error) {
-	query := buildTakeoutQuery(sources, filename, duckFormat)
+	query, args := buildTakeoutQuery(sources, filename, duckFormat)
 	err := store.WithDuckDBSession(ctx, database.DuckDBSessionOptions{
 		Excel: normalizedFormat == exportfmt.FormatXLSX,
 	}, func(conn *sql.Conn) error {
-		if _, err := conn.ExecContext(ctx, query); err != nil {
+		if _, err := conn.ExecContext(ctx, query, args...); err != nil {
 			return err
 		}
 		return nil
@@ -223,45 +232,74 @@ func (s *TakeoutService) exportTakeoutFromStore(ctx context.Context, store *data
 	return filename, nil
 }
 
-func (s *TakeoutService) takeoutSourcesForSites(ctx context.Context, userID uuid.UUID, sites []api.Site) ([]takeoutStoreSource, error) {
-	if len(sites) == 0 {
-		return []takeoutStoreSource{{Store: s.store, Source: takeoutQuerySource{WhereClause: "FALSE", IncludeAnalytics: true, IncludeControl: true, UserID: &userID}}}, nil
+func (s *TakeoutService) takeoutSourcesForSites(ctx context.Context, userID *uuid.UUID, ids []uuid.UUID) ([]takeoutStoreSource, error) {
+	mappings, err := s.store.SearchConsoleTakeoutMappings(ctx, userID, ids)
+	if err != nil {
+		return nil, fmt.Errorf("resolve Search Console takeout mappings: %w", err)
 	}
-
-	sharedIDs := make([]uuid.UUID, 0)
-	tenantIDsByStore := make(map[*database.Store][]uuid.UUID)
-	for _, site := range sites {
-		analyticsStore, _, err := s.tenantStores.ResolveSiteStore(ctx, site.ID)
+	if len(mappings) > 0 && !s.tenantStores.TenantDataPlaneEnabled() {
+		split, err := s.store.HasDefaultTenantSplit(ctx)
 		if err != nil {
-			return nil, fmt.Errorf("failed to resolve analytics store for site %s: %w", site.ID, err)
+			return nil, err
 		}
-		if analyticsStore == s.store {
-			sharedIDs = append(sharedIDs, site.ID)
-			continue
+		if split {
+			return nil, fmt.Errorf("tenant analytics data plane is unavailable for takeout")
 		}
-		tenantIDsByStore[analyticsStore] = append(tenantIDsByStore[analyticsStore], site.ID)
 	}
 
-	sources := make([]takeoutStoreSource, 0, len(tenantIDsByStore)+1)
-	if len(sharedIDs) > 0 {
-		sources = append(sources, takeoutStoreSource{
-			Store:  s.store,
-			Source: takeoutQuerySource{WhereClause: takeoutWhereClauseForSiteIDs(sharedIDs), IncludeAnalytics: true},
-		})
+	// Group by the logical store, including when multiple attached catalogs
+	// share one DuckDB instance. Never look for analytics in a fallback store.
+	byStore := make(map[*database.Store][]uuid.UUID)
+	for _, id := range ids {
+		store := s.store
+		if s.tenantStores != nil {
+			resolved, teamID, err := s.tenantStores.ResolveSiteStore(ctx, id)
+			if err != nil {
+				return nil, fmt.Errorf("failed to resolve analytics store for site %s: %w", id, err)
+			}
+			if mapping, ok := mappings[id]; ok && mapping.TeamID != teamID {
+				return nil, database.ErrGoogleSearchConsoleMappingChanged
+			}
+			store = resolved
+		}
+		byStore[store] = append(byStore[store], id)
 	}
-	sources = append(sources, takeoutStoreSource{
+
+	analytics := func(store *database.Store, sites []uuid.UUID) takeoutStoreSource {
+		source := takeoutQuerySource{WhereClause: takeoutWhereClauseForSiteIDs(sites), IncludeAnalytics: true}
+		for _, id := range sites {
+			if m, ok := mappings[id]; ok {
+				source.SearchConsole = append(source.SearchConsole, m)
+			}
+		}
+		return takeoutStoreSource{Store: store, Source: source}
+	}
+	if s.tenantStores == nil || (userID == nil && len(byStore[s.store]) != 0) ||
+		(len(ids) == 0 && !s.tenantStores.TenantDataPlaneEnabled()) {
+		source := analytics(s.store, ids)
+		source.Source.IncludeControl = true
+		source.Source.UserID = userID
+		return []takeoutStoreSource{source}, nil
+	}
+
+	control := takeoutStoreSource{
 		Store:  s.store,
-		Source: takeoutQuerySource{WhereClause: takeoutWhereClauseForSites(sites), IncludeControl: true, UserID: &userID},
-	})
-
-	for store, ids := range tenantIDsByStore {
-		sources = append(sources, takeoutStoreSource{
-			Store:  store,
-			Source: takeoutQuerySource{WhereClause: takeoutWhereClauseForSiteIDs(ids), IncludeAnalytics: true},
-		})
+		Source: takeoutQuerySource{WhereClause: takeoutWhereClauseForSiteIDs(ids), IncludeControl: true, UserID: userID},
 	}
-	if len(sources) == 0 {
-		return []takeoutStoreSource{{Store: s.store, Source: takeoutQuerySource{WhereClause: "FALSE", IncludeAnalytics: true, IncludeControl: true, UserID: &userID}}}, nil
+	sources := make([]takeoutStoreSource, 0, len(byStore)+1)
+	if shared := byStore[s.store]; len(shared) > 0 {
+		sources = append(sources, analytics(s.store, shared))
+	}
+	if userID != nil {
+		sources = append(sources, control)
+	}
+	for store, sites := range byStore {
+		if store != s.store {
+			sources = append(sources, analytics(store, sites))
+		}
+	}
+	if userID == nil {
+		sources = append(sources, control)
 	}
 	return sources, nil
 }
@@ -322,11 +360,13 @@ func (s *TakeoutService) cleanExportPath(filename string) (string, bool) {
 
 const takeoutHitSelect = "SELECT 'hit' AS record_type, h.*, v.visible_ms FROM hits h LEFT JOIN page_visible_time v USING (site_id, page_id)"
 
-func buildTakeoutQuery(sources []takeoutQuerySource, filename, format string) string {
+func buildTakeoutQuery(sources []takeoutQuerySource, filename, format string) (string, []any) {
 	if len(sources) == 0 {
 		sources = []takeoutQuerySource{{WhereClause: "FALSE"}}
 	}
 
+	var reports []string
+	var args []any
 	selects := make([]string, 0, len(sources)*12)
 	for _, source := range sources {
 		whereClause := source.WhereClause
@@ -340,6 +380,11 @@ func buildTakeoutQuery(sources []takeoutQuerySource, filename, format string) st
 			includeControl = true
 		}
 		if includeAnalytics {
+			if len(source.SearchConsole) != 0 {
+				query, params := searchConsoleTakeoutSelect(source.SearchConsole, source.Spreadsheet)
+				reports = append(reports, query)
+				args = append(args, params...)
+			}
 			selects = append(selects,
 				takeoutHitSelect+" WHERE "+whereClause,
 				fmt.Sprintf("SELECT 'event' as record_type, * FROM events WHERE %s", whereClause),
@@ -386,11 +431,14 @@ func buildTakeoutQuery(sources []takeoutQuerySource, filename, format string) st
 		selects = append(selects, "SELECT 'empty' as record_type WHERE FALSE")
 	}
 
-	return fmt.Sprintf(`
-	COPY (
-		%s
-	) TO '%s' (FORMAT %s);
-`, strings.Join(selects, "\n\t\tUNION BY NAME\n\t\t"), escapeTakeoutSQLString(filename), format)
+	// Keep report facts out of the existing wide UNION's duplicate elimination.
+	// Each published cell already has unique dimensions.
+	var body strings.Builder
+	body.WriteString(strings.Join(selects, "\n\t\tUNION BY NAME\n\t\t"))
+	for _, report := range reports {
+		body.WriteString("\nUNION ALL BY NAME\n" + report)
+	}
+	return fmt.Sprintf("COPY (%s) TO '%s' (FORMAT %s, USE_TMP_FILE false);", body.String(), escapeTakeoutSQLString(filename), format), args
 }
 
 func socialIdentityTakeoutSelect(userID uuid.UUID) string {
@@ -676,14 +724,6 @@ func buildTakeoutMergeQuery(filenames []string, filename, format string) string 
 		SELECT * FROM read_parquet([%s], union_by_name = true)
 	) TO '%s' (FORMAT %s);
 `, strings.Join(escapedFiles, ", "), escapeTakeoutSQLString(filename), format)
-}
-
-func takeoutWhereClauseForSites(sites []api.Site) string {
-	ids := make([]uuid.UUID, 0, len(sites))
-	for _, site := range sites {
-		ids = append(ids, site.ID)
-	}
-	return takeoutWhereClauseForSiteIDs(ids)
 }
 
 func takeoutWhereClauseForSiteIDs(siteIDs []uuid.UUID) string {

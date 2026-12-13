@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -50,12 +51,15 @@ func TestRetentionSearchConsolePublishedAndPending(t *testing.T) {
 	stageRetentionCell(t, ctx, store, pending, old)
 
 	// Refuse deletion when the archive cannot be written.
-	badPath := filepath.Join(t.TempDir(), "unavailable", "archive.parquet")
-	if err := w.archiveAndPrune(ctx, store.DB(), site, now.AddDate(0, 0, -7), badPath, retentionCounts{}); err == nil {
-		t.Fatal("expected missing archive parent to fail")
+	badPath := filepath.Join(t.TempDir(), strings.Repeat("a", 256)+".parquet")
+	if err := w.archiveAndPrune(ctx, store.DB(), site, now.AddDate(0, 0, -7), badPath); err == nil {
+		t.Fatal("expected oversized archive filename to fail")
 	}
 	if got, err := store.SearchConsoleV2Coverage(ctx, key, old, old); err != nil || len(got) != 2 {
 		t.Fatalf("failed archive lost data: %+v %v", got, err)
+	}
+	if run, cells, err := store.PendingSearchConsoleV2Import(ctx, pending); err != nil || run == nil || len(cells) != 1 {
+		t.Fatalf("failed archive pruned pending work: %+v %v", run, err)
 	}
 	if err := w.Run(ctx); err != nil {
 		t.Fatal(err)
@@ -66,7 +70,7 @@ func TestRetentionSearchConsolePublishedAndPending(t *testing.T) {
 	}
 	var rows, clicks, emptyDays int64
 	err = store.DB().QueryRowContext(ctx, `
-		SELECT count(*), sum(clicks), count(*) FILTER (WHERE dataset = 'pages' AND clicks IS NULL)
+		SELECT count(*), sum(clicks)::BIGINT, count(*) FILTER (WHERE dataset = 'pages' AND clicks IS NULL)
 		FROM read_parquet(?)
 		WHERE _source = 'search_console_v2' AND scope = 'generativeAi'
 	`, files[0]).Scan(&rows, &clicks, &emptyDays)

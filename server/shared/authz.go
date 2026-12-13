@@ -20,6 +20,24 @@ type PermissionContext struct {
 	SiteRole     auth.SiteRole // Only set if checking site permission.
 }
 
+// RecheckSiteView protects the handoff after a long read or export. The
+// authenticated request may carry an API client's original site grants.
+// Refresh those grants before evaluating the current site permission.
+func (c *Context) RecheckSiteView(next http.HandlerFunc) http.HandlerFunc {
+	authorized := c.RequirePermission(auth.PermSiteView)(next)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if client, ok := r.Context().Value(APIClientAuthKey).(*database.APIClientAuth); ok {
+			current, err := c.Store.RevalidateAPIClientAuth(r.Context(), client)
+			if err != nil || current == nil {
+				http.Error(w, "Access denied", http.StatusForbidden)
+				return
+			}
+			r = r.WithContext(context.WithValue(r.Context(), APIClientAuthKey, current))
+		}
+		authorized(w, r)
+	}
+}
+
 // RequirePermission checks if user has the required permission.
 func (c *Context) RequirePermission(perm auth.Permission) func(http.HandlerFunc) http.HandlerFunc {
 	return func(next http.HandlerFunc) http.HandlerFunc {
