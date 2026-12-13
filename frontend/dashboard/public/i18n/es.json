@@ -4082,7 +4082,9 @@
         },
         "context": {
             "label": "Ámbito de Search Console",
-            "range": "Rango: {{value}}"
+            "range": "{{value}} · Por día (hora del Pacífico)",
+            "calendarHint": "Las fechas siguen la hora del Pacífico. Para elegir un solo día, deja en blanco la fecha de fin.",
+            "imported": "Período de importación · {{range}}"
         },
         "states": {
             "pending": "Importando datos de Search Console.",
@@ -4096,7 +4098,12 @@
             "cancelled": "Se canceló la autorización de Google.",
             "teamSetup": "Pide a un administrador del equipo que conecte Google y actualice la lista de propiedades.",
             "knownProperty": "Introduce el URI exacto de la propiedad que aparece en la lista del equipo, como sc-domain:example.com o https://example.com/.",
-            "domain": "Una propiedad de dominio incluye todos los subdominios y protocolos. Los resultados pueden incluir otros sitios."
+            "domain": "Una propiedad de dominio incluye todos los subdominios y protocolos. Los resultados pueden incluir otros sitios.",
+            "noTotals": "No hay totales confirmados para estas fechas.",
+            "gaps": "Los huecos indican días sin filas coincidentes.",
+            "shorterRange": "Elige un período más corto para ver la tendencia diaria.",
+            "compound": "Al combinar una página con un país o dispositivo se excluyen las búsquedas que Google anonimiza.",
+            "domainPath": "Esta ruta puede aparecer en varios hosts de la propiedad de dominio."
         },
         "setup": {
             "title": "Conectar Search Console",

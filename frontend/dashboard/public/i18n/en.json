@@ -4082,7 +4082,9 @@
         },
         "context": {
             "label": "Search Console scope",
-            "range": "Range: {{value}}"
+            "range": "{{value}} · Daily (Pacific time)",
+            "calendarHint": "Dates follow Pacific time. For one day, leave the end date blank.",
+            "imported": "Import window · {{range}}"
         },
         "states": {
             "pending": "Importing Search Console data.",
@@ -4096,7 +4098,12 @@
             "cancelled": "Google authorization was cancelled.",
             "teamSetup": "Ask a team administrator to connect Google and refresh the property list.",
             "knownProperty": "Enter the exact property URI from the team’s list, such as sc-domain:example.com or https://example.com/.",
-            "domain": "A domain property includes all subdomains and protocols. Results may include other sites."
+            "domain": "A domain property includes all subdomains and protocols. Results may include other sites.",
+            "noTotals": "No confirmed totals for these dates.",
+            "gaps": "Gaps mark dates without matching rows.",
+            "shorterRange": "Choose a shorter range to see the daily trend.",
+            "compound": "Combining a page with a country or device excludes searches that Google anonymizes.",
+            "domainPath": "This path can match several hosts in the domain property."
         },
         "setup": {
             "title": "Connect Search Console",

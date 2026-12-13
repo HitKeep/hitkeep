@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, output } from '@angular/core';
 import { DEFAULT_RANGE_OPTIONS, RangeOption, RangeSelectEvent, RangeToolbar } from '@components/range-toolbar/range-toolbar';
-import { ReportRangePreferencesService } from '@services/report-range-preferences.service';
+import { ReportRangePreferencesService, type ReportRangeSelection } from '@services/report-range-preferences.service';
 
 @Component({
     selector: 'app-report-range-toolbar',
@@ -10,6 +10,8 @@ import { ReportRangePreferencesService } from '@services/report-range-preference
             [timeRanges]="timeRanges()"
             [selectedRange]="selectedRange()"
             [customRangeDates]="customRangeDates()"
+            [dateOnly]="!!calendarSelection()"
+            [calendarHint]="calendarHint()"
             [loading]="loading()"
             [showComparison]="showComparison()"
             [comparison]="reportRange.comparison()"
@@ -28,14 +30,20 @@ export class ReportRangeToolbar {
     protected readonly reportRange = inject(ReportRangePreferencesService);
 
     readonly timeRanges = input<RangeOption[]>(DEFAULT_RANGE_OPTIONS);
+    // A calendar report owns its date links and leaves shared instant preferences intact.
+    readonly calendarSelection = input<ReportRangeSelection>();
+    readonly calendarHint = input<string>();
     readonly showComparison = input(false);
     readonly loading = input(false);
 
     readonly rangeChange = output<RangeSelectEvent>();
     readonly refresh = output<void>();
 
-    protected readonly selectedRange = this.reportRange.selectedRange;
-    protected readonly customRangeDates = this.reportRange.customRangeDates;
+    protected readonly selectedRange = computed(() => this.calendarSelection()?.range ?? this.reportRange.selectedRange());
+    protected readonly customRangeDates = computed(() => {
+        const calendar = this.calendarSelection();
+        return calendar ? calendar.customRangeDates : this.reportRange.customRangeDates();
+    });
 
     constructor() {
         this.reportRange.toolbar.set(this);
@@ -45,7 +53,7 @@ export class ReportRangeToolbar {
     }
 
     selectRange(event: RangeSelectEvent): void {
-        this.reportRange.selectRange(event);
+        if (!this.calendarSelection()) this.reportRange.selectRange(event);
         this.rangeChange.emit(event);
     }
 }

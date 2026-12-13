@@ -59,6 +59,8 @@ export class RangeToolbar {
     timeRanges = input.required<RangeOption[]>();
     selectedRange = input.required<RangeOption>();
     customRangeDates = input<Date[] | null>(null);
+    readonly dateOnly = input(false);
+    readonly calendarHint = input<string>();
     readonly showComparison = input(false);
     readonly comparison = input<ComparisonSelection>({ mode: 'previous', customCompareDates: null });
     readonly comparisonChange = output<ComparisonSelection>();
@@ -153,7 +155,9 @@ export class RangeToolbar {
             return null;
         }
 
-        return formatCompactComparisonPeriod({ from: dates[0].toISOString(), to: dates[1].toISOString() }, this.localeService.getLocale());
+        const locale = this.localeService.getLocale();
+        if (this.dateOnly()) return new Intl.DateTimeFormat(locale, { year: 'numeric', month: 'short', day: 'numeric' }).formatRange(dates[0], dates[1]);
+        return formatCompactComparisonPeriod({ from: dates[0].toISOString(), to: dates[1].toISOString() }, locale);
     });
     protected readonly customButtonLabel = computed(() => {
         this.activeLanguage();
@@ -176,6 +180,7 @@ export class RangeToolbar {
         const end = this.rangeForm.customEnd().value();
         if (!start) return null;
         if (end) return end >= start ? [start, end] : null;
+        if (this.dateOnly()) return [start, start];
         if (!this.showComparison()) return null;
         const from = new Date(start),
             to = new Date(start);

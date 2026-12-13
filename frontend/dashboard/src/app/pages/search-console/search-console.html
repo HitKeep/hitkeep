@@ -14,7 +14,14 @@
                     @if (tab() === 'performance') { @if (notice(); as message) {
                     <p-message severity="info" [text]="message | transloco" />
                     }
-                    <app-report-range-toolbar [loading]="report()?.loading() ?? false" (refresh)="refresh()" />
+                    <app-report-range-toolbar
+                        [timeRanges]="ranges"
+                        [calendarSelection]="calendarSelection()"
+                        [calendarHint]="'searchConsole.context.calendarHint' | transloco"
+                        [loading]="report()?.loading() ?? false"
+                        (rangeChange)="selectRange($event)"
+                        (refresh)="refresh()"
+                    />
                     @if (filters.rules().length || filters.invalid().length) {
                     <div class="flex flex-wrap items-center gap-2">
                         @if (!supported()) {

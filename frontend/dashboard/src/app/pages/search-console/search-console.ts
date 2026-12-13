@@ -6,11 +6,13 @@ import { ButtonModule } from '@openng/optimus-ui/button';
 import { MessageModule } from '@openng/optimus-ui/message';
 import { TabsModule } from '@openng/optimus-ui/tabs';
 import { PageFrame } from '@components/page-frame/page-frame';
+import type { RangeSelectEvent } from '@components/range-toolbar/range-toolbar';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { injectRouteFilters } from '@core/analytics/route-filters';
+import { isSearchConsolePreset, SEARCH_CONSOLE_RANGES, searchConsoleDates, searchConsoleRange } from '@core/analytics/search-console-calendar';
 import { SearchConsoleDrilldown } from '@features/analytics/components/search-console-drilldown';
 import { GoogleSearchConsolePage } from '@pages/integration/google-search-console/google-search-console';
-import { injectReportRange } from '@services/report-range-preferences.service';
+import { injectReportRange, type ReportRangeSelection } from '@services/report-range-preferences.service';
 import { injectSearchConsoleScope, supportsSearchConsoleFilters } from '@services/search-console-state';
 
 import { SearchConsoleExplore } from './explore';
@@ -35,9 +37,24 @@ export class SearchConsolePage {
     protected readonly notice = linkedSignal({ source: () => ({ scope: this.scope(), tab: this.tab() }), computation: (): string | null => null });
     protected readonly filters = injectRouteFilters();
     protected readonly supported = computed(() => !this.filters.invalid().length && supportsSearchConsoleFilters(this.filters.rules()));
-    protected readonly range = computed(() => this.reportRange.currentDateRange());
     protected readonly report = viewChild(SearchConsoleDrilldown);
     protected readonly refreshKey = signal(0);
+    protected readonly ranges = SEARCH_CONSOLE_RANGES;
+    protected readonly range = computed(() => {
+        // Resolve live presets again on refresh and when returning to Performance.
+        this.tab();
+        this.refreshKey();
+        return searchConsoleRange(this.reportRange.selectedRange(), this.reportRange.customRangeDates());
+    });
+    protected readonly calendarSelection = computed<ReportRangeSelection>(() => {
+        const range = this.reportRange.selectedRange();
+        if (isSearchConsolePreset(range.value)) return { range, customRangeDates: null };
+
+        // Show the actual dates for custom ranges and legacy intraday links.
+        const period = this.range();
+        const dates = period && [period.from, period.to].map((date) => new Date(date.slice(0, 10) + 'T00:00:00'));
+        return { range: { value: 'custom' }, customRangeDates: dates };
+    });
 
     constructor() {
         effect(() => {
@@ -77,6 +94,13 @@ export class SearchConsolePage {
 
     protected filter(type: 'path' | 'country' | 'device') {
         return this.filters.rules().find((rule) => rule.type === type)?.value ?? null;
+    }
+
+    protected selectRange({ value: range, customRange }: RangeSelectEvent) {
+        const dates = range.value === 'custom' ? searchConsoleDates(customRange) : null;
+        if (range.value === 'custom' && !dates) return;
+        const queryParams = dates ? { range: null, ...dates } : { range: range.value, from: null, to: null };
+        void this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', preserveFragment: true });
     }
 
     protected refresh() {

@@ -29,6 +29,7 @@ import { StatsService } from '@features/analytics/services/stats.service';
 import { MetricList } from '@features/analytics/components/metric-list';
 import { MetricCardGroup, MetricCardGroupAction, MetricCardGroupRowClick, MetricCardGroupTab } from '@features/analytics/components/metric-card-group';
 import { supportsSearchConsoleFilters } from '@services/search-console-state';
+import { searchConsoleRange } from '@core/analytics/search-console-calendar';
 import { SearchConsoleDrilldown } from '@features/analytics/components/search-console-drilldown';
 import { type Funnel, type GoalStats, type MetricStat, type SiteStats } from '@models/analytics.types';
 import type { ConversionSubject } from '@features/analytics/models/conversion-subject';
@@ -158,7 +159,10 @@ export class Dashboard {
     private conversionSiteId: string | null = null;
     protected searchConsoleRefreshKey = signal(0);
     protected isAddSiteVisible = signal(false);
-    protected searchConsoleDateRange = computed(() => (this.liveMonitor() ? null : this.getCurrentDateRange()));
+    protected readonly searchConsoleDateRange = computed(() => {
+        this.searchConsoleRefreshKey();
+        return this.liveMonitor() ? null : searchConsoleRange(this.reportRange.selectedRange(), this.reportRange.customRangeDates());
+    });
     protected searchConsoleFilters = computed(() => ({
         path: this.activeFilterValue('path'),
         country: this.activeFilterValue('country'),
