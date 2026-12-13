@@ -4344,7 +4344,6 @@
             "daily": "Activité quotidienne du site",
             "unavailable": "Activité du site indisponible",
             "partial": "Les totaux incluent uniquement les jours disponibles.",
-            "solo": "Seul",
             "soloHint": "Cet indicateur utilise une autre échelle et s’affiche seul."
         }
     },

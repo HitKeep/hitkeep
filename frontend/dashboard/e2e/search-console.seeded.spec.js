@@ -76,7 +76,9 @@ test("explores the published AI audience separately from pages without starting 
     await expect(button("Google AI")).toHaveAttribute("aria-pressed", "true");
     await expect.poll(() => selectedStyle(button("Google AI"))).toEqual(activeStyle);
     await expect.poll(() => selectedStyle(button("Overall Web"))).not.toEqual(activeStyle);
-    await expect(group.getByRole("button", { name: "Queries" })).toBeDisabled();
+    await expect(group.getByRole("button", { name: "Queries" })).toHaveCount(0);
+    await expect(group.getByRole("button", { name: "Search appearance" })).toHaveCount(0);
+    await expect(report.locator("#explore-ai-filters")).toHaveCount(0);
     const pageLink = button("https://acme-analytics.io/docs");
     await expect(pageLink).toBeVisible();
     await expect(pageLink.getByText("/docs", { exact: true })).toBeVisible();
@@ -97,6 +99,7 @@ test("explores the published AI audience separately from pages without starting 
     expect(new URL(req.url()).searchParams.has("page")).toBe(false);
     expect(Buffer.from(req.headers()["x-hitkeep-search-page"], "base64url").toString()).toBe("https://acme-analytics.io/docs");
     await expect(group.getByRole("button", { name: "Countries" })).toBeDisabled();
+    await expect(report.locator("#explore-ai-filters")).toBeVisible();
     await button("Overall Web").click();
     await button("Google AI").click();
     await group.getByRole("button", { name: "Countries" }).click();

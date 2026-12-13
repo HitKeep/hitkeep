@@ -4344,7 +4344,6 @@
             "daily": "Daily site-wide activity",
             "unavailable": "Site-wide activity unavailable",
             "partial": "Totals include only available days.",
-            "solo": "Solo",
             "soloHint": "Shows this metric on its own because it uses a different scale."
         }
     },

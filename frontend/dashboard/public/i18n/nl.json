@@ -4344,7 +4344,6 @@
             "daily": "Dagelijkse siteactiviteit",
             "unavailable": "Siteactiviteit niet beschikbaar",
             "partial": "De totalen tellen alleen beschikbare dagen mee.",
-            "solo": "Apart",
             "soloHint": "Deze waarde gebruikt een andere schaal en wordt apart getoond."
         }
     },

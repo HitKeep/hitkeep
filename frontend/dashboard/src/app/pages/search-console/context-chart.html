@@ -16,7 +16,7 @@
         >
             <span class="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
                 <span class="hk-chart-key" aria-hidden="true"></span>
-                {{ metric.label | transloco }} @if (separate) { <span aria-hidden="true" class="rounded border border-surface px-1 text-xs text-muted-color">{{ 'searchConsole.overlay.solo' | transloco }}</span> }
+                {{ metric.label | transloco }}
             </span>
             <span class="flex flex-wrap items-center justify-between gap-x-2">
                 <strong class="value">{{ metric.value ?? '—' }}</strong>
