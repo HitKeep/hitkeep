@@ -3,7 +3,8 @@ import { computed, inject, Injector, signal, untracked } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { EmptyError, finalize, tap, throwIfEmpty } from 'rxjs';
-import { previousPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
+import { formatCompactComparisonPeriod, previousPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
+import { localeForLanguage } from '@core/i18n/duration-format';
 import type { SiteStats } from '@models/analytics.types';
 import { StatsService } from '@features/analytics/services/stats.service';
 
@@ -29,6 +30,18 @@ export interface StatsQueryResult {
 
 function cohortKey(request: StatsQueryRequest): string {
     return JSON.stringify([request.siteId, request.comparison === null ? 'live' : request.view, request.filters ?? [], request.goalIds ?? [], request.funnelIds ?? []]);
+}
+
+export function isStatsAccessFailure(error: unknown): boolean {
+    // The auth interceptor can complete without a response while redirecting to login.
+    return error instanceof EmptyError || (error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403));
+}
+
+export function formatStatsPeriods(current: ComparisonPeriod | null, previous: ComparisonPeriod | null, language: string, versus: string): string | null {
+    if (!current) return null;
+    const locale = localeForLanguage(language);
+    const period = formatCompactComparisonPeriod(current, locale);
+    return previous ? `${period} ${versus} ${formatCompactComparisonPeriod(previous, locale)}` : period;
 }
 
 export class StatsQuery {
@@ -67,8 +80,7 @@ export class StatsQuery {
                         },
                         error: (error) => {
                             if (this.request() !== params) return;
-                            // The auth interceptor can complete without a response while redirecting to login.
-                            if (error instanceof EmptyError || (error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403))) this.loaded.set(null);
+                            if (isStatsAccessFailure(error)) this.loaded.set(null);
                             this.failed.set(true);
                             console.error(error);
                         }

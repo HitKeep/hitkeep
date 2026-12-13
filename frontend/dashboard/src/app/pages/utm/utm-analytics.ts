@@ -11,7 +11,7 @@ import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
 import { MessageModule } from '@openng/optimus-ui/message';
 import { SiteService } from '@features/sites/services/site.service';
-import { injectStatsQuery, type StatsQueryMode } from '@features/analytics/services/stats-query';
+import { formatStatsPeriods, injectStatsQuery, type StatsQueryMode } from '@features/analytics/services/stats-query';
 import type { FilterScopeChip } from '@components/filter-chip-row/filter-chip-row';
 import { ReportFilterToolbar } from '@features/segments/report-filter-toolbar';
 import { PageState } from '@components/page-state/page-state';
@@ -50,11 +50,7 @@ export class UtmAnalytics {
     protected stats = this.statsQuery.stats;
     protected isStatsLoading = this.statsQuery.isLoading;
     protected readonly statsFailed = this.statsQuery.failed;
-    protected readonly retainedPeriod = computed(() => {
-        this.activeLanguage();
-        const period = this.seriesRange();
-        return period ? formatCompactComparisonPeriod(period, this.localeService.getLocale()) : null;
-    });
+    protected readonly retainedPeriod = computed(() => formatStatsPeriods(this.seriesRange(), this.comparisonRange(), this.activeLanguage(), this.transloco.translate('comparison.vsLabel')));
     protected readonly paidSignals = computed(() => {
         const stats = this.stats();
         const measured = stats?.paid_signal_measured_sessions;

@@ -50,6 +50,7 @@ describe('UtmAnalytics', () => {
                     langs: {
                         en: {
                             nav: { utm: 'UTM' },
+                            comparison: { vsLabel: 'vs.' },
                             common: {
                                 loading: 'Loading...',
                                 loadingSiteData: 'Loading site data...',

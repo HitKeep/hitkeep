@@ -13,6 +13,7 @@ import { Dashboard } from '@pages/dashboard/dashboard';
 import { SiteService } from '@features/sites/services/site.service';
 import { StatsService } from '@features/analytics/services/stats.service';
 import { AnalyticsService } from '@core/services/analytics.service';
+import { formatCompactComparisonPeriod } from '@core/analytics/comparison-period';
 import { HitService } from '@features/hits/services/hit.service';
 import { TrafficRecordsCard } from '@features/hits/components/traffic-records-card';
 import { PermissionService } from '@services/permission.service';
@@ -90,12 +91,14 @@ describe('Dashboard', () => {
                                 filters: { dimensions: { channel: 'Channel', landing: 'Landing page', path: 'Page path' }, operators: { eq: 'is', contains: 'contains' }, ruleLabel: '{{dimension}} {{operator}} {{value}}' },
                                 loadingSiteData: 'Loading site data',
                                 actions: { close: 'Close', retry: 'Retry' },
+                                report: { retained: 'Showing data for {{period}}.' },
                                 durationMinutesSeconds: '{{minutes}}m {{seconds}}s',
                                 durationSeconds: '{{seconds}}s'
                             },
                             dashboard: { kpis: { pageviews: 'Pageviews', bounceRate: 'Bounce rate', avgDuration: 'Avg. duration' } },
                             annotations: en.annotations,
                             comparison: {
+                                vsLabel: 'vs.',
                                 reviewSiteNotes: en.comparison.reviewSiteNotes,
                                 betweenPeriods: en.comparison.betweenPeriods,
                                 openMetric: 'Compare {{metric}}',
@@ -221,6 +224,27 @@ describe('Dashboard', () => {
         fixture.detectChanges();
         await fixture.whenStable();
         expect(component['explicitComparison']()).toBe(true);
+    });
+
+    it('keeps both loaded periods and their comparison mode when a new baseline fails', async () => {
+        const ranges = TestBed.inject(ReportRangePreferencesService);
+        ranges.selectRange({ value: { value: 'thisWeek' } });
+        const fetch = vi.mocked(TestBed.inject(StatsService).fetchStats);
+        fetch.mockReturnValue(of(emptySiteStats({ comparison: { ...emptyStats(), total_conversions: 0 } })));
+        startTrackingSite();
+        await fixture.whenStable();
+        const current = formatCompactComparisonPeriod(component['seriesRange']()!, 'en-US');
+        const baseline = formatCompactComparisonPeriod(component['comparisonRange']()!, 'en-US');
+        const chart = fixture.nativeElement.querySelector('app-traffic-chart');
+        const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        fetch.mockReturnValueOnce(throwError(() => new Error('unavailable')));
+        ranges.comparison.set({ mode: 'custom', customCompareDates: [new Date(2020, 2, 5)] });
+        await fixture.whenStable();
+
+        expect(component['explicitComparison']()).toBe(false);
+        expect(fixture.nativeElement.querySelector('app-traffic-chart')).toBe(chart);
+        expect(fixture.nativeElement.querySelector('[data-testid="stats-load-error"]').textContent).toContain(`${current} vs. ${baseline}`);
+        log.mockRestore();
     });
 
     it('shows one note hint for a loaded custom comparison and removes it while loading or without a baseline', async () => {

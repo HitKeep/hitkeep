@@ -19,7 +19,7 @@ import { ProgressBarModule } from '@openng/optimus-ui/progressbar';
 import { TooltipModule } from '@openng/optimus-ui/tooltip';
 // Features
 import { SiteService } from '@features/sites/services/site.service';
-import { injectStatsQuery, type StatsQueryMode } from '@features/analytics/services/stats-query';
+import { formatStatsPeriods, injectStatsQuery, type StatsQueryMode } from '@features/analytics/services/stats-query';
 import { injectAIActivityQuery, type AIActivityQueryMode } from '@features/analytics/services/ai-activity-query';
 import { TrafficRecordsCard } from '@features/hits/components/traffic-records-card';
 import { RealtimeRefreshCoordinator, refreshWhenIdle } from '@services/realtime-refresh-coordinator.service';
@@ -151,11 +151,7 @@ export class Dashboard {
     protected readonly seriesRange = this.statsQuery.currentRange;
     protected readonly comparisonRange = this.statsQuery.comparisonRange;
     protected readonly statsFailed = this.statsQuery.failed;
-    protected readonly retainedPeriod = computed(() => {
-        this.activeLanguage();
-        const period = this.seriesRange();
-        return period ? formatCompactComparisonPeriod(period, this.localeService.getLocale()) : null;
-    });
+    protected readonly retainedPeriod = computed(() => formatStatsPeriods(this.seriesRange(), this.comparisonRange(), this.activeLanguage(), this.transloco.translate('comparison.vsLabel')));
     protected readonly comparisonPeriods = computed(() => {
         if (this.isShareMode() || this.liveMonitor() || this.isStatsLoading() || this.statsFailed()) return null;
         // StatsQuery clears the loaded periods on a site change. Also cover the
@@ -166,7 +162,8 @@ export class Dashboard {
         const baseline = this.comparisonRange();
         return current && baseline ? { siteId, current, baseline } : null;
     });
-    protected readonly explicitComparison = computed(() => !!this.comparisonRange() && (this.reportRange.comparison().mode !== 'previous' || !isPreviousPeriod(this.seriesRange(), this.comparisonRange())));
+    private readonly loadedExplicitComparison = signal(false);
+    protected readonly explicitComparison = computed(() => !!this.comparisonRange() && (this.loadedExplicitComparison() || !isPreviousPeriod(this.seriesRange(), this.comparisonRange())));
     protected readonly kpiUpdateKey = signal(0);
     protected selectedConversion = signal<ConversionSubject | null>(null, {
         equal: (a, b) => a?.kind === b?.kind && a?.id === b?.id && a?.name === b?.name
@@ -898,15 +895,19 @@ export class Dashboard {
         this.validationAfterResultSequence = this.statsQuery.lastResult()?.sequence ?? 0;
         const effectiveMode = mode === 'background' && this.stats() && !this.isStatsLoading() ? 'background' : 'blocking';
         const period = reportWindowBounds(request.window);
+        const selection = this.reportRange.comparison();
         this.statsQuery.load({
             siteId: request.siteId,
             ...period,
-            comparison: request.window === '5m' ? null : resolveComparison(period, this.reportRange.comparison(), this.reportRange.selectedRange().value),
+            comparison: request.window === '5m' ? null : resolveComparison(period, selection, this.reportRange.selectedRange().value),
             filters: request.filters,
             goalIds: request.subject?.kind === 'goal' ? [request.subject.id] : [],
             funnelIds: request.subject?.kind === 'funnel' ? [request.subject.id] : [],
             mode: effectiveMode,
-            onSuccess: effectiveMode === 'background' ? () => this.kpiUpdateKey.update((key) => key + 1) : undefined
+            onSuccess: () => {
+                this.loadedExplicitComparison.set(selection.mode !== 'previous');
+                if (effectiveMode === 'background') this.kpiUpdateKey.update((key) => key + 1);
+            }
         });
     }
 
