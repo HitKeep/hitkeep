@@ -291,8 +291,8 @@ export class Funnels {
         const completions = this.funnelSeries().reduce((sum, point) => sum + point.completions, 0);
         const comparisonEntries = this.comparisonFunnelSeries().reduce((sum, point) => sum + point.entries, 0);
         const comparisonCompletions = this.comparisonFunnelSeries().reduce((sum, point) => sum + point.completions, 0);
-        const rate = entries ? (completions / entries) * 100 : 0;
-        const comparisonRate = comparisonEntries ? (comparisonCompletions / comparisonEntries) * 100 : 0;
+        const rate = entries > 0 ? (completions / entries) * 100 : null;
+        const comparisonRate = comparisonEntries > 0 ? (comparisonCompletions / comparisonEntries) * 100 : null;
         const period = this.comparisonRange();
         return [
             {
@@ -312,7 +312,8 @@ export class Funnels {
             {
                 id: 'completion_rate',
                 label: this.transloco.translate('funnels.kpis.completionRate'),
-                value: rate,
+                value: rate ?? this.transloco.translate('comparison.unavailable'),
+                valueClass: rate === null ? 'text-sm font-medium text-muted-color break-words' : '',
                 loading: this.seriesLoading(),
                 format: KPI_PERCENT_FORMAT,
                 suffix: '%',
