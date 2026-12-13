@@ -44,7 +44,7 @@ import type { HitkeepChartSeries } from './hitkeep-chart-options';
                         [disabled]="missing().has(item.id)"
                         [attr.title]="missing().has(item.id) ? ('comparison.unavailable' | transloco) : onlyVisible() === item.id ? ('common.chartDesign.last' | transloco) : null"
                         [seriesColor]="item.color"
-                        [locked]="onlyVisible() === item.id"
+                        [locked]="missing().has(item.id) || onlyVisible() === item.id"
                         (toggled)="toggle(item)"
                     >
                         <span aria-hidden="true" class="hk-chart-key" [class.dashed]="item.muted" [class.dotted]="item.dashed && !item.muted"></span>

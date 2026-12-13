@@ -293,10 +293,12 @@ button:focus-visible,
     margin-inline-start: auto;
 }
 .date-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 8.5rem)) 2.75rem;
     align-items: end;
 }
 .date-field {
-    flex: 1 1 7.5rem;
+    min-width: 0;
     gap: 0.2rem;
     font-size: 0.75rem;
     color: var(--p-text-muted-color);
@@ -377,7 +379,6 @@ button:focus-visible,
         flex: 1 1 100%;
     }
     .date-pair {
-        display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 2.75rem;
     }
     .search-tools {

@@ -353,7 +353,7 @@ test("chart zoom updates the report URL, resets the preset, and replays exact bo
     await page.mouse.down();
     await page.mouse.move(end.x, end.y, { steps: 12 });
     await page.mouse.up();
-    await expect(page.getByRole("button", { name: "Reset zoom" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reset zoom", exact: true })).toBeVisible();
     const exact = new URL(page.url());
     const loaded = new URL((await response).url());
     for (const bound of ["from", "to"]) {
