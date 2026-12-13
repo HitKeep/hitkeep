@@ -35,7 +35,7 @@ interface ConsentControls {
 describe('OAuthConsentPage', () => {
     let fixture: ComponentFixture<OAuthConsentPage>;
     const oauth = { consent: vi.fn(), createSite: vi.fn() };
-    const accountMenu = { signOut: vi.fn() };
+    const accountMenu = { signOut: vi.fn(), signingOut: signal(false), signOutFailed: signal(false) };
 
     beforeEach(() => {
         oauth.consent.mockReset().mockReturnValue(of(preview()));

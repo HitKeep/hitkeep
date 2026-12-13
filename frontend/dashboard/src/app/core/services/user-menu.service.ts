@@ -3,28 +3,33 @@ import { injectActiveLang } from '@core/i18n/active-lang';
 import { Router } from '@angular/router';
 import { MenuItem } from '@openng/optimus-ui/api';
 import { TranslocoService } from '@jsverse/transloco';
-import { formatDurationInterval } from '@core/i18n/duration-format';
+import { formatDurationInterval, localeForLanguage } from '@core/i18n/duration-format';
 import { AuthService } from '@services/auth.service';
-import { catchError, finalize, of } from 'rxjs';
+import { catchError, of } from 'rxjs';
 
 @Service()
 export class UserMenuService {
     private router = inject(Router);
     private auth = inject(AuthService);
     private transloco = inject(TranslocoService);
-    private isSigningOut = false;
+    readonly signingOut = this.auth.signingOut;
+    readonly signOutFailed = this.auth.signOutFailed;
     private activeLanguage = injectActiveLang();
 
     readonly menuItems = computed<MenuItem[]>(() => {
         const language = this.activeLanguage();
         const session = this.auth.session();
-        const remainingSeconds = this.auth.sessionDisplayRemainingSeconds();
+        const expiry = session?.remembered && session.remember_expires_at ? Date.parse(session.remember_expires_at) : NaN;
         const sessionItems: MenuItem[] = session
             ? [
                   {
-                      label: this.transloco.translate(session.remembered ? 'userMenu.rememberedSessionStatus' : 'userMenu.sessionStatus', {
-                          remaining: formatDurationInterval(remainingSeconds, language)
-                      }),
+                      label: Number.isFinite(expiry)
+                          ? this.transloco.translate('userMenu.rememberedSessionStatus', {
+                                expiry: new Intl.DateTimeFormat(localeForLanguage(language), { dateStyle: 'medium', timeStyle: 'short' }).format(expiry)
+                            })
+                          : this.transloco.translate('userMenu.sessionStatus', {
+                                remaining: formatDurationInterval(this.auth.sessionDisplayRemainingSeconds(), language)
+                            }),
                       icon: 'pi pi-clock',
                       disabled: true
                   },
@@ -59,17 +64,7 @@ export class UserMenuService {
     });
 
     signOut() {
-        if (this.isSigningOut) return;
-        this.isSigningOut = true;
-        this.auth
-            .logout()
-            .pipe(
-                catchError(() => of(null)),
-                finalize(() => {
-                    this.isSigningOut = false;
-                })
-            )
-            .subscribe();
+        this.auth.logout().subscribe({ error: () => undefined });
     }
 
     private extendSession() {

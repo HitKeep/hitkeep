@@ -5,7 +5,7 @@ import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { compatForm } from '@angular/forms/signals/compat';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 
 import { nativeAuthReturnPath } from '@core/utils/native-auth';
 
@@ -34,10 +34,11 @@ export class ForgotPassword {
     private readonly route = inject(ActivatedRoute);
     protected readonly purchaseIntent = cloudPurchaseIntent(this.route.snapshot.queryParamMap.get('plan'), this.route.snapshot.queryParamMap.get('billing'));
     protected readonly loginQueryParams = (() => {
+        const language = this.route.snapshot.queryParamMap.has('lang') ? { lang: inject(TranslocoService).getActiveLang() } : {};
         const nativeReturn = nativeAuthReturnPath(this.route.snapshot.queryParamMap.get('returnUrl'));
-        if (nativeReturn) return { returnUrl: nativeReturn };
-        if (this.purchaseIntent.plan === 'free') return {};
-        const query = cloudPurchaseQuery(this.purchaseIntent);
+        if (nativeReturn) return { ...language, returnUrl: nativeReturn };
+        if (this.purchaseIntent.plan === 'free') return language;
+        const query = { ...language, ...cloudPurchaseQuery(this.purchaseIntent) };
         const reviewUrl = cloudBillingReviewUrl(this.purchaseIntent);
         return this.route.snapshot.queryParamMap.get('returnUrl') === reviewUrl ? { ...query, returnUrl: reviewUrl } : query;
     })();
@@ -53,6 +54,7 @@ export class ForgotPassword {
 
     onSubmit(event?: Event) {
         event?.preventDefault();
+        if (this.isLoading()) return;
         if (this.form().invalid()) {
             this.form.email().markAsTouched();
             this.document.getElementById('email')?.focus();

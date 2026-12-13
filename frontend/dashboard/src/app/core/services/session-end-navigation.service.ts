@@ -31,6 +31,11 @@ export class SessionEndNavigationService {
     private readonly document = inject(DOCUMENT);
     private navigationPending = false;
 
+    restartAfterAccountChange(): void {
+        // Drop the old dashboard's in-memory state without touching the other account's cookies.
+        this.document.defaultView?.location.replace(`${browserBasePath(this.document)}login`);
+    }
+
     navigateToLogin(reason: SessionEndReason, returnUrl?: string): void {
         if (this.navigationPending) return;
 

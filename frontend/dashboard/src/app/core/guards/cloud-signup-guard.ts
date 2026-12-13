@@ -4,21 +4,25 @@ import { CanActivateFn, Router } from '@angular/router';
 import { catchError, map, of, switchMap, timeout } from 'rxjs';
 
 import { SKIP_AUTH_REDIRECT } from '@core/interceptors/auth.interceptor';
-import { SystemStatus } from '@models/analytics.types';
+import { getBaseLanguage } from '@core/i18n/locale-utils';
+import { DASHBOARD_LANGUAGE_CODES } from '@core/i18n/supported-locales';
+import { AnalyticsService } from '@services/analytics.service';
 import { ApplicationErrorNavigationService, ROUTE_CRITICAL_REQUEST_TIMEOUT_MS } from '@services/application-error-navigation.service';
 import { AuthService } from '@services/auth.service';
+import { preparePublicAuth } from '@services/public-auth-startup';
 
-export const cloudSignupGuard: CanActivateFn = (_route, state) => {
+export const cloudSignupGuard: CanActivateFn = (route, state) => {
     const http = inject(HttpClient);
     const router = inject(Router);
     const auth = inject(AuthService);
     const applicationErrors = inject(ApplicationErrorNavigationService);
     const context = new HttpContext().set(SKIP_AUTH_REDIRECT, true);
 
-    return http.get<SystemStatus>('/api/status', { context }).pipe(
-        timeout({ first: ROUTE_CRITICAL_REQUEST_TIMEOUT_MS }),
+    const startup = preparePublicAuth(route, inject(AnalyticsService), auth);
+    return startup.status.pipe(
         switchMap((status) => {
             if (status.cloud?.hosted && status.cloud.signup_enabled) {
+                if (route.routeConfig?.path === 'signup') startup.social.subscribe();
                 return http.get('/api/user/profile', { context }).pipe(
                     timeout({ first: ROUTE_CRITICAL_REQUEST_TIMEOUT_MS }),
                     map(() => {
@@ -37,7 +41,9 @@ export const cloudSignupGuard: CanActivateFn = (_route, state) => {
             if (status.needs_setup) {
                 return of(router.createUrlTree(['/setup']));
             }
-            return of(router.createUrlTree(['/login']));
+            const language = getBaseLanguage(route.queryParamMap?.get('lang') ?? '');
+            const lang = DASHBOARD_LANGUAGE_CODES.find((code) => code === language);
+            return of(router.createUrlTree(['/login'], { queryParams: lang ? { lang } : null }));
         }),
         catchError((error: unknown) => of(applicationErrors.fromHttp(error, 'cloud-signup-status', state.url)))
     );

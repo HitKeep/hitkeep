@@ -1,4 +1,4 @@
-import { ApplicationConfig, inject, isDevMode, provideBrowserGlobalErrorListeners, provideEnvironmentInitializer, provideZonelessChangeDetection } from '@angular/core';
+import { ApplicationConfig, inject, isDevMode, provideAppInitializer, provideBrowserGlobalErrorListeners, provideEnvironmentInitializer, provideZonelessChangeDetection } from '@angular/core';
 import { provideRouter, withComponentInputBinding, withNavigationErrorHandler, withPreloading } from '@angular/router';
 import { provideOptimus } from '@openng/optimus-ui/config';
 import { en } from '@openng/optimus-ui-locale/js/en.js';
@@ -57,10 +57,13 @@ export const appConfig: ApplicationConfig = {
             defaultLocale: SOURCE_LOCALE,
             langToLocaleMapping: DASHBOARD_LOCALE_MAPPING
         }),
-        provideEnvironmentInitializer(() => inject(OptimusLocaleSyncService)),
-        provideEnvironmentInitializer(() => inject(DashboardTitleService)),
         provideEnvironmentInitializer(() => inject(PreferencesService)),
         provideEnvironmentInitializer(() => inject(ThemeManagerService)),
-        providePreloadUserLang()
+        // Select the URL/browser language before the first catalog subscribers run.
+        providePreloadUserLang(),
+        provideAppInitializer(() => {
+            inject(OptimusLocaleSyncService);
+            inject(DashboardTitleService);
+        })
     ]
 };

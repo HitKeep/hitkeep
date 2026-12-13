@@ -3399,7 +3399,7 @@
         "userSettings": "Configuración",
         "preferences": "Preferencias",
         "sessionStatus": "Sesión: quedan {{remaining}}",
-        "rememberedSessionStatus": "Recordarme: quedan {{remaining}}",
+        "rememberedSessionStatus": "Sesión activa hasta {{expiry}}",
         "extendSession": "Extender sesión",
         "signOut": "Cerrar sesión"
     },
@@ -3412,6 +3412,7 @@
         "warningDescription": "Se cerrará tu sesión en {{remaining}} si no la extiendes.",
         "policyDescription": "Esta instancia está configurada con sesiones del panel de {{duration}}.",
         "extendAction": "Mantener sesión",
+        "signOutFailed": "No se pudo confirmar el cierre de sesión. Es posible que tu sesión siga abierta en este dispositivo. Comprueba la conexión y vuelve a intentarlo.",
         "signOutAction": "Cerrar sesión",
         "extendError": "No pudimos extender la sesión. Vuelve a iniciar sesión si caduca."
     },
@@ -3433,7 +3434,10 @@
         "passwordRequired": "La contraseña es obligatoria.",
         "forgotPassword": "¿Olvidaste tu contraseña?",
         "rememberMe": "Recordarme",
-        "sessionHelp": "Mantiene la sesión iniciada en este dispositivo según la política de la instancia. HitKeep sigue mostrando avisos de caducidad y pide confirmación antes de extender cuando hace falta.",
+        "rememberForDays": "Mantener la sesión hasta {{days}} días",
+        "rememberOneDay": "Mantener la sesión hasta un día",
+        "sessionHelp": "Usa esta opción solo en un dispositivo personal.",
+        "passkeyCancelled": "El inicio de sesión con llave de acceso se canceló o caducó. Inténtalo de nuevo o elige otro método.",
         "signIn": "Iniciar sesión",
         "or": "o",
         "signInWithPasskey": "Iniciar sesión con passkey",

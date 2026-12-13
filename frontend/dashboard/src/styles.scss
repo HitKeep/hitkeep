@@ -370,6 +370,12 @@
 
 /* Shared auth pages (login/setup/password recovery) */
 .hk-auth-page {
+    --p-checkbox-border-color: var(--p-surface-500);
+    --p-inputtext-border-color: var(--p-surface-500);
+    --p-button-outlined-secondary-border-color: var(--p-surface-500);
+    --p-button-outlined-primary-color: var(--p-primary-color);
+    --p-button-outlined-primary-border-color: var(--p-primary-color);
+
     align-items: center;
     background: var(--p-surface-ground);
     display: flex;
@@ -377,6 +383,29 @@
     min-height: 100vh;
     padding: 1.25rem;
     transition: background-color 0.2s ease;
+}
+
+/* Use the darker brand shade for text and white-on-green actions in light mode. */
+:root:not(.p-dark) .hk-auth-page {
+    --p-primary-color: var(--p-primary-700);
+    --p-button-primary-background: var(--p-primary-700);
+    --p-button-primary-border-color: var(--p-primary-700);
+    --p-button-primary-hover-background: var(--p-primary-800);
+    --p-button-primary-hover-border-color: var(--p-primary-800);
+    --p-button-primary-active-background: var(--p-primary-900);
+    --p-button-primary-active-border-color: var(--p-primary-900);
+    --p-checkbox-checked-background: var(--p-primary-700);
+    --p-checkbox-checked-border-color: var(--p-primary-700);
+}
+
+.hk-auth-page .p-button {
+    min-height: 2.75rem;
+}
+
+.hk-auth-page :is(.p-button, .p-inputtext):focus-visible,
+.hk-auth-page .p-checkbox:has(input:focus-visible) {
+    outline: 2px solid var(--p-primary-color);
+    outline-offset: 2px;
 }
 
 .hk-auth-shell {

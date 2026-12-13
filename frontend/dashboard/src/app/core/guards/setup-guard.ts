@@ -1,23 +1,25 @@
-import { HttpClient, HttpContext } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-import { catchError, map, of, timeout } from 'rxjs';
+import { catchError, map, of } from 'rxjs';
 
-import { SKIP_AUTH_REDIRECT } from '@core/interceptors/auth.interceptor';
-import { SystemStatus } from '@models/analytics.types';
-import { ApplicationErrorNavigationService, ROUTE_CRITICAL_REQUEST_TIMEOUT_MS } from '@services/application-error-navigation.service';
+import { AnalyticsService } from '@services/analytics.service';
+import { ApplicationErrorNavigationService } from '@services/application-error-navigation.service';
+import { AuthService } from '@services/auth.service';
+import { preparePublicAuth } from '@services/public-auth-startup';
 
-export const setupGuard: CanActivateFn = (_route, state) => {
-    const http = inject(HttpClient);
+export const setupGuard: CanActivateFn = (route, state) => {
+    const analytics = inject(AnalyticsService);
     const router = inject(Router);
     const applicationErrors = inject(ApplicationErrorNavigationService);
 
     // Check if we are already on the setup page to avoid redirect loops
     const isSetupRoute = state.url.startsWith('/setup');
 
-    const context = new HttpContext().set(SKIP_AUTH_REDIRECT, true);
-    return http.get<SystemStatus>('/api/status', { context }).pipe(
-        timeout({ first: ROUTE_CRITICAL_REQUEST_TIMEOUT_MS }),
+    const login = route.routeConfig?.path === 'login' ? preparePublicAuth(route, analytics, inject(AuthService)) : null;
+    login?.social.subscribe();
+    login?.sso.subscribe();
+    const statusRequest = login?.status ?? analytics.getSystemStatus();
+    return statusRequest.pipe(
         map((status) => {
             if (status.needs_setup) {
                 return isSetupRoute ? true : router.createUrlTree(['/setup']);

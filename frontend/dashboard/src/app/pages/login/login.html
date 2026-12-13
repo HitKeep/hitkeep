@@ -4,7 +4,9 @@
             <header class="hk-auth-header">
                 <app-brand size="large" />
                 <h1 id="login-title" class="hk-auth-title">{{ "login.signIn" | transloco }}</h1>
+                @if (authMode() !== 'password') {
                 <p class="hk-auth-subtitle">{{ authSubtitleKey() | transloco }}</p>
+                }
             </header>
 
             <form (submit)="onSubmit($event)" class="hk-auth-form" novalidate>
@@ -14,7 +16,17 @@
                 <p-message severity="error" role="alert" aria-live="assertive">{{ errorMessageKey | transloco }}</p-message>
                 } @if (infoMessage(); as infoMessageKey) {
                 <p-message severity="success" icon="pi pi-envelope" role="status" aria-live="polite">{{ infoMessageKey | transloco }}</p-message>
-                } @if (!isMfaRequired()) { @if (authMethods().length > 0) {
+                } @if (passkeyNotice()) {
+                <p-message severity="info" role="status" aria-live="polite">{{ "login.passkeyCancelled" | transloco }}</p-message>
+                } @if (!isMfaRequired()) { @if (authMode() !== 'social') {
+                <div class="hk-remember">
+                    <p-checkbox [formControl]="loginForm.rememberMe().control()" [binary]="true" inputId="rememberMe" ariaLabelledBy="remember-label remember-help" />
+                    <label for="rememberMe">
+                        <span id="remember-label">@if (rememberDays(); as days) { {{ (days === 1 ? "login.rememberOneDay" : "login.rememberForDays") | transloco: { days } }} } @else { {{ "login.rememberMe" | transloco }} }</span>
+                        <span id="remember-help">{{ "login.sessionHelp" | transloco }}</span>
+                    </label>
+                </div>
+                } @if (authMethods().length > 0) {
                 <app-auth-methods [methods]="authMethods()" (methodSelected)="selectAuthMethod($event)" />
                 <app-auth-divider labelKey="login.or" />
                 }
@@ -24,6 +36,7 @@
                     <input
                         pInputText
                         id="email"
+                        (focus)="offerPasskeyAutofill()"
                         type="email"
                         inputmode="email"
                         autocapitalize="none"
@@ -60,26 +73,11 @@
                     }
                 </div>
 
-                <div class="flex items-center gap-2">
-                    <p-checkbox [formControl]="loginForm.rememberMe().control()" [binary]="true" inputId="rememberMe" [attr.aria-describedby]="'rememberMeHelp'" />
-                    <label for="rememberMe" class="text-sm text-[var(--p-text-color)] cursor-pointer select-none">{{ "login.rememberMe" | transloco }}</label>
-                    <p-button
-                        id="rememberMeHelp"
-                        type="button"
-                        icon="pi pi-question-circle"
-                        severity="secondary"
-                        size="small"
-                        [text]="true"
-                        [rounded]="true"
-                        [ariaLabel]="'login.sessionHelp' | transloco"
-                        [pTooltip]="'login.sessionHelp' | transloco"
-                        tooltipPosition="top"
-                    />
-                </div>
                 }
 
                 <p-button
                     [label]="primaryActionKey() | transloco"
+                    [outlined]="preferPasskey()"
                     type="submit"
                     [loading]="oauth.resuming() || (authMode() === 'sso' ? isSSOLoading() : isLoading())"
                     [fluid]="true"
@@ -97,7 +95,7 @@
                     <p-inputotp inputId="mfaCode" [formControl]="loginForm.mfaCode().control()" [length]="6" [integerOnly]="true" [invalid]="loginForm.mfaCode().touched() && loginForm.mfaCode().invalid()" />
                 </div>
 
-                <p-button [label]="'login.verifyTotp' | transloco" type="submit" [loading]="isLoading() || oauth.resuming()" [fluid]="true" [disabled]="oauth.resuming() || isLoading() || loginForm.mfaCode().invalid()" />
+                <p-button [label]="'login.verifyTotp' | transloco" type="submit" [loading]="isLoading() || oauth.resuming()" [fluid]="true" [disabled]="oauth.resuming() || isLoading() || isPasskeyLoading() || loginForm.mfaCode().invalid()" />
                 } @if (mfaHasFallback()) { @if (mfaShowsFallbackDivider()) {
                 <app-auth-divider labelKey="login.or" />
                 } @if (mfaHasRecoveryCode()) {
@@ -123,7 +121,7 @@
                     type="button"
                     [loading]="isLoading() || oauth.resuming()"
                     [fluid]="true"
-                    [disabled]="oauth.resuming() || isLoading() || loginForm.recoveryCode().invalid()"
+                    [disabled]="oauth.resuming() || isLoading() || isPasskeyLoading() || loginForm.recoveryCode().invalid()"
                     (onClick)="verifyRecoveryCodeMfa()"
                 />
                 } @if (mfaHasActionFallback()) {
@@ -134,6 +132,7 @@
                         [label]="'login.signInWithPasskey' | transloco"
                         type="button"
                         icon="pi pi-key"
+                        [ariaLabel]="'login.signInWithPasskey' | transloco"
                         severity="secondary"
                         [outlined]="true"
                         [fluid]="true"
@@ -162,16 +161,12 @@
 
         <footer class="hk-auth-footer">
             @if (showSignupLink()) {
-            <p class="hk-auth-footer-text">
+            <p class="hk-auth-footer-text flex flex-wrap items-center justify-center gap-x-1 mb-2">
                 <span>{{ "login.cloudSignupPrompt" | transloco }}</span>
                 <a routerLink="/signup" [queryParams]="signupQueryParams" class="hk-auth-link">{{ "login.cloudSignupAction" | transloco }}</a>
             </p>
             }
-            <p class="hk-auth-footer-text">
-                <span aria-hidden="true">&copy;</span>
-                <span>{{ currentYear }} </span>
-                <span>{{ "login.footerRights" | transloco }}</span>
-            </p>
+            <p class="hk-auth-footer-text">&copy; {{ currentYear }} {{ "login.footerRights" | transloco }}</p>
         </footer>
     </section>
 </main>

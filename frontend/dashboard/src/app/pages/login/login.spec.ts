@@ -104,6 +104,7 @@ describe('Login', () => {
                 of({
                     needs_setup: false,
                     version: 'v2.0.0',
+                    remember_me_duration_days: 30,
                     cloud: {
                         hosted: true,
                         signup_enabled: true,
@@ -441,7 +442,8 @@ describe('Login', () => {
         expect(component['authMode']()).toBe('sso');
         expect(element.querySelector('#email')).toBeTruthy();
         expect(element.querySelector('#password')).toBeNull();
-        expect(element.querySelector('#rememberMe')).toBeNull();
+        expect(element.querySelector<HTMLInputElement>('#rememberMe')?.checked).toBe(false);
+        expect(element.querySelector('#remember-label')?.textContent).toContain('login.rememberForDays');
         expect(element.querySelector('p-button[data-auth-method="password"]')).toBeTruthy();
         expect(element.querySelector<HTMLButtonElement>('button[type="submit"]')?.textContent).toContain('login.continueWithSSO');
     });
@@ -502,6 +504,18 @@ describe('Login', () => {
             remember_me: false
         });
         expect(authMock.login).not.toHaveBeenCalled();
+    });
+
+    it('waits for user intent after sign-out on a known passkey device', () => {
+        window.localStorage.setItem('hitkeep.passkey.used_on_device', '1');
+        try {
+            component['isPasskeySupported'].set(true);
+            component['sessionEndReason'].set('signed-out');
+            expect(component['shouldAttemptConditionalPasskey']()).toBe(false);
+            expect(component['shouldAttemptConditionalPasskey'](true)).toBe(true);
+        } finally {
+            window.localStorage.removeItem('hitkeep.passkey.used_on_device');
+        }
     });
 
     it('does not start conditional passkey mediation in SSO mode', () => {
@@ -638,6 +652,76 @@ describe('Login', () => {
         });
         await fixture.whenStable();
         expect((fixture.nativeElement as HTMLElement).querySelector('.hk-auth-footer a[href$="/signup"]')).toBeNull();
+    });
+
+    it('offers one unchecked choice before all methods and uses the instance duration', async () => {
+        component['isPasskeySupported'].set(true);
+        component['rememberDays'].set(1);
+        await fixture.whenStable();
+        const host = fixture.nativeElement as HTMLElement;
+        const choice = host.querySelector<HTMLInputElement>('#rememberMe')!;
+        expect(choice.checked).toBe(false);
+        expect(host.querySelector('#remember-label')?.textContent).toContain('login.rememberOneDay');
+        const firstMethod = host.querySelector('[data-auth-method]')!;
+        expect(firstMethod.getAttribute('data-auth-method')).toBe('passkey');
+        expect(choice.compareDocumentPosition(firstMethod) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(host.querySelector('#email')?.getAttribute('autocomplete')).toBe('username webauthn');
+    });
+
+    it('does not start a challenge when conditional mediation is unavailable', async () => {
+        vi.stubGlobal('PublicKeyCredential', { isConditionalMediationAvailable: async () => false });
+        try {
+            await component['startConditionalPasskeyLogin']();
+            expect(authMock.startPasskeyLogin).not.toHaveBeenCalled();
+            expect(component['passkeyNotice']()).toBe(false);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('cancels pending autofill discovery when leaving the route', async () => {
+        vi.stubGlobal('PublicKeyCredential', { isConditionalMediationAvailable: async () => true });
+        try {
+            const pending = component['startConditionalPasskeyLogin']();
+            fixture.destroy();
+            await pending;
+            expect(authMock.startPasskeyLogin).not.toHaveBeenCalled();
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('treats a dismissed chooser as retryable and releases the form', async () => {
+        component['isPasskeySupported'].set(true);
+        const get = vi.fn().mockRejectedValue(new DOMException('Cancelled', 'NotAllowedError'));
+        vi.stubGlobal('navigator', { credentials: { get } });
+        try {
+            const start = of({ challenge_token: 'test', publicKey: { challenge: 'AQID', timeout: 30000 } });
+            authMock.startPasskeyLogin.mockReturnValueOnce(start).mockReturnValueOnce(start);
+            await Promise.all([component['onPasskeyLogin'](), component['onPasskeyLogin']()]);
+            expect(get).toHaveBeenCalledTimes(1);
+            expect(component['isPasskeyLoading']()).toBe(false);
+            expect(component['passkeyNotice']()).toBe(true);
+            expect(component['errorMessage']()).toBeNull();
+            await component['onPasskeyLogin']();
+            expect(get).toHaveBeenCalledTimes(2);
+            expect(authMock.finishPasskeyLogin).not.toHaveBeenCalled();
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('discards expired challenges before switching from autofill to the chooser', async () => {
+        const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+        try {
+            authMock.startPasskeyLogin.mockReturnValueOnce(of({ challenge_token: 'old', publicKey: { challenge: 'AQID', timeout: 30000 } }));
+            await component['getStandalonePasskeyStart']();
+            now.mockReturnValue(31000);
+            await component['getStandalonePasskeyStart']();
+            expect(authMock.startPasskeyLogin).toHaveBeenCalledTimes(2);
+        } finally {
+            now.mockRestore();
+        }
     });
 
     it('reuses a single passkey start request for concurrent standalone login attempts', async () => {

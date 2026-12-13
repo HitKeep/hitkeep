@@ -63,15 +63,20 @@ describe('dashboard language activation', () => {
         expect([transloco.getActiveLang(), root.lang, root.dir]).toEqual(['fr', 'fr-FR', 'ltr']);
     });
 
-    it('loads the supported signup language before the browser preference', async () => {
+    it.each([
+        ['/signup?lang=pt', 'pt', 'pt'],
+        ['/login?lang=pt_BR', 'pt', 'pt-BR'],
+        ['/login?lang=unknown', 'fr', 'fr']
+    ])('loads only the selected startup catalog on %s', async (url, language, documentLanguage) => {
         const previous = location.href;
         try {
-            history.replaceState(null, '', '/signup?lang=pt');
+            history.replaceState(null, '', url);
             vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['fr']);
             const bootstrap = TestBed.runInInjectionContext(preloadUserLang);
-            http.expectOne('/i18n/pt.json').flush({});
+            http.expectOne(`/i18n/${language}.json`).flush({});
             await bootstrap;
-            expect(transloco.getActiveLang()).toBe('pt');
+            TestBed.tick();
+            expect([transloco.getActiveLang(), root.lang]).toEqual([language, documentLanguage]);
         } finally {
             history.replaceState(null, '', previous);
         }
