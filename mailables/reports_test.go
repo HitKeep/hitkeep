@@ -350,7 +350,7 @@ func TestWeeklyReportRequiresVerifiedDatesAndTotal(t *testing.T) {
 	}
 	weekly := report(period)
 	days := weekly.Content.(siteSummary).Days
-	if len(days) != 7 || days[2].Height != 0 || days[3].Label != "Fri" || !days[3].Peak || days[3].Height != 94 || !strings.Contains(weekly.Body, "Sep 25") {
+	if len(days) != 7 || days[1].Height != 75 || days[2].Height != 0 || days[3].Label != "Fri" || !days[3].Peak || days[3].Height != 100 || !strings.Contains(weekly.Body, "Sep 25") {
 		t.Fatalf("unexpected weekly chart: %+v, %s", days, weekly.Body)
 	}
 	rendered, err := mailer.Render(weekly, mailer.RenderOptions{})
