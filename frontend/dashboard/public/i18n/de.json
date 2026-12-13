@@ -3990,6 +3990,7 @@
             },
             "actions": {
                 "refresh": "Aktualisieren",
+                "refreshProperties": "Properties aktualisieren",
                 "docs": "Einrichtungsanleitung",
                 "connect": "Verbinden",
                 "reconnect": "Erneut verbinden",
@@ -4028,11 +4029,14 @@
             },
             "states": {
                 "missingCredentials": "OAuth-Zugangsdaten erforderlich.",
+                "reconnectCredentials": "Um die Verbindung zu Google wiederherzustellen, muss OAuth auf dem Server konfiguriert sein.",
                 "connected": "Verbunden.",
                 "disconnected": "Nicht verbunden.",
                 "propertyMapped": "{{property}} ist zugeordnet.",
                 "propertyUnmapped": "Keine Property zugeordnet.",
                 "loadingMapping": "Zuordnung wird geladen.",
+                "loadingProperties": "Properties werden aktualisiert…",
+                "propertiesRefreshed": "Property-Liste aktualisiert.",
                 "noProperties": "Keine Properties zurückgegeben.",
                 "noMatchingProperties": "Keine passenden Search-Console-Properties für diese Site.",
                 "noSite": "Zuerst Site wählen.",
@@ -4040,7 +4044,8 @@
                 "noMappingSync": "Ordne zuerst eine Search-Console-Property zu.",
                 "syncRequested": "Sync angefordert.",
                 "disconnectSuccess": "Getrennt.",
-                "reconnectHint": "Verbinde Search Console erneut, um den Zugriff wiederherzustellen."
+                "reconnectHint": "Verbinde Search Console erneut, um den Zugriff wiederherzustellen.",
+                "reconnectAfterSetup": "Sobald OAuth auf dem Server konfiguriert ist, verbinde dich erneut, um den Zugriff zu erneuern."
             },
             "confirm": {
                 "disconnectMessage": "Wenn du die Verbindung trennst, stoppen die Importe für alle Sites, die diese Teamverbindung nutzen. Importierte Daten bleiben verfügbar.",
@@ -4054,6 +4059,7 @@
                 "connect": "Verbindung fehlgeschlagen.",
                 "disconnect": "Trennen fehlgeschlagen.",
                 "properties": "Properties nicht verfügbar.",
+                "propertiesChanged": "Die Verbindung oder die Liste hat sich geändert. Aktualisiere die Properties und versuche es erneut.",
                 "apiDisabled": "Search-Console-API aktivieren und aktualisieren.",
                 "reconnect": "Verbinde Search Console erneut, um den Zugriff wiederherzustellen.",
                 "propertyAccess": "Property-Zugriff verloren.",

@@ -3990,6 +3990,7 @@
             },
             "actions": {
                 "refresh": "Actualiser",
+                "refreshProperties": "Actualiser les propriétés",
                 "docs": "Guide de configuration",
                 "connect": "Connecter",
                 "reconnect": "Reconnecter",
@@ -4028,11 +4029,14 @@
             },
             "states": {
                 "missingCredentials": "Identifiants OAuth requis.",
+                "reconnectCredentials": "La reconnexion à Google nécessite la configuration d’OAuth sur le serveur.",
                 "connected": "Connecté.",
                 "disconnected": "Déconnecté.",
                 "propertyMapped": "Associé à {{property}}.",
                 "propertyUnmapped": "Aucune propriété associée.",
                 "loadingMapping": "Chargement de l’association.",
+                "loadingProperties": "Actualisation des propriétés…",
+                "propertiesRefreshed": "Liste des propriétés actualisée.",
                 "noProperties": "Aucune propriété retournée.",
                 "noMatchingProperties": "Aucune propriété Search Console ne correspond à ce site.",
                 "noSite": "Sélectionnez d’abord un site.",
@@ -4040,7 +4044,8 @@
                 "noMappingSync": "Associez d’abord une propriété Search Console.",
                 "syncRequested": "Synchronisation demandée.",
                 "disconnectSuccess": "Déconnecté.",
-                "reconnectHint": "Reconnectez-vous pour rétablir l’accès."
+                "reconnectHint": "Reconnectez-vous pour rétablir l’accès.",
+                "reconnectAfterSetup": "Une fois OAuth configuré sur le serveur, reconnectez-vous pour renouveler l’accès."
             },
             "confirm": {
                 "disconnectMessage": "La déconnexion arrête les imports pour tous les sites utilisant cette connexion de l’équipe. Les données importées restent disponibles.",
@@ -4054,6 +4059,7 @@
                 "connect": "Connexion échouée.",
                 "disconnect": "Déconnexion échouée.",
                 "properties": "Propriétés indisponibles.",
+                "propertiesChanged": "La connexion ou la liste a changé. Actualisez les propriétés pour réessayer.",
                 "apiDisabled": "Activez l’API Search Console, puis actualisez.",
                 "reconnect": "Reconnectez-vous pour rétablir l’accès.",
                 "propertyAccess": "Accès à la propriété perdu.",

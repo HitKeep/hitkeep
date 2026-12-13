@@ -3990,6 +3990,7 @@
             },
             "actions": {
                 "refresh": "Vernieuwen",
+                "refreshProperties": "Property’s vernieuwen",
                 "docs": "Configuratiehandleiding",
                 "connect": "Verbinden",
                 "reconnect": "Opnieuw verbinden",
@@ -4028,11 +4029,14 @@
             },
             "states": {
                 "missingCredentials": "OAuth-gegevens vereist.",
+                "reconnectCredentials": "Om opnieuw verbinding te maken met Google moet OAuth op de server zijn ingesteld.",
                 "connected": "Verbonden.",
                 "disconnected": "Niet verbonden.",
                 "propertyMapped": "Gekoppeld aan {{property}}.",
                 "propertyUnmapped": "Geen property gekoppeld.",
                 "loadingMapping": "Koppeling laden…",
+                "loadingProperties": "Property’s worden vernieuwd…",
+                "propertiesRefreshed": "Lijst met property’s vernieuwd.",
                 "noProperties": "Geen property’s gevonden.",
                 "noMatchingProperties": "Geen Search Console-property gevonden voor deze site.",
                 "noSite": "Selecteer eerst een site.",
@@ -4040,7 +4044,8 @@
                 "noMappingSync": "Koppel eerst een Search Console-property om te synchroniseren.",
                 "syncRequested": "Synchronisatie aangevraagd.",
                 "disconnectSuccess": "Verbinding verbroken.",
-                "reconnectHint": "Maak opnieuw verbinding om de toegang te vernieuwen."
+                "reconnectHint": "Maak opnieuw verbinding om de toegang te vernieuwen.",
+                "reconnectAfterSetup": "Maak opnieuw verbinding om de toegang te vernieuwen zodra OAuth op de server is ingesteld."
             },
             "confirm": {
                 "disconnectMessage": "Als je de verbinding verbreekt, stopt de import voor alle sites die deze teamverbinding gebruiken. Geïmporteerde gegevens blijven beschikbaar.",
@@ -4054,6 +4059,7 @@
                 "connect": "Verbinding mislukt.",
                 "disconnect": "De verbinding kon niet worden verbroken.",
                 "properties": "Property’s niet beschikbaar.",
+                "propertiesChanged": "De verbinding of de lijst is gewijzigd. Vernieuw de property’s om het opnieuw te proberen.",
                 "apiDisabled": "Schakel de Search Console API in en vernieuw de pagina.",
                 "reconnect": "Maak opnieuw verbinding om de toegang te vernieuwen.",
                 "propertyAccess": "Geen toegang meer tot de property.",

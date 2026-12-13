@@ -3990,6 +3990,7 @@
             },
             "actions": {
                 "refresh": "Actualizar",
+                "refreshProperties": "Actualizar propiedades",
                 "docs": "Guía de configuración",
                 "connect": "Conectar",
                 "reconnect": "Reconectar",
@@ -4028,11 +4029,14 @@
             },
             "states": {
                 "missingCredentials": "Credenciales OAuth requeridas.",
+                "reconnectCredentials": "Para volver a conectar con Google, debes configurar OAuth en el servidor.",
                 "connected": "Conectado.",
                 "disconnected": "Desconectado.",
                 "propertyMapped": "Asignado a {{property}}.",
                 "propertyUnmapped": "Sin propiedad asignada.",
                 "loadingMapping": "Cargando asignación.",
+                "loadingProperties": "Actualizando propiedades…",
+                "propertiesRefreshed": "Lista de propiedades actualizada.",
                 "noProperties": "No se devolvieron propiedades.",
                 "noMatchingProperties": "No hay propiedades de Search Console que coincidan con este sitio.",
                 "noSite": "Selecciona un sitio primero.",
@@ -4040,7 +4044,8 @@
                 "noMappingSync": "Asigna una propiedad de Search Console antes de sincronizar.",
                 "syncRequested": "Sincronización solicitada.",
                 "disconnectSuccess": "Desconectado.",
-                "reconnectHint": "Reconecta para renovar el acceso."
+                "reconnectHint": "Reconecta para renovar el acceso.",
+                "reconnectAfterSetup": "Una vez configurado OAuth en el servidor, vuelve a conectar para renovar el acceso."
             },
             "confirm": {
                 "disconnectMessage": "Al desconectar, se detienen las importaciones de todos los sitios que usan esta conexión del equipo. Los datos importados siguen disponibles.",
@@ -4054,6 +4059,7 @@
                 "connect": "Conexión fallida.",
                 "disconnect": "Desconexión fallida.",
                 "properties": "Propiedades no disponibles.",
+                "propertiesChanged": "La conexión o la lista ha cambiado. Actualiza las propiedades para volver a intentarlo.",
                 "apiDisabled": "Activa la API de Search Console y actualiza.",
                 "reconnect": "Reconecta para renovar el acceso.",
                 "propertyAccess": "Se perdió el acceso a la propiedad.",

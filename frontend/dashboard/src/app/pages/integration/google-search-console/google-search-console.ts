@@ -24,6 +24,11 @@ interface GoogleSearchConsoleNotice {
     key: string;
 }
 
+interface PropertyRequest {
+    scope: SearchConsoleScope;
+    picker: boolean;
+}
+
 @Component({
     selector: 'app-google-search-console-page',
     imports: [FormsModule, InputTextModule, RelativeDateTime, SettingsCard, ButtonModule, ConfirmDialogModule, MessageModule, SelectModule, TagModule, TooltipModule, TranslocoPipe],
@@ -43,20 +48,19 @@ export class GoogleSearchConsolePage {
         return scope?.manageTeam || scope?.manageSite ? scope : null;
     });
     private readonly refresh = signal(0);
+    private readonly connectionRead = computed(() => ({ scope: this.scope(), refresh: this.refresh() }));
     private mutations = new Subscription();
-    protected readonly status = linkedSignal({ source: this.scope, computation: (): GoogleSearchConsoleStatus | null => null });
-    protected readonly properties = signal<GoogleSearchConsoleProperty[]>([]);
-    protected readonly selectedPropertyURI = signal('');
+    protected readonly status = linkedSignal({ source: this.connectionRead, computation: (): GoogleSearchConsoleStatus | null => null });
     protected readonly loading = signal(false);
-    protected readonly propertyLoading = signal(false);
     protected readonly actionBusy = signal(false);
     protected readonly propertyActionBusy = signal(false);
     protected readonly syncActionBusy = signal(false);
     protected readonly errorKey = signal<string | null>(null);
     protected readonly propertyErrorKey = signal<string | null>(null);
     protected readonly syncActionErrorKey = signal<string | null>(null);
-    protected readonly notice = signal<GoogleSearchConsoleNotice | null>(null);
-    protected readonly busy = computed(() => this.actionBusy() || this.propertyActionBusy() || this.syncActionBusy());
+    private readonly notice = signal<GoogleSearchConsoleNotice | null>(null);
+    protected readonly mutating = computed(() => this.actionBusy() || this.propertyActionBusy() || this.syncActionBusy());
+    protected readonly busy = computed<boolean>(() => this.mutating() || this.propertyLoading());
     private readonly state = injectSearchConsoleMapping(
         this.scope,
         this.refresh,
@@ -79,7 +83,10 @@ export class GoogleSearchConsolePage {
 
     protected readonly stateMessageKey = computed(() => {
         const status = this.status();
-        if (status?.status === 'credentials_missing' || (status?.status === 'connected' && !status.configured)) {
+        if (status?.connected && !status.configured) {
+            return 'integration.googleSearchConsole.states.reconnectCredentials';
+        }
+        if (status?.status === 'credentials_missing') {
             return 'integration.googleSearchConsole.states.missingCredentials';
         }
         if (!status?.status || status.status === 'connected') {
@@ -95,25 +102,41 @@ export class GoogleSearchConsolePage {
         if (this.mapping()?.mapped) {
             return 'integration.googleSearchConsole.states.propertyMapped';
         }
-        if (this.showPropertyPicker() && this.scope()?.manageTeam && this.properties().length === 0 && !this.propertyLoading() && !this.propertyErrorKey()) {
-            return 'integration.googleSearchConsole.states.noProperties';
-        }
-        if (this.showPropertyPicker() && this.scope()?.manageTeam && this.compatibleProperties().length === 0 && !this.propertyLoading() && !this.propertyErrorKey()) {
-            return 'integration.googleSearchConsole.states.noMatchingProperties';
+        const result = this.propertyResult();
+        if (result && !result.matches.length) {
+            return result.empty ? 'integration.googleSearchConsole.states.noProperties' : 'integration.googleSearchConsole.states.noMatchingProperties';
         }
         return 'integration.googleSearchConsole.states.propertyUnmapped';
     });
 
-    protected readonly canManageMapping = computed(() => !!this.scope()?.manageSite && !!this.mapping()?.can_manage && !this.mappingError() && !this.mappingLoading() && (!this.scope()?.manageTeam || !!this.status()?.connected));
+    private readonly mappingReady = computed(() => !!this.mapping() && !this.mappingError() && !this.mappingLoading());
+    protected readonly canManageMapping = computed(() => !!this.scope()?.manageSite && !!this.mapping()?.can_manage && this.mappingReady() && (!this.scope()?.manageTeam || !!this.status()?.connected));
     protected readonly domainProperty = computed(() => (this.mapping()?.property_uri || this.selectedPropertyURI()).toLowerCase().startsWith('sc-domain:'));
-    protected readonly showPropertyPicker = computed(() => Boolean(this.canManageMapping() && !this.mapping()?.mapped));
-    protected readonly compatibleProperties = computed(() => filterGoogleSearchConsolePropertiesForSite(this.properties(), this.activeSite()?.domain));
-    protected readonly propertyOptions = computed(() => this.compatibleProperties().map((property) => ({ label: property.uri, value: property.uri })));
+    protected readonly canRefreshProperties = computed(() => !!this.scope()?.manageTeam && !!this.status()?.connected && !!this.status()?.can_manage && this.mappingReady());
+    protected readonly showPropertyPicker = computed(() => this.canManageMapping() && !this.mapping()?.mapped && (!this.scope()?.manageTeam || this.canRefreshProperties()));
+
+    // Every status read invalidates the previous list, even if a new grant has
+    // the same account label and timestamp. Only an eligible picker lists on load.
+    private readonly propertyRequest = linkedSignal((): PropertyRequest | null => {
+        const { scope } = this.connectionRead();
+        const status = this.status();
+        return scope && status?.can_manage && this.canRefreshProperties() && this.showPropertyPicker() ? { scope, picker: true } : null;
+    });
+    private readonly propertyResult = linkedSignal({
+        source: this.propertyRequest,
+        computation: (): { matches: GoogleSearchConsoleProperty[]; empty: boolean } | null => null
+    });
+    protected readonly propertyLoading = computed(() => !!this.propertyRequest() && !this.propertyResult());
+    protected readonly propertyOptions = computed(() => (this.propertyResult()?.matches ?? []).map((property) => ({ label: property.uri, value: property.uri })));
+    protected readonly selectedPropertyURI = linkedSignal(() => {
+        this.connectionRead();
+        return this.propertyOptions()[0]?.value ?? '';
+    });
     protected readonly canMapSelectedProperty = computed(() => {
         const selected = this.selectedPropertyURI();
         if (!this.showPropertyPicker() || this.propertyLoading()) return false;
         if (!this.scope()?.manageTeam) return googleSearchConsolePropertyMatchesSite(this.activeSite()?.domain, selected);
-        return Boolean(selected && this.compatibleProperties().some((property) => property.uri === selected));
+        return Boolean(selected && this.propertyOptions().some((property) => property.value === selected));
     });
 
     protected readonly syncStatus = computed(() => this.mapping()?.sync_status ?? null);
@@ -184,10 +207,16 @@ export class GoogleSearchConsolePage {
     });
 
     protected readonly syncErrorKey = computed(() => syncFailureKey(this.syncStatus()));
+    protected readonly visibleNotice = computed(() => {
+        const notice = this.notice();
+        return notice?.key === 'integration.googleSearchConsole.states.syncRequested' && this.syncErrorKey() ? null : notice;
+    });
 
-    protected readonly showReconnectHint = computed(() => {
+    protected readonly reconnectHintKey = computed(() => {
+        const status = this.status();
         const category = this.syncStatus()?.last_error_category;
-        return category === 'authorization_revoked' || category === 'token_refresh_failed' || category === 'credentials_invalid';
+        if (!status?.connected || (category !== 'authorization_revoked' && category !== 'token_refresh_failed' && category !== 'credentials_invalid')) return null;
+        return status.configured ? 'integration.googleSearchConsole.states.reconnectHint' : 'integration.googleSearchConsole.states.reconnectAfterSetup';
     });
 
     constructor() {
@@ -201,14 +230,12 @@ export class GoogleSearchConsolePage {
             this.notice.set(null);
             this.propertyErrorKey.set(null);
             this.syncActionErrorKey.set(null);
-            this.selectedPropertyURI.set('');
         });
 
         effect((cleanup) => {
-            const scope = this.scope();
-            this.refresh();
+            const read = this.connectionRead();
+            const { scope } = read;
             this.errorKey.set(null);
-            this.status.set(null);
             this.loading.set(!!scope?.manageTeam);
             if (!scope?.manageTeam) return;
             const request = untracked(() =>
@@ -216,40 +243,56 @@ export class GoogleSearchConsolePage {
                     .getStatus(scope.teamId)
                     .pipe(
                         timeout(30000),
-                        finalize(() => this.loading.set(false))
+                        finalize(() => {
+                            if (read === this.connectionRead()) this.loading.set(false);
+                        })
                     )
                     .subscribe({
                         next: (status) => {
-                            if (scope === this.scope()) this.status.set(status);
+                            if (read === this.connectionRead()) this.status.set(status);
                         },
-                        error: () => this.errorKey.set('integration.googleSearchConsole.errors.load')
+                        error: () => {
+                            if (read === this.connectionRead()) this.errorKey.set('integration.googleSearchConsole.errors.load');
+                        }
                     })
             );
             cleanup(() => request.unsubscribe());
         });
 
         effect((cleanup) => {
-            const scope = this.scope();
-            const list = !!scope?.manageTeam && this.showPropertyPicker() && !!this.status()?.can_manage;
-            this.properties.set([]);
-            this.propertyLoading.set(list);
-            if (!scope || !list) return;
-            this.selectedPropertyURI.set('');
+            const list = this.propertyRequest();
+            if (!list) return;
             this.propertyErrorKey.set(null);
             const request = untracked(() =>
                 this.integration
-                    .listProperties(scope.teamId)
-                    .pipe(
-                        timeout(30000),
-                        finalize(() => this.propertyLoading.set(false))
-                    )
+                    .listProperties(list.scope.teamId)
+                    .pipe(timeout(30000))
                     .subscribe({
                         next: (response) => {
-                            if (scope !== this.scope()) return;
-                            this.properties.set(response.properties);
-                            this.selectedPropertyURI.set(this.compatibleProperties()[0]?.uri ?? '');
+                            if (list !== this.propertyRequest()) return;
+                            if (!list.picker) {
+                                // Only the site mapping can report this site's current
+                                // permission. Never expose the account list here.
+                                this.propertyRequest.set(null);
+                                this.notice.set({ kind: 'success', key: 'integration.googleSearchConsole.states.propertiesRefreshed' });
+                                this.refresh.update((value) => value + 1);
+                                return;
+                            }
+                            this.propertyResult.set({
+                                matches: filterGoogleSearchConsolePropertiesForSite(response.properties, list.scope.site.domain),
+                                empty: response.properties.length === 0
+                            });
                         },
-                        error: (error: unknown) => this.propertyErrorKey.set(googleSearchConsolePropertyErrorKey(error))
+                        error: (error: unknown) => {
+                            if (list !== this.propertyRequest()) return;
+                            this.propertyRequest.set(null);
+                            if (error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403 || error.error?.code === 'not_connected')) {
+                                this.status.set(null);
+                                this.errorKey.set(error.status === 412 ? 'integration.googleSearchConsole.states.disconnected' : 'searchConsole.states.denied');
+                                return;
+                            }
+                            this.propertyErrorKey.set(googleSearchConsolePropertyErrorKey(error, !!this.status()?.configured));
+                        }
                     })
             );
             cleanup(() => request.unsubscribe());
@@ -257,10 +300,23 @@ export class GoogleSearchConsolePage {
     }
 
     protected loadStatus(): void {
-        if (this.busy()) return;
+        if (this.mutating() || this.loading() || this.mappingLoading()) return;
+        this.notice.set(null);
         this.propertyErrorKey.set(null);
         this.syncActionErrorKey.set(null);
         this.refresh.update((value) => value + 1);
+    }
+
+    protected refreshProperties(): void {
+        const scope = this.scope();
+        if (!scope || !this.canRefreshProperties() || this.busy()) return;
+        if (this.showPropertyPicker()) {
+            // Recheck the connection before offering choices after a conflict.
+            this.loadStatus();
+            return;
+        }
+        this.notice.set(null);
+        this.propertyRequest.set({ scope, picker: false });
     }
 
     protected connect(): void {
@@ -279,14 +335,18 @@ export class GoogleSearchConsolePage {
                     next: (response) => {
                         if (scope === this.scope()) window.location.assign(response.auth_url);
                     },
-                    error: () => this.errorKey.set('integration.googleSearchConsole.errors.connect')
+                    error: () => {
+                        if (scope === this.scope()) this.errorKey.set('integration.googleSearchConsole.errors.connect');
+                    }
                 })
         );
     }
 
     protected confirmDisconnect(): void {
-        const scope = this.scope();
-        if (!scope?.manageTeam || !this.status()?.can_manage || !this.status()?.connected || this.busy()) return;
+        const read = this.connectionRead();
+        const { scope } = read;
+        const status = this.status();
+        if (!scope?.manageTeam || !status?.can_manage || !status.connected || this.busy()) return;
         this.confirmation.confirm({
             message: this.transloco.translate('integration.googleSearchConsole.confirm.disconnectMessage'),
             header: this.transloco.translate('integration.googleSearchConsole.actions.confirmDisconnect'),
@@ -294,7 +354,7 @@ export class GoogleSearchConsolePage {
             rejectButtonProps: dialogCancelButton(this.transloco.translate('common.actions.cancel')),
             acceptButtonProps: dialogDangerButton(this.transloco.translate('integration.googleSearchConsole.confirm.disconnectAccept')),
             accept: () => {
-                if (scope !== this.scope() || !this.status()?.can_manage || !this.status()?.connected || this.busy()) return;
+                if (read !== this.connectionRead() || status !== this.status() || this.busy()) return;
                 this.actionBusy.set(true);
                 this.errorKey.set(null);
                 this.mutations.add(
@@ -310,7 +370,9 @@ export class GoogleSearchConsolePage {
                                 this.notice.set({ kind: 'success', key: 'integration.googleSearchConsole.states.disconnectSuccess' });
                                 this.refresh.update((value) => value + 1);
                             },
-                            error: () => this.errorKey.set('integration.googleSearchConsole.errors.disconnect')
+                            error: () => {
+                                if (scope === this.scope()) this.errorKey.set('integration.googleSearchConsole.errors.disconnect');
+                            }
                         })
                 );
             }
@@ -318,6 +380,7 @@ export class GoogleSearchConsolePage {
     }
 
     protected selectProperty(propertyURI: string): void {
+        if (!this.showPropertyPicker() || this.busy()) return;
         this.selectedPropertyURI.set(propertyURI?.trim() ?? '');
     }
 
@@ -328,7 +391,8 @@ export class GoogleSearchConsolePage {
     }
 
     protected confirmRemoveMapping(): void {
-        const scope = this.scope();
+        const read = this.connectionRead();
+        const { scope } = read;
         const mapping = this.mapping();
         if (!scope || !mapping?.mapped || !this.canManageMapping() || this.busy()) return;
         this.confirmation.confirm({
@@ -338,7 +402,9 @@ export class GoogleSearchConsolePage {
             rejectButtonProps: dialogCancelButton(this.transloco.translate('common.actions.cancel')),
             acceptButtonProps: dialogDangerButton(this.transloco.translate('integration.googleSearchConsole.confirm.removeMappingAccept')),
             accept: () => {
-                if (scope !== this.scope() || mapping.property_uri !== this.mapping()?.property_uri || mapping.mapped_at !== this.mapping()?.mapped_at || !this.canManageMapping() || this.busy()) return;
+                const current = this.mapping();
+                if (read !== this.connectionRead() || !current?.mapped || !this.canManageMapping() || this.busy()) return;
+                if (mapping.mapping_revision !== current.mapping_revision || mapping.property_uri !== current.property_uri || mapping.mapped_at !== current.mapped_at) return;
                 this.updateMapping(scope, this.integration.unmapSiteProperty(scope.site.id), 'unmapProperty');
             }
         });
@@ -381,6 +447,12 @@ export class GoogleSearchConsolePage {
                     },
                     error: (reason: unknown) => {
                         if (scope !== this.scope()) return;
+                        if (action === 'mapProperty' && reason instanceof HttpErrorResponse && (reason.status === 400 || (reason.status === 412 && reason.error?.code === 'properties_changed'))) {
+                            this.propertyRequest.set(null);
+                            this.selectedPropertyURI.set('');
+                            error.set(scope.manageTeam ? 'integration.googleSearchConsole.errors.propertiesChanged' : 'integration.googleSearchConsole.errors.mapProperty');
+                            return;
+                        }
                         if (reason instanceof HttpErrorResponse && reason.status === 403) {
                             this.state.reject();
                             this.errorKey.set('searchConsole.states.denied');
@@ -413,14 +485,17 @@ export class GoogleSearchConsolePage {
     }
 }
 
-function googleSearchConsolePropertyErrorKey(error: unknown): string {
+function googleSearchConsolePropertyErrorKey(error: unknown, configured: boolean): string {
     if (error instanceof HttpErrorResponse && error.error && typeof error.error === 'object' && 'code' in error.error) {
         const code = String(error.error.code || '').trim();
+        if (error.status === 412 && code === 'properties_changed') {
+            return 'integration.googleSearchConsole.errors.propertiesChanged';
+        }
         if (code === 'api_disabled') {
             return 'integration.googleSearchConsole.errors.apiDisabled';
         }
         if (code === 'authorization_revoked' || code === 'token_refresh_failed') {
-            return 'integration.googleSearchConsole.errors.reconnect';
+            return configured ? 'integration.googleSearchConsole.errors.reconnect' : 'integration.googleSearchConsole.states.reconnectAfterSetup';
         }
         if (code === 'property_access_lost') {
             return 'integration.googleSearchConsole.errors.propertyAccess';

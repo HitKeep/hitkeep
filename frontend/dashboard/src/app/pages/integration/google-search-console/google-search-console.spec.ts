@@ -20,6 +20,16 @@ describe('GoogleSearchConsolePage', () => {
     let fixture: ComponentFixture<GoogleSearchConsolePage>;
     let status: GoogleSearchConsoleStatus;
 
+    const mapped = { site_id: 'site-1', team_id: 'team-1', mapped: true, can_manage: true, property_uri: 'sc-domain:example.com', mapping_revision: 'original', sync_status: { state: 'succeeded', manual: false } };
+    const page = () => fixture.nativeElement as HTMLElement;
+    const control = (name: string) => page().querySelector<HTMLButtonElement>(`[data-testid="gsc-${name}"]`)!;
+    const refreshStatus = () => page().querySelector<HTMLButtonElement>('[data-testid="gsc-refresh-status"] button')!.click();
+    async function openConnected() {
+        status = { ...status, status: 'connected', configured: true, connected: true, credential_status: 'configured', needs_admin_action: false };
+        fixture = TestBed.createComponent(GoogleSearchConsolePage);
+        await fixture.whenStable();
+    }
+
     const teamService = {
         activeTeamId: signal('team-1'),
         activeTeam: () => ({ role: 'member' })
@@ -147,6 +157,7 @@ describe('GoogleSearchConsolePage', () => {
         expect(integrationService.getStatus).not.toHaveBeenCalled();
         expect(integrationService.listProperties).not.toHaveBeenCalled();
         expect(fixture.nativeElement.querySelector('#gsc-status-title')).toBeNull();
+        expect(control('refresh-properties')).toBeNull();
         const field = fixture.nativeElement.querySelector('#gsc-property-uri') as HTMLInputElement;
         const submit = fixture.nativeElement.querySelector('[data-testid="gsc-map-property"]') as HTMLButtonElement;
         field.value = 'sc-domain:unrelated.test';
@@ -164,6 +175,9 @@ describe('GoogleSearchConsolePage', () => {
         await fixture.whenStable();
         expect(integrationService.requestSync).toHaveBeenCalledWith('site-1');
         expect(integrationService.getStatus).not.toHaveBeenCalled();
+        expect(control('refresh-properties')).toBeNull();
+        expect(integrationService.listProperties).not.toHaveBeenCalled();
+        expect(integrationService.connect).not.toHaveBeenCalled();
     });
 
     it('cancels a pending team read and removes controls if management access is revoked', async () => {
@@ -190,14 +204,35 @@ describe('GoogleSearchConsolePage', () => {
         expect(fixture.nativeElement.textContent).not.toContain('Self-hosted');
     });
 
-    it('explains why a connected account cannot reconnect without OAuth credentials', () => {
+    it('explains the server configuration needed to reconnect after losing access', async () => {
         status = { ...status, status: 'connected', connected: true };
+        integrationService.getSiteMapping.mockReturnValue(of({ ...mapped, sync_status: { state: 'needs_attention', last_error_category: 'authorization_revoked', manual: false } }));
         fixture = TestBed.createComponent(GoogleSearchConsolePage);
-        fixture.detectChanges();
+        await fixture.whenStable();
 
-        expect(fixture.nativeElement.textContent).toContain('OAuth credentials required.');
+        expect(page().textContent).toContain('The server needs OAuth configuration to reconnect to Google.');
+        expect(page().textContent).not.toContain('OAuth credentials required.');
+        expect(page().textContent).toContain('Reconnect to refresh access once OAuth is configured on the server.');
         expect(fixture.nativeElement.querySelector('[data-testid="gsc-reconnect"]').disabled).toBe(true);
         expect(fixture.nativeElement.querySelector('[data-testid="gsc-disconnect"]').disabled).toBe(false);
+        control('reconnect').click();
+        expect(integrationService.connect).not.toHaveBeenCalled();
+        expect(integrationService.listProperties).not.toHaveBeenCalled();
+        TestBed.inject(TranslocoService).setActiveLang('nl');
+        await fixture.whenStable();
+        expect(page().textContent).toContain(nl.integration.googleSearchConsole.states.reconnectCredentials);
+        expect(page().textContent).toContain(nl.integration.googleSearchConsole.states.reconnectAfterSetup);
+        expect(control('refresh-properties').textContent?.trim()).toBe('Property’s vernieuwen');
+        expect(integrationService.getStatus).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the direct reconnect hint for expired access when OAuth is configured', async () => {
+        integrationService.getSiteMapping.mockReturnValue(of({ ...mapped, sync_status: { state: 'needs_attention', last_error_category: 'token_refresh_failed', manual: false } }));
+        await openConnected();
+        expect(page().textContent).toContain('Reconnect to refresh access.');
+        expect(page().textContent).not.toContain(en.integration.googleSearchConsole.states.reconnectCredentials);
+        expect(control('reconnect').disabled).toBe(false);
+        expect(integrationService.connect).not.toHaveBeenCalled();
     });
 
     it('renders connected account status', () => {
@@ -415,6 +450,171 @@ describe('GoogleSearchConsolePage', () => {
         expect(integrationService.mapSiteProperty).not.toHaveBeenCalled();
     });
 
+    it('invalidates a delivered choice immediately, even when the new status has identical account metadata', async () => {
+        const nextStatus = new Subject<GoogleSearchConsoleStatus>();
+        const nextList = new Subject();
+        await openConnected();
+        expect(control('map-property').disabled).toBe(false);
+        integrationService.getStatus.mockReturnValueOnce(nextStatus);
+        integrationService.listProperties.mockReturnValueOnce(nextList);
+        refreshStatus();
+        // The old button may still be in the DOM before the next render.
+        control('map-property').click();
+        expect(integrationService.mapSiteProperty).not.toHaveBeenCalled();
+        expect(fixture.componentInstance['propertyOptions']()).toEqual([]);
+        expect(fixture.componentInstance['selectedPropertyURI']()).toBe('');
+        await fixture.whenStable();
+        expect(page().querySelector('p-select')).toBeNull();
+        nextStatus.next({ ...status });
+        nextStatus.complete();
+        await fixture.whenStable();
+        expect(control('map-property').disabled).toBe(true);
+        expect(page().textContent).not.toContain('sc-domain:example.com');
+        nextList.next({ properties: [{ uri: 'https://example.com/new/', permission_level: 'siteFullUser' }] });
+        nextList.complete();
+        await fixture.whenStable();
+        expect(fixture.componentInstance['selectedPropertyURI']()).toBe('https://example.com/new/');
+        expect(integrationService.mapSiteProperty).not.toHaveBeenCalled();
+        expect(integrationService.listProperties).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['success', 'error'])('ignores a late list %s between a status refresh and subscription cleanup', async (outcome) => {
+        const stale = new Subject();
+        const fresh = new Subject();
+        integrationService.listProperties.mockReturnValueOnce(stale).mockReturnValueOnce(fresh);
+        await openConnected();
+        expect(stale.observed).toBe(true);
+        status = { ...status, connected_account_label: 'New account', last_connected_at: '2026-05-05T12:00:00Z' };
+        refreshStatus();
+        if (outcome === 'success') {
+            stale.next({ properties: [{ uri: 'https://example.com/old/', permission_level: 'siteOwner' }] });
+        } else {
+            stale.error(new HttpErrorResponse({ status: 403 }));
+        }
+        await fixture.whenStable();
+        expect(stale.observed).toBe(false);
+        expect(fresh.observed).toBe(true);
+        expect(page().textContent).toContain('New account');
+        expect(page().textContent).not.toContain(en.searchConsole.states.denied);
+        expect(page().textContent).not.toContain('https://example.com/old/');
+        expect(control('map-property').disabled).toBe(true);
+        fresh.next({ properties: [] });
+        fresh.complete();
+        await fixture.whenStable();
+        expect(page().textContent).toContain('No properties returned.');
+        expect(integrationService.mapSiteProperty).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])('waits for an explicit retry after a competing property refresh (mapped %s)', async (isMapped) => {
+        if (isMapped) integrationService.getSiteMapping.mockReturnValue(of(mapped));
+        integrationService.listProperties.mockReturnValueOnce(
+            throwError(
+                () =>
+                    new HttpErrorResponse({
+                        status: 412,
+                        error: { code: 'properties_changed', message: 'private provider text' }
+                    })
+            )
+        );
+        await openConnected();
+        if (isMapped) {
+            control('refresh-properties').click();
+            await fixture.whenStable();
+        }
+        expect(integrationService.listProperties).toHaveBeenCalledTimes(1);
+        expect(page().textContent).toContain(en.integration.googleSearchConsole.errors.propertiesChanged);
+        expect(page().textContent).not.toContain('private provider text');
+        expect(page().textContent).not.toContain('No properties returned.');
+        expect(control('refresh-properties').disabled).toBe(false);
+        if (!isMapped) expect(control('map-property').disabled).toBe(true);
+
+        control('refresh-properties').click();
+        await fixture.whenStable();
+        expect(integrationService.listProperties).toHaveBeenCalledTimes(2);
+        expect(page().textContent).not.toContain(en.integration.googleSearchConsole.errors.propertiesChanged);
+        if (isMapped) {
+            expect(page().textContent).toContain('Property list refreshed.');
+            expect(page().querySelector('p-select')).toBeNull();
+        } else {
+            expect(control('map-property').disabled).toBe(false);
+        }
+        expect(integrationService.mapSiteProperty).not.toHaveBeenCalled();
+        expect(integrationService.unmapSiteProperty).not.toHaveBeenCalled();
+        expect(integrationService.connect).not.toHaveBeenCalled();
+    });
+
+    it('discards rejected choices and requires a new map action for the refreshed list', async () => {
+        integrationService.mapSiteProperty.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400, error: 'private provider text' })));
+        await openConnected();
+        control('map-property').click();
+        await fixture.whenStable();
+        expect(control('map-property').disabled).toBe(true);
+        expect(fixture.componentInstance['propertyOptions']()).toEqual([]);
+        expect(fixture.componentInstance['selectedPropertyURI']()).toBe('');
+        expect(page().textContent).toContain(en.integration.googleSearchConsole.errors.propertiesChanged);
+        expect(page().textContent).not.toContain('private provider text');
+        expect(integrationService.listProperties).toHaveBeenCalledTimes(1);
+
+        const replacement = 'https://example.com/new/';
+        integrationService.listProperties.mockReturnValueOnce(of({ properties: [{ uri: replacement, permission_level: 'siteFullUser' }] }));
+        control('refresh-properties').click();
+        await fixture.whenStable();
+        expect(fixture.componentInstance['propertyOptions']()).toEqual([{ label: replacement, value: replacement }]);
+        expect(integrationService.mapSiteProperty.mock.calls).toEqual([['site-1', 'sc-domain:example.com']]);
+        integrationService.mapSiteProperty.mockReturnValueOnce(of({ ...mapped, property_uri: replacement }));
+        control('map-property').click();
+        await fixture.whenStable();
+        expect(integrationService.mapSiteProperty).toHaveBeenLastCalledWith('site-1', replacement);
+        expect(integrationService.listProperties).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([401, 403, 412])('drops the manager picker when a list response reports loss of access (%i)', async (code) => {
+        const failure = new HttpErrorResponse({ status: code, error: { code: code === 412 ? 'not_connected' : 'forbidden' } });
+        integrationService.listProperties.mockReturnValueOnce(throwError(() => failure));
+        await openConnected();
+        expect(page().querySelector('p-select, #gsc-property-uri')).toBeNull();
+        expect(control('map-property')).toBeNull();
+        expect(control('refresh-properties')).toBeNull();
+        expect(control('disconnect')).toBeNull();
+        expect(integrationService.listProperties).toHaveBeenCalledTimes(1);
+        expect(integrationService.connect).not.toHaveBeenCalled();
+    });
+
+    it.each(['disconnect', 'remove-mapping'])('rejects a stale %s confirmation after rechecking an identical account', async (action) => {
+        integrationService.getSiteMapping.mockReturnValue(of(mapped));
+        await openConnected();
+        const confirm = vi.spyOn(fixture.debugElement.injector.get(ConfirmationService), 'confirm');
+        control(action).click();
+        expect(confirm).toHaveBeenCalledOnce();
+        refreshStatus();
+        await fixture.whenStable();
+        expect(integrationService.getStatus).toHaveBeenCalledTimes(2);
+        confirm.mock.calls[0][0].accept?.();
+        expect(integrationService.disconnect).not.toHaveBeenCalled();
+        expect(integrationService.unmapSiteProperty).not.toHaveBeenCalled();
+        expect(integrationService.listProperties).not.toHaveBeenCalled();
+    });
+
+    it('cancels a mapped refresh on a team permission downgrade without enumerating as a site admin', async () => {
+        const response = new Subject();
+        integrationService.getSiteMapping.mockReturnValue(of(mapped));
+        integrationService.listProperties.mockReturnValueOnce(response);
+        await openConnected();
+        control('refresh-properties').click();
+        await fixture.whenStable();
+        expect(response.observed).toBe(true);
+        TestBed.inject(PermissionService).applyPermissions({ instance_role: 'user', active_team_role: 'member', permissions: { 'site-1': 'admin' } });
+        await fixture.whenStable();
+        expect(response.observed).toBe(false);
+        response.next({ properties: [] });
+        expect(control('refresh-properties')).toBeNull();
+        expect(control('remove-mapping')).toBeTruthy();
+        expect(page().textContent).not.toContain('Property list refreshed.');
+        expect(integrationService.getStatus).toHaveBeenCalledTimes(1);
+        expect(integrationService.getSiteMapping).toHaveBeenCalledTimes(2);
+        expect(integrationService.listProperties).toHaveBeenCalledTimes(1);
+    });
+
     it('does not apply a stale mapping response after the active site changes', async () => {
         status = {
             status: 'connected',
@@ -611,6 +811,84 @@ describe('GoogleSearchConsolePage', () => {
         expect(integrationService.listProperties).not.toHaveBeenCalled();
         expect(fixture.nativeElement.querySelector('[data-testid="gsc-change-mapping"]')).toBeNull();
         expect(fixture.nativeElement.querySelector('[data-testid="gsc-remove-mapping"]')).not.toBeNull();
+    });
+
+    it('refreshes a mapped property only on request and reads its new permission from the site mapping', async () => {
+        const response = new Subject();
+        integrationService.getSiteMapping
+            .mockReturnValueOnce(of(mapped))
+            .mockReturnValueOnce(of(mapped))
+            .mockReturnValue(of({ ...mapped, property_permission_level: 'siteFullUser' }));
+        integrationService.listProperties.mockReturnValue(response);
+        await openConnected();
+        refreshStatus();
+        await fixture.whenStable();
+        expect(integrationService.listProperties).not.toHaveBeenCalled();
+        expect(integrationService.getSiteMapping).toHaveBeenCalledTimes(2);
+        expect(page().textContent).not.toContain('siteFullUser');
+        control('refresh-properties').click();
+        await fixture.whenStable();
+        expect(control('refresh-properties').disabled).toBe(true);
+        expect(control('remove-mapping').disabled).toBe(true);
+        expect(page().querySelector('.sr-only[role="status"]')?.textContent).toContain('Refreshing properties');
+        control('refresh-properties').click();
+        expect(integrationService.listProperties.mock.calls).toEqual([['team-1']]);
+        expect(integrationService.getSiteMapping).toHaveBeenCalledTimes(2);
+
+        response.next({
+            properties: [
+                { uri: mapped.property_uri, permission_level: 'siteFullUser' },
+                { uri: 'https://unrelated.example/', permission_level: 'siteOwner' }
+            ]
+        });
+        response.complete();
+        await fixture.whenStable();
+        expect(integrationService.getSiteMapping).toHaveBeenCalledTimes(3);
+        expect(integrationService.getSiteMapping).toHaveBeenLastCalledWith('site-1');
+        expect(page().textContent).toContain('Property list refreshed.');
+        expect(page().textContent).toContain('siteFullUser');
+        expect(page().textContent).not.toContain('unrelated.example');
+        expect(page().textContent).not.toContain('siteOwner');
+        expect(page().querySelector('p-select, #gsc-property-uri')).toBeNull();
+        expect(integrationService.listProperties).toHaveBeenCalledTimes(1);
+        expect(integrationService.mapSiteProperty).not.toHaveBeenCalled();
+        expect(integrationService.unmapSiteProperty).not.toHaveBeenCalled();
+        expect(integrationService.requestSync).not.toHaveBeenCalled();
+        expect(integrationService.connect).not.toHaveBeenCalled();
+    });
+
+    it('lets a team manager refresh an empty list without site write access or losing the mapping', async () => {
+        TestBed.inject(PermissionService).applyPermissions({ instance_role: 'user', active_team_role: 'admin', permissions: { 'site-1': 'viewer' } });
+        const readonlyMapping = { ...mapped, can_manage: false };
+        integrationService.getSiteMapping.mockReturnValueOnce(of({ ...readonlyMapping, property_permission_level: 'siteOwner' })).mockReturnValue(of(readonlyMapping));
+        integrationService.listProperties.mockReturnValue(of({ properties: [] }));
+        await openConnected();
+        expect(page().textContent).toContain('siteOwner');
+        expect(integrationService.listProperties).not.toHaveBeenCalled();
+        control('refresh-properties').click();
+        await fixture.whenStable();
+        expect(integrationService.listProperties.mock.calls).toEqual([['team-1']]);
+        expect(integrationService.getSiteMapping).toHaveBeenCalledTimes(2);
+        expect(page().textContent).not.toContain('siteOwner');
+        expect(page().textContent).toContain('Mapped to sc-domain:example.com.');
+        expect(page().textContent).toContain('Property list refreshed.');
+        expect(page().querySelector('p-select, #gsc-property-uri')).toBeNull();
+        for (const action of ['remove-mapping', 'map-property', 'sync-now']) expect(control(action)).toBeNull();
+    });
+
+    it('does not replace mapped metadata or expose provider text when a refresh fails', async () => {
+        integrationService.getSiteMapping.mockReturnValue(of({ ...mapped, property_permission_level: 'siteOwner' }));
+        integrationService.listProperties.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 502, error: { message: 'private provider text' } })));
+        await openConnected();
+        control('refresh-properties').click();
+        await fixture.whenStable();
+        expect(control('refresh-properties').disabled).toBe(false);
+        expect(page().textContent).toContain('Properties unavailable.');
+        expect(page().textContent).toContain('siteOwner');
+        expect(page().textContent).not.toContain('private provider text');
+        expect(page().textContent).not.toContain('Property list refreshed.');
+        expect(integrationService.getSiteMapping).toHaveBeenCalledTimes(1);
+        expect(integrationService.listProperties).toHaveBeenCalledTimes(1);
     });
 
     it('renders credentials-missing sync guidance without exposing a raw translation key', async () => {
@@ -996,6 +1274,7 @@ describe('GoogleSearchConsolePage', () => {
         expect(integrationService.listProperties).not.toHaveBeenCalled();
         expect(fixture.nativeElement.textContent).toContain('Mapped to sc-domain:example.com.');
         expect(fixture.nativeElement.textContent).toContain('Read-only for your role.');
+        expect(control('refresh-properties')).toBeNull();
         expect(fixture.nativeElement.querySelector('[data-testid="gsc-map-property"]')).toBeNull();
         expect(fixture.nativeElement.querySelector('[data-testid="gsc-remove-mapping"]')).toBeNull();
         expect(fixture.nativeElement.querySelector('[data-testid="gsc-sync-now"]')).toBeNull();
