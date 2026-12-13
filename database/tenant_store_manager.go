@@ -345,6 +345,9 @@ func (m *TenantStoreManager) DeleteSite(ctx context.Context, siteID uuid.UUID) e
 }
 
 func (m *TenantStoreManager) deleteSite(ctx context.Context, siteID uuid.UUID) error {
+	if err := m.removeGA4Uploads(ctx, siteID); err != nil {
+		return err
+	}
 	analyticsStore, _, err := m.ResolveSiteStore(ctx, siteID)
 	if err != nil {
 		return err
@@ -369,6 +372,9 @@ func (m *TenantStoreManager) DeleteSiteWithWebhookEvent(ctx context.Context, sit
 }
 
 func (m *TenantStoreManager) deleteSiteWithWebhookEvent(ctx context.Context, siteID uuid.UUID, event WebhookEventInput) ([]WebhookDeliveryJob, error) {
+	if err := m.removeGA4Uploads(ctx, siteID); err != nil {
+		return nil, err
+	}
 	analyticsStore, _, err := m.ResolveSiteStore(ctx, siteID)
 	if err != nil {
 		return nil, err
@@ -386,6 +392,9 @@ func (m *TenantStoreManager) deleteSiteWithWebhookEvent(ctx context.Context, sit
 }
 
 func (m *TenantStoreManager) ResetSiteStats(ctx context.Context, siteID uuid.UUID) (api.SiteStatsResetResponse, error) {
+	m.shared.lifecycleMu.Lock()
+	defer m.shared.lifecycleMu.Unlock()
+
 	analyticsStore, _, err := m.ResolveSiteStore(ctx, siteID)
 	if err != nil {
 		return api.SiteStatsResetResponse{Status: "reset"}, err

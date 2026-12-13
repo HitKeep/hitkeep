@@ -1,5 +1,5 @@
 // Package ga4 reconciles a small window of Google Analytics web views.
-// It has no HitKeep client, import sink or server-side provider.
+// Offline snapshot decoding does not run the report client.
 package ga4
 
 import (
@@ -48,6 +48,10 @@ func (q Query) Validate(now time.Time) error {
 	if !numericID.MatchString(q.PropertyID) || !numericID.MatchString(q.StreamID) {
 		return errors.New("provide a numeric GA4 property ID and numeric web stream ID")
 	}
+	return q.validateWindow(now)
+}
+
+func (q Query) validateWindow(now time.Time) error {
 	if !validHost(q.Host) {
 		return errors.New("provide one exact lowercase hostname without a scheme, port or path")
 	}
@@ -78,11 +82,12 @@ func (q Query) Validate(now time.Time) error {
 // Result contains only reconciled daily counts in the original property zone.
 type Result struct {
 	query Query
-	days  []day
+	days  []Day
 	total int64
 }
 
-type day struct {
+// Day is a count of web views on one property-local calendar date.
+type Day struct {
 	Date  string `json:"date"`
 	Views int64  `json:"views"`
 }
@@ -132,12 +137,12 @@ func (q Query) Preview(ctx context.Context, transport http.RoundTripper) (*Resul
 	if !slices.Equal(counts, check) {
 		return nil, errors.New("GA4 daily views disagree with page_view events")
 	}
-	result := &Result{query: q, days: make([]day, len(dates))}
+	result := &Result{query: q, days: make([]Day, len(dates))}
 	for i, n := range counts {
 		if n > math.MaxInt64-result.total {
 			return nil, errors.New("GA4 views exceed the supported total")
 		}
-		result.days[i] = day{Date: first.AddDate(0, 0, i).Format(time.DateOnly), Views: n}
+		result.days[i] = Day{Date: first.AddDate(0, 0, i).Format(time.DateOnly), Views: n}
 		result.total += n
 	}
 	total, err := period.run(ctx, client, q, nil)

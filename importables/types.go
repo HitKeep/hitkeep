@@ -12,6 +12,7 @@ import (
 )
 
 const (
+	ProviderGA4             = "ga4"
 	ProviderPlausible       = "plausible"
 	ProviderSimpleAnalytics = "simpleanalytics"
 )

@@ -1,6 +1,7 @@
 package imports
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -23,6 +24,7 @@ import (
 	authcore "hitkeep/auth"
 	"hitkeep/database"
 	"hitkeep/importables"
+	"hitkeep/importables/ga4"
 	json "hitkeep/jsonapi"
 	"hitkeep/realtime"
 	"hitkeep/server/shared"
@@ -41,6 +43,7 @@ func Register(mux *http.ServeMux, ctx *shared.Context) func(context.Context) err
 	h := &handler{
 		ctx: ctx,
 		registry: importables.NewRegistry(
+			importables.NewGA4Provider(),
 			importables.NewPlausibleProvider(),
 			importables.NewSimpleAnalyticsProvider(),
 		),
@@ -74,6 +77,11 @@ func Register(mux *http.ServeMux, ctx *shared.Context) func(context.Context) err
 		AllowAPIKey: true,
 		RateLimiter: ctx.ApiLimiter,
 	}, requireImportAccess(h.handleGetImport())))
+	mux.HandleFunc("GET /api/sites/{id}/imports/{importID}/ga4-views", ctx.Handler(shared.HandlerConfig{
+		RequireAuth: true,
+		AllowAPIKey: true,
+		RateLimiter: ctx.ApiLimiter,
+	}, requireImportAccess(h.handleGA4Views())))
 	mux.HandleFunc("POST /api/sites/{id}/imports/{importID}/start", ctx.Handler(shared.HandlerConfig{
 		RequireAuth: true,
 		AllowAPIKey: true,
@@ -161,8 +169,13 @@ func (h *handler) handleCreateUpload() http.HandlerFunc {
 			return
 		}
 
+		isGA4 := providerKey == importables.ProviderGA4
+		decode := json.UnmarshalRead
+		if isGA4 {
+			decode = json.UnmarshalReadStrict
+		}
 		var req api.ImportUploadCreateRequest
-		if err := json.UnmarshalRead(http.MaxBytesReader(w, r.Body, 1<<20), &req); err != nil {
+		if err := decode(http.MaxBytesReader(w, r.Body, 1<<20), &req); err != nil {
 			http.Error(w, "Invalid request", http.StatusBadRequest)
 			return
 		}
@@ -171,9 +184,17 @@ func (h *handler) handleCreateUpload() http.HandlerFunc {
 			return
 		}
 
+		if isGA4 && (len(req.Files) != 1 || req.Files[0].Filename != ga4.ExportName) {
+			http.Error(w, "Upload only ga4-views-v1.json", http.StatusBadRequest)
+			return
+		}
+
 		maxBytes := int64(h.ctx.Config.ImportMaxStageBytes)
 		if maxBytes <= 0 {
 			maxBytes = 100 * 1024 * 1024 * 1024
+		}
+		if isGA4 {
+			maxBytes = min(maxBytes, ga4.MaxSnapshotBytes)
 		}
 		files := make([]database.ImportFileCreate, 0, len(req.Files))
 		var total int64
@@ -184,7 +205,7 @@ func (h *handler) handleCreateUpload() http.HandlerFunc {
 				return
 			}
 			ext := strings.ToLower(filepath.Ext(filename))
-			if ext != ".zip" && ext != ".csv" {
+			if !isGA4 && ext != ".zip" && ext != ".csv" {
 				http.Error(w, "Only .zip and .csv files are supported", http.StatusBadRequest)
 				return
 			}
@@ -197,11 +218,11 @@ func (h *handler) handleCreateUpload() http.HandlerFunc {
 				http.Error(w, "Invalid sha256 checksum", http.StatusBadRequest)
 				return
 			}
-			total += input.SizeBytes
-			if total > maxBytes {
+			if input.SizeBytes > maxBytes-total {
 				http.Error(w, "Import exceeds maximum staged size", http.StatusRequestEntityTooLarge)
 				return
 			}
+			total += input.SizeBytes
 			fileID := uuid.New()
 			files = append(files, database.ImportFileCreate{
 				ID:           fileID,
@@ -260,6 +281,24 @@ func (h *handler) handleUploadChunk() http.HandlerFunc {
 			http.Error(w, "Import not found", http.StatusNotFound)
 			return
 		}
+		var body io.Reader = r.Body
+		if job.Provider == importables.ProviderGA4 {
+			// Never hold the lifecycle lock across a client read. A concurrent
+			// deletion must not leave a newly created file without an owner.
+			data, err := io.ReadAll(io.LimitReader(r.Body, ga4.MaxSnapshotBytes+1))
+			if err != nil || len(data) > ga4.MaxSnapshotBytes {
+				http.Error(w, "Invalid GA4 upload chunk", http.StatusBadRequest)
+				return
+			}
+			body = bytes.NewReader(data)
+			var release func()
+			job, release, err = h.ctx.Store.SiteImportForMutation(r.Context(), siteID, importID)
+			defer release()
+			if err != nil || job == nil {
+				http.Error(w, "Import not found", http.StatusNotFound)
+				return
+			}
+		}
 		if job.Status != database.ImportStatusUploading {
 			http.Error(w, "Import is not accepting uploads", http.StatusConflict)
 			return
@@ -280,7 +319,7 @@ func (h *handler) handleUploadChunk() http.HandlerFunc {
 		}
 		if offset < file.BytesReceived {
 			replayLimit := file.BytesReceived - offset
-			limited := &io.LimitedReader{R: r.Body, N: replayLimit + 1}
+			limited := &io.LimitedReader{R: body, N: replayLimit + 1}
 			read, err := io.Copy(io.Discard, limited)
 			if err != nil {
 				shared.LoggerFromContext(r.Context()).Error("Failed to read duplicate import chunk", "error", err, "import_id", importID, "file_id", fileID)
@@ -318,7 +357,7 @@ func (h *handler) handleUploadChunk() http.HandlerFunc {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
-		limited := &io.LimitedReader{R: r.Body, N: remaining + 1}
+		limited := &io.LimitedReader{R: body, N: remaining + 1}
 		written, err := io.Copy(out, limited)
 		if err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to write import chunk", "error", err, "path", path)
@@ -358,7 +397,8 @@ func (h *handler) handleValidateUpload() http.HandlerFunc {
 		if !ok {
 			return
 		}
-		job, err := h.ctx.Store.GetSiteImport(r.Context(), siteID, importID)
+		job, release, err := h.ctx.Store.SiteImportForMutation(r.Context(), siteID, importID)
+		defer release()
 		if err != nil || job == nil {
 			http.Error(w, "Import not found", http.StatusNotFound)
 			return
@@ -388,6 +428,9 @@ func (h *handler) handleValidateUpload() http.HandlerFunc {
 
 		sourceSet, err := h.sourceSet(r.Context(), siteID, importID, true)
 		if err != nil {
+			if job.Provider == importables.ProviderGA4 {
+				h.cleanupStagedFiles(importID)
+			}
 			_ = h.ctx.Store.MarkImportValidationFailed(r.Context(), siteID, importID, err.Error())
 			appendValidationFailed(err.Error())
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -410,6 +453,10 @@ func (h *handler) handleValidateUpload() http.HandlerFunc {
 		}
 		manifest, err := provider.Validate(r.Context(), sourceSet)
 		if err != nil {
+			if job.Provider == importables.ProviderGA4 {
+				// A wrong JSON file may contain credentials. Never keep it for replay.
+				h.cleanupStagedFiles(importID)
+			}
 			_ = h.ctx.Store.MarkImportValidationFailed(r.Context(), siteID, importID, err.Error())
 			appendValidationFailed(err.Error())
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -425,6 +472,13 @@ func (h *handler) handleValidateUpload() http.HandlerFunc {
 			return
 		}
 		if _, err := analyticsStore.AnnotateImportManifestOverlap(r.Context(), siteID, manifest); err != nil {
+			if errors.Is(err, database.ErrGA4DateConflict) {
+				message := database.ErrGA4DateConflict.Error()
+				_ = h.ctx.Store.MarkImportValidationFailed(r.Context(), siteID, importID, message)
+				appendValidationFailed(message)
+				http.Error(w, message, http.StatusConflict)
+				return
+			}
 			shared.LoggerFromContext(r.Context()).Error("Failed to calculate import overlap", "error", err, "site_id", siteID, "import_id", importID)
 			_ = h.ctx.Store.MarkImportValidationFailed(r.Context(), siteID, importID, "could not calculate native overlap")
 			appendValidationFailed("could not calculate native overlap")
@@ -487,7 +541,8 @@ func (h *handler) handleStartImport() http.HandlerFunc {
 		if !ok {
 			return
 		}
-		job, err := h.ctx.Store.GetSiteImport(r.Context(), siteID, importID)
+		job, release, err := h.ctx.Store.SiteImportForMutation(r.Context(), siteID, importID)
+		defer release()
 		if err != nil || job == nil {
 			http.Error(w, "Import not found", http.StatusNotFound)
 			return
@@ -545,7 +600,8 @@ func (h *handler) handleDeleteImport() http.HandlerFunc {
 		if !ok {
 			return
 		}
-		job, err := h.ctx.Store.GetSiteImport(r.Context(), siteID, importID)
+		job, release, err := h.ctx.Store.SiteImportForMutation(r.Context(), siteID, importID)
+		defer release()
 		if err != nil || job == nil {
 			http.Error(w, "Import not found", http.StatusNotFound)
 			return
@@ -580,7 +636,7 @@ func (h *handler) handleDeleteImport() http.HandlerFunc {
 		}
 		h.appendImportAudit(r.Context(), r, siteID, importID, actorID, job.Provider, "import.deleted", "success", fmt.Sprintf("%s import deleted", job.Provider))
 		if deletedRows > 0 {
-			h.publishImportChange(siteID, deletedRows)
+			h.publishJobChange(job, deletedRows)
 		}
 		h.cleanupStagedFiles(importID)
 		shared.WriteJSON(r.Context(), w, http.StatusOK, map[string]string{"status": "deleted"})
@@ -589,7 +645,8 @@ func (h *handler) handleDeleteImport() http.HandlerFunc {
 
 func (h *handler) runImportContext(ctx context.Context, siteID, importID uuid.UUID) {
 	ctx = shared.WithLogger(ctx, h.ctx.Logger)
-	job, err := h.ctx.Store.GetSiteImport(ctx, siteID, importID)
+	job, release, err := h.ctx.Store.SiteImportForMutation(ctx, siteID, importID)
+	defer release()
 	if err != nil || job == nil {
 		shared.LoggerFromContext(ctx).Error("Cannot start missing import", "error", err, "site_id", siteID, "import_id", importID)
 		return
@@ -666,6 +723,10 @@ func (h *handler) runImportContext(ctx context.Context, siteID, importID uuid.UU
 	if job.Manifest != nil {
 		overlap, err = analyticsStore.AnnotateImportManifestOverlap(ctx, siteID, job.Manifest)
 		if err != nil {
+			if errors.Is(err, database.ErrGA4DateConflict) {
+				markFailed(database.ErrGA4DateConflict.Error())
+				return
+			}
 			markFailed("could not calculate native overlap")
 			return
 		}
@@ -707,7 +768,7 @@ func (h *handler) runImportContext(ctx context.Context, siteID, importID uuid.UU
 			"site_id": siteID.String(), "import_id": importID.String(), "provider": job.Provider, "rows_imported": sink.Rows(),
 		},
 	})
-	h.publishImportChange(siteID, sink.Rows())
+	h.publishJobChange(job, sink.Rows())
 	h.cleanupStagedFiles(importID)
 }
 
@@ -744,8 +805,8 @@ func (h *handler) sourceSet(ctx context.Context, siteID, importID uuid.UUID, has
 			return importables.SourceSet{}, fmt.Errorf("file %s is not fully uploaded", file.Filename)
 		}
 		path := h.stagedPath(file.RelativePath)
-		stat, err := os.Stat(path)
-		if err != nil {
+		stat, err := os.Lstat(path)
+		if err != nil || !stat.Mode().IsRegular() {
 			return importables.SourceSet{}, fmt.Errorf("staged file %s is missing", file.Filename)
 		}
 		if stat.Size() != file.SizeBytes {
@@ -806,12 +867,12 @@ func (h *handler) hashSourceSet(ctx context.Context, importID uuid.UUID, files [
 func hashFile(path string) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {
-		return "", fmt.Errorf("open staged file for hashing: %w", err)
+		return "", errors.New("cannot open staged file for hashing")
 	}
 	defer file.Close()
 	hash := sha256.New()
 	if _, err := io.Copy(hash, file); err != nil {
-		return "", fmt.Errorf("hash staged file: %w", err)
+		return "", errors.New("cannot hash staged file")
 	}
 	return hex.EncodeToString(hash.Sum(nil)), nil
 }

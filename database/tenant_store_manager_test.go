@@ -375,10 +375,12 @@ func TestDeleteSiteRemovesTenantAndSharedData(t *testing.T) {
 		t.Fatalf("create tenant web vital: %v", err)
 	}
 
+	seedGA4View(t, tenantStore, site.ID)
 	if err := mgr.DeleteSite(ctx, site.ID); err != nil {
 		t.Fatalf("DeleteSite: %v", err)
 	}
 
+	assertTableCount(t, ctx, tenantStore, "imported_ga4_views_daily", "site_id", site.ID, 0)
 	var sharedCount int
 	if err := store.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM sites WHERE id = ?", site.ID).Scan(&sharedCount); err != nil {
 		t.Fatalf("count shared sites: %v", err)
@@ -516,6 +518,7 @@ func TestResetSiteStatsClearsTenantAnalyticsAndSharedMeasuredData(t *testing.T) 
 		t.Fatalf("insert shared opportunity: %v", err)
 	}
 
+	seedGA4View(t, tenantStore, site.ID)
 	result, err := mgr.ResetSiteStats(ctx, site.ID)
 	if err != nil {
 		t.Fatalf("ResetSiteStats: %v", err)
@@ -528,7 +531,7 @@ func TestResetSiteStatsClearsTenantAnalyticsAndSharedMeasuredData(t *testing.T) 
 	}
 	assertResetFamilies(t, result.FamiliesCleared, "native", "web_vitals", "imports", "activity", "ai")
 
-	for _, table := range []string{"hits", "events", "web_vitals", "imported_traffic_daily", "ai_fetches"} {
+	for _, table := range []string{"hits", "events", "web_vitals", "imported_traffic_daily", "imported_ga4_views_daily", "ai_fetches"} {
 		assertTableCount(t, ctx, tenantStore, table, "site_id", site.ID, 0)
 	}
 	for _, table := range []string{"site_activity_summary", "site_activity_hourly_counts", "ai_runs", "opportunities"} {
@@ -690,6 +693,7 @@ func TestTransferSiteMovesAnalyticsToDestinationTenant(t *testing.T) {
 		t.Fatal(err)
 	}
 	seedGoogleSearchConsoleSiteMappingForTransfer(t, store, site.ID, userID)
+	seedGA4View(t, store, site.ID)
 
 	sourceTeamID, err := store.GetSiteTenantID(ctx, site.ID)
 	if err != nil {
@@ -757,6 +761,8 @@ func TestTransferSiteMovesAnalyticsToDestinationTenant(t *testing.T) {
 
 	var hitCount int
 	var paidHitCount int
+	assertTableCount(t, ctx, tenantStore, "imported_ga4_views_daily", "site_id", site.ID, 1)
+	assertTableCount(t, ctx, store, "imported_ga4_views_daily", "site_id", site.ID, 0)
 	if err := tenantStore.DB().QueryRowContext(ctx, "SELECT COUNT(*), COUNT(*) FILTER (WHERE paid_click IS TRUE) FROM hits WHERE site_id = ?", site.ID).Scan(&hitCount, &paidHitCount); err != nil {
 		t.Fatalf("count transferred hits in destination store: %v", err)
 	}

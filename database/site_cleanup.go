@@ -41,6 +41,7 @@ var siteDeleteSpec = scopedDeleteSpec{
 }
 
 var siteStatsResetAnalyticsSteps = []siteStatsResetStep{
+	{table: "imported_ga4_views_daily", family: "imports", query: "DELETE FROM imported_ga4_views_daily WHERE site_id = ?"},
 	{table: "imported_event_properties_daily", family: "imports", query: "DELETE FROM imported_event_properties_daily WHERE site_id = ?"},
 	{table: "imported_event_dimensions_daily", family: "imports", query: "DELETE FROM imported_event_dimensions_daily WHERE site_id = ?"},
 	{table: "imported_event_daily", family: "imports", query: "DELETE FROM imported_event_daily WHERE site_id = ?"},

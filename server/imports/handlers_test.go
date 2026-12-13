@@ -52,6 +52,7 @@ func setupImportHandlerTest(t *testing.T) (*handler, *database.Store, *api.Site)
 	h := &handler{
 		ctx: ctx,
 		registry: importables.NewRegistry(
+			importables.NewGA4Provider(),
 			importables.NewPlausibleProvider(),
 			importables.NewSimpleAnalyticsProvider(),
 		),
@@ -719,7 +720,7 @@ func assertCompactImporterDescriptors(t *testing.T, body []byte) {
 	if err := json.Unmarshal(body, &descriptors); err != nil {
 		t.Fatalf("decode importers: %v", err)
 	}
-	requireImporterDescriptorCount(t, descriptors, 2)
+	requireImporterDescriptorCount(t, descriptors, 3)
 	requireCompactImporterDescriptors(t, descriptors)
 	requireNoImporterDescriptorCopy(t, string(body))
 }
@@ -740,8 +741,9 @@ func requireCompactImporterDescriptor(t *testing.T, descriptor api.ImportProvide
 
 func requireCompactImporterDescriptors(t *testing.T, descriptors []api.ImportProviderDescriptor) {
 	t.Helper()
-	requireCompactImporterDescriptor(t, descriptors[0])
-	requireCompactImporterDescriptor(t, descriptors[1])
+	for _, descriptor := range descriptors {
+		requireCompactImporterDescriptor(t, descriptor)
+	}
 }
 
 func requireNoImporterDescriptorCopy(t *testing.T, body string) {

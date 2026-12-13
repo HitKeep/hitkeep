@@ -303,6 +303,7 @@ func (s *Store) DeleteImportedDataForImport(ctx context.Context, siteID, importI
 
 	var deleted int64
 	for _, query := range []string{
+		"DELETE FROM imported_ga4_views_daily WHERE site_id = ? AND import_id = ?",
 		"DELETE FROM imported_event_properties_daily WHERE site_id = ? AND import_id = ?",
 		"DELETE FROM imported_event_dimensions_daily WHERE site_id = ? AND import_id = ?",
 		"DELETE FROM imported_event_daily WHERE site_id = ? AND import_id = ?",

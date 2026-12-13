@@ -1105,8 +1105,22 @@ type ImportEventDimensionCoverage struct {
 	Reason      string   `json:"reason,omitempty"`
 }
 
+// GA4Views preserves exact counts even for clients using IEEE 754 numbers.
+type GA4Views struct {
+	TimeZone   string       `json:"time_zone"`
+	TotalViews int64        `json:"total_views,string"`
+	Days       []GA4ViewDay `json:"days"`
+	Partial    bool         `json:"partial,omitzero"`
+}
+
+type GA4ViewDay struct {
+	Date  string `json:"date"`
+	Views int64  `json:"views,string"`
+}
+
 type ImportOverlapSummary struct {
 	Policy                    string `json:"policy"`
+	ImportedTrafficDays       int    `json:"imported_traffic_days,omitzero"`
 	NativeTrafficDays         int    `json:"native_traffic_days"`
 	NativeEventDays           int    `json:"native_event_days"`
 	NativeEventKeys           int    `json:"native_event_keys"`
@@ -1130,6 +1144,7 @@ type ImportOverlapCandidates struct {
 }
 
 type ImportManifest struct {
+	TimeZone               string                       `json:"time_zone,omitempty"`
 	Provider               string                       `json:"provider"`
 	SourceHash             string                       `json:"source_hash"`
 	DateStart              *time.Time                   `json:"date_start,omitempty"`

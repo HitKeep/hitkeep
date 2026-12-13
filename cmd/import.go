@@ -108,7 +108,7 @@ func newImportOperationCommand(use, short string, args cobra.PositionalArgs, fs 
 func bindImportFlags(command *cobra.Command, opts *importCLIOptions) {
 	command.Flags().StringVar(&opts.siteID, "site", "", "Site ID")
 	command.Flags().StringVar(&opts.importID, "import-id", "", "Import ID")
-	command.Flags().StringArrayVar(&opts.files, "file", nil, "ZIP or CSV file (repeatable)")
+	command.Flags().StringArrayVar(&opts.files, "file", nil, "ZIP or CSV file (repeatable), or one ga4-views-v1.json for validate ga4")
 	command.Flags().StringVar(&opts.dir, "dir", "", "Directory containing import CSV or ZIP files")
 	command.Flags().StringVar(&opts.apiURL, "url", "", "HitKeep base URL")
 	command.Flags().StringVar(&opts.apiURL, "api-url", "", "HitKeep API URL (deprecated alias for --url)")
@@ -461,7 +461,13 @@ func printImportJob(out io.Writer, job *api.ImportJob) {
 	}
 	if job.Manifest != nil {
 		m := job.Manifest
-		_, _ = fmt.Fprintf(out, "Rows: scanned=%d accepted=%d skipped=%d\n", m.RowsScanned, m.RowsAccepted, m.RowsSkipped)
+		if job.Provider == "ga4" {
+			_, _ = fmt.Fprintf(out, "GA4 web views stay separate from charts and reports. Accepted %d days in %s.\n", m.RowsAccepted, m.TimeZone)
+			_, _ = fmt.Fprintf(out, "Overlapping property days with native hits=%d, with other imported traffic=%d. Overlaps do not exclude dates.\n", m.Overlap.NativeTrafficDays, m.Overlap.ImportedTrafficDays)
+			_, _ = fmt.Fprintln(out, "Check site retention before importing. Dates before the UTC cutoff day may be archived on the next run.")
+		} else {
+			_, _ = fmt.Fprintf(out, "Rows: scanned=%d accepted=%d skipped=%d\n", m.RowsScanned, m.RowsAccepted, m.RowsSkipped)
+		}
 		if m.DateStart != nil && m.DateEnd != nil {
 			_, _ = fmt.Fprintf(out, "Date range: %s to %s\n", m.DateStart.Format(time.DateOnly), m.DateEnd.Format(time.DateOnly))
 		}
@@ -474,7 +480,7 @@ func printImportJob(out io.Writer, job *api.ImportJob) {
 		if len(m.EventDimensionCoverage.Unavailable) > 0 {
 			_, _ = fmt.Fprintf(out, "Unavailable event dimensions: %s\n", strings.Join(m.EventDimensionCoverage.Unavailable, ", "))
 		}
-		if m.Overlap.Policy != "" && (m.Overlap.NativeTrafficDays > 0 || m.Overlap.NativeEventDays > 0 || m.Overlap.EstimatedSkippedRows > 0) {
+		if job.Provider != "ga4" && m.Overlap.Policy != "" && (m.Overlap.NativeTrafficDays > 0 || m.Overlap.NativeEventDays > 0 || m.Overlap.EstimatedSkippedRows > 0) {
 			_, _ = fmt.Fprintf(out, "Overlap policy: %s skipped_rows=%d skipped_pageviews=%d skipped_events=%d\n", m.Overlap.Policy, m.Overlap.EstimatedSkippedRows, m.Overlap.EstimatedSkippedPageviews, m.Overlap.EstimatedSkippedEvents)
 		}
 		for _, warning := range m.Warnings {

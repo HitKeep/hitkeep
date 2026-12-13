@@ -22,6 +22,22 @@ import (
 	json "hitkeep/jsonapi"
 )
 
+func TestPrintImportJobGA4KeepsOverlappingPropertyDays(t *testing.T) {
+	var out strings.Builder
+	printImportJob(&out, &api.ImportJob{
+		Provider: "ga4", Status: "validated",
+		Manifest: &api.ImportManifest{
+			RowsAccepted: 7, TimeZone: "Europe/Berlin",
+			Overlap: api.ImportOverlapSummary{Policy: "separate_history", NativeTrafficDays: 1, ImportedTrafficDays: 2},
+		},
+	})
+	got := out.String()
+	if !strings.Contains(got, "7 days in Europe/Berlin") || !strings.Contains(got, "native hits=1") ||
+		!strings.Contains(got, "other imported traffic=2") || !strings.Contains(got, "site retention") || strings.Contains(got, "skipped") {
+		t.Fatalf("unexpected history summary: %s", got)
+	}
+}
+
 func TestImportAPIClientCancelsInFlightRequest(t *testing.T) {
 	requestStarted := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
