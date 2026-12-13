@@ -99,6 +99,10 @@ Press **Cmd+K** (macOS) or **Ctrl+K** to find a site across your teams, open a p
 
 ### AI visibility
 
+To check whether ChatGPT or Google AI Overviews cite your site, [connect your team’s own DataForSEO credentials](https://hitkeep.com/guides/integrations/dataforseo/). Each paid check requires confirmation.
+
+[Create a DataForSEO account](https://hitkeep.com/go/dataforseo/). HitKeep may earn a commission if you sign up here and make a purchase.
+
 ![HitKeep AI visibility report separating crawler fetches, AI referrals, and related activity](./.github/assets/analytics-ai-visibility.png)
 
 ### Ecommerce

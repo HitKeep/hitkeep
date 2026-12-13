@@ -3918,6 +3918,8 @@
             "verified": "Laatst geverifieerd",
             "scope": "HitKeep gebruikt deze koppeling alleen voor zichtbaarheid en bronvermeldingen in AI-antwoorden. Testen, opslaan en markten laden is gratis. Deze inloggegevens geven toegang tot alle API’s van DataForSEO.",
             "instructions": "Kopieer de API-inloggegevens uit ‘API Access’. Je account heeft een ander wachtwoord.",
+            "signup": "Een DataForSEO-account aanmaken",
+            "commission": "HitKeep kan een commissie ontvangen als je je hier aanmeldt en een aankoop doet.",
             "apiAccess": "DataForSEO API Access",
             "login": "API-gebruikersnaam",
             "password": "API-wachtwoord",
