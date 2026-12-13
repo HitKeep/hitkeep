@@ -68,29 +68,12 @@ func (s *Store) augmentImportedSiteStats(ctx context.Context, params api.Analyti
 		return fmt.Errorf("query imported traffic totals: %w", err)
 	}
 
-	importedPageviews := int(sqlNullInt64Value(pageviews))
-	importedVisits := int(sqlNullInt64Value(visits))
-	importedBounces := int(sqlNullInt64Value(bounces))
-	importedDuration := float64(sqlNullInt64Value(duration))
-	nativePageviews := stats.TotalPageviews
-	nativeSessions := stats.UniqueSessions
-	nativeBounces := int(math.Round((stats.BounceRate / 100) * float64(nativeSessions)))
-	nativeDuration := stats.AvgSessionDuration * float64(nativeSessions)
-
-	stats.TotalPageviews += importedPageviews
-	stats.UniqueSessions += importedVisits
+	addImportedTraffic(stats, pageviews, visits, bounces, duration)
 	stats.UTMCampaignHits += utmCampaignHits
 	stats.UTMContentHits += utmContentHits
 	stats.UTMMediumHits += utmMediumHits
 	stats.UTMSourceHits += utmSourceHits
 	stats.UTMTermHits += utmTermHits
-	totalSessions := nativeSessions + importedVisits
-	if totalSessions > 0 {
-		stats.BounceRate = (float64(nativeBounces+importedBounces) / float64(totalSessions)) * 100
-		stats.AvgSessionDuration = (nativeDuration + importedDuration) / float64(totalSessions)
-		stats.PagesPerSession = float64(nativePageviews+importedPageviews) / float64(totalSessions)
-	}
-
 	if sections.Chart {
 		if err := s.mergeImportedChartData(ctx, params, chartUnit, stats); err != nil {
 			return err
@@ -100,6 +83,18 @@ func (s *Store) augmentImportedSiteStats(ctx context.Context, params api.Analyti
 		return s.mergeImportedTopLists(ctx, params, stats)
 	}
 	return nil
+}
+
+func addImportedTraffic(stats *api.SiteStats, pageviews, visits, bounces, duration sql.NullInt64) {
+	nativeBounces := int(math.Round((stats.BounceRate / 100) * float64(stats.UniqueSessions)))
+	nativeDuration := stats.AvgSessionDuration * float64(stats.UniqueSessions)
+	stats.TotalPageviews += int(sqlNullInt64Value(pageviews))
+	stats.UniqueSessions += int(sqlNullInt64Value(visits))
+	if stats.UniqueSessions > 0 {
+		stats.BounceRate = (float64(nativeBounces+int(sqlNullInt64Value(bounces))) / float64(stats.UniqueSessions)) * 100
+		stats.AvgSessionDuration = (nativeDuration + float64(sqlNullInt64Value(duration))) / float64(stats.UniqueSessions)
+		stats.PagesPerSession = float64(stats.TotalPageviews) / float64(stats.UniqueSessions)
+	}
 }
 
 func (s *Store) augmentImportedSiteOverviewStats(ctx context.Context, params api.AnalyticsParams, truncUnit string, stats *api.SiteOverviewStats) error {
