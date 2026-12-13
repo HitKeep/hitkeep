@@ -209,7 +209,6 @@
         },
         "actions": {
             "addSite": "Site hinzufügen",
-            "openDashboard": "Dashboard öffnen",
             "openDashboardFor": "Dashboard für {{site}} öffnen"
         },
         "empty": {
@@ -1211,14 +1210,7 @@
                 "connect_agent": "KI-Assistent verbinden"
             },
             "actions": {
-                "import_plausible": "Aus Plausible importieren",
-                "create_goal": "Erstes Ziel erstellen",
-                "create_site": "Seite erstellen",
-                "verify_tracking": "Tracking prüfen",
-                "automatic_events": "Tracking öffnen",
-                "invite_teammate": "Einladen",
-                "schedule_report": "Planen",
-                "connect_agent": "Assistent verbinden"
+                "verify_tracking": "Tracking prüfen"
             },
             "showChecklist": "Alle Schritte anzeigen",
             "hideChecklist": "Schritte ausblenden",

@@ -352,6 +352,15 @@ export class OverviewPage {
             sparkline: hasTraffic ? this.buildSparkline(chartData) : null,
             sparklineAria: this.transloco.translate('overview.pageviewsChartAria', { site: site.domain, period: this.rangeLabel(), total: this.formats().number.format(pageviews) }),
             hasTraffic,
+            // Keep the comparison visible when traffic has dropped to zero or the baseline failed.
+            quiet:
+                state.status === 'ready' &&
+                stats?.total_pageviews === 0 &&
+                stats.unique_sessions === 0 &&
+                !hasTraffic &&
+                previous?.total_pageviews === 0 &&
+                previous.unique_sessions === 0 &&
+                !previous.chart_data?.some((point) => point.pageviews > 0 || point.visitors > 0),
             searchText: teamName ? `${site.domain} ${teamName}`.toLowerCase() : site.domain.toLowerCase()
         };
     }

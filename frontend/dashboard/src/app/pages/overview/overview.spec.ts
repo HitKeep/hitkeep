@@ -220,6 +220,29 @@ describe('OverviewPage', () => {
         expect(values.map((value) => value.textContent.trim())).toEqual(['0', '0', '—', '—']);
     });
 
+    it('keeps inactive sites accessible without repeating zero metrics in both periods', () => {
+        const inactive = { ...statsWithTraffic('alpha', 0, 0), chart_data: [] };
+        vi.spyOn(statsService, 'fetchSitesOverviewStats').mockReturnValue(of(overviewResponse(inactive)));
+        siteService.applySites([{ id: 'alpha', user_id: 'owner', domain: 'alpha.example.com', created_at: '' }]);
+        fixture = TestBed.createComponent(OverviewPage);
+        fixture.detectChanges();
+        const link = fixture.nativeElement.querySelector('.hk-overview-card__content[role="link"]') as HTMLElement;
+        expect(link.tabIndex).toBe(0);
+        expect(link.getAttribute('aria-label')).toContain('alpha.example.com');
+        expect(link.querySelector('dl')).toBeNull();
+        expect(document.getElementById(link.getAttribute('aria-describedby')!)?.textContent).toContain('No traffic');
+    });
+
+    it('keeps the decrease visible if only the current period has no traffic', () => {
+        vi.spyOn(statsService, 'fetchSitesOverviewStats')
+            .mockReturnValueOnce(of(overviewResponse({ ...statsWithTraffic('alpha', 0, 0), chart_data: [] })))
+            .mockReturnValueOnce(of(overviewResponse(statsWithTraffic('alpha', 8, 2))));
+        siteService.applySites([{ id: 'alpha', user_id: 'owner', domain: 'alpha.example.com', created_at: '' }]);
+        fixture = TestBed.createComponent(OverviewPage);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('.hk-overview-card__metrics')?.textContent).toContain('-100');
+    });
+
     it('shows absolute growth when a site gains its first traffic', () => {
         vi.spyOn(statsService, 'fetchSitesOverviewStats')
             .mockReturnValueOnce(of(overviewResponse(statsWithTraffic('alpha', 8, 2))))

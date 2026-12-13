@@ -461,13 +461,17 @@ describe('Dashboard', () => {
         fixture.detectChanges();
 
         const section = onboardingSection()!;
-        expect(section.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('25');
+        expect(section.querySelector('h2')?.textContent).toContain('dashboard.onboarding.progress');
+        expect(section.querySelector('#dashboard-onboarding-intent-prompt')).toBeNull();
+        expect(section.querySelector('[data-testid="onboarding-dismiss"] button')?.getAttribute('aria-label')).toBe('dashboard.onboarding.dismiss');
+        expect(section.querySelector('[data-testid="onboarding-primary-action"]')?.textContent).toContain('dashboard.onboarding.steps.connect_agent');
         expect(section.querySelector('app-workflow-progress')).toBeNull();
         const toggle = section.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')!;
         toggle.click();
         fixture.detectChanges();
 
         expect(toggle.getAttribute('aria-expanded')).toBe('true');
+        expect(section.querySelector('#dashboard-onboarding-intent-prompt')).toBeTruthy();
         const rail = section.querySelector('app-workflow-progress')!;
         expect(rail.querySelectorAll('button')).toHaveLength(3);
         expect(section.querySelector('app-agent-setup-pill button')).toBeTruthy();

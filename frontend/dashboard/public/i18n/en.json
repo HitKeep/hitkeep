@@ -209,7 +209,6 @@
         },
         "actions": {
             "addSite": "Add site",
-            "openDashboard": "Open dashboard",
             "openDashboardFor": "Open dashboard for {{site}}"
         },
         "empty": {
@@ -1211,14 +1210,7 @@
                 "connect_agent": "Connect your AI assistant"
             },
             "actions": {
-                "import_plausible": "Import from Plausible",
-                "create_goal": "Create your first goal",
-                "create_site": "Create site",
-                "verify_tracking": "Verify tracking",
-                "automatic_events": "Open tracking",
-                "invite_teammate": "Invite",
-                "schedule_report": "Schedule",
-                "connect_agent": "Connect assistant"
+                "verify_tracking": "Verify tracking"
             },
             "showChecklist": "Show all steps",
             "hideChecklist": "Hide steps",

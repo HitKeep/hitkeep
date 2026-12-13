@@ -16,7 +16,6 @@ import { TranslocoLocaleService } from '@jsverse/transloco-locale';
 import { CardModule } from '@openng/optimus-ui/card';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { MessageModule } from '@openng/optimus-ui/message';
-import { ProgressBarModule } from '@openng/optimus-ui/progressbar';
 import { TooltipModule } from '@openng/optimus-ui/tooltip';
 // Features
 import { SiteService } from '@features/sites/services/site.service';
@@ -86,7 +85,6 @@ interface KpiCardData extends KpiComparisonCard {
         CardModule,
         ButtonModule,
         MessageModule,
-        ProgressBarModule,
         TooltipModule,
         WorkflowProgress,
         ReportRangeToolbar,
@@ -783,10 +781,9 @@ export class Dashboard {
     }
 
     protected onboardingStepAction(step: OnboardingStep): string {
+        if (step.key !== 'verify_tracking') return this.onboardingStepLabel(step);
         this.activeLanguage();
-        const key = `dashboard.onboarding.actions.${step.key}`;
-        const label = this.transloco.translate(key);
-        return label === key ? this.transloco.translate('common.actions.open') : label;
+        return this.transloco.translate('dashboard.onboarding.actions.verify_tracking');
     }
 
     protected readonly intents = ['referrals', 'conversions', 'portfolio', 'plausible_migration'];
