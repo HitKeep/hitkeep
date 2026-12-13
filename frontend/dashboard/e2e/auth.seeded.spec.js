@@ -12,7 +12,14 @@ test("protected routes redirect to login and return after authentication", async
     await page.locator('button[type="submit"]').first().click();
 
     await expect(page).toHaveURL(/\/events(?:\?.*)?$/);
-    await expect(page.getByText("Event activity")).toBeVisible();
+    const choices = page.getByRole("region", { name: "Event shortcuts" });
+    const shortcut = choices.getByRole("button").first();
+    await expect(shortcut).toBeVisible();
+    const eventName = (await shortcut.innerText()).trim();
+    await shortcut.press("Enter");
+    await expect(page.locator("#event-name-select")).toBeFocused();
+    await expect(page.locator("#event-name-select")).toContainText(eventName);
+    await expect(page.getByRole("heading", { name: "Event activity" })).toBeVisible();
 });
 
 test("login shows an error for invalid credentials", async ({ page }) => {

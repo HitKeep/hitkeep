@@ -27,11 +27,11 @@ test.describe("deployment smoke", () => {
         await login(page, baseURL, "/events");
 
         await expectAppPath(page, baseURL, "/events");
-        await expect(page.getByText("Event activity")).toBeVisible();
+        await expect(page.locator("#event-name-select")).toBeVisible();
 
         await page.reload({ waitUntil: "domcontentloaded" });
         await expectAppPath(page, baseURL, "/events");
-        await expect(page.getByText("Event activity")).toBeVisible();
+        await expect(page.locator("#event-name-select")).toBeVisible();
 
         await page.goto(appUrl(baseURL, "/integration/api-reference"), { waitUntil: "domcontentloaded" });
         await expectAppPath(page, baseURL, "/integration/api-reference");
