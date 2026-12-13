@@ -1101,35 +1101,22 @@ func (a *App) acquireQASlots(ctx context.Context, weight int) (func(), error) {
 	}
 	waiterName := fmt.Sprintf("%020d-%d-%s", time.Now().UnixNano(), os.Getpid(), uuid.NewV4().String())
 	waiterPath := filepath.Join(queueDirectory, waiterName)
-	if err := os.WriteFile(waiterPath, []byte(strconv.Itoa(os.Getpid())+"\n"), 0o600); err != nil {
-		return nil, err
-	}
 	defer os.Remove(waiterPath)
 	for {
-		queueLock, lockErr := lockSchedulerQueue(directory)
-		if lockErr != nil {
-			return nil, lockErr
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
-		first, queueErr := firstLiveQAWaiter(queueDirectory)
-		if queueErr != nil {
-			unlockStateRoot(queueLock)
-			return nil, queueErr
+		files, err := tryAcquireQueuedQASlots(directory, waiterName, total, needed)
+		if err != nil {
+			return nil, err
 		}
-		if first == waiterName {
-			files := tryAcquireQASlotFiles(directory, total, needed)
-			if len(files) == needed {
-				_ = os.Remove(waiterPath)
-				unlockStateRoot(queueLock)
-				return func() {
-					for _, file := range files {
-						_ = syscall.Flock(int(file.Fd()), syscall.LOCK_UN)
-						_ = file.Close()
-					}
-				}, nil
+		if len(files) == needed {
+			if err := ctx.Err(); err != nil {
+				releaseQASlotFiles(files)
+				return nil, err
 			}
-			releaseQASlotFiles(files)
+			return func() { releaseQASlotFiles(files) }, nil
 		}
-		unlockStateRoot(queueLock)
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
@@ -1138,42 +1125,70 @@ func (a *App) acquireQASlots(ctx context.Context, weight int) (func(), error) {
 	}
 }
 
-func lockSchedulerQueue(directory string) (*os.File, error) {
-	file, err := os.OpenFile(filepath.Join(directory, "queue.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+func tryAcquireQueuedQASlots(directory, waiterName string, total, needed int) ([]*os.File, error) {
+	lock, err := lockStateRootMode(directory, "queue", syscall.LOCK_EX|syscall.LOCK_NB)
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		return nil, nil // Retry through the cancellable scheduler wait.
+	}
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX); err != nil {
-		_ = file.Close()
+	defer unlockStateRoot(lock)
+
+	queue := filepath.Join(directory, "queue")
+	first, err := registerQAWaiter(queue, waiterName)
+	if err != nil || first != waiterName {
 		return nil, err
 	}
-	return file, nil
+	files := tryAcquireQASlotFiles(directory, total, needed)
+	if len(files) != needed {
+		releaseQASlotFiles(files)
+		return nil, nil
+	}
+	if err := os.Remove(filepath.Join(queue, waiterName)); err != nil {
+		releaseQASlotFiles(files)
+		return nil, err
+	}
+	return files, nil
 }
 
-func firstLiveQAWaiter(directory string) (string, error) {
+// Register and scan under queue.lock so a peer cannot prune an empty file
+// between create and write. Restore a lost entry with its original FIFO key.
+func registerQAWaiter(directory, waiterName string) (string, error) {
 	entries, err := os.ReadDir(directory)
 	if err != nil {
 		return "", err
 	}
-	var names []string
+	first := waiterName
+	registered := false
 	for _, entry := range entries {
 		if entry.IsDir() {
 			continue
 		}
 		path := filepath.Join(directory, entry.Name())
-		raw, readErr := os.ReadFile(path)
+		raw, err := os.ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue // A cancelled waiter removed itself.
+		}
+		if err != nil {
+			return "", err
+		}
 		pid, parseErr := strconv.Atoi(strings.TrimSpace(string(raw)))
-		if readErr != nil || parseErr != nil || pid <= 0 || processExited(pid) {
+		if parseErr != nil || pid <= 0 || processExited(pid) {
 			_ = os.Remove(path)
 			continue
 		}
-		names = append(names, entry.Name())
+		if entry.Name() == waiterName {
+			registered = true
+		}
+		first = min(first, entry.Name())
 	}
-	slices.Sort(names)
-	if len(names) == 0 {
-		return "", nil
+	if !registered {
+		if err := os.WriteFile(filepath.Join(directory, waiterName), []byte(strconv.Itoa(os.Getpid())+"\n"), 0o600); err != nil {
+			return "", err
+		}
 	}
-	return names[0], nil
+	return first, nil
 }
 
 func processExited(pid int) bool {
