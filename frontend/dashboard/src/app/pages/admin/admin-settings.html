@@ -169,7 +169,6 @@
                         <app-system-status-card
                             titleId="runtime-health-title"
                             [title]="'admin.system.health.title' | transloco"
-                            [description]="'admin.system.console.healthDescription' | transloco"
                             [wide]="true"
                             [loading]="isLoadingHealth()"
                             [refreshLabel]="'admin.system.console.refreshCard' | transloco"
@@ -282,7 +281,6 @@
                         <app-system-status-card
                             titleId="runtime-ai-title"
                             [title]="'admin.system.ai.title' | transloco"
-                            [description]="'admin.system.console.aiDescription' | transloco"
                             [loading]="isLoadingAIStatus()"
                             [refreshLabel]="'admin.system.console.refreshCard' | transloco"
                             (refreshClicked)="loadSystemAIStatus()"
@@ -369,7 +367,6 @@
                         <app-system-status-card
                             titleId="runtime-overview-title"
                             [title]="'admin.system.overview.title' | transloco"
-                            [description]="'admin.system.console.overviewDescription' | transloco"
                             [loading]="isLoadingSystem()"
                             [refreshLabel]="'admin.system.console.refreshCard' | transloco"
                             (refreshClicked)="loadSystemInfo()"
@@ -403,7 +400,6 @@
                         <app-system-status-card
                             titleId="runtime-features-title"
                             [title]="'admin.system.overview.enabledFeatures' | transloco"
-                            [description]="'admin.system.console.featuresDescription' | transloco"
                             [loading]="isLoadingSystem()"
                             [refreshLabel]="'admin.system.console.refreshCard' | transloco"
                             (refreshClicked)="loadSystemInfo()"
@@ -528,7 +524,6 @@
                         <app-system-status-card
                             titleId="runtime-caches-title"
                             [title]="'admin.system.caches.title' | transloco"
-                            [description]="'admin.system.console.cachesDescription' | transloco"
                             [wide]="true"
                             [loading]="isLoadingCaches()"
                             [refreshLabel]="'admin.system.console.refreshCard' | transloco"
@@ -553,7 +548,6 @@
                         <app-system-status-card
                             titleId="operations-database-title"
                             [title]="'admin.system.database.title' | transloco"
-                            [description]="'admin.system.console.databaseDescription' | transloco"
                             [wide]="true"
                             [loading]="isLoadingDatabaseOverview()"
                             [refreshLabel]="'admin.system.console.refreshCard' | transloco"
@@ -683,7 +677,6 @@
                         <app-system-status-card
                             titleId="operations-backups-title"
                             [title]="'admin.system.backups.title' | transloco"
-                            [description]="'admin.system.console.backupsDescription' | transloco"
                             [loading]="isLoadingBackups()"
                             [refreshLabel]="'admin.system.console.refreshCard' | transloco"
                             (refreshClicked)="loadSystemBackups()"
@@ -729,7 +722,6 @@
                         <app-system-status-card
                             titleId="operations-spam-title"
                             [title]="'admin.system.spam.title' | transloco"
-                            [description]="'admin.system.console.spamDescription' | transloco"
                             [loading]="isLoadingSpam()"
                             [refreshLabel]="'admin.system.console.refreshCard' | transloco"
                             [actionLabel]="canRunMaintenance() ? ('admin.system.spam.actions.refresh' | transloco) : ''"
@@ -773,7 +765,6 @@
                         <app-system-status-card
                             titleId="operations-import-cleanup-title"
                             [title]="'admin.system.importCleanup.title' | transloco"
-                            [description]="'admin.system.console.importCleanupDescription' | transloco"
                             [loading]="isLoadingImportCleanup()"
                             [refreshLabel]="'admin.system.console.refreshCard' | transloco"
                             [actionLabel]="canRunMaintenance() ? ('admin.system.importCleanup.actions.run' | transloco) : ''"

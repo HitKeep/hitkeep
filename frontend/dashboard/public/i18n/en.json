@@ -2,7 +2,6 @@
     "assistants": {
         "legacy": "Existing scoped API-client connections may still be available. Review API clients for manual setup.",
         "title": "Assistants",
-        "description": "Connect your assistant to the sites you choose in HitKeep.",
         "available": "Configured for assistant setup",
         "endpoint": "MCP endpoint",
         "copy": "Copy endpoint",
@@ -20,7 +19,7 @@
         "availability": "Custom connections are separate from optional skill or plugin installation. Availability depends on your assistant account and network access.",
         "registrationHint": "If your assistant requires a registered client ID, ask your administrator to register its exact callback URL.",
         "skillsTitle": "Optional analytics skills",
-        "skillsDescription": "Install the official HitKeep analytics skills from HitKeep/skills so external assistants follow the same evidence and privacy procedures as Ask AI. Installing skills does not grant data access.",
+        "skillsDescription": "Give your assistant HitKeep’s analytics guides. Installing them grants no data access.",
         "skillsGuide": "Skills guide",
         "skillsRepo": "HitKeep/skills on GitHub",
         "starterTitle": "Try a question",
@@ -30,7 +29,8 @@
         "claudeCliLabel": "Claude Code CLI",
         "codexCliLabel": "Codex CLI",
         "nextStepDashboard": "Back to dashboard",
-        "copyStarterPrompt": "Copy starter prompt"
+        "copyStarterPrompt": "Copy starter prompt",
+        "connectionHelp": "Connection help"
     },
     "oauth": {
         "agentCodeLabel": "Code from your assistant",
@@ -814,7 +814,6 @@
             "confirmRevokeInvite": "Revoke the invite for {{email}}?",
             "confirmTransferOwnership": "Transfer team ownership to {{email}}? You will become an admin.",
             "pendingTitle": "Pending invites",
-            "pendingSubtitle": "Invites that have not been accepted yet.",
             "pendingEmpty": "No pending invites.",
             "expiresLabel": "Expires",
             "invite": {
@@ -1542,12 +1541,10 @@
     },
     "utmBuilder": {
         "breadcrumb": "UTM Builder",
-        "subtitle": "Generate tagged campaign links to track traffic sources in your analytics.",
         "form": {
             "title": "Build your link",
             "siteSelectLabel": "Pre-fill from site",
             "siteSelectPlaceholder": "Select a site…",
-            "siteSelectHint": "Selecting a site fills the website URL field below.",
             "websiteUrlLabel": "Website URL",
             "websiteUrlHint": "The full URL you want to track, including https://.",
             "sourceLabel": "Campaign source",
@@ -1751,7 +1748,6 @@
             "subtitle": "Manage your account security and preferences.",
             "profile": {
                 "title": "Profile",
-                "description": "Update your personal details and sign-in email.",
                 "emailLabel": "Email address",
                 "emailPlaceholder": "you@example.com",
                 "givenNameLabel": "Given name",
@@ -1791,7 +1787,6 @@
             }
         },
         "reports": {
-            "subtitle": "Create reliable, scheduled analytics reports for yourself or your team.",
             "newReport": "New report",
             "mailUnavailable": "SMTP is unavailable. You can create and edit drafts, but reports cannot be activated, tested, or retried.",
             "mailUnavailableDraft": "Mail delivery is unavailable. Save this report as a draft until SMTP is configured.",
@@ -2333,7 +2328,6 @@
             "install": {
                 "title": "Install HitKeep on {{ domain }}",
                 "titleFallback": "Install HitKeep",
-                "subtitle": "Pick how this site sends data. Every method reports into the same dashboard.",
                 "methodLabel": "Installation method",
                 "methods": {
                     "cloudflare-worker": "Cloudflare Worker",
@@ -2727,10 +2721,6 @@
                 "status": {
                     "enabled": "Enabled",
                     "disabled": "Disabled"
-                },
-                "provider": {
-                    "title": "Identity provider",
-                    "description": "HitKeep currently supports standards-based OpenID Connect."
                 },
                 "callbackURL": {
                     "label": "Callback URL",
@@ -3390,19 +3380,10 @@
                     "loading": "Loading",
                     "unknown": "Unknown"
                 },
-                "healthDescription": "Readiness signals for the current node and embedded data store.",
                 "searchConsoleDescription": "Credential, worker, and sync readiness across connected teams.",
-                "aiDescription": "Provider readiness and local request and token budgets.",
-                "overviewDescription": "Build, version, public URL, and runtime mode.",
-                "featuresDescription": "Operator feature switches and runtime capabilities reported by the instance.",
                 "mcpDescription": "Read-only assistant access, endpoint, and documentation tools.",
                 "storageDescription": "DuckDB files, tenant storage, and disk availability.",
-                "databaseDescription": "DuckDB recovery, checkpoints, files, memory, and disk availability.",
                 "ingestDescription": "Recent tracking volume and blocked traffic across the instance.",
-                "cachesDescription": "LRU cache occupancy for auth, API clients, and rate limiting.",
-                "backupsDescription": "Configured backup target, retention, and recent execution health.",
-                "spamDescription": "Spam filter cache freshness and manual refresh control.",
-                "importCleanupDescription": "Staged import retention, pending cleanup, and last-run results.",
                 "mailDescription": "Redacted mail transport configuration and a safe test-send action.",
                 "usersDescription": "Instance roles, recovery actions, and administrator access.",
                 "sitesDescription": "All sites visible to instance administrators.",
@@ -3663,7 +3644,6 @@
             "defaultLabel": "Default language",
             "defaultPlaceholder": "Select a default language",
             "searchPlaceholder": "Search by language or ISO code",
-            "defaultHint": "This is the primary language for the dashboard UI.",
             "rtlBadge": "RTL"
         }
     },
@@ -3983,11 +3963,9 @@
                 "clients": "Clients",
                 "reference": "Reference"
             },
-            "subtitle": "Create and manage API clients for integrations.",
             "manageTeamClients": "Manage team API clients"
         },
         "webhooks": {
-            "subtitle": "Send signed operational events to your systems without delaying product actions.",
             "listLabel": "Configured webhooks",
             "scopes": {
                 "label": "Webhook scope",
@@ -4384,12 +4362,10 @@
         },
         "products": {
             "title": "Top products",
-            "description": "See which products drive the most revenue and completed orders.",
             "empty": "No purchase items matched the current filters."
         },
         "sources": {
             "title": "Revenue sources",
-            "description": "Attribute revenue to source, medium, campaign, and referrer.",
             "empty": "No revenue sources matched the current filters."
         },
         "columns": {
@@ -4661,13 +4637,13 @@
         },
         "distribution": {
             "title": "Rating mix",
-            "description": "Site-wide {{metric}} samples. Click a rating to find pages in that quality band."
+            "description": "Select a rating to filter pages by site-wide {{metric}} samples."
         },
         "pages": {
             "title": "Page breakdown",
-            "description": "All paths with {{metric}} samples in the selected range. Click a rating in the mix above to rank the pages that need attention.",
+            "description": "Pages with {{metric}} samples in this period.",
             "filteredTitle": "{{rating}} {{metric}} pages",
-            "filteredDescription": "Showing paths that produced {{rating}} {{metric}} samples in the selected range. Narrow the time range above to inspect a specific incident window.",
+            "filteredDescription": "Pages with {{metric}} samples rated “{{rating}}”.",
             "empty": "No Web Vitals samples match the current filters."
         },
         "breakdown": {

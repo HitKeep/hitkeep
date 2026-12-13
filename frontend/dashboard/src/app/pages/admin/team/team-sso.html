@@ -24,14 +24,6 @@
             <p-message data-testid="sso-load-feedback" severity="error" role="alert" aria-live="assertive">{{ key | transloco }}</p-message>
             }
 
-            <section class="flex items-center justify-between gap-4" aria-labelledby="sso-provider-title">
-                <div>
-                    <p id="sso-provider-title" class="m-0 text-sm font-semibold text-[var(--p-text-color)]">{{ "admin.team.sso.provider.title" | transloco }}</p>
-                    <p class="mt-1 mb-0 text-xs leading-5 text-[var(--p-text-muted-color)]">{{ "admin.team.sso.provider.description" | transloco }}</p>
-                </div>
-                <p-tag severity="secondary" value="OIDC" />
-            </section>
-
             <div class="grid min-w-0 gap-2">
                 <label for="sso-callback-url" class="text-sm font-semibold text-[var(--p-text-color)]">{{ "admin.team.sso.callbackURL.label" | transloco }}</label>
                 <span class="text-xs leading-5 text-[var(--p-text-muted-color)]">{{ "admin.team.sso.callbackURL.hint" | transloco }}</span>

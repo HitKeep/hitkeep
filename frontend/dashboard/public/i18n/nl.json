@@ -2,7 +2,6 @@
     "assistants": {
         "legacy": "Bestaande verbindingen via API-clients met beperkte toegang kunnen nog beschikbaar zijn. Bekijk API-clients voor handmatige configuratie.",
         "title": "Assistenten",
-        "description": "Verbind je assistent met de websites die je in HitKeep kiest.",
         "available": "Geconfigureerd voor het instellen van assistenten",
         "endpoint": "MCP-eindpunt",
         "copy": "Eindpunt kopiëren",
@@ -20,7 +19,7 @@
         "availability": "Aangepaste verbindingen staan los van de optionele installatie van skills of plugins. De beschikbaarheid hangt af van je assistentaccount en netwerktoegang.",
         "registrationHint": "Als je assistent een geregistreerde client-ID vereist, vraag je beheerder dan de exacte callback-URL te registreren.",
         "skillsTitle": "Optionele analyseskills",
-        "skillsDescription": "Installeer de officiële HitKeep-analyseskills via HitKeep/skills zodat externe assistenten dezelfde bewijs- en privacyregels volgen als Ask AI. Het installeren van skills geeft geen toegang tot gegevens.",
+        "skillsDescription": "Voeg de analysegidsen van HitKeep toe aan je assistent. De installatie geeft geen toegang tot gegevens.",
         "skillsGuide": "Skills-handleiding",
         "skillsRepo": "HitKeep/skills op GitHub",
         "starterTitle": "Probeer een vraag",
@@ -30,7 +29,8 @@
         "claudeCliLabel": "Claude Code CLI",
         "codexCliLabel": "Codex CLI",
         "nextStepDashboard": "Terug naar dashboard",
-        "copyStarterPrompt": "Startprompt kopiëren"
+        "copyStarterPrompt": "Startprompt kopiëren",
+        "connectionHelp": "Hulp bij verbindingen"
     },
     "oauth": {
         "agentCodeLabel": "Code van je assistent",
@@ -814,7 +814,6 @@
             "confirmRevokeInvite": "De uitnodiging voor {{email}} intrekken?",
             "confirmTransferOwnership": "Teameigendom overdragen aan {{email}}? Je wordt beheerder.",
             "pendingTitle": "Uitnodigingen in behandeling",
-            "pendingSubtitle": "Uitnodigingen die nog niet zijn geaccepteerd.",
             "pendingEmpty": "Geen openstaande uitnodigingen.",
             "expiresLabel": "Verloopt",
             "invite": {
@@ -1542,12 +1541,10 @@
     },
     "utmBuilder": {
         "breadcrumb": "UTM-bouwer",
-        "subtitle": "Genereer getagde campagnelinks om verkeersbronnen in je analytics bij te houden.",
         "form": {
             "title": "Bouw je link",
             "siteSelectLabel": "Vooraf invullen vanaf de locatie",
             "siteSelectPlaceholder": "Selecteer een site…",
-            "siteSelectHint": "Als je een site selecteert, wordt het websiteURL-veld hieronder ingevuld.",
             "websiteUrlLabel": "WebsiteURL",
             "websiteUrlHint": "De volledigeURLdie je wilt volgen, inclusiefURL",
             "sourceLabel": "Campagnebron",
@@ -1751,7 +1748,6 @@
             "subtitle": "Beheer je accountbeveiliging en voorkeuren.",
             "profile": {
                 "title": "Profiel",
-                "description": "Update je persoonlijke gegevens en inlog-e-mail.",
                 "emailLabel": "E-mailadres",
                 "emailPlaceholder": "jij@voorbeeld.com",
                 "givenNameLabel": "Voornaam",
@@ -1791,7 +1787,6 @@
             }
         },
         "reports": {
-            "subtitle": "Maak betrouwbare, geplande analyserapporten voor jezelf of je team.",
             "newReport": "Nieuw rapport",
             "mailUnavailable": "SMTP is niet beschikbaar. Je kunt concepten bewerken, maar rapporten niet activeren, testen of opnieuw proberen.",
             "mailUnavailableDraft": "E-mailbezorging is niet beschikbaar. Sla dit rapport op als concept totdat SMTP is ingesteld.",
@@ -2333,7 +2328,6 @@
             "install": {
                 "title": "HitKeep installeren op {{ domain }}",
                 "titleFallback": "HitKeep installeren",
-                "subtitle": "Kies hoe deze site gegevens verstuurt. Alle methoden rapporteren aan hetzelfde dashboard.",
                 "methodLabel": "Installatiemethode",
                 "methods": {
                     "cloudflare-worker": "Cloudflare Worker",
@@ -2727,10 +2721,6 @@
                 "status": {
                     "enabled": "Ingeschakeld",
                     "disabled": "Uitgeschakeld"
-                },
-                "provider": {
-                    "title": "Identiteitsprovider",
-                    "description": "HitKeep ondersteunt momenteel op standaarden gebaseerde OpenID Connect."
                 },
                 "callbackURL": {
                     "label": "Callback-URL",
@@ -3390,19 +3380,10 @@
                     "loading": "Laden",
                     "unknown": "Onbekend"
                 },
-                "healthDescription": "Gereedheidssignalen voor het huidige knooppunt en de ingebedde gegevensopslag.",
                 "searchConsoleDescription": "Status van de OAuth-gegevens, het achtergrondproces en de synchronisatie voor verbonden teams.",
-                "aiDescription": "Beschikbaarheid van de provider en lokale budgetten voor aanvragen en tokens.",
-                "overviewDescription": "Build, versie, openbareURLen runtime-modus.",
-                "featuresDescription": "Operatorfunctieschakelaars en runtime-mogelijkheden gerapporteerd door de instance.",
                 "mcpDescription": "Alleen-lezen assistenttoegang, endpoint en documentatietools.",
                 "storageDescription": "DuckDB-bestanden, tenantopslag en schijfbeschikbaarheid.",
-                "databaseDescription": "DuckDB-herstel, controlepunten, bestanden, geheugen en beschikbare schijfruimte.",
                 "ingestDescription": "Recent trackingvolume en geblokkeerd verkeer in de hele instantie.",
-                "cachesDescription": "LRU-cachebezetting voor authenticatie,API-clients en snelheidsbeperking.",
-                "backupsDescription": "Geconfigureerd back-updoel, retentie en recente uitvoeringsstatus.",
-                "spamDescription": "Spamfiltercacheversheid en handmatige vernieuwingscontrole.",
-                "importCleanupDescription": "Retentie van klaargezette imports, openstaande opschoning en resultaten van de laatste run.",
                 "mailDescription": "Geredigeerde configuratie voor e-mailtransport en een veilige test-verzendactie.",
                 "usersDescription": "Instantierollen, herstelacties en beheerderstoegang.",
                 "sitesDescription": "Alle sites zichtbaar voor exemplaarbeheerders.",
@@ -3663,7 +3644,6 @@
             "defaultLabel": "Standaardtaal",
             "defaultPlaceholder": "Selecteer een standaardtaal",
             "searchPlaceholder": "Zoek op taal of ISO-code",
-            "defaultHint": "Dit is de hoofdtaal voor de dashboard-UI.",
             "rtlBadge": "RTL"
         }
     },
@@ -3979,7 +3959,6 @@
             }
         },
         "webhooks": {
-            "subtitle": "Stuur ondertekende operationele gebeurtenissen zonder productacties te vertragen.",
             "listLabel": "Geconfigureerde webhooks",
             "scopes": {
                 "label": "Webhookbereik",
@@ -4075,7 +4054,6 @@
                 "clients": "Clients",
                 "reference": "Referentie"
             },
-            "subtitle": "Creëer en beheer API-clients voor integraties.",
             "manageTeamClients": "Team-API-clients beheren"
         },
         "apiReference": {
@@ -4384,12 +4362,10 @@
         },
         "products": {
             "title": "Topproducten",
-            "description": "Bekijk welke producten de meeste omzet en voltooide bestellingen genereren.",
             "empty": "Er zijn geen aankoopartikelen die overeenkomen met de huidige filters."
         },
         "sources": {
             "title": "Inkomstenbronnen",
-            "description": "Wijs de opbrengst toe aan bron, medium, campagne en verwijzer.",
             "empty": "Er zijn geen inkomstenbronnen die overeenkomen met de huidige filters."
         },
         "columns": {
@@ -4661,13 +4637,13 @@
         },
         "distribution": {
             "title": "Beoordelingsmix",
-            "description": "Sitebrede {{metric}}-samples. Klik op een beoordeling om pagina's in die kwaliteitsband te vinden."
+            "description": "Kies een beoordeling om pagina’s te filteren op {{metric}}-metingen voor de hele site."
         },
         "pages": {
             "title": "Paginaoverzicht",
-            "description": "Alle paden met {{metric}}-samples in de geselecteerde periode. Klik hierboven op een beoordeling om pagina's met aandachtspunten bovenaan te zetten.",
+            "description": "Pagina’s met {{metric}}-metingen in deze periode.",
             "filteredTitle": "{{rating}} {{metric}}-pagina's",
-            "filteredDescription": "Toont paden die in de geselecteerde periode {{rating}} {{metric}}-samples opleverden. Verklein de periode hierboven om een specifiek incidentvenster te bekijken.",
+            "filteredDescription": "Pagina’s met {{metric}}-metingen met de beoordeling ‘{{rating}}’.",
             "empty": "Geen Web Vitals-samples passen bij de huidige filters."
         },
         "breakdown": {

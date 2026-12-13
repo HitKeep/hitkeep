@@ -99,7 +99,7 @@
     </app-settings-card>
 
     @if (canManageMembers()) {
-    <app-settings-card [title]="'teams.management.pendingTitle' | transloco" [subtitle]="'teams.management.pendingSubtitle' | transloco" icon="pi pi-envelope">
+    <app-settings-card [title]="'teams.management.pendingTitle' | transloco" icon="pi pi-envelope">
         <div settings-card-body>
             <app-table
                 [value]="pendingInvites()"

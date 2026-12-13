@@ -2,7 +2,6 @@
     "assistants": {
         "legacy": "Les connexions existantes via des clients API aux droits limités peuvent rester disponibles. Consultez les clients API pour une configuration manuelle.",
         "title": "Assistants",
-        "description": "Connectez votre assistant aux sites que vous choisissez dans HitKeep.",
         "available": "Configuré pour connecter des assistants",
         "endpoint": "Point de terminaison MCP",
         "copy": "Copier le point de terminaison",
@@ -20,7 +19,7 @@
         "availability": "Les connexions personnalisées sont distinctes de l’installation facultative de skills ou de plugins. Leur disponibilité dépend de votre compte d’assistant et de l’accès réseau.",
         "registrationHint": "Si votre assistant exige un identifiant client enregistré, demandez à votre administrateur d’enregistrer son URL de rappel exacte.",
         "skillsTitle": "Skills d’analyse facultatifs",
-        "skillsDescription": "Installez les skills d’analyse officiels de HitKeep depuis HitKeep/skills afin que les assistants externes suivent les mêmes règles de preuve et de confidentialité qu’Ask AI. L’installation des skills n’accorde aucun accès aux données.",
+        "skillsDescription": "Ajoutez les guides d’analyse HitKeep à votre assistant. Leur installation ne donne pas accès aux données.",
         "skillsGuide": "Guide des skills",
         "skillsRepo": "HitKeep/skills sur GitHub",
         "starterTitle": "Essayez une question",
@@ -30,7 +29,8 @@
         "claudeCliLabel": "Claude Code CLI",
         "codexCliLabel": "Codex CLI",
         "nextStepDashboard": "Retour au tableau de bord",
-        "copyStarterPrompt": "Copier l’exemple de prompt"
+        "copyStarterPrompt": "Copier l’exemple de prompt",
+        "connectionHelp": "Aide à la connexion"
     },
     "oauth": {
         "agentCodeLabel": "Code de votre assistant",
@@ -814,7 +814,6 @@
             "confirmRevokeInvite": "Révoquer l'invitation de {{email}} ?",
             "confirmTransferOwnership": "Transférer la propriété de l'équipe à {{email}} ? Vous deviendrez administrateur.",
             "pendingTitle": "Invitations en attente",
-            "pendingSubtitle": "Invitations qui n'ont pas encore été acceptées.",
             "pendingEmpty": "Aucune invitation en attente.",
             "expiresLabel": "Expire",
             "invite": {
@@ -1542,12 +1541,10 @@
     },
     "utmBuilder": {
         "breadcrumb": "Générateur UTM",
-        "subtitle": "Générez des liens de campagne balisés pour suivre les sources de trafic dans vos analyses.",
         "form": {
             "title": "Créer votre lien",
             "siteSelectLabel": "Pré-remplir depuis un site",
             "siteSelectPlaceholder": "Sélectionner un site…",
-            "siteSelectHint": "Sélectionner un site remplit le champ URL ci-dessous.",
             "websiteUrlLabel": "URL du site web",
             "websiteUrlHint": "L'URL complète à suivre, avec https://.",
             "sourceLabel": "Source de campagne",
@@ -1751,7 +1748,6 @@
             "subtitle": "Gérez la sécurité et les préférences de votre compte.",
             "profile": {
                 "title": "Profil",
-                "description": "Mettez à jour vos informations personnelles et votre e-mail de connexion.",
                 "emailLabel": "Adresse e-mail",
                 "emailPlaceholder": "you@example.com",
                 "givenNameLabel": "Prénom",
@@ -1791,7 +1787,6 @@
             }
         },
         "reports": {
-            "subtitle": "Créez des rapports d’analyse fiables et planifiés pour vous ou votre équipe.",
             "newReport": "Nouveau rapport",
             "mailUnavailable": "SMTP est indisponible. Vous pouvez modifier les brouillons, mais pas activer, tester ou relancer les rapports.",
             "mailUnavailableDraft": "L’envoi d’e-mails est indisponible. Enregistrez ce rapport comme brouillon jusqu’à la configuration de SMTP.",
@@ -2333,7 +2328,6 @@
             "install": {
                 "title": "Installer HitKeep sur {{ domain }}",
                 "titleFallback": "Installer HitKeep",
-                "subtitle": "Choisissez comment ce site envoie ses données. Toutes les méthodes alimentent le même tableau de bord.",
                 "methodLabel": "Méthode d'installation",
                 "methods": {
                     "cloudflare-worker": "Cloudflare Worker",
@@ -2727,10 +2721,6 @@
                 "status": {
                     "enabled": "Activée",
                     "disabled": "Désactivée"
-                },
-                "provider": {
-                    "title": "Fournisseur d’identité",
-                    "description": "HitKeep prend actuellement en charge OpenID Connect, basé sur des standards."
                 },
                 "callbackURL": {
                     "label": "URL de rappel",
@@ -3390,19 +3380,10 @@
                     "loading": "Chargement",
                     "unknown": "Inconnu"
                 },
-                "healthDescription": "Signaux de disponibilité du nœud actuel et du stockage intégré.",
                 "searchConsoleDescription": "État des identifiants, du worker et de la synchronisation pour les équipes connectées.",
-                "aiDescription": "Disponibilité du fournisseur et budgets locaux de requêtes et de tokens.",
-                "overviewDescription": "Build, version, URL publique et mode d’exécution.",
-                "featuresDescription": "Commutateurs de fonctionnalités opérateur et capacités d’exécution signalés par l’instance.",
                 "mcpDescription": "Accès en lecture seule pour les assistants, point de terminaison et outils de documentation.",
                 "storageDescription": "Fichiers DuckDB, stockage des tenants et espace disque disponible.",
-                "databaseDescription": "Récupération DuckDB, points de contrôle, fichiers, mémoire et espace disque disponible.",
                 "ingestDescription": "Volume récent de tracking et trafic bloqué sur l’instance.",
-                "cachesDescription": "Occupation des caches LRU pour auth, clients API et limitation de débit.",
-                "backupsDescription": "Cible de sauvegarde, rétention et santé des exécutions récentes.",
-                "spamDescription": "Fraîcheur du cache anti-spam et contrôle d’actualisation manuelle.",
-                "importCleanupDescription": "Rétention des imports préparés, nettoyage en attente et résultats de la dernière exécution.",
                 "mailDescription": "Configuration e-mail expurgée et action de test sécurisée.",
                 "usersDescription": "Rôles d’instance, actions de récupération et accès admin.",
                 "sitesDescription": "Tous les sites visibles par les administrateurs d’instance.",
@@ -3663,7 +3644,6 @@
             "defaultLabel": "Langue par défaut",
             "defaultPlaceholder": "Sélectionnez une langue par défaut",
             "searchPlaceholder": "Rechercher par langue ou code ISO",
-            "defaultHint": "C'est la langue principale de l'interface du tableau de bord.",
             "rtlBadge": "RTL"
         }
     },
@@ -3979,7 +3959,6 @@
             }
         },
         "webhooks": {
-            "subtitle": "Envoyez des événements opérationnels signés sans ralentir les actions produit.",
             "listLabel": "Webhooks configurés",
             "scopes": {
                 "label": "Portée du webhook",
@@ -4075,7 +4054,6 @@
                 "clients": "Clients",
                 "reference": "Référence"
             },
-            "subtitle": "Créez et gérez des clients API pour vos intégrations.",
             "manageTeamClients": "Gérer les clients API d'équipe"
         },
         "apiReference": {
@@ -4384,12 +4362,10 @@
         },
         "products": {
             "title": "Produits principaux",
-            "description": "Voyez quels produits génèrent le plus de chiffre d’affaires et de commandes finalisées.",
             "empty": "Aucun article acheté ne correspond aux filtres actuels."
         },
         "sources": {
             "title": "Sources de chiffre d’affaires",
-            "description": "Attribuez le chiffre d’affaires à la source, au support, à la campagne et au référent.",
             "empty": "Aucune source de chiffre d’affaires ne correspond aux filtres actuels."
         },
         "columns": {
@@ -4661,13 +4637,13 @@
         },
         "distribution": {
             "title": "Répartition des évaluations",
-            "description": "Échantillons {{metric}} sur tout le site. Cliquez sur une évaluation pour trouver les pages dans cette bande de qualité."
+            "description": "Filtrez les pages par catégorie de {{metric}} sur l’ensemble du site."
         },
         "pages": {
             "title": "Détail par page",
-            "description": "Tous les chemins avec des échantillons {{metric}} sur la période sélectionnée. Cliquez sur une évaluation ci-dessus pour classer les pages à examiner.",
+            "description": "Pages avec des mesures de {{metric}} sur cette période.",
             "filteredTitle": "Pages {{metric}} {{rating}}",
-            "filteredDescription": "Affiche les chemins qui ont produit des échantillons {{rating}} {{metric}} sur la période sélectionnée. Réduisez la période ci-dessus pour inspecter une fenêtre d’incident précise.",
+            "filteredDescription": "Pages avec des mesures de {{metric}} classées « {{rating}} ».",
             "empty": "Aucun échantillon Web Vitals ne correspond aux filtres actuels."
         },
         "breakdown": {

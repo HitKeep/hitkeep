@@ -3,21 +3,12 @@
     width: 100%;
 }
 
-.webhooks-page__subtitle,
 .delivery-dialog__toolbar p,
 .webhook-name-cell__description,
 .webhook-form small,
 .webhook-form fieldset > p {
     color: var(--p-text-muted-color);
     font-size: 0.85rem;
-}
-
-.webhooks-page__subtitle {
-    margin: 0.2rem 0 0;
-}
-
-.webhooks-page__subtitle--intro {
-    margin: 0 0 1rem;
 }
 
 .webhooks-page__content {

@@ -2,7 +2,6 @@
     "assistants": {
         "legacy": "Bestehende Verbindungen über API-Clients mit eingeschränktem Zugriff können weiterhin verfügbar sein. Öffne API-Clients für die manuelle Einrichtung.",
         "title": "Assistenten",
-        "description": "Verbinde deinen Assistenten mit den Websites, die du in HitKeep auswählst.",
         "available": "Für die Einrichtung von Assistenten konfiguriert",
         "endpoint": "MCP-Endpunkt",
         "copy": "Endpunkt kopieren",
@@ -20,7 +19,7 @@
         "availability": "Benutzerdefinierte Verbindungen sind unabhängig von der optionalen Installation von Skills oder Plugins. Die Verfügbarkeit hängt von deinem Assistentenkonto und dem Netzwerkzugriff ab.",
         "registrationHint": "Falls dein Assistent eine registrierte Client-ID benötigt, bitte deine Administration, die genaue Callback-URL zu registrieren.",
         "skillsTitle": "Optionale Analyse-Skills",
-        "skillsDescription": "Installiere die offiziellen HitKeep-Analyse-Skills aus HitKeep/skills, damit externe Assistenten denselben Beleg- und Datenschutzverfahren wie Ask AI folgen. Die Installation von Skills erteilt keinen Datenzugriff.",
+        "skillsDescription": "Gib deinem Assistenten die Analyseanleitungen von HitKeep. Die Installation gewährt keinen Datenzugriff.",
         "skillsGuide": "Skills-Anleitung",
         "skillsRepo": "HitKeep/skills auf GitHub",
         "starterTitle": "Eine Frage ausprobieren",
@@ -30,7 +29,8 @@
         "claudeCliLabel": "Claude Code CLI",
         "codexCliLabel": "Codex CLI",
         "nextStepDashboard": "Zurück zum Dashboard",
-        "copyStarterPrompt": "Beispiel-Prompt kopieren"
+        "copyStarterPrompt": "Beispiel-Prompt kopieren",
+        "connectionHelp": "Hilfe zur Verbindung"
     },
     "oauth": {
         "agentCodeLabel": "Code von deinem Assistenten",
@@ -814,7 +814,6 @@
             "confirmRevokeInvite": "Einladung für {{email}} widerrufen?",
             "confirmTransferOwnership": "Team-Inhaberschaft an {{email}} übertragen? Du wirst danach Admin.",
             "pendingTitle": "Ausstehende Einladungen",
-            "pendingSubtitle": "Einladungen, die noch nicht angenommen wurden.",
             "pendingEmpty": "Keine ausstehenden Einladungen.",
             "expiresLabel": "Läuft ab",
             "invite": {
@@ -1542,12 +1541,10 @@
     },
     "utmBuilder": {
         "breadcrumb": "UTM-Generator",
-        "subtitle": "Erstelle getaggte Kampagnenlinks, um Traffic-Quellen in deinen Analysen zu verfolgen.",
         "form": {
             "title": "Link erstellen",
             "siteSelectLabel": "URL von Website vorausfüllen",
             "siteSelectPlaceholder": "Website auswählen…",
-            "siteSelectHint": "Durch Auswahl einer Website wird die URL unten vorausgefüllt.",
             "websiteUrlLabel": "Website-URL",
             "websiteUrlHint": "Die vollständige URL mit https://, die du verfolgen möchtest.",
             "sourceLabel": "Kampagnenquelle",
@@ -1751,7 +1748,6 @@
             "subtitle": "Verwalte die Sicherheit und Einstellungen deines Kontos.",
             "profile": {
                 "title": "Profil",
-                "description": "Aktualisiere deine persönlichen Angaben und deine Anmelde-E-Mail.",
                 "emailLabel": "E-Mail-Adresse",
                 "emailPlaceholder": "you@example.com",
                 "givenNameLabel": "Vorname",
@@ -1791,7 +1787,6 @@
             }
         },
         "reports": {
-            "subtitle": "Erstelle zuverlässige, geplante Analyseberichte für dich oder dein Team.",
             "newReport": "Neuer Bericht",
             "mailUnavailable": "SMTP ist nicht verfügbar. Entwürfe können bearbeitet werden, Berichte aber nicht aktiviert, getestet oder erneut gesendet werden.",
             "mailUnavailableDraft": "Der E-Mail-Versand ist nicht verfügbar. Speichere den Bericht als Entwurf, bis SMTP eingerichtet ist.",
@@ -2333,7 +2328,6 @@
             "install": {
                 "title": "HitKeep auf {{ domain }} einrichten",
                 "titleFallback": "HitKeep einrichten",
-                "subtitle": "Wähle, wie diese Website Daten sendet. Alle Methoden liefern in dasselbe Dashboard.",
                 "methodLabel": "Installationsmethode",
                 "methods": {
                     "cloudflare-worker": "Cloudflare Worker",
@@ -2727,10 +2721,6 @@
                 "status": {
                     "enabled": "Aktiviert",
                     "disabled": "Deaktiviert"
-                },
-                "provider": {
-                    "title": "Identitätsanbieter",
-                    "description": "HitKeep unterstützt derzeit standardbasiertes OpenID Connect."
                 },
                 "callbackURL": {
                     "label": "Callback-URL",
@@ -3390,19 +3380,10 @@
                     "loading": "Wird geladen",
                     "unknown": "Unbekannt"
                 },
-                "healthDescription": "Bereitschaftssignale für den aktuellen Knoten und den eingebetteten Datenspeicher.",
                 "searchConsoleDescription": "Status von Zugangsdaten, Worker und Synchronisierung für verbundene Teams.",
-                "aiDescription": "Bereitschaft des Anbieters sowie lokale Anfrage- und Token-Budgets.",
-                "overviewDescription": "Build, Version, öffentliche URL und Laufzeitmodus.",
-                "featuresDescription": "Operator-Feature-Schalter und Laufzeitfunktionen der Instanz.",
                 "mcpDescription": "Schreibgeschützter Assistentenzugriff, Endpunkt und Dokumentationswerkzeuge.",
                 "storageDescription": "DuckDB-Dateien, Mandantenspeicher und freier Speicherplatz.",
-                "databaseDescription": "DuckDB-Wiederherstellung, Checkpoints, Dateien, Speicher und freier Festplattenspeicher.",
                 "ingestDescription": "Aktuelles Trackingvolumen und blockierter Traffic der Instanz.",
-                "cachesDescription": "LRU-Cache-Belegung für Auth, API-Clients und Ratenbegrenzung.",
-                "backupsDescription": "Konfiguriertes Backup-Ziel, Aufbewahrung und Ausführungszustand.",
-                "spamDescription": "Aktualität des Spamfilter-Caches und manuelle Aktualisierung.",
-                "importCleanupDescription": "Aufbewahrung von Import-Staging-Dateien, ausstehende Bereinigung und Ergebnisse des letzten Laufs.",
                 "mailDescription": "Redigierte E-Mail-Transportkonfiguration und sicherer Testversand.",
                 "usersDescription": "Instanzrollen, Wiederherstellungsaktionen und Admin-Zugriff.",
                 "sitesDescription": "Alle Websites, die für Instanz-Admins sichtbar sind.",
@@ -3663,7 +3644,6 @@
             "defaultLabel": "Standardsprache",
             "defaultPlaceholder": "Standardsprache auswählen",
             "searchPlaceholder": "Nach Sprache oder ISO-Code suchen",
-            "defaultHint": "Dies ist die primäre Sprache für die Dashboard-Oberfläche.",
             "rtlBadge": "RTL"
         }
     },
@@ -3979,7 +3959,6 @@
             }
         },
         "webhooks": {
-            "subtitle": "Sende signierte Betriebsereignisse, ohne Produktaktionen zu verzögern.",
             "listLabel": "Konfigurierte Webhooks",
             "scopes": {
                 "label": "Webhook-Bereich",
@@ -4075,7 +4054,6 @@
                 "clients": "Clients",
                 "reference": "Referenz"
             },
-            "subtitle": "Erstelle und verwalte API-Clients für Integrationen.",
             "manageTeamClients": "Team-API-Clients verwalten"
         },
         "apiReference": {
@@ -4384,12 +4362,10 @@
         },
         "products": {
             "title": "Top-Produkte",
-            "description": "Sieh, welche Produkte den meisten Umsatz und die meisten Bestellungen erzielen.",
             "empty": "Keine Kaufpositionen entsprechen den aktuellen Filtern."
         },
         "sources": {
             "title": "Umsatzquellen",
-            "description": "Ordne Umsatz Quelle, Medium, Kampagne und Referrer zu.",
             "empty": "Keine Umsatzquellen entsprechen den aktuellen Filtern."
         },
         "columns": {
@@ -4661,13 +4637,13 @@
         },
         "distribution": {
             "title": "Bewertungsmix",
-            "description": "Websiteweite {{metric}}-Samples. Klicke eine Bewertung, um Seiten in diesem Qualitätsband zu finden."
+            "description": "Wähle eine Bewertung, um Seiten nach {{metric}}-Messwerten der gesamten Website zu filtern."
         },
         "pages": {
             "title": "Seitenaufschlüsselung",
-            "description": "Alle Pfade mit {{metric}}-Samples im ausgewählten Zeitraum. Klicke oben im Mix eine Bewertung, um Seiten mit Handlungsbedarf zu priorisieren.",
+            "description": "Seiten mit {{metric}}-Messwerten im Zeitraum.",
             "filteredTitle": "{{rating}}: {{metric}}-Seiten",
-            "filteredDescription": "Zeigt Pfade, die im ausgewählten Zeitraum {{rating}}-Samples für {{metric}} erzeugt haben. Grenze den Zeitraum oben ein, um ein konkretes Incident-Fenster zu prüfen.",
+            "filteredDescription": "Seiten mit {{metric}}-Messwerten der Kategorie „{{rating}}“.",
             "empty": "Keine Web-Vitals-Samples entsprechen den aktuellen Filtern."
         },
         "breakdown": {
