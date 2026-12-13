@@ -6,7 +6,9 @@
     @if (compact()) {
     <section class="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-border border border-surface bg-surface-0 px-4 py-3 dark:bg-surface-900" aria-labelledby="search-console-summary-title">
         <h3 id="search-console-summary-title" class="flex items-center gap-2 text-base font-semibold"><i class="pi pi-search text-primary" aria-hidden="true"></i>{{ 'searchConsole.title' | transloco }}</h3>
-        @if (summaryMetrics().length) {
+        @if (visible() && dateRangeLabel(); as dates) {
+        <span class="text-sm text-muted-color">{{ dates }}</span>
+        } @if (summaryMetrics().length) {
         <dl class="flex flex-wrap gap-x-6 gap-y-2">
             @for (metric of summaryMetrics(); track metric.label) {
             <div class="flex flex-wrap items-baseline gap-2">
@@ -17,6 +19,10 @@
         </dl>
         } @else if (setupVisible()) {
         <span class="text-sm text-muted-color">{{ (setupCanManage() ? 'integration.googleSearchConsole.states.propertyUnmapped' : 'searchConsole.setup.readonlyText') | transloco }}</span>
+        } @else if (overview() && !loading() && !pending() && !mappingError() && !failures().length && !syncError()) {
+        <span role="status" class="text-sm text-muted-color">{{ 'searchConsole.states.noTotals' | transloco }}</span>
+        } @if (importedRange(); as dates) {
+        <span class="text-sm text-muted-color">{{ 'searchConsole.context.imported' | transloco: { range: dates } }}</span>
         } @if (mappingError() || failures().length || syncError()) {
         <p-tag severity="warn" [value]="(syncError() ?? 'searchConsole.states.partial') | transloco" />
         } @else if (pending()) {
@@ -25,6 +31,9 @@
         <a pButton class="ms-auto min-h-11" severity="secondary" [outlined]="true" routerLink="/search-console" [queryParams]="reportLink()" data-testid="open-search-console">
             {{ 'searchConsole.open' | transloco }} <i class="pi pi-arrow-right" aria-hidden="true"></i>
         </a>
+        @if (filterNotice(); as notice) {
+        <p class="basis-full text-sm text-muted-color">{{ notice }}</p>
+        }
     </section>
     } @else {
     <div class="flex min-w-0 flex-col gap-4">
@@ -50,14 +59,16 @@
             <span class="text-sm font-semibold">{{ mapping()?.property_uri }}</span>
             @for (tag of contextTags(); track tag) {
             <p-tag [value]="tag" severity="secondary" class="max-w-full" />
+            } @if (importedRange(); as dates) {
+            <span class="text-sm text-muted-color">{{ 'searchConsole.context.imported' | transloco: { range: dates } }}</span>
             } @if (pending()) {
             <span role="status"><p-tag [value]="pendingLabel() | transloco" severity="warn" /></span>
             } @if (mapping()?.sync_status?.last_success_at; as success) {
             <span class="ms-auto text-sm text-muted-color">{{ 'integration.googleSearchConsole.labels.lastSuccess' | transloco }} <app-relative-date-time [value]="success" /></span>
             }
         </div>
-        @if (domainProperty()) {
-        <p class="text-sm text-muted-color">{{ 'searchConsole.states.domain' | transloco }}</p>
+        @if (filterNotice(); as notice) {
+        <p class="text-sm text-muted-color">{{ notice }}</p>
         } @if (syncError(); as failure) {
         <p-message severity="warn" styleClass="w-full">
             <div class="flex flex-wrap items-center gap-2">
@@ -82,7 +93,15 @@
         }
         <div class="search-console-drilldown__kpis">
             @for (card of kpiCards(); track card.label) {
-            <app-kpi-card [label]="card.label" [value]="card.value" [loading]="panelLoading('overview') && !overview()" [format]="card.format" [suffix]="card.suffix" valueClass="text-2xl font-bold" />
+            <app-kpi-card
+                [label]="card.label"
+                [value]="card.value"
+                [attr.aria-description]="card.value === '-' ? ('comparison.unavailable' | transloco) : null"
+                [loading]="panelLoading('overview') && !overview()"
+                [format]="card.format"
+                [suffix]="card.suffix"
+                valueClass="text-2xl font-bold"
+            />
             }
         </div>
         @if (emptyReport()) {
@@ -91,12 +110,19 @@
         <p-card class="surface-card min-w-0 border border-surface shadow-sm">
             <section aria-labelledby="search-console-trend-title">
                 <h3 id="search-console-trend-title" class="mb-2 text-base font-semibold">{{ 'searchConsole.sections.trend' | transloco }}</h3>
+                @if (chartData(); as points) { @if (hasGaps()) {
+                <p class="mb-2 text-sm text-muted-color">{{ 'searchConsole.states.gaps' | transloco }}</p>
+                }
                 <app-series-chart
-                    [data]="chartData()"
+                    [data]="points"
                     [series]="chartSeries()"
+                    [showZeroValues]="true"
                     [isLoading]="panelLoading('series') && !series().length"
                     [emptyTitle]="(failures().includes('series') ? 'searchConsole.states.error' : 'searchConsole.states.empty') | transloco"
                 />
+                } @else {
+                <p role="status" class="text-sm text-muted-color">{{ 'searchConsole.states.shorterRange' | transloco }}</p>
+                }
             </section>
         </p-card>
         <app-metric-card-group class="block min-w-0" [tabs]="metricCardTabs()" />

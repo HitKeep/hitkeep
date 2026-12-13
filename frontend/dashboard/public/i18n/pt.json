@@ -4082,7 +4082,9 @@
         },
         "context": {
             "label": "Escopo do Search Console",
-            "range": "Período: {{value}}"
+            "range": "{{value}} · Por dia (horário do Pacífico)",
+            "calendarHint": "As datas seguem o horário do Pacífico. Para um único dia, deixe a data final em branco.",
+            "imported": "Período de importação · {{range}}"
         },
         "states": {
             "pending": "Importando dados do Search Console.",
@@ -4096,7 +4098,12 @@
             "cancelled": "A autorização do Google foi cancelada.",
             "teamSetup": "Peça a um administrador da equipe para conectar o Google e atualizar a lista de propriedades.",
             "knownProperty": "Insira o URI exato da propriedade na lista da equipe, como sc-domain:example.com ou https://example.com/.",
-            "domain": "Uma propriedade de domínio inclui todos os subdomínios e protocolos. Os resultados podem incluir outros sites."
+            "domain": "Uma propriedade de domínio inclui todos os subdomínios e protocolos. Os resultados podem incluir outros sites.",
+            "noTotals": "Nenhum total confirmado para estas datas.",
+            "gaps": "As lacunas indicam dias sem linhas correspondentes.",
+            "shorterRange": "Escolha um período mais curto para ver a tendência diária.",
+            "compound": "Combinar uma página com um país ou dispositivo exclui as pesquisas anonimizadas pelo Google.",
+            "domainPath": "Este caminho pode corresponder a vários hosts da propriedade de domínio."
         },
         "setup": {
             "title": "Conectar Search Console",

@@ -4082,7 +4082,9 @@
         },
         "context": {
             "label": "Search Console-bereik",
-            "range": "Bereik:{{value}}"
+            "range": "{{value}} · Per dag (tijd aan de Amerikaanse westkust)",
+            "calendarHint": "De datums volgen de tijd aan de Amerikaanse westkust. Laat de einddatum leeg voor één dag.",
+            "imported": "Importperiode · {{range}}"
         },
         "states": {
             "pending": "Search Console-gegevens importeren.",
@@ -4096,7 +4098,12 @@
             "cancelled": "De Google-autorisatie is geannuleerd.",
             "teamSetup": "Vraag een teambeheerder om Google te koppelen en de lijst met property’s te vernieuwen.",
             "knownProperty": "Voer de exacte URI van de property uit de teamlijst in, zoals sc-domain:example.com of https://example.com/.",
-            "domain": "Een domeinproperty omvat alle subdomeinen en protocollen. De resultaten kunnen ook andere sites bevatten."
+            "domain": "Een domeinproperty omvat alle subdomeinen en protocollen. De resultaten kunnen ook andere sites bevatten.",
+            "noTotals": "Geen bevestigde totalen voor deze datums.",
+            "gaps": "Onderbrekingen tonen dagen zonder overeenkomende rijen.",
+            "shorterRange": "Kies een kortere periode om de dagelijkse trend te zien.",
+            "compound": "Als je een pagina combineert met een land of apparaat, vallen zoekopdrachten die Google anonimiseert buiten de resultaten.",
+            "domainPath": "Dit pad kan op meerdere hosts binnen de domeinproperty voorkomen."
         },
         "setup": {
             "title": "Search Console verbinden",

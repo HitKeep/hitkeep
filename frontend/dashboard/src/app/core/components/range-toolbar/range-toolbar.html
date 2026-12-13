@@ -153,7 +153,9 @@
             <div class="range-toolbar__popover flex w-[min(34rem,calc(100vw-3rem))] flex-col gap-4">
                 <div class="flex flex-col gap-0.5">
                     <h3 class="m-0 text-base font-semibold text-[var(--p-text-color)]">{{ "common.selectDateRange" | transloco }}</h3>
-                    <p class="m-0 text-xs text-[var(--p-text-muted-color)]">{{ "common.timeRanges.customRangeHint" | transloco }}</p>
+                    @if (!dateOnly() || calendarHint()) {
+                    <p class="m-0 text-xs text-[var(--p-text-muted-color)]">{{ dateOnly() ? calendarHint() : ('common.timeRanges.customRangeHint' | transloco) }}</p>
+                    }
                 </div>
 
                 <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -162,7 +164,7 @@
                         <p-datepicker
                             inputId="range-custom-start"
                             [formControl]="rangeForm.customStart().control()"
-                            [showTime]="true"
+                            [showTime]="!dateOnly()"
                             [hourFormat]="datePickerHourFormat()"
                             [hideOnDateTimeSelect]="false"
                             [showIcon]="true"
@@ -176,7 +178,7 @@
                         <p-datepicker
                             inputId="range-custom-end"
                             [formControl]="rangeForm.customEnd().control()"
-                            [showTime]="true"
+                            [showTime]="!dateOnly()"
                             [hourFormat]="datePickerHourFormat()"
                             [hideOnDateTimeSelect]="false"
                             [showIcon]="true"

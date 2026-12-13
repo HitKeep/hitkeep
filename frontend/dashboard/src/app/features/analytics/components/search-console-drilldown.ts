@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { map, Observable, Subscription, timeout } from 'rxjs';
 import { injectSearchConsoleMapping, injectSearchConsoleScope, scopeRejected, syncFailureKey } from '@services/search-console-state';
 import { encodeFilter } from '@core/analytics/filter-rules';
+import { isSearchConsolePreset } from '@core/analytics/search-console-calendar';
 import type { RangeValue } from '@components/range-toolbar/range-options';
 import { RelativeDateTime } from '@components/relative-date-time/relative-date-time';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
@@ -25,6 +26,49 @@ interface KpiCardData {
     value: string | number;
     format?: Intl.NumberFormatOptions;
     suffix?: string;
+}
+
+const DAY_MS = 86_400_000;
+// Custom dates can come from a link. Bound the daily grid independently of
+// the requested interval, without clipping totals or joining distant points.
+const MAX_TREND_DAYS = 3660;
+
+function dayStart(value: string | null | undefined): number | null {
+    if (!value || !/^\d{4}-\d{2}-\d{2}(?:T|$)/.test(value)) return null;
+    const label = value.slice(0, 10);
+    const time = Date.parse(label);
+    return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === label ? time : null;
+}
+
+function dailyPoints(rows: SearchConsoleMetricPoint[], from: string | null, to: string | null): SeriesChartPoint[] | null {
+    if (!rows.length) return [];
+    const start = dayStart(from);
+    const end = dayStart(to);
+    if (start === null || end === null || end < start) return null;
+    const length = (end - start) / DAY_MS + 1;
+    if (length > MAX_TREND_DAYS) return null;
+
+    const points = Array.from({ length }, (_, index): SeriesChartPoint => ({
+        time: new Date(start + index * DAY_MS).toISOString().slice(0, 10),
+        clicks: null,
+        impressions: null
+    }));
+    for (const row of rows) {
+        const day = dayStart(row.date);
+        if (day === null || day < start || day > end) continue;
+        const point = points[(day - start) / DAY_MS];
+        point['clicks'] = row.clicks;
+        point['impressions'] = row.impressions;
+    }
+    return points;
+}
+
+// The shared path list rebuilds every link on one HTTPS origin. Use it only
+// when that reproduces every original URL, otherwise keep full text labels.
+function matchesSitePage(value: string, origin: string): boolean {
+    if (!value.startsWith(origin + '/') || !URL.canParse(value)) return false;
+    const url = new URL(value);
+    return url.origin === origin && url.href === value;
 }
 
 const SEARCH_CONSOLE_ALPHA3_TO_ALPHA2 = new Map(
@@ -328,19 +372,38 @@ export class SearchConsoleDrilldown {
         const preset = this.preset();
         const { from, to, path, country, device } = this.filters();
         const filter = Object.entries({ path, country, device }).flatMap(([type, value]) => (value ? [encodeFilter({ type, value })] : []));
-        return { tab: 'performance', ...(preset && preset !== 'custom' ? { range: preset } : { from, to }), filter };
+        // Calendar links must survive being opened in a different browser time zone.
+        return { tab: 'performance', ...(isSearchConsolePreset(preset) ? { range: preset } : { from: from?.slice(0, 10), to: to?.slice(0, 10) }), filter };
     });
     protected readonly mappingError = this.state.error;
     protected readonly pending = this.state.pending;
     protected readonly pendingLabel = computed(() => (this.mapping()?.sync_status ? 'searchConsole.states.pending' : 'searchConsole.states.waiting'));
-    protected readonly domainProperty = computed(() => this.mapping()?.property_uri?.toLowerCase().startsWith('sc-domain:'));
+    protected readonly filterNotice = computed(() => {
+        if (!this.visible()) return '';
+        this.activeLanguage();
+        const hints: string[] = [];
+        const path = this.path()?.trim();
+        if (this.mapping()?.property_uri?.toLowerCase().startsWith('sc-domain:') && (path || !this.compact())) {
+            hints.push(this.transloco.translate(path ? 'searchConsole.states.domainPath' : 'searchConsole.states.domain'));
+        }
+        if (path && (this.country()?.trim() || this.device()?.trim())) {
+            hints.push(this.transloco.translate('searchConsole.states.compound'));
+        }
+        return hints.join(' ');
+    });
     protected readonly syncError = computed(() => syncFailureKey(this.mapping()?.sync_status));
-    protected readonly siteDomain = computed(() => this.scope()?.site.domain ?? null);
     protected readonly setupCanManage = computed(() => this.scope()?.manageTeam || (this.scope()?.manageSite && this.mapping()?.can_manage));
     protected readonly visible = computed(() => this.mapping()?.mapped === true);
     protected readonly setupVisible = computed(() => this.mapping()?.mapped === false);
+    protected readonly importedRange = computed(() => {
+        const sync = this.mapping()?.sync_status;
+        const from = dayStart(sync?.imported_start_date);
+        const to = dayStart(sync?.imported_end_date);
+        if (from === null || to === null || from > to) return '';
+        return new Intl.DateTimeFormat(this.activeLanguage(), { dateStyle: 'medium', timeZone: 'UTC' }).formatRange(new Date(from), new Date(to));
+    });
     protected readonly summaryMetrics = computed(() => {
-        const overview = this.overview();
+        const overview = this.measuredOverview();
         if (!overview) return [];
         const number = new Intl.NumberFormat(this.activeLanguage());
         return [
@@ -353,7 +416,7 @@ export class SearchConsoleDrilldown {
     // widget. A new scope, mapping revision or filter starts with no values.
     private readonly property = computed(() => {
         const mapping = this.mapping();
-        return mapping?.mapped ? JSON.stringify([mapping.property_uri, mapping.mapped_at, mapping.can_manage]) : null;
+        return mapping?.mapped ? JSON.stringify([mapping.property_uri, mapping.mapping_revision, mapping.mapped_at, mapping.can_manage]) : null;
     });
     private readonly reportKey = computed(() => ({ scope: this.scope(), property: this.property(), filters: this.filters() }));
     protected readonly overview = this.panel<SearchConsoleOverview | null>(null);
@@ -389,6 +452,7 @@ export class SearchConsoleDrilldown {
 
     private widget(panel: Panel, rows: SearchConsoleDimensionRow[]) {
         return {
+            showShare: false,
             isLoading: !rows.length && this.panelLoading(panel),
             body: !rows.length && this.failures().includes(panel) ? this.unavailable() : undefined
         };
@@ -396,24 +460,22 @@ export class SearchConsoleDrilldown {
 
     protected readonly emptyReport = computed(() => {
         const overview = this.overview();
-        return (
-            !this.loading() &&
-            !this.failures().length &&
-            !!overview &&
-            !overview.clicks &&
-            !overview.impressions &&
-            !overview.ctr &&
-            !overview.average_position &&
-            !this.series().length &&
-            !this.queries().length &&
-            !this.pages().length &&
-            !this.countries().length &&
-            !this.devices().length
-        );
+        return !this.loading() && !this.failures().length && !!overview && !overview.clicks && !overview.impressions && !this.series().length && !this.queries().length && !this.pages().length && !this.countries().length && !this.devices().length;
+    });
+    // The aggregate returns zero counts even when no rows matched. Only the
+    // daily report uses the same slice and proves a measured all-zero result.
+    // Never use a retained panel from an earlier refresh to confirm a zero.
+    private readonly measuredOverview = computed(() => {
+        const overview = this.overview();
+        if (!overview || overview.clicks > 0 || overview.impressions > 0) return overview;
+        if (this.compact() || this.panelLoading('series') || this.panelLoading('overview')) return null;
+        if (this.failures().includes('series') || this.failures().includes('overview')) return null;
+        const rows = this.series();
+        return rows.length && rows.every((row) => row.clicks === 0 && row.impressions === 0) ? overview : null;
     });
     protected readonly kpiCards = computed<KpiCardData[]>(() => {
         this.activeLanguage();
-        const overview = this.overview();
+        const overview = this.measuredOverview();
         return [
             {
                 label: this.transloco.translate('searchConsole.kpis.clicks'),
@@ -425,24 +487,19 @@ export class SearchConsoleDrilldown {
             },
             {
                 label: this.transloco.translate('searchConsole.kpis.ctr'),
-                value: overview ? overview.ctr * 100 : '-',
+                value: overview && overview.impressions > 0 ? overview.ctr * 100 : '-',
                 format: KPI_PERCENT_FORMAT,
                 suffix: '%'
             },
             {
                 label: this.transloco.translate('searchConsole.kpis.position'),
-                value: overview ? overview.average_position : '-',
+                value: overview && overview.impressions > 0 && overview.average_position > 0 ? overview.average_position : '-',
                 format: KPI_ONE_DECIMAL_FORMAT
             }
         ];
     });
-    protected readonly chartData = computed<SeriesChartPoint[]>(() =>
-        this.series().map((point) => ({
-            time: point.date,
-            clicks: point.clicks,
-            impressions: point.impressions
-        }))
-    );
+    protected readonly chartData = computed(() => dailyPoints(this.series(), this.from(), this.to()));
+    protected readonly hasGaps = computed(() => this.chartData()?.some((point) => point['clicks'] === null));
     protected readonly chartSeries = computed<SeriesDefinition[]>(() => {
         this.activeLanguage();
         return [
@@ -463,30 +520,39 @@ export class SearchConsoleDrilldown {
         ];
     });
     protected readonly queryMetrics = computed<MetricStat[]>(() => this.rowsToMetricStats(this.queries()));
-    protected readonly pageMetrics = computed<MetricStat[]>(() => this.rowsToMetricStats(this.pages(), (value) => this.displayPagePath(value)));
+    private readonly pageList = computed(() => {
+        const rows = this.pages();
+        const domain = this.scope()?.site.domain;
+        const origin = `https://${domain}`;
+        if (domain && rows.every((row) => matchesSitePage(row.value, origin))) {
+            return { data: this.rowsToMetricStats(rows, (value) => value.slice(origin.length)), linkMode: 'path' as const, siteDomain: domain };
+        }
+        return { data: this.rowsToMetricStats(rows) };
+    });
     protected readonly countryMetrics = computed<MetricStat[]>(() => this.rowsToMetricStats(this.countries(), (value) => this.normalizeCountry(value)));
     protected readonly deviceMetrics = computed<MetricStat[]>(() => this.rowsToMetricStats(this.devices(), (value) => this.formatDevice(value)));
     protected readonly metricCardTabs = computed<MetricCardGroupTab[]>(() => {
         this.activeLanguage();
+        const clicks = this.transloco.translate('searchConsole.kpis.clicks');
         return [
             {
                 id: 'content',
-                label: this.transloco.translate('common.metricGroups.content'),
+                label: `${this.transloco.translate('common.metricGroups.content')} · ${clicks}`,
                 icon: 'pi-file',
                 cards: [
                     { id: 'queries', title: this.transloco.translate('searchConsole.sections.topQueries'), icon: 'pi-search', data: this.queryMetrics(), ...this.widget('queries', this.queries()) },
-                    { id: 'pages', title: this.transloco.translate('searchConsole.sections.topPages'), icon: 'pi-file', data: this.pageMetrics(), ...this.widget('pages', this.pages()), linkMode: 'path', siteDomain: this.siteDomain() }
+                    { id: 'pages', title: this.transloco.translate('searchConsole.sections.topPages'), icon: 'pi-file', ...this.pageList(), ...this.widget('pages', this.pages()) }
                 ]
             },
             {
                 id: 'audience',
-                label: this.transloco.translate('common.metricGroups.audience'),
+                label: `${this.transloco.translate('common.metricGroups.audience')} · ${clicks}`,
                 icon: 'pi-users',
                 cards: [{ id: 'devices', title: this.transloco.translate('searchConsole.sections.devices'), icon: 'pi-mobile', data: this.deviceMetrics(), ...this.widget('devices', this.devices()) }]
             },
             {
                 id: 'location',
-                label: this.transloco.translate('common.metricGroups.location'),
+                label: `${this.transloco.translate('common.metricGroups.location')} · ${clicks}`,
                 icon: 'pi-map',
                 cards: [
                     { id: 'countries', title: this.transloco.translate('searchConsole.sections.countries'), icon: 'pi-globe', data: this.countryMetrics(), ...this.widget('countries', this.countries()), showCountryFlags: true, showCountryNames: true }
@@ -499,7 +565,7 @@ export class SearchConsoleDrilldown {
         const tags: string[] = [];
         const dateRange = this.dateRangeLabel();
         if (dateRange) {
-            tags.push(this.transloco.translate('searchConsole.context.range', { value: dateRange }));
+            tags.push(dateRange);
         }
         const path = this.path();
         if (path) {
@@ -577,18 +643,6 @@ export class SearchConsoleDrilldown {
         return rows.map((row) => ({ name: label(row.value), value: row.clicks }));
     }
 
-    private displayPagePath(raw: string): string {
-        const value = raw.trim();
-        if (!value) return '/';
-        try {
-            const url = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`);
-            const path = `${url.pathname || '/'}${url.search}`;
-            return path || '/';
-        } catch {
-            return value.startsWith('/') ? value : `/${value}`;
-        }
-    }
-
     private normalizeCountry(raw: string): string {
         const value = raw.trim();
         if (/^[a-z]{3}$/i.test(value)) {
@@ -603,26 +657,14 @@ export class SearchConsoleDrilldown {
         return `${value.charAt(0).toUpperCase()}${value.slice(1)}`;
     }
 
-    private dateRangeLabel(): string {
+    protected readonly dateRangeLabel = computed(() => {
         const from = this.parseDate(this.from());
         const to = this.parseDate(this.to());
-        if (!from || !to) return '';
-        const language = this.activeLanguage();
-        const sameYear = from.getUTCFullYear() === to.getUTCFullYear();
-        const start = new Intl.DateTimeFormat(language, {
-            month: 'short',
-            day: 'numeric',
-            timeZone: 'UTC',
-            ...(sameYear ? {} : { year: 'numeric' })
-        }).format(from);
-        const end = new Intl.DateTimeFormat(language, {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-            timeZone: 'UTC'
-        }).format(to);
-        return `${start} – ${end} (UTC)`;
-    }
+        if (!from || !to || from > to) return '';
+        // Format the date labels carried at UTC midnight without shifting them again.
+        const dates = new Intl.DateTimeFormat(this.activeLanguage(), { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+        return this.transloco.translate('searchConsole.context.range', { value: dates.formatRange(from, to) });
+    });
 
     private parseDate(value: string | null): Date | null {
         if (!value) return null;

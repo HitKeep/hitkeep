@@ -126,15 +126,12 @@
             />
             }
         </div>
-        <p class="text-sm text-muted-color">
-            @if (comparison) { {{ 'comparison.previousPeriod' | transloco }} · {{ date(comparison.from) }} – {{ date(comparison.to) }} } @else { {{ 'searchConsole.explore.noComparison' | transloco }} }
-        </p>
+        <p class="text-sm text-muted-color">@if (comparison) { {{ 'comparison.previousPeriod' | transloco }} · {{ date(comparison.from) }} – {{ date(comparison.to) }} } @else { {{ 'searchConsole.explore.noComparison' | transloco }} }</p>
         } @else if (hasDailyMetrics()) {
         <p role="status">{{ 'searchConsole.explore.noComparison' | transloco }}</p>
         } @else {
         <p role="status">{{ (report.coverage.covered_days ? 'table.noResults' : 'searchConsole.explore.unavailable') | transloco }}</p>
-        }
-        @if (hasDailyMetrics()) {
+        } @if (hasDailyMetrics()) {
         <div class="surface-card rounded-xl border border-surface p-3">
             <app-series-chart [data]="points()" [series]="series()" [showZeroValues]="true" />
         </div>

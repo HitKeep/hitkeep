@@ -568,6 +568,18 @@ describe('RangeToolbar', () => {
         expect(document.activeElement).toBe(trigger);
     });
 
+    it('allows a single calendar date only in date-only mode and omits clock times', () => {
+        const date = new Date(2026, 10, 1);
+        component['rangeForm'].customStart().control().setValue(date);
+        fixture.detectChanges();
+        expect(component['customRangeSelection']()).toBeNull();
+        fixture.componentRef.setInput('dateOnly', true);
+        expect(component['customRangeSelection']()).toEqual([date, date]);
+        fixture.componentRef.setInput('selectedRange', { value: 'custom' });
+        fixture.componentRef.setInput('customRangeDates', [date, date]);
+        expect(component['customRangeSummary']()).toBe('Nov 1, 2026');
+    });
+
     it('identifies the year in both a zoomed range and a historical comparison', () => {
         fixture.componentRef.setInput('selectedRange', { value: 'custom' });
         fixture.componentRef.setInput('customRangeDates', [new Date(2020, 2, 15, 14), new Date(2020, 2, 15, 15)]);

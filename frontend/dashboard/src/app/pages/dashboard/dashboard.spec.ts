@@ -1251,6 +1251,25 @@ describe('Dashboard', () => {
         expect(statsService.fetchStats).toHaveBeenCalledTimes(1);
     });
 
+    it('refreshes the compact Search Console dates across Pacific midnight without changing the dashboard window', () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            vi.setSystemTime(new Date('2026-11-02T07:59:59Z'));
+            const ranges = TestBed.inject(ReportRangePreferencesService);
+            ranges.initialize(undefined, '7d');
+            expect(component['searchConsoleDateRange']()).toEqual({ from: '2026-10-26T00:00:00.000Z', to: '2026-11-01T00:00:00.000Z' });
+            vi.setSystemTime(new Date('2026-11-02T08:00:00Z'));
+            component.refreshAll();
+            expect(component['searchConsoleDateRange']()).toEqual({ from: '2026-10-27T00:00:00.000Z', to: '2026-11-02T00:00:00.000Z' });
+            expect(component['getCurrentDateRange']()).toEqual(resolveDateRange({ value: '7d' }));
+            ranges.initialize(undefined, null, '2026-11-01', '2026-11-01');
+            expect(component['searchConsoleDateRange']()).toEqual({ from: '2026-11-01T00:00:00.000Z', to: '2026-11-01T00:00:00.000Z' });
+            expect(component['getCurrentDateRange']()).toEqual({ from: new Date(2026, 10, 1).toISOString(), to: new Date(2026, 10, 1, 23, 59, 59, 999).toISOString() });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('should refresh Search Console summary data from the shared dashboard refresh action', async () => {
         TestBed.inject(PermissionService).applyPermissions({ instance_role: 'user', permissions: { 'site-1': 'viewer' } });
         const siteService = TestBed.inject(SiteService);

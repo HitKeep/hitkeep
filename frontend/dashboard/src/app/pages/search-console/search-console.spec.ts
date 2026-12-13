@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { TranslocoTestingModule } from '@jsverse/transloco';
@@ -7,9 +8,12 @@ import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { of, Subject } from 'rxjs';
 import { vi } from 'vitest';
 import { routes } from '../../app.routes';
+import { RangeToolbar } from '@components/range-toolbar/range-toolbar';
+import { SearchConsoleDrilldown } from '@features/analytics/components/search-console-drilldown';
 import { SiteService } from '@features/sites/services/site.service';
 import { GoogleSearchConsoleService } from '@services/google-search-console.service';
 import { PermissionService } from '@services/permission.service';
+import { ReportRangePreferencesService } from '@services/report-range-preferences.service';
 import { TeamService } from '@services/team.service';
 import { SearchConsolePage } from './search-console';
 
@@ -29,7 +33,7 @@ describe('Search Console routing', () => {
                 TranslocoTestingModule.forRoot({
                     langs: {
                         en: {
-                            searchConsole: { performance: 'Performance', explore: { title: 'Explore' }, states: { denied: 'Access denied', cancelled: 'Authorization cancelled' } },
+                            searchConsole: { performance: 'Performance', context: { calendarHint: 'Dates follow Pacific time.' }, explore: { title: 'Explore' }, states: { denied: 'Access denied', cancelled: 'Authorization cancelled' } },
                             integration: { googleSearchConsole: { labels: { connection: 'Connection' } } }
                         }
                     },
@@ -63,6 +67,62 @@ describe('Search Console routing', () => {
         expect(router.url).toBe('/search-console?tab=performance');
         expect(service.getStatus).not.toHaveBeenCalled();
         expect(service.listProperties).not.toHaveBeenCalled();
+    });
+
+    it('refreshes the 28-day period at Pacific midnight and keeps a custom date fixed', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            vi.setSystemTime(new Date('2026-03-09T06:59:59Z'));
+            const harness = await RouterTestingHarness.create('/search-console?tab=performance&range=28d&filter=path:%2Fdocs#report');
+            await harness.fixture.whenStable();
+            const report = harness.fixture.debugElement.query(By.directive(SearchConsoleDrilldown)).componentInstance as SearchConsoleDrilldown;
+            const toolbar = harness.fixture.debugElement.query(By.directive(RangeToolbar)).componentInstance as RangeToolbar;
+            const preferences = TestBed.inject(ReportRangePreferencesService);
+            const save = vi.spyOn(preferences, 'saveSelection');
+            expect([report.from(), report.to()]).toEqual(['2026-02-09T00:00:00.000Z', '2026-03-08T00:00:00.000Z']);
+            expect(toolbar.dateOnly()).toBe(true);
+            expect(toolbar.calendarHint()).toBe('Dates follow Pacific time.');
+            expect(toolbar.timeRanges().some(({ value }) => value === '24h')).toBe(false);
+
+            vi.setSystemTime(new Date('2026-03-09T07:00:00Z'));
+            toolbar.refresh.emit();
+            harness.detectChanges();
+            expect([report.from(), report.to()]).toEqual(['2026-02-10T00:00:00.000Z', '2026-03-09T00:00:00.000Z']);
+
+            toolbar.rangeChange.emit({ value: { value: 'custom' }, customRange: [new Date(2026, 2, 8), new Date(2026, 2, 8)] });
+            await harness.fixture.whenStable();
+            harness.detectChanges();
+            const router = TestBed.inject(Router);
+            expect(router.parseUrl(router.url).queryParams).toEqual({ tab: 'performance', filter: 'path:/docs', from: '2026-03-08', to: '2026-03-08' });
+            expect(router.parseUrl(router.url).fragment).toBe('report');
+            vi.setSystemTime(new Date('2026-03-10T07:00:00Z'));
+            toolbar.refresh.emit();
+            harness.detectChanges();
+            expect([report.from(), report.to(), report.path()]).toEqual(['2026-03-08T00:00:00.000Z', '2026-03-08T00:00:00.000Z', '/docs']);
+
+            // The command palette uses the registered toolbar too.
+            preferences.toolbar()!.selectRange({ value: { value: '7d' } });
+            await harness.fixture.whenStable();
+            expect(router.parseUrl(router.url).queryParams).toEqual({ tab: 'performance', filter: 'path:/docs', range: '7d' });
+            expect(save).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('shows the dates touched by a legacy hourly link as a calendar range', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            vi.setSystemTime(new Date('2026-11-02T08:15:00Z'));
+            const harness = await RouterTestingHarness.create('/search-console?tab=performance&range=1h');
+            await harness.fixture.whenStable();
+            const toolbar = harness.fixture.debugElement.query(By.directive(RangeToolbar)).componentInstance as RangeToolbar;
+            expect(toolbar.selectedRange().value).toBe('custom');
+            expect(toolbar.customRangeDates()).toEqual([new Date(2026, 10, 1), new Date(2026, 10, 2)]);
+            expect(toolbar['customRangeSummary']()).not.toContain(':');
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('allows a viewer to open Explore directly without mounting Connection', async () => {
