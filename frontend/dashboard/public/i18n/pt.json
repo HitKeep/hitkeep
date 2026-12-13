@@ -4472,7 +4472,6 @@
         "inbox": {
             "ariaLabel": "Caixa de entrada de oportunidades",
             "title": "Caixa de entrada de oportunidades",
-            "subtitle": "{{count}} sugestões ranqueadas para este período",
             "cloudBadge": "Cópia de IA pronta para a nuvem"
         },
         "impact": {
@@ -4606,14 +4605,11 @@
             "notConfiguredHint": "As oportunidades salvas continuam disponíveis. Configure um provedor de IA para atualizar os resumos com contexto gerado pelo modelo.",
             "budgetExhaustedHint": "As atualizações de IA estão pausadas porque o orçamento configurado de requisições ou tokens está esgotado para esta janela."
         },
-        "card": {
-            "priority": "Prioridade"
-        },
         "detail": {
             "estimatedImpact": "Impacto estimado",
             "priorityScore": "Pontuação de prioridade",
             "priorityHint": "Evidência ponderada",
-            "why": "Por que o HitKeep considera isso importante",
+            "why": "Evidências",
             "nextBestAction": "Próxima melhor ação",
             "readOnly": "Você tem acesso de apenas leitura a este site. Peça ao administrador do site para salvar, descartar ou marcar oportunidades como concluídas."
         },

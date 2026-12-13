@@ -74,8 +74,48 @@
     text-align: right;
 }
 
+.filter-toggle {
+    display: none;
+}
+
 @media (max-width: 900px) {
+    .filter-toggle {
+        display: flex;
+        align-items: center;
+        gap: 0.625rem;
+        width: 100%;
+        min-height: 2.75rem;
+        padding: 0.625rem 0.875rem;
+        text-align: start;
+        font-size: 0.875rem;
+        font-weight: 600;
+        background: var(--p-content-background);
+        color: var(--p-text-color);
+        border: 1px solid var(--p-content-border-color);
+        border-radius: 8px;
+        cursor: pointer;
+    }
+
+    .filter-toggle span {
+        color: var(--p-primary-color);
+        overflow-wrap: anywhere;
+    }
+
+    .filter-toggle i:last-child {
+        margin-inline-start: auto;
+    }
+
+    .filter-toggle:focus-visible {
+        outline: 2px solid var(--p-primary-color);
+        outline-offset: 2px;
+    }
+
+    .filter-toggle[aria-expanded="false"] + .opportunities-sidebar {
+        display: none;
+    }
+
     .opportunities-sidebar {
+        margin-block-start: 0.5rem;
         position: static;
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -3,7 +3,6 @@
     --opportunity-card-bg: var(--p-content-background);
     --opportunity-card-border: var(--p-content-border-color);
     --opportunity-card-hover-border: color-mix(in srgb, var(--p-primary-color) 26%, var(--p-content-border-color));
-    --opportunity-card-muted-bg: var(--p-content-hover-background);
 }
 
 .opportunity-card {
@@ -11,7 +10,7 @@
     height: 100%;
     min-width: 0;
     align-content: start;
-    gap: 0.875rem;
+    gap: 0.5rem;
     padding: 1rem;
     border: 1px solid var(--opportunity-card-border);
     border-radius: 8px;
@@ -28,37 +27,18 @@
 .opportunity-card__header,
 .opportunity-card__footer {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     gap: 1rem;
-}
-
-.opportunity-card__icon {
-    display: inline-flex;
-    width: 2.4rem;
-    height: 2.4rem;
-    flex: 0 0 auto;
-    align-items: center;
-    justify-content: center;
-    border-radius: 8px;
-    color: var(--p-primary-color);
-    background: color-mix(in srgb, var(--p-primary-color) 10%, var(--opportunity-card-bg));
 }
 
 .opportunity-card__meta {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.625rem;
     color: var(--p-text-muted-color);
     font-size: 0.75rem;
-}
-
-.opportunity-card__meta > span:not(.p-tag) {
-    padding: 0.15rem 0.45rem;
-    border: 1px solid var(--opportunity-card-border);
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--opportunity-card-muted-bg) 72%, transparent);
 }
 
 .opportunity-card__title {
@@ -80,11 +60,17 @@
 .opportunity-card__title:hover,
 .opportunity-card__title:focus-visible {
     color: var(--p-primary-color);
-    outline: none;
+}
+
+.opportunity-card__title:focus-visible {
+    outline: 2px solid var(--p-primary-color);
+    outline-offset: 3px;
 }
 
 .opportunity-card__impact {
-    min-width: 5.25rem;
+    min-width: 0;
+    max-width: 40%;
+    overflow-wrap: anywhere;
     flex: 0 0 auto;
     text-align: right;
 }
@@ -112,22 +98,11 @@
     overflow-wrap: anywhere;
 }
 
-.opportunity-card__evidence {
-    display: grid;
-    gap: 0.35rem;
-}
-
-.opportunity-evidence {
-    display: grid;
-    gap: 0.15rem;
-}
-
-.opportunity-card__evidence span,
 .opportunity-card__route {
     display: inline-flex;
     min-width: 0;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.625rem;
     color: var(--p-text-muted-color);
     font-size: 0.8125rem;
     line-height: 1.35;
@@ -138,52 +113,6 @@
     flex: 1 1 auto;
 }
 
-.opportunity-card__evidence i {
-    color: var(--p-green-500);
-}
-
-.opportunity-evidence small {
-    display: block;
-    padding-left: 1.3rem;
-    color: var(--p-text-muted-color);
-    font-size: 0.75rem;
-    line-height: 1.35;
-    overflow-wrap: anywhere;
-}
-
-.opportunity-card__score {
-    display: grid;
-    gap: 0.35rem;
-}
-
-.opportunity-card__score div {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    color: var(--p-text-muted-color);
-    font-size: 0.75rem;
-}
-
-.opportunity-card__score strong {
-    color: var(--p-text-color);
-    font-variant-numeric: tabular-nums;
-}
-
-.opportunity-card__bar {
-    display: block;
-    height: 0.4rem;
-    overflow: hidden;
-    border-radius: 999px;
-    background: var(--opportunity-card-muted-bg);
-}
-
-.opportunity-card__bar span {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--p-primary-color);
-}
-
 .opportunity-card__actions {
     display: flex;
     flex-wrap: wrap;
@@ -192,17 +121,25 @@
 }
 
 :host ::ng-deep .opportunity-card__actions .p-button {
-    min-width: 6.75rem;
+    min-height: 2.5rem;
 }
 
 @media (max-width: 640px) {
+    .opportunity-card__header,
+    .opportunity-card__footer {
+        align-items: flex-start;
+    }
+
     .opportunity-card__header {
-        display: grid;
-        grid-template-columns: auto minmax(0, 1fr);
+        flex-direction: column;
+        gap: 0.5rem;
     }
 
     .opportunity-card__impact {
-        grid-column: 2;
+        display: flex;
+        align-items: baseline;
+        gap: 0.5rem;
+        max-width: 100%;
         text-align: left;
     }
 
@@ -216,6 +153,6 @@
     }
 
     :host ::ng-deep .opportunity-card__actions .p-button {
-        flex: 1 1 9rem;
+        min-height: 2.75rem;
     }
 }

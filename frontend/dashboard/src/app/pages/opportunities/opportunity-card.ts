@@ -14,7 +14,6 @@ export class OpportunityCard {
     opportunity = input.required<OpportunityView>();
     canManage = input(false);
     pending = input(false);
-    priorityLabel = input.required<string>();
     saveLabel = input.required<string>();
     inspectLabel = input.required<string>();
 

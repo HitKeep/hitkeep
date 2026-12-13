@@ -189,8 +189,11 @@ test("opportunities inbox renders real seeded recommendations", async ({ page })
     const inbox = page.getByLabel("Opportunity inbox");
     await expect(page.getByRole("heading", { name: "Opportunity inbox" })).toBeVisible();
     await expect(inbox.locator(".opportunity-card").first()).toBeVisible();
-    await expect(page.getByText("Web Vitals samples").first()).toBeVisible();
-    await expect(page.getByRole("button", { name: /Review .* performance on \// }).first()).toBeVisible();
+    const performance = inbox.getByRole("button", { name: /Review .* performance on \// }).first();
+    await expect(performance).toBeVisible();
+    await expect(inbox.getByText("Web Vitals samples")).toHaveCount(0);
+    await performance.click();
+    await expect(page.locator(".opportunity-detail__evidence")).toContainText("Web Vitals samples");
     await expect(page.getByText("Evidence-backed recommendations")).toHaveCount(0);
     await expect(page.getByText("Prioritized recommendations")).toHaveCount(0);
 });
@@ -261,10 +264,10 @@ test("opportunities inbox renders Web Vitals performance evidence", async ({ pag
     const inbox = page.getByLabel("Opportunity inbox");
     await expect(inbox.getByRole("button", { name: "Review LCP performance on /" })).toBeVisible();
     await expect(inbox.getByText("LCP p75 is 3,840 ms with a needs improvement rating across 320 samples.")).toBeVisible();
-    await expect(inbox.getByText("Web Vitals samples")).toBeVisible();
-    await expect(inbox.getByText("Slowest page")).toBeVisible();
-
     await inbox.getByRole("button", { name: "Review LCP performance on /" }).click();
+    const evidence = page.locator(".opportunity-detail__evidence");
+    await expect(evidence).toContainText("Web Vitals samples");
+    await expect(evidence).toContainText("Slowest page");
     await expect(page.getByText("Top city: Berlin").first()).toBeVisible();
     await expect(page.getByText("Top provider: Hetzner Online GmbH").first()).toBeVisible();
     await expect(page.getByText("Top ASN: AS24940 Hetzner Online GmbH").first()).toBeVisible();

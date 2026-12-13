@@ -4472,7 +4472,6 @@
         "inbox": {
             "ariaLabel": "Boîte d’opportunités",
             "title": "Boîte d’opportunités",
-            "subtitle": "{{count}} suggestions priorisées pour cette période",
             "cloudBadge": "Copy IA prêt pour Cloud"
         },
         "impact": {
@@ -4606,14 +4605,11 @@
             "notConfiguredHint": "Les opportunités enregistrées restent disponibles. Configurez un fournisseur IA pour actualiser les résumés avec le contexte du modèle.",
             "budgetExhaustedHint": "Les actualisations IA sont en pause, car le budget de requêtes ou de tokens configuré est épuisé pour cette fenêtre."
         },
-        "card": {
-            "priority": "Priorité"
-        },
         "detail": {
             "estimatedImpact": "Impact estimé",
             "priorityScore": "Score de priorité",
             "priorityHint": "Pondéré par les preuves",
-            "why": "Pourquoi HitKeep pense que c’est important",
+            "why": "Données à l’appui",
             "nextBestAction": "Meilleure action suivante",
             "readOnly": "Vous disposez d’un accès en lecture seule à ce site. Demandez à un admin du site d’enregistrer, d’ignorer ou de marquer les opportunités comme terminées."
         },

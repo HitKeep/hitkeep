@@ -33,10 +33,10 @@
 
 .opportunities-inbox__header {
     display: flex;
-    align-items: flex-start;
+    align-items: baseline;
     justify-content: space-between;
     gap: 1rem;
-    margin-bottom: 1rem;
+    margin-bottom: 0.625rem;
 }
 
 .opportunities-inbox__header h2 {
@@ -55,7 +55,7 @@
 }
 
 .opportunities-ai-message {
-    margin-bottom: 1rem;
+    margin-bottom: 0.625rem;
 }
 
 .opportunities-list {
@@ -71,6 +71,7 @@
 
 @media (max-width: 640px) {
     .opportunities-inbox__header {
-        flex-direction: column;
+        flex-wrap: wrap;
+        gap: 0.375rem;
     }
 }

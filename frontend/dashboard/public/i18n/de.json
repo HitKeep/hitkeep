@@ -4472,7 +4472,6 @@
         "inbox": {
             "ariaLabel": "Opportunity-Inbox",
             "title": "Opportunity-Inbox",
-            "subtitle": "{{count}} priorisierte Vorschläge für diesen Zeitraum",
             "cloudBadge": "AI-Copy für Cloud bereit"
         },
         "impact": {
@@ -4606,14 +4605,11 @@
             "notConfiguredHint": "Gespeicherte Chancen bleiben sichtbar. Konfiguriere einen KI-Anbieter, um Zusammenfassungen mit Modellkontext zu aktualisieren.",
             "budgetExhaustedHint": "KI-Aktualisierungen pausieren, weil das konfigurierte Anfrage- oder Token-Budget für dieses Fenster erschöpft ist."
         },
-        "card": {
-            "priority": "Priorität"
-        },
         "detail": {
             "estimatedImpact": "Geschätzter Impact",
             "priorityScore": "Prioritätsscore",
             "priorityHint": "Nach Evidenz gewichtet",
-            "why": "Warum HitKeep das für wichtig hält",
+            "why": "Belege",
             "nextBestAction": "Nächste beste Aktion",
             "readOnly": "Du hast nur Lesezugriff auf diese Website. Bitte einen Website-Admin, Chancen zu speichern, zu verwerfen oder als erledigt zu markieren."
         },

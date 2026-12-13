@@ -92,16 +92,10 @@ export class OpportunitiesPage {
     protected readonly aiStatusMessageKey = computed(() => {
         const status = this.aiStatus();
         if (!status) return null;
-        if (!status.enabled) return 'opportunities.aiStatus.disabledHint';
+        if (!status.enabled) return null;
         if (!status.configured) return 'opportunities.aiStatus.notConfiguredHint';
         if (status.budget_exhausted) return 'opportunities.aiStatus.budgetExhaustedHint';
         return null;
-    });
-
-    protected readonly aiStatusMessageSeverity = computed<'info' | 'warn'>(() => {
-        const status = this.aiStatus();
-        if (!status?.enabled) return 'info';
-        return status.budget_exhausted || !status.configured ? 'warn' : 'info';
     });
 
     protected readonly visibleOpportunities = computed(() =>
@@ -277,27 +271,6 @@ export class OpportunitiesPage {
         return 'info';
     }
 
-    private iconFor(opportunity: Opportunity): string {
-        switch (opportunity.kind) {
-            case 'conversion':
-                return 'pi pi-filter';
-            case 'traffic':
-                return 'pi pi-chart-line';
-            case 'performance':
-                return 'pi pi-gauge';
-            case 'ai':
-                return 'pi pi-sparkles';
-            case 'search':
-                return 'pi pi-search';
-            case 'setup':
-                return 'pi pi-cog';
-        }
-    }
-
-    private routeIconFor(opportunity: Opportunity): string {
-        return opportunity.route_icon || 'pi pi-arrow-right';
-    }
-
     private titleFor(opportunity: Opportunity): string {
         return this.transloco.translate(opportunity.title_key, opportunity.copy_params);
     }
@@ -343,10 +316,6 @@ export class OpportunitiesPage {
         return this.transloco.translate(`opportunities.filters.types.${opportunity.kind}`);
     }
 
-    private scoreWidth(opportunity: Opportunity): string {
-        return `${opportunity.score}%`;
-    }
-
     private toOpportunityView(opportunity: Opportunity): OpportunityView {
         return {
             source: opportunity,
@@ -362,11 +331,8 @@ export class OpportunitiesPage {
             impactValue: opportunity.impact_value,
             impactLabel: this.impactLabelFor(opportunity),
             routeLabel: this.routeLabelFor(opportunity),
-            routeIcon: this.routeIconFor(opportunity),
-            icon: this.iconFor(opportunity),
             severity: this.severityFor(opportunity),
             score: opportunity.score,
-            scoreWidth: this.scoreWidth(opportunity),
             evidence: opportunity.evidence.map((evidence): OpportunityEvidenceView => ({
                 id: evidence.id,
                 label: this.evidenceLabelFor(evidence),
