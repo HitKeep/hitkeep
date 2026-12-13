@@ -114,7 +114,7 @@ func TestHandleCreateAIFetchAcceptsUpstreamListedBot(t *testing.T) {
 	body := map[string]any{
 		"path":        "/guides/ai",
 		"status_code": 200,
-		"user_agent":  "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)",
+		"user_agent":  "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36; compatible; OAI-SearchBot/1.4; +https://openai.com/searchbot",
 	}
 	payload, _ := json.Marshal(body)
 	req := httptest.NewRequest(http.MethodPost, "/api/sites/"+siteID.String()+"/ingest/ai-fetch", bytes.NewReader(payload))

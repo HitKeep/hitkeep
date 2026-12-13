@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/rs/cors"
 
+	"hitkeep/aianalytics"
 	"hitkeep/api"
 	authcore "hitkeep/auth"
 	"hitkeep/blocking"
@@ -701,8 +702,13 @@ func (h *handler) decodeBrowserPayload(w http.ResponseWriter, r *http.Request, p
 	return true
 }
 
-func (h *handler) allowBrowserTraffic(w http.ResponseWriter, siteID uuid.UUID, traffic blocking.TrafficExclusionContext) bool {
-	if h.ctx.IPFilter != nil && h.ctx.IPFilter.EvaluateTraffic(siteID, traffic).Blocked {
+func (h *handler) allowBrowserTraffic(w http.ResponseWriter, r *http.Request, siteID uuid.UUID, traffic blocking.TrafficExclusionContext) bool {
+	// A crawler can run the tracker with a generic navigator.userAgent while
+	// declaring its identity in the HTTP header (or vice versa).
+	header := r.UserAgent()
+	crawler := aianalytics.IsDeclaredCrawler(header) ||
+		(traffic.UserAgent != header && aianalytics.IsDeclaredCrawler(traffic.UserAgent))
+	if crawler || (h.ctx.IPFilter != nil && h.ctx.IPFilter.EvaluateTraffic(siteID, traffic).Blocked) {
 		h.recordRejection()
 		w.WriteHeader(http.StatusAccepted)
 		return false
@@ -751,7 +757,7 @@ func (h *handler) handleIngestLeader(w http.ResponseWriter, r *http.Request) {
 		payload.Referrer = sanitizeReferrer(payload.Referrer)
 	}
 	resolvedUA := trafficUserAgent(payload.UserAgent, r.UserAgent())
-	if !h.allowBrowserTraffic(w, site.ID, blocking.TrafficExclusionContext{UserAgent: resolvedUA, Path: payload.Path}) {
+	if !h.allowBrowserTraffic(w, r, site.ID, blocking.TrafficExclusionContext{UserAgent: resolvedUA, Path: payload.Path}) {
 		return
 	}
 
@@ -893,7 +899,7 @@ func (h *handler) handleIngestWebVitalsLeader(w http.ResponseWriter, r *http.Req
 		return
 	}
 	resolvedUA := trafficUserAgent(payload.UserAgent, r.UserAgent())
-	if !h.allowBrowserTraffic(w, site.ID, blocking.TrafficExclusionContext{UserAgent: resolvedUA, Path: payload.Path}) {
+	if !h.allowBrowserTraffic(w, r, site.ID, blocking.TrafficExclusionContext{UserAgent: resolvedUA, Path: payload.Path}) {
 		return
 	}
 
@@ -1009,7 +1015,7 @@ func (h *handler) handleIngestEventLeader(w http.ResponseWriter, r *http.Request
 	}
 	payload.Referrer = sanitizeReferrer(payload.Referrer)
 	resolvedUA := trafficUserAgent(payload.UserAgent, r.UserAgent())
-	if !h.allowBrowserTraffic(w, site.ID, blocking.TrafficExclusionContext{UserAgent: resolvedUA, Path: payload.Path}) {
+	if !h.allowBrowserTraffic(w, r, site.ID, blocking.TrafficExclusionContext{UserAgent: resolvedUA, Path: payload.Path}) {
 		return
 	}
 

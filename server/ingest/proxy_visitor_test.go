@@ -23,6 +23,64 @@ import (
 	"hitkeep/server/shared"
 )
 
+func TestBrowserIngestCrawlerSignals(t *testing.T) {
+	producer := &capturingProducer{}
+	store, app, user, site, _ := setupServerIngestTestEnv(t, auth.SiteOwner, func(c *shared.Context) { c.Producer = producer })
+	_, token, err := store.CreateIngestAPIClient(t.Context(), user, site, "Proxy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	Register(mux, app)
+	const browser = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+	const crawler = browser + "; compatible; OAI-SearchBot/1.4; +https://openai.com/searchbot"
+	id := uuid.NewV7().String()
+	for _, route := range []struct{ path, body string }{
+		{"/ingest", `{"path":"/","referrer":"https://chatgpt.com/","ua":%q}`},
+		{"/ingest/event", `{"n":"click","ua":%q}`},
+		{"/ingest/web-vitals", `{"n":"LCP","v":10,"p":"/","sid":"` + id + `","pid":"` + id + `","ua":%q}`},
+		{visibleTimePath, `{"pid":"` + id + `","ms":100}`},
+	} {
+		for _, tc := range []struct {
+			name, header, payload string
+			proxy, drop           bool
+		}{
+			{"proxy header", crawler, browser, true, true},
+			{"direct header", crawler, browser, false, true},
+			{"tracker only", browser, crawler, false, true},
+			{"browser", browser, browser, true, false},
+			{"assistant", "ChatGPT-User/1.0", browser, false, false},
+		} {
+			body := route.body
+			if route.path != visibleTimePath {
+				body = fmt.Sprintf(body, tc.payload)
+			} else if tc.payload != browser {
+				continue // Visible time carries no user agent in its body.
+			}
+			t.Run(route.path+"/"+tc.name, func(t *testing.T) {
+				r := httptest.NewRequest(http.MethodPost, route.path, strings.NewReader(body))
+				r.Header.Set("Origin", "https://example.com")
+				r.Header.Set("User-Agent", tc.header)
+				if tc.proxy {
+					r.Header.Set("Authorization", "Bearer "+token)
+					r.Header.Set("X-HitKeep-Visitor-IP", "198.51.100.7")
+				}
+				producer.messages = nil
+				before := app.SystemCounters.Rejections.Load()
+				w := httptest.NewRecorder()
+				mux.ServeHTTP(w, r)
+				want := 1
+				if tc.drop {
+					want = 0
+				}
+				if w.Code != http.StatusAccepted || len(producer.messages) != want || (app.SystemCounters.Rejections.Load() > before) != tc.drop {
+					t.Fatalf("status %d, queued %d, want 202 and %d messages", w.Code, len(producer.messages), want)
+				}
+			})
+		}
+	}
+}
+
 func TestProxyVisitorIPRoutes(t *testing.T) {
 	producer := &capturingProducer{}
 	store, app, user, site, ordinary := setupServerIngestTestEnv(t, auth.SiteOwner, func(c *shared.Context) { c.Producer = producer })

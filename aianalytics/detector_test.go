@@ -2,6 +2,27 @@ package aianalytics
 
 import "testing"
 
+func TestIsDeclaredCrawler(t *testing.T) {
+	for _, ua := range []string{
+		"Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36; compatible; OAI-SearchBot/1.4; +https://openai.com/searchbot",
+		"Mozilla/5.0 (compatible;oAi-SeArChBoT/1.4)",
+		"GPTBot/1.0", "PerplexityBot", "Bytespider/1.0",
+	} {
+		if !IsDeclaredCrawler(ua) {
+			t.Errorf("missed crawler %q", ua)
+		}
+	}
+	for _, ua := range []string{
+		"", "Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36", "MyOAI-SearchBot/1.4", "OAI-SearchBotPreview/1.0",
+		"Browser/1.0 (+https://example.org/OAI-SearchBot)", "ChatGPT-User/1.0", "Perplexity-User/1.0",
+		"UnknownBot/1.0", "GrokAppAndroid/1.0",
+	} {
+		if IsDeclaredCrawler(ua) {
+			t.Errorf("unexpected crawler exclusion for %q", ua)
+		}
+	}
+}
+
 func TestClassifyBot(t *testing.T) {
 	tests := []struct {
 		name      string
