@@ -3760,14 +3760,11 @@
         "series": {
             "title": "Activité des événements",
             "description": "Occurrences d'événements sur la période sélectionnée.",
-            "emptyTitle": "Aucune donnée d'événement",
-            "emptyDescription": "Sélectionnez un événement pour voir l'activité dans le temps.",
             "emptySelectedTitle": "Aucune activité pour cet événement",
             "emptySelectedDescription": "Aucun événement correspondant sur la période sélectionnée."
         },
         "breakdown": {
             "title": "Ventilation des propriétés",
-            "selectEventFirst": "Sélectionnez un événement pour afficher la ventilation des propriétés.",
             "selectPropertyFirst": "Sélectionnez une propriété pour afficher la ventilation."
         },
         "kpis": {
@@ -3775,7 +3772,9 @@
         },
         "importedLimitations": {
             "title": "Limites des agrégats importés"
-        }
+        },
+        "available": "Raccourcis vers les événements",
+        "namesFailed": "Impossible de charger les événements."
     },
     "aiAgents": {
         "title": "AI Agents",

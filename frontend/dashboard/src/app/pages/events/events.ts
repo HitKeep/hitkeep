@@ -96,8 +96,10 @@ export class Events {
     private readonly activeLanguage = injectActiveLang();
 
     protected eventNames = signal<string[]>([]);
-    /** Names the site actually reported, before the automatic ones get merged in; `null` until the first answer. */
-    private readonly reportedEventNames = signal<string[] | null>(null);
+    protected readonly namesFailed = signal(false);
+    private readonly namesRetry = signal(0);
+    /** Only names observed in the report window, before adding the automatic options. */
+    protected readonly reportedEventNames = signal<string[] | null>(null);
     private realtimeRefreshKey = signal(0);
     protected selectedEvent = signal<string | null>(null);
     protected propertyKeys = signal<string[]>([]);
@@ -329,6 +331,7 @@ export class Events {
             if (!site) return;
             const dates = this.getCurrentDateRange();
             if (!dates) return;
+            this.namesRetry();
             const request = this.loadEventNames(site.id, dates.from, dates.to);
             onCleanup(() => request.unsubscribe());
         });
@@ -470,12 +473,26 @@ export class Events {
         return this.reportRange.currentDateRange();
     }
 
+    private namesWindow: string | null = null;
+
     private loadEventNames(siteId: string, from: string, to: string) {
         this.isLoadingNames.set(true);
+        this.namesFailed.set(false);
+        const windowKey = JSON.stringify([siteId, from, to]);
+        if (this.namesWindow !== windowKey) {
+            this.namesWindow = windowKey;
+            this.eventNames.set([]);
+            this.reportedEventNames.set(null);
+        }
         return this.analyticsService
             .getEventNames(siteId, from, to)
             .pipe(
-                catchError(() => EMPTY),
+                catchError(() => {
+                    this.eventNames.set([]);
+                    this.reportedEventNames.set(null);
+                    this.namesFailed.set(true);
+                    return EMPTY;
+                }),
                 finalize(() => this.isLoadingNames.set(false))
             )
             .subscribe((names) => {
@@ -516,6 +533,10 @@ export class Events {
                 finalize(() => this.isLoadingBreakdown.set(false))
             )
             .subscribe((data) => this.breakdown.set(data));
+    }
+
+    protected retryNames(): void {
+        this.namesRetry.update((revision) => revision + 1);
     }
 
     protected retrySeries(): void {
