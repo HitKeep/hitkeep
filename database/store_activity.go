@@ -149,11 +149,19 @@ func (s *Store) RecordFirstHitCloudConversions(ctx context.Context, hits []*api.
 			firstBySite[hit.SiteID] = at
 		}
 	}
+	// Several sites in one batch can share a one-time workspace milestone.
+	// Choose its timestamp before the dedupe key makes the first write win.
+	firstByTenant := make(map[uuid.UUID]time.Time)
 	for siteID, occurredAt := range firstBySite {
 		tenantID, err := s.GetSiteTenantID(ctx, siteID)
 		if err != nil {
 			return fmt.Errorf("resolve site tenant for first hit conversion: %w", err)
 		}
+		if previous, ok := firstByTenant[tenantID]; !ok || occurredAt.Before(previous) {
+			firstByTenant[tenantID] = occurredAt
+		}
+	}
+	for tenantID, occurredAt := range firstByTenant {
 		if _, err := s.RecordCloudConversionEvent(ctx, CloudConversionEvent{
 			TenantID:   tenantID,
 			EventName:  CloudConversionFirstHitReceived,

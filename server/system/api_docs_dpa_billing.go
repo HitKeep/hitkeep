@@ -2,8 +2,6 @@
 
 package system
 
-func init() { hostedOpenAPI = addDPAOpenAPI }
-
 func addDPAOpenAPI(paths map[string]any) {
 	fields := map[string]any{}
 	required := []string{"company_name", "street", "postal_code", "city", "country", "contact_name", "language", "accepted", "version", "revision"}

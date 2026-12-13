@@ -15,7 +15,7 @@ func OpenAPISpecV1(publicURL string) map[string]any {
 	spec := openAPIDiscoverySpecV1(publicURL)
 	addAgentRegistrationOpenAPI(spec)
 	if hostedOpenAPI != nil {
-		hostedOpenAPI(spec["paths"].(map[string]any))
+		hostedOpenAPI(spec)
 	}
 	return spec
 }
@@ -66,7 +66,7 @@ func OpenAPISpecV1ForRuntime(publicURL string, ctx *shared.Context) map[string]a
 		delete(paths, "/api/a2a/message:send")
 	}
 	if hostedOpenAPI != nil && ctx != nil && ctx.Config != nil && ctx.Config.CloudHosted {
-		hostedOpenAPI(paths)
+		hostedOpenAPI(spec)
 	}
 	commerce := ctx != nil && cloud.CommerceAvailable(ctx.Config) && ctx.Store != nil && (ctx.Cluster == nil || ctx.Cluster.IsLeader())
 	if !commerce {

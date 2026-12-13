@@ -2,6 +2,7 @@ package admin
 
 import (
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -13,7 +14,19 @@ import (
 
 func (h *handler) handleGetActivation() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		query := r.URL.Query()
+		query, err := url.ParseQuery(r.URL.RawQuery)
+		if err != nil {
+			http.Error(w, "Invalid activation query", http.StatusBadRequest)
+			return
+		}
+		if query.Has("view") {
+			if len(query) != 1 || len(query["view"]) != 1 || query.Get("view") != "cloud_setup" {
+				http.Error(w, "Invalid activation view or filters", http.StatusBadRequest)
+				return
+			}
+			h.writeCloudSetupReport(w, r)
+			return
+		}
 		limit := parseActivationInt(query.Get("limit"), 50)
 		offset := parseActivationInt(query.Get("offset"), 0)
 		lastSeenFrom, err := parseActivationTime(query.Get("last_seen_from"))
