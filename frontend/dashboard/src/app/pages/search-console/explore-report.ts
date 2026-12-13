@@ -71,8 +71,14 @@ export function injectExploreReport() {
         return { site: user.site.id, property: mapping.property_uri, revision: mapping.mapping_revision, scope: scope(), manager: user.manageSite && mapping.can_manage };
     });
 
-    const range = signal(settledWeek());
-    const latestDay = signal(range().to);
+    // Repeated drags narrow the same calendar selection. Manual dates, presets
+    // and changes of site, grant or Search scope start a new zoom history.
+    const calendar = signal(settledWeek());
+    const base = computed(() => ({ target: target(), calendar: calendar() }));
+    const zoomRange = linkedSignal({ source: base, computation: (): PacificRange | null => null });
+    const zoomed = computed(() => zoomRange() !== null);
+    const range = computed(() => zoomRange() ?? calendar());
+    const latestDay = signal(calendar().to);
     const valid = computed(() => validRange(range(), latestDay()));
     const filters = linkedSignal<ExactFilters>(() => {
         target();
@@ -85,9 +91,10 @@ export function injectExploreReport() {
         limit: 25,
         offset: 0
     }));
-    const selection = computed(() => ({ target: target(), range: range(), filters: filters() }));
-    const request = computed(() => ({ ...selection(), table: table() }));
-    const report = linkedSignal({ source: selection, computation: (): WebReport | null => null });
+    // Keep the loaded chart mounted through a zoom, but never carry results
+    // across another site, scope, filter or explicit calendar selection.
+    const request = computed(() => ({ target: target(), range: range(), filters: filters(), table: table() }));
+    const report = linkedSignal({ source: () => ({ base: base(), filters: filters() }), computation: (): WebReport | null => null });
     const page = linkedSignal({ source: request, computation: (): WebReport['table'] => null });
     const loading = signal(false);
     const error = signal(false);
@@ -186,7 +193,21 @@ export function injectExploreReport() {
 
     function setRange(value: PacificRange) {
         latestDay.set(settledWeek().to);
-        range.set(value);
+        calendar.set({ ...value });
+        changeTable({});
+    }
+
+    function zoom(value: PacificRange) {
+        const loaded = report();
+        if (loading() || error() || !loaded || loaded.from !== range().from || loaded.to !== range().to) return;
+        if (!validRange(value, loaded.to, loaded.from) || value.from >= value.to || (value.from === loaded.from && value.to === loaded.to)) return;
+        zoomRange.set(value);
+        changeTable({});
+    }
+
+    function resetZoom() {
+        if (loading() || !zoomed()) return;
+        zoomRange.set(null);
         changeTable({});
     }
 
@@ -214,5 +235,5 @@ export function injectExploreReport() {
         })
     );
 
-    return { state, target, scope, latestDay: latestDay.asReadonly(), range, valid, setRange, activeFilters, filter, clearFilters, table: table.asReadonly(), canSelectTable, selectTable, changeTable, report, page, loading, error, reload };
+    return { state, target, scope, latestDay: latestDay.asReadonly(), range, valid, setRange, zoomed, zoom, resetZoom, activeFilters, filter, clearFilters, table: table.asReadonly(), canSelectTable, selectTable, changeTable, report, page, loading, error, reload };
 }

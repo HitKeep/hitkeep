@@ -1,14 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, inject, Injectable, input, linkedSignal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, Injectable, input, linkedSignal, output } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { defer, map, Observable, shareReplay, throwIfEmpty, timeout } from 'rxjs';
+import type { ComparisonPeriod } from '@core/analytics/comparison-period';
 import { HITKEEP_CHART_PALETTE, resolveChartColor } from '@core/charts/hitkeep-chart-options';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { localeForLanguage } from '@core/i18n/duration-format';
 import { KPI_DELTA_FORMAT, kpiDeltaClass } from '@features/analytics/components/kpi-comparison-metric';
 import { SeriesChart, SeriesDefinition } from '@features/analytics/components/series-chart';
-import { SearchConsoleExploreService, SearchContext, SearchContextRange, WebMetrics, WebReport } from '@services/search-console-explore.service';
+import { PacificRange, SearchConsoleExploreService, SearchContext, SearchContextRange, WebMetrics, WebReport } from '@services/search-console-explore.service';
 import { ThemeManagerService } from '@services/theme-manager.service';
 
 type ContextDay = SearchContext['series'][number];
@@ -17,6 +18,8 @@ type NativeMetric = Exclude<keyof ContextDay, 'date'>;
 type Metric = keyof WebMetrics | NativeMetric;
 const web = ['clicks', 'impressions', 'ctr', 'average_position'] as const;
 const native = ['sessions', 'ai_referrals', 'ai_requests'] as const;
+const dayStart = 'T00:00:00.000Z';
+const dayEnd = 'T23:59:59.999Z';
 const labels = {
     clicks: 'searchConsole.kpis.clicks',
     impressions: 'searchConsole.kpis.impressions',
@@ -98,6 +101,10 @@ export class SearchContextChart {
     readonly site = input.required<string>();
     readonly filtered = input(false);
     readonly stale = input(false);
+    readonly zoomed = input(false);
+    readonly zoomDisabled = input(false);
+    readonly rangeZoom = output<PacificRange>();
+    readonly zoomReset = output<void>();
 
     private readonly session = inject(SearchContextSession, { optional: true }) ?? new SearchContextSession();
     private readonly i18n = inject(TranslocoService);
@@ -139,6 +146,32 @@ export class SearchContextChart {
             };
         });
     });
+
+    // SeriesChart interprets date-only buckets on a UTC grid. These are Pacific
+    // day labels, so never convert the brush instants to browser-local time.
+    protected readonly chartPeriod = computed<ComparisonPeriod | null>(() => {
+        const { from, to, series } = this.report();
+        // The brush needs two buckets and cannot select the entire range.
+        if (series.length < 3 || series[0].date !== from || series.at(-1)?.date !== to) return null;
+        return { from: from + dayStart, to: to + dayEnd };
+    });
+    protected readonly canResetZoom = computed(() => this.zoomed() && !this.zoomDisabled() && !this.stale());
+    protected readonly zoomEnabled = computed(() => this.canResetZoom() || (!this.zoomDisabled() && !this.stale() && !!this.chartPeriod() && !!this.series().length));
+
+    protected zoom(period: ComparisonPeriod) {
+        const bounds = this.chartPeriod();
+        if (!this.zoomEnabled() || !bounds || period.from < bounds.from || period.to > bounds.to) return;
+        const from = period.from.slice(0, 10);
+        const to = period.to.slice(0, 10);
+        if (period.from !== from + dayStart || period.to !== to + dayEnd || from >= to) return;
+        const { series } = this.report();
+        if (!series.some((day) => day.date === from) || !series.some((day) => day.date === to)) return;
+        if (period.from !== bounds.from || period.to !== bounds.to) this.rangeZoom.emit({ from, to });
+    }
+
+    protected resetZoom() {
+        if (this.canResetZoom()) this.zoomReset.emit();
+    }
 
     protected readonly formats = computed(() => {
         const locale = localeForLanguage(this.language());

@@ -93,6 +93,12 @@ export class SearchConsoleExplore {
     });
 
     protected readonly hasDailyMetrics = computed(() => this.view.report()?.series.some((day) => day.metrics !== null));
+    protected readonly zoomDisabled = computed(() => this.sync.running() || this.view.loading() || this.landingOpen());
+    protected readonly showingPriorRange = computed(() => {
+        const report = this.view.report();
+        const range = this.view.range();
+        return !!report && (report.from !== range.from || report.to !== range.to);
+    });
     protected readonly span = computed(() => {
         const { from, to } = this.view.range();
         return to === this.view.latestDay() ? (Date.parse(to) - Date.parse(from)) / 86400000 + 1 : 0;
