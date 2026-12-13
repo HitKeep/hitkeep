@@ -14,12 +14,13 @@
     </div>
 
     <div class="flex flex-wrap items-end gap-3">
-        <div role="group" class="flex flex-wrap gap-1" [attr.aria-label]="'searchConsole.context.label' | transloco">
+        <div role="group" class="scope-picker flex flex-wrap gap-1" [attr.aria-label]="'searchConsole.context.label' | transloco">
             @for (scope of scopes; track scope) {
             <button
                 type="button"
                 pButton
-                [outlined]="scope !== target.scope"
+                severity="secondary"
+                [outlined]="true"
                 [attr.aria-pressed]="scope === target.scope"
                 [attr.aria-describedby]="scope !== target.scope && chips().length ? 'explore-scope-reset' : null"
                 (click)="view.scope.set(scope)"
@@ -268,10 +269,10 @@
 <ng-template #coverage let-data>
     <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-color">
         <strong>{{ 'searchConsole.explore.coverage' | transloco: { days: data.covered_days, missing: data.missing_days, unsupported: data.unsupported_days, empty: data.empty_days } }}</strong>
-        @if (data.last_imported_at && data.last_imported_at !== data.last_published_at) {
-        <span>{{ 'searchConsole.explore.imported' | transloco }} {{ timestamp(data.last_imported_at) }}</span>
-        } @if (data.last_published_at) {
-        <span>{{ 'searchConsole.explore.published' | transloco }} {{ timestamp(data.last_published_at) }}</span>
+        @let imported = data.last_imported_at ? timestamp(data.last_imported_at) : ''; @let published = data.last_published_at ? timestamp(data.last_published_at) : ''; @if (imported && imported !== published) {
+        <span>{{ 'searchConsole.explore.imported' | transloco }} {{ imported }}</span>
+        } @if (published) {
+        <span>{{ 'searchConsole.explore.published' | transloco }} {{ published }}</span>
         } @if (data.partial) {
         <span class="font-medium text-color">{{ 'searchConsole.explore.partial' | transloco }}</span>
         } @if (data.truncated) {
