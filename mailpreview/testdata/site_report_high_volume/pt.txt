@@ -1,0 +1,54 @@
+Subject: Relatório Semanal de store.example - 22-28 Set 2026
+
+store.example · 22-28 Set 2026
+
+As visualizações aumentaram 7%
+
+O dia de maior tráfego foi sex 25 Setembro 2026, com 511.400.000 visualizações.
+
+
+Visualizações de Página: 3.104.600.000 (+7%)
+Sessões: 901.230.140 (+10%)
+
+Visualizações diárias
+2026-09-22   389.200.000
+2026-09-23   417.000.000
+2026-09-24   432.000.000
+2026-09-25   511.400.000
+2026-09-26   484.000.000
+2026-09-27   450.000.000
+2026-09-28   421.000.000
+
+
+Taxa de Rejeição: 41,3%
+Duração Média: 2 min 34 s
+
+Principais Páginas · Visualizações de Página
+/store/summer/trail-running/lightweight-shoes   920.345.610
+/   731.217.000
+/collections/summer   456.789.123
+/search   302.419.008
+/checkout   93.741.503
+
+Principais Referenciadores · Visualizações de Página
+google.com   872.043.170
+(Direct)   623.500.490
+news.example   418.397.879
+
+Conversões de Metas
+Order complete   34.802.144
+Subscription   5.420.119
+
+
+Ver relatório
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
+
+
+-- 
+Recebe este relatório agendado porque o seu endereço consta na lista de destinatários.
+Gerenciar preferências: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Cancelar este relatório: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
+Política de privacidade: https://hitkeep.com/legal/privacy-policy/
+Aviso legal: https://hitkeep.com/legal/imprint/

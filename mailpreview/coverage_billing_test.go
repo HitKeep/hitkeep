@@ -24,7 +24,7 @@ func TestCatalogCoversEveryTemplate(t *testing.T) {
 	for _, id := range []string{
 		"password_reset", "mfa_magic_link", "social_confirmation", "management_verification", "deletion_verification", "email_verification",
 		"user_invite", "user_invite_existing", "team_invite_new_user", "team_invite_existing_user", "system_test",
-		"report_confirmation", "site_report_weekly", "site_report_empty", "site_report_decline_long", "site_report_external",
+		"report_confirmation", "site_report_weekly", "site_report_high_volume", "site_report_empty", "site_report_decline_long", "site_report_external",
 		"analytics_digest_weekly", "analytics_digest_single", "opportunity_digest_weekly",
 		"traffic_alert", "traffic_alert_spike", "traffic_alert_outage",
 		"cloud_welcome_free", "cloud_welcome_paid", "cloud_welcome_no_site", "cloud_zero_hit_day2", "cloud_zero_hit_day6",

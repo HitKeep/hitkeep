@@ -15,9 +15,21 @@ Pages vues
 Sessions: 3 021 (−77%)
 Taux de rebond: 41,3%
 Durée moyenne: 2 min 34 s
-Pages principales: /blog/a-very-long-article-slug-about-privacy-first-analytics-without-cookies-and-consent-banners (4 210) · / (2 040)
-Référents principaux: google.com (5 120) · news.ycombinator.com (2 230) · chatgpt.com (812) · github.com (640) · duckduckgo.com (301)
-Objectifs atteints: Signup · 312  •  Checkout · 88
+
+Pages principales · Pages vues
+/blog/a-very-long-article-slug-about-privacy-first-analytics-without-cookies-and-consent-banners   4 210
+/   2 040
+
+Référents principaux · Pages vues
+google.com   5 120
+news.ycombinator.com   2 230
+chatgpt.com   812
+github.com   640
+duckduckgo.com   301
+
+Objectifs atteints
+Signup   312
+Checkout   88
 
 
 Voir le rapport

@@ -1,0 +1,54 @@
+Subject: Wöchentlicher Bericht für store.example - 22.-28. September 2026
+
+store.example · 22.-28. September 2026
+
+Seitenaufrufe um 7% gestiegen
+
+Am Fr 25. September 2026 gab es mit 511.400.000 die meisten Seitenaufrufe.
+
+
+Seitenaufrufe: 3.104.600.000 (+7%)
+Sitzungen: 901.230.140 (+10%)
+
+Seitenaufrufe pro Tag
+2026-09-22   389.200.000
+2026-09-23   417.000.000
+2026-09-24   432.000.000
+2026-09-25   511.400.000
+2026-09-26   484.000.000
+2026-09-27   450.000.000
+2026-09-28   421.000.000
+
+
+Absprungrate: 41,3%
+Durchschn. Dauer: 2 Min. 34 Sek.
+
+Top-Seiten · Seitenaufrufe
+/store/summer/trail-running/lightweight-shoes   920.345.610
+/   731.217.000
+/collections/summer   456.789.123
+/search   302.419.008
+/checkout   93.741.503
+
+Top-Referrer · Seitenaufrufe
+google.com   872.043.170
+(Direct)   623.500.490
+news.example   418.397.879
+
+Zielabschlüsse
+Order complete   34.802.144
+Subscription   5.420.119
+
+
+Bericht ansehen
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
+
+
+-- 
+Du erhältst diesen geplanten Bericht, weil deine Adresse in der Empfängerliste steht.
+Einstellungen verwalten: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Diesen Bericht abbestellen: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
+Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
+Impressum: https://hitkeep.com/legal/imprint/

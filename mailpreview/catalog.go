@@ -67,6 +67,16 @@ var fixtures = []Fixture{
 	{ID: "site_report_weekly", Build: func(locale string) mailer.Mailable {
 		return siteReport(locale, "weekly", "shop.example", fullStats(), previousStats(), []int{5200, 6100, 7400, 8100, 7900, 6200, 7313})
 	}},
+	{ID: "site_report_high_volume", Build: func(locale string) mailer.Mailable {
+		current := fullStats()
+		current.Pageviews, current.Sessions = 3_104_600_000, 901_230_140
+		current.TopPages = metrics("/store/summer/trail-running/lightweight-shoes", 920_345_610, "/", 731_217_000, "/collections/summer", 456_789_123, "/search", 302_419_008, "/checkout", 93_741_503)
+		current.TopReferrers = metrics("google.com", 872_043_170, "(Direct)", 623_500_490, "news.example", 418_397_879)
+		current.Goals = []api.GoalStats{{Name: "Subscription", Conversions: 5_420_119}, {Name: "Order complete", Conversions: 34_802_144}}
+		prev := previousStats()
+		prev.Pageviews, prev.Sessions = 2_900_000_000, 820_145_232
+		return siteReport(locale, "weekly", "store.example", current, prev, []int{389_200_000, 417_000_000, 432_000_000, 511_400_000, 484_000_000, 450_000_000, 421_000_000})
+	}},
 	{ID: "site_report_empty", Build: func(locale string) mailer.Mailable {
 		return siteReport(locale, "daily", "new.example", mailables.ReportStats{}, mailables.ReportStats{}, nil)
 	}},

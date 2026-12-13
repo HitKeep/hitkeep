@@ -133,7 +133,7 @@
   {{ range . }}
   <mj-column css-class="metric" background-color="#eaf7f1" border-radius="9px" padding="10px 14px">
     <mj-text mj-class="muted">{{ .Label }}</mj-text>
-    <mj-text font-size="24px"><strong>{{ .Value }}</strong> <span class="{{ .Tone }}" style="font-size:15px;font-weight:bold;">{{ .Change }}</span></mj-text>
+    <mj-text font-size="{{ .FontSize }}px"><strong>{{ .Value }}</strong> <span class="{{ .Tone }}" style="font-size:15px;font-weight:bold;">{{ .Change }}</span></mj-text>
   </mj-column>
   {{ end }}
 </mj-section>

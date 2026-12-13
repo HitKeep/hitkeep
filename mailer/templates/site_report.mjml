@@ -5,11 +5,22 @@
 <mj-section background-color="#ffffff" css-class="surface" padding="18px 30px 0">
   <mj-column>
     <mj-text font-weight="bold" font-size="14px" padding="0 0 4px">{{ t "reports.daily_pageviews" }}</mj-text>
+    {{ if $.Content.Horizontal }}
+    <mj-table padding="0" width="100%" font-size="14px" line-height="20px" color="#122d2a">
+      {{ range . }}
+      <tr>
+        <th scope="row" title="{{ .Date }}" style="font-weight:400;text-align:left;padding:4px 10px 4px 0;">{{ .Label }}</th>
+        <td width="40%" style="vertical-align:middle;">{{ template "meter" .Height }}</td>
+        <td align="right" style="font-weight:600;font-variant-numeric:tabular-nums;padding-left:8px;">{{ .Value }}</td>
+      </tr>
+      {{ end }}
+    </mj-table>
+    {{ else }}
     <mj-text>
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed">
         <tr aria-hidden="true">
           {{ range . }}
-          <td valign="bottom" height="98" width="14.285%" style="padding:0 4px">
+          <td valign="bottom" height="100" width="14.285%" style="padding:0 4px">
             {{ if .Height }}
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
               <tr><td class="plot" height="{{ .Height }}" bgcolor="{{ if .Peak }}#065f46{{ else }}#16836b{{ end }}" style="height:{{ .Height }}px;line-height:1px;font-size:1px;border-radius:4px 4px 0 0">&nbsp;</td></tr>
@@ -27,6 +38,7 @@
         </tr>
       </table>
     </mj-text>
+    {{ end }}
   </mj-column>
 </mj-section>
 {{ end }}
@@ -37,5 +49,34 @@
 {{ template "bars" . }}
 {{ end }}
 {{ with .Facts }}{{ template "facts" . }}{{ end }}
+{{ range .Content.Rankings }}
+<mj-section background-color="#ffffff" css-class="surface" padding="20px 30px 0">
+  <mj-column>
+    <mj-table width="100%" table-layout="fixed" padding="0" font-size="14px" line-height="20px" color="#122d2a">
+      <tr>
+        <th scope="col" style="padding-bottom:5px;text-align:left;font-size:16px;">{{ .Heading }}</th>
+        <th scope="col" class="key" style="width:40%;padding-bottom:5px;text-align:right;font-weight:400;">{{ .Unit }}</th>
+      </tr>
+      {{ range .Rows }}
+      <tr>
+        <th scope="row" style="padding:7px 0 0;text-align:left;font-weight:400;word-break:break-word;">{{ .Label }}</th>
+        <td align="right" style="padding-top:7px;vertical-align:bottom;font-weight:600;font-variant-numeric:tabular-nums;">{{ .Value }}</td>
+      </tr>
+      <tr aria-hidden="true"><td colspan="2" style="padding-top:4px;">{{ template "meter" .Width }}</td></tr>
+      {{ end }}
+    </mj-table>
+    {{ with .More }}<mj-text mj-class="muted" padding-top="6px">{{ . }}</mj-text>{{ end }}
+  </mj-column>
+</mj-section>
+{{ end }}
 {{ template "action" (action .ActionLabel .ActionURL) }}
+{{ end }}
+
+{{ define "meter" }}
+<table role="presentation" aria-hidden="true" width="100%" cellpadding="0" cellspacing="0" border="0" class="track" bgcolor="#edf2f4" style="background:#edf2f4;">
+  <tr>
+    {{ if gt . 0 }}<td width="{{ . }}%" height="4" class="plot" bgcolor="#16836b" style="height:4px;font-size:1px;line-height:1px;">&nbsp;</td>{{ end }}
+    {{ if lt . 100 }}<td height="4" style="height:4px;font-size:1px;line-height:1px;">&nbsp;</td>{{ end }}
+  </tr>
+</table>
 {{ end }}

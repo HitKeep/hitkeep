@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"golang.org/x/text/language"
@@ -444,5 +445,43 @@ func TestLargePortfolioKeepsEveryAuthorizedSiteAndControl(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestReportRankingsStayBoundedAndPreserveExactCounts(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 9, 22, 0, 0, 0, 0, time.UTC)
+	period := ReportPeriod{Start: start, End: start.AddDate(0, 0, 7)}
+	for i := range 7 {
+		period.Days = append(period.Days, api.ChartDataPoint{Time: start.AddDate(0, 0, i), Pageviews: 401_234_567})
+	}
+	path := "/shop/" + strings.Repeat("長い商品名", 500) + "/checkout"
+	current := ReportStats{Pageviews: 2_808_641_969, Sessions: 1_401_231_472, TopPages: []api.MetricStat{{Name: path, Value: 901_345_678}, {Name: "/articles/<b>news</b>", Value: 123}}, TopReferrers: []api.MetricStat{{Name: "news.example", Value: 421_991_103}}}
+	for i := range 1000 {
+		current.Goals = append(current.Goals, api.GoalStats{Name: fmt.Sprintf("Goal %d", i), Conversions: i})
+	}
+	m := NewSiteAnalyticsReport("en", "store.example", "Sep 22–28", "Weekly", "https://app.example/dashboard", "", current, ReportStats{Pageviews: 1_000_000_000}, period).(*reportMail)
+	content := m.Content.(siteSummary)
+	if !content.Horizontal || len(content.Rankings) != 3 {
+		t.Fatalf("horizontal chart: %t, groups: %d", content.Horizontal, len(content.Rankings))
+	}
+	pages, goals := content.Rankings[0], content.Rankings[2]
+	if len(pages.Rows) != 2 || !strings.HasPrefix(pages.Rows[0].Label, "/shop/") || !strings.HasSuffix(pages.Rows[0].Label, "/checkout") || !utf8.ValidString(pages.Rows[0].Label) || utf8.RuneCountInString(pages.Rows[0].Label) > 96 {
+		t.Fatal("long paths must keep both ends within the display budget")
+	}
+	if len(goals.Rows) != 5 || goals.Rows[0].Label != "Goal 999" || goals.Rows[4].Label != "Goal 995" || goals.More != "+995 more" || current.Goals[0].Conversions != 0 {
+		t.Fatalf("unexpected goal ranking: %+v", goals)
+	}
+	r, err := mailer.Render(m, mailer.RenderOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{"2,808,641,969", "401,234,567", "901,345,678", "421,991,103", "/articles/<b>news</b>", "Goal 999", "+995 more"} {
+		if !strings.Contains(html.UnescapeString(r.HTML), expected) || !strings.Contains(r.Text, expected) {
+			t.Errorf("missing exact label or count %q", expected)
+		}
+	}
+	if strings.Contains(r.HTML, "<b>news</b>") || len(r.HTML) > 80*1024 {
+		t.Fatal("unsafe or oversized site summary")
 	}
 }

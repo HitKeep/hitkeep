@@ -15,9 +15,21 @@ Jul 1–31, 2026: 41,002
 Sessions: 3,021 (−77%)
 Bounce Rate: 41.3%
 Avg. Duration: 2 min 34 sec
-Top Pages: /blog/a-very-long-article-slug-about-privacy-first-analytics-without-cookies-and-consent-banners (4,210) · / (2,040)
-Top Referrers: google.com (5,120) · news.ycombinator.com (2,230) · chatgpt.com (812) · github.com (640) · duckduckgo.com (301)
-Goal Completions: Signup · 312  •  Checkout · 88
+
+Top Pages · Pageviews
+/blog/a-very-long-article-slug-about-privacy-first-analytics-without-cookies-and-consent-banners   4,210
+/   2,040
+
+Top Referrers · Pageviews
+google.com   5,120
+news.ycombinator.com   2,230
+chatgpt.com   812
+github.com   640
+duckduckgo.com   301
+
+Goal Completions
+Signup   312
+Checkout   88
 
 
 View report

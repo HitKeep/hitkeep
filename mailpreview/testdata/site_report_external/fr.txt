@@ -15,9 +15,24 @@ Pages vues
 Sessions: 12 877 (Zéro auparavant)
 Taux de rebond: 41,3%
 Durée moyenne: 2 min 34 s
-Pages principales: / (12 040) · /pricing (6 120) · /docs/getting-started (3 302) · /blog/privacy-first-analytics (2 210) · /about (1 201)
-Référents principaux: google.com (5 120) · news.ycombinator.com (2 230) · chatgpt.com (812) · github.com (640) · duckduckgo.com (301)
-Objectifs atteints: Signup · 312  •  Checkout · 88
+
+Pages principales · Pages vues
+/   12 040
+/pricing   6 120
+/docs/getting-started   3 302
+/blog/privacy-first-analytics   2 210
+/about   1 201
+
+Référents principaux · Pages vues
+google.com   5 120
+news.ycombinator.com   2 230
+chatgpt.com   812
+github.com   640
+duckduckgo.com   301
+
+Objectifs atteints
+Signup   312
+Checkout   88
 
 
 -- 

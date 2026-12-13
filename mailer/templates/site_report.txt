@@ -14,6 +14,10 @@
 {{ template "bars" . }}
 {{ end }}{{ with .Facts }}
 {{ template "facts" . }}
-{{ end }}{{ if .ActionURL }}
+{{ end }}{{ range .Content.Rankings }}
+{{ .Heading }}{{ if .Unit }} · {{ .Unit }}{{ end }}
+{{ range .Rows }}{{ .Label }}   {{ .Value }}
+{{ end }}{{ with .More }}{{ . }}
+{{ end }}{{ end }}{{ if .ActionURL }}
 {{ template "action" (action .ActionLabel .ActionURL) }}
 {{ end }}{{ end }}
