@@ -176,6 +176,9 @@ func TestGoogleSearchConsoleMappingWithAuditRollsBackWhenAuditFails(t *testing.T
 	}
 
 	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleConnection(ctx, GoogleSearchConsoleConnectionInput{TeamID: teamID}))
+	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleProperty(ctx, GoogleSearchConsolePropertyInput{
+		TeamID: teamID, URI: "sc-domain:audit-rollback.example.com",
+	}))
 	err = store.UpsertGoogleSearchConsoleSiteMappingWithAudit(ctx, GoogleSearchConsoleSiteMappingInput{
 		SiteID:      site.ID,
 		TeamID:      teamID,
@@ -244,6 +247,13 @@ func TestGoogleSearchConsoleMappingOwnsProgressAndAudit(t *testing.T) {
 	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleSyncState(ctx, GoogleSearchConsoleSyncStateInput{
 		SiteID: siteID, TeamID: teamID, State: "succeeded", LastSuccessAt: &now, TotalsBackfilledPropertyURI: original.PropertyURI,
 	}))
+	if err := save("https://remap.example.com/", audit); !errors.Is(err, ErrGoogleSearchConsolePropertyUnavailable) {
+		t.Fatalf("remap outside the current list: %v", err)
+	}
+	checkProgress()
+	for _, uri := range []string{original.PropertyURI, "https://remap.example.com/"} {
+		requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleProperty(ctx, GoogleSearchConsolePropertyInput{TeamID: teamID, URI: uri}))
+	}
 	requireNoDatabaseGoogleSearchConsoleError(t, save(" "+original.PropertyURI+" ", audit))
 	checkProgress()
 	if err := save("https://remap.example.com/", badAudit); err == nil {
@@ -305,6 +315,8 @@ func TestGoogleSearchConsoleReconnectResumesAuthorizationOnlyAfterCommit(t *test
 	siteID := seedGoogleSearchConsoleCandidateSite(t, store, userID, teamID, "reconnect.example.com")
 	mapping, err := store.GetGoogleSearchConsoleSiteMapping(ctx, siteID)
 	requireNoDatabaseGoogleSearchConsoleError(t, err)
+	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleProperty(ctx, GoogleSearchConsolePropertyInput{TeamID: teamID, URI: mapping.PropertyURI}))
+	revision := requireDatabaseGoogleSearchConsoleConnection(t, store, teamID).PropertyRevision
 	last := time.Now().UTC().Truncate(time.Second)
 	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleSyncState(ctx, GoogleSearchConsoleSyncStateInput{
 		SiteID: siteID, TeamID: teamID, State: "needs_attention", LastSuccessAt: &last, LastErrorCategory: "authorization_revoked",
@@ -312,10 +324,16 @@ func TestGoogleSearchConsoleReconnectResumesAuthorizationOnlyAfterCommit(t *test
 	if err := store.UpsertGoogleSearchConsoleConnectionWithAudit(ctx, conn, AuditEntryParams{TeamID: teamID}); err == nil {
 		t.Fatal("reconnected without audit")
 	}
+	if property, err := store.GetGoogleSearchConsoleProperty(ctx, teamID, mapping.PropertyURI); err != nil || property == nil || requireDatabaseGoogleSearchConsoleConnection(t, store, teamID).PropertyRevision != revision {
+		t.Fatalf("failed reconnect invalidated property list: %v", err)
+	}
 	if state, err := store.GetGoogleSearchConsoleSyncState(ctx, siteID); err != nil || state == nil || state.State != "needs_attention" {
 		t.Fatalf("failed reconnect changed status: %+v, %v", state, err)
 	}
 	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleConnectionWithAudit(ctx, conn, AuditEntryParams{TeamID: teamID, Action: "google_search_console.connected"}))
+	if property, err := store.GetGoogleSearchConsoleProperty(ctx, teamID, mapping.PropertyURI); err != nil || property != nil || requireDatabaseGoogleSearchConsoleConnection(t, store, teamID).PropertyRevision == revision {
+		t.Fatalf("same-timestamp regrant retained property list: %v", err)
+	}
 	state, err := store.GetGoogleSearchConsoleSyncState(ctx, siteID)
 	if err != nil || state == nil || state.State != "pending" || state.LastErrorCategory != "" || state.LastSuccessAt == nil || !state.LastSuccessAt.Equal(last) {
 		t.Fatalf("reconnect did not preserve prior coverage and resume sync: %+v, %v", state, err)
@@ -329,6 +347,77 @@ func TestGoogleSearchConsoleReconnectResumesAuthorizationOnlyAfterCommit(t *test
 	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleConnection(ctx, conn))
 	if due, err := store.ListGoogleSearchConsoleSyncCandidates(ctx, last, 10); err != nil || len(due) != 0 {
 		t.Fatalf("reconnect retried invalid report: %+v, %v", due, err)
+	}
+}
+
+func TestGoogleSearchConsolePropertyReplacementIsAtomic(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := newSharedTestFixtureStore(t)
+	userID, teamID := createGoogleSearchConsoleTestTeam(t, store)
+	_, other := createGoogleSearchConsoleNamedTeam(t, store, "other@example.test", "Other Search Console team")
+	const uri = "sc-domain:example.test"
+	for _, id := range []uuid.UUID{teamID, other} {
+		requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleConnection(ctx, GoogleSearchConsoleConnectionInput{TeamID: id}))
+		requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleProperty(ctx, GoogleSearchConsolePropertyInput{TeamID: id, URI: uri, PermissionLevel: "siteOwner"}))
+	}
+	checkPermission := func(id uuid.UUID, want string) {
+		t.Helper()
+		got, err := store.GetGoogleSearchConsoleProperty(ctx, id, uri)
+		if err != nil || got == nil || got.PermissionLevel != want {
+			t.Fatalf("expected permission %q for %v, got %+v, %v", want, id, got, err)
+		}
+	}
+	revision := requireDatabaseGoogleSearchConsoleConnection(t, store, teamID).PropertyRevision
+	replace := func(inputs []GoogleSearchConsolePropertyInput, action string) error {
+		release := store.SerializeGoogleSearchConsoleConnection()
+		defer release()
+		return store.ReplaceGoogleSearchConsolePropertiesWithAudit(ctx, revision, inputs, AuditEntryParams{TeamID: teamID, ActorID: userID, Action: action})
+	}
+	const action = "google_search_console.properties_refreshed"
+	current := GoogleSearchConsolePropertyInput{TeamID: teamID, URI: uri, PermissionLevel: "siteRestrictedUser"}
+	if err := replace([]GoogleSearchConsolePropertyInput{current, {TeamID: other, URI: uri}}, action); !errors.Is(err, ErrActiveTenantChanged) {
+		t.Fatalf("accepted mixed teams: %v", err)
+	}
+	if err := replace([]GoogleSearchConsolePropertyInput{current}, ""); err == nil {
+		t.Fatal("replaced properties without a success audit")
+	}
+	checkPermission(teamID, "siteOwner")
+	requireNoDatabaseGoogleSearchConsoleError(t, replace([]GoogleSearchConsolePropertyInput{current}, action))
+	if err := replace(nil, action); !errors.Is(err, ErrGoogleSearchConsolePropertiesChanged) {
+		t.Fatalf("late list from the same grant overwrote the current list: %v", err)
+	}
+	checkPermission(teamID, "siteRestrictedUser")
+	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleConnection(ctx, GoogleSearchConsoleConnectionInput{TeamID: teamID}))
+	checkPermission(other, "siteOwner")
+}
+
+func TestGoogleSearchConsoleUpgradePrunesStalePropertyBatches(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := newSharedTestFixtureStore(t)
+	_, teamID := createGoogleSearchConsoleTestTeam(t, store)
+	_, other := createGoogleSearchConsoleNamedTeam(t, store, "other@example.test", "Other Search Console team")
+	connected := time.Now().UTC().Truncate(time.Second)
+	for _, id := range []uuid.UUID{teamID, other} {
+		requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleConnection(ctx, GoogleSearchConsoleConnectionInput{TeamID: id, ConnectedAt: connected}))
+	}
+	for _, property := range []GoogleSearchConsolePropertyInput{
+		{TeamID: other, URI: "old grant", SeenAt: connected.Add(-time.Minute)},
+		{TeamID: teamID, URI: "old list", SeenAt: connected},
+		{TeamID: teamID, URI: "current", SeenAt: connected.Add(time.Minute)},
+	} {
+		requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleProperty(ctx, property))
+	}
+	migration, err := migrations.Fs.ReadFile("2026_12_13_070000_bind_search_console_properties_to_grant.sql")
+	requireNoDatabaseGoogleSearchConsoleError(t, err)
+	_, err = store.DB().ExecContext(ctx, string(migration))
+	requireNoDatabaseGoogleSearchConsoleError(t, err)
+	var count int
+	var uri string
+	err = store.DB().QueryRowContext(ctx, "SELECT count(*), min(property_uri) FROM google_search_console_properties WHERE team_id IN (?, ?)", teamID, other).Scan(&count, &uri)
+	if err != nil || count != 1 || uri != "current" {
+		t.Fatalf("upgraded properties: count=%d uri=%q err=%v", count, uri, err)
 	}
 }
 

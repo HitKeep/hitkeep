@@ -963,6 +963,7 @@ type fakeSearchConsoleClient struct {
 	token       searchconsole.Token
 	err         error
 	listErr     error
+	onList      func()
 	properties  []searchconsole.Property
 	listedToken searchconsole.Token
 	rows        []searchconsole.SearchAnalyticsRow
@@ -983,10 +984,10 @@ func (c *fakeSearchConsoleClient) ExchangeCode(ctx context.Context, code, redire
 
 func (c *fakeSearchConsoleClient) ListProperties(ctx context.Context, token searchconsole.Token) ([]searchconsole.Property, error) {
 	c.listedToken = token
-	if c.listErr != nil {
-		return nil, c.listErr
+	if c.onList != nil {
+		c.onList()
 	}
-	return c.properties, nil
+	return c.properties, c.listErr
 }
 
 func (c *fakeSearchConsoleClient) QuerySearchAnalytics(ctx context.Context, token searchconsole.Token, query searchconsole.SearchAnalyticsQuery) ([]searchconsole.SearchAnalyticsRow, error) {

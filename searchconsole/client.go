@@ -315,13 +315,21 @@ func (c *GoogleClient) ListProperties(ctx context.Context, token Token) ([]Prope
 	if err != nil {
 		return nil, ClassifiedError(ClassifyError(err), err)
 	}
+	// This response replaces the whole team list. Never publish a partial
+	// response or silently drop malformed entries from an otherwise valid list.
+	if response == nil || response.HTTPStatusCode != http.StatusOK {
+		return nil, ClassifiedError(CategoryGoogleUnavailable, nil)
+	}
 	properties := make([]Property, 0, len(response.SiteEntry))
 	for _, site := range response.SiteEntry {
 		if site == nil {
-			continue
+			return nil, ClassifiedError(CategoryGoogleUnavailable, nil)
 		}
 		uri := strings.TrimSpace(site.SiteUrl)
-		if uri == "" || isCreatorProfile(uri) {
+		if uri == "" {
+			return nil, ClassifiedError(CategoryGoogleUnavailable, nil)
+		}
+		if isCreatorProfile(uri) {
 			continue
 		}
 		properties = append(properties, Property{

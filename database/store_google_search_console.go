@@ -28,6 +28,7 @@ type GoogleSearchConsoleConnectionInput struct {
 
 type GoogleSearchConsoleConnection struct {
 	TeamID             uuid.UUID
+	PropertyRevision   uuid.UUID
 	ConnectedByUserID  uuid.UUID
 	GoogleAccountEmail string
 	GoogleAccountID    string
@@ -185,6 +186,7 @@ func upsertGoogleSearchConsoleConnection(ctx context.Context, exec sqlExecContex
 			connected = true,
 			connected_at = excluded.connected_at,
 			disconnected_at = NULL,
+			property_revision = uuid(),
 			updated_at = now()
 	`,
 		input.TeamID,
@@ -200,6 +202,9 @@ func upsertGoogleSearchConsoleConnection(ctx context.Context, exec sqlExecContex
 	)
 	if err != nil {
 		return fmt.Errorf("upsert Google Search Console connection: %w", err)
+	}
+	if err := clearGoogleSearchConsoleProperties(ctx, exec, input.TeamID); err != nil {
+		return err
 	}
 	// A response from the previous grant cannot publish under the new grant.
 	if _, err := exec.ExecContext(ctx, `
@@ -230,6 +235,7 @@ func (s *Store) GetGoogleSearchConsoleConnection(ctx context.Context, teamID uui
 	err := s.db.QueryRowContext(ctx, `
 		SELECT
 			team_id,
+			property_revision,
 			CAST(connected_by_user_id AS VARCHAR),
 			google_account_email,
 			google_account_id,
@@ -248,6 +254,7 @@ func (s *Store) GetGoogleSearchConsoleConnection(ctx context.Context, teamID uui
 		LIMIT 1
 	`, teamID).Scan(
 		&conn.TeamID,
+		&conn.PropertyRevision,
 		&connectedByRaw,
 		&conn.GoogleAccountEmail,
 		&conn.GoogleAccountID,
@@ -287,7 +294,9 @@ func (s *Store) GetGoogleSearchConsoleConnection(ctx context.Context, teamID uui
 func (s *Store) DisconnectGoogleSearchConsoleConnection(ctx context.Context, teamID uuid.UUID, disconnectedAt time.Time) error {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
-	return disconnectGoogleSearchConsoleConnection(ctx, s.db, teamID, disconnectedAt)
+	return s.Transact(ctx, func(tx *sql.Tx) error {
+		return disconnectGoogleSearchConsoleConnection(ctx, tx, teamID, disconnectedAt)
+	})
 }
 
 func (s *Store) DisconnectGoogleSearchConsoleConnectionWithAudit(ctx context.Context, teamID uuid.UUID, disconnectedAt time.Time, audit AuditEntryParams) error {
@@ -315,22 +324,57 @@ func disconnectGoogleSearchConsoleConnection(ctx context.Context, exec sqlExecCo
 			token_type = '',
 			token_expiry = NULL,
 			disconnected_at = ?,
+			property_revision = uuid(),
 			updated_at = now()
 		WHERE team_id = ?
 	`, disconnectedAt.UTC(), teamID)
 	if err != nil {
 		return fmt.Errorf("disconnect Google Search Console connection: %w", err)
 	}
+	return clearGoogleSearchConsoleProperties(ctx, exec, teamID)
+}
+
+func clearGoogleSearchConsoleProperties(ctx context.Context, exec sqlExecContext, teamID uuid.UUID) error {
+	if _, err := exec.ExecContext(ctx, "DELETE FROM google_search_console_properties WHERE team_id = ?", teamID); err != nil {
+		return fmt.Errorf("clear Google Search Console properties: %w", err)
+	}
 	return nil
 }
 
 func (s *Store) UpsertGoogleSearchConsoleProperty(ctx context.Context, input GoogleSearchConsolePropertyInput) error {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 	return upsertGoogleSearchConsoleProperty(ctx, s.db, input)
 }
 
-func (s *Store) UpsertGoogleSearchConsolePropertiesWithAudit(ctx context.Context, inputs []GoogleSearchConsolePropertyInput, audit AuditEntryParams) error {
+var ErrGoogleSearchConsolePropertiesChanged = errors.New("search console connection or properties changed")
+
+// ReplaceGoogleSearchConsolePropertiesWithAudit publishes a complete list, even
+// when empty. Hold SerializeGoogleSearchConsoleConnection from the final access
+// check through this call. A newer grant or successful list invalidates the reply.
+func (s *Store) ReplaceGoogleSearchConsolePropertiesWithAudit(ctx context.Context, revision uuid.UUID, inputs []GoogleSearchConsolePropertyInput, audit AuditEntryParams) error {
 	return s.Transact(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, `
+			UPDATE google_search_console_connections SET property_revision = uuid()
+			WHERE team_id = ? AND connected AND property_revision = ?
+		`, audit.TeamID, revision)
+		if err != nil {
+			return fmt.Errorf("validate Google Search Console properties: %w", err)
+		}
+		changed, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if changed != 1 {
+			return ErrGoogleSearchConsolePropertiesChanged
+		}
+		if err := clearGoogleSearchConsoleProperties(ctx, tx, audit.TeamID); err != nil {
+			return err
+		}
 		for _, input := range inputs {
+			if input.TeamID != audit.TeamID {
+				return ErrActiveTenantChanged
+			}
 			if err := upsertGoogleSearchConsoleProperty(ctx, tx, input); err != nil {
 				return err
 			}
@@ -390,6 +434,8 @@ func (s *Store) GetGoogleSearchConsoleProperty(ctx context.Context, teamID uuid.
 	return &property, nil
 }
 
+// UpsertGoogleSearchConsoleSiteMapping seeds a mapping without a provider grant.
+// User requests must use UpsertGoogleSearchConsoleSiteMappingWithAudit.
 func (s *Store) UpsertGoogleSearchConsoleSiteMapping(ctx context.Context, input GoogleSearchConsoleSiteMappingInput) error {
 	return s.saveGoogleSearchConsoleMapping(ctx, input, nil)
 }
@@ -397,6 +443,8 @@ func (s *Store) UpsertGoogleSearchConsoleSiteMapping(ctx context.Context, input 
 func (s *Store) UpsertGoogleSearchConsoleSiteMappingWithAudit(ctx context.Context, input GoogleSearchConsoleSiteMappingInput, audit AuditEntryParams) error {
 	return s.saveGoogleSearchConsoleMapping(ctx, input, &audit)
 }
+
+var ErrGoogleSearchConsolePropertyUnavailable = errors.New("search console property is unavailable for this team")
 
 func (s *Store) saveGoogleSearchConsoleMapping(ctx context.Context, input GoogleSearchConsoleSiteMappingInput, audit *AuditEntryParams) error {
 	propertyURI := strings.TrimSpace(input.PropertyURI)
@@ -414,6 +462,19 @@ func (s *Store) saveGoogleSearchConsoleMapping(ctx context.Context, input Google
 		return err
 	}
 	return s.Transact(ctx, func(tx *sql.Tx) error {
+		// A site admin can map a known property without listing the team's
+		// account. Check the current list before changing any sync progress.
+		if audit != nil {
+			var available bool
+			if err := tx.QueryRowContext(ctx, `
+				SELECT EXISTS (SELECT 1 FROM google_search_console_properties WHERE team_id = ? AND property_uri = ?)
+			`, input.TeamID, propertyURI).Scan(&available); err != nil {
+				return fmt.Errorf("validate Google Search Console property: %w", err)
+			}
+			if !available {
+				return ErrGoogleSearchConsolePropertyUnavailable
+			}
+		}
 		if previous == nil || previous.PropertyURI != propertyURI {
 			// The scheduler treats a committed mapping without state as due.
 			// Do not carry any coverage, manual flag or retry across mappings.
