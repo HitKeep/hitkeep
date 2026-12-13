@@ -1610,24 +1610,25 @@
                 }
             },
             "twoFactor": {
-                "title": "Autenticação de dois fatores",
+                "title": "Aplicativo autenticador",
                 "description": "Proteja sua conta com um código único de um aplicativo autenticador.",
-                "setupDescription": "Inicie a configuração para gerar uma chave secreta e verificar um código TOTP de 6 dígitos.",
-                "enabledDescription": "A autenticação de dois fatores está ativada em sua conta.",
+                "setupDescription": "Escaneie um código QR e confirme com um código de seis dígitos.",
+                "enabledDescription": "Seu aplicativo autenticador está conectado.",
+                "scan": "Escaneie o código QR com o aplicativo autenticador ou insira a chave de configuração manual. Mantenha os dois em segredo.",
                 "secretLabel": "Chave de configuração manual",
                 "otpauthLabel": "URI OTPAuth",
                 "verifyCodeLabel": "Código de verificação",
                 "disableCodeLabel": "Código atual do autenticador",
-                "disableHint": "Insira um código válido de 6 dígitos para desativar a autenticação de dois fatores.",
+                "disableHint": "Insira o código atual de seis dígitos para desconectar o aplicativo. Suas chaves de acesso continuarão funcionando.",
                 "startSetupAction": "Iniciar configuração",
-                "verifyAction": "Ativar dois fatores",
-                "disableAction": "Desativar dois fatores",
-                "enabled": "Autenticação de dois fatores ativada.",
-                "disabled": "Autenticação de dois fatores desativada.",
+                "verifyAction": "Conectar aplicativo",
+                "disableAction": "Desconectar aplicativo",
+                "enabled": "Aplicativo autenticador conectado.",
+                "disabled": "Aplicativo autenticador desconectado.",
                 "errors": {
                     "startFailed": "Falha ao iniciar a configuração de dois fatores. Tente novamente.",
                     "verifyFailed": "Falha na verificação. Verifique o código e tente novamente.",
-                    "disableFailed": "Falha ao desativar a autenticação de dois fatores."
+                    "disableFailed": "Não foi possível desconectar o aplicativo autenticador."
                 }
             },
             "passkeys": {
@@ -1639,6 +1640,7 @@
                 "nameHint": "Rótulo opcional para identificar o dispositivo.",
                 "addAction": "Adicionar passkey",
                 "removeAction": "Remover",
+                "cancelled": "A configuração da chave de acesso foi cancelada ou expirou. Você pode tentar novamente.",
                 "registered": "Passkey registrada.",
                 "deleted": "Passkey removida.",
                 "errors": {

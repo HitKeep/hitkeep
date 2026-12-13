@@ -1610,24 +1610,25 @@
                 }
             },
             "twoFactor": {
-                "title": "Two-factor authentication",
+                "title": "Authenticator app",
                 "description": "Protect your account with a one-time code from an authenticator app.",
-                "setupDescription": "Start setup to generate a secret and verify a 6-digit TOTP code.",
-                "enabledDescription": "Two-factor authentication is currently enabled on your account.",
+                "setupDescription": "Scan a QR code, then confirm with a six-digit code.",
+                "enabledDescription": "Your authenticator app is connected.",
+                "scan": "Scan this QR code with your authenticator app or enter the manual setup key. Keep both private.",
                 "secretLabel": "Manual setup key",
                 "otpauthLabel": "OTPAuth URI",
                 "verifyCodeLabel": "Verification code",
                 "disableCodeLabel": "Current authenticator code",
-                "disableHint": "Enter a valid 6-digit code to disable two-factor authentication.",
+                "disableHint": "Enter the current six-digit code to disconnect this app. Your passkeys will still work.",
                 "startSetupAction": "Start setup",
-                "verifyAction": "Enable two-factor",
-                "disableAction": "Disable two-factor",
-                "enabled": "Two-factor authentication enabled.",
-                "disabled": "Two-factor authentication disabled.",
+                "verifyAction": "Connect app",
+                "disableAction": "Disconnect app",
+                "enabled": "Authenticator app connected.",
+                "disabled": "Authenticator app disconnected.",
                 "errors": {
                     "startFailed": "Failed to start two-factor setup. Please try again.",
                     "verifyFailed": "Verification failed. Check your code and try again.",
-                    "disableFailed": "Failed to disable two-factor authentication."
+                    "disableFailed": "Couldn’t disconnect the authenticator app."
                 }
             },
             "passkeys": {
@@ -1639,6 +1640,7 @@
                 "nameHint": "Optional label to identify the device.",
                 "addAction": "Add passkey",
                 "removeAction": "Remove",
+                "cancelled": "Passkey setup was canceled or timed out. You can try again.",
                 "registered": "Passkey registered.",
                 "deleted": "Passkey removed.",
                 "errors": {
