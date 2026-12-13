@@ -1,249 +1,154 @@
 <mjml lang="{{ .Meta.Locale }}">
   <mj-head>
     <mj-title>{{ .Meta.Subject }}</mj-title>
-    <mj-preview>{{ block "preheader" .Data }}{{ end }}</mj-preview>
+    <mj-preview>{{ .Meta.Preheader }}</mj-preview>
+    <mj-attributes>
+      <mj-all font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif" />
+      <mj-text padding="0" color="#122d2a" font-size="16px" line-height="1.5" />
+      <mj-button padding="0" font-size="16px" font-weight="bold" align="left" background-color="#065f46"
+        border-radius="8px" color="#ffffff" inner-padding="15px 22px" />
+      <mj-class name="muted" color="#485e61" css-class="muted" font-size="14px" />
+    </mj-attributes>
     <mj-raw>
       <meta name="color-scheme" content="light dark" />
       <meta name="supported-color-schemes" content="light dark" />
     </mj-raw>
-    <mj-attributes>
-      <mj-all
-        font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
-        font-size="16px"
-        line-height="1.6"
-      />
-      <!-- Every text block opts into the dark-mode palette unless it names a
-           more specific role (muted, section-heading, info-text). -->
-      <mj-text color="#334155" css-class="dark-text" />
-      <mj-class name="muted" color="#64748b" css-class="muted" />
-      <mj-button
-        css-class="hk-button"
-        background-color="#33d399"
-        color="#18181a"
-        border-radius="8px"
-        font-weight="700"
-        font-size="14px"
-        inner-padding="12px 24px"
-      />
-      <mj-divider border-color="#e2e8f0" border-width="1px" />
-    </mj-attributes>
     <mj-style>
-      :root {
-        color-scheme: light dark;
-        supported-color-schemes: light dark;
-      }
-
-      /* Brand green (#33d399) fails contrast on white; links use the darker
-         emerald in light mode and the brand green in dark mode. */
-      a {
-        color: #047857;
-      }
-
-      /* Phones: give tables the width the 40px desktop gutters take away. */
+      :root { color-scheme: light dark; }
+      h1 { font-size: 28px; line-height: 1.17; margin: 0; letter-spacing: -0.7px; }
+      a { color: #065f46; }
+      td, th, div, h1 { overflow-wrap: anywhere; }
+      .key { color: #485e61; }
+      .positive { color: #006747; }
+      .negative { color: #974003; }
       @media only screen and (max-width: 480px) {
-        .card-section > table > tbody > tr > td {
-          padding: 28px 20px 12px 20px !important;
-        }
-        .kpi-value {
-          font-size: 17px !important;
-        }
-        .kpi-label {
-          font-size: 14px !important;
-        }
-        /* Tracked uppercase headers cannot hyphenate; tighten them instead. */
-        .dark-table th {
-          font-size: 11px !important;
-          letter-spacing: 0 !important;
-        }
+        h1 { font-size: 24px; }
+        .surface > table > tbody > tr > td { padding-left: 20px !important; padding-right: 20px !important; }
+        .metric { padding-bottom: 6px !important; }
       }
-
       @media (prefers-color-scheme: dark) {
-        body,
-        .body-wrapper > div {
-          background-color: #0f172a !important;
-        }
-        .card-bg > table {
-          background-color: #1e293b !important;
-          background: #1e293b !important;
-        }
-        .brand-text div,
-        .dark-text div,
-        .section-heading div {
-          color: #f1f5f9 !important;
-        }
-        .brand-icon-light {
-          display: none !important;
-        }
-        .brand-icon-dark {
-          display: inline-block !important;
-          max-height: none !important;
-        }
-        .footer-text div,
-        .footer-social div {
-          color: #94a3b8 !important;
-        }
-        .muted div {
-          color: #94a3b8 !important;
-        }
-        .info-text div {
-          color: #64748b !important;
-        }
-        .card-bg a,
-        .footer-text a,
-        .footer-social a,
-        .info-text a {
-          color: #33d399 !important;
-        }
-        /* Buttons keep dark text on the brand green. */
-        .card-bg .hk-button a {
-          color: #18181a !important;
-        }
-        /* Inherited table text; cells with their own inline colour (change
-           indicators) are handled below. */
-        .dark-table table {
-          color: #e2e8f0 !important;
-        }
-        .dark-table .cell-label {
-          color: #94a3b8 !important;
-        }
-        .dark-table th {
-          color: #94a3b8 !important;
-          border-color: #334155 !important;
-        }
-        .tbl-header {
-          border-color: #334155 !important;
-        }
-        .alt-row {
-          background-color: #162033 !important;
-        }
-        .change-up {
-          color: #4ade80 !important;
-        }
-        .change-down {
-          color: #f87171 !important;
-        }
-        .change-neutral {
-          color: #94a3b8 !important;
-        }
-        .card-bg p {
-          border-color: #334155 !important;
-        }
+        body, .hk-mail > div { background-color: #0c1b1c !important; }
+        .surface, .surface > table { background: #15292a !important; }
+        div, h1, td, th { color: #eef9f8 !important; }
+        .key, .muted div { color: #c5d6d9 !important; }
+        .positive, .tag div, a { color: #68ecc1 !important; }
+        .negative { color: #ffd499 !important; }
+        .cta a { color: #ffffff !important; }
+        .metric > table, .metric td { background: #1d3e3a !important; }
+        .plot, .plot0 { background: #58d8ac !important; }
+        .plot1 { background: #b1c9d2 !important; }
+        .track { background: #30494a !important; }
+        .brand-light { display: none !important; }
+        .brand-dark { display: inline-block !important; max-height: 28px !important; }
       }
-
-      /* Outlook.com dark mode rewrites colours and marks them with
-         data-ogsc (text) and data-ogsb (background). */
-      [data-ogsb] .body-wrapper > div {
-        background-color: #0f172a !important;
-      }
-      [data-ogsb] .card-bg > table {
-        background-color: #1e293b !important;
-      }
-      [data-ogsc] .brand-text div,
-      [data-ogsc] .dark-text div,
-      [data-ogsc] .section-heading div {
-        color: #f1f5f9 !important;
-      }
-      [data-ogsc] .muted div,
-      [data-ogsc] .footer-text div {
-        color: #94a3b8 !important;
-      }
-      [data-ogsc] .card-bg a,
-      [data-ogsc] .footer-text a,
-      [data-ogsc] .footer-social a {
-        color: #33d399 !important;
-      }
-      [data-ogsc] .brand-icon-light {
-        display: none !important;
-      }
-      [data-ogsc] .brand-icon-dark {
-        display: inline-block !important;
-        max-height: none !important;
-      }
-      [data-ogsc] .card-bg .hk-button a {
-        color: #18181a !important;
-      }
+      [data-ogsc] .hk-mail, [data-ogsc] .hk-mail > div, [data-ogsc] div[role="article"] { background-color: #0c1b1c !important; }
+      [data-ogsc] .surface, [data-ogsc] .surface > table { background: #15292a !important; }
+      [data-ogsc] .metric > table, [data-ogsc] .metric td { background: #1d3e3a !important; }
+      [data-ogsc] div, [data-ogsc] td, [data-ogsc] th { color: #eef9f8 !important; }
+      [data-ogsc] .negative { color: #ffd499 !important; }
+      [data-ogsc] .positive { color: #68ecc1 !important; }
+      [data-ogsc] a { color: #68ecc1 !important; }
+      [data-ogsc] .cta a { color: #ffffff !important; }
     </mj-style>
   </mj-head>
-  <mj-body css-class="body-wrapper" background-color="#f1f5f9">
-    <!-- Header -->
-    <mj-section padding-bottom="20px" padding-top="40px">
+  <mj-body id="hitkeep" width="600px" css-class="hk-mail" background-color="#edf3f2">
+    <mj-section padding="20px 0 16px">
       <mj-column>
-        <mj-text
-          align="center"
-          font-size="24px"
-          font-weight="700"
-          color="#0f172a"
-          css-class="brand-text"
-        >
-          <!-- Decorative icons (empty alt): the wordmark carries the name. -->
-          <img src="cid:hitkeep-icon-light" width="32" height="32" alt="" class="brand-icon-light" style="display: inline-block; width: 32px; height: 32px; margin-right: 10px; border: 0; vertical-align: middle;" /><img src="cid:hitkeep-icon-dark" width="32" height="32" alt="" class="brand-icon-dark" style="display: none; mso-hide: all; width: 32px; height: 32px; max-height: 0; margin-right: 10px; border: 0; vertical-align: middle; overflow: hidden;" /><span style="vertical-align: middle;">HitKeep</span>
+        <mj-text align="center" font-size="21px" font-weight="bold" letter-spacing="-0.7px">
+          <img width="28" height="28" alt="" class="brand-light" style="vertical-align: middle;" src="cid:hitkeep-icon-light" /><img width="28" height="28" alt="" class="brand-dark" style="display: none; mso-hide: all; max-height: 0; vertical-align: middle;" src="cid:hitkeep-icon-dark" />&nbsp; HitKeep
         </mj-text>
       </mj-column>
     </mj-section>
-
-    <!-- Content Card -->
-    <mj-wrapper css-class="card-bg" background-color="#ffffff" padding="0px">
-      <mj-section css-class="card-section" padding="40px 40px 20px 40px">
-        <mj-column>
-          <!-- DYNAMIC CONTENT INJECTION -->
-          {{ template "content" .Data }}
-        </mj-column>
-      </mj-section>
-    </mj-wrapper>
-
-    <!-- Footer -->
-    <mj-section padding-top="20px" padding-bottom="40px">
+    {{ template "content" .Data }}
+    <mj-section css-class="surface" background-color="#ffffff" border-radius="0 0 14px 14px" padding="0 0 21px">
+      <mj-column><mj-spacer height="1px" /></mj-column>
+    </mj-section>
+    <mj-section padding="16px 14px 24px">
       <mj-column>
-        <mj-text align="center" color="#64748b" css-class="footer-text" font-size="12px">
-          {{ t "footer.powered_by" }}
-          <a
-            href="https://hitkeep.com"
-            style="color: #047857; text-decoration: none; font-weight: 600"
-            >HitKeep</a
-          >
-          <br />
-          {{ t "footer.tagline" }}
-          <br />
-          <a
-            href="https://hitkeep.com/legal/imprint/"
-            style="color: #047857; text-decoration: none; font-weight: 600"
-            >{{ t "footer.imprint" }}</a
-          >
-          <span style="color: #94a3b8"> · </span>
-          <a
-            href="https://hitkeep.com/legal/privacy-policy/"
-            style="color: #047857; text-decoration: none; font-weight: 600"
-            >{{ t "footer.privacy_policy" }}</a
-          >
+        <mj-text align="center" mj-class="muted" line-height="1.8">
+          {{ block "delivery" .Data }}
+            {{ t "reports.received_because" }}<br />
+            {{ with (action (t "reports.manage_preferences") .SettingsURL) }}<a href="{{ .URL }}">{{ .Label }}</a>{{ end }}{{ if and .SettingsURL .UnsubscribeURL }} &nbsp;·&nbsp;{{ end }}
+            {{ with (action (t "reports.unsubscribe") .UnsubscribeURL) }}<a href="{{ .URL }}">{{ .Label }}</a>{{ end }}
+          {{ end }}
         </mj-text>
-        <mj-text align="center" color="#64748b" css-class="footer-social" font-size="12px" padding-top="4px">
-          <span style="font-weight: 600">{{ t "footer.social.profiles" }}</span>
-          <br />
-          <a
-            href="https://github.com/HitKeep/hitkeep"
-            style="color: #334155; text-decoration: none; font-weight: 600"
-            >{{ t "footer.social.github" }}</a
-          >
-          <span style="color: #94a3b8">&nbsp;&nbsp;</span>
-          <a
-            href="https://www.linkedin.com/company/hitkeep"
-            style="color: #334155; text-decoration: none; font-weight: 600"
-            >{{ t "footer.social.linkedin" }}</a
-          >
-          <span style="color: #94a3b8">&nbsp;&nbsp;</span>
-          <a
-            href="https://x.com/gethitkeep"
-            style="color: #334155; text-decoration: none; font-weight: 600"
-            >{{ t "footer.social.x" }}</a
-          >
-          <span style="color: #94a3b8">&nbsp;&nbsp;</span>
-          <a
-            href="https://bsky.app/profile/hitkeep.com"
-            style="color: #334155; text-decoration: none; font-weight: 600"
-            >{{ t "footer.social.bluesky" }}</a
-          >
+        <mj-text align="center" mj-class="muted" line-height="1.8">
+          <strong>{{ .Meta.Footer.Name }}</strong>
+          {{ with .Meta.Footer.Contact }} &nbsp;·&nbsp; <a href="{{ . }}">{{ t "footer.contact" }}</a>{{ end }}
+          {{ with .Meta.Footer.Privacy }} &nbsp;·&nbsp; <a href="{{ . }}">{{ t "footer.privacy_policy" }}</a>{{ end }}
+          {{ with .Meta.Footer.Imprint }} &nbsp;·&nbsp; <a href="{{ . }}">{{ t "footer.imprint" }}</a>{{ end }}
         </mj-text>
       </mj-column>
     </mj-section>
   </mj-body>
 </mjml>
+
+{{ define "intro" }}
+<mj-section css-class="surface" background-color="#ffffff" border-top="4px solid #10b981" border-radius="14px 14px 0 0" padding="24px 30px 0">
+  <mj-column>
+    {{ with .Context }}<mj-text css-class="tag" color="#065f46" font-size="14px" font-weight="bold" padding="0 0 7px">{{ . }}</mj-text>{{ end }}
+    <mj-text><h1>{{ .Title }}</h1></mj-text>
+    {{ with .Body }}<mj-text padding="10px 0 0">{{ . }}</mj-text>{{ end }}
+  </mj-column>
+</mj-section>
+{{ end }}
+
+{{ define "facts" }}{{ if . }}
+<mj-section css-class="surface" background-color="#ffffff" padding="10px 30px 0">
+  <mj-column>
+    <mj-table width="100%" table-layout="fixed" padding="0" font-size="15px" line-height="21px" color="#122d2a">
+      {{ range . }}
+      <tr>
+        <th class="key" scope="row" style="padding:9px 10px 9px 0; border-bottom:1px solid #ceddd8; text-align:left; width:38%; font-weight:400; vertical-align:top; word-break:break-word;">{{ .Label }}</th>
+        <td style="padding:9px 0; border-bottom:1px solid #ceddd8; vertical-align:top; font-weight:600; word-break:break-word;">{{ .Value }}</td>
+      </tr>
+      {{ end }}
+    </mj-table>
+  </mj-column>
+</mj-section>
+{{ end }}{{ end }}
+
+{{ define "bars" }}{{ if . }}
+<mj-section css-class="surface" background-color="#ffffff" padding="12px 30px 0">
+  <mj-column>
+    {{ range $i, $bar := . }}
+    <mj-text padding="9px 0 0">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr><td style="font-size:15px;">{{ .Label }}</td><td align="right" style="font-size:17px;font-weight:bold;">{{ .Value }}</td></tr>
+      </table>
+      <table role="presentation" aria-hidden="true" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#edf2f4" class="track" style="background:#edf2f4;border-radius:3px;">
+        <tr>
+          {{ if gt .Width 0 }}<td class="plot{{ $i }}" width="{{ .Width }}%" bgcolor="{{ if $i }}#596a7d{{ else }}#047857{{ end }}" height="14" style="height:14px;font-size:1px;line-height:1px;border-radius:3px;">&nbsp;</td>{{ end }}
+          {{ if lt .Width 100 }}<td height="14" style="height:14px;font-size:1px;line-height:1px;">&nbsp;</td>{{ end }}
+        </tr>
+      </table>
+    </mj-text>
+    {{ end }}
+  </mj-column>
+</mj-section>
+{{ end }}{{ end }}
+
+{{ define "reportMetrics" }}{{ if . }}
+<mj-section gutter="12px" background-color="#ffffff" css-class="surface" padding="17px 30px 0">
+  {{ range . }}
+  <mj-column css-class="metric" background-color="#eaf7f1" border-radius="9px" padding="10px 14px">
+    <mj-text mj-class="muted">{{ .Label }}</mj-text>
+    <mj-text font-size="24px"><strong>{{ .Value }}</strong> <span class="{{ .Tone }}" style="font-size:15px;font-weight:bold;">{{ .Change }}</span></mj-text>
+  </mj-column>
+  {{ end }}
+</mj-section>
+{{ end }}{{ end }}
+
+{{ define "action" }}{{ with . }}
+<mj-section css-class="surface" background-color="#ffffff" padding="21px 30px 0">
+  <mj-column>
+    <mj-button css-class="cta" href="{{ .URL }}">{{ .Label }}</mj-button>
+    <mj-text mj-class="muted" padding="12px 0 0">
+      {{ if .Private }}{{ t "common.copy_private_link" }}{{ else }}{{ t "common.copy_link" }}{{ end }}<br />
+      <a style="text-decoration:underline;word-break:break-all;word-wrap:break-word;overflow-wrap:anywhere;" href="{{ .URL }}">{{ .URL }}</a>
+    </mj-text>
+  </mj-column>
+</mj-section>
+{{ end }}{{ end }}
+
+{{ define "preheader" }}{{ .Preview }}{{ end }}

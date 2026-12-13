@@ -1,28 +1,21 @@
-Subject: Je bent uitgenodigd voor Acme Analytics op HitKeep
+Subject: Uitnodiging voor Acme Analytics
 
-Je bent uitgenodigd voor een team
-=================================
+Teamuitnodiging
 
-Hallo,
+Word lid van Acme Analytics
 
-Jane Doe heeft je uitgenodigd voor Acme Analytics op HitKeep als member.
+Jane Doe heeft je uitgenodigd. Stel een wachtwoord in om de uitnodiging te accepteren.
 
-Je moet een wachtwoord maken om je account te activeren voordat je toegang hebt tot het team.
+Rol: Lid
 
-Maak een wachtwoord om je account te activeren en lid te worden van dit team.
+Wachtwoord instellen en accepteren
+https://app.hitkeep.example/accept-invite?token=preview
 
-Wachtwoord instellen en lid worden: https://app.hitkeep.example/accept-invite?token=preview
+Verwachtte je deze uitnodiging niet? Neem dan eerst contact op met de afzender.
 
 -- 
-Gemaakt met HitKeep
-Het privacyvriendelijke single-binary analyticsplatform.
-https://hitkeep.com
-
-Colofon: https://hitkeep.com/legal/imprint/
+Jane Doe heeft dit adres uitgenodigd voor Acme Analytics.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacybeleid: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep op sociale media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Colofon: https://hitkeep.com/legal/imprint/

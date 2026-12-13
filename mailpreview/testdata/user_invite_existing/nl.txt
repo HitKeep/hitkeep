@@ -1,0 +1,19 @@
+Subject: Uitnodiging voor shop.example
+
+Uitnodiging voor een website
+
+Krijg toegang tot shop.example
+
+Jane Doe heeft je uitgenodigd. Meld je met dit e-mailadres aan om de uitnodiging te accepteren.
+
+Aanmelden en accepteren
+https://app.hitkeep.example/login?returnUrl=%2Faccept-invite%3Ftoken%3Dpreview
+
+Verwachtte je deze uitnodiging niet? Neem dan eerst contact op met de afzender.
+
+-- 
+Jane Doe heeft dit adres uitgenodigd voor shop.example.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
+Privacybeleid: https://hitkeep.com/legal/privacy-policy/
+Colofon: https://hitkeep.com/legal/imprint/

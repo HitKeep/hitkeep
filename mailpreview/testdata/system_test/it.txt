@@ -1,0 +1,16 @@
+Subject: Test di recapito di HitKeep
+
+Recapito delle email
+
+Il messaggio di prova è arrivato
+
+Non devi fare nulla. Per verificare eventuali ritardi, confronta l’ora di invio con quella di ricezione.
+
+Invio: 29 settembre 2026 · 08:00 UTC
+
+-- 
+Un amministratore ha inviato questo messaggio di prova al tuo indirizzo.
+Northwind Studio
+Contatti: https://northwind.example/help
+Informativa sulla privacy: https://northwind.example/privacy
+Note legali: https://northwind.example/legal

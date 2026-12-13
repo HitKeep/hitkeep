@@ -4,13 +4,25 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
+	"hitkeep/config"
 	"hitkeep/database"
 	"hitkeep/entitlements"
+	"hitkeep/mailer"
 	"hitkeep/webhooks"
 )
+
+type trafficMailRecorder []mailer.Message
+
+func (messages *trafficMailRecorder) Send(msg mailer.Message) error {
+	*messages = append(*messages, msg)
+	return nil
+}
+
+func (*trafficMailRecorder) Close() error { return nil }
 
 type trafficWebhookRecorder []webhooks.Event
 
@@ -41,23 +53,33 @@ func TestTrafficAlertsOnlyNotifyOptedInSitesOnce(t *testing.T) {
 		}
 	}
 	var events trafficWebhookRecorder
+	var messages trafficMailRecorder
+	mail := mailer.NewWithDriver(&messages, &config.Config{})
 	scan := func() {
 		t.Helper()
-		if err := scanTrafficAlerts(ctx, mgr, nil, &events, entitlements.NewService(control, nil, nil), end); err != nil {
+		if err := scanTrafficAlerts(ctx, mgr, mail, &events, entitlements.NewService(control, nil, nil), end); err != nil {
 			t.Fatal(err)
 		}
 	}
 	scan()
-	if len(events) != 0 {
+	if len(events) != 0 || len(messages) != 0 {
 		t.Fatal("sent before opt-in")
 	}
-	if err := control.SetTrafficAlertRule(ctx, site, database.TrafficAlertRule{Enabled: true, Webhook: true, Spike: true}); err != nil {
+	if err := control.SetTrafficAlertRule(ctx, site, database.TrafficAlertRule{Enabled: true, Email: true, Webhook: true, Spike: true}); err != nil {
 		t.Fatal(err)
 	}
 	scan()
 	scan()
 	if len(events) != 1 || events[0].Type != webhooks.EventTrafficSpike || *events[0].SiteID != site {
 		t.Fatalf("events: %+v", events)
+	}
+	if len(messages) != 1 {
+		t.Fatalf("sent %d alerts, want one", len(messages))
+	}
+	for _, want := range []string{"180", "30", end.Add(-3 * time.Hour).Format("15:04"), end.Format("15:04 UTC")} {
+		if !strings.Contains(messages[0].Text, want) {
+			t.Errorf("missing %q from detector comparison", want)
+		}
 	}
 }
 

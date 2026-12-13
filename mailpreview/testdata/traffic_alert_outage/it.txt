@@ -1,0 +1,21 @@
+Subject: Possibile interruzione su shop.example
+
+shop.example · Avviso sul traffico
+
+Nessuna visualizzazione registrata
+
+Apri una pagina pubblicata e controlla la vista in tempo reale. Un periodo di inattività da solo non dimostra un’interruzione.
+
+Visualizzazioni registrate: 0
+Visualizzazioni previste: 800
+
+Periodo: 29 settembre 2026 · 07:00–08:00 UTC
+
+Il valore previsto è la mediana delle stesse ore nelle settimane precedenti.
+
+-- 
+Gli avvisi via email sono attivi per shop.example.
+HitKeep Cloud
+Contatti: https://hitkeep.com/support/help/
+Informativa sulla privacy: https://hitkeep.com/legal/privacy-policy/
+Note legali: https://hitkeep.com/legal/imprint/

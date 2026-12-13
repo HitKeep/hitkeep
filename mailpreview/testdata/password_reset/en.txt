@@ -1,24 +1,19 @@
-Subject: Reset your HitKeep Password
+Subject: Reset your HitKeep password
 
-Reset Password
-==============
+Account security
 
-Hello,
+Choose a new password
 
-We received a request to reset the password for your HitKeep analytics instance.
+If you requested a password reset, use this private link.
 
-Reset Password: https://app.hitkeep.example/reset-password?token=preview
+Reset password
+https://app.hitkeep.example/reset-password?token=preview
+
+If you didn’t request this, ignore this email. Your password will stay the same.
 
 -- 
-Powered by HitKeep
-The privacy-first, single-binary analytics platform.
-https://hitkeep.com
-
-Imprint: https://hitkeep.com/legal/imprint/
+Someone requested a password reset for this address.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacy Policy: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep on Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Imprint: https://hitkeep.com/legal/imprint/

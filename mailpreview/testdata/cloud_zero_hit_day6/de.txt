@@ -1,23 +1,17 @@
-Subject: Ist dein Tracking-Skript schon online?
+Subject: Überprüfe deine HitKeep-Installation
 
-Ist dein Tracking-Skript schon online?
+Hilfe zur Einrichtung
 
-HitKeep hat noch keinen Seitenaufruf empfangen. Prüfe, ob dein Tracking-Skript auf der veröffentlichten Seite steht, und öffne sie einmal im Browser.
+Ist das Tracking-Skript online?
 
-Dashboard öffnen: https://app.hitkeep.example/dashboard
+Prüfe, ob die veröffentlichte Seite das richtige Skript verwendet. Überprüfe deine Ausschlüsse und rufe die Seite erneut auf.
 
-Dokumentation lesen: https://hitkeep.com/docs/
+Einrichtungsanleitung lesen
+https://hitkeep.com/guides/introduction/
 
 -- 
-Bereitgestellt von HitKeep
-Die datenschutzfreundliche Analytics-Plattform als Single Binary.
-https://hitkeep.com
-
-Impressum: https://hitkeep.com/legal/imprint/
+Dein Workspace hat noch keinen Seitenaufruf erfasst.
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
 Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep auf Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Impressum: https://hitkeep.com/legal/imprint/

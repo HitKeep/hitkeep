@@ -1,26 +1,21 @@
-Subject: Confirma tu correo para HitKeep
+Subject: Confirma tu correo para continuar con GitHub
 
-Confirma tu correo electrónico
-==============================
+Seguridad de la cuenta
 
-Hola,
+Continúa con GitHub
 
-Usa este enlace para confirmar que este correo te pertenece y continuar con GitHub.
+Confirma que esta dirección de correo te pertenece.
 
-Confirmar correo: https://app.hitkeep.example/signup/social/confirm?token=preview
+Validez del enlace: 30 min
 
-Este enlace de confirmación caduca en 30 minutos.
+Confirmar mi correo
+https://app.hitkeep.example/api/auth/social/confirm?token=preview
+
+Si no intentaste iniciar sesión, no abras el enlace.
 
 -- 
-Impulsado por HitKeep
-La plataforma de analítica centrada en la privacidad y en un solo binario.
-https://hitkeep.com
-
-Aviso legal: https://hitkeep.com/legal/imprint/
+Se usó esta dirección para iniciar sesión con GitHub.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
 Política de privacidad: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep en redes sociales:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Aviso legal: https://hitkeep.com/legal/imprint/

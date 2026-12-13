@@ -1,19 +1,21 @@
-Subject: Caída del tráfico · shop.example
+Subject: Caída del tráfico en shop.example
 
-Caída del tráfico · shop.example
+shop.example · Alerta de tráfico
 
-30 páginas vistas, 90 previstas
+Menos páginas vistas de lo previsto
+
+Comprueba que el script de seguimiento se cargue en el sitio publicado y compara las fuentes de referencia.
+
+Páginas vistas registradas: 30
+Páginas vistas previstas: 90
+
+Período: 29 sep 2026 · 07:00–08:00 UTC
+
+El valor previsto es la mediana de las mismas horas de las semanas anteriores.
 
 -- 
-Impulsado por HitKeep
-La plataforma de analítica centrada en la privacidad y en un solo binario.
-https://hitkeep.com
-
-Aviso legal: https://hitkeep.com/legal/imprint/
+Las alertas por correo están activadas para shop.example.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
 Política de privacidad: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep en redes sociales:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Aviso legal: https://hitkeep.com/legal/imprint/

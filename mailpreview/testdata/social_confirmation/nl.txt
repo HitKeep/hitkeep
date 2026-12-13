@@ -1,26 +1,21 @@
-Subject: Bevestig je e-mailadres voor HitKeep
+Subject: Bevestig je e-mailadres om verder te gaan met GitHub
 
-Bevestig je e-mailadres
-=======================
+Accountbeveiliging
 
-Hallo,
+Ga verder met GitHub
 
-Gebruik deze link om te bevestigen dat dit e-mailadres van jou is en ga verder met GitHub.
+Bevestig dat dit e-mailadres van jou is.
 
-E-mailadres bevestigen: https://app.hitkeep.example/signup/social/confirm?token=preview
+Geldigheidsduur van de link: 30 min
 
-Deze bevestigingslink verloopt over 30 minuten.
+Mijn e-mailadres bevestigen
+https://app.hitkeep.example/api/auth/social/confirm?token=preview
+
+Heb je niet geprobeerd je aan te melden? Open de link dan niet.
 
 -- 
-Gemaakt met HitKeep
-Het privacyvriendelijke single-binary analyticsplatform.
-https://hitkeep.com
-
-Colofon: https://hitkeep.com/legal/imprint/
+Dit adres is gebruikt voor een aanmelding met GitHub.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacybeleid: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep op sociale media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Colofon: https://hitkeep.com/legal/imprint/

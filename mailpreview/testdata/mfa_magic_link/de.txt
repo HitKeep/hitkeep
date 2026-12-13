@@ -1,26 +1,21 @@
 Subject: Schließe deine HitKeep-Anmeldung ab
 
+Kontosicherheit
+
 Anmeldung abschließen
-=====================
 
-Hallo,
+Schließe deine Anmeldung mit diesem persönlichen Link ab. Gib ihn nicht weiter.
 
-Wir haben eine Anfrage erhalten, deine Anmeldung bei HitKeep abzuschließen.
+Link gültig bis: 29. September 2026 · 08:04 UTC
 
-Anmeldung abschließen: https://app.hitkeep.example/mfa/magic?token=preview
+Anmeldung abschließen
+https://app.hitkeep.example/api/auth/mfa/email-link/verify?token=preview
 
-Dieser Anmeldelink läuft in 15 Minuten ab.
+Wenn du dich nicht anmelden wolltest, öffne den Link nicht.
 
 -- 
-Bereitgestellt von HitKeep
-Die datenschutzfreundliche Analytics-Plattform als Single Binary.
-https://hitkeep.com
-
-Impressum: https://hitkeep.com/legal/imprint/
+Für dein Konto wurde ein Anmeldelink angefordert.
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
 Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep auf Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Impressum: https://hitkeep.com/legal/imprint/

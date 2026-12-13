@@ -1,19 +1,17 @@
-{{ define "content" }}{{ tf "reports.digest_title" .FreqLabel }}
-{{ .PeriodLabel }}
-{{ t "digest.change" }}: {{ t "digest.pageviews" }} · {{ t "reports.visitors" }} · {{ t "reports.goal_completions" }}
+{{ define "content" -}}
+{{ .Context }}
 
-{{ t "digest.site" }}
-----------
-{{ range .Sites }}{{ .Domain }}: {{ formatInt .Pageviews }} {{ t "digest.pageviews" }} ({{ percentChange .Pageviews .PrevPageviews }}), {{ formatInt .Visitors }} {{ t "reports.visitors" }} ({{ percentChange .Visitors .PrevVisitors }}), {{ formatInt .Goals }} {{ t "reports.goal_completions" }} ({{ percentChange .Goals .PrevGoals }})
-  {{ if .DashURL }}{{ t "digest.dashboard" }}: {{ .DashURL }}{{ end }}
-{{ end }}
-{{ if .DashURL }}{{ t "reports.view_dashboard" }}: {{ .DashURL }}
-{{ end }}
+{{ .Title }}
 
----
-{{ t "reports.received_because" }}
-{{ if .SettingsURL }}{{ t "reports.manage_preferences" }}: {{ .SettingsURL }}
-{{ end }}
-{{ if .UnsubscribeURL }}{{ t "reports.unsubscribe" }}: {{ .UnsubscribeURL }}
-{{ end }}
-{{ end }}
+{{ .Body }}
+{{ if eq (len .Content) 1 }}
+{{ with (index .Content 0).Metrics }}{{ template "reportMetrics" . }}{{ end }}
+{{ template "facts" .Facts }}
+{{ else }}{{ range .Content }}
+{{ .Domain }}
+{{ range .Metrics }}{{ .Label }}   {{ . }}
+{{ else }}{{ t "reports.site_unavailable" }}
+{{ end }}{{ if .DashURL }}{{ .DashURL }}
+{{ end }}{{ end }}{{ end }}{{ if .ActionURL }}
+{{ template "action" (action .ActionLabel .ActionURL) }}
+{{ end }}{{ end }}

@@ -15,7 +15,6 @@ import (
 	"hitkeep/config"
 	"hitkeep/database"
 	"hitkeep/entitlements"
-	"hitkeep/mailables"
 	"hitkeep/mailer"
 	"hitkeep/reporting"
 	"hitkeep/testutil/testdb"
@@ -40,9 +39,10 @@ func TestReportMailFailureFieldsAreGrouped(t *testing.T) {
 }
 
 type capturedScheduledReport struct {
-	to        []string
-	messageID string
-	headers   map[string]string
+	to         []string
+	messageID  string
+	headers    map[string]string
+	html, text string
 }
 
 type scheduledReportDriver struct {
@@ -53,7 +53,7 @@ type scheduledReportDriver struct {
 func (d *scheduledReportDriver) Send(message mailer.Message) error {
 	copiedHeaders := make(map[string]string, len(message.Headers))
 	maps.Copy(copiedHeaders, message.Headers)
-	d.messages = append(d.messages, capturedScheduledReport{to: append([]string(nil), message.To...), messageID: message.MessageID, headers: copiedHeaders})
+	d.messages = append(d.messages, capturedScheduledReport{to: append([]string(nil), message.To...), messageID: message.MessageID, headers: copiedHeaders, html: message.HTML, text: message.Text})
 	if d.failRemaining > 0 {
 		d.failRemaining--
 		return errors.New("smtp unavailable")
@@ -137,13 +137,13 @@ func TestReportContentBuilderBuildsTheScheduledSiteSummaryContent(t *testing.T) 
 	if !strings.Contains(email.Subject(), site.Domain) {
 		t.Fatalf("subject = %q, want site domain", email.Subject())
 	}
-	content, ok := email.(*mailables.SiteAnalyticsReport)
-	if !ok {
-		t.Fatalf("content type = %T, want site summary", email)
+	rendered, err := mailer.Render(email, mailer.RenderOptions{})
+	if err != nil {
+		t.Fatal(err)
 	}
 	for _, want := range []string{"site=" + site.ID.String(), "from=2026-03-29", "to=2026-03-29", "report=true"} {
-		if !strings.Contains(content.DashURL, want) {
-			t.Fatalf("dashboard URL = %q, want %q", content.DashURL, want)
+		if !strings.Contains(rendered.Text, want) || !strings.Contains(rendered.HTML, want) {
+			t.Fatalf("dashboard URL missing %q", want)
 		}
 	}
 }
@@ -178,12 +178,14 @@ func TestReportContentBuilderMakesExternalSiteSummarySelfContained(t *testing.T)
 	if err != nil || !shouldSend {
 		t.Fatalf("external content shouldSend=%v err=%v", shouldSend, err)
 	}
-	content, ok := email.(*mailables.SiteAnalyticsReport)
-	if !ok {
-		t.Fatalf("content type = %T", email)
+	rendered, err := mailer.Render(email, mailer.RenderOptions{})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if content.DashURL != "" || content.SettingsURL != "" || content.SiteDomain != site.Domain {
-		t.Fatalf("external content leaked deep links or lost content: %+v", content)
+	for _, body := range []string{rendered.HTML, rendered.Text} {
+		if strings.Contains(body, "https://private.example") || !strings.Contains(body, site.Domain) {
+			t.Fatal("external content leaked a deep link or lost the domain")
+		}
 	}
 }
 
@@ -275,6 +277,10 @@ func TestReportWorkerDeliversDueReportOnceWithStableDeliveryIdentity(t *testing.
 	}
 	if message.headers["Auto-Submitted"] != "auto-generated" || message.headers["List-Unsubscribe-Post"] != "List-Unsubscribe=One-Click" || !strings.Contains(message.headers["List-Unsubscribe"], "/api/reports/unsubscribe/") {
 		t.Fatalf("delivery headers = %#v", message.headers)
+	}
+	optOut := strings.Trim(message.headers["List-Unsubscribe"], "<>")
+	if !strings.Contains(message.html, optOut) || !strings.Contains(message.text, optOut) {
+		t.Fatal("header and visible opt-out links differ")
 	}
 
 	runs, err := store.ListReportRuns(context.Background(), report.ID, 10)
@@ -371,4 +377,77 @@ func setupReportContentStore(t *testing.T) *database.Store {
 
 func reportingPeriod(schedule api.ReportSchedule, scheduledFor time.Time) (time.Time, time.Time, time.Time, time.Time, error) {
 	return reporting.PeriodBounds(schedule, scheduledFor)
+}
+
+func TestPortfolioRetainsPartialScopeWithoutRefreshingCharts(t *testing.T) {
+	ctx := t.Context()
+	store := setupReportContentStore(t)
+	userID, err := store.CreateUser(ctx, "portfolio@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, err := store.CreateSite(ctx, userID, "portfolio.example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := &api.ReportDefinition{
+		ID: uuid.New(), Scope: api.ReportScopeTeam, Preset: api.ReportPresetPortfolioDigest, SiteMode: api.ReportSiteModeSelected,
+		Sites:    []api.ReportSite{{ID: site.ID, Domain: site.Domain}, {ID: uuid.New(), Domain: "unavailable.example.test"}},
+		Schedule: api.ReportSchedule{Frequency: api.ReportFrequencyWeekly, Timezone: "UTC", LocalTime: "08:00", WeeklyDay: new(1)},
+	}
+	scheduled := time.Date(2026, 3, 30, 8, 0, 0, 0, time.UTC)
+	start, end, prior, _, err := reporting.PeriodBounds(report.Schedule, scheduled)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range []time.Time{prior, start} {
+		if err := store.CreateHit(ctx, &api.Hit{
+			SiteID: site.ID, SessionID: uuid.New(), PageID: uuid.New(), Path: "/", Timestamp: at.Add(time.Hour),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.Exec(ctx, `INSERT INTO imported_traffic_daily (site_id, import_id, date, pageviews, visits, source_file)
+		VALUES (?, ?, ?, 123, 34, 'traffic.csv')`, site.ID, uuid.New(), start); err != nil {
+		t.Fatal(err)
+	}
+	builder := NewReportContentBuilder(store, func(_ context.Context, id uuid.UUID) (*database.Store, error) {
+		if id != site.ID {
+			return nil, errors.New("unavailable")
+		}
+		return store, nil
+	}, "https://private.example")
+	request := ReportContentRequest{
+		Report: report, RecipientLocale: "en", SelfContained: true, ScheduledFor: scheduled,
+		PeriodStart: start, PeriodEnd: end,
+	}
+	email, send, err := builder.Build(ctx, request)
+	if err != nil || !send {
+		t.Fatalf("portfolio send=%v err=%v", send, err)
+	}
+	rendered, err := mailer.Render(email, mailer.RenderOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{rendered.Text, rendered.HTML} {
+		for _, want := range []string{site.Domain, "124", "Sessions", "35", "unavailable.example.test", "Data unavailable"} {
+			if !strings.Contains(part, want) {
+				t.Fatalf("portfolio lost %q", want)
+			}
+		}
+		if strings.Contains(part, "private.example") {
+			t.Fatal("external portfolio includes member URLs")
+		}
+	}
+	var dirty int
+	if err := store.DB().QueryRowContext(ctx, `
+		SELECT count(*) FROM rollup_dirty_buckets
+		WHERE site_id = ? AND rollup_type = 'hit' AND bucket_unit = 'day'
+	`, site.ID).Scan(&dirty); err != nil || dirty != 2 {
+		t.Fatalf("portfolio should leave both chart buckets dirty, got %d, err=%v", dirty, err)
+	}
+	report.Sites = report.Sites[1:]
+	if email, send, err := builder.Build(ctx, request); err != nil || send || email != nil {
+		t.Fatalf("all sites unavailable: got %T send=%v err=%v", email, send, err)
+	}
 }

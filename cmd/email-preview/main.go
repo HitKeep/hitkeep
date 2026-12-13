@@ -95,7 +95,7 @@ func run(out, mailpitURL, baselinePath string, check, update bool) error {
 	group.SetLimit(runtime.NumCPU())
 	for _, j := range jobs {
 		group.Go(func() error {
-			rendered, err := mailer.Render(j.fixture.Build(j.locale), mailer.RenderOptions{Now: mailpreview.Now})
+			rendered, err := j.fixture.Render(j.locale)
 			if err != nil {
 				return fmt.Errorf("render %s/%s: %w", j.fixture.ID, j.locale, err)
 			}

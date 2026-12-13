@@ -1,38 +1,39 @@
 Subject: Seu Resumo de Análise Semanal - 22-28 Set 2026
 
-Resumo de Análise do Semanal
 22-28 Set 2026
-Variação: Visualizações de Página · Visitantes · Conversões de Metas
 
-Site
-----------
-shop.example: 48.213 Visualizações de Página (+18%), 12.877 Visitantes (−3%), 400 Conversões de Metas (+5%)
-  Painel: https://app.hitkeep.example/dashboard
-blog.example.org: 912 Visualizações de Página (−39%), 610 Visitantes (−32%), 0 Conversões de Metas (—)
-  Painel: https://app.hitkeep.example/dashboard
-docs.a-rather-long-subdomain.example.com: 0 Visualizações de Página (—), 0 Visitantes (—), 0 Conversões de Metas (—)
-  Painel: https://app.hitkeep.example/dashboard
+Resumo de Análise do Semanal
 
-Ver Painel →: https://app.hitkeep.example/dashboard
+Visualizações de Página · shop.example +7.211 · blog.example.org −588. As variações são relativas ao período anterior.
+
+shop.example
+Visualizações de Página   48.213 (+18%)
+Sessões   12.877 (−3%)
+Conversões de Metas   400 (+5%)
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
+
+blog.example.org
+Visualizações de Página   912 (−39%)
+Sessões   610 (−32%)
+Conversões de Metas   0 (Sem atividade)
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000002&to=2026-09-28
+
+docs.a-rather-long-subdomain.example.com
+Visualizações de Página   0 (Sem atividade)
+Sessões   0 (Sem atividade)
+Conversões de Metas   0 (Sem atividade)
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000003&to=2026-09-28
 
 
----
-Você recebeu este e-mail porque os relatórios de análise estão ativados.
-Gerenciar preferências: https://app.hitkeep.example/settings
-
-
+Abrir painel
+https://app.hitkeep.example/dashboard
 
 
 -- 
-Desenvolvido por HitKeep
-A plataforma de análise focada em privacidade em um único binário.
-https://hitkeep.com
-
-Aviso legal: https://hitkeep.com/legal/imprint/
+Recebe este relatório agendado porque o seu endereço consta na lista de destinatários.
+Gerenciar preferências: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Cancelar este relatório: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
 Política de privacidade: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep nas redes sociais:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Aviso legal: https://hitkeep.com/legal/imprint/

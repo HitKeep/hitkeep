@@ -1,26 +1,21 @@
-Subject: Finish your HitKeep sign-in
+Subject: Finish signing in to HitKeep
+
+Account security
+
+Finish signing in
+
+Use this private link to finish signing in. Don’t share it.
+
+Link expires: Sep 29, 2026 · 08:04 UTC
 
 Finish sign-in
-==============
+https://app.hitkeep.example/api/auth/mfa/email-link/verify?token=preview
 
-Hello,
-
-We received a request to finish signing in to your HitKeep account.
-
-Finish sign-in: https://app.hitkeep.example/mfa/magic?token=preview
-
-This sign-in link expires in 15 minutes.
+If you didn’t start this sign-in, leave the link unused.
 
 -- 
-Powered by HitKeep
-The privacy-first, single-binary analytics platform.
-https://hitkeep.com
-
-Imprint: https://hitkeep.com/legal/imprint/
+A sign-in link was requested for your account.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacy Policy: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep on Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Imprint: https://hitkeep.com/legal/imprint/

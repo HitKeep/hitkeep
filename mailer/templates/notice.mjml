@@ -1,0 +1,15 @@
+{{ define "content" }}
+  {{ template "intro" . }}
+  {{ template "bars" .Bars }}
+  {{ template "facts" .Facts }}
+  {{ template "action" (action .ActionLabel .ActionURL .Private) }}
+  {{ with .Closing }}
+  <mj-section css-class="surface" background-color="#ffffff" padding="14px 30px 0">
+    <mj-column>
+      <mj-text mj-class="muted" font-size="15px">{{ . }}</mj-text>
+    </mj-column>
+  </mj-section>
+  {{ end }}
+{{ end }}
+
+{{ define "delivery" }}{{ .Reason }}{{ end }}

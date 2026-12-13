@@ -1,55 +1,20 @@
 package mailables
 
 import (
+	"strings"
+
 	"hitkeep/mailer"
 )
 
-// TeamInvite implements the mailer.Mailable interface for team membership invites.
-type TeamInvite struct {
-	LocaleCode           string
-	Link                 string
-	TeamName             string
-	Inviter              string
-	Role                 string
-	RequiresAccountSetup bool
-}
-
 func NewTeamInvite(link, teamName, inviter, role string, requiresAccountSetup bool, locale string) mailer.Mailable {
-	return &TeamInvite{
-		LocaleCode:           locale,
-		Link:                 link,
-		TeamName:             teamName,
-		Inviter:              inviter,
-		Role:                 role,
-		RequiresAccountSetup: requiresAccountSetup,
+	if strings.TrimSpace(teamName) == "" {
+		teamName = mailer.Translate(locale, "invite.team.team")
 	}
-}
-
-func (m *TeamInvite) Subject() string {
-	if m.RequiresAccountSetup {
-		return mailer.Translatef(m.LocaleCode, "subject.team_invite_new", m.TeamName)
+	m := invitation(link, teamName, inviter, requiresAccountSetup, locale)
+	m.Context = mailer.Translate(locale, "invite.team.context")
+	m.Title = mailer.Translatef(locale, "invite.team.heading", teamName)
+	if role != "" {
+		m.Facts = []noticeFact{{Label: mailer.Translate(locale, "invite.role"), Value: mailer.RoleLabel(locale, role)}}
 	}
-	return mailer.Translatef(m.LocaleCode, "subject.team_invite_existing", m.TeamName)
+	return m
 }
-
-func (m *TeamInvite) Template() string {
-	return "team_invite.mjml"
-}
-
-func (m *TeamInvite) Data() any {
-	return struct {
-		Link                 string
-		TeamName             string
-		Inviter              string
-		Role                 string
-		RequiresAccountSetup bool
-	}{
-		Link:                 m.Link,
-		TeamName:             m.TeamName,
-		Inviter:              m.Inviter,
-		Role:                 m.Role,
-		RequiresAccountSetup: m.RequiresAccountSetup,
-	}
-}
-
-func (m *TeamInvite) Locale() string { return m.LocaleCode }

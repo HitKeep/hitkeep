@@ -1,33 +1,17 @@
-Subject: Keep more than 60 days of HitKeep data
+Subject: How long HitKeep keeps your site data
 
-Your Free plan keeps 60 days of data
-====================================
+shop.example · Free plan
 
-Acme Analytics is receiving traffic from shop.example. On the Free plan, hits are retained for 60 days.
+HitKeep keeps the last 60 days of data
 
-Upgrade to keep more history for trend comparisons, audits, and reporting.
+Older hits leave your history as each day passes. Export them from the dashboard before they expire.
 
-See plans & upgrade: https://app.hitkeep.example/settings/billing
-
-You can still export and review current data from the dashboard.
-Open dashboard: https://app.hitkeep.example/dashboard
-
---
-
-HitKeep is fully open source — including every paid feature. Paid plans fund hosting and ongoing development.
-Prefer to support us another way? Sponsor the open-source development: https://github.com/sponsors/pascalebeier
-Or simply spread the word — it helps more than you think.
+Open team settings
+https://app.hitkeep.example/admin/team
 
 -- 
-Powered by HitKeep
-The privacy-first, single-binary analytics platform.
-https://hitkeep.com
-
-Imprint: https://hitkeep.com/legal/imprint/
+This retention policy applies to Acme Analytics.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacy Policy: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep on Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Imprint: https://hitkeep.com/legal/imprint/

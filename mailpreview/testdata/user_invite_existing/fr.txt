@@ -1,0 +1,19 @@
+Subject: Invitation à rejoindre shop.example
+
+Invitation à un site
+
+Accédez à shop.example
+
+Jane Doe vous invite. Connectez-vous avec cette adresse e-mail pour accepter.
+
+Se connecter pour accepter
+https://app.hitkeep.example/login?returnUrl=%2Faccept-invite%3Ftoken%3Dpreview
+
+Si vous n’attendiez pas cette invitation, vérifiez d’abord auprès de l’expéditeur.
+
+-- 
+Jane Doe a invité cette adresse à rejoindre shop.example.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
+Politique de confidentialité: https://hitkeep.com/legal/privacy-policy/
+Mentions légales: https://hitkeep.com/legal/imprint/

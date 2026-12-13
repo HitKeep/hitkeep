@@ -651,14 +651,11 @@ func TestHandleAddSiteMemberUsesInviterLocaleForNewUserInvite(t *testing.T) {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, w.Code, w.Body.String())
 	}
 
-	if !strings.Contains(drv.subject, "Du wurdest eingeladen") {
+	if drv.subject != "Einladung zu beispiel.de" {
 		t.Fatalf("expected localized German subject, got %q", drv.subject)
 	}
-	if !strings.Contains(drv.textBody, "Du wurdest eingeladen!") {
-		t.Fatalf("expected localized German text body, got:\n%s", drv.textBody)
-	}
-	if !strings.Contains(drv.textBody, "Einladung annehmen") {
-		t.Fatalf("expected localized German CTA, got:\n%s", drv.textBody)
+	if !strings.Contains(drv.textBody, "Zugriff auf beispiel.de") || !strings.Contains(drv.textBody, "Passwort festlegen und annehmen") {
+		t.Fatal("expected a German site invitation with password setup")
 	}
 }
 
@@ -813,6 +810,9 @@ func TestHandleAddSiteMemberRoutesExistingUserOutsideSiteTeamThroughLogin(t *tes
 	if err != nil {
 		t.Fatalf("create existing user: %v", err)
 	}
+	if err := store.UpsertUserPreferences(ctx, targetUserID, api.UserPreferences{DefaultLocale: "de"}); err != nil {
+		t.Fatal(err)
+	}
 
 	drv := &adminTestMailDriver{}
 	h.ctx.Mailer = mailer.NewWithDriver(drv, h.ctx.Config)
@@ -847,11 +847,11 @@ func TestHandleAddSiteMemberRoutesExistingUserOutsideSiteTeamThroughLogin(t *tes
 	if role := siteMemberRole(t, store, site.ID, targetUserID); role != string(auth.SiteAdmin) {
 		t.Fatalf("expected pending site role %q, got %q", auth.SiteAdmin, role)
 	}
-	if !strings.Contains(drv.textBody, "/login?returnUrl=") {
-		t.Fatalf("expected existing user invite to route through login, got:\n%s", drv.textBody)
+	if !strings.Contains(drv.textBody, "/login?returnUrl=%2Faccept-invite%3Ftoken%3D") {
+		t.Fatal("expected the encoded acceptance path through login")
 	}
-	if !strings.Contains(drv.textBody, "%2Faccept-invite%3Ftoken%3D") {
-		t.Fatalf("expected encoded accept invite return URL, got:\n%s", drv.textBody)
+	if !strings.Contains(drv.textBody, "Anmelden und annehmen") || strings.Contains(drv.textBody, "Passwort") {
+		t.Fatal("expected sign-in instructions in the existing user's locale")
 	}
 }
 

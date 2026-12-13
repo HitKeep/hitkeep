@@ -1,26 +1,21 @@
-Subject: Completa tu inicio de sesión en HitKeep
+Subject: Completa el inicio de sesión en HitKeep
+
+Seguridad de la cuenta
+
+Completa el inicio de sesión
+
+Usa este enlace privado para terminar de iniciar sesión. No lo compartas.
+
+El enlace caduca el: 29 sep 2026 · 08:04 UTC
 
 Completar inicio de sesión
-==========================
+https://app.hitkeep.example/api/auth/mfa/email-link/verify?token=preview
 
-Hola,
-
-Recibimos una solicitud para completar el inicio de sesión en tu cuenta de HitKeep.
-
-Completar inicio de sesión: https://app.hitkeep.example/mfa/magic?token=preview
-
-Este enlace de acceso caduca en 15 minutos.
+Si no intentaste iniciar sesión, no abras el enlace.
 
 -- 
-Impulsado por HitKeep
-La plataforma de analítica centrada en la privacidad y en un solo binario.
-https://hitkeep.com
-
-Aviso legal: https://hitkeep.com/legal/imprint/
+Se solicitó un enlace para iniciar sesión en tu cuenta.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
 Política de privacidad: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep en redes sociales:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Aviso legal: https://hitkeep.com/legal/imprint/

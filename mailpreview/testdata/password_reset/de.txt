@@ -1,24 +1,19 @@
 Subject: Setze dein HitKeep-Passwort zurück
 
+Kontosicherheit
+
+Wähle ein neues Passwort
+
+Wenn du dein Passwort zurücksetzen möchtest, nutze diesen persönlichen Link.
+
 Passwort zurücksetzen
-=====================
+https://app.hitkeep.example/reset-password?token=preview
 
-Hallo,
-
-Wir haben eine Anfrage zum Zurücksetzen des Passworts für deine HitKeep-Analytics-Instanz erhalten.
-
-Passwort zurücksetzen: https://app.hitkeep.example/reset-password?token=preview
+Wenn die Anfrage nicht von dir kam, ignoriere diese E-Mail. Dein Passwort bleibt unverändert.
 
 -- 
-Bereitgestellt von HitKeep
-Die datenschutzfreundliche Analytics-Plattform als Single Binary.
-https://hitkeep.com
-
-Impressum: https://hitkeep.com/legal/imprint/
+Für diese Adresse wurde ein neues Passwort angefordert.
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
 Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep auf Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Impressum: https://hitkeep.com/legal/imprint/

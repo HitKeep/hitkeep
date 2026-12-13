@@ -1,19 +1,21 @@
-Subject: Calo del traffico · shop.example
+Subject: Calo di traffico su shop.example
 
-Calo del traffico · shop.example
+shop.example · Avviso sul traffico
 
-30 visualizzazioni, 90 previste
+Meno visualizzazioni del previsto
+
+Verifica che lo script di monitoraggio si carichi sul sito pubblicato, poi confronta le fonti di traffico.
+
+Visualizzazioni registrate: 30
+Visualizzazioni previste: 90
+
+Periodo: 29 settembre 2026 · 07:00–08:00 UTC
+
+Il valore previsto è la mediana delle stesse ore nelle settimane precedenti.
 
 -- 
-Offerto da HitKeep
-La piattaforma di analitica privacy-first in un unico binario.
-https://hitkeep.com
-
-Note legali: https://hitkeep.com/legal/imprint/
+Gli avvisi via email sono attivi per shop.example.
+HitKeep Cloud
+Contatti: https://hitkeep.com/support/help/
 Informativa sulla privacy: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep sui social media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Note legali: https://hitkeep.com/legal/imprint/

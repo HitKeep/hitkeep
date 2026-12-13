@@ -1,37 +1,17 @@
-Subject: Willkommen bei HitKeep
+Subject: HitKeep hat deinen ersten Seitenaufruf erfasst
 
-Willkommen bei HitKeep
-======================
+Acme Analytics
 
-Dein Workspace Acme Analytics erhält Traffic von shop.example. Die Einrichtung funktioniert.
+Erster Seitenaufruf erfasst
 
-Dashboard öffnen: https://app.hitkeep.example/dashboard
+HitKeep hat einen Seitenaufruf auf shop.example erfasst.
 
-Die Dokumentation enthält Setup-, Reporting- und Datenschutz-Guides, wenn du tiefer einsteigen möchtest.
-Dokumentation lesen: https://hitkeep.com/docs/
-
-Nutzt du WordPress? Das First-Party-Plugin installiert HitKeep ohne Änderungen am Theme.
-WordPress-Plugin: https://wordpress.org/plugins/hitkeep/
-
-Schick uns Feedback, wenn etwas holprig ist; damit hilfst du uns, das Produkt zu verbessern.
-Feedback senden: mailto:feedback@hitkeep.com
-
---
-
-HitKeep ist vollständig Open Source – einschließlich aller Bezahlfunktionen. Bezahlte Tarife finanzieren Hosting und Weiterentwicklung.
-Möchtest du uns anders unterstützen? Unterstütze die Open-Source-Entwicklung: https://github.com/sponsors/pascalebeier
-Oder erzähle einfach weiter von HitKeep – das hilft mehr, als du denkst.
+Teameinstellungen öffnen
+https://app.hitkeep.example/admin/team
 
 -- 
-Bereitgestellt von HitKeep
-Die datenschutzfreundliche Analytics-Plattform als Single Binary.
-https://hitkeep.com
-
-Impressum: https://hitkeep.com/legal/imprint/
+Dein HitKeep-Cloud-Workspace ist bereit.
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
 Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep auf Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Impressum: https://hitkeep.com/legal/imprint/

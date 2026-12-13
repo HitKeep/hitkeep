@@ -1,0 +1,21 @@
+Subject: Traffic-Anstieg bei shop.example
+
+shop.example · Traffic-Hinweis
+
+Mehr Seitenaufrufe als erwartet
+
+Prüfe die meistbesuchten Seiten und die Verweisquellen. Hast du die Website kürzlich geändert, prüfe, ob das Tracking-Skript doppelt eingebunden ist.
+
+Erfasste Seitenaufrufe: 1.600
+Erwartete Seitenaufrufe: 800
+
+Zeitraum: 29. September 2026 · 07:00–08:00 UTC
+
+Der erwartete Wert ist der Median für dieselben Stunden in den Vorwochen.
+
+-- 
+Für shop.example sind E-Mail-Benachrichtigungen aktiviert.
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
+Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
+Impressum: https://hitkeep.com/legal/imprint/

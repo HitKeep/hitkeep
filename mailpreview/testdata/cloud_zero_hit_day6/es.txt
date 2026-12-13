@@ -1,23 +1,17 @@
-Subject: Is your tracking script on the live site?
+Subject: Revisa tu instalación de HitKeep
 
-Is your tracking script on the live site?
+Ayuda con la configuración
 
-HitKeep is still waiting for its first pageview. Check that the tracking script is on your published page, then open it in a browser.
+¿Está el script en el sitio publicado?
 
-Abrir panel: https://app.hitkeep.example/dashboard
+Comprueba que la página publicada use el script correcto. Revisa las exclusiones de tráfico y haz otra visita de prueba.
 
-Leer la documentación: https://hitkeep.com/docs/
+Leer guía de instalación
+https://hitkeep.com/guides/introduction/
 
 -- 
-Impulsado por HitKeep
-La plataforma de analítica centrada en la privacidad y en un solo binario.
-https://hitkeep.com
-
-Aviso legal: https://hitkeep.com/legal/imprint/
+Tu espacio de trabajo aún no ha registrado ninguna página vista.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
 Política de privacidad: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep en redes sociales:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Aviso legal: https://hitkeep.com/legal/imprint/

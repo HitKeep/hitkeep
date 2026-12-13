@@ -3,90 +3,63 @@
 package mailables
 
 import (
+	"html"
 	"strings"
 	"testing"
+	"time"
 
 	"hitkeep/mailer"
 )
 
-type cloudLifecycleMailDriver struct {
-	subject  string
-	htmlBody string
-	textBody string
-}
-
-func (d *cloudLifecycleMailDriver) Send(message mailer.Message) error {
-	subject, htmlBody, textBody := message.Subject, message.HTML, message.Text
-	d.subject = subject
-	d.htmlBody = htmlBody
-	d.textBody = textBody
-	return nil
-}
-
-func (d *cloudLifecycleMailDriver) Close() error { return nil }
-
-func TestCloudLifecycleMailablesRenderForSupportedLocales(t *testing.T) {
+func TestCloudNoticesRenderForSupportedLocales(t *testing.T) {
 	links := CloudLifecycleLinks{
-		DashboardURL: "https://cloud.hitkeep.eu/admin/team",
-		UpgradeURL:   "https://cloud.hitkeep.eu/admin/team/overview",
-		FundingURL:   "https://hitkeep.com/support/funding/",
-		DocsURL:      "https://hitkeep.com/guides/introduction/",
-		WordPressURL: "https://hitkeep.com/guides/integrations/wordpress/",
-		FeedbackURL:  "https://hitkeep.com/support/help/",
+		DashboardURL: "https://app.example/admin/team",
+		OverviewURL:  "https://app.example/admin/team/overview",
+		DocsURL:      "https://docs.example/guides/introduction/",
 	}
-
+	const verification = "https://app.example/api/cloud/signup/verify?token=preview"
+	removeAt := time.Date(2026, 10, 7, 1, 0, 0, 0, time.FixedZone("UTC+2", 2*60*60))
+	// Use distinctive policy inputs to catch values hardcoded in translations.
+	policy := CloudMonthlyHitPolicy{Allowance: 500, Warning: 400, PauseAt: 600, GraceDays: 9}
 	for _, locale := range mailer.SupportedLocales() {
-		t.Run(locale+"_welcome", func(t *testing.T) {
-			driver := &cloudLifecycleMailDriver{}
-			m := mailer.NewWithDriver(driver, nil)
-			if err := m.Send("owner@example.com", NewCloudWelcome(locale, "Acme", "example.com", true, 60, links)); err != nil {
-				t.Fatalf("send welcome: %v", err)
-			}
-			assertRenderedLifecycleEmail(t, driver, links.DashboardURL, links.DocsURL, links.WordPressURL, links.FeedbackURL, links.UpgradeURL, links.FundingURL)
-			if !strings.Contains(driver.textBody, "60") {
-				t.Fatalf("expected free retention note in welcome text body, got %q", driver.textBody)
-			}
-		})
-
-		t.Run(locale+"_limit", func(t *testing.T) {
-			driver := &cloudLifecycleMailDriver{}
-			m := mailer.NewWithDriver(driver, nil)
-			if err := m.Send("owner@example.com", NewCloudFreeLimitReminder(locale, "Acme", 3, 3, links)); err != nil {
-				t.Fatalf("send limit reminder: %v", err)
-			}
-			// The limit email carries a single upgrade CTA plus the open-source footer.
-			assertRenderedLifecycleEmail(t, driver, links.UpgradeURL, links.FundingURL)
-			if !strings.Contains(driver.textBody, "3") {
-				t.Fatalf("expected plan limits in limit reminder text body, got %q", driver.textBody)
-			}
-		})
-
-		t.Run(locale+"_retention", func(t *testing.T) {
-			driver := &cloudLifecycleMailDriver{}
-			m := mailer.NewWithDriver(driver, nil)
-			if err := m.Send("owner@example.com", NewCloudFreeRetentionReminder(locale, "Acme", "example.com", 60, links)); err != nil {
-				t.Fatalf("send retention reminder: %v", err)
-			}
-			// The upgrade email intentionally carries a single primary CTA to the plan comparison.
-			assertRenderedLifecycleEmail(t, driver, links.UpgradeURL, links.DashboardURL, links.FundingURL)
-			if !strings.Contains(driver.textBody, "60") {
-				t.Fatalf("expected retention days in reminder text body, got %q", driver.textBody)
-			}
-		})
-	}
-}
-
-func assertRenderedLifecycleEmail(t *testing.T, driver *cloudLifecycleMailDriver, expectedLinks ...string) {
-	t.Helper()
-	if strings.TrimSpace(driver.subject) == "" {
-		t.Fatalf("expected subject")
-	}
-	for _, link := range expectedLinks {
-		if !strings.Contains(driver.htmlBody, link) {
-			t.Fatalf("expected html body to contain %q", link)
-		}
-		if !strings.Contains(driver.textBody, link) {
-			t.Fatalf("expected text body to contain %q", link)
+		for _, tc := range []struct {
+			name    string
+			email   mailer.Mailable
+			want    []string
+			exclude []string
+		}{
+			{"verify", NewEmailVerification(verification, "Acme", locale), []string{"Acme", verification}, []string{"24 hours"}},
+			{"setup", NewCloudWelcome(locale, "Acme", "", true, 61, links), []string{"Acme", "61", links.DashboardURL}, []string{links.DocsURL}},
+			{"free", NewCloudWelcome(locale, "Acme", "site.example", true, 61, links), []string{"site.example", "61", links.DashboardURL}, nil},
+			{"paid", NewCloudWelcome(locale, "Acme", "site.example", false, 730, links), []string{"site.example", links.DashboardURL}, []string{mailer.Translate(locale, "cloud.retention.label")}},
+			{"day2", NewCloudSetupReminder(locale, false, links), []string{links.DocsURL, mailer.Translate(locale, "cloud.setup.body")}, []string{links.OverviewURL}},
+			{"day6", NewCloudSetupReminder(locale, true, links), []string{links.DocsURL, mailer.Translate(locale, "cloud.check_setup.body")}, []string{links.OverviewURL}},
+			{"retention", NewCloudFreeRetentionReminder(locale, "Acme", "site.example", 61, links), []string{"Acme", "site.example", "61", links.DashboardURL}, nil},
+			{"pretrim", NewCloudFreeRetentionPreTrim(locale, "Acme", "site.example", 61, removeAt, links), []string{"site.example", "61", FormatSingleDayLabel(locale, removeAt.UTC()), "UTC", links.DashboardURL}, nil},
+			{"limit", NewCloudFreeLimitReminder(locale, "Acme", 13, 17, links), []string{"Acme", "13", "17", links.OverviewURL}, nil},
+			{"usage", NewMonthlyHitReminder(locale, policy, links), []string{"400", "500", "600", "UTC", mailer.Translatef(locale, "cloud.monthly_hit_warning.grace", 9), links.OverviewURL}, []string{links.DocsURL}},
+		} {
+			t.Run(tc.name+"/"+locale, func(t *testing.T) {
+				rendered, err := mailer.Render(tc.email, mailer.RenderOptions{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if rendered.Locale != locale || rendered.Subject == "" || rendered.Preheader == "" {
+					t.Fatal("missing localized subject or preview")
+				}
+				for _, part := range []string{html.UnescapeString(rendered.HTML), rendered.Text} {
+					for _, want := range tc.want {
+						if !strings.Contains(part, want) {
+							t.Errorf("missing %q in rendered notice", want)
+						}
+					}
+					for _, unwanted := range append(tc.exclude, "/support/funding/", "/sponsors/", "%!") {
+						if strings.Contains(part, unwanted) {
+							t.Errorf("unexpected %q in rendered notice", unwanted)
+						}
+					}
+				}
+			})
 		}
 	}
 }

@@ -1,0 +1,21 @@
+Subject: Bevestig je identiteit voor HitKeep
+
+Accountbeveiliging
+
+Bevestig je identiteit
+
+Open deze persoonlijke link alleen als je in de HitKeep-app een wijziging van je account hebt gestart.
+
+Link geldig tot: 29 september 2026 · 08:04 UTC
+
+Mijn identiteit bevestigen
+https://app.hitkeep.example/api/auth/mfa/email-link/verify?token=preview
+
+Heb je dit niet aangevraagd? Open of deel de link dan niet.
+
+-- 
+Er is een identiteitscontrole aangevraagd voor je account.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
+Privacybeleid: https://hitkeep.com/legal/privacy-policy/
+Colofon: https://hitkeep.com/legal/imprint/

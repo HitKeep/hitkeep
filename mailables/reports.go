@@ -2,90 +2,280 @@ package mailables
 
 import (
 	"fmt"
-	"sort"
+	"math"
 	"strings"
 	"time"
 
+	"golang.org/x/text/language"
+	"golang.org/x/text/message"
+
 	"hitkeep/api"
 	"hitkeep/mailer"
-	opportunitysvc "hitkeep/opportunities"
 )
 
-// ReportStats holds the aggregated KPIs for one analytics period.
+// Reports use the same heading, facts and action as other notices. Only their
+// main content and delivery controls differ. Each constructor prepares the
+// values once, so plain text and HTML share the same calculations.
+type reportMail struct {
+	notice
+	template       string
+	SettingsURL    string
+	UnsubscribeURL string
+	Content        any
+}
+
+func (m *reportMail) Template() string { return m.template }
+func (m *reportMail) Data() any        { return m }
+
+// WithReportUnsubscribe gives each authorized delivery its own copy of the
+// controls. Shared report content and previews never acquire a recipient token.
+func WithReportUnsubscribe(email mailer.Mailable, unsubscribeURL string) mailer.Mailable {
+	m, ok := email.(*reportMail)
+	if !ok {
+		return email
+	}
+	delivery := *m
+	delivery.UnsubscribeURL = unsubscribeURL
+	return &delivery
+}
+
 type ReportStats struct {
 	Pageviews          int
-	Visitors           int
+	Sessions           int
 	BounceRate         float64
 	AvgSessionDuration float64
 	TopPages           []api.MetricStat
 	TopReferrers       []api.MetricStat
 	Goals              []api.GoalStats
+	Unavailable        bool
 }
 
-// SiteAnalyticsReport implements mailer.Mailable for per-site reports.
-type SiteAnalyticsReport struct {
-	LocaleCode     string
-	SiteDomain     string
-	PeriodLabel    string // e.g. "Feb 13 – Feb 19, 2026"
-	FreqLabel      string // e.g. "Weekly"
-	DashURL        string
-	SettingsURL    string
-	UnsubscribeURL string
-	Current        ReportStats
-	Previous       ReportStats
-	DailyPageviews []int // one value per day in the current period, for the sparkline
+// ReportPeriod is the half-open interval in the schedule's local time.
+// Days must be dated buckets from the same population as the pageview count.
+type ReportPeriod struct {
+	Start, End    time.Time
+	PreviousLabel string
+	Days          []api.ChartDataPoint
 }
 
-func NewSiteAnalyticsReport(
-	locale, domain, periodLabel, freqLabel, dashURL, settingsURL string,
-	current, previous ReportStats,
-	dailyPageviews []int,
-) mailer.Mailable {
-	return &SiteAnalyticsReport{
-		LocaleCode:     locale,
-		SiteDomain:     domain,
-		PeriodLabel:    periodLabel,
-		FreqLabel:      freqLabel,
-		DashURL:        dashURL,
-		SettingsURL:    settingsURL,
-		Current:        current,
-		Previous:       previous,
-		DailyPageviews: dailyPageviews,
+type reportMetric struct {
+	Label, Value, Change, Tone string
+	delta, magnitude           string
+}
+
+func (m reportMetric) String() string {
+	if m.Change == "" {
+		return m.Value
+	}
+	return m.Value + " (" + m.Change + ")"
+}
+
+type reportDay struct {
+	Date, Label, Value string
+	Height             int
+	Peak               bool
+}
+
+type siteSummary struct {
+	Metrics []reportMetric
+	Days    []reportDay
+}
+
+func NewSiteAnalyticsReport(locale, domain, periodLabel, freqLabel, dashURL, settingsURL string, current, previous ReportStats, period ReportPeriod) mailer.Mailable {
+	locale = mailer.NormalizeLocale(locale)
+	printer := message.NewPrinter(language.Make(locale))
+	t := func(key string) string { return mailer.Translate(locale, key) }
+	views := compareMetric(locale, printer, "reports.pageviews", current.Pageviews, previous.Pageviews, previous.Unavailable)
+	sessions := compareMetric(locale, printer, "reports.sessions", current.Sessions, previous.Sessions, previous.Unavailable)
+	m := &reportMail{
+		template: "site_report.mjml", SettingsURL: settingsURL,
+		LocaleCode: locale, SubjectLine: mailer.Translatef(locale, "subject.site_report", freqLabel, domain, periodLabel),
+		Context:     domain + " · " + periodLabel,
+		Title:       mailer.Translatef(locale, "reports.title", freqLabel),
+		ActionLabel: t("reports.view_report"), ActionURL: dashURL,
+	}
+	var summary siteSummary
+	m.Preview = t("reports.comparison")
+	if !previous.Unavailable && views.delta != "" {
+		m.Preview = views.Label + " " + views.delta
+		if sessions.delta != "" {
+			m.Preview += " · " + sessions.Label + " " + sessions.delta
+		}
+	}
+	m.Body = m.Preview
+	switch {
+	case current.Pageviews == 0:
+		m.Title = t("reports.empty")
+		m.Preview = domain + " · " + m.Title
+		m.Body = t("reports.empty_check")
+		if dashURL == "" {
+			m.Body = t("reports.empty_external")
+		}
+		m.ActionLabel = t("reports.open_dashboard")
+	case previous.Unavailable:
+		m.Body = t("reports.unavailable")
+		m.Preview = m.Body
+	case previous.Pageviews == 0:
+		m.Body = t("reports.previously_zero")
+	case current.Pageviews == previous.Pageviews:
+		m.Title = t("reports.views_unchanged")
+	case current.Pageviews > previous.Pageviews:
+		m.Title = mailer.Translatef(locale, "reports.views_up", views.magnitude)
+	default:
+		m.Title = mailer.Translatef(locale, "reports.views_down", views.magnitude)
+	}
+	if current.Pageviews > 0 && dashURL != "" {
+		var peak string
+		summary.Days, peak = weeklyPageviews(locale, printer, period, current.Pageviews)
+		if peak != "" {
+			m.Body = peak
+		}
+	}
+
+	if len(summary.Days) == 0 && !previous.Unavailable && period.PreviousLabel != "" && (current.Pageviews > 0 || previous.Pageviews > 0) {
+		scale := max(current.Pageviews, previous.Pageviews)
+		m.Bars = []noticeBar{
+			{Label: periodLabel, Value: views.Value, Width: scaledBar(current.Pageviews, scale, 100)},
+			{Label: period.PreviousLabel, Value: printer.Sprintf("%d", previous.Pageviews), Width: scaledBar(previous.Pageviews, scale, 100)},
+		}
+		m.Facts = append(m.Facts, noticeFact{Label: sessions.Label, Value: sessions.String()})
+	} else if current.Pageviews > 0 || current.Sessions > 0 || previous.Unavailable {
+		summary.Metrics = []reportMetric{views, sessions}
+	}
+	m.addSiteFacts(locale, printer, current)
+	m.Content = summary
+	return m
+}
+
+func (m *reportMail) addSiteFacts(locale string, printer *message.Printer, current ReportStats) {
+	t := func(key string) string { return mailer.Translate(locale, key) }
+	if current.Sessions > 0 {
+		seconds := int(current.AvgSessionDuration)
+		duration := mailer.Translatef(locale, "reports.duration_seconds", printer.Sprintf("%d", seconds))
+		if seconds >= 60 {
+			duration = mailer.Translatef(locale, "reports.duration_minutes_seconds", printer.Sprintf("%d", seconds/60), printer.Sprintf("%d", seconds%60))
+		}
+		m.Facts = append(m.Facts,
+			noticeFact{Label: t("reports.bounce_rate"), Value: printer.Sprintf("%.1f%%", current.BounceRate)},
+			noticeFact{Label: t("reports.avg_duration"), Value: duration},
+		)
+	}
+	for _, list := range []struct {
+		label string
+		rows  []api.MetricStat
+	}{
+		{t("reports.top_pages"), current.TopPages},
+		{t("reports.top_referrers"), current.TopReferrers},
+	} {
+		if len(list.rows) == 0 {
+			continue
+		}
+		const maxRanks = 5
+		values := make([]string, 0, maxRanks+1)
+		for _, row := range list.rows[:min(len(list.rows), maxRanks)] {
+			values = append(values, row.Name+" ("+printer.Sprintf("%d", row.Value)+")")
+		}
+		if more := len(list.rows) - maxRanks; more > 0 {
+			values = append(values, mailer.Translatef(locale, "reports.more", printer.Sprintf("%d", more)))
+		}
+		m.Facts = append(m.Facts, noticeFact{Label: list.label, Value: strings.Join(values, " · ")})
+	}
+	if len(current.Goals) > 0 {
+		goals := make([]string, len(current.Goals))
+		for i, goal := range current.Goals {
+			goals[i] = goal.Name + " · " + printer.Sprintf("%d", goal.Conversions)
+		}
+		m.Facts = append(m.Facts, noticeFact{Label: t("reports.goal_completions"), Value: strings.Join(goals, "  •  ")})
 	}
 }
 
-func (m *SiteAnalyticsReport) Subject() string {
-	return mailer.Translatef(m.LocaleCode, "subject.site_report", m.FreqLabel, m.SiteDomain, m.PeriodLabel)
+func compareMetric(locale string, printer *message.Printer, key string, current, previous int, unavailable bool) reportMetric {
+	metric := reportMetric{Label: mailer.Translate(locale, key), Value: printer.Sprintf("%d", current)}
+	switch {
+	case unavailable:
+		metric.Change = mailer.Translate(locale, "reports.unavailable")
+	case previous == 0 && current == 0:
+		metric.Change = mailer.Translate(locale, "reports.no_activity")
+	case previous == 0:
+		metric.Change = mailer.Translate(locale, "reports.previously_zero")
+	case previous == current:
+		metric.Change = mailer.Translate(locale, "reports.unchanged")
+	default:
+		difference, sign := current-previous, "+"
+		metric.Tone = "positive"
+		if difference < 0 {
+			difference, sign = -difference, "−"
+			metric.Tone = "negative"
+		}
+		metric.delta = sign + printer.Sprintf("%d", difference)
+		percent := 100 * float64(difference) / float64(previous)
+		if percent < 1 {
+			metric.magnitude = mailer.Translate(locale, "reports.under_one")
+			metric.Change = sign + "<1%"
+		} else {
+			metric.magnitude = printer.Sprintf("%.0f%%", math.Round(percent))
+			metric.Change = sign + metric.magnitude
+		}
+	}
+	return metric
 }
 
-func (m *SiteAnalyticsReport) Template() string { return "site_report.mjml" }
+func scaledBar[T int | float64](value, peak T, size int) int {
+	if value <= 0 || peak <= 0 {
+		return 0
+	}
+	return max(1, int(math.Round(float64(value)/float64(peak)*float64(size))))
+}
 
-func (m *SiteAnalyticsReport) Data() any { return m }
+func weeklyPageviews(locale string, printer *message.Printer, period ReportPeriod, total int) ([]reportDay, string) {
+	start := period.Start
+	if total <= 0 || len(period.Days) != 7 || start.IsZero() ||
+		start.Hour() != 0 || start.Minute() != 0 || start.Second() != 0 || start.Nanosecond() != 0 ||
+		!start.AddDate(0, 0, 7).Equal(period.End) {
+		return nil, ""
+	}
+	remaining, peak, peakIndex := total, 0, -1
+	for i, day := range period.Days {
+		if !day.Time.Equal(start.AddDate(0, 0, i)) || day.Pageviews < 0 || day.Pageviews > remaining {
+			return nil, ""
+		}
+		remaining -= day.Pageviews
+		if day.Pageviews > peak {
+			peak, peakIndex = day.Pageviews, i
+		} else if day.Pageviews == peak {
+			peakIndex = -1
+		}
+	}
+	if remaining != 0 {
+		return nil, ""
+	}
+	days := make([]reportDay, len(period.Days))
+	var summary string
+	for i, day := range period.Days {
+		date := day.Time.In(start.Location())
+		weekdayKey := "reports.day." + strings.ToLower(date.Weekday().String())
+		days[i] = reportDay{
+			Date: date.Format(time.DateOnly), Label: mailer.Translate(locale, weekdayKey),
+			Value: printer.Sprintf("%d", day.Pageviews), Height: scaledBar(day.Pageviews, peak, 94), Peak: i == peakIndex,
+		}
+		if i == peakIndex {
+			summary = mailer.Translatef(locale, "reports.peak", days[i].Label+" "+FormatSingleDayLabel(locale, date), days[i].Value)
+		}
+	}
+	return days, summary
+}
 
-func (m *SiteAnalyticsReport) Locale() string { return m.LocaleCode }
-
-// DigestSiteEntry is one row in the consolidated digest email.
 type DigestSiteEntry struct {
-	Domain        string
-	DashURL       string
-	Pageviews     int
-	PrevPageviews int
-	Visitors      int
-	PrevVisitors  int
-	Goals         int
-	PrevGoals     int
+	Domain, DashURL                  string
+	Pageviews, PrevPageviews         int
+	Sessions, PrevSessions           int
+	Goals, PrevGoals                 int
+	Unavailable, PreviousUnavailable bool
 }
 
-// AnalyticsDigest implements mailer.Mailable for consolidated multi-site digests.
-type AnalyticsDigest struct {
-	LocaleCode       string
-	PeriodLabel      string
-	FreqLabel        string
-	SubjectFreqLabel string
-	DashURL          string
-	SettingsURL      string
-	UnsubscribeURL   string
-	Sites            []DigestSiteEntry
+type digestSite struct {
+	Domain, DashURL string
+	Metrics         []reportMetric
 }
 
 func NewAnalyticsDigest(locale, periodLabel, freqLabel, dashURL, settingsURL string, sites []DigestSiteEntry) mailer.Mailable {
@@ -93,168 +283,53 @@ func NewAnalyticsDigest(locale, periodLabel, freqLabel, dashURL, settingsURL str
 }
 
 func NewAnalyticsDigestWithSubjectLabel(locale, periodLabel, freqLabel, subjectFreqLabel, dashURL, settingsURL string, sites []DigestSiteEntry) mailer.Mailable {
-	return &AnalyticsDigest{
-		LocaleCode:       locale,
-		PeriodLabel:      periodLabel,
-		FreqLabel:        freqLabel,
-		SubjectFreqLabel: subjectFreqLabel,
-		DashURL:          dashURL,
-		SettingsURL:      settingsURL,
-		Sites:            sites,
+	locale = mailer.NormalizeLocale(locale)
+	if subjectFreqLabel == "" {
+		subjectFreqLabel = freqLabel
 	}
-}
-
-func (m *AnalyticsDigest) Subject() string {
-	freqLabel := m.SubjectFreqLabel
-	if freqLabel == "" {
-		freqLabel = m.FreqLabel
+	m := &reportMail{
+		template: "analytics_digest.mjml", SettingsURL: settingsURL,
+		LocaleCode: locale, SubjectLine: mailer.Translatef(locale, "subject.analytics_digest", subjectFreqLabel, periodLabel),
+		Context: periodLabel, Title: mailer.Translatef(locale, "reports.digest_title", freqLabel),
+		Preview:     mailer.Translate(locale, "reports.comparison"),
+		ActionLabel: mailer.Translate(locale, "reports.open_dashboard"), ActionURL: dashURL,
 	}
-	return mailer.Translatef(m.LocaleCode, "subject.analytics_digest", freqLabel, m.PeriodLabel)
-}
-
-func (m *AnalyticsDigest) Template() string { return "analytics_digest.mjml" }
-
-func (m *AnalyticsDigest) Data() any { return m }
-
-func (m *AnalyticsDigest) Locale() string { return m.LocaleCode }
-
-type OpportunityDigestEvidence struct {
-	Label string
-	Value string
-}
-
-type OpportunityDigestItem struct {
-	ID          string
-	Title       string
-	Digest      string
-	Action      string
-	ImpactValue string
-	Confidence  string
-	Score       int
-	URL         string
-	Evidence    []OpportunityDigestEvidence
-}
-
-type OpportunityDigest struct {
-	LocaleCode       string
-	SiteDomain       string
-	PeriodLabel      string
-	FreqLabel        string
-	SubjectFreqLabel string
-	OpportunitiesURL string
-	SettingsURL      string
-	UnsubscribeURL   string
-	Items            []OpportunityDigestItem
-}
-
-func NewOpportunityDigest(locale, siteDomain, periodLabel, freqLabel, opportunitiesURL, settingsURL string, preview opportunitysvc.DigestPreview) mailer.Mailable {
-	return NewOpportunityDigestWithSubjectLabel(locale, siteDomain, periodLabel, freqLabel, freqLabel, opportunitiesURL, settingsURL, preview)
-}
-
-func NewOpportunityDigestWithSubjectLabel(locale, siteDomain, periodLabel, freqLabel, subjectFreqLabel, opportunitiesURL, settingsURL string, preview opportunitysvc.DigestPreview) mailer.Mailable {
-	digest := &OpportunityDigest{
-		LocaleCode:       locale,
-		SiteDomain:       siteDomain,
-		PeriodLabel:      periodLabel,
-		FreqLabel:        freqLabel,
-		SubjectFreqLabel: subjectFreqLabel,
-		OpportunitiesURL: opportunitiesURL,
-		SettingsURL:      settingsURL,
-		Items:            make([]OpportunityDigestItem, 0, len(preview.Items)),
-	}
-	for _, item := range preview.Items {
-		digest.Items = append(digest.Items, opportunityDigestItem(locale, opportunitiesURL, item))
-	}
-	return digest
-}
-
-func (m *OpportunityDigest) Subject() string {
-	freqLabel := m.SubjectFreqLabel
-	if freqLabel == "" {
-		freqLabel = m.FreqLabel
-	}
-	if len(m.Items) == 1 {
-		return mailer.Translatef(m.LocaleCode, "subject.opportunity_digest_one", freqLabel, m.SiteDomain, m.PeriodLabel)
-	}
-	return mailer.Translatef(m.LocaleCode, "subject.opportunity_digest", len(m.Items), freqLabel, m.SiteDomain, m.PeriodLabel)
-}
-
-func (m *OpportunityDigest) Template() string { return "opportunity_digest.mjml" }
-
-func (m *OpportunityDigest) Data() any { return m }
-
-func (m *OpportunityDigest) Locale() string { return m.LocaleCode }
-
-// WithReportUnsubscribe adds the visible opt-out target to any report mailable.
-func WithReportUnsubscribe(email mailer.Mailable, unsubscribeURL string) mailer.Mailable {
-	switch value := email.(type) {
-	case *SiteAnalyticsReport:
-		value.UnsubscribeURL = unsubscribeURL
-	case *AnalyticsDigest:
-		value.UnsubscribeURL = unsubscribeURL
-	case *OpportunityDigest:
-		value.UnsubscribeURL = unsubscribeURL
-	}
-	return email
-}
-
-func opportunityDigestItem(locale, opportunitiesURL string, item opportunitysvc.DigestItem) OpportunityDigestItem {
-	return OpportunityDigestItem{
-		ID:          item.ID,
-		Title:       renderOpportunityMessage(locale, item.TitleKey, item.CopyParams),
-		Digest:      renderOpportunityMessage(locale, item.DigestKey, item.CopyParams),
-		Action:      renderOpportunityMessage(locale, item.ActionKey, item.CopyParams),
-		ImpactValue: item.ImpactValue,
-		Confidence:  item.Confidence,
-		Score:       item.Score,
-		URL:         opportunityDigestItemURL(opportunitiesURL, item.ID),
-		Evidence:    opportunityDigestEvidence(locale, item.Evidence, item.CitedEvidenceIDs),
-	}
-}
-
-func opportunityDigestEvidence(locale string, evidence []api.OpportunityEvidence, citedEvidenceIDs []string) []OpportunityDigestEvidence {
-	cited := make(map[string]bool, len(citedEvidenceIDs))
-	for _, id := range citedEvidenceIDs {
-		if strings.TrimSpace(id) != "" {
-			cited[id] = true
+	printer := message.NewPrinter(language.Make(locale))
+	rows := make([]digestSite, len(sites))
+	var changes []string
+	for i, site := range sites {
+		rows[i].Domain = site.Domain
+		if site.DashURL != dashURL {
+			rows[i].DashURL = site.DashURL
 		}
-	}
-	out := make([]OpportunityDigestEvidence, 0, len(evidence))
-	for _, item := range evidence {
-		if !cited[item.ID] {
+		if site.Unavailable {
 			continue
 		}
-		out = append(out, OpportunityDigestEvidence{
-			Label: mailer.Translate(locale, item.LabelKey),
-			Value: item.Value,
-		})
+		views := compareMetric(locale, printer, "reports.pageviews", site.Pageviews, site.PrevPageviews, site.PreviousUnavailable)
+		rows[i].Metrics = []reportMetric{
+			views,
+			compareMetric(locale, printer, "reports.sessions", site.Sessions, site.PrevSessions, site.PreviousUnavailable),
+			compareMetric(locale, printer, "reports.goal_completions", site.Goals, site.PrevGoals, site.PreviousUnavailable),
+		}
+		if len(sites) == 1 {
+			m.Context = site.Domain + " · " + periodLabel
+			if site.DashURL != "" {
+				m.ActionURL = site.DashURL
+				m.ActionLabel = mailer.Translate(locale, "reports.view_report")
+			}
+			goals := rows[i].Metrics[2]
+			m.Facts = []noticeFact{{Label: goals.Label, Value: goals.String()}}
+			rows[i].Metrics = rows[i].Metrics[:2]
+		} else if views.delta != "" && len(changes) < 2 {
+			changes = append(changes, site.Domain+" "+views.delta)
+		}
 	}
-	return out
-}
-
-func renderOpportunityMessage(locale, key string, params map[string]any) string {
-	message := mailer.Translate(locale, key)
-	for _, param := range sortedParamKeys(params) {
-		message = strings.ReplaceAll(message, "{{"+param+"}}", fmt.Sprint(params[param]))
+	m.Body = m.Preview
+	if len(changes) > 0 {
+		m.Body = mailer.Translate(locale, "reports.pageviews") + " · " + strings.Join(changes, " · ") + ". " + m.Preview
 	}
-	return message
-}
-
-func sortedParamKeys(params map[string]any) []string {
-	keys := make([]string, 0, len(params))
-	for key := range params {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
-}
-
-func opportunityDigestItemURL(baseURL, id string) string {
-	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
-	if id == "" || baseURL == "" {
-		return baseURL
-	}
-	return baseURL + "#" + id
+	m.Content = rows
+	return m
 }
 
 // FormatPeriodLabel formats a human-readable period label for the given start/end times.
@@ -287,13 +362,14 @@ func LocalizedDigestSubjectFrequencyLabel(locale string, freq string) string {
 
 func FormatPeriodLabelForLocale(locale string, start, end time.Time) string {
 	locale = mailer.NormalizeLocale(locale)
-	if start.Month() == end.Month() && start.Year() == end.Year() {
+	if start.Year() != end.Year() {
+		return FormatSingleDayLabel(locale, start) + " – " + FormatSingleDayLabel(locale, end)
+	}
+	if start.Month() == end.Month() {
 		switch locale {
 		case "de":
 			return fmt.Sprintf("%d.-%d. %s %d", start.Day(), end.Day(), mailer.MonthName(locale, start.Month(), false), start.Year())
-		case "fr", "it", "pt":
-			return fmt.Sprintf("%d-%d %s %d", start.Day(), end.Day(), mailer.MonthName(locale, start.Month(), true), start.Year())
-		case "es":
+		case "es", "fr", "it", "nl", "pt":
 			return fmt.Sprintf("%d-%d %s %d", start.Day(), end.Day(), mailer.MonthName(locale, start.Month(), true), start.Year())
 		default:
 			return fmt.Sprintf("%s %d–%d, %d", mailer.MonthName(locale, start.Month(), true), start.Day(), end.Day(), start.Year())
@@ -303,9 +379,7 @@ func FormatPeriodLabelForLocale(locale string, start, end time.Time) string {
 	switch locale {
 	case "de":
 		return fmt.Sprintf("%d. %s - %d. %s %d", start.Day(), mailer.MonthName(locale, start.Month(), false), end.Day(), mailer.MonthName(locale, end.Month(), false), end.Year())
-	case "fr", "it", "pt":
-		return fmt.Sprintf("%d %s - %d %s %d", start.Day(), mailer.MonthName(locale, start.Month(), true), end.Day(), mailer.MonthName(locale, end.Month(), true), end.Year())
-	case "es":
+	case "es", "fr", "it", "nl", "pt":
 		return fmt.Sprintf("%d %s - %d %s %d", start.Day(), mailer.MonthName(locale, start.Month(), true), end.Day(), mailer.MonthName(locale, end.Month(), true), end.Year())
 	default:
 		return fmt.Sprintf("%s %d – %s %d, %d",
@@ -321,7 +395,7 @@ func FormatSingleDayLabel(locale string, day time.Time) string {
 	switch locale {
 	case "de":
 		return fmt.Sprintf("%d. %s %d", day.Day(), mailer.MonthName(locale, day.Month(), false), day.Year())
-	case "fr", "it", "pt":
+	case "fr", "it", "nl", "pt":
 		return fmt.Sprintf("%d %s %d", day.Day(), mailer.MonthName(locale, day.Month(), false), day.Year())
 	case "es":
 		return fmt.Sprintf("%d %s %d", day.Day(), mailer.MonthName(locale, day.Month(), true), day.Year())

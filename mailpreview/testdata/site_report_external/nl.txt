@@ -1,0 +1,29 @@
+Subject: Wekelijks rapport voor shop.example - 22-28 sep 2026
+
+shop.example · 22-28 sep 2026
+
+Wekelijks Analytics-rapport
+
+Eerder nul
+
+Pageviews
+
+22-28 sep 2026: 48.213
+15-21 sep 2026: 0
+
+
+Sessies: 12.877 (Eerder nul)
+Bouncepercentage: 41,3%
+Gem. duur: 2 min. 34 sec.
+Top pagina's: / (12.040) · /pricing (6.120) · /docs/getting-started (3.302) · /blog/privacy-first-analytics (2.210) · /about (1.201)
+Top referrers: google.com (5.120) · news.ycombinator.com (2.230) · chatgpt.com (812) · github.com (640) · duckduckgo.com (301)
+Doelconversies: Signup · 312  •  Checkout · 88
+
+
+-- 
+Je ontvangt dit geplande rapport omdat je adres op de verzendlijst staat.
+Afmelden voor dit rapport: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
+Privacybeleid: https://hitkeep.com/legal/privacy-policy/
+Colofon: https://hitkeep.com/legal/imprint/

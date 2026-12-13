@@ -1,62 +1,41 @@
-Subject: Wekelijks rapport voor shop.example - sep 22–28, 2026
+Subject: Wekelijks rapport voor shop.example - 22-28 sep 2026
 
-Wekelijks Analytics-rapport
-shop.example · sep 22–28, 2026
+shop.example · 22-28 sep 2026
 
-Metrics
--------
-Pageviews:    48.213 (+18%)
-Bezoekers:     12.877 (−3%)
-Bouncepercentage:  41,3%
+Het aantal paginaweergaven steeg met 18%
+
+De drukste dag was vr 25 september 2026 met 8.100 paginaweergaven.
+
+
+Pageviews: 48.213 (+18%)
+Sessies: 12.877 (−3%)
+
+Paginaweergaven per dag
+2026-09-22   5.200
+2026-09-23   6.100
+2026-09-24   7.400
+2026-09-25   8.100
+2026-09-26   7.900
+2026-09-27   6.200
+2026-09-28   7.313
+
+
+Bouncepercentage: 41,3%
 Gem. duur: 2 min. 34 sec.
+Top pagina's: / (12.040) · /pricing (6.120) · /docs/getting-started (3.302) · /blog/privacy-first-analytics (2.210) · /about (1.201)
+Top referrers: google.com (5.120) · news.ycombinator.com (2.230) · chatgpt.com (812) · github.com (640) · duckduckgo.com (301)
+Doelconversies: Signup · 312  •  Checkout · 88
 
 
-Top pagina's
-------------
-/: 12.040
-/pricing: 6.120
-/docs/getting-started: 3.302
-/blog/privacy-first-analytics: 2.210
-/about: 1.201
-
-
-
-Top referrers
--------------
-google.com: 5.120
-news.ycombinator.com: 2.230
-chatgpt.com: 812
-github.com: 640
-duckduckgo.com: 301
-
-
-
-Doelconversies
---------------
-Signup: 312
-Checkout: 88
-
-
-Volledig dashboard bekijken →: https://app.hitkeep.example/dashboard
-
-
----
-Je ontvangt deze e-mail omdat je analytics-rapporten hebt ingeschakeld.
-Voorkeuren beheren: https://app.hitkeep.example/settings
-
-
+Rapport bekijken
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
 
 
 -- 
-Gemaakt met HitKeep
-Het privacyvriendelijke single-binary analyticsplatform.
-https://hitkeep.com
-
-Colofon: https://hitkeep.com/legal/imprint/
+Je ontvangt dit geplande rapport omdat je adres op de verzendlijst staat.
+Voorkeuren beheren: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Afmelden voor dit rapport: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacybeleid: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep op sociale media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Colofon: https://hitkeep.com/legal/imprint/

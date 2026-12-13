@@ -1,33 +1,19 @@
-Subject: Je oudste HitKeep-data worden binnenkort verwijderd
+Subject: Oudere hits vervallen vanaf 6 oktober 2026 (UTC)
 
-Je oudste gegevens worden binnenkort verwijderd
-===============================================
+shop.example · Gratis abonnement
 
-Het Free-abonnement bewaart 60 dagen aan data. Vanaf October 6, 2026 worden de oudste hits van shop.example verwijderd.
+Oudere hits vervallen vanaf 6 oktober 2026 (UTC)
 
-Upgrade vóór die tijd om je volledige historie te bewaren voor trendvergelijkingen, audits en rapportages.
+Vanaf die datum zijn hits ouder dan 60 dagen niet meer beschikbaar in je dashboard.
 
-Bekijk abonnementen & upgrade: https://app.hitkeep.example/settings/billing
+Teaminstellingen openen
+https://app.hitkeep.example/admin/team
 
-Je kunt actuele data nog steeds exporteren en bekijken vanuit het dashboard.
-Dashboard openen: https://app.hitkeep.example/dashboard
-
---
-
-HitKeep is volledig open source – inclusief alle betaalde functies. Betaalde abonnementen financieren hosting en ontwikkeling.
-Wil je ons liever op een andere manier steunen? Sponsor de opensource-ontwikkeling: https://github.com/sponsors/pascalebeier
-Of vertel het gewoon door – dat helpt meer dan je denkt.
+Exporteer de gegevens die je nodig hebt vóór die datum via het dashboard.
 
 -- 
-Gemaakt met HitKeep
-Het privacyvriendelijke single-binary analyticsplatform.
-https://hitkeep.com
-
-Colofon: https://hitkeep.com/legal/imprint/
+De eerste hits van Acme Analytics vervallen binnenkort.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacybeleid: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep op sociale media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Colofon: https://hitkeep.com/legal/imprint/

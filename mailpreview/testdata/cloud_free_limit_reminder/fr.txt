@@ -1,30 +1,20 @@
-Subject: Vous avez atteint les limites de l'offre gratuite
+Subject: Votre équipe a atteint une limite de l’offre gratuite
 
-Votre équipe a atteint la limite de l'offre gratuite
-====================================================
+Acme Analytics · Offre gratuite
 
-Acme Analytics a atteint la capacité de l'offre gratuite (1 sites, 1 membres d'équipe).
+Une limite de votre offre est atteinte
 
-Passez à Pro pour ajouter des sites et des membres sans interruption.
+Vérifiez la capacité de votre équipe avant d’ajouter un site ou d’inviter quelqu’un.
 
-Voir les offres et mettre à niveau: https://app.hitkeep.example/settings/billing
+Nombre de sites autorisés: 3
+Nombre de membres autorisés: 3
 
---
-
-HitKeep est entièrement open source – y compris toutes les fonctionnalités payantes. Les offres payantes financent l'hébergement et le développement.
-Vous préférez nous soutenir autrement ? Sponsorisez le développement open source: https://github.com/sponsors/pascalebeier
-Ou parlez simplement de HitKeep autour de vous – cela aide plus que vous ne le pensez.
+Voir le résumé de l’équipe
+https://app.hitkeep.example/admin/team/overview
 
 -- 
-Propulsé par HitKeep
-La plateforme d'analytique respectueuse de la vie privée en binaire unique.
-https://hitkeep.com
-
-Mentions légales: https://hitkeep.com/legal/imprint/
+Votre espace de travail a atteint la limite de sites ou de membres.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Politique de confidentialité: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep sur les réseaux sociaux:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Mentions légales: https://hitkeep.com/legal/imprint/

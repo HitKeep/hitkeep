@@ -1293,11 +1293,18 @@ func TestHandleMailTestSuccess(t *testing.T) {
 		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
 	}
 
-	if drv.subject == "" {
-		t.Fatal("expected mail driver to have sent an email")
-	}
-	if !strings.Contains(drv.subject, "HitKeep System Test Email") {
+	if drv.subject != "HitKeep delivery test" {
 		t.Fatalf("expected test email subject, got %q", drv.subject)
+	}
+	for _, part := range []string{drv.textBody, drv.htmlBody} {
+		if !strings.Contains(part, "An administrator sent this test") || !strings.Contains(part, " UTC") {
+			t.Error("expected the delivery test to explain its origin and send time")
+		}
+		for _, forbidden := range []string{"/admin/", "/login", "token=", "password"} {
+			if strings.Contains(strings.ToLower(part), forbidden) {
+				t.Errorf("unexpected account action in delivery test: %s", forbidden)
+			}
+		}
 	}
 	if len(drv.recipients) != 1 || drv.recipients[0] != "owner@example.com" {
 		t.Fatalf("expected default recipient owner@example.com, got %#v", drv.recipients)
@@ -1306,7 +1313,10 @@ func TestHandleMailTestSuccess(t *testing.T) {
 
 func TestHandleMailTestUsesRequestedRecipient(t *testing.T) {
 	t.Parallel()
-	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
+	h, store, _, ownerID, _, _ := setupSystemTestEnv(t)
+	if err := store.UpsertUserPreferences(t.Context(), ownerID, api.UserPreferences{DefaultLocale: "de"}); err != nil {
+		t.Fatal(err)
+	}
 
 	drv := &adminTestMailDriver{}
 	h.ctx.Mailer = mailer.NewWithDriver(drv, h.ctx.Config)
@@ -1321,6 +1331,9 @@ func TestHandleMailTestUsesRequestedRecipient(t *testing.T) {
 
 	if len(drv.recipients) != 1 || drv.recipients[0] != "ops@example.com" {
 		t.Fatalf("expected requested recipient ops@example.com, got %#v", drv.recipients)
+	}
+	if drv.subject != "HitKeep-Test zur E-Mail-Zustellung" {
+		t.Fatal("expected the administrator's locale for a delivery test")
 	}
 }
 

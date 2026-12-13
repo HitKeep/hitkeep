@@ -1,33 +1,17 @@
-Subject: Behalte mehr als 60 Tage HitKeep-Daten
+Subject: Wie lange HitKeep deine Daten speichert
 
-Dein Free-Plan behält Daten 60 Tage lang
-========================================
+shop.example · Kostenloser Tarif
 
-Acme Analytics erhält Traffic von shop.example. Im Free-Plan werden Hits 60 Tage lang aufbewahrt.
+HitKeep speichert die letzten 60 Tage
 
-Upgrade, um mehr Historie für Trendvergleiche, Audits und Berichte zu behalten.
+Jeden Tag fallen ältere Hits aus dem Zeitraum. Exportiere sie vorher über das Dashboard.
 
-Tarife ansehen & upgraden: https://app.hitkeep.example/settings/billing
-
-Aktuelle Daten kannst du weiterhin im Dashboard exportieren und prüfen.
-Dashboard öffnen: https://app.hitkeep.example/dashboard
-
---
-
-HitKeep ist vollständig Open Source – einschließlich aller Bezahlfunktionen. Bezahlte Tarife finanzieren Hosting und Weiterentwicklung.
-Möchtest du uns anders unterstützen? Unterstütze die Open-Source-Entwicklung: https://github.com/sponsors/pascalebeier
-Oder erzähle einfach weiter von HitKeep – das hilft mehr, als du denkst.
+Teameinstellungen öffnen
+https://app.hitkeep.example/admin/team
 
 -- 
-Bereitgestellt von HitKeep
-Die datenschutzfreundliche Analytics-Plattform als Single Binary.
-https://hitkeep.com
-
-Impressum: https://hitkeep.com/legal/imprint/
+Diese Speicherdauer gilt für Acme Analytics.
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
 Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep auf Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Impressum: https://hitkeep.com/legal/imprint/

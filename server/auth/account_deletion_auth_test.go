@@ -448,6 +448,9 @@ func TestAccountDeletionPrimaryRequiresConfiguredFactors(t *testing.T) {
 				if mail.Code != 200 {
 					t.Fatalf("mail %d %s", mail.Code, mail.Body.String())
 				}
+				if !strings.Contains(driver.textBody, "delete your HitKeep account") || strings.Contains(driver.textBody, "Finish sign-in") {
+					t.Fatal("the email must identify the account deletion request")
+				}
 				token := extractMagicLinkToken(t, driver.textBody)
 				h.handleMFAEmailLinkVerify()(completed, httptest.NewRequest("GET", "/api/auth/mfa/email-link/verify?token="+token, nil))
 				if completed.Header().Get("Location") != "https://example.test/prefix"+target {

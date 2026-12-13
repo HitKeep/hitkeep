@@ -1,62 +1,41 @@
 Subject: Relatório Semanal de shop.example - 22-28 Set 2026
 
-Relatório de Análise do Semanal
 shop.example · 22-28 Set 2026
 
-Métricas
---------
-Visualizações de Página:    48.213 (+18%)
-Visitantes:     12.877 (−3%)
-Taxa de Rejeição:  41,3%
+As visualizações aumentaram 18%
+
+O dia de maior tráfego foi sex 25 Setembro 2026, com 8.100 visualizações.
+
+
+Visualizações de Página: 48.213 (+18%)
+Sessões: 12.877 (−3%)
+
+Visualizações diárias
+2026-09-22   5.200
+2026-09-23   6.100
+2026-09-24   7.400
+2026-09-25   8.100
+2026-09-26   7.900
+2026-09-27   6.200
+2026-09-28   7.313
+
+
+Taxa de Rejeição: 41,3%
 Duração Média: 2 min 34 s
+Principais Páginas: / (12.040) · /pricing (6.120) · /docs/getting-started (3.302) · /blog/privacy-first-analytics (2.210) · /about (1.201)
+Principais Referenciadores: google.com (5.120) · news.ycombinator.com (2.230) · chatgpt.com (812) · github.com (640) · duckduckgo.com (301)
+Conversões de Metas: Signup · 312  •  Checkout · 88
 
 
-Principais Páginas
-------------------
-/: 12.040
-/pricing: 6.120
-/docs/getting-started: 3.302
-/blog/privacy-first-analytics: 2.210
-/about: 1.201
-
-
-
-Principais Referenciadores
---------------------------
-google.com: 5.120
-news.ycombinator.com: 2.230
-chatgpt.com: 812
-github.com: 640
-duckduckgo.com: 301
-
-
-
-Conversões de Metas
--------------------
-Signup: 312
-Checkout: 88
-
-
-Ver Painel Completo →: https://app.hitkeep.example/dashboard
-
-
----
-Você recebeu este e-mail porque os relatórios de análise estão ativados.
-Gerenciar preferências: https://app.hitkeep.example/settings
-
-
+Ver relatório
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
 
 
 -- 
-Desenvolvido por HitKeep
-A plataforma de análise focada em privacidade em um único binário.
-https://hitkeep.com
-
-Aviso legal: https://hitkeep.com/legal/imprint/
+Recebe este relatório agendado porque o seu endereço consta na lista de destinatários.
+Gerenciar preferências: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Cancelar este relatório: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
 Política de privacidade: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep nas redes sociais:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Aviso legal: https://hitkeep.com/legal/imprint/

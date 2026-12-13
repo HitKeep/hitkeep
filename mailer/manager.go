@@ -2,7 +2,6 @@ package mailer
 
 import (
 	"bytes"
-	"context"
 	"embed"
 	"encoding/base64"
 	"errors"
@@ -10,16 +9,13 @@ import (
 	"html"
 	htmltpl "html/template"
 	"io/fs"
-	"math"
+	"net/url"
 	"path"
 	"strings"
+	"sync"
 	texttpl "text/template"
-	"time"
-	"unicode/utf8"
 
-	"github.com/Boostport/mjml-go"
-	"golang.org/x/text/language"
-	"golang.org/x/text/message"
+	"github.com/Notifuse/safe-mjml/mjml"
 
 	"hitkeep/config"
 	"hitkeep/mailer/drivers"
@@ -49,95 +45,28 @@ type Mailer struct {
 
 var ErrMailerDisabled = errors.New("mailer not configured")
 
-// templateFuncs contains helpers available to all email templates.
 func templateFuncsForLocale(locale string) htmltpl.FuncMap {
-	printer := message.NewPrinter(language.Make(NormalizeLocale(locale)))
 	return htmltpl.FuncMap{
-		// percentChange returns a formatted change label like "+12%" or "−3%" or "—".
-		"percentChange": func(current, prev int) string {
-			if prev == 0 {
-				if current == 0 {
-					return "—"
-				}
-				return "+100%"
-			}
-			pct := (float64(current-prev) / float64(prev)) * 100
-			if math.Abs(pct) < 0.05 {
-				return "—"
-			}
-			if pct > 0 {
-				return fmt.Sprintf("+%.0f%%", pct)
-			}
-			return fmt.Sprintf("−%.0f%%", math.Abs(pct))
-		},
-		// formatDuration formats seconds into "Xm Ys" or "Xs".
-		"formatDuration": func(seconds float64) string {
-			s := int(seconds)
-			if s >= 60 {
-				return Translatef(locale, "reports.duration_minutes_seconds", printer.Sprintf("%d", s/60), printer.Sprintf("%d", s%60))
-			}
-			return Translatef(locale, "reports.duration_seconds", printer.Sprintf("%d", s))
-		},
-		"formatInt":     func(value int) string { return printer.Sprintf("%d", value) },
-		"formatPercent": func(value float64) string { return printer.Sprintf("%.1f%%", value) },
-		// mod2 returns i % 2 for alternating row shading.
-		"mod2": func(i int) int { return i % 2 },
-		"trendBarWidth": func(values []int, index int) int {
-			if index < 0 || index >= len(values) {
-				return 0
-			}
-			maxValue := 0
-			for _, value := range values {
-				if value > maxValue {
-					maxValue = value
-				}
-			}
-			if maxValue <= 0 {
-				return 0
-			}
-			return max(2, int(math.Round(float64(values[index])/float64(maxValue)*100)))
-		},
-		"t": func(key string) string {
-			return Translate(locale, key)
-		},
-		"tf": func(key string, args ...any) string {
-			return Translatef(locale, key, args...)
-		},
-		"roleLabel": func(role string) string {
-			return RoleLabel(locale, role)
-		},
-	}
-}
-
-func textTemplateFuncsForLocale(locale string) texttpl.FuncMap {
-	htmlFuncs := templateFuncsForLocale(locale)
-	return texttpl.FuncMap{
-		"percentChange":  htmlFuncs["percentChange"],
-		"formatDuration": htmlFuncs["formatDuration"],
-		"formatInt":      htmlFuncs["formatInt"],
-		"formatPercent":  htmlFuncs["formatPercent"],
-		"mod2":           htmlFuncs["mod2"],
-		"t":              htmlFuncs["t"],
-		"tf":             htmlFuncs["tf"],
-		"roleLabel":      htmlFuncs["roleLabel"],
-		// rule underlines a plain-text heading to its visible length in any locale.
-		"rule": func(char, heading string) string {
-			return strings.Repeat(char, utf8.RuneCountInString(heading))
-		},
+		"action": mailAction,
+		"t":      func(key string) string { return Translate(locale, key) },
 	}
 }
 
 type templateContext struct {
 	Meta struct {
-		Subject string
-		Year    int
-		Locale  string
+		Subject   string
+		Preheader string
+		Footer    footer
+		Locale    string
 	}
 	Data any
 }
 
 // New creates the mailer and resolves the driver based on config.
 func New(conf *config.Config) (*Mailer, error) {
+	if _, err := operatorFooter(conf); err != nil {
+		return nil, err
+	}
 	var driver Driver
 	var err error
 
@@ -177,7 +106,7 @@ func (m *Mailer) SendWithOptions(to string, email Mailable, options SendOptions)
 		return ErrMailerDisabled
 	}
 
-	rendered, err := Render(email, RenderOptions{})
+	rendered, err := Render(email, RenderOptions{Config: m.conf})
 	if err != nil {
 		return err
 	}
@@ -193,15 +122,10 @@ func (m *Mailer) SendWithOptions(to string, email Mailable, options SendOptions)
 	}))
 }
 
-// RenderOptions controls rendering for previews and tests. The zero value
-// matches production sends.
+// RenderOptions selects the deployment identity for previews and delivery.
 type RenderOptions struct {
-	// Now stamps template metadata such as the footer year; zero uses time.Now.
-	Now time.Time
-	// Validation sets the MJML validation level; empty keeps the MJML default.
-	Validation mjml.ValidationLevel
-	// Beautify emits readable HTML instead of minified HTML.
-	Beautify bool
+	// Config supplies the deployment identity used for previews and delivery.
+	Config *config.Config
 }
 
 // Rendered is a fully rendered email, ready for a transport.
@@ -227,70 +151,155 @@ func (r Rendered) PreviewHTML() string {
 	return html
 }
 
+type actionBlock struct {
+	Label, URL string
+	Private    bool
+}
+
+// URLs come from the issuing flow. Never rewrite a signed query or route
+// it through an email analytics redirect. Self-hosted instances may use HTTP.
+func mailAction(label, destination string, private ...bool) (*actionBlock, error) {
+	if destination == "" {
+		return nil, nil
+	}
+	u, err := url.Parse(destination)
+	if err != nil || u.User != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") || strings.TrimSpace(label) == "" {
+		return nil, errors.New("invalid email action")
+	}
+	return &actionBlock{Label: label, URL: destination, Private: len(private) > 0 && private[0]}, nil
+}
+
+type footer struct {
+	Name, Contact, Privacy, Imprint string
+}
+
+func publicFooterURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil
+}
+
+func operatorFooter(c *config.Config) (footer, error) {
+	f := footer{Name: "HitKeep"}
+	if c == nil {
+		return f, nil
+	}
+	if c.CloudHosted {
+		f = footer{Name: "HitKeep Cloud", Contact: "https://hitkeep.com/support/help/", Privacy: "https://hitkeep.com/legal/privacy-policy/", Imprint: "https://hitkeep.com/legal/imprint/"}
+		if publicFooterURL(c.CloudSupportURL) {
+			f.Contact = c.CloudSupportURL
+		}
+	} else if strings.TrimSpace(c.MailFromName) != "" {
+		f.Name = strings.TrimSpace(c.MailFromName)
+	}
+	for dest, raw := range map[*string]string{&f.Contact: c.MailContactURL, &f.Privacy: c.MailPrivacyURL, &f.Imprint: c.MailImprintURL} {
+		if raw == "" {
+			continue
+		}
+		if !publicFooterURL(raw) {
+			return footer{}, errors.New("email footer links must be public HTTPS URLs without credentials")
+		}
+		*dest = raw
+	}
+	return f, nil
+}
+
+type templatePair struct {
+	html *htmltpl.Template
+	text *texttpl.Template
+}
+
+// Only successfully parsed, embedded template pairs are retained. The key
+// space is bounded by embedded filenames and normalized catalog locales.
+// Compiled MJML contains recipient data and must never enter a shared cache.
+var parsedTemplates sync.Map
+
+func templatesFor(name, locale string) (*templatePair, error) {
+	key := [2]string{name, locale}
+	if pair, ok := parsedTemplates.Load(key); ok {
+		return pair.(*templatePair), nil
+	}
+	if path.Base(name) != name || !strings.HasSuffix(name, ".mjml") || name == "layout.mjml" || strings.ContainsAny(name, "*?[]\\") {
+		return nil, wrapSendError(SendStageHTMLTemplateParse, errors.New("invalid mail template name"))
+	}
+	h, err := htmltpl.New("layout.mjml").Option("missingkey=error").Funcs(templateFuncsForLocale(locale)).ParseFS(templateFS, "templates/layout.mjml", "templates/"+name)
+	if err != nil {
+		return nil, wrapSendError(SendStageHTMLTemplateParse, err)
+	}
+	t, err := texttpl.New("layout.txt").Option("missingkey=error").Funcs(templateFuncsForLocale(locale)).ParseFS(templateFS, "templates/layout.txt", "templates/"+strings.TrimSuffix(name, ".mjml")+".txt")
+	if err != nil {
+		return nil, wrapSendError(SendStageTextTemplateParse, err)
+	}
+	pair, _ := parsedTemplates.LoadOrStore(key, &templatePair{html: h, text: t})
+	return pair.(*templatePair), nil
+}
+
+// Limit expansion before the synchronous compiler sees the message. Using a
+// writer also bounds plain-text rendering of unusually large reports.
+type renderBuffer struct{ buf bytes.Buffer }
+
+func (b *renderBuffer) Write(p []byte) (int, error) {
+	if len(p) > maxTemplateBytes-b.buf.Len() {
+		return 0, errors.New("email template exceeds size limit")
+	}
+	return b.buf.Write(p)
+}
+
+// Keep the message and its delivery controls below the Gmail clipping threshold.
+const MaxHTMLBytes = 102 * 1024
+
+const maxTemplateBytes = 512 * 1024
+
+func compileMJML(source string) (string, error) {
+	result, err := mjml.Compile(source, mjml.WithLimits(mjml.Limits{OutputSize: MaxHTMLBytes}), mjml.WithKeepComments(false))
+	if err != nil {
+		if errors.Is(err, mjml.ErrLimitExceeded) {
+			return "", mjml.ErrLimitExceeded
+		}
+		return "", errors.New("could not compile email template")
+	}
+	if len(result.Warnings) != 0 {
+		// Diagnostics can quote input. Only expose the position, not the value.
+		return "", fmt.Errorf("MJML validation failed at line %d (%d warnings)", result.Warnings[0].Line, len(result.Warnings))
+	}
+	return result.HTML, nil
+}
+
 // Render executes a mailable's MJML and plain-text templates without sending.
 func Render(email Mailable, opts RenderOptions) (Rendered, error) {
-	now := opts.Now
-	if now.IsZero() {
-		now = time.Now()
-	}
-
-	ctx := templateContext{
-		Data: email.Data(),
-	}
-	ctx.Meta.Subject = email.Subject()
-	ctx.Meta.Year = now.Year()
 	locale := defaultMailLocale
 	if localized, ok := email.(LocalizedMailable); ok {
 		locale = NormalizeLocale(localized.Locale())
 	}
+	pair, err := templatesFor(email.Template(), locale)
+	if err != nil {
+		return Rendered{}, err
+	}
+	ctx := templateContext{Data: email.Data()}
+	ctx.Meta.Subject = email.Subject()
+	if strings.ContainsAny(ctx.Meta.Subject, "\r\n") {
+		return Rendered{}, wrapSendError(SendStageHTMLTemplateExecute, errors.New("invalid email subject"))
+	}
 	ctx.Meta.Locale = locale
-
-	// Render MJML → HTML
-	htmlTmpl, err := htmltpl.New("layout.mjml").Funcs(templateFuncsForLocale(locale)).ParseFS(templateFS, "templates/layout.mjml", "templates/"+email.Template())
+	ctx.Meta.Footer, err = operatorFooter(opts.Config)
 	if err != nil {
-		return Rendered{}, wrapSendError(SendStageHTMLTemplateParse, fmt.Errorf("failed to parse html templates: %w", err))
+		return Rendered{}, wrapSendError(SendStageConfiguration, err)
 	}
-
-	var mjmlBuffer bytes.Buffer
-	if err := htmlTmpl.Execute(&mjmlBuffer, ctx); err != nil {
-		return Rendered{}, wrapSendError(SendStageHTMLTemplateExecute, fmt.Errorf("failed to execute html template: %w", err))
+	var header, source, plain renderBuffer
+	if err := pair.html.ExecuteTemplate(&header, "preheader", ctx.Data); err != nil {
+		return Rendered{}, wrapSendError(SendStageHTMLTemplateExecute, err)
 	}
-
-	// The layout's preview block is plain inbox text; expose it for previews.
-	var preheader bytes.Buffer
-	if err := htmlTmpl.ExecuteTemplate(&preheader, "preheader", ctx.Data); err != nil {
-		return Rendered{}, wrapSendError(SendStageHTMLTemplateExecute, fmt.Errorf("failed to execute preheader template: %w", err))
+	ctx.Meta.Preheader = strings.Join(strings.Fields(html.UnescapeString(header.buf.String())), " ")
+	if err := pair.html.Execute(&source, ctx); err != nil {
+		return Rendered{}, wrapSendError(SendStageHTMLTemplateExecute, err)
 	}
-
-	mjmlOptions := []mjml.ToHTMLOption{mjml.WithMinify(!opts.Beautify), mjml.WithBeautify(opts.Beautify)}
-	if opts.Validation != "" {
-		mjmlOptions = append(mjmlOptions, mjml.WithValidationLevel(opts.Validation))
-	}
-	htmlContent, err := mjml.ToHTML(context.Background(), mjmlBuffer.String(), mjmlOptions...)
+	content, err := compileMJML(source.buf.String())
 	if err != nil {
-		return Rendered{}, wrapSendError(SendStageMJMLRender, fmt.Errorf("mjml render error: %w", err))
+		return Rendered{}, wrapSendError(SendStageMJMLRender, err)
 	}
-
-	// Render plain-text
-	textTemplateName := strings.TrimSuffix(email.Template(), ".mjml") + ".txt"
-	textTmpl, err := texttpl.New("layout.txt").Funcs(textTemplateFuncsForLocale(locale)).ParseFS(templateFS, "templates/layout.txt", "templates/"+textTemplateName)
-	if err != nil {
-		return Rendered{}, wrapSendError(SendStageTextTemplateParse, fmt.Errorf("failed to parse text templates: %w", err))
+	if err := pair.text.Execute(&plain, ctx); err != nil {
+		return Rendered{}, wrapSendError(SendStageTextTemplateExecute, err)
 	}
-
-	var textBuffer bytes.Buffer
-	if err := textTmpl.Execute(&textBuffer, ctx); err != nil {
-		return Rendered{}, wrapSendError(SendStageTextTemplateExecute, fmt.Errorf("failed to execute text template: %w", err))
-	}
-
-	return Rendered{
-		Subject:   ctx.Meta.Subject,
-		Preheader: strings.Join(strings.Fields(html.UnescapeString(preheader.String())), " "),
-		Locale:    locale,
-		HTML:      htmlContent,
-		Text:      textBuffer.String(),
-		Inline:    brandImages,
-	}, nil
+	return Rendered{Subject: ctx.Meta.Subject, Preheader: ctx.Meta.Preheader, Locale: locale, HTML: content, Text: strings.TrimRight(plain.buf.String(), "\r\n") + "\n", Inline: brandImages}, nil
 }
 
 // TemplateNames lists the embedded mailable templates, excluding the layout.

@@ -1,33 +1,19 @@
-Subject: Deine ältesten HitKeep-Daten laufen bald ab
+Subject: Ab dem 6. Oktober 2026 (UTC) verfallen ältere Hits
 
-Deine ältesten Daten laufen bald ab
-===================================
+shop.example · Kostenloser Tarif
 
-Der Free-Plan speichert 60 Tage an Daten. Ab dem October 6, 2026 werden die ältesten Hits von shop.example entfernt.
+Ab dem 6. Oktober 2026 (UTC) verfallen ältere Hits
 
-Upgrade vorher, um deine gesamte Historie für Trendvergleiche, Audits und Berichte zu behalten.
+Ab diesem Datum siehst du im Dashboard keine Hits mehr, die älter als 60 Tage sind.
 
-Tarife ansehen & upgraden: https://app.hitkeep.example/settings/billing
+Teameinstellungen öffnen
+https://app.hitkeep.example/admin/team
 
-Aktuelle Daten kannst du weiterhin im Dashboard exportieren und prüfen.
-Dashboard öffnen: https://app.hitkeep.example/dashboard
-
---
-
-HitKeep ist vollständig Open Source – einschließlich aller Bezahlfunktionen. Bezahlte Tarife finanzieren Hosting und Weiterentwicklung.
-Möchtest du uns anders unterstützen? Unterstütze die Open-Source-Entwicklung: https://github.com/sponsors/pascalebeier
-Oder erzähle einfach weiter von HitKeep – das hilft mehr, als du denkst.
+Exportiere die benötigten Daten vorher über das Dashboard.
 
 -- 
-Bereitgestellt von HitKeep
-Die datenschutzfreundliche Analytics-Plattform als Single Binary.
-https://hitkeep.com
-
-Impressum: https://hitkeep.com/legal/imprint/
+Die ersten Hits für Acme Analytics verfallen bald.
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
 Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep auf Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Impressum: https://hitkeep.com/legal/imprint/

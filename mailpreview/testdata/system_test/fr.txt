@@ -1,0 +1,16 @@
+Subject: Test d’envoi de HitKeep
+
+Envoi d’e-mails
+
+Votre message de test est arrivé
+
+Vous n’avez rien à faire. Pour vérifier le délai de livraison, comparez les heures d’envoi et de réception.
+
+Envoi: 29 septembre 2026 · 08:00 UTC
+
+-- 
+Un administrateur a envoyé ce test à votre adresse.
+Northwind Studio
+Contact: https://northwind.example/help
+Politique de confidentialité: https://northwind.example/privacy
+Mentions légales: https://northwind.example/legal

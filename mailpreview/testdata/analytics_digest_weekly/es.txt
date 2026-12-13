@@ -1,38 +1,39 @@
 Subject: Tu resumen semanal de analítica - 22-28 sep 2026
 
-Resumen de analítica semanal
 22-28 sep 2026
-Cambio: Páginas vistas · Visitantes · Objetivos completados
 
-Sitio
-----------
-shop.example: 48.213 Páginas vistas (+18%), 12.877 Visitantes (−3%), 400 Objetivos completados (+5%)
-  Panel: https://app.hitkeep.example/dashboard
-blog.example.org: 912 Páginas vistas (−39%), 610 Visitantes (−32%), 0 Objetivos completados (—)
-  Panel: https://app.hitkeep.example/dashboard
-docs.a-rather-long-subdomain.example.com: 0 Páginas vistas (—), 0 Visitantes (—), 0 Objetivos completados (—)
-  Panel: https://app.hitkeep.example/dashboard
+Resumen de analítica semanal
 
-Ver panel →: https://app.hitkeep.example/dashboard
+Páginas vistas · shop.example +7.211 · blog.example.org −588. Los cambios se comparan con el periodo anterior.
+
+shop.example
+Páginas vistas   48.213 (+18%)
+Sesiones   12.877 (−3%)
+Objetivos completados   400 (+5%)
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
+
+blog.example.org
+Páginas vistas   912 (−39%)
+Sesiones   610 (−32%)
+Objetivos completados   0 (Sin actividad)
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000002&to=2026-09-28
+
+docs.a-rather-long-subdomain.example.com
+Páginas vistas   0 (Sin actividad)
+Sesiones   0 (Sin actividad)
+Objetivos completados   0 (Sin actividad)
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000003&to=2026-09-28
 
 
----
-Recibiste este correo porque tienes activados los informes de analítica.
-Administrar preferencias: https://app.hitkeep.example/settings
-
-
+Abrir el panel
+https://app.hitkeep.example/dashboard
 
 
 -- 
-Impulsado por HitKeep
-La plataforma de analítica centrada en la privacidad y en un solo binario.
-https://hitkeep.com
-
-Aviso legal: https://hitkeep.com/legal/imprint/
+Recibes este informe programado porque tu dirección está en la lista de destinatarios.
+Administrar preferencias: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Cancelar este informe: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
 Política de privacidad: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep en redes sociales:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Aviso legal: https://hitkeep.com/legal/imprint/

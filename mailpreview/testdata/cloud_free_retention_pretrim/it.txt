@@ -1,33 +1,19 @@
-Subject: I tuoi dati HitKeep più vecchi verranno presto rimossi
+Subject: I primi hit scadranno il 6 ottobre 2026 (UTC)
 
-I tuoi dati più vecchi verranno presto rimossi
-==============================================
+shop.example · Piano gratuito
 
-Il piano Free conserva 60 giorni di dati. A partire dal October 6, 2026, gli hit più vecchi di shop.example verranno rimossi.
+I primi hit scadranno il 6 ottobre 2026 (UTC)
 
-Fai upgrade prima di allora per conservare tutto lo storico per confronti di trend, audit e report.
+Da quella data gli hit più vecchi di 60 giorni non saranno più disponibili nella dashboard.
 
-Vedi i piani e fai l'upgrade: https://app.hitkeep.example/settings/billing
+Apri impostazioni del team
+https://app.hitkeep.example/admin/team
 
-Puoi comunque esportare e rivedere i dati attuali dalla dashboard.
-Apri dashboard: https://app.hitkeep.example/dashboard
-
---
-
-HitKeep è completamente open source, incluse tutte le funzionalità a pagamento. I piani a pagamento finanziano hosting e sviluppo.
-Preferisci sostenerci in un altro modo? Sponsorizza lo sviluppo open source: https://github.com/sponsors/pascalebeier
-Oppure spargi la voce: aiuta più di quanto pensi.
+Prima di allora, esporta dalla dashboard i dati che ti servono.
 
 -- 
-Offerto da HitKeep
-La piattaforma di analitica privacy-first in un unico binario.
-https://hitkeep.com
-
-Note legali: https://hitkeep.com/legal/imprint/
+I primi hit di Acme Analytics scadranno a breve.
+HitKeep Cloud
+Contatti: https://hitkeep.com/support/help/
 Informativa sulla privacy: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep sui social media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Note legali: https://hitkeep.com/legal/imprint/

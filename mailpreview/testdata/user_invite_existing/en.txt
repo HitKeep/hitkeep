@@ -1,0 +1,19 @@
+Subject: Invitation to shop.example
+
+Site invitation
+
+Access shop.example
+
+Jane Doe invited you. Sign in with this email address to accept.
+
+Sign in to accept
+https://app.hitkeep.example/login?returnUrl=%2Faccept-invite%3Ftoken%3Dpreview
+
+If you weren’t expecting this invitation, check with the sender first.
+
+-- 
+Jane Doe invited this address to shop.example.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
+Privacy Policy: https://hitkeep.com/legal/privacy-policy/
+Imprint: https://hitkeep.com/legal/imprint/

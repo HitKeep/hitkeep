@@ -1,28 +1,23 @@
-Subject: Weekly executive summary: bevestig rapporten van Acme Analytics
+Subject: Bevestig rapporten van Acme Analytics
 
-Geplande rapporten bevestigen
-=============================
+Uitnodiging voor een rapport
 
-Acme Analytics wil je het geplande rapport ‘Weekly executive summary’ sturen. Bevestig dit voordat analytische gegevens per e-mail naar je worden verzonden.
+Dit rapport per e-mail ontvangen?
+
+Acme Analytics wil je het rapport ‘Weekly executive summary’ sturen volgens het onderstaande schema.
 
 Planning: Wekelijks
 Sites: shop.example, blog.example.org
+Link geldig tot: 6 oktober 2026 · 08:00 UTC
 
-Rapportmails bevestigen: https://app.hitkeep.example/reports/confirm?token=preview
+Rapporten per e-mail bevestigen
+https://app.hitkeep.example/report-confirmation?token=preview
 
-Deze bevestigingslink verloopt over 7 dagen.
-Bevestigen maakt geen account aan en geeft geen toegang tot HitKeep of het team.
+Je meldt je alleen aan voor dit rapport. Je krijgt geen account of toegang tot het team. Negeer deze e-mail om te weigeren.
 
 -- 
-Gemaakt met HitKeep
-Het privacyvriendelijke single-binary analyticsplatform.
-https://hitkeep.com
-
-Colofon: https://hitkeep.com/legal/imprint/
+Acme Analytics heeft je adres voorgesteld als ontvanger van dit rapport.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Privacybeleid: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep op sociale media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Colofon: https://hitkeep.com/legal/imprint/

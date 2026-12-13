@@ -1,0 +1,19 @@
+Subject: Einladung zu shop.example
+
+Website-Einladung
+
+Zugriff auf shop.example
+
+Jane Doe hat dich eingeladen. Melde dich mit dieser E-Mail-Adresse an, um die Einladung anzunehmen.
+
+Anmelden und annehmen
+https://app.hitkeep.example/login?returnUrl=%2Faccept-invite%3Ftoken%3Dpreview
+
+Falls du diese Einladung nicht erwartet hast, frag zuerst beim Absender nach.
+
+-- 
+Jane Doe hat diese Adresse zu shop.example eingeladen.
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
+Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
+Impressum: https://hitkeep.com/legal/imprint/

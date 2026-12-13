@@ -144,14 +144,23 @@ func (w *CloudLifecycleWorker) processKind(ctx context.Context, kind string, now
 func cloudLifecycleMailable(kind string, recipient database.CloudLifecycleRecipient, links mailables.CloudLifecycleLinks) mailer.Mailable {
 	switch kind {
 	case database.CloudLifecycleMessageMonthlyHitWarning:
-		return mailables.NewMonthlyHitReminder(recipient.Locale, links)
+		return mailables.NewMonthlyHitReminder(recipient.Locale, mailables.CloudMonthlyHitPolicy{
+			Allowance: database.CloudFreePlanMonthlyHitLimit,
+			Warning:   database.CloudFreePlanMonthlyHitWarning,
+			PauseAt:   database.CloudFreePlanMonthlyHitPause,
+			GraceDays: database.CloudFreePlanMonthlyHitGraceDays,
+		}, links)
 	case database.CloudLifecycleMessageZeroHitDay2, database.CloudLifecycleMessageZeroHitDay6:
 		return mailables.NewCloudSetupReminder(recipient.Locale, kind == database.CloudLifecycleMessageZeroHitDay6, links)
 	case database.CloudLifecycleMessageWelcome:
+		var firstHitDomain string
+		if !recipient.FirstHitAt.IsZero() {
+			firstHitDomain = strings.TrimSpace(recipient.SiteDomain)
+		}
 		return mailables.NewCloudWelcome(
 			recipient.Locale,
 			cloudLifecycleTeamName(recipient),
-			recipient.SiteDomain,
+			firstHitDomain,
 			cloudLifecycleIsFreePlan(recipient),
 			cloudLifecycleFreeRetentionDays,
 			links,
@@ -160,7 +169,7 @@ func cloudLifecycleMailable(kind string, recipient database.CloudLifecycleRecipi
 		return mailables.NewCloudFreeRetentionReminder(
 			recipient.Locale,
 			cloudLifecycleTeamName(recipient),
-			cloudLifecycleSiteDomain(recipient),
+			recipient.SiteDomain,
 			cloudLifecycleFreeRetentionDays,
 			links,
 		)
@@ -168,9 +177,9 @@ func cloudLifecycleMailable(kind string, recipient database.CloudLifecycleRecipi
 		return mailables.NewCloudFreeRetentionPreTrim(
 			recipient.Locale,
 			cloudLifecycleTeamName(recipient),
-			cloudLifecycleSiteDomain(recipient),
+			recipient.SiteDomain,
 			cloudLifecycleFreeRetentionDays,
-			recipient.FirstHitAt.UTC().AddDate(0, 0, cloudLifecycleFreeRetentionDays).Format("2006-01-02"),
+			recipient.FirstHitAt.UTC().AddDate(0, 0, cloudLifecycleFreeRetentionDays),
 			links,
 		)
 	case database.CloudLifecycleMessageFreeLimitReminder:
@@ -192,18 +201,10 @@ func cloudLifecycleLinks(conf *config.Config) mailables.CloudLifecycleLinks {
 		docsBase = "https://hitkeep.com"
 	}
 
-	feedbackURL := strings.TrimSpace(conf.CloudSupportURL)
-	if feedbackURL == "" {
-		feedbackURL = appurl.Path(docsBase, "/support/help/")
-	}
-
 	return mailables.CloudLifecycleLinks{
 		DashboardURL: appurl.Path(conf.PublicURL, "/admin/team"),
-		UpgradeURL:   appurl.Path(conf.PublicURL, "/admin/team/overview"),
-		FundingURL:   appurl.Path(docsBase, "/support/funding/"),
+		OverviewURL:  appurl.Path(conf.PublicURL, "/admin/team/overview"),
 		DocsURL:      appurl.Path(docsBase, "/guides/introduction/"),
-		WordPressURL: appurl.Path(docsBase, "/guides/integrations/wordpress/"),
-		FeedbackURL:  feedbackURL,
 	}
 }
 
@@ -219,11 +220,4 @@ func cloudLifecycleTeamName(recipient database.CloudLifecycleRecipient) string {
 		return name
 	}
 	return "HitKeep"
-}
-
-func cloudLifecycleSiteDomain(recipient database.CloudLifecycleRecipient) string {
-	if domain := strings.TrimSpace(recipient.SiteDomain); domain != "" {
-		return domain
-	}
-	return "your site"
 }

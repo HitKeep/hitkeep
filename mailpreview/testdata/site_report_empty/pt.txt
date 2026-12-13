@@ -1,38 +1,21 @@
-Subject: Relatório Diário de new.example - 22-28 Set 2026
+Subject: Relatório Diário de new.example - 28-28 Set 2026
 
-Relatório de Análise do Diário
-new.example · 22-28 Set 2026
+new.example · 28-28 Set 2026
 
-Métricas
---------
-Visualizações de Página:    0 (—)
-Visitantes:     0 (—)
-Taxa de Rejeição:  0,0%
-Duração Média: 0 s
+Nenhuma visualização registrada
+
+Se esperava tráfego, visite uma página publicada e confira a visualização em tempo real.
 
 
-
-
-Ver Painel Completo →: https://app.hitkeep.example/dashboard
-
-
----
-Você recebeu este e-mail porque os relatórios de análise estão ativados.
-Gerenciar preferências: https://app.hitkeep.example/settings
-
-
+Abrir painel
+https://app.hitkeep.example/dashboard?from=2026-09-28&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
 
 
 -- 
-Desenvolvido por HitKeep
-A plataforma de análise focada em privacidade em um único binário.
-https://hitkeep.com
-
-Aviso legal: https://hitkeep.com/legal/imprint/
+Recebe este relatório agendado porque o seu endereço consta na lista de destinatários.
+Gerenciar preferências: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Cancelar este relatório: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
 Política de privacidade: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep nas redes sociais:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Aviso legal: https://hitkeep.com/legal/imprint/

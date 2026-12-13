@@ -1,24 +1,19 @@
 Subject: Réinitialisez votre mot de passe HitKeep
 
-Réinitialiser le mot de passe
-=============================
+Sécurité du compte
 
-Bonjour,
+Choisissez un nouveau mot de passe
 
-Nous avons reçu une demande de réinitialisation du mot de passe pour votre instance d'analytique HitKeep.
+Si vous avez demandé à réinitialiser votre mot de passe, utilisez ce lien personnel.
 
-Réinitialiser le mot de passe: https://app.hitkeep.example/reset-password?token=preview
+Réinitialiser mon mot de passe
+https://app.hitkeep.example/reset-password?token=preview
+
+Si vous n’avez rien demandé, ignorez cet e-mail. Votre mot de passe restera le même.
 
 -- 
-Propulsé par HitKeep
-La plateforme d'analytique respectueuse de la vie privée en binaire unique.
-https://hitkeep.com
-
-Mentions légales: https://hitkeep.com/legal/imprint/
+Une réinitialisation du mot de passe a été demandée pour cette adresse.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Politique de confidentialité: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep sur les réseaux sociaux:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Mentions légales: https://hitkeep.com/legal/imprint/

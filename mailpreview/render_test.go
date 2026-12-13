@@ -4,31 +4,32 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
-
-	"github.com/Boostport/mjml-go"
 
 	"hitkeep/mailer"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files in testdata")
 
-// knownViolations are lint rules current templates still break. Remove a rule
-// here once the templates are fixed; the list may only shrink.
-var knownViolations = map[string]bool{}
-
 func TestFixturesRenderCleanInEveryLocale(t *testing.T) {
 	for _, fixture := range Catalog() {
 		for _, locale := range mailer.SupportedLocales() {
 			t.Run(fixture.ID+"/"+locale, func(t *testing.T) {
 				t.Parallel()
-				rendered, err := mailer.Render(fixture.Build(locale), mailer.RenderOptions{Now: Now, Validation: mjml.Strict})
+				rendered, err := fixture.Render(locale)
 				if err != nil {
 					t.Fatalf("render: %v", err)
 				}
 				for _, problem := range Lint(rendered) {
-					if !knownViolations[problem.Rule] {
-						t.Error(problem)
+					t.Error(problem)
+				}
+				if strings.Count(rendered.Text, "\n-- \n") != 1 || strings.Contains(rendered.Text, "\n-- \n\n") {
+					t.Error("expected an RFC 3676 signature separator immediately followed by a delivery reason")
+				}
+				if fixture.ID == "site_report_external" {
+					if strings.Contains(rendered.HTML+rendered.Text, "/dashboard") || strings.Contains(rendered.HTML+rendered.Text, "/settings") || !strings.Contains(rendered.HTML, "/api/reports/unsubscribe/") {
+						t.Error("external readers should only receive unsubscribe controls")
 					}
 				}
 				golden(t, filepath.Join("testdata", fixture.ID, locale+".txt"), "Subject: "+rendered.Subject+"\n\n"+rendered.Text)
@@ -41,7 +42,7 @@ func TestFixturesMatchGoldenHTML(t *testing.T) {
 	for _, fixture := range Catalog() {
 		t.Run(fixture.ID, func(t *testing.T) {
 			t.Parallel()
-			rendered, err := mailer.Render(fixture.Build("en"), mailer.RenderOptions{Now: Now, Beautify: true})
+			rendered, err := fixture.Render("en")
 			if err != nil {
 				t.Fatalf("render: %v", err)
 			}

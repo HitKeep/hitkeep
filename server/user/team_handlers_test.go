@@ -366,14 +366,11 @@ func TestSendTeamInviteEmailFallsBackToInviterLocaleForNewRecipient(t *testing.T
 	req := withTestUser(httptest.NewRequest(http.MethodPost, "/api/user/teams/"+teamID.String()+"/members", nil), ownerID)
 	h.sendTeamInviteEmail(req, teamID, ownerID, invite)
 
-	if !strings.Contains(drv.subject, "Du wurdest eingeladen") {
+	if !strings.HasPrefix(drv.subject, "Einladung zu ") {
 		t.Fatalf("expected localized German subject, got %q", drv.subject)
 	}
-	if !strings.Contains(drv.textBody, "Du wurdest zu einem Team eingeladen") {
-		t.Fatalf("expected localized German text body, got:\n%s", drv.textBody)
-	}
-	if !strings.Contains(drv.textBody, "Passwort festlegen und Team beitreten") {
-		t.Fatalf("expected localized German CTA, got:\n%s", drv.textBody)
+	if !strings.Contains(drv.textBody, "Mitglied") || !strings.Contains(drv.textBody, "Passwort festlegen und annehmen") {
+		t.Fatal("expected a German team role and password setup instructions")
 	}
 	if !strings.Contains(drv.textBody, "https://www.example.net/hitkeep/accept-invite?token=") {
 		t.Fatalf("expected invite link to use prefixed public URL, got:\n%s", drv.textBody)
@@ -386,11 +383,11 @@ func TestSendTeamInviteEmailHonorsRecipientLocale(t *testing.T) {
 		name, inviterLocale, recipientLocale, subject string
 		placeholder                                   bool
 	}{
-		{"known explicit English", "de", "en", "You've been added", false},
-		{"known explicit German", "en", "de", "Du wurdest zu", false},
-		{"known default English", "de", "", "You've been added", false},
-		{"placeholder explicit English", "de", "en", "You're invited to join", true},
-		{"placeholder inviter fallback", "de", "", "Du wurdest eingeladen", true},
+		{"known explicit English", "de", "en", "Invitation to ", false},
+		{"known explicit German", "en", "de", "Einladung zu ", false},
+		{"known default English", "de", "", "Invitation to ", false},
+		{"placeholder explicit English", "de", "en", "Invitation to ", true},
+		{"placeholder inviter fallback", "de", "", "Einladung zu ", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h, store, ownerID := setupUserSecurityTestEnv(t)
@@ -467,8 +464,8 @@ func TestSendTeamInviteEmailRoutesExistingUsersThroughLogin(t *testing.T) {
 	if !strings.Contains(drv.textBody, "https://www.example.net/hitkeep/login?returnUrl=%2Faccept-invite%3Ftoken%3D") {
 		t.Fatalf("expected existing user invite link to route through login, got:\n%s", drv.textBody)
 	}
-	if strings.Contains(drv.textBody, "Passwort festlegen") {
-		t.Fatalf("expected existing user invite copy not to ask for password setup, got:\n%s", drv.textBody)
+	if !strings.Contains(drv.textBody, "Sign in to accept") || strings.Contains(drv.textBody, "Set password") {
+		t.Fatal("expected the existing user to sign in and accept the team invitation")
 	}
 }
 

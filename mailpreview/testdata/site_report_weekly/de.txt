@@ -1,62 +1,41 @@
 Subject: Wöchentlicher Bericht für shop.example - 22.-28. September 2026
 
-Wöchentlicher Analytics-Bericht
 shop.example · 22.-28. September 2026
 
-Kennzahlen
-----------
-Seitenaufrufe:    48.213 (+18%)
-Besucher:     12.877 (−3%)
-Absprungrate:  41,3%
+Seitenaufrufe um 18% gestiegen
+
+Am Fr 25. September 2026 gab es mit 8.100 die meisten Seitenaufrufe.
+
+
+Seitenaufrufe: 48.213 (+18%)
+Sitzungen: 12.877 (−3%)
+
+Seitenaufrufe pro Tag
+2026-09-22   5.200
+2026-09-23   6.100
+2026-09-24   7.400
+2026-09-25   8.100
+2026-09-26   7.900
+2026-09-27   6.200
+2026-09-28   7.313
+
+
+Absprungrate: 41,3%
 Durchschn. Dauer: 2 Min. 34 Sek.
+Top-Seiten: / (12.040) · /pricing (6.120) · /docs/getting-started (3.302) · /blog/privacy-first-analytics (2.210) · /about (1.201)
+Top-Referrer: google.com (5.120) · news.ycombinator.com (2.230) · chatgpt.com (812) · github.com (640) · duckduckgo.com (301)
+Zielabschlüsse: Signup · 312  •  Checkout · 88
 
 
-Top-Seiten
-----------
-/: 12.040
-/pricing: 6.120
-/docs/getting-started: 3.302
-/blog/privacy-first-analytics: 2.210
-/about: 1.201
-
-
-
-Top-Referrer
-------------
-google.com: 5.120
-news.ycombinator.com: 2.230
-chatgpt.com: 812
-github.com: 640
-duckduckgo.com: 301
-
-
-
-Zielabschlüsse
---------------
-Signup: 312
-Checkout: 88
-
-
-Vollständiges Dashboard ansehen →: https://app.hitkeep.example/dashboard
-
-
----
-Du hast diese E-Mail erhalten, weil Analytics-Berichte für dich aktiviert sind.
-Einstellungen verwalten: https://app.hitkeep.example/settings
-
-
+Bericht ansehen
+https://app.hitkeep.example/dashboard?from=2026-09-22&report=true&site=00000000-0000-0000-0000-000000000001&to=2026-09-28
 
 
 -- 
-Bereitgestellt von HitKeep
-Die datenschutzfreundliche Analytics-Plattform als Single Binary.
-https://hitkeep.com
-
-Impressum: https://hitkeep.com/legal/imprint/
+Du erhältst diesen geplanten Bericht, weil deine Adresse in der Empfängerliste steht.
+Einstellungen verwalten: https://app.hitkeep.example/settings/reports?report=00000000-0000-0000-0000-000000000001
+Diesen Bericht abbestellen: https://app.hitkeep.example/api/reports/unsubscribe/preview
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
 Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep auf Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Impressum: https://hitkeep.com/legal/imprint/

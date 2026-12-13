@@ -1,28 +1,23 @@
-Subject: Weekly executive summary: confirme os relatórios de Acme Analytics
+Subject: Confirme o envio dos relatórios de Acme Analytics
 
-Confirmar relatórios agendados
-==============================
+Convite para receber um relatório
 
-Acme Analytics pretende enviar-lhe o relatório agendado «Weekly executive summary». Confirme antes de receber dados analíticos por e-mail.
+Quer receber este relatório por e-mail?
+
+Acme Analytics convidou você para receber o relatório “Weekly executive summary” com a frequência abaixo.
 
 Agendamento: Semanal
 Sites: shop.example, blog.example.org
+O link expira em: 6 Outubro 2026 · 08:00 UTC
 
-Confirmar e-mails de relatórios: https://app.hitkeep.example/reports/confirm?token=preview
+Confirmar recebimento de relatórios
+https://app.hitkeep.example/report-confirmation?token=preview
 
-Este link de confirmação expira dentro de 7 dias.
-A confirmação não cria uma conta nem concede acesso ao HitKeep ou à equipa.
+A confirmação ativa apenas o envio deste relatório. Ela não cria uma conta nem dá acesso à equipe. Para recusar, ignore este e-mail.
 
 -- 
-Desenvolvido por HitKeep
-A plataforma de análise focada em privacidade em um único binário.
-https://hitkeep.com
-
-Aviso legal: https://hitkeep.com/legal/imprint/
+Acme Analytics indicou seu endereço para receber este relatório.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
 Política de privacidade: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep nas redes sociais:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Aviso legal: https://hitkeep.com/legal/imprint/

@@ -1,0 +1,19 @@
+Subject: Convite para shop.example
+
+Convite para um site
+
+Acesse shop.example
+
+Jane Doe convidou você. Entre com este endereço de e-mail para aceitar o convite.
+
+Entrar para aceitar
+https://app.hitkeep.example/login?returnUrl=%2Faccept-invite%3Ftoken%3Dpreview
+
+Se não esperava este convite, confirme primeiro com quem o enviou.
+
+-- 
+Jane Doe enviou a este endereço um convite para shop.example.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
+Política de privacidade: https://hitkeep.com/legal/privacy-policy/
+Aviso legal: https://hitkeep.com/legal/imprint/

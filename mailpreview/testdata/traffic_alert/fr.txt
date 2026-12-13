@@ -1,19 +1,21 @@
-Subject: Baisse du trafic · shop.example
+Subject: Baisse du trafic sur shop.example
 
-Baisse du trafic · shop.example
+shop.example · Alerte de trafic
 
-30 pages vues, 90 attendues
+Moins de pages vues que prévu
+
+Vérifiez que le script de suivi se charge sur le site en ligne, puis comparez les sources de trafic.
+
+Pages vues enregistrées: 30
+Pages vues attendues: 90
+
+Période: 29 septembre 2026 · 07:00–08:00 UTC
+
+La valeur attendue correspond à la médiane des mêmes heures au cours des semaines précédentes.
 
 -- 
-Propulsé par HitKeep
-La plateforme d'analytique respectueuse de la vie privée en binaire unique.
-https://hitkeep.com
-
-Mentions légales: https://hitkeep.com/legal/imprint/
+Les alertes par e-mail sont activées pour shop.example.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
 Politique de confidentialité: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep sur les réseaux sociaux:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Mentions légales: https://hitkeep.com/legal/imprint/

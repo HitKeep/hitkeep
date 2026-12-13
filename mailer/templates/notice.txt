@@ -1,0 +1,15 @@
+{{ define "content" -}}
+{{ with .Context }}{{ . }}
+
+{{ end }}{{ .Title }}{{ with .Body }}
+
+{{ . }}{{ end }}{{ if .Bars }}
+{{ template "bars" .Bars }}{{ end }}{{ if .Facts }}
+{{ template "facts" .Facts }}{{ end }}{{ if .ActionURL }}
+{{ template "action" (action .ActionLabel .ActionURL .Private) }}{{ end }}{{ with .Closing }}
+
+{{ . }}{{ end }}
+{{- end }}
+
+{{ define "delivery" }}{{ .Reason }}
+{{ end }}

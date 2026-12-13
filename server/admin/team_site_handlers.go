@@ -304,8 +304,10 @@ func (h *handler) handleAddSiteMember() http.HandlerFunc {
 		inviteToken := resolvedUser.inviteToken
 
 		siteLabel := siteID.String()
+		siteName := ""
 		if site, siteErr := h.ctx.Store.GetSiteByID(r.Context(), siteID); siteErr == nil && site != nil && strings.TrimSpace(site.Domain) != "" {
 			siteLabel = site.Domain
+			siteName = site.Domain
 		}
 		previousRole := ""
 		if members, membersErr := h.ctx.Store.GetSiteMembers(r.Context(), siteID); membersErr == nil {
@@ -346,27 +348,25 @@ func (h *handler) handleAddSiteMember() http.HandlerFunc {
 		})
 
 		if inviteToken != "" && h.ctx.Mailer != nil {
-			site, err := h.ctx.Store.GetSiteByID(r.Context(), siteID)
-			siteName := "Unknown Site"
-			if err == nil && site != nil {
-				siteName = site.Domain
-			}
-
 			inviter, err := h.ctx.Store.GetUserByID(r.Context(), actorID)
-			inviterName := "Someone"
+			inviterName := ""
 			if err == nil && inviter != nil {
 				inviterName = inviter.Email
 			}
 
 			locale := "en"
-			if actorID != uuid.Nil {
-				if resolvedLocale, err := h.ctx.Store.GetUserLocale(r.Context(), actorID); err == nil && strings.TrimSpace(resolvedLocale) != "" {
+			localeOwner := userID
+			if resolvedUser.requiresPasswordSetup {
+				localeOwner = actorID
+			}
+			if localeOwner != uuid.Nil {
+				if resolvedLocale, err := h.ctx.Store.GetUserLocale(r.Context(), localeOwner); err == nil && strings.TrimSpace(resolvedLocale) != "" {
 					locale = resolvedLocale
 				}
 			}
 
 			inviteLink := siteInviteLink(h.ctx.Config.PublicURL, inviteToken, resolvedUser.requiresPasswordSetup)
-			err = h.ctx.Mailer.Send(email, mailables.NewUserInvite(inviteLink, siteName, inviterName, locale))
+			err = h.ctx.Mailer.Send(email, mailables.NewUserInvite(inviteLink, siteName, inviterName, resolvedUser.requiresPasswordSetup, locale))
 			if err != nil {
 				details := mailer.DescribeError(err)
 				shared.LoggerFromContext(r.Context()).Warn("Failed to send invite email", "error_code", "smtp_send_failed", "error_stage", details.Stage, "error_kind", details.Kind, "error_message", details.Message, "smtp_code", details.SMTPCode)

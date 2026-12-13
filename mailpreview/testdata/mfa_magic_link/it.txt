@@ -1,26 +1,21 @@
-Subject: Completa il tuo accesso a HitKeep
+Subject: Completa l’accesso a HitKeep
 
-Completa l'accesso
-==================
+Sicurezza dell’account
 
-Ciao,
+Completa l’accesso
 
-Abbiamo ricevuto una richiesta per completare l'accesso al tuo account HitKeep.
+Usa questo link personale per completare l’accesso. Non condividerlo.
 
-Completa l'accesso: https://app.hitkeep.example/mfa/magic?token=preview
+Scadenza del link: 29 settembre 2026 · 08:04 UTC
 
-Questo link di accesso scade tra 15 minuti.
+Completa l’accesso
+https://app.hitkeep.example/api/auth/mfa/email-link/verify?token=preview
+
+Se non hai tentato di accedere, non aprire il link.
 
 -- 
-Offerto da HitKeep
-La piattaforma di analitica privacy-first in un unico binario.
-https://hitkeep.com
-
-Note legali: https://hitkeep.com/legal/imprint/
+È stato richiesto un link di accesso per il tuo account.
+HitKeep Cloud
+Contatti: https://hitkeep.com/support/help/
 Informativa sulla privacy: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep sui social media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Note legali: https://hitkeep.com/legal/imprint/

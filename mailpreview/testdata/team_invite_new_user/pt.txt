@@ -1,28 +1,21 @@
-Subject: Você foi convidado para se juntar a Acme Analytics no HitKeep
+Subject: Convite para Acme Analytics
 
-Você foi convidado para se juntar a uma equipe
-==============================================
+Convite para uma equipe
 
-Olá,
+Entre em Acme Analytics
 
-Jane Doe convidou você para se juntar a Acme Analytics no HitKeep como membro.
+Jane Doe convidou você. Crie uma senha para aceitar o convite.
 
-Você precisará criar uma senha para ativar sua conta antes de poder acessar a equipe.
+Função: Membro
 
-Crie uma senha para ativar sua conta e se juntar a esta equipe.
+Criar senha e aceitar
+https://app.hitkeep.example/accept-invite?token=preview
 
-Definir Senha e Entrar na Equipe: https://app.hitkeep.example/accept-invite?token=preview
+Se não esperava este convite, confirme primeiro com quem o enviou.
 
 -- 
-Desenvolvido por HitKeep
-A plataforma de análise focada em privacidade em um único binário.
-https://hitkeep.com
-
-Aviso legal: https://hitkeep.com/legal/imprint/
+Jane Doe enviou a este endereço um convite para Acme Analytics.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
 Política de privacidade: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep nas redes sociais:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Aviso legal: https://hitkeep.com/legal/imprint/

@@ -1,28 +1,21 @@
-Subject: Du wurdest eingeladen, Acme Analytics auf HitKeep beizutreten
+Subject: Einladung zu Acme Analytics
 
-Du wurdest zu einem Team eingeladen
-===================================
+Teameinladung
 
-Hallo,
+Tritt Acme Analytics bei
 
-Jane Doe hat dich eingeladen, dem Team Acme Analytics auf HitKeep als Mitglied beizutreten.
+Jane Doe hat dich eingeladen. Lege ein Passwort fest, um die Einladung anzunehmen.
 
-Du musst zuerst ein Passwort erstellen, bevor du auf das Team zugreifen kannst.
+Rolle: Mitglied
 
-Erstelle ein Passwort, um dein Konto zu aktivieren und diesem Team beizutreten.
+Passwort festlegen und annehmen
+https://app.hitkeep.example/accept-invite?token=preview
 
-Passwort festlegen und Team beitreten: https://app.hitkeep.example/accept-invite?token=preview
+Falls du diese Einladung nicht erwartet hast, frag zuerst beim Absender nach.
 
 -- 
-Bereitgestellt von HitKeep
-Die datenschutzfreundliche Analytics-Plattform als Single Binary.
-https://hitkeep.com
-
-Impressum: https://hitkeep.com/legal/imprint/
+Jane Doe hat diese Adresse zu Acme Analytics eingeladen.
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
 Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep auf Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Impressum: https://hitkeep.com/legal/imprint/

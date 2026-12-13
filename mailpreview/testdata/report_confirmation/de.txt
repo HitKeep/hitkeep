@@ -1,28 +1,23 @@
-Subject: Weekly executive summary: Berichte von Acme Analytics bestätigen
+Subject: Berichte von Acme Analytics bestätigen
 
-Geplante Berichte bestätigen
-============================
+Einladung zum Berichtsabo
 
-Acme Analytics möchte dir den geplanten Bericht „Weekly executive summary“ senden. Bestätige dies, bevor Analysedaten per E-Mail an dich gesendet werden.
+Diesen Bericht per E-Mail erhalten?
+
+Acme Analytics möchte dir den Bericht „Weekly executive summary“ nach folgendem Zeitplan senden.
 
 Zeitplan: Wöchentlich
 Websites: shop.example, blog.example.org
+Link gültig bis: 6. Oktober 2026 · 08:00 UTC
 
-Berichts-E-Mails bestätigen: https://app.hitkeep.example/reports/confirm?token=preview
+Berichtsabo bestätigen
+https://app.hitkeep.example/report-confirmation?token=preview
 
-Dieser Bestätigungslink läuft in 7 Tagen ab.
-Durch die Bestätigung wird kein Konto erstellt und kein Zugriff auf HitKeep oder das Team gewährt.
+Die Bestätigung gilt nur für diesen Bericht. Du erhältst weder ein Konto noch Teamzugriff. Wenn du ablehnen möchtest, ignoriere diese E-Mail.
 
 -- 
-Bereitgestellt von HitKeep
-Die datenschutzfreundliche Analytics-Plattform als Single Binary.
-https://hitkeep.com
-
-Impressum: https://hitkeep.com/legal/imprint/
+Acme Analytics hat deine Adresse für den Empfang des Berichts vorgeschlagen.
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
 Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
-
-HitKeep auf Social Media:
-GitHub: https://github.com/HitKeep/hitkeep
-LinkedIn: https://www.linkedin.com/company/hitkeep
-X: https://x.com/gethitkeep
-Bluesky: https://bsky.app/profile/hitkeep.com
+Impressum: https://hitkeep.com/legal/imprint/

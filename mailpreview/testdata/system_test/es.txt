@@ -1,0 +1,16 @@
+Subject: Prueba de entrega de HitKeep
+
+Entrega de correo
+
+Tu mensaje de prueba ha llegado
+
+No necesitas hacer nada. Para comprobar si hubo retrasos, compara la hora de envío con la de recepción.
+
+Enviado: 29 sep 2026 · 08:00 UTC
+
+-- 
+Un administrador envió esta prueba a tu dirección.
+Northwind Studio
+Contacto: https://northwind.example/help
+Política de privacidad: https://northwind.example/privacy
+Aviso legal: https://northwind.example/legal

@@ -1,0 +1,21 @@
+Subject: Possível interrupção em shop.example
+
+shop.example · Alerta de tráfego
+
+Nenhuma visualização registrada
+
+Abra uma página publicada e confira a visualização em tempo real. Um período sem atividade por si só não confirma uma interrupção.
+
+Visualizações registradas: 0
+Visualizações esperadas: 800
+
+Período: 29 Setembro 2026 · 07:00–08:00 UTC
+
+O valor esperado é a mediana dos mesmos horários nas semanas anteriores.
+
+-- 
+Os alertas por e-mail estão ativados para shop.example.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
+Política de privacidade: https://hitkeep.com/legal/privacy-policy/
+Aviso legal: https://hitkeep.com/legal/imprint/
