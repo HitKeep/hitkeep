@@ -14,7 +14,7 @@ func openAPIV1IntegrationPaths() map[string]any {
 			"post": op([]string{"Integrations"}, "Start Google Search Console OAuth", "Creates a state-bound read-only Google Search Console OAuth URL for the team.", secCookie(), []any{paramRef("#/components/parameters/teamID")},
 				jsonBody(map[string]any{
 					"type":       "object",
-					"properties": map[string]any{"return_path": map[string]any{"type": "string"}},
+					"properties": map[string]any{"return_path": map[string]any{"type": "string", "description": "Accepted for compatibility. Web callbacks always return to the Search Console Connection tab."}},
 				}),
 				map[string]any{
 					"200": jsonSchemaResp("Google Search Console OAuth URL", map[string]any{
@@ -79,12 +79,15 @@ func openAPIV1IntegrationPaths() map[string]any {
 		"/api/integrations/google-search-console/oauth/callback": map[string]any{
 			"get": op([]string{"Integrations"}, "Complete Google Search Console OAuth", "Completes the authenticated Google Search Console OAuth callback.", secCookie(), []any{
 				map[string]any{"name": "state", "in": "query", "required": true, "schema": map[string]any{"type": "string"}},
-				map[string]any{"name": "code", "in": "query", "required": true, "schema": map[string]any{"type": "string"}},
+				map[string]any{"name": "code", "in": "query", "description": "Authorization code on success.", "schema": map[string]any{"type": "string"}},
+				map[string]any{"name": "error", "in": "query", "description": "Provider failure or cancellation.", "schema": map[string]any{"type": "string"}},
 			}, nil,
 				map[string]any{
-					"302": desc("Redirects to the integration page."),
+					"302": desc("Valid web state redirects to /search-console?tab=connection with oauth=connected, cancelled, denied or failed."),
+					"303": desc("Returns to native management after a successful native connection."),
+					"403": errResp("Native management access denied"),
 					"400": errResp("Invalid OAuth state or callback"),
-					"502": errResp("OAuth exchange failed"),
+					"502": errResp("Native OAuth exchange failed"),
 				}),
 		},
 	}

@@ -2,7 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { MenuItem } from '@openng/optimus-ui/api';
-import { INSTANCE_CAPABILITIES, TEAM_CAPABILITIES } from '@core/access/capabilities';
+import { INSTANCE_CAPABILITIES, SITE_CAPABILITIES, TEAM_CAPABILITIES } from '@core/access/capabilities';
+import { SiteService } from '@features/sites/services/site.service';
 import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
 import { PermissionService } from '@services/permission.service';
 import { ShareService } from '@services/share.service';
@@ -40,7 +41,7 @@ describe('SidebarMenuService', () => {
                                 integration: 'Integration',
                                 apiClients: 'API Clients',
                                 apiReference: 'API Reference',
-                                googleSearchConsole: 'Google Search Console',
+                                googleSearchConsole: 'Search Console',
                                 account: 'Account',
                                 emailReports: 'Email Reports',
                                 resources: 'Resources',
@@ -89,11 +90,33 @@ describe('SidebarMenuService', () => {
         const items = service.desktopItems();
         const labels = flattenLabels(items);
 
-        expect(labels).toContain('Google Search Console');
+        expect(labels).not.toContain('Search Console');
         expect(labels).toContain('System Status');
         expect(labels).toContain('System Settings');
         expect(labels).toContain('Team');
         expect(findByLabel(items, 'Support')?.url).toBe('https://support.example.test');
+    });
+
+    it('shows Search Console under Analytics for a site viewer and removes it on access loss or sharing', () => {
+        TestBed.inject(SiteService).applySites([{ id: 'site-1', user_id: 'user-1', domain: 'example.org', created_at: '2026-01-01T00:00:00Z' }]);
+        const grant = (view: boolean) =>
+            permissions.applyPermissions({
+                instance_role: 'user',
+                permissions: {},
+                site_capabilities: { 'site-1': view ? [SITE_CAPABILITIES.view] : [] },
+                active_team_role: 'member',
+                active_team_capabilities: []
+            });
+        grant(true);
+        const items = service.desktopItems();
+        expect(findByLabel(items, 'Analytics')?.items?.find((item) => item.label === 'Search Console')?.routerLink).toBe('/search-console');
+        expect(findByLabel(items, 'Integration')?.items?.some((item) => item.label === 'Search Console')).toBe(false);
+        expect(findByLabel(service.searchableItems(), 'Search Console')?.routerLink).toBe('/search-console');
+        grant(false);
+        expect(findByLabel(service.desktopItems(), 'Search Console')).toBeUndefined();
+        grant(true);
+        share.setToken('public-token');
+        expect(findByLabel(service.searchableItems(), 'Search Console')).toBeUndefined();
     });
 
     it('lists the team overview as an unlabeled section above Analytics', () => {
@@ -182,7 +205,7 @@ describe('SidebarMenuService', () => {
 
         const labels = flattenLabels(service.desktopItems());
 
-        expect(labels).not.toContain('Google Search Console');
+        expect(labels).not.toContain('Search Console');
         expect(labels).not.toContain('Administration');
         expect(labels).not.toContain('Support');
     });

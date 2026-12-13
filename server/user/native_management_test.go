@@ -430,7 +430,7 @@ func TestGoogleSearchConsoleOrdinaryCallbackRechecksRoleAfterExchange(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.Code != 403 || connection != nil {
+	if out.Code != 302 || !strings.HasSuffix(out.Header().Get("Location"), "/search-console?tab=connection&oauth=denied") || connection != nil {
 		t.Fatalf("stale web callback persisted: status=%d connection=%v", out.Code, connection != nil)
 	}
 }
@@ -449,7 +449,7 @@ func TestGoogleSearchConsoleOrdinaryCallbackPreservesConfiguredPrefix(t *testing
 	r := withTestUser(httptest.NewRequest("GET", "/api/integrations/google-search-console/oauth/callback?state="+state+"&code=fixture", nil), id)
 	out := httptest.NewRecorder()
 	h.handleGoogleSearchConsoleCallback()(out, r)
-	if out.Code != 302 || out.Header().Get("Location") != "https://example.test/prefix/integration/google-search-console?tab=properties" {
+	if out.Code != 302 || out.Header().Get("Location") != "https://example.test/prefix/search-console?tab=connection&oauth=connected" {
 		t.Fatalf("prefix return=%d %s", out.Code, out.Header().Get("Location"))
 	}
 }

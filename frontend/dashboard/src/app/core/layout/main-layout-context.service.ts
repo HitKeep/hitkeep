@@ -222,7 +222,7 @@ export class MainLayoutContextService {
 
     private redirectIfTeamAdminAccessWasLost() {
         const currentURL = this.router.routerState.snapshot.url;
-        if ((currentURL.startsWith('/admin/team') || currentURL.startsWith('/integration/google-search-console')) && !this.isTeamAdmin()) {
+        if (currentURL.startsWith('/admin/team') && !this.isTeamAdmin()) {
             this.router.navigateByUrl('/dashboard');
         }
     }

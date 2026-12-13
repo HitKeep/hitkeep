@@ -15,6 +15,7 @@ import { StatsService } from '@features/analytics/services/stats.service';
 import { AnalyticsService } from '@core/services/analytics.service';
 import { HitService } from '@features/hits/services/hit.service';
 import { TrafficRecordsCard } from '@features/hits/components/traffic-records-card';
+import { PermissionService } from '@services/permission.service';
 import { TeamService } from '@services/team.service';
 import { OnboardingService } from '@services/onboarding.service';
 import { RealtimeEvent, RealtimeService } from '@services/realtime.service';
@@ -1250,7 +1251,8 @@ describe('Dashboard', () => {
         expect(statsService.fetchStats).toHaveBeenCalledTimes(1);
     });
 
-    it('should refresh Search Console drilldown data from the shared dashboard refresh action', async () => {
+    it('should refresh Search Console summary data from the shared dashboard refresh action', async () => {
+        TestBed.inject(PermissionService).applyPermissions({ instance_role: 'user', permissions: { 'site-1': 'viewer' } });
         const siteService = TestBed.inject(SiteService);
         const statsService = TestBed.inject(StatsService);
         const hitService = TestBed.inject(HitService);
@@ -1303,11 +1305,12 @@ describe('Dashboard', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        expect(searchConsoleService.getSiteMapping).not.toHaveBeenCalled();
+        expect(searchConsoleService.getSiteMapping).toHaveBeenCalledTimes(1);
         expect(searchConsoleService.getOverview).toHaveBeenCalledTimes(1);
     });
 
     it('should render Search Console data for a mapped site even when HitKeep has no hits', async () => {
+        TestBed.inject(PermissionService).applyPermissions({ instance_role: 'user', permissions: { 'site-1': 'viewer' } });
         const siteService = TestBed.inject(SiteService);
         const statsService = TestBed.inject(StatsService);
         const hitService = TestBed.inject(HitService);
@@ -1376,74 +1379,6 @@ describe('Dashboard', () => {
                 average_position: 3.4
             })
         );
-        searchConsoleService.getSeries.mockReturnValue(
-            of({
-                data_source: 'google_search_console',
-                series: [
-                    {
-                        date: '2026-05-01',
-                        clicks: 24,
-                        impressions: 180,
-                        ctr: 0.1333,
-                        average_position: 3.4
-                    }
-                ]
-            })
-        );
-        searchConsoleService.getQueries.mockReturnValue(
-            of({
-                data_source: 'google_search_console',
-                rows: [
-                    {
-                        value: 'privacy analytics',
-                        clicks: 24,
-                        impressions: 180,
-                        ctr: 0.1333,
-                        average_position: 3.4
-                    }
-                ]
-            })
-        );
-        searchConsoleService.getPages.mockReturnValue(
-            of({
-                data_source: 'google_search_console',
-                rows: [
-                    {
-                        value: 'https://example.com/pricing',
-                        clicks: 10,
-                        impressions: 90,
-                        ctr: 0.1111,
-                        average_position: 4.1
-                    }
-                ]
-            })
-        );
-        searchConsoleService.getBreakdown.mockImplementation((_siteID: string, dimension: string) =>
-            of({
-                data_source: 'google_search_console',
-                rows:
-                    dimension === 'country'
-                        ? [
-                              {
-                                  value: 'usa',
-                                  clicks: 14,
-                                  impressions: 100,
-                                  ctr: 0.14,
-                                  average_position: 3
-                              }
-                          ]
-                        : [
-                              {
-                                  value: 'desktop',
-                                  clicks: 12,
-                                  impressions: 80,
-                                  ctr: 0.15,
-                                  average_position: 2.8
-                              }
-                          ]
-            })
-        );
-
         siteService.activeSite.set({
             id: 'site-1',
             user_id: 'user-1',
@@ -1454,14 +1389,21 @@ describe('Dashboard', () => {
         await fixture.whenStable();
         fixture.detectChanges();
 
-        expect(fixture.nativeElement.textContent).toContain('privacy analytics');
-        clickTab('searchConsole.sections.topPages');
-        expect(fixture.nativeElement.textContent).toContain('/pricing');
+        const summary = fixture.nativeElement.querySelector('[data-testid="search-console-summary"]');
+        expect(summary.textContent).toContain('24');
+        expect(summary.textContent).toContain('180');
+        expect(summary.querySelector('a')?.getAttribute('href')).toContain('/search-console?tab=performance');
+        expect(summary.querySelector('app-series-chart, app-metric-card-group')).toBeNull();
+        expect(searchConsoleService.getSeries).not.toHaveBeenCalled();
+        expect(searchConsoleService.getQueries).not.toHaveBeenCalled();
+        expect(searchConsoleService.getPages).not.toHaveBeenCalled();
+        expect(searchConsoleService.getBreakdown).not.toHaveBeenCalled();
         expect(searchConsoleService.getOverview).toHaveBeenCalled();
         expect(hitService.hits()).toEqual([]);
     });
 
     it('should render Search Console after the primary dashboard sections', async () => {
+        TestBed.inject(PermissionService).applyPermissions({ instance_role: 'user', permissions: { 'site-1': 'viewer' } });
         const siteService = TestBed.inject(SiteService);
         const statsService = TestBed.inject(StatsService);
         const hitService = TestBed.inject(HitService);

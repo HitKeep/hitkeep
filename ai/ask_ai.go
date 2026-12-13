@@ -697,7 +697,7 @@ func normalizeDashboardRoutePath(raw string, allowQueryOrFragment bool) string {
 	allowed := []string{
 		"/dashboard", "/events", "/ecommerce", "/web-vitals", "/ai-agents", "/ai-visibility",
 		"/opportunities", "/goals", "/funnels", "/utm", "/utm/builder",
-		"/utm/qr-codes", "/import-export", "/integration/google-search-console",
+		"/utm/qr-codes", "/import-export", "/search-console", "/integration/google-search-console",
 	}
 	if !slices.Contains(allowed, path) {
 		return ""

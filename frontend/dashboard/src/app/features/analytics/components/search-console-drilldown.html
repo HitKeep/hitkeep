@@ -1,57 +1,107 @@
-@if (error() || visible() || setupVisible()) {
-<p-card class="search-console-drilldown surface-card border border-surface-200 shadow-sm dark:border-surface-700" data-testid="search-console-drilldown">
-    <div class="search-console-drilldown__header">
-        <div class="search-console-drilldown__title-wrap">
-            <i class="pi pi-search search-console-drilldown__title-icon" aria-hidden="true"></i>
-            <div class="min-w-0">
-                <h3 class="search-console-drilldown__title">{{ "searchConsole.title" | transloco }}</h3>
-                <p class="search-console-drilldown__description">{{ "searchConsole.description" | transloco }}</p>
+<ng-template #unavailable><p class="text-sm text-muted-color">{{ 'searchConsole.states.error' | transloco }}</p></ng-template>
+@if (scope() && active()) { @if (loading()) {
+<span role="status" [class.sr-only]="validated() || compact()">{{ 'searchConsole.states.loading' | transloco }}</span>
+}
+<div class="min-w-0 [overflow-wrap:anywhere]" [attr.aria-busy]="loading()" [attr.data-testid]="compact() ? 'search-console-summary' : 'search-console-drilldown'">
+    @if (compact()) {
+    <section class="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-border border border-surface bg-surface-0 px-4 py-3 dark:bg-surface-900" aria-labelledby="search-console-summary-title">
+        <h3 id="search-console-summary-title" class="flex items-center gap-2 text-base font-semibold"><i class="pi pi-search text-primary" aria-hidden="true"></i>{{ 'searchConsole.title' | transloco }}</h3>
+        @if (summaryMetrics().length) {
+        <dl class="flex flex-wrap gap-x-6 gap-y-2">
+            @for (metric of summaryMetrics(); track metric.label) {
+            <div class="flex flex-wrap items-baseline gap-2">
+                <dt class="text-sm text-muted-color">{{ metric.label | transloco }}</dt>
+                <dd class="font-semibold tabular-nums">{{ metric.value }}</dd>
             </div>
-        </div>
-        @if (pending()) {
-        <p-tag [value]="'searchConsole.states.pending' | transloco" severity="warn" />
+            }
+        </dl>
+        } @else if (setupVisible()) {
+        <span class="text-sm text-muted-color">{{ (setupCanManage() ? 'integration.googleSearchConsole.states.propertyUnmapped' : 'searchConsole.setup.readonlyText') | transloco }}</span>
+        } @if (mappingError() || failures().length || syncError()) {
+        <p-tag severity="warn" [value]="(syncError() ?? 'searchConsole.states.partial') | transloco" />
+        } @else if (pending()) {
+        <p-tag severity="secondary" [value]="pendingLabel() | transloco" />
         }
-    </div>
-    @if (contextTags().length) {
-    <div class="search-console-drilldown__context" [attr.aria-label]="'searchConsole.context.label' | transloco">
-        @for (tag of contextTags(); track tag) {
-        <p-tag [value]="tag" severity="secondary" />
-        }
-    </div>
-    } @if (error()) {
-    <p-message severity="error" styleClass="w-full" [text]="'searchConsole.states.error' | transloco" />
-    } @else if (setupVisible()) {
-    <p-message severity="secondary" styleClass="w-full" data-testid="search-console-setup-prompt">
-        <div class="search-console-drilldown__setup-message">
-            <span class="search-console-drilldown__setup-copy">
-                <strong>{{ "searchConsole.setup.title" | transloco }}</strong>
+        <a pButton class="ms-auto min-h-11" severity="secondary" [outlined]="true" routerLink="/search-console" [queryParams]="reportLink()" data-testid="open-search-console">
+            {{ 'searchConsole.open' | transloco }} <i class="pi pi-arrow-right" aria-hidden="true"></i>
+        </a>
+    </section>
+    } @else {
+    <div class="flex min-w-0 flex-col gap-4">
+        @if (mappingError()) {
+        <p-message severity="error" [text]="'integration.googleSearchConsole.errors.mapping' | transloco" />
+        } @if (validated() && setupVisible()) {
+        <p-message severity="secondary" styleClass="w-full" data-testid="search-console-setup-prompt">
+            <div class="search-console-drilldown__setup-message">
+                <span class="search-console-drilldown__setup-copy">
+                    <strong>{{ 'searchConsole.setup.title' | transloco }}</strong>
+                    <span>{{ (setupCanManage() ? 'searchConsole.setup.manageText' : 'searchConsole.setup.readonlyText') | transloco }}</span>
+                </span>
                 @if (setupCanManage()) {
-                <span>{{ "searchConsole.setup.manageText" | transloco }}</span>
-                } @else {
-                <span>{{ "searchConsole.setup.readonlyText" | transloco }}</span>
+                <a pButton class="min-h-11" data-testid="search-console-setup-action" routerLink="/search-console" [queryParams]="{ tab: 'connection' }" queryParamsHandling="merge" severity="secondary" [outlined]="true">
+                    {{ 'searchConsole.setup.action' | transloco }}
+                </a>
                 }
-            </span>
-            @if (setupCanManage()) {
-            <p-button data-testid="search-console-setup-action" routerLink="/integration/google-search-console" icon="pi pi-search" [label]="'searchConsole.setup.action' | transloco" severity="secondary" size="small" [outlined]="true" />
+            </div>
+        </p-message>
+        } @else if (validated() && visible()) {
+        <div class="flex flex-wrap items-center gap-2" role="group" [attr.aria-label]="'searchConsole.context.label' | transloco">
+            <h2 class="sr-only">{{ 'searchConsole.title' | transloco }}</h2>
+            <span class="text-sm font-semibold">{{ mapping()?.property_uri }}</span>
+            @for (tag of contextTags(); track tag) {
+            <p-tag [value]="tag" severity="secondary" class="max-w-full" />
+            } @if (pending()) {
+            <span role="status"><p-tag [value]="pendingLabel() | transloco" severity="warn" /></span>
+            } @if (mapping()?.sync_status?.last_success_at; as success) {
+            <span class="ms-auto text-sm text-muted-color">{{ 'integration.googleSearchConsole.labels.lastSuccess' | transloco }} <app-relative-date-time [value]="success" /></span>
             }
         </div>
-    </p-message>
-    } @else {
-    <div class="search-console-drilldown__kpis">
-        @for (card of kpiCards(); track card.label) {
-        <app-kpi-card [label]="card.label" [value]="card.value" [loading]="loading()" [format]="card.format" [suffix]="card.suffix" valueClass="text-2xl font-bold" />
+        @if (domainProperty()) {
+        <p class="text-sm text-muted-color">{{ 'searchConsole.states.domain' | transloco }}</p>
+        } @if (syncError(); as failure) {
+        <p-message severity="warn" styleClass="w-full">
+            <div class="flex flex-wrap items-center gap-2">
+                <strong>{{ failure | transloco }}</strong>
+                <span>{{ 'searchConsole.states.stale' | transloco }}</span>
+                @if (mapping()?.sync_status?.next_retry_at; as retry) {
+                <span>{{ 'integration.googleSearchConsole.labels.nextRetry' | transloco }} <app-relative-date-time [value]="retry" /></span>
+                } @if (setupCanManage()) {
+                <a class="inline-flex min-h-11 items-center font-medium underline" routerLink="/search-console" [queryParams]="{ tab: 'connection' }" queryParamsHandling="merge"
+                    >{{ 'integration.googleSearchConsole.labels.syncStatus' | transloco }}</a
+                >
+                }
+            </div>
+        </p-message>
+        } @if (failures().length) {
+        <p-message data-testid="search-console-partial" severity="warn">
+            <div class="flex flex-wrap items-baseline gap-x-2">
+                <strong>{{ failedSections() }}</strong>
+                <span>{{ 'searchConsole.states.partial' | transloco }}</span>
+            </div>
+        </p-message>
         }
+        <div class="search-console-drilldown__kpis">
+            @for (card of kpiCards(); track card.label) {
+            <app-kpi-card [label]="card.label" [value]="card.value" [loading]="panelLoading('overview') && !overview()" [format]="card.format" [suffix]="card.suffix" valueClass="text-2xl font-bold" />
+            }
+        </div>
+        @if (emptyReport()) {
+        <p role="status" class="py-8 text-center text-sm text-muted-color" data-testid="search-console-empty">{{ (pending() ? pendingLabel() : 'searchConsole.states.empty') | transloco }}</p>
+        } @else {
+        <p-card class="surface-card min-w-0 border border-surface shadow-sm">
+            <section aria-labelledby="search-console-trend-title">
+                <h3 id="search-console-trend-title" class="mb-2 text-base font-semibold">{{ 'searchConsole.sections.trend' | transloco }}</h3>
+                <app-series-chart
+                    [data]="chartData()"
+                    [series]="chartSeries()"
+                    [isLoading]="panelLoading('series') && !series().length"
+                    [emptyTitle]="(failures().includes('series') ? 'searchConsole.states.error' : 'searchConsole.states.empty') | transloco"
+                />
+            </section>
+        </p-card>
+        <app-metric-card-group class="block min-w-0" [tabs]="metricCardTabs()" />
+        } }
     </div>
-
-    @if (emptyReport()) {
-    <p class="text-sm text-muted-color" data-testid="search-console-empty">{{ 'searchConsole.states.empty' | transloco }}</p>
-    } @else {
-    <section class="search-console-drilldown__chart" aria-labelledby="search-console-trend-title">
-        <h4 id="search-console-trend-title" class="search-console-drilldown__section-title">{{ "searchConsole.sections.trend" | transloco }}</h4>
-        <app-series-chart [data]="chartData()" [series]="chartSeries()" [isLoading]="loading()" [emptyTitle]="'searchConsole.states.empty' | transloco" />
-    </section>
-
-    <app-metric-card-group class="search-console-drilldown__content" [tabs]="metricCardTabs()" />
-    } }
-</p-card>
+    }
+</div>
 }

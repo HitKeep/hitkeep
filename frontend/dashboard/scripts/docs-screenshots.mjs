@@ -439,7 +439,7 @@ async function selectSiteByDomain(page, domain = DEMO_SITE_DOMAIN) {
 }
 
 async function captureSearchConsoleDrilldown(page, record, slug) {
-    await nav(page, "/dashboard", CHART_SETTLE);
+    await nav(page, "/search-console?tab=performance", CHART_SETTLE);
     await selectSiteByDomain(page);
     await selectRangePreset(page, "7d", CHART_SETTLE);
     const drilldown = page.locator('[data-testid="search-console-drilldown"]').first();
@@ -498,7 +498,7 @@ async function captureWebVitals(page, record) {
 }
 
 async function captureGoogleSearchConsoleIntegration(page, record, slug) {
-    await nav(page, "/integration/google-search-console", FORM_SETTLE);
+    await nav(page, "/search-console?tab=connection", FORM_SETTLE);
     await selectSiteByDomain(page);
     await page
         .getByText(/sc-domain:acme-analytics\.io/i)

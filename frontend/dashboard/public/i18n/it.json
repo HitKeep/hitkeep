@@ -182,7 +182,7 @@
         "systemStatus": "Stato del sistema",
         "systemStatusAria": "Vai allo stato del sistema",
         "googleSearchConsole": "Search Console",
-        "googleSearchConsoleAria": "Vai all'integrazione Google Search Console",
+        "googleSearchConsoleAria": "Apri Search Console",
         "webVitals": "Web Vitals",
         "webVitalsAria": "Apri analisi Web Vitals",
         "qrCodes": "QR codes",
@@ -4023,7 +4023,8 @@
                 "credentials_missing": "Credenziali mancanti",
                 "api_disabled": "API Search Console disattivata",
                 "google_unavailable": "Google non disponibile",
-                "unknown": "Errore di sincronizzazione sconosciuto"
+                "unknown": "Errore di sincronizzazione sconosciuto",
+                "invalid_report_request": "Google ha rifiutato la richiesta del rapporto. Contatta il tuo amministratore di HitKeep."
             },
             "states": {
                 "missingCredentials": "Credenziali OAuth richieste.",
@@ -4042,8 +4043,8 @@
                 "reconnectHint": "Riconnetti per rinnovare l’accesso."
             },
             "confirm": {
-                "disconnectMessage": "Le importazioni future si fermano. I dati importati restano.",
-                "removeMappingMessage": "Le importazioni future per questo sito si fermano.",
+                "disconnectMessage": "La disconnessione interrompe le importazioni per tutti i siti che usano questa connessione del team. I dati importati restano disponibili.",
+                "removeMappingMessage": "La rimozione della mappatura interrompe le importazioni e nasconde i rapporti di Search Console solo per questo sito. I dati importati vengono conservati.",
                 "disconnectAccept": "Disconnetti",
                 "removeMappingAccept": "Rimuovi mappatura",
                 "cancel": "Annulla"
@@ -4085,15 +4086,26 @@
         },
         "states": {
             "pending": "Importazione dati Search Console.",
-            "empty": "Nessuna riga per questo intervallo.",
-            "error": "Dati Search Console non disponibili."
+            "empty": "Nessun dato per questo periodo. Prova un intervallo precedente. I dati degli ultimi giorni potrebbero non essere ancora disponibili.",
+            "error": "Dati Search Console non disponibili.",
+            "loading": "Caricamento dei dati di Search Console…",
+            "waiting": "In attesa della prima importazione. Aggiorna la pagina per verificare i progressi.",
+            "partial": "Impossibile aggiornare alcuni dati. Potresti vedere ancora i risultati precedenti.",
+            "stale": "L’ultima importazione non è riuscita. I dati potrebbero non essere aggiornati.",
+            "denied": "Non hai accesso a questa sezione.",
+            "cancelled": "L’autorizzazione di Google è stata annullata.",
+            "teamSetup": "Chiedi a un amministratore del team di collegare Google e aggiornare l’elenco delle proprietà.",
+            "knownProperty": "Inserisci l’URI esatto della proprietà nell’elenco del team, ad esempio sc-domain:example.com o https://example.com/.",
+            "domain": "Una proprietà di dominio comprende tutti i sottodomini e protocolli. I risultati possono includere altri siti."
         },
         "setup": {
             "title": "Collega Search Console",
             "manageText": "Collega o associa Search Console per aggiungere qui le query di ricerca.",
             "readonlyText": "Chiedi al team o al responsabile del sito di collegare Search Console.",
             "action": "Configura Search Console"
-        }
+        },
+        "performance": "Rendimento",
+        "open": "Apri Search Console"
     },
     "ecommerce": {
         "mixedCurrency": "Questo report contiene più valute. Usa una sola valuta di report per sito; HitKeep non converte le valute.",

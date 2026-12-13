@@ -182,7 +182,7 @@
         "systemStatus": "Systeemstatus",
         "systemStatusAria": "Ga naar systeemstatus",
         "googleSearchConsole": "Search Console",
-        "googleSearchConsoleAria": "Ga naar Google Search Console-integratie",
+        "googleSearchConsoleAria": "Search Console openen",
         "webVitals": "Web Vitals",
         "webVitalsAria": "Web Vitals-analyse openen",
         "qrCodes": "QR codes",
@@ -4023,7 +4023,8 @@
                 "credentials_missing": "Referenties ontbreken",
                 "api_disabled": "Search Console API uitgeschakeld",
                 "google_unavailable": "Google is niet beschikbaar",
-                "unknown": "Onbekende synchronisatiefout"
+                "unknown": "Onbekende synchronisatiefout",
+                "invalid_report_request": "Google heeft dit rapportverzoek afgewezen. Neem contact op met je HitKeep-beheerder."
             },
             "states": {
                 "missingCredentials": "OAuth-inloggegevens vereist.",
@@ -4042,8 +4043,8 @@
                 "reconnectHint": "Maak opnieuw verbinding om de toegang te vernieuwen."
             },
             "confirm": {
-                "disconnectMessage": "De toekomstige import stopt. Geïmporteerde gegevens blijven.",
-                "removeMappingMessage": "Toekomstige import stopt voor deze site.",
+                "disconnectMessage": "Als je de verbinding verbreekt, stopt de import voor alle sites die deze teamverbinding gebruiken. Geïmporteerde gegevens blijven beschikbaar.",
+                "removeMappingMessage": "Als je de koppeling verwijdert, stopt de import en worden de Search Console-rapporten alleen voor deze site verborgen. Geïmporteerde gegevens blijven bewaard.",
                 "disconnectAccept": "Verbreek de verbinding",
                 "removeMappingAccept": "Mapping verwijderen",
                 "cancel": "Annuleren"
@@ -4085,15 +4086,26 @@
         },
         "states": {
             "pending": "Search Console-gegevens importeren.",
-            "empty": "Geen rijen voor dit bereik.",
-            "error": "Search Console-gegevens niet beschikbaar."
+            "empty": "Geen gegevens voor deze periode. Probeer een eerdere periode. De laatste dagen ontbreken mogelijk nog.",
+            "error": "Search Console-gegevens niet beschikbaar.",
+            "loading": "Gegevens van Search Console laden…",
+            "waiting": "Wachten op de eerste import. Vernieuw de pagina om de voortgang te bekijken.",
+            "partial": "Sommige gegevens konden niet worden vernieuwd. Eerdere resultaten zijn mogelijk nog zichtbaar.",
+            "stale": "De laatste import is mislukt. De gegevens zijn mogelijk verouderd.",
+            "denied": "Je hebt geen toegang tot dit onderdeel.",
+            "cancelled": "De Google-autorisatie is geannuleerd.",
+            "teamSetup": "Vraag een teambeheerder om Google te koppelen en de lijst met property’s te vernieuwen.",
+            "knownProperty": "Voer de exacte URI van de property uit de teamlijst in, zoals sc-domain:example.com of https://example.com/.",
+            "domain": "Een domeinproperty omvat alle subdomeinen en protocollen. De resultaten kunnen ook andere sites bevatten."
         },
         "setup": {
             "title": "Sluit Search Console aan",
             "manageText": "Verbind of wijs Search Console toe om hier zoekopdrachtgegevens toe te voegen.",
             "readonlyText": "Vraag je team of locatiebeheerder om Search Console aan te sluiten.",
             "action": "Stel Search Console in"
-        }
+        },
+        "performance": "Prestaties",
+        "open": "Search Console openen"
     },
     "ecommerce": {
         "mixedCurrency": "Dit rapport bevat meerdere valuta’s. Gebruik één rapportagevaluta per site; HitKeep rekent valuta’s niet om.",

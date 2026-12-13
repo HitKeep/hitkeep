@@ -234,6 +234,42 @@ func TestGoogleSearchConsolePropertyListClassifiesDisabledAPI(t *testing.T) {
 	}
 }
 
+func TestGoogleSearchConsoleCallbackOnlyRedirectsValidStateWithSafeResult(t *testing.T) {
+	t.Parallel()
+	h, store, id := setupUserSecurityTestEnv(t)
+	defer store.Close()
+	h.ctx.Config.PublicURL = "https://example.test/tools/analytics/"
+	teamID, err := store.GetActiveTenantID(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		query  string
+		result string
+	}{
+		{"&error=access_denied&error_description=private", "cancelled"},
+		{"&error=private&code=private", "failed"},
+		{"", "failed"},
+	} {
+		state := h.ctx.AuthState.CreateGoogleSearchConsoleOAuthState(id, teamID, "//other.test/?private", time.Now().Add(time.Minute))
+		callback := "/api/integrations/google-search-console/oauth/callback?state=" + state + tc.query
+		for attempt := range 2 {
+			out := httptest.NewRecorder()
+			h.handleGoogleSearchConsoleCallback()(out, withTestUser(httptest.NewRequest(http.MethodGet, callback, nil), id))
+			if attempt == 0 {
+				if out.Code != http.StatusFound || out.Header().Get("Location") != "https://example.test/tools/analytics/search-console?tab=connection&oauth="+tc.result {
+					t.Fatalf("unexpected callback: %d %q", out.Code, out.Header().Get("Location"))
+				}
+			} else if out.Code != http.StatusBadRequest || out.Header().Get("Location") != "" {
+				t.Fatalf("replayed state: %d %q", out.Code, out.Header().Get("Location"))
+			}
+			if strings.Contains(out.Body.String(), "private") {
+				t.Fatal("callback echoed private content")
+			}
+		}
+	}
+}
+
 func TestGoogleSearchConsoleCallbackStoresConnectionAndAudit(t *testing.T) {
 	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
@@ -266,8 +302,8 @@ func TestGoogleSearchConsoleCallbackStoresConnectionAndAudit(t *testing.T) {
 	if w.Code != http.StatusFound {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusFound, w.Code, w.Body.String())
 	}
-	if location := w.Header().Get("Location"); location != "http://localhost:8080/integration/google-search-console" {
-		t.Fatalf("expected redirect to integration page, got %q", location)
+	if location := w.Header().Get("Location"); location != "http://localhost:8080/search-console?tab=connection&oauth=connected" {
+		t.Fatalf("expected redirect to Connection, got %q", location)
 	}
 
 	conn := requireGoogleSearchConsoleConnection(t, store, teamID)
@@ -764,8 +800,8 @@ func TestGoogleSearchConsoleCallbackRejectsUserWhoLostTeamManagerRole(t *testing
 	w := httptest.NewRecorder()
 
 	h.handleGoogleSearchConsoleCallback().ServeHTTP(w, req)
-	if w.Code != http.StatusForbidden {
-		t.Fatalf("expected status %d, got %d: %s", http.StatusForbidden, w.Code, w.Body.String())
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "http://localhost:8080/search-console?tab=connection&oauth=denied" {
+		t.Fatalf("unexpected OAuth return: %d %q", w.Code, w.Header().Get("Location"))
 	}
 	conn, err := store.GetGoogleSearchConsoleConnection(context.Background(), teamID)
 	if err != nil {
@@ -805,8 +841,8 @@ func TestGoogleSearchConsoleCallbackRejectsMissingRefreshToken(t *testing.T) {
 	w := httptest.NewRecorder()
 
 	h.handleGoogleSearchConsoleCallback().ServeHTTP(w, req)
-	if w.Code != http.StatusBadGateway {
-		t.Fatalf("expected status %d, got %d: %s", http.StatusBadGateway, w.Code, w.Body.String())
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "http://localhost:8080/search-console?tab=connection&oauth=failed" {
+		t.Fatalf("unexpected OAuth return: %d %q", w.Code, w.Header().Get("Location"))
 	}
 	conn, err := store.GetGoogleSearchConsoleConnection(context.Background(), teamID)
 	if err != nil {
@@ -865,8 +901,8 @@ func TestGoogleSearchConsoleCallbackAuditsExchangeFailureOutcome(t *testing.T) {
 	w := httptest.NewRecorder()
 
 	h.handleGoogleSearchConsoleCallback().ServeHTTP(w, req)
-	if w.Code != http.StatusBadGateway {
-		t.Fatalf("expected status %d, got %d: %s", http.StatusBadGateway, w.Code, w.Body.String())
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "http://localhost:8080/search-console?tab=connection&oauth=failed" {
+		t.Fatalf("unexpected OAuth return: %d %q", w.Code, w.Header().Get("Location"))
 	}
 	entries := requireGoogleSearchConsoleAuditEntries(t, store, teamID, "google_search_console.connect_failed")
 	if entries[0].Outcome != "failure" || !strings.Contains(entries[0].Details, "exchange_failed") {
