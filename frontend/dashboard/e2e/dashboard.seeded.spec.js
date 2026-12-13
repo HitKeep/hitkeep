@@ -637,15 +637,16 @@ test("ai agents page shows the fetch depth section with correlation insights", a
     // scalars split into three themed strips once fetch records exist.
     await expect(page.locator(AI_VISIBILITY_FETCH_DEPTH_STRIPS)).toBeVisible();
     await expect(page.getByRole("heading", { name: "Crawler fetch depth" })).toBeVisible();
-    await expect(page.locator(AI_VISIBILITY_FETCH_DEPTH_STRIPS).getByRole("heading")).toHaveText(["Fetch volume", "Fetch-to-visit", "Delivery health"]);
-    await expect.poll(async () => readStatStripValue(page, AI_VISIBILITY_CORRELATION_STRIP, "Correlated paths")).toBeGreaterThan(0);
-    await expect(page.locator(AI_VISIBILITY_CORRELATION_STRIP).getByText("Later AI-referred visits", { exact: true })).toBeVisible();
+    await expect(page.locator(AI_VISIBILITY_FETCH_DEPTH_STRIPS).getByRole("heading")).toHaveText(["Fetch volume", "Fetches and AI referrals", "Delivery health"]);
+    await expect.poll(async () => readStatStripValue(page, AI_VISIBILITY_CORRELATION_STRIP, "Matched paths")).toBeGreaterThan(0);
+    await expect(page.locator(AI_VISIBILITY_CORRELATION_STRIP).getByText("Matched visits", { exact: true })).toBeVisible();
     // The correlation breakdowns are one group of the single card grid, not a
     // second one stacked below it.
     await expect(page.locator(AI_VISIBILITY_CORRELATION_TABLES)).toBeVisible();
     await expect(page.locator("app-metric-card-group")).toHaveCount(1);
     await expect(page.getByRole("heading", { name: "Correlation breakdowns" })).toBeVisible();
-    await expect(page.getByRole("tab", { name: "Citation yield" })).toBeVisible();
+    await expect(page.locator(AI_VISIBILITY_CORRELATION_TABLES).getByRole("tab", { name: "AI referral visits by path", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByTestId("ai-visibility-fetch-depth")).toContainText("same path occurs at fetch time or up to 30 days later");
     await expect(page.getByRole("tab", { name: "Opportunity pages" })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Failure hotspots" })).toBeVisible();
     await expect(page.getByText("GPTBot").first()).toBeVisible();
@@ -722,7 +723,7 @@ test("ai agents page shows seeded agent traffic and filters by agent", async ({ 
     // The agent filter reaches the fetch-only side too, so the fetch depth card
     // and its correlation tiles stay on screen with the filter applied.
     await expect(page.locator(AI_VISIBILITY_FETCH_DEPTH_STRIPS)).toBeVisible();
-    await expect(page.locator(AI_VISIBILITY_CORRELATION_STRIP).getByText("Correlated paths", { exact: true })).toBeVisible();
+    await expect(page.locator(AI_VISIBILITY_CORRELATION_STRIP).getByText("Matched paths", { exact: true })).toBeVisible();
 
     await chips.getByRole("button", { name: "Remove filter" }).first().click();
     await expect(chips.getByText("AI agent is GPTBot", { exact: true })).toHaveCount(0);

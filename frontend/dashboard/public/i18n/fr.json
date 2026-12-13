@@ -3777,7 +3777,7 @@
         "title": "AI Agents",
         "hero": {
             "title": "Trafic des agents IA dans le temps",
-            "description": "Comment les agents IA explorent vos pages et combien de visites leurs réponses vous renvoient.",
+            "description": "Comparez les requêtes des agents IA aux visites humaines provenant de sources IA connues.",
             "series": {
                 "aiRequests": "Requêtes IA",
                 "referralVisits": "Visites référentes IA",
@@ -3813,19 +3813,19 @@
         },
         "fetchDepth": {
             "title": "Profondeur de fetch des crawlers",
-            "description": "Ce que les logs CDN, edge et serveur transférés ajoutent : les crawlers que votre suivi ne voit jamais, leurs codes de statut, temps de réponse, octets servis et la façon dont les fetchs deviennent des visites.",
+            "description": "Les logs transmis par le CDN, les serveurs edge et les serveurs d’origine indiquent les requêtes des crawlers, les codes de statut, les temps de réponse et les octets servis.",
             "docsAction": "Guide de configuration",
-            "note": "Les visites corrélées comptent les visites ultérieures référées par l’IA sur le même chemin dans la période sélectionnée.",
+            "note": "Sur la période sélectionnée, une session correspond à un fetch si sa première visite depuis une source IA sur le même chemin a lieu au même moment ou jusqu’à 30 jours après. Toutes les sources IA reconnues sont prises en compte. Chaque session compte une fois par chemin et une fois dans le total.",
             "groups": {
                 "volume": "Volume de fetch",
-                "correlation": "Du fetch à la visite",
+                "correlation": "Fetchs et visites depuis une IA",
                 "health": "Qualité de livraison"
             },
             "kpis": {
                 "totalFetches": "Fetchs totaux",
-                "correlatedPaths": "Chemins corrélés",
-                "aiReferredVisits": "Visites ultérieures référées par l’IA",
-                "uncorrelatedFetches": "Fetchs non corrélés",
+                "correlatedPaths": "Chemins associés",
+                "aiReferredVisits": "Visites associées",
+                "uncorrelatedFetches": "Fetchs sans correspondance",
                 "errorRate4xx": "Taux 4xx",
                 "errorRate5xx": "Taux 5xx",
                 "medianResponse": "Réponse médiane",
@@ -3834,7 +3834,7 @@
             "tables": {
                 "title": "Ventilations de la corrélation",
                 "citationYield": {
-                    "title": "Rendement de citation"
+                    "title": "Visites depuis une IA par chemin"
                 },
                 "opportunityPages": {
                     "title": "Pages d’opportunité"

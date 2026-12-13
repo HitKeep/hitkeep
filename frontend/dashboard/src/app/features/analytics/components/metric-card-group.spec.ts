@@ -189,7 +189,7 @@ describe('MetricCardGroup', () => {
                 id: 'correlation',
                 label: 'Correlation breakdowns',
                 cards: [
-                    { id: 'citation-yield', title: 'Citation yield', data: [{ name: '/docs', value: 6 }], showShare: false },
+                    { id: 'citation-yield', title: 'AI referral visits by path', data: [{ name: '/docs', value: 6 }], showShare: false },
                     { id: 'opportunity-pages', title: 'Opportunity pages', data: [{ name: '/pricing', value: 30 }], showShare: false }
                 ]
             },

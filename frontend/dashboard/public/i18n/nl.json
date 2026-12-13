@@ -3777,7 +3777,7 @@
         "title": "AI Agents",
         "hero": {
             "title": "AI-agentverkeer in de tijd",
-            "description": "Hoe AI-agents je pagina’s crawlen en hoeveel bezoeken hun antwoorden terugbrengen.",
+            "description": "Vergelijk verzoeken van AI-agents met bezoeken van mensen via bekende AI-verwijzers.",
             "series": {
                 "aiRequests": "AI-verzoeken",
                 "referralVisits": "AI-verwijzingsbezoeken",
@@ -3813,19 +3813,19 @@
         },
         "fetchDepth": {
             "title": "Fetchdiepte van crawlers",
-            "description": "Wat doorgestuurde CDN-, edge- en serverlogs daar bovenop tonen: crawlers die je tracking nooit ziet, hun statuscodes, responstijden, geleverde bytes en hoe fetches bezoeken worden.",
+            "description": "Doorgestuurde CDN-, edge- en serverlogs tonen verzoeken van crawlers, statuscodes, responstijden en geleverde bytes.",
             "docsAction": "Installatiegids",
-            "note": "Gecorreleerde bezoeken tellen latere door AI verwezen bezoeken op hetzelfde pad binnen het gekozen bereik.",
+            "note": "Binnen de gekozen periode komt een sessie overeen met een fetch als het eerste bezoek via een AI-verwijzer aan hetzelfde pad tegelijk met de fetch of tot 30 dagen later plaatsvindt. Alle bekende AI-verwijzers komen in aanmerking. Elke sessie telt één keer per pad en één keer in het totaal.",
             "groups": {
                 "volume": "Fetchvolume",
-                "correlation": "Van fetch naar bezoek",
+                "correlation": "Fetches en AI-verwijzingen",
                 "health": "Leveringskwaliteit"
             },
             "kpis": {
                 "totalFetches": "Totaal aantal opgehaald",
-                "correlatedPaths": "Gecorreleerde paden",
-                "aiReferredVisits": "Latere AI-verwezen bezoeken",
-                "uncorrelatedFetches": "Niet-gecorreleerde ophaalacties",
+                "correlatedPaths": "Gekoppelde paden",
+                "aiReferredVisits": "Gekoppelde bezoeken",
+                "uncorrelatedFetches": "Fetches zonder match",
                 "errorRate4xx": "4xx tarief",
                 "errorRate5xx": "5xx tarief",
                 "medianResponse": "Gemiddelde reactie",
@@ -3834,7 +3834,7 @@
             "tables": {
                 "title": "Uitsplitsingen van de correlatie",
                 "citationYield": {
-                    "title": "Citaatopbrengst"
+                    "title": "AI-verwijzingsbezoeken per pad"
                 },
                 "opportunityPages": {
                     "title": "Mogelijkheidspagina's"
