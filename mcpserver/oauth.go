@@ -99,11 +99,18 @@ func (s *service) resolveOAuthSite(ctx context.Context, grant *auth.OAuthGrant, 
 	analytics := s.store
 	if s.tenantStores != nil {
 		var err error
-		if analytics, _, err = s.tenantStores.ResolveSiteStore(ctx, siteID); err != nil {
+		var teamID legacyuuid.UUID
+		analytics, teamID, err = s.tenantStores.ResolveSiteStore(ctx, siteID)
+		if err == nil && teamID != legacyuuid.UUID(grant.TeamID) {
+			return analyticstools.Site{}, errors.New("forbidden")
+		}
+		if err != nil {
 			return analyticstools.Site{}, err
 		}
 	}
-	return analyticstools.Site{ID: siteID, UserID: legacyuuid.UUID(grant.UserID), Control: s.store, Analytics: analytics}, nil
+	return analyticstools.Site{ID: siteID, TeamID: legacyuuid.UUID(grant.TeamID), Recheck: func(ctx context.Context) error {
+		return s.authorizeOAuthSite(ctx, grant, uuid.UUID(siteID))
+	}, UserID: legacyuuid.UUID(grant.UserID), Control: s.store, Analytics: analytics}, nil
 }
 
 func (s *service) listOAuthSites(ctx context.Context, grant *auth.OAuthGrant) (*mcp.CallToolResult, listSitesOutput, error) {

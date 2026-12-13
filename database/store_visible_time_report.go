@@ -10,13 +10,18 @@ import (
 
 // GetVisibleTimePages ranks the busiest tracked paths, retaining views without a sample.
 func (s *Store) GetVisibleTimePages(ctx context.Context, params api.AnalyticsParams) ([]api.VisibleTimePage, error) {
+	pages, _, err := s.VisibleTimeCoverage(ctx, params)
+	return pages, err
+}
+
+// VisibleTimeCoverage returns the busiest paths and the sample median across all paths in one scan.
+func (s *Store) VisibleTimeCoverage(ctx context.Context, params api.AnalyticsParams) ([]api.VisibleTimePage, *float64, error) {
 	filterSQL, filterArgs := buildHitFilters(params.Filters, "h")
 	sessionSQL, sessionArgs, err := s.buildSessionFilter(ctx, params, "h")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	pages, _, err := s.queryVisibleTimePages(ctx, params, filterSQL+sessionSQL, append(filterArgs, sessionArgs...), false)
-	return pages, err
+	return s.queryVisibleTimePages(ctx, params, filterSQL+sessionSQL, append(filterArgs, sessionArgs...), false)
 }
 
 func (s *Store) queryVisibleTimePages(ctx context.Context, params api.AnalyticsParams, filterSQL string, filterArgs []any, measuredOnly bool) ([]api.VisibleTimePage, *float64, error) {

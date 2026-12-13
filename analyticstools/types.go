@@ -59,6 +59,10 @@ type siteStats struct {
 	Goals               []goalStats                 `json:"goals"`
 	Funnels             []funnel                    `json:"funnels"`
 	Comparison          *comparisonStats            `json:"comparison,omitempty"`
+
+	ImportedExcluded           []api.ImportExclusionReason `json:"imported_excluded,omitempty"`
+	PaidSignalSessions         int                         `json:"paid_signal_sessions"`
+	PaidSignalMeasuredSessions int                         `json:"paid_signal_measured_sessions"`
 }
 
 type comparisonStats struct {
@@ -77,6 +81,9 @@ type comparisonStats struct {
 	UTMTermHits        int              `json:"utm_term_hits"`
 	Goals              []goalStats      `json:"goals"`
 	TotalConversions   int              `json:"total_conversions"`
+
+	PaidSignalSessions         int `json:"paid_signal_sessions"`
+	PaidSignalMeasuredSessions int `json:"paid_signal_measured_sessions"`
 }
 
 type chartDataPoint struct {
@@ -345,6 +352,10 @@ func toSiteStats(stats *api.SiteStats) *siteStats {
 		Goals:               toGoals(stats.Goals),
 		Funnels:             toFunnels(stats.Funnels),
 		Comparison:          toComparisonStats(stats.Comparison),
+
+		ImportedExcluded:           stats.ImportedExcluded,
+		PaidSignalSessions:         stats.PaidSignalSessions,
+		PaidSignalMeasuredSessions: stats.PaidSignalMeasuredSessions,
 	}
 }
 
@@ -386,6 +397,9 @@ func toComparisonStats(stats *api.ComparisonStats) *comparisonStats {
 		UTMTermHits:        stats.UTMTermHits,
 		Goals:              toGoals(stats.Goals),
 		TotalConversions:   stats.TotalConversions,
+
+		PaidSignalSessions:         stats.PaidSignalSessions,
+		PaidSignalMeasuredSessions: stats.PaidSignalMeasuredSessions,
 	}
 }
 

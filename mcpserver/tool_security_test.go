@@ -12,6 +12,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"hitkeep/analyticstools"
+	"hitkeep/auth"
 	"hitkeep/oauth"
 )
 
@@ -34,6 +36,27 @@ func TestMCPToolSecurityWireDescriptors(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	t.Run("OAuth discovery excludes import management", func(t *testing.T) {
+		svc := &service{oauthProvider: provider}
+		tools := &mcp.ListToolsResult{Tools: []*mcp.Tool{
+			{Name: analyticstools.ToolGA4Views},
+			{Name: analyticstools.ToolDataForSEOCitations},
+			{Name: analyticstools.ToolSearchConsolePerformance},
+		}}
+		handler := svc.toolSecurityMiddleware()(func(context.Context, string, mcp.Request) (mcp.Result, error) {
+			return tools, nil
+		})
+		ctx := context.WithValue(t.Context(), oauthContextKey{}, &auth.OAuthGrant{})
+		result, err := handler(ctx, "tools/list", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed, ok := result.(*oauthToolsResult)
+		if !ok || len(listed.Tools) != 2 || listed.Tools[0].Name != analyticstools.ToolDataForSEOCitations ||
+			listed.Tools[1].Name != analyticstools.ToolSearchConsolePerformance || len(tools.Tools) != 3 {
+			t.Fatal("grant-specific discovery changed analytics tools or exposed import history")
+		}
+	})
 	for _, protocol := range []string{"2026-07-28", "2025-06-18"} {
 		t.Run(protocol, func(t *testing.T) {
 			baselineHandler := NewHandler(conf, store, nil, nil, testMCPLogger())
@@ -68,7 +91,7 @@ func TestMCPToolSecurityWireDescriptors(t *testing.T) {
 					}
 					result := descriptorWireResult(t, descriptorRequest(t, handler, token, protocol, "tools/list", nil))
 					tools, ok := result["tools"].([]any)
-					if !ok || len(tools) != 21 {
+					if !ok || len(tools) != 30 {
 						t.Fatalf("published tool inventory changed: %T/%d", result["tools"], len(tools))
 					}
 					for _, value := range tools {
@@ -79,18 +102,19 @@ func TestMCPToolSecurityWireDescriptors(t *testing.T) {
 						}
 						filterable := false
 						switch tool["name"] {
-						case "hitkeep_get_site_overview", "hitkeep_get_breakdown", "hitkeep_get_ecommerce", "hitkeep_get_funnel_stats", "hitkeep_get_entry_journeys", "hitkeep_get_broken_links":
+						case "hitkeep_get_site_overview", "hitkeep_get_breakdown", "hitkeep_get_ecommerce", "hitkeep_get_funnel_stats", "hitkeep_get_entry_journeys", "hitkeep_get_broken_links", "hitkeep_get_visible_time", "hitkeep_get_ai_activity":
 							filterable = true
 						}
 						if strings.Contains(string(schema), `"segment_name"`) != filterable || strings.Contains(string(schema), `"operator"`) != filterable {
 							t.Fatalf("%s operator descriptor mismatch", tool["name"])
 						}
 						schemes, exists := tool["securitySchemes"]
-						if exists != tc.protected {
-							t.Fatalf("%s securitySchemes present=%v, want %v", tool["name"], exists, tc.protected)
+						wantOAuth := tc.protected && tool["name"] != "hitkeep_get_ga4_views"
+						if exists != wantOAuth {
+							t.Fatalf("%s securitySchemes present=%v, want %v", tool["name"], exists, wantOAuth)
 						}
 						meta, _ := tool["_meta"].(map[string]any)
-						if tc.protected {
+						if wantOAuth {
 							want := []any{map[string]any{"type": "oauth2", "scopes": []any{"sites:read", "analytics:read"}}}
 							if !reflect.DeepEqual(schemes, want) || !reflect.DeepEqual(meta["securitySchemes"], want) {
 								t.Fatalf("%s must declare and mirror the exact read scopes", tool["name"])

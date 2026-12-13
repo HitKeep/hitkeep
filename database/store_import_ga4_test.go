@@ -236,3 +236,42 @@ func TestGA4HistoryNeverChangesDashboardOrReports(t *testing.T) {
 		t.Fatal("GA4 deletion changed native or other provider analytics")
 	}
 }
+
+func TestImportedGA4ReportBoundsAndIsolation(t *testing.T) {
+	f := newTransferFixture(t, true)
+	control, tenant := f.manager.shared, f.store(t, f.home)
+	from := time.Date(2026, 4, 6, 0, 0, 0, 0, time.UTC)
+	to := from.AddDate(0, 0, 2)
+	history, err := control.ReadGA4History(t.Context(), tenant, f.site, from, to)
+	if err != nil || len(history.Days) != 2 || history.Days[0].Views != "6" || history.Days[1].TimeZone != "UTC" || history.MissingDays != 1 {
+		t.Fatalf("history=%+v, err=%v", history, err)
+	}
+	if err := tenant.Exec(t.Context(), `UPDATE imported_ga4_views_daily SET views = 9007199254740993 WHERE site_id=? AND date='2026-04-06'`, f.site); err != nil {
+		t.Fatal(err)
+	}
+	history, err = control.ReadGA4History(t.Context(), tenant, f.site, from, from)
+	if err != nil || len(history.Days) != 1 || history.Days[0].Views != "9007199254740993" {
+		t.Fatalf("lost precision: %+v, %v", history, err)
+	}
+	other, err := control.ReadGA4History(t.Context(), tenant, uuid.New(), from, to)
+	if err != nil || len(other.Days) != 0 || other.MissingDays != 3 {
+		t.Fatalf("wrong site: %+v, %v", other, err)
+	}
+	if _, err := control.ReadGA4History(t.Context(), tenant, f.site, from, from.AddDate(0, 0, 90)); err == nil {
+		t.Fatal("accepted 91 dates")
+	}
+	if err := tenant.Exec(t.Context(), `DELETE FROM imported_ga4_views_daily WHERE import_id=? AND date < '2026-04-06'`, f.ga4Job); err != nil {
+		t.Fatal(err)
+	}
+	history, err = control.ReadGA4History(t.Context(), tenant, f.site, from.AddDate(0, 0, -1), to)
+	if err != nil || len(history.Days) != 2 || history.MissingDays != 2 || !history.Days[0].PartialImport || !history.Days[1].PartialImport {
+		t.Fatalf("retained import history=%+v, err=%v", history, err)
+	}
+	if err := control.Exec(t.Context(), `UPDATE site_imports SET status=? WHERE id=?`, ImportStatusDeleted, f.ga4Job); err != nil {
+		t.Fatal(err)
+	}
+	history, err = control.ReadGA4History(t.Context(), tenant, f.site, from, to)
+	if err != nil || len(history.Days) != 0 {
+		t.Fatalf("exposed deleted import: %+v, %v", history, err)
+	}
+}

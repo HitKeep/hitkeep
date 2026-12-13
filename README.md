@@ -98,7 +98,7 @@ To zoom into a report, drag across at least two intervals or hold Shift and use 
 
 Press **Cmd+K** (macOS) or **Ctrl+K** to find a site across your teams, open a page or settings, apply a report date preset, switch theme, or open Ask AI when available. On public shares, the palette offers shared report pages, applicable date presets, and the theme switch.
 
-**AI citations.** To check whether ChatGPT or Google AI Overviews cite your site, [connect your team’s own DataForSEO credentials](https://hitkeep.com/guides/integrations/dataforseo/). Each paid check requires confirmation.
+**AI citations.** To check whether ChatGPT or Google AI Overviews cite your site, [connect your team’s own DataForSEO credentials](https://hitkeep.com/guides/integrations/dataforseo/). Each paid check requires confirmation. Site viewers can read up to 100 recent checks from the last 90 days through the API, MCP and Ask AI. Reading saved results does not trigger a DataForSEO charge. A check can incur a charge even when the provider returns no matching source.
 
 [Create a DataForSEO account](https://hitkeep.com/go/dataforseo/). HitKeep may earn a commission if you sign up here and make a purchase.
 

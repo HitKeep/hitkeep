@@ -51,8 +51,13 @@ type Scope struct {
 
 // Site is an authorized site and the stores that hold its data.
 type Site struct {
-	ID     uuid.UUID
-	UserID uuid.UUID
+	TeamID uuid.UUID
+	// Recheck verifies that the authenticated principal still has the original site's access.
+	Recheck func(context.Context) error
+	// CheckImports is a separate, narrower grant. Nil denies access.
+	CheckImports func(context.Context) error
+	ID           uuid.UUID
+	UserID       uuid.UUID
 	// Control holds team state: annotations, QR codes, integrations, and
 	// Opportunities. Analytics holds hits.
 	Control   *database.Store
@@ -198,9 +203,13 @@ func (s Scope) call(ctx context.Context, in any) (Call, error) {
 		}
 		siteID = parsed
 	}
-	from, to, err := s.window(target)
-	if err != nil {
-		return Call{}, err
+	var from, to time.Time
+	if _, current := in.(currentSiteInput); !current {
+		var err error
+		from, to, err = s.window(target)
+		if err != nil {
+			return Call{}, err
+		}
 	}
 	var set FilterSet
 	if f, ok := in.(filtered); ok {

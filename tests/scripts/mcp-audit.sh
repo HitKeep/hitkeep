@@ -68,6 +68,15 @@ const expectedTools = new Set([
   "hitkeep_get_funnel_stats",
   "hitkeep_get_entry_journeys",
   "hitkeep_get_qr_campaigns",
+  "hitkeep_get_search_console_performance",
+  "hitkeep_get_search_console_context",
+  "hitkeep_get_search_console_landings",
+  "hitkeep_get_dataforseo_citations",
+  "hitkeep_get_ai_activity",
+  "hitkeep_get_visible_time",
+  "hitkeep_get_tracking_status",
+  "hitkeep_get_excluded_crawlers",
+  "hitkeep_get_ga4_views",
   "hitkeep_get_search_console_status",
   "hitkeep_get_search_console",
   "hitkeep_search_docs",
@@ -75,6 +84,10 @@ const expectedTools = new Set([
   "hitkeep_get_api_reference",
   "hitkeep_get_mcp_help",
 ]);
+// Import history cannot be granted by the MCP analytics OAuth scope.
+if (process.env.HITKEEP_MCP_TOKEN?.startsWith("hk_oauth_at_")) {
+  expectedTools.delete("hitkeep_get_ga4_views");
+}
 const openWorldTools = new Set([
   "hitkeep_search_docs",
   "hitkeep_get_doc",

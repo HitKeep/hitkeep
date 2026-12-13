@@ -97,7 +97,7 @@ type oauthToolSecurity struct {
 
 type oauthTool struct {
 	*mcp.Tool
-	SecuritySchemes []oauthToolSecurity `json:"securitySchemes"`
+	SecuritySchemes []oauthToolSecurity `json:"securitySchemes,omitempty"`
 }
 
 type oauthToolsResult struct {
@@ -117,16 +117,23 @@ func (s *service) toolSecurityMiddleware() mcp.Middleware {
 				return result, nil
 			}
 			// The SDK has no top-level securitySchemes field; preserve its typed descriptors.
-			protected := &oauthToolsResult{ListToolsResult: listed, Tools: make([]oauthTool, len(listed.Tools))}
-			for i, tool := range listed.Tools {
+			protected := &oauthToolsResult{ListToolsResult: listed, Tools: make([]oauthTool, 0, len(listed.Tools))}
+			for _, tool := range listed.Tools {
 				descriptor := *tool
+				// The analytics OAuth scope cannot unlock import history.
+				if tool.Name == analyticstools.ToolGA4Views {
+					if oauthGrantFromContext(ctx) == nil {
+						protected.Tools = append(protected.Tools, oauthTool{Tool: &descriptor})
+					}
+					continue
+				}
 				descriptor.Meta = maps.Clone(tool.Meta)
 				if descriptor.Meta == nil {
 					descriptor.Meta = mcp.Meta{}
 				}
 				schemes := []oauthToolSecurity{{Type: "oauth2", Scopes: []string{oauth.ScopeSitesRead, oauth.ScopeAnalyticsRead}}}
 				descriptor.Meta["securitySchemes"] = schemes
-				protected.Tools[i] = oauthTool{Tool: &descriptor, SecuritySchemes: schemes}
+				protected.Tools = append(protected.Tools, oauthTool{Tool: &descriptor, SecuritySchemes: schemes})
 			}
 			return protected, nil
 		}
