@@ -529,18 +529,23 @@ func aiActivityComparisonCTEs(hitFilterSQL, fetchFilterSQL, pageviewFilterSQL st
 // classifies each distinct user agent and referrer once without invoking
 // browser or external-referrer macros.
 func aiHitCTEs(hitFilterSQL, extraCols string, includeCategory bool) string {
-	categoryExpr := ""
-	if includeCategory {
-		categoryExpr = `,
-				hk_ai_bot_category_from_name(ai_bot) AS ai_bot_category`
-	}
 	//nolint:gosec // hitFilterSQL and extraCols are derived from fixed allowlists; values are parameterized.
 	return `scoped AS MATERIALIZED (
 			SELECT h.session_id, h.referrer, h.user_agent` + extraCols + `
 			FROM hits h
 			WHERE h.site_id = ? AND h.timestamp >= ? AND h.timestamp <= ?` + hitFilterSQL + `
 		),
-		ai_agents AS MATERIALIZED (
+		` + aiClassificationCTEs(includeCategory)
+}
+
+// Classify distinct values once for any scoped set of native hits.
+func aiClassificationCTEs(includeCategory bool) string {
+	categoryExpr := ""
+	if includeCategory {
+		categoryExpr = `,
+				hk_ai_bot_category_from_name(ai_bot) AS ai_bot_category`
+	}
+	return `ai_agents AS MATERIALIZED (
 			SELECT
 				user_agent,
 				ai_bot` + categoryExpr + `

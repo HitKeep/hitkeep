@@ -61,6 +61,7 @@ func openAPIV1Schemas() map[string]any {
 		openAPIV1AnalyticsSchemas(),
 		openAPIV1SearchConsolePerformanceSchemas(),
 		openAPIV1SearchConsoleLandingSchemas(),
+		openAPIV1SearchConsoleContextSchemas(),
 		openAPIV1WebVitalSchemas(),
 		openAPIV1QRSchemas(),
 		openAPIV1AccountSchemas(),

@@ -9,20 +9,15 @@ func searchConsoleLandingsOp() map[string]any {
 		"retained native history before the period, known site hostnames, activity each day and an observed path. " +
 		"Only sessions starting in the period count. Count later actions within that period only. " +
 		"Omit all other filters, including the query header. Duplicate, empty and unknown parameters are invalid."
-	date := map[string]any{"type": "string", "format": "date"}
 	id := map[string]any{"type": "string", "format": "uuid"}
-	params := []any{
-		paramRef("#/components/parameters/siteID"),
-		map[string]any{"name": "from", "in": "query", "required": true, "description": "First Pacific calendar date.", "schema": date},
-		map[string]any{"name": "to", "in": "query", "required": true, "description": "Last Pacific calendar date.", "schema": date},
-		map[string]any{"name": "mapping_revision", "in": "query", "required": true, "description": "Original opaque revision from the performance response.", "schema": id},
+	params := append(searchConsoleNativeParams(),
 		map[string]any{"name": "goal_id", "in": "query", "description": "Optional current path or event goal of this site.", "schema": id},
 		map[string]any{
 			"name": "X-HitKeep-Search-Page", "in": "header", "required": true,
 			"description": "Exact HTTP(S) page URL without credentials, ports, query, fragment or path escapes, encoded as unpadded base64url of 1–4096 UTF-8 bytes. Keep this value out of URLs and logs.",
 			"schema":      map[string]any{"type": "string", "pattern": "^[A-Za-z0-9_-]+$", "minLength": 2, "maxLength": 5462},
 		},
-	}
+	)
 	responses := privateSearchConsoleResponses("Tracked landing outcomes", "#/components/schemas/SearchConsoleLandings")
 	responses["400"] = searchConsoleReportError("Invalid dates, selection or goal parameters")
 	responses["404"] = searchConsoleReportError("Goal unavailable for this site")

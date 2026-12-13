@@ -60,6 +60,7 @@ func TestLandingRequestBoundsAndPrivacy(t *testing.T) {
 		"from=2026-03-01&to=2026-02-28&mapping_revision=" + revision.String(),
 		"from=2026-02-29&to=2026-03-01&mapping_revision=" + revision.String(),
 		required + "&goal_id=", required + "&goal_id=abc", required + "&goal_id=" + uuid.Nil.String(),
+		required + "&goal_id=" + uuid.NewString() + "&goal_id=" + uuid.NewString(),
 		required + "&from=2026-06-01", required + "&scope=generativeAi", required + "&country=US",
 		required + "&page=bad", required + "&query=bad", required + "&device=MOBILE",
 	} {
@@ -203,6 +204,9 @@ func TestLandingsFinalRecheck(t *testing.T) {
 	site.Domain = "earlier.example.test"
 	check(human, nil, http.StatusPreconditionFailed)
 	site.Domain = original
+	site.DataRetentionDays++
+	check(human, nil, http.StatusPreconditionFailed)
+	site.DataRetentionDays--
 	for _, property := range []string{"https://reports.example.com/", mapping.PropertyURI} {
 		if err := store.UpsertGoogleSearchConsoleSiteMapping(ctx, database.GoogleSearchConsoleSiteMappingInput{
 			SiteID: siteID, TeamID: team, PropertyURI: property, MappedBy: owner,
