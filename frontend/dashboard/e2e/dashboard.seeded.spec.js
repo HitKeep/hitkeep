@@ -305,7 +305,10 @@ test("German mobile range controls fit and support quick, legacy and custom sele
 });
 
 test("chart zoom updates the report URL, resets the preset, and replays exact bounds", async ({ page }) => {
-    await page.route("**/api/sites/*/annotations?**", (route) => route.fulfill({ json: [{ id: "period-note", starts_at: "2000-01-01T00:00:00Z", ends_at: "2099-01-01T00:00:00Z", body: "Period note" }] }));
+    await page.route("**/api/sites/*/annotations?**", (route) => {
+        const siteId = new URL(route.request().url()).pathname.split("/").at(-2);
+        return route.fulfill({ json: [{ id: "period-note", site_id: siteId, starts_at: "2000-01-01T00:00:00Z", ends_at: "2099-01-01T00:00:00Z", body: "Period note", created_at: "2026-01-01T00:00:00Z" }] });
+    });
     await login(page, "/dashboard");
     await selectSeededSite(page);
     await selectRange(page, SEEDED_EVENT_RANGE);

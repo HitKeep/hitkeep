@@ -583,15 +583,17 @@ describe('SiteTrackingSettings', () => {
     it('keeps event-only evidence separate, with independent event times and reported metadata', async () => {
         const event = '2026-11-22T03:01:05Z';
         const automatic = '2026-11-22T01:05:00Z';
-        siteServiceMock.getTrackingStatus.mockReturnValue(of({
-            ...waitingStatus,
-            last_event_at: event,
-            last_event_name: 'signup',
-            last_automatic_event_at: automatic,
-            last_automatic_event_name: 'file_download',
-            tracker_source: 'bundle',
-            updated_at: '2026-11-22T05:00:00Z'
-        }));
+        siteServiceMock.getTrackingStatus.mockReturnValue(
+            of({
+                ...waitingStatus,
+                last_event_at: event,
+                last_event_name: 'signup',
+                last_automatic_event_at: automatic,
+                last_automatic_event_name: 'file_download',
+                tracker_source: 'bundle',
+                updated_at: '2026-11-22T05:00:00Z'
+            })
+        );
         fixture.componentRef.setInput('site', site);
         fixture.detectChanges();
         toggleDetails().click();

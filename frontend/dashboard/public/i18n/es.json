@@ -3707,6 +3707,8 @@
         }
     },
     "comparison": {
+        "reviewSiteNotes": "Revisa las notas del sitio antes de comparar estos periodos.",
+        "betweenPeriods": "Entre periodos",
         "baseline": "Periodo de comparación",
         "baselineSeries": "{{metric}} (comparación)",
         "same_weekday": "Mismo día de la semana pasada",

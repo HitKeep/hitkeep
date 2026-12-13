@@ -83,6 +83,9 @@
     <app-early-warning-strip [site]="site.id" (filter)="filterDimension('path', $event)" />
     }
     <app-kpi-comparison-cards [cards]="kpiCards()" [currentPeriod]="liveMonitor() ? null : seriesRange()" gridClass="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6" class="mb-4" />
+    @if (comparisonPeriods(); as periods) {
+    <app-dashboard-comparison-notes [periods]="periods" />
+    }
 
     <!-- Traffic Chart -->
     <div class="mb-6">
