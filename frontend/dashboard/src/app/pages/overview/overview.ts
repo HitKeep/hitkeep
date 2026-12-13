@@ -58,6 +58,7 @@ interface OverviewLoadParams {
 }
 
 interface OverviewLoadResult {
+    range: ComparisonPeriod;
     baseline: ComparisonPeriod;
     current: SitesOverviewStatsResponse;
     previous: SitesOverviewStatsResponse | null;
@@ -168,6 +169,7 @@ export class OverviewPage {
             const range = reportWindowBounds(params.window);
             const baseline = previousPeriod(range.from, range.to, this.reportRange.selectedRange().value);
             return combineLatest({
+                range: of(range),
                 baseline: of(baseline),
                 current: this.statsService.fetchSitesOverviewStats(range.from, range.to, params.scope),
                 previous: this.statsService.fetchSitesOverviewStats(baseline.from, baseline.to, params.scope).pipe(
@@ -178,6 +180,7 @@ export class OverviewPage {
         }
     });
 
+    private readonly rangeLabel = computed(() => (this.overviewResource.hasValue() ? formatCompactComparisonPeriod(this.overviewResource.value().range, localeForLanguage(this.activeLanguage())) : null));
     private readonly baselineLabel = computed(() => (this.overviewResource.hasValue() ? formatCompactComparisonPeriod(this.overviewResource.value().baseline, localeForLanguage(this.activeLanguage())) : null));
     protected readonly isStatsLoading = computed(() => this.overviewResource.isLoading());
 
@@ -347,7 +350,7 @@ export class OverviewPage {
                 this.metric('dashboard.kpis.pagesPerSession', pagesPerSession, previousPagesPerSession)
             ],
             sparkline: hasTraffic ? this.buildSparkline(chartData) : null,
-            sparklineAria: this.transloco.translate('overview.chartAria', { site: site.domain }),
+            sparklineAria: this.transloco.translate('overview.pageviewsChartAria', { site: site.domain, period: this.rangeLabel(), total: this.formats().number.format(pageviews) }),
             hasTraffic,
             searchText: teamName ? `${site.domain} ${teamName}`.toLowerCase() : site.domain.toLowerCase()
         };
