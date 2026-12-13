@@ -2,6 +2,9 @@ package system
 
 func openAPIV1SearchConsoleReportPaths() map[string]any {
 	return map[string]any{
+		"/api/sites/{id}/search-console/landings": map[string]any{
+			"get": searchConsoleLandingsOp(),
+		},
 		"/api/sites/{id}/search-console/performance": map[string]any{
 			"get": searchConsolePerformanceOp(),
 		},

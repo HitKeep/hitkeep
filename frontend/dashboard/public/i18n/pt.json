@@ -4104,6 +4104,24 @@
             "readonlyText": "Peça ao administrador da sua equipe ou site para conectar o Search Console.",
             "action": "Configurar Search Console"
         },
+        "landings": {
+            "open": "Ver entradas registradas de todas as fontes",
+            "title": "HitKeep · Todas as entradas registradas neste site e caminho",
+            "back": "Voltar para Explorar",
+            "sources": "As sessões incluem todas as fontes de tráfego, independentemente dos filtros do Search Console. Não é possível atribuí-las a cliques ou consultas individuais do Google.",
+            "timing": "O HitKeep agrupa hosts com e sem www e ignora parâmetros da URL. Só conta a atividade de cada período no horário do Pacífico. Uma sessão de uma página tem apenas uma visualização registrada no período.",
+            "goalRule": "Cada sessão conta uma vez se uma ação após a entrada corresponder à definição atual da meta no mesmo período.",
+            "none": "Sem meta",
+            "retryGoals": "Recarregar metas",
+            "onePage": "Sessões de uma página",
+            "rate": "Percentual de sessões de uma página",
+            "noPrevious": "Dados insuficientes para o período anterior.",
+            "invalid": "Confira a página e as datas selecionadas.",
+            "insufficient": "O HitKeep precisa identificar uma única página na Web geral e ter atividade suficiente registrada no site nessas datas.",
+            "limited": "Muitas solicitações. Aguarde antes de tentar novamente.",
+            "failed": "Não foi possível carregar as entradas registradas.",
+            "changed": "O site ou a associação da propriedade mudou. Recarregue o relatório e selecione a página novamente."
+        },
         "explore": {
             "title": "Explorar",
             "intro": "Explorar mostra dados finais do Google salvos localmente. Cada visão é atualizada separadamente dos relatórios da Web programados em Desempenho. As datas seguem o horário do Pacífico.",

@@ -4104,6 +4104,24 @@
             "readonlyText": "Demandez à votre équipe ou au responsable du site de connecter Search Console.",
             "action": "Configurer Search Console"
         },
+        "landings": {
+            "open": "Voir les entrées suivies de toutes les sources",
+            "title": "HitKeep · Toutes les entrées suivies sur ce site et ce chemin",
+            "back": "Retour à Explorer",
+            "sources": "Ces sessions incluent toutes les sources de trafic, quels que soient les filtres de Search Console. Elles ne peuvent pas être attribuées à un clic ou à une requête Google en particulier.",
+            "timing": "HitKeep regroupe les hôtes avec ou sans www et ignore les paramètres d’URL. Seule l’activité de chaque période compte, à l’heure du Pacifique. Une session d’une page compte une seule page vue enregistrée sur cette période.",
+            "goalRule": "Une session compte une fois si une action postérieure à l’entrée correspond à la définition actuelle de l’objectif pendant cette période.",
+            "none": "Aucun objectif",
+            "retryGoals": "Recharger les objectifs",
+            "onePage": "Sessions d’une page",
+            "rate": "Part des sessions d’une page",
+            "noPrevious": "Données insuffisantes pour la période précédente.",
+            "invalid": "Vérifiez la page et les dates sélectionnées.",
+            "insufficient": "HitKeep doit pouvoir identifier une page unique dans Web global et disposer d’assez d’activité enregistrée sur le site pour ces dates.",
+            "limited": "Trop de requêtes. Patientez avant de réessayer.",
+            "failed": "Impossible de charger les entrées suivies.",
+            "changed": "Le site ou l’association de la propriété a changé. Rechargez le rapport et sélectionnez à nouveau la page."
+        },
         "explore": {
             "title": "Explorer",
             "intro": "Explorer affiche les données définitives de Google enregistrées localement. Chaque vue est actualisée indépendamment des rapports Web programmés de Performances. Les dates suivent l’heure du Pacifique.",

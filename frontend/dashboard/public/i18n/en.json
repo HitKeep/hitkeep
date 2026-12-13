@@ -4104,6 +4104,24 @@
             "readonlyText": "Ask your team or site operator to connect Search Console.",
             "action": "Set up Search Console"
         },
+        "landings": {
+            "open": "View tracked entries from all sources",
+            "title": "HitKeep · All tracked entries on this site and path",
+            "back": "Back to Explore",
+            "sources": "These sessions include all traffic sources, regardless of Search Console filters. They cannot be attributed to individual Google clicks or queries.",
+            "timing": "HitKeep groups hosts with and without www and ignores URL parameters. Only activity within each period counts, using Pacific time. A one-page session has one recorded page view in that period.",
+            "goalRule": "A session counts once if an action after entry matches the current goal definition within that period.",
+            "none": "No goal",
+            "retryGoals": "Reload goals",
+            "onePage": "One-page sessions",
+            "rate": "Share of one-page sessions",
+            "noPrevious": "Insufficient data for the previous period.",
+            "invalid": "Check the selected page and dates.",
+            "insufficient": "HitKeep needs a unique page match in Overall Web and enough recorded site activity for these dates.",
+            "limited": "Too many requests. Wait before trying again.",
+            "failed": "Tracked entries could not be loaded.",
+            "changed": "The site or property mapping changed. Reload and select the page again."
+        },
         "explore": {
             "title": "Explore",
             "intro": "Explore uses final Google data saved locally. Each scope refreshes separately from scheduled Web reports in Performance. Dates follow Pacific time.",

@@ -27,26 +27,32 @@ func searchConsolePerformanceOp() map[string]any {
 		map[string]any{"name": "limit", "in": "query", "schema": map[string]any{"type": "integer", "enum": []int{25, 50, 100}, "default": 25}},
 		map[string]any{"name": "offset", "in": "query", "schema": map[string]any{"type": "integer", "minimum": 0, "maximum": database.SearchConsolePerformanceMaxOffset, "default": 0}},
 	}
-	plain := func(message string) map[string]any {
-		return map[string]any{
-			"description": message,
-			"content":     map[string]any{"text/plain": map[string]any{"schema": map[string]any{"type": "string"}}},
-		}
+	responses := privateSearchConsoleResponses("Search Console performance", "#/components/schemas/SearchConsolePerformance")
+	responses["400"] = searchConsoleReportError("Invalid dates, filters or table parameters")
+	responses["412"] = searchConsoleReportError("Search Console property is unmapped or the mapping changed")
+	return op([]string{"Reports"}, "Get Search Console performance", description, secAnyAuth(), params, nil, responses)
+}
+
+func searchConsoleReportError(message string) map[string]any {
+	return map[string]any{
+		"description": message,
+		"content":     map[string]any{"text/plain": map[string]any{"schema": map[string]any{"type": "string"}}},
 	}
-	ok := jsonRefResp("Search Console performance", "#/components/schemas/SearchConsolePerformance")
+}
+
+func privateSearchConsoleResponses(description, ref string) map[string]any {
+	ok := jsonRefResp(description, ref)
 	ok["headers"] = map[string]any{"Cache-Control": map[string]any{"schema": map[string]any{"type": "string", "const": "private, no-store"}}}
-	unavailable := plain("Service or database unavailable")
+	unavailable := searchConsoleReportError("Service or database unavailable")
 	unavailable["content"].(map[string]any)["application/json"] = map[string]any{"schema": map[string]any{"$ref": "#/components/schemas/DatabaseUnavailable"}}
-	return op([]string{"Reports"}, "Get Search Console performance", description, secAnyAuth(), params, nil, map[string]any{
+	return map[string]any{
 		"200": ok,
-		"400": plain("Invalid dates, filters or table parameters"),
-		"401": plain("Unauthorized"),
-		"403": plain("Access denied"),
-		"412": plain("Search Console property is unmapped or the mapping changed"),
-		"429": plain("Too many requests"),
-		"500": plain("Report unavailable"),
+		"401": searchConsoleReportError("Unauthorized"),
+		"403": searchConsoleReportError("Access denied"),
+		"429": searchConsoleReportError("Too many requests"),
+		"500": searchConsoleReportError("Report unavailable"),
 		"503": unavailable,
-	})
+	}
 }
 
 func performanceTableNameSchema() map[string]any {

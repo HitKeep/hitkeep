@@ -31,7 +31,7 @@ func (s *Store) StageSearchConsoleV2Cell(ctx context.Context, run SearchConsoleV
 		cell.AggregationType = "byProperty"
 	case "bypage", "by_page":
 		if cell.Dataset == "property" || (run.Key.Scope == SearchConsoleScopeGenerativeAI && cell.Dataset == "audience") {
-			return errors.New("Search Console dataset requires property aggregation")
+			return errors.New("this Search Console dataset requires property aggregation")
 		}
 		cell.AggregationType = "byPage"
 	case "":

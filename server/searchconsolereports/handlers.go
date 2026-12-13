@@ -21,7 +21,8 @@ type handler struct {
 
 func Register(mux *http.ServeMux, ctx *shared.Context) {
 	h := &handler{ctx: ctx}
-	mux.HandleFunc("GET /api/sites/{id}/search-console/performance", h.performanceHandler())
+	mux.HandleFunc("GET /api/sites/{id}/search-console/performance", h.privateReport(h.handleGetPerformance))
+	mux.HandleFunc("GET /api/sites/{id}/search-console/landings", h.privateReport(h.handleGetLandings))
 	mux.HandleFunc("GET /api/sites/{id}/search-console/overview", ctx.Handler(shared.HandlerConfig{
 		SitePerm:    authcore.PermSiteView,
 		RateLimiter: ctx.ApiLimiter,

@@ -11,9 +11,10 @@ import { vi } from 'vitest';
 import { SeriesChart } from '@features/analytics/components/series-chart';
 import { SiteAnnotationsService } from '@features/annotations/site-annotations.service';
 import { SiteService } from '@features/sites/services/site.service';
+import { AnalyticsService, Goal } from '@services/analytics.service';
 import { GoogleSearchConsoleService } from '@services/google-search-console.service';
 import { PermissionService } from '@services/permission.service';
-import { PacificRange, RefreshStatus, ReportTable, SearchConsoleExploreService, WebReport, WebScope } from '@services/search-console-explore.service';
+import { LandingReport, PacificRange, RefreshStatus, ReportTable, SearchConsoleExploreService, WebReport, WebScope } from '@services/search-console-explore.service';
 import { ShareService } from '@services/share.service';
 import { TeamService } from '@services/team.service';
 import de from '../../../../public/i18n/de.json';
@@ -59,6 +60,7 @@ function snapshot(scope: WebScope, range: PacificRange, options?: ReportTable): 
 describe('Explore', () => {
     const getSiteMapping = vi.fn<GoogleSearchConsoleService['getSiteMapping']>();
     const performance = vi.fn<SearchConsoleExploreService['performance']>();
+    const landings = vi.fn<SearchConsoleExploreService['landings']>();
     const status = vi.fn<SearchConsoleExploreService['status']>();
     const refresh = vi.fn<SearchConsoleExploreService['refresh']>();
 
@@ -80,6 +82,7 @@ describe('Explore', () => {
         vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
         getSiteMapping.mockReset().mockReturnValue(of(mapping));
         performance.mockReset().mockImplementation((_site, scope, range, _filters, options) => of(snapshot(scope, range, options)));
+        landings.mockReset();
         status.mockReset().mockReturnValue(of(idle));
         refresh.mockReset().mockReturnValue(of(pending));
         TestBed.configureTestingModule({
@@ -98,7 +101,7 @@ describe('Explore', () => {
                 { provide: SiteAnnotationsService, useValue: { annotations: signal([]), canWrite: signal(false), load: vi.fn() } },
                 provideTranslocoLocale({ defaultLocale: 'en-US', langToLocaleMapping: { en: 'en-US', de: 'de-DE' } }),
                 { provide: GoogleSearchConsoleService, useValue: { getSiteMapping } },
-                { provide: SearchConsoleExploreService, useValue: { performance, status, refresh } }
+                { provide: SearchConsoleExploreService, useValue: { performance, landings, status, refresh } }
             ]
         });
         TestBed.inject(TeamService).activeTeamId.set('team');
@@ -485,6 +488,81 @@ describe('Explore', () => {
         await fixture.whenStable();
         expect(appearance?.disabled).toBe(false);
         expect(performance).toHaveBeenLastCalledWith('site', 'overall', expect.any(Object), {}, expect.any(Object));
+    });
+
+    it('waits for a deliberate action on one exact page, omits the query and returns without reloading Explore', async () => {
+        const goals = vi.spyOn(TestBed.inject(AnalyticsService), 'getGoals').mockReturnValue(of([]));
+        const pending = new Subject<LandingReport>();
+        landings.mockReturnValue(pending);
+        const fixture = TestBed.createComponent(SearchConsoleExplore);
+        await fixture.whenStable();
+        const el: HTMLElement = fixture.nativeElement;
+        const button = (name: string) => Array.from(el.querySelectorAll('button')).find((item) => item.textContent?.trim() === name);
+        const labels = en.searchConsole.landings;
+        expect(button(labels.open)).toBeUndefined();
+        button('exact query')!.click();
+        await fixture.whenStable();
+        button(en.searchConsole.explore.pages)!.click();
+        await fixture.whenStable();
+        expect(button(labels.open)).toBeUndefined();
+        button('https://example.test/web')!.click();
+        await fixture.whenStable();
+        expect(landings).not.toHaveBeenCalled();
+        expect(goals).not.toHaveBeenCalled();
+        const reads = performance.mock.calls.length;
+        const trigger = button(labels.open)!;
+        expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
+        trigger.click();
+        await fixture.whenStable();
+        expect(goals).toHaveBeenCalledTimes(1);
+        expect(goals).toHaveBeenCalledWith('site');
+        expect(landings).toHaveBeenCalledTimes(1);
+        expect(landings).toHaveBeenCalledWith({ site: 'site', page: 'https://example.test/web', ...settledWeek(), mapping_revision: 'revision' }, null);
+        expect(pending.observed).toBe(true);
+        const back = document.body.querySelector<HTMLButtonElement>('.dialog-shell-footer button')!;
+        expect(back.textContent?.trim()).toBe(labels.back);
+        back.click();
+        await fixture.whenStable();
+        expect(pending.observed).toBe(false);
+        expect(trigger.getAttribute('aria-expanded')).toBe('false');
+        expect(performance).toHaveBeenCalledTimes(reads);
+        expect(performance).toHaveBeenLastCalledWith('site', 'overall', expect.any(Object), { query: 'exact query', page: 'https://example.test/web' }, expect.any(Object));
+        expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it.each(['site', 'mapping', 'share'] as const)('drops pending native reads on %s changes without replaying requests', async (reason) => {
+        const pending = new Subject<LandingReport>();
+        const goals = new Subject<Goal[]>();
+        vi.spyOn(TestBed.inject(AnalyticsService), 'getGoals').mockReturnValue(goals);
+        landings.mockReturnValue(pending);
+        const fixture = TestBed.createComponent(SearchConsoleExplore);
+        await fixture.whenStable();
+        const el: HTMLElement = fixture.nativeElement;
+        const click = async (name: string) => {
+            Array.from(el.querySelectorAll('button'))
+                .find((item) => item.textContent?.trim() === name)!
+                .click();
+            await fixture.whenStable();
+        };
+        await click(en.searchConsole.explore.generativeAi);
+        await click('https://example.test/ai');
+        await click(en.searchConsole.landings.open);
+        expect(landings).toHaveBeenCalledWith(expect.objectContaining({ page: 'https://example.test/ai' }), null);
+        expect(pending.observed && goals.observed).toBe(true);
+        const reads = performance.mock.calls.length;
+        if (reason === 'mapping') pending.error(new HttpErrorResponse({ status: 412 }));
+        else if (reason === 'site') TestBed.inject(SiteService).activeSite.set(null);
+        else TestBed.inject(ShareService).setToken('share');
+        await fixture.whenStable();
+        expect(pending.observed).toBe(false);
+        expect(goals.observed).toBe(false);
+        expect(el.textContent).not.toContain(en.searchConsole.landings.open);
+        expect(el.textContent).not.toContain('https://example.test/ai');
+        if (reason === 'mapping') expect(el.textContent).toContain(en.searchConsole.landings.changed);
+        expect(landings).toHaveBeenCalledTimes(1);
+        expect(performance).toHaveBeenCalledTimes(reads);
+        expect(status).not.toHaveBeenCalled();
+        expect(refresh).not.toHaveBeenCalled();
     });
 
     it('explains disabled AI tables and lets readers explicitly undo exact filters', async () => {

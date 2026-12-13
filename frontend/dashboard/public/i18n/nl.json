@@ -4104,6 +4104,24 @@
             "readonlyText": "Vraag je team of locatiebeheerder om Search Console aan te sluiten.",
             "action": "Stel Search Console in"
         },
+        "landings": {
+            "open": "Bijgehouden bezoeken uit alle bronnen bekijken",
+            "title": "HitKeep · Alle bijgehouden bezoeken die op dit pad van deze site begonnen",
+            "back": "Terug naar Verkennen",
+            "sources": "Deze sessies omvatten alle verkeersbronnen, ongeacht de filters in Search Console. Je kunt ze niet toeschrijven aan afzonderlijke klikken of zoekopdrachten op Google.",
+            "timing": "HitKeep groepeert hosts met en zonder www en negeert URL-parameters. Alleen activiteit binnen elke periode telt, volgens de tijd aan de Amerikaanse westkust. Een sessie met één pagina heeft in die periode één geregistreerde paginaweergave.",
+            "goalRule": "Een sessie telt één keer als een actie na binnenkomst in dezelfde periode aan de huidige doeldefinitie voldoet.",
+            "none": "Geen doel",
+            "retryGoals": "Doelen opnieuw laden",
+            "onePage": "Sessies met één pagina",
+            "rate": "Aandeel sessies met één pagina",
+            "noPrevious": "Onvoldoende gegevens voor de vorige periode.",
+            "invalid": "Controleer de gekozen pagina en datums.",
+            "insufficient": "HitKeep heeft voor deze datums een unieke paginamatch in Hele web en voldoende geregistreerde activiteit op de site nodig.",
+            "limited": "Te veel verzoeken. Wacht even en probeer het opnieuw.",
+            "failed": "De bijgehouden bezoeken konden niet worden geladen.",
+            "changed": "De site of de gekoppelde property is gewijzigd. Laad het rapport opnieuw en kies de pagina opnieuw."
+        },
         "explore": {
             "title": "Verkennen",
             "intro": "Verkennen toont definitieve Google-gegevens die lokaal zijn opgeslagen. Elke weergave wordt los van de geplande webrapporten bij Prestaties vernieuwd. Datums volgen de tijd aan de Amerikaanse westkust.",

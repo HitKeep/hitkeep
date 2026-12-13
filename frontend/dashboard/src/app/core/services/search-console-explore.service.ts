@@ -55,6 +55,34 @@ export interface WebReport extends PacificRange {
     } | null;
 }
 
+export interface LandingSelection extends PacificRange {
+    site: string;
+    page: string;
+    mapping_revision: string;
+}
+
+export interface LandingPeriod extends PacificRange {
+    sessions: number;
+    one_page_sessions: number;
+    one_page_rate: number | null;
+    goal_sessions: number | null;
+}
+
+export interface LandingReport {
+    data_source: 'hitkeep';
+    mapping_revision: string;
+    goal_id: string | null;
+    current: LandingPeriod;
+    previous: LandingPeriod | null;
+}
+
+function encodeExactFilter(value: string): string {
+    return btoa(String.fromCharCode(...new TextEncoder().encode(value)))
+        .replaceAll('+', '-')
+        .replaceAll('/', '_')
+        .replace(/=+$/, '');
+}
+
 interface RefreshIdentity {
     scope: WebScope;
     mapping_revision: string;
@@ -94,15 +122,18 @@ export class SearchConsoleExploreService {
             ['page', 'X-HitKeep-Search-Page']
         ] as const) {
             const value = filters[key];
-            if (!value) continue;
-            const bytes = new TextEncoder().encode(value);
-            const encoded = btoa(String.fromCharCode(...bytes))
-                .replaceAll('+', '-')
-                .replaceAll('/', '_')
-                .replace(/=+$/, '');
-            headers = headers.set(name, encoded);
+            if (value) headers = headers.set(name, encodeExactFilter(value));
         }
         return this.http.get<WebReport>(`/api/sites/${encodeURIComponent(site)}/search-console/performance`, { params, headers, transferCache: false });
+    }
+
+    landings(selection: LandingSelection, goalId: string | null) {
+        // This is a native site/path read. No Search filters apply to it.
+        const { site, page, from, to, mapping_revision } = selection;
+        let params = new HttpParams({ fromObject: { from, to, mapping_revision } });
+        if (goalId) params = params.set('goal_id', goalId);
+        const headers = new HttpHeaders().set('X-HitKeep-Search-Page', encodeExactFilter(page));
+        return this.http.get<LandingReport>(`/api/sites/${encodeURIComponent(site)}/search-console/landings`, { params, headers, transferCache: false });
     }
 
     status(site: string, scope: WebScope) {
