@@ -15,6 +15,7 @@ func openAPIV1Paths() map[string]any {
 		openAPIV1AdminSitePaths(),
 		openAPIV1WebVitalPaths(),
 		openAPIV1IntegrationPaths(),
+		openAPIV1DataForSEOPaths(),
 		openAPIV1SSOPaths(),
 		openAPIV1SocialAuthPaths(),
 		nativeAuthPaths(),

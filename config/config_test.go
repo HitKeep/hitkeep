@@ -178,6 +178,25 @@ func TestJWTSecretGeneratedWhenMissing(t *testing.T) {
 	if conf.JWTSecret == "" {
 		t.Fatal("expected JWT secret to be generated")
 	}
+	if conf.PersistentJWTSecret() != "" {
+		t.Fatal("startup-generated key must not protect stored credentials")
+	}
+}
+
+func TestPersistentJWTSecret(t *testing.T) {
+	key := strings.Repeat("a", 32)
+	for _, value := range []string{"", "short", "  " + key[1:], key} {
+		conf := mustLoadConfig(t, []string{"--jwt-secret=" + value}, func(_, fallback string) string {
+			return fallback
+		})
+		want := ""
+		if value == key {
+			want = key
+		}
+		if conf.PersistentJWTSecret() != want {
+			t.Fatalf("unexpected persistent key selection for length %d", len(value))
+		}
+	}
 }
 
 func TestNormalizeAuthSessionConfig(t *testing.T) {

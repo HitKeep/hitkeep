@@ -3870,6 +3870,42 @@
         }
     },
     "integration": {
+        "dataforseo": {
+            "title": "DataForSEO",
+            "connection": "Conexão da equipe",
+            "connected": "Conectado",
+            "disconnected": "Desconectado",
+            "unavailable": "Indisponível",
+            "verified": "Última verificação",
+            "scope": "Estas credenciais dão acesso a todas as APIs do DataForSEO. Ao testar ou salvar, o HitKeep envia apenas as credenciais ao DataForSEO para consultar locais e idiomas. Nenhuma consulta paga é feita.",
+            "instructions": "Copie as credenciais em “API Access”. A senha da sua conta é diferente.",
+            "apiAccess": "DataForSEO API Access",
+            "login": "Login da API",
+            "password": "Senha da API",
+            "test": "Testar conexão",
+            "save": "Salvar conexão",
+            "connect": "Conectar",
+            "replace": "Substituir credenciais",
+            "disconnect": "Desconectar",
+            "confirmDisconnect": "Confirmar desconexão",
+            "confirm": "Desconectar {{team}}? O HitKeep excluirá as credenciais desta equipe sem revogá-las no DataForSEO.",
+            "tested": "Teste concluído com sucesso. As credenciais ainda não foram salvas.",
+            "saved": "Conexão verificada e salva.",
+            "removed": "Conexão removida do HitKeep.",
+            "unreadable": "O HitKeep não consegue ler as credenciais salvas. Peça ao administrador para restaurar o valor original de HITKEEP_JWT_SECRET. Desconectar exclui a conexão local e não recupera a chave.",
+            "errors": {
+                "encryption": "Peça ao administrador para configurar um valor persistente de pelo menos 32 bytes para HITKEEP_JWT_SECRET ou restaurar a chave original.",
+                "login": "Informe um login de até 256 bytes, sem dois-pontos, caracteres de controle ou espaços no início ou no fim.",
+                "password": "Informe uma senha de API de até 512 bytes, sem caracteres de controle ou espaços no início ou no fim.",
+                "invalid": "Verifique as duas credenciais da API e tente novamente.",
+                "rejected": "O DataForSEO recusou as credenciais. Confira os dados em “API Access”.",
+                "stale": "A equipe ou a conexão mudou. Confira o status atual antes de tentar novamente.",
+                "access": "Você não pode gerenciar esta conexão. Verifique a equipe ativa e suas permissões.",
+                "rateLimited": "Muitas tentativas. Aguarde antes de tentar novamente.",
+                "provider": "O DataForSEO está indisponível. Tente novamente mais tarde.",
+                "unavailable": "O HitKeep não conseguiu concluir a solicitação. Tente novamente mais tarde."
+            }
+        },
         "webhooks": {
             "subtitle": "Envie eventos operacionais assinados sem atrasar ações do produto.",
             "listLabel": "Webhooks configurados",

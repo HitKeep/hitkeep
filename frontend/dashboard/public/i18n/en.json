@@ -3870,6 +3870,42 @@
         }
     },
     "integration": {
+        "dataforseo": {
+            "title": "DataForSEO",
+            "connection": "Team connection",
+            "connected": "Connected",
+            "disconnected": "Not connected",
+            "unavailable": "Unavailable",
+            "verified": "Last verified",
+            "scope": "These credentials grant access to all DataForSEO APIs. Testing and saving send only the credentials to DataForSEO to check locations and languages. No paid lookups run.",
+            "instructions": "Copy the API credentials from API Access. Your account password is different.",
+            "apiAccess": "DataForSEO API Access",
+            "login": "API login",
+            "password": "API password",
+            "test": "Test connection",
+            "save": "Save connection",
+            "connect": "Connect",
+            "replace": "Replace credentials",
+            "disconnect": "Disconnect",
+            "confirmDisconnect": "Confirm disconnect",
+            "confirm": "Disconnect {{team}}? This deletes the team’s credentials from HitKeep. It does not revoke them at DataForSEO.",
+            "tested": "Test passed. Credentials have not been saved.",
+            "saved": "Connection verified and saved.",
+            "removed": "Connection removed from HitKeep.",
+            "unreadable": "HitKeep cannot read the saved credentials. Ask your administrator to restore the original HITKEEP_JWT_SECRET. Disconnecting deletes the local connection and cannot recover the key.",
+            "errors": {
+                "encryption": "Ask your administrator to configure a persistent HITKEEP_JWT_SECRET of at least 32 bytes or restore the original key.",
+                "login": "Enter an API login of up to 256 bytes without colons, control characters or spaces at either end.",
+                "password": "Enter an API password of up to 512 bytes without control characters or spaces at either end.",
+                "invalid": "Check both API credentials and try again.",
+                "rejected": "DataForSEO rejected these credentials. Check API Access.",
+                "stale": "The team or connection changed. Review the latest status before trying again.",
+                "access": "You cannot manage this connection. Check your active team and permissions.",
+                "rateLimited": "Too many attempts. Wait before trying again.",
+                "provider": "DataForSEO is unavailable. Try again later.",
+                "unavailable": "HitKeep could not complete the request. Try again later."
+            }
+        },
         "apiClients": {
             "tabs": {
                 "clients": "Clients",
