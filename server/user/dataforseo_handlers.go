@@ -20,6 +20,12 @@ import (
 const dataForSEOMarketsPattern = "POST /api/user/teams/{id}/integrations/dataforseo/markets"
 
 func (h *handler) registerDataForSEO(mux *http.ServeMux, transport http.RoundTripper) {
+	mux.HandleFunc("GET /api/sites/{id}/dataforseo/citations", h.ctx.Handler(shared.HandlerConfig{
+		OAuthScope:  "analytics:read",
+		SitePerm:    auth.PermSiteView,
+		RateLimiter: h.ctx.ApiLimiter,
+	}, h.readDataForSEOCitations))
+
 	config := shared.HandlerConfig{TeamCap: auth.CapTeamManageIntegrations, HumanOnly: true, RateLimiter: h.ctx.ApiLimiter}
 	handle := h.handleDataForSEO(transport)
 	mux.HandleFunc("GET /api/user/teams/{id}/integrations/dataforseo/status", h.ctx.Handler(config, handle))

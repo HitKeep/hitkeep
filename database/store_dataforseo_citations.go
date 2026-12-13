@@ -8,14 +8,23 @@ import (
 	"github.com/google/uuid"
 
 	"hitkeep/auth"
+	"hitkeep/dataforseo"
 )
 
 var ErrDataForSEODuplicate = errors.New("DataForSEO lookup already requested")
 
 type DataForSEOCitationScope struct {
 	TeamID, ActorID, SiteID uuid.UUID
-	Domain                  string
 	Connection              DataForSEOConnection
+	dataforseo.CitationTarget
+}
+
+// A reservation is local to the confirmed request. Never serialize it or send
+// credentials, request IDs or billing metadata to the analytics readers.
+type DataForSEOCitationReservation struct {
+	scope      DataForSEOCitationScope
+	requestID  uuid.UUID
+	generation uuid.UUID
 }
 
 // Check site authority and the exact confirmed host in the same snapshot as
@@ -72,17 +81,21 @@ func (s *Store) CheckDataForSEOCitation(ctx context.Context, scope DataForSEOCit
 // Reserve before contacting the billable endpoint. Keep the audit record on
 // ambiguous outcomes, including cancellation. The provider may have charged.
 // No network request runs inside the transaction or while holding lifecycleMu.
-func (s *Store) ReserveDataForSEOCitation(ctx context.Context, scope DataForSEOCitationScope, requestID uuid.UUID) error {
+func (s *Store) ReserveDataForSEOCitation(ctx context.Context, scope DataForSEOCitationScope, requestID uuid.UUID) (DataForSEOCitationReservation, error) {
 	const action = "dataforseo.citations_requested"
-	if requestID == uuid.Nil {
-		return ErrDataForSEOStale
+	if requestID == uuid.Nil || !scope.CitationTarget.Valid() {
+		return DataForSEOCitationReservation{}, ErrDataForSEOStale
 	}
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
+	// Standalone store resets and deletes can run outside lifecycleMu.
+	s.dataForSEOCitationMu.Lock()
+	defer s.dataForSEOCitationMu.Unlock()
 	if err := s.requireTeamMembershipWritable(ctx, scope.TeamID, scope.ActorID); err != nil {
-		return err
+		return DataForSEOCitationReservation{}, err
 	}
-	return s.Transact(ctx, func(tx *sql.Tx) error {
+	var generation uuid.UUID
+	err := s.Transact(ctx, func(tx *sql.Tx) error {
 		role, err := scope.check(ctx, tx)
 		if err != nil {
 			return err
@@ -94,9 +107,32 @@ func (s *Store) ReserveDataForSEOCitation(ctx context.Context, scope DataForSEOC
 		if used {
 			return ErrDataForSEODuplicate
 		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO dataforseo_citation_scopes (site_id, tenant_id, generation)
+			VALUES (?, ?, ?) ON CONFLICT (site_id) DO NOTHING
+		`, scope.SiteID, scope.TeamID, uuid.New()); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, "SELECT generation FROM dataforseo_citation_scopes WHERE site_id = ? AND tenant_id = ?", scope.SiteID, scope.TeamID).Scan(&generation); err != nil {
+			return err
+		}
 		return appendAuditEntryTx(ctx, tx, AuditEntryParams{
 			ActorID: scope.ActorID, ActorRole: role, TeamID: scope.TeamID, Action: action,
 			TargetType: "site", TargetID: scope.SiteID.String(), TargetLabel: "DataForSEO", RequestID: requestID.String(),
 		})
 	})
+	if err != nil {
+		return DataForSEOCitationReservation{}, err
+	}
+	return DataForSEOCitationReservation{scope: scope, requestID: requestID, generation: generation}, nil
+}
+
+// Clearing the generation also invalidates replies after a transfer back to
+// the same team or a rename back to the original domain.
+func clearDataForSEOCitations(ctx context.Context, exec sqlExecContext, siteID, keepTeamID uuid.UUID) error {
+	if _, err := exec.ExecContext(ctx, "DELETE FROM dataforseo_citation_snapshots WHERE site_id = ? AND tenant_id <> ?", siteID, keepTeamID); err != nil {
+		return err
+	}
+	_, err := exec.ExecContext(ctx, "DELETE FROM dataforseo_citation_scopes WHERE site_id = ? AND tenant_id <> ?", siteID, keepTeamID)
+	return err
 }

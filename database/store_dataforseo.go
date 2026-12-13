@@ -113,6 +113,13 @@ func (s *Store) UpdateDataForSEOConnection(ctx context.Context, teamID, actorID 
 		if err != nil {
 			return err
 		}
+		// Snapshots belong to one connection revision, including after key loss.
+		if _, err := tx.ExecContext(ctx, "DELETE FROM dataforseo_citation_snapshots WHERE tenant_id = ?", teamID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM dataforseo_citation_scopes WHERE tenant_id = ?", teamID); err != nil {
+			return err
+		}
 		return appendAuditEntryTx(ctx, tx, AuditEntryParams{
 			ActorID: actorID, ActorRole: role, TeamID: teamID, Action: action,
 			TargetType: "integration", TargetID: "dataforseo", TargetLabel: "DataForSEO",

@@ -268,3 +268,21 @@ func TestDecodeCitationsRejectsMissingAmbiguousOrMismatchedData(t *testing.T) {
 		})
 	}
 }
+
+func TestCitationPaidEmptyCoverage(t *testing.T) {
+	for _, platform := range []string{"google", "chat_gpt"} {
+		target := CitationTarget{"docs.example.com", 2276, "de", platform}
+		body := strings.NewReplacer("google", platform, "0.101", "0.1", `"total_count":1`, `"total_count":0`, `"items_count":1`, `"items_count":0`, citationRow, "").Replace(citationBody)
+		for _, items := range []string{"[]", "null"} {
+			got, err := decodeCitations([]byte(strings.Replace(body, "[]", items, 1)), target)
+			if err != nil || got != (CitationMetrics{NoData: true, CostUSD: 0.1}) {
+				t.Fatalf("%s empty response: %#v, %v", platform, got, err)
+			}
+		}
+		for _, field := range []string{`"total_count":0,`, `"items_count":0,`, `"offset":0,`, `"include_subdomains":false`} {
+			if _, err := decodeCitations([]byte(strings.Replace(body, field, "", 1)), target); err == nil {
+				t.Fatalf("accepted incomplete %s", field)
+			}
+		}
+	}
+}

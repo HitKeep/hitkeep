@@ -4,11 +4,15 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
+	"hitkeep/auth"
+	"hitkeep/database"
 	"hitkeep/dataforseo"
 	json "hitkeep/jsonapi"
 )
@@ -17,6 +21,7 @@ type citationTransport struct {
 	fixture    *dataForSEOFixture
 	paid       int
 	fail       bool
+	noData     bool
 	onDispatch func()
 }
 
@@ -40,11 +45,15 @@ func (tr *citationTransport) RoundTrip(req *http.Request) (*http.Response, error
 	if tr.fail {
 		return nil, errors.New("private-marker")
 	}
+	result := `{"total_count":1,"items_count":1,"offset":0,"items":[
+            {"platform":"google","location":"2276","language":"de","metrics":{"mentions":4,"ai_search_volume":260}}
+        ]}`
+	if tr.noData {
+		result = `{"total_count":0,"items_count":0,"offset":0,"items":[]}`
+	}
 	body := `{"status_code":20000,"tasks_count":1,"tasks_error":0,"cost":0.101,"tasks":[{
         "id":"private-marker","status_code":20000,"cost":0.101,"data":` + string(tasks[0]) + `,
-        "result_count":1,"result":[{"total_count":1,"items_count":1,"offset":0,"items":[
-            {"platform":"google","location":"2276","language":"de","metrics":{"mentions":4,"ai_search_volume":260}}
-        ]}]}]}`
+        "result_count":1,"result":[` + result + `]}]}`
 	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
 }
 
@@ -139,5 +148,81 @@ func TestDataForSEOCitationAuthorityChanges(t *testing.T) {
 	result := f.request("POST", "/citations", citationBody(t, in), 409)
 	if tr.paid != 1 || strings.Contains(result, "mentions") {
 		t.Fatal("returned an obsolete result")
+	}
+}
+
+func TestDataForSEOCitationReadOnlyHistory(t *testing.T) {
+	t.Parallel()
+	f, tr, in := citationSetup(t)
+	store := f.h.ctx.Store
+	_, token, err := store.CreateAPIClient(t.Context(), f.actor, "Citation reader", "", auth.InstanceUser,
+		map[uuid.UUID]auth.SiteRole{in.SiteID: auth.SiteViewer}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, unscoped, err := store.CreateAPIClient(t.Context(), f.actor, "No sites", "", auth.InstanceUser, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "/api/sites/" + in.SiteID.String() + "/dataforseo/citations?"
+	now := time.Now().UTC()
+	query := "from=" + now.Add(-time.Hour).Format(time.RFC3339) + "&to=" + now.Add(time.Hour).Format(time.RFC3339)
+	read := func(key, params string, status int) database.DataForSEOCitationReport {
+		t.Helper()
+		calls, paid := f.calls, tr.paid
+		req := httptest.NewRequest(http.MethodGet, path+params, nil)
+		if key != "" {
+			req.Header.Set("X-Api-Key", key)
+		}
+		w := httptest.NewRecorder()
+		f.mux.ServeHTTP(w, req)
+		if w.Code != status || calls != f.calls || paid != tr.paid {
+			t.Fatalf("GET returned HTTP %d, want %d, or contacted the provider", w.Code, status)
+		}
+		f.assertRedacted(w.Body.String() + f.logs.String())
+		var report database.DataForSEOCitationReport
+		if status == 200 {
+			if err := json.UnmarshalStrict(w.Body.Bytes(), &report); err != nil || report.Snapshots == nil || w.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("unexpected saved aggregate response, err %v", err)
+			}
+			for _, field := range []string{"cost_usd", "domain", "request_id", "revision", "team_id", "site_id"} {
+				if strings.Contains(w.Body.String(), field) {
+					t.Fatalf("unexpected field %s", field)
+				}
+			}
+		}
+		return report
+	}
+	read("", query, 401)
+	read(unscoped, query, 403)
+	for _, bad := range []string{"", query + "&limit=0", query + "&limit=101", query + "&language_code=",
+		query + "&location_code=0", query + "&platform=google&platform=chat_gpt", query + "&confirm_paid=true"} {
+		read(token, bad, 400)
+	}
+	if len(read(token, query, 200).Snapshots) != 0 {
+		t.Fatal("unexpected snapshot before confirmation")
+	}
+	f.request("POST", "/citations", citationBody(t, in), 200)
+	in.RequestID = uuid.New()
+	tr.noData = true
+	noData := f.request("POST", "/citations", citationBody(t, in), 200)
+	if !strings.Contains(noData, `"no_data":true`) || !strings.Contains(noData, `"mentions":null`) || !strings.Contains(noData, `"ai_search_volume":null`) {
+		t.Fatal("unavailable metrics must remain null")
+	}
+	in.RequestID = uuid.New()
+	tr.fail = true
+	f.request("POST", "/citations", citationBody(t, in), 502)
+	report := read(token, query+"&platform=google&location_code=2276&language_code=de", 200)
+	if len(report.Snapshots) != 2 || !report.Snapshots[0].NoData || report.Snapshots[0].Mentions != nil ||
+		report.Snapshots[1].Mentions == nil || *report.Snapshots[1].Mentions != 4 ||
+		report.Snapshots[1].AISearchVolume == nil || *report.Snapshots[1].AISearchVolume != 260 {
+		t.Fatal("expected one empty and one measured result, excluding the failed check")
+	}
+	if !read(token, query+"&limit=1", 200).Truncated || len(read(token, query+"&platform=chat_gpt", 200).Snapshots) != 0 {
+		t.Fatal("expected scoped history and truncation flag")
+	}
+	f.request("DELETE", "?revision="+in.Revision.String(), "", 200)
+	if len(read(token, query, 200).Snapshots) != 0 {
+		t.Fatal("history survived disconnect")
 	}
 }

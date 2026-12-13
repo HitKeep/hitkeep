@@ -43,6 +43,7 @@ func (t CitationTarget) Valid() bool {
 
 // CitationMetrics holds only aggregate counts and the provider-reported charge.
 type CitationMetrics struct {
+	NoData         bool    `json:"no_data,omitempty"`
 	Mentions       int64   `json:"mentions"`
 	AISearchVolume int64   `json:"ai_search_volume"`
 	CostUSD        float64 `json:"cost_usd"`
@@ -116,9 +117,9 @@ func (t CitationTarget) matchesTask(raw json.RawMessage) bool {
 }
 
 type citationResult struct {
-	TotalCount        int              `json:"total_count"`
+	TotalCount        *int             `json:"total_count"`
 	Offset            *int             `json:"offset"`
-	ItemsCount        int              `json:"items_count"`
+	ItemsCount        *int             `json:"items_count"`
 	AggregatedMetrics *json.RawMessage `json:"aggregated_metrics"`
 	Items             []struct {
 		Location json.RawMessage `json:"location"`
@@ -161,8 +162,17 @@ func decodeCitations(body []byte, target CitationTarget) (CitationMetrics, error
 		return CitationMetrics{}, ErrUnavailable
 	}
 	result := task.Result[0]
-	if result.TotalCount != 1 || result.Offset == nil || *result.Offset != 0 ||
-		result.ItemsCount != 1 || len(result.Items) != 1 || result.AggregatedMetrics != nil {
+	if result.TotalCount == nil || result.ItemsCount == nil || result.Offset == nil ||
+		*result.Offset != 0 || result.AggregatedMetrics != nil ||
+		*result.TotalCount != len(result.Items) || *result.ItemsCount != len(result.Items) {
+		return CitationMetrics{}, ErrUnavailable
+	}
+	// A successful source lookup can be billed without returning any row.
+	// Only an explicitly empty, matching task establishes this coverage state.
+	if len(result.Items) == 0 {
+		return CitationMetrics{NoData: true, CostUSD: *response.Cost}, nil
+	}
+	if len(result.Items) != 1 {
 		return CitationMetrics{}, ErrUnavailable
 	}
 	row := result.Items[0]

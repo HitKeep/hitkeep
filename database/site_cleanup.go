@@ -77,6 +77,8 @@ var siteStatsResetAnalyticsSteps = []siteStatsResetStep{
 
 var siteStatsResetSharedSteps = []siteStatsResetStep{
 	{table: "excluded_crawlers", family: "ai", query: "DELETE FROM excluded_crawlers WHERE site_id = ?"},
+	{table: "dataforseo_citation_snapshots", family: "ai", query: "DELETE FROM dataforseo_citation_snapshots WHERE site_id = ?"},
+	{table: "dataforseo_citation_scopes", family: "ai", query: "DELETE FROM dataforseo_citation_scopes WHERE site_id = ?"},
 	{table: "site_alert_incidents", family: "activity", query: "DELETE FROM site_alert_incidents WHERE site_id = ?"},
 	{table: "opportunities", family: "ai", query: "DELETE FROM opportunities WHERE site_id = ?"},
 	{table: "ai_runs", family: "ai", query: "DELETE FROM ai_runs WHERE site_id = ?"},
@@ -141,6 +143,8 @@ func (s *Store) resetSiteSharedMeasurements(ctx context.Context, siteID uuid.UUI
 		return api.SiteStatsResetResponse{}, err
 	}
 	defer s.excludedCrawlers.gate.release()
+	s.dataForSEOCitationMu.Lock()
+	defer s.dataForSEOCitationMu.Unlock()
 	result, err := s.resetSiteStatsWithSteps(ctx, siteID, siteStatsResetSharedSteps, true)
 	if err == nil {
 		s.excludedCrawlers.forgetPending(siteID)

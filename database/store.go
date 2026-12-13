@@ -61,6 +61,7 @@ type Store struct {
 	siteRetentionMu                 [64]sync.Mutex
 	primaryAuthMu                   sync.Mutex
 	lifecycleMu                     sync.Mutex
+	dataForSEOCitationMu            sync.Mutex
 	billingLifecycleMu              sync.Mutex
 	cloudState                      cloudRuntimeState
 	reportClaimMu                   sync.Mutex
