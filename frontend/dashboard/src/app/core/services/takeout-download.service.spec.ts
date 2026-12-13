@@ -27,6 +27,7 @@ describe('TakeoutDownloadService', () => {
     });
 
     afterEach(() => {
+        vi.restoreAllMocks();
         httpMock.verify();
     });
 
