@@ -52,7 +52,7 @@ func TestRequireAuthRejectsCopiedJWTAfterUserDeletion(t *testing.T) {
 				if w.Code != http.StatusUnauthorized || called {
 					t.Fatalf("deleted human reached handler/context: status=%d called=%v", w.Code, called)
 				}
-				assertClearedHumanCookies(t, w)
+				assertNoSessionCookieWrites(t, w)
 			} else if w.Code != http.StatusNoContent || !called {
 				t.Fatalf("live human rejected: status=%d called=%v", w.Code, called)
 			}
@@ -126,7 +126,7 @@ func TestRequireAuthRememberRestorationRequiresLiveUser(t *testing.T) {
 				if w.Code != http.StatusUnauthorized || called {
 					t.Fatalf("absent remembered user authenticated: %d", w.Code)
 				}
-				assertClearedHumanCookies(t, w)
+				assertNoSessionCookieWrites(t, w)
 			case "database unavailable":
 				if w.Code != http.StatusServiceUnavailable || called || w.Body.String() != "Service not available\n" || len(w.Result().Cookies()) != 0 {
 					t.Fatalf("remember database error did not fail closed: %d %q", w.Code, w.Body.String())
@@ -199,17 +199,10 @@ func TestRequireAuthPreservesTeamAPIClientAuthentication(t *testing.T) {
 	}
 }
 
-func assertClearedHumanCookies(t *testing.T, w *httptest.ResponseRecorder) {
+func assertNoSessionCookieWrites(t *testing.T, w *httptest.ResponseRecorder) {
 	t.Helper()
-	cookies := w.Result().Cookies()
-	if len(cookies) != 2 {
-		t.Fatalf("expected both human cookies cleared, got %v", cookies)
-	}
-	for i, name := range []string{auth.CookieName, auth.RememberMeCookieName} {
-		cookie := cookies[i]
-		if cookie.Name != name || cookie.Value != "" || !cookie.Expires.Before(time.Now()) || !cookie.Secure || !cookie.HttpOnly {
-			t.Errorf("cookie %s was not securely cleared: %v", name, cookie)
-		}
+	if len(w.Header().Values("Set-Cookie")) != 0 {
+		t.Fatal("a stale authentication failure could overwrite a newer session")
 	}
 }
 

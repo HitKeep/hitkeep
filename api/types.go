@@ -681,6 +681,8 @@ type PermissionContext struct {
 }
 
 type SystemStatus struct {
+	RememberMeDurationDays int `json:"remember_me_duration_days,omitempty"`
+
 	NativeAuth   *NativeAuthStatus   `json:"native_auth,omitempty"`
 	AIEnabled    bool                `json:"ai_enabled"`
 	NeedsSetup   bool                `json:"needs_setup"`

@@ -727,13 +727,14 @@ func openAPIV1AccountSchemas() map[string]any {
 		"SystemStatus": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"native_auth":   map[string]any{"$ref": "#/components/schemas/NativeAuthStatus"},
-				"ai_enabled":    map[string]any{"type": "boolean", "description": "Raw instance AI feature flag, independent of Ask AI and provider configuration."},
-				"needs_setup":   map[string]any{"type": "boolean"},
-				"version":       map[string]any{"type": "string"},
-				"cloud":         map[string]any{"$ref": "#/components/schemas/CloudStatus"},
-				"ask_ai":        map[string]any{"$ref": "#/components/schemas/AskAIStatus"},
-				"mail_delivery": map[string]any{"$ref": "#/components/schemas/MailDeliveryStatus"},
+				"remember_me_duration_days": map[string]any{"type": "integer", "minimum": 1, "description": "Configured lifetime in days for an opted-in remembered sign-in."},
+				"native_auth":               map[string]any{"$ref": "#/components/schemas/NativeAuthStatus"},
+				"ai_enabled":                map[string]any{"type": "boolean", "description": "Raw instance AI feature flag, independent of Ask AI and provider configuration."},
+				"needs_setup":               map[string]any{"type": "boolean"},
+				"version":                   map[string]any{"type": "string"},
+				"cloud":                     map[string]any{"$ref": "#/components/schemas/CloudStatus"},
+				"ask_ai":                    map[string]any{"$ref": "#/components/schemas/AskAIStatus"},
+				"mail_delivery":             map[string]any{"$ref": "#/components/schemas/MailDeliveryStatus"},
 			},
 		},
 		"MailDeliveryStatus": map[string]any{

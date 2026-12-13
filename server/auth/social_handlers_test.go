@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"hitkeep/auth"
 	"hitkeep/database"
 	json "hitkeep/jsonapi"
 	"hitkeep/mailer"
@@ -323,6 +324,56 @@ func TestSocialCloudSignupRejectsValuesOutsideThePublicContract(t *testing.T) {
 				t.Fatal("invalid form values consumed the one-time social completion")
 			}
 		})
+	}
+}
+
+func TestSocialLoginReplacesPreviousBrowserAccount(t *testing.T) {
+	t.Parallel()
+	h, store := setupAuthTestEnv(t)
+	defer store.Close()
+	prior, err := store.CreateUser(t.Context(), "prior@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := store.CreateUser(t.Context(), "social@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, remember := range []bool{false, true} {
+		old, err := store.CreateRememberMeToken(t.Context(), prior)
+		if err != nil {
+			t.Fatal(err)
+		}
+		completion := h.ctx.AuthState.CreateSocialCompletion(shared.SocialCompletion{
+			Provider: "google", Subject: "social-subject", ObservedEmail: "social@example.test", EmailVerified: true,
+			Flow: "login", ReturnPath: "/dashboard", RememberMe: remember, ExpiresAt: time.Now().Add(time.Minute),
+		})
+		body, _ := json.Marshal(map[string]any{"completion_token": completion})
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/social/complete", bytes.NewReader(body))
+		req.AddCookie(&http.Cookie{Name: auth.RememberMeCookieName, Value: old})
+		out := httptest.NewRecorder()
+		h.handleSocialComplete()(out, req)
+		if out.Code != http.StatusOK {
+			t.Fatalf("social login status %d", out.Code)
+		}
+		if !remember {
+			assertUncheckedLogin(t, h, out, id, old)
+			continue
+		}
+		if owner, err := store.ValidateRememberMeToken(t.Context(), old); err != nil || owner != uuid.Nil {
+			t.Fatalf("previous account still remembered: %v", err)
+		}
+		cookies := out.Result().Cookies()
+		if !hasCookie(cookies, auth.RememberMeCookieName) {
+			t.Fatal("missing remember cookie after opt-in")
+		}
+		for _, cookie := range cookies {
+			if cookie.Name == auth.RememberMeCookieName {
+				if owner, err := store.ValidateRememberMeToken(t.Context(), cookie.Value); err != nil || owner != id {
+					t.Fatalf("new account not remembered: %v", err)
+				}
+			}
+		}
 	}
 }
 

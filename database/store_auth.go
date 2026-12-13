@@ -123,6 +123,22 @@ func (s *Store) CreateRememberMeTokenWithDuration(ctx context.Context, userID uu
 }
 
 func (s *Store) CreateRememberMeSessionWithDuration(ctx context.Context, userID uuid.UUID, duration time.Duration) (string, time.Time, error) {
+	return s.ReplaceRememberMeSession(ctx, userID, "", duration)
+}
+
+// ReplaceRememberMeSession follows a fresh login. Only the presented credential
+// is superseded, even when the browser was remembering a different account.
+func (s *Store) ReplaceRememberMeSession(ctx context.Context, userID uuid.UUID, previous string, duration time.Duration) (string, time.Time, error) {
+	return s.saveRememberMeSession(ctx, userID, previous, duration, false)
+}
+
+// RotateRememberMeSession returns an empty token when the credential is no
+// longer current or belongs to another user. Only one concurrent caller wins.
+func (s *Store) RotateRememberMeSession(ctx context.Context, userID uuid.UUID, previous string, duration time.Duration) (string, time.Time, error) {
+	return s.saveRememberMeSession(ctx, userID, previous, duration, true)
+}
+
+func (s *Store) saveRememberMeSession(ctx context.Context, userID uuid.UUID, previous string, duration time.Duration, rotate bool) (string, time.Time, error) {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
 	if err := s.requireAccountNotRemoving(ctx, userID); err != nil {
@@ -139,14 +155,36 @@ func (s *Store) CreateRememberMeSessionWithDuration(ctx context.Context, userID 
 	now := time.Now().UTC()
 	expiresAt := now.Add(duration)
 
-	err := s.Exec(ctx,
-		"INSERT INTO remember_me_tokens (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-		token, userID, now, expiresAt,
-	)
-	if err != nil {
-		return "", time.Time{}, fmt.Errorf("failed to insert remember me token: %w", err)
+	err := s.Transact(ctx, func(tx *sql.Tx) error {
+		if rotate {
+			result, err := tx.ExecContext(ctx, "DELETE FROM remember_me_tokens WHERE token = ? AND user_id = ? AND expires_at > ?", previous, userID, now)
+			if err != nil {
+				return err
+			}
+			rows, err := result.RowsAffected()
+			if err != nil {
+				return err
+			}
+			if rows == 0 {
+				token = ""
+				return nil
+			}
+		} else if previous != "" {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM remember_me_tokens WHERE token = ?", previous); err != nil {
+				return err
+			}
+		}
+
+		_, err := tx.ExecContext(ctx,
+			"INSERT INTO remember_me_tokens (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+			token, userID, now, expiresAt,
+		)
+		return err
+	})
+	if err != nil || token == "" {
+		return "", time.Time{}, err
 	}
-	return token, expiresAt.UTC(), nil
+	return token, expiresAt, nil
 }
 
 func (s *Store) ValidateRememberMeToken(ctx context.Context, token string) (uuid.UUID, error) {
@@ -178,6 +216,8 @@ func (s *Store) ValidateRememberMeSession(ctx context.Context, token string) (uu
 }
 
 func (s *Store) DeleteRememberMeToken(ctx context.Context, token string) error {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 	return s.Exec(ctx, "DELETE FROM remember_me_tokens WHERE token = ?", token)
 }
 

@@ -65,7 +65,7 @@ func TestNativeCloudCanonicalHTTPSCookie(t *testing.T) {
 		t.Fatal(err)
 	}
 	rr := httptest.NewRecorder()
-	if err := issueLoginSession(t.Context(), rr, h.ctx, id); err != nil {
+	if _, _, err := h.ctx.IssueLoginSession(httptest.NewRequest("GET", "/api/cloud/signup/verify", nil), rr, id, shared.LoginSessionOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	cookies := rr.Result().Cookies()

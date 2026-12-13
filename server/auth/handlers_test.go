@@ -339,15 +339,33 @@ func TestHandleLogin(t *testing.T) {
 		t.Fatalf("expected valid user ID")
 	}
 
+	h.ctx.Config.PublicURL = "https://example.test"
+	prior, err := store.CreateUser(t.Context(), "prior@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := store.CreateRememberMeToken(t.Context(), prior)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherDevice, err := store.CreateRememberMeToken(t.Context(), prior)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	t.Run("invalid credentials", func(t *testing.T) {
 		body, _ := json.Marshal(map[string]any{
 			"email":    "user@example.com",
 			"password": "wrongpass",
 		})
 		req := httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewReader(body))
+		req.AddCookie(&http.Cookie{Name: auth.RememberMeCookieName, Value: old})
 		w := httptest.NewRecorder()
 		h.handleLogin().ServeHTTP(w, req)
 
+		if owner, err := store.ValidateRememberMeToken(t.Context(), old); err != nil || owner != prior || len(w.Result().Cookies()) != 0 {
+			t.Fatalf("failed login changed remembered session: %v", err)
+		}
 		if w.Code != http.StatusUnauthorized {
 			t.Fatalf("expected status %d, got %d", http.StatusUnauthorized, w.Code)
 		}
@@ -359,6 +377,7 @@ func TestHandleLogin(t *testing.T) {
 			"password": "password123",
 		})
 		req := httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewReader(body))
+		req.AddCookie(&http.Cookie{Name: auth.RememberMeCookieName, Value: old})
 		w := httptest.NewRecorder()
 		h.handleLogin().ServeHTTP(w, req)
 
@@ -366,18 +385,42 @@ func TestHandleLogin(t *testing.T) {
 			t.Fatalf("expected status %d, got %d", http.StatusOK, w.Code)
 		}
 
-		cookies := w.Header().Values("Set-Cookie")
-		found := false
-		for _, cookie := range cookies {
-			if bytes.Contains([]byte(cookie), []byte(auth.CookieName+"=")) {
-				found = true
-				break
-			}
+		assertUncheckedLogin(t, h, w, userID, old)
+		if owner, err := store.ValidateRememberMeToken(t.Context(), otherDevice); err != nil || owner != prior {
+			t.Fatalf("unrelated device lost its session: %v", err)
 		}
-		if !found {
-			t.Fatalf("expected auth cookie to be set")
+
+		// With the short-lived JWT gone, even a replay of the old cookie must fail.
+		replay := httptest.NewRequest(http.MethodGet, "/api/auth/session", nil)
+		replay.AddCookie(&http.Cookie{Name: auth.RememberMeCookieName, Value: old})
+		out := httptest.NewRecorder()
+		h.ctx.RequireAuth(false, h.handleGetSession())(out, replay)
+		if out.Code != http.StatusUnauthorized || len(out.Result().Cookies()) != 0 {
+			t.Fatal("stale request restored the previous account or overwrote new cookies")
 		}
 	})
+}
+
+func assertUncheckedLogin(t *testing.T, h *handler, w *httptest.ResponseRecorder, id uuid.UUID, old string) {
+	t.Helper()
+	var issued, cleared bool
+	for _, cookie := range w.Result().Cookies() {
+		switch cookie.Name {
+		case auth.CookieName:
+			owner, err := auth.ValidateToken(cookie.Value, h.ctx.Config.JWTSecret, h.ctx.Config.PublicURL)
+			issued = err == nil && owner == id
+		case auth.RememberMeCookieName:
+			cleared = cookie.Value == "" && cookie.MaxAge < 0 && cookie.Expires.Before(time.Now()) &&
+				cookie.Path == "/" && cookie.HttpOnly && cookie.SameSite == http.SameSiteLaxMode &&
+				cookie.Secure == auth.CookieSecure(h.ctx.Config.PublicURL)
+		}
+	}
+	if !issued || !cleared {
+		t.Fatalf("unchecked login issued JWT=%v expired remember cookie=%v", issued, cleared)
+	}
+	if owner, err := h.ctx.Store.ValidateRememberMeToken(t.Context(), old); err != nil || owner != uuid.Nil {
+		t.Fatalf("previous token still active after login: %v", err)
+	}
 }
 
 func TestHandleChangePassword(t *testing.T) {
@@ -466,6 +509,14 @@ func TestHandleLogout(t *testing.T) {
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected status %d, got %d", http.StatusOK, w.Code)
+	}
+
+	for _, name := range []string{auth.CookieName, auth.RememberMeCookieName} {
+		if !slices.ContainsFunc(w.Result().Cookies(), func(c *http.Cookie) bool {
+			return c.Name == name && c.Value == "" && c.Expires.Before(time.Now())
+		}) {
+			t.Errorf("explicit logout did not clear %s", name)
+		}
 	}
 
 	// Token should be deleted after logout.
@@ -662,6 +713,95 @@ func TestHandleExtendSessionRenewsRememberMeCookie(t *testing.T) {
 	}
 	if resolvedUserID != uuid.Nil {
 		t.Fatalf("expected old remember me token to be rotated, got %s", resolvedUserID)
+	}
+}
+
+func TestExtendRememberedSessionConcurrentTabs(t *testing.T) {
+	t.Parallel()
+	h, store := setupAuthTestEnv(t)
+	defer store.Close()
+	id, err := store.CreateUser(t.Context(), "tabs@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := store.CreateRememberMeToken(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	Register(mux, h.ctx)
+	start := make(chan struct{})
+	results := make(chan *httptest.ResponseRecorder, 2)
+	for range 2 {
+		go func() {
+			req := httptest.NewRequest(http.MethodPost, "/api/auth/session/extend", nil)
+			req.AddCookie(&http.Cookie{Name: auth.RememberMeCookieName, Value: old})
+			out := httptest.NewRecorder()
+			<-start
+			mux.ServeHTTP(out, req)
+			results <- out
+		}()
+	}
+	close(start)
+	first, second := <-results, <-results
+	if first.Code != http.StatusOK {
+		first, second = second, first
+	}
+	if first.Code != http.StatusOK || second.Code != http.StatusUnauthorized || len(second.Header().Values("Set-Cookie")) != 0 {
+		t.Fatalf("expected one successful renewal and one stale response without cookies, got %d and %d", first.Code, second.Code)
+	}
+	cookies := first.Result().Cookies()
+	if len(cookies) != 2 || !hasCookie(cookies, auth.CookieName) || !hasCookie(cookies, auth.RememberMeCookieName) {
+		t.Fatal("expected exactly one JWT and one remember cookie")
+	}
+	var count int
+	if err := store.DB().QueryRowContext(t.Context(), "SELECT count(*) FROM remember_me_tokens WHERE user_id = ?", id).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("expected one successor, got %d: %v", count, err)
+	}
+	for _, cookie := range cookies {
+		if cookie.Name == auth.RememberMeCookieName {
+			if owner, err := store.ValidateRememberMeToken(t.Context(), cookie.Value); err != nil || owner != id || cookie.Value == old {
+				t.Fatalf("successor unusable: %v", err)
+			}
+		}
+	}
+}
+
+func TestExtendRememberedSessionRollsBackBeforeIssuingCookies(t *testing.T) {
+	t.Parallel()
+	h, store := setupAuthTestEnv(t)
+	defer store.Close()
+	id, err := store.CreateUser(t.Context(), "rollback@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Restrict this fixture to the original token so successor insertion fails
+	// after the conditional delete, while the old token can still be read.
+	if err := store.Exec(t.Context(), "DROP TABLE remember_me_tokens"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Exec(t.Context(), `CREATE TABLE remember_me_tokens (
+		token VARCHAR PRIMARY KEY CHECK (token = 'original'), user_id UUID,
+		created_at TIMESTAMP, expires_at TIMESTAMP)`); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	expiry := now.Add(time.Hour)
+	if err := store.Exec(t.Context(), "INSERT INTO remember_me_tokens VALUES ('original', ?, ?, ?)", id, now, expiry); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	Register(mux, h.ctx)
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/session/extend", nil)
+	req.AddCookie(&http.Cookie{Name: auth.RememberMeCookieName, Value: "original"})
+	out := httptest.NewRecorder()
+	mux.ServeHTTP(out, req)
+	if out.Code != http.StatusServiceUnavailable || len(out.Header().Values("Set-Cookie")) != 0 {
+		t.Fatalf("failed renewal must issue no cookies, status %d", out.Code)
+	}
+	owner, deadline, err := store.ValidateRememberMeSession(t.Context(), "original")
+	if err != nil || owner != id || !deadline.Equal(expiry) {
+		t.Fatalf("failed renewal lost the previous session or changed its deadline: %v", err)
 	}
 }
 
@@ -1128,11 +1268,17 @@ func TestHandlePasskeyLoginWithLegacyStoredCredential(t *testing.T) {
 		"remember_me":     false,
 	})
 	finishReq := httptest.NewRequest(http.MethodPost, "/api/auth/passkey/login/finish", bytes.NewReader(finishBody))
+	old, err := store.CreateRememberMeToken(t.Context(), userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finishReq.AddCookie(&http.Cookie{Name: auth.RememberMeCookieName, Value: old})
 	finishW := httptest.NewRecorder()
 	h.handlePasskeyLoginFinish().ServeHTTP(finishW, finishReq)
 	if finishW.Code != http.StatusOK {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, finishW.Code, finishW.Body.String())
 	}
+	assertUncheckedLogin(t, h, finishW, userID, old)
 }
 
 func TestHandlePasskeyLoginWithLegacyStoredCredentialAndBackupFlags(t *testing.T) {
@@ -1684,16 +1830,35 @@ func TestHandleAcceptInviteActivatesPendingTeamInvite(t *testing.T) {
 		"password": "new-password-123",
 	})
 	req := httptest.NewRequest(http.MethodPost, "/api/auth/accept-invite", bytes.NewReader(body))
+	old, err := store.CreateRememberMeToken(t.Context(), ownerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(&http.Cookie{Name: auth.RememberMeCookieName, Value: old})
+	// A valid remembered account is already signed in. An invitation for
+	// someone else must neither switch accounts nor consume the invite.
+	mismatch := httptest.NewRecorder()
+	h.handleAcceptInvite().ServeHTTP(mismatch, req)
+	if mismatch.Code != http.StatusForbidden || len(mismatch.Result().Cookies()) != 0 {
+		t.Fatalf("expected an unchanged session and a rejected mismatched invite, got %d", mismatch.Code)
+	}
+	if got, err := store.ValidateRememberMeToken(t.Context(), old); err != nil || got != ownerID {
+		t.Fatalf("invite rejection changed the remembered account: %v", err)
+	}
+
+	// Once the old session is revoked, a stale cookie must be cleared when
+	// the invitee sets their password and receives their own session.
+	if err := store.DeleteRememberMeToken(t.Context(), old); err != nil {
+		t.Fatal(err)
+	}
+	req = httptest.NewRequest(http.MethodPost, "/api/auth/accept-invite", bytes.NewReader(body))
+	req.AddCookie(&http.Cookie{Name: auth.RememberMeCookieName, Value: old})
 	w := httptest.NewRecorder()
 	h.handleAcceptInvite().ServeHTTP(w, req)
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, w.Code, w.Body.String())
 	}
-	if !slices.ContainsFunc(w.Header().Values("Set-Cookie"), func(cookie string) bool {
-		return strings.Contains(cookie, auth.CookieName+"=")
-	}) {
-		t.Fatalf("expected auth cookie to be set after accepting invite")
-	}
+	assertUncheckedLogin(t, h, w, inviteeID, old)
 	var resp loginResponse
 	if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 		t.Fatalf("decode invite acceptance response: %v", err)

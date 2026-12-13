@@ -22,6 +22,7 @@ func TestHandleGetStatusIncludesCloudMetadata(t *testing.T) {
 			Config: &config.Config{
 				Version:            "v2.0.0",
 				CloudHosted:        true,
+				AuthRememberMeDays: 7,
 				CloudSignupEnabled: true,
 				CloudJurisdiction:  "EU",
 				CloudRegion:        "eu-central-1",
@@ -40,12 +41,16 @@ func TestHandleGetStatusIncludesCloudMetadata(t *testing.T) {
 	}
 
 	var resp struct {
-		NeedsSetup bool            `json:"needs_setup"`
-		Version    string          `json:"version"`
-		Cloud      *map[string]any `json:"cloud"`
+		RememberDays int             `json:"remember_me_duration_days"`
+		NeedsSetup   bool            `json:"needs_setup"`
+		Version      string          `json:"version"`
+		Cloud        *map[string]any `json:"cloud"`
 	}
 	if err := json.UnmarshalRead(w.Body, &resp); err != nil {
 		t.Fatalf("decode status response: %v", err)
+	}
+	if resp.RememberDays != 7 {
+		t.Fatalf("expected the configured remember-me duration, got %d", resp.RememberDays)
 	}
 	if resp.Cloud == nil {
 		t.Fatalf("expected cloud metadata in status response")

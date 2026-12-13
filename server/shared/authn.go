@@ -13,6 +13,10 @@ import (
 	"hitkeep/oauth"
 )
 
+// ExtendSessionPattern owns its cookie writes, including when authentication
+// falls back to a remembered session.
+const ExtendSessionPattern = "POST /api/auth/session/extend"
+
 // AuthSessionContext carries the authenticated session's lifetime, set by
 // RequireAuth for handlers that report session state.
 type AuthSessionContext struct {
@@ -131,8 +135,8 @@ func (c *Context) RequireAuth(allowAPIKey bool, next http.HandlerFunc) http.Hand
 			}
 		}
 
+		// A late failure must not clear cookies issued by another request.
 		if userID == uuid.Nil && apiClientAuth == nil {
-			auth.ClearCookies(w, isSecure)
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -149,11 +153,10 @@ func (c *Context) RequireAuth(allowAPIKey bool, next http.HandlerFunc) http.Hand
 				return
 			}
 			if !available {
-				auth.ClearCookies(w, isSecure)
 				http.Error(w, "Unauthorized", http.StatusUnauthorized)
 				return
 			}
-			if restoreSession {
+			if restoreSession && r.Pattern != ExtendSessionPattern {
 				duration := c.Config.AuthSessionDuration()
 				newToken, _, err := auth.GenerateTokenWithDuration(c.Config.JWTSecret, c.Config.PublicURL, userID, duration)
 				if err == nil {
@@ -174,7 +177,7 @@ func (c *Context) RequireAuth(allowAPIKey bool, next http.HandlerFunc) http.Hand
 			ctx = context.WithValue(ctx, AuthSessionKey, *sessionCtx)
 		}
 		ctx = WithLoggerAttrs(ctx, "user_id", userID.String())
-		if sessionCtx != nil && len(r.Header.Values("X-Hitkeep-Agent")) > 0 {
+		if (sessionCtx != nil || restoreSession) && len(r.Header.Values("X-Hitkeep-Agent")) > 0 {
 			teamID, err := c.Store.GetActiveTenantID(ctx, userID)
 			if err != nil {
 				http.Error(w, "Unable to resolve active team", http.StatusBadRequest)

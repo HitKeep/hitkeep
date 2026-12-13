@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 	"time"
 
@@ -16,7 +15,6 @@ import (
 
 	"hitkeep/api"
 	"hitkeep/appurl"
-	authcore "hitkeep/auth"
 	"hitkeep/config"
 	"hitkeep/database"
 	"hitkeep/entitlements"
@@ -420,27 +418,6 @@ func checkoutCancelURL(conf *config.Config) string {
 		return override
 	}
 	return appurl.Path(conf.PublicURL, "/admin/team?checkout=canceled")
-}
-
-func issueLoginSession(ctx context.Context, w http.ResponseWriter, c *shared.Context, userID uuid.UUID) error {
-	user, err := c.Store.GetUserByID(ctx, userID)
-	if err != nil {
-		return errors.New("human account unavailable")
-	}
-	removing, err := c.Store.AccountRemovalStarted(ctx, userID)
-	if err != nil || user == nil || removing {
-		return errors.New("human account unavailable")
-	}
-	conf := c.Config
-	duration := conf.AuthSessionDuration()
-	token, _, err := authcore.GenerateTokenWithDuration(conf.JWTSecret, conf.PublicURL, userID, duration)
-	if err != nil {
-		return fmt.Errorf("generate auth token: %w", err)
-	}
-
-	isSecure := authcore.CookieSecure(conf.PublicURL)
-	authcore.SetTokenCookieWithDuration(w, token, isSecure, duration)
-	return nil
 }
 
 func (h *handler) handleInvoicePaymentFailed(ctx context.Context, event stripe.Event) (uuid.UUID, error) {

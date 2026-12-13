@@ -423,7 +423,7 @@ func (h *handler) handleSSOCallback() http.HandlerFunc {
 				return
 			}
 		} else {
-			issueErr = h.issueLoginSession(r.Context(), w, resolved.UserID, state.RememberMe)
+			_, _, issueErr = h.ctx.IssueLoginSession(r, w, resolved.UserID, shared.LoginSessionOptions{RememberMe: state.RememberMe})
 		}
 		if err := issueErr; err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to issue SSO login session", "error_kind", ssoErrorKind(err, "session_issue_failed"), "user_id", resolved.UserID)

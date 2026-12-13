@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
@@ -180,7 +179,7 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 		RequireAuth: true,
 		RateLimiter: ctx.ApiLimiter,
 	}, h.handleGetSession()))
-	mux.HandleFunc("POST /api/auth/session/extend", ctx.Handler(shared.HandlerConfig{
+	mux.HandleFunc(shared.ExtendSessionPattern, ctx.Handler(shared.HandlerConfig{
 		RequireAuth: true,
 		RateLimiter: ctx.AuthLimiter,
 	}, h.handleExtendSession()))
@@ -231,19 +230,18 @@ func (h *handler) handleSSOAvailability() http.HandlerFunc {
 			return
 		}
 		enabled := false
-		eligibleTeams := 0
 		limits := h.ctx.Limits()
 		for _, teamID := range teamIDs {
 			if limits.AllowsSSO(r.Context(), uuid.Nil, teamID) {
-				eligibleTeams++
 				enabled = true
+				break
 			}
 		}
 		reason := ssoReasonAvailabilityUnavailable
 		if enabled {
 			reason = ssoReasonAvailabilityEnabled
 		}
-		shared.LoggerFromContext(r.Context()).Debug("SSO availability evaluated", "flow", ssoAuditFlowAvailability, "outcome", enabled, "reason", reason, "configured_teams", len(teamIDs), "eligible_teams", eligibleTeams)
+		shared.LoggerFromContext(r.Context()).Debug("SSO availability evaluated", "flow", ssoAuditFlowAvailability, "outcome", enabled, "reason", reason, "configured_teams", len(teamIDs))
 		shared.WriteJSON(r.Context(), w, http.StatusOK, api.SSOAvailability{Enabled: enabled})
 	}
 }
@@ -305,16 +303,12 @@ func (h *handler) handleCreateInitialUser() http.HandlerFunc {
 			return
 		}
 
-		duration := h.ctx.Config.AuthSessionDuration()
-		token, _, err := authcore.GenerateTokenWithDuration(h.ctx.Config.JWTSecret, h.ctx.Config.PublicURL, userID, duration)
+		token, _, err := h.ctx.IssueLoginSession(r, w, userID, shared.LoginSessionOptions{})
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to generate auth token", "error", err)
+			shared.LoggerFromContext(r.Context()).Error("Failed to issue initial session", "error", err)
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
-
-		isSecure := authcore.CookieSecure(h.ctx.Config.PublicURL)
-		authcore.SetTokenCookieWithDuration(w, token, isSecure, duration)
 
 		shared.LoggerFromContext(r.Context()).Info("Initial admin user created", "user_id", userID)
 
@@ -406,44 +400,6 @@ type loginResponse struct {
 	Passkey        *protocol.PublicKeyCredentialRequestOptions `json:"passkey,omitempty"`
 }
 
-func (h *handler) issueLoginSession(ctx context.Context, w http.ResponseWriter, userID uuid.UUID, rememberMe bool) error {
-	_, err := h.issueLoginSessionWithID(ctx, w, userID, rememberMe)
-	return err
-}
-
-func (h *handler) issueLoginSessionWithID(ctx context.Context, w http.ResponseWriter, userID uuid.UUID, rememberMe bool) (string, error) {
-	available, err := h.ctx.HumanSessionUserAvailable(ctx, userID)
-	if err != nil {
-		return "", err
-	}
-	if !available {
-		return "", fmt.Errorf("account unavailable")
-	}
-	duration := h.ctx.Config.AuthSessionDuration()
-	token, _, err := authcore.GenerateTokenWithDuration(h.ctx.Config.JWTSecret, h.ctx.Config.PublicURL, userID, duration)
-	if err != nil {
-		return "", fmt.Errorf("could not generate auth token: %w", err)
-	}
-
-	isSecure := authcore.CookieSecure(h.ctx.Config.PublicURL)
-
-	if rememberMe {
-		rememberDuration := h.ctx.Config.AuthRememberMeDuration()
-		rememberToken, err := h.ctx.Store.CreateRememberMeTokenWithDuration(ctx, userID, rememberDuration)
-		if err != nil {
-			shared.LoggerFromContext(ctx).Error("Failed to create remember me token", "error", err, "user_id", userID)
-			return "", err
-		}
-		authcore.SetRememberMeCookieWithDuration(w, rememberToken, isSecure, rememberDuration)
-	}
-	claims, err := authcore.ValidateTokenClaims(token, h.ctx.Config.JWTSecret, h.ctx.Config.PublicURL)
-	if err != nil {
-		return "", err
-	}
-	authcore.SetTokenCookieWithDuration(w, token, isSecure, duration)
-	return claims.ID, nil
-}
-
 func (h *handler) handleGetSession() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		session, ok := r.Context().Value(shared.AuthSessionKey).(shared.AuthSessionContext)
@@ -474,7 +430,6 @@ func (h *handler) handleExtendSession() http.HandlerFunc {
 			return
 		}
 		if !available {
-			authcore.ClearCookies(w, authcore.CookieSecure(h.ctx.Config.PublicURL))
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -487,44 +442,33 @@ func (h *handler) handleExtendSession() http.HandlerFunc {
 		}
 
 		isSecure := authcore.CookieSecure(h.ctx.Config.PublicURL)
-		authcore.SetTokenCookieWithDuration(w, token, isSecure, duration)
 		resp := h.ctx.AuthSessionResponse(shared.AuthSessionContext{
 			ExpiresAt: expiresAt.UTC(),
 			IssuedAt:  time.Now().UTC(),
 		})
-		if rememberExpiresAt := h.renewRememberedSession(r, w, userID, isSecure); rememberExpiresAt != nil {
-			resp.Remembered = true
-			resp.RememberExpiresAt = rememberExpiresAt
+		if cookie, err := r.Cookie(authcore.RememberMeCookieName); err == nil && cookie.Value != "" {
+			rememberDuration := h.ctx.Config.AuthRememberMeDuration()
+			rememberToken, deadline, err := h.ctx.Store.RotateRememberMeSession(r.Context(), userID, cookie.Value, rememberDuration)
+			if err != nil {
+				shared.LoggerFromContext(r.Context()).Error("Failed to renew remember me token", "error", err, "user_id", userID)
+				http.Error(w, "Service not available", http.StatusServiceUnavailable)
+				return
+			}
+			if rememberToken != "" {
+				authcore.SetRememberMeCookieWithDuration(w, rememberToken, isSecure, rememberDuration)
+				resp.Remembered = true
+				resp.RememberExpiresAt = &deadline
+			} else if _, authenticated := r.Context().Value(shared.AuthSessionKey).(shared.AuthSessionContext); !authenticated {
+				// With no valid JWT the consumed remember token was our only
+				// credential. Another tab may already have received its successor.
+				http.Error(w, "Unauthorized", http.StatusUnauthorized)
+				return
+			}
 		}
+		authcore.SetTokenCookieWithDuration(w, token, isSecure, duration)
 		h.appendAuthAuditForUserTeams(r, userID, "auth.session_extended", "success", "Session extended", true)
 		shared.WriteJSON(r.Context(), w, http.StatusOK, resp)
 	}
-}
-
-func (h *handler) renewRememberedSession(r *http.Request, w http.ResponseWriter, userID uuid.UUID, isSecure bool) *time.Time {
-	if h.ctx.Store == nil || userID == uuid.Nil {
-		return nil
-	}
-	cookie, err := r.Cookie(authcore.RememberMeCookieName)
-	if err != nil || strings.TrimSpace(cookie.Value) == "" {
-		return nil
-	}
-	rememberedUserID, currentExpiresAt, err := h.ctx.Store.ValidateRememberMeSession(r.Context(), cookie.Value)
-	if err != nil || rememberedUserID != userID || currentExpiresAt.IsZero() {
-		return nil
-	}
-	if err := h.ctx.Store.DeleteRememberMeToken(r.Context(), cookie.Value); err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to rotate remember me token during session extension", "error", err, "user_id", userID)
-		return &currentExpiresAt
-	}
-	rememberDuration := h.ctx.Config.AuthRememberMeDuration()
-	rememberToken, rememberExpiresAt, err := h.ctx.Store.CreateRememberMeSessionWithDuration(r.Context(), userID, rememberDuration)
-	if err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to renew remember me token during session extension", "error", err, "user_id", userID)
-		return &currentExpiresAt
-	}
-	authcore.SetRememberMeCookieWithDuration(w, rememberToken, isSecure, rememberDuration)
-	return &rememberExpiresAt
 }
 
 func HashPassword(password string) (string, error) {
