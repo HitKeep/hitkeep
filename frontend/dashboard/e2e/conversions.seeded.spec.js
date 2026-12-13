@@ -113,15 +113,20 @@ test("goal workspace supports create, update, selection, and delete", async ({ p
     await dialog.getByLabel("Event", { exact: true }).fill(`lifecycle_goal_${suffix}`);
     await dialog.getByRole("button", { name: "Create goal" }).click();
 
+    await expect(dialog).toBeHidden();
+    const conversions = page.getByTestId("goals-table").getByRole("columnheader", { name: /^Conversions/ });
     let row = page.getByRole("row").filter({ hasText: name });
     await expect(row).toBeVisible();
+    await expect(conversions).toBeVisible();
     await runRowAction(page, row, "Edit");
     await expect(dialog.getByText("Edit goal", { exact: true })).toBeVisible();
     await dialog.getByLabel("Name").fill(updatedName);
     await dialog.getByRole("button", { name: "Save changes" }).click();
 
+    await expect(dialog).toBeHidden();
     row = page.getByRole("row").filter({ hasText: updatedName });
     await expect(row).toBeVisible();
+    await expect(conversions).toBeVisible();
     await runRowAction(page, row, "Delete");
     await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
     await expect(row).toHaveCount(0);
