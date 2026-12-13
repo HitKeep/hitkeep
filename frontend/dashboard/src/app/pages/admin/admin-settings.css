@@ -164,25 +164,22 @@
 
 .admin-memory__bar {
     display: flex;
-    height: 0.5rem;
-    overflow: hidden;
-    border-radius: 999px;
-    background: var(--p-content-border-color);
 }
 
 .admin-memory__segment {
-    display: block;
-    height: 100%;
-    min-width: 2px;
+    flex: none;
 }
 
-.admin-memory__segment + .admin-memory__segment {
-    margin-left: 2px;
+.admin-memory__share {
+    text-align: end;
+    color: var(--p-text-muted-color);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
 }
 
 .admin-memory__legend {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
     gap: 0.35rem 1.25rem;
     margin: 0;
     padding: 0;
@@ -191,7 +188,7 @@
 
 .admin-memory__legend li {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto 4rem;
     align-items: center;
     gap: 0.5rem;
     min-width: 0;
@@ -205,11 +202,9 @@
 
 .admin-memory__tag {
     min-width: 0;
-    overflow: hidden;
+    overflow-wrap: anywhere;
     color: var(--p-text-muted-color);
     font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 .admin-memory__bytes {

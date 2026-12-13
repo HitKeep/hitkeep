@@ -51,7 +51,7 @@
             <li class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 @md:col-span-full @md:grid @md:grid-cols-subgrid">
                 <time [attr.datetime]="day.date">{{ day.date }}</time>
                 <strong class="@md:text-end">{{ day.views }}</strong>
-                <span aria-hidden="true" class="h-1.5 w-full overflow-hidden rounded bg-surface-100 dark:bg-surface-700 @md:col-start-2 @md:row-start-1">
+                <span aria-hidden="true" class="hk-meter w-full @md:col-start-2 @md:row-start-1">
                     <span class="block h-full rounded bg-primary" [style.width.%]="day.width"></span>
                 </span>
             </li>
