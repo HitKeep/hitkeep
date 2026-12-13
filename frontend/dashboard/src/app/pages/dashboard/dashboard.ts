@@ -150,8 +150,14 @@ export class Dashboard {
     protected isAIActivityLoading = this.aiActivityQuery.isLoading;
     protected readonly seriesRange = this.statsQuery.currentRange;
     protected readonly comparisonRange = this.statsQuery.comparisonRange;
+    protected readonly statsFailed = this.statsQuery.failed;
+    protected readonly retainedPeriod = computed(() => {
+        this.activeLanguage();
+        const period = this.seriesRange();
+        return period ? formatCompactComparisonPeriod(period, this.localeService.getLocale()) : null;
+    });
     protected readonly comparisonPeriods = computed(() => {
-        if (this.isShareMode() || this.liveMonitor() || this.isStatsLoading() || this.statsQuery.blockingFailed()) return null;
+        if (this.isShareMode() || this.liveMonitor() || this.isStatsLoading() || this.statsFailed()) return null;
         // StatsQuery clears the loaded periods on a site change. Also cover the
         // interval before the dashboard effect has submitted the new request.
         const siteId = this.reportRequest()?.siteId;
@@ -669,6 +675,7 @@ export class Dashboard {
             if (this.conversionSiteId && siteId !== this.conversionSiteId) {
                 const hadConversion = this.requestedConversion() !== null;
                 untracked(() => {
+                    this.statsQuery.clear();
                     this.aiActivityQuery.clear();
                     this.clearConversionSubject();
                     // If there is no conversion chip to clear, no signal would
@@ -691,7 +698,10 @@ export class Dashboard {
                     this.loadAIActivity(request);
                 });
             } else {
-                untracked(() => this.aiActivityQuery.clear());
+                untracked(() => {
+                    this.statsQuery.clear();
+                    this.aiActivityQuery.clear();
+                });
             }
         });
 

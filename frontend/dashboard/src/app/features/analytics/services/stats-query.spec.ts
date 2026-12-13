@@ -94,9 +94,52 @@ describe('StatsQuery', () => {
         load(query, { ...request, mode: 'background', onSuccess });
         responses[1].error(new Error('unavailable'));
 
+        expect(query.failed()).toBe(true);
         expect(query.stats()).toBe(successful);
         expect(query.lastResult()).toEqual({ mode: 'blocking', sequence: 1 });
         expect(onSuccess).not.toHaveBeenCalled();
+        expect(query.isBackgroundRefreshing()).toBe(false);
+    });
+
+    it('pins the loaded period through a failed range change and retry, then accepts genuine zero activity', () => {
+        const { query, responses } = createQuery();
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        load(query, request);
+        responses[0].next(emptySiteStats({ total_pageviews: 8 }));
+        responses[0].complete();
+
+        const changed = { ...request, to: '2026-06-03T00:00:00.000Z' };
+        load(query, changed);
+        responses[1].error(new Error('unavailable'));
+        expect(query.failed()).toBe(true);
+        expect(query.isLoading()).toBe(false);
+        expect(query.currentRange()?.to).toBe(request.to);
+        expect(query.stats()?.total_pageviews).toBe(8);
+
+        load(query, changed);
+        expect(query.failed()).toBe(true);
+        responses[2].next(emptySiteStats({ total_pageviews: 0 }));
+        responses[2].complete();
+        expect(query.failed()).toBe(false);
+        expect(query.currentRange()?.to).toBe(changed.to);
+        expect(query.stats()?.total_pageviews).toBe(0);
+        expect(query.comparisonRange()).toBeNull();
+    });
+
+    it('cancels pending requests and clears the snapshot when the selection disappears', () => {
+        const { query, responses } = createQuery();
+        load(query, request);
+        responses[0].next(emptySiteStats({ total_pageviews: 8 }));
+        responses[0].complete();
+        load(query, { ...request, mode: 'background' });
+        query.clear();
+        TestBed.tick();
+
+        expect(responses[1].observed).toBe(false);
+        expect(query.reportRequest()).toBeUndefined();
+        expect(query.currentRange()).toBeNull();
+        expect(query.stats()).toBeNull();
+        expect(query.failed()).toBe(false);
         expect(query.isBackgroundRefreshing()).toBe(false);
     });
 
@@ -155,6 +198,7 @@ describe('StatsQuery', () => {
         load(query, { ...request, mode: 'background' });
         if (typeof status === 'number') responses[1].error(new HttpErrorResponse({ status }));
         else responses[1].complete();
+        expect(query.failed()).toBe(true);
         expect(query.stats()).toBeNull();
         expect(query.currentRange()).toBeNull();
         expect(query.isBackgroundRefreshing()).toBe(false);

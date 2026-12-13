@@ -6,7 +6,7 @@ import { inject } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
-import { EMPTY, ReplaySubject, Subject, of } from 'rxjs';
+import { EMPTY, ReplaySubject, Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { Dashboard } from '@pages/dashboard/dashboard';
@@ -89,7 +89,7 @@ describe('Dashboard', () => {
                                 metrics: { channels: 'Channels', sources: 'Sources', allMatchingPages: 'All matching pages', medianVisibleTime: 'Visible time (median)' },
                                 filters: { dimensions: { channel: 'Channel', landing: 'Landing page', path: 'Page path' }, operators: { eq: 'is', contains: 'contains' }, ruleLabel: '{{dimension}} {{operator}} {{value}}' },
                                 loadingSiteData: 'Loading site data',
-                                actions: { close: 'Close' },
+                                actions: { close: 'Close', retry: 'Retry' },
                                 durationMinutesSeconds: '{{minutes}}m {{seconds}}s',
                                 durationSeconds: '{{seconds}}s'
                             },
@@ -1139,6 +1139,29 @@ describe('Dashboard', () => {
         fixture.detectChanges();
 
         expect(dashboard.aiActivity()).toBeNull();
+    });
+
+    it('replaces the previous site report with a retry action when the next site fails to load', () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const fetch = vi.mocked(TestBed.inject(StatsService).fetchStats);
+        fetch.mockReturnValueOnce(of(emptySiteStats({ total_pageviews: 42 })));
+        startTrackingSite();
+        expect(component['stats']()?.total_pageviews).toBe(42);
+
+        fetch.mockReturnValueOnce(throwError(() => new Error('unavailable')));
+        TestBed.inject(SiteService).activeSite.set({ id: 'site-2', user_id: 'user-1', domain: 'two.example', created_at: '2026-01-01T00:00:00Z' });
+        fixture.detectChanges();
+        expect(component['seriesRange']()).toBeNull();
+        expect(fixture.nativeElement.querySelector('app-traffic-chart')).toBeNull();
+        expect(fixture.nativeElement.querySelector('app-kpi-comparison-cards')).toBeNull();
+        const retry = fixture.nativeElement.querySelector('[data-testid="stats-load-error"] button');
+        expect(retry.textContent).toContain('Retry');
+        retry.click();
+        fixture.detectChanges();
+        expect(fetch.mock.lastCall?.[0]).toBe('site-2');
+        expect(fixture.nativeElement.querySelector('[data-testid="stats-load-error"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('app-traffic-chart')).not.toBeNull();
+        log.mockRestore();
     });
 
     it('reloads the report from the new site when the active site changes', () => {

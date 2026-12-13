@@ -38,7 +38,7 @@ export class StatsQuery {
     readonly comparisonRange = computed(() => this.loaded()?.comparison ?? null);
     readonly isLoading = signal(false);
     readonly isBackgroundRefreshing = signal(false);
-    readonly blockingFailed = signal(false);
+    readonly failed = signal(false);
     readonly lastResult = signal<StatsQueryResult | null>(null);
 
     private readonly request = signal<StatsQueryRequest | undefined>(undefined);
@@ -60,7 +60,7 @@ export class StatsQuery {
                             if (this.request() !== params) return;
                             const result = { mode: params.mode ?? 'blocking', sequence: ++this.resultSequence };
                             const period = { from: params.from, to: params.to };
-                            this.blockingFailed.set(false);
+                            this.failed.set(false);
                             this.loaded.set({ cohort: cohortKey(params), stats, period, comparison: stats.comparison && params.comparison !== null ? (params.comparison ?? previousPeriod(period.from, period.to)) : null });
                             this.lastResult.set(result);
                             params.onSuccess?.(stats, result);
@@ -69,7 +69,7 @@ export class StatsQuery {
                             if (this.request() !== params) return;
                             // The auth interceptor can complete without a response while redirecting to login.
                             if (error instanceof EmptyError || (error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403))) this.loaded.set(null);
-                            if (params.mode === 'blocking') this.blockingFailed.set(true);
+                            this.failed.set(true);
                             console.error(error);
                         }
                     }),
@@ -86,9 +86,21 @@ export class StatsQuery {
         });
     }
 
+    clear(): void {
+        this.request.set(undefined);
+        this.loaded.set(null);
+        this.failed.set(false);
+        this.isLoading.set(false);
+        this.isBackgroundRefreshing.set(false);
+    }
+
     load(request: StatsQueryRequest): void {
         const loaded = untracked(this.loaded);
-        if (loaded && loaded.cohort !== cohortKey(request)) this.loaded.set(null);
+        // Keep the warning alongside a retained snapshot until its replacement succeeds.
+        if (!loaded || loaded.cohort !== cohortKey(request)) {
+            this.loaded.set(null);
+            this.failed.set(false);
+        }
         const mode = request.mode ?? 'blocking';
         if (mode === 'background') {
             this.isLoading.set(false);

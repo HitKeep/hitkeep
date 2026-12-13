@@ -7,7 +7,9 @@ import { injectActiveLang } from '@core/i18n/active-lang';
 import { formatCompactComparisonPeriod, isIntradayPeriod, previousPeriod } from '@core/analytics/comparison-period';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { TranslocoDecimalPipe, TranslocoLocaleService } from '@jsverse/transloco-locale';
+import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
+import { MessageModule } from '@openng/optimus-ui/message';
 import { SiteService } from '@features/sites/services/site.service';
 import { injectStatsQuery, type StatsQueryMode } from '@features/analytics/services/stats-query';
 import type { FilterScopeChip } from '@components/filter-chip-row/filter-chip-row';
@@ -29,7 +31,7 @@ type MetricFilter = FilterRule;
 @Component({
     selector: 'app-utm-analytics',
     standalone: true,
-    imports: [InvalidFilterNotice, TranslocoPipe, TranslocoDecimalPipe, CardModule, ReportFilterToolbar, PageState, ReportRangeToolbar, KpiComparisonCards, MetricCardGroup, SeriesChart],
+    imports: [InvalidFilterNotice, TranslocoPipe, TranslocoDecimalPipe, ButtonModule, CardModule, MessageModule, ReportFilterToolbar, PageState, ReportRangeToolbar, KpiComparisonCards, MetricCardGroup, SeriesChart],
     templateUrl: './utm-analytics.html',
     styleUrl: './utm-analytics.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -47,11 +49,17 @@ export class UtmAnalytics {
 
     protected stats = this.statsQuery.stats;
     protected isStatsLoading = this.statsQuery.isLoading;
+    protected readonly statsFailed = this.statsQuery.failed;
+    protected readonly retainedPeriod = computed(() => {
+        this.activeLanguage();
+        const period = this.seriesRange();
+        return period ? formatCompactComparisonPeriod(period, this.localeService.getLocale()) : null;
+    });
     protected readonly paidSignals = computed(() => {
         const stats = this.stats();
         const measured = stats?.paid_signal_measured_sessions;
         const observed = stats?.paid_signal_sessions;
-        if (this.statsQuery.blockingFailed() || measured == null || observed == null) return null;
+        if (this.statsFailed() || measured == null || observed == null) return null;
         return { measured, observed, unobserved: measured - observed };
     });
     protected readonly seriesRange = this.statsQuery.currentRange;
@@ -245,6 +253,7 @@ export class UtmAnalytics {
             const dates = this.getCurrentDateRange();
             const filters = this.activeFilters();
             if (!site || !dates || this.routeFilters.invalid().length) {
+                this.statsQuery.clear();
                 return;
             }
             this.loadStats(site.id, dates.from, dates.to, filters);

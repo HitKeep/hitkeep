@@ -82,6 +82,17 @@
     } @else if (siteService.activeSite()) { @if (!isShareMode() && siteService.activeSite(); as site) {
     <app-early-warning-strip [site]="site.id" (filter)="filterDimension('path', $event)" />
     }
+    @if (statsFailed()) {
+    <p-message class="mb-4" [severity]="stats() ? 'warn' : 'error'" data-testid="stats-load-error">
+        @if (retainedPeriod(); as period) {
+        {{ "common.report.retained" | transloco: { period } }}
+        } @else {
+        {{ "trafficRecords.errorTitle" | transloco }}
+        }
+        <p-button size="small" severity="secondary" [text]="true" [loading]="isStatsLoading()" [label]="'common.actions.retry' | transloco" (onClick)="refreshAll()" />
+    </p-message>
+    }
+    @if (!statsFailed() || stats()) {
     <app-kpi-comparison-cards [cards]="kpiCards()" [currentPeriod]="liveMonitor() ? null : seriesRange()" gridClass="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6" class="mb-4" />
     @if (comparisonPeriods(); as periods) {
     <app-dashboard-comparison-notes [periods]="periods" />
@@ -111,6 +122,7 @@
             />
         </p-card>
     </div>
+    }
 
     <div class="hk-report-filter-bar mb-6">
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -122,6 +134,7 @@
     </div>
     <app-export-status-banner [state]="filteredExportState()" successKey="dashboard.exportStatus.success" errorKey="dashboard.exportStatus.error" />
 
+    @if (!statsFailed()) {
     <app-metric-card-group
         class="mb-6"
         [tabs]="metricCardTabs()"
@@ -132,6 +145,7 @@
         (rowClicked)="onMetricCardClick($event)"
         (actionClicked)="onMetricCardAction($event)"
     />
+    }
 
     @if (!embed.isEmbedMode()) {
     <app-traffic-records-card
