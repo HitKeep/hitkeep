@@ -205,8 +205,16 @@ func TestGA4TenantReplayAndRemoval(t *testing.T) {
 	if err != nil || failed.Status != database.ImportStatusFailed || failed.Error != database.ErrGA4DateConflict.Error() {
 		t.Fatalf("overlap at execution: %+v, %v", failed, err)
 	}
-	validate(stageGA4(t, h, site, data), 409)
-	validate(stageGA4(t, h, site, otherData), 409)
+	stateW, _ := validateImportUpload(t, h, site, id)
+	assertImportConflict(t, stateW, "import_state_conflict", uuid.Nil, "")
+	conflicts := func(firstDay string) {
+		t.Helper()
+		duplicate, _ := validateImportUpload(t, h, site, stageGA4(t, h, site, data))
+		assertImportConflict(t, duplicate, "import_duplicate_source", id, "")
+		overlap, _ := validateImportUpload(t, h, site, stageGA4(t, h, site, otherData))
+		assertImportConflict(t, overlap, "ga4_date_conflict", id, firstDay)
+	}
+	conflicts("2026-04-01")
 	if read(owner, site.ID, 200) != series {
 		t.Fatal("late native hit or conflicting import changed GA4 days")
 	}
@@ -225,8 +233,7 @@ func TestGA4TenantReplayAndRemoval(t *testing.T) {
 	if err != nil || after == nil || after.RowsImported != 7 || !reflect.DeepEqual(after.Manifest, completed.Manifest) {
 		t.Fatalf("original job changed: %+v, %v", after, err)
 	}
-	validate(stageGA4(t, h, site, data), 409)
-	validate(stageGA4(t, h, site, otherData), 409)
+	conflicts("2026-04-03")
 	req := httptest.NewRequest(http.MethodDelete, "/", nil)
 	req.SetPathValue("id", site.ID.String())
 	req.SetPathValue("importID", id.String())
@@ -260,6 +267,36 @@ func TestGA4TenantReplayAndRemoval(t *testing.T) {
 	}
 	count(tenant, 0)
 	read(owner, site.ID, 404)
+}
+
+func TestGA4HistoryDistinguishesMissingDataFromControlStoreFailure(t *testing.T) {
+	h, store, site := setupImportHandlerTest(t)
+	defer store.Close()
+	ctx := t.Context()
+	id := stageGA4(t, h, site, ga4Fixture(t))
+	day := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
+	manifest := &api.ImportManifest{TimeZone: "UTC", DateStart: &day, DateEnd: &day}
+	if err := store.MarkImportCompleted(ctx, site.ID, id, 1, manifest); err != nil {
+		t.Fatal(err)
+	}
+	read := func(importID uuid.UUID, want int) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.SetPathValue("id", site.ID.String())
+		req.SetPathValue("importID", importID.String())
+		w := httptest.NewRecorder()
+		h.handleGA4Views().ServeHTTP(w, req)
+		if w.Code != want || (want == 500 && strings.TrimSpace(w.Body.String()) != "Internal server error") {
+			t.Fatalf("history response %d %q, want %d", w.Code, w.Body.String(), want)
+		}
+	}
+	read(uuid.New(), 404)
+	read(id, 404)
+	// The completed job still exists but its control-plane file lookup fails.
+	if err := store.Exec(ctx, "DROP TABLE site_import_files"); err != nil {
+		t.Fatal(err)
+	}
+	read(id, 500)
 }
 
 func TestSiteRemovalCleansOnlyItsStagedGA4Snapshots(t *testing.T) {

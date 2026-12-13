@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -27,7 +28,13 @@ const (
 	ImportFileStatusPending  = "pending"
 	ImportFileStatusUploaded = "uploaded"
 
-	ImportStageExpiredMessage = "staged import files expired before the import was started"
+	ImportStageExpiredMessage          = "staged import files expired before the import was started"
+	ImportValidationInterruptedMessage = "Import validation was interrupted. Upload the files again."
+)
+
+var (
+	ErrImportNotFound        = errors.New("import not found")
+	ErrImportValidationState = errors.New("import validation state changed")
 )
 
 type ImportFileCreate struct {
@@ -135,7 +142,7 @@ func (s *Store) GetSiteImport(ctx context.Context, siteID, importID uuid.UUID) (
 		return nil, err
 	}
 	if job == nil {
-		return nil, fmt.Errorf("import not found")
+		return nil, ErrImportNotFound
 	}
 	files, err := s.ListImportFiles(ctx, importID)
 	if err != nil {
@@ -176,17 +183,18 @@ func (s *Store) ListSiteImports(ctx context.Context, siteID uuid.UUID) ([]api.Im
 	return imports, nil
 }
 
-func (s *Store) ListRunnableImports(ctx context.Context) ([]api.ImportJob, error) {
+func (s *Store) ListRecoverableImports(ctx context.Context) ([]api.ImportJob, error) {
+	// Discard interrupted stages before the runner can block on a full queue.
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, site_id, provider, status, COALESCE(source_hash, ''), COALESCE(CAST(manifest AS VARCHAR), ''),
 			COALESCE(error, ''), bytes_total, bytes_received, rows_scanned, rows_imported,
 			CAST(created_by AS VARCHAR), created_at, updated_at, validated_at, started_at, finished_at
 		FROM site_imports
-		WHERE status IN (?, ?)
-		ORDER BY updated_at ASC, created_at ASC
-	`, ImportStatusQueued, ImportStatusRunning)
+		WHERE status IN (?, ?, ?)
+		ORDER BY (status = ?) DESC, updated_at ASC, created_at ASC
+	`, ImportStatusValidating, ImportStatusQueued, ImportStatusRunning, ImportStatusValidating)
 	if err != nil {
-		return nil, fmt.Errorf("list runnable imports: %w", err)
+		return nil, fmt.Errorf("list recoverable imports: %w", err)
 	}
 	defer rows.Close()
 
@@ -199,31 +207,33 @@ func (s *Store) ListRunnableImports(ctx context.Context) ([]api.ImportJob, error
 		imports = append(imports, *job)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read runnable imports: %w", err)
+		return nil, fmt.Errorf("read recoverable imports: %w", err)
 	}
 	return imports, nil
 }
 
 func (s *Store) CompletedImportExistsForSourceHash(ctx context.Context, siteID uuid.UUID, provider string, sourceHash string, excludeImportID uuid.UUID) (bool, error) {
+	id, err := s.CompletedImportForSourceHash(ctx, siteID, provider, sourceHash, excludeImportID)
+	return id != uuid.Nil, err
+}
+
+func (s *Store) CompletedImportForSourceHash(ctx context.Context, siteID uuid.UUID, provider string, sourceHash string, excludeImportID uuid.UUID) (uuid.UUID, error) {
 	if sourceHash == "" {
-		return false, nil
+		return uuid.Nil, nil
 	}
-	var exists bool
-	if err := s.db.QueryRowContext(ctx, `
-		SELECT EXISTS(
-			SELECT 1
-			FROM site_imports
-			WHERE site_id = ?
-				AND provider = ?
-				AND source_hash = ?
-				AND status = ?
-				AND id <> ?
-			LIMIT 1
-		)
-	`, siteID, provider, sourceHash, ImportStatusCompleted, excludeImportID).Scan(&exists); err != nil {
-		return false, fmt.Errorf("check duplicate completed import: %w", err)
+	var id uuid.UUID
+	err := s.db.QueryRowContext(ctx, `
+		SELECT id FROM site_imports
+		WHERE site_id = ? AND provider = ? AND source_hash = ? AND status = ? AND id <> ?
+		ORDER BY created_at, id LIMIT 1
+	`, siteID, provider, sourceHash, ImportStatusCompleted, excludeImportID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return uuid.Nil, nil
 	}
-	return exists, nil
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("check duplicate completed import: %w", err)
+	}
+	return id, nil
 }
 
 func (s *Store) EstimateStaleImportStageFiles(ctx context.Context, cutoff time.Time) (api.ImportStageCleanupEstimate, error) {
@@ -458,7 +468,7 @@ func (s *Store) GetImportFile(ctx context.Context, importID, fileID uuid.UUID) (
 	var file StagedImportFile
 	if err := row.Scan(&file.ID, &file.Filename, &file.RelativePath, &file.SizeBytes, &file.BytesReceived, &file.SHA256, &file.Status); err != nil {
 		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("import file not found")
+			return nil, ErrImportNotFound
 		}
 		return nil, fmt.Errorf("get import file: %w", err)
 	}
@@ -507,11 +517,40 @@ func (s *Store) recalculateImportUploadProgress(ctx context.Context, importID uu
 }
 
 func (s *Store) MarkImportValidating(ctx context.Context, siteID, importID uuid.UUID) error {
-	return s.updateImportStatus(ctx, siteID, importID, ImportStatusValidating, "", nil)
+	return checkValidationUpdate(s.db.ExecContext(ctx, `
+		UPDATE site_imports SET status = ?, error = NULL, updated_at = ?
+		WHERE site_id = ? AND id = ? AND status IN (?, ?)
+	`, ImportStatusValidating, time.Now().UTC(), siteID, importID, ImportStatusUploading, ImportStatusValidationFailed))
 }
 
 func (s *Store) MarkImportValidationFailed(ctx context.Context, siteID, importID uuid.UUID, errMsg string) error {
-	return s.updateImportStatus(ctx, siteID, importID, ImportStatusValidationFailed, errMsg, nil)
+	return checkValidationUpdate(s.db.ExecContext(ctx, `
+		UPDATE site_imports SET status = ?, error = ?, updated_at = ?
+		WHERE site_id = ? AND id = ? AND status = ?
+	`, ImportStatusValidationFailed, errMsg, time.Now().UTC(), siteID, importID, ImportStatusValidating))
+}
+
+// Interrupted stages are discarded, so they must not be offered for retry.
+func (s *Store) InterruptImportValidation(ctx context.Context, siteID, importID uuid.UUID) error {
+	now := time.Now().UTC()
+	return checkValidationUpdate(s.db.ExecContext(ctx, `
+		UPDATE site_imports SET status = ?, error = ?, updated_at = ?, finished_at = ?
+		WHERE site_id = ? AND id = ? AND status = ?
+	`, ImportStatusFailed, ImportValidationInterruptedMessage, now, now, siteID, importID, ImportStatusValidating))
+}
+
+func checkValidationUpdate(result sql.Result, err error) error {
+	if err != nil {
+		return fmt.Errorf("update import validation: %w", err)
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("read import validation update count: %w", err)
+	}
+	if n == 0 {
+		return ErrImportValidationState
+	}
+	return nil
 }
 
 func (s *Store) MarkImportValidated(ctx context.Context, siteID, importID uuid.UUID, sourceHash string, manifest *api.ImportManifest) error {
@@ -520,16 +559,12 @@ func (s *Store) MarkImportValidated(ctx context.Context, siteID, importID uuid.U
 		return fmt.Errorf("marshal import manifest: %w", err)
 	}
 	now := time.Now().UTC()
-	_, err = s.db.ExecContext(ctx, `
+	return checkValidationUpdate(s.db.ExecContext(ctx, `
 		UPDATE site_imports
 		SET status = ?, source_hash = ?, manifest = CAST(? AS JSON), error = NULL,
 			rows_scanned = ?, updated_at = ?, validated_at = ?
-		WHERE site_id = ? AND id = ?
-	`, ImportStatusValidated, sourceHash, string(manifestJSON), manifest.RowsScanned, now, now, siteID, importID)
-	if err != nil {
-		return fmt.Errorf("mark import validated: %w", err)
-	}
-	return nil
+		WHERE site_id = ? AND id = ? AND status = ?
+	`, ImportStatusValidated, sourceHash, string(manifestJSON), manifest.RowsScanned, now, now, siteID, importID, ImportStatusValidating))
 }
 
 func (s *Store) MarkImportQueued(ctx context.Context, siteID, importID uuid.UUID) error {

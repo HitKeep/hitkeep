@@ -167,12 +167,19 @@ func (r *importRunner) recoverRunnable(ctx context.Context) {
 		return
 	}
 	ctx = shared.WithLogger(ctx, r.h.ctx.Logger)
-	jobs, err := r.h.ctx.Store.ListRunnableImports(ctx)
+	jobs, err := r.h.ctx.Store.ListRecoverableImports(ctx)
 	if err != nil {
 		shared.LoggerFromContext(ctx).Error("Failed to recover import jobs", "error", err)
 		return
 	}
 	for _, job := range jobs {
+		if ctx.Err() != nil {
+			return
+		}
+		if job.Status == database.ImportStatusValidating {
+			r.h.recoverValidation(ctx, job.SiteID, job.ID)
+			continue
+		}
 		if _, ok := r.h.registry.Provider(job.Provider); !ok {
 			_ = r.h.ctx.Store.MarkImportFailed(ctx, job.SiteID, job.ID, "unknown importer")
 			r.h.appendImportAudit(ctx, nil, job.SiteID, job.ID, importActorID(&job), job.Provider, "import.failed", "failure", "unknown importer")

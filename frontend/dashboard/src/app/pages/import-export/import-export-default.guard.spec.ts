@@ -36,6 +36,19 @@ describe('importExportDefaultGuard', () => {
         expect(serialize(target)).toBe('/import-export/import');
     });
 
+    it('honors the explicit instance import capability without granting site data management', () => {
+        const site = { id: 'site', user_id: 'user', domain: 'example.org', created_at: '2026-01-01T00:00:00Z' };
+        TestBed.inject(SiteService).applySites([site]);
+        TestBed.inject(PermissionService).applyPermissions({
+            instance_role: 'admin',
+            instance_capabilities: ['instance.manage_imports'],
+            permissions: { site: 'viewer' }
+        });
+
+        const target = TestBed.runInInjectionContext(() => importExportDefaultGuard({} as never, {} as never));
+        expect(serialize(target)).toBe('/import-export/import');
+    });
+
     it('should send viewers and users without an active importable site to the Export tab', () => {
         const siteService = TestBed.inject(SiteService);
         const permissions = TestBed.inject(PermissionService);

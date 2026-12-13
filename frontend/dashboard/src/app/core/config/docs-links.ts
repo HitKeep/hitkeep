@@ -1,3 +1,6 @@
+import { getBaseLanguage } from '@core/i18n/locale-utils';
+import { DASHBOARD_LANG_LOCALES, DEFAULT_DASHBOARD_LANGUAGE } from '@core/i18n/supported-locales';
+
 const DOCS_BASE = 'https://hitkeep.com';
 
 /**
@@ -8,6 +11,9 @@ const DOCS_BASE = 'https://hitkeep.com';
  * self-hosting guide and must not be linked as a tracker install guide.
  */
 export const DOCS_LINKS = {
+    importGa4: `${DOCS_BASE}/guides/data/import-ga4/`,
+    importPlausible: `${DOCS_BASE}/guides/data/import-plausible/`,
+    importSimpleAnalytics: `${DOCS_BASE}/guides/data/import-simple-analytics/`,
     trackerArchitecture: `${DOCS_BASE}/guides/tracking/tracker-architecture/`,
     npmPackage: `${DOCS_BASE}/guides/tracking/npm-package/`,
     serverSideTracking: `${DOCS_BASE}/guides/tracking/server-side-tracking/`,
@@ -17,6 +23,13 @@ export const DOCS_LINKS = {
     agentSkills: `${DOCS_BASE}/guides/integrations/hitkeep-agent-skills/`,
     aiModelConfiguration: `${DOCS_BASE}/guides/admin/ai-model-configuration/`
 } as const;
+
+export function localizedDocsUrl(guide: keyof typeof DOCS_LINKS, language: string): string {
+    const url = DOCS_LINKS[guide];
+    const lang = getBaseLanguage(language);
+    if (lang === DEFAULT_DASHBOARD_LANGUAGE || !Object.hasOwn(DASHBOARD_LANG_LOCALES, lang)) return url;
+    return url.replace(DOCS_BASE, `${DOCS_BASE}/${lang}`);
+}
 
 /** Public WordPress plugin directory listing for the first-party HitKeep plugin. */
 export const WORDPRESS_PLUGIN_URL = 'https://wordpress.org/plugins/hitkeep/';

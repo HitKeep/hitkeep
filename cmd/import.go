@@ -7,10 +7,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -147,6 +149,10 @@ func (c importCommand) resolveOptions(opts importCLIOptions) (importCLIOptions, 
 }
 
 func (c importCommand) runValidate(provider string, opts importCLIOptions) error {
+	if strings.TrimSpace(provider) == "ga4" && (len(opts.files) != 1 || opts.dir != "") {
+		_, _ = fmt.Fprintln(c.errOut, "GA4 requires one --file ga4-views-v1.json without --dir")
+		return &ExitError{Code: 2}
+	}
 	paths, err := c.paths(opts)
 	if err != nil {
 		return err
@@ -174,18 +180,8 @@ func (c importCommand) runProvider(provider string, opts importCLIOptions) error
 		_, _ = fmt.Fprintln(c.errOut, "Import left validated but not started.")
 		return nil
 	}
-	job, err = client.start(c.ctx, opts.siteID, job.ID.String())
-	if err := c.check(err); err != nil {
-		return err
-	}
-	if opts.wait {
-		job, err = client.wait(c.ctx, opts.siteID, job.ID.String())
-		if err := c.check(err); err != nil {
-			return err
-		}
-	}
-	printImportJob(c.out, job)
-	return nil
+	opts.importID = job.ID.String()
+	return c.startImport(client, opts)
 }
 
 func (c importCommand) runStart(opts importCLIOptions) error {
@@ -193,19 +189,42 @@ func (c importCommand) runStart(opts importCLIOptions) error {
 		_, _ = fmt.Fprintln(c.errOut, "--import-id is required")
 		return &ExitError{Code: 2}
 	}
-	client := newImportAPIClient(opts.apiURL, opts.token)
+	return c.startImport(newImportAPIClient(opts.apiURL, opts.token), opts)
+}
+
+func (c importCommand) startImport(client *importAPIClient, opts importCLIOptions) error {
 	job, err := client.start(c.ctx, opts.siteID, opts.importID)
-	if err := c.check(err); err != nil {
-		return err
-	}
-	if opts.wait {
-		job, err = client.wait(c.ctx, opts.siteID, opts.importID)
-		if err := c.check(err); err != nil {
-			return err
+	if err != nil {
+		if opts.wait {
+			return c.check(errors.New("could not confirm import start. Check import history before retrying"))
 		}
+		return c.check(err)
 	}
-	printImportJob(c.out, job)
-	return nil
+	if !opts.wait {
+		printImportJob(c.out, job)
+		return nil
+	}
+	result, err := client.wait(c.ctx, opts.siteID, opts.importID)
+	if err != nil || result.ID != job.ID || (result.Status == "completed" && result.Error != "") {
+		return c.check(fmt.Errorf("stopped waiting for import %s. It may still be running. Check import status before retrying", job.ID))
+	}
+	// A failed job's error and manifest can include source or service details.
+	switch result.Status {
+	case "completed":
+		printImportJob(c.out, result)
+		return nil
+	case "deleted":
+		return c.check(fmt.Errorf("import %s was deleted. Upload and validate the source again to start a new import", result.ID))
+	case "validation_failed":
+		return c.check(fmt.Errorf("import %s failed validation. Check the source file and validate it again", result.ID))
+	case "failed":
+		if result.Provider == "ga4" {
+			return c.check(fmt.Errorf("GA4 import %s failed. Check the site hostname and existing GA4 dates before retrying", result.ID))
+		}
+		return c.check(fmt.Errorf("import %s failed. Review import history before retrying", result.ID))
+	default:
+		return c.check(fmt.Errorf("unexpected status for import %s. Check import history before retrying", result.ID))
+	}
 }
 
 func (c importCommand) runStatus(opts importCLIOptions) error {
@@ -284,6 +303,10 @@ func newImportAPIClient(baseURL, token string) *importAPIClient {
 }
 
 func (c *importAPIClient) uploadAndValidate(ctx context.Context, provider, siteID string, paths []string) (*api.ImportJob, error) {
+	provider = strings.TrimSpace(provider)
+	if provider == "ga4" {
+		return c.uploadGA4(ctx, siteID, paths)
+	}
 	files := make([]api.ImportUploadFileInput, 0, len(paths))
 	for _, path := range paths {
 		stat, err := os.Stat(path)
@@ -296,17 +319,30 @@ func (c *importAPIClient) uploadAndValidate(ctx context.Context, provider, siteI
 		}
 		files = append(files, api.ImportUploadFileInput{Filename: filepath.Base(path), SizeBytes: stat.Size(), SHA256: sum})
 	}
-	var upload api.ImportUploadCreateResponse
-	if err := c.doJSON(ctx, http.MethodPost, fmt.Sprintf("/api/sites/%s/imports/%s/uploads", siteID, provider), api.ImportUploadCreateRequest{Files: files}, &upload); err != nil {
+	upload, err := c.createUpload(ctx, provider, siteID, files)
+	if err != nil {
 		return nil, err
 	}
 	for idx, file := range upload.Files {
-		if err := c.uploadFile(ctx, siteID, upload.ImportID.String(), file.ID.String(), paths[idx], upload.ChunkSize); err != nil {
+		if err := c.uploadFile(ctx, siteID, upload, file, paths[idx]); err != nil {
 			return nil, err
 		}
 	}
+	return c.validateUpload(ctx, siteID, upload.ImportID.String())
+}
+
+func (c *importAPIClient) createUpload(ctx context.Context, provider, siteID string, files []api.ImportUploadFileInput) (*api.ImportUploadCreateResponse, error) {
+	var upload api.ImportUploadCreateResponse
+	path := fmt.Sprintf("/api/sites/%s/imports/%s/uploads", siteID, url.PathEscape(provider))
+	if err := c.doJSON(ctx, http.MethodPost, path, api.ImportUploadCreateRequest{Files: files}, &upload); err != nil {
+		return nil, err
+	}
+	return &upload, nil
+}
+
+func (c *importAPIClient) validateUpload(ctx context.Context, siteID, importID string) (*api.ImportJob, error) {
 	var job api.ImportJob
-	if err := c.doJSON(ctx, http.MethodPost, fmt.Sprintf("/api/sites/%s/imports/uploads/%s/validate", siteID, upload.ImportID), nil, &job); err != nil {
+	if err := c.doJSON(ctx, http.MethodPost, fmt.Sprintf("/api/sites/%s/imports/uploads/%s/validate", siteID, importID), nil, &job); err != nil {
 		return nil, err
 	}
 	return &job, nil
@@ -326,10 +362,7 @@ func hashLocalImportFile(path string) (string, error) {
 	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
-func (c *importAPIClient) uploadFile(ctx context.Context, siteID, importID, fileID, path string, chunkSize int64) error {
-	if chunkSize <= 0 {
-		chunkSize = importCLIChunkSize
-	}
+func (c *importAPIClient) uploadFile(ctx context.Context, siteID string, upload *api.ImportUploadCreateResponse, target api.ImportUploadFile, path string) error {
 	file, err := os.Open(path)
 	if err != nil {
 		return fmt.Errorf("open import file %s: %w", path, err)
@@ -339,13 +372,21 @@ func (c *importAPIClient) uploadFile(ctx context.Context, siteID, importID, file
 	if err != nil {
 		return fmt.Errorf("stat import file %s: %w", path, err)
 	}
-	for offset := int64(0); offset < stat.Size(); offset += chunkSize {
-		size := chunkSize
-		if remaining := stat.Size() - offset; remaining < size {
-			size = remaining
-		}
+	if err := c.uploadChunks(ctx, siteID, upload, target, file, stat.Size()); err != nil {
+		return fmt.Errorf("upload import file %s: %w", path, err)
+	}
+	return nil
+}
+
+func (c *importAPIClient) uploadChunks(ctx context.Context, siteID string, upload *api.ImportUploadCreateResponse, target api.ImportUploadFile, file io.ReaderAt, length int64) error {
+	chunkSize := upload.ChunkSize
+	if chunkSize <= 0 {
+		chunkSize = importCLIChunkSize
+	}
+	for offset := int64(0); offset < length; offset += chunkSize {
+		size := min(chunkSize, length-offset)
 		section := io.NewSectionReader(file, offset, size)
-		req, err := http.NewRequestWithContext(ctx, http.MethodPut, fmt.Sprintf("%s/api/sites/%s/imports/uploads/%s/files/%s/chunks?offset=%d", c.baseURL, siteID, importID, fileID, offset), section)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPut, fmt.Sprintf("%s/api/sites/%s/imports/uploads/%s/files/%s/chunks?offset=%d", c.baseURL, siteID, upload.ImportID, target.ID, offset), section)
 		if err != nil {
 			return fmt.Errorf("build import chunk request: %w", err)
 		}
@@ -353,10 +394,10 @@ func (c *importAPIClient) uploadFile(ctx context.Context, siteID, importID, file
 		c.authorize(req)
 		resp, err := c.client.Do(req)
 		if err != nil {
-			return fmt.Errorf("upload import file %s at offset %d: %w", path, offset, err)
+			return fmt.Errorf("chunk at offset %d: %w", offset, err)
 		}
 		if err := checkResponse(resp); err != nil {
-			return fmt.Errorf("upload import file %s at offset %d: %w", path, offset, err)
+			return fmt.Errorf("chunk at offset %d: %w", offset, err)
 		}
 		_ = resp.Body.Close()
 	}
@@ -393,8 +434,7 @@ func (c *importAPIClient) wait(ctx context.Context, siteID, importID string) (*a
 		if err != nil {
 			return nil, err
 		}
-		switch job.Status {
-		case "completed", "failed", "validation_failed", "deleted":
+		if job.Status != "queued" && job.Status != "running" {
 			return job, nil
 		}
 		select {

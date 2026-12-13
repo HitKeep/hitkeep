@@ -20,6 +20,15 @@ import (
 
 var ErrGA4DateConflict = errors.New("another GA4 import already covers dates in this range")
 
+// GA4DateConflictError identifies the first overlapping property day for this site.
+type GA4DateConflictError struct {
+	ImportID uuid.UUID
+	Date     time.Time
+}
+
+func (e *GA4DateConflictError) Error() string { return ErrGA4DateConflict.Error() }
+func (e *GA4DateConflictError) Unwrap() error { return ErrGA4DateConflict }
+
 // SiteImportForMutation serializes small, offline GA4 windows with site
 // transfer, rename, reset and deletion. Re-read after acquiring the lock so
 // a stale start or delete cannot undo a concurrent status change. Long-lived
@@ -75,7 +84,8 @@ func (s *Store) ga4Overlap(ctx context.Context, siteID uuid.UUID, m *api.ImportM
 		m.DateEnd.Before(*m.DateStart) || m.DateEnd.After(m.DateStart.AddDate(0, 0, 30)) {
 		return nil, errors.New("invalid GA4 history window")
 	}
-	var conflict bool
+	var conflict uuid.NullUUID
+	var firstDay sql.NullTime
 	summary := api.ImportOverlapSummary{Policy: "separate_history"}
 	err := s.db.QueryRowContext(ctx, `
 		WITH days AS (
@@ -83,20 +93,22 @@ func (s *Store) ga4Overlap(ctx context.Context, siteID uuid.UUID, m *api.ImportM
 			FROM generate_series(?::TIMESTAMP, ?::TIMESTAMP, INTERVAL '1 day') AS dates(d)
 		)
 		SELECT
-			EXISTS (SELECT 1 FROM imported_ga4_views_daily
-			        WHERE site_id = ? AND date BETWEEN ?::DATE AND ?::DATE),
+			arg_min(import_id, date), min(date),
 			(SELECT count(*) FROM days SEMI JOIN hits h
 			 ON h.site_id = ? AND h.timestamp >= ? AND h.timestamp < ?
 			 AND h.timestamp >= lo AND h.timestamp < hi),
 			(SELECT count(*) FROM days SEMI JOIN imported_traffic_daily t
 			 ON t.site_id = ? AND t.date::TIMESTAMPTZ < hi AND (t.date + 1)::TIMESTAMPTZ > lo)
-	`, m.TimeZone, m.TimeZone, *m.DateStart, *m.DateEnd, siteID, *m.DateStart, *m.DateEnd,
-		siteID, m.DateStart.AddDate(0, 0, -1), m.DateEnd.AddDate(0, 0, 2), siteID).Scan(&conflict, &summary.NativeTrafficDays, &summary.ImportedTrafficDays)
+		FROM imported_ga4_views_daily
+		WHERE site_id = ? AND date BETWEEN ?::DATE AND ?::DATE
+	`, m.TimeZone, m.TimeZone, *m.DateStart, *m.DateEnd,
+		siteID, m.DateStart.AddDate(0, 0, -1), m.DateEnd.AddDate(0, 0, 2), siteID,
+		siteID, *m.DateStart, *m.DateEnd).Scan(&conflict, &firstDay, &summary.NativeTrafficDays, &summary.ImportedTrafficDays)
 	if err != nil {
 		return nil, fmt.Errorf("check GA4 history overlap: %w", err)
 	}
-	if conflict {
-		return nil, ErrGA4DateConflict
+	if conflict.Valid {
+		return nil, &GA4DateConflictError{ImportID: conflict.UUID, Date: firstDay.Time}
 	}
 	m.Overlap = summary
 	return &ImportOverlapPlan{separateHistory: &summary}, nil

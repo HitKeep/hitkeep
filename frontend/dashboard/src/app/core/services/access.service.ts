@@ -1,6 +1,6 @@
 import { computed, inject, Service } from '@angular/core';
 import { SiteService } from '@features/sites/services/site.service';
-import { INSTANCE_ROLE_CAPABILITIES, InstanceCapability, SITE_ROLE_CAPABILITIES, SiteCapability, TEAM_ROLE_CAPABILITIES, TeamCapability } from '@core/access/capabilities';
+import { INSTANCE_CAPABILITIES, INSTANCE_ROLE_CAPABILITIES, InstanceCapability, SITE_CAPABILITIES, SITE_ROLE_CAPABILITIES, SiteCapability, TEAM_ROLE_CAPABILITIES, TeamCapability } from '@core/access/capabilities';
 import { PermissionService } from '@services/permission.service';
 import { TeamService } from '@services/team.service';
 import { EmbedService } from '@services/embed.service';
@@ -37,6 +37,10 @@ export class AccessService {
             return context.site_capabilities[siteID]?.includes(capability) ?? false;
         }
         return this.roleHasCapability(SITE_ROLE_CAPABILITIES, context.permissions[siteID], capability);
+    }
+
+    canManageImports(siteID: string): boolean {
+        return this.canSite(siteID, SITE_CAPABILITIES.manageData) || this.hasInstance(INSTANCE_CAPABILITIES.manageImports);
     }
 
     canActiveSite(capability: SiteCapability | string): boolean {

@@ -27,7 +27,7 @@
 .imports-provider-grid {
     display: grid;
     gap: 0.75rem;
-    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
 }
 
 .imports-provider-card,
@@ -154,6 +154,7 @@
 }
 
 .imports-fileupload__actions {
+    min-width: 0;
     justify-content: flex-end;
 }
 
@@ -229,6 +230,14 @@
 
 .imports-event-stats strong {
     color: var(--p-text-color);
+}
+
+/* Keep actions pinned but let the GA4 range scroll with the other columns on phones. */
+@container (max-width: 32rem) {
+    :host ::ng-deep .imports-history:has(.imports-ga4) .p-datatable-frozen-column:first-child {
+        position: relative;
+        z-index: auto;
+    }
 }
 
 @media (max-width: 720px) {

@@ -30,9 +30,14 @@ describe('ImportsPage file acceptance', () => {
     });
 
     it('links providers to their import guides', () => {
+        expect(importGuideUrl('ga4')).toBe('https://hitkeep.com/guides/data/import-ga4/');
         expect(importGuideUrl('plausible')).toBe('https://hitkeep.com/guides/data/import-plausible/');
         expect(importGuideUrl('simpleanalytics')).toBe('https://hitkeep.com/guides/data/import-simple-analytics/');
         expect(importGuideUrl('unknown')).toBe('');
+        expect(importGuideUrl('constructor', 'de')).toBe('');
+        expect(importGuideUrl('ga4', 'de')).toBe('https://hitkeep.com/de/guides/data/import-ga4/');
+        expect(importGuideUrl('plausible', 'pt-BR')).toBe('https://hitkeep.com/pt/guides/data/import-plausible/');
+        expect(importGuideUrl('simpleanalytics', 'unsupported')).toBe('https://hitkeep.com/guides/data/import-simple-analytics/');
     });
 
     it('hides event validation boxes for traffic-only Simple Analytics manifests', () => {

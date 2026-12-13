@@ -60,6 +60,15 @@ func TestImportAPIClientCancelsInFlightRequest(t *testing.T) {
 }
 
 func TestImportAPIClientUploadAndValidateStreamsRepeatedFiles(t *testing.T) {
+	for _, provider := range []string{"plausible", "simpleanalytics"} {
+		t.Run(provider, func(t *testing.T) {
+			testImportStreamsRepeatedFiles(t, provider)
+		})
+	}
+}
+
+func testImportStreamsRepeatedFiles(t *testing.T, provider string) {
+	t.Helper()
 	dir := t.TempDir()
 	firstBody := "date,visitors,pageviews,bounces,visits,visit_duration\n2026-04-01,5,7,1,3,90\n"
 	secondBody := "date,name,link_url,path,visitors,events\n2026-04-01,Signup,,/pricing,2,4\n"
@@ -85,7 +94,7 @@ func TestImportAPIClientUploadAndValidateStreamsRepeatedFiles(t *testing.T) {
 			t.Fatalf("unexpected auth header %q", got)
 		}
 		switch {
-		case r.Method == http.MethodPost && r.URL.Path == "/api/sites/"+siteID+"/imports/plausible/uploads":
+		case r.Method == http.MethodPost && r.URL.Path == "/api/sites/"+siteID+"/imports/"+provider+"/uploads":
 			var req api.ImportUploadCreateRequest
 			if err := json.UnmarshalRead(r.Body, &req); err != nil {
 				t.Fatalf("decode create upload request: %v", err)
@@ -107,7 +116,7 @@ func TestImportAPIClientUploadAndValidateStreamsRepeatedFiles(t *testing.T) {
 			}
 			writeTestJSON(t, w, api.ImportUploadCreateResponse{
 				ImportID:  importID,
-				Provider:  "plausible",
+				Provider:  provider,
 				Status:    "uploading",
 				ChunkSize: 11,
 				Files: []api.ImportUploadFile{
@@ -139,7 +148,7 @@ func TestImportAPIClientUploadAndValidateStreamsRepeatedFiles(t *testing.T) {
 			writeTestJSON(t, w, api.ImportJob{
 				ID:        importID,
 				SiteID:    uuid.MustParse(siteID),
-				Provider:  "plausible",
+				Provider:  provider,
 				Status:    "validated",
 				CreatedAt: time.Now().UTC(),
 				UpdatedAt: time.Now().UTC(),
@@ -151,7 +160,7 @@ func TestImportAPIClientUploadAndValidateStreamsRepeatedFiles(t *testing.T) {
 	defer server.Close()
 
 	client := newImportAPIClient(server.URL, "test-token")
-	job, err := client.uploadAndValidate(t.Context(), "plausible", siteID, []string{firstPath, secondPath})
+	job, err := client.uploadAndValidate(t.Context(), provider, siteID, []string{firstPath, secondPath})
 	if err != nil {
 		t.Fatalf("upload and validate: %v", err)
 	}

@@ -2,7 +2,9 @@ package hitkeepcmd
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -11,9 +13,88 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 
+	"github.com/google/uuid"
 	"github.com/spf13/afero"
 )
+
+func TestImportStartWaitOutcome(t *testing.T) {
+	for _, tc := range []struct {
+		name, provider, status string
+		calls, exit            int
+		want                   string
+	}{
+		{"no wait", "ga4", "queued", 1, 0, "queued"},
+		{"success", "ga4", "completed", 3, 0, "completed"},
+		{"conflict", "ga4", "failed", 3, 1, "existing GA4 dates"},
+		{"validation failure", "ga4", "validation_failed", 3, 1, "failed validation"},
+		{"inconsistent result", "ga4", "completed", 3, 1, "Check import status"},
+		{"provider failure", "plausible", "failed", 3, 1, "Review import history"},
+		{"deleted", "ga4", "deleted", 3, 1, "was deleted"},
+		{"unknown", "ga4", "private", 3, 1, "unexpected status"},
+		{"interrupted", "ga4", "", 2, 1, "may still be running"},
+		{"read error", "ga4", "", 2, 1, "Check import status"},
+		{"start error", "ga4", "", 1, 1, "confirm import start"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				var stdout, stderr bytes.Buffer
+				cmd := importCommand{ctx: ctx, out: &stdout, errOut: &stderr}
+				opts := importCLIOptions{siteID: "site", importID: uuid.NewString(), wait: tc.name != "no wait"}
+				client := newImportAPIClient("https://example.org", "private")
+				path := "/api/sites/site/imports/" + opts.importID
+				calls := 0
+				client.client.Transport = ga4TokenTransport(func(req *http.Request) (*http.Response, error) {
+					calls++
+					status := tc.status
+					detail := ""
+					if calls == 1 {
+						if req.Method != http.MethodPost || req.URL.Path != path+"/start" {
+							t.Fatal("expected start request")
+						}
+						if tc.name == "start error" {
+							return ga4Reply(503, "private"), nil
+						}
+						status = "queued"
+					} else {
+						if calls > tc.calls || req.Method != http.MethodGet || req.URL.Path != path {
+							t.Fatal("unexpected poll")
+						}
+						if calls == 2 {
+							if tc.name == "read error" {
+								return ga4Reply(500, "private"), nil
+							}
+							if tc.name == "interrupted" {
+								cancel()
+							}
+							status = "running"
+						} else if tc.exit != 0 {
+							detail = "private"
+						}
+					}
+					return ga4Reply(200, fmt.Sprintf(`{"id":%q,"provider":%q,"status":%q,"error":%q}`,
+						opts.importID, tc.provider, status, detail)), nil
+				})
+
+				err := cmd.startImport(client, opts)
+				if tc.exit == 0 {
+					if err != nil || stderr.Len() != 0 || !strings.Contains(stdout.String(), tc.want) {
+						t.Fatal("expected successful import status on stdout")
+					}
+				} else if exit, ok := errors.AsType[*ExitError](err); !ok || exit.Code != tc.exit || stdout.Len() != 0 || !strings.Contains(stderr.String(), tc.want) {
+					t.Fatal("expected nonzero exit and actionable stderr")
+				}
+				output := stdout.String() + stderr.String()
+				if calls != tc.calls || strings.Contains(output, "private") || (calls > 1 && !strings.Contains(output, opts.importID)) {
+					t.Fatalf("unexpected requests or unsafe output after %d calls", calls)
+				}
+			})
+		})
+	}
+}
 
 func TestImportCommandUsesRootConfigurationAndStreams(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

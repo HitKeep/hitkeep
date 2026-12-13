@@ -1,0 +1,566 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TranslocoTestingModule } from '@jsverse/transloco';
+import { provideTranslocoLocale } from '@jsverse/transloco-locale';
+import { vi } from 'vitest';
+import { SiteService } from '@features/sites/services/site.service';
+import { PermissionService } from '@services/permission.service';
+import { TeamService } from '@services/team.service';
+import en from '../../../../../public/i18n/en.json';
+import { GA4_FILENAME } from './ga4-snapshot';
+import { ImportPage } from './import';
+
+const site = { id: 'a', domain: 'example.org', user_id: 'user', created_at: '2026-01-01T00:00:00Z' };
+const base = '/api/sites/a';
+
+const ga4 = { key: 'ga4', name: 'Google Analytics 4', accepted_extensions: ['.json'], capabilities: ['ga4_web_views'] };
+const snapshot = {
+    schema: 'hitkeep.ga4.views.v1',
+    source_sha256: 'a'.repeat(64),
+    host: 'example.org',
+    time_zone: 'America/New_York',
+    from: '2026-04-01',
+    to: '2026-04-01',
+    report: { check: 'eventCount', dimension: 'date', event: 'page_view', metric: 'screenPageViews', platform: 'web' },
+    total_views: 1,
+    days: [{ date: '2026-04-01', views: 1 }]
+};
+
+function file(text: string, name = GA4_FILENAME): File {
+    return Object.assign(new File([text], name), { arrayBuffer: async () => new TextEncoder().encode(text).buffer });
+}
+
+describe('Import manager', () => {
+    let fixture: ComponentFixture<ImportPage>;
+    let http: HttpTestingController;
+    let sites: SiteService;
+    let permissions: PermissionService;
+    let page: HTMLElement;
+
+    beforeEach(async () => {
+        await TestBed.configureTestingModule({
+            imports: [
+                ImportPage,
+                TranslocoTestingModule.forRoot({
+                    langs: { en },
+                    translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
+                    preloadLangs: true
+                })
+            ],
+            providers: [provideHttpClient(), provideHttpClientTesting(), provideTranslocoLocale({ langToLocaleMapping: { en: 'en-US' } })]
+        }).compileComponents();
+        http = TestBed.inject(HttpTestingController);
+        sites = TestBed.inject(SiteService);
+        sites.activeSite.set(site);
+        TestBed.inject(TeamService).activeTeamId.set('team');
+        permissions = TestBed.inject(PermissionService);
+        permissions.applyPermissions({ active_team_id: 'team', instance_role: 'user', permissions: { a: 'admin', b: 'owner' } });
+        fixture = TestBed.createComponent(ImportPage);
+        page = fixture.nativeElement;
+    });
+
+    afterEach(() => http.verify());
+
+    it('does not read providers or history for a viewer, even with a stale admin role', async () => {
+        permissions.applyPermissions({ instance_role: 'admin', instance_capabilities: [], permissions: { a: 'admin' }, site_capabilities: { a: ['site.view'] } });
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.permission.title);
+        http.expectNone(() => true);
+    });
+
+    it('cancels old lists and clears the flow before the next site or team responds', async () => {
+        TestBed.tick();
+        const oldProviders = http.expectOne(base + '/importers');
+        const oldHistory = http.expectOne(base + '/imports');
+        sites.activeSite.set({ ...site, id: 'b' });
+        TestBed.tick();
+        expect(oldProviders.cancelled).toBe(true);
+        expect(oldHistory.cancelled).toBe(true);
+        http.expectOne('/api/sites/b/importers').flush([{ key: 'plausible', name: 'Plausible', accepted_extensions: ['.csv'], capabilities: [] }]);
+        http.expectOne('/api/sites/b/imports').flush({ imports: [] });
+        await fixture.whenStable();
+        page.querySelector<HTMLButtonElement>('.imports-provider-option')!.click();
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.dropzone.title);
+        TestBed.inject(TeamService).activeTeamId.set('other');
+        await fixture.whenStable();
+        expect(page.textContent).not.toContain('Plausible');
+        expect(page.textContent).toContain(en.imports.permission.title);
+    });
+
+    it.each([
+        { key: 'plausible', name: 'Plausible', extensions: ['.zip', '.csv'] },
+        { key: 'simpleanalytics', name: 'Simple Analytics', extensions: ['.csv'] }
+    ])('keeps the $name picker and labels when GA4 is also available', async ({ key, name, extensions }) => {
+        TestBed.tick();
+        http.expectOne(base + '/importers').flush([ga4, { key, name, accepted_extensions: extensions, capabilities: [] }]);
+        http.expectOne(base + '/imports').flush({ imports: [] });
+        await fixture.whenStable();
+        page.querySelector<HTMLButtonElement>(`button[aria-label="Select ${name} importer"]`)!.click();
+        await fixture.whenStable();
+        const picker = page.querySelector<HTMLInputElement>('input[type=file]')!;
+        expect(picker.multiple).toBe(true);
+        expect(picker.accept).toBe(extensions.join(','));
+        expect(page.textContent).toContain('Drop files here');
+        expect(page.textContent).toContain('Upload and validate');
+        expect(page.textContent).not.toContain(GA4_FILENAME);
+    });
+
+    async function selectGa4() {
+        TestBed.tick();
+        http.expectOne(base + '/importers').flush([ga4]);
+        http.expectOne(base + '/imports').flush({ imports: [] });
+        await fixture.whenStable();
+        page.querySelector<HTMLButtonElement>('.imports-provider-option')!.click();
+        await fixture.whenStable();
+    }
+
+    it('offers the offline flow only for the advertised GA4 capability', async () => {
+        TestBed.tick();
+        http.expectOne(base + '/importers').flush([{ ...ga4, capabilities: [] }]);
+        http.expectOne(base + '/imports').flush({ imports: [] });
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.providers.empty);
+        expect(page.textContent).not.toContain(ga4.name);
+        expect(page.querySelector('input[type=file]')).toBeNull();
+    });
+
+    it('shows a single snapshot picker, local preview and export instructions and a key warning', async () => {
+        await selectGa4();
+        const input = page.querySelector<HTMLInputElement>('input[type=file]')!;
+        expect(input.multiple).toBe(false);
+        expect(input.accept).toBe('.json');
+        expect(page.textContent).toContain('hitkeep import ga4-preview');
+        expect(page.textContent).toContain('--export-dir DIR');
+        expect(page.textContent).toContain('Never upload your Google key file');
+        expect(page.textContent).toContain(en.imports.ga4.takeout);
+        expect(page.querySelector('a')?.href).toBe('https://hitkeep.com/guides/data/import-ga4/');
+    });
+
+    it('refuses renamed keys, extra fields, wrong reports and invalid selections before any upload request', async () => {
+        await selectGa4();
+        const valid = JSON.stringify(snapshot);
+        const unexpected = { private_key: 'test-only' };
+        const invalid = [
+            [file(valid, 'GA4-views-v1.json')],
+            [file(valid), file('{}', 'key.json')],
+            [file('')],
+            [file(valid.padEnd(8193))],
+            [file('{')],
+            [file(JSON.stringify({ type: 'service_account', ...unexpected }))],
+            [file(JSON.stringify({ ...snapshot, ...unexpected }))],
+            [file(JSON.stringify({ ...snapshot, report: { ...snapshot.report, ...unexpected } }))],
+            [file(JSON.stringify({ ...snapshot, days: [{ ...snapshot.days[0], ...unexpected }] }))],
+            [file(JSON.stringify({ ...snapshot, host: unexpected }))],
+            [file(valid.replace('screenPageViews', 'sessions'))],
+            [file(valid.replace('hitkeep.ga4.views.v1', 'unknown'))],
+            [file(valid.replace('{', '{"host":"test-only",'))]
+        ];
+        for (const files of invalid) {
+            await fixture.componentInstance['uploadAndValidate']({ files });
+            http.expectNone(() => true);
+        }
+        await fixture.whenStable();
+        expect(page.textContent).toContain('Nothing was uploaded');
+        expect(page.textContent).not.toContain('test-only');
+    });
+
+    it('does not start an upload if permission changes during local file inspection', async () => {
+        await selectGa4();
+        const pending = fixture.componentInstance['uploadAndValidate']({ files: [file(JSON.stringify(snapshot))] });
+        permissions.permissions.set(null);
+        await pending;
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.permission.title);
+        http.expectNone(() => true);
+    });
+
+    const job = {
+        id: 'batch',
+        site_id: 'a',
+        provider: 'ga4',
+        status: 'validated',
+        rows_scanned: 1,
+        rows_imported: 0,
+        created_at: '2026-05-01T00:00:00Z',
+        manifest: {
+            time_zone: snapshot.time_zone,
+            date_start: '2026-04-01T00:00:00Z',
+            date_end: '2026-04-01T00:00:00Z',
+            rows_accepted: 1,
+            overlap: { policy: 'separate_history', native_traffic_days: 1, imported_traffic_days: 1 }
+        }
+    };
+
+    async function sendChunk() {
+        const text = JSON.stringify(snapshot);
+        const pending = fixture.componentInstance['uploadAndValidate']({ files: [file(text)] });
+        // Resolve the file read and the local check before HTTP begins.
+        await Promise.resolve();
+        await Promise.resolve();
+        const create = http.expectOne({ method: 'POST', url: base + '/imports/ga4/uploads' });
+        expect(create.request.body).toEqual({ files: [{ filename: GA4_FILENAME, size_bytes: text.length }] });
+        create.flush({ import_id: 'batch', provider: 'ga4', chunk_size: 8192, files: [{ id: 'file' }] });
+        await Promise.resolve();
+        const chunk = http.expectOne({ method: 'PUT', url: base + '/imports/uploads/batch/files/file/chunks?offset=0' });
+        expect(chunk.request.body).toBeInstanceOf(Blob);
+        expect(chunk.request.body.size).toBe(text.length);
+        expect(chunk.request.body.type).toBe('application/octet-stream');
+        return { chunk, pending };
+    }
+
+    async function upload() {
+        const { chunk, pending } = await sendChunk();
+        chunk.flush({ complete: true });
+        await Promise.resolve();
+        const validate = http.expectOne({ method: 'POST', url: base + '/imports/uploads/batch/validate' });
+        return { validate, pending };
+    }
+
+    async function reviewGa4() {
+        await selectGa4();
+        const { validate, pending } = await upload();
+        validate.flush(job);
+        await pending;
+        http.expectOne(base + '/imports').flush({ imports: [job] });
+        await fixture.whenStable();
+    }
+
+    function refreshHistory() {
+        page.querySelector('#imports-history-title')!.parentElement!.querySelector('button')!.click();
+        TestBed.tick();
+        return http.expectOne(base + '/imports');
+    }
+
+    it('reconciles an expired validation on Refresh and offers a new upload', async () => {
+        await reviewGa4();
+        refreshHistory().flush({ imports: [{ ...job, status: 'failed', error: 'private details' }] });
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.ga4.failed);
+        expect(page.textContent).toContain(en.imports.actions.newImport);
+        expect(page.textContent).not.toContain(en.imports.actions.startImport);
+        expect(page.textContent).not.toContain('private details');
+        await fixture.componentInstance['startImport']();
+        http.expectNone(base + '/imports/batch/start');
+    });
+
+    it('prevents a stale start after a list error and restores the same review on retry', async () => {
+        await reviewGa4();
+        refreshHistory().flush(null, { status: 500, statusText: 'Error' });
+        await fixture.whenStable();
+        expect(page.textContent).not.toContain(en.imports.actions.startImport);
+        await fixture.componentInstance['startImport']();
+        http.expectNone(base + '/imports/batch/start');
+        refreshHistory().flush({ imports: [job] });
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.actions.startImport);
+    });
+
+    it('checks a rejected start before allowing another start', async () => {
+        await reviewGa4();
+        const pending = fixture.componentInstance['startImport']();
+        http.expectOne(base + '/imports/batch/start').flush({ code: 'import_state_conflict', message: 'internal' }, { status: 409, statusText: 'Conflict' });
+        await pending;
+        await fixture.componentInstance['startImport']();
+        http.expectNone(base + '/imports/batch/start');
+        http.expectOne(base + '/imports').flush({ imports: [{ ...job, status: 'failed' }] });
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.ga4.failed);
+        expect(page.textContent).not.toContain('internal');
+        expect(page.textContent).not.toContain(en.imports.actions.startImport);
+    });
+
+    it('resumes polling after a lost start response without submitting the job twice', async () => {
+        await reviewGa4();
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+        try {
+            const start = fixture.componentInstance['startImport']();
+            http.expectOne(base + '/imports/batch/start').flush(null, { status: 503, statusText: 'Unavailable' });
+            await start;
+            http.expectOne(base + '/imports').flush({ imports: [{ ...job, status: 'running' }] });
+            TestBed.tick();
+            expect(page.textContent).toContain(en.imports.running);
+            expect(page.textContent).not.toContain(en.imports.ga4.retry);
+            vi.advanceTimersByTime(1500);
+            const poll = http.expectOne({ method: 'GET', url: base + '/imports/batch' });
+            fixture.componentInstance['resetFlow']();
+            expect(poll.cancelled).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('reloads retained days for the same job, then clears the inline total on expiry or list failure', async () => {
+        await reviewGa4();
+        const complete = { ...job, status: 'completed', rows_imported: 7, manifest: { ...job.manifest, date_end: '2026-04-07T00:00:00Z', rows_accepted: 7 } };
+        const endpoint = base + '/imports/batch/ga4-views';
+        const days = Array.from({ length: 7 }, (_, i) => ({ date: `2026-04-0${i + 1}`, views: String(i + 1) }));
+        const total = () => page.querySelector('app-ga4-history strong')?.textContent;
+        refreshHistory().flush({ imports: [complete] });
+        TestBed.tick();
+        http.expectOne(endpoint).flush({ time_zone: snapshot.time_zone, total_views: '28', days });
+        await fixture.whenStable();
+        expect(total()).toBe('28');
+
+        const partial = refreshHistory();
+        expect(total()).toBeUndefined();
+        partial.flush({ imports: [complete] });
+        TestBed.tick();
+        http.expectOne(endpoint).flush({ time_zone: snapshot.time_zone, total_views: '25', partial: true, days: days.slice(2) });
+        await fixture.whenStable();
+        expect(total()).toBe('25');
+        expect(page.textContent).toContain(en.imports.ga4.partial);
+
+        refreshHistory().flush({ imports: [complete] });
+        TestBed.tick();
+        http.expectOne(endpoint).flush(null, { status: 404, statusText: 'Missing' });
+        await fixture.whenStable();
+        expect(total()).toBeUndefined();
+        expect(page.textContent).toContain(en.imports.ga4.empty);
+
+        refreshHistory().flush(null, { status: 500, statusText: 'Error' });
+        await fixture.whenStable();
+        expect(page.querySelector('app-ga4-history')).toBeNull();
+        expect(page.textContent).toContain(en.imports.errors.loadHistory);
+    });
+
+    it('validates before start, omits generic import metrics and cancels a pending history read on delete', async () => {
+        await reviewGa4();
+        expect(page.textContent).toContain(en.imports.ga4.title);
+        expect(Array.from(page.querySelectorAll('app-ga4-history dl:last-of-type dd'), (el) => el.textContent)).toEqual(['1', '1']);
+        expect(page.textContent).not.toContain(en.imports.metrics.rowsSkipped);
+        expect(page.textContent).not.toContain(en.imports.events.title);
+        expect(page.querySelector('[data-testid="import-datasets-table"]')).toBeNull();
+        http.expectNone((request) => request.url.endsWith('/ga4-views'));
+
+        const start = fixture.componentInstance['startImport']();
+        const completed = { ...job, status: 'completed', rows_imported: 1 };
+        http.expectOne({ method: 'POST', url: base + '/imports/batch/start' }).flush(completed);
+        await start;
+        http.expectOne(base + '/imports').flush({ imports: [completed] });
+        TestBed.tick();
+        const series = http.expectOne(base + '/imports/batch/ga4-views');
+        const target = fixture.componentInstance['history']()[0];
+        fixture.componentInstance['requestDelete'](target);
+        http.expectNone((req) => req.method === 'DELETE');
+        const removal = fixture.componentInstance['deleteImport'](target);
+        TestBed.tick();
+        expect(series.cancelled).toBe(true);
+        http.expectOne({ method: 'DELETE', url: base + '/imports/batch' }).flush({ status: 'deleted' });
+        await removal;
+        http.expectOne(base + '/imports').flush({ imports: [] });
+        await fixture.whenStable();
+        expect(page.querySelector('app-ga4-history')).toBeNull();
+        expect(page.textContent).toContain(en.imports.history.empty);
+    });
+
+    it('retries a failed status read without restarting, then cancels the poll on permission loss', async () => {
+        await reviewGa4();
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+        try {
+            const start = fixture.componentInstance['startImport']();
+            http.expectOne(base + '/imports/batch/start').flush({ ...job, status: 'queued' });
+            await start;
+            vi.advanceTimersByTime(1500);
+            http.expectOne(base + '/imports/batch').flush(null, { status: 500, statusText: 'Error' });
+            TestBed.tick();
+            expect(page.textContent).toContain(en.imports.ga4.pollFailed);
+            expect(page.textContent).not.toContain(en.imports.running);
+            fixture.componentInstance['retryPoll']();
+            vi.advanceTimersByTime(1500);
+            const retry = http.expectOne({ method: 'GET', url: base + '/imports/batch' });
+            permissions.permissions.set(null);
+            TestBed.tick();
+            expect(retry.cancelled).toBe(true);
+            expect(page.textContent).toContain(en.imports.permission.title);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it.each([
+        { source: 'history row', selector: '[data-testid="ga4-open"]' },
+        { source: 'conflict notice', selector: 'p-message button' }
+    ])('returns focus to the $source when closing a GA4 series', async ({ selector }) => {
+        TestBed.tick();
+        http.expectOne(base + '/importers').flush([ga4]);
+        http.expectOne(base + '/imports').flush({ imports: [{ ...job, status: 'completed', rows_imported: 1 }] });
+        fixture.componentInstance['ga4Notice'].set({ key: 'imports.ga4.duplicate', id: job.id });
+        await fixture.whenStable();
+        const open = page.querySelector<HTMLButtonElement>(selector)!;
+        open.click();
+        TestBed.tick();
+        http.expectOne(base + '/imports/batch/ga4-views').flush({ time_zone: snapshot.time_zone, total_views: '1', days: [{ date: snapshot.from, views: '1' }] });
+        await fixture.whenStable();
+        const close = document.querySelector<HTMLButtonElement>('[role="dialog"] .dialog-shell-footer button')!;
+        close.focus();
+        close.click();
+        await expect.poll(() => document.activeElement).toBe(open);
+    });
+
+    it('reopens only completed GA4 imports and drops the open series when changing teams', async () => {
+        TestBed.tick();
+        http.expectOne(base + '/importers').flush([ga4]);
+        const complete = { ...job, status: 'completed', rows_imported: 1 };
+        http.expectOne(base + '/imports').flush({
+            imports: [complete, { ...job, id: 'pending' }, { ...complete, id: 'other', provider: 'simpleanalytics' }, { ...complete, id: 'foreign', site_id: 'b' }]
+        });
+        await fixture.whenStable();
+        const open = page.querySelectorAll<HTMLButtonElement>('app-table button[data-testid="ga4-open"]');
+        expect(open).toHaveLength(1);
+        expect(open[0].textContent).toContain(en.imports.ga4.originalRange.replace('{{range}}', '2026-04-01 – 2026-04-01'));
+        expect(page.querySelector('[data-row-key="pending"] td')?.textContent?.trim()).toBe(en.imports.ga4.title);
+        expect(page.querySelector('[data-row-key="pending"]')?.textContent).toContain(`${en.imports.ga4.days} · 0`);
+        expect(page.querySelector('[data-row-key="other"] td')?.textContent?.trim()).toBe('simpleanalytics');
+        open[0].click();
+        TestBed.tick();
+        const read = http.expectOne(base + '/imports/batch/ga4-views');
+        TestBed.inject(TeamService).activeTeamId.set('other');
+        TestBed.tick();
+        expect(read.cancelled).toBe(true);
+        expect(document.querySelector('app-ga4-history')).toBeNull();
+    });
+
+    it.each([400, 409])('explains a rejected snapshot (%s) without echoing server details', async (status) => {
+        await selectGa4();
+        const { validate, pending } = await upload();
+        validate.flush('untrusted details', { status, statusText: 'Rejected' });
+        await pending;
+        await fixture.whenStable();
+        expect(page.textContent).toContain(status === 409 ? en.imports.ga4.retry : en.imports.ga4.rejected);
+        expect(page.textContent).not.toContain('untrusted details');
+        expect(page.textContent).not.toContain(en.imports.actions.startImport);
+    });
+
+    const conflictId = '00000000-0000-4000-8000-00000000000a';
+    const conflict = { code: 'ga4_date_conflict', conflicting_import_id: conflictId, conflicting_date: '2026-04-01', message: 'internal details' };
+
+    it('gives retry guidance for an upload offset conflict before validation', async () => {
+        await selectGa4();
+        const { chunk, pending } = await sendChunk();
+        chunk.flush({ code: 'import_state_conflict', message: 'internal details' }, { status: 409, statusText: 'Conflict' });
+        await pending;
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.ga4.retry);
+        expect(page.textContent).not.toContain('internal details');
+        expect(page.textContent).not.toContain('delete');
+        http.expectNone((request) => request.url.endsWith('/validate'));
+    });
+
+    it.each([
+        { ...conflict, code: 'unknown' },
+        { ...conflict, conflicting_date: '2026-02-31' },
+        { ...conflict, conflicting_import_id: 'untrusted' }
+    ])('does not guess which import caused a malformed or unknown 409', async (body) => {
+        await selectGa4();
+        const { validate, pending } = await upload();
+        validate.flush(body, { status: 409, statusText: 'Conflict' });
+        await pending;
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.ga4.retry);
+        expect(page.textContent).not.toContain(conflictId);
+        expect(page.textContent).not.toContain('internal details');
+    });
+
+    it('identifies a completed duplicate even when its dates have expired', async () => {
+        await selectGa4();
+        const { validate, pending } = await upload();
+        validate.flush({ code: 'import_duplicate_source', conflicting_import_id: conflictId, message: 'internal details' }, { status: 409, statusText: 'Conflict' });
+        await pending;
+        http.expectOne(base + '/imports').flush({ imports: [] });
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.ga4.duplicate.replace('{{id}}', conflictId));
+        expect(page.textContent).not.toContain('internal details');
+        http.expectNone((request) => request.method === 'DELETE');
+    });
+
+    it('identifies the first overlapping day and confirms the full original range for the selected generation only', async () => {
+        await selectGa4();
+        const { validate, pending } = await upload();
+        validate.flush(conflict, { status: 409, statusText: 'Conflict' });
+        await pending;
+        const original = {
+            ...job,
+            id: conflictId,
+            status: 'completed',
+            rows_imported: 31,
+            manifest: { ...job.manifest, date_start: '2026-03-02T00:00:00Z', rows_accepted: 31 }
+        };
+        const other = { ...original, id: '00000000-0000-4000-8000-00000000000b' };
+        http.expectOne(base + '/imports').flush({ imports: [other, original] });
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.ga4.dateConflict.replace('{{id}}', conflictId).replace('{{date}}', conflict.conflicting_date));
+        expect(page.textContent).not.toContain('internal details');
+        const remove = page.querySelector<HTMLButtonElement>(`button[aria-label="Delete GA4 import ${conflictId}"]`)!;
+        const dialog = () => document.body.querySelector<HTMLElement>('[role="alertdialog"]')!;
+        const action = (label: string) =>
+            Array.from(dialog().querySelectorAll('button'))
+                .find((button) => button.textContent?.trim() === label)!
+                .click();
+
+        remove.click();
+        await fixture.whenStable();
+        expect(dialog().textContent).toContain('2026-03-02 – 2026-04-01');
+        expect(dialog().textContent).toContain(snapshot.time_zone);
+        expect(dialog().textContent).toContain(conflictId);
+        expect(dialog().textContent).not.toContain(other.id);
+        expect(dialog().textContent).toContain(en.imports.ga4.deleteWarning);
+        action(en.common.actions.cancel);
+        await expect.poll(() => document.activeElement).toBe(remove);
+        http.expectNone((request) => request.method === 'DELETE');
+
+        remove.click();
+        await fixture.whenStable();
+        action(en.imports.actions.delete);
+        http.expectOne({ method: 'DELETE', url: base + '/imports/' + conflictId }).flush({ status: 'deleted' });
+        await Promise.resolve();
+        http.expectOne(base + '/imports').flush({ imports: [other] });
+        await fixture.whenStable();
+        expect(page.textContent).not.toContain(conflictId);
+        await expect.poll(() => document.activeElement).toBe(page.querySelector('#imports-history-title'));
+    });
+
+    it('blocks deletion when a completed job has no original end date to confirm', async () => {
+        await selectGa4();
+        refreshHistory().flush({ imports: [{ ...job, status: 'completed', manifest: { ...job.manifest, date_end: null } }] });
+        const target = fixture.componentInstance['history']()[0];
+        fixture.componentInstance['requestDelete'](target);
+        await fixture.whenStable();
+        expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(en.imports.ga4.retry);
+        await fixture.componentInstance['deleteImport'](target);
+        http.expectNone((request) => request.method === 'DELETE');
+    });
+
+    it('invalidates a pending deletion without moving focus to the next site’s history', async () => {
+        await reviewGa4();
+        const target = fixture.componentInstance['history']()[0];
+        const focus = vi.spyOn(page.querySelector<HTMLElement>('#imports-history-title')!, 'focus');
+        page.querySelector<HTMLButtonElement>('button[aria-label="Delete GA4 import batch"]')!.click();
+        await fixture.whenStable();
+        expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
+        sites.activeSite.set({ ...site, id: 'b' });
+        TestBed.tick();
+        http.expectOne('/api/sites/b/importers').flush([ga4]);
+        http.expectOne('/api/sites/b/imports').flush({ imports: [] });
+        await expect.poll(() => document.querySelector('[role="alertdialog"]')).toBeNull();
+        expect(focus).not.toHaveBeenCalled();
+        await fixture.componentInstance['deleteImport'](target);
+        http.expectNone((request) => request.method === 'DELETE');
+    });
+
+    it('ignores a late validation response after moving to another site', async () => {
+        await selectGa4();
+        const { validate, pending } = await upload();
+        sites.activeSite.set({ ...site, id: 'b' });
+        TestBed.tick();
+        validate.flush(job);
+        await pending;
+        http.expectOne('/api/sites/b/importers').flush([]);
+        http.expectOne('/api/sites/b/imports').flush({ imports: [] });
+        await fixture.whenStable();
+        expect(page.textContent).not.toContain(en.imports.actions.startImport);
+        expect(page.textContent).toContain(en.imports.providers.empty);
+        http.expectNone((request) => request.url.startsWith(base));
+    });
+});

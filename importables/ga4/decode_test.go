@@ -15,12 +15,21 @@ func TestDecodeSnapshotRequiresExactExport(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 4, 15, 0, 0, 0, 0, time.UTC)
+	if err := ValidateSnapshot(data, now); err != nil {
+		t.Fatalf("validate local snapshot: %v", err)
+	}
+	if err := ValidateSnapshot(data, now.Add(-time.Second)); err == nil {
+		t.Fatal("accepted unsettled dates locally")
+	}
 	s, err := DecodeSnapshot(data, "example.org", now)
 	if err != nil || s.TotalViews != 28 || len(s.Days) != 7 {
 		t.Fatalf("decode example: %+v, %v", s, err)
 	}
 	if _, err := DecodeSnapshot(data, "www.example.org", now); err == nil {
 		t.Fatal("accepted a different host")
+	}
+	if _, err := DecodeSnapshot(data, "", now); err == nil {
+		t.Fatal("accepted replay without a destination host")
 	}
 	if _, err := DecodeSnapshot(data, "example.org", now.Add(-time.Second)); err == nil {
 		t.Fatal("accepted unsettled dates")
@@ -64,6 +73,9 @@ func TestDecodeSnapshotRequiresExactExport(t *testing.T) {
 		"sum overflow":      mutate(`"views": 1`, `"views": 9223372036854775807`),
 	} {
 		t.Run(name, func(t *testing.T) {
+			if err := ValidateSnapshot([]byte(bad), now); err == nil || strings.Contains(err.Error(), "private") {
+				t.Fatalf("expected sanitized local rejection, got %v", err)
+			}
 			if _, err := DecodeSnapshot([]byte(bad), "example.org", now); err == nil || strings.Contains(err.Error(), "private") {
 				t.Fatalf("expected sanitized rejection, got %v", err)
 			}

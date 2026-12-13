@@ -455,6 +455,20 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 				"reason":      map[string]any{"type": "string"},
 			},
 		},
+		"ImportConflict": map[string]any{
+			"type":     "object",
+			"required": []string{"code", "message"},
+			"properties": map[string]any{
+				"code": map[string]any{
+					"type":        "string",
+					"enum":        []string{"import_state_conflict", "import_duplicate_source", "ga4_date_conflict"},
+					"description": "A state conflict means the chunk offset or job state changed. Refresh the import before retrying. A duplicate source identifies a completed import. A GA4 date conflict identifies the first overlapping property date.",
+				},
+				"message":               map[string]any{"type": "string"},
+				"conflicting_import_id": map[string]any{"type": "string", "format": "uuid", "description": "Existing import on this site for import_duplicate_source or ga4_date_conflict."},
+				"conflicting_date":      map[string]any{"type": "string", "format": "date", "description": "First overlapping property date for ga4_date_conflict only."},
+			},
+		},
 		"GA4Views": map[string]any{
 			"type":     "object",
 			"required": []string{"time_zone", "total_views", "days"},
