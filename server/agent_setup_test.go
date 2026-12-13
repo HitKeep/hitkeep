@@ -66,7 +66,7 @@ func TestPublicCloudflareWorkerSetup(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
-	for _, want := range []string{"shop.example", "npm install @hitkeep/cloudflare-worker@beta", "npx @hitkeep/cloudflare-worker@beta init --url https://self.example/tenant", "createHitKeepMiddleware", "withHitKeep", "'hybrid'", `<script defer src="/hk/hk.js"></script>`} {
+	for _, want := range []string{"shop.example", "npm install @hitkeep/cloudflare-worker@beta", "npx @hitkeep/cloudflare-worker@beta init --url https://self.example/tenant", "createHitKeepMiddleware", "withHitKeep", "'hybrid'", `<script defer src="/hk/hk.js?v=20261211"></script>`, "cached HTML", "/hk/ingest/visible-time"} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("missing %q", want)
 		}
