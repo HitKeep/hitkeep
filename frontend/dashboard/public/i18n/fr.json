@@ -3848,7 +3848,15 @@
                 "error": "Échec de l'export des données AI fetch. Veuillez réessayer."
             }
         },
-        "noSiteDescription": "Sélectionnez un site pour voir le trafic des agents IA."
+        "noSiteDescription": "Sélectionnez un site pour voir le trafic des agents IA.",
+        "views": {
+            "referralSessions": "Sessions issues de l’IA",
+            "trackedHits": "Accès des agents suivis",
+            "logRequests": "Requêtes des journaux serveur",
+            "pageviewScope": "Avant les filtres IA",
+            "matching": "Rapprochement des visites",
+            "correlationError": "Impossible de charger les visites associées."
+        }
     },
     "aiChatbots": {
         "title": "Chatbots IA",
@@ -4251,9 +4259,9 @@
             "intro": "Données définitives de Google à l’heure du Pacifique. Chaque rapport s’actualise indépendamment de Performances.",
             "overall": "Web global",
             "generativeAi": "IA de Google",
-            "ai": "« Web global » inclut le Mode IA et les Aperçus IA. Google les regroupe ici sans requêtes ni positions. Le trafic issu de l’IA et les citations sont des mesures distinctes.",
-            "aiFilters": "Filtrez par pays, par appareil ou par les deux. Effacez les filtres pour passer des pages aux données d’audience ou inversement.",
-            "scopeReset": "Passer de Web global à IA de Google ou inversement efface vos filtres.",
+            "ai": "Aperçus IA et Mode IA · inclus dans le Web",
+            "aiFilters": "Effacez les filtres pour passer des pages aux audiences et inversement.",
+            "scopeReset": "Changer de source efface les filtres.",
             "from": "Du",
             "to": "Au",
             "reload": "Recharger les données enregistrées",
@@ -4282,7 +4290,7 @@
             "truncated": "Limite de lignes de Google atteinte.",
             "anonymous": "Certaines requêtes anonymes peuvent être absentes.",
             "refresh": "Actualiser depuis Google",
-            "quota": "L’actualisation des dates choisies utilise le quota de l’API Google en lecture seule, même avec des filtres. Elle s’interrompt après une minute ou lorsque vous quittez cette vue.",
+            "quota": "Toutes les dates utilisent le quota Google. Pause après une minute ou à la fermeture.",
             "noDates": "Aucune date disponible pour l’actualisation.",
             "limits": "Dates disponibles pour l’actualisation",
             "progress": "{{done}} jeux de données quotidiens enregistrés sur {{total}}",
@@ -4299,7 +4307,24 @@
             "success": "Actualisation publiée."
         },
         "performance": "Performances",
-        "open": "Ouvrir Search Console"
+        "open": "Ouvrir Search Console",
+        "controls": {
+            "days": "{{days}} jours",
+            "pacific": "Heure du Pacifique",
+            "sync": "Synchroniser",
+            "scheduled": "Ouvrir le rapport Web planifié"
+        },
+        "overlay": {
+            "siteWide": "Site entier",
+            "unfiltered": "Sans les filtres de recherche",
+            "sessions": "Sessions observées",
+            "aiReferrals": "Sessions issues de l’IA",
+            "aiRequests": "Requêtes des agents IA",
+            "requestSources": "Accès IA suivis et requêtes des journaux",
+            "daily": "Activité quotidienne du site",
+            "unavailable": "Activité du site indisponible",
+            "partial": "Les totaux incluent uniquement les jours disponibles."
+        }
     },
     "ecommerce": {
         "mixedCurrency": "Ce rapport contient plusieurs devises. Utilisez une seule devise de rapport par site ; HitKeep ne convertit pas les devises.",

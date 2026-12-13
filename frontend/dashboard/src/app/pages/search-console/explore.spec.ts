@@ -105,7 +105,7 @@ describe('Explore', () => {
                 { provide: SiteAnnotationsService, useValue: { annotations: signal([]), canWrite: signal(false), load: vi.fn() } },
                 provideTranslocoLocale({ defaultLocale: 'en-US', langToLocaleMapping: { en: 'en-US', de: 'de-DE' } }),
                 { provide: GoogleSearchConsoleService, useValue: { getSiteMapping } },
-                { provide: SearchConsoleExploreService, useValue: { performance, landings, status, refresh } }
+                { provide: SearchConsoleExploreService, useValue: { performance, landings, status, refresh, context: (_site: string, request: PacificRange & { mapping_revision: string }) => of({ ...request, series: [] }) } }
             ]
         });
         TestBed.inject(TeamService).activeTeamId.set('team');
@@ -116,6 +116,21 @@ describe('Explore', () => {
     afterEach(() => {
         vi.restoreAllMocks();
         vi.useRealTimers();
+    });
+
+    it('moves both ends of the range together using settled Pacific dates', async () => {
+        const fixture = TestBed.createComponent(SearchConsoleExplore);
+        await fixture.whenStable();
+        const root: HTMLElement = fixture.nativeElement;
+        const presets = root.querySelectorAll<HTMLButtonElement>('.span-picker button');
+        expect(presets[0].getAttribute('aria-pressed')).toBe('true');
+        presets[1].click();
+        await fixture.whenStable();
+        const from = root.querySelector<HTMLInputElement>('#explore-from')!.value;
+        const to = root.querySelector<HTMLInputElement>('#explore-to')!.value;
+        expect(to).toBe(settledWeek().to);
+        expect(Date.parse(to) - Date.parse(from)).toBe(27 * 86400000);
+        expect(refresh).not.toHaveBeenCalled();
     });
 
     it('uses settled Pacific days across midnight and DST, rejects overlong or clipped requests', () => {
@@ -503,7 +518,7 @@ describe('Explore', () => {
         const fixture = TestBed.createComponent(SearchConsoleExplore);
         await fixture.whenStable();
         const el: HTMLElement = fixture.nativeElement;
-        const overview = el.querySelector('app-kpi-card')?.closest('section');
+        const overview = el.querySelector('app-search-context-chart')?.closest('section');
         expect(overview?.textContent).toContain(en.searchConsole.explore.published);
         expect(overview?.textContent).not.toContain(en.searchConsole.explore.imported);
         expect(el.querySelector('.breakdown')?.textContent).toContain(en.searchConsole.explore.imported);
@@ -715,9 +730,9 @@ describe('Explore', () => {
         await fixture.whenStable();
         const el: HTMLElement = fixture.nativeElement;
         expect(el.textContent).toContain(en.searchConsole.explore.anonymous);
-        expect(el.querySelector('app-kpi-card')?.textContent).toContain(en.comparison.previousPeriod + ' · 0');
+        expect(el.querySelector('app-search-context-chart .kpi')?.textContent).toContain(en.comparison.previousPeriod + ' · 0');
         expect(el.textContent).not.toContain(en.searchConsole.explore.noComparison);
-        expect(el.querySelectorAll('app-kpi-card')[3].textContent).toContain('—');
+        expect(el.querySelectorAll('app-search-context-chart .kpi')[3].textContent).toContain('—');
     });
 
     it('keeps the known zero in the trend when missing dates rule out an overview', async () => {
@@ -733,7 +748,7 @@ describe('Explore', () => {
         });
         const fixture = TestBed.createComponent(SearchConsoleExplore);
         await fixture.whenStable();
-        expect(fixture.nativeElement.querySelector('app-kpi-card')).toBeNull();
+        expect(fixture.nativeElement.querySelector('app-search-context-chart .kpi .value')?.textContent).toContain('—');
         const chart: SeriesChart = fixture.debugElement.query(By.directive(SeriesChart)).componentInstance;
         expect(chart.data().map((point) => point['clicks'])).toEqual([null, 0]);
     });
@@ -760,7 +775,7 @@ describe('Explore', () => {
         expect(refresh).toHaveBeenCalledTimes(1);
         expect(performance).toHaveBeenCalledTimes(3);
         expect(el.textContent).toContain(en.searchConsole.states.partial);
-        expect(el.querySelectorAll('app-kpi-card')).toHaveLength(4);
+        expect(el.querySelectorAll('app-search-context-chart .kpi')).toHaveLength(4);
         expect(el.textContent).not.toContain(previous);
         expect(el.textContent).toContain(en.searchConsole.explore.noComparison);
     });
@@ -779,7 +794,7 @@ describe('Explore', () => {
         const fixture = TestBed.createComponent(SearchConsoleExplore);
         await fixture.whenStable();
         const el: HTMLElement = fixture.nativeElement;
-        expect(el.querySelectorAll('app-kpi-card')).toHaveLength(4);
+        expect(el.querySelectorAll('app-search-context-chart .kpi')).toHaveLength(4);
         expect(el.textContent).toContain(en.searchConsole.explore.noComparison);
         expect(el.textContent).toContain(en.searchConsole.explore.missing);
         expect(el.textContent).toContain(en.searchConsole.explore.empty);
@@ -795,7 +810,7 @@ describe('Explore', () => {
         await fixture.whenStable();
         expect(el.textContent).toContain(en.searchConsole.explore.ai);
         expect(button(en.searchConsole.explore.queries)?.disabled).toBe(true);
-        expect(el.querySelectorAll('app-kpi-card')).toHaveLength(3);
+        expect(el.querySelectorAll('app-search-context-chart .kpi')).toHaveLength(3);
         expect(el.textContent).not.toContain(en.searchConsole.kpis.position);
         TestBed.inject(TranslocoService).setActiveLang('de');
         await fixture.whenStable();

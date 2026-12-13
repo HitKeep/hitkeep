@@ -1,0 +1,114 @@
+<div class="surface-card rounded-xl border border-surface text-sm tabular-nums">
+    @let comparison = previous(); @if (hasSearch()) {
+    <div class="strip" role="group" [attr.aria-label]="'searchConsole.title' | transloco">
+        @for (metric of kpis(); track metric.key) {
+        <button
+            type="button"
+            class="kpi"
+            [style.--series]="colors()[metric.key]"
+            [attr.aria-pressed]="active().includes(metric.key)"
+            [attr.aria-disabled]="active().length === 1 && active()[0] === metric.key ? true : null"
+            [attr.aria-description]="metric.value === null ? ('comparison.unavailable' | transloco) : null"
+            [disabled]="!metric.path"
+            (click)="toggle(metric.key)"
+        >
+            <span class="flex items-center gap-2 font-medium">
+                <span class="swatch" aria-hidden="true"></span>
+                {{ metric.label | transloco }}
+            </span>
+            <span class="flex flex-wrap items-center justify-between gap-x-2">
+                <strong class="value">{{ metric.value ?? '—' }}</strong>
+                @if (metric.path) {
+                <svg viewBox="0 0 100 28" aria-hidden="true" focusable="false">
+                    <path [attr.d]="metric.path" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+                </svg>
+                }
+            </span>
+            @if (comparison) {
+            <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-color">
+                @if (metric.delta) {
+                <span [class]="metric.deltaClass">{{ metric.delta }}</span>
+                }
+                <span><span aria-hidden="true">{{ 'comparison.vsLabel' | transloco }} </span><span class="sr-only">{{ 'comparison.previousPeriod' | transloco }} ·</span> {{ metric.prior }}</span>
+            </span>
+            }
+        </button>
+        }
+    </div>
+    <p class="px-3 pt-2 text-xs text-muted-color">@if (comparison) { {{ 'comparison.previousPeriod' | transloco }} · {{ comparison.dates }} } @else { {{ 'searchConsole.explore.noComparison' | transloco }} }</p>
+    } @else {
+    <p class="px-3 pt-3" role="status">{{ (report().coverage.covered_days ? 'table.noResults' : 'searchConsole.explore.unavailable') | transloco }}</p>
+    }
+
+    <div class="p-3">
+        @if (!stale()) {
+        <div class="mb-2 flex flex-wrap items-center gap-2" role="group" [attr.aria-label]="'searchConsole.overlay.siteWide' | transloco" [attr.aria-busy]="context.isLoading()">
+            <span class="scope flex flex-col text-xs text-muted-color">
+                <strong class="text-color">{{ 'searchConsole.overlay.siteWide' | transloco }}</strong>
+                @if (filtered()) { {{ 'searchConsole.overlay.unfiltered' | transloco }} }
+            </span>
+            @if (context.isLoading()) {
+            <span role="status" class="text-muted-color">{{ 'common.loading' | transloco }}</span>
+            } @else if (hasContext()) { @for (metric of totals(); track metric.key) { @let description = metric.key === 'ai_requests' ? ('searchConsole.overlay.requestSources' | transloco) : null;
+            <button
+                class="native"
+                type="button"
+                [style.--series]="colors()[metric.key]"
+                [attr.aria-pressed]="active().includes(metric.key)"
+                [attr.aria-disabled]="active().length === 1 && active()[0] === metric.key ? true : null"
+                [attr.aria-description]="description"
+                [attr.title]="description"
+                [disabled]="metric.total === null"
+                (click)="toggle(metric.key)"
+            >
+                <span class="swatch" aria-hidden="true"></span>
+                {{ metric.label | transloco }}
+                <strong>{{ metric.total === null ? '—' : formats().count.format(metric.total) }}</strong>
+            </button>
+            } @if (partial()) {
+            <span class="text-xs text-muted-color">{{ 'searchConsole.overlay.partial' | transloco }}</span>
+            } } @else {
+            <span role="status" class="text-muted-color">{{ 'searchConsole.overlay.unavailable' | transloco }}</span>
+            @if (context.error()) {
+            <button type="button" pButton size="small" severity="secondary" [text]="true" (click)="context.reload()">{{ 'common.actions.retry' | transloco }}</button>
+            } }
+        </div>
+        } @if (series().length) {
+        <app-series-chart [data]="points()" [series]="series()" [showZeroValues]="true" [minInterval]="solo() ? 0 : 1" [valueFormatter]="valueFormatter()" design="line" />
+        } @if (hasContext()) {
+        <details class="mt-1">
+            <summary class="cursor-pointer py-2 font-medium">{{ 'searchConsole.overlay.daily' | transloco }}</summary>
+            <p class="mb-1 text-xs text-muted-color">{{ 'searchConsole.overlay.aiRequests' | transloco }} · {{ 'searchConsole.overlay.requestSources' | transloco }}</p>
+            <div class="max-h-72 overflow-auto" tabindex="0" role="region" [attr.aria-label]="'searchConsole.overlay.daily' | transloco">
+                <table class="w-full text-end">
+                    <caption class="sr-only">
+                        {{ 'searchConsole.overlay.daily' | transloco }}
+                    </caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">{{ 'searchConsole.explore.daily' | transloco }}</th>
+                            @for (metric of totals(); track metric.key) {
+                            <th scope="col">{{ metric.label | transloco }}</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (point of points(); track point.time) {
+                        <tr>
+                            <th scope="row" class="font-medium">{{ date(point.time) }}</th>
+                            @for (metric of totals(); track metric.key) { @let value = point[metric.key];
+                            <td>
+                                @if (value === null) {
+                                <span aria-hidden="true">—</span><span class="sr-only">{{ 'comparison.unavailable' | transloco }}</span>
+                                } @else { {{ formats().count.format(value) }} }
+                            </td>
+                            }
+                        </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </details>
+        }
+    </div>
+</div>

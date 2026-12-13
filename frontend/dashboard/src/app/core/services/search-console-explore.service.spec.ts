@@ -68,6 +68,18 @@ describe('SearchConsoleExploreService', () => {
         req.flush({});
     });
 
+    it('requests site-wide context with only the date range and mapping revision', () => {
+        const mapping_revision = '17e7b518-603b-44bb-a5ae-b63bdd5cf31b';
+        const selection = { ...range, mapping_revision, query: 'private', page: 'https://example.test/', device: 'MOBILE', country: 'USA', scope: 'generativeAi' };
+        service.context('site/id', selection).subscribe();
+        const req = http.expectOne((request) => request.url === '/api/sites/site%2Fid/search-console/context');
+        expect(req.request.method).toBe('GET');
+        expect(req.request.transferCache).toBe(false);
+        expect(req.request.headers.keys()).toEqual([]);
+        expect(Object.fromEntries(new URL(req.request.urlWithParams, 'https://example.test').searchParams)).toEqual({ ...range, mapping_revision });
+        req.flush({ ...range, mapping_revision, series: [] });
+    });
+
     it('sends only the exact page header and native landing parameters, with no implicit goal', () => {
         const mapping_revision = '17e7b518-603b-44bb-a5ae-b63bdd5cf31b';
         const selection = { ...range, site: 'site', mapping_revision, page: 'https://example.test/café?a=1&b=2#top', query: 'private', country: 'USA', device: 'MOBILE', scope: 'generativeAi' };

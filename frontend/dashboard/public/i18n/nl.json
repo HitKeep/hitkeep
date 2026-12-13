@@ -3848,7 +3848,15 @@
                 "error": "Kan AI-ophaalgegevens niet exporteren. Probeer het opnieuw."
             }
         },
-        "noSiteDescription": "Selecteer een site om AI-agentverkeer te bekijken."
+        "noSiteDescription": "Selecteer een site om AI-agentverkeer te bekijken.",
+        "views": {
+            "referralSessions": "Sessies uit AI-verwijzingen",
+            "trackedHits": "Gemeten agenthits",
+            "logRequests": "Verzoeken uit serverlogs",
+            "pageviewScope": "Vóór AI-filters",
+            "matching": "Hoe bezoeken worden gekoppeld",
+            "correlationError": "Gekoppelde bezoeken konden niet worden geladen."
+        }
     },
     "aiChatbots": {
         "title": "AI-chatbots",
@@ -4251,9 +4259,9 @@
             "intro": "Definitieve Google-gegevens per dag in Pacific-tijd. Elk rapport wordt los van Prestaties vernieuwd.",
             "overall": "Hele web",
             "generativeAi": "Google AI",
-            "ai": "‘Hele web’ bevat AI-modus en AI-overzichten. Google combineert ze hier zonder zoekopdrachten of posities. AI-verwijzingen en citaten zijn aparte metingen.",
-            "aiFilters": "Filter op land, apparaat of beide. Wis de filters om te wisselen tussen pagina’s en doelgroepgegevens.",
-            "scopeReset": "Als je wisselt tussen Hele web en Google AI, worden je filters gewist.",
+            "ai": "AI-overzichten en AI-modus · inbegrepen in Web",
+            "aiFilters": "Wis de filters om te wisselen tussen pagina’s en doelgroepen.",
+            "scopeReset": "Bij een andere bron vervallen de filters.",
             "from": "Van",
             "to": "Tot en met",
             "reload": "Opgeslagen gegevens herladen",
@@ -4282,7 +4290,7 @@
             "truncated": "De rijlimiet van Google is bereikt.",
             "anonymous": "Anonieme zoekopdrachten kunnen ontbreken.",
             "refresh": "Vernieuwen via Google",
-            "quota": "Het vernieuwen van de gekozen datums gebruikt Google-API-quotum voor alleen-lezen, ook met filters. Het pauzeert na een minuut of als je deze weergave verlaat.",
+            "quota": "Alle gekozen dagen gebruiken Google-quotum. Pauzeert na één minuut of als je weggaat.",
             "noDates": "Er zijn geen datums beschikbaar om te vernieuwen.",
             "limits": "Beschikbare datums om te vernieuwen",
             "progress": "{{done}} van {{total}} dagelijkse gegevenssets opgeslagen",
@@ -4299,7 +4307,24 @@
             "success": "Vernieuwing gepubliceerd."
         },
         "performance": "Prestaties",
-        "open": "Search Console openen"
+        "open": "Search Console openen",
+        "controls": {
+            "days": "{{days}} dagen",
+            "pacific": "Pacific-tijd",
+            "sync": "Synchroniseren",
+            "scheduled": "Gepland webrapport openen"
+        },
+        "overlay": {
+            "siteWide": "Hele site",
+            "unfiltered": "Zonder zoekfilters",
+            "sessions": "Gemeten sessies",
+            "aiReferrals": "Sessies uit AI-verwijzingen",
+            "aiRequests": "Verzoeken van AI-agenten",
+            "requestSources": "Gemeten AI-hits en verzoeken uit logboeken",
+            "daily": "Dagelijkse siteactiviteit",
+            "unavailable": "Siteactiviteit niet beschikbaar",
+            "partial": "De totalen tellen alleen beschikbare dagen mee."
+        }
     },
     "ecommerce": {
         "mixedCurrency": "Dit rapport bevat meerdere valuta’s. Gebruik één rapportagevaluta per site; HitKeep rekent valuta’s niet om.",

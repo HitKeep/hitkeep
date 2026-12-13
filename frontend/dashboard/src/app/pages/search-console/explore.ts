@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, output } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ButtonModule } from '@openng/optimus-ui/button';
@@ -7,14 +7,12 @@ import { InputTextModule } from '@openng/optimus-ui/inputtext';
 import { MessageModule } from '@openng/optimus-ui/message';
 import { DialogShell } from '@components/dialog-shell/dialog-shell';
 import { FilterChipItem, FilterChipRow } from '@components/filter-chip-row/filter-chip-row';
-import { HITKEEP_CHART_PALETTE } from '@core/charts/hitkeep-chart-options';
 import { localeForLanguage } from '@core/i18n/duration-format';
-import { KpiCard } from '@features/analytics/components/kpi-card';
-import { SeriesChart, SeriesChartPoint, SeriesDefinition } from '@features/analytics/components/series-chart';
 import { Breakdown, LandingSelection, ReportTable, WebMetrics } from '@services/search-console-explore.service';
+import { SearchContextChart, SearchContextSession } from './context-chart';
 import { ExploreLandings } from './explore-landings';
 import { injectExploreRefresh } from './explore-refresh';
-import { canFilter, injectExploreReport } from './explore-report';
+import { canFilter, injectExploreReport, settledWeek } from './explore-report';
 
 // Split only validated page values for display. URL serialization can change
 // paths, empty query delimiters and ports that distinguish exact filters.
@@ -27,12 +25,17 @@ function pageLabel(value: string) {
 
 @Component({
     selector: 'app-search-console-explore',
-    imports: [NgTemplateOutlet, TranslocoPipe, ButtonModule, InputTextModule, MessageModule, KpiCard, SeriesChart, FilterChipRow, DialogShell, ExploreLandings],
+    imports: [NgTemplateOutlet, TranslocoPipe, ButtonModule, InputTextModule, MessageModule, SearchContextChart, FilterChipRow, DialogShell, ExploreLandings],
+    providers: [SearchContextSession],
     templateUrl: './explore.html',
     styleUrl: './explore.css',
     changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class SearchConsoleExplore {
+    readonly canConfigure = input(false);
+    readonly navigateTo = output<'connection' | 'performance'>();
+    protected readonly spans = [7, 28, 90];
+
     private readonly i18n = inject(TranslocoService);
     private readonly language = toSignal(this.i18n.langChanges$, { initialValue: this.i18n.getActiveLang() });
     protected readonly view = injectExploreReport();
@@ -89,22 +92,18 @@ export class SearchConsoleExplore {
         };
     });
 
-    protected readonly points = computed<SeriesChartPoint[]>(() =>
-        (this.view.report()?.series ?? []).map(({ date, metrics }) => ({
-            time: date,
-            clicks: metrics?.clicks ?? null,
-            impressions: metrics?.impressions ?? null
-        }))
-    );
     protected readonly hasDailyMetrics = computed(() => this.view.report()?.series.some((day) => day.metrics !== null));
-    protected readonly previous = computed(() => (this.view.error() || this.view.loading() ? null : this.view.report()?.previous));
-    protected readonly series = computed<SeriesDefinition[]>(() => {
-        this.language();
-        return [
-            { key: 'clicks', label: this.i18n.translate('searchConsole.kpis.clicks'), color: HITKEEP_CHART_PALETTE.primary },
-            { key: 'impressions', label: this.i18n.translate('searchConsole.kpis.impressions'), color: HITKEEP_CHART_PALETTE.secondary }
-        ];
+    protected readonly span = computed(() => {
+        const { from, to } = this.view.range();
+        return to === this.view.latestDay() ? (Date.parse(to) - Date.parse(from)) / 86400000 + 1 : 0;
     });
+
+    protected chooseSpan(days: number) {
+        const to = settledWeek().to;
+        const from = new Date(Date.parse(to) - (days - 1) * 86400000).toISOString().slice(0, 10);
+        this.view.setRange({ from, to });
+    }
+
     protected readonly unmatched = computed(() => this.view.report()?.series.some((day) => day.status === 'no_match'));
 
     protected invalidateLanding(selection: LandingSelection, reason: 'changed' | 'denied') {

@@ -3848,7 +3848,15 @@
                 "error": "Export der AI-Fetch-Daten fehlgeschlagen. Bitte erneut versuchen."
             }
         },
-        "noSiteDescription": "Wähle eine Website aus, um KI-Agenten-Traffic zu sehen."
+        "noSiteDescription": "Wähle eine Website aus, um KI-Agenten-Traffic zu sehen.",
+        "views": {
+            "referralSessions": "Sitzungen über KI-Verweise",
+            "trackedHits": "Erfasste Agententreffer",
+            "logRequests": "Anfragen aus Serverlogs",
+            "pageviewScope": "Vor KI-Filtern",
+            "matching": "So werden Besuche zugeordnet",
+            "correlationError": "Zugeordnete Besuche konnten nicht geladen werden."
+        }
     },
     "aiChatbots": {
         "title": "AI-Chatbots",
@@ -4251,9 +4259,9 @@
             "intro": "Endgültige Google-Daten nach pazifischer Zeit. Jeder Bericht wird unabhängig vom Tab „Leistung“ aktualisiert.",
             "overall": "Web insgesamt",
             "generativeAi": "Google KI",
-            "ai": "„Web insgesamt“ enthält den KI-Modus und Übersichten mit KI. Google fasst beide hier zusammen, ohne Suchanfragen oder Positionen. KI-Verweise und Zitate sind separate Messwerte.",
-            "aiFilters": "Filtere nach Land, Gerät oder beidem. Entferne die Filter, um zwischen Seiten und Zielgruppen zu wechseln.",
-            "scopeReset": "Beim Wechsel zwischen „Web insgesamt“ und „Google KI“ werden deine Filter entfernt.",
+            "ai": "KI-Übersichten + KI-Modus · im Web enthalten",
+            "aiFilters": "Filter löschen, um zwischen Seiten und Zielgruppen zu wechseln.",
+            "scopeReset": "Ein Wechsel setzt die Filter zurück.",
             "from": "Von",
             "to": "Bis",
             "reload": "Gespeicherte Daten neu laden",
@@ -4282,7 +4290,7 @@
             "truncated": "Zeilenlimit von Google erreicht.",
             "anonymous": "Anonyme Suchanfragen können hier fehlen.",
             "refresh": "Von Google abrufen",
-            "quota": "Der Abruf für die gewählten Tage verbraucht auch mit Filtern Google-API-Kontingent. Der Zugriff ist schreibgeschützt. Nach einer Minute oder beim Verlassen der Ansicht pausiert der Abruf.",
+            "quota": "Alle gewählten Tage zählen zum Google-Kontingent. Nach einer Minute oder beim Verlassen pausiert der Abruf.",
             "noDates": "Keine Tage zum Abrufen verfügbar.",
             "limits": "Verfügbarer Abrufzeitraum",
             "progress": "{{done}} von {{total}} Tagesdatensätzen gespeichert",
@@ -4299,7 +4307,24 @@
             "success": "Abruf veröffentlicht."
         },
         "performance": "Leistung",
-        "open": "Search Console öffnen"
+        "open": "Search Console öffnen",
+        "controls": {
+            "days": "{{days}} Tage",
+            "pacific": "Pazifikzeit",
+            "sync": "Abgleich",
+            "scheduled": "Automatischen Webbericht öffnen"
+        },
+        "overlay": {
+            "siteWide": "Gesamte Website",
+            "unfiltered": "Ohne Suchfilter",
+            "sessions": "Erfasste Sitzungen",
+            "aiReferrals": "Sitzungen über KI-Verweise",
+            "aiRequests": "KI-Agentenanfragen",
+            "requestSources": "Erfasste KI-Treffer und Anfragen aus Serverlogs",
+            "daily": "Tägliche Websiteaktivität",
+            "unavailable": "Websiteaktivität nicht verfügbar",
+            "partial": "Summen enthalten nur verfügbare Tage."
+        }
     },
     "ecommerce": {
         "mixedCurrency": "Dieser Bericht enthält mehrere Währungen. Verwende pro Website nur eine Berichtswährung; HitKeep rechnet Währungen nicht um.",

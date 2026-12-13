@@ -3848,7 +3848,15 @@
                 "error": "No se pudieron exportar datos de fetch de IA. Inténtalo de nuevo."
             }
         },
-        "noSiteDescription": "Selecciona un sitio para ver el tráfico de agentes de IA."
+        "noSiteDescription": "Selecciona un sitio para ver el tráfico de agentes de IA.",
+        "views": {
+            "referralSessions": "Sesiones referidas por IA",
+            "trackedHits": "Accesos de agentes registrados",
+            "logRequests": "Solicitudes del registro del servidor",
+            "pageviewScope": "Antes de los filtros de IA",
+            "matching": "Cómo se relacionan las visitas",
+            "correlationError": "No se pudieron cargar las visitas relacionadas."
+        }
     },
     "aiChatbots": {
         "title": "Chatbots de IA",
@@ -4251,9 +4259,9 @@
             "intro": "Datos finales de Google en hora del Pacífico. Cada informe se actualiza por separado de Rendimiento.",
             "overall": "Web en general",
             "generativeAi": "IA de Google",
-            "ai": "«Web en general» incluye el Modo IA y las Vistas creadas con IA. Google agrupa ambos sin consultas ni posiciones. Las referencias y citas de IA se miden por separado.",
-            "aiFilters": "Filtra por país, dispositivo o ambos. Borra los filtros para cambiar entre páginas y desgloses de audiencia.",
-            "scopeReset": "Al cambiar entre Web en general e IA de Google se borran los filtros.",
+            "ai": "Vistas creadas con IA + Modo IA · incluidas en la Web",
+            "aiFilters": "Borra los filtros para cambiar entre páginas y audiencias.",
+            "scopeReset": "Cambiar de fuente borra los filtros.",
             "from": "Desde",
             "to": "Hasta",
             "reload": "Recargar datos guardados",
@@ -4282,7 +4290,7 @@
             "truncated": "Se alcanzó el límite de filas de Google.",
             "anonymous": "Pueden faltar consultas anónimas.",
             "refresh": "Actualizar desde Google",
-            "quota": "Actualizar las fechas elegidas consume cuota de la API de solo lectura de Google incluso con filtros. Se pausa al cabo de un minuto o al salir de esta vista.",
+            "quota": "Consume cuota de Google para todas las fechas. Se pausa al minuto o al salir.",
             "noDates": "No hay fechas disponibles para actualizar.",
             "limits": "Fechas disponibles para actualizar",
             "progress": "Se guardaron {{done}} de {{total}} conjuntos de datos diarios",
@@ -4299,7 +4307,24 @@
             "success": "Actualización publicada."
         },
         "performance": "Rendimiento",
-        "open": "Abrir Search Console"
+        "open": "Abrir Search Console",
+        "controls": {
+            "days": "{{days}} días",
+            "pacific": "Hora del Pacífico",
+            "sync": "Sincronizar",
+            "scheduled": "Abrir el informe web programado"
+        },
+        "overlay": {
+            "siteWide": "Todo el sitio",
+            "unfiltered": "Sin filtros de búsqueda",
+            "sessions": "Sesiones registradas",
+            "aiReferrals": "Sesiones referidas por IA",
+            "aiRequests": "Solicitudes de agentes de IA",
+            "requestSources": "Accesos de IA y solicitudes del registro",
+            "daily": "Actividad diaria del sitio",
+            "unavailable": "Actividad del sitio no disponible",
+            "partial": "Los totales solo incluyen días disponibles."
+        }
     },
     "ecommerce": {
         "mixedCurrency": "Este informe contiene más de una moneda. Usa una sola moneda de informes por sitio; HitKeep no convierte monedas.",

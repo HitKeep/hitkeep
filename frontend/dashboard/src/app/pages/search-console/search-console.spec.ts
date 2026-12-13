@@ -52,7 +52,7 @@ describe('Search Console routing', () => {
         TestBed.inject(PermissionService).applyPermissions({ instance_role: 'user', active_team_role: 'member', permissions: { site: 'viewer' } });
     });
 
-    it('opens Performance by default and never calls management APIs on a viewer deep link', async () => {
+    it('keeps dated links on Performance without management calls', async () => {
         const harness = await RouterTestingHarness.create();
         await harness.navigateByUrl('/search-console?range=7d', SearchConsolePage);
         await harness.fixture.whenStable();
@@ -123,6 +123,15 @@ describe('Search Console routing', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it('starts on Explore from the sidebar and preserves management boundaries', async () => {
+        const harness = await RouterTestingHarness.create('/search-console');
+        await harness.fixture.whenStable();
+        expect(TestBed.inject(Router).url).toBe('/search-console?tab=explore');
+        expect(harness.routeNativeElement?.querySelector('app-search-console-explore')).toBeTruthy();
+        expect(harness.routeNativeElement?.querySelector('app-google-search-console-page')).toBeNull();
+        expect(service.getStatus).not.toHaveBeenCalled();
     });
 
     it('allows a viewer to open Explore directly without mounting Connection', async () => {

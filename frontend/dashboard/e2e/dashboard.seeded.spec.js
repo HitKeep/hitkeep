@@ -640,8 +640,21 @@ test("ai agents page shows the fetch depth section with correlation insights", a
     await expect(page.locator(AI_VISIBILITY_FETCH_DEPTH_STRIPS).getByRole("heading")).toHaveText(["Fetch volume", "Fetches and AI referrals", "Delivery health"]);
     await expect.poll(async () => readStatStripValue(page, AI_VISIBILITY_CORRELATION_STRIP, "Matched paths")).toBeGreaterThan(0);
     await expect(page.locator(AI_VISIBILITY_CORRELATION_STRIP).getByText("Matched visits", { exact: true })).toBeVisible();
-    // The correlation breakdowns are one group of the single card grid, not a
-    // second one stacked below it.
+    // The main report keeps the correlated pages visible. More breakdowns are opt-in.
+    const traffic = page.getByRole("group", { name: "AI agent traffic over time" });
+    const tracked = traffic.getByRole("button", { name: "Tracked agent hits" });
+    await expect(tracked).toHaveAttribute("aria-pressed", "true");
+    await tracked.press("Enter");
+    await expect(tracked).toHaveAttribute("aria-pressed", "false");
+    await expect(traffic.getByRole("button", { name: "AI referral sessions" })).toHaveAttribute("aria-pressed", "true");
+    await expect(traffic.getByRole("button", { name: "Server log requests" })).toHaveAttribute("aria-pressed", "true");
+    const details = page.locator("app-ai-agents-page .breakdown-toggle");
+    await expect(details).toHaveAttribute("aria-expanded", "false");
+    await details.press("Space");
+    await expect(details).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator("app-metric-card-group")).toHaveCount(2);
+    await details.press("Enter");
+    await expect(details).toHaveAttribute("aria-expanded", "false");
     await expect(page.locator(AI_VISIBILITY_CORRELATION_TABLES)).toBeVisible();
     await expect(page.locator("app-metric-card-group")).toHaveCount(1);
     await expect(page.getByRole("heading", { name: "Correlation breakdowns" })).toBeVisible();

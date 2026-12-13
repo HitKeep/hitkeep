@@ -16,10 +16,9 @@ import type { FilterChipItem } from '@components/filter-chip-row/filter-chip-row
 import { ReportFilterToolbar } from '@features/segments/report-filter-toolbar';
 import { NoSiteSelected } from '@components/no-site-selected/no-site-selected';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
-import { SetupCallout } from '@components/setup-callout/setup-callout';
+import { CopyControl } from '@components/copy-control/copy-control';
 import { StatGroup, StatGroups } from '@components/stat-groups/stat-groups';
 import { toggleDimensionFilter } from '@core/analytics/filter-utils';
-import { safeRate } from '@core/analytics/delta-utils';
 import { buildTakeoutExportFilename, DEFAULT_HITS_EXPORT_FORMAT, TakeoutExportFormat, withTakeoutExportFormat } from '@core/export/export-formats';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { localeForLanguage } from '@core/i18n/duration-format';
@@ -27,7 +26,6 @@ import { browserAbsoluteAppUrl } from '@core/interceptors/base-path.interceptor'
 import { AnalyticsService } from '@core/services/analytics.service';
 import { AIActivityFilterType, buildAIActivityCardGroups, type AICorrelationRows } from '@features/analytics/ai-activity-cards';
 import { aiCategoryLabel } from '@features/analytics/ai-category-labels';
-import { KPI_PERCENT_FORMAT } from '@features/analytics/components/kpi-card';
 import { KpiComparisonCards } from '@features/analytics/components/kpi-comparison-cards';
 import { kpiBaseline, type KpiComparisonCard } from '@features/analytics/components/kpi-comparison-metric';
 import { MetricCardGroup, MetricCardGroupRowClick, MetricCardGroupTab } from '@features/analytics/components/metric-card-group';
@@ -46,7 +44,13 @@ import { ShareService } from '@services/share.service';
 import { EmbedService } from '@services/embed.service';
 import { TakeoutDownloadService } from '@services/takeout-download.service';
 
-type AIAgentKpiID = 'ai_requests' | 'referral_visits' | 'paths_crawled' | 'share_of_pageviews';
+type AIAgentKpiID = 'ai_requests' | 'referral_visits' | 'paths_crawled' | 'pageviews';
+type TrafficMetric = 'referral_visits' | 'tracked_hits' | 'fetch_count';
+
+interface TrafficSeries extends SeriesDefinition {
+    key: TrafficMetric;
+    swatch: string;
+}
 
 interface AIAgentKpiCard extends KpiComparisonCard {
     id: AIAgentKpiID;
@@ -73,7 +77,7 @@ interface AIAgentKpiCard extends KpiComparisonCard {
         StatGroups,
         ReportRangeToolbar,
         NoSiteSelected,
-        SetupCallout,
+        CopyControl,
         ReportFilterToolbar,
         KpiComparisonCards,
         SeriesChart,
@@ -108,6 +112,7 @@ export class AIAgentsPage {
     private readonly embed = inject(EmbedService);
     protected readonly shareMode = computed(() => this.share.isShareMode() || this.embed.isEmbedMode());
     protected readonly report = this.activityQuery.report;
+    protected readonly reportError = this.activityQuery.error;
     private readonly reportPeriods = signal<{ current: ComparisonPeriod; previous: ComparisonPeriod } | null>(null);
     protected readonly loadedPeriod = computed(() => (this.report() ? (this.reportPeriods()?.current ?? null) : null));
     protected readonly isLoading = this.activityQuery.isLoading;
@@ -124,6 +129,7 @@ export class AIAgentsPage {
 
     protected readonly correlation = signal<AIFetchCorrelationReport | null>(null);
     protected readonly isLoadingCorrelation = signal(false);
+    protected readonly correlationFailed = signal(false);
     private correlationRequest: Subscription | null = null;
 
     // The fetch-depth strips are plain text, so they cannot tween like the KPI
@@ -144,8 +150,8 @@ export class AIAgentsPage {
      */
     private readonly hasAIFetches = computed(() => (this.shareMode() ? null : (this.setupState.state(this.site()?.id)?.has_ai_fetches ?? null)));
 
-    /** Pitch log ingest only once we know this site has never forwarded a single fetch. */
-    protected readonly showEnrichCallout = computed(() => !this.shareMode() && this.hasAIFetches() === false && this.fetchCount() === 0);
+    protected readonly showEnrichCallout = computed(() => this.hasAIFetches() === false && this.report()?.fetch_count === 0);
+    protected readonly showLogGuide = computed(() => this.hasAIFetches() !== null && this.report()?.fetch_count === 0);
     /** Fetch scalars come from the share-exposed report, so this survives a share token. */
     protected readonly showHealthStrip = computed(() => this.fetchCount() > 0);
     /** Correlation and export read the fetch-only endpoints, which share links cannot. */
@@ -154,6 +160,8 @@ export class AIAgentsPage {
         return !this.routeFilters.invalid().length && rules.every((f) => (f.operator ?? 'eq') === 'eq' && ['path', 'ai_bot'].includes(f.type)) && new Set(rules.map((f) => f.type)).size === rules.length;
     });
     protected readonly showFetchTools = computed(() => this.supportsFetchTools() && !this.shareMode() && this.hasAIFetches() === true && this.fetchCount() > 0);
+
+    protected readonly showCorrelation = computed(() => this.showFetchTools() && !this.correlationFailed());
 
     protected readonly heroChartData = computed<SeriesChartPoint[]>(() =>
         (this.report()?.series ?? []).map((point) => ({
@@ -165,37 +173,32 @@ export class AIAgentsPage {
         }))
     );
 
-    protected readonly chartConfig = computed<SeriesDefinition[]>(() => {
+    // The merged KPI already counts both request sources. Plot its components
+    // alongside distinct AI-referred sessions, which have a different unit.
+    protected readonly trafficSeries = computed<TrafficSeries[]>(() => {
         this.activeLanguage();
-        const series: SeriesDefinition[] = [
-            {
-                key: 'ai_requests',
-                label: this.transloco.translate('aiAgents.hero.series.aiRequests'),
-                color: '#6366f1',
-                gradientFrom: 'rgba(99, 102, 241, 0.5)',
-                gradientTo: 'rgba(99, 102, 241, 0.0)'
-            },
-            {
-                key: 'referral_visits',
-                label: this.transloco.translate('aiAgents.hero.series.referralVisits'),
-                color: '#14b8a6',
-                gradientFrom: 'rgba(20, 184, 166, 0.5)',
-                gradientTo: 'rgba(20, 184, 166, 0.0)'
-            }
+        const options: TrafficSeries[] = [
+            { key: 'referral_visits', label: this.transloco.translate('aiAgents.views.referralSessions'), color: '#14b8a6', swatch: 'var(--p-teal-600)' },
+            { key: 'tracked_hits', label: this.transloco.translate('aiAgents.views.trackedHits'), color: '#6366f1', swatch: 'var(--p-indigo-500)' }
         ];
-        // The log-derived share of the total only earns a line once it exists.
-        if (this.fetchCount() > 0) {
-            series.push({
-                key: 'fetch_count',
-                label: this.transloco.translate('aiAgents.hero.series.crawlerFetches'),
-                color: '#0f766e',
-                gradientFrom: 'rgba(15, 118, 110, 0.4)',
-                gradientTo: 'rgba(15, 118, 110, 0.0)',
-                dashed: true
-            });
-        }
-        return series;
+        if (this.showHealthStrip()) options.push({ key: 'fetch_count', label: this.transloco.translate('aiAgents.views.logRequests'), color: '#a16207', swatch: 'var(--p-amber-600)' });
+        return options;
     });
+    private readonly requestedMetrics = signal<readonly TrafficMetric[] | null>(null);
+    protected readonly chartConfig = computed(() => {
+        const requested = this.requestedMetrics();
+        const available = this.trafficSeries();
+        const selected = requested ? available.filter(({ key }) => requested.includes(key)) : available;
+        // If the only selection was logs, a referral filter can remove it.
+        return selected.length ? selected : available;
+    });
+
+    protected toggleMetric(metric: TrafficSeries): void {
+        const selected = this.chartConfig();
+        if (selected.length === 1 && selected.includes(metric)) return;
+        const next = selected.includes(metric) ? selected.filter((item) => item !== metric) : [...selected, metric];
+        this.requestedMetrics.set(next.map(({ key }) => key));
+    }
 
     protected readonly kpiCards = computed<AIAgentKpiCard[]>(() => {
         this.activeLanguage();
@@ -204,43 +207,25 @@ export class AIAgentsPage {
         const period = this.reportPeriods()?.previous ?? null;
         const loading = this.isLoading();
         const updateKey = this.kpiUpdateKey();
-        const aiRequests = report?.ai_requests ?? 0;
-        const shareOfPageviews = safeRate(aiRequests, report?.pageviews ?? 0);
+        const hasAIFilter = this.pageFilters().some(({ type }) => ['ai_bot', 'ai_bot_category', 'ai_source'].includes(type));
+        const card = (id: AIAgentKpiID, labelKey: string, description?: string): AIAgentKpiCard => ({
+            id,
+            label: this.transloco.translate(labelKey),
+            value: report?.[id] ?? 0,
+            loading,
+            updateKey,
+            previous: kpiBaseline(period, previous?.[id]),
+            description
+        });
         return [
-            {
-                id: 'ai_requests',
-                label: this.transloco.translate('aiAgents.kpis.aiRequests'),
-                value: aiRequests,
-                loading,
-                updateKey,
-                previous: kpiBaseline(period, previous?.ai_requests)
-            },
-            {
-                id: 'referral_visits',
-                label: this.transloco.translate('aiAgents.kpis.referralVisits'),
-                value: report?.referral_visits ?? 0,
-                loading,
-                updateKey,
-                previous: kpiBaseline(period, previous?.referral_visits)
-            },
-            {
-                id: 'paths_crawled',
-                label: this.transloco.translate('aiAgents.kpis.pathsCrawled'),
-                value: report?.paths_crawled ?? 0,
-                loading,
-                updateKey,
-                previous: kpiBaseline(period, previous?.paths_crawled)
-            },
-            {
-                id: 'share_of_pageviews',
-                label: this.transloco.translate('aiAgents.kpis.shareOfPageviews'),
-                value: shareOfPageviews,
-                loading,
-                updateKey,
-                format: KPI_PERCENT_FORMAT,
-                suffix: '%',
-                previous: kpiBaseline(period, previous ? safeRate(previous.ai_requests, previous.pageviews) : null)
-            }
+            card('referral_visits', 'aiAgents.kpis.referralVisits'),
+            card('pageviews', 'dashboard.kpis.pageviews', hasAIFilter ? this.transloco.translate('aiAgents.views.pageviewScope') : undefined),
+            card(
+                'ai_requests',
+                'aiAgents.kpis.aiRequests',
+                report?.fetch_count ? this.transloco.translate('aiAgents.provenance.hint', { tracked: this.localizeCount(report.tracked_hits), fetched: this.localizeCount(report.fetch_count) }) : undefined
+            ),
+            card('paths_crawled', 'aiAgents.kpis.pathsCrawled')
         ];
     });
 
@@ -261,29 +246,25 @@ export class AIAgentsPage {
 
     protected readonly cardGroups = computed<MetricCardGroupTab<AIActivityFilterType>[]>(() => {
         this.activeLanguage();
-        // The correlation breakdowns are one group of this same grid, so the page
-        // renders a single card surface. Passing `null` is what withholds the group
-        // wherever its endpoint is out of reach.
         return buildAIActivityCardGroups({
             transloco: this.transloco,
             report: this.report(),
             isLoading: this.isLoading(),
             activeValueFor: (type) => this.activeFilterValue(type),
             siteDomain: this.site()?.domain ?? null,
-            correlation: this.showFetchTools() ? { rows: this.correlationRows(), isLoading: this.isLoadingCorrelation() } : null
-        });
+            correlation: this.showCorrelation() ? { rows: this.correlationRows(), isLoading: this.isLoadingCorrelation() } : null
+        }).map((group) => ({
+            ...group,
+            // Top lists are capped and referral sessions may occur under several
+            // sources. A share of the displayed rows is not a traffic share.
+            cards: group.cards.map((card) => ({ ...card, showShare: false, showProvenance: group.id !== 'fetch-depth' && card.showProvenance }))
+        }));
     });
 
-    /**
-     * The fetch-depth card's scalars, in themed strips a reader can compare
-     * within: how much was fetched, what those fetches were worth, and how they
-     * were served. The merged counters (paths_crawled, unique_agents) stay
-     * headline KPIs of the whole page and would claim to be log-derived here.
-     *
-     * The middle strip crosses over to the tracked side, so it only exists where
-     * the correlation endpoint is reachable and carries that request's loading
-     * flag: a share token reads two strips, everyone else three.
-     */
+    protected readonly mainGroups = computed(() => this.cardGroups().filter((group) => group.id === 'ai-activity' || group.id === 'correlation'));
+    protected readonly detailGroups = computed(() => this.cardGroups().filter((group) => (group.id === 'by-category' || group.id === 'fetch-depth') && group.cards.length > 0));
+    protected readonly detailsOpen = signal(false);
+
     protected readonly fetchDepthGroups = computed<StatGroup[]>(() => {
         this.activeLanguage();
         const report = this.report();
@@ -303,7 +284,7 @@ export class AIAgentsPage {
                     { label: kpi('bytesServed'), value: formatBytes(report?.total_bytes ?? 0, locale) }
                 ]
             },
-            ...(this.showFetchTools()
+            ...(this.showCorrelation()
                 ? [
                       {
                           id: 'correlation',
@@ -366,6 +347,7 @@ export class AIAgentsPage {
                 // gone and re-populate what this branch just cleared.
                 this.correlationRequest?.unsubscribe();
                 this.correlation.set(null);
+                this.correlationFailed.set(false);
                 return;
             }
             this.loadCorrelation(site.id, dates.from, dates.to, agentName, pathName);
@@ -452,6 +434,7 @@ export class AIAgentsPage {
     private loadCorrelation(siteId: string, from: string, to: string, agentName: string | null, pathName: string | null): void {
         this.correlationRequest?.unsubscribe();
         this.isLoadingCorrelation.set(true);
+        this.correlationFailed.set(false);
         this.correlationRequest = this.analyticsService
             .getAIFetchCorrelation(siteId, from, to, { assistantName: agentName, path: pathName })
             .pipe(
@@ -460,7 +443,10 @@ export class AIAgentsPage {
             )
             .subscribe({
                 next: (report) => this.correlation.set(report),
-                error: () => this.correlation.set(null)
+                error: () => {
+                    this.correlation.set(null);
+                    this.correlationFailed.set(true);
+                }
             });
     }
 
