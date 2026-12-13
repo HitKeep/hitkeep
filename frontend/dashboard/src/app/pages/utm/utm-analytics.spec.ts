@@ -1,12 +1,14 @@
-import { previousPeriod } from '@core/analytics/comparison-period';
+import { formatCompactComparisonPeriod, previousPeriod } from '@core/analytics/comparison-period';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
+import { SeriesChart } from '@features/analytics/components/series-chart';
 import { StatsService } from '@features/analytics/services/stats.service';
 import { RealtimeService, type RealtimeEvent } from '@services/realtime.service';
 import { SiteService } from '@features/sites/services/site.service';
@@ -55,7 +57,8 @@ describe('UtmAnalytics', () => {
                                 removeFilterAria: 'Remove filter',
                                 selectDateRange: 'Select date range',
                                 timeRanges: en.common.timeRanges,
-                                actions: { apply: 'Apply', cancel: 'Cancel', clearAll: 'Clear all' },
+                                actions: { apply: 'Apply', cancel: 'Cancel', clearAll: 'Clear all', retry: 'Retry' },
+                                report: { retained: 'Showing data for {{period}}.' },
                                 metricGroups: { acquisition: 'Acquisition' }
                             },
                             dashboard: {
@@ -185,6 +188,29 @@ describe('UtmAnalytics', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it('labels the retained chart with its original dates and retries the requested range in place', async () => {
+        const page = fixture.componentInstance;
+        const chart = fixture.nativeElement.querySelector('app-series-chart');
+        expect(fixture.debugElement.query(By.directive(SeriesChart)).componentInstance.ariaLabelKey()).toBe('utm.series.title');
+        const initialPeriod = formatCompactComparisonPeriod(page['seriesRange']()!, 'en-US');
+        const next = { from: new Date(2020, 2, 15, 14).toISOString(), to: new Date(2020, 2, 15, 15).toISOString() };
+        const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        statsServiceStub.fetchStats.mockReturnValueOnce(throwError(() => new Error('unavailable')));
+        page['reportRange'].zoom(next);
+        await fixture.whenStable();
+
+        const error = fixture.nativeElement.querySelector('[data-testid="stats-load-error"]');
+        expect(error.textContent).toContain(initialPeriod);
+        expect(fixture.nativeElement.querySelector('app-series-chart')).toBe(chart);
+        expect(fixture.nativeElement.querySelector('app-metric-card-group')).toBeNull();
+        error.querySelector('button').click();
+        await fixture.whenStable();
+        expect(fixture.nativeElement.querySelector('[data-testid="stats-load-error"]')).toBeNull();
+        expect(page['seriesRange']()).toEqual(next);
+        expect(fixture.nativeElement.querySelector('app-series-chart')).toBe(chart);
+        log.mockRestore();
     });
 
     it('distinguishes zero measured sessions from unavailable stats', async () => {
