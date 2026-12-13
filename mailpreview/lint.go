@@ -12,7 +12,7 @@ import (
 )
 
 // GmailClipBytes is the HTML size above which Gmail clips a message.
-const GmailClipBytes = 102 * 1024
+const GmailClipBytes = mailer.MaxHTMLBytes
 
 // Problem is one lint finding for a rendered email.
 type Problem struct {
@@ -55,6 +55,8 @@ func Lint(r mailer.Rendered) []Problem {
 	}
 
 	var visible, links []string
+	headings := 0
+	var buttons, copies []string
 	lang := ""
 	hasPreheader := false
 	for n := range doc.Descendants() {
@@ -62,6 +64,8 @@ func Lint(r mailer.Rendered) []Problem {
 		case n.Type == html.TextNode && n.Parent != nil && n.Parent.Data != "style" && n.Parent.Data != "script":
 			visible = append(visible, n.Data)
 		case n.Type != html.ElementNode:
+		case n.Data == "h1":
+			headings++
 		case n.Data == "html":
 			lang = attr(n, "lang")
 		case n.Data == "img" && !hasAttr(n, "alt"):
@@ -71,6 +75,15 @@ func Lint(r mailer.Rendered) []Problem {
 			add("remote-image", "<img src=%q> loads remotely; embed it as an inline image", attr(n, "src"))
 		case n.Data == "a":
 			href := attr(n, "href")
+			if n.FirstChild != nil && n.FirstChild.Type == html.TextNode && n.FirstChild.Data == href {
+				copies = append(copies, href)
+			}
+			for p := range n.Ancestors() {
+				if slices.Contains(strings.Fields(attr(p, "class")), "cta") {
+					buttons = append(buttons, href)
+					break
+				}
+			}
 			if !strings.HasPrefix(href, "https://") && !strings.HasPrefix(href, "mailto:") {
 				add("insecure-link", "link %q is not absolute https or mailto", href)
 			} else if strings.HasPrefix(href, "https://") && !slices.Contains(links, href) {
@@ -85,11 +98,22 @@ func Lint(r mailer.Rendered) []Problem {
 		}
 	}
 
+	if headings != 1 {
+		add("heading", "expected one h1, found %d", headings)
+	}
+	for _, href := range buttons {
+		if !slices.Contains(copies, href) {
+			add("copy-link", "button has no matching visible URL")
+		}
+	}
+	if len(buttons) > 1 {
+		add("action", "more than one primary action")
+	}
 	if lang != r.Locale {
 		add("lang", "<html lang=%q>, want %q", lang, r.Locale)
 	}
-	if !hasPreheader {
-		add("preheader", "no hidden preheader text")
+	if !hasPreheader || r.Preheader == "" || strings.Contains(r.Preheader, "token=") {
+		add("preheader", "missing or unsafe preheader text")
 	}
 
 	content := r.Subject + "\n" + strings.Join(visible, " ") + "\n" + r.Text
