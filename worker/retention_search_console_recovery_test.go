@@ -12,16 +12,36 @@ import (
 
 	"hitkeep/api"
 	"hitkeep/database"
+	"hitkeep/importables"
 )
 
 func TestRetentionSearchConsoleOfflineRecovery(t *testing.T) {
 	ctx := t.Context()
 	store := newTestStore(t)
 	site := seedSite(t, ctx, store, 7)
+	team, err := store.GetSiteTenantID(ctx, site)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mapProperty := func(uri string) uuid.UUID {
+		t.Helper()
+		if err := store.UpsertGoogleSearchConsoleSiteMapping(ctx, database.GoogleSearchConsoleSiteMappingInput{
+			SiteID: site, TeamID: team, PropertyURI: uri,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		mapping, err := store.GetGoogleSearchConsoleSiteMapping(ctx, site)
+		if err != nil || mapping == nil {
+			t.Fatalf("fixture mapping: %v", err)
+		}
+		return mapping.Revision
+	}
+	previous := mapProperty("sc-domain:example.org")
+	mapProperty("https://example.org/")
 	first := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
 	last := first.AddDate(0, 0, 1)
 	overall := database.SearchConsoleV2Key{
-		SiteID: site, PropertyURI: "sc-domain:example.org", Revision: uuid.New(),
+		SiteID: site, PropertyURI: "sc-domain:example.org", Revision: mapProperty("sc-domain:example.org"),
 		Scope: database.SearchConsoleScopeOverall,
 	}
 	ai := overall
@@ -104,10 +124,21 @@ func TestRetentionSearchConsoleOfflineRecovery(t *testing.T) {
 	// 22 cells across both dates and scopes, plus one extra row per pages
 	// result on the first date. Only eight rows carry actual facts.
 	const projected = 24
+	t.Run("no control or wrong owner", func(t *testing.T) {
+		path := newRetentionRecoveryTenant(t, site, nil)
+		summary, err := database.ImportRetentionArchives(ctx, path, []string{archive})
+		if err != nil || summary.Skipped["search_console_v2"] != projected || summary.Imported["hits"] != 1 {
+			t.Fatalf("without control: %+v %v", summary, err)
+		}
+		summary, err = store.ImportTenantRetentionArchives(ctx, uuid.New(), path, []string{archive})
+		if err != nil || summary.Skipped["search_console_v2"] != projected {
+			t.Fatalf("wrong tenant: %+v %v", summary, err)
+		}
+	})
 	t.Run("fresh tenant and replay", func(t *testing.T) {
 		path := newRetentionRecoveryTenant(t, site, nil)
 		for i := range 2 {
-			summary, err := database.ImportRetentionArchives(ctx, path, []string{archive})
+			summary, err := store.ImportTenantRetentionArchives(ctx, team, path, []string{archive})
 			if err != nil || summary.Files != 1 {
 				t.Fatalf("attempt %d: %+v %v", i+1, summary, err)
 			}
@@ -166,7 +197,7 @@ func TestRetentionSearchConsoleOfflineRecovery(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		summary, err := database.ImportRetentionArchives(ctx, path, []string{archive})
+		summary, err := store.ImportTenantRetentionArchives(ctx, team, path, []string{archive})
 		// Only the empty AI date is safe to insert.
 		if err != nil || summary.Imported["search_console_v2"] != 3 || summary.Skipped["search_console_v2"] != projected-3 {
 			t.Fatalf("unexpected conflict summary: %+v %v", summary, err)
@@ -187,7 +218,7 @@ func TestRetentionSearchConsoleOfflineRecovery(t *testing.T) {
 
 	t.Run("foreign site", func(t *testing.T) {
 		path := newRetentionRecoveryTenant(t, uuid.New(), nil)
-		summary, err := database.ImportRetentionArchives(ctx, path, []string{archive})
+		summary, err := store.ImportTenantRetentionArchives(ctx, team, path, []string{archive})
 		if err != nil || summary.Imported["search_console_v2"] != 0 || summary.Skipped["search_console_v2"] != projected {
 			t.Fatalf("foreign site: %+v %v", summary, err)
 		}
@@ -205,10 +236,92 @@ func TestRetentionSearchConsoleOfflineRecovery(t *testing.T) {
 		return file
 	}
 
+	t.Run("current grant and newest whole day in either order", func(t *testing.T) {
+		// Even a later timestamp cannot make an old grant current. The new
+		// empty publication must win over all four original AI rows.
+		stale := rewrite(t, fmt.Sprintf(`
+			SELECT * REPLACE ('%s'::UUID AS mapping_revision, '%s'::UUID AS generation,
+				published_at + INTERVAL '1 day' AS published_at)
+			FROM src WHERE scope = 'generativeAi' AND date = DATE '2026-11-01'
+		`, previous, uuid.New()))
+		newer := publish(t, store, ai, first, true)
+		job, err := store.CreateSiteImportUpload(ctx, site, uuid.Nil, importables.ProviderGA4, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.MarkImportCompleted(ctx, site, job.ID, 1, &api.ImportManifest{
+			Provider: importables.ProviderGA4, TimeZone: "UTC", DateStart: &first, DateEnd: &first,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Exec(ctx, "INSERT INTO imported_ga4_views_daily VALUES (?, ?, ?, 2)", site, job.ID, first); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Exec(ctx, "INSERT INTO search_console_facts (site_id, date, property_uri) VALUES (?, ?, ?)", site, first, ai.PropertyURI); err != nil {
+			t.Fatal(err)
+		}
+		mixed := filepath.Join(dir, "mixed.parquet")
+		if err := w.archiveAndPrune(ctx, store.DB(), site, last, mixed); err != nil {
+			t.Fatal(err)
+		}
+		for _, files := range [][]string{{stale, archive, mixed}, {mixed, archive, stale}} {
+			path := newRetentionRecoveryTenant(t, site, func(dst *database.Store) {
+				if err := dst.Exec(ctx, "INSERT INTO imported_ga4_views_daily VALUES (?, ?, ?, 99)", site, uuid.New(), first); err != nil {
+					t.Fatal(err)
+				}
+				if err := dst.Exec(ctx, `
+					INSERT INTO search_console_facts (site_id, date, property_uri, query)
+					SELECT ?, ?, 'sc-domain:other.test', i::VARCHAR FROM range(35000) r(i)
+				`, uuid.New(), first); err != nil {
+					t.Fatal(err)
+				}
+			})
+			for attempt := range 2 {
+				summary, err := store.ImportTenantRetentionArchives(ctx, team, path, files)
+				want := int64(1-attempt) * (projected - 4 + 3)
+				if err != nil || summary.Files != 3 || summary.Imported["search_console_v2"] != want ||
+					summary.Skipped["search_console_v2"] != projected+4+3-want || summary.Skipped["imported_ga4_views_daily"] != 1 ||
+					summary.Imported["search_console_facts"] != int64(1-attempt) {
+					t.Fatalf("attempt %d: %+v %v", attempt, summary, err)
+				}
+			}
+			dst := openRetentionRecoveryTenant(t, path)
+			var valid bool
+			err := dst.DB().QueryRowContext(ctx, `
+				SELECT count(*) = 22 AND bool_and(mapping_revision = ?)
+					AND count(*) FILTER (WHERE generation = ? AND date = ? AND row_count = 0) = 3
+					AND (SELECT count(*) FROM search_console_v2_facts WHERE scope = 'generativeAi') = 0
+					AND (SELECT views FROM imported_ga4_views_daily) = 99
+					AND (SELECT count(*) FROM search_console_facts) = 35001
+				FROM search_console_v2_cells
+			`, ai.Revision, newer, first).Scan(&valid)
+			if err != nil || !valid {
+				t.Fatalf("wrong grant, publication or live data: %v", err)
+			}
+		}
+	})
+
+	t.Run("ambiguous latest generation leaves only that day out", func(t *testing.T) {
+		tied := rewrite(t, fmt.Sprintf(`
+			SELECT * REPLACE ('%s'::UUID AS generation) FROM src
+			WHERE scope = 'generativeAi' AND date = DATE '2026-11-01'
+		`, uuid.New()))
+		path := newRetentionRecoveryTenant(t, site, nil)
+		summary, err := store.ImportTenantRetentionArchives(ctx, team, path, []string{tied, archive, archive})
+		if err != nil || summary.Imported["search_console_v2"] != projected-4 || summary.Skipped["search_console_v2"] != projected+8 {
+			t.Fatalf("ambiguous generation: %+v %v", summary, err)
+		}
+		dst := openRetentionRecoveryTenant(t, path)
+		got, err := dst.SearchConsoleV2Coverage(ctx, ai, first, last)
+		if err != nil || len(got) != 3 || !got[0].Date.Equal(last) {
+			t.Fatalf("ambiguous day leaked: %+v %v", got, err)
+		}
+	})
+
 	t.Run("legacy projection without identity", func(t *testing.T) {
 		path := newRetentionRecoveryTenant(t, site, nil)
 		file := rewrite(t, "SELECT * EXCLUDE (mapping_revision, generation) FROM src")
-		summary, err := database.ImportRetentionArchives(ctx, path, []string{file})
+		summary, err := store.ImportTenantRetentionArchives(ctx, team, path, []string{file})
 		if err != nil || summary.Imported["search_console_v2"] != 0 || summary.Skipped["search_console_v2"] != projected || summary.Imported["hits"] != 1 {
 			t.Fatalf("legacy projection: %+v %v", summary, err)
 		}
@@ -235,7 +348,7 @@ func TestRetentionSearchConsoleOfflineRecovery(t *testing.T) {
 			"SELECT * REPLACE ('search_console_v2_cells' AS _source) FROM src",
 			"SELECT * REPLACE ('search_console_v2_facts' AS _source) FROM src",
 		} {
-			summary, err := database.ImportRetentionArchives(ctx, path, []string{rewrite(t, query)})
+			summary, err := store.ImportTenantRetentionArchives(ctx, team, path, []string{rewrite(t, query)})
 			if err == nil || !strings.Contains(err.Error(), "Search Console") || summary.Files != 0 || len(summary.Imported) != 0 {
 				t.Fatalf("invalid archive %q: %+v %v", query, summary, err)
 			}

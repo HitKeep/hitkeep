@@ -457,14 +457,18 @@ func (s *Store) ListSitesForTenant(ctx context.Context, tenantID uuid.UUID) ([]a
 // retention sync) and true when applying a deployment-wide default that
 // remains eligible for plan-based sync.
 func (s *Store) UpdateSiteRetention(ctx context.Context, siteID uuid.UUID, userID uuid.UUID, days int, syncedFromPlan bool) error {
-	_, err := s.db.ExecContext(ctx,
-		"UPDATE sites SET data_retention_days = ?, retention_synced_from_plan = ? WHERE id = ? AND user_id = ?",
-		days, syncedFromPlan, siteID, userID,
-	)
-	if err != nil {
-		return fmt.Errorf("could not update site retention: %w", err)
-	}
-	return nil
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	return s.WithSiteRetentionPolicy(siteID, func() error {
+		_, err := s.db.ExecContext(ctx,
+			"UPDATE sites SET data_retention_days = ?, retention_synced_from_plan = ? WHERE id = ? AND user_id = ?",
+			days, syncedFromPlan, siteID, userID,
+		)
+		if err != nil {
+			return fmt.Errorf("could not update site retention: %w", err)
+		}
+		return nil
+	})
 }
 
 // SetSiteRetentionDaysSystem updates a site's retention policy without a
@@ -472,14 +476,22 @@ func (s *Store) UpdateSiteRetention(ctx context.Context, siteID uuid.UUID, userI
 // (database/tenant_store_manager_retention.go); user-initiated
 // requests must keep going through UpdateSiteRetention.
 func (s *Store) SetSiteRetentionDaysSystem(ctx context.Context, siteID uuid.UUID, days int, syncedFromPlan bool) error {
-	_, err := s.db.ExecContext(ctx,
-		"UPDATE sites SET data_retention_days = ?, retention_synced_from_plan = ? WHERE id = ?",
-		days, syncedFromPlan, siteID,
-	)
-	if err != nil {
-		return fmt.Errorf("could not set site retention: %w", err)
-	}
-	return nil
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	return s.setSiteRetentionDaysSystem(ctx, siteID, days, syncedFromPlan)
+}
+
+func (s *Store) setSiteRetentionDaysSystem(ctx context.Context, siteID uuid.UUID, days int, syncedFromPlan bool) error {
+	return s.WithSiteRetentionPolicy(siteID, func() error {
+		_, err := s.db.ExecContext(ctx,
+			"UPDATE sites SET data_retention_days = ?, retention_synced_from_plan = ? WHERE id = ?",
+			days, syncedFromPlan, siteID,
+		)
+		if err != nil {
+			return fmt.Errorf("could not set site retention: %w", err)
+		}
+		return nil
+	})
 }
 
 // listSiteFKReferences discovers every table column that declares a foreign

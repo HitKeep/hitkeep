@@ -101,16 +101,8 @@ func deleteSiteChildren(ctx context.Context, tx *sql.Tx, siteID uuid.UUID) error
 	return nil
 }
 
-// deleteSiteAnalyticsOnly removes the site's rows from the given tables
-// (children-first: tables arrives in the parents-first copy order and is
-// walked in reverse) and optionally the mirrored site row afterwards.
-func deleteSiteAnalyticsOnly(ctx context.Context, store *Store, siteID uuid.UUID, tables []string, deleteSiteRow bool) error {
-	tx, err := store.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("could not begin analytics cleanup transaction: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
+// Delete precisely the analytics tables selected for this move, children first.
+func deleteSiteAnalyticsTx(ctx context.Context, tx *sql.Tx, siteID uuid.UUID, tables []string) error {
 	for _, table := range slices.Backward(tables) {
 		if !isSafeIdentifier(table) {
 			return fmt.Errorf("unsafe table name %q", table)
@@ -121,19 +113,6 @@ func deleteSiteAnalyticsOnly(ctx context.Context, store *Store, siteID uuid.UUID
 		}
 	}
 
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("could not commit analytics cleanup transaction: %w", err)
-	}
-
-	if deleteSiteRow {
-		// The mirrored site row is removed outside the cleanup transaction:
-		// DuckDB's foreign key check still sees child rows deleted in the
-		// same transaction and would reject the parent-row delete.
-		if _, err := store.db.ExecContext(ctx, "DELETE FROM sites WHERE id = ?", siteID); err != nil {
-			return fmt.Errorf("could not delete mirrored site row: %w", err)
-		}
-		store.invalidateSiteTenantID(siteID)
-	}
 	return nil
 }
 

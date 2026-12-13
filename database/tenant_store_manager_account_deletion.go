@@ -255,7 +255,13 @@ func (m *TenantStoreManager) purgeAccountDeletionTeam(ctx context.Context, inten
 	if err != nil {
 		return err
 	}
-	if teamID != defaultID {
+	if teamID == defaultID {
+		// The root file survives. Finish pending mirror deletions before
+		// tenantPurgeSpec removes the records needed to retry them.
+		if err := m.drainSiteTransferCleanup(ctx, teamID); err != nil {
+			return err
+		}
+	} else {
 		if err := m.closeTenantStore(teamID); err != nil {
 			return err
 		}

@@ -58,6 +58,7 @@ type Store struct {
 	aiBudgetMu                      sync.Mutex
 	segmentMu                       sync.Mutex
 	siteQuotaMu                     sync.Mutex
+	siteRetentionMu                 [64]sync.Mutex
 	primaryAuthMu                   sync.Mutex
 	lifecycleMu                     sync.Mutex
 	billingLifecycleMu              sync.Mutex

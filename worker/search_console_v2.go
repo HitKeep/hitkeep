@@ -75,7 +75,7 @@ func searchConsoleV2Dates(now time.Time, retentionDays int, scope string) (time.
 		return time.Time{}, time.Time{}, err
 	}
 	if retentionDays > 0 {
-		if cutoff := searchConsoleDate(now.UTC().AddDate(0, 0, -retentionDays)); cutoff.After(earliest) {
+		if cutoff := searchConsoleDate(database.RetentionCutoff(now, retentionDays)); cutoff.After(earliest) {
 			earliest = cutoff
 		}
 	}

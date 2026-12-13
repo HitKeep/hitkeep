@@ -88,6 +88,31 @@ func TestSyncTeamRetentionClampsPlanManagedSiteAboveCap(t *testing.T) {
 	}
 }
 
+func TestTeamRetentionRejectsStalePlanDecisions(t *testing.T) {
+	ctx := t.Context()
+	store := newSharedTestStore(t)
+	team := seedRetentionTestTeam(t, ctx, store)
+	site := seedRetentionTestSite(t, ctx, store, team, 30, true)
+	queued := getRetentionTestSite(t, ctx, store, team, site)
+	if err := store.UpdateSiteRetention(ctx, site, queued.UserID, 90, false); err != nil {
+		t.Fatal(err)
+	}
+	if applied, err := store.applyTeamRetention(ctx, team, queued, 7); err != nil || applied {
+		t.Fatalf("overwrote manual retention: applied=%v err=%v", applied, err)
+	}
+	queued = getRetentionTestSite(t, ctx, store, team, site)
+	other := seedRetentionTestTeam(t, ctx, store)
+	if err := store.UpdateSiteTenant(ctx, site, other); err != nil {
+		t.Fatal(err)
+	}
+	if applied, err := store.applyTeamRetention(ctx, team, queued, 7); err != nil || applied {
+		t.Fatalf("applied former team's cap: applied=%v err=%v", applied, err)
+	}
+	if got := getRetentionTestSite(t, ctx, store, other, site); got.DataRetentionDays != 90 || got.RetentionSyncedFromPlan {
+		t.Fatalf("unexpected retention after transfer: %+v", got)
+	}
+}
+
 func TestSyncTeamRetentionLeavesPlanManagedSiteAtCapUnchanged(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

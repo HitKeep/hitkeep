@@ -1014,10 +1014,8 @@ func (r recoveryCommand) recoverImportArchives(args []string) error {
 		fmt.Fprintln(r.errOut, "Make sure HitKeep is stopped before running recovery commands.")
 		return recoveryExit(1)
 	}
+	defer control.Close()
 	defaultID, err := control.GetDefaultTenantID(ctx)
-	if closeErr := control.Close(); err == nil {
-		err = closeErr
-	}
 	if err != nil {
 		fmt.Fprintf(r.errOut, "Error: could not resolve default tenant: %v\n", err)
 		return recoveryExit(1)
@@ -1047,7 +1045,8 @@ func (r recoveryCommand) recoverImportArchives(args []string) error {
 	fmt.Fprintf(r.out, "Tenant DB: %s\n", tenantPath)
 	fmt.Fprintf(r.out, "Archives:  %d parquet file(s) under %s\n\n", len(files), *archivePath)
 	fmt.Fprintln(r.out, "Rows already present are kept once; rows whose parent row no longer")
-	fmt.Fprintln(r.out, "exists are skipped. HitKeep must be stopped.")
+	fmt.Fprintln(r.out, "exists are skipped. GA4 and Search Console v2 require matching")
+	fmt.Fprintln(r.out, "jobs and mappings in the control database. HitKeep must be stopped.")
 	fmt.Fprintln(r.out)
 
 	if !*yes {
@@ -1057,7 +1056,7 @@ func (r recoveryCommand) recoverImportArchives(args []string) error {
 		fmt.Fprintln(r.out)
 	}
 
-	summary, err := database.ImportRetentionArchives(ctx, tenantPath, files,
+	summary, err := control.ImportTenantRetentionArchives(ctx, tenantID, tenantPath, files,
 		database.WithMemoryLimit(conf.DuckDBMemoryLimit),
 		database.WithThreads(conf.DuckDBThreads),
 	)

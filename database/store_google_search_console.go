@@ -546,27 +546,27 @@ func (s *Store) DeleteGoogleSearchConsoleSiteMappingWithAudit(ctx context.Contex
 func (s *Store) TransferSiteTeamWithAudit(ctx context.Context, siteID, destinationTeamID uuid.UUID, clearSearchConsoleMapping bool, audits []AuditEntryParams) error {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
-	return s.transferSiteTeamWithAudit(ctx, siteID, destinationTeamID, clearSearchConsoleMapping, audits)
-}
-
-func (s *Store) transferSiteTeamWithAudit(ctx context.Context, siteID, destinationTeamID uuid.UUID, clearSearchConsoleMapping bool, audits []AuditEntryParams) error {
 	defer s.invalidateSiteTenantID(siteID)
 	return s.Transact(ctx, func(tx *sql.Tx) error {
-		if err := updateSiteTenant(ctx, tx, siteID, destinationTeamID); err != nil {
+		return transferSiteTeamWithAuditTx(ctx, tx, siteID, destinationTeamID, clearSearchConsoleMapping, audits)
+	})
+}
+
+func transferSiteTeamWithAuditTx(ctx context.Context, tx *sql.Tx, siteID, destinationTeamID uuid.UUID, clearSearchConsoleMapping bool, audits []AuditEntryParams) error {
+	if err := updateSiteTenant(ctx, tx, siteID, destinationTeamID); err != nil {
+		return err
+	}
+	if clearSearchConsoleMapping {
+		if err := deleteGoogleSearchConsoleSiteMapping(ctx, tx, siteID); err != nil {
 			return err
 		}
-		if clearSearchConsoleMapping {
-			if err := deleteGoogleSearchConsoleSiteMapping(ctx, tx, siteID); err != nil {
-				return err
-			}
+	}
+	for _, audit := range audits {
+		if err := appendAuditEntryTx(ctx, tx, audit); err != nil {
+			return err
 		}
-		for _, audit := range audits {
-			if err := appendAuditEntryTx(ctx, tx, audit); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	}
+	return nil
 }
 
 func deleteGoogleSearchConsoleSiteMapping(ctx context.Context, exec sqlExecContext, siteID uuid.UUID) error {

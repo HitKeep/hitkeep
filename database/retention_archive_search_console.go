@@ -11,8 +11,40 @@ import (
 	"github.com/google/uuid"
 )
 
-// The tenant has no authority to resolve the current mapping. Keep the original
-// identity verbatim, even when a site has since returned to the same property.
+// Compare whole publications, including empty cells. The order-independent
+// fingerprint distinguishes conflicting copies of a generation on a given day.
+// Individual files still have to pass full structural validation before use.
+func collectArchivePublications(ctx context.Context, conn *sql.Conn, file string) error {
+	_, err := conn.ExecContext(ctx, `
+		INSERT INTO archive_gsc_publications
+		SELECT site_id, scope, property_uri, mapping_revision, generation, date, published_at,
+			bit_xor(hash(dataset, aggregation_type, row_count, truncated, imported_at,
+				query, page, country, device, appearance, clicks, impressions, position))
+		FROM read_parquet(?) WHERE _source = 'search_console_v2' GROUP BY ALL
+	`, file)
+	return err
+}
+
+func selectArchivePublications(ctx context.Context, conn *sql.Conn) error {
+	// Filter to the current grant before ranking. Ambiguous latest publications
+	// leave a gap instead of allowing file order to pick a winner.
+	_, err := conn.ExecContext(ctx, `
+		CREATE TEMP TABLE archive_gsc_selected AS
+		WITH current_grant AS (
+			SELECT DISTINCT p.* FROM archive_gsc_publications p
+			SEMI JOIN archive_gsc_grants USING (site_id, property_uri, mapping_revision)
+		), latest AS (
+			SELECT * FROM current_grant
+			QUALIFY published_at = max(published_at) OVER (PARTITION BY site_id, scope, date)
+		)
+		SELECT * FROM latest
+		QUALIFY count(*) OVER (PARTITION BY site_id, scope, date) = 1
+			AND count(DISTINCT (site_id, scope, property_uri, mapping_revision, published_at)) OVER (PARTITION BY generation) = 1
+			AND max(date) OVER (PARTITION BY generation) - min(date) OVER (PARTITION BY generation) <= 89
+	`)
+	return err
+}
+
 // Never synthesize an import, resume a generation or call the publication path.
 func importSearchConsoleV2Archive(ctx context.Context, tx *sql.Tx, file string, columns []string, summary *RetentionArchiveImportSummary) error {
 	const source = "search_console_v2"
@@ -56,7 +88,7 @@ func importSearchConsoleV2Archive(ctx context.Context, tx *sql.Tx, file string, 
 		CREATE TEMP TABLE archive_gsc_days AS
 		SELECT DISTINCT a.site_id, a.scope, a.generation, a.date
 		FROM archive_gsc_cells a
-		SEMI JOIN sites s ON s.id = a.site_id
+		SEMI JOIN archive_gsc_selected USING (site_id, scope, property_uri, mapping_revision, generation, date, published_at)
 		ANTI JOIN search_console_v2_imports i ON i.generation = a.generation
 		ANTI JOIN search_console_v2_cells m ON m.mapping_revision = a.mapping_revision
 			AND (m.site_id <> a.site_id OR m.property_uri <> a.property_uri)
@@ -66,8 +98,10 @@ func importSearchConsoleV2Archive(ctx context.Context, tx *sql.Tx, file string, 
 			AND (c.date = a.date OR c.site_id <> a.site_id OR c.scope <> a.scope
 				OR c.property_uri <> a.property_uri OR c.mapping_revision <> a.mapping_revision
 				OR c.published_at IS DISTINCT FROM a.published_at OR abs(c.date - a.date) > 89)
-		ANTI JOIN search_console_v2_facts f ON f.site_id = a.site_id AND f.scope = a.scope
-			AND f.generation = a.generation AND f.date = a.date
+		ANTI JOIN (
+			SELECT site_id, scope, generation, date FROM search_console_v2_facts
+			SEMI JOIN archive_gsc_cells USING (site_id, scope, generation, date)
+		) f USING (site_id, scope, generation, date)
 	`); err != nil {
 		return err
 	}
