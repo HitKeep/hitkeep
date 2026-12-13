@@ -4344,7 +4344,6 @@
             "daily": "Atividade diária do site",
             "unavailable": "Atividade do site indisponível",
             "partial": "Os totais só incluem os dias disponíveis.",
-            "solo": "Individual",
             "soloHint": "Esta métrica usa uma escala diferente e aparece separadamente."
         }
     },

@@ -51,7 +51,7 @@ export class SearchConsoleExplore {
     protected readonly landingNotice = linkedSignal({ source: this.view.state.error, computation: (): string => 'integration.googleSearchConsole.errors.mapping' });
     protected readonly ai = computed(() => this.view.scope() === 'generativeAi');
     protected readonly scopes = ['overall', 'generativeAi'] as const;
-    protected readonly dimensions: Breakdown[] = ['queries', 'pages', 'countries', 'devices', 'appearance'];
+    protected readonly dimensions = computed<Breakdown[]>(() => (this.ai() ? ['pages', 'countries', 'devices'] : ['queries', 'pages', 'countries', 'devices', 'appearance']));
     protected readonly sizes = [25, 50, 100] as const;
     protected readonly chips = computed<FilterChipItem[]>(() => {
         this.language();

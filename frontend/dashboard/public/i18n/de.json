@@ -4344,7 +4344,6 @@
             "daily": "Tägliche Websiteaktivität",
             "unavailable": "Websiteaktivität nicht verfügbar",
             "partial": "Summen enthalten nur verfügbare Tage.",
-            "solo": "Einzeln",
             "soloHint": "Diese Kennzahl hat eine eigene Skala und wird einzeln angezeigt."
         }
     },

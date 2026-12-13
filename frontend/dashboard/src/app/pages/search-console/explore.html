@@ -192,12 +192,13 @@
     </section>
     } @let table = view.table();
     <section class="breakdown surface-card flex min-w-0 flex-col gap-3 rounded-xl border border-surface p-3" [attr.aria-busy]="view.loading()" [attr.aria-label]="'table.groupBy' | transloco">
-        <div role="group" class="dimension-picker" [attr.aria-label]="'table.groupBy' | transloco" [attr.aria-describedby]="ai() ? 'explore-ai-filters' : null">
-            @for (name of dimensions; track name) {
+        @let restricted = ai() && chips().length > 0;
+        <div role="group" class="dimension-picker" [attr.aria-label]="'table.groupBy' | transloco" [attr.aria-describedby]="restricted ? 'explore-ai-filters' : null">
+            @for (name of dimensions(); track name) {
             <button type="button" [attr.aria-pressed]="table.table === name" [disabled]="!view.canSelectTable(name)" (click)="view.selectTable(name)">{{ 'searchConsole.explore.' + name | transloco }}</button>
             }
         </div>
-        @if (ai()) {
+        @if (restricted) {
         <p id="explore-ai-filters" class="text-sm">{{ 'searchConsole.explore.aiFilters' | transloco }}</p>
         } @if (view.page(); as page) {
         <ng-container *ngTemplateOutlet="coverage; context: { $implicit: page.coverage }" />
@@ -293,7 +294,7 @@
 </section>
 
 <ng-template #coverage let-data>
-    <div class="coverage" [class.compact]="!data.partial && !data.truncated && !data.unsupported_days && !data.empty_days && !data.missing_days">
+    <div class="coverage" [class.compact]="data.covered_days > 0 && !data.unsupported_days && !data.empty_days && !data.missing_days">
         <strong class="coverage-summary">{{ 'searchConsole.explore.coverage' | transloco: { days: data.covered_days, missing: data.missing_days, unsupported: data.unsupported_days, empty: data.empty_days } }}</strong>
         @let imported = data.last_imported_at ? timestamp(data.last_imported_at) : ''; @let published = data.last_published_at ? timestamp(data.last_published_at) : ''; @if (imported && imported !== published) {
         <span>{{ 'searchConsole.explore.imported' | transloco }} {{ imported }}</span>
