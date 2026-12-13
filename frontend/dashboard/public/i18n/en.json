@@ -2439,7 +2439,7 @@
                     "script": "Verify that the deployed script matches your build.",
                     "npm": "Verify that the deployed bundle calls init() with the intended host.",
                     "wordpress": "Check the plugin’s instance URL and the script it loads.",
-                    "cloudflare-worker": "For the hybrid example, verify the Worker build, /hk/hk.js and both forwarding routes. Adjust /hk/ to your prefix."
+                    "cloudflare-worker": "Check the Worker build and your proxy prefix. Upgrading from before beta.5? Change the script URL once, for example to /hk/hk.js?v=20261211, and refresh cached HTML."
                 },
                 "pageCheck": "Look for POST {{ path }}. If absent, check consent, Do Not Track, opt-outs, exclusions and blockers. Clear browser or edge caches only if stale.",
                 "proxyCheck": "On one device, compare Sec-CH-UA-Mobile and Sec-CH-UA-Platform with and without the proxy. Check forwarding only for headers the browser sends. Missing hints alone don’t prove bot traffic.",

@@ -237,7 +237,7 @@ export class SiteTrackingSettings {
 
     private readonly instanceURL = this.defaultTrackerURL.slice(0, -'/hk.js'.length);
     protected readonly workerCommand = `npx @hitkeep/cloudflare-worker@beta init --url ${/^[a-zA-Z0-9:/%._-]+$/.test(this.instanceURL) ? this.instanceURL : "'" + this.instanceURL.replaceAll("'", "'\"'\"'") + "'"}`;
-    protected readonly workerScript = '<script defer src="/hk/hk.js"></script>';
+    protected readonly workerScript = '<script defer src="/hk/hk.js?v=20261211"></script>';
     protected readonly workerSnippets = computed(() => {
         const site = this.site();
         if (!site) return null;

@@ -2439,7 +2439,7 @@
                     "script": "Prüfe, ob das ausgelieferte Skript deinem Build entspricht.",
                     "npm": "Prüfe, ob das ausgelieferte Bundle init() mit dem vorgesehenen Host aufruft.",
                     "wordpress": "Prüfe die Instanz-URL im Plugin und das geladene Skript.",
-                    "cloudflare-worker": "Prüfe beim Hybridbeispiel den Worker-Build, /hk/hk.js und beide Weiterleitungsrouten. Passe /hk/ an dein Präfix an."
+                    "cloudflare-worker": "Prüfe den Worker-Build und dein Pfadpräfix. Beim Update von einer Version vor beta.5 ändere die Skript-URL einmalig, etwa auf /hk/hk.js?v=20261211, und aktualisiere das HTML im Cache."
                 },
                 "pageCheck": "Suche nach POST {{ path }}. Fehlt die Anfrage, prüfe Einwilligung, Do Not Track, Opt-outs, Ausschlüsse und Blocker. Leere Browser- oder Edge-Caches nur bei veralteten Inhalten.",
                 "proxyCheck": "Vergleiche auf demselben Gerät Sec-CH-UA-Mobile und Sec-CH-UA-Platform mit und ohne Proxy. Prüfe die Weiterleitung nur für Header, die der Browser sendet. Fehlende Hinweise allein belegen keinen Bot-Traffic.",
