@@ -1,11 +1,14 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { signal } from '@angular/core';
-import { TranslocoTestingModule } from '@jsverse/transloco';
+import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { ConfirmationService } from '@openng/optimus-ui/api';
 import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
+
+import en from '../../../../../public/i18n/en.json';
+import nl from '../../../../../public/i18n/nl.json';
 
 import { SiteService } from '@features/sites/services/site.service';
 import { PermissionService } from '@services/permission.service';
@@ -113,118 +116,9 @@ describe('GoogleSearchConsolePage', () => {
             imports: [
                 GoogleSearchConsolePage,
                 TranslocoTestingModule.forRoot({
-                    langs: {
-                        en: {
-                            nav: { integration: 'Integration', googleSearchConsole: 'Search Console' },
-                            integration: {
-                                googleSearchConsole: {
-                                    title: 'Google Search Console',
-                                    subtitle: 'Connect Search Console properties.',
-                                    status: {
-                                        credentials_missing: 'Credentials missing',
-                                        connected: 'Connected',
-                                        disconnected: 'Disconnected',
-                                        loading: 'Loading',
-                                        mapped: 'Mapped',
-                                        unmapped: 'Unmapped'
-                                    },
-                                    labels: {
-                                        connection: 'Connection',
-                                        account: 'Account',
-                                        site: 'Site',
-                                        property: 'Property',
-                                        searchProperties: 'Search properties',
-                                        propertyMapping: 'Property mapping',
-                                        permission: 'Permission',
-                                        syncStatus: 'Sync status',
-                                        lastSuccess: 'Last success',
-                                        lastAttempt: 'Last attempt',
-                                        importedRange: 'Imported range',
-                                        nextRetry: 'Next retry',
-                                        lastError: 'Last error'
-                                    },
-                                    actions: {
-                                        refresh: 'Refresh',
-                                        docs: 'Setup docs',
-                                        connect: 'Connect',
-                                        reconnect: 'Reconnect',
-                                        disconnect: 'Disconnect',
-                                        confirmDisconnect: 'Disconnect Search Console?',
-                                        mapProperty: 'Map property',
-                                        removeMapping: 'Remove mapping',
-                                        confirmRemoveMapping: 'Remove Search Console mapping?',
-                                        syncNow: 'Sync now',
-                                        syncRequesting: 'Requesting sync...',
-                                        syncQueued: 'Sync queued',
-                                        syncRunning: 'Sync running'
-                                    },
-                                    sync: {
-                                        pending: 'Pending',
-                                        running: 'Running',
-                                        succeeded: 'Succeeded',
-                                        failed: 'Failed',
-                                        needs_attention: 'Needs attention',
-                                        idle: 'No sync yet',
-                                        manualPending: 'Manual sync queued.',
-                                        queuedFeedback: 'Sync queued.',
-                                        runningFeedback: 'Sync running.',
-                                        succeededWithRange: '{{start}}-{{end}} imported.',
-                                        noHistory: 'No imports yet.',
-                                        quota_limited: 'Quota limited',
-                                        authorization_revoked: 'Authorization revoked',
-                                        token_refresh_failed: 'Token refresh failed',
-                                        property_access_lost: 'Property access lost',
-                                        credentials_invalid: 'Invalid credentials',
-                                        credentials_missing: 'Credentials missing',
-                                        api_disabled: 'Search Console API disabled',
-                                        google_unavailable: 'Google unavailable',
-                                        invalid_report_request: 'Google rejected this report request. Contact your HitKeep administrator.',
-                                        unknown: 'Unknown sync error'
-                                    },
-                                    states: {
-                                        missingCredentials: 'OAuth credentials required.',
-                                        connected: 'Connected.',
-                                        disconnected: 'Not connected.',
-                                        propertyMapped: 'Mapped to {{property}}.',
-                                        propertyUnmapped: 'No property mapped.',
-                                        loadingMapping: 'Loading mapping.',
-                                        noProperties: 'No properties returned.',
-                                        noMatchingProperties: 'No matching Search Console properties for this site.',
-                                        noSite: 'Select a site first.',
-                                        readonly: 'Read-only for your role.',
-                                        noMappingSync: 'Map a Search Console property before syncing.',
-                                        syncRequested: 'Sync requested.',
-                                        disconnectSuccess: 'Disconnected.',
-                                        reconnectHint: 'Reconnect to refresh access.'
-                                    },
-                                    confirm: {
-                                        disconnectMessage: 'Future imports stop. Imported data stays.',
-                                        removeMappingMessage: 'Future imports stop for this site.',
-                                        disconnectAccept: 'Disconnect',
-                                        removeMappingAccept: 'Remove mapping',
-                                        cancel: 'Cancel'
-                                    },
-                                    errors: {
-                                        load: 'Status unavailable.',
-                                        connect: 'Connection failed.',
-                                        disconnect: 'Disconnect failed.',
-                                        properties: 'Properties unavailable.',
-                                        apiDisabled: 'Enable the Search Console API, then refresh.',
-                                        reconnect: 'Reconnect to refresh access.',
-                                        propertyAccess: 'Property access lost.',
-                                        mapping: 'Mapping unavailable.',
-                                        mapProperty: 'Mapping failed.',
-                                        unmapProperty: 'Unmap failed.',
-                                        sync: 'Sync request failed.'
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    translocoConfig: {
-                        availableLangs: ['en'],
-                        defaultLang: 'en'
-                    }
+                    langs: { en, nl },
+                    preloadLangs: true,
+                    translocoConfig: { availableLangs: ['en', 'nl'], defaultLang: 'en', reRenderOnLangChange: true }
                 })
             ],
             providers: [
@@ -233,7 +127,9 @@ describe('GoogleSearchConsolePage', () => {
                     defaultLocale: 'en-US',
                     langToLocaleMapping: {
                         en: 'en-US',
-                        'en-US': 'en-US'
+                        'en-US': 'en-US',
+                        nl: 'nl-NL',
+                        'nl-NL': 'nl-NL'
                     }
                 }),
                 { provide: TeamService, useValue: teamService },
@@ -292,6 +188,16 @@ describe('GoogleSearchConsolePage', () => {
         expect(fixture.nativeElement.textContent).toContain('OAuth credentials required.');
         expect(fixture.nativeElement.textContent).not.toContain('Mode');
         expect(fixture.nativeElement.textContent).not.toContain('Self-hosted');
+    });
+
+    it('explains why a connected account cannot reconnect without OAuth credentials', () => {
+        status = { ...status, status: 'connected', connected: true };
+        fixture = TestBed.createComponent(GoogleSearchConsolePage);
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.textContent).toContain('OAuth credentials required.');
+        expect(fixture.nativeElement.querySelector('[data-testid="gsc-reconnect"]').disabled).toBe(true);
+        expect(fixture.nativeElement.querySelector('[data-testid="gsc-disconnect"]').disabled).toBe(false);
     });
 
     it('renders connected account status', () => {
@@ -387,6 +293,55 @@ describe('GoogleSearchConsolePage', () => {
 
         expect(integrationService.mapSiteProperty).toHaveBeenCalledWith('site-1', 'sc-domain:example.com');
         expect(fixture.nativeElement.textContent).toContain('Mapped to sc-domain:example.com.');
+    });
+
+    it('distinguishes site mapping from team disconnection after switching to Dutch', async () => {
+        status = { ...status, status: 'connected', configured: true, connected: true, credential_status: 'configured', needs_admin_action: false };
+        fixture = TestBed.createComponent(GoogleSearchConsolePage);
+        await fixture.whenStable();
+        const page = fixture.nativeElement as HTMLElement;
+        const map = page.querySelector<HTMLButtonElement>('[data-testid="gsc-map-property"]')!;
+        expect(map.textContent?.trim()).toBe('Map property');
+
+        TestBed.inject(TranslocoService).setActiveLang('nl');
+        await fixture.whenStable();
+        expect(map.textContent?.trim()).toBe('Property koppelen');
+        expect(page.textContent).toContain('Geen property gekoppeld.');
+        map.click();
+        await fixture.whenStable();
+        expect(page.textContent).toContain('Gekoppeld aan sc-domain:example.com.');
+        expect(page.querySelector('[data-testid="gsc-remove-mapping"]')?.textContent?.trim()).toBe('Koppeling verwijderen');
+        expect(page.querySelector('[data-testid="gsc-disconnect"]')?.textContent?.trim()).toBe('Verbinding verbreken');
+
+        const sync = page.querySelector<HTMLButtonElement>('[data-testid="gsc-sync-now"]')!;
+        expect(sync.textContent?.trim()).toBe('Nu synchroniseren');
+        sync.click();
+        await fixture.whenStable();
+        expect(sync.textContent?.trim()).toBe('In de wachtrij');
+        expect(page.textContent).toContain('De handmatige synchronisatie staat in de wachtrij.');
+    });
+
+    it('shows Dutch site administrators the running sync and the last imported range', async () => {
+        TestBed.inject(PermissionService).applyPermissions({ instance_role: 'user', active_team_role: 'member', permissions: { 'site-1': 'admin' } });
+        TestBed.inject(TranslocoService).setActiveLang('nl');
+        integrationService.getSiteMapping.mockReturnValue(
+            of({
+                site_id: 'site-1',
+                team_id: 'team-1',
+                mapped: true,
+                property_uri: 'sc-domain:example.com',
+                can_manage: true,
+                sync_status: { state: 'running', manual: false, imported_start_date: '2026-04-01', imported_end_date: '2026-04-30' }
+            })
+        );
+        fixture = TestBed.createComponent(GoogleSearchConsolePage);
+        await fixture.whenStable();
+        const sync = fixture.nativeElement.querySelector('[data-testid="gsc-sync-now"]') as HTMLButtonElement;
+        expect(sync.disabled).toBe(true);
+        expect(sync.textContent?.trim()).toBe('Bezig met synchroniseren');
+        expect(fixture.nativeElement.querySelector('[data-testid="gsc-sync-feedback"]')?.textContent).toContain('De synchronisatie is bezig.');
+        const date = new Intl.DateTimeFormat('nl', { dateStyle: 'medium', timeZone: 'UTC' });
+        expect(fixture.nativeElement.textContent).toContain(`Gegevens van ${date.format(Date.UTC(2026, 3, 1))} tot en met ${date.format(Date.UTC(2026, 3, 30))} geïmporteerd.`);
     });
 
     it('only offers Search Console properties that match the active site', async () => {
@@ -742,7 +697,7 @@ describe('GoogleSearchConsolePage', () => {
         expect(fixture.nativeElement.textContent).toContain('Sync requested.');
         expect(fixture.nativeElement.querySelector('[data-testid="gsc-sync-feedback"]')?.textContent).toContain('Sync queued.');
         expect(syncButton.disabled).toBe(true);
-        expect(syncButton.textContent).toContain('Sync queued');
+        expect(syncButton.textContent?.trim()).toBe(en.integration.googleSearchConsole.actions.syncQueued);
     });
 
     it.each([200, 412])('rechecks the property when a manual sync returns HTTP %i after a remap', async (responseStatus) => {

@@ -78,11 +78,11 @@ export class GoogleSearchConsolePage {
     });
 
     protected readonly stateMessageKey = computed(() => {
-        const state = this.status()?.status;
-        if (state === 'credentials_missing') {
+        const status = this.status();
+        if (status?.status === 'credentials_missing' || (status?.status === 'connected' && !status.configured)) {
             return 'integration.googleSearchConsole.states.missingCredentials';
         }
-        if (!state || state === 'connected') {
+        if (!status?.status || status.status === 'connected') {
             return null;
         }
         return 'integration.googleSearchConsole.states.disconnected';

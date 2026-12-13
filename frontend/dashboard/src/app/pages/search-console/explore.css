@@ -45,6 +45,24 @@ th button {
     max-width: 100%;
 }
 
+.filter-value {
+    display: block;
+    color: var(--p-highlight-color);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+
+.page-host,
+.row-filter:focus-visible .page-url {
+    display: block;
+}
+
+.page-url,
+.row-filter:focus-visible .page-host {
+    display: none;
+}
+
 thead button {
     display: inline-flex;
     align-items: center;
@@ -56,4 +74,109 @@ summary:focus-visible,
 [role="region"]:focus-visible {
     outline: 2px solid var(--p-primary-color);
     outline-offset: -2px;
+}
+
+.breakdown {
+    container-type: inline-size;
+}
+
+.breakdown button {
+    min-width: 2.75rem;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.breakdown thead button {
+    overflow-wrap: normal;
+}
+
+.breakdown button[aria-pressed="true"] {
+    background: var(--p-highlight-background);
+    border-color: var(--p-primary-color);
+    color: var(--p-highlight-color);
+    font-weight: 600;
+}
+
+.breakdown thead th[aria-sort] {
+    color: var(--p-highlight-color);
+}
+
+.breakdown thead i {
+    font-size: 0.75rem;
+}
+
+.breakdown td:not([colspan]) {
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.metric-label {
+    display: none;
+}
+
+/* Keep each row header and its values together when the columns no longer fit. */
+@container (max-width: 44rem) {
+    .breakdown table,
+    .breakdown thead,
+    .breakdown tbody,
+    .metric-label {
+        display: block;
+    }
+
+    .breakdown tr {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        column-gap: 0.75rem;
+        border-bottom: 1px solid var(--p-content-border-color);
+    }
+
+    .breakdown th,
+    .breakdown td {
+        max-width: 100%;
+        padding: 0;
+        border: 0;
+        text-align: start;
+    }
+
+    .breakdown th:first-child {
+        min-width: 0;
+    }
+
+    .breakdown thead button {
+        gap: 0.25rem;
+        font-size: 0.8125rem;
+    }
+
+    .breakdown tbody tr {
+        padding-block: 0.5rem 0.75rem;
+        row-gap: 0.5rem;
+    }
+
+    .breakdown tbody th {
+        flex-basis: 100%;
+    }
+
+    .breakdown td {
+        flex: 1;
+    }
+
+    .breakdown td:not([colspan]) {
+        white-space: normal;
+        overflow-wrap: break-word;
+    }
+}
+
+@container (max-width: 30rem) {
+    .page-actions {
+        width: 100%;
+    }
+}
+
+@container (max-width: 25rem) {
+    /* Four Web metrics form two pairs. AI has three and fits on one line. */
+    .breakdown tr:has(td:nth-of-type(4)) td {
+        flex-basis: 40%;
+    }
 }

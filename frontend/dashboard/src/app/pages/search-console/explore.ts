@@ -16,6 +16,15 @@ import { ExploreLandings } from './explore-landings';
 import { injectExploreRefresh } from './explore-refresh';
 import { canFilter, injectExploreReport } from './explore-report';
 
+// Split only validated page values for display. URL serialization can change
+// paths, empty query delimiters and ports that distinguish exact filters.
+function pageLabel(value: string) {
+    const parts = /^https?:\/\/([^/?#\\]+)([/?#].*)?$/i.exec(value);
+    if (!parts) return null;
+    const [, host, suffix = ''] = parts;
+    return { host, path: suffix.startsWith('/') ? suffix : '/' + suffix };
+}
+
 @Component({
     selector: 'app-search-console-explore',
     imports: [NgTemplateOutlet, TranslocoPipe, ButtonModule, InputTextModule, MessageModule, KpiCard, SeriesChart, FilterChipRow, DialogShell, ExploreLandings],
@@ -51,7 +60,11 @@ export class SearchConsoleExplore {
     });
     protected readonly rows = computed(() => {
         const page = this.view.page();
-        return page?.rows.map((row) => ({ ...row, filterable: canFilter(page.name, row.value) })) ?? [];
+        if (!page) return [];
+        return page.rows.map((row) => {
+            const filterable = canFilter(page.name, row.value);
+            return { ...row, filterable, address: filterable && page.name === 'pages' ? pageLabel(row.value) : null };
+        });
     });
     protected readonly metrics = computed(() => {
         const columns: { key: keyof WebMetrics; label: string }[] = [
@@ -83,6 +96,8 @@ export class SearchConsoleExplore {
             impressions: metrics?.impressions ?? null
         }))
     );
+    protected readonly hasDailyMetrics = computed(() => this.view.report()?.series.some((day) => day.metrics !== null));
+    protected readonly previous = computed(() => (this.view.error() || this.view.loading() ? null : this.view.report()?.previous));
     protected readonly series = computed<SeriesDefinition[]>(() => {
         this.language();
         return [

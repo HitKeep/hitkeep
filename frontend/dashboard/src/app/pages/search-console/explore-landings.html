@@ -1,6 +1,8 @@
 <div class="flex min-w-0 flex-col gap-4 text-sm">
+    @if (result()) {
+    <p role="status" class="font-semibold text-base wrap-anywhere"><bdi>{{ path() }}</bdi></p>
+    }
     <p class="font-medium">{{ 'searchConsole.landings.sources' | transloco }}</p>
-    <p class="text-muted-color">{{ 'searchConsole.landings.timing' | transloco }}</p>
     @if (!needsNewSelection()) { @if (goalError()) {
     <div class="flex flex-wrap items-center gap-2">
         <span role="status">{{ 'goals.states.errorTitle' | transloco }}</span>
@@ -22,9 +24,6 @@
             [fluid]="true"
             [checkmark]="true"
         />
-        @if (goal()) {
-        <p class="text-muted-color">{{ 'searchConsole.landings.goalRule' | transloco }}</p>
-        }
     </div>
     } @else {
     <p role="status" class="text-muted-color">{{ 'goals.manager.empty' | transloco }}</p>
@@ -38,7 +37,6 @@
         }
     </div>
     } @else if (result(); as report) {
-    <p role="status" class="font-medium wrap-anywhere"><bdi>{{ path() }}</bdi></p>
     <div class="grid min-w-0 gap-4" [class]="report.previous ? 'sm:grid-cols-2' : ''">
         @for (period of periods(); track period.from; let first = $first) {
         <section class="min-w-0 rounded-lg border border-surface p-3" [attr.aria-label]="dates(period)">
@@ -61,7 +59,12 @@
     </div>
     @if (!report.previous) {
     <p class="text-muted-color">{{ 'searchConsole.landings.noPrevious' | transloco }}</p>
-    } } @else {
+    }
+    <p class="text-muted-color">{{ 'searchConsole.landings.timing' | transloco }}</p>
+    @if (goal()) {
+    <p class="text-muted-color">{{ 'searchConsole.landings.goalRule' | transloco }}</p>
+    }
+    } @else {
     <p role="status">{{ 'common.loading' | transloco }}</p>
     }
 </div>

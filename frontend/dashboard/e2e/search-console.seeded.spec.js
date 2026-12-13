@@ -60,6 +60,18 @@ test("explores the published AI audience separately from pages without starting 
     await expect(group.getByRole("button", { name: "Queries" })).toBeDisabled();
     const pageLink = button("https://acme-analytics.io/docs");
     await expect(pageLink).toBeVisible();
+    await expect(pageLink.getByText("/docs", { exact: true })).toBeVisible();
+    await expect(pageLink.getByText("acme-analytics.io", { exact: true })).toBeVisible();
+    const pages = report.getByRole("region", { name: "Pages", exact: true });
+    await expect(pages.getByRole("columnheader")).toHaveCount(4);
+    expect(await pages.evaluate((region) => region.scrollWidth <= region.clientWidth)).toBe(true);
+    const previous = await button("Previous").boundingBox();
+    const next = await button("Next").boundingBox();
+    expect(previous.y).toBe(next.y);
+    await pageLink.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    await expect(pageLink).toBeFocused();
+    await expect(pageLink.getByText("https://acme-analytics.io/docs", { exact: true })).toBeVisible();
     const pageRequest = page.waitForRequest((req) => req.url().includes("/search-console/performance") && !!req.headers()["x-hitkeep-search-page"]);
     await pageLink.click();
     const req = await pageRequest;

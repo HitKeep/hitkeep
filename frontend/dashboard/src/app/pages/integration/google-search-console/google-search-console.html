@@ -71,7 +71,7 @@
             >
                 {{ "integration.googleSearchConsole.actions.reconnect" | transloco }}
             </button>
-            <button pButton class="settings-action-btn min-h-11" type="button" data-testid="gsc-disconnect" severity="danger" icon="pi pi-minus-circle" [loading]="actionBusy()" (click)="confirmDisconnect()" [disabled]="busy()">
+            <button pButton class="settings-action-btn min-h-11" type="button" data-testid="gsc-disconnect" severity="danger" [outlined]="true" icon="pi pi-minus-circle" [loading]="actionBusy()" (click)="confirmDisconnect()" [disabled]="busy()">
                 {{ "integration.googleSearchConsole.actions.disconnect" | transloco }}
             </button>
             } } @else if (status()?.can_manage) {

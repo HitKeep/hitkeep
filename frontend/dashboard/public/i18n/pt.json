@@ -3001,22 +3001,22 @@
                 "sync": "Sincronização",
                 "connectedTeams": "Equipes conectadas",
                 "mappedSites": "Sites mapeados",
-                "inFlight": "Em andamento",
+                "inFlight": "Na fila ou em execução",
                 "issues": "Problemas",
                 "lastAttempt": "Última tentativa",
                 "lastSuccess": "Último sucesso",
                 "nextRetry": "Próxima tentativa",
                 "status": {
                     "healthy": "Saudável",
-                    "idle": "Ocioso",
+                    "idle": "Inativo",
                     "syncing": "Sincronizando",
                     "degraded": "Degradado",
                     "needs_attention": "Precisa de atenção",
                     "not_configured": "Não configurado"
                 },
                 "credentialsStatus": {
-                    "configured": "Configurado",
-                    "missing": "Ausente"
+                    "configured": "Configuradas",
+                    "missing": "Ausentes"
                 },
                 "workerStatus": {
                     "enabled": "Ativado",
@@ -3024,9 +3024,9 @@
                 },
                 "syncStatus": {
                     "healthy": "Saudável",
-                    "idle": "Ocioso",
+                    "idle": "Inativa",
                     "pending": "Pendente",
-                    "running": "Executando",
+                    "running": "Em execução",
                     "failed": "Falhou",
                     "needs_attention": "Precisa de atenção"
                 }
@@ -3990,7 +3990,7 @@
             },
             "actions": {
                 "refresh": "Atualizar",
-                "docs": "Docs de configuração",
+                "docs": "Guia de configuração",
                 "connect": "Conectar",
                 "reconnect": "Reconectar",
                 "disconnect": "Desconectar",
@@ -4001,19 +4001,19 @@
                 "syncNow": "Sincronizar agora",
                 "syncRequesting": "Solicitando...",
                 "syncQueued": "Na fila",
-                "syncRunning": "Executando"
+                "syncRunning": "Em execução"
             },
             "sync": {
                 "pending": "Pendente",
-                "running": "Executando",
-                "succeeded": "Concluído",
+                "running": "Em execução",
+                "succeeded": "Concluída",
                 "failed": "Falhou",
                 "needs_attention": "Precisa de atenção",
                 "idle": "Nenhuma sincronização ainda",
                 "manualPending": "Sincronização manual na fila.",
                 "queuedFeedback": "Sincronização na fila.",
                 "runningFeedback": "Sincronização em execução.",
-                "succeededWithRange": "{{start}}-{{end}} importados.",
+                "succeededWithRange": "Dados importados de {{start}} a {{end}}.",
                 "noHistory": "Nenhuma importação ainda.",
                 "quota_limited": "Limite de cota atingido",
                 "authorization_revoked": "Autorização revogada",
@@ -4059,7 +4059,7 @@
                 "propertyAccess": "Acesso à propriedade perdido.",
                 "mapping": "Mapeamento indisponível.",
                 "mapProperty": "Falha no mapeamento.",
-                "unmapProperty": "Falha ao remover mapeamento.",
+                "unmapProperty": "Falha ao remover o mapeamento.",
                 "sync": "Solicitação de sincronização falhou."
             }
         }
@@ -4106,7 +4106,7 @@
         },
         "landings": {
             "open": "Ver entradas registradas de todas as fontes",
-            "title": "HitKeep · Todas as entradas registradas neste site e caminho",
+            "title": "Entradas registradas",
             "back": "Voltar para Explorar",
             "sources": "As sessões incluem todas as fontes de tráfego, independentemente dos filtros do Search Console. Não é possível atribuí-las a cliques ou consultas individuais do Google.",
             "timing": "O HitKeep agrupa hosts com e sem www e ignora parâmetros da URL. Só conta a atividade de cada período no horário do Pacífico. Uma sessão de uma página tem apenas uma visualização registrada no período.",
@@ -4124,10 +4124,10 @@
         },
         "explore": {
             "title": "Explorar",
-            "intro": "Explorar mostra dados finais do Google salvos localmente. Cada visão é atualizada separadamente dos relatórios da Web programados em Desempenho. As datas seguem o horário do Pacífico.",
+            "intro": "Dados finais do Google no horário do Pacífico. Cada relatório é atualizado separadamente de Desempenho.",
             "overall": "Web geral",
             "generativeAi": "IA do Google",
-            "ai": "O Modo IA e as Visões gerais criadas por IA já fazem parte da Web geral. Conte os dois juntos apenas uma vez. O Google mostra páginas, países e dispositivos sem consultas ou posição. Referências de IA e citações de terceiros são medidas à parte.",
+            "ai": "“Web geral” inclui o Modo IA e as Visões gerais criadas por IA. O Google agrupa ambos sem consultas ou posições. Referências e citações de IA são métricas distintas.",
             "aiFilters": "Filtre por país, dispositivo ou ambos. Limpe os filtros para alternar entre páginas e dados do público.",
             "scopeReset": "Alternar entre Web geral e IA do Google remove seus filtros.",
             "from": "De",

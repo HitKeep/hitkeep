@@ -57,6 +57,10 @@ function snapshot(scope: WebScope, range: PacificRange, options?: ReportTable): 
     };
 }
 
+function findButton(el: HTMLElement, name: string) {
+    return Array.from(el.querySelectorAll('button')).find((item) => (item.getAttribute('aria-label') ?? item.textContent?.trim()) === name);
+}
+
 describe('Explore', () => {
     const getSiteMapping = vi.fn<GoogleSearchConsoleService['getSiteMapping']>();
     const performance = vi.fn<SearchConsoleExploreService['performance']>();
@@ -325,6 +329,24 @@ describe('Explore', () => {
         expect(view.report()).toBeNull();
     });
 
+    it('updates eligible dates on reload after Pacific midnight without shifting the selected week', () => {
+        const { view, sync } = open(true);
+        expect(view.latestDay()).toBe(week.to);
+        const next = '2026-06-08';
+        status.mockReturnValue(of({ ...idle, max_date: next }));
+        vi.setSystemTime(new Date('2026-06-11T07:01:00Z'));
+        view.reload();
+        TestBed.tick();
+        expect(view.range()).toEqual(week);
+        expect(view.latestDay()).toBe(next);
+        view.setRange({ ...week, to: next });
+        TestBed.tick();
+        expect(view.valid()).toBe(true);
+        expect(sync.inBounds()).toBe(true);
+        expect(status).toHaveBeenCalledTimes(2);
+        expect(refresh).not.toHaveBeenCalled();
+    });
+
     it('still reads published history when refresh is disconnected and never shows server text', () => {
         status.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 412, error: 'private diagnostics' })));
         const { view, sync } = open(true);
@@ -490,6 +512,76 @@ describe('Explore', () => {
         expect(performance).toHaveBeenLastCalledWith('site', 'overall', expect.any(Object), {}, expect.any(Object));
     });
 
+    it('displays paths and hosts without normalizing the page used for the accessible name or filter', async () => {
+        const exact = 'https://Docs.example.test:443/a/../guide%2Fintro?x=1&x=two+words#top';
+        const pages = [exact, 'https://example.test', 'https://example.test?x=1#', 'javascript:alert(1)', 'https://user@example.test/docs'];
+        performance.mockImplementation((_site, scope, range, _filters, options) => {
+            const report = snapshot(scope, range, options);
+            if (report.table?.name === 'pages') report.table.rows = pages.map((value) => ({ ...metrics, value }));
+            return of(report);
+        });
+        const fixture = TestBed.createComponent(SearchConsoleExplore);
+        await fixture.whenStable();
+        const el: HTMLElement = fixture.nativeElement;
+        findButton(el, en.searchConsole.explore.pages)!.click();
+        await fixture.whenStable();
+        const button = findButton(el, exact)!;
+        expect(button.getAttribute('aria-label')).toBe(exact);
+        expect(button.title).toBe(exact);
+        expect(button.querySelector('.page-url')?.textContent).toBe(exact);
+        expect(button.querySelector('.filter-value')?.textContent).toBe('/a/../guide%2Fintro?x=1&x=two+words#top');
+        expect(button.querySelector('.page-host')?.textContent).toBe('Docs.example.test:443');
+        expect(findButton(el, pages[1])?.querySelector('.filter-value')?.textContent).toBe('/');
+        expect(findButton(el, pages[2])?.querySelector('.filter-value')?.textContent).toBe('/?x=1#');
+        const table = button.closest('table')!;
+        expect(table.querySelectorAll('th[scope="row"]')).toHaveLength(5);
+        expect(table.querySelectorAll('tbody button')).toHaveLength(3);
+        expect(table.querySelector('a')).toBeNull();
+        const reads = performance.mock.calls.length;
+        button.focus();
+        expect(performance).toHaveBeenCalledTimes(reads);
+        button.click();
+        await fixture.whenStable();
+        expect(performance).toHaveBeenLastCalledWith('site', 'overall', expect.any(Object), { page: exact }, expect.objectContaining({ table: 'pages' }));
+        expect(landings).not.toHaveBeenCalled();
+    });
+
+    it('keeps translated row labels in column order and retains the server sort across page changes', async () => {
+        const fixture = TestBed.createComponent(SearchConsoleExplore);
+        await fixture.whenStable();
+        const el: HTMLElement = fixture.nativeElement;
+        const table = findButton(el, 'exact query')!.closest('table')!;
+        const labels = () => Array.from(table.querySelectorAll('tbody td [aria-hidden="true"]'), (label) => label.textContent?.trim());
+        const kpis = en.searchConsole.kpis;
+        expect(labels()).toEqual([kpis.clicks, kpis.impressions, kpis.ctr, kpis.position]);
+        expect(table.querySelector('td .sr-only')?.textContent?.trim()).toBe(en.comparison.unavailable);
+        findButton(table, kpis.impressions)!.click();
+        await fixture.whenStable();
+        expect(table.querySelector('th[aria-sort="descending"]')?.textContent?.trim()).toBe(kpis.impressions);
+        findButton(el, '50')!.click();
+        await fixture.whenStable();
+        expect(findButton(el, '50')?.getAttribute('aria-pressed')).toBe('true');
+        expect(findButton(el, en.common.previous)?.disabled).toBe(true);
+        findButton(el, en.common.next)!.click();
+        await fixture.whenStable();
+        const order = { table: 'queries', limit: 50, sort: 'impressions', direction: 'desc' };
+        expect(performance).toHaveBeenLastCalledWith('site', 'overall', expect.any(Object), {}, { ...order, offset: 50 });
+        expect(findButton(el, en.common.next)?.disabled).toBe(true);
+        findButton(el, en.common.previous)!.click();
+        await fixture.whenStable();
+        expect(performance).toHaveBeenLastCalledWith('site', 'overall', expect.any(Object), {}, { ...order, offset: 0 });
+        findButton(el, en.searchConsole.explore.generativeAi)!.click();
+        await fixture.whenStable();
+        expect(findButton(el, en.searchConsole.explore.pages)?.getAttribute('aria-pressed')).toBe('true');
+        const reads = performance.mock.calls.length;
+        TestBed.inject(TranslocoService).setActiveLang('de');
+        await fixture.whenStable();
+        const ai = de.searchConsole.kpis;
+        expect(labels()).toEqual([ai.clicks, ai.impressions, ai.ctr]);
+        expect(table.querySelectorAll('th[scope="col"]')).toHaveLength(4);
+        expect(performance).toHaveBeenCalledTimes(reads);
+    });
+
     it('waits for a deliberate action on one exact page, omits the query and returns without reloading Explore', async () => {
         const goals = vi.spyOn(TestBed.inject(AnalyticsService), 'getGoals').mockReturnValue(of([]));
         const pending = new Subject<LandingReport>();
@@ -497,7 +589,7 @@ describe('Explore', () => {
         const fixture = TestBed.createComponent(SearchConsoleExplore);
         await fixture.whenStable();
         const el: HTMLElement = fixture.nativeElement;
-        const button = (name: string) => Array.from(el.querySelectorAll('button')).find((item) => item.textContent?.trim() === name);
+        const button = (name: string) => findButton(el, name);
         const labels = en.searchConsole.landings;
         expect(button(labels.open)).toBeUndefined();
         button('exact query')!.click();
@@ -539,9 +631,7 @@ describe('Explore', () => {
         await fixture.whenStable();
         const el: HTMLElement = fixture.nativeElement;
         const click = async (name: string) => {
-            Array.from(el.querySelectorAll('button'))
-                .find((item) => item.textContent?.trim() === name)!
-                .click();
+            findButton(el, name)!.click();
             await fixture.whenStable();
         };
         await click(en.searchConsole.explore.generativeAi);
@@ -570,7 +660,7 @@ describe('Explore', () => {
         await fixture.whenStable();
         const el: HTMLElement = fixture.nativeElement;
         const labels = en.searchConsole.explore;
-        const button = (name: string) => Array.from(el.querySelectorAll('button')).find((item) => item.textContent?.trim() === name)!;
+        const button = (name: string) => findButton(el, name)!;
         const click = async (name: string) => {
             button(name).click();
             await fixture.whenStable();
@@ -613,6 +703,51 @@ describe('Explore', () => {
         expect(el.querySelector('app-kpi-card')?.textContent).toContain(en.comparison.previousPeriod + ' · 0');
         expect(el.textContent).not.toContain(en.searchConsole.explore.noComparison);
         expect(el.querySelectorAll('app-kpi-card')[3].textContent).toContain('—');
+    });
+
+    it('keeps the known zero in the trend when missing dates rule out an overview', async () => {
+        performance.mockImplementation((_site, scope, range, _filters, options) => {
+            const result = snapshot(scope, range, options);
+            result.coverage = { ...result.coverage, covered_days: 1, empty_days: 1, missing_days: 6, partial: true };
+            result.overview = null;
+            result.series = [
+                { date: range.from, status: 'missing', metrics: null },
+                { date: range.to, status: 'empty', metrics: { clicks: 0, impressions: 0, ctr: null, average_position: null } }
+            ];
+            return of(result);
+        });
+        const fixture = TestBed.createComponent(SearchConsoleExplore);
+        await fixture.whenStable();
+        expect(fixture.nativeElement.querySelector('app-kpi-card')).toBeNull();
+        const chart: SeriesChart = fixture.debugElement.query(By.directive(SeriesChart)).componentInstance;
+        expect(chart.data().map((point) => point['clicks'])).toEqual([null, 0]);
+    });
+
+    it('hides the prior comparison if the local read fails after publication', async () => {
+        role(true);
+        const range = settledWeek();
+        status.mockReturnValue(of({ ...idle, max_date: range.to }));
+        refresh.mockReturnValue(of({ ...pending, start_date: range.from, end_date: range.to, state: 'succeeded', max_date: range.to }));
+        performance.mockImplementation((_site, scope, dates, _filters, options) => {
+            const result = snapshot(scope, dates, options);
+            result.previous = { from: '2026-05-25', to: '2026-05-31', overview: metrics };
+            return of(result);
+        });
+        const fixture = TestBed.createComponent(SearchConsoleExplore);
+        await fixture.whenStable();
+        const el: HTMLElement = fixture.nativeElement;
+        const previous = en.comparison.previousPeriod + ' · ';
+        expect(el.textContent).toContain(previous);
+        performance.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+        const start = Array.from(el.querySelectorAll('button')).find((button) => button.textContent?.includes(en.searchConsole.explore.refresh));
+        start!.click();
+        await fixture.whenStable();
+        expect(refresh).toHaveBeenCalledTimes(1);
+        expect(performance).toHaveBeenCalledTimes(3);
+        expect(el.textContent).toContain(en.searchConsole.states.partial);
+        expect(el.querySelectorAll('app-kpi-card')).toHaveLength(4);
+        expect(el.textContent).not.toContain(previous);
+        expect(el.textContent).toContain(en.searchConsole.explore.noComparison);
     });
 
     it('renders unavailable and empty days distinctly, excludes AI position and updates localized labels', async () => {

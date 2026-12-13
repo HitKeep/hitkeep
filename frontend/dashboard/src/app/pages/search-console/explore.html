@@ -30,20 +30,20 @@
         </div>
         <label for="explore-from" class="date-field">
             {{ 'searchConsole.explore.from' | transloco }}
-            <input pInputText type="date" [disabled]="sync.running()" id="explore-from" #start [value]="view.range().from" [max]="view.week.to" (change)="view.setRange({ from: start.value, to: view.range().to })" required />
+            <input pInputText type="date" [disabled]="sync.running()" id="explore-from" #start [value]="view.range().from" [max]="view.latestDay()" (change)="view.setRange({ from: start.value, to: view.range().to })" required />
         </label>
         <label for="explore-to" class="date-field">
             {{ 'searchConsole.explore.to' | transloco }}
-            <input pInputText type="date" [disabled]="sync.running()" id="explore-to" #end [value]="view.range().to" [max]="view.week.to" (change)="view.setRange({ from: view.range().from, to: end.value })" required />
+            <input pInputText type="date" [disabled]="sync.running()" id="explore-to" #end [value]="view.range().to" [max]="view.latestDay()" (change)="view.setRange({ from: view.range().from, to: end.value })" required />
         </label>
-        <button type="button" pButton severity="secondary" [outlined]="true" (click)="view.reload()" [disabled]="view.loading() || !view.valid()">
+        <button type="button" pButton severity="secondary" [outlined]="true" (click)="view.reload()" [disabled]="view.loading() || sync.running() || !view.valid()">
             <i class="pi pi-refresh" aria-hidden="true"></i>{{ 'searchConsole.explore.reload' | transloco }}
         </button>
     </div>
     @if (chips().length) {
     <p id="explore-scope-reset" class="text-sm text-muted-color">{{ 'searchConsole.explore.scopeReset' | transloco }}</p>
     } @if (!view.valid()) {
-    <p-message severity="warn">{{ 'searchConsole.explore.invalid' | transloco: { max: date(view.week.to) } }}</p-message>
+    <p-message severity="warn">{{ 'searchConsole.explore.invalid' | transloco: { max: date(view.latestDay()) } }}</p-message>
     } @if (ai()) {
     <p class="text-sm">{{ 'searchConsole.explore.ai' | transloco }}</p>
     } @if (target.manager) {
@@ -114,7 +114,7 @@
         <ng-container *ngTemplateOutlet="coverage; context: { $implicit: report.coverage }" />
         @if (unmatched()) {
         <p class="text-sm">{{ 'searchConsole.explore.unmatched' | transloco }}</p>
-        } @if (report.overview; as overview) {
+        } @let comparison = previous(); @if (report.overview; as overview) {
         <div class="grid gap-3 sm:grid-cols-2" [class]="ai() ? 'xl:grid-cols-3' : 'xl:grid-cols-4'">
             @for (metricColumn of metrics(); track metricColumn.key) {
             <app-kpi-card
@@ -122,18 +122,22 @@
                 [value]="metric(overview, metricColumn.key)"
                 class="min-w-0"
                 [attr.aria-description]="overview[metricColumn.key] === null ? ('comparison.unavailable' | transloco) : null"
-                [description]="report.previous ? ('comparison.previousPeriod' | transloco) + ' · ' + metric(report.previous.overview, metricColumn.key) : ''"
+                [description]="comparison ? ('comparison.previousPeriod' | transloco) + ' · ' + metric(comparison.overview, metricColumn.key) : ''"
             />
             }
         </div>
         <p class="text-sm text-muted-color">
-            @if (report.previous; as previous) { {{ 'comparison.previousPeriod' | transloco }} · {{ date(previous.from) }} – {{ date(previous.to) }} } @else { {{ 'searchConsole.explore.noComparison' | transloco }} }
+            @if (comparison) { {{ 'comparison.previousPeriod' | transloco }} · {{ date(comparison.from) }} – {{ date(comparison.to) }} } @else { {{ 'searchConsole.explore.noComparison' | transloco }} }
         </p>
+        } @else if (hasDailyMetrics()) {
+        <p role="status">{{ 'searchConsole.explore.noComparison' | transloco }}</p>
+        } @else {
+        <p role="status">{{ (report.coverage.covered_days ? 'table.noResults' : 'searchConsole.explore.unavailable') | transloco }}</p>
+        }
+        @if (hasDailyMetrics()) {
         <div class="surface-card rounded-xl border border-surface p-3">
             <app-series-chart [data]="points()" [series]="series()" [showZeroValues]="true" />
         </div>
-        } @else {
-        <p role="status">{{ (report.coverage.covered_days ? 'table.noResults' : 'searchConsole.explore.unavailable') | transloco }}</p>
         }
         <details class="text-sm">
             <summary class="cursor-pointer py-3 font-semibold">{{ 'searchConsole.explore.daily' | transloco }}</summary>
@@ -167,10 +171,10 @@
         </details>
     </section>
     } @let table = view.table();
-    <section class="surface-card flex min-w-0 flex-col gap-3 rounded-xl border border-surface p-3" [attr.aria-busy]="view.loading()" [attr.aria-label]="'table.groupBy' | transloco">
-        <div role="group" class="flex flex-wrap gap-1" [attr.aria-label]="'table.groupBy' | transloco" [attr.aria-describedby]="ai() ? 'explore-ai-filters' : null">
+    <section class="breakdown surface-card flex min-w-0 flex-col gap-3 rounded-xl border border-surface p-3" [attr.aria-busy]="view.loading()" [attr.aria-label]="'table.groupBy' | transloco">
+        <div role="group" class="flex flex-wrap gap-1.5" [attr.aria-label]="'table.groupBy' | transloco" [attr.aria-describedby]="ai() ? 'explore-ai-filters' : null">
             @for (name of dimensions; track name) {
-            <button type="button" pButton severity="secondary" size="small" [outlined]="table.table !== name" [attr.aria-pressed]="table.table === name" [disabled]="!view.canSelectTable(name)" (click)="view.selectTable(name)">
+            <button type="button" pButton severity="secondary" size="small" [outlined]="true" [attr.aria-pressed]="table.table === name" [disabled]="!view.canSelectTable(name)" (click)="view.selectTable(name)">
                 {{ 'searchConsole.explore.' + name | transloco }}
             </button>
             }
@@ -185,14 +189,15 @@
         <p id="explore-filter-hint" class="text-sm text-muted-color">{{ (table.table === 'appearance' ? 'searchConsole.explore.overlap' : 'searchConsole.explore.filter') | transloco }}</p>
 
         <div class="overflow-x-auto" tabindex="0" role="region" [attr.aria-label]="'searchConsole.explore.' + table.table | transloco">
-            <table>
+            <!-- Keep table semantics in browsers that infer roles from the narrow layout's display values. -->
+            <table role="table">
                 <caption class="sr-only">
                     {{ 'searchConsole.explore.' + table.table | transloco }}
                 </caption>
-                <thead>
-                    <tr>
+                <thead role="rowgroup">
+                    <tr role="row">
                         @for (column of headers(); track column.key) {
-                        <th scope="col" [attr.aria-sort]="table.sort === column.key ? (table.direction === 'asc' ? 'ascending' : 'descending') : null">
+                        <th role="columnheader" scope="col" [attr.aria-sort]="table.sort === column.key ? (table.direction === 'asc' ? 'ascending' : 'descending') : null">
                             <button type="button" (click)="sort(column.key)">
                                 {{ column.label | transloco }}
                                 <i aria-hidden="true" class="pi" [class]="table.sort === column.key ? (table.direction === 'asc' ? 'pi-sort-up' : 'pi-sort-down') : 'pi-sort-alt'"></i>
@@ -201,25 +206,41 @@
                         }
                     </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                     @if (view.page(); as page) { @for (row of rows(); track row.value) {
-                    <tr>
-                        <th scope="row">
+                    <tr role="row">
+                        <th role="rowheader" scope="row">
                             @if (row.filterable) {
-                            <button type="button" class="text-primary underline underline-offset-4" aria-describedby="explore-filter-hint" (click)="view.filter(table.table, row.value); filterAnchor.focus()">
-                                <bdi class="whitespace-pre-wrap">{{ row.value }}</bdi>
+                            <button
+                                type="button"
+                                class="row-filter"
+                                [attr.aria-label]="row.address ? row.value : null"
+                                [attr.title]="row.address ? row.value : null"
+                                aria-describedby="explore-filter-hint"
+                                (click)="view.filter(table.table, row.value); filterAnchor.focus()"
+                            >
+                                @if (row.address; as address) {
+                                <bdi dir="ltr" class="filter-value">{{ address.path }}</bdi>
+                                <bdi dir="ltr" class="page-host text-xs text-muted-color">{{ address.host }}</bdi>
+                                <bdi dir="ltr" class="page-url text-xs text-muted-color">{{ row.value }}</bdi>
+                                } @else {
+                                <bdi class="filter-value whitespace-pre-wrap">{{ row.value }}</bdi>
+                                }
                             </button>
                             } @else {
                             <bdi>{{ row.value }}</bdi>
                             }
                         </th>
                         @for (column of metrics(); track column.key) {
-                        <td>{{ metric(row, column.key) }} @if (row[column.key] === null) { <span class="sr-only">{{ 'comparison.unavailable' | transloco }}</span> }</td>
+                        <td role="cell">
+                            <span class="metric-label text-xs text-muted-color" aria-hidden="true">{{ column.label | transloco }}</span>
+                            {{ metric(row, column.key) }} @if (row[column.key] === null) { <span class="sr-only">{{ 'comparison.unavailable' | transloco }}</span> }
+                        </td>
                         }
                     </tr>
                     } @empty {
-                    <tr>
-                        <td [attr.colspan]="metrics().length + 1">
+                    <tr role="row">
+                        <td role="cell" [attr.colspan]="metrics().length + 1">
                             <span role="status">{{ (!page.coverage.covered_days ? 'searchConsole.explore.unavailable' : view.activeFilters().length ? 'table.noResults' : 'searchConsole.explore.empty') | transloco }}</span>
                         </td>
                     </tr>
@@ -230,14 +251,16 @@
         <div class="flex flex-wrap items-center gap-2">
             <div role="group" class="flex items-center gap-1" [attr.aria-label]="'searchConsole.explore.size' | transloco">
                 @for (limit of sizes; track limit) {
-                <button type="button" pButton size="small" severity="secondary" [outlined]="limit !== table.limit" [attr.aria-pressed]="limit === table.limit" (click)="view.changeTable({ limit })">{{ limit }}</button>
+                <button type="button" pButton size="small" severity="secondary" [outlined]="true" [attr.aria-pressed]="limit === table.limit" (click)="view.changeTable({ limit })">{{ limit }}</button>
                 }
             </div>
             <span class="ms-auto text-sm tabular-nums" role="status"> @if (view.page(); as page) { @if (page.rows.length) { {{ formats().count.format(page.offset + 1) }} – {{ formats().count.format(page.offset + page.rows.length) }} } } </span>
-            <button type="button" pButton severity="secondary" [outlined]="true" [disabled]="view.loading() || !table.offset" (click)="view.changeTable({ offset: table.offset - table.limit })">{{ 'common.previous' | transloco }}</button>
-            <button type="button" pButton severity="secondary" [outlined]="true" [disabled]="view.loading() || !view.page()?.has_more || table.offset + table.limit > 100000" (click)="view.changeTable({ offset: table.offset + table.limit })">
-                {{ 'common.next' | transloco }}
-            </button>
+            <div class="page-actions grid grid-cols-2 gap-2">
+                <button type="button" pButton severity="secondary" [outlined]="true" [disabled]="view.loading() || !table.offset" (click)="view.changeTable({ offset: table.offset - table.limit })">{{ 'common.previous' | transloco }}</button>
+                <button type="button" pButton severity="secondary" [outlined]="true" [disabled]="view.loading() || !view.page()?.has_more || table.offset + table.limit > 100000" (click)="view.changeTable({ offset: table.offset + table.limit })">
+                    {{ 'common.next' | transloco }}
+                </button>
+            </div>
         </div>
     </section>
     } @else {
@@ -248,7 +271,7 @@
 <ng-template #coverage let-data>
     <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-color">
         <strong>{{ 'searchConsole.explore.coverage' | transloco: { days: data.covered_days, missing: data.missing_days, unsupported: data.unsupported_days, empty: data.empty_days } }}</strong>
-        @if (data.last_imported_at) {
+        @if (data.last_imported_at && data.last_imported_at !== data.last_published_at) {
         <span>{{ 'searchConsole.explore.imported' | transloco }} {{ timestamp(data.last_imported_at) }}</span>
         } @if (data.last_published_at) {
         <span>{{ 'searchConsole.explore.published' | transloco }} {{ timestamp(data.last_published_at) }}</span>
