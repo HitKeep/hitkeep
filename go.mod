@@ -92,7 +92,6 @@ require (
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/fxamacker/cbor/v2 v2.10.0 // indirect
-	github.com/go-jose/go-jose/v3 v3.0.5 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
@@ -191,3 +190,7 @@ require (
 )
 
 tool github.com/air-verse/air
+
+// Scoped JOSE v4 backport for v0.49.0. Remove when Ory releases the
+// migration (ory/fosite#892). JOSE v3 has no fix for GO-2026-6810.
+replace github.com/ory/fosite v0.49.0 => github.com/mrchypark/fosite v0.49.0-goauthy.1
