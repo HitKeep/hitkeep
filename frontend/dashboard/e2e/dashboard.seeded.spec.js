@@ -939,15 +939,32 @@ for (const mobile of [false, true]) {
 
             await expect(chart.getByRole("button", { name: mobile ? "Diagramm prüfen" : "Inspect chart" })).toHaveCount(0);
             const inspect = chart.getByRole("application");
-            await pageviews.press("Shift+Tab");
+            const lastToggle = chart.locator("app-chart-legend button").last();
+            await lastToggle.press("Tab");
             await expect(inspect).toBeFocused();
             await inspect.press("ArrowRight");
             await expect(chart.getByRole("status")).toContainText(mobile ? "Vorheriger Zeitraum" : "Previous period");
             await inspect.press("Escape");
             await expect(tooltip).toBeHidden();
             await expect(inspect).toBeFocused();
+            await inspect.press("Shift+Tab");
+            await expect(lastToggle).toBeFocused();
+            await lastToggle.press("Tab");
+            await inspect.press("End");
+            await expect(inspect).toBeFocused();
+            await inspect.press("Escape");
             await inspect.press("Tab");
-            await expect(pageviews).toBeFocused();
+            const style = chart.getByRole("radiogroup");
+            await expect(style.getByRole("radio", { checked: true })).toBeFocused();
+            const original = await style.getByRole("radio", { checked: true }).inputValue();
+            await page.keyboard.press("ArrowRight");
+            await expect(style.getByRole("radio", { checked: true })).not.toHaveValue(original);
+            const values = chart.getByRole("button", { name: mobile ? "Werte" : "Values", exact: true });
+            await values.click();
+            await expect(values).toHaveAttribute("aria-expanded", "true");
+            await expect(chart.locator("dl")).not.toHaveCount(0);
+            await values.click();
+            await expect(values).toHaveAttribute("aria-expanded", "false");
         });
     });
 }

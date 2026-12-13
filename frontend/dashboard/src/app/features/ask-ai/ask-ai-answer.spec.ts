@@ -91,7 +91,7 @@ describe('AskAIAnswer charts', () => {
         fixture.detectChanges();
         expect(button.getAttribute('aria-pressed')).toBe('false');
         expect(plot(chart).options.legend.selected).toEqual({ Visits: false, Pageviews: true });
-        expect(page.querySelector('summary')!.textContent).toContain(de.askAi.viewChartData);
+        expect(page.querySelector('app-chart-toolbar button')!.textContent).toContain(de.common.chartDesign.values);
 
         const replacement = traffic('line');
         render(replacement);
@@ -101,8 +101,13 @@ describe('AskAIAnswer charts', () => {
 
     it('gives repeated series names independent legend targets and matching column labels', () => {
         const chart = traffic('bar');
-        chart.series = [{ key: 'sessions', label: 'Count' }, { key: 'views', label: 'Count' }];
+        chart.series = [
+            { key: 'sessions', label: 'Count' },
+            { key: 'views', label: 'Count' }
+        ];
         render(chart);
+        page.querySelector<HTMLButtonElement>('app-chart-toolbar button')!.click();
+        fixture.detectChanges();
         const labels = plot(chart).series.map((series) => series.label);
         expect(labels).toEqual(['Count (sessions)', 'Count (views)']);
         expect(Array.from(page.querySelectorAll('thead th'), (cell) => cell.textContent?.trim())).toEqual(['Day', ...labels]);
@@ -110,11 +115,12 @@ describe('AskAIAnswer charts', () => {
 
     it('labels the scrollable alternative with the chart title and preserves column order, units, zero and gaps', () => {
         render(traffic('line'));
-        const details = page.querySelector('details')!;
-        expect(details.open).toBe(false);
-        details.querySelector('summary')!.click();
-        expect(details.open).toBe(true);
-        const region = details.querySelector<HTMLElement>('[role="region"]')!;
+        const details = page.querySelector<HTMLButtonElement>('app-chart-toolbar button')!;
+        expect(details.getAttribute('aria-expanded')).toBe('false');
+        details.click();
+        fixture.detectChanges();
+        expect(details.getAttribute('aria-expanded')).toBe('true');
+        const region = page.querySelector<HTMLElement>('[role="region"]')!;
         expect(region.getAttribute('aria-label')).toBe('Traffic');
         region.focus();
         expect(document.activeElement).toBe(region);

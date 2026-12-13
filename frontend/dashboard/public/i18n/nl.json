@@ -107,7 +107,9 @@
     },
     "chartZoom": {
         "hint": "Sleep over minstens twee intervallen in de grafiek. Druk op Escape om te annuleren.",
-        "reset": "Zoom herstellen"
+        "reset": "Zoom herstellen",
+        "keyboard": "Houd Shift ingedrukt en gebruik ← of → om een periode te kiezen.",
+        "apply": "Enter om in te zoomen · Esc om te annuleren"
     },
     "nav": {
         "palettePages": "Pagina’s en instellingen",
@@ -1053,7 +1055,9 @@
             "label": "Grafiekstijl",
             "area": "Vlak",
             "line": "Lijn",
-            "bar": "Balken"
+            "bar": "Balken",
+            "values": "Waarden",
+            "last": "Houd ten minste één reeks zichtbaar"
         },
         "switchToDarkModeAria": "Schakel over naar de donkere modus",
         "switchToLightModeAria": "Schakel over naar de lichtmodus",
@@ -3734,7 +3738,7 @@
         "relativeChange": "Relatieve verandering",
         "percentagePoints": "{{value}} procentpunt",
         "pointUnavailable": "Geen zichtbare waarden op dit punt.",
-        "inspectChartHint": "Gebruik de pijltjes links en rechts om tussen punten te bewegen. Druk op Escape om te sluiten."
+        "inspectChartHint": "Gebruik ← en → voor de waarden, Home of End om te springen en Esc om te sluiten."
     },
     "events": {
         "setup": {
@@ -4338,7 +4342,9 @@
             "requestSources": "Gemeten AI-hits en verzoeken uit logboeken",
             "daily": "Dagelijkse siteactiviteit",
             "unavailable": "Siteactiviteit niet beschikbaar",
-            "partial": "De totalen tellen alleen beschikbare dagen mee."
+            "partial": "De totalen tellen alleen beschikbare dagen mee.",
+            "solo": "Apart",
+            "soloHint": "Deze waarde gebruikt een andere schaal en wordt apart getoond."
         }
     },
     "ecommerce": {

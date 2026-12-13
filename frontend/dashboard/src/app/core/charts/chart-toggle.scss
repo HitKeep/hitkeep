@@ -1,0 +1,86 @@
+// Shared by chart legends, report overlays and the metric cards in Search Console.
+.hk-chart-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.375rem 0.75rem;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 2.5rem;
+    text-align: start;
+    overflow-wrap: anywhere;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    cursor: pointer;
+    border: 1px solid var(--p-content-border-color);
+    border-radius: var(--p-border-radius-md);
+    background: var(--p-content-background);
+    color: var(--p-text-color);
+
+    .hk-chart-key {
+        flex: none;
+        width: 0.875rem;
+        height: 0.875rem;
+        border: 2px solid var(--series);
+        border-radius: 50%;
+    }
+
+    .hk-chart-key.dashed,
+    .hk-chart-key.dotted {
+        width: 1.25rem;
+        height: 0;
+        border-width: 0;
+        border-block-start: 3px dashed var(--series);
+        border-radius: 0;
+    }
+
+    .hk-chart-key.dotted {
+        border-block-start-style: dotted;
+    }
+
+    &[aria-pressed="true"] {
+        background: color-mix(in srgb, var(--series) 9%, var(--p-content-background));
+        border-color: var(--series);
+        box-shadow: inset 0 0 0 1px var(--series);
+
+        .hk-chart-key {
+            &:not(.dashed, .dotted) {
+                background: var(--series);
+            }
+            box-shadow: inset 0 0 0 1px var(--p-content-background);
+        }
+    }
+
+    &[aria-pressed="false"] .hk-chart-key:is(.dashed, .dotted) {
+        border-color: var(--p-text-muted-color);
+    }
+    &[aria-pressed="false"]:has(.hk-chart-key:is(.dashed, .dotted)) {
+        color: var(--p-text-muted-color);
+    }
+    &:enabled:not([aria-disabled="true"]):hover {
+        background: color-mix(in srgb, var(--series) 15%, var(--p-content-background));
+    }
+    &:disabled {
+        color: var(--p-text-muted-color);
+    }
+    &:disabled,
+    &[aria-disabled="true"] {
+        cursor: default;
+    }
+    &:focus-visible {
+        outline: 2px solid var(--p-primary-color);
+        outline-offset: 2px;
+    }
+    @media (pointer: coarse) {
+        min-height: 2.75rem;
+    }
+    @media (forced-colors: active) {
+        &[aria-pressed="true"] {
+            border-color: Highlight;
+        }
+        &[aria-pressed="true"] .hk-chart-key {
+            background: Highlight;
+            forced-color-adjust: none;
+        }
+    }
+}

@@ -55,6 +55,7 @@ describe('SeriesChart', () => {
                 TranslocoTestingModule.forRoot({
                     langs: {
                         en: {
+                            common: { previous: 'Previous' },
                             comparison: {
                                 baseline: 'Comparison period',
                                 baselineSeries: '{{metric}} (comparison)',
@@ -178,6 +179,88 @@ describe('SeriesChart', () => {
         expect(frame.series.find((series) => series.data.length > 0)).toBeUndefined();
         expect(merge.xAxis.data.length).toBe(2);
         expect(merge.series.find((series) => series.name === 'Events')?.data).toEqual([5, 9]);
+    });
+
+    it('keeps one available series visible and restores the current one if the comparison disappears', async () => {
+        fixture.componentRef.setInput('data', [{ time: '2026-07-01', count: 5 }]);
+        fixture.componentRef.setInput('comparisonData', [{ time: '2026-06-30', count: 3 }]);
+        fixture.componentRef.setInput('series', [{ key: 'count', label: 'Events', color: '#2563eb' }]);
+        fixture.detectChanges();
+        await expect.poll(() => component['chartInstance']()).toBeTruthy();
+        fixture.detectChanges();
+        const [current, previous] = fixture.nativeElement.querySelectorAll('app-chart-legend button') as NodeListOf<HTMLButtonElement>;
+        expect(current.getAttribute('aria-disabled')).toBe('true');
+        expect(current.disabled).toBe(false);
+        current.click();
+        fixture.detectChanges();
+        expect(current.getAttribute('aria-pressed')).toBe('true');
+        previous.click();
+        fixture.detectChanges();
+        current.click();
+        fixture.detectChanges();
+        expect(previous.getAttribute('aria-disabled')).toBe('true');
+        expect(current.getAttribute('aria-pressed')).toBe('false');
+        fixture.nativeElement.querySelector('input[value="bar"]').click();
+        fixture.detectChanges();
+        expect(current.getAttribute('aria-pressed')).toBe('false');
+        fixture.componentRef.setInput('comparisonData', []);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('app-chart-legend button')).toBeNull();
+        expect(component['hiddenSeries']().has('count')).toBe(false);
+        expect(tooltipFormatter()([{ dataIndex: 0, seriesId: 'count' }]).textContent).toContain('Events: 5');
+    });
+
+    it('lets a touch reader inspect a missing point and a measured zero and return to Values', () => {
+        fixture.componentRef.setInput('data', [
+            { time: '2026-07-01', ms: null },
+            { time: '2026-07-02', ms: 0 }
+        ]);
+        fixture.componentRef.setInput('series', [{ key: 'ms', label: 'INP', color: '#2563eb' }]);
+        fixture.componentRef.setInput('showZeroValues', true);
+        fixture.componentRef.setInput('valueFormatter', (value: number) => value + ' ms');
+        fixture.detectChanges();
+        const values = fixture.nativeElement.querySelector('app-chart-toolbar button') as HTMLButtonElement;
+        values.click();
+        fixture.detectChanges();
+        expect(values.getAttribute('aria-expanded')).toBe('true');
+        expect(fixture.nativeElement.querySelector('dd').textContent).toContain('0 ms');
+        const back = fixture.nativeElement.querySelector('button[aria-label="Previous"]') as HTMLButtonElement;
+        back.click();
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('dd')).toBeNull();
+        expect(fixture.nativeElement.textContent).toContain('Jul 1, 2026');
+        back.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        fixture.detectChanges();
+        expect(values.getAttribute('aria-expanded')).toBe('false');
+        expect(document.activeElement).toBe(values);
+    });
+
+    it('previews and cancels or applies a range from the keyboard without a mouse', () => {
+        pointer.next({ matches: false });
+        fixture.componentRef.setInput(
+            'data',
+            ['2026-07-01', '2026-07-02', '2026-07-03', '2026-07-04'].map((time) => ({ time, count: 1 }))
+        );
+        fixture.componentRef.setInput('series', [{ key: 'count', label: 'Events', color: '#2563eb' }]);
+        fixture.componentRef.setInput('zoomEnabled', true);
+        fixture.componentRef.setInput('currentPeriod', { from: '2026-07-01T00:00:00.000Z', to: '2026-07-04T23:59:59.999Z' });
+        const zoom = vi.fn();
+        component.rangeZoom.subscribe(zoom);
+        fixture.detectChanges();
+        const plot = fixture.nativeElement.querySelector('[aria-keyshortcuts]') as HTMLElement;
+        const press = (key: string, shiftKey = false) => plot.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true }));
+        plot.focus();
+        press('Home');
+        press('ArrowRight', true);
+        fixture.detectChanges();
+        expect(component['keyboardLabel']()).toBeTruthy();
+        press('Escape');
+        press('Enter');
+        expect(zoom).not.toHaveBeenCalled();
+        press('End');
+        press('ArrowLeft', true);
+        press('Enter');
+        expect(zoom).toHaveBeenCalledExactlyOnceWith({ from: '2026-07-03T00:00:00.000Z', to: '2026-07-04T23:59:59.999Z' });
     });
 
     it('zooms on a primary mouse drag, cancels on Escape or touch and follows pointer availability', async () => {
