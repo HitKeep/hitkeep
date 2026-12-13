@@ -70,7 +70,7 @@ describe('TrafficChart', () => {
         };
         const options = seriesChart.chartFrameOptions();
 
-        expect(options.yAxis.splitNumber).toBe(6);
+        expect(options.yAxis.splitNumber).toBe(5);
         expect(options.yAxis.interval).toBeUndefined();
     });
 

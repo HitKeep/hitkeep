@@ -642,12 +642,13 @@ describe('SeriesChart', () => {
 
         it('offers the add button only to people who can write notes', () => {
             fixture.detectChanges();
-            expect(fixture.debugElement.query(By.css('p-button'))).toBeNull();
+            expect(fixture.debugElement.query(By.css('.chart-note-button button'))).toBeNull();
 
             notes.canWrite.set(true);
             fixture.detectChanges();
-            fixture.debugElement.query(By.css('p-button button')).nativeElement.click();
-            expect(notes.open).toHaveBeenCalledWith({ startsAt: new Date('2026-07-03T00:00:00Z'), endsAt: null, body: '', granularity: 'day' }, expect.any(HTMLButtonElement));
+            const trigger: HTMLButtonElement = fixture.debugElement.query(By.css('.chart-note-button button')).nativeElement;
+            trigger.click();
+            expect(notes.open).toHaveBeenCalledWith({ startsAt: new Date('2026-07-03T00:00:00Z'), endsAt: null, body: '', granularity: 'day' }, trigger);
         });
 
         it('opens a clicked marker while drag-to-zoom is available', () => {
