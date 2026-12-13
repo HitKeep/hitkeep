@@ -2,6 +2,15 @@ const { test, expect } = require("playwright/test");
 const { login, E2E_SHARE_TOKEN } = require("./support/auth");
 const { enableAskAIForBootstrap } = require("./support/ask-ai");
 
+test("system status keeps the refresh controls in view on a narrow phone", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 840 });
+    await login(page, "/admin/status");
+    const actions = page.locator("app-system-status-card").getByRole("button", { name: "Refresh status" });
+    await expect(actions.first()).toBeVisible();
+    const bounds = await actions.evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().right));
+    expect(Math.max(...bounds)).toBeLessThanOrEqual(320);
+});
+
 async function screenshot(page, info, name) {
     const path = info.outputPath(`${name}.png`);
     await expect(page.locator("main p-skeleton")).toHaveCount(0);
