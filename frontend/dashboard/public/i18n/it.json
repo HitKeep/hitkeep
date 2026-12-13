@@ -3893,7 +3893,7 @@
             "tested": "Test riuscito. Le credenziali non sono ancora state salvate.",
             "saved": "Connessione verificata e salvata.",
             "removed": "Connessione rimossa da HitKeep.",
-            "unreadable": "HitKeep non riesce a leggere le credenziali salvate. Chiedi all’amministratore di ripristinare il valore originale di HITKEEP_JWT_SECRET. La disconnessione elimina la connessione locale e non recupera la chiave.",
+            "unreadable": "HitKeep non riesce a leggere le credenziali. Chiedi di verificare HITKEEP_JWT_SECRET prima di disconnetterti. Una modifica ha effetto sugli altri team. La disconnessione elimina le credenziali salvate per questo team.",
             "cloudUnreadable": "HitKeep non riesce a leggere le credenziali salvate. Contatta il supporto di HitKeep. La disconnessione elimina la connessione locale e non recupera la chiave.",
             "markets": {
                 "load": "Carica mercati",
@@ -3907,7 +3907,7 @@
                 "chatGPT": "ChatGPT"
             },
             "errors": {
-                "encryption": "Chiedi all’amministratore di configurare un valore persistente di almeno 32 byte per HITKEEP_JWT_SECRET o di ripristinare la chiave originale.",
+                "encryption": "Chiedi a chi amministra il server di verificare che HITKEEP_JWT_SECRET sia persistente e lungo almeno 32 byte. Una modifica ha effetto sulle sessioni e sugli altri team.",
                 "cloudEncryption": "HitKeep non riesce a cifrare le credenziali API. Contatta il supporto di HitKeep.",
                 "login": "Inserisci un login API di massimo 256 byte, senza due punti, caratteri di controllo o spazi iniziali o finali.",
                 "password": "Inserisci una password API di massimo 512 byte, senza caratteri di controllo o spazi iniziali o finali.",

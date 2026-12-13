@@ -3893,7 +3893,7 @@
             "tested": "Test erfolgreich. Die Zugangsdaten wurden noch nicht gespeichert.",
             "saved": "Verbindung geprüft und gespeichert.",
             "removed": "Verbindung aus HitKeep entfernt.",
-            "unreadable": "HitKeep kann die gespeicherten Zugangsdaten nicht lesen. Bitte die Administration, das ursprüngliche HITKEEP_JWT_SECRET wiederherzustellen. Beim Trennen wird die lokale Verbindung gelöscht. Der Schlüssel lässt sich so nicht wiederherstellen.",
+            "unreadable": "HitKeep kann die Zugangsdaten nicht lesen. Lass HITKEEP_JWT_SECRET vor dem Trennen prüfen. Eine Änderung betrifft andere Teams. Beim Trennen werden die gespeicherten Zugangsdaten dieses Teams gelöscht.",
             "cloudUnreadable": "HitKeep kann die gespeicherten Zugangsdaten nicht lesen. Wende dich an den HitKeep-Support. Beim Trennen wird die lokale Verbindung gelöscht. Der Schlüssel lässt sich so nicht wiederherstellen.",
             "markets": {
                 "load": "Märkte laden",
@@ -3907,7 +3907,7 @@
                 "chatGPT": "ChatGPT"
             },
             "errors": {
-                "encryption": "Bitte die Administration, ein dauerhaftes HITKEEP_JWT_SECRET mit mindestens 32 Byte einzurichten oder den ursprünglichen Schlüssel wiederherzustellen.",
+                "encryption": "Lass prüfen, ob HITKEEP_JWT_SECRET dauerhaft gesetzt und mindestens 32 Byte lang ist. Eine Änderung betrifft Sitzungen und andere Teams.",
                 "cloudEncryption": "HitKeep kann die API-Zugangsdaten nicht verschlüsseln. Wende dich an den HitKeep-Support.",
                 "login": "Gib einen API-Login mit maximal 256 Byte ein. Doppelpunkte, Steuerzeichen und Leerzeichen am Anfang oder Ende sind nicht erlaubt.",
                 "password": "Gib ein API-Passwort mit maximal 512 Byte ein. Steuerzeichen und Leerzeichen am Anfang oder Ende sind nicht erlaubt.",

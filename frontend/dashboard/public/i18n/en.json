@@ -3893,7 +3893,7 @@
             "tested": "Test passed. Credentials have not been saved.",
             "saved": "Connection verified and saved.",
             "removed": "Connection removed from HitKeep.",
-            "unreadable": "HitKeep cannot read the saved credentials. Ask your administrator to restore the original HITKEEP_JWT_SECRET. Disconnecting deletes the local connection and cannot recover the key.",
+            "unreadable": "HitKeep cannot read these credentials. Ask your administrator to check HITKEEP_JWT_SECRET before disconnecting. Changing it affects other teams. Disconnecting deletes this team’s saved credentials.",
             "cloudUnreadable": "HitKeep cannot read the saved credentials. Contact HitKeep support. Disconnecting deletes the local connection and cannot recover the key.",
             "markets": {
                 "load": "Load markets",
@@ -3907,7 +3907,7 @@
                 "chatGPT": "ChatGPT"
             },
             "errors": {
-                "encryption": "Ask your administrator to configure a persistent HITKEEP_JWT_SECRET of at least 32 bytes or restore the original key.",
+                "encryption": "Ask your administrator to check that HITKEEP_JWT_SECRET is persistent and at least 32 bytes. Changing it affects sessions and other teams.",
                 "cloudEncryption": "HitKeep cannot encrypt API credentials. Contact HitKeep support.",
                 "login": "Enter an API login of up to 256 bytes without colons, control characters or spaces at either end.",
                 "password": "Enter an API password of up to 512 bytes without control characters or spaces at either end.",
