@@ -7,7 +7,7 @@ const STREAM_TIMEOUT_MS = 15_000;
 
 test.describe("realtime smoke", () => {
     test("opens the seeded site stream and refreshes dashboard analytics after a live definition change", async ({ page }) => {
-        const realtimeRequests = collectRealtimeRequests(page);
+        const realtimeStreams = collectRealtimeStreams(page);
         const analyticsResponses = collectAnalyticsResponses(page);
 
         await login(page, "/dashboard");
@@ -17,7 +17,8 @@ test.describe("realtime smoke", () => {
         await selectSeededSite(page, site.domain);
         await expect(page.getByText("Latest Hits")).toBeVisible();
 
-        await expect.poll(() => realtimeRequests.some((url) => url.includes(`/api/sites/${site.id}/realtime`)), { timeout: STREAM_TIMEOUT_MS }).toBeTruthy();
+        // The server flushes the stream headers after subscription. A request alone can race the goal change.
+        await expect.poll(() => realtimeStreams.some((path) => path.endsWith(`/api/sites/${site.id}/realtime`)), { timeout: STREAM_TIMEOUT_MS }).toBeTruthy();
 
         const goalName = `Realtime smoke ${Date.now()}`;
 
@@ -86,15 +87,14 @@ async function deleteGoalByName(page, siteID, name) {
     expect([200, 404]).toContain(deleteResponse.status());
 }
 
-function collectRealtimeRequests(page) {
-    const requests = [];
-    page.on("request", (request) => {
-        const url = request.url();
-        if (url.includes("/api/sites/") && url.includes("/realtime")) {
-            requests.push(url);
+function collectRealtimeStreams(page) {
+    const streams = [];
+    page.on("response", (response) => {
+        if (response.ok() && response.headers()["content-type"]?.startsWith("text/event-stream")) {
+            streams.push(new URL(response.url()).pathname);
         }
     });
-    return requests;
+    return streams;
 }
 
 function collectAnalyticsResponses(page) {
@@ -111,13 +111,14 @@ function collectAnalyticsResponses(page) {
 
     page.on("response", (response) => {
         const kind = analyticsKind(response.url(), siteID);
-        if (!kind || response.request().method() !== "GET") {
+        const startedAt = requestStartedAt.get(response.request());
+        if (!kind || startedAt === undefined) {
             return;
         }
 
         responses.push({
             kind,
-            startedAt: requestStartedAt.get(response.request()) || Date.now(),
+            startedAt,
             status: response.status()
         });
     });
