@@ -1,48 +1,17 @@
 package takeout
 
 import (
-	"context"
 	"fmt"
-	"maps"
-	"slices"
 
 	duckdb "github.com/duckdb/duckdb-go/v2"
-	"github.com/google/uuid"
 
 	"hitkeep/database"
 )
 
-// A multi-store COPY can outlive a transfer, a remap (even to the same
-// property), a permission change or a retention cutoff. Check the exact
-// selected mappings once more after the last COPY, before returning any file.
-func (s *TakeoutService) validateSearchConsoleMappings(ctx context.Context, sources []takeoutStoreSource) error {
-	var userID *uuid.UUID
-	selected := make(map[uuid.UUID]database.SearchConsoleTakeoutMapping)
-	for _, source := range sources {
-		if source.Source.UserID != nil {
-			userID = source.Source.UserID
-		}
-		for _, m := range source.Source.SearchConsole {
-			selected[m.SiteID] = m
-		}
-	}
-	if len(selected) == 0 {
-		return nil
-	}
-	current, err := s.store.SearchConsoleTakeoutMappings(ctx, userID, slices.Collect(maps.Keys(selected)))
-	if err != nil {
-		return fmt.Errorf("recheck Search Console takeout mappings: %w", err)
-	}
-	if !maps.Equal(current, selected) {
-		return database.ErrGoogleSearchConsoleMappingChanged
-	}
-	return nil
-}
-
 // Bind parallel arrays as one relation per logical store. Neither property
 // text nor report dimensions become SQL. V1 has no mapping revision and
 // cannot distinguish an earlier authorization of the very same property.
-func searchConsoleTakeoutSelect(mappings []database.SearchConsoleTakeoutMapping, spreadsheet bool) (string, []any) {
+func searchConsoleTakeoutSelect(mappings []database.TakeoutSite, spreadsheet bool) (string, []any) {
 	sites := make([]duckdb.UUID, len(mappings))
 	revisions := make([]duckdb.UUID, len(mappings))
 	properties := make([]string, len(mappings))
