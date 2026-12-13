@@ -1,13 +1,14 @@
 import { agentSetupPrompt } from '@components/agent-setup-pill/agent-setup-pill';
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { compatForm } from '@angular/forms/signals/compat';
 import { Site, SiteTrackingDomainOptions } from '@models/analytics.types';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { TranslocoDatePipe } from '@jsverse/transloco-locale';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { FieldsetModule } from '@openng/optimus-ui/fieldset';
 import { MessageModule } from '@openng/optimus-ui/message';
@@ -16,6 +17,7 @@ import { SelectButtonModule } from '@openng/optimus-ui/selectbutton';
 import { TagModule } from '@openng/optimus-ui/tag';
 import { ToggleSwitchModule } from '@openng/optimus-ui/toggleswitch';
 import { SiteService, SiteTrackingStatus } from '@features/sites/services/site.service';
+import { SiteAnnotationsService } from '@features/annotations/site-annotations.service';
 import { CodeBlock } from '@components/code-block/code-block';
 import { CopyControl } from '@components/copy-control/copy-control';
 import { DocsLink, DocsLinkVariant } from '@components/docs-link/docs-link';
@@ -26,7 +28,7 @@ import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { DISCLOSURE_FIELDSET_DESIGN_TOKENS } from '@core/theme/hitkeep-preset';
 import { browserAbsoluteAppUrl } from '@core/interceptors/base-path.interceptor';
-import { Subject, catchError, exhaustMap, finalize, interval, merge, of, takeUntil, takeWhile, timeout, timer } from 'rxjs';
+import { Subject, catchError, exhaustMap, finalize, interval, map, merge, of, takeUntil, takeWhile, timeout, timer } from 'rxjs';
 
 interface TrackingDomainSelectOption {
     label: string;
@@ -37,6 +39,16 @@ const INSTALL_METHODS = ['script', 'npm', 'cloudflare-worker', 'wordpress', 'ser
 const STATUS_POLL_INTERVAL = 3000;
 const STATUS_POLL_WINDOW = 120000;
 const STATUS_REQUEST_TIMEOUT = 15000;
+
+function newerPageview(current?: string, previous?: string): boolean {
+    if (!current || !previous) return !!current;
+    const elapsed = Date.parse(current) - Date.parse(previous);
+    if (elapsed !== 0) return elapsed > 0;
+
+    // Two recorded pageviews can fall within the same JavaScript millisecond.
+    const fraction = (time: string) => Number(time.match(/\.\d+/)?.[0] ?? 0);
+    return fraction(current) > fraction(previous);
+}
 
 /** The supported ways to get data into HitKeep. */
 export type InstallMethod = (typeof INSTALL_METHODS)[number];
@@ -84,6 +96,7 @@ const INSTALL_LINKS: Record<InstallMethod, readonly InstallLink[]> = {
         DocsLink,
         RelativeDateTime,
         SettingsCard,
+        TranslocoDatePipe,
         TranslocoPipe
     ],
     templateUrl: './site-tracking-settings.html',
@@ -91,22 +104,35 @@ const INSTALL_LINKS: Record<InstallMethod, readonly InstallLink[]> = {
     changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class SiteTrackingSettings {
+    private readonly annotations = inject(SiteAnnotationsService);
     private siteService = inject(SiteService);
-    private destroyRef = inject(DestroyRef);
     private document = inject(DOCUMENT);
     private transloco = inject(TranslocoService);
     protected readonly assistants = inject(DashboardBootstrapService).assistants;
     site = input.required<Site | null>();
-    private readonly manualStatusRefresh = new Subject<void>();
+    private readonly siteId = computed(() => this.site()?.id);
+    private readonly manualStatusRefresh = new Subject<'manual'>();
+    protected readonly polling = signal(false);
+    protected readonly timestampFormat = { dateStyle: 'medium', timeStyle: 'long' } as const;
+    protected readonly checkedAt = signal<string | null>(null);
+    protected readonly comparison = signal<'newer' | 'unchanged' | null>(null);
     protected readonly statusResult = signal<SiteTrackingStatus | 'unavailable' | null>(null);
     protected readonly trackingStatus = computed(() => {
         const result = this.statusResult();
         return result === 'unavailable' ? null : result;
     });
+    protected readonly observations = computed(() => {
+        const status = this.trackingStatus();
+        return [
+            { key: 'firstHit', at: status?.first_hit_at },
+            { key: 'lastHit', at: status?.last_hit_at },
+            { key: 'lastEvent', at: status?.last_event_at, name: status?.last_event_name },
+            { key: 'automaticEvent', at: status?.last_automatic_event_at, name: status?.last_automatic_event_name }
+        ];
+    });
     protected isLoadingStatus = signal(false);
     protected trackingDomainOptions = signal<SiteTrackingDomainOptions | null>(null);
     protected isLoadingTrackingDomains = signal(false);
-    private domainOptionsRequestID = 0;
     /** The instance's own tracker URL. Derived from `<base href>`, which never changes. */
     private readonly defaultTrackerURL = browserAbsoluteAppUrl(this.document, '/hk.js');
     protected readonly trackingDomainControl = new FormControl<string | null>(null);
@@ -132,6 +158,7 @@ export class SiteTrackingSettings {
 
     protected readonly installMethod = signal<InstallMethod>('script');
     protected readonly verifierExpanded = signal(false);
+    protected readonly canMarkChange = computed(() => this.annotations.canWrite() && this.annotations.siteId() === this.site()?.id);
 
     protected statusLabelKey = computed(() => `sites.tracking.verifier.status.${this.trackingStatus()?.status ?? 'waiting'}`);
     protected activeTrackingDomains = computed(() => (this.trackingDomainOptions()?.domains ?? []).filter((domain) => domain.active));
@@ -151,10 +178,10 @@ export class SiteTrackingSettings {
         }
         return this.trackingDomainOptions()?.default_url || this.defaultTrackerURL;
     });
-    protected statusSeverity = computed<'success' | 'warn' | 'secondary' | 'danger'>(() => {
+    protected statusSeverity = computed<'info' | 'warn' | 'secondary' | 'danger'>(() => {
         switch (this.trackingStatus()?.status) {
             case 'live':
-                return 'success';
+                return 'info';
             case 'dormant':
                 return 'warn';
             case 'domain_mismatch':
@@ -186,6 +213,8 @@ export class SiteTrackingSettings {
      * script filename rather than recomputing, so subdirectory installs keep their prefix.
      */
     protected readonly trackerHostURL = computed(() => this.snippetScriptURL().replace(/\/hk\.js$/, ''));
+
+    protected readonly pageviewURL = computed(() => (this.installMethod() === 'cloudflare-worker' ? '/hk/ingest' : this.trackerHostURL() + '/ingest'));
 
     protected readonly snippetCode = computed(() => {
         const scriptURL = this.snippetScriptURL();
@@ -284,40 +313,76 @@ export const onRequest: PagesFunction<Env> = (context) =>
 
     constructor() {
         effect((onCleanup) => {
-            const site = this.site();
-            this.statusResult.set(null);
-            this.trackingDomainOptions.set(null);
-            this.trackingDomainControl.setValue(null);
-            if (!site) {
-                return;
-            }
+            const siteId = this.siteId();
+            untracked(() => {
+                this.installMethod.set('script');
+                this.verifierExpanded.set(false);
+                for (const control of Object.values(this.trackingFormModel())) control.reset();
+                this.trackingDomainControl.reset();
+                this.trackingDomainOptions.set(null);
+                this.statusResult.set(null);
+                this.checkedAt.set(null);
+                this.comparison.set(null);
+            });
+            if (!siteId) return;
 
-            this.loadTrackingDomainOptions(site.id);
-            const poll = interval(STATUS_POLL_INTERVAL).pipe(
-                takeUntil(timer(STATUS_POLL_WINDOW)),
-                takeWhile(() => {
-                    const status = this.trackingStatus();
-                    return !status || status.status === 'waiting';
-                })
-            );
-            const statusChecks = merge(of(undefined), this.manualStatusRefresh, poll)
-                .pipe(
-                    exhaustMap(() => {
-                        this.isLoadingStatus.set(true);
-                        return this.siteService.getTrackingStatus(site.id).pipe(
-                            timeout({ first: STATUS_REQUEST_TIMEOUT }),
-                            catchError(() => of('unavailable' as const)),
-                            finalize(() => this.isLoadingStatus.set(false))
-                        );
-                    })
-                )
-                .subscribe((result) => {
-                    if (this.site() === site) {
-                        this.statusResult.set(result);
-                    }
+            this.isLoadingTrackingDomains.set(true);
+            const domains = this.siteService
+                .getTrackingDomainOptions(siteId)
+                .pipe(finalize(() => this.isLoadingTrackingDomains.set(false)))
+                .subscribe({
+                    next: (options) => {
+                        if (this.siteId() === siteId && options.site_id === siteId) this.trackingDomainOptions.set(options);
+                    },
+                    error: () => this.trackingDomainOptions.set(null)
                 });
-            onCleanup(() => statusChecks.unsubscribe());
+            const statusChecks = this.watchStatus(siteId);
+            onCleanup(() => {
+                domains.unsubscribe();
+                statusChecks.unsubscribe();
+            });
         });
+    }
+
+    private watchStatus(siteId: string) {
+        // Compare only successful observations from this site. A read failure
+        // hides stale evidence but does not turn the next hit into a new one.
+        let previous: SiteTrackingStatus | undefined;
+        this.polling.set(true);
+        const poll = interval(STATUS_POLL_INTERVAL).pipe(
+            takeUntil(timer(STATUS_POLL_WINDOW)),
+            takeWhile(() => !previous || previous.status === 'waiting'),
+            finalize(() => this.polling.set(false))
+        );
+        return merge(of(null), this.manualStatusRefresh, poll)
+            .pipe(
+                exhaustMap((trigger) => {
+                    this.isLoadingStatus.set(true);
+                    return this.siteService.getTrackingStatus(siteId).pipe(
+                        timeout({ first: STATUS_REQUEST_TIMEOUT }),
+                        catchError(() => of(null)),
+                        map((status) => ({ status, manual: trigger === 'manual' })),
+                        finalize(() => this.isLoadingStatus.set(false))
+                    );
+                })
+            )
+            .subscribe(({ status, manual }) => {
+                if (this.siteId() !== siteId) return;
+                if (!status || status.site_id !== siteId) {
+                    this.comparison.set(null);
+                    this.statusResult.set('unavailable');
+                    this.checkedAt.set(null);
+                    return;
+                }
+                this.statusResult.set(status);
+                this.checkedAt.set(new Date().toISOString());
+                if (manual && previous) {
+                    this.comparison.set(newerPageview(status.last_hit_at, previous.last_hit_at) ? 'newer' : 'unchanged');
+                } else if (previous?.last_hit_at !== status.last_hit_at) {
+                    this.comparison.set(null);
+                }
+                previous = status;
+            });
     }
 
     protected selectInstallMethod(method: InstallMethod | null) {
@@ -330,47 +395,13 @@ export const onRequest: PagesFunction<Env> = (context) =>
         this.verifierExpanded.update((expanded) => !expanded);
     }
 
-    protected refreshStatus() {
-        this.manualStatusRefresh.next();
-    }
-
-    protected trackerLabel(status: SiteTrackingStatus): string {
-        return [status.tracker_source, status.tracker_version].filter(Boolean).join(' ') || '-';
-    }
-
-    private loadTrackingDomainOptions(siteId: string) {
-        const requestID = ++this.domainOptionsRequestID;
-        this.isLoadingTrackingDomains.set(true);
-        this.siteService
-            .getTrackingDomainOptions(siteId)
-            .pipe(
-                finalize(() => {
-                    if (requestID === this.domainOptionsRequestID) {
-                        this.isLoadingTrackingDomains.set(false);
-                    }
-                }),
-                takeUntilDestroyed(this.destroyRef)
-            )
-            .subscribe({
-                next: (options) => {
-                    if (requestID === this.domainOptionsRequestID && this.site()?.id === siteId) {
-                        this.applyTrackingDomainOptions(options);
-                    }
-                },
-                error: () => {
-                    if (requestID === this.domainOptionsRequestID && this.site()?.id === siteId) {
-                        this.trackingDomainOptions.set(null);
-                        this.trackingDomainControl.setValue(null);
-                    }
-                }
-            });
-    }
-
-    private applyTrackingDomainOptions(options: SiteTrackingDomainOptions) {
-        this.trackingDomainOptions.set(options);
-        const selectedID = this.trackingDomainControl.value;
-        if (selectedID && !options.domains.some((domain) => domain.id === selectedID && domain.active)) {
-            this.trackingDomainControl.setValue(null);
+    protected markMeasurementChange(trigger: HTMLButtonElement) {
+        if (this.canMarkChange()) {
+            this.annotations.open({ startsAt: new Date(), endsAt: null, body: '', granularity: 'hour' }, trigger);
         }
+    }
+
+    protected refreshStatus() {
+        this.manualStatusRefresh.next('manual');
     }
 }

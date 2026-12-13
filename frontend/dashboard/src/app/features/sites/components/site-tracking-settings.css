@@ -10,6 +10,7 @@
     gap: 0.75rem;
     min-width: 0;
     padding: 0.75rem 1rem;
+    overflow-wrap: anywhere;
 }
 
 .tracking-verifier__bar {
@@ -45,6 +46,7 @@
 
 .tracking-verifier__meta {
     display: inline-flex;
+    flex-wrap: wrap;
     gap: 0.375rem;
     align-items: center;
     color: var(--p-text-muted-color);
@@ -58,9 +60,27 @@
 
 .tracking-verifier__actions {
     display: inline-flex;
+    flex-wrap: wrap;
     gap: 0.25rem;
     align-items: center;
-    flex: 0 0 auto;
+    max-width: 100%;
+}
+
+.tracking-verifier__facts {
+    margin: 0;
+    padding-block: 0.75rem;
+    border-block: 1px solid var(--site-settings-divider);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.tracking-verifier__facts dt {
+    color: var(--p-text-muted-color);
+}
+
+.tracking-verifier__facts dd {
+    margin: 0;
+    font-weight: 600;
 }
 
 .tracking-assistant {

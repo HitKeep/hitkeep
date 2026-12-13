@@ -303,6 +303,9 @@
             "bodyHint": "Todas las personas con acceso a este sitio pueden ver las notas.",
             "remaining": "Quedan {{count}}",
             "whenLegend": "Cuándo",
+            "localZone": "Las horas se muestran en tu zona horaria local ({{zone}}).",
+            "utcDates": "Las fechas se muestran en UTC.",
+            "setTime": "Añadir hora",
             "startLabel": "Fecha",
             "startTimeLabel": "Hora de inicio",
             "endLabel": "Hasta",
@@ -313,6 +316,7 @@
             "errors": {
                 "bodyRequired": "Escribe una nota breve.",
                 "endBeforeStart": "El final debe ser igual o posterior al inicio.",
+                "invalidDateTime": "Elige una fecha y una hora válidas en esta zona horaria.",
                 "saveFailed": "No se pudo guardar la nota. Inténtalo de nuevo.",
                 "deleteFailed": "No se pudo eliminar la nota. Inténtalo de nuevo."
             }
@@ -2349,7 +2353,7 @@
                     "copyAction": "Copiar prompt para el asistente de código"
                 },
                 "npm": {
-                    "description": "Incluye el tracker tipado en una app de React, Vue, Angular o Astro. Sin etiqueta de script, con tipos TypeScript completos y sin filtrado por bloqueadores de contenido.",
+                    "description": "Integra el tracker de TypeScript en tu aplicación React, Vue, Angular o Astro sin añadir una etiqueta de script independiente.",
                     "installStep": "1. Instala el paquete",
                     "initStep": "2. Inicialízalo una vez al arrancar",
                     "docsAction": "Guía del paquete npm",
@@ -2400,29 +2404,53 @@
                 "selectedHint": "URL del tracker: https://{{ hostname }}/hk.js"
             },
             "verifier": {
-                "title": "Verificador de tracking en vivo",
+                "title": "Comprobación del seguimiento",
                 "status": {
                     "waiting": "Esperando",
-                    "live": "En vivo",
-                    "dormant": "Inactivo",
+                    "live": "Página vista en los últimos 7 días",
+                    "dormant": "Última página vista hace más de 7 días",
                     "domain_mismatch": "El dominio no coincide"
                 },
-                "waitingBrowser": "Despliega el rastreador y abre una página publicada en {{ domain }} donde esté permitido el seguimiento. Si el estado sigue en espera, comprueba que se cargue el rastreador y revisa Do Not Track, el consentimiento y las exclusiones.",
-                "waitingServer": "Envía una vista de página de una visita real a {{ domain }} a través de tu integración de servidor. Si el estado sigue en espera, comprueba la respuesta de la integración y su acceso al sitio.",
-                "waitingHint": "El verificador comprueba el estado automáticamente durante un máximo de dos minutos. Puedes actualizarlo en cualquier momento.",
+                "waitingBrowser": "Abre una página publicada en {{ domain }} donde se permita el seguimiento.",
+                "waitingServer": "Usa la integración del servidor para enviar una página vista de una visita real a {{ domain }}.",
+                "waitingHint": "Las comprobaciones automáticas duran hasta dos minutos.",
+                "paused": "Comprobaciones automáticas en pausa. Pulsa «Actualizar» para volver a comprobar.",
+                "eventOnly": "Se ha registrado un evento, pero aún no hay páginas vistas.",
                 "unavailable": "El estado del seguimiento no está disponible. Pulsa «Actualizar» para reintentar.",
-                "mismatchHint": "El hostname detectado más reciente no coincide con el dominio configurado del sitio.",
+                "mismatchHint": "El último host conocido de la página, {{ host }}, no coincide con {{ domain }}. Revisa la URL de la página y los ajustes del sitio.",
                 "fields": {
-                    "firstHit": "Primer hit",
-                    "lastHit": "Último hit",
+                    "firstHit": "Primera página vista",
+                    "lastHit": "Última página vista",
                     "lastEvent": "Último evento",
-                    "detectedHostname": "Hostname detectado",
                     "automaticEvent": "Último evento automático",
-                    "tracker": "Tracker"
+                    "configuredDomain": "Dominio configurado",
+                    "detectedHostname": "Último host conocido de la página",
+                    "source": "Origen declarado del tracker",
+                    "version": "Versión declarada del tracker",
+                    "checkedAt": "Última comprobación"
                 },
                 "empty": "Aún no visto",
-                "showDetails": "Detalles",
-                "hideDetails": "Ocultar detalles"
+                "unknown": "Desconocido",
+                "newer": "Hay una página vista más reciente. Podría corresponder a otro visitante.",
+                "unchanged": "No hay páginas vistas más recientes.",
+                "showDetails": "Detalles y comprobaciones",
+                "hideDetails": "Ocultar detalles",
+                "method": "Método seleccionado · {{ method }}",
+                "browserCheck": "Abre el panel Red y vuelve a cargar una página de {{ domain }} donde se permita el seguimiento.",
+                "build": {
+                    "script": "Comprueba que el script publicado sea el que compilaste.",
+                    "npm": "Comprueba que el paquete publicado llame a init() con el host previsto.",
+                    "wordpress": "Revisa la URL de la instancia en el plugin y el script que carga.",
+                    "cloudflare-worker": "En el ejemplo híbrido, comprueba la versión desplegada del Worker, /hk/hk.js y las dos rutas de reenvío. Adapta /hk/ a tu prefijo."
+                },
+                "pageCheck": "Busca POST {{ path }}. Si falta, revisa el consentimiento, Do Not Track, las preferencias de exclusión, los filtros y los bloqueadores. Vacía la caché del navegador o del nodo perimetral solo si está desactualizada.",
+                "proxyCheck": "En el mismo dispositivo, compara Sec-CH-UA-Mobile y Sec-CH-UA-Platform con y sin proxy. Comprueba el reenvío solo de las cabeceras que envía el navegador. Su ausencia por sí sola no demuestra que haya bots.",
+                "visibleCheck": "Con un tracker de navegador compatible y el tiempo visible activado, deja una página recién cargada visible unos instantes y cambia de pestaña. Busca POST {{ path }}.",
+                "snippetDisabled": "El tiempo visible está desactivado en este fragmento. Comprueba la configuración publicada antes de hacer la prueba.",
+                "serverCheck": "Revisa en los registros del servidor la URL de la página, los permisos del token y la respuesta a la página vista. Los reenvíos conservan la hora de la visita original. El tiempo visible requiere un tracker de navegador.",
+                "recheckHint": "Actualiza tras la prueba. Ni este estado ni HTTP 202 confirman que se hayan guardado tu página vista o el tiempo visible.",
+                "noteHint": "Registra por separado cada cambio del tracker, el proxy o el servidor con la hora real del despliegue, la zona horaria y las métricas afectadas.",
+                "markChange": "Marcar cambio"
             },
             "assistantBanner": {
                 "title": "Deja que tu asistente de IA configure el sitio",

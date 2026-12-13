@@ -303,6 +303,9 @@
             "bodyHint": "Everyone with access to this site can see notes.",
             "remaining": "{{count}} left",
             "whenLegend": "When",
+            "localZone": "Times use your local time zone ({{zone}}).",
+            "utcDates": "Dates use UTC.",
+            "setTime": "Set a time",
             "startLabel": "Date",
             "startTimeLabel": "Start time",
             "endLabel": "Until",
@@ -313,6 +316,7 @@
             "errors": {
                 "bodyRequired": "Write a short note.",
                 "endBeforeStart": "The end must be on or after the start.",
+                "invalidDateTime": "Choose a valid date and time in this time zone.",
                 "saveFailed": "The note could not be saved. Try again.",
                 "deleteFailed": "The note could not be deleted. Try again."
             }
@@ -2349,7 +2353,7 @@
                     "copyAction": "Copy coding assistant prompt"
                 },
                 "npm": {
-                    "description": "Bundle the typed tracker into a React, Vue, Angular, or Astro app. No script tag, full TypeScript types, and content blockers do not filter it.",
+                    "description": "Bundle the TypeScript tracker into your React, Vue, Angular or Astro app without a separate script tag.",
                     "installStep": "1. Install the package",
                     "initStep": "2. Initialize it once at startup",
                     "docsAction": "npm package guide",
@@ -2400,29 +2404,53 @@
                 "selectedHint": "Tracker URL: https://{{ hostname }}/hk.js"
             },
             "verifier": {
-                "title": "Live tracking verifier",
+                "title": "Tracking check",
                 "status": {
                     "waiting": "Waiting",
-                    "live": "Live",
-                    "dormant": "Dormant",
+                    "live": "Pageview within 7 days",
+                    "dormant": "Last pageview over 7 days ago",
                     "domain_mismatch": "Domain mismatch"
                 },
-                "waitingBrowser": "Deploy the tracker, then open a published page on {{ domain }} where tracking is permitted. If it stays on Waiting, check that the tracker loads and review Do Not Track, consent, and exclusions.",
-                "waitingServer": "Send a pageview for a real visit on {{ domain }} through your server integration. If it stays on Waiting, check the integration’s response and its access to this site.",
-                "waitingHint": "The verifier checks automatically for up to two minutes. You can refresh it at any time.",
+                "waitingBrowser": "Open a published page on {{ domain }} where tracking is permitted.",
+                "waitingServer": "Send a pageview for a real visit to {{ domain }} through your server integration.",
+                "waitingHint": "Automatic checks run for up to two minutes.",
+                "paused": "Automatic checks paused. Refresh to check again.",
+                "eventOnly": "An event was recorded without a pageview.",
                 "unavailable": "Tracking status unavailable. Use Refresh to retry.",
-                "mismatchHint": "The latest detected hostname does not match this site's configured domain.",
+                "mismatchHint": "The last known page host {{ host }} differs from {{ domain }}. Check the page URL and site settings.",
                 "fields": {
-                    "firstHit": "First hit",
-                    "lastHit": "Last hit",
+                    "firstHit": "First pageview",
+                    "lastHit": "Last pageview",
                     "lastEvent": "Last event",
-                    "detectedHostname": "Detected hostname",
                     "automaticEvent": "Last automatic event",
-                    "tracker": "Tracker"
+                    "configuredDomain": "Configured domain",
+                    "detectedHostname": "Last known page host",
+                    "source": "Reported tracker source",
+                    "version": "Reported tracker version",
+                    "checkedAt": "Last checked"
                 },
                 "empty": "Not seen yet",
-                "showDetails": "Details",
-                "hideDetails": "Hide details"
+                "unknown": "Unknown",
+                "newer": "A newer pageview appeared. It could be another visitor’s.",
+                "unchanged": "No newer pageview found.",
+                "showDetails": "Details and checks",
+                "hideDetails": "Hide details",
+                "method": "Selected method · {{ method }}",
+                "browserCheck": "Open the Network panel and reload a page on {{ domain }} where tracking is permitted.",
+                "build": {
+                    "script": "Verify that the deployed script matches your build.",
+                    "npm": "Verify that the deployed bundle calls init() with the intended host.",
+                    "wordpress": "Check the plugin’s instance URL and the script it loads.",
+                    "cloudflare-worker": "For the hybrid example, verify the Worker build, /hk/hk.js and both forwarding routes. Adjust /hk/ to your prefix."
+                },
+                "pageCheck": "Look for POST {{ path }}. If absent, check consent, Do Not Track, opt-outs, exclusions and blockers. Clear browser or edge caches only if stale.",
+                "proxyCheck": "On one device, compare Sec-CH-UA-Mobile and Sec-CH-UA-Platform with and without the proxy. Check forwarding only for headers the browser sends. Missing hints alone don’t prove bot traffic.",
+                "visibleCheck": "With a supported browser tracker and visible time enabled, keep a fresh page visible briefly, then switch tabs. Look for POST {{ path }}.",
+                "snippetDisabled": "Visible time is off in this snippet. Check the deployed settings before testing.",
+                "serverCheck": "Check the page URL, token access and pageview response in your server logs. Replays keep the original visit time. Visible time requires a browser tracker.",
+                "recheckHint": "Refresh after testing. Neither this status nor HTTP 202 confirms storage of your pageview or visible time.",
+                "noteHint": "Record tracker, proxy and server changes separately with each rollout’s actual time, time zone and affected metrics.",
+                "markChange": "Mark tracking change"
             },
             "assistantBanner": {
                 "title": "Let your AI assistant handle setup",

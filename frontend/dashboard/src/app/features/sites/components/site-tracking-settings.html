@@ -1,9 +1,10 @@
 <div class="site-settings-stack">
+    @let status = trackingStatus(); @let method = installMethod(); @let domain = status?.configured_domain || site()?.domain;
     <section class="site-settings-card tracking-verifier" [attr.aria-label]="'sites.tracking.verifier.title' | transloco" data-testid="tracking-verifier">
         <div class="tracking-verifier__bar">
             <div class="tracking-verifier__summary">
                 <span class="tracking-verifier__title"><i class="pi pi-bolt" aria-hidden="true"></i>{{ "sites.tracking.verifier.title" | transloco }}</span>
-                @if (trackingStatus(); as status) {
+                @if (status) {
                 <p-tag [severity]="statusSeverity()" [value]="statusLabelKey() | transloco" />
                 <span class="tracking-verifier__meta">
                     <span class="tracking-verifier__meta-label">{{ "sites.tracking.verifier.fields.lastHit" | transloco }}</span>
@@ -13,6 +14,12 @@
                     <span>{{ "sites.tracking.verifier.empty" | transloco }}</span>
                     }
                 </span>
+                @if (checkedAt(); as checked) {
+                <span class="tracking-verifier__meta">
+                    <span class="tracking-verifier__meta-label">{{ "sites.tracking.verifier.fields.checkedAt" | transloco }}</span>
+                    <time [attr.datetime]="checked">{{ checked | translocoDate: { dateStyle: "short", timeStyle: "medium" } }}</time>
+                </span>
+                }
                 } @else if (statusResult() === "unavailable") {
                 <span class="tracking-verifier__meta" role="status">{{ "sites.tracking.verifier.unavailable" | transloco }}</span>
                 } @else if (isLoadingStatus()) {
@@ -20,25 +27,23 @@
                 }
             </div>
             <div class="tracking-verifier__actions">
-                @if (trackingStatus()) {
                 <p-button
                     [label]="(verifierExpanded() ? 'sites.tracking.verifier.hideDetails' : 'sites.tracking.verifier.showDetails') | transloco"
+                    [disabled]="!site()"
                     [icon]="verifierExpanded() ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
                     iconPos="right"
                     [text]="true"
                     type="button"
                     size="small"
-                    [attr.aria-expanded]="verifierExpanded()"
-                    aria-controls="tracking-verifier-details"
+                    [pt]="{ root: { 'aria-expanded': verifierExpanded().toString(), 'aria-controls': 'tracking-verifier-details' } }"
                     (onClick)="toggleVerifierDetails()"
                     data-testid="tracking-verifier-toggle"
                 />
-                }
                 <p-button
-                    [ariaLabel]="'common.actions.refresh' | transloco"
+                    [label]="'common.actions.refresh' | transloco"
                     icon="pi pi-refresh"
                     [text]="true"
-                    [rounded]="true"
+                    [disabled]="isLoadingStatus() || !site()"
                     [loading]="isLoadingStatus()"
                     type="button"
                     size="small"
@@ -48,53 +53,92 @@
             </div>
         </div>
 
-        @if (trackingStatus(); as status) { @if (verifierExpanded()) {
-        <div class="site-settings-status-grid" id="tracking-verifier-details" data-testid="tracking-verifier-details">
-            <div>
-                <span>{{ "sites.tracking.verifier.fields.firstHit" | transloco }}</span>
-                <strong>
-                    @if (status.first_hit_at) {
-                    <app-relative-date-time [value]="status.first_hit_at" />
-                    } @else { - }
-                </strong>
-            </div>
-            <div>
-                <span>{{ "sites.tracking.verifier.fields.lastHit" | transloco }}</span>
-                <strong>
-                    @if (status.last_hit_at) {
-                    <app-relative-date-time [value]="status.last_hit_at" />
-                    } @else { - }
-                </strong>
-            </div>
-            <div>
-                <span>{{ "sites.tracking.verifier.fields.lastEvent" | transloco }}</span>
-                <strong>
-                    @if (status.last_event_at) {
-                    <app-relative-date-time [value]="status.last_event_at" />
-                    } @else { - }
-                </strong>
-            </div>
-            <div>
-                <span>{{ "sites.tracking.verifier.fields.detectedHostname" | transloco }}</span>
-                <strong>{{ status.last_hostname || "-" }}</strong>
-            </div>
-            <div>
-                <span>{{ "sites.tracking.verifier.fields.automaticEvent" | transloco }}</span>
-                <strong>{{ status.last_automatic_event_name || "-" }}</strong>
-            </div>
-            <div>
-                <span>{{ "sites.tracking.verifier.fields.tracker" | transloco }}</span>
-                <strong>{{ trackerLabel(status) }}</strong>
-            </div>
-        </div>
-        } @if (status.status === "domain_mismatch") {
-        <p-message severity="warn" styleClass="w-full">{{ "sites.tracking.verifier.mismatchHint" | transloco }}</p-message>
+        @if (status) { @if (status.status === "domain_mismatch") {
+        <p-message severity="warn" styleClass="w-full">
+            {{ "sites.tracking.verifier.mismatchHint" | transloco: { domain, host: status.last_hostname || ("sites.tracking.verifier.unknown" | transloco) } }}
+        </p-message>
         } @else if (status.status === "waiting") {
         <p-message severity="info" styleClass="w-full" data-testid="tracking-verifier-waiting">
-            <span class="block">{{ (installMethod() === "server" ? "sites.tracking.verifier.waitingServer" : "sites.tracking.verifier.waitingBrowser") | transloco: { domain: status.configured_domain } }}</span>
-            <span class="block">{{ "sites.tracking.verifier.waitingHint" | transloco }}</span>
+            @if (status.last_event_at || status.last_automatic_event_at) {
+            <span class="block">{{ "sites.tracking.verifier.eventOnly" | transloco }}</span>
+            }
+            <span class="block">{{ (method === "server" ? "sites.tracking.verifier.waitingServer" : "sites.tracking.verifier.waitingBrowser") | transloco: { domain } }}</span>
+            <span class="block">{{ (polling() ? "sites.tracking.verifier.waitingHint" : "sites.tracking.verifier.paused") | transloco }}</span>
         </p-message>
         } }
+        <div role="status" class="tracking-install__description" [class.sr-only]="!comparison()" data-testid="tracking-verifier-comparison">
+            @if (comparison(); as outcome) { {{ "sites.tracking.verifier." + outcome | transloco }} }
+        </div>
+
+        <div id="tracking-verifier-details" data-testid="tracking-verifier-details" [hidden]="!verifierExpanded()">
+            @if (verifierExpanded()) {
+            <div class="grid min-w-0 gap-3">
+                @if (status) {
+                @let unknown = "sites.tracking.verifier.unknown" | transloco;
+                <dl class="tracking-verifier__facts grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    @for (observation of observations(); track observation.key) {
+                    <div>
+                        <dt>{{ "sites.tracking.verifier.fields." + observation.key | transloco }}</dt>
+                        @if (observation.name) {
+                        <dd>{{ observation.name }}</dd>
+                        }
+                        <dd>
+                            @if (observation.at; as instant) {
+                            <time [attr.datetime]="instant">{{ instant | translocoDate: timestampFormat }}</time>
+                            } @else { {{ unknown }} }
+                        </dd>
+                    </div>
+                    }
+                    <div>
+                        <dt>{{ "sites.tracking.verifier.fields.configuredDomain" | transloco }}</dt>
+                        <dd>{{ domain || unknown }}</dd>
+                    </div>
+                    <div>
+                        <dt>{{ "sites.tracking.verifier.fields.detectedHostname" | transloco }}</dt>
+                        <dd>{{ status.last_hostname || unknown }}</dd>
+                    </div>
+                    <div>
+                        <dt>{{ "sites.tracking.verifier.fields.source" | transloco }}</dt>
+                        <dd>{{ status.tracker_source || unknown }}</dd>
+                    </div>
+                    <div>
+                        <dt>{{ "sites.tracking.verifier.fields.version" | transloco }}</dt>
+                        <dd>{{ status.tracker_version || unknown }}</dd>
+                    </div>
+                </dl>
+                }
+                <div class="grid min-w-0 gap-2" data-testid="tracking-measurement-checks">
+                    <strong class="tracking-install__label">{{ "sites.tracking.verifier.method" | transloco: { method: ("sites.tracking.install.methods." + method | transloco) } }}</strong>
+                    <ol class="tracking-install__description grid list-decimal gap-1 ps-5">
+                        @if (method === "server") {
+                        <li>{{ "sites.tracking.verifier.serverCheck" | transloco }}</li>
+                        } @else {
+                        <li>{{ "sites.tracking.verifier.browserCheck" | transloco: { domain } }} {{ "sites.tracking.verifier.build." + method | transloco }}</li>
+                        <li>{{ "sites.tracking.verifier.pageCheck" | transloco: { path: pageviewURL() } }}</li>
+                        @if (method === "cloudflare-worker") {
+                        <li>{{ "sites.tracking.verifier.proxyCheck" | transloco }}</li>
+                        }
+                        @if ((method === "script" || method === "npm") && !trackingForm.enableVisibleTime().value()) {
+                        <li>{{ "sites.tracking.verifier.snippetDisabled" | transloco }}</li>
+                        } @else {
+                        <li>{{ "sites.tracking.verifier.visibleCheck" | transloco: { path: pageviewURL() + "/visible-time" } }}</li>
+                        }
+                        }
+                        <li>{{ "sites.tracking.verifier.recheckHint" | transloco }}</li>
+                    </ol>
+                    @if (canMarkChange()) {
+                        <div class="flex flex-wrap items-center gap-2">
+                            <p class="tracking-install__description min-w-0 flex-[1_1_16rem]">{{ "sites.tracking.verifier.noteHint" | transloco }}</p>
+                            <button #markChange pButton type="button" severity="secondary" size="small" [outlined]="true" (click)="markMeasurementChange(markChange)" data-testid="tracking-mark-change">
+                                <i pButtonIcon class="pi pi-pencil" aria-hidden="true"></i>
+                                <span pButtonLabel>{{ "sites.tracking.verifier.markChange" | transloco }}</span>
+                            </button>
+                        </div>
+                    }
+                </div>
+            </div>
+            }
+        </div>
     </section>
 
     @let assistant = assistants(); @if (assistant.enabled && assistant.endpoint && !assistant.connected) {
@@ -111,7 +155,7 @@
             <i pButtonIcon class="pi pi-arrow-right" aria-hidden="true"></i>
         </a>
     </aside>
-    } @let currentInstallMethod = installMethod();
+    }
     <app-settings-card [title]="installTitle()" [subtitle]="'sites.tracking.install.subtitle' | transloco" icon="pi pi-code">
         <div settings-card-header class="tracking-install__methods">
             <span id="tracking-install-method-label" class="sr-only">{{ "sites.tracking.install.methodLabel" | transloco }}</span>
@@ -130,7 +174,7 @@
         </div>
 
         <div settings-card-body class="tracking-install">
-            @switch (currentInstallMethod) { @case ("script") {
+            @switch (method) { @case ("script") {
             <p class="tracking-install__description">{{ "sites.tracking.install.script.description" | transloco }}</p>
             <app-code-block [code]="snippetCode()" [wrap]="true" data-testid="tracking-snippet" />
             } @case ("npm") {
@@ -163,7 +207,7 @@
                 <i class="pi pi-info-circle mt-1" aria-hidden="true"></i>
                 <span>{{ "sites.tracking.install.server.tokenHint" | transloco }}</span>
             </p>
-            } @default never; } @if (currentInstallMethod === "script" || currentInstallMethod === "npm") {
+            } @default never; } @if (method === "script" || method === "npm") {
             <div class="tracking-install__disclosure">
                 <p-fieldset [dt]="fieldsetDesignTokens" [toggleable]="true" [collapsed]="true" data-testid="tracking-advanced-options">
                     <ng-template #header>
@@ -175,7 +219,7 @@
                         </span>
                     </ng-template>
 
-                    @if (currentInstallMethod === "script") {
+                    @if (method === "script") {
                     <p class="tracking-install__description">{{ "sites.tracking.options.description" | transloco }}</p>
                     }
 
@@ -311,9 +355,9 @@
                 ariaLabelKey="sites.tracking.install.assistant.copyAction"
                 [outlined]="true"
                 size="small"
-                [attr.data-testid]="currentInstallMethod === 'script' ? 'tracking-copy-assistant-prompt' : 'tracking-' + currentInstallMethod + '-copy-assistant-prompt'"
+                [attr.data-testid]="method === 'script' ? 'tracking-copy-assistant-prompt' : 'tracking-' + method + '-copy-assistant-prompt'"
             />
-            } @for (link of installLinks[currentInstallMethod]; track link.testId) {
+            } @for (link of installLinks[method]; track link.testId) {
             <app-docs-link [href]="link.href" [labelKey]="link.labelKey" [variant]="link.variant" [testId]="link.testId" />
             }
         </div>
