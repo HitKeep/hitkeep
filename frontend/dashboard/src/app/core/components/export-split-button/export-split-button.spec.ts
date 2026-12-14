@@ -15,7 +15,11 @@ const translations = {
                 xlsx: 'Excel',
                 parquet: 'Parquet',
                 json: 'JSON',
-                ndjson: 'NDJSON'
+                ndjson: 'NDJSON',
+                tsv: 'TSV',
+                csvGzip: 'CSV gzip',
+                ndjsonGzip: 'NDJSON gzip',
+                parquetZstd: 'Parquet Zstandard'
             }
         },
         aiAgents: {
@@ -79,13 +83,26 @@ describe('ExportSplitButton', () => {
         expect(buttons.every((button) => button.disabled)).toBe(true);
     });
 
+    it('limits transaction downloads to supported formats and blocks repeated requests while busy', () => {
+        fixture.componentRef.setInput('formats', ['csv', 'tsv', 'csv.gz']);
+        fixture.detectChanges();
+        const items = menuItemsOf(fixture.componentInstance);
+        expect(items.map((item) => item.label)).toEqual(['CSV', 'TSV', 'CSV gzip']);
+        const requested: TakeoutExportFormat[] = [];
+        fixture.componentInstance.export.subscribe((format) => requested.push(format));
+        items[1].command?.({} as never);
+        fixture.componentRef.setInput('isExporting', true);
+        items[2].command?.({} as never);
+        expect(requested).toEqual(['tsv']);
+    });
+
     it('offers every takeout format and emits the chosen one', () => {
         const requested: TakeoutExportFormat[] = [];
         fixture.componentInstance.export.subscribe((format) => requested.push(format));
         fixture.detectChanges();
 
         const items = menuItemsOf(fixture.componentInstance);
-        expect(items.map((item) => item.label)).toEqual(['CSV', 'Excel', 'Parquet', 'JSON', 'NDJSON']);
+        expect(items.map((item) => item.label)).toEqual(['CSV', 'Excel', 'Parquet', 'JSON', 'NDJSON', 'TSV', 'CSV gzip', 'NDJSON gzip', 'Parquet Zstandard']);
 
         for (const item of items) {
             item.command?.({} as never);

@@ -1,7 +1,7 @@
 const { test, expect } = require("playwright/test");
 const { login } = require("./support/auth");
 
-test("export format menus download all-sites and per-site takeouts", async ({ page }) => {
+test("export previews and confirms account scope, then downloads a compressed site takeout", async ({ page }) => {
     await page.setViewportSize({ width: 1110, height: 866 });
     await login(page, "/import-export/export");
     const originalLocale = await currentLocale(page);
@@ -11,44 +11,37 @@ test("export format menus download all-sites and per-site takeouts", async ({ pa
     try {
         await page.goto("/import-export/export", { waitUntil: "domcontentloaded" });
 
-        await expect(page.getByRole("heading", { name: "Export", level: 1, exact: true })).toBeVisible();
+        const { importExport } = require("../public/i18n/de.json");
+        const copy = importExport.export;
+        await expect(page.getByRole("heading", { name: importExport.title, level: 1, exact: true }).first()).toBeVisible();
         await expect(page.locator("html")).toHaveAttribute("lang", /de/i);
-        await expect(page.getByRole("heading", { name: /^Alle zugänglichen Sites$/ })).toBeVisible();
-        await expect(page.getByRole("heading", { name: /^Site-Exporte$/ })).toBeVisible();
-
-        const allSitesMenu = page.getByRole("button", { name: "Weitere Formate", exact: true });
-        await expect(allSitesMenu).toBeVisible();
-        await allSitesMenu.click();
-
+        await page.getByRole("button", { name: copy.account, exact: true }).click();
+        await page.locator('label[for="format-json"]').click();
+        await page.getByRole("button", { name: copy.prepare.replace("{{format}}", "JSON") }).click();
+        const confirmation = page.getByRole("dialog", { name: copy.confirm });
+        await expect(confirmation).toBeVisible();
         const allSitesDownload = page.waitForEvent("download");
         const allSitesResponse = page.waitForResponse((response) => response.url().includes("/api/user/takeout?format=json") && response.ok());
-        await clickMenuItem(page, "JSON");
+        await confirmation.getByRole("button", { name: copy.allSites.primaryAction }).click();
         const [allSitesDownloadEvent] = await Promise.all([allSitesDownload, allSitesResponse]);
         expect(allSitesDownloadEvent.suggestedFilename().toLowerCase()).toContain(".json");
 
-        const siteRow = page.locator(".site-export-row").filter({ hasText: extraSite.domain }).first();
-        await expect(siteRow).toBeVisible();
-
-        const siteExportMenu = siteRow.getByRole("button", { name: `Weitere Formate · ${extraSite.domain}`, exact: true });
-        await expect(siteExportMenu).toBeVisible();
-        await siteExportMenu.click();
-
+        await page.getByRole("button", { name: copy.oneSite, exact: true }).click();
+        await page.locator("#export-site").click();
+        await page.getByRole("option", { name: extraSite.domain }).click();
+        await page.locator('label[for="format-csv"]').click();
+        await page.locator('label[for="export-compress"]').click();
+        await expect(page.locator("app-import-export-export-page aside")).toContainText(".csv.gz");
         const siteDownload = page.waitForEvent("download");
-        const siteResponse = page.waitForResponse((response) => response.url().includes(`/api/sites/${extraSite.id}/takeout?format=json`) && response.ok());
-        await clickMenuItem(page, "JSON");
+        const siteResponse = page.waitForResponse((response) => response.url().includes(`/api/sites/${extraSite.id}/takeout?format=csv.gz`) && response.ok());
+        await page.getByRole("button", { name: copy.prepare.replace("{{format}}", "CSV") }).click();
         const [siteDownloadEvent] = await Promise.all([siteDownload, siteResponse]);
-        expect(siteDownloadEvent.suggestedFilename().toLowerCase()).toContain(".json");
+        expect(siteDownloadEvent.suggestedFilename().toLowerCase()).toContain(".csv.gz");
     } finally {
         await deleteSite(page, extraSite.id);
         await setLocale(page, originalLocale);
     }
 });
-
-async function clickMenuItem(page, name) {
-    const item = page.getByRole("menuitem", { name, exact: true });
-    await expect(item).toBeVisible();
-    await item.click();
-}
 
 async function setLocale(page, locale) {
     const response = await page.request.put("/api/user/preferences", {

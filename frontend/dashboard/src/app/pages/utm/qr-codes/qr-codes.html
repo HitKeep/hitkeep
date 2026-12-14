@@ -182,6 +182,7 @@
                 />
             </div>
             <app-series-chart
+                [exportContext]="{ campaign: qr.name }"
                 ariaLabelKey="qrCodes.analytics.opensTitle"
                 [data]="snapshot?.series ?? []"
                 [series]="stats.seriesConfig()"
@@ -193,7 +194,7 @@
             />
         </section>
 
-        <app-metric-card-group [tabs]="stats.metricTabs()" />
+        <app-metric-card-group [exportContext]="{ campaign: qr.name, from: snapshot?.period?.from, to: snapshot?.period?.to }" [tabs]="stats.metricTabs()" />
         }
     </section>
     } @else {

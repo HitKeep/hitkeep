@@ -100,6 +100,8 @@ function sparkline(values: (number | null)[]): string {
 export class SearchContextChart {
     readonly report = input.required<WebReport>();
     readonly site = input.required<string>();
+    readonly property = input<string>();
+    readonly checkExport = input<() => Promise<boolean>>();
     readonly filtered = input(false);
     readonly stale = input(false);
     readonly zoomed = input(false);

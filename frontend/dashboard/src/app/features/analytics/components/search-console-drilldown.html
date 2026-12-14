@@ -115,6 +115,9 @@
                 }
                 <app-series-chart
                     ariaLabelKey="searchConsole.sections.trend"
+                    [exportable]="exportable()"
+                    [checkExport]="checkExport"
+                    [exportContext]="exportContext()"
                     [data]="points"
                     [currentPeriod]="chartPeriod()"
                     [localZoom]="true"
@@ -132,7 +135,7 @@
                 }
             </section>
         </p-card>
-        <app-metric-card-group class="block min-w-0" [tabs]="metricCardTabs()" />
+        <app-metric-card-group class="block min-w-0" [tabs]="metricCardTabs()" [exportable]="exportable()" [checkExport]="checkExport" [exportContext]="exportCardContext()" />
         } }
     </div>
     }

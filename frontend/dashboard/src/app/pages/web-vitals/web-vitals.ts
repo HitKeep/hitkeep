@@ -257,7 +257,8 @@ export class WebVitalsPage {
         if (series?.metric !== this.selectedMetric()) return [];
         return series.points.map((point) => ({
             time: point.time,
-            p75: point.samples > 0 ? point.p75 : null
+            p75: point.samples > 0 ? point.p75 : null,
+            samples: point.samples
         }));
     });
     protected readonly chartConfig = computed<SeriesDefinition[]>(() => {

@@ -78,6 +78,9 @@
         } @if (series().length) {
         <app-series-chart
             ariaLabelKey="searchConsole.sections.trend"
+            [exportable]="!stale() && !!property() && !!checkExport() && !!report().mapping_revision"
+            [checkExport]="checkExport()"
+            [exportContext]="{ property: property(), scope: report().scope, timezone: 'America/Los_Angeles', covered_days: report().coverage.covered_days, missing_days: report().coverage.missing_days, partial: report().coverage.partial }"
             [showLegend]="false"
             [currentPeriod]="chartPeriod()"
             [zoomEnabled]="zoomEnabled()"

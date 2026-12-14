@@ -7,30 +7,6 @@
     padding: 1.25rem;
 }
 
-.imports-empty {
-    align-items: center;
-    color: var(--p-text-muted-color);
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    justify-content: center;
-    min-height: 50vh;
-    text-align: center;
-}
-
-.imports-empty h2 {
-    font-size: 1.25rem;
-    font-weight: 700;
-    margin: 0;
-}
-
-.imports-provider-grid {
-    display: grid;
-    gap: 0.75rem;
-    grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
-}
-
-.imports-provider-card,
 .imports-upload-toolbar,
 :host ::ng-deep .imports-fileupload.p-fileupload,
 .imports-file-row {
@@ -38,42 +14,17 @@
     border-radius: 0.5rem;
 }
 
-.imports-provider-card,
 :host ::ng-deep .imports-fileupload .p-fileupload-header,
 :host ::ng-deep .imports-fileupload .p-fileupload-content {
     background: var(--p-surface-card);
 }
 
-.imports-provider-card,
 .imports-fileupload__content,
 .imports-file-list {
     display: flex;
     flex-direction: column;
 }
 
-.imports-provider-option {
-    background: transparent;
-    border: 0;
-    color: var(--p-text-color);
-    cursor: pointer;
-    padding: 1rem;
-    text-align: left;
-    width: 100%;
-}
-
-.imports-provider-guide {
-    align-items: center;
-    border-top: 1px solid var(--p-content-border-color);
-    color: var(--p-primary-color);
-    display: inline-flex;
-    font-size: 0.875rem;
-    font-weight: 600;
-    gap: 0.5rem;
-    padding: 0.625rem 1rem;
-    text-decoration: none;
-}
-
-.imports-extension-row,
 .imports-chip-row,
 .imports-event-stats,
 .imports-fileupload__actions {
@@ -82,7 +33,6 @@
     gap: 0.5rem;
 }
 
-.imports-extension-row,
 .imports-chip-row,
 .imports-event-stats {
     margin-top: 0.75rem;
@@ -246,4 +196,37 @@
         align-items: stretch;
         flex-direction: column;
     }
+}
+
+.import-steps {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.5rem;
+    color: var(--p-text-muted-color);
+}
+
+.import-steps li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.import-steps span {
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    width: 1.625rem;
+    height: 1.625rem;
+    background: var(--p-content-hover-background);
+}
+
+.import-steps .active {
+    font-weight: 600;
+    color: var(--p-primary-color);
+}
+
+.import-steps .active span {
+    color: var(--p-primary-contrast-color);
+    background: var(--p-primary-color);
 }

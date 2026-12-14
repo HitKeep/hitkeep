@@ -117,7 +117,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
             <app-report-filter-toolbar class="flex-auto max-sm:basis-full" [filters]="routeFilters" [window]="dashboardWindow()" [scopeChips]="scopeChips()" [chips]="filterChips()" (clearAll)="clearFilter()" />
             @if (!embed.isEmbedMode()) {
-            <app-export-split-button [isExporting]="isExportingFiltered()" [disabled]="!reportRequest() || isExportingFiltered()" (export)="exportFiltered($event)" />
+            <app-export-split-button scopeKey="dashboard.rawHitsTitle" [isExporting]="isExportingFiltered()" [disabled]="!reportRequest() || isExportingFiltered()" (export)="exportFiltered($event)" />
             }
         </div>
     </div>

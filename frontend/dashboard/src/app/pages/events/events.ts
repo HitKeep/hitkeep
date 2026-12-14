@@ -14,7 +14,11 @@ import { DocsLink } from '@components/docs-link/docs-link';
 import { MessageModule } from '@openng/optimus-ui/message';
 import { SiteService } from '@features/sites/services/site.service';
 import { toggleDimensionFilter } from '@core/analytics/filter-utils';
-import { AnalyticsService, EventDimensionFilter } from '@core/services/analytics.service';
+import { ReportExport, type FullReportExport } from '@components/export-split-button/report-export';
+import { downloadReport, type ReportFileFormat } from '@core/export/report-file';
+import { ShareService } from '@services/share.service';
+import { EmbedService } from '@services/embed.service';
+import { AnalyticsService, EventDimensionFilter, eventReportParams } from '@core/services/analytics.service';
 import { MetricCardConfig, MetricCardGroup, MetricCardGroupRowClick, MetricCardGroupTab } from '@features/analytics/components/metric-card-group';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { SeriesChart, SeriesDefinition, SeriesChartPoint } from '@features/analytics/components/series-chart';
@@ -58,6 +62,7 @@ const AUTOMATIC_EVENT_NAMES = Object.keys(AUTOMATIC_EVENT_META);
 @Component({
     selector: 'app-events',
     imports: [
+        ReportExport,
         ChartLoadError,
         InvalidFilterNotice,
         FormsModule,
@@ -86,6 +91,8 @@ const AUTOMATIC_EVENT_NAMES = Object.keys(AUTOMATIC_EVENT_META);
 export class Events {
     protected readonly addEventsDocsUrl = 'https://hitkeep.com/guides/tracking/automatic-events/';
     protected readonly customEventsDocsUrl = 'https://hitkeep.com/guides/tracking/custom-events/';
+    private readonly share = inject(ShareService);
+    private readonly embed = inject(EmbedService);
     private siteService = inject(SiteService);
     private analyticsService = inject(AnalyticsService);
     private transloco = inject(TranslocoService);
@@ -196,6 +203,28 @@ export class Events {
     });
 
     protected readonly hasActiveFilters = computed(() => this.filterChips().length > 0);
+
+    protected readonly eventExport = computed<FullReportExport | undefined>(() => {
+        const site = this.activeSite();
+        const name = this.selectedEvent();
+        const range = this.seriesRange();
+        if (!site || !name || !range || this.share.isShareMode() || this.embed.isEmbedMode() || this.seriesFailed() || this.routeFilters.invalid().length) return undefined;
+        const key = this.selectedPropertyKey();
+        const value = this.selectedPropertyValue();
+        const params = eventReportParams(range.from, range.to, name, key && value ? key : undefined, key && value ? value : undefined, this.audienceDimFilters());
+        return {
+            url: `/api/sites/${site.id}/events/export?${params.toString()}`,
+            title: [site.domain, name, this.retainedPeriod(), ...this.filterChips().map((chip) => chip.label)].join(' · '),
+            domain: site.domain,
+            dataset: 'events'
+        };
+    });
+
+    protected exportNames(format: ReportFileFormat): void {
+        const names = this.reportedEventNames();
+        if (!names?.length || this.isLoadingNames()) return;
+        downloadReport('event-names', format, [['event_name'], ...names.map((name) => [name])]);
+    }
 
     protected readonly metricCardTabs = computed<MetricCardGroupTab<EventMetricFilterType>[]>(() => {
         this.activeLanguage();
@@ -525,6 +554,7 @@ export class Events {
     }
 
     private loadBreakdown(siteId: string, from: string, to: string, eventName: string, propertyKey: string) {
+        this.breakdown.set([]);
         this.isLoadingBreakdown.set(true);
         return this.analyticsService
             .getEventPropertyBreakdown(siteId, from, to, eventName, propertyKey)

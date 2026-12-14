@@ -1,14 +1,20 @@
-<div class="imports-page @container flex h-full w-full flex-col bg-[var(--p-surface-ground)] transition-colors duration-200">
+<div class="imports-page @container">
     @if (!activeSite()) {
     <app-page-state titleKey="common.noSiteSelected" messageKey="imports.noSiteDescription" icon="pi pi-globe" />
     } @else if (!canImport()) {
     <app-page-state titleKey="imports.permission.title" messageKey="imports.permission.description" icon="pi pi-lock" />
     } @else {
-    <div class="grid w-full grid-cols-1 gap-6 @min-[100rem]:grid-cols-2">
+    <div [class.transfer-grid]="!historyOnly()">
+        @if (!historyOnly()) {
         <p-card styleClass="imports-card shadow-sm border border-surface-200 dark:border-surface-700 surface-card">
             <section class="space-y-5" aria-labelledby="imports-flow-title">
+                <ol class="import-steps" aria-live="polite">
+                    @for (label of ['importExport.import.source', 'importExport.import.upload', 'importExport.import.review']; track label) { @let current = step() === 'driver' ? 0 : step() === 'files' ? 1 : 2;
+                    <li [attr.aria-current]="current === $index ? 'step' : null" [class.active]="$index <= current"><span aria-hidden="true">{{ $index + 1 }}</span>{{ label | transloco }}</li>
+                    }
+                </ol>
                 <div class="flex flex-col gap-3 border-b border-surface-200 pb-5 dark:border-surface-700 md:flex-row md:items-start md:justify-between">
-                    <h2 id="imports-flow-title" class="m-0 text-lg font-semibold">{{ "imports.flow.title" | transloco }}</h2>
+                    <h2 id="imports-flow-title" class="m-0 text-lg font-semibold">{{ "imports.flow.title" | transloco }} · {{ activeSite()?.domain }}</h2>
                     @if (currentJob()) {
                     <p-button [label]="'imports.actions.newImport' | transloco" icon="pi pi-plus" severity="secondary" size="small" [outlined]="true" [disabled]="isBusy()" (onClick)="resetFlow()" />
                     }
@@ -32,27 +38,16 @@
                         <span>{{ "imports.providers.loading" | transloco }}</span>
                     </div>
                     } @else {
-                    <div class="imports-provider-grid">
+                    <div class="space-y-3">
                         @for (provider of providers(); track provider.key) {
-                        <div class="imports-provider-card">
-                            <button type="button" class="imports-provider-option" (click)="selectProvider(provider)" [attr.aria-label]="'imports.providers.selectAria' | transloco: { provider: provider.name }">
-                                <span class="imports-provider-option__body">
-                                    <strong>{{ provider.name }}</strong>
-                                    <span class="imports-extension-row">
-                                        @for (extension of provider.accepted_extensions; track extension) {
-                                        <p-tag [value]="extension" severity="secondary" [rounded]="true" />
-                                        }
-                                    </span>
-                                </span>
-                            </button>
-                            @if (importGuideUrl(provider.key); as guideUrl) {
-                            <a class="imports-provider-guide" [href]="guideUrl" target="_blank" rel="noopener noreferrer" [attr.aria-label]="'imports.providers.guideAria' | transloco: { provider: provider.name }">
-                                <i class="pi pi-book" aria-hidden="true"></i>
-                                <span>{{ "imports.providers.guide" | transloco }}</span>
-                                <i class="pi pi-external-link" aria-hidden="true"></i>
-                            </a>
-                            }
-                        </div>
+                        <button type="button" class="imports-provider-option transfer-choice" (click)="selectProvider(provider)" [attr.aria-label]="'imports.providers.selectAria' | transloco: { provider: provider.name }">
+                            <i class="pi transfer-icon" [class]="provider.key === 'ga4' ? 'pi-chart-pie' : provider.key === 'plausible' ? 'pi-chart-line' : 'pi-chart-bar'" aria-hidden="true"></i>
+                            <span>
+                                <strong>{{ provider.name }}</strong>
+                                <small>{{ provider.key === 'ga4' ? ga4Filename + ' · 8 KiB' : provider.accepted_extensions.join(', ') }}</small>
+                            </span>
+                            <i class="pi pi-angle-right" aria-hidden="true"></i>
+                        </button>
                         } @empty {
                         <p-message severity="secondary" styleClass="w-full">{{ "imports.providers.empty" | transloco }}</p-message>
                         }
@@ -68,7 +63,9 @@
                         <p-button [label]="'imports.actions.changeProvider' | transloco" icon="pi pi-sync" severity="secondary" size="small" [outlined]="true" [disabled]="isBusy()" (onClick)="changeProvider()" />
                     </div>
 
-                    @if (isGa4()) {
+                    @if (!isGa4() && importGuideUrl(selectedProvider())) {
+                    <a class="font-medium text-primary underline" [href]="importGuideUrl(selectedProvider())" target="_blank" rel="noopener noreferrer">{{ "imports.providers.guide" | transloco }}</a>
+                    } @if (isGa4()) {
                     <div class="space-y-3 text-sm [overflow-wrap:anywhere]">
                         <p>{{ "imports.ga4.separate" | transloco }}</p>
                         <p class="text-muted-color">{{ "imports.ga4.takeout" | transloco }}</p>
@@ -148,12 +145,15 @@
                                 </div>
                                 } @if (isBusy()) {
                                 <p-progressbar [value]="uploadProgress()" [showValue]="true" />
-                                }
+                                @if (acknowledged() < selectedFileBytes()) {
+                                <span>{{ uploadingName() }} · {{ formatBytes(acknowledged()) }} / {{ formatBytes(selectedFileBytes()) }}</span>
+                                <small>{{ "importExport.import.stay" | transloco }}</small>
+                                } @else { <span role="status">{{ "imports.status.validating" | transloco }}</span> } }
                             </div>
                         </ng-template>
                     </p-fileupload>
                 </section>
-                } @if (awaitingGa4History()) {
+                } @if (awaitingHistory()) {
                 <span role="status">{{ (historyFailed() ? "imports.errors.loadHistory" : "common.loading") | transloco }}</span>
                 } @else if (currentJob(); as job) {
                 <section class="space-y-5" aria-labelledby="imports-validation-title">
@@ -191,61 +191,66 @@
                         <app-table [value]="manifestDatasets()" [columns]="datasetColumns()" stateKey="import-datasets" dataKey="name" [defaultSort]="{ field: 'rows_accepted', order: -1 }" data-testid="import-datasets-table" />
                     </div>
 
-                    @if (showEventValidationDetails()) { @if (showEventCoverage()) {
-                    <div class="imports-event-panel rounded-lg border border-surface-200 bg-surface-50 p-4 dark:border-surface-700 dark:bg-surface-800">
-                        <h4>{{ "imports.events.title" | transloco }}</h4>
-                        <div class="imports-event-stats">
-                            <span>{{ "imports.events.total" | transloco }} <strong>{{ manifest.event_coverage.events | number }}</strong></span>
-                            <span>{{ "imports.events.names" | transloco }} <strong>{{ listLength(manifest.event_coverage.event_names) | number }}</strong></span>
-                            <span>{{ "imports.events.properties" | transloco }} <strong>{{ listLength(manifest.event_property_coverage.attributed_property_keys) | number }}</strong></span>
+                    @if (showEventValidationDetails()) {
+                    <details>
+                        <summary class="mb-3 cursor-pointer font-medium text-primary">{{ "imports.events.title" | transloco }}</summary>
+                        @if (showEventCoverage()) {
+                        <div class="imports-event-panel rounded-lg border border-surface-200 bg-surface-50 p-4 dark:border-surface-700 dark:bg-surface-800">
+                            <h4>{{ "imports.events.title" | transloco }}</h4>
+                            <div class="imports-event-stats">
+                                <span>{{ "imports.events.total" | transloco }} <strong>{{ manifest.event_coverage.events | number }}</strong></span>
+                                <span>{{ "imports.events.names" | transloco }} <strong>{{ listLength(manifest.event_coverage.event_names) | number }}</strong></span>
+                                <span>{{ "imports.events.properties" | transloco }} <strong>{{ listLength(manifest.event_property_coverage.attributed_property_keys) | number }}</strong></span>
+                            </div>
+                            @if (eventNamesPreview().length > 0) {
+                            <div class="imports-chip-row">
+                                @for (name of eventNamesPreview(); track name) {
+                                <p-tag [value]="name" severity="secondary" [rounded]="true" />
+                                }
+                            </div>
+                            }
                         </div>
-                        @if (eventNamesPreview().length > 0) {
-                        <div class="imports-chip-row">
-                            @for (name of eventNamesPreview(); track name) {
-                            <p-tag [value]="name" severity="secondary" [rounded]="true" />
+                        } @if (showEventProperties()) {
+                        <div class="imports-event-panel rounded-lg border border-surface-200 bg-surface-50 p-4 dark:border-surface-700 dark:bg-surface-800">
+                            <h4>{{ "imports.properties.title" | transloco }}</h4>
+                            <div class="imports-event-stats">
+                                <span>{{ "imports.properties.attributed" | transloco }} <strong>{{ manifest.event_property_coverage.attributed_rows | number }}</strong></span>
+                                <span>{{ "imports.properties.unattributed" | transloco }} <strong>{{ manifest.event_property_coverage.unattributed_rows | number }}</strong></span>
+                                <span>{{ "imports.properties.unattributedEvents" | transloco }} <strong>{{ manifest.event_property_coverage.unattributed_events | number }}</strong></span>
+                            </div>
+                            @if (eventPropertyKeysPreview().length > 0) {
+                            <div class="imports-chip-row">
+                                @for (key of eventPropertyKeysPreview(); track key) {
+                                <p-tag [value]="key" severity="secondary" [rounded]="true" />
+                                }
+                            </div>
+                            } @if (manifest.event_property_coverage.unavailable_relationship_message) {
+                            <p-message severity="warn" styleClass="w-full">{{ manifest.event_property_coverage.unavailable_relationship_message }}</p-message>
+                            }
+                        </div>
+                        } @if (showEventDimensions()) {
+                        <div class="imports-event-panel rounded-lg border border-surface-200 bg-surface-50 p-4 dark:border-surface-700 dark:bg-surface-800">
+                            <h4>{{ "imports.dimensions.title" | transloco }}</h4>
+                            <div class="imports-event-stats">
+                                <span>{{ "imports.dimensions.available" | transloco }} <strong>{{ listLength(manifest.event_dimension_coverage.available) | number }}</strong></span>
+                                <span>{{ "imports.dimensions.unavailable" | transloco }} <strong>{{ listLength(manifest.event_dimension_coverage.unavailable) | number }}</strong></span>
+                            </div>
+                            <div class="imports-chip-row">
+                                @for (dimension of availableEventDimensionsPreview(); track dimension) {
+                                <p-tag [value]="dimension" severity="success" [rounded]="true" />
+                                }
+                            </div>
+                            @if (unavailableEventDimensionsPreview().length > 0) {
+                            <div class="imports-chip-row">
+                                @for (dimension of unavailableEventDimensionsPreview(); track dimension) {
+                                <p-tag [value]="dimension" severity="secondary" [rounded]="true" />
+                                }
+                            </div>
                             }
                         </div>
                         }
-                    </div>
-                    } @if (showEventProperties()) {
-                    <div class="imports-event-panel rounded-lg border border-surface-200 bg-surface-50 p-4 dark:border-surface-700 dark:bg-surface-800">
-                        <h4>{{ "imports.properties.title" | transloco }}</h4>
-                        <div class="imports-event-stats">
-                            <span>{{ "imports.properties.attributed" | transloco }} <strong>{{ manifest.event_property_coverage.attributed_rows | number }}</strong></span>
-                            <span>{{ "imports.properties.unattributed" | transloco }} <strong>{{ manifest.event_property_coverage.unattributed_rows | number }}</strong></span>
-                            <span>{{ "imports.properties.unattributedEvents" | transloco }} <strong>{{ manifest.event_property_coverage.unattributed_events | number }}</strong></span>
-                        </div>
-                        @if (eventPropertyKeysPreview().length > 0) {
-                        <div class="imports-chip-row">
-                            @for (key of eventPropertyKeysPreview(); track key) {
-                            <p-tag [value]="key" severity="secondary" [rounded]="true" />
-                            }
-                        </div>
-                        } @if (manifest.event_property_coverage.unavailable_relationship_message) {
-                        <p-message severity="warn" styleClass="w-full">{{ manifest.event_property_coverage.unavailable_relationship_message }}</p-message>
-                        }
-                    </div>
-                    } @if (showEventDimensions()) {
-                    <div class="imports-event-panel rounded-lg border border-surface-200 bg-surface-50 p-4 dark:border-surface-700 dark:bg-surface-800">
-                        <h4>{{ "imports.dimensions.title" | transloco }}</h4>
-                        <div class="imports-event-stats">
-                            <span>{{ "imports.dimensions.available" | transloco }} <strong>{{ listLength(manifest.event_dimension_coverage.available) | number }}</strong></span>
-                            <span>{{ "imports.dimensions.unavailable" | transloco }} <strong>{{ listLength(manifest.event_dimension_coverage.unavailable) | number }}</strong></span>
-                        </div>
-                        <div class="imports-chip-row">
-                            @for (dimension of availableEventDimensionsPreview(); track dimension) {
-                            <p-tag [value]="dimension" severity="success" [rounded]="true" />
-                            }
-                        </div>
-                        @if (unavailableEventDimensionsPreview().length > 0) {
-                        <div class="imports-chip-row">
-                            @for (dimension of unavailableEventDimensionsPreview(); track dimension) {
-                            <p-tag [value]="dimension" severity="secondary" [rounded]="true" />
-                            }
-                        </div>
-                        }
-                    </div>
-                    } } @if (hasOverlapEstimate()) {
+                    </details>
+                    } @if (hasOverlapEstimate()) {
                     <p-message severity="warn" styleClass="w-full">
                         <strong>{{ "imports.overlap.title" | transloco }}</strong>
                         <span class="block"
@@ -262,7 +267,7 @@
                     </p-message>
                     } } @if (job.status === 'validated') {
                     <div class="flex justify-end border-t border-surface-200 pt-5 dark:border-surface-700">
-                        @let startLabel = 'imports.actions.startImport' | transloco;
+                        @let startLabel = job.provider === 'ga4' ? ('imports.actions.startImport' | transloco) : ('importExport.import.estimate' | transloco: { count: additions() | number });
                         <p-button [label]="startLabel" [ariaLabel]="startLabel" icon="pi pi-play" [loading]="isBusy()" [disabled]="deletingId() === job.id" (onClick)="startImport()" />
                     </div>
                     } @else if (pollFailed()) {
@@ -274,23 +279,58 @@
                         <span class="text-sm text-[var(--p-text-muted-color)]">{{ "imports.running" | transloco }}</span>
                     </div>
                     } @else if (job.status === 'completed') {
-                    <p-message severity="success" styleClass="w-full">{{ "imports.completed" | transloco }}</p-message>
-                    } @else if (job.status === 'failed' || job.status === 'validation_failed') {
+                    <p-message severity="success" styleClass="w-full">{{ "imports.completed" | transloco }} {{ (job.provider === 'ga4' ? "imports.ga4.days" : "imports.datasets.rows") | transloco }} · {{ job.rows_imported | number }}</p-message>
+                    @if (job.provider !== 'ga4') { <a routerLink="/dashboard" class="font-medium text-primary underline">{{ "nav.dashboard" | transloco }}</a> } } @else if (job.status === 'failed' || job.status === 'validation_failed') {
                     <p-message severity="error" styleClass="w-full">{{ job.provider === "ga4" ? ("imports.ga4.failed" | transloco) : job.error || ("imports.errors.generic" | transloco) }}</p-message>
                     }
                 </section>
                 }
             </section>
         </p-card>
-
+        <aside class="transfer-side space-y-4">
+            <section class="transfer-panel space-y-4">
+                <h2>{{ "importExport.import.destination" | transloco }}</h2>
+                <div class="flex items-center gap-3">
+                    <i class="pi pi-globe transfer-icon" aria-hidden="true"></i>
+                    <span><strong>{{ activeSite()?.domain }}</strong><small>{{ team()?.name }}</small></span>
+                </div>
+                <small>{{ "importExport.import.guidance" | transloco }}</small>
+            </section>
+            <section class="transfer-panel space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 #historyTitle id="imports-history-title" tabindex="-1">{{ "imports.history.title" | transloco }}</h3>
+                    <p-button [ariaLabel]="'common.actions.refresh' | transloco" icon="pi pi-refresh" severity="secondary" [text]="true" (onClick)="refreshHistory()" />
+                </div>
+                @if (historyFailed()) {
+                <small>{{ "imports.errors.loadHistory" | transloco }}</small>
+                } @else if (!loadingHistory() && !history().length) {
+                <small>{{ "imports.history.empty" | transloco }}</small>
+                } @else if (history()[0]; as latest) {
+                <small>{{ latest.provider === 'ga4' ? ('imports.ga4.title' | transloco) : latest.provider }} · {{ ('imports.status.' + latest.status) | transloco }}</small>
+                }
+                <a class="inline-flex min-h-11 items-center gap-2 text-primary" routerLink="/import-export/activity" [queryParams]="{ type: 'imports' }"
+                    >{{ "importExport.tabs.activity" | transloco }} <i class="pi pi-arrow-right" aria-hidden="true"></i
+                ></a>
+            </section>
+            @if (team()?.role === 'owner') {
+            <a class="transfer-link" routerLink="/import-export/migration" [queryParams]="{ direction: 'import' }">
+                <i class="pi pi-box transfer-icon" aria-hidden="true"></i>
+                <span><strong>{{ "importExport.migration.import" | transloco }}</strong><small>{{ "importExport.migration.archiveOnly" | transloco }}</small></span>
+                <i class="pi pi-angle-right" aria-hidden="true"></i>
+            </a>
+            }
+        </aside>
+        } @else {
         <p-card styleClass="imports-card shadow-sm border border-surface-200 dark:border-surface-700 surface-card">
             <section class="space-y-4" aria-labelledby="imports-history-title">
                 <div class="flex flex-wrap items-start justify-between gap-3">
-                    <h2 #historyTitle id="imports-history-title" tabindex="-1" class="m-0 text-lg font-semibold">{{ "imports.history.title" | transloco }}</h2>
+                    <h2 #historyTitle id="imports-history-title" tabindex="-1" class="m-0 text-lg font-semibold">{{ "imports.history.title" | transloco }} · {{ activeSite()?.domain }}</h2>
                     <p-button [label]="'common.actions.refresh' | transloco" icon="pi pi-refresh" severity="secondary" size="small" [text]="true" (onClick)="refreshHistory()" />
                 </div>
 
-                @if (historyFailed()) {
+                @if (errorMessage() || ga4Notice()) {
+                <p-message severity="error">{{ errorMessage() || ("imports.ga4.retry" | transloco) }}</p-message>
+                } @if (historyFailed()) {
                 <p-message severity="error" styleClass="w-full">{{ "imports.errors.loadHistory" | transloco }}</p-message>
                 } @else if (loadingHistory() && history().length === 0) {
                 <span role="status">{{ "common.loading" | transloco }}</span>
@@ -316,13 +356,13 @@
                             }
                             <small class="block font-mono text-xs text-muted-color">…{{ job.id.slice(-8) }}</small>
                         </button>
-                        } @else if (job.provider === 'ga4') {
-                        <span class="imports-ga4">{{ "imports.ga4.title" | transloco }}</span>
-                        } @else { {{ job.provider }} }
+                        } @else if (job.status !== 'uploading' && (job.provider !== 'ga4' || ga4Available())) {
+                        <a class="inline-flex min-h-11 items-center text-primary underline" routerLink="/import-export/import" [queryParams]="{ job: job.id }"> {{ job.provider === "ga4" ? ("imports.ga4.title" | transloco) : job.provider }} </a>
+                        } @else { {{ job.provider === "ga4" ? ("imports.ga4.title" | transloco) : job.provider }} }
                     </ng-template>
                     <ng-template appTableCell="status" let-job><p-tag [value]="('imports.status.' + job.status) | transloco" [severity]="statusSeverity(job.status)" /></ng-template>
                     <ng-template appTableCell="rows_imported" let-job>
-                        @if (job.provider === 'ga4') { {{ "imports.ga4.days" | transloco }} · {{ job.rows_imported | number }} } @else { {{ job.rows_imported || job.rows_scanned | number }} }
+                        @if (job.provider === 'ga4') { {{ "imports.ga4.days" | transloco }} · {{ job.rows_imported | number }} } @else { {{ (job.status === 'completed' ? job.rows_imported : job.rows_scanned) | number }} }
                     </ng-template>
                     <ng-template appTableSlot="actions" let-job>
                         <p-button
@@ -341,16 +381,10 @@
                 }
             </section>
         </p-card>
+        }
     </div>
     @if (ga4Available()) {
-    <app-dialog-shell
-        [title]="'imports.ga4.title' | transloco"
-        [visible]="!!historyJob()"
-        (visibleChange)="$event || historyId.set('')"
-        (closed)="restoreFocus(historyTitle)"
-        [secondaryLabel]="'common.actions.close' | transloco"
-        [showPrimary]="false"
-    >
+    <app-dialog-shell [title]="'imports.ga4.title' | transloco" [visible]="!!historyJob()" (visibleChange)="$event || historyId.set('')" (closed)="restoreFocus()" [secondaryLabel]="'common.actions.close' | transloco" [showPrimary]="false">
         @if (historyJob(); as job) {
         <app-ga4-history [job]="job" />
         }
@@ -359,27 +393,27 @@
     <app-dialog-shell
         [role]="'alertdialog'"
         [visible]="!!pending"
-        [title]="'imports.ga4.deleteTitle' | transloco"
+        [title]="(pending?.provider === 'ga4' ? 'imports.ga4.deleteTitle' : 'importExport.import.remove') | transloco"
         [secondaryLabel]="'common.actions.cancel' | transloco"
         [primaryLabel]="'imports.actions.delete' | transloco"
         primarySeverity="danger"
-        [primaryDisabled]="!!pending && pending.status === 'completed' && !originalRange(pending)"
+        [primaryDisabled]="pending?.provider === 'ga4' && pending.status === 'completed' && !originalRange(pending)"
         [busy]="!!deletingId()"
         [primaryLoading]="!!deletingId()"
         (visibleChange)="$event || pendingDelete.set(null)"
-        (closed)="restoreFocus(historyTitle)"
+        (closed)="restoreFocus()"
         (primaryAction)="pending && deleteImport(pending)"
     >
         @if (pending; as job) {
         <div class="space-y-3 [overflow-wrap:anywhere]">
-            <strong>{{ activeSite()?.domain }}</strong>
+            <strong>{{ job.provider }} · {{ activeSite()?.domain }}</strong>
             @if (originalRange(job); as range) {
             <p class="tabular-nums">{{ "imports.ga4.originalRange" | transloco: { range } }} · {{ job.manifest?.time_zone }}</p>
-            } @else if (job.status === 'completed') {
+            } @else if (job.provider === 'ga4' && job.status === 'completed') {
             <p-message severity="error">{{ "imports.ga4.retry" | transloco }}</p-message>
             }
             <code class="block text-sm text-muted-color">{{ job.id }}</code>
-            <p>{{ "imports.ga4.deleteWarning" | transloco }}</p>
+            <p>{{ (job.provider === 'ga4' ? "imports.ga4.deleteWarning" : "importExport.import.removeWarning") | transloco }}</p>
         </div>
         }
     </app-dialog-shell>

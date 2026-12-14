@@ -446,6 +446,18 @@ export class SearchConsoleDrilldown {
     });
     private readonly unavailable = viewChild<TemplateRef<unknown>>('unavailable');
     readonly loading = computed(() => this.state.loading() || this.waiting().length > 0);
+    protected readonly checkExport = this.state.checkExport;
+    protected readonly exportable = computed(() => this.validated() && !!this.mapping()?.mapping_revision && !this.mappingError() && !this.loading() && !this.failures().length && !this.syncError());
+    protected readonly exportContext = computed(() => ({
+        property: this.mapping()?.property_uri,
+        timezone: 'America/Los_Angeles',
+        imported_from: this.mapping()?.sync_status?.imported_start_date,
+        imported_to: this.mapping()?.sync_status?.imported_end_date,
+        path: this.path(),
+        device: this.device(),
+        country: this.country()
+    }));
+    protected readonly exportCardContext = computed(() => ({ ...this.exportContext(), from: this.from(), to: this.to() }));
 
     private panel<T>(initial: T) {
         return linkedSignal({ source: this.reportKey, computation: (): T => initial });

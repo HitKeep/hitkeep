@@ -1,3 +1,5 @@
+import { ReportExport, type FullReportExport } from '@components/export-split-button/report-export';
+import { downloadReport, type ReportCell, type ReportFileFormat } from '@core/export/report-file';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { ChartLegend } from '@core/charts/chart-legend';
 import { ChangeDetectionStrategy, Component, DOCUMENT, ElementRef, DestroyRef, afterRenderEffect, computed, input, inject, linkedSignal, output, signal, untracked } from '@angular/core';
@@ -48,7 +50,7 @@ interface InspectedPeriod {
 @Component({
     selector: 'app-series-chart',
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [ChartLegend, AnnotationStrip, ChartToolbar, NgxEchartsDirective, TranslocoPipe],
+    imports: [ReportExport, ChartLegend, AnnotationStrip, ChartToolbar, NgxEchartsDirective, TranslocoPipe],
     providers: [provideHitkeepEcharts()],
     host: { '(document:keydown.escape)': 'clearBrush()' },
     styles: [
@@ -145,6 +147,9 @@ interface InspectedPeriod {
                         <i class="pi pi-undo" aria-hidden="true"></i>
                         {{ 'chartZoom.reset' | transloco }}
                     </button>
+                }
+                @if (exportable()) {
+                    <app-report-export [label]="'common.reportExport.series' | transloco" [disabled]="isLoading()" [count]="data().length + comparisonData().length" [full]="fullExport()" [checkExport]="checkExport()" (local)="exportSeries($event)" />
                 }
                 @if (notes.canWrite()) {
                     <span class="chart-note-button">
@@ -245,6 +250,27 @@ export class SeriesChart {
     showDesignSelector = input<boolean>(true);
     ariaLabelKey = input<string>('common.seriesChartAria');
     ariaMetric = input<string>('');
+
+    readonly exportable = input(true);
+    readonly checkExport = input<() => Promise<boolean>>();
+    readonly fullExport = input<FullReportExport>();
+    readonly exportContext = input<Record<string, ReportCell>>({});
+    readonly exportFields = input<readonly string[]>([]);
+
+    protected exportSeries(format: ReportFileFormat): void {
+        if (!this.exportable() || this.isLoading()) return;
+        const context = this.exportContext();
+        const fields = this.exportFields();
+        const columns = this.series();
+        const periodRows = (period: string, range: ComparisonPeriod | null, points: SeriesChartPoint[]) =>
+            points.map((point) => [...Object.values(context), period, range?.from, range?.to, point.time, ...columns.map(({ key }) => point[key]), ...fields.map((key) => point[key])]);
+        // Use each period's original timestamps, including any unpaired buckets.
+        downloadReport(this.ariaLabelKey().replaceAll('.', '-'), format, [
+            [...Object.keys(context), 'period', 'from', 'to', 'time', ...columns.map(({ label }) => label), ...fields],
+            ...periodRows('current', this.currentPeriod(), this.data()),
+            ...periodRows('comparison', this.previousPeriod(), this.comparisonData())
+        ]);
+    }
 
     protected readonly chartInitOptions: EChartsInitOpts = { renderer: 'canvas' };
     protected readonly chartInstance = signal<ECharts | null>(null);

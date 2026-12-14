@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
-import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { TranslocoPipe } from '@jsverse/transloco';
 import { filter, map, startWith } from 'rxjs';
 import { TabsModule } from '@openng/optimus-ui/tabs';
 import { PageFrame } from '@components/page-frame/page-frame';
 
-type ImportExportTab = 'import' | 'export';
+const tabs = ['import', 'export', 'migration', 'activity'] as const;
+type ImportExportTab = (typeof tabs)[number];
 
 @Component({
     selector: 'app-import-export-page',
@@ -17,11 +18,6 @@ type ImportExportTab = 'import' | 'export';
 })
 export class ImportExportPage {
     private readonly router = inject(Router);
-    private readonly transloco = inject(TranslocoService);
-    private readonly pageTitle = toSignal(this.transloco.selectTranslate('importExport.title'), {
-        initialValue: this.transloco.translate('importExport.title')
-    });
-
     protected readonly activeTab = toSignal(
         this.router.events.pipe(
             filter((event): event is NavigationEnd => event instanceof NavigationEnd),
@@ -32,11 +28,12 @@ export class ImportExportPage {
     );
 
     protected onTabChange(value: string | number | undefined): void {
-        const tab = value === 'import' || value === 'export' ? value : this.activeTab();
+        const tab = tabs.find((tab) => tab === value);
+        if (!tab || tab === this.activeTab()) return;
         void this.router.navigate(['/import-export', tab]);
     }
 
     private tabFromUrl(url: string): ImportExportTab {
-        return url.includes('/import-export/export') ? 'export' : 'import';
+        return tabs.find((tab) => url.split(/[?#]/)[0].endsWith('/import-export/' + tab)) ?? 'import';
     }
 }

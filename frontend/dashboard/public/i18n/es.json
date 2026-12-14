@@ -620,10 +620,21 @@
         "title": "Importación y exportación",
         "tabs": {
             "import": "Importar",
-            "export": "Exportar"
+            "export": "Exportar",
+            "migration": "Migración",
+            "activity": "Actividad"
         },
         "import": {
-            "title": "Importar"
+            "title": "Importar",
+            "source": "Origen",
+            "upload": "Subir",
+            "review": "Revisar",
+            "destination": "Destino",
+            "guidance": "Revisa las fechas, la cobertura y las coincidencias antes de importar.",
+            "stay": "Mantén esta página abierta hasta que termine la carga.",
+            "estimate": "Importar unas {{count}} filas",
+            "remove": "¿Eliminar esta importación?",
+            "removeWarning": "Se borrará esta importación de forma permanente. Se conservarán las demás importaciones y el tráfico nativo."
         },
         "export": {
             "title": "Exportar",
@@ -642,7 +653,87 @@
                 "empty": "No hay sitios disponibles para exportar.",
                 "success": "Exportación del sitio descargada.",
                 "error": "Error al exportar. Inténtalo de nuevo o elige otro formato."
-            }
+            },
+            "scopeTitle": "¿Qué quieres exportar?",
+            "scope": "Alcance",
+            "oneSite": "Un sitio",
+            "account": "Mi cuenta y mis sitios",
+            "notice": "Datos personales y analíticas de {{sites}} sitios de {{teams}} equipos. Comprueba quién recibirá el archivo.",
+            "countsError": "No se ha podido comprobar qué sitios están incluidos.",
+            "format": "Formato de archivo",
+            "uses": {
+                "xlsx": "Excel para pocos datos",
+                "csv": "Hojas de cálculo e importaciones",
+                "tsv": "Campos separados por tabulaciones",
+                "json": "Una matriz de registros",
+                "ndjson": "Un registro por línea",
+                "parquet": "Grandes volúmenes de datos y SQL"
+            },
+            "gzip": "Comprimir con gzip (.gz)",
+            "zstd": "Usar Zstandard en lugar de Snappy",
+            "duckdb": "Descargar archivo DuckDB",
+            "offline": "Analiza las tablas de {{site}} sin conexión.",
+            "summary": "Resumen de exportación",
+            "suggested": "Nombre sugerido",
+            "period": "Todo el historial conservado",
+            "includes": "¿Qué se incluye?",
+            "coverage": "Hits, eventos, objetivos, embudos, Web Vitals y datos importados compatibles.",
+            "started": "Descarga iniciada.",
+            "prepare": "Preparar archivo {{format}}",
+            "confirm": "¿Incluir datos personales y todos los sitios?",
+            "instanceNotice": "Tus permisos de instancia abarcan todos los sitios accesibles, incluso fuera de tus equipos. El archivo también contiene tus datos personales. Comprueba quién lo recibirá."
+        },
+        "activity": {
+            "all": "Todo",
+            "imports": "Importaciones de proveedores",
+            "migration": "Migraciones del equipo",
+            "empty": "Aún no hay migraciones.",
+            "permission": "Los gestores de datos del sitio pueden revisar las importaciones y los propietarios del equipo, las migraciones."
+        },
+        "migration": {
+            "export": "Crear archivo",
+            "import": "Traer sitios aquí",
+            "intro": "Copia sitios entre instalaciones de HitKeep. El origen se conserva intacto.",
+            "permission": "Solo el propietario del equipo puede crear e importar archivos de migración.",
+            "archiveOnly": "Usa un archivo .hitkeep.zip original en Migración. Aquí no se pueden importar archivos DuckDB ni copias de seguridad del servidor.",
+            "choose": "Elegir sitios",
+            "all": "Seleccionar sitios disponibles",
+            "selected": "{{count}} de {{total}} sitios seleccionados",
+            "exists": "Este dominio ya existe. Sus datos se conservarán.",
+            "retention": "El historial supera el período de retención del equipo. Elige un destino con mayor retención.",
+            "days": "Retención de {{days}} días",
+            "limit": "Este equipo admite hasta {{limit}} sitios. Selecciona menos sitios.",
+            "private": "El archivo contiene información sensible sin cifrar. Guárdalo en un lugar seguro. La descarga caduca 24 horas después de la creación.",
+            "snapshot": "Pausa la recopilación antes de copiar. El tráfico posterior se queda en el origen.",
+            "fresh": "Crea sitios nuevos para los dominios seleccionados. Los sitios existentes no cambiarán.",
+            "coverage": "Analíticas conservadas, importaciones completadas, objetivos, embudos, anotaciones, segmentos y códigos QR con enlaces nuevos.",
+            "excluded": "Las cuentas, membresías, credenciales, enlaces compartidos, integraciones, facturación, oportunidades e informes programados se quedan en el origen.",
+            "transfer": "¿La misma instalación? Transfiere {{site}} a otro equipo",
+            "download": "Descargar .hitkeep.zip",
+            "expiry": "Descarga disponible hasta {{time}}",
+            "discard": "Descartar archivo",
+            "discardNote": "Detén la migración y elimina los archivos temporales. Los sitios importados se conservarán.",
+            "resume": "Selecciona el archivo original para verificar y reanudar la carga.",
+            "background": "Puedes salir de esta página y seguir el progreso en Actividad.",
+            "partial": "Algunos sitios necesitan atención. Reintenta solo los pendientes.",
+            "next": "Compara los informes con el origen. Actualiza los ID de seguimiento, los endpoints y los enlaces QR. Vuelve a conectar los servicios, invita a los miembros y comprueba el tráfico antes de retirar el origen.",
+            "error": "No se pudo comprobar la migración. Es posible que siga en curso. Actualiza antes de reintentar.",
+            "conflict": "Busca una migración existente en Actividad. Para reanudar la carga, elige el mismo archivo.",
+            "tooLarge": "El archivo es demasiado grande. Crea uno con menos sitios.",
+            "invalid": "Error de migración. Comprueba el archivo y los sitios elegidos.",
+            "status": {
+                "uploading": "Subiendo",
+                "validating": "Comprobando archivo",
+                "review": "Listo para revisar",
+                "running": "En curso",
+                "ready": "Listo para descargar",
+                "completed": "Importado",
+                "partial": "Importado parcialmente",
+                "failed": "Error",
+                "expired": "Caducado"
+            },
+            "expired": "Esta migración ha caducado o se ha descartado. Inicia una nueva migración.",
+            "space": "Espacio insuficiente. Descarta archivos en Actividad o selecciona menos sitios."
         }
     },
     "imports": {
@@ -942,7 +1033,11 @@
             "xlsx": "XLSX",
             "parquet": "Parquet",
             "json": "JSON",
-            "ndjson": "NDJSON"
+            "ndjson": "NDJSON",
+            "tsv": "TSV",
+            "csvGzip": "CSV (.gz)",
+            "ndjsonGzip": "NDJSON (.gz)",
+            "parquetZstd": "Parquet (Zstandard)"
         },
         "filters": {
             "showSuggestions": "Mostrar valores sugeridos",
@@ -1132,6 +1227,23 @@
         "report": {
             "retained": "Falló la actualización. Se muestran los datos de {{period}}.",
             "comparisonUnavailable": "Comparación no disponible."
+        },
+        "reportExport": {
+            "title": "Exportar",
+            "download": "Descargar",
+            "format": "Formato del archivo",
+            "page": "Exportar esta página",
+            "filtered": "Exportar filas filtradas",
+            "groups": "Exportar grupos visibles ({{count}})",
+            "top": "Exportar resultados visibles",
+            "all": "Todos los registros coincidentes",
+            "local": "Se conservan las columnas y los grupos que se muestran.",
+            "hits": "Se incluyen todos los registros de tráfico coincidentes de todas las páginas.",
+            "native": "Una fila por evento del periodo seleccionado. Los totales importados no contienen eventos individuales y se excluyen.",
+            "series": "Exportar serie temporal",
+            "names": "Exportar nombres de eventos",
+            "steps": "Exportar pasos del embudo",
+            "transactions": "Exportar transacciones"
         }
     },
     "dashboard": {
@@ -1794,8 +1906,8 @@
                 "error": "No se pudieron exportar los datos. Inténtalo de nuevo."
             },
             "exportShortcut": {
-                "title": "Exportación de analíticas",
-                "description": "Exporta todos los sitios accesibles o takeouts de sitios individuales desde Importar y exportar.",
+                "title": "Exportación de la cuenta",
+                "description": "Descarga los datos personales y las analíticas de todos los sitios a los que tienes acceso en tus equipos.",
                 "action": "Abrir Importar y exportar"
             }
         },

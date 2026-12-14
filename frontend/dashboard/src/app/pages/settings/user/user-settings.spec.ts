@@ -210,7 +210,7 @@ describe('UserSettings', () => {
 
         expect(text).toContain('Analytics export');
         expect(text).toContain('Export all accessible sites or individual site takeouts from the Import & Export hub.');
-        expect(links.some((link) => link.getAttribute('href') === '/import-export/export')).toBe(true);
+        expect(links.some((link) => link.getAttribute('href') === '/import-export/export?scope=account')).toBe(true);
         expect(fixture.nativeElement.querySelector('[role="tab"][value="export"]')).toBeNull();
         expect(fixture.nativeElement.querySelector('p-splitbutton')).toBeNull();
     });

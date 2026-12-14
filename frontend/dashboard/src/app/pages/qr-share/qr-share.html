@@ -86,6 +86,7 @@
                 <p role="alert">{{ "qrCodes.errors.takeout" | transloco }}</p>
                 }
                 <app-series-chart
+                    [exportContext]="{ campaign: qrCode.name }"
                     ariaLabelKey="qrCodes.analytics.opensTitle"
                     [data]="snapshot?.series ?? []"
                     [series]="stats.seriesConfig()"
@@ -97,7 +98,7 @@
                 />
             </section>
 
-            <app-metric-card-group [tabs]="stats.metricTabs()" />
+            <app-metric-card-group [exportContext]="{ campaign: qrCode.name, from: snapshot?.period?.from, to: snapshot?.period?.to }" [tabs]="stats.metricTabs()" />
             }
         </section>
     </main>

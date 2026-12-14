@@ -1,3 +1,5 @@
+import { ReportExport } from '@components/export-split-button/report-export';
+import { downloadReport, type ReportFileFormat } from '@core/export/report-file';
 import { ChartLoadError } from '@features/analytics/components/chart-load-error';
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -56,6 +58,7 @@ import { EmbedService } from '@services/embed.service';
 @Component({
     selector: 'app-funnels',
     imports: [
+        ReportExport,
         ChartLoadError,
         InvalidFilterNotice,
         ReportFilterToolbar,
@@ -149,6 +152,19 @@ export class Funnels {
         stream: ({ params: { siteId, funnelId, from, to, breakdown, filters } }) => this.analytics.getFunnelStats(siteId, funnelId, from, to, filters.length ? { breakdown, filters } : breakdown ? { breakdown } : undefined)
     });
     protected readonly funnelStats = computed(() => (this.stepReport.hasValue() ? this.stepReport.value() : null));
+    protected exportSteps(format: ReportFileFormat): void {
+        const stats = this.funnelStats();
+        const range = this.reportRange.currentDateRange();
+        if (!stats || !range || this.stepReport.isLoading()) return;
+        downloadReport('funnel-steps', format, [
+            ['funnel', 'from', 'to', 'step', 'name', 'visitors', 'previous_visitors', 'dropoff', 'conversion_percent', 'median_seconds_from_previous', 'median_dwell_seconds'],
+            ...stats.steps.map((step, index) => {
+                const previous = stats.steps[index - 1]?.visitors;
+                return [stats.name, range.from, range.to, index + 1, step.name, step.visitors, previous, step.dropoff, previous ? step.conversion_rate : null, step.median_seconds_from_previous, step.median_dwell_seconds];
+            })
+        ]);
+    }
+
     protected readonly breakdownMatrix = computed(() => {
         const active = this.breakdown();
         const matrix = this.funnelStats()?.breakdown;
@@ -262,14 +278,16 @@ export class Funnels {
         this.funnelSeries().map((point) => ({
             time: point.time,
             entries: point.entries,
-            completions: point.completions
+            completions: point.completions,
+            conversion_percent: point.entries ? (100 * point.completions) / point.entries : null
         }))
     );
     protected comparisonSeriesData = computed<SeriesChartPoint[]>(() =>
         this.comparisonFunnelSeries().map((point) => ({
             time: point.time,
             entries: point.entries,
-            completions: point.completions
+            completions: point.completions,
+            conversion_percent: point.entries ? (100 * point.completions) / point.entries : null
         }))
     );
     protected seriesConfig = computed<SeriesDefinition[]>(() => {

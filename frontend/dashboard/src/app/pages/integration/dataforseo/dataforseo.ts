@@ -1,3 +1,5 @@
+import { ReportExport } from '@components/export-split-button/report-export';
+import { downloadReport, type ReportFileFormat } from '@core/export/report-file';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, Signal, afterNextRender, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { FormField, form, required, validate } from '@angular/forms/signals';
@@ -31,7 +33,7 @@ type Mode = 'summary' | 'edit' | 'confirm';
 
 @Component({
     selector: 'app-dataforseo-page',
-    imports: [PageFrame, SettingsCard, TranslocoPipe, TranslocoDatePipe, TranslocoDecimalPipe, FormField, ButtonModule, InputTextModule, MessageModule, TagModule, DataForSEOMarkets],
+    imports: [ReportExport, PageFrame, SettingsCard, TranslocoPipe, TranslocoDatePipe, TranslocoDecimalPipe, FormField, ButtonModule, InputTextModule, MessageModule, TagModule, DataForSEOMarkets],
     templateUrl: './dataforseo.html',
     host: {
         class: 'block min-w-0',
@@ -102,6 +104,17 @@ export class DataForSEOPage {
     protected readonly selection = linkedSignal({ source: this.citationSite, computation: (): DataForSEOSelection | null => null });
     protected readonly citations = linkedSignal({ source: this.selection, computation: (): 'review' | DataForSEOCitations | null => null });
     protected readonly citationFailed = linkedSignal({ source: () => [this.context(), this.layout.siteService.activeSite(), this.markets()], computation: () => false });
+    protected exportCitations(format: ReportFileFormat): void {
+        const site = this.citationSite();
+        const choice = this.selection();
+        const result = this.citations();
+        if (!site || !choice || !result || result === 'review' || this.pending()) return;
+        downloadReport('dataforseo-citations', format, [
+            ['domain', 'market', 'language', 'platform', 'mentions', 'ai_search_volume', 'cost_usd'],
+            [site.domain, choice.market.location_name, choice.market.language_code, choice.platform, result.mentions, result.ai_search_volume, result.cost_usd]
+        ]);
+    }
+
     protected readonly marketLanguage = computed(() => {
         const code = this.selection()?.market.language_code;
         return code && new Intl.DisplayNames(this.language(), { type: 'language' }).of(code);

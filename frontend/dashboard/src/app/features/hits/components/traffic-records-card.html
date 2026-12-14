@@ -35,7 +35,7 @@
         [selectable]="true"
         [rowSelected]="isHitRowSelected"
         (rowSelect)="openHit($event)"
-        [exportable]="false"
+        [fullExport]="fullExport()"
         emptyTextKey="trafficRecords.empty"
         data-testid="traffic-records-table"
     >

@@ -108,19 +108,20 @@
     } @if (!selectedEvent()) { @if (isLoadingNames() && !reportedEventNames()) {
     <p class="text-sm text-muted-color" role="status">{{ 'common.loadingSiteData' | transloco }}</p>
     } @else if (reportedEventNames(); as names) { @if (names.length) {
-    <section aria-labelledby="available-events">
-        <h2 id="available-events" class="mb-3 text-base font-semibold">{{ 'events.available' | transloco }}</h2>
-        <div class="flex flex-wrap gap-2">
-            @for (name of names.slice(0, 8); track name) {
-            <button
-                type="button"
-                class="min-h-11 max-w-full cursor-pointer rounded-border border border-surface bg-surface-0 px-3 py-2 text-start text-sm font-medium wrap-anywhere hover:border-primary focus-visible:outline-2 focus-visible:outline-primary dark:bg-surface-900"
-                (click)="selectEvent(name); eventSelect.focus()"
-            >
-                {{ name }}
-            </button>
-            }
-        </div>
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 id="available-events" class="text-base font-semibold">{{ 'events.available' | transloco }}</h2>
+        <app-report-export [label]="'common.reportExport.names' | transloco" [disabled]="isLoadingNames()" (local)="exportNames($event)" />
+    </div>
+    <section aria-labelledby="available-events" class="flex flex-wrap gap-2">
+        @for (name of names.slice(0, 8); track name) {
+        <button
+            type="button"
+            class="min-h-11 max-w-full cursor-pointer rounded-border border border-surface bg-surface-0 px-3 py-2 text-start text-sm font-medium wrap-anywhere hover:border-primary focus-visible:outline-2 focus-visible:outline-primary dark:bg-surface-900"
+            (click)="selectEvent(name); eventSelect.focus()"
+        >
+            {{ name }}
+        </button>
+        }
     </section>
     } @else if (!isLoadingNames()) {
     <p class="text-sm text-muted-color">{{ 'events.series.emptySelectedDescription' | transloco }}</p>
@@ -152,6 +153,8 @@
             } @else if (!seriesFailed() || seriesRange()) {
             <app-series-chart
                 ariaLabelKey="events.series.title"
+                [exportContext]="{ event_name: selectedEvent() }"
+                [fullExport]="eventExport()"
                 [zoomEnabled]="true"
                 (rangeZoom)="reportRange.zoom($event)"
                 [data]="eventSeriesChart()"
@@ -180,6 +183,12 @@
     } @if (selectedPropertyKey() && audienceDimFilters().length) {
     <p-message severity="info">{{ 'common.filters.unsupportedProperties' | transloco }}</p-message>
     }
-    <app-metric-card-group class="mt-6 block" [tabs]="metricCardTabs()" (rowClicked)="onMetricCardClick($event)" />
+    <app-metric-card-group
+        class="mt-6 block"
+        [exportContext]="{ event_name: selectedEvent(), from: seriesRange()?.from, to: seriesRange()?.to }"
+        [fullExport]="selectedPropertyValue() || isLoadingEventSeries() ? undefined : eventExport()"
+        [tabs]="metricCardTabs()"
+        (rowClicked)="onMetricCardClick($event)"
+    />
     } }
 </div>

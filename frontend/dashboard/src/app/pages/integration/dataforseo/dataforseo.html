@@ -99,6 +99,7 @@
                                 <dd class="m-0 text-lg font-semibold tabular-nums">{{ usd().format(result.cost_usd) }}</dd>
                             </div>
                         </dl>
+                        <app-report-export [label]="'common.reportExport.top' | transloco" [disabled]="!!busy" (local)="exportCitations($event)" />
                         }
                         <button
                             #reviewButton

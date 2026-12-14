@@ -1,0 +1,198 @@
+@if (!team() || error() === 'permission') {
+<app-page-state icon="pi pi-lock" titleKey="importExport.tabs.migration" messageKey="importExport.migration.permission" />
+} @else { @if (error(); as key) {
+<div class="mb-4 flex flex-wrap items-center gap-3">
+    <p-message severity="error">{{ ("importExport.migration." + key) | transloco }}</p-message>
+    @if (key === 'expired') {
+    <p-button [label]="'importExport.tabs.migration' | transloco" icon="pi pi-refresh" severity="secondary" (onClick)="reset()" />
+    } @else if (key !== 'archiveOnly') {
+    <p-button [label]="'common.actions.refresh' | transloco" icon="pi pi-refresh" severity="secondary" (onClick)="load()" />
+    }
+</div>
+} @if (directory(); as info) {
+<div class="transfer-grid">
+    <section class="transfer-panel space-y-5">
+        @if (job(); as current) {
+        <header class="flex flex-wrap items-center justify-between gap-3" aria-live="polite">
+            <h2>{{ ("importExport.migration." + current.direction) | transloco }}</h2>
+            <p-tag [value]="('importExport.migration.status.' + current.status) | transloco" [severity]="current.status === 'failed' || current.status === 'partial' ? 'warn' : 'secondary'" />
+        </header>
+        <small>{{ date(current.created_at) }} @if(current.size_bytes) { · {{ size(current.size_bytes) }} } · .hitkeep.zip</small>
+        @if (current.status === 'running' || current.status === 'validating') { @if (!error()) {
+        <p-progressbar mode="indeterminate" />
+        <small>{{ "importExport.migration.background" | transloco }}</small>
+        } } @else if (current.status === 'failed') {
+        <p-message severity="error">{{ "importExport.migration.invalid" | transloco }}</p-message>
+        } @else if (current.status === 'partial') {
+        <p-message severity="warn">{{ "importExport.migration.partial" | transloco }}</p-message>
+        } @else if (current.status === 'expired') {
+        <p-button [label]="'importExport.tabs.migration' | transloco" icon="pi pi-refresh" (onClick)="reset()" />
+        } @if (current.status === 'uploading') {
+        <p-progressbar [value]="100 * current.received_bytes / current.size_bytes" [showValue]="false" />
+        <small>{{ size(current.received_bytes) }} / {{ size(current.size_bytes) }} · {{ (busy() ? "importExport.import.stay" : "importExport.migration.resume") | transloco }}</small>
+        } } @else {
+        <div class="space-y-2">
+            <h2>{{ "importExport.tabs.migration" | transloco }}</h2>
+            <p class="text-muted-color">{{ "importExport.migration.intro" | transloco }}</p>
+        </div>
+        <div class="transfer-options">
+            @if (info.sites.length) {
+            <button type="button" class="transfer-choice" [attr.aria-pressed]="!inbound()" [class.selected]="!inbound()" [disabled]="busy()" (click)="choose(false)">
+                <i class="pi pi-box transfer-icon" aria-hidden="true"></i>
+                <strong>{{ "importExport.migration.export" | transloco }}</strong>
+            </button>
+            }
+            <button type="button" class="transfer-choice" [attr.aria-pressed]="inbound()" [class.selected]="inbound()" [disabled]="busy()" (click)="choose(true)">
+                <i class="pi pi-upload transfer-icon" aria-hidden="true"></i>
+                <strong>{{ "importExport.migration.import" | transloco }}</strong>
+            </button>
+            @if (!info.sites.length && layout) {
+            <button class="transfer-choice" type="button" (click)="layout.openAddSite()">
+                <i class="pi pi-plus transfer-icon" aria-hidden="true"></i>
+                <strong>{{ "overview.actions.addSite" | transloco }}</strong>
+            </button>
+            }
+        </div>
+        } @if (inbound() && (!job() || job()?.status === 'uploading')) {
+        <section class="transfer-divider space-y-4">
+            <label for="migration-upload" class="block font-medium">{{ "importExport.migration.archiveOnly" | transloco }}</label>
+            <input
+                class="block min-h-11 w-full cursor-pointer rounded-lg border border-dashed border-surface p-4 file:mr-3 file:cursor-pointer file:text-primary"
+                id="migration-upload"
+                type="file"
+                accept=".hitkeep.zip"
+                [disabled]="busy()"
+                (change)="pick(archive)"
+                #archive
+            />
+            @if (file(); as currentFile) {
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <span>{{ currentFile.name }} · {{ size(currentFile.size) }}</span>
+                <p-button icon="pi pi-file-check" [label]="'imports.actions.uploadValidate' | transloco" [loading]="busy()" (onClick)="upload()" />
+            </div>
+            }
+            <small>{{ "importExport.import.stay" | transloco }}</small>
+        </section>
+        } @if (rows().length) {
+        <div class="transfer-divider space-y-2">
+            @if (review()) {
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3>{{ "importExport.migration.choose" | transloco }}</h3>
+                @if (eligible().length) {
+                <p-button [text]="true" severity="secondary" [disabled]="busy()" [label]="(selection().length === eligible().length ? 'common.actions.clearAll' : 'importExport.migration.all') | transloco" (onClick)="selectAll()" />
+                }
+            </div>
+            } @for (site of rows(); track site.id) {
+            <div class="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-surface py-3">
+                <div class="flex min-w-0 flex-1 items-center gap-3">
+                    @if (review()) {
+                    <p-checkbox [inputId]="'migrate-' + site.id" [value]="site.id" [(ngModel)]="selected" [disabled]="busy() || !allowed(site)" />
+                    }
+                    <div class="min-w-0">
+                        @if (review()) {
+                        <label class="block font-medium" [for]="'migrate-' + site.id">{{ site.domain }}</label>
+                        } @else { <strong>{{ site.domain }}</strong> } @if (job() && (inbound() || job()?.status === 'ready')) {
+                        <small>{{ "imports.datasets.rows" | transloco }} · {{ count(site.rows) }} @if (site.first_day) { · {{ site.first_day }} – {{ site.last_day }} }</small>
+                        } @if (site.status === 'exists' || site.status === 'retention') {
+                        <small>{{ ("importExport.migration." + site.status) | transloco }}</small>
+                        } @if (site.status === 'completed' && site.new_site_id) {
+                        <code class="text-xs">{{ site.new_site_id }}</code>
+                        }
+                    </div>
+                </div>
+                @if (site.status === 'completed' && site.new_site_id) {
+                <a class="inline-flex min-h-11 items-center gap-2 font-medium text-primary" [routerLink]="['/sites', site.new_site_id, 'settings', 'tracking']"
+                    >{{ "sites.settings.tabs.tracking" | transloco }} <i class="pi pi-arrow-right" aria-hidden="true"></i
+                ></a>
+                } @else if (site.status === 'failed') {
+                <p-tag severity="danger" [value]="'imports.status.failed' | transloco" />
+                }
+            </div>
+            }
+        </div>
+        } @if (job()?.status === 'completed' || job()?.status === 'partial') {
+        <p-message severity="info">{{ "importExport.migration.next" | transloco }}</p-message>
+        } @if (transferSite(); as site) { @if (!job()) {
+        <a class="inline-flex min-h-11 items-center gap-2 text-primary" [routerLink]="['/sites', site.id, 'settings', 'access']">
+            {{ "importExport.migration.transfer" | transloco: { site: site.domain } }} <i class="pi pi-arrow-right" aria-hidden="true"></i>
+        </a>
+        } }
+    </section>
+
+    <aside class="transfer-side space-y-4">
+        <section class="transfer-panel space-y-4">
+            <h2>{{ (inbound() ? "importExport.import.destination" : "importExport.import.source") | transloco }}</h2>
+            <div class="flex items-center gap-3">
+                <i class="pi pi-users transfer-icon" aria-hidden="true"></i>
+                <span>
+                    <strong>{{ team()?.name }}</strong>
+                    <small>{{ host }} @if (cloud()?.region; as region) { · {{ region }} }</small>
+                </span>
+            </div>
+            @if (info.retention_days > 0 && inbound()) {
+            <small>{{ "importExport.migration.days" | transloco: { days: count(info.retention_days) } }}</small>
+            } @if (review()) {
+            <p class="transfer-divider font-medium" aria-live="polite">{{ "importExport.migration.selected" | transloco: { count: count(selection().length), total: count(rows().length) } }}</p>
+            @if (exceedsLimit()) {
+            <p-message severity="error">{{ "importExport.migration.limit" | transloco: { limit: count(info.max_sites) } }}</p-message>
+            } } @if (!inbound()) {
+            <p-message severity="warn">{{ "importExport.migration.private" | transloco }}</p-message>
+            } @if (review()) {
+            <small>{{ (inbound() ? "importExport.migration.fresh" : "importExport.migration.snapshot") | transloco }}</small>
+            <p-button
+                styleClass="w-full"
+                [icon]="inbound() ? 'pi pi-arrow-right' : 'pi pi-box'"
+                [label]="(inbound() ? 'importExport.import.review' : 'importExport.migration.export') | transloco"
+                [disabled]="!canStart()"
+                [loading]="busy()"
+                (onClick)="start()"
+            />
+            } @if (download(); as url) {
+            <small>{{ "importExport.migration.expiry" | transloco: { time: date(job()!.expires_at) } }}</small>
+            <a pButton class="flex w-full justify-center gap-2" [href]="url" download><i class="pi pi-download" aria-hidden="true"></i>{{ "importExport.migration.download" | transloco }}</a>
+            }
+        </section>
+        <div class="transfer-panel space-y-3">
+            <details [open]="!job()">
+                <summary>{{ "importExport.export.includes" | transloco }}</summary>
+                <p class="mt-3">{{ "importExport.migration.coverage" | transloco }}</p>
+                <small class="mt-2">{{ "importExport.migration.excluded" | transloco }}</small>
+            </details>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <a class="inline-flex min-h-11 items-center gap-2 text-primary" routerLink="/import-export/activity" [queryParams]="{ type: 'migration' }"
+                    ><i class="pi pi-history" aria-hidden="true"></i>{{ "importExport.tabs.activity" | transloco }}</a
+                >
+                @if (job(); as current) { @if (current.status === 'completed' || current.status === 'ready' || current.status === 'failed') {
+                <p-button icon="pi pi-plus" severity="secondary" [outlined]="true" [label]="'importExport.tabs.migration' | transloco" (onClick)="reset()" />
+                } @if (current.status !== 'expired' && current.status !== 'completed') {
+                <p-button severity="danger" [text]="true" [label]="'importExport.migration.discard' | transloco" (onClick)="confirm.set('discard')" />
+                } }
+            </div>
+        </div>
+    </aside>
+</div>
+} @else if (busy()) {
+<span role="status">{{ "common.loading" | transloco }}</span>
+}
+<app-dialog-shell
+    [visible]="!!confirm()"
+    (visibleChange)="$event || confirm.set(null)"
+    [title]="(confirm() === 'discard' ? 'importExport.migration.discard' : 'importExport.migration.import') | transloco"
+    [secondaryLabel]="'common.actions.cancel' | transloco"
+    [primaryLabel]="(confirm() === 'discard' ? 'importExport.migration.discard' : 'imports.actions.startImport') | transloco"
+    [primarySeverity]="confirm() === 'discard' ? 'danger' : 'primary'"
+    [primaryDisabled]="confirm() === 'start' && !canStart()"
+    (primaryAction)="confirm() === 'discard' ? discard() : start()"
+>
+    <div class="space-y-3 [overflow-wrap:anywhere]">
+        <strong>{{ team()?.name }} · {{ host }}</strong>
+        @if (confirm() === 'discard') {
+        <p>{{ "importExport.migration.discardNote" | transloco }}</p>
+        } @else {
+        <p>{{ "importExport.migration.fresh" | transloco }}</p>
+        @for (site of selection(); track site.id) {
+        <p>{{ site.domain }} · {{ "imports.datasets.rows" | transloco }} {{ count(site.rows) }} @if (site.first_day) { · {{ site.first_day }} – {{ site.last_day }} }</p>
+        } }
+    </div>
+</app-dialog-shell>
+}

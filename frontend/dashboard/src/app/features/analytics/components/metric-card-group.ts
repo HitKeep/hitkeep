@@ -1,3 +1,5 @@
+import { ReportExport, type FullReportExport } from '@components/export-split-button/report-export';
+import { downloadReport, type ReportCell, type ReportFileFormat } from '@core/export/report-file';
 import { type FilterRule } from '@core/analytics/filter-rules';
 import { ChangeDetectionStrategy, Component, TemplateRef, computed, input, linkedSignal, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -65,7 +67,7 @@ export interface MetricCardGroupAction {
 
 @Component({
     selector: 'app-metric-card-group',
-    imports: [ButtonModule, CardModule, TabsModule, MetricList, MetricCardDetailsDialog, TranslocoPipe, NgTemplateOutlet],
+    imports: [ReportExport, ButtonModule, CardModule, TabsModule, MetricList, MetricCardDetailsDialog, TranslocoPipe, NgTemplateOutlet],
     templateUrl: './metric-card-group.html',
     styleUrl: './metric-card-group.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -73,6 +75,10 @@ export interface MetricCardGroupAction {
 export class MetricCardGroup {
     tabs = input.required<MetricCardGroupTab[]>();
 
+    readonly fullExport = input<FullReportExport>();
+    readonly exportable = input(true);
+    readonly checkExport = input<() => Promise<boolean>>();
+    readonly exportContext = input<Record<string, ReportCell>>({});
     readonly breakdownRequest = input<StatsQueryRequest>();
     readonly filterChips = input<readonly FilterChipItem[]>([]);
     readonly scopeChips = input<readonly FilterScopeChip[]>([]);
@@ -119,6 +125,24 @@ export class MetricCardGroup {
     protected setActiveCard(groupId: string, value: string | number | undefined): void {
         if (value === undefined) return;
         this.requestedCards.update((cards) => ({ ...cards, [groupId]: String(value) }));
+    }
+
+    protected exportGroups(card: MetricCardConfig, format: ReportFileFormat): void {
+        if (!this.exportable() || card.isLoading || card.body || !card.data.length) return;
+        const request = this.breakdownRequest();
+        const context = request ? { from: request.from, to: request.to, ...this.exportContext() } : this.exportContext();
+        const total = card.shareTotal ?? card.data.reduce((sum, item) => sum + item.value, 0);
+        const shares = card.showShare !== false;
+        downloadReport(card.id, format, [
+            [...Object.keys(context), card.title, 'value', ...(shares ? ['share_percent'] : []), ...(card.showProvenance ? ['tracked_hits', 'fetch_count'] : [])],
+            ...card.data.map((row) => [
+                ...Object.values(context),
+                row.name,
+                row.value,
+                ...(shares ? [row.shareLabel ?? (total ? (100 * row.value) / total : null)] : []),
+                ...(card.showProvenance ? ['tracked_hits' in row && typeof row.tracked_hits === 'number' ? row.tracked_hits : null, 'fetch_count' in row && typeof row.fetch_count === 'number' ? row.fetch_count : null] : [])
+            ])
+        ]);
     }
 
     protected handleRowClick(tab: MetricCardGroupTab, card: MetricCardConfig, metric: MetricListItem): void {

@@ -620,10 +620,21 @@
         "title": "Importeren en exporteren",
         "tabs": {
             "import": "Importeren",
-            "export": "Exporteren"
+            "export": "Exporteren",
+            "migration": "Migratie",
+            "activity": "Activiteit"
         },
         "import": {
-            "title": "Importeren"
+            "title": "Importeren",
+            "source": "Bron",
+            "upload": "Uploaden",
+            "review": "Controleren",
+            "destination": "Bestemming",
+            "guidance": "Controleer de datums, dekking en overlap voordat je importeert.",
+            "stay": "Houd deze pagina open tot de upload klaar is.",
+            "estimate": "Ongeveer {{count}} rijen importeren",
+            "remove": "Deze import verwijderen?",
+            "removeWarning": "Deze import wordt definitief verwijderd. Andere imports en rechtstreeks gemeten verkeer blijven behouden."
         },
         "export": {
             "title": "Exporteren",
@@ -642,7 +653,87 @@
                 "empty": "Er zijn geen sites beschikbaar om te exporteren.",
                 "success": "Site-export gedownload.",
                 "error": "Exporteren is mislukt. Probeer het opnieuw of kies een ander formaat."
-            }
+            },
+            "scopeTitle": "Wat wil je exporteren?",
+            "scope": "Bereik",
+            "oneSite": "Eén site",
+            "account": "Mijn account en sites",
+            "notice": "Persoonlijke gegevens en analyses van {{sites}} sites in {{teams}} teams. Controleer wie het bestand ontvangt.",
+            "countsError": "Kan niet controleren welke sites zijn inbegrepen.",
+            "format": "Bestandsindeling",
+            "uses": {
+                "xlsx": "Excel voor kleinere datasets",
+                "csv": "Spreadsheets en imports",
+                "tsv": "Velden gescheiden door tabs",
+                "json": "Eén array met records",
+                "ndjson": "Eén record per regel",
+                "parquet": "Grote datasets en SQL"
+            },
+            "gzip": "Comprimeren met gzip (.gz)",
+            "zstd": "Zstandard gebruiken in plaats van Snappy",
+            "duckdb": "DuckDB-bestand downloaden",
+            "offline": "Analyseer tabellen van {{site}} offline.",
+            "summary": "Exportoverzicht",
+            "suggested": "Voorgestelde bestandsnaam",
+            "period": "Alle bewaarde gegevens",
+            "includes": "Wat zit erin?",
+            "coverage": "Hits, gebeurtenissen, doelen, trechters, Web Vitals en ondersteunde geïmporteerde gegevens.",
+            "started": "Download gestart.",
+            "prepare": "{{format}}-bestand voorbereiden",
+            "confirm": "Persoonlijke gegevens en alle sites opnemen?",
+            "instanceNotice": "Je rechten gelden voor alle toegankelijke sites op deze instantie, ook buiten je teams. Het bestand bevat ook je persoonlijke gegevens. Controleer wie het ontvangt."
+        },
+        "activity": {
+            "all": "Alles",
+            "imports": "Imports van aanbieders",
+            "migration": "Teammigraties",
+            "empty": "Nog geen migraties.",
+            "permission": "Gegevensbeheerders van de site kunnen imports bekijken. Teameigenaren kunnen migraties bekijken."
+        },
+        "migration": {
+            "export": "Archief maken",
+            "import": "Sites hierheen halen",
+            "intro": "Kopieer sites tussen HitKeep-installaties. De bron blijft intact.",
+            "permission": "Alleen de eigenaar van dit team kan migratiearchieven maken en importeren.",
+            "archiveOnly": "Gebruik een origineel .hitkeep.zip-bestand bij Migratie. DuckDB-bestanden en serverback-ups kun je hier niet importeren.",
+            "choose": "Sites kiezen",
+            "all": "Beschikbare sites selecteren",
+            "selected": "{{count}} van {{total}} sites geselecteerd",
+            "exists": "Dit domein bestaat al. De gegevens blijven behouden.",
+            "retention": "De geschiedenis overschrijdt de bewaartermijn van het team. Kies een bestemming met een langere bewaartermijn.",
+            "days": "Bewaartermijn van {{days}} dagen",
+            "limit": "Dit team mag maximaal {{limit}} sites hebben. Selecteer minder sites.",
+            "private": "Gevoelig, onversleuteld archief. Bewaar het veilig. De download verloopt 24 uur na aanmaak.",
+            "snapshot": "Pauzeer de gegevensverzameling vóór het kopiëren. Later verkeer blijft bij de bron.",
+            "fresh": "Maak nieuwe sites voor de geselecteerde domeinen. Bestaande sites blijven ongewijzigd.",
+            "coverage": "Bewaarde analyses, voltooide imports, doelen, trechters, annotaties, segmenten en QR-codes met nieuwe links.",
+            "excluded": "Accounts, lidmaatschappen, inloggegevens, gedeelde links, integraties, facturering, kansen en rapportplanningen blijven bij de bron.",
+            "transfer": "Dezelfde installatie? Zet {{site}} over naar een ander team",
+            "download": ".hitkeep.zip downloaden",
+            "expiry": "Download beschikbaar tot {{time}}",
+            "discard": "Archief verwijderen",
+            "discardNote": "Stop de migratie en verwijder tijdelijke bestanden. Geïmporteerde sites blijven behouden.",
+            "resume": "Selecteer het oorspronkelijke bestand opnieuw om de upload te controleren en te hervatten.",
+            "background": "Je kunt deze pagina verlaten en de voortgang volgen bij Activiteit.",
+            "partial": "Sommige sites vereisen aandacht. Probeer alleen onvoltooide sites opnieuw.",
+            "next": "Vergelijk rapporten met de bron. Werk tracking-ID’s, eindpunten en QR-links bij. Koppel diensten opnieuw, nodig leden uit en controleer het verkeer voordat je de bron uitschakelt.",
+            "error": "Kan de migratie niet controleren. Mogelijk loopt deze nog. Vernieuw de pagina voordat je het opnieuw probeert.",
+            "conflict": "Controleer Activiteit op een bestaande migratie. Kies hetzelfde bestand om de upload te hervatten.",
+            "tooLarge": "Het archief is te groot. Maak een kleiner archief met minder sites.",
+            "invalid": "Migratie mislukt. Controleer het archief en de geselecteerde sites.",
+            "status": {
+                "uploading": "Uploaden",
+                "validating": "Archief controleren",
+                "review": "Klaar voor controle",
+                "running": "Bezig",
+                "ready": "Klaar voor download",
+                "completed": "Geïmporteerd",
+                "partial": "Gedeeltelijk geïmporteerd",
+                "failed": "Mislukt",
+                "expired": "Verlopen"
+            },
+            "expired": "Deze migratie is verlopen of verwijderd. Start een nieuwe migratie.",
+            "space": "Onvoldoende ruimte. Verwijder ongebruikte archieven bij Activiteit of kies minder sites."
         }
     },
     "imports": {
@@ -947,7 +1038,11 @@
             "xlsx": "XLSX",
             "parquet": "Parquet",
             "json": "JSON",
-            "ndjson": "NDJSON"
+            "ndjson": "NDJSON",
+            "tsv": "TSV",
+            "csvGzip": "CSV (.gz)",
+            "ndjsonGzip": "NDJSON (.gz)",
+            "parquetZstd": "Parquet (Zstandard)"
         },
         "filters": {
             "showSuggestions": "Voorgestelde waarden tonen",
@@ -1132,6 +1227,23 @@
         "report": {
             "retained": "Vernieuwen mislukt. Je ziet de gegevens voor {{period}}.",
             "comparisonUnavailable": "Vergelijking niet beschikbaar."
+        },
+        "reportExport": {
+            "title": "Exporteren",
+            "download": "Downloaden",
+            "format": "Bestandsindeling",
+            "page": "Deze pagina exporteren",
+            "filtered": "Gefilterde rijen exporteren",
+            "groups": "Getoonde groepen exporteren ({{count}})",
+            "top": "Getoonde resultaten exporteren",
+            "all": "Alle overeenkomende records",
+            "local": "De getoonde kolommen en groepering blijven behouden.",
+            "hits": "Alle overeenkomende verkeersgegevens van alle pagina’s worden opgenomen.",
+            "native": "Eén rij per gebeurtenis in de geselecteerde periode. Geïmporteerde totalen bevatten geen afzonderlijke gebeurtenissen en worden weggelaten.",
+            "series": "Tijdreeks exporteren",
+            "names": "Gebeurtenisnamen exporteren",
+            "steps": "Trechterstappen exporteren",
+            "transactions": "Transacties exporteren"
         }
     },
     "dashboard": {
@@ -1794,8 +1906,8 @@
                 "error": "Kan gegevens niet exporteren. Probeer het opnieuw."
             },
             "exportShortcut": {
-                "title": "Analytics-export",
-                "description": "Exporteer alle toegankelijke sites of individuele site-afnames vanuit de Import & Export-hub.",
+                "title": "Accountexport",
+                "description": "Download persoonlijke gegevens en analyses van alle toegankelijke sites in alle teams.",
                 "action": "Open Importeren en exporteren"
             }
         },

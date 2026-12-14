@@ -118,7 +118,7 @@ export class BrokenLinksPage {
             { field: 'status_code', headerKey: 'brokenLinks.columns.status' },
             { field: 'hits', headerKey: 'brokenLinks.columns.hits', type: 'number' },
             { field: 'visitors', headerKey: 'brokenLinks.columns.visitors', type: 'number' },
-            { field: 'sources', headerKey: 'brokenLinks.sources.title' },
+            { field: 'sources', headerKey: 'brokenLinks.sources.title', exportValue: (row) => row.sources.map((source) => [source.kind, source.page, source.hits].join(' · ')).join('\n') },
             { field: 'delta', headerKey: 'brokenLinks.columns.change', type: 'number' },
             { field: 'last_seen', headerKey: 'brokenLinks.columns.lastSeen' }
         ] satisfies AppTableColumn<BrokenLink>[]

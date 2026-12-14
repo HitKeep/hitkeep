@@ -13,6 +13,7 @@ import { vi } from 'vitest';
 
 import { Events } from '@pages/events/events';
 import { AnalyticsService } from '@core/services/analytics.service';
+import { ShareService } from '@services/share.service';
 import { SiteService } from '@features/sites/services/site.service';
 import type { EventAudience, MetricStat, Site } from '@models/analytics.types';
 import type { SiteSetupState } from '@services/setup-state.service';
@@ -504,6 +505,31 @@ describe('Events', () => {
         expect(fixture.nativeElement.querySelector('app-animated-number')).not.toBeNull();
         const flow = fixture.debugElement.query(By.directive(NumberFlowComponent)).componentInstance as NumberFlowComponent;
         expect(flow.value()).toBe(12);
+    });
+
+    it('uses the selected event, property, filters and exact time range for native exports only outside share mode', async () => {
+        component['selectedEvent'].set('outbound_click');
+        fixture.detectChanges();
+        component['selectedPropertyKey'].set('target_host');
+        fixture.detectChanges();
+        component['selectedPropertyValue'].set('external.example.com;fr');
+        await component['toggleAudienceDimFilter']('path', { name: '/pricing', value: 8 });
+        fixture.detectChanges();
+
+        const report = component['eventExport']()!;
+        expect(report.url).toContain('external.example.com%3Bfr');
+        const url = new URL(report.url, 'https://example.test');
+        expect(url.pathname).toBe('/api/sites/site-1/events/export');
+        expect(Object.fromEntries(url.searchParams)).toEqual({
+            ...component['seriesRange'](),
+            event_name: 'outbound_click',
+            property_key: 'target_host',
+            property_value: 'external.example.com;fr',
+            filter: 'path:/pricing'
+        });
+
+        TestBed.inject(ShareService).setToken('share');
+        expect(component['eventExport']()).toBeUndefined();
     });
 
     it('keeps multiple audience dimension filters active together', async () => {

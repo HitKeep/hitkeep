@@ -1,3 +1,5 @@
+import { ReportExport } from '@components/export-split-button/report-export';
+import { downloadReport, type ReportFileFormat } from '@core/export/report-file';
 import { AgentSetupPill } from '@components/agent-setup-pill/agent-setup-pill';
 import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -72,7 +74,7 @@ const OVERVIEW_SORT_KEYS: readonly OverviewSortKey[] = ['domain', 'pageviews', '
 
 @Component({
     selector: 'app-overview-page',
-    imports: [AgentSetupPill, FormsModule, ButtonModule, IconFieldModule, InputIconModule, InputTextModule, OverviewSiteCard, ReportRangeToolbar, SelectModule, SkeletonModule, TagModule, TranslocoPipe],
+    imports: [ReportExport, AgentSetupPill, FormsModule, ButtonModule, IconFieldModule, InputIconModule, InputTextModule, OverviewSiteCard, ReportRangeToolbar, SelectModule, SkeletonModule, TagModule, TranslocoPipe],
     templateUrl: './overview.html',
     styleUrl: './overview.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -273,6 +275,22 @@ export class OverviewPage {
     protected readonly hasVisibleRows = computed(() => (this.isGroupedByTeam() ? this.teamRows().some((group) => group.rows.length > 0) || (!this.isSearching() && this.teamRows().length > 0) : this.siteRows().length > 0));
 
     protected readonly hasNoSites = computed(() => (this.isGroupedByTeam() ? this.teamGroups()?.length === 0 : this.siteService.sites().length === 0));
+
+    protected readonly exportSites = computed(() => {
+        const rows = this.isGroupedByTeam() ? this.teamRows().flatMap((group) => group.rows) : this.siteRows();
+        return rows.filter((row) => row.status === 'ready' && !!this.siteStates()[row.site.id]?.stats?.chart_data?.length);
+    });
+
+    protected exportOverview(format: ReportFileFormat): void {
+        if (!this.overviewResource.hasValue() || this.layoutContext.isContextPending()) return;
+        const { range, baseline } = this.overviewResource.value();
+        const rows = this.exportSites().flatMap(({ site }) => {
+            const { stats, previous } = this.siteStates()[site.id];
+            const points = (data: ChartDataPoint[], period: string, bounds: ComparisonPeriod) => data.map((point) => [site.domain, period, bounds.from, bounds.to, point.time, point.pageviews, point.visitors]);
+            return [...points(stats?.chart_data ?? [], 'current', range), ...points(previous?.chart_data ?? [], 'comparison', baseline)];
+        });
+        downloadReport('overview', format, [['domain', 'period', 'from', 'to', 'time', 'pageviews', 'visitors'], ...rows]);
+    }
 
     protected onSearch(event: Event): void {
         this.searchTerm.set((event.target as HTMLInputElement | null)?.value ?? '');

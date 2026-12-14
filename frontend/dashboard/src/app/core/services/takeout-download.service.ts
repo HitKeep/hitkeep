@@ -71,12 +71,11 @@ export class TakeoutDownloadService {
     }
 
     private ensureFilenameExtension(filename: string, fallbackFilename: string): string {
-        if (this.fileExtension(filename)) {
-            return filename;
-        }
-
         const fallbackExtension = this.fileExtension(fallbackFilename);
-        if (!fallbackExtension) {
+        if (fallbackExtension.endsWith('.gz') && filename.toLowerCase().endsWith('.' + fallbackExtension.slice(0, -3))) {
+            return filename + '.gz';
+        }
+        if (this.fileExtension(filename) || !fallbackExtension) {
             return filename;
         }
 
@@ -85,6 +84,8 @@ export class TakeoutDownloadService {
 
     private fileExtension(filename: string): string {
         const trimmed = filename.trim();
+        const compressed = trimmed.match(/\.(csv|ndjson)\.gz$/i);
+        if (compressed) return compressed[0].slice(1);
         const lastDot = trimmed.lastIndexOf('.');
         if (lastDot <= 0 || lastDot === trimmed.length - 1) {
             return '';

@@ -116,6 +116,8 @@
                 }
             </div>
             <app-series-chart
+                [exportFields]="['samples']"
+                [exportContext]="{ metric: selectedMetric(), unit: selectedMetric() === 'CLS' ? null : 'ms' }"
                 ariaLabelKey="webVitals.chart.title"
                 [ariaMetric]="selectedMetric()"
                 [zoomEnabled]="true"
@@ -208,6 +210,8 @@
                         </div>
                     </div>
                     <app-table
+                        exportScopeKey="common.reportExport.top"
+                        [exportContext]="{ from: loadedPeriod()?.from, to: loadedPeriod()?.to, metric: selectedMetric(), unit: selectedMetric() === 'CLS' ? null : 'ms' }"
                         [value]="pageRows()"
                         [columns]="pageColumns()"
                         stateKey="web-vitals-pages"
@@ -287,6 +291,8 @@
                     </div>
                     }
                     <app-table
+                        exportScopeKey="common.reportExport.top"
+                        [exportContext]="{ from: loadedPeriod()?.from, to: loadedPeriod()?.to, metric: selectedMetric(), unit: selectedMetric() === 'CLS' ? null : 'ms' }"
                         [style.display]="failed ? 'none' : null"
                         [value]="active && breakdown.hasValue() ? breakdown.value() : []"
                         [columns]="dimensionColumns().get(tab.value) ?? []"

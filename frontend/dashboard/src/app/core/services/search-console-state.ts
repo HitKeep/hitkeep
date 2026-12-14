@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { computed, effect, inject, linkedSignal, Signal, signal, untracked } from '@angular/core';
-import { distinctUntilChanged, EMPTY, exhaustMap, fromEvent, map, startWith, switchMap, takeUntil, timeout, timer } from 'rxjs';
+import { distinctUntilChanged, EMPTY, exhaustMap, firstValueFrom, fromEvent, map, startWith, switchMap, takeUntil, timeout, timer } from 'rxjs';
 import { SITE_CAPABILITIES, TEAM_CAPABILITIES } from '@core/access/capabilities';
 import type { Site } from '@models/analytics.types';
 import type { FilterRule } from '@core/analytics/filter-rules';
@@ -136,5 +136,31 @@ export function injectSearchConsoleMapping(scope: Signal<SearchConsoleScope | nu
         cleanup(() => request.unsubscribe());
     });
 
-    return { mapping, loading, validated, error, pending, receive, reject };
+    // A report can stay open after a manager changes or disconnects its property.
+    async function checkExport(): Promise<boolean> {
+        const current = scope();
+        const original = mapping();
+        if (!current || !validated() || loading() || error() || !original?.mapped || !original.mapping_revision) return false;
+        try {
+            const latest = await firstValueFrom(service.getSiteMapping(current.site.id).pipe(timeout(30000)));
+            if (scope() !== current || mapping() !== original || !validated() || loading() || error()) return false;
+            if (
+                !mappingMatches(current, latest) ||
+                !latest.mapped ||
+                latest.mapping_revision !== original.mapping_revision ||
+                latest.property_uri !== original.property_uri ||
+                latest.can_manage !== original.can_manage ||
+                latest.mapped_at !== original.mapped_at
+            ) {
+                receive(current, latest);
+                return false;
+            }
+            return !syncFailureKey(latest.sync_status);
+        } catch (reason) {
+            if (scopeRejected(reason)) fail(current, reason);
+            return false;
+        }
+    }
+
+    return { mapping, loading, validated, error, pending, receive, reject, checkExport };
 }

@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
+import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { SiteService } from '@features/sites/services/site.service';
 import { PermissionService } from '@services/permission.service';
@@ -48,7 +49,7 @@ describe('Import manager', () => {
                     preloadLangs: true
                 })
             ],
-            providers: [provideHttpClient(), provideHttpClientTesting(), provideTranslocoLocale({ langToLocaleMapping: { en: 'en-US' } })]
+            providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), provideTranslocoLocale({ langToLocaleMapping: { en: 'en-US' } })]
         }).compileComponents();
         http = TestBed.inject(HttpTestingController);
         sites = TestBed.inject(SiteService);
@@ -383,6 +384,7 @@ describe('Import manager', () => {
         { source: 'history row', selector: '[data-testid="ga4-open"]' },
         { source: 'conflict notice', selector: 'p-message button' }
     ])('returns focus to the $source when closing a GA4 series', async ({ selector }) => {
+        fixture.componentRef.setInput('historyOnly', selector.includes('ga4-open'));
         TestBed.tick();
         http.expectOne(base + '/importers').flush([ga4]);
         http.expectOne(base + '/imports').flush({ imports: [{ ...job, status: 'completed', rows_imported: 1 }] });
@@ -400,6 +402,7 @@ describe('Import manager', () => {
     });
 
     it('reopens only completed GA4 imports and drops the open series when changing teams', async () => {
+        fixture.componentRef.setInput('historyOnly', true);
         TestBed.tick();
         http.expectOne(base + '/importers').flush([ga4]);
         const complete = { ...job, status: 'completed', rows_imported: 1 };
@@ -413,6 +416,8 @@ describe('Import manager', () => {
         expect(page.querySelector('[data-row-key="pending"] td')?.textContent?.trim()).toBe(en.imports.ga4.title);
         expect(page.querySelector('[data-row-key="pending"]')?.textContent).toContain(`${en.imports.ga4.days} · 0`);
         expect(page.querySelector('[data-row-key="other"] td')?.textContent?.trim()).toBe('simpleanalytics');
+        expect(page.querySelector('[data-row-key="pending"] a')?.getAttribute('href')).toBe('/import-export/import?job=pending');
+        expect(page.querySelector('[data-row-key="other"] a')?.getAttribute('href')).toBe('/import-export/import?job=other');
         open[0].click();
         TestBed.tick();
         const read = http.expectOne(base + '/imports/batch/ga4-views');
@@ -492,6 +497,8 @@ describe('Import manager', () => {
         await fixture.whenStable();
         expect(page.textContent).toContain(en.imports.ga4.dateConflict.replace('{{id}}', conflictId).replace('{{date}}', conflict.conflicting_date));
         expect(page.textContent).not.toContain('internal details');
+        fixture.componentRef.setInput('historyOnly', true);
+        await fixture.whenStable();
         const remove = page.querySelector<HTMLButtonElement>(`button[aria-label="Delete GA4 import ${conflictId}"]`)!;
         const dialog = () => document.body.querySelector<HTMLElement>('[role="alertdialog"]')!;
         const action = (label: string) =>
@@ -535,6 +542,8 @@ describe('Import manager', () => {
     it('invalidates a pending deletion without moving focus to the next site’s history', async () => {
         await reviewGa4();
         const target = fixture.componentInstance['history']()[0];
+        fixture.componentRef.setInput('historyOnly', true);
+        await fixture.whenStable();
         const focus = vi.spyOn(page.querySelector<HTMLElement>('#imports-history-title')!, 'focus');
         page.querySelector<HTMLButtonElement>('button[aria-label="Delete GA4 import batch"]')!.click();
         await fixture.whenStable();

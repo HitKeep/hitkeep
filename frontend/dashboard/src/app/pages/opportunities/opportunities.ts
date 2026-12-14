@@ -1,3 +1,5 @@
+import { ReportExport } from '@components/export-split-button/report-export';
+import { downloadReport, type ReportFileFormat } from '@core/export/report-file';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs';
@@ -24,7 +26,7 @@ import { OpportunityEvidenceView, OpportunityFilter, OpportunityFilterItem, Oppo
 
 @Component({
     selector: 'app-opportunities',
-    imports: [TranslocoPipe, ButtonModule, MessageModule, TagModule, PageFrame, EmptyState, ReportRangeToolbar, OpportunityFilterRail, OpportunityCard, OpportunityDetailDrawer],
+    imports: [ReportExport, TranslocoPipe, ButtonModule, MessageModule, TagModule, PageFrame, EmptyState, ReportRangeToolbar, OpportunityFilterRail, OpportunityCard, OpportunityDetailDrawer],
     templateUrl: './opportunities.html',
     styleUrl: './opportunities.css',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -196,6 +198,17 @@ export class OpportunitiesPage {
             }
             this.loadAIStatus();
         });
+    }
+
+    protected exportOpportunities(format: ReportFileFormat): void {
+        const site = this.siteService.activeSite();
+        if (!site || this.isLoading() || this.isGenerating() || this.errorState() !== 'idle') return;
+        const rows = this.visibleOpportunityViews().filter((row) => row.source.site_id === site.id);
+        if (!rows.length) return;
+        downloadReport('opportunities', format, [
+            ['generated_at', 'type', 'status', 'title', 'summary', 'action', 'confidence', 'impact', 'score'],
+            ...rows.map((row) => [row.source.generated_at, row.typeLabel, row.statusLabel, row.title, row.summary, row.action, row.confidenceLabel, row.impactValue, row.score])
+        ]);
     }
 
     protected setTypeFilter(filter: OpportunityFilter) {

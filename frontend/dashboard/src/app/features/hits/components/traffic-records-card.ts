@@ -76,6 +76,7 @@ export class TrafficRecordsCard {
     private lastRefreshKey = 0;
 
     protected readonly first = signal(0);
+    private readonly orderBy = signal({ sort: 'timestamp', order: 'desc' });
     protected readonly searchQuery = signal('');
     protected readonly isExporting = signal(false);
     protected readonly hitRows = computed(() => this.hitService.hits().map((hit) => ({ ...hit, device: classifyHitDevice(hit) })));
@@ -134,7 +135,7 @@ export class TrafficRecordsCard {
 
         this.refreshKey();
         const { from, to } = reportWindowBounds(window);
-        const params = new URLSearchParams({ from, to });
+        const params = new URLSearchParams({ from, to, ...this.orderBy() });
         const query = this.searchQuery();
         if (query) params.set('q', query);
         for (const filter of this.filters()) params.append('filter', encodeFilter(filter));
@@ -143,6 +144,12 @@ export class TrafficRecordsCard {
 
         const token = this.shareToken();
         return token ? `/api/share/${encodeURIComponent(token)}/sites/${siteId}/hits/export?${params.toString()}` : `/api/sites/${siteId}/hits/export?${params.toString()}`;
+    });
+
+    protected readonly fullExport = computed(() => {
+        const url = this.exportUrl();
+        if (!url || this.showExport()) return undefined;
+        return { url, dataset: 'hits' as const, domain: this.siteDomain() ?? undefined, title: this.siteDomain() ?? '', total: this.hitService.total() };
     });
 
     constructor() {
@@ -171,6 +178,7 @@ export class TrafficRecordsCard {
         this.lastRefreshKey = this.refreshKey();
         this.searchQuery.set(typeof event.globalFilter === 'string' ? event.globalFilter.trim() : '');
         const sort = event.multiSortMeta?.[0] ?? { field: event.sortField as string, order: event.sortOrder };
+        this.orderBy.set({ sort: sort.field || 'timestamp', order: sort.order === 1 ? 'asc' : 'desc' });
         const siteId = this.siteId();
         const window = this.window();
         if (!this.enabled() || !siteId || !window) {

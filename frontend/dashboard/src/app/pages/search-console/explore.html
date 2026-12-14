@@ -143,6 +143,8 @@
         } @if (report.overview || hasDailyMetrics()) {
         <app-search-context-chart
             [site]="target.site"
+            [property]="!view.loading() && report.mapping_revision === target.revision ? target.property : undefined"
+            [checkExport]="view.state.checkExport"
             [report]="report"
             [filtered]="chips().length > 0"
             [stale]="view.error() || (view.loading() && !showingPriorRange())"

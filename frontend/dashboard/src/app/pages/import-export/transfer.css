@@ -1,0 +1,129 @@
+:host {
+    display: block;
+    min-width: 0;
+    container-type: inline-size;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+
+.transfer-grid {
+    display: grid;
+    gap: 1.25rem;
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.transfer-panel {
+    min-width: 0;
+    padding: clamp(1rem, 2.5cqi, 1.5rem);
+    border: 1px solid var(--p-content-border-color);
+    border-radius: var(--p-border-radius-lg);
+    background: var(--p-surface-card);
+}
+
+.transfer-panel :is(h2, h3) {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.transfer-panel small,
+.transfer-link small {
+    display: block;
+    color: var(--p-text-muted-color);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+}
+
+.transfer-panel dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.75rem 1rem;
+}
+
+.transfer-panel dt {
+    color: var(--p-text-muted-color);
+}
+
+.transfer-panel dd {
+    margin: 0;
+    font-weight: 500;
+    text-align: end;
+}
+
+.transfer-link,
+.transfer-choice {
+    display: flex;
+    gap: 0.875rem;
+    align-items: center;
+    color: var(--p-text-color);
+    padding: 1rem;
+    border: 1px solid var(--p-content-border-color);
+    background: var(--p-surface-card);
+    border-radius: var(--p-border-radius-lg);
+    cursor: pointer;
+    text-align: start;
+    min-width: 0;
+    width: 100%;
+}
+
+.transfer-link > span,
+.transfer-choice > span {
+    flex: 1;
+}
+
+.transfer-link:hover,
+.transfer-choice:hover,
+.transfer-choice.selected {
+    border-color: var(--p-primary-color);
+    background: color-mix(in srgb, var(--p-primary-color) 5%, var(--p-surface-card));
+}
+
+.transfer-icon {
+    background: color-mix(in srgb, var(--p-primary-color) 10%, transparent);
+    color: var(--p-primary-color);
+    display: inline-grid;
+    place-items: center;
+    width: 2.375rem;
+    height: 2.375rem;
+    border-radius: var(--p-border-radius-md);
+    flex-shrink: 0;
+    font-size: 1.125rem;
+}
+
+.transfer-options {
+    display: grid;
+    gap: 0.75rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+
+.transfer-divider {
+    border-top: 1px solid var(--p-content-border-color);
+    padding-top: 1.25rem;
+}
+
+.transfer-panel :is(summary, label) {
+    cursor: pointer;
+}
+
+.transfer-panel summary {
+    color: var(--p-primary-color);
+    font-weight: 500;
+}
+
+:host ::ng-deep .p-button {
+    white-space: normal;
+    min-height: 2.75rem;
+}
+
+@container (min-width: 60rem) {
+    .transfer-grid {
+        grid-template-columns: minmax(0, 2fr) minmax(19rem, 1fr);
+    }
+
+    .transfer-side {
+        position: sticky;
+        top: 1rem;
+    }
+}

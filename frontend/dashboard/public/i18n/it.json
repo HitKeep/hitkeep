@@ -620,10 +620,21 @@
         "title": "Importazione ed esportazione",
         "tabs": {
             "import": "Importa",
-            "export": "Esporta"
+            "export": "Esporta",
+            "migration": "Migrazione",
+            "activity": "Attività"
         },
         "import": {
-            "title": "Importa"
+            "title": "Importa",
+            "source": "Origine",
+            "upload": "Carica",
+            "review": "Verifica",
+            "destination": "Destinazione",
+            "guidance": "Controlla date, copertura e sovrapposizioni prima di importare.",
+            "stay": "Tieni aperta questa pagina fino al termine del caricamento.",
+            "estimate": "Importa circa {{count}} righe",
+            "remove": "Eliminare questa importazione?",
+            "removeWarning": "L’importazione verrà eliminata definitivamente. Le altre importazioni e il traffico nativo resteranno invariati."
         },
         "export": {
             "title": "Esporta",
@@ -642,7 +653,87 @@
                 "empty": "Nessun sito disponibile per l’esportazione.",
                 "success": "Esportazione del sito scaricata.",
                 "error": "Esportazione non riuscita. Riprova o scegli un altro formato."
-            }
+            },
+            "scopeTitle": "Cosa vuoi esportare?",
+            "scope": "Ambito",
+            "oneSite": "Un sito",
+            "account": "Il mio account e i miei siti",
+            "notice": "Dati personali e analisi di {{sites}} siti di {{teams}} team. Controlla chi riceverà il file.",
+            "countsError": "Impossibile verificare quali siti sono inclusi.",
+            "format": "Formato del file",
+            "uses": {
+                "xlsx": "Excel per pochi dati",
+                "csv": "Fogli di calcolo e importazioni",
+                "tsv": "Campi separati da tabulazioni",
+                "json": "Un array di record",
+                "ndjson": "Un record per riga",
+                "parquet": "Grandi volumi di dati e SQL"
+            },
+            "gzip": "Comprimi con gzip (.gz)",
+            "zstd": "Usa Zstandard anziché Snappy",
+            "duckdb": "Scarica file DuckDB",
+            "offline": "Analizza le tabelle di {{site}} offline.",
+            "summary": "Riepilogo esportazione",
+            "suggested": "Nome file suggerito",
+            "period": "Tutta la cronologia conservata",
+            "includes": "Cosa include?",
+            "coverage": "Hit, eventi, obiettivi, funnel, Web Vitals e dati importati idonei.",
+            "started": "Download avviato.",
+            "prepare": "Prepara file {{format}}",
+            "confirm": "Includere i dati personali e tutti i siti?",
+            "instanceNotice": "Le tue autorizzazioni includono tutti i siti accessibili nell’istanza, anche al di fuori dei tuoi team. Il file contiene anche i tuoi dati personali. Controlla chi lo riceverà."
+        },
+        "activity": {
+            "all": "Tutto",
+            "imports": "Importazioni da fornitori",
+            "migration": "Migrazioni del team",
+            "empty": "Nessuna migrazione.",
+            "permission": "I gestori dei dati del sito possono controllare le importazioni. I proprietari del team possono controllare le migrazioni."
+        },
+        "migration": {
+            "export": "Crea archivio",
+            "import": "Importa siti qui",
+            "intro": "Copia siti tra installazioni di HitKeep. L’origine rimane intatta.",
+            "permission": "Solo il proprietario di questo team può creare e importare archivi di migrazione.",
+            "archiveOnly": "Usa un file .hitkeep.zip originale in Migrazione. Qui non puoi importare file DuckDB o backup del server.",
+            "choose": "Scegli i siti",
+            "all": "Seleziona siti disponibili",
+            "selected": "{{count}} siti selezionati su {{total}}",
+            "exists": "Questo dominio esiste già. I dati rimarranno intatti.",
+            "retention": "La cronologia supera il periodo di conservazione del team. Scegli una destinazione che conservi i dati più a lungo.",
+            "days": "Conservazione per {{days}} giorni",
+            "limit": "Il team accetta fino a {{limit}} siti. Seleziona meno siti.",
+            "private": "L’archivio contiene dati sensibili non crittografati. Conservalo al sicuro. Il download scade 24 ore dopo la creazione.",
+            "snapshot": "Sospendi la raccolta prima della copia. Il traffico successivo resta all’origine.",
+            "fresh": "Crea nuovi siti per i domini selezionati. I siti esistenti restano invariati.",
+            "coverage": "Analisi conservate, importazioni completate, obiettivi, funnel, annotazioni, segmenti e codici QR con nuovi link.",
+            "excluded": "Account, iscrizioni, credenziali, condivisioni, integrazioni, fatturazione, opportunità e pianificazioni dei report restano all’origine.",
+            "transfer": "Stessa installazione? Trasferisci {{site}} a un altro team",
+            "download": "Scarica .hitkeep.zip",
+            "expiry": "Download disponibile fino a {{time}}",
+            "discard": "Elimina archivio",
+            "discardNote": "Interrompi la migrazione ed elimina i file temporanei. I siti importati restano intatti.",
+            "resume": "Seleziona di nuovo il file originale per verificare e riprendere il caricamento.",
+            "background": "Puoi lasciare la pagina e seguire l’avanzamento in Attività.",
+            "partial": "Alcuni siti richiedono attenzione. Riprova solo per quelli incompleti.",
+            "next": "Confronta i report con l’origine. Aggiorna ID di tracciamento, endpoint e link QR. Ricollega i servizi, invita i membri e verifica il traffico prima di disattivare l’origine.",
+            "error": "Impossibile verificare la migrazione. Potrebbe essere ancora in corso. Aggiorna prima di riprovare.",
+            "conflict": "Controlla le migrazioni in Attività. Per riprendere il caricamento seleziona lo stesso file.",
+            "tooLarge": "L’archivio è troppo grande. Creane uno con meno siti.",
+            "invalid": "Migrazione non riuscita. Controlla l’archivio e i siti selezionati.",
+            "status": {
+                "uploading": "Caricamento",
+                "validating": "Verifica archivio",
+                "review": "Da verificare",
+                "running": "In corso",
+                "ready": "Pronto per il download",
+                "completed": "Importato",
+                "partial": "Importato in parte",
+                "failed": "Non riuscita",
+                "expired": "Scaduto"
+            },
+            "expired": "Questa migrazione è scaduta o è stata eliminata. Avvia una nuova migrazione.",
+            "space": "Spazio insufficiente. Elimina gli archivi inutilizzati in Attività o seleziona meno siti."
         }
     },
     "imports": {
@@ -942,7 +1033,11 @@
             "xlsx": "XLSX",
             "parquet": "Parquet",
             "json": "JSON",
-            "ndjson": "NDJSON"
+            "ndjson": "NDJSON",
+            "tsv": "TSV",
+            "csvGzip": "CSV (.gz)",
+            "ndjsonGzip": "NDJSON (.gz)",
+            "parquetZstd": "Parquet (Zstandard)"
         },
         "filters": {
             "showSuggestions": "Mostra i valori suggeriti",
@@ -1132,6 +1227,23 @@
         "report": {
             "retained": "Aggiornamento non riuscito. Dati visualizzati per {{period}}.",
             "comparisonUnavailable": "Confronto non disponibile."
+        },
+        "reportExport": {
+            "title": "Esporta",
+            "download": "Scarica",
+            "format": "Formato del file",
+            "page": "Esporta questa pagina",
+            "filtered": "Esporta righe filtrate",
+            "groups": "Esporta gruppi visualizzati ({{count}})",
+            "top": "Esporta risultati visualizzati",
+            "all": "Tutti i record corrispondenti",
+            "local": "Le colonne e i gruppi visualizzati vengono mantenuti.",
+            "hits": "Include tutti i record di traffico corrispondenti in tutte le pagine.",
+            "native": "Una riga per evento nel periodo selezionato. I totali importati non contengono singoli eventi e vengono esclusi.",
+            "series": "Esporta serie temporale",
+            "names": "Esporta nomi degli eventi",
+            "steps": "Esporta passaggi del funnel",
+            "transactions": "Esporta transazioni"
         }
     },
     "dashboard": {
@@ -1794,8 +1906,8 @@
                 "error": "Impossibile esportare i dati. Riprova."
             },
             "exportShortcut": {
-                "title": "Esportazione analytics",
-                "description": "Esporta tutti i siti accessibili o i takeout dei singoli siti dall'hub Importa ed esporta.",
+                "title": "Esportazione account",
+                "description": "Scarica i dati personali e le analisi di tutti i siti accessibili nei team.",
                 "action": "Apri Importa ed esporta"
             }
         },

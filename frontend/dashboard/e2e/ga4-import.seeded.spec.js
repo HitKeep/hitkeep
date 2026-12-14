@@ -89,7 +89,7 @@ test("rejects a renamed Google key locally, imports GA4 web views and confirms d
     const range = `${example.from} – ${example.to}`;
     await expect(history).toContainText(range, { timeout: 30_000 });
     await expect(history).toContainText(example.time_zone);
-    await expect(page.getByTestId("import-jobs-table").getByText(imports.ga4.title, { exact: true })).toBeVisible();
+    await expect(page.locator("app-imports aside")).toContainText(imports.ga4.title);
     expect(writes).toContain(`POST ${importsPath}/ga4/uploads`);
     const jobs = (await getJSON(page, importsPath)).imports;
     expect(jobs).toHaveLength(1);
@@ -113,6 +113,7 @@ test("rejects a renamed Google key locally, imports GA4 web views and confirms d
     await selectSite(page, seed.domain);
     await expect(history).toHaveCount(0);
     await selectSite(page, domain);
+    await page.locator('app-imports a[href*="/import-export/activity"]').click();
     const open = page.getByTestId("ga4-open");
     await expect(open).toContainText(imports.ga4.originalRange.replace("{{range}}", range));
     // At desktop width the pinned actions must fit beside every data column.
@@ -148,7 +149,7 @@ test("rejects a renamed Google key locally, imports GA4 web views and confirms d
     await remove.click();
     await confirmation.getByRole("button", { name: imports.actions.delete, exact: true }).click();
     await expect(page.getByText(imports.history.empty, { exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: imports.history.title, exact: true })).toBeFocused();
+    await expect(page.getByRole("heading", { name: imports.history.title })).toBeFocused();
     await expect(history).toHaveCount(0);
     expect(writes.filter((write) => write.startsWith("DELETE "))).toEqual([`DELETE ${jobPath}`]);
     expect((await page.request.get(viewsPath)).status()).toBe(404);

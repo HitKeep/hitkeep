@@ -153,6 +153,24 @@ export interface AIFetchFilters {
 
 export type EventDimensionFilter = FilterRule<string>;
 
+export function eventReportParams(from: string, to: string, eventName: string, propertyKey?: string, propertyValue?: string, filters: EventDimensionFilter[] = []): HttpParams {
+    let params = reportFilterParams(filters).set('from', from).set('to', to).set('event_name', eventName);
+    if (propertyKey) params = params.set('property_key', propertyKey);
+    if (propertyValue) params = params.set('property_value', propertyValue);
+    return params;
+}
+
+export function ecommerceReportParams(from: string, to: string, filters: FilterRule<string>[] = [], itemId?: string | null, itemName?: string | null): HttpParams {
+    let params = reportFilterParams(filters).set('from', from).set('to', to);
+    if (itemId) {
+        params = params.set('item_id', itemId);
+    }
+    if (itemName) {
+        params = params.set('item_name', itemName);
+    }
+    return params;
+}
+
 @Service()
 export class AnalyticsService {
     private http = inject(HttpClient);
@@ -211,36 +229,32 @@ export class AnalyticsService {
     }
 
     getEventTimeseries(siteId: string, from: string, to: string, eventName: string, propertyKey?: string, propertyValue?: string, filters: EventDimensionFilter[] = []): Observable<EventSeriesPoint[]> {
-        let params = reportFilterParams(filters).set('from', from).set('to', to).set('event_name', eventName);
-        if (propertyKey) params = params.set('property_key', propertyKey);
-        if (propertyValue) params = params.set('property_value', propertyValue);
+        const params = eventReportParams(from, to, eventName, propertyKey, propertyValue, filters);
         return this.http.get<EventSeriesPoint[]>(`/api/sites/${siteId}/events/timeseries`, { params });
     }
 
     getEventAudience(siteId: string, from: string, to: string, eventName: string, propertyKey?: string, propertyValue?: string, filters: EventDimensionFilter[] = []): Observable<EventAudience> {
-        let params = reportFilterParams(filters).set('from', from).set('to', to).set('event_name', eventName);
-        if (propertyKey) params = params.set('property_key', propertyKey);
-        if (propertyValue) params = params.set('property_value', propertyValue);
+        const params = eventReportParams(from, to, eventName, propertyKey, propertyValue, filters);
         return this.http.get<EventAudience>(`/api/sites/${siteId}/events/audience`, { params });
     }
 
     getEcommerceSummary(siteId: string, from: string, to: string, filters: FilterRule<string>[] = [], itemId?: string | null, itemName?: string | null): Observable<EcommerceSummary> {
-        const params = this.buildEcommerceParams(from, to, filters, itemId, itemName);
+        const params = ecommerceReportParams(from, to, filters, itemId, itemName);
         return this.http.get<EcommerceSummary>(`/api/sites/${siteId}/ecommerce`, { params });
     }
 
     getEcommerceTimeseries(siteId: string, from: string, to: string, filters: FilterRule<string>[] = [], itemId?: string | null, itemName?: string | null): Observable<EcommerceSeriesPoint[]> {
-        const params = this.buildEcommerceParams(from, to, filters, itemId, itemName);
+        const params = ecommerceReportParams(from, to, filters, itemId, itemName);
         return this.http.get<EcommerceSeriesPoint[]>(`/api/sites/${siteId}/ecommerce/timeseries`, { params });
     }
 
     getEcommerceProducts(siteId: string, from: string, to: string, filters: FilterRule<string>[] = [], itemId?: string | null, itemName?: string | null, limit = 10): Observable<EcommerceProductStat[]> {
-        const params = this.buildEcommerceParams(from, to, filters, itemId, itemName).set('limit', limit);
+        const params = ecommerceReportParams(from, to, filters, itemId, itemName).set('limit', limit);
         return this.http.get<EcommerceProductStat[]>(`/api/sites/${siteId}/ecommerce/products`, { params });
     }
 
     getEcommerceSources(siteId: string, from: string, to: string, filters: FilterRule<string>[] = [], itemId?: string | null, itemName?: string | null, limit = 10): Observable<EcommerceSourceStat[]> {
-        const params = this.buildEcommerceParams(from, to, filters, itemId, itemName).set('limit', limit);
+        const params = ecommerceReportParams(from, to, filters, itemId, itemName).set('limit', limit);
         return this.http.get<EcommerceSourceStat[]>(`/api/sites/${siteId}/ecommerce/sources`, { params });
     }
 
@@ -370,17 +384,6 @@ export class AnalyticsService {
         }
         if (filters.path) {
             params = params.set('path', filters.path);
-        }
-        return params;
-    }
-
-    private buildEcommerceParams(from: string, to: string, filters: FilterRule<string>[] = [], itemId?: string | null, itemName?: string | null): HttpParams {
-        let params = reportFilterParams(filters).set('from', from).set('to', to);
-        if (itemId) {
-            params = params.set('item_id', itemId);
-        }
-        if (itemName) {
-            params = params.set('item_name', itemName);
         }
         return params;
     }

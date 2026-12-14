@@ -49,6 +49,8 @@
         <h2 class="hk-chart-heading">{{ selectedFunnel()?.name || ('funnels.series.title' | transloco) }}</h2>
         <app-series-chart
             ariaLabelKey="funnels.series.title"
+            [exportContext]="{ funnel: selectedFunnel()?.name ?? ('funnels.subject.all' | transloco) }"
+            [exportFields]="['conversion_percent']"
             [zoomEnabled]="true"
             (rangeZoom)="reportRange.zoom($event)"
             [data]="seriesData()"
@@ -76,6 +78,9 @@
                     }
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
+                    @if (stats?.steps?.length) {
+                    <app-report-export [label]="'common.reportExport.steps' | transloco" [disabled]="stepReport.isLoading()" (local)="exportSteps($event)" />
+                    }
                     <label id="funnel-breakdown-label" for="funnel-breakdown" class="text-sm text-muted-color">{{ 'funnels.breakdown.label' | transloco }}</label>
                     <p-select
                         inputId="funnel-breakdown"

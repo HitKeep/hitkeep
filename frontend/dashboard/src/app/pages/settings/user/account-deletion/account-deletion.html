@@ -1,7 +1,7 @@
 <app-settings-card [title]="'settings.user.deletion.title' | transloco" [subtitle]="'settings.user.deletion.description' | transloco" icon="pi pi-trash" tone="danger">
     <div settings-card-body class="grid gap-4">
         <p>{{ 'settings.user.deletion.terms' | transloco }}</p>
-        <a routerLink="/import-export/export" class="underline">{{ 'settings.user.deletion.exportFirst' | transloco }}</a>
+        <a routerLink="/import-export/export" [queryParams]="{ scope: 'account' }" class="underline">{{ 'settings.user.deletion.exportFirst' | transloco }}</a>
         @if (error(); as errorKey) {
         <p role="alert" class="text-[var(--p-red-600)]">{{ errorKey | transloco }}</p>
         } @if (review(); as preparation) { @for (team of preparation.teams; track team.id) {

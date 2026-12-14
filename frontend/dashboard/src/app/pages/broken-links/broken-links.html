@@ -46,7 +46,6 @@
         [totalRecords]="report.hasValue() ? report.value().total : 0"
         (lazyLoad)="page($event)"
         [loading]="report.isLoading() || !report.hasValue() || report.value().total === 0"
-        [exportable]="false"
         [searchable]="false"
         [externalChips]="chips()"
         (clearExternalFilters)="clearFilters()"

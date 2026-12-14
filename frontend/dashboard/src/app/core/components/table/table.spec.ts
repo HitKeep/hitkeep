@@ -206,6 +206,21 @@ describe('AppTable', () => {
         expect(text.replace('\uFEFF', '').split('\r\n')).toEqual(['"Name","Status","Attempts","Events"', `"'=Gamma","Active","7",""`, '"Alpha","Active","3","Hit"', '"Beta","Paused","1","goal.converted; Hit"']);
     });
 
+    it('exports just the filtered rows as TSV', async () => {
+        const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:table');
+        vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+
+        await search('beta');
+        component()['exportCsv']('tsv');
+        const blob = create.mock.calls.at(-1)![0] as Blob;
+        expect(blob.type).toBe('text/tab-separated-values;charset=utf-8');
+        expect((await blob.text()).replace('\uFEFF', '')).toEqual('"Name"\t"Status"\t"Attempts"\t"Events"\r\n"Beta"\t"Paused"\t"1"\t"goal.converted; Hit"');
+        expect(csvCell(-1)).toBe('"-1"');
+        expect(csvCell(null)).toBe('""');
+        expect(csvCell('a\tb\n"c"')).toBe('"a\tb\n""c"""');
+    });
+
     it('hides and blocks CSV exports in embedded analytics while retaining ordinary table export', async () => {
         const download = vi.spyOn(URL, 'createObjectURL').mockClear();
         embedded.set(true);

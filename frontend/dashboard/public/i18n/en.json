@@ -620,10 +620,21 @@
         "title": "Import & Export",
         "tabs": {
             "import": "Import",
-            "export": "Export"
+            "export": "Export",
+            "migration": "Migration",
+            "activity": "Activity"
         },
         "import": {
-            "title": "Import"
+            "title": "Import",
+            "source": "Source",
+            "upload": "Upload",
+            "review": "Review",
+            "destination": "Destination",
+            "guidance": "Review dates, coverage and overlap before adding history.",
+            "stay": "Keep this page open until the upload finishes.",
+            "estimate": "Import about {{count}} rows",
+            "remove": "Delete this import?",
+            "removeWarning": "This permanently removes this import. Other imports and native traffic remain intact."
         },
         "export": {
             "title": "Export",
@@ -642,7 +653,87 @@
                 "empty": "No sites available to export.",
                 "success": "Site export downloaded.",
                 "error": "Export failed. Try again or choose another format."
-            }
+            },
+            "scopeTitle": "What would you like to export?",
+            "scope": "Scope",
+            "oneSite": "One site",
+            "account": "My account and sites",
+            "notice": "Personal records and analytics for {{sites}} sites across {{teams}} teams. Check who will receive the file.",
+            "countsError": "Could not check which sites are included.",
+            "format": "File format",
+            "uses": {
+                "xlsx": "Excel for smaller datasets",
+                "csv": "Spreadsheet and tool imports",
+                "tsv": "Tab-separated fields",
+                "json": "One array of records",
+                "ndjson": "One record per line",
+                "parquet": "Large datasets and SQL"
+            },
+            "gzip": "Compress with gzip (.gz)",
+            "zstd": "Use Zstandard instead of Snappy",
+            "duckdb": "Download DuckDB file",
+            "offline": "Analyze tables from {{site}} offline.",
+            "summary": "Export summary",
+            "suggested": "Suggested filename",
+            "period": "All retained history",
+            "includes": "What’s included?",
+            "coverage": "Hits, events, goals, funnels, Web Vitals and eligible imported data.",
+            "started": "Download started.",
+            "prepare": "Prepare {{format}} file",
+            "confirm": "Include personal records and all sites?",
+            "instanceNotice": "Your instance permissions include every accessible site, even outside your teams. This file also includes your personal records. Check who will receive it."
+        },
+        "activity": {
+            "all": "All",
+            "imports": "Provider imports",
+            "migration": "Team migrations",
+            "empty": "No migrations yet.",
+            "permission": "Site data managers can review imports. Team owners can review migrations."
+        },
+        "migration": {
+            "export": "Create archive",
+            "import": "Bring sites here",
+            "intro": "Copy sites between HitKeep installations. The source stays intact.",
+            "permission": "Only the owner of this team can create and import migration archives.",
+            "archiveOnly": "Use an original .hitkeep.zip file in Migration. DuckDB files and server backups cannot be imported here.",
+            "choose": "Choose sites",
+            "all": "Select available sites",
+            "selected": "{{count}} of {{total}} sites selected",
+            "exists": "This domain already exists. Its data will stay intact.",
+            "retention": "History exceeds this team’s retention period. Choose a destination with longer retention.",
+            "days": "Retention of {{days}} days",
+            "limit": "This team allows up to {{limit}} sites. Select fewer sites.",
+            "private": "Sensitive, unencrypted archive. Store it securely. The download expires 24 hours after creation.",
+            "snapshot": "Pause collection before copying. Later traffic stays at the source.",
+            "fresh": "Create new sites for the selected domains. Existing sites remain unchanged.",
+            "coverage": "Retained analytics, completed imports, goals, funnels, annotations, segments and QR codes with new links.",
+            "excluded": "Accounts, membership, credentials, shares, integrations, billing, opportunities and report schedules stay at the source.",
+            "transfer": "Same installation? Transfer {{site}} to another team",
+            "download": "Download .hitkeep.zip",
+            "expiry": "Download available until {{time}}",
+            "discard": "Discard archive",
+            "discardNote": "Stop the migration and remove temporary files. Imported sites remain intact.",
+            "resume": "Select the original file again to verify and resume the upload.",
+            "background": "You can leave this page and follow progress in Activity.",
+            "partial": "Some sites need attention. Retry only unfinished sites.",
+            "next": "Compare reports with the source. Update tracker IDs, endpoints and QR links. Reconnect services, invite members and verify incoming traffic before retiring the source.",
+            "error": "Could not check the migration. It may still be running. Refresh before trying again.",
+            "conflict": "Check Activity for an existing migration. To resume an upload, select the same file.",
+            "tooLarge": "The archive is too large. Create a smaller archive with fewer sites.",
+            "invalid": "Migration failed. Check the archive and the selected sites.",
+            "status": {
+                "uploading": "Uploading",
+                "validating": "Checking archive",
+                "review": "Ready for review",
+                "running": "In progress",
+                "ready": "Ready to download",
+                "completed": "Imported",
+                "partial": "Partially imported",
+                "failed": "Failed",
+                "expired": "Expired"
+            },
+            "expired": "This migration expired or was discarded. Start a new migration.",
+            "space": "Insufficient storage. Discard unneeded archives in Activity or select fewer sites."
         }
     },
     "imports": {
@@ -947,7 +1038,11 @@
             "xlsx": "XLSX",
             "parquet": "Parquet",
             "json": "JSON",
-            "ndjson": "NDJSON"
+            "ndjson": "NDJSON",
+            "tsv": "TSV",
+            "csvGzip": "CSV (.gz)",
+            "ndjsonGzip": "NDJSON (.gz)",
+            "parquetZstd": "Parquet (Zstandard)"
         },
         "filters": {
             "showSuggestions": "Show suggested values",
@@ -1132,6 +1227,23 @@
         "report": {
             "retained": "Refresh failed. Showing data for {{period}}.",
             "comparisonUnavailable": "Comparison unavailable."
+        },
+        "reportExport": {
+            "title": "Export",
+            "download": "Download",
+            "format": "File format",
+            "page": "Export this page",
+            "filtered": "Export filtered rows",
+            "groups": "Export displayed groups ({{count}})",
+            "top": "Export displayed results",
+            "all": "All matching records",
+            "local": "Keep the displayed columns and grouping.",
+            "hits": "Include all matching traffic records across every page.",
+            "native": "One row per event in the selected period. Imported totals have no individual event records and are excluded.",
+            "series": "Export time series",
+            "names": "Export event names",
+            "steps": "Export funnel steps",
+            "transactions": "Export transactions"
         }
     },
     "dashboard": {
@@ -1794,8 +1906,8 @@
                 "error": "Failed to export data. Please try again."
             },
             "exportShortcut": {
-                "title": "Analytics export",
-                "description": "Export all accessible sites or individual site takeouts from the Import & Export hub.",
+                "title": "Account export",
+                "description": "Download personal records and analytics for all accessible sites across teams.",
                 "action": "Open Import & Export"
             }
         },
