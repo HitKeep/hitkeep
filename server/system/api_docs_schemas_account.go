@@ -1,5 +1,7 @@
 package system
 
+import "hitkeep/exportfmt"
+
 func openAPIV1AccountSchemas() map[string]any {
 	return map[string]any{
 		"SiteMember": map[string]any{
@@ -813,7 +815,7 @@ func openAPIV1AccountSchemas() map[string]any {
 				"type":   map[string]any{"type": "string", "enum": []string{"navigate", "download_export"}},
 				"label":  map[string]any{"type": "string"},
 				"target": map[string]any{"type": "string"},
-				"format": map[string]any{"type": "string", "enum": []string{"xlsx", "json", "csv", "ndjson"}},
+				"format": map[string]any{"type": "string", "enum": exportfmt.SupportedFormats(), "description": "Whole-site takeout only. Dashboard filters and dates do not apply. Imported GA4 views are excluded."},
 			},
 			"required": []string{"type", "label", "target"},
 		},

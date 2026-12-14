@@ -122,21 +122,26 @@ func (m *TenantStoreManager) moveSiteAnalytics(ctx context.Context, site *api.Si
 func (m *TenantStoreManager) finishSiteTransferCleanup(ctx context.Context, siteID uuid.UUID, locked ...*Store) error {
 	var target uuid.UUID
 	var names string
-	var exists bool
+	var exists, published bool
 	err := m.shared.db.QueryRowContext(ctx, `
 		SELECT c.tenant_id, c.table_names,
-			EXISTS (SELECT 1 FROM tenants t WHERE t.id = c.tenant_id)
+			EXISTS (SELECT 1 FROM tenants t WHERE t.id = c.tenant_id),
+			EXISTS (SELECT 1 FROM sites s WHERE s.id = c.site_id)
 		FROM site_transfer_cleanup c WHERE c.site_id = ?
-	`, siteID).Scan(&target, &names, &exists)
+	`, siteID).Scan(&target, &names, &exists, &published)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("read pending site transfer cleanup: %w", err)
 	}
-	owner, err := m.shared.querySiteTenantID(ctx, siteID)
-	if err != nil {
-		return err
+	// A migration can leave an unpublished mirror if it stops before activation.
+	var owner uuid.UUID
+	if published {
+		owner, err = m.shared.querySiteTenantID(ctx, siteID)
+		if err != nil {
+			return err
+		}
 	}
 	if exists && owner != target {
 		// Purge removes the directory before committing metadata cleanup.

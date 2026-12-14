@@ -31,6 +31,11 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 		SitePerm:    authcore.PermSiteView,
 		RateLimiter: ctx.ApiLimiter,
 	}, handler.handleSiteTakeout(ctx)))
+	mux.HandleFunc("GET /api/sites/{id}/takeout/duckdb", ctx.Handler(shared.HandlerConfig{
+		HumanOnly:   true,
+		SitePerm:    authcore.PermSiteManageData,
+		RateLimiter: ctx.ApiLimiter,
+	}, handler.handleSiteDuckDB(ctx)))
 }
 
 func (h *TakeoutHandler) handleUserTakeout() http.HandlerFunc {
@@ -41,7 +46,15 @@ func (h *TakeoutHandler) handleUserTakeout() http.HandlerFunc {
 			return
 		}
 
-		format := exportfmt.Normalize(r.URL.Query().Get("format"), exportfmt.FormatXLSX)
+		if h.service == nil {
+			http.Error(w, "Service not available on this node", http.StatusServiceUnavailable)
+			return
+		}
+		q := shared.ExportQuery(w, r, exportfmt.FormatXLSX)
+		if q == nil {
+			return
+		}
+		format := q.Get("format")
 
 		filename, err := h.service.ExportUserData(r.Context(), userID, format)
 		if err != nil {
@@ -63,9 +76,15 @@ func (h *TakeoutHandler) handleSiteTakeout(ctx *shared.Context) http.HandlerFunc
 			return
 		}
 
-		// Validate format
-		// Default to xlsx for better compatibility with mixed schema exports (hits + events)
-		format := exportfmt.Normalize(r.URL.Query().Get("format"), exportfmt.FormatXLSX)
+		if h.service == nil {
+			http.Error(w, "Service not available on this node", http.StatusServiceUnavailable)
+			return
+		}
+		q := shared.ExportQuery(w, r, exportfmt.FormatXLSX)
+		if q == nil {
+			return
+		}
+		format := q.Get("format")
 
 		filename, err := h.service.ExportSiteData(r.Context(), siteID, format)
 		if err != nil {
@@ -74,6 +93,32 @@ func (h *TakeoutHandler) handleSiteTakeout(ctx *shared.Context) http.HandlerFunc
 		}
 
 		h.deliverSiteExport(ctx, w, r, filename)
+	}
+}
+
+func (h *TakeoutHandler) handleSiteDuckDB(ctx *shared.Context) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		siteID, ok := shared.PathUUID(w, r, "id", "Invalid site ID")
+		if !ok {
+			return
+		}
+		if r.URL.RawQuery != "" {
+			http.Error(w, "DuckDB downloads do not accept query parameters", http.StatusBadRequest)
+			return
+		}
+		if h.service == nil {
+			http.Error(w, "Service not available on this node", http.StatusServiceUnavailable)
+			return
+		}
+		filename, err := h.service.ExportSiteDuckDB(r.Context(), siteID)
+		if err != nil {
+			http.Error(w, "Failed to export site analytics", http.StatusInternalServerError)
+			return
+		}
+		defer h.service.CleanupExportFile(filename)
+		ctx.RequirePermission(authcore.PermSiteManageData)(func(w http.ResponseWriter, r *http.Request) {
+			h.serveTakeoutFile(w, r, filename)
+		})(w, r)
 	}
 }
 

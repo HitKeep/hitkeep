@@ -44,7 +44,11 @@ func TestHandleExportShareHitsSupportsAllFormats(t *testing.T) {
 		{name: "parquet", token: token, siteID: siteID.String(), queryFormat: "parquet", expectedExt: ".parquet", expectedType: exportfmt.ContentType(exportfmt.FormatParquet), expectedStatus: http.StatusOK},
 		{name: "json", token: token, siteID: siteID.String(), queryFormat: "json", expectedExt: ".json", expectedType: exportfmt.ContentType(exportfmt.FormatJSON), expectedStatus: http.StatusOK},
 		{name: "ndjson", token: token, siteID: siteID.String(), queryFormat: "ndjson", expectedExt: ".ndjson", expectedType: exportfmt.ContentType(exportfmt.FormatNDJSON), expectedStatus: http.StatusOK},
-		{name: "unknown defaults to csv", token: token, siteID: siteID.String(), queryFormat: "xml", expectedExt: ".csv", expectedType: exportfmt.ContentType(exportfmt.FormatCSV), expectedStatus: http.StatusOK},
+		{name: "tsv", token: token, siteID: siteID.String(), queryFormat: "tsv", expectedExt: ".tsv", expectedType: "text/tab-separated-values; charset=utf-8", expectedStatus: http.StatusOK},
+		{name: "csv.gz", token: token, siteID: siteID.String(), queryFormat: "csv.gz", expectedExt: ".csv.gz", expectedType: "application/gzip", expectedStatus: http.StatusOK},
+		{name: "ndjson.gz", token: token, siteID: siteID.String(), queryFormat: "ndjson.gz", expectedExt: ".ndjson.gz", expectedType: "application/gzip", expectedStatus: http.StatusOK},
+		{name: "parquet-zstd", token: token, siteID: siteID.String(), queryFormat: "parquet-zstd", expectedExt: ".parquet", expectedType: "application/octet-stream", expectedStatus: http.StatusOK},
+		{name: "reject unsupported format", token: token, siteID: siteID.String(), queryFormat: "xml", expectedStatus: http.StatusBadRequest},
 		{name: "invalid token", token: "invalid-token", siteID: siteID.String(), queryFormat: "csv", expectedStatus: http.StatusNotFound},
 		{name: "invalid site id", token: token, siteID: "invalid-uuid", queryFormat: "csv", expectedStatus: http.StatusBadRequest},
 		{name: "site mismatch", token: token, siteID: uuid.New().String(), queryFormat: "csv", expectedStatus: http.StatusNotFound},
@@ -71,7 +75,7 @@ func TestHandleExportShareHitsSupportsAllFormats(t *testing.T) {
 			}
 
 			disposition := w.Header().Get("Content-Disposition")
-			if !strings.Contains(disposition, tc.expectedExt) {
+			if !strings.HasSuffix(disposition, tc.expectedExt) {
 				t.Fatalf("expected content-disposition %q to contain extension %q", disposition, tc.expectedExt)
 			}
 
@@ -1116,5 +1120,24 @@ func TestTimeseriesFilterContract(t *testing.T) {
 		if w.Code != tc.status {
 			t.Errorf("status %d: %s", w.Code, w.Body.String())
 		}
+	}
+}
+
+func TestRevokedShareCannotExportHits(t *testing.T) {
+	h, store, token, site := setupShareExportTestEnv(t)
+	links, err := store.ListShareLinks(t.Context(), site)
+	if err != nil || len(links) != 1 {
+		t.Fatalf("expected one link: %v", err)
+	}
+	if ok, err := store.RevokeShareLink(t.Context(), site, links[0].ID); err != nil || !ok {
+		t.Fatalf("revoke link: %v", err)
+	}
+	mux := http.NewServeMux()
+	Register(mux, h.ctx)
+	req := httptest.NewRequest(http.MethodGet, "/api/share/"+token+"/sites/"+site.String()+"/hits/export?format=parquet-zstd", nil)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	if w.Code != http.StatusNotFound || w.Header().Get("Content-Disposition") != "" {
+		t.Fatalf("unexpected revoked share response: %d", w.Code)
 	}
 }

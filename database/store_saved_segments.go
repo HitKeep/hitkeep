@@ -24,6 +24,8 @@ var (
 	ErrSegmentStale     = errors.New("segment revision has changed")
 )
 
+const maxSavedSegments = 50
+
 const segmentColumns = "id, site_id, name, filters::VARCHAR, revision, created_at, updated_at"
 
 func segmentNameKey(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
@@ -118,7 +120,7 @@ func (s *Store) SaveSegment(ctx context.Context, site, id uuid.UUID, revision in
 		if duplicates > 0 {
 			return ErrSegmentDuplicate
 		}
-		if creating && count >= 50 {
+		if creating && count >= maxSavedSegments {
 			return ErrSegmentQuota
 		}
 		now := time.Now().UTC()

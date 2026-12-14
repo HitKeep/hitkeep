@@ -85,6 +85,7 @@ type Server struct {
 	spamFilter       *blocking.SpamFilter
 	spamFilterStop   context.CancelFunc
 	importRunnerStop func(context.Context) error
+	migrationStop    func(context.Context) error
 	takeout          *takeout.TakeoutService
 	realtime         *realtime.Broker
 	ctx              *shared.Context
@@ -307,6 +308,11 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		s.ctx.Realtime.Close()
 	}
 
+	if s.migrationStop != nil {
+		if err := s.migrationStop(ctx); err != nil {
+			s.logger.Warn("Migration runner did not stop cleanly", "error", err)
+		}
+	}
 	if s.importRunnerStop != nil {
 		if err := s.importRunnerStop(ctx); err != nil {
 			s.logger.Warn("Import runner did not stop cleanly", "error", err)
@@ -452,6 +458,7 @@ func (s *Server) setupRoutes(mux *http.ServeMux, publicFS fs.FS) {
 	segments.Register(mux, ctx)
 	webhookhandlers.Register(mux, ctx)
 	s.importRunnerStop = importhandlers.Register(mux, ctx)
+	s.migrationStop = sites.RegisterMigrations(mux, ctx)
 	events.Register(mux, ctx)
 	askaihandlers.Register(mux, ctx)
 	opportunityhandlers.Register(mux, ctx)

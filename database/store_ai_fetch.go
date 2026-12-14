@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"hitkeep/api"
+	"hitkeep/exportfmt"
 )
 
 func (s *Store) CreateAIFetch(ctx context.Context, fetch *api.AIFetch) error {
@@ -565,7 +566,7 @@ func buildAIFetchFiltersWithAlias(assistantName, assistantFamily, resourceType, 
 func (s *Store) ExportAIFetchCSV(ctx context.Context, params api.AIFetchQueryParams, w io.Writer) error {
 	selectQuery, args := buildAIFetchExportQuery(params)
 
-	rows, err := s.db.QueryContext(ctx, selectQuery, args...)
+	rows, err := s.db.QueryContext(ctx, exportfmt.SpreadsheetQuery(selectQuery), args...)
 	if err != nil {
 		return fmt.Errorf("failed to query ai fetches for export: %w", err)
 	}
@@ -641,7 +642,7 @@ func (s *Store) ExportAIFetchCSV(ctx context.Context, params api.AIFetchQueryPar
 
 func (s *Store) ExportAIFetchFile(ctx context.Context, params api.AIFetchQueryParams, format string) (string, error) {
 	selectQuery, args := buildAIFetchExportQuery(params)
-	filename, err := s.exportQueryToTempFile(ctx, "hitkeep_aifetch_", "hitkeep_aifetch_", selectQuery, args, format)
+	filename, err := s.exportQueryToTempFile(ctx, "hitkeep_aifetch_", selectQuery, args, format)
 	if err != nil {
 		return "", fmt.Errorf("failed to export ai fetches: %w", err)
 	}

@@ -25,15 +25,35 @@ import (
 	"hitkeep/testutil/testdb"
 )
 
+func TestTakeoutPreservesIdenticalEvents(t *testing.T) {
+	ctx, store, service, _, site := setupTakeoutFixture(t)
+	requireTakeoutSuccess(t, store.Exec(ctx, "INSERT INTO events SELECT * FROM events WHERE site_id = ?", site))
+	file, err := service.ExportSiteData(ctx, site, "json")
+	requireTakeoutSuccess(t, err)
+	defer service.CleanupExportFile(file)
+	count := 0
+	for _, row := range readJSONTakeoutRows(t, file) {
+		if row["record_type"] == "event" {
+			count++
+		}
+	}
+	if count != 2 {
+		t.Fatalf("got %d events, expected both identical rows", count)
+	}
+}
+
 func TestTakeoutWebhookExportsExcludeSecretsAndPayloadBodies(t *testing.T) {
 	t.Parallel()
-	query, _ := buildTakeoutQuery([]takeoutQuerySource{{WhereClause: "site_id = 'site-1'", IncludeControl: true}}, "/tmp/takeout.parquet", "PARQUET")
+	query, _ := buildTakeoutQuery(takeoutQuerySource{WhereClause: "site_id = 'site-1'", IncludeControl: true}, "/tmp/takeout.parquet", "PARQUET")
 	for _, required := range []string{"'webhook' AS record_type", "'webhook_event_subscription' AS record_type", "'webhook_delivery' AS record_type", "'webhook_delivery_attempt' AS record_type"} {
 		if !strings.Contains(query, required) {
 			t.Errorf("takeout query missing %s", required)
 		}
 	}
-	for _, forbidden := range []string{"signing_secret", "payload_json", "destination_url", "SELECT 'webhook' AS record_type, *"} {
+	if strings.Contains(webhookTakeoutSelect("TRUE"), "destination_url") {
+		t.Error("webhook takeout exposes the destination")
+	}
+	for _, forbidden := range []string{"signing_secret", "payload_json", "SELECT 'webhook' AS record_type, *"} {
 		if strings.Contains(query, forbidden) {
 			t.Errorf("takeout query exposes forbidden webhook field %q", forbidden)
 		}
@@ -42,9 +62,9 @@ func TestTakeoutWebhookExportsExcludeSecretsAndPayloadBodies(t *testing.T) {
 
 func TestUserTakeoutIncludesLinkedSocialIdentityMetadataOnlyForTargetUser(t *testing.T) {
 	userID := uuid.New()
-	query, _ := buildTakeoutQuery([]takeoutQuerySource{{
+	query, _ := buildTakeoutQuery(takeoutQuerySource{
 		WhereClause: "FALSE", IncludeControl: true, UserID: &userID,
-	}}, "/tmp/user-takeout.parquet", "PARQUET")
+	}, "/tmp/user-takeout.parquet", "PARQUET")
 	for _, expected := range []string{"'social_identity' AS record_type", "provider", "subject", "observed_email", "linked_at", "last_used_at", "WHERE user_id = '" + userID.String() + "'"} {
 		if !strings.Contains(query, expected) {
 			t.Fatalf("user takeout missing social identity metadata %q", expected)
@@ -56,7 +76,7 @@ func TestUserTakeoutIncludesLinkedSocialIdentityMetadataOnlyForTargetUser(t *tes
 		}
 	}
 
-	siteQuery, _ := buildTakeoutQuery([]takeoutQuerySource{{WhereClause: "site_id = 'site-1'", IncludeControl: true}}, "/tmp/site-takeout.parquet", "PARQUET")
+	siteQuery, _ := buildTakeoutQuery(takeoutQuerySource{WhereClause: "site_id = 'site-1'", IncludeControl: true}, "/tmp/site-takeout.parquet", "PARQUET")
 	if strings.Contains(siteQuery, "social_identity") {
 		t.Fatal("site takeout must not include user-wide social identities")
 	}
@@ -764,9 +784,9 @@ func TestExportUserDataWithTenantStoresCleansEmptyMergeFiles(t *testing.T) {
 
 	service := NewTakeoutService(store, exportDir)
 	filename := filepath.Join(exportDir, "user_takeout_empty.csv")
-	if _, err := service.exportTakeoutFromSources(ctx, "user", filename, exportfmt.FormatCSV, exportfmt.DuckDBCopyOptions(exportfmt.FormatCSV), []takeoutStoreSource{
-		{Store: store, Source: takeoutQuerySource{WhereClause: "FALSE"}},
-		{Store: store, Source: takeoutQuerySource{WhereClause: "FALSE"}},
+	if err := service.exportTakeoutFromSources(ctx, filename, exportfmt.FormatCSV, []takeoutStoreSource{
+		{Store: store, Source: takeoutQuerySource{WhereClause: "FALSE", IncludeControl: true, IncludeAnalytics: true}},
+		{Store: store, Source: takeoutQuerySource{WhereClause: "FALSE", IncludeControl: true, IncludeAnalytics: true}},
 	}); err != nil {
 		t.Fatalf("export empty merge sources: %v", err)
 	}
@@ -1755,5 +1775,31 @@ func TestExportSiteDataIncludesAnnotationsWithoutAuthor(t *testing.T) {
 	}
 	if strings.Contains(export, userID.String()) {
 		t.Fatal("site takeout must not expose the annotation author")
+	}
+}
+
+func TestOrdinaryTakeoutOmitsQRSecrets(t *testing.T) {
+	ctx, store, service, owner, site := setupTakeoutFixture(t)
+	qr, redirect, err := store.CreateQRCode(ctx, site, owner, api.QRCodeCreateRequest{Name: "Poster", DestinationURL: "https://qr.example.test/offer"})
+	requireTakeoutSuccess(t, err)
+	share, token, err := store.CreateQRCodeShareLink(ctx, site, qr.ID, owner)
+	requireTakeoutSuccess(t, err)
+	for _, sc := range []struct {
+		id     uuid.UUID
+		export func(context.Context, uuid.UUID, string) (string, error)
+	}{{site, service.ExportSiteData}, {owner, service.ExportUserData}} {
+		file, err := sc.export(ctx, sc.id, "json")
+		requireTakeoutSuccess(t, err)
+		raw, err := os.ReadFile(file)
+		requireTakeoutSuccess(t, err)
+		body := string(raw)
+		if !strings.Contains(body, "Poster") || !strings.Contains(body, "qr_code_share_link") {
+			t.Fatal("missing campaign or share metadata")
+		}
+		for _, secret := range []string{redirect, token, qr.TokenHint, share.TokenHint, `"token"`, `"token_hash"`, `"token_hint"`, `"created_by"`} {
+			if secret != "" && strings.Contains(body, secret) {
+				t.Fatal("takeout included QR credentials or creator identity")
+			}
+		}
 	}
 }

@@ -331,7 +331,7 @@ func (h *handler) handleOpenSeries() http.HandlerFunc {
 }
 
 func (h *handler) handleTakeout() http.HandlerFunc {
-	return h.takeoutHandler(h.loadAuthenticatedQR)
+	return h.takeoutHandler(h.loadAuthenticatedQR, false)
 }
 
 func (h *handler) handleListShares() http.HandlerFunc {
@@ -467,7 +467,7 @@ func (h *handler) handleShareOpenSeries() http.HandlerFunc {
 }
 
 func (h *handler) handleShareTakeout() http.HandlerFunc {
-	return h.takeoutHandler(h.loadSiteSharedQR)
+	return h.takeoutHandler(h.loadSiteSharedQR, true)
 }
 
 func (h *handler) handleQRShareGet() http.HandlerFunc {
@@ -510,7 +510,7 @@ func (h *handler) handleQRShareOpenSeries() http.HandlerFunc {
 }
 
 func (h *handler) handleQRShareTakeout() http.HandlerFunc {
-	return h.takeoutHandler(h.loadQRSharedQR)
+	return h.takeoutHandler(h.loadQRSharedQR, true)
 }
 
 type loadQRFunc func(http.ResponseWriter, *http.Request) (*api.QRCode, bool)
@@ -563,7 +563,7 @@ func (h *handler) openSeriesHandler(load loadQRFunc) http.HandlerFunc {
 	}
 }
 
-func (h *handler) takeoutHandler(load loadQRFunc) http.HandlerFunc {
+func (h *handler) takeoutHandler(load loadQRFunc, public bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		qr, ok := load(w, r)
 		if !ok {
@@ -573,24 +573,54 @@ func (h *handler) takeoutHandler(load loadQRFunc) http.HandlerFunc {
 			http.Error(w, "Service not available on this node", http.StatusServiceUnavailable)
 			return
 		}
-		format := exportfmt.Normalize(r.URL.Query().Get("format"), exportfmt.FormatXLSX)
-		filename, err := h.ctx.Takeout.ExportQRCodeData(r.Context(), qr.SiteID, qr.ID, format)
+		q := shared.ExportQuery(w, r, exportfmt.FormatXLSX)
+		if q == nil {
+			return
+		}
+		format := q.Get("format")
+		export := h.ctx.Takeout.ExportQRCodeData
+		if public {
+			export = h.ctx.Takeout.ExportSharedQRCodeData
+		}
+		filename, err := export(r.Context(), qr.SiteID, qr.ID, format)
 		if err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to export QR takeout", "error", err, "site_id", qr.SiteID, "qr_code_id", qr.ID)
 			http.Error(w, "Failed to export QR data", http.StatusInternalServerError)
 			return
 		}
 		defer h.ctx.Takeout.CleanupExportFile(filename)
-		exportFile, err := h.ctx.Takeout.OpenExportFile(filename)
-		if err != nil {
-			http.Error(w, "Failed to export file", http.StatusInternalServerError)
+		if public {
+			current, ok := load(w, r)
+			if !ok {
+				return
+			}
+			if current.ID != qr.ID || current.SiteID != qr.SiteID {
+				http.NotFound(w, r)
+				return
+			}
+			h.serveQRExport(w, r, filename, format, true)
 			return
 		}
-		defer exportFile.File.Close()
-		w.Header().Set("Content-Type", exportfmt.ContentTypeForFilename(exportFile.Name))
-		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, exportFile.Name))
-		http.ServeContent(w, r, exportFile.Name, exportFile.Info.ModTime(), exportFile.File)
+		h.ctx.RecheckSiteView(func(w http.ResponseWriter, r *http.Request) {
+			h.serveQRExport(w, r, filename, format, false)
+		})(w, r)
 	}
+}
+
+func (h *handler) serveQRExport(w http.ResponseWriter, r *http.Request, filename, format string, public bool) {
+	exportFile, err := h.ctx.Takeout.OpenExportFile(filename)
+	if err != nil {
+		http.Error(w, "Failed to export file", http.StatusInternalServerError)
+		return
+	}
+	defer exportFile.File.Close()
+	if public && !shared.AllowSharedExportSize(w, format, exportFile.Info.Size()) {
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("Content-Type", exportfmt.ContentTypeForFilename(exportFile.Name))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, exportFile.Name))
+	http.ServeContent(w, r, exportFile.Name, exportFile.Info.ModTime(), exportFile.File)
 }
 
 func (h *handler) loadQRStats(w http.ResponseWriter, r *http.Request, qr *api.QRCode, start, end time.Time) (*api.SiteStats, int, bool) {

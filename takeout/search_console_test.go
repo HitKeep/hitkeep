@@ -448,3 +448,40 @@ func TestTakeoutSearchConsoleSpreadsheetTextAndUnmapping(t *testing.T) {
 		t.Fatal("unmapped history visible")
 	}
 }
+
+func TestTakeoutNewFormatsPreserveSplitSpreadsheetRules(t *testing.T) {
+	ctx, control, _, owner, _ := setupTakeoutFixture(t)
+	manager := database.NewTenantStoreManager(control, t.TempDir())
+	t.Cleanup(func() { _ = manager.Close() })
+	team, err := control.CreateTenant(ctx, owner, "Formats", "")
+	requireTakeoutSuccess(t, err)
+	requireTakeoutSuccess(t, control.SetActiveTenantID(ctx, owner, team.ID))
+	site, err := control.CreateSite(ctx, owner, "formats.example.test")
+	requireTakeoutSuccess(t, err)
+	store, _, err := manager.ResolveSiteStore(ctx, site.ID)
+	requireTakeoutSuccess(t, err)
+	createTakeoutHit(t, store, site.ID, "=visitor")
+	mapping := mapTakeoutSite(t, control, site.ID, "sc-domain:formats.example.test")
+	insertTakeoutQuery(t, store, mapping, time.Now().UTC().Truncate(24*time.Hour), "=search")
+	service := NewTakeoutServiceWithTenantStores(control, manager, t.TempDir())
+	for _, tc := range []struct {
+		format, reader, guard string
+	}{
+		{"csv.gz", "read_csv(?, header=true, all_varchar=true)", "'"},
+		{"tsv", "read_csv(?, header=true, all_varchar=true, delim='\\t')", "'"},
+		{"ndjson.gz", "read_ndjson(?)", ""},
+		{"parquet-zstd", "read_parquet(?)", ""},
+	} {
+		t.Run(tc.format, func(t *testing.T) {
+			file, err := service.ExportSiteData(ctx, site.ID, tc.format)
+			requireTakeoutSuccess(t, err)
+			defer service.CleanupExportFile(file)
+			var path, search string
+			query := "SELECT max(path), max(gsc_query) FROM " + tc.reader
+			requireTakeoutSuccess(t, control.DB().QueryRowContext(ctx, query, file).Scan(&path, &search))
+			if path != tc.guard+"=visitor" || search != tc.guard+"=search" {
+				t.Fatalf("unexpected visitor and provider text: %q, %q", path, search)
+			}
+		})
+	}
+}

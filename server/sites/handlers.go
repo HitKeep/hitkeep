@@ -129,6 +129,10 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 		SitePerm:    authcore.PermSiteView,
 		RateLimiter: ctx.ApiLimiter,
 	}, h.handleGetSiteEcommerceSummary()))
+	mux.HandleFunc("GET /api/sites/{id}/ecommerce/transactions/export", ctx.Handler(shared.HandlerConfig{
+		SitePerm:    authcore.PermSiteView,
+		RateLimiter: ctx.ApiLimiter,
+	}, h.handleExportTransactions()))
 	mux.HandleFunc("GET /api/sites/{id}/ecommerce/timeseries", ctx.Handler(shared.HandlerConfig{
 		OAuthScope:  "analytics:read",
 		SitePerm:    authcore.PermSiteView,

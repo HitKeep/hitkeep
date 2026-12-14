@@ -3,6 +3,8 @@ package takeout
 import (
 	"archive/zip"
 	"bufio"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/csv"
 	"fmt"
@@ -50,7 +52,11 @@ func TestHandleUserTakeoutSupportsAllFormats(t *testing.T) {
 		{name: "parquet", queryFormat: "parquet", expectedExt: ".parquet", expectedType: "application/octet-stream", expectedStatus: http.StatusOK, withAuthContext: true},
 		{name: "json", queryFormat: "json", expectedExt: ".json", expectedType: "application/json; charset=utf-8", expectedStatus: http.StatusOK, withAuthContext: true},
 		{name: "ndjson", queryFormat: "ndjson", expectedExt: ".ndjson", expectedType: "application/x-ndjson; charset=utf-8", expectedStatus: http.StatusOK, withAuthContext: true},
-		{name: "unknown defaults to xlsx", queryFormat: "xml", expectedExt: ".xlsx", expectedType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", expectedStatus: http.StatusOK, withAuthContext: true},
+		{name: "tsv", queryFormat: "tsv", expectedExt: ".tsv", expectedType: "text/tab-separated-values; charset=utf-8", expectedStatus: http.StatusOK, withAuthContext: true},
+		{name: "csv.gz", queryFormat: "csv.gz", expectedExt: ".csv.gz", expectedType: "application/gzip", expectedStatus: http.StatusOK, withAuthContext: true},
+		{name: "ndjson.gz", queryFormat: "ndjson.gz", expectedExt: ".ndjson.gz", expectedType: "application/gzip", expectedStatus: http.StatusOK, withAuthContext: true},
+		{name: "parquet-zstd", queryFormat: "parquet-zstd", expectedExt: ".parquet", expectedType: "application/octet-stream", expectedStatus: http.StatusOK, withAuthContext: true},
+		{name: "reject unsupported format", queryFormat: "xml", expectedStatus: http.StatusBadRequest, withAuthContext: true},
 		{name: "unauthorized", queryFormat: "csv", expectedStatus: http.StatusUnauthorized, withAuthContext: false},
 	}
 
@@ -76,11 +82,14 @@ func TestHandleUserTakeoutSupportsAllFormats(t *testing.T) {
 			}
 
 			disposition := w.Header().Get("Content-Disposition")
-			if !strings.Contains(disposition, tc.expectedExt) {
+			if !strings.HasSuffix(disposition, tc.expectedExt) {
 				t.Fatalf("expected content-disposition %q to contain extension %q", disposition, tc.expectedExt)
 			}
 			if w.Body.Len() == 0 {
 				t.Fatalf("expected non-empty takeout response body")
+			}
+			if w.Header().Get("Content-Encoding") != "" || w.Header().Get("Cache-Control") != "private, no-store" {
+				t.Fatal("expected uncached attachment without transport compression")
 			}
 			assertTakeoutResponseContainsSentinel(t, store, w.Body.Bytes(), exportfmt.Normalize(tc.queryFormat, exportfmt.FormatXLSX), takeoutSentinel{
 				RecordType: "hit",
@@ -108,7 +117,11 @@ func TestHandleSiteTakeoutSupportsAllFormats(t *testing.T) {
 		{name: "parquet", siteID: siteID.String(), queryFormat: "parquet", expectedExt: ".parquet", expectedType: "application/octet-stream", expectedStatus: http.StatusOK},
 		{name: "json", siteID: siteID.String(), queryFormat: "json", expectedExt: ".json", expectedType: "application/json; charset=utf-8", expectedStatus: http.StatusOK},
 		{name: "ndjson", siteID: siteID.String(), queryFormat: "ndjson", expectedExt: ".ndjson", expectedType: "application/x-ndjson; charset=utf-8", expectedStatus: http.StatusOK},
-		{name: "unknown defaults to xlsx", siteID: siteID.String(), queryFormat: "xml", expectedExt: ".xlsx", expectedType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", expectedStatus: http.StatusOK},
+		{name: "tsv", siteID: siteID.String(), queryFormat: "tsv", expectedExt: ".tsv", expectedType: "text/tab-separated-values; charset=utf-8", expectedStatus: http.StatusOK},
+		{name: "csv.gz", siteID: siteID.String(), queryFormat: "csv.gz", expectedExt: ".csv.gz", expectedType: "application/gzip", expectedStatus: http.StatusOK},
+		{name: "ndjson.gz", siteID: siteID.String(), queryFormat: "ndjson.gz", expectedExt: ".ndjson.gz", expectedType: "application/gzip", expectedStatus: http.StatusOK},
+		{name: "parquet-zstd", siteID: siteID.String(), queryFormat: "parquet-zstd", expectedExt: ".parquet", expectedType: "application/octet-stream", expectedStatus: http.StatusOK},
+		{name: "reject unsupported format", siteID: siteID.String(), queryFormat: "xml", expectedStatus: http.StatusBadRequest},
 		{name: "invalid site id", siteID: "invalid-uuid", queryFormat: "csv", expectedStatus: http.StatusBadRequest},
 	}
 
@@ -132,11 +145,14 @@ func TestHandleSiteTakeoutSupportsAllFormats(t *testing.T) {
 				t.Fatalf("expected content-type %q, got %q", tc.expectedType, got)
 			}
 			disposition := w.Header().Get("Content-Disposition")
-			if !strings.Contains(disposition, tc.expectedExt) {
+			if !strings.HasSuffix(disposition, tc.expectedExt) {
 				t.Fatalf("expected content-disposition %q to contain extension %q", disposition, tc.expectedExt)
 			}
 			if w.Body.Len() == 0 {
 				t.Fatalf("expected non-empty takeout response body")
+			}
+			if w.Header().Get("Content-Encoding") != "" || w.Header().Get("Cache-Control") != "private, no-store" {
+				t.Fatal("expected uncached attachment without transport compression")
 			}
 			assertTakeoutResponseContainsSentinel(t, store, w.Body.Bytes(), exportfmt.Normalize(tc.queryFormat, exportfmt.FormatXLSX), takeoutSentinel{
 				RecordType: "hit",
@@ -351,19 +367,30 @@ func assertTakeoutResponseContainsSentinel(t *testing.T, store *database.Store, 
 		t.Fatalf("expected non-empty takeout response body")
 	}
 
-	filename := filepath.Join(t.TempDir(), "takeout-response."+format)
+	filename := filepath.Join(t.TempDir(), "takeout-response"+exportfmt.Suffix(format))
 	if err := os.WriteFile(filename, body, 0600); err != nil {
 		t.Fatalf("write takeout response fixture: %v", err)
 	}
 
+	if format == exportfmt.FormatCSVGzip || format == exportfmt.FormatNDJSONGzip {
+		reader, err := gzip.NewReader(bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer reader.Close()
+		body, err = io.ReadAll(reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	switch format {
-	case exportfmt.FormatCSV:
-		assertCSVTakeoutBodyContainsSentinel(t, body, sentinel)
+	case exportfmt.FormatCSV, exportfmt.FormatCSVGzip, exportfmt.FormatTSV:
+		assertCSVTakeoutBodyContainsSentinel(t, body, format, sentinel)
 	case exportfmt.FormatJSON:
 		assertJSONTakeoutBodyContainsSentinel(t, body, sentinel)
-	case exportfmt.FormatNDJSON:
+	case exportfmt.FormatNDJSON, exportfmt.FormatNDJSONGzip:
 		assertNDJSONTakeoutBodyContainsSentinel(t, body, sentinel)
-	case exportfmt.FormatParquet:
+	case exportfmt.FormatParquet, exportfmt.FormatParquetZstd:
 		assertParquetTakeoutFileContainsSentinel(t, store, filename, sentinel)
 	case exportfmt.FormatXLSX:
 		assertXLSXTakeoutFileContainsSentinel(t, filename, sentinel)
@@ -372,9 +399,13 @@ func assertTakeoutResponseContainsSentinel(t *testing.T, store *database.Store, 
 	}
 }
 
-func assertCSVTakeoutBodyContainsSentinel(t *testing.T, body []byte, sentinel takeoutSentinel) {
+func assertCSVTakeoutBodyContainsSentinel(t *testing.T, body []byte, format string, sentinel takeoutSentinel) {
 	t.Helper()
-	rows, err := csv.NewReader(strings.NewReader(string(body))).ReadAll()
+	reader := csv.NewReader(bytes.NewReader(body))
+	if format == exportfmt.FormatTSV {
+		reader.Comma = '\t'
+	}
+	rows, err := reader.ReadAll()
 	if err != nil {
 		t.Fatalf("read csv takeout response: %v", err)
 	}
@@ -505,5 +536,67 @@ func takeoutString(value any) string {
 		return typed
 	default:
 		return fmt.Sprint(typed)
+	}
+}
+
+func TestRegisteredDuckDBRequiresHumanSiteDataManager(t *testing.T) {
+	h, store, owner, site := setupTakeoutHandlerTestEnv(t)
+	ctx := t.Context()
+	viewer, err := store.CreateUser(ctx, "offline-viewer@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AddSiteMember(ctx, site, viewer, auth.SiteViewer, owner); err != nil {
+		t.Fatal(err)
+	}
+	_, token, err := store.CreateAPIClient(ctx, owner, "Offline", "test", auth.InstanceUser, map[uuid.UUID]auth.SiteRole{site: auth.SiteAdmin}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	app := &shared.Context{Store: store, Takeout: h.service, Config: &config.Config{JWTSecret: "offline-test", PublicURL: "https://offline.test"}}
+	mux := http.NewServeMux()
+	Register(mux, app)
+	for _, tc := range []struct {
+		name    string
+		session uuid.UUID
+		key     string
+		query   string
+		status  int
+	}{
+		{"anonymous", uuid.Nil, "", "", 401},
+		{"viewer", viewer, "", "", 403},
+		{"api client", uuid.Nil, token, "", 401},
+		{"api client with cookie", owner, token, "", 401},
+		{"bad format", owner, "", "?format=csv", 400},
+		{"manager", owner, "", "", 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/api/sites/"+site.String()+"/takeout/duckdb"+tc.query, nil)
+			if tc.session != uuid.Nil {
+				cookie, err := auth.GenerateToken(app.Config.JWTSecret, app.Config.PublicURL, tc.session)
+				if err != nil {
+					t.Fatal(err)
+				}
+				req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: cookie})
+			}
+			if tc.key != "" {
+				req.Header.Set("X-Api-Key", tc.key)
+			}
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, req)
+			if w.Code != tc.status {
+				t.Fatalf("status %d, want %d", w.Code, tc.status)
+			}
+			download := w.Header().Get("Content-Disposition")
+			if tc.status == 200 {
+				if !strings.HasSuffix(download, ".duckdb") || w.Header().Get("Cache-Control") != "private, no-store" ||
+					w.Header().Get("Content-Type") != "application/octet-stream" || w.Body.Len() < 12 || string(w.Body.Bytes()[8:12]) != "DUCK" {
+					t.Fatal("expected private DuckDB file")
+				}
+			} else if download != "" {
+				t.Fatal("unexpected attachment on denial")
+			}
+		})
 	}
 }

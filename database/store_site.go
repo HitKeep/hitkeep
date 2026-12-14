@@ -125,29 +125,41 @@ func (s *Store) createSite(ctx context.Context, userID, expectedTenantID uuid.UU
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if err := ensureDefaultTenantTx(ctx, tx, defaultTenantName, false); err != nil {
+	if err := insertSiteTx(ctx, tx, userID, expectedTenantID, id, domain, maxSites, now); err != nil {
 		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("could not commit transaction: %w", err)
+	}
+	s.invalidateSiteDomain(domain)
+
+	return &api.Site{ID: id, UserID: userID, Domain: domain, CreatedAt: now}, nil
+}
+
+func insertSiteTx(ctx context.Context, tx *sql.Tx, userID, expectedTenantID, id uuid.UUID, domain string, maxSites int, now time.Time) error {
+	if err := ensureDefaultTenantTx(ctx, tx, defaultTenantName, false); err != nil {
+		return err
 	}
 
 	tenantID, err := getActiveTenantID(ctx, tx, userID)
 	if err != nil {
-		return nil, fmt.Errorf("could not resolve site tenant: %w", err)
+		return fmt.Errorf("could not resolve site tenant: %w", err)
 	}
 	if expectedTenantID != uuid.Nil && tenantID != expectedTenantID {
-		return nil, ErrActiveTenantChanged
+		return ErrActiveTenantChanged
 	}
 	if maxSites > 0 {
 		var count int
 		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM site_tenants WHERE tenant_id = ?", tenantID).Scan(&count); err != nil {
-			return nil, fmt.Errorf("could not count tenant sites: %w", err)
+			return fmt.Errorf("could not count tenant sites: %w", err)
 		}
 		if count >= maxSites {
-			return nil, ErrSiteLimitReached
+			return ErrSiteLimitReached
 		}
 	}
 
 	if err := ensureTenantMemberTx(ctx, tx, tenantID, userID, TenantRoleOwner, userID); err != nil {
-		return nil, err
+		return err
 	}
 
 	_, err = tx.ExecContext(ctx,
@@ -155,7 +167,7 @@ func (s *Store) createSite(ctx context.Context, userID, expectedTenantID uuid.UU
 		id, userID, domain, now,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("could not create site: %w", err)
+		return fmt.Errorf("could not create site: %w", err)
 	}
 
 	_, err = tx.ExecContext(ctx,
@@ -163,7 +175,7 @@ func (s *Store) createSite(ctx context.Context, userID, expectedTenantID uuid.UU
 		id, tenantID, now,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("could not create site tenant mapping: %w", err)
+		return fmt.Errorf("could not create site tenant mapping: %w", err)
 	}
 
 	_, err = tx.ExecContext(ctx,
@@ -171,15 +183,10 @@ func (s *Store) createSite(ctx context.Context, userID, expectedTenantID uuid.UU
 		id, userID, userID,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("could not add site owner: %w", err)
+		return fmt.Errorf("could not add site owner: %w", err)
 	}
 
-	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("could not commit transaction: %w", err)
-	}
-	s.invalidateSiteDomain(domain)
-
-	return &api.Site{ID: id, UserID: userID, Domain: domain, CreatedAt: now}, nil
+	return nil
 }
 
 func (s *Store) UpdateSiteTenant(ctx context.Context, siteID, tenantID uuid.UUID) error {

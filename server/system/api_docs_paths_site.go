@@ -61,6 +61,18 @@ func eventFilteredParams(prefix ...any) []any {
 	)
 }
 
+func eventExportOperations() map[string]any {
+	params := append(eventFilteredParams(paramRef("#/components/parameters/siteID")),
+		map[string]any{"name": "dataset", "in": "query", "schema": map[string]any{"type": "string", "enum": []string{"records"}, "default": "records"}},
+		paramRef("#/components/parameters/format"))
+	return map[string]any{
+		"get": op([]string{"Sites"}, "Export matching events", "Downloads all retained native records matching the event name, date range, property pair and session filters. Imported daily aggregates have no individual records. Choose from "+ordinaryExportFormats+". Defaults to CSV. Requires site view access via a signed-in session or scoped API client.", secAnyAuth(), params, nil,
+			exportResponses()),
+		"head": op([]string{"Sites"}, "Count matching events", "Returns the native row count in X-Total-Count without preparing a file. The count may change as events arrive.", secAnyAuth(), params, nil,
+			map[string]any{"400": desc("Invalid event filters, dates, dataset or format"), "401": desc("Authentication required"), "403": desc("Site access required"), "500": desc("Could not count matching events"), "503": desc("Service unavailable"), "200": map[string]any{"description": "Matching event count", "headers": map[string]any{"X-Total-Count": map[string]any{"schema": map[string]any{"type": "integer", "format": "int64"}}}}}),
+	}
+}
+
 func openAPIV1AdminSitePaths() map[string]any {
 	return map[string]any{
 		"/api/admin/system": map[string]any{
@@ -498,10 +510,10 @@ func openAPIV1AdminSitePaths() map[string]any {
 			}, nil, map[string]any{"200": jsonRefResp("Paginated hits", "#/components/schemas/PaginatedHits")}),
 		},
 		"/api/sites/{id}/hits/export": map[string]any{
-			"get": op([]string{"Sites"}, "Export site hits", "Exports filtered site hits in csv/xlsx/parquet/json/ndjson.", secAnyAuth(), []any{
+			"get": op([]string{"Sites"}, "Export site hits", "Exports filtered site hits in "+ordinaryExportFormats+".", secAnyAuth(), []any{
 				paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"),
-				paramRef("#/components/parameters/query"), paramRef("#/components/parameters/filter"), paramRef("#/components/parameters/filterType"), paramRef("#/components/parameters/filterValue"), paramRef("#/components/parameters/goalIDQuery"), paramRef("#/components/parameters/funnelIDQuery"), paramRef("#/components/parameters/format"),
-			}, nil, map[string]any{"200": desc("Export file stream")}),
+				paramRef("#/components/parameters/sort"), paramRef("#/components/parameters/order"), paramRef("#/components/parameters/query"), paramRef("#/components/parameters/filter"), paramRef("#/components/parameters/filterType"), paramRef("#/components/parameters/filterValue"), paramRef("#/components/parameters/goalIDQuery"), paramRef("#/components/parameters/funnelIDQuery"), paramRef("#/components/parameters/format"),
+			}, nil, exportResponses()),
 		},
 		"/api/sites/{id}/events/names": map[string]any{
 			"get": op([]string{"Sites"}, "List event names", "Lists custom and automatic event names observed for a site in the selected date range.", secAnyAuth(), eventRangeParams(paramRef("#/components/parameters/siteID")), nil,
@@ -515,6 +527,7 @@ func openAPIV1AdminSitePaths() map[string]any {
 			"get": op([]string{"Sites"}, "Get event property breakdown", "Returns distinct property values for one event property key, ordered by session count.", secAnyAuth(), append(eventNameParams(paramRef("#/components/parameters/siteID")), paramRef("#/components/parameters/eventPropertyKeyRequired")), nil,
 				map[string]any{"200": jsonSchemaResp("Event property breakdown", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/MetricStat"}})}),
 		},
+		"/api/sites/{id}/events/export": eventExportOperations(),
 		"/api/sites/{id}/events/timeseries": map[string]any{
 			"get": op([]string{"Sites"}, "Get event timeseries", "Returns event occurrence counts over time. Optional property filters and repeatable hit-dimension filters restrict the sessions counted.", secAnyAuth(), eventFilteredParams(paramRef("#/components/parameters/siteID")), nil,
 				map[string]any{"200": jsonSchemaResp("Event timeseries", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/EventSeriesPoint"}})}),
@@ -529,6 +542,17 @@ func openAPIV1AdminSitePaths() map[string]any {
 				paramRef("#/components/parameters/filter"), paramRef("#/components/parameters/filterType"), paramRef("#/components/parameters/filterValue"),
 				paramRef("#/components/parameters/itemID"), paramRef("#/components/parameters/itemName"),
 			}, nil, map[string]any{"200": jsonRefResp("Ecommerce summary", "#/components/schemas/EcommerceSummary")}),
+		},
+		"/api/sites/{id}/ecommerce/transactions/export": map[string]any{
+			"get": op([]string{"Sites"}, "Export ecommerce transactions", "Returns filtered purchases and deduplicated refunds. Refund amounts are negative. Requires site view access via a signed-in session or scoped API client.", secAnyAuth(), []any{
+				paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"),
+				paramRef("#/components/parameters/filter"), paramRef("#/components/parameters/filterType"), paramRef("#/components/parameters/filterValue"),
+				paramRef("#/components/parameters/itemID"), paramRef("#/components/parameters/itemName"),
+				map[string]any{"name": "format", "in": "query", "schema": map[string]any{"type": "string", "enum": []string{"csv", "tsv", "csv.gz"}, "default": "csv"}},
+			}, nil, map[string]any{
+				"200": map[string]any{"description": "Transaction file", "content": map[string]any{"text/csv": map[string]any{}, "text/tab-separated-values": map[string]any{}, "application/gzip": map[string]any{}}},
+				"400": desc("Invalid format, dates or filters"), "401": desc("Authentication required"), "403": desc("Site access required"), "422": desc("More than one currency"), "500": desc("Could not export transactions"), "503": desc("Analytics store unavailable"),
+			}),
 		},
 		"/api/sites/{id}/ecommerce/timeseries": map[string]any{
 			"get": op([]string{"Sites"}, "Get ecommerce timeseries", "Returns revenue and order counts over time for a site.", secAnyAuth(), []any{
@@ -598,7 +622,7 @@ func openAPIV1AdminSitePaths() map[string]any {
 			}, nil, map[string]any{"200": jsonRefResp("AI fetch correlation report", "#/components/schemas/AIFetchCorrelationReport")}),
 		},
 		"/api/sites/{id}/ai-fetch/export": map[string]any{
-			"get": op([]string{"Sites"}, "Export AI fetch records", "Exports AI fetch records for the selected site and date range in csv/xlsx/parquet/json/ndjson. Optional assistant and resource filters restrict the export to a subset of crawler traffic.", secAnyAuth(), []any{
+			"get": op([]string{"Sites"}, "Export AI fetch records", "Exports AI fetch records for the selected site and date range in "+ordinaryExportFormats+". Optional assistant and resource filters restrict the export to a subset of crawler traffic.", secAnyAuth(), []any{
 				paramRef("#/components/parameters/siteID"),
 				paramRef("#/components/parameters/from"),
 				paramRef("#/components/parameters/to"),
@@ -607,10 +631,10 @@ func openAPIV1AdminSitePaths() map[string]any {
 				map[string]any{"name": "assistant_family", "in": "query", "description": "Optional AI assistant family filter.", "schema": map[string]any{"type": "string"}},
 				map[string]any{"name": "resource_type", "in": "query", "description": "Optional AI fetch resource type filter.", "schema": map[string]any{"type": "string", "enum": []string{"html", "document", "image", "other"}}},
 				map[string]any{"name": "path", "in": "query", "description": "Optional exact fetched path filter.", "schema": map[string]any{"type": "string"}},
-			}, nil, map[string]any{"200": desc("Export file stream")}),
+			}, nil, exportResponses()),
 		},
 		"/api/sites/{id}/ai-chatbots/export": map[string]any{
-			"get": op([]string{"Sites"}, "Export AI chatbot events", "Exports AI chatbot instrumentation events for the selected site and date range in csv/xlsx/parquet/json/ndjson. Optional scope filters restrict the export to a single provider, bot, surface, or model. Repeatable hit-dimension filters restrict the export to matching audience sessions.", secAnyAuth(), []any{
+			"get": op([]string{"Sites"}, "Export AI chatbot events", "Exports AI chatbot instrumentation events for the selected site and date range in "+ordinaryExportFormats+". Optional scope filters restrict the export to a single provider, bot, surface, or model. Repeatable hit-dimension filters restrict the export to matching audience sessions.", secAnyAuth(), []any{
 				paramRef("#/components/parameters/siteID"),
 				paramRef("#/components/parameters/from"),
 				paramRef("#/components/parameters/to"),
@@ -618,7 +642,7 @@ func openAPIV1AdminSitePaths() map[string]any {
 				paramRef("#/components/parameters/filter"),
 				map[string]any{"name": "scope_key", "in": "query", "description": "Optional chatbot scope filter key.", "schema": map[string]any{"type": "string", "enum": []string{"provider", "bot_id", "surface", "model"}}},
 				map[string]any{"name": "scope_value", "in": "query", "description": "Optional chatbot scope filter value. Requires scope_key.", "schema": map[string]any{"type": "string"}},
-			}, nil, map[string]any{"200": desc("Export file stream")}),
+			}, nil, exportResponses()),
 		},
 		"/api/favicon/{domain}": map[string]any{
 			"get": op([]string{"Sites"}, "Get favicon", "Proxies favicon by domain.", nil, []any{paramRef("#/components/parameters/domain")}, nil, map[string]any{"200": desc("Favicon image")}),
@@ -731,10 +755,19 @@ func openAPIV1AdminSitePaths() map[string]any {
 		},
 
 		"/api/user/takeout": map[string]any{
-			"get": op([]string{"Takeout"}, "User takeout", "Exports user data across sites as xlsx/csv/parquet/json/ndjson. General takeout excludes GA4 web view history, which is available separately to import managers.", secCookie(), []any{paramRef("#/components/parameters/format")}, nil, map[string]any{"200": desc("Export file stream")}),
+			"get": op([]string{"Takeout"}, "User takeout", "Exports personal records and sites you can access across teams as "+ordinaryExportFormats+". General takeout excludes GA4 web view history, which is available separately to import managers.", secCookie(), []any{paramRef("#/components/parameters/format")}, nil, exportResponses()),
 		},
 		"/api/sites/{id}/takeout": map[string]any{
-			"get": op([]string{"Takeout"}, "Site takeout", "Exports site data as xlsx/csv/parquet/json/ndjson. General takeout excludes GA4 web view history, which is available separately to import managers.", secCookie(), []any{paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/format")}, nil, map[string]any{"200": desc("Export file stream")}),
+			"get": op([]string{"Takeout"}, "Site takeout", "Requires site.view through a dashboard session or scoped API client. Exports site data as "+ordinaryExportFormats+". General takeout excludes GA4 web view history, which is available separately to import managers.", secAnyAuth(), []any{paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/format")}, nil, exportResponses()),
+		},
+		"/api/sites/{id}/takeout/duckdb": map[string]any{
+			"get": op([]string{"Takeout"}, "Download site analytics for DuckDB", "Requires a signed-in user with site.manage_data. Downloads an independent DuckDB file for offline analysis with typed site analytics, imported history including GA4 views, and a data dictionary. The file uses DuckDB v1.0.0+ storage and cannot be imported as a migration archive.", secCookie(), []any{paramRef("#/components/parameters/siteID")}, nil,
+				map[string]any{
+					"200": map[string]any{"description": "Private .duckdb attachment", "content": map[string]any{"application/octet-stream": map[string]any{"schema": map[string]any{"type": "string", "format": "binary"}}}},
+					"400": desc("Invalid site ID or unexpected query parameter"),
+					"401": desc("Dashboard session required"),
+					"403": desc("Site data management permission required"), "500": desc("Could not prepare DuckDB file"), "503": desc("Service unavailable"),
+				}),
 		},
 
 		"/api/reports": map[string]any{
@@ -823,7 +856,7 @@ func openAPIV1AdminSitePaths() map[string]any {
 			"get": op([]string{"Share"}, "Shared hits", "Returns paginated raw hits through share token.", nil, []any{paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"), paramRef("#/components/parameters/limit"), paramRef("#/components/parameters/offset"), paramRef("#/components/parameters/query"), paramRef("#/components/parameters/sort"), paramRef("#/components/parameters/order"), paramRef("#/components/parameters/filter"), paramRef("#/components/parameters/filterType"), paramRef("#/components/parameters/filterValue"), paramRef("#/components/parameters/goalIDQuery"), paramRef("#/components/parameters/funnelIDQuery")}, nil, map[string]any{"200": jsonRefResp("Paginated hits", "#/components/schemas/PaginatedHits")}),
 		},
 		"/api/share/{token}/sites/{id}/hits/export": map[string]any{
-			"get": op([]string{"Share"}, "Export shared hits", "Exports hits through share token in csv/xlsx/parquet/json/ndjson.", nil, []any{paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"), paramRef("#/components/parameters/query"), paramRef("#/components/parameters/filter"), paramRef("#/components/parameters/filterType"), paramRef("#/components/parameters/filterValue"), paramRef("#/components/parameters/goalIDQuery"), paramRef("#/components/parameters/funnelIDQuery"), paramRef("#/components/parameters/format")}, nil, map[string]any{"200": desc("Export file stream")}),
+			"get": op([]string{"Share"}, "Export shared hits", "Exports hits through share token in "+ordinaryExportFormats+".", nil, []any{paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"), paramRef("#/components/parameters/sort"), paramRef("#/components/parameters/order"), paramRef("#/components/parameters/query"), paramRef("#/components/parameters/filter"), paramRef("#/components/parameters/filterType"), paramRef("#/components/parameters/filterValue"), paramRef("#/components/parameters/goalIDQuery"), paramRef("#/components/parameters/funnelIDQuery"), paramRef("#/components/parameters/format")}, nil, sharedExportResponses()),
 		},
 		"/api/share/{token}/sites/{id}/realtime": map[string]any{
 			"get": internalOp(op([]string{"Share"}, "Stream shared realtime changes", "Streams privacy-safe site-scoped analytics invalidation events through a read-only share token using server-sent events.", nil, []any{paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID")}, nil,

@@ -2,9 +2,8 @@ package share
 
 import (
 	"fmt"
+	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -512,23 +511,10 @@ func (h *handler) handleExportShareHits() http.HandlerFunc {
 			return
 		}
 
-		q := r.URL.Query()
-
-		now := time.Now().UTC()
-		start := now.Add(-24 * time.Hour)
-		end := now
-
-		if fromStr := q.Get("from"); fromStr != "" {
-			if parsed, err := time.Parse(time.RFC3339, fromStr); err == nil {
-				start = parsed
-			}
+		q, start, end := shared.HitExportQuery(w, r)
+		if q == nil {
+			return
 		}
-		if toStr := q.Get("to"); toStr != "" {
-			if parsed, err := time.Parse(time.RFC3339, toStr); err == nil {
-				end = parsed
-			}
-		}
-
 		filters, err := parseFilters(q)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -545,7 +531,7 @@ func (h *handler) handleExportShareHits() http.HandlerFunc {
 			return
 		}
 
-		format := exportfmt.Normalize(q.Get("format"), exportfmt.FormatCSV)
+		format := q.Get("format")
 
 		params := api.HitQueryParams{
 			SiteID:    site.ID,
@@ -553,6 +539,8 @@ func (h *handler) handleExportShareHits() http.HandlerFunc {
 			Start:     start,
 			End:       end,
 			Query:     q.Get("q"),
+			SortField: q.Get("sort"),
+			SortOrder: q.Get("order"),
 			Filters:   filters,
 			GoalIDs:   goalIDs,
 			FunnelIDs: funnelIDs,
@@ -565,12 +553,11 @@ func (h *handler) handleExportShareHits() http.HandlerFunc {
 			return
 		}
 
+		downloadName := fmt.Sprintf("hits_%s_%d%s", site.ID, time.Now().Unix(), exportfmt.Suffix(format))
 		if format == exportfmt.FormatCSV {
-			filename := fmt.Sprintf("hits_%s_%d.csv", site.ID, time.Now().Unix())
-			w.Header().Set("Content-Type", exportfmt.ContentType(exportfmt.FormatCSV))
-			w.Header().Set("Content-Disposition", "attachment; filename="+filename)
-
-			if err := analyticsStore.ExportHitsCSV(r.Context(), params, w); err != nil {
+			if err := shared.StreamCSV(w, downloadName, format, func(dst io.Writer) error {
+				return analyticsStore.ExportHitsCSV(r.Context(), params, dst)
+			}); err != nil {
 				//nolint:gosec // site_id comes from a validated share-site association and is logged for diagnostics.
 				shared.LoggerFromContext(r.Context()).Error("Failed to export share hits", "error", err, "site_id", site.ID)
 			}
@@ -584,32 +571,11 @@ func (h *handler) handleExportShareHits() http.HandlerFunc {
 			http.Error(w, "Failed to export hits", http.StatusInternalServerError)
 			return
 		}
-		downloadName := fmt.Sprintf("hits_%s_%d.%s", site.ID, time.Now().Unix(), format)
-		shared.ServeTempExportFile(w, r, filename, downloadName, exportfmt.ContentType(format), "hitkeep_hits_")
-
-		go func() {
-			cleanupShareHitsExportFile(filename)
-		}()
+		defer shared.CleanupTempExportFile(filename, "hitkeep_hits_")
+		current, ok := h.loadShareSite(w, r)
+		if !ok || !h.ensureSiteMatch(w, r, current) {
+			return
+		}
+		shared.ServeSharedTempExportFile(w, r, filename, downloadName, format, "hitkeep_hits_")
 	}
-}
-
-func cleanupShareHitsExportFile(filename string) {
-	if filename == "" {
-		return
-	}
-
-	cleaned := filepath.Clean(filename)
-	base := filepath.Base(cleaned)
-	if !strings.HasPrefix(base, "hitkeep_hits_") {
-		return
-	}
-
-	tempDir := filepath.Clean(os.TempDir())
-	rel, err := filepath.Rel(tempDir, cleaned)
-	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
-		return
-	}
-
-	//nolint:gosec // cleaned path is constrained to an app-owned temp export under os.TempDir.
-	_ = os.Remove(cleaned)
 }

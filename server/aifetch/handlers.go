@@ -2,10 +2,9 @@ package aifetch
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -383,7 +382,15 @@ func (h *handler) handleExportAIFetch() http.HandlerFunc {
 			return
 		}
 
-		format := exportfmt.Normalize(r.URL.Query().Get("format"), exportfmt.FormatCSV)
+		q := shared.ExportQuery(w, r, exportfmt.FormatCSV, "from", "to", "assistant_name", "assistant_family", "resource_type", "path")
+		if q == nil {
+			return
+		}
+		if params.End.Before(params.Start) {
+			http.Error(w, "Invalid export range", http.StatusBadRequest)
+			return
+		}
+		format := q.Get("format")
 
 		analyticsStore, err := h.ctx.AnalyticsStore(r.Context(), params.SiteID)
 		if err != nil {
@@ -392,12 +399,11 @@ func (h *handler) handleExportAIFetch() http.HandlerFunc {
 			return
 		}
 
-		if format == exportfmt.FormatCSV {
-			filename := fmt.Sprintf("ai-fetches_%s_%d.csv", params.SiteID, time.Now().Unix())
-			w.Header().Set("Content-Type", exportfmt.ContentType(exportfmt.FormatCSV))
-			w.Header().Set("Content-Disposition", "attachment; filename="+filename)
-
-			if err := analyticsStore.ExportAIFetchCSV(r.Context(), params, w); err != nil {
+		downloadName := fmt.Sprintf("ai-fetches_%s_%d%s", params.SiteID, time.Now().Unix(), exportfmt.Suffix(format))
+		if format == exportfmt.FormatCSV || format == exportfmt.FormatCSVGzip {
+			if err := shared.StreamCSV(w, downloadName, format, func(dst io.Writer) error {
+				return analyticsStore.ExportAIFetchCSV(r.Context(), params, dst)
+			}); err != nil {
 				shared.LoggerFromContext(r.Context()).Error("Failed to export ai fetches", "error", err, "site_id", params.SiteID, "user_id", userID)
 			}
 			return
@@ -409,34 +415,8 @@ func (h *handler) handleExportAIFetch() http.HandlerFunc {
 			http.Error(w, "Failed to export ai fetches", http.StatusInternalServerError)
 			return
 		}
-		downloadName := fmt.Sprintf("ai-fetches_%s_%d.%s", params.SiteID, time.Now().Unix(), format)
-		shared.ServeTempExportFile(w, r, tmpFile, downloadName, exportfmt.ContentType(format), "hitkeep_aifetch_")
-
-		go func() {
-			cleanupAIFetchExportFile(tmpFile)
-		}()
+		h.ctx.ServeSiteExport(w, r, tmpFile, downloadName, format, "hitkeep_aifetch_")
 	}
-}
-
-func cleanupAIFetchExportFile(filename string) {
-	if filename == "" {
-		return
-	}
-
-	cleaned := filepath.Clean(filename)
-	base := filepath.Base(cleaned)
-	if !strings.HasPrefix(base, "hitkeep_aifetch_") {
-		return
-	}
-
-	tempDir := filepath.Clean(os.TempDir())
-	rel, err := filepath.Rel(tempDir, cleaned)
-	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
-		return
-	}
-
-	//nolint:gosec // cleaned path is constrained to an app-owned temp file under os.TempDir.
-	_ = os.Remove(cleaned)
 }
 
 func normalizeFetchTarget(rawPath, rawHostname string) (string, *string, bool) {

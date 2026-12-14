@@ -3,9 +3,8 @@ package events
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -37,6 +36,10 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 		SitePerm:    authcore.PermSiteView,
 		RateLimiter: ctx.ApiLimiter,
 	}, h.handleGetEventPropertyBreakdown()))
+	mux.HandleFunc("GET /api/sites/{id}/events/export", ctx.Handler(shared.HandlerConfig{
+		SitePerm:    authcore.PermSiteView,
+		RateLimiter: ctx.ApiLimiter,
+	}, h.handleExportEvents()))
 	mux.HandleFunc("GET /api/sites/{id}/events/timeseries", ctx.Handler(shared.HandlerConfig{
 		SitePerm:    authcore.PermSiteView,
 		RateLimiter: ctx.ApiLimiter,
@@ -320,7 +323,15 @@ func (h *handler) handleExportAIChatbots() http.HandlerFunc {
 			return
 		}
 
-		format := exportfmt.Normalize(r.URL.Query().Get("format"), exportfmt.FormatCSV)
+		q := shared.ExportQuery(w, r, exportfmt.FormatCSV, "from", "to", "scope_key", "scope_value", "filter", "filter_type", "filter_value")
+		if q == nil {
+			return
+		}
+		if params.End.Before(params.Start) {
+			http.Error(w, "Invalid export range", http.StatusBadRequest)
+			return
+		}
+		format := q.Get("format")
 
 		analyticsStore, err := h.ctx.AnalyticsStore(r.Context(), params.SiteID)
 		if err != nil {
@@ -329,12 +340,11 @@ func (h *handler) handleExportAIChatbots() http.HandlerFunc {
 			return
 		}
 
-		if format == exportfmt.FormatCSV {
-			filename := fmt.Sprintf("ai-chatbots_%s_%d.csv", params.SiteID, time.Now().Unix())
-			w.Header().Set("Content-Type", exportfmt.ContentType(exportfmt.FormatCSV))
-			w.Header().Set("Content-Disposition", "attachment; filename="+filename)
-
-			if err := analyticsStore.ExportChatbotEventsCSV(r.Context(), params, w); err != nil {
+		downloadName := fmt.Sprintf("ai-chatbots_%s_%d%s", params.SiteID, time.Now().Unix(), exportfmt.Suffix(format))
+		if format == exportfmt.FormatCSV || format == exportfmt.FormatCSVGzip {
+			if err := shared.StreamCSV(w, downloadName, format, func(dst io.Writer) error {
+				return analyticsStore.ExportChatbotEventsCSV(r.Context(), params, dst)
+			}); err != nil {
 				shared.LoggerFromContext(r.Context()).Error("Failed to export chatbot events", "error", err, "site_id", params.SiteID, "user_id", userID)
 			}
 			return
@@ -347,10 +357,7 @@ func (h *handler) handleExportAIChatbots() http.HandlerFunc {
 			return
 		}
 
-		downloadName := fmt.Sprintf("ai-chatbots_%s_%d.%s", params.SiteID, time.Now().Unix(), format)
-		shared.ServeTempExportFile(w, r, filename, downloadName, exportfmt.ContentType(format), "hitkeep_ai_chatbots_")
-
-		go cleanupAIChatbotExportFile(filename)
+		h.ctx.ServeSiteExport(w, r, filename, downloadName, format, "hitkeep_ai_chatbots_")
 	}
 }
 
@@ -383,25 +390,4 @@ func (h *handler) eventQueryHandler(label string, query func(context.Context, *d
 
 		shared.WriteJSON(r.Context(), w, http.StatusOK, result)
 	}
-}
-
-func cleanupAIChatbotExportFile(filename string) {
-	if filename == "" {
-		return
-	}
-
-	cleaned := filepath.Clean(filename)
-	base := filepath.Base(cleaned)
-	if !strings.HasPrefix(base, "hitkeep_ai_chatbots_") {
-		return
-	}
-
-	tempDir := filepath.Clean(os.TempDir())
-	rel, err := filepath.Rel(tempDir, cleaned)
-	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
-		return
-	}
-
-	//nolint:gosec // cleaned path is constrained to an app-owned temp export under os.TempDir.
-	_ = os.Remove(cleaned)
 }
