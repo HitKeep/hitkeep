@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -142,6 +143,54 @@ func TestCreateHitsBulkIngestFastPathAndTimestampBoundedDedup(t *testing.T) {
 	}, true)
 	if err != nil || len(zeroRetryCreated) != 0 {
 		t.Fatalf("zero-timestamp retry dedup: created=%d err=%v", len(zeroRetryCreated), err)
+	}
+}
+
+func TestIngestRetriesConflictingActivityWithoutDuplicatingHit(t *testing.T) {
+	store, _, site := setupAppenderStore(t)
+	defer store.Close()
+	ctx := t.Context()
+	now := time.Now().UTC()
+	event := &api.Event{ID: uuid.New(), SiteID: site.ID, SessionID: uuid.New(), Timestamp: now, Name: "purchase"}
+	if _, err := store.CreateEventsBulkIngest(ctx, []*api.Event{event}, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	hits := []*api.Hit{{SiteID: site.ID, SessionID: event.SessionID, PageID: uuid.New(), Timestamp: now, Path: "/"}}
+	write, err := store.prepareHitActivity(ctx, hits)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Hold a competing update through the first upsert, then let the writer finish.
+	writeEvent, err := store.prepareEventActivity(ctx, []*api.Event{event})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := store.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Rollback()
+	if err := writeEvent(other); err != nil {
+		t.Fatal(err)
+	}
+	attempts := 0
+	err = store.createHitsBulk(ctx, hits, false, func(tx *sql.Tx) error {
+		attempts++
+		err := write(tx)
+		if attempts == 1 {
+			if commitErr := other.Commit(); commitErr != nil {
+				t.Fatal(commitErr)
+			}
+		}
+		return err
+	})
+	if err != nil || attempts != 2 {
+		t.Fatalf("hit write took %d attempts: %v", attempts, err)
+	}
+	var rows, hitCount, eventCount int
+	if err := store.db.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM hits), hits, events FROM site_activity_hourly_counts WHERE site_id = ?", site.ID).Scan(&rows, &hitCount, &eventCount); err != nil || rows != 1 || hitCount != 1 || eventCount != 2 {
+		t.Fatalf("rows=%d hits=%d events=%d: %v", rows, hitCount, eventCount, err)
 	}
 }
 

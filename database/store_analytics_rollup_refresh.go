@@ -10,7 +10,7 @@ import (
 )
 
 func (s *Store) ensureHourlyRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
-	return s.ensureHourlyRollup(ctx, "hit_rollups_hourly", siteID, start, end, s.insertHourlyRollups)
+	return refreshRollup(ctx, siteID, rollupHourly, start, end, s.insertHourlyRollups)
 }
 
 func (s *Store) insertHourlyRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
@@ -40,7 +40,7 @@ func (s *Store) insertHourlyRollups(ctx context.Context, siteID uuid.UUID, start
 }
 
 func (s *Store) ensureDailyRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
-	return s.ensureDailyRollup(ctx, "hit_rollups_daily", siteID, start, end, s.insertDailyRollups)
+	return refreshRollup(ctx, siteID, rollupDaily, start, end, s.insertDailyRollups)
 }
 
 func (s *Store) insertDailyRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
@@ -70,24 +70,21 @@ func (s *Store) insertDailyRollups(ctx context.Context, siteID uuid.UUID, start 
 }
 
 func (s *Store) ensureMonthlyRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
-	return s.ensureMonthlyRollup(ctx, "hit_rollups_monthly", siteID, start, end, s.insertMonthlyRollups)
+	return refreshRollup(ctx, siteID, rollupMonthly, start, end, s.insertMonthlyRollups)
 }
 
 func (s *Store) ensureGoalRollups(ctx context.Context, kind rollupKind, siteID uuid.UUID, start time.Time, end time.Time) error {
-	switch kind {
-	case rollupHourly:
-		return s.ensureHourlyRollup(ctx, "goal_rollups_hourly", siteID, start, end, s.insertHourlyGoalRollups)
-	case rollupDaily:
-		return s.ensureDailyRollup(ctx, "goal_rollups_daily", siteID, start, end, s.insertDailyGoalRollups)
-	case rollupMonthly:
-		return s.ensureMonthlyRollup(ctx, "goal_rollups_monthly", siteID, start, end, s.insertMonthlyGoalRollups)
-	default:
-		return s.ensureDailyRollup(ctx, "goal_rollups_daily", siteID, start, end, s.insertDailyGoalRollups)
+	insert := s.insertDailyGoalRollups
+	if kind == rollupHourly {
+		insert = s.insertHourlyGoalRollups
+	} else if kind == rollupMonthly {
+		insert = s.insertMonthlyGoalRollups
 	}
+	return refreshRollup(ctx, siteID, kind, start, end, insert)
 }
 
 func (s *Store) ensureHourlySessionRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
-	return s.ensureHourlyRollup(ctx, "session_rollups_hourly", siteID, start, end, s.insertHourlySessionRollups)
+	return refreshRollup(ctx, siteID, rollupHourly, start, end, s.insertHourlySessionRollups)
 }
 
 func (s *Store) insertHourlySessionRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
@@ -131,7 +128,7 @@ func (s *Store) insertHourlySessionRollups(ctx context.Context, siteID uuid.UUID
 }
 
 func (s *Store) ensureDailySessionRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
-	return s.ensureDailyRollup(ctx, "session_rollups_daily", siteID, start, end, s.insertDailySessionRollups)
+	return refreshRollup(ctx, siteID, rollupDaily, start, end, s.insertDailySessionRollups)
 }
 
 func (s *Store) insertDailySessionRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
@@ -175,7 +172,7 @@ func (s *Store) insertDailySessionRollups(ctx context.Context, siteID uuid.UUID,
 }
 
 func (s *Store) ensureMonthlySessionRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
-	return s.ensureMonthlyRollup(ctx, "session_rollups_monthly", siteID, start, end, s.insertMonthlySessionRollups)
+	return refreshRollup(ctx, siteID, rollupMonthly, start, end, s.insertMonthlySessionRollups)
 }
 
 // The monthly statements share the aggregation and upsert between normal
@@ -224,55 +221,17 @@ func (s *Store) insertMonthlySessionRollups(ctx context.Context, siteID uuid.UUI
 	return nil
 }
 
-func (s *Store) ensureMonthlyRollup(
-	ctx context.Context,
-	table string,
-	siteID uuid.UUID,
-	start time.Time,
-	end time.Time,
-	insertFn func(context.Context, uuid.UUID, time.Time, time.Time) error,
+func refreshRollup(ctx context.Context, siteID uuid.UUID, kind rollupKind, start, end time.Time,
+	insert func(context.Context, uuid.UUID, time.Time, time.Time) error,
 ) error {
-	startBucket := monthOnly(start)
-	endBucket := monthOnly(end)
-	if endBucket.Before(startBucket) {
+	unit := kindToTruncUnit(kind)
+	start, end = truncToUnit(start, unit), truncToUnit(end, unit)
+	if end.Before(start) {
 		return nil
 	}
-
-	return insertFn(ctx, siteID, startBucket, endBucket)
-}
-
-func (s *Store) ensureDailyRollup(
-	ctx context.Context,
-	table string,
-	siteID uuid.UUID,
-	start time.Time,
-	end time.Time,
-	insertFn func(context.Context, uuid.UUID, time.Time, time.Time) error,
-) error {
-	startBucket := dateOnly(start)
-	endBucket := dateOnly(end)
-	if endBucket.Before(startBucket) {
-		return nil
-	}
-
-	return insertFn(ctx, siteID, startBucket, endBucket)
-}
-
-func (s *Store) ensureHourlyRollup(
-	ctx context.Context,
-	table string,
-	siteID uuid.UUID,
-	start time.Time,
-	end time.Time,
-	insertFn func(context.Context, uuid.UUID, time.Time, time.Time) error,
-) error {
-	startBucket := start.Truncate(time.Hour)
-	endBucket := end.Truncate(time.Hour)
-	if endBucket.Before(startBucket) {
-		return nil
-	}
-
-	return insertFn(ctx, siteID, startBucket, endBucket)
+	return retryDuckDBConflict(ctx, func() error {
+		return insert(ctx, siteID, start, end)
+	})
 }
 
 func (s *Store) BackfillRollups(ctx context.Context, siteID uuid.UUID) error {

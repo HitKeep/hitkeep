@@ -1,6 +1,9 @@
 package hitkeepcmd
 
 import (
+	"bytes"
+	"context"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -26,5 +29,17 @@ func TestValidateLiveDatabasePathsRejectsS3(t *testing.T) {
 	}
 	if err := validateLiveDatabasePaths(&config.Config{DBPath: "hitkeep.db", DataPath: "data"}); err != nil {
 		t.Fatalf("expected local live database paths to be accepted: %v", err)
+	}
+}
+
+func TestBlockedLeaderShutdownHonorsDeadline(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	var buf bytes.Buffer
+	blocked := make(chan struct{})
+	defer close(blocked)
+	stopWithinDeadline(ctx, slog.New(slog.NewTextHandler(&buf, nil)), func() { <-blocked })
+	if !strings.Contains(buf.String(), "level=WARN") {
+		t.Fatal("expected a warning when the stop deadline expires")
 	}
 }

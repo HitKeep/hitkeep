@@ -63,6 +63,12 @@ func SearchConsoleSyncLogValues(err error) []any {
 		"stage", searchConsoleSyncErrorStage(err),
 		"category", diagnostic.Category,
 	}
+	switch {
+	case errors.Is(err, context.Canceled):
+		values = append(values, "error_kind", "canceled")
+	case errors.Is(err, context.DeadlineExceeded):
+		values = append(values, "error_kind", "timeout")
+	}
 	if diagnostic.HTTPStatus > 0 {
 		values = append(values, "http_status", diagnostic.HTTPStatus)
 	}
@@ -70,8 +76,7 @@ func SearchConsoleSyncLogValues(err error) []any {
 }
 
 func searchConsoleSyncErrorStage(err error) string {
-	var syncErr *searchConsoleSyncError
-	if errors.As(err, &syncErr) && strings.TrimSpace(syncErr.stage) != "" {
+	if syncErr, ok := errors.AsType[*searchConsoleSyncError](err); ok && strings.TrimSpace(syncErr.stage) != "" {
 		return syncErr.stage
 	}
 	return searchConsoleSyncStageOrchestration

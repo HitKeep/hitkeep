@@ -571,16 +571,6 @@ func (r recoveryCommand) recoverRestoreBackup(args []string) error {
 		}
 	}
 
-	// Discover tenant backups.
-	var tenantIDs []string
-	if !isS3Source {
-		var err error
-		tenantIDs, err = discoverLocalTenantBackups(*from, snapshotName)
-		if err != nil {
-			r.logger.Warn("Could not discover tenant backups", "error", err)
-		}
-	}
-
 	// Print summary.
 	fmt.Fprintf(r.out, "HitKeep Recovery — Restore Backup\n")
 	fmt.Fprintf(r.out, "====================================\n")
@@ -588,14 +578,7 @@ func (r recoveryCommand) recoverRestoreBackup(args []string) error {
 	fmt.Fprintf(r.out, "Snapshot:   %s\n", snapshotName)
 	fmt.Fprintf(r.out, "Target DB:  %s\n", *dbPath)
 	fmt.Fprintf(r.out, "Data Path:  %s\n", *dataPath)
-	if len(tenantIDs) > 0 {
-		fmt.Fprintf(r.out, "Tenants:    %d tenant database(s)\n", len(tenantIDs))
-		for _, id := range tenantIDs {
-			fmt.Fprintf(r.out, "  - %s\n", id)
-		}
-	} else if isS3Source {
-		fmt.Fprintln(r.out, "Tenants:    discovered from the restored control snapshot")
-	}
+	fmt.Fprintln(r.out, "Tenants:    discovered from the restored control snapshot")
 	fmt.Fprintln(r.out)
 
 	// Confirm.
@@ -605,9 +588,6 @@ func (r recoveryCommand) recoverRestoreBackup(args []string) error {
 		}
 		fmt.Fprintln(r.out)
 	}
-
-	ctx := r.ctx
-	exitCode := 0
 
 	// Build S3 config if source is S3.
 	var s3Conf *worker.S3Config
@@ -624,107 +604,111 @@ func (r recoveryCommand) recoverRestoreBackup(args []string) error {
 		})
 	}
 
-	// Restore shared DB.
-	sharedSource := joinRestorePath(*from, "shared", snapshotName)
-	sharedRestored := false
-	if err := restoreDatabase(ctx, r.out, r.logger, *dbPath, sharedSource, s3Conf); err != nil {
-		fmt.Fprintf(r.errOut, "Error restoring shared database: %v\n", err)
-		exitCode = 1
-	} else {
-		sharedRestored = true
-		fmt.Fprintf(r.out, "Shared database restored to %s\n", *dbPath)
+	if err := r.restoreSnapshot(*dbPath, *dataPath, *from, snapshotName, s3Conf); err != nil {
+		fmt.Fprintf(r.errOut, "Error %v\n", err)
+		return recoveryExit(1)
 	}
-	if isS3Source && sharedRestored {
-		var err error
-		tenantIDs, err = discoverS3TenantBackupsFromControl(ctx, r.logger, *dbPath)
-		if err != nil {
-			fmt.Fprintf(r.errOut, "Error discovering tenant backups from restored control database: %v\n", err)
-			exitCode = 1
-			tenantIDs = nil
-		} else {
-			fmt.Fprintf(r.out, "Discovered %d tenant database(s) from restored control snapshot.\n", len(tenantIDs))
-		}
-	}
-
-	// Restore tenant DBs.
-	for _, tenantID := range tenantIDs {
-		tenantDir := filepath.Join(*dataPath, "tenants", tenantID)
-		if err := os.MkdirAll(tenantDir, 0755); err != nil {
-			fmt.Fprintf(r.errOut, "Error creating tenant directory %s: %v\n", tenantDir, err)
-			exitCode = 1
-			continue
-		}
-
-		tenantDBPath := filepath.Join(tenantDir, "hitkeep.db")
-		tenantSource := joinRestorePath(*from, "tenants", tenantID, snapshotName)
-		if err := restoreDatabase(ctx, r.out, r.logger, tenantDBPath, tenantSource, s3Conf); err != nil {
-			fmt.Fprintf(r.errOut, "Error restoring tenant %s: %v\n", tenantID, err)
-			exitCode = 1
-		} else {
-			fmt.Fprintf(r.out, "Tenant %s restored to %s\n", tenantID, tenantDBPath)
-		}
-	}
-
-	if exitCode == 0 {
-		fmt.Fprintln(r.out, "\nRestore completed successfully.")
-	} else {
-		fmt.Fprintln(r.errOut, "\nRestore completed with errors (see above).")
-	}
-	return recoveryExit(exitCode)
+	fmt.Fprintln(r.out, "\nRestore completed successfully.")
+	return nil
 }
 
-// restoreDatabase imports a backup snapshot into a fresh DuckDB at targetPath.
-// If targetPath already exists, it is renamed as a safety net.
-func restoreDatabase(ctx context.Context, out io.Writer, logger *slog.Logger, targetPath, sourcePath string, s3Conf *worker.S3Config) error {
-	targetDir := filepath.Dir(targetPath)
-	if err := os.MkdirAll(targetDir, 0755); err != nil {
-		return fmt.Errorf("create target directory %s: %w", targetDir, err)
-	}
+type stagedDatabase struct {
+	target, temp, previous string
+}
 
-	tempPath := filepath.Join(targetDir, fmt.Sprintf(".%s.restore-%d.tmp", filepath.Base(targetPath), time.Now().UTC().UnixNano()))
-	tempWalPath := tempPath + ".wal"
+// Import the entire set before touching any original database or WAL. Stage
+// each file next to its target so activation is a same-filesystem rename.
+func (r recoveryCommand) restoreSnapshot(dbPath, dataPath, root, snapshot string, s3 *worker.S3Config) error {
+	var staged []stagedDatabase
 	defer func() {
-		_ = os.Remove(tempWalPath)
-		_ = os.Remove(tempPath)
+		for _, db := range staged {
+			_ = os.RemoveAll(filepath.Dir(db.temp))
+		}
 	}()
 
-	// Import into a temporary database first so the final restored DB does not
-	// depend on a WAL created by the recovery command itself.
-	store := database.NewStore(tempPath, database.WithLogger(logger))
-	if err := store.Connect(); err != nil {
-		return fmt.Errorf("could not create target database: %w", err)
-	}
-	defer func() { _ = store.Close() }()
-
-	db := store.DB()
-	if err := database.WithDuckDBSession(ctx, db, database.DuckDBSessionOptions{
-		S3: s3Conf,
-	}, func(conn *sql.Conn) error {
-		safePath := strings.ReplaceAll(sourcePath, "'", "''")
-		query := fmt.Sprintf("IMPORT DATABASE '%s';", safePath)
-		if _, err := conn.ExecContext(ctx, query); err != nil {
-			return fmt.Errorf("import database from %s: %w", sourcePath, err)
+	var tenantIDs []string
+	stage := func(target, source string, control bool) error {
+		if err := r.ctx.Err(); err != nil {
+			return err
 		}
-		if _, err := conn.ExecContext(ctx, "CHECKPOINT;"); err != nil {
-			return fmt.Errorf("checkpoint restored database: %w", err)
+		dir := filepath.Dir(target)
+		if err := os.MkdirAll(dir, 0o750); err != nil {
+			return err
 		}
-		return nil
-	}); err != nil {
-		return err
+		tmp, err := os.MkdirTemp(dir, ".restore-")
+		if err != nil {
+			return err
+		}
+		path := filepath.Join(tmp, "hitkeep.db")
+		staged = append(staged, stagedDatabase{target: target, temp: path})
+		store := database.NewStore(path, database.WithLogger(r.logger))
+		if err := store.Connect(); err != nil {
+			return fmt.Errorf("create staging database: %w", err)
+		}
+		defer store.Close()
+		if err := store.WithDuckDBSession(r.ctx, database.DuckDBSessionOptions{S3: s3}, func(conn *sql.Conn) error {
+			_, err := conn.ExecContext(r.ctx, "IMPORT DATABASE '"+strings.ReplaceAll(source, "'", "''")+"'")
+			return err
+		}); err != nil {
+			return fmt.Errorf("import database from %s: %w", source, err)
+		}
+		if control {
+			tenantIDs, err = discoverTenantBackupsFromControl(r.ctx, store)
+			if err != nil {
+				return err
+			}
+		}
+		// Store.Close checkpoints the imported data. Verify no WAL remains.
+		return finalizeRestoredDatabase(path, store)
 	}
 
-	if err := finalizeRestoredDatabase(tempPath, store); err != nil {
+	if err := stage(dbPath, worker.JoinArchivePath(root, "shared", snapshot), true); err != nil {
+		return fmt.Errorf("restoring shared database: %w", err)
+	}
+	for _, id := range tenantIDs {
+		target := filepath.Join(dataPath, "tenants", id, "hitkeep.db")
+		if filepath.Clean(dbPath) == target {
+			return fmt.Errorf("shared and tenant database targets overlap: %s", target)
+		}
+		if err := stage(target, worker.JoinArchivePath(root, "tenants", id, snapshot), false); err != nil {
+			return fmt.Errorf("restoring tenant %s: %w", id, err)
+		}
+	}
+	if err := r.ctx.Err(); err != nil {
 		return err
 	}
+	if err := activateSnapshot(staged); err != nil {
+		return err
+	}
+	for _, db := range staged {
+		if db.previous != "" {
+			fmt.Fprintf(r.out, "  Existing DB renamed to %s\n", db.previous)
+		}
+		fmt.Fprintf(r.out, "Database restored to %s\n", db.target)
+	}
+	return nil
+}
 
-	backupPath, err := moveExistingDatabaseAside(targetPath)
-	if err != nil {
-		return err
+func activateSnapshot(staged []stagedDatabase) error {
+	for i, db := range staged {
+		previous, err := moveExistingDatabaseAside(db.target)
+		if err == nil {
+			err = activateRestoredDatabase(db.temp, db.temp+".wal", db.target, previous)
+		}
+		if err != nil {
+			// activateRestoredDatabase rolls back its own file. Undo earlier swaps too.
+			for _, done := range slices.Backward(staged[:i]) {
+				if undo := os.Rename(done.target, done.temp); undo != nil {
+					err = errors.Join(err, undo)
+					continue
+				}
+				err = errors.Join(err, restoreMovedDatabaseBackup(done.target, done.previous))
+			}
+			return fmt.Errorf("activating %s: %w", db.target, err)
+		}
+		staged[i].previous = previous
 	}
-	if backupPath != "" {
-		fmt.Fprintf(out, "  Existing DB renamed to %s\n", backupPath)
-	}
-	return activateRestoredDatabase(tempPath, tempWalPath, targetPath, backupPath)
+	return nil
 }
 
 type restoreS3Options struct {
@@ -822,59 +806,17 @@ func findLatestLocalSnapshot(dir string) (string, error) {
 		return "", fmt.Errorf("could not read snapshot directory %s: %w", dir, err)
 	}
 
-	dirs := make([]string, 0, len(entries))
-	for _, e := range entries {
-		if e.IsDir() {
-			dirs = append(dirs, e.Name())
+	for _, entry := range slices.Backward(entries) {
+		if _, err := time.Parse(worker.BackupTimestampLayout, entry.Name()); err == nil && entry.IsDir() {
+			return entry.Name(), nil
 		}
 	}
-
-	if len(dirs) == 0 {
-		return "", fmt.Errorf("no snapshots found in %s", dir)
-	}
-
-	return slices.Max(dirs), nil
+	return "", fmt.Errorf("no snapshots found in %s", dir)
 }
 
-// discoverLocalTenantBackups returns tenant ID directory names that have a
-// matching snapshot subdirectory under {from}/tenants/.
-func discoverLocalTenantBackups(fromPath, snapshotName string) ([]string, error) {
-	tenantsDir := filepath.Join(fromPath, "tenants")
-	entries, err := os.ReadDir(tenantsDir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, fmt.Errorf("could not read tenants directory: %w", err)
-	}
-
-	ids := make([]string, 0, len(entries))
-	for _, e := range entries {
-		if !e.IsDir() {
-			continue
-		}
-		// Check that this tenant has the requested snapshot.
-		snapshotDir := filepath.Join(tenantsDir, e.Name(), snapshotName)
-		if info, err := os.Stat(snapshotDir); err == nil && info.IsDir() {
-			ids = append(ids, e.Name())
-		}
-	}
-
-	return ids, nil
-}
-
-// discoverS3TenantBackupsFromControl derives S3 object prefixes from the
-// restored control database because restore-backup intentionally does not list
-// buckets. Split snapshots contain every active tenant, including the default;
-// legacy snapshots contain only non-default tenant exports because the default
-// tenant still lived in the shared database.
-func discoverS3TenantBackupsFromControl(ctx context.Context, logger *slog.Logger, controlPath string) ([]string, error) {
-	control := database.NewStore(controlPath, database.WithLogger(logger))
-	if err := control.Connect(); err != nil {
-		return nil, fmt.Errorf("open restored control database: %w", err)
-	}
-	defer control.Close()
-
+// The imported control database defines the required set for both local
+// and S3 backups. Before the split the default tenant lived in shared.
+func discoverTenantBackupsFromControl(ctx context.Context, control *database.Store) ([]string, error) {
 	split, err := control.HasDefaultTenantSplit(ctx)
 	if err != nil {
 		return nil, err
@@ -886,7 +828,7 @@ func discoverS3TenantBackupsFromControl(ctx context.Context, logger *slog.Logger
 		tenantIDs, err = control.ListNonDefaultTenantIDs(ctx)
 	}
 	if err != nil {
-		if isMissingTenantBackupSchema(err) {
+		if !split && isMissingTenantBackupSchema(err) {
 			return nil, nil
 		}
 		return nil, fmt.Errorf("list tenants in restored control database: %w", err)
@@ -906,25 +848,6 @@ func isMissingTenantBackupSchema(err error) bool {
 	message := strings.ToLower(err.Error())
 	return strings.Contains(message, "tenants") &&
 		(strings.Contains(message, "does not exist") || strings.Contains(message, "not found"))
-}
-
-// joinRestorePath joins path segments, handling both local and S3 paths.
-func joinRestorePath(parts ...string) string {
-	if len(parts) == 0 {
-		return ""
-	}
-	if worker.IsS3ArchivePath(parts[0]) {
-		var normalized strings.Builder
-		normalized.WriteString(strings.TrimRight(parts[0], "/"))
-		for _, p := range parts[1:] {
-			clean := strings.Trim(p, "/")
-			if clean != "" {
-				normalized.WriteString("/" + clean)
-			}
-		}
-		return normalized.String()
-	}
-	return filepath.Join(parts...)
 }
 
 func (r recoveryCommand) recoverRebuildDefaultTenant(args []string) error {

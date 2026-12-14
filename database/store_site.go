@@ -571,7 +571,9 @@ func (s *Store) UpsertSiteMirror(ctx context.Context, site *api.Site) error {
 		VALUES (?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET
 			domain = excluded.domain,
-			data_retention_days = excluded.data_retention_days`,
+			data_retention_days = excluded.data_retention_days
+		WHERE sites.domain IS DISTINCT FROM excluded.domain
+		   OR sites.data_retention_days IS DISTINCT FROM excluded.data_retention_days`,
 		site.ID, site.Domain, site.DataRetentionDays,
 	)
 	if err != nil {

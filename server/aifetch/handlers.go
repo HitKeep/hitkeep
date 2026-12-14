@@ -147,7 +147,7 @@ func (h *handler) handleCreateAIFetch() http.HandlerFunc {
 		}
 		site, err := h.ctx.Store.GetSiteByID(r.Context(), siteID)
 		if err != nil {
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			shared.InternalError(w, r, "site_lookup", err)
 			return
 		}
 		if site == nil {
@@ -220,7 +220,7 @@ func (h *handler) handleCreateAIFetch() http.HandlerFunc {
 
 		analyticsStore, err := h.ctx.AnalyticsStore(r.Context(), siteID)
 		if err != nil {
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			shared.InternalError(w, r, "tenant_lookup", err)
 			return
 		}
 
@@ -255,7 +255,7 @@ func (h *handler) handleCreateAIFetch() http.HandlerFunc {
 		}
 
 		if err := analyticsStore.CreateAIFetch(r.Context(), record); err != nil {
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			shared.InternalError(w, r, "store_ai_fetch", err)
 			return
 		}
 		if h.ctx.Realtime != nil {

@@ -506,6 +506,12 @@ func TestSearchConsoleSyncWorkerAuthFailuresNeedAttentionAndAuditSafeCategories(
 }
 
 func TestSearchConsoleSyncLogValuesDoNotIncludeUpstreamResponseBody(t *testing.T) {
+	for cause, kind := range map[error]string{context.Canceled: "canceled", context.DeadlineExceeded: "timeout"} {
+		safe := searchconsole.ClassifiedError(searchconsole.ClassifyError(cause), cause)
+		if got := fmt.Sprint(SearchConsoleSyncLogValues(safe)); !strings.Contains(got, "error_kind "+kind) {
+			t.Errorf("unexpected diagnostic %s", got)
+		}
+	}
 	responseBody := `{"error":{"code":403,"message":"Property access denied","status":"PERMISSION_DENIED"}}`
 	err := &searchConsoleSyncError{stage: searchConsoleSyncStageQuery, err: fmt.Errorf("query failed: %w", &googleapi.Error{
 		Code:    http.StatusForbidden,

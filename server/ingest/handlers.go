@@ -275,8 +275,7 @@ func (h *handler) handleServerPageviewIngestLeader() http.HandlerFunc {
 			return
 		}
 		if err := h.publishJSON("hits", queue.NewHitMessage(&hit)); err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to publish server-side hit to NSQ", "error", err, "site_id", ingestCtx.site.ID)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			shared.InternalError(w, r, "publish_hit", err)
 			return
 		}
 
@@ -374,8 +373,7 @@ func (h *handler) handleServerEventIngestLeader() http.HandlerFunc {
 			return
 		}
 		if err := h.publishJSON("events", queue.NewEventMessage(&event)); err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to publish server-side event to NSQ", "error", err, "site_id", ingestCtx.site.ID)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			shared.InternalError(w, r, "publish_event", err)
 			return
 		}
 
@@ -484,8 +482,7 @@ func (h *handler) resolveServerIngestContext(w http.ResponseWriter, r *http.Requ
 
 	site, err := h.ctx.Store.FindSiteByDomain(r.Context(), domain)
 	if err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to find site", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		shared.InternalError(w, r, "site_lookup", err)
 		return serverIngestContext{}, false
 	}
 	if site == nil {
@@ -646,8 +643,7 @@ func (h *handler) canForwardVisitorIP(ctx context.Context, token string, siteID 
 func (h *handler) browserSite(w http.ResponseWriter, r *http.Request, domain string) *api.Site {
 	site, err := h.ctx.Store.FindSiteByDomain(r.Context(), domain)
 	if err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to find ingest site", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		shared.InternalError(w, r, "site_lookup", err)
 		return nil
 	}
 	if site == nil {
@@ -821,8 +817,7 @@ func (h *handler) handleIngestLeader(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.publishJSON("hits", queue.NewHitMessage(&hit)); err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to publish hit to NSQ", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		shared.InternalError(w, r, "publish_hit", err)
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
@@ -919,8 +914,7 @@ func (h *handler) handleIngestWebVitalsLeader(w http.ResponseWriter, r *http.Req
 
 	vital.SessionID = h.visitors.resolveAddr(site.ID, ingest.addr, resolvedUA, vital.SessionID, vital.Timestamp)
 	if err := h.publishJSON("web_vitals", vital); err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to publish web vital to NSQ", "error", err, "site_id", site.ID)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		shared.InternalError(w, r, "publish_web_vital", err)
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
@@ -1046,8 +1040,7 @@ func (h *handler) handleIngestEventLeader(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if err := h.publishJSON("events", queue.NewEventMessage(&event)); err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to publish event to NSQ", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		shared.InternalError(w, r, "publish_event", err)
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)

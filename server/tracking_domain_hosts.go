@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"crypto/subtle"
 	"io/fs"
 	"net"
@@ -22,8 +21,7 @@ func (s *Server) customTrackingHostMiddleware(publicFS fs.FS, rootHandler, norma
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		domain, known, err := s.customTrackingDomainForRequest(r)
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to resolve custom tracking request host", "error", err)
-			s.writeDatabaseQueryFailure(r.Context(), w)
+			s.writeDatabaseQueryFailure(w, r, "tracking_host", err)
 			return
 		}
 		if !known {
@@ -153,8 +151,7 @@ func (s *Server) handleCaddyOnDemandTLSAsk() http.HandlerFunc {
 
 		domain, err := s.store.FindCustomTrackingDomainByHostname(r.Context(), hostname)
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to resolve Caddy on-demand TLS domain", "error", err)
-			s.writeDatabaseQueryFailure(r.Context(), w)
+			s.writeDatabaseQueryFailure(w, r, "tls_domain", err)
 			return
 		}
 		if domain == nil || !customTrackingDomainCanRoute(*domain) {
@@ -169,12 +166,15 @@ func (s *Server) handleCaddyOnDemandTLSAsk() http.HandlerFunc {
 	}
 }
 
-func (s *Server) writeDatabaseQueryFailure(ctx context.Context, w http.ResponseWriter) {
+func (s *Server) writeDatabaseQueryFailure(w http.ResponseWriter, r *http.Request, stage string, err error) {
+	if shared.RequestCanceled(r, err) {
+		return
+	}
 	if s != nil && s.store != nil {
 		if status := s.store.DatabaseStatus(); status.State != database.DatabaseStateHealthy {
-			writeDatabaseUnavailable(ctx, w, status.State)
+			writeDatabaseUnavailable(r.Context(), w, status.State)
 			return
 		}
 	}
-	http.Error(w, "Internal server error", http.StatusInternalServerError)
+	shared.InternalError(w, r, stage, err)
 }

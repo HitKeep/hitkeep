@@ -46,8 +46,7 @@ func (c *Context) ServeFunnelStats(w http.ResponseWriter, r *http.Request, siteI
 	}
 	store, err := c.AnalyticsStore(r.Context(), siteID)
 	if err != nil {
-		LoggerFromContext(r.Context()).Error("Failed to resolve analytics store", "error", err, "site_id", siteID)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		InternalError(w, r, "tenant_lookup", err)
 		return
 	}
 	stats, err := store.GetFunnelStats(r.Context(), funnelID, params, opts)
@@ -58,8 +57,7 @@ func (c *Context) ServeFunnelStats(w http.ResponseWriter, r *http.Request, siteI
 		case errors.Is(err, database.ErrFunnelNotFound):
 			http.Error(w, "Funnel not found", http.StatusNotFound)
 		default:
-			LoggerFromContext(r.Context()).Error("Failed to get funnel stats", "error", err, "site_id", siteID)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			InternalError(w, r, "funnel_stats", err)
 		}
 		return
 	}

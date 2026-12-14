@@ -111,8 +111,7 @@ func (h *handler) handleVisibleTime(quota *visibleTimeQuota) http.HandlerFunc {
 		}
 		tenantID, err := h.ctx.Store.GetSiteTenantID(r.Context(), site.ID)
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to resolve visible time site tenant", "error", err)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			shared.InternalError(w, r, "tenant_lookup", err)
 			return
 		}
 		if !h.allowCustomTrackingHostForSite(r, site.ID) {
@@ -135,8 +134,7 @@ func (h *handler) handleVisibleTime(quota *visibleTimeQuota) http.HandlerFunc {
 		sample.SiteID = site.ID
 		sample.TenantID = tenantID
 		if err := h.publishJSON(queue.VisibleTimeTopic, sample); err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to publish page visible time", "error", err, "site_id", site.ID)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			shared.InternalError(w, r, "publish_visible_time", err)
 			return
 		}
 		w.WriteHeader(http.StatusAccepted)

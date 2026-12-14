@@ -53,8 +53,7 @@ func (h *handler) handleGetSiteAIActivity() http.HandlerFunc {
 
 		analyticsStore, err := h.ctx.AnalyticsStore(r.Context(), siteID)
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to resolve analytics store", "error", err, "site_id", siteID)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			shared.InternalError(w, r, "tenant_lookup", err)
 			return
 		}
 
@@ -70,8 +69,7 @@ func (h *handler) handleGetSiteAIActivity() http.HandlerFunc {
 			CompareEnd:   compareEnd,
 		})
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to get AI activity report", "error", err, "site_id", siteID)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			shared.InternalError(w, r, "ai_activity", err)
 			return
 		}
 

@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -192,6 +193,10 @@ func TestDiagnoseErrorKeepsOnlyAllowlistedCategoryAndBoundedStatus(t *testing.T)
 		{&googleapi.Error{Code: 429}, CategoryQuotaLimited, 429},
 		{&googleapi.Error{Code: 503}, CategoryGoogleUnavailable, 503},
 		{&googleapi.Error{Code: -1, Body: private}, CategoryUnknown, 0},
+		{&url.Error{Op: "Get", URL: "https://example.test/access/" + private, Err: io.EOF}, CategoryGoogleUnavailable, 0},
+		{context.DeadlineExceeded, CategoryGoogleUnavailable, 0},
+		{context.Canceled, CategoryUnknown, 0},
+		{io.ErrUnexpectedEOF, CategoryGoogleUnavailable, 0},
 		{&Error{Category: private, HTTPStatus: 12345}, CategoryUnknown, 0},
 	} {
 		err := fmt.Errorf("wrapped: %w", tc.err)

@@ -56,6 +56,21 @@ func setupAIFetchTestEnv(t *testing.T) (*database.Store, *shared.Context, uuid.U
 	return store, ctx, userID, site.ID, token
 }
 
+func TestHandleCreateAIFetchLogsLookupFailure(t *testing.T) {
+	store, ctx, _, siteID, _ := setupAIFetchTestEnv(t)
+	if err := store.DB().Close(); err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	req := httptest.NewRequestWithContext(shared.WithLogger(t.Context(), slog.New(slog.NewTextHandler(&logs, nil))), http.MethodPost, "/", nil)
+	req.SetPathValue("id", siteID.String())
+	rec := httptest.NewRecorder()
+	(&handler{ctx: ctx}).handleCreateAIFetch()(rec, req)
+	if rec.Code != http.StatusInternalServerError || !strings.Contains(logs.String(), "stage=site_lookup") || strings.Contains(logs.String(), siteID.String()) {
+		t.Fatalf("unexpected lookup failure response %d, log %s", rec.Code, logs.String())
+	}
+}
+
 func TestHandleCreateAIFetchAcceptsKnownBot(t *testing.T) {
 	store, ctx, _, siteID, token := setupAIFetchTestEnv(t)
 

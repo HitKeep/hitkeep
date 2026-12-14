@@ -7,13 +7,19 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/duckdb/duckdb-go/v2"
+	"github.com/google/uuid"
 
 	"hitkeep/database"
 	"hitkeep/hklog"
 )
+
+// BackupTimestampLayout orders UTC snapshot directories lexicographically.
+const BackupTimestampLayout = "2006-01-02T150405Z"
 
 // BackupWorker periodically exports all DuckDB databases to Parquet snapshots.
 type BackupWorker struct {
@@ -59,21 +65,19 @@ func (w *BackupWorker) Start(ctx context.Context) {
 	} else {
 		hklog.LoggerFromContext(ctx).Info("Local backup enabled", "path", w.backupPath, "interval_min", w.intervalMin, "retention", w.retentionCount)
 	}
-	w.setNextBackup(time.Now().UTC().Add(30 * time.Second))
+	if w.status != nil {
+		w.status.SetNextBackup(time.Now().UTC().Add(30 * time.Second))
+	}
 
-	// Initial run after a short delay to let DB settle.
-	go func() {
-		if !waitForDelay(ctx, 30*time.Second) {
-			return
-		}
-		if err := w.Run(ctx); err != nil {
-			logBackupFailure(ctx, "Initial backup run failed", err)
-		}
-	}()
-
-	interval := time.Duration(w.intervalMin) * time.Minute
-	ticker := time.NewTicker(interval)
+	// Use a single loop so a slow initial backup cannot overlap the next one.
+	ticker := time.NewTicker(time.Duration(w.intervalMin) * time.Minute)
 	defer ticker.Stop()
+	if !waitForDelay(ctx, 30*time.Second) {
+		return
+	}
+	if err := w.Run(ctx); err != nil {
+		logBackupFailure(ctx, "Initial backup run failed", err)
+	}
 
 	for {
 		select {
@@ -90,167 +94,170 @@ func (w *BackupWorker) Start(ctx context.Context) {
 // Run executes a single backup cycle: export shared DB + all tenant DBs,
 // then prune old snapshots beyond the retention count.
 func (w *BackupWorker) Run(ctx context.Context) (err error) {
-	defer func() {
-		finishedAt := time.Now().UTC()
-		if err != nil {
-			w.recordFailure(finishedAt, err)
-			return
-		}
-		w.recordSuccess(finishedAt)
-	}()
+	if w.status != nil {
+		defer func() {
+			at := time.Now().UTC()
+			if err != nil {
+				w.status.SetFailed(at, err.Error())
+			} else {
+				w.status.SetLastBackup(at)
+			}
+			if w.intervalMin > 0 {
+				w.status.SetNextBackup(at.Add(time.Duration(w.intervalMin) * time.Minute))
+			}
+		}()
+	}
 
-	timestamp := time.Now().UTC().Format("2006-01-02T150405Z")
+	timestamp := time.Now().UTC().Format(BackupTimestampLayout)
 	hklog.LoggerFromContext(ctx).Debug("Starting database backup", "timestamp", timestamp)
 
-	isS3 := IsS3ArchivePath(w.backupPath)
+	root := w.backupPath
+	local := !IsS3ArchivePath(root)
+	if local {
+		// Keep partial cycles outside shared/, where restore looks for the latest snapshot.
+		if err := os.MkdirAll(root, 0o750); err != nil {
+			return fmt.Errorf("backup shared database: %w", &backupStageError{"create_directory", err})
+		}
+		root, err = os.MkdirTemp(root, ".backup-")
+		if err != nil {
+			return &backupStageError{"create_directory", err}
+		}
+		defer os.RemoveAll(root)
+	}
 
-	// Backup shared DB.
-	sharedDest := joinArchivePath(w.backupPath, "shared", timestamp)
-	if err := w.exportDatabase(ctx, w.tenantMgr.Shared(), sharedDest, isS3); err != nil {
-		w.removeIncompleteLocalSnapshot(sharedDest, isS3, ctx)
+	control := w.tenantMgr.Control()
+	tenantIDs, err := w.exportDatabase(ctx, control, JoinArchivePath(root, "shared", timestamp), true)
+	if err != nil {
 		return fmt.Errorf("backup shared database: %w", err)
 	}
-	hklog.LoggerFromContext(ctx).Debug("Shared database backed up", "dest", sharedDest)
 
-	// Discover every active tenant, including the default tenant. The shared
-	// snapshot above remains control-plane-only; tenant snapshots live under
-	// tenants/<tenantID>.
-	tenantIDs, err := w.tenantMgr.Control().ListActiveTenantIDs(ctx)
-	if err != nil {
-		if isMissingRelationError(err, "tenants") || isBinderError(err) {
-			hklog.LoggerFromContext(ctx).Debug("Tenants schema not ready, skipping tenant backups", "error_kind", backupErrorKind(err))
-			tenantIDs = nil
-		} else {
-			hklog.LoggerFromContext(ctx).Error("Failed to list tenant IDs for backup", "error_kind", backupErrorKind(err))
-			tenantIDs = nil
-		}
-	}
-
-	// Backup each non-default tenant DB.
-	var tenantErrors []error
-	for _, tenantID := range tenantIDs {
-		tenantStore, err := w.tenantMgr.ForTenant(ctx, tenantID)
+	dirs := []string{"shared"}
+	for _, id := range tenantIDs {
+		store, err := w.tenantMgr.ForTenant(ctx, id)
 		if err != nil {
-			hklog.LoggerFromContext(ctx).Error("Failed to open tenant store for backup", "tenant_id", tenantID, "error_kind", backupErrorKind(err))
-			tenantErrors = append(tenantErrors, fmt.Errorf("open tenant %s database for backup: %w", tenantID, err))
-			continue
+			return fmt.Errorf("open tenant %s: %w", id, &backupStageError{"tenant_open", err})
 		}
-		if tenantStore == w.tenantMgr.Control() {
-			// Pre-split recovery tools and isolated compatibility tests may still
-			// construct a manager over one shared file. Mandatory production
-			// startup completes the split before the backup worker is created.
-			continue
+		if store == control {
+			continue // Pre-split default tenant is already in the control database.
 		}
-
-		tenantDest := joinArchivePath(w.backupPath, "tenants", tenantID.String(), timestamp)
-		if err := w.exportDatabase(ctx, tenantStore, tenantDest, isS3); err != nil {
-			hklog.LoggerFromContext(ctx).Error("Failed to backup tenant database", "tenant_id", tenantID, "error_kind", backupErrorKind(err))
-			w.removeIncompleteLocalSnapshot(tenantDest, isS3, ctx)
-			tenantErrors = append(tenantErrors, fmt.Errorf("backup tenant %s database: %w", tenantID, err))
-			continue
+		dir := "tenants/" + id.String()
+		if _, err := w.exportDatabase(ctx, store, JoinArchivePath(root, dir, timestamp), false); err != nil {
+			return fmt.Errorf("backup tenant %s database: %w", id, err)
 		}
-		hklog.LoggerFromContext(ctx).Debug("Tenant database backed up", "tenant_id", tenantID, "dest", tenantDest)
+		dirs = append(dirs, dir)
 	}
 
-	// Prune old snapshots.
-	if !isS3 {
-		w.pruneLocalSnapshots(filepath.Join(w.backupPath, "shared"), ctx)
-		for _, tenantID := range tenantIDs {
-			w.pruneLocalSnapshots(filepath.Join(w.backupPath, "tenants", tenantID.String()), ctx)
+	if local {
+		// Publish shared last. A failed export or rename must never evict a good set.
+		for _, dir := range slices.Backward(dirs) {
+			dest := filepath.Join(w.backupPath, dir)
+			if err := os.MkdirAll(dest, 0o750); err != nil {
+				return &backupStageError{"create_directory", err}
+			}
+			if err := os.Rename(filepath.Join(root, dir, timestamp), filepath.Join(dest, timestamp)); err != nil {
+				return &backupStageError{"publish", err}
+			}
 		}
-	} else {
-		hklog.LoggerFromContext(ctx).Debug("S3 backup pruning: configure S3 lifecycle policies to manage snapshot retention")
-	}
-	if len(tenantErrors) > 0 {
-		return fmt.Errorf("backup incomplete: %w", errors.Join(tenantErrors...))
+		for _, dir := range dirs {
+			w.pruneLocalSnapshots(ctx, filepath.Join(w.backupPath, dir))
+		}
 	}
 
 	hklog.LoggerFromContext(ctx).Info("Database backup completed", "timestamp", timestamp)
 	return nil
 }
 
-func (w *BackupWorker) removeIncompleteLocalSnapshot(path string, isS3 bool, ctxArgs ...context.Context) {
-	if isS3 || strings.TrimSpace(path) == "" {
-		return
-	}
-	if err := os.RemoveAll(path); err != nil {
-		ctx := context.Background()
-		if len(ctxArgs) > 0 && ctxArgs[0] != nil {
-			ctx = ctxArgs[0]
-		}
-		hklog.LoggerFromContext(ctx).Warn("Could not remove incomplete backup snapshot", "path", path, "error_kind", backupErrorKind(err))
-	}
-}
-
-func (w *BackupWorker) recordSuccess(at time.Time) {
-	if w.status == nil {
-		return
-	}
-	w.status.SetLastBackup(at)
-	if next, ok := w.nextBackupTime(at); ok {
-		w.status.SetNextBackup(next)
-	}
-}
-
-func (w *BackupWorker) recordFailure(at time.Time, err error) {
-	if w.status == nil {
-		return
-	}
-	w.status.SetFailed(at, err.Error())
-	if next, ok := w.nextBackupTime(at); ok {
-		w.status.SetNextBackup(next)
-	}
-}
-
-func (w *BackupWorker) setNextBackup(at time.Time) {
-	if w.status == nil {
-		return
-	}
-	w.status.SetNextBackup(at)
-}
-
-func (w *BackupWorker) nextBackupTime(after time.Time) (time.Time, bool) {
-	if w.intervalMin <= 0 {
-		return time.Time{}, false
-	}
-	return after.Add(time.Duration(w.intervalMin) * time.Minute), true
-}
-
-// exportDatabase checkpoints and exports a DuckDB database to the given destination.
-func (w *BackupWorker) exportDatabase(ctx context.Context, store *database.Store, dest string, isS3 bool) error {
-	if store == nil {
-		return errors.New("database store is not available")
-	}
-	if err := store.Checkpoint(ctx, "backup"); err != nil {
-		return fmt.Errorf("checkpoint before export: %w", err)
-	}
-	// Ensure local directory exists.
+// EXPORT reads committed rows directly, including rows still in the WAL.
+// Keep tenant discovery and S3 scripts consistent with their data export.
+func (w *BackupWorker) exportDatabase(ctx context.Context, store *database.Store, dest string, control bool) ([]uuid.UUID, error) {
+	isS3 := IsS3ArchivePath(dest)
 	if !isS3 {
-		if err := os.MkdirAll(dest, 0755); err != nil {
-			return fmt.Errorf("create backup directory %s: %w", dest, err)
+		if err := os.MkdirAll(dest, 0o750); err != nil {
+			return nil, &backupStageError{"create_directory", err}
 		}
 	}
-
-	safeDest := strings.ReplaceAll(dest, "'", "''")
-	query := fmt.Sprintf("EXPORT DATABASE '%s' (FORMAT PARQUET);", safeDest)
-	return database.WithDuckDBSession(ctx, store.DB(), database.DuckDBSessionOptions{
+	// EXPORT requires a string literal for the destination.
+	query := fmt.Sprintf("EXPORT DATABASE '%s' (FORMAT PARQUET)", strings.ReplaceAll(dest, "'", "''"))
+	var ids []uuid.UUID
+	err := store.WithDuckDBSession(ctx, database.DuckDBSessionOptions{
 		S3: s3ConfigForSession(isS3, w.s3Config),
 	}, func(conn *sql.Conn) error {
-		if _, err := conn.ExecContext(ctx, query); err != nil {
-			return fmt.Errorf("export database to %s: %w", dest, err)
+		if !control && !isS3 {
+			_, err := conn.ExecContext(ctx, query)
+			return err
 		}
-		return nil
+		tx, err := conn.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = tx.Rollback() }()
+		if control {
+			ids, err = database.ListActiveTenantIDsTx(ctx, tx)
+			if err != nil {
+				return &backupStageError{"tenant_discovery", err}
+			}
+		}
+		if _, err := tx.ExecContext(ctx, query); err != nil {
+			return err
+		}
+		if isS3 {
+			if err := exportS3Scripts(ctx, tx, dest); err != nil {
+				return &backupStageError{"export_scripts", err}
+			}
+		}
+		return tx.Commit()
 	})
+	if err != nil {
+		if _, ok := errors.AsType[*backupStageError](err); ok {
+			return nil, err
+		}
+		return nil, &backupStageError{"export", err}
+	}
+	return ids, nil
 }
 
-// pruneLocalSnapshots removes the oldest snapshot directories in dir,
-// keeping at most retentionCount. Snapshot dirs are ISO timestamp names
-// that sort lexicographically.
-func (w *BackupWorker) pruneLocalSnapshots(dir string, ctxArgs ...context.Context) {
-	ctx := context.Background()
-	if len(ctxArgs) > 0 && ctxArgs[0] != nil {
-		ctx = ctxArgs[0]
+// DuckDB 2.0.1 writes the Parquet objects but leaves the two SQL file
+// handles unclosed on S3. Generate just the scripts from a schema-only copy
+// and use COPY's finalized BLOB writer. Keep the data on the direct S3 path.
+func exportS3Scripts(ctx context.Context, tx *sql.Tx, dest string) error {
+	dir, err := os.MkdirTemp("", "hitkeep-schema-")
+	if err != nil {
+		return err
 	}
+	defer os.RemoveAll(dir)
+	var source string
+	if err := tx.QueryRowContext(ctx, "SELECT current_database()").Scan(&source); err != nil {
+		return err
+	}
+	alias := "snapshot_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	for _, stmt := range []string{
+		"ATTACH ':memory:' AS " + alias,
+		`COPY FROM DATABASE "` + strings.ReplaceAll(source, `"`, `""`) + `" TO ` + alias + " (SCHEMA)",
+		"EXPORT DATABASE " + alias + " TO '" + strings.ReplaceAll(dir, "'", "''") + "' (FORMAT PARQUET)",
+		"DETACH " + alias,
+	} {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	for _, name := range []string{"load.sql", "schema.sql"} {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			return err
+		}
+		if name == "load.sql" {
+			local := strings.ReplaceAll(filepath.ToSlash(dir), "'", "''")
+			data = []byte(strings.ReplaceAll(string(data), local, strings.ReplaceAll(dest, "'", "''")))
+		}
+		if _, err := tx.ExecContext(ctx, "COPY (SELECT $1::BLOB) TO $2 (FORMAT BLOB)", data, JoinArchivePath(dest, name)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// os.ReadDir already returns snapshots in timestamp order.
+func (w *BackupWorker) pruneLocalSnapshots(ctx context.Context, dir string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if !os.IsNotExist(err) {
@@ -259,22 +266,19 @@ func (w *BackupWorker) pruneLocalSnapshots(dir string, ctxArgs ...context.Contex
 		return
 	}
 
-	// Collect only directories (snapshot timestamps).
-	dirs := make([]string, 0, len(entries))
-	for _, e := range entries {
-		if e.IsDir() {
-			dirs = append(dirs, e.Name())
+	keep := max(1, w.retentionCount)
+	for _, entry := range slices.Backward(entries) {
+		if !entry.IsDir() {
+			continue
 		}
-	}
-
-	if len(dirs) <= w.retentionCount {
-		return
-	}
-
-	sort.Strings(dirs)
-
-	toRemove := dirs[:len(dirs)-w.retentionCount]
-	for _, name := range toRemove {
+		name := entry.Name()
+		if _, err := time.Parse(BackupTimestampLayout, name); err != nil {
+			continue
+		}
+		if keep > 0 {
+			keep--
+			continue
+		}
 		path := filepath.Join(dir, name)
 		if err := os.RemoveAll(path); err != nil {
 			hklog.LoggerFromContext(ctx).Error("Failed to prune old backup snapshot", "path", path, "error_kind", backupErrorKind(err))
@@ -284,7 +288,16 @@ func (w *BackupWorker) pruneLocalSnapshots(dir string, ctxArgs ...context.Contex
 	}
 }
 
+type backupStageError struct {
+	stage string
+	err   error
+}
+
+func (e *backupStageError) Error() string { return e.stage + ": " + backupErrorKind(e.err) }
+func (e *backupStageError) Unwrap() error { return e.err }
+
 func backupErrorKind(err error) string {
+	e, _ := errors.AsType[*duckdb.Error](err)
 	switch {
 	case errors.Is(err, context.Canceled):
 		return "canceled"
@@ -292,13 +305,21 @@ func backupErrorKind(err error) string {
 		return "timeout"
 	case errors.Is(err, os.ErrNotExist):
 		return "not_found"
-	case errors.Is(err, os.ErrPermission):
+	case errors.Is(err, os.ErrPermission) || (e != nil && e.Type == duckdb.ErrorTypePermission):
 		return "permission_denied"
+	case e != nil && e.Type == duckdb.ErrorTypeIO:
+		return "io"
+	case e != nil && (e.Type == duckdb.ErrorTypeHTTP || e.Type == duckdb.ErrorTypeNetwork):
+		return "network"
 	default:
 		return "backup_failed"
 	}
 }
 
 func logBackupFailure(ctx context.Context, message string, err error) {
-	hklog.LoggerFromContext(ctx).Error(message, "error_kind", backupErrorKind(err))
+	logger := hklog.LoggerFromContext(ctx)
+	if failure, ok := errors.AsType[*backupStageError](err); ok {
+		logger = logger.With("stage", failure.stage)
+	}
+	logger.Error(message, "error_kind", backupErrorKind(err))
 }

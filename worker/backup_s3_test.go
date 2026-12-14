@@ -2,6 +2,7 @@ package worker
 
 import (
 	"database/sql"
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -17,7 +18,7 @@ import (
 func TestBackupS3BundledExtensions(t *testing.T) {
 	endpoint := os.Getenv("HITKEEP_TEST_S3_ENDPOINT")
 	if endpoint == "" {
-		t.Skip("set HITKEEP_TEST_S3_ENDPOINT to a disposable local MinIO server with a hitkeep-test bucket")
+		t.Skip("set HITKEEP_TEST_S3_ENDPOINT to a disposable local S3 server with a hitkeep-test bucket")
 	}
 	parsed, err := url.Parse(endpoint)
 	if err != nil || parsed.Scheme != "http" || parsed.Hostname() != "127.0.0.1" {
@@ -35,24 +36,34 @@ func TestBackupS3BundledExtensions(t *testing.T) {
 	t.Setenv("HOME", home)
 	const bucket = "hitkeep-test"
 	prefix := uuid.NewString()
+	mgr, tenantID := newSplitBackupFixture(t, t.TempDir())
 	for _, mode := range []string{"static", "credential-chain"} {
 		t.Run(mode, func(t *testing.T) {
 			config := &S3Config{Region: "us-east-1", Endpoint: parsed.Host, URLStyle: "path", UseSSL: false}
-			if mode == "static" {
+			control := mode == "static"
+			if control {
 				config.AccessKeyID, config.SecretAccessKey = accessKey, secretKey
 			}
-			store := database.NewStore(filepath.Join(t.TempDir(), "source.db"))
-			if err := store.Connect(); err != nil {
-				t.Fatal(err)
+			// Exercise both real schemas, including their views and foreign keys.
+			store := mgr.Control()
+			if !control {
+				var err error
+				store, err = mgr.ForTenant(t.Context(), tenantID)
+				if err != nil {
+					t.Fatal(err)
+				}
 			}
-			t.Cleanup(func() { _ = store.Close() })
 			if _, err := store.DB().ExecContext(t.Context(), "CREATE TABLE probe AS SELECT 42 AS value"); err != nil {
 				t.Fatal(err)
 			}
 			destination := "s3://" + bucket + "/" + prefix + "/" + mode
 			worker := &BackupWorker{s3Config: config}
-			if err := worker.exportDatabase(t.Context(), store, destination, true); err != nil {
-				t.Fatal(err)
+			ids, err := worker.exportDatabase(t.Context(), store, destination, control)
+			if err != nil {
+				t.Fatalf("%v: %v", err, errors.Unwrap(err))
+			}
+			if control && len(ids) == 0 {
+				t.Fatal("no tenants in control snapshot")
 			}
 			restored := database.NewStore(filepath.Join(t.TempDir(), "restored.db"))
 			if err := restored.Connect(); err != nil {

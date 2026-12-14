@@ -218,6 +218,27 @@ func TestResolveTenantStore(t *testing.T) {
 	}
 }
 
+func TestSiteMirrorSkipsConcurrentIdenticalWrite(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := newTenantTestFixtureStore(t)
+	site := &api.Site{ID: uuid.New(), Domain: "mirror.example", DataRetentionDays: 30}
+	if err := store.UpsertSiteMirror(ctx, site); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := store.DB().BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, "UPDATE sites SET data_retention_days = 31 WHERE id = ?", site.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpsertSiteMirror(ctx, site); err != nil {
+		t.Fatalf("unchanged mirror must not compete with a pending update: %v", err)
+	}
+}
+
 func TestResolveSiteStoreBackfillsLegacyAnalyticsConfig(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

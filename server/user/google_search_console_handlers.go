@@ -374,6 +374,9 @@ func (h *handler) handleRequestGoogleSearchConsoleSiteSync() http.HandlerFunc {
 
 		resp, err := h.googleSearchConsoleSiteMappingResponse(r.Context(), siteID, teamID, true)
 		if err != nil {
+			if shared.RequestCanceled(r, err) {
+				return
+			}
 			shared.LoggerFromContext(r.Context()).Error("Failed to load Google Search Console sync response", "category", searchconsole.ClassifyError(err), "site_id", siteID)
 			http.Error(w, "Could not load Google Search Console site mapping", http.StatusInternalServerError)
 			return

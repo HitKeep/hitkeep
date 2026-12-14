@@ -379,6 +379,18 @@ func (s *Store) ReplaceGoogleSearchConsolePropertiesWithAudit(ctx context.Contex
 				return err
 			}
 		}
+		// Only the current grant's verified properties can resume an access pause.
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE google_search_console_sync_state AS ss
+			SET state = 'pending', manual = false, next_retry_at = NULL, last_error_category = '', updated_at = now()
+			`+googleSearchConsoleMappingsSQL+`
+			JOIN google_search_console_properties p ON p.team_id = m.team_id AND p.property_uri = m.property_uri
+			WHERE m.team_id = ? AND ss.site_id = m.site_id AND ss.team_id = m.team_id
+				AND ss.state = 'needs_attention' AND ss.last_error_category = 'property_access_lost'
+				AND p.permission_level IN ('siteOwner', 'siteFullUser', 'siteRestrictedUser')
+		`, audit.TeamID); err != nil {
+			return fmt.Errorf("resume restored Search Console property access: %w", err)
+		}
 		return appendAuditEntryTx(ctx, tx, audit)
 	})
 }

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"net/http"
@@ -32,18 +33,30 @@ func (s *Server) requestLoggingMiddleware(next http.Handler) http.Handler {
 		next.ServeHTTP(response, request)
 
 		status := response.statusCode()
+		outcome := "completed"
+		if request.Context().Err() == context.Canceled {
+			outcome = "canceled"
+			if !response.wroteFinal {
+				status = 0
+			}
+		}
 		level := slog.LevelDebug
 		if status >= http.StatusInternalServerError {
 			level = slog.LevelError
 		}
 		if logger.Enabled(request.Context(), level) {
-			logger.Log(request.Context(), level, "HTTP request completed", slog.Group(
+			fields := slog.Group(
 				"http",
 				"method", r.Method,
 				"path", safePath,
 				"status", status,
 				"duration_ms", time.Since(started).Milliseconds(),
-			))
+				"outcome", outcome,
+			)
+			if response.stage != "" {
+				logger = logger.With("stage", response.stage, "error_kind", response.kind)
+			}
+			logger.LogAttrs(request.Context(), level, "HTTP request completed", fields)
 		}
 	})
 }
@@ -57,6 +70,9 @@ func requestIDFromRequest(r *http.Request) string {
 }
 
 func safeRequestPath(rawPath string) string {
+	if strings.HasSuffix(rawPath, "/ingest/ai-fetch") && strings.Contains(rawPath, "/api/sites/") {
+		return "/api/sites/{id}/ingest/ai-fetch"
+	}
 	if !pathNeedsRedaction(rawPath) {
 		return rawPath
 	}
@@ -95,6 +111,14 @@ type statusResponseWriter struct {
 	status      int
 	wroteHeader bool
 	wroteFinal  bool
+	stage       string
+	kind        string
+}
+
+func (w *statusResponseWriter) SetFailure(stage, kind string) {
+	if !w.wroteFinal {
+		w.stage, w.kind = stage, kind
+	}
 }
 
 func (w *statusResponseWriter) WriteHeader(status int) {

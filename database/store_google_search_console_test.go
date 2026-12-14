@@ -350,6 +350,38 @@ func TestGoogleSearchConsoleReconnectResumesAuthorizationOnlyAfterCommit(t *test
 	}
 }
 
+func TestGoogleSearchConsoleRestoredPropertyResumesOnlyItsMapping(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := newSharedTestFixtureStore(t)
+	userID, teamID := createGoogleSearchConsoleTestTeam(t, store)
+	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleConnection(ctx, GoogleSearchConsoleConnectionInput{TeamID: teamID}))
+	restored := seedGoogleSearchConsoleCandidateSite(t, store, userID, teamID, "restored.example.com")
+	missing := seedGoogleSearchConsoleCandidateSite(t, store, userID, teamID, "missing.example.com")
+	last := time.Now().UTC().Truncate(time.Second)
+	for _, siteID := range []uuid.UUID{restored, missing} {
+		requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleSyncState(ctx, GoogleSearchConsoleSyncStateInput{
+			SiteID: siteID, TeamID: teamID, State: "needs_attention", LastSuccessAt: &last, LastErrorCategory: "property_access_lost",
+		}))
+	}
+	for _, permission := range []string{"siteUnverifiedUser", "siteOwner"} {
+		want := "needs_attention"
+		if permission == "siteOwner" {
+			want = "pending"
+		}
+		revision := requireDatabaseGoogleSearchConsoleConnection(t, store, teamID).PropertyRevision
+		requireNoDatabaseGoogleSearchConsoleError(t, store.ReplaceGoogleSearchConsolePropertiesWithAudit(ctx, revision,
+			[]GoogleSearchConsolePropertyInput{{TeamID: teamID, URI: "sc-domain:restored.example.com", PermissionLevel: permission}},
+			AuditEntryParams{TeamID: teamID, ActorID: userID, Action: "google_search_console.properties_refreshed"}))
+		for id, expected := range map[uuid.UUID]string{restored: want, missing: "needs_attention"} {
+			state, err := store.GetGoogleSearchConsoleSyncState(ctx, id)
+			if err != nil || state == nil || state.State != expected || state.LastSuccessAt == nil || !state.LastSuccessAt.Equal(last) {
+				t.Fatalf("permission %q: got %+v, %v, want %s with prior coverage", permission, state, err, expected)
+			}
+		}
+	}
+}
+
 func TestGoogleSearchConsolePropertyReplacementIsAtomic(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
