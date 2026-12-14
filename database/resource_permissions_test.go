@@ -109,6 +109,42 @@ func TestGetSiteRoleForTenantIgnoresDashboardSelectionAndReloadsMembership(t *te
 	if _, err := store.GetSiteRoleForTenant(t.Context(), uuid.UUID(userID), uuid.UUID(siteID), uuid.UUID(teamID)); err == nil {
 		t.Fatal("removed membership survived in cached or legacy site ownership")
 	}
+	sites, err := store.ListSiteBindings(t.Context(), uuid.UUID(userID), uuid.UUID(teamID), []uuid.UUID{uuid.UUID(siteID)})
+	if err != nil || len(sites) != 0 {
+		t.Fatalf("bindings after membership removal: %v, %v", sites, err)
+	}
+}
+
+func TestLiveSiteResolvesLegacyMappingsAndExcludesArchives(t *testing.T) {
+	t.Parallel()
+	store, user, site := setupAPIClientStore(t)
+	defer store.Close()
+	ctx := t.Context()
+	team, err := store.GetDefaultTenantID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Exec(ctx, "DELETE FROM site_tenants WHERE site_id = ?", site); err != nil {
+		t.Fatal(err)
+	}
+	resource, err := store.GetSiteResource(ctx, uuid.UUID(site))
+	if err != nil || resource.TeamID != uuid.UUID(team) {
+		t.Fatalf("legacy mapping: %v, %v", resource, err)
+	}
+	ids := []uuid.UUID{uuid.UUID(site), uuid.UUID(site)}
+	bindings, err := store.ListSiteBindings(ctx, uuid.UUID(user), uuid.UUID(team), ids)
+	if err != nil || len(bindings) != 1 || bindings[0].Role != auth.SiteOwner {
+		t.Fatalf("legacy bindings: %v, %v", bindings, err)
+	}
+	if err := store.Exec(ctx, "INSERT INTO tenant_archives (tenant_id, archived_at, archived_by) VALUES (?, now(), ?)", team, user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.GetSiteResource(ctx, uuid.UUID(site)); !errors.Is(err, ErrSiteAccessDenied) {
+		t.Fatalf("archived site: %v", err)
+	}
+	if bindings, err := store.ListSiteBindings(ctx, uuid.UUID(user), uuid.UUID(team), ids); err != nil || len(bindings) != 0 {
+		t.Fatalf("archived bindings: %v, %v", bindings, err)
+	}
 }
 
 func TestPersonalAPIClientLosesCurrentActorRights(t *testing.T) {
@@ -224,7 +260,7 @@ func TestPersonalAPIClientManySiteBindingsMatchCurrentRoles(t *testing.T) {
 				t.Fatal(err)
 			}
 			role, err := store.GetSiteRoleForTenant(t.Context(), uuid.UUID(userID), uuid.UUID(siteID), uuid.UUID(teamID))
-			if errors.Is(err, errSiteAccessDenied) {
+			if errors.Is(err, ErrSiteAccessDenied) {
 				continue
 			}
 			if err != nil {

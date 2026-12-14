@@ -367,20 +367,8 @@ func (h *handler) prepareAskAI(w http.ResponseWriter, r *http.Request) (askAIPre
 		http.Error(w, "Ask AI requires a dashboard session", http.StatusForbidden)
 		return prepared, false
 	}
-	site, err := h.ctx.Store.GetSiteByID(r.Context(), siteID)
-	if err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to load Ask AI site", "error", err, "site_id", siteID)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-		return prepared, false
-	}
-	if site == nil {
-		http.Error(w, "Site not found", http.StatusNotFound)
-		return prepared, false
-	}
-	teamID, err := h.ctx.Store.GetSiteTenantID(r.Context(), siteID)
-	if err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to resolve Ask AI team", "error", err, "site_id", siteID)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+	site, teamID, ok := h.askAISite(w, r, siteID)
+	if !ok {
 		return prepared, false
 	}
 	auditCtx := askAIAuditContext{TeamID: teamID, SiteID: siteID, SiteDomain: site.Domain, UserID: userID}
@@ -687,20 +675,8 @@ func (h *handler) prepareAskAIHistory(w http.ResponseWriter, r *http.Request) (a
 		http.Error(w, "Ask AI requires a dashboard session", http.StatusForbidden)
 		return prepared, false
 	}
-	site, err := h.ctx.Store.GetSiteByID(r.Context(), siteID)
-	if err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to load Ask AI history site", "error", err, "site_id", siteID)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-		return prepared, false
-	}
-	if site == nil {
-		http.Error(w, "Site not found", http.StatusNotFound)
-		return prepared, false
-	}
-	teamID, err := h.ctx.Store.GetSiteTenantID(r.Context(), siteID)
-	if err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to resolve Ask AI history team", "error", err, "site_id", siteID)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+	site, teamID, ok := h.askAISite(w, r, siteID)
+	if !ok {
 		return prepared, false
 	}
 	auditCtx := askAIAuditContext{TeamID: teamID, SiteID: siteID, SiteDomain: site.Domain, UserID: userID}
@@ -1113,6 +1089,17 @@ func (h *handler) handleAskAIError(ctx context.Context, w http.ResponseWriter, e
 	}
 }
 
+func (h *handler) askAISite(w http.ResponseWriter, r *http.Request, siteID uuid.UUID) (api.Site, uuid.UUID, bool) {
+	site, teamID, err := h.ctx.Store.GetLiveSite(r.Context(), siteID)
+	if errors.Is(err, database.ErrSiteAccessDenied) {
+		http.Error(w, "Site not found", http.StatusNotFound)
+	} else if err != nil {
+		shared.LoggerFromContext(r.Context()).Error("Failed to load Ask AI site", "error", err, "site_id", siteID)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+	}
+	return site, teamID, err == nil
+}
+
 func (h *handler) askAISiteAccess(ctx context.Context, userID, siteID uuid.UUID) (view, imports bool, err error) {
 	instanceRole, err := h.ctx.Store.GetInstanceRole(ctx, userID)
 	if err != nil {
@@ -1124,16 +1111,12 @@ func (h *handler) askAISiteAccess(ctx context.Context, userID, siteID uuid.UUID)
 
 	siteRole, err := h.ctx.Store.GetSiteRole(ctx, userID, siteID)
 	if err != nil {
-		if isNoAskAISiteAccessError(err) {
+		if errors.Is(err, database.ErrSiteAccessDenied) {
 			return false, false, nil
 		}
 		return false, false, err
 	}
 	return siteRole.HasPermission(authcore.PermSiteView), siteRole.HasPermission(authcore.PermSiteManageData), nil
-}
-
-func isNoAskAISiteAccessError(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "no access to site")
 }
 
 func apiClientAuthFromRequest(r *http.Request) *database.APIClientAuth {

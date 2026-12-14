@@ -208,7 +208,6 @@ func (m *TenantStoreManager) DeleteCurrentAccount(ctx context.Context, userID uu
 		}
 	}
 	s.invalidateInstanceRole(userID)
-	s.invalidateAllSiteRolesForUser(userID)
 	return s.setAccountDeletionPhase(ctx, attemptID, sessionID, "complete")
 }
 

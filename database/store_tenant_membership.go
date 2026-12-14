@@ -157,7 +157,6 @@ func (s *Store) AddTeamMember(ctx context.Context, tenantID, userID uuid.UUID, r
 	if err != nil {
 		return fmt.Errorf("could not add tenant member: %w", err)
 	}
-	s.invalidateAllSiteRolesForUser(userID)
 
 	return nil
 }
@@ -225,7 +224,6 @@ func (s *Store) UpdateTeamMemberRole(ctx context.Context, teamID, actorID, targe
 	if err != nil {
 		return "", err
 	}
-	s.invalidateAllSiteRolesForUser(targetID)
 	return previous, nil
 }
 
@@ -451,7 +449,6 @@ func (s *Store) AcceptTeamInvitesByEmail(ctx context.Context, email string, user
 	if err != nil {
 		return nil, err
 	}
-	s.invalidateAllSiteRolesForUser(userID)
 
 	return accepted, nil
 }
@@ -500,7 +497,6 @@ func (s *Store) AcceptInviteWithPassword(ctx context.Context, token string, newH
 		restorePasswordResetToken(s, token, entry)
 		return "", uuid.Nil, nil, err
 	}
-	s.invalidateAllSiteRolesForUser(userID)
 	return email, userID, accepted, nil
 }
 
@@ -534,7 +530,6 @@ func (s *Store) AcceptInviteForAuthenticatedUser(ctx context.Context, token stri
 		restorePasswordResetToken(s, token, entry)
 		return "", nil, err
 	}
-	s.invalidateAllSiteRolesForUser(userID)
 	return inviteEmail, accepted, nil
 }
 
@@ -646,7 +641,6 @@ func (s *Store) AcceptTeamInviteForSSO(ctx context.Context, token string, teamID
 	if token == "" {
 		s.deletePasswordResetTokenForEmail(accepted.Email)
 	}
-	s.invalidateAllSiteRolesForUser(userID)
 	return accepted, nil
 }
 
@@ -806,7 +800,6 @@ func (s *Store) removeTeamMember(ctx context.Context, tenantID, userID uuid.UUID
 	if err != nil {
 		return err
 	}
-	s.invalidateAllSiteRolesForUser(userID)
 	return nil
 }
 
@@ -890,7 +883,6 @@ func (s *Store) LeaveTeam(ctx context.Context, tenantID, userID uuid.UUID) (uuid
 	if err != nil {
 		return uuid.Nil, err
 	}
-	s.invalidateAllSiteRolesForUser(userID)
 
 	return nextActiveTenantID, nil
 }
@@ -955,8 +947,6 @@ func (s *Store) TransferTeamOwnership(ctx context.Context, tenantID, actorID, ta
 	if err != nil {
 		return err
 	}
-	s.invalidateAllSiteRolesForUser(actorID)
-	s.invalidateAllSiteRolesForUser(targetUserID)
 	return nil
 }
 

@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
-	stdUUID "uuid"
 
 	"github.com/google/uuid"
 
@@ -261,7 +260,7 @@ func (h *handler) handleGetSites() http.HandlerFunc {
 		)
 		switch {
 		case grant != nil:
-			sites, err = h.ctx.Store.ListSitesForTenant(r.Context(), uuid.UUID(grant.TeamID))
+			sites, err = h.ctx.ListOAuthSites(r.Context(), grant, h.ctx.OAuthProvider.Resource("api"), "sites:read")
 		case userID != uuid.Nil:
 			sites, err = h.ctx.Store.GetSites(r.Context(), userID)
 		case apiClientAuth != nil && apiClientAuth.TenantID != uuid.Nil:
@@ -276,15 +275,6 @@ func (h *handler) handleGetSites() http.HandlerFunc {
 			return
 		}
 
-		if grant != nil {
-			filtered := make([]api.Site, 0, len(sites))
-			for _, site := range sites {
-				if h.ctx.AuthorizeOAuthSite(r.Context(), grant, stdUUID.UUID(site.ID), h.ctx.OAuthProvider.Resource("api"), "sites:read", authcore.PermSiteView) == nil {
-					filtered = append(filtered, site)
-				}
-			}
-			sites = filtered
-		}
 		if apiClientAuth != nil {
 			filtered := make([]api.Site, 0, len(sites))
 			for _, site := range sites {

@@ -252,6 +252,43 @@ func newSharedTestStore(t *testing.T) *database.Store {
 	return testdb.Shared(t)
 }
 
+func TestAgentApprovalFollowsCurrentSiteOwnership(t *testing.T) {
+	store := newSharedTestStore(t)
+	ctx := t.Context()
+	user, err := store.CreateUser(ctx, "agent-site@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, err := store.CreateSite(ctx, user, "agent-site.example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Warm the separate ingestion cache, then simulate another writer.
+	previous, err := store.GetSiteTenantID(ctx, site.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := store.CreateTenant(ctx, user, "New team", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Exec(ctx, "UPDATE site_tenants SET tenant_id = ? WHERE site_id = ?", team.ID, site.ID); err != nil {
+		t.Fatal(err)
+	}
+	app := &Context{Store: store}
+	r := sitePermissionRequest(user, site.ID)
+	r.Header.Set("X-HitKeep-Agent", "test")
+	r.Header.Set("X-HitKeep-Agent-Team", previous.String())
+	w := httptest.NewRecorder()
+	if app.checkAgentSiteTeam(w, r) || w.Code != http.StatusConflict {
+		t.Fatal("stale team approval survived a site transfer")
+	}
+	r.Header.Set("X-HitKeep-Agent-Team", team.ID.String())
+	if !app.checkAgentSiteTeam(httptest.NewRecorder(), r) {
+		t.Fatal("current team approval refused")
+	}
+}
+
 func TestRequireActiveTeamCapabilityAgentContext(t *testing.T) {
 	store := newSharedTestStore(t)
 	user, err := store.CreateUser(t.Context(), "agent-team-owner@example.test", "hash")

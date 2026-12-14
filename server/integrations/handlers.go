@@ -73,7 +73,7 @@ func (h *handler) sites(w http.ResponseWriter, r *http.Request) {
 	if grant == nil {
 		return
 	}
-	sites, err := h.ctx.Store.ListSitesForTenant(r.Context(), googleuuid.UUID(grant.TeamID))
+	sites, err := h.ctx.ListOAuthSites(r.Context(), grant, h.ctx.OAuthProvider.Resource("api"), oauth.ScopeSitesRead)
 	if err != nil {
 		response(w, http.StatusServiceUnavailable, map[string]string{"error": "unavailable"})
 		return
@@ -81,9 +81,6 @@ func (h *handler) sites(w http.ResponseWriter, r *http.Request) {
 	result := make([]api.IntegrationSite, 0, len(grant.SiteIDs))
 	for _, site := range sites {
 		siteID := uuid.UUID(site.ID)
-		if err := h.ctx.AuthorizeOAuthSite(r.Context(), grant, siteID, h.ctx.OAuthProvider.Resource("api"), oauth.ScopeSitesRead, auth.PermSiteView); err != nil {
-			continue
-		}
 		result = append(result, api.IntegrationSite{ID: siteID, Domain: site.Domain})
 	}
 	response(w, http.StatusOK, result)

@@ -13,9 +13,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	lru "github.com/hashicorp/golang-lru/v2/expirable"
+	"golang.org/x/sync/singleflight"
 
 	"hitkeep/api"
+	"hitkeep/internal/ttlcache"
 	json "hitkeep/jsonapi"
 )
 
@@ -49,7 +50,8 @@ type TenantStoreManager struct {
 
 	// recentSyncs suppresses repeated mirror syncs on the ingest path;
 	// explicit SyncSite calls bypass it and force a refresh.
-	recentSyncs *lru.LRU[siteSyncKey, struct{}]
+	recentSyncs *ttlcache.Cache[siteSyncKey, struct{}]
+	siteSyncs   singleflight.Group
 
 	// HTTP and scheduled workers share the same manager.
 	searchConsoleImports sync.Map // mapping revision -> struct{}
@@ -101,7 +103,7 @@ func NewTenantStoreManager(shared *Store, basePath string, opts ...TenantStoreMa
 		logger:          shared.logger,
 		stores:          make(map[uuid.UUID]*Store),
 		attachedAliases: make(map[uuid.UUID]string),
-		recentSyncs:     lru.NewLRU[siteSyncKey, struct{}](siteSyncMemoSize, nil, siteSyncMemoTTL),
+		recentSyncs:     ttlcache.New[siteSyncKey, struct{}](siteSyncMemoSize, siteSyncMemoTTL),
 		fatalErrors:     make(chan error, 1),
 	}
 	for _, opt := range opts {
@@ -279,14 +281,31 @@ func (m *TenantStoreManager) ResolveSiteStore(ctx context.Context, siteID uuid.U
 	// Ingest resolves the same sites continuously; memoize the mirror sync
 	// instead of re-running it per message.
 	key := siteSyncKey{siteID: siteID, tenantID: tenantID}
-	if _, ok := m.recentSyncs.Get(key); !ok {
-		if err := m.syncSiteTenantData(ctx, siteID, tenantID); err != nil {
-			return nil, uuid.Nil, err
-		}
-		m.recentSyncs.Add(key, struct{}{})
+	if _, ok := m.recentSyncs.Get(key); ok {
+		return store, tenantID, nil
 	}
 
-	return store, tenantID, nil
+	// A burst at expiry needs only one refresh for this owner. A transfer
+	// must never join a refresh of the previous tenant's mirror.
+	refreshed := m.siteSyncs.DoChan(tenantID.String()+"/"+siteID.String(), func() (any, error) {
+		if _, ok := m.recentSyncs.Get(key); ok {
+			return nil, nil
+		}
+		if err := m.syncSiteTenantData(ctx, siteID, tenantID); err != nil {
+			return nil, err
+		}
+		m.recentSyncs.Add(key, struct{}{})
+		return nil, nil
+	})
+	select {
+	case <-ctx.Done():
+		return nil, uuid.Nil, ctx.Err()
+	case result := <-refreshed:
+		if result.Err != nil {
+			return nil, uuid.Nil, result.Err
+		}
+		return store, tenantID, nil
+	}
 }
 
 // GetUserOnboarding keeps account and team progress on the control plane but

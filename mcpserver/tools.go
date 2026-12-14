@@ -61,7 +61,8 @@ func (s *service) resolveSite(ctx context.Context, siteID uuid.UUID) (analyticst
 		return analyticstools.Site{}, errForbidden
 	}
 
-	teamID, err := s.store.GetSiteTenantID(ctx, siteID)
+	resource, err := s.store.GetSiteResource(ctx, stdUUID.UUID(siteID))
+	teamID := uuid.UUID(resource.TeamID)
 	if err != nil || (authz.TenantID != uuid.Nil && authz.TenantID != teamID) {
 		return analyticstools.Site{}, errForbidden
 	}

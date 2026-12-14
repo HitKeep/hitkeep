@@ -11,13 +11,13 @@ import (
 	stduuid "uuid"
 
 	"github.com/google/uuid"
-	lru "github.com/hashicorp/golang-lru/v2/expirable"
 	"golang.org/x/time/rate"
 
 	"hitkeep/api"
 	"hitkeep/blocking"
 	"hitkeep/database"
 	queue "hitkeep/ingest"
+	"hitkeep/internal/ttlcache"
 	json "hitkeep/jsonapi"
 	"hitkeep/server/shared"
 )
@@ -33,13 +33,13 @@ const (
 
 type visibleTimeQuota struct {
 	mu     sync.Mutex
-	sites  *lru.LRU[uuid.UUID, *rate.Limiter]
+	sites  *ttlcache.Cache[uuid.UUID, *rate.Limiter]
 	global *rate.Limiter
 }
 
 func newVisibleTimeQuota() *visibleTimeQuota {
 	return &visibleTimeQuota{
-		sites:  lru.NewLRU[uuid.UUID, *rate.Limiter](10_000, nil, 3*time.Minute),
+		sites:  ttlcache.New[uuid.UUID, *rate.Limiter](10_000, 3*time.Minute),
 		global: rate.NewLimiter(visibleTimeGlobalRate, visibleTimeGlobalBurst),
 	}
 }

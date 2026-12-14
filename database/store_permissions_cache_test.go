@@ -48,7 +48,7 @@ func TestGetInstanceRoleCacheInvalidatedOnUpdate(t *testing.T) {
 	}
 }
 
-func TestGetSiteRoleCacheInvalidatedOnActiveTenantSwitch(t *testing.T) {
+func TestGetSiteRoleFollowsActiveTenantSwitch(t *testing.T) {
 	t.Parallel()
 	store := setupTenantStore(t)
 	ctx := context.Background()
@@ -105,44 +105,5 @@ func TestGetSiteRoleCacheInvalidatedOnActiveTenantSwitch(t *testing.T) {
 	}
 	if role != auth.SiteOwner {
 		t.Fatalf("expected custom tenant site owner role, got %q", role)
-	}
-}
-
-func TestInvalidateAllSiteRolesForUserClearsOnlyTargetUser(t *testing.T) {
-	t.Parallel()
-	store := setupTenantStore(t)
-
-	userID := uuid.New()
-	otherUserID := uuid.New()
-	firstSiteID := uuid.New()
-	secondSiteID := uuid.New()
-	otherSiteID := uuid.New()
-
-	store.cacheSiteRole(userID, firstSiteID, auth.SiteOwner)
-	store.cacheSiteRole(userID, secondSiteID, auth.SiteViewer)
-	store.cacheSiteRole(otherUserID, otherSiteID, auth.SiteAdmin)
-
-	if _, ok := store.getCachedSiteRole(userID, firstSiteID); !ok {
-		t.Fatal("expected first cached site role for user")
-	}
-	if _, ok := store.getCachedSiteRole(userID, secondSiteID); !ok {
-		t.Fatal("expected second cached site role for user")
-	}
-	if _, ok := store.getCachedSiteRole(otherUserID, otherSiteID); !ok {
-		t.Fatal("expected cached site role for other user")
-	}
-
-	store.invalidateAllSiteRolesForUser(userID)
-
-	if _, ok := store.getCachedSiteRole(userID, firstSiteID); ok {
-		t.Fatal("expected first site role to be invalidated for user")
-	}
-	if _, ok := store.getCachedSiteRole(userID, secondSiteID); ok {
-		t.Fatal("expected second site role to be invalidated for user")
-	}
-	if role, ok := store.getCachedSiteRole(otherUserID, otherSiteID); !ok {
-		t.Fatal("expected other user's site role to remain cached")
-	} else if role != auth.SiteAdmin {
-		t.Fatalf("expected other user's site role %q, got %q", auth.SiteAdmin, role)
 	}
 }

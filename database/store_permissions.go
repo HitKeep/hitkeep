@@ -114,7 +114,7 @@ func (s *Store) GetSiteRole(ctx context.Context, userID uuid.UUID, siteID uuid.U
 	if err != nil {
 		return "", fmt.Errorf("failed to resolve active tenant: %w", err)
 	}
-	return s.getSiteRoleForTenant(ctx, stduuid.UUID(userID), stduuid.UUID(siteID), stduuid.UUID(activeTenantID))
+	return s.GetSiteRoleForTenant(ctx, stduuid.UUID(userID), stduuid.UUID(siteID), stduuid.UUID(activeTenantID))
 }
 
 // AddSiteMember grants a user access to a site.
@@ -156,7 +156,6 @@ func (s *Store) addSiteMemberAccess(ctx context.Context, siteID uuid.UUID, userI
 	if err != nil {
 		return fmt.Errorf("failed to add site member: %w", err)
 	}
-	s.invalidateSiteRole(userID, siteID)
 
 	// Audit log
 	_, _ = s.db.ExecContext(ctx,
@@ -188,7 +187,6 @@ func (s *Store) RemoveSiteMember(ctx context.Context, siteID uuid.UUID, userID u
 	if err != nil {
 		return fmt.Errorf("failed to remove member: %w", err)
 	}
-	s.invalidateSiteRole(userID, siteID)
 
 	// Audit log
 	_, _ = s.db.ExecContext(ctx,

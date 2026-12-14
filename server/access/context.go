@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"fmt"
+	stduuid "uuid"
 
 	"github.com/google/uuid"
 
@@ -33,11 +34,11 @@ func (b Builder) ForUserSites(ctx context.Context, userID uuid.UUID, sites []api
 		return api.PermissionContext{}, fmt.Errorf("get instance role: %w", err)
 	}
 
-	siteRoles, siteCapabilities, err := b.siteAccess(ctx, userID, sites, instanceRole)
+	activeTeamID, activeTeamRole := b.activeTeamContext(ctx, userID)
+	siteRoles, siteCapabilities, err := b.siteAccess(ctx, userID, activeTeamID, sites, instanceRole)
 	if err != nil {
 		return api.PermissionContext{}, err
 	}
-	activeTeamID, activeTeamRole := b.activeTeamContext(ctx, userID)
 	var activeTeamIDValue *uuid.UUID
 	if activeTeamID != uuid.Nil {
 		activeTeamIDValue = &activeTeamID
@@ -64,20 +65,32 @@ func (b Builder) canCreateTeams(ctx context.Context, userID uuid.UUID) bool {
 	return b.Limits.CanCreateTeam(ctx, userID) == nil
 }
 
-func (b Builder) siteAccess(ctx context.Context, userID uuid.UUID, sites []api.Site, instanceRole authcore.InstanceRole) (map[string]string, map[string][]string, error) {
-	siteRoles := map[string]string{}
-	siteCapabilities := map[string][]string{}
-	for _, site := range sites {
-		role, err := b.Store.GetSiteRole(ctx, userID, site.ID)
-		if err != nil {
-			if !instanceRole.HasPermission(authcore.PermInstanceViewAllSites) {
-				return nil, nil, fmt.Errorf("resolve site role %s: %w", site.ID, err)
+func (b Builder) siteAccess(ctx context.Context, userID, teamID uuid.UUID, sites []api.Site, instanceRole authcore.InstanceRole) (map[string]string, map[string][]string, error) {
+	ids := make([]stduuid.UUID, len(sites))
+	for i, site := range sites {
+		ids[i] = stduuid.UUID(site.ID)
+	}
+	bindings, err := b.Store.ListSiteBindings(ctx, stduuid.UUID(userID), stduuid.UUID(teamID), ids)
+	if err != nil {
+		return nil, nil, fmt.Errorf("resolve site roles: %w", err)
+	}
+
+	siteRoles := make(map[string]string, len(bindings))
+	siteCapabilities := make(map[string][]string, len(bindings))
+	for _, binding := range bindings {
+		id := binding.Site.ID.String()
+		siteRoles[id] = string(binding.Role)
+		siteCapabilities[id] = authcore.SiteCapabilities(binding.Role)
+	}
+
+	// Operators may see sites without a direct role. Never manufacture a
+	// grant for them or silently accept a missing role for a regular user.
+	if !instanceRole.HasPermission(authcore.PermInstanceViewAllSites) {
+		for _, site := range sites {
+			if _, ok := siteRoles[site.ID.String()]; !ok {
+				return nil, nil, fmt.Errorf("resolve site role %s: %w", site.ID, database.ErrSiteAccessDenied)
 			}
-			continue
 		}
-		siteID := site.ID.String()
-		siteRoles[siteID] = string(role)
-		siteCapabilities[siteID] = authcore.SiteCapabilities(role)
 	}
 	return siteRoles, siteCapabilities, nil
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	stduuid "uuid"
 
 	"github.com/google/uuid"
 
@@ -82,64 +83,33 @@ func (c *Context) RequirePermission(perm auth.Permission) func(http.HandlerFunc)
 				return
 			}
 
-			// API clients need an explicit site grant for every site-scoped route.
-			if isSitePermission(perm) && apiClientAuth != nil {
+			// This adapter allows instance fallback. API clients must first
+			// have a current site grant, even if the instance role suffices.
+			instanceAllowed := instanceRole.HasPermission(perm)
+			if isSitePermission(perm) && (apiClientAuth != nil || !instanceAllowed) {
 				siteID, err := siteIDFromRequest(r)
 				if err != nil {
 					http.Error(w, err.Error(), http.StatusBadRequest)
 					return
 				}
-
-				siteRole, err := c.resolveSiteRole(r.Context(), userID, apiClientAuth, siteID)
+				ctx, ok, err := c.sitePermissionContext(r.Context(), userID, apiClientAuth, instanceRole, siteID, perm)
 				if err != nil {
 					http.Error(w, "Access denied", http.StatusForbidden)
 					return
 				}
-
-				if siteRole.HasPermission(perm) {
-					ctx := context.WithValue(r.Context(), PermissionKey, PermissionContext{
-						UserID:       userID,
-						InstanceRole: instanceRole,
-						SiteRole:     siteRole,
-					})
+				if ok {
 					next(w, r.WithContext(ctx))
 					return
 				}
 			}
 
-			// Check instance-level permission for human sessions and instance-scoped API routes.
-			if instanceRole.HasPermission(perm) {
+			if instanceAllowed {
 				ctx := context.WithValue(r.Context(), PermissionKey, PermissionContext{
 					UserID:       userID,
 					InstanceRole: instanceRole,
 				})
 				next(w, r.WithContext(ctx))
 				return
-			}
-
-			// For site-level human-session permissions, check site role after instance role.
-			if isSitePermission(perm) {
-				siteID, err := siteIDFromRequest(r)
-				if err != nil {
-					http.Error(w, err.Error(), http.StatusBadRequest)
-					return
-				}
-
-				siteRole, err := c.resolveSiteRole(r.Context(), userID, apiClientAuth, siteID)
-				if err != nil {
-					http.Error(w, "Access denied", http.StatusForbidden)
-					return
-				}
-
-				if siteRole.HasPermission(perm) {
-					ctx := context.WithValue(r.Context(), PermissionKey, PermissionContext{
-						UserID:       userID,
-						InstanceRole: instanceRole,
-						SiteRole:     siteRole,
-					})
-					next(w, r.WithContext(ctx))
-					return
-				}
 			}
 
 			http.Error(w, "Forbidden", http.StatusForbidden)
@@ -330,12 +300,12 @@ func (c *Context) checkAgentSiteTeam(w http.ResponseWriter, r *http.Request) boo
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return false
 	}
-	team, err := c.Store.GetSiteTenantID(r.Context(), id)
+	resource, err := c.Store.GetSiteResource(r.Context(), stduuid.UUID(id))
 	if err != nil {
 		http.Error(w, "Access denied", http.StatusForbidden)
 		return false
 	}
-	return CheckAgentTeam(w, r, team)
+	return CheckAgentTeam(w, r, uuid.UUID(resource.TeamID))
 }
 
 func isSitePermission(perm auth.Permission) bool {
@@ -358,28 +328,21 @@ func (c *Context) resolveInstanceRole(ctx context.Context, userID uuid.UUID, api
 }
 
 func (c *Context) resolveSiteRole(ctx context.Context, userID uuid.UUID, apiClientAuth *database.APIClientAuth, siteID uuid.UUID) (auth.SiteRole, error) {
-	var siteRole auth.SiteRole
-	if userID != uuid.Nil {
-		var err error
-		siteRole, err = c.Store.GetSiteRole(ctx, userID, siteID)
-		if err != nil {
-			return "", err
-		}
+	if apiClientAuth == nil {
+		return c.Store.GetSiteRole(ctx, userID, siteID)
 	}
-
-	if apiClientAuth != nil {
-		delegatedRole, ok := apiClientAuth.SiteRoles[siteID]
-		if !ok {
-			return "", fmt.Errorf("api client is not allowed for site %s", siteID)
-		}
-		if userID == uuid.Nil {
-			siteRole = delegatedRole
-		} else {
-			siteRole = auth.MinSiteRole(siteRole, delegatedRole)
-		}
+	delegated, ok := apiClientAuth.SiteRoles[siteID]
+	if !ok {
+		return "", fmt.Errorf("api client is not allowed for site %s", siteID)
 	}
-
-	return siteRole, nil
+	if userID == uuid.Nil {
+		return delegated, nil
+	}
+	current, err := c.Store.GetSiteRole(ctx, userID, siteID)
+	if err != nil {
+		return "", err
+	}
+	return auth.MinSiteRole(current, delegated), nil
 }
 
 func siteIDFromRequest(r *http.Request) (uuid.UUID, error) {

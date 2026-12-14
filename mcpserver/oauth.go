@@ -11,7 +11,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"hitkeep/analyticstools"
-	"hitkeep/api"
 	"hitkeep/auth"
 	"hitkeep/oauth"
 	"hitkeep/server/shared"
@@ -115,15 +114,13 @@ func (s *service) resolveOAuthSite(ctx context.Context, grant *auth.OAuthGrant, 
 }
 
 func (s *service) listOAuthSites(ctx context.Context, grant *auth.OAuthGrant) (*mcp.CallToolResult, listSitesOutput, error) {
-	sites, err := s.store.ListSitesForTenant(ctx, legacyuuid.UUID(grant.TeamID))
+	if !hasMCPScopes(grant) {
+		return nil, listSitesOutput{}, errForbidden
+	}
+	boundary := shared.Context{Store: s.store}
+	sites, err := boundary.ListOAuthSites(ctx, grant, s.oauthAudience(), oauth.ScopeAnalyticsRead)
 	if err != nil {
 		return nil, listSitesOutput{}, err
 	}
-	filtered := make([]api.Site, 0, len(sites))
-	for _, site := range sites {
-		if s.authorizeOAuthSite(ctx, grant, uuid.UUID(site.ID)) == nil {
-			filtered = append(filtered, site)
-		}
-	}
-	return nil, listSitesOutput{Sites: toMCPSites(filtered)}, nil
+	return nil, listSitesOutput{Sites: toMCPSites(sites)}, nil
 }

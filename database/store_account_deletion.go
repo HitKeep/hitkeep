@@ -192,7 +192,6 @@ func (s *Store) removePersonalAccount(ctx context.Context, userID uuid.UUID, cho
 		return fmt.Errorf("remove personal account parent: %w", err)
 	}
 	s.invalidateInstanceRole(userID)
-	s.invalidateAllSiteRolesForUser(userID)
 	return nil
 }
 

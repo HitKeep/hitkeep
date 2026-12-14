@@ -7,9 +7,9 @@ import (
 
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
-	lru "github.com/hashicorp/golang-lru/v2/expirable"
 
 	"hitkeep/database"
+	"hitkeep/internal/ttlcache"
 )
 
 const (
@@ -102,14 +102,14 @@ type AuthStateStore struct {
 	nativeEmailReturns      map[[32]byte]nativeEmailReturn
 	nativeRequests          map[[32]byte]NativeAuthRequest
 	nativeCodes             map[[32]byte][32]byte
-	pendingTOTP             *lru.LRU[uuid.UUID, PendingTOTPSetup]
-	passkeyRegistrations    *lru.LRU[uuid.UUID, PasskeyRegistrationChallenge]
-	mfaEmailLinks           *lru.LRU[uuid.UUID, MFAEmailLink]
-	googleSearchConsole     *lru.LRU[uuid.UUID, GoogleSearchConsoleOAuthState]
-	ssoOAuth                *lru.LRU[uuid.UUID, SSOOAuthState]
-	socialOAuth             *lru.LRU[uuid.UUID, SocialOAuthState]
-	socialCompletions       *lru.LRU[uuid.UUID, SocialCompletion]
-	socialPOSTReceipts      *lru.LRU[uuid.UUID, SocialPOSTReceipt]
+	pendingTOTP             *ttlcache.Cache[uuid.UUID, PendingTOTPSetup]
+	passkeyRegistrations    *ttlcache.Cache[uuid.UUID, PasskeyRegistrationChallenge]
+	mfaEmailLinks           *ttlcache.Cache[uuid.UUID, MFAEmailLink]
+	googleSearchConsole     *ttlcache.Cache[uuid.UUID, GoogleSearchConsoleOAuthState]
+	ssoOAuth                *ttlcache.Cache[uuid.UUID, SSOOAuthState]
+	socialOAuth             *ttlcache.Cache[uuid.UUID, SocialOAuthState]
+	socialCompletions       *ttlcache.Cache[uuid.UUID, SocialCompletion]
+	socialPOSTReceipts      *ttlcache.Cache[uuid.UUID, SocialPOSTReceipt]
 	socialPOSTMu            sync.Mutex
 	ssoOAuthMu              sync.Mutex
 	socialOAuthMu           sync.Mutex
@@ -118,8 +118,8 @@ type AuthStateStore struct {
 
 	mfaResumes              map[uuid.UUID]mfaResume
 	loginChallengesMu       sync.Mutex
-	loginChallenges         *lru.LRU[uuid.UUID, database.LoginChallenge]
-	loginChallengeIDsByUser *lru.LRU[uuid.UUID, map[uuid.UUID]struct{}]
+	loginChallenges         *ttlcache.Cache[uuid.UUID, database.LoginChallenge]
+	loginChallengeIDsByUser *ttlcache.Cache[uuid.UUID, map[uuid.UUID]struct{}]
 }
 
 func NewAuthStateStore() *AuthStateStore {
@@ -129,18 +129,17 @@ func NewAuthStateStore() *AuthStateStore {
 		nativeEmailReturns:      make(map[[32]byte]nativeEmailReturn),
 		nativeRequests:          make(map[[32]byte]NativeAuthRequest),
 		nativeCodes:             make(map[[32]byte][32]byte),
-		pendingTOTP:             lru.NewLRU[uuid.UUID, PendingTOTPSetup](authStateCacheSize, nil, pendingTOTPSetupTTL),
-		passkeyRegistrations:    lru.NewLRU[uuid.UUID, PasskeyRegistrationChallenge](authStateCacheSize, nil, passkeyRegistrationTTL),
-		mfaEmailLinks:           lru.NewLRU[uuid.UUID, MFAEmailLink](authStateCacheSize, nil, passkeyLoginChallengeTTL),
-		googleSearchConsole:     lru.NewLRU[uuid.UUID, GoogleSearchConsoleOAuthState](authStateCacheSize, nil, googleSearchConsoleOAuthStateTTL),
-		ssoOAuth:                lru.NewLRU[uuid.UUID, SSOOAuthState](authStateCacheSize, nil, ssoOAuthStateTTL),
-		socialOAuth:             lru.NewLRU[uuid.UUID, SocialOAuthState](authStateCacheSize, nil, socialOAuthStateTTL),
-		socialCompletions:       lru.NewLRU[uuid.UUID, SocialCompletion](authStateCacheSize, nil, socialCompletionTTL),
-		socialPOSTReceipts:      lru.NewLRU[uuid.UUID, SocialPOSTReceipt](authStateCacheSize, nil, 90*time.Second),
-		loginChallenges:         lru.NewLRU[uuid.UUID, database.LoginChallenge](authStateCacheSize, nil, passkeyLoginChallengeTTL),
-		loginChallengeIDsByUser: lru.NewLRU[uuid.UUID, map[uuid.UUID]struct{}](
+		pendingTOTP:             ttlcache.New[uuid.UUID, PendingTOTPSetup](authStateCacheSize, pendingTOTPSetupTTL),
+		passkeyRegistrations:    ttlcache.New[uuid.UUID, PasskeyRegistrationChallenge](authStateCacheSize, passkeyRegistrationTTL),
+		mfaEmailLinks:           ttlcache.New[uuid.UUID, MFAEmailLink](authStateCacheSize, passkeyLoginChallengeTTL),
+		googleSearchConsole:     ttlcache.New[uuid.UUID, GoogleSearchConsoleOAuthState](authStateCacheSize, googleSearchConsoleOAuthStateTTL),
+		ssoOAuth:                ttlcache.New[uuid.UUID, SSOOAuthState](authStateCacheSize, ssoOAuthStateTTL),
+		socialOAuth:             ttlcache.New[uuid.UUID, SocialOAuthState](authStateCacheSize, socialOAuthStateTTL),
+		socialCompletions:       ttlcache.New[uuid.UUID, SocialCompletion](authStateCacheSize, socialCompletionTTL),
+		socialPOSTReceipts:      ttlcache.New[uuid.UUID, SocialPOSTReceipt](authStateCacheSize, 90*time.Second),
+		loginChallenges:         ttlcache.New[uuid.UUID, database.LoginChallenge](authStateCacheSize, passkeyLoginChallengeTTL),
+		loginChallengeIDsByUser: ttlcache.New[uuid.UUID, map[uuid.UUID]struct{}](
 			authStateCacheSize,
-			nil,
 			passkeyLoginChallengeTTL,
 		),
 	}

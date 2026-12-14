@@ -12,8 +12,9 @@ import (
 	"strings"
 	"time"
 
-	lru "github.com/hashicorp/golang-lru/v2/expirable"
 	"golang.org/x/sync/singleflight"
+
+	"hitkeep/internal/ttlcache"
 )
 
 const (
@@ -23,11 +24,10 @@ const (
 
 type Docs struct {
 	base       *url.URL
-	ttl        time.Duration
 	httpClient *http.Client
 
 	fetches singleflight.Group
-	pages   *lru.LRU[string, DocPage]
+	pages   *ttlcache.Cache[string, DocPage]
 }
 
 type DocPage struct {
@@ -68,7 +68,6 @@ func NewDocs(baseURL string, ttl time.Duration) *Docs {
 	}
 	return &Docs{
 		base: parsed,
-		ttl:  ttl,
 		httpClient: &http.Client{
 			Timeout: 10 * time.Second,
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -78,7 +77,7 @@ func NewDocs(baseURL string, ttl time.Duration) *Docs {
 				return nil
 			},
 		},
-		pages: lru.NewLRU[string, DocPage](maxDocCacheEntries, nil, ttl),
+		pages: ttlcache.New[string, DocPage](maxDocCacheEntries, ttl),
 	}
 }
 

@@ -318,7 +318,6 @@ func (s *Store) ResolveSSOUser(ctx context.Context, input ResolveSSOUserInput) (
 	if err != nil {
 		return ResolveSSOUserResult{}, err
 	}
-	s.invalidateAllSiteRolesForUser(result.UserID)
 	return result, nil
 }
 

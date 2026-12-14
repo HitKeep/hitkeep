@@ -2,8 +2,8 @@ package access
 
 import (
 	"context"
+	"errors"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -110,7 +110,7 @@ func TestBuilderForUserSitesRejectsUnrelatedSiteWithoutInstanceVisibility(t *tes
 	}
 
 	_, err = (Builder{Store: store}).ForUserSites(ctx, memberID, []api.Site{{ID: site.ID, Domain: site.Domain}})
-	if err == nil || !strings.Contains(err.Error(), "resolve site role") {
+	if !errors.Is(err, database.ErrSiteAccessDenied) {
 		t.Fatalf("expected site role resolution error, got %v", err)
 	}
 }
