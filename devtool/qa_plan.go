@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	qaPlannerVersion = "2"
+	qaPlannerVersion = "3"
 	qaCatalogVersion = "2"
 )
 
@@ -45,7 +45,10 @@ func classifyChangedPath(path string) ([]string, bool) {
 		return []string{changeDatabase}, true
 	case strings.HasPrefix(path, "mcpserver/") || strings.HasPrefix(path, "analyticstools/") || strings.HasPrefix(path, "skills/") || path == "server.json" || path == "tests/scripts/mcp-audit.sh":
 		return []string{changeProductionMCP}, true
-	case strings.HasPrefix(path, "devtool/") || strings.HasPrefix(path, "cmd/hk/") || path == "hk" || strings.HasPrefix(path, ".agents/"):
+	case path == "skills-lock.json" || (strings.HasPrefix(path, ".agents/skills/") &&
+		(strings.HasSuffix(path, ".md") || strings.HasSuffix(path, "/.claude-plugin/plugin.json"))):
+		return []string{changeDocumentation}, true
+	case strings.HasPrefix(path, "devtool/") || strings.HasPrefix(path, "cmd/hk/") || path == "hk" || path == "orca.yaml" || strings.HasPrefix(path, ".agents/"):
 		return []string{changeDeveloper}, true
 	case strings.HasPrefix(path, "api/") || strings.Contains(path, "openapi"):
 		return []string{changeAPI}, true

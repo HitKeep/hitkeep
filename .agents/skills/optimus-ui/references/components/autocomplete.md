@@ -78,7 +78,7 @@ export class AutocompleteDropdownDemo {
 
 ## Objects
 
-AutoComplete can also work with objects using the optionLabel property that defines the label to display as a suggestion. The value passed to the model would still be the object instance of a suggestion. Here is an example with a Country object that has name and code fields such as &#123;name: "United States", code:"USA"&#125; .
+AutoComplete can also work with objects using the optionLabel property that defines the label to display as a suggestion. The value passed to the model would still be the object instance of a suggestion. Here is an example with a Country object that has name and code fields such as &#123;name: "United States", code:"USA"&#125; . When optionLabel resolves to null or undefined for a selected object, the input is displayed empty.
 
 ```typescript
 import { Component, OnInit, inject } from '@angular/core';
@@ -1023,7 +1023,7 @@ AutoComplete is an input component that provides real-time suggestions when bein
 | `optionDisabled` | `string \| ((item: T) => string) \| undefined` | - | Property name or getter function to use as the disabled flag of an option, defaults to false when not defined. |
 | `optionGroupChildren` | `string \| undefined` | `'items'` | Name of the options field of an option group. |
 | `optionGroupLabel` | `string \| undefined` | `'label'` | Name of the label field of an option group. |
-| `optionLabel` | `string \| ((item: T) => string) \| undefined` | - | Property name or getter function to use as the label of an option. |
+| `optionLabel` | `string \| ((item: T) => string) \| undefined` | - | Property name or getter function to use as the label of an option. If it resolves to null or undefined for a selected object, the input is rendered empty. |
 | `optionValue` | `string \| ((item: T) => string) \| undefined` | - | Property name or getter function to use as the value of an option. |
 | `overlayOptions` | `OverlayOptions \| undefined` | - | Options for the overlay element. |
 | `panelStyle` | `{ [klass: string]: any; } \| null \| undefined` | - | Inline style of the overlay panel element. |

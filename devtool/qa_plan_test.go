@@ -60,6 +60,21 @@ func TestUnknownPathRequiresDecision(t *testing.T) {
 	}
 }
 
+func TestSkillGuidanceSelectsDocumentationOnly(t *testing.T) {
+	for path, want := range map[string]string{
+		".agents/skills/hitkeep-qa/SKILL.md":                       changeDocumentation,
+		".agents/skills/hitkeep-development/references/product.md": changeDocumentation,
+		".agents/skills/go/.claude-plugin/plugin.json":             changeDocumentation,
+		"skills-lock.json":                        changeDocumentation,
+		".agents/skills/example/scripts/check.sh": changeDeveloper,
+	} {
+		areas, known := classifyChangedPath(path)
+		if !known || !slices.Equal(areas, []string{want}) {
+			t.Errorf("%s areas = %v, known = %t, want %s", path, areas, known, want)
+		}
+	}
+}
+
 func TestExampleConfigurationSelectsBackendAndDocumentationAreas(t *testing.T) {
 	areas, known := classifyChangedPath("hitkeep.example.yaml")
 	if !known {

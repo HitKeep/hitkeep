@@ -138,7 +138,7 @@ The cloud image is local-only and cannot be published by `hk`. Local image refer
 
 ## Validate
 
-Use `changed` while iterating, `complete` as the default before declaring work complete, `pr` only for exact CI parity, and `full` for exhaustive self-hosted, cloud, and image coverage:
+Choose one profile based on the change. For a localized fix, pair a focused regression check with the relevant gates from `changed`. Use `complete` for cross-cutting changes or gaps in focused coverage, `pr` for exact CI parity, and `full` for exhaustive self-hosted, cloud, and image coverage. Omitting the profile selects `complete`.
 
 ```bash
 ./hk qa changed
@@ -158,6 +158,8 @@ The PR profile is the CI contract. Workflows resolve their execution groups from
 ## Multiple Worktrees and Agents
 
 Git worktree creation and deletion remain your responsibility. `hk` never creates or deletes a worktree and never runs `git clean`.
+
+Orca worktrees start without installing dependencies. Run setup when diagnostics show the workspace needs it. This keeps research and documentation checkouts small.
 
 ```bash
 ./hk workspace list

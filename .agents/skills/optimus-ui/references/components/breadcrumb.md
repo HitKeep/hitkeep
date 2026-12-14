@@ -114,6 +114,8 @@ Breadcrumb provides contextual information about page hierarchy.
 
 | Name | Type | Default | Description |
 |---|---|---|---|
+| `ariaLabel` | `string \| undefined` | - | Defines a string value that labels the navigation landmark for accessibility. |
+| `ariaLabelledBy` | `string \| undefined` | - | Identifier of the element that labels the navigation landmark for accessibility. |
 | `dt` | `Object \| undefined` | - | Defines scoped design tokens of the component. |
 | `home` | `MenuItem \| undefined` | - | MenuItem configuration for the home icon. |
 | `homeAriaLabel` | `string \| undefined` | - | Defines a string that labels the home icon for accessibility. Defaults to the `aria.home` translation when the home item has no visible label. |
