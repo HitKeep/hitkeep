@@ -2,6 +2,8 @@ package server
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -124,6 +126,17 @@ func TestDiscoveryCardMatchesMountedMCPAndAuthentication(t *testing.T) {
 	if card["$schema"] != "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json" {
 		t.Fatal("wrong experimental card schema")
 	}
+	// REST OAuth can be enabled independently of the MCP resource.
+	s.ctx.OAuthProvider, err = oauth.New(s.ctx.Store, oauth.Options{Issuer: s.conf.PublicURL, MCPPath: s.conf.MCPPath, BrowserSigningKey: bytes.Repeat([]byte("b"), 32), IsLeader: func() bool { return true }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, route := range []string{"/tools/analytics/server-card", "/.well-known/mcp/server-card.json", "/auth.md"} {
+		body := discoveryRequest(s, "GET", route).Body.String()
+		if strings.Contains(body, "mcp_resource_metadata") || strings.Contains(body, "Also accepts an OAuth") || strings.Contains(body, "MCP OAuth requires") {
+			t.Errorf("%s advertises an unavailable MCP resource", route)
+		}
+	}
 }
 
 func TestDiscoveryRejectsInvalidCanonicalAndUnknownPaths(t *testing.T) {
@@ -144,6 +157,26 @@ func TestDiscoveryRejectsInvalidCanonicalAndUnknownPaths(t *testing.T) {
 	}
 	if got := discoveryRequest(s, "POST", "/.well-known/api-catalog"); got.Code != 405 {
 		t.Errorf("POST=%d", got.Code)
+	}
+}
+
+func TestDiscoverySkillArchives(t *testing.T) {
+	s := newDiscoveryServer()
+	get := discoveryRequest(s, "GET", "/.well-known/agent-skills/index.json")
+	alias := discoveryRequest(s, "GET", "/.well-known/skills/index.json")
+	var index skills.DiscoveryIndex
+	if !bytes.Equal(get.Body.Bytes(), alias.Body.Bytes()) || json.Unmarshal(get.Body.Bytes(), &index) != nil || len(index.Skills) != len(skills.Names()) {
+		t.Fatal("skill discovery indexes must agree and cover the embedded skills")
+	}
+	for _, entry := range index.Skills {
+		path := "/skills/" + entry.Name + "/skill.zip"
+		archive := discoveryRequest(s, "GET", path)
+		if entry.URL != s.conf.PublicURL+path || archive.Code != http.StatusOK || archive.Header().Get("Content-Type") != "application/zip" {
+			t.Errorf("invalid archive link or response for %s", entry.Name)
+		}
+		if fmt.Sprintf("sha256:%x", sha256.Sum256(archive.Body.Bytes())) != entry.Digest {
+			t.Errorf("archive digest mismatch for %s", entry.Name)
+		}
 	}
 }
 

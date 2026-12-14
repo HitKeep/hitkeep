@@ -14,6 +14,12 @@ import (
 	"hitkeep/opportunities"
 )
 
+var (
+	errForbidden       = errors.New("forbidden")
+	errUnauthorized    = errors.New("unauthorized")
+	errSiteUnavailable = errors.New("site unavailable")
+)
+
 func (s *service) registerTools(server *mcp.Server) {
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)}
 
@@ -25,6 +31,10 @@ func (s *service) registerTools(server *mcp.Server) {
 	}, s.listSites)
 	tools := append(analyticstools.Analytics(), opportunities.ReadTool)
 	tools = append(tools, analyticstools.DocsTools(s.docs)...)
+	s.toolNames = map[string]bool{"hitkeep_list_sites": true, "hitkeep_get_mcp_help": true}
+	for _, tool := range tools {
+		s.toolNames[tool.Name] = true
+	}
 	analyticstools.RegisterMCP(server, analyticstools.Scope{
 		Resolve:      s.resolveSite,
 		MaxRangeDays: s.conf.MCPMaxRangeDays,
@@ -48,28 +58,28 @@ func (s *service) resolveSite(ctx context.Context, siteID uuid.UUID) (analyticst
 	}
 	role, ok := authz.SiteRoles[siteID]
 	if !ok || !role.HasPermission(authcore.PermSiteView) {
-		return analyticstools.Site{}, errors.New("forbidden")
+		return analyticstools.Site{}, errForbidden
 	}
 
 	teamID, err := s.store.GetSiteTenantID(ctx, siteID)
 	if err != nil || (authz.TenantID != uuid.Nil && authz.TenantID != teamID) {
-		return analyticstools.Site{}, errors.New("forbidden")
+		return analyticstools.Site{}, errForbidden
 	}
 	analytics := s.store
 	if s.tenantStores != nil {
 		var routed uuid.UUID
 		if analytics, routed, err = s.tenantStores.ResolveSiteStore(ctx, siteID); err != nil || routed != teamID {
-			return analyticstools.Site{}, errors.New("site unavailable")
+			return analyticstools.Site{}, errSiteUnavailable
 		}
 	}
 	check := func(ctx context.Context, permission authcore.Permission) error {
 		current, err := s.store.RevalidateAPIClientAuth(ctx, authz)
 		if err != nil || current == nil || !current.SiteRoles[siteID].HasPermission(permission) {
-			return errors.New("forbidden")
+			return errForbidden
 		}
 		site, err := s.store.GetSiteResource(ctx, stdUUID.UUID(siteID))
 		if err != nil || uuid.UUID(site.TeamID) != teamID {
-			return errors.New("forbidden")
+			return errForbidden
 		}
 		return nil
 	}
@@ -77,7 +87,7 @@ func (s *service) resolveSite(ctx context.Context, siteID uuid.UUID) (analyticst
 		Recheck: func(ctx context.Context) error { return check(ctx, authcore.PermSiteView) },
 		CheckImports: func(ctx context.Context) error {
 			if !role.HasPermission(authcore.PermSiteManageData) {
-				return errors.New("forbidden")
+				return errForbidden
 			}
 			return check(ctx, authcore.PermSiteManageData)
 		},
@@ -100,7 +110,7 @@ func (s *service) listSites(ctx context.Context, _ *mcp.CallToolRequest, _ struc
 	case authz.TenantID != uuid.Nil:
 		sites, err = s.store.ListSitesForTenant(ctx, authz.TenantID)
 	default:
-		return nil, listSitesOutput{}, errors.New("unauthorized")
+		return nil, listSitesOutput{}, errUnauthorized
 	}
 	if err != nil {
 		return nil, listSitesOutput{}, err
@@ -115,6 +125,6 @@ func (s *service) listSites(ctx context.Context, _ *mcp.CallToolRequest, _ struc
 	return nil, listSitesOutput{Sites: toMCPSites(filtered)}, nil
 }
 
-func (s *service) getMCPHelp(context.Context, *mcp.CallToolRequest, struct{}) (*mcp.CallToolResult, analyticstools.DocOutput, error) {
-	return nil, analyticstools.DocOutput{URL: helpMCPURI, Path: helpMCPURI, Markdown: mcpHelpMarkdown()}, nil
+func (s *service) getMCPHelp(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, analyticstools.DocOutput, error) {
+	return nil, analyticstools.DocOutput{URL: helpMCPURI, Path: helpMCPURI, Markdown: s.mcpHelpMarkdown(ctx)}, nil
 }

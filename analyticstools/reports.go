@@ -65,12 +65,6 @@ func dataForSEOCitations(ctx context.Context, call Call, in dataForSEOInput) (da
 	return checkedReport(ctx, call, report, err)
 }
 
-type currentSiteInput struct {
-	SiteID string `json:"site_id" jsonschema:"Site UUID."`
-}
-
-func (in currentSiteInput) target() Target { return Target{SiteID: in.SiteID} }
-
 type trackingSummary struct {
 	Status               api.TrackingStatus `json:"status"`
 	FirstHitAt           string             `json:"first_hit_at,omitempty"`
@@ -81,7 +75,7 @@ type trackingSummary struct {
 	TrackerVersion       string             `json:"tracker_version,omitempty"`
 }
 
-func trackingStatus(ctx context.Context, call Call, _ currentSiteInput) (trackingSummary, error) {
+func trackingStatus(ctx context.Context, call Call, _ SiteInput) (trackingSummary, error) {
 	status, err := call.Analytics.GetSiteTrackingStatus(ctx, call.ID, time.Now().UTC())
 	if err != nil || status == nil {
 		return trackingSummary{}, InvalidInput("tracking status unavailable")

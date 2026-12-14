@@ -11,12 +11,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/duckdb/duckdb-go/v2"
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"hitkeep/analyticstools"
 	"hitkeep/config"
 	"hitkeep/database"
-	json "hitkeep/jsonapi"
 	"hitkeep/oauth"
 	"hitkeep/server/shared"
 )
@@ -38,6 +39,8 @@ type service struct {
 	logger        *slog.Logger
 	mcp           *mcp.Server
 	oauthProvider *oauth.Provider
+	toolNames     map[string]bool
+	skills        []skillManifest
 }
 
 func Register(mux *http.ServeMux, ctx *shared.Context, logger *slog.Logger) {
@@ -77,16 +80,20 @@ func NewHandler(conf *config.Config, store *database.Store, tenantStores *databa
 func (s *service) newMCPServer() *mcp.Server {
 	server := mcp.NewServer(ServerInfo(s.conf.Version), &mcp.ServerOptions{
 		Instructions: mcpInstructions,
+		SetCacheable: s.setCacheable,
 		Capabilities: &mcp.ServerCapabilities{
 			Tools:     &mcp.ToolCapabilities{ListChanged: false},
 			Prompts:   &mcp.PromptCapabilities{ListChanged: false},
 			Resources: &mcp.ResourceCapabilities{ListChanged: false, Subscribe: false},
 		},
 	})
-	server.AddReceivingMiddleware(s.toolSecurityMiddleware(), s.logMiddleware(), s.cacheMiddleware())
+	server.AddReceivingMiddleware(s.descriptorMiddleware(), s.logMiddleware())
 	s.registerTools(server)
 	s.registerResources(server)
 	registerPrompts(server)
+	if err := s.registerSkills(server); err != nil {
+		s.logger.Error("MCP skills unavailable", "error", err)
+	}
 	return server
 }
 
@@ -105,15 +112,19 @@ type oauthToolsResult struct {
 	Tools []oauthTool `json:"tools"`
 }
 
-func (s *service) toolSecurityMiddleware() mcp.Middleware {
+func (s *service) descriptorMiddleware() mcp.Middleware {
 	return func(next mcp.MethodHandler) mcp.MethodHandler {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			result, err := next(ctx, method, req)
-			if err != nil || s.oauthAudience() == "" {
+			if err != nil {
 				return result, err
 			}
+			// The Skills extension is sessionless. Keep legacy initialize unchanged.
+			if discovery, ok := result.(*mcp.DiscoverResult); ok && len(s.skills) > 0 {
+				discovery.Capabilities.AddExtension(skillsExtension, nil)
+			}
 			listed, ok := result.(*mcp.ListToolsResult)
-			if !ok || listed == nil {
+			if !ok || listed == nil || s.oauthAudience() == "" {
 				return result, nil
 			}
 			// The SDK has no top-level securitySchemes field; preserve its typed descriptors.
@@ -140,54 +151,24 @@ func (s *service) toolSecurityMiddleware() mcp.Middleware {
 	}
 }
 
-func (s *service) cacheMiddleware() mcp.Middleware {
-	docsTTL := time.Duration(s.conf.MCPDocsCacheMinutes) * time.Minute
-	return func(next mcp.MethodHandler) mcp.MethodHandler {
-		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
-			result, err := next(ctx, method, req)
-			if err != nil || result == nil {
-				return result, err
-			}
+func privateCache(ttl time.Duration) mcp.Cacheable {
+	return mcp.Cacheable{TTLMs: int(max(0, ttl.Milliseconds())), CacheScope: "private"}
+}
 
-			setCache := func(cache *mcp.Cacheable, ttl time.Duration) {
-				if cache == nil {
-					return
-				}
-				if ttl < 0 {
-					ttl = 0
-				}
-				cache.TTLMs = int(ttl / time.Millisecond)
-				cache.CacheScope = "private"
-			}
-
-			switch typed := result.(type) {
-			case *mcp.DiscoverResult:
-				setCache(&typed.Cacheable, mcpListCacheTTL)
-			case *mcp.ListToolsResult:
-				setCache(&typed.Cacheable, mcpListCacheTTL)
-			case *mcp.ListPromptsResult:
-				setCache(&typed.Cacheable, mcpListCacheTTL)
-			case *mcp.ListResourcesResult:
-				setCache(&typed.Cacheable, mcpListCacheTTL)
-			case *mcp.ListResourceTemplatesResult:
-				setCache(&typed.Cacheable, mcpListCacheTTL)
-			case *mcp.ReadResourceResult:
-				ttl := time.Duration(0)
-				if request, ok := req.(*mcp.ReadResourceRequest); ok && request.Params != nil {
-					switch request.Params.URI {
-					case helpMCPURI, helpMetricsURI:
-						ttl = mcpStaticResourceTTL
-					default:
-						if s.docs != nil {
-							ttl = docsTTL
-						}
-					}
-				}
-				setCache(&typed.Cacheable, ttl)
-			}
-			return result, nil
+func (s *service) setCacheable(_ context.Context, req mcp.Request, cache *mcp.Cacheable) {
+	ttl := mcpListCacheTTL
+	if read, ok := req.(*mcp.ReadResourceRequest); ok {
+		uri := read.Params.URI
+		switch {
+		case uri == helpMCPURI, uri == helpMetricsURI, strings.HasPrefix(uri, "skill://"):
+			ttl = mcpStaticResourceTTL
+		case s.docs != nil:
+			ttl = time.Duration(s.conf.MCPDocsCacheMinutes) * time.Minute
+		default:
+			ttl = 0
 		}
 	}
+	*cache = privateCache(ttl)
 }
 
 func (s *service) hostValidationMiddleware(next http.Handler) http.Handler {
@@ -430,7 +411,7 @@ func extractBearerToken(r *http.Request) string {
 func apiAuth(ctx context.Context) (*database.APIClientAuth, error) {
 	authz, _ := ctx.Value(authContextKey{}).(*database.APIClientAuth)
 	if authz == nil {
-		return nil, errors.New("unauthorized")
+		return nil, errUnauthorized
 	}
 	return authz, nil
 }
@@ -440,27 +421,28 @@ func (s *service) logMiddleware() mcp.Middleware {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			start := time.Now()
 			result, err := next(ctx, method, req)
-			authz, _ := apiAuth(ctx)
-			attrs := []any{
-				"method", method,
-				"duration_ms", time.Since(start).Milliseconds(),
+			switch method {
+			case "initialize", "notifications/initialized", "notifications/cancelled", "ping", "tools/call", "tools/list",
+				"resources/read", "resources/list", "resources/templates/list", "prompts/get", "prompts/list",
+				"server/discover", "skills/list", "skills/get":
+			default:
+				method = "unknown"
 			}
-			if authz != nil {
-				attrs = append(attrs, "api_client_id", authz.ClientID)
-			}
+			attrs := []any{"method", method, "duration_ms", time.Since(start).Milliseconds()}
 			if call, ok := req.(*mcp.CallToolRequest); ok && call.Params != nil {
-				attrs = append(attrs, "tool", call.Params.Name)
-				if siteID := rawSiteID(call.Params.Arguments); siteID != "" {
-					attrs = append(attrs, "site_id", siteID)
+				name := call.Params.Name
+				if !s.toolNames[name] {
+					name = "unknown"
 				}
+				attrs = append(attrs, "tool", name)
 			}
 			if err != nil {
-				attrs = append(attrs, "outcome", "protocol_error", "error_kind", mcpProtocolErrorKind(err))
+				attrs = append(attrs, "outcome", "protocol_error", "error_kind", mcpErrorKind(err, "protocol_error"))
 				s.logger.Warn("MCP request failed", slog.Group("mcp", attrs...))
 				return result, err
 			}
 			if toolResult, ok := result.(*mcp.CallToolResult); ok && toolResult.IsError {
-				attrs = append(attrs, "outcome", "tool_error", "error_kind", "tool_error")
+				attrs = append(attrs, "outcome", "tool_error", "error_kind", mcpErrorKind(toolResult.GetError(), "tool_error"))
 				s.logger.Warn("MCP request completed with tool error", slog.Group("mcp", attrs...))
 				return result, nil
 			}
@@ -471,25 +453,33 @@ func (s *service) logMiddleware() mcp.Middleware {
 	}
 }
 
-func mcpProtocolErrorKind(err error) string {
+func mcpErrorKind(err error, fallback string) string {
 	switch {
 	case errors.Is(err, context.Canceled):
 		return "canceled"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
-	default:
-		return "protocol_error"
+	case analyticstools.IsInvalidInput(err):
+		return "invalid_input"
+	case errors.Is(err, errForbidden), errors.Is(err, errUnauthorized), errors.Is(err, shared.ErrOAuthAccessDenied):
+		return "access_denied"
+	case errors.Is(err, analyticstools.ErrDocsFetch), errors.Is(err, analyticstools.ErrDocsStatus):
+		return "upstream"
 	}
-}
-
-func rawSiteID(raw json.RawMessage) string {
-	var payload struct {
-		SiteID string `json:"site_id"`
+	if _, ok := errors.AsType[*duckdb.Error](err); ok || errors.Is(err, errSiteUnavailable) {
+		return "storage"
 	}
-	if err := json.Unmarshal(raw, &payload); err != nil {
-		return ""
+	if rpc, ok := errors.AsType[*jsonrpc.Error](err); ok {
+		switch rpc.Code {
+		case jsonrpc.CodeInvalidParams, jsonrpc.CodeInvalidRequest, jsonrpc.CodeParseError:
+			return "invalid_input"
+		case jsonrpc.CodeMethodNotFound:
+			return "unsupported_method"
+		case jsonrpc.CodeInternalError:
+			return "internal"
+		}
 	}
-	return strings.TrimSpace(payload.SiteID)
+	return fallback
 }
 
 // ServerInfo is the shared protocol identity used by runtime discovery and its public card.

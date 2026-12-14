@@ -40,7 +40,7 @@ func (h *handler) handleStatus() http.HandlerFunc {
 			http.Error(w, "Site not found", http.StatusNotFound)
 			return
 		}
-		allowed, err := h.hasAskAISiteView(r.Context(), userID, siteID)
+		allowed, _, err := h.askAISiteAccess(r.Context(), userID, siteID)
 		if err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to resolve Ask AI status permission", "error", err, "site_id", siteID)
 			http.Error(w, "Internal server error", http.StatusInternalServerError)

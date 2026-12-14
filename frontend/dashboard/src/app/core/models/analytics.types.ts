@@ -1,3 +1,4 @@
+import type { TakeoutExportFormat } from '@core/export/export-formats';
 import { type FilterRule } from '@core/analytics/filter-rules';
 import type { TeamRole } from '@core/access/capabilities';
 export type { TeamRole } from '@core/access/capabilities';
@@ -893,7 +894,7 @@ export interface AskAIAction {
     type: 'navigate' | 'download_export';
     label: string;
     target: string;
-    format?: 'xlsx' | 'json' | 'csv' | 'ndjson';
+    format?: TakeoutExportFormat;
 }
 
 export interface CloudStatus {

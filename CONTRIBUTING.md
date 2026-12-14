@@ -214,6 +214,8 @@ These are normal publishable skill bodies, not generated proxies. Use callable l
 
 End-user product analytics skills live canonically in [`HitKeep/skills`](https://github.com/HitKeep/skills) (Claude Code marketplace, Codex plugin manifests, `npx skills add HitKeep/skills`, and the zero-dependency Go embed module `github.com/HitKeep/skills`). HitKeep consumes the five transport-neutral procedures and discovery archives directly through `go.mod`.
 
+The production MCP server exposes those same files through the [Skills extension](https://modelcontextprotocol.io/extensions/skills/overview). Keep each manifest consistent with the embedded `SKILL.md` and `references/procedure.md`. Existing prompts remain available for clients without native skill support. Contributor skills stay local.
+
 Installing skills does not grant data access. Use the instance's Assistants page and scoped OAuth or existing API-client setup, then verify the intended client separately. Keep external setup text out of the five transport-neutral procedures embedded by Ask AI.
 
 ## Documentation Authority

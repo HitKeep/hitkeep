@@ -9,6 +9,8 @@ import (
 	"github.com/google/uuid"
 	goaisdk "github.com/zendev-sh/goai"
 	"github.com/zendev-sh/goai/provider"
+
+	"hitkeep/exportfmt"
 )
 
 func TestRunAskAIStreamingGenerationAnswersInPlainText(t *testing.T) {
@@ -97,6 +99,33 @@ func TestAskAIOutputToolsRejectInvalidInputAndCap(t *testing.T) {
 	}
 }
 
+func TestAskAIChartColumnsAndPrecision(t *testing.T) {
+	in := askAIChartInput{
+		Type: "bar", Title: "Views", Columns: []string{"day", "views"}, XKey: "day",
+		Series: []AskAIChartSeries{{Key: "views", Label: "Views"}}, Rows: [][]string{{"01", "4"}},
+	}
+	chart, err := in.chart()
+	if err != nil || chart.Rows[0]["day"] != "01" || chart.Rows[0]["views"] != float64(4) {
+		t.Fatalf("lost category or value: %+v, %v", chart, err)
+	}
+	for _, columns := range [][]string{{"day", "day"}, {"day", "other"}, {"other", "views"}} {
+		in.Columns = columns
+		if _, err := in.chart(); err == nil {
+			t.Errorf("accepted invalid columns %v", columns)
+		}
+	}
+	const views = "9007199254740993"
+	in.Columns = []string{"day", "views"}
+	in.Rows = [][]string{{"01", views}}
+	if _, err := in.chart(); err == nil {
+		t.Fatal("accepted an unsafe integer as a plotted value")
+	}
+	table := askAIChartInput{Type: "table", Title: "Imported views", Columns: []string{"views"}, Rows: [][]string{{views}}}
+	if chart, err := table.chart(); err != nil || chart.Rows[0]["views"] != views {
+		t.Fatalf("rounded exact counts: %+v, %v", chart, err)
+	}
+}
+
 func TestValidateAskAIAction(t *testing.T) {
 	siteID := uuid.New()
 	for target, want := range map[string]string{
@@ -114,21 +143,35 @@ func TestValidateAskAIAction(t *testing.T) {
 			t.Errorf("navigate %q = %q, %v; want %q", target, action.Target, err, want)
 		}
 	}
-	action, err := validateAskAIAction(AskAIAction{Type: "download_export", Label: "Export", Target: "ignored", Format: "csv"}, siteID)
-	if err != nil || action.Target != "/api/sites/"+siteID.String()+"/takeout?format=csv" {
-		t.Fatalf("export = %+v, %v", action, err)
+	for _, route := range []string{"/import-export/import", "/import-export/export", "/import-export/migration", "/import-export/activity", "/broken-links", "/ai-chatbots"} {
+		if normalizeDashboardRoute(route) != route || normalizeDashboardRouteContext(route+"?job=private") != route || normalizeDashboardRoute(route+"?job=private") != "" {
+			t.Errorf("wrong navigation rules for %s", route)
+		}
+	}
+	for _, format := range exportfmt.SupportedFormats() {
+		action, err := validateAskAIAction(AskAIAction{Type: "download_export", Label: "Export", Target: "ignored", Format: format}, siteID)
+		if err != nil || action.Target != "/api/sites/"+siteID.String()+"/takeout?format="+format {
+			t.Fatalf("export = %+v, %v", action, err)
+		}
+	}
+	for _, format := range []string{"csv&from=anything", "xml", "duckdb", "hitkeep.zip"} {
+		if _, err := validateAskAIAction(AskAIAction{Type: "download_export", Label: "Export", Format: format}, siteID); err == nil {
+			t.Fatalf("unexpected export action for %q", format)
+		}
 	}
 }
 
 func TestAskAIMessagesReplayHistoryAsTurns(t *testing.T) {
-	messages, err := askAIMessages(AskAIRequest{
+	req := AskAIRequest{
 		Query: "And last month?",
+		Tools: []goaisdk.Tool{{Name: "hitkeep_get_site_overview"}},
 		History: []AskAIMessage{
 			{Role: "assistant", Content: "Welcome."},
 			{Role: "user", Content: "How is traffic?"},
 			{Role: "assistant", Content: "Traffic is stable."},
 		},
-	}, `{"evidence_id":"hitkeep_get_site_overview"}`)
+	}
+	messages, err := askAIMessages(req, `{"evidence_id":"hitkeep_get_site_overview"}`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,8 +184,12 @@ func TestAskAIMessagesReplayHistoryAsTurns(t *testing.T) {
 	if len(roles) != len(want) || roles[0] != want[0] || roles[1] != want[1] || roles[2] != want[2] {
 		t.Fatalf("roles = %v, want %v", roles, want)
 	}
-	if last := messages[len(messages)-1].Content[0].Text; !strings.Contains(last, "Analytics already read") {
-		t.Fatalf("snapshot missing from the question: %q", last)
+	last := messages[len(messages)-1].Content[0].Text
+	if !strings.Contains(last, "Analytics already read") || strings.Contains(last, "tool_names") || strings.Contains(last, "How is traffic?") {
+		t.Fatalf("missing snapshot or duplicate context: %q", last)
+	}
+	if audit := askAIAuditInput(req); len(audit.ToolNames) != 1 || len(audit.History) != 3 {
+		t.Fatal("audit hash must include tools and recent history")
 	}
 }
 

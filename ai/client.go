@@ -18,7 +18,7 @@ import (
 )
 
 const OpportunityTemplateVersion = "opportunities-v1"
-const AskAITemplateVersion = "ask-ai-v1"
+const AskAITemplateVersion = "ask-ai-v2"
 
 var (
 	ErrDisabled        = errors.New("ai disabled")

@@ -217,3 +217,31 @@ func TestDocsSearchDeduplicatesNormalizedPathsBeforeLimit(t *testing.T) {
 		t.Fatalf("search made extra fetches: %d", requests.Load())
 	}
 }
+
+func TestAPIReferenceResolvesPublicMethods(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/index.md":
+			_, _ = w.Write([]byte("- [GET /api/sites/{id}/events/export](/api/operations/events/get/): Download\n- [HEAD /api/sites/{id}/events/export](/api/operations/events/head/): Count\n"))
+		case "/api/operations/legacy/":
+			_, _ = w.Write([]byte("---\ntitle: \"Redirecting to: /api/#tag/sites/GET/api/sites\"\n---"))
+		default:
+			t.Errorf("unexpected URL %s", r.URL.Path)
+		}
+	}))
+	defer ts.Close()
+	docs := NewDocs(ts.URL, time.Minute)
+	for _, raw := range []string{"HEAD /api/sites/{id}/events/export", "/api/#tag/sites/HEAD/api/sites/%7Bid%7D/events/export", "events/head", "/api/operations/events/head/"} {
+		if path, err := docs.operationPath(t.Context(), raw); err != nil || path != "/api/operations/events/head/" {
+			t.Errorf("%q = %s %v", raw, path, err)
+		}
+	}
+	for _, raw := range []string{"/api/sites/{id}/events/export", "POST /api/sites/{id}/events/export", "https://outside.invalid/api/#tag/sites/HEAD/api/sites/{id}/events/export"} {
+		if _, err := docs.operationPath(t.Context(), raw); err == nil {
+			t.Errorf("accepted %q", raw)
+		}
+	}
+	if _, err := docs.GetMarkdown(t.Context(), "/api/operations/legacy/"); err == nil {
+		t.Error("returned a redirect as an operation")
+	}
+}

@@ -2,6 +2,7 @@ package analyticstools
 
 import (
 	"context"
+	"net/url"
 	"strings"
 )
 
@@ -21,7 +22,7 @@ type docPathInput struct {
 }
 
 type apiReferenceInput struct {
-	PathOrOperation string `json:"path_or_operation" jsonschema:"API docs path, operation slug, or official docs URL."`
+	PathOrOperation string `json:"path_or_operation" jsonschema:"Method and path such as GET /api/sites/{id}/takeout, operation slug, or official API docs URL."`
 }
 
 type DocSearchOutput struct {
@@ -57,16 +58,67 @@ func DocsTools(docs *Docs) []Tool {
 				return fetch(ctx, in.Path)
 			}),
 		define(ToolGetAPIReference, "Get HitKeep API Reference",
-			"Fetch an official HitKeep REST API reference page as markdown by path or operation slug.",
+			"Fetch a public REST operation as Markdown with its parameters, authentication and responses. Use the HTTP method and path template, operation slug or official API reference URL.",
 			true, func(ctx context.Context, _ Call, in apiReferenceInput) (DocOutput, error) {
-				path := strings.TrimSpace(in.PathOrOperation)
-				if path == "" {
-					return DocOutput{}, InvalidInput("path_or_operation is required")
-				}
-				if !strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "http://") && !strings.HasPrefix(path, "https://") {
-					path = "/api/operations/" + strings.Trim(path, "/") + "/"
+				path, err := docs.operationPath(ctx, in.PathOrOperation)
+				if err != nil {
+					return DocOutput{}, err
 				}
 				return fetch(ctx, path)
 			}),
 	}
+}
+
+// Use the published directory to resolve templates and Scalar fragments.
+// A path shared by several methods must never silently select the wrong one.
+func (c *Docs) operationPath(ctx context.Context, input string) (string, error) {
+	raw := strings.TrimSpace(input)
+	if raw == "" {
+		return "", InvalidInput("path_or_operation is required")
+	}
+	method, path, hasMethod := strings.Cut(raw, " ")
+	if !hasMethod {
+		u, err := url.Parse(raw)
+		if err != nil {
+			return "", InvalidInput("invalid API reference")
+		}
+		if u.IsAbs() || u.Host != "" {
+			if u.Scheme != c.base.Scheme || u.Host != c.base.Host {
+				return "", InvalidInput("use the configured HitKeep docs origin")
+			}
+		}
+		path = u.Path
+		if strings.HasPrefix(u.Fragment, "tag/") {
+			parts := strings.SplitN(u.Fragment, "/", 4)
+			if len(parts) != 4 {
+				return "", InvalidInput("include the HTTP method and path")
+			}
+			method, path = parts[2], "/"+parts[3]
+		} else if strings.HasPrefix(path, "/api/operations/") || path == "/api/" || path == "/api/index.md" {
+			return path, nil
+		} else if !strings.HasPrefix(path, "/") {
+			return "/api/operations/" + strings.Trim(path, "/") + "/", nil
+		} else {
+			method = ""
+		}
+	}
+	index, err := c.GetMarkdown(ctx, "/api/index.md")
+	if err != nil {
+		return "", err
+	}
+	var match string
+	for _, op := range parseCatalog(index.Markdown, c.base) {
+		verb, route, _ := strings.Cut(op.Title, " ")
+		if route != path || (method != "" && !strings.EqualFold(method, verb)) || !strings.HasPrefix(op.Path, "/api/operations/") {
+			continue
+		}
+		if match != "" {
+			return "", InvalidInput("multiple operations match, include the HTTP method")
+		}
+		match = op.Path
+	}
+	if match == "" {
+		return "", InvalidInput("operation unavailable in the published API directory")
+	}
+	return match, nil
 }

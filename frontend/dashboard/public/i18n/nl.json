@@ -393,7 +393,7 @@
         "suggestions": {
             "traffic": "Wat veranderde er in het verkeer?",
             "events": "Welke events dreven conversies?",
-            "export": "Maak een export voor de huidige weergave"
+            "export": "Een export van de hele website voorbereiden"
         },
         "mcp": {
             "title": "Gebruik je eigen AI-agent",
@@ -418,6 +418,7 @@
             "statusAction": "Systeemstatus openen",
             "guide": "AI-instelling en limieten"
         },
+        "downloadSite": "Hele website downloaden ({{format}}, ongefilterd)",
         "exportSuccess": "Exportdownload gestart.",
         "disabled": {
             "notConfigured": "Ask AI niet geconfigureerd",

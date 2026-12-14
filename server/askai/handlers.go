@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -398,7 +399,7 @@ func (h *handler) prepareAskAI(w http.ResponseWriter, r *http.Request) (askAIPre
 		http.Error(w, "Ask AI requires a dashboard session", http.StatusForbidden)
 		return prepared, false
 	}
-	hasSiteView, err := h.hasAskAISiteView(r.Context(), userID, siteID)
+	hasSiteView, canImport, err := h.askAISiteAccess(r.Context(), userID, siteID)
 	if err != nil {
 		shared.LoggerFromContext(r.Context()).Error("Failed to resolve Ask AI site permission", "error", err, "site_id", siteID, "user_id", userID)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
@@ -631,16 +632,17 @@ func (h *handler) prepareAskAI(w http.ResponseWriter, r *http.Request) (askAIPre
 	}
 	tools := append(analyticstools.Analytics(), opportunities.ReadTool)
 	tools = append(tools, analyticstools.DocsTools(h.docs)...)
+	tools = slices.DeleteFunc(tools, func(tool analyticstools.Tool) bool {
+		return (len(filters) > 0 && tool.UnfilteredOnly) || (tool.Name == analyticstools.ToolGA4Views && !canImport)
+	})
 	aiTools := analyticstools.GoAI(analyticstools.Scope{
 		SiteID: siteID,
-		// The request was authorized for this one site above.
-		Resolve: func(context.Context, uuid.UUID) (analyticstools.Site, error) { return toolSite, nil },
-		From:    from, To: to, MaxRangeDays: maxRangeDays, Filters: filters,
+		// A model can request another read after membership or site ownership changes.
+		Resolve: func(ctx context.Context, _ uuid.UUID) (analyticstools.Site, error) {
+			return toolSite, toolSite.Recheck(ctx)
+		},
+		From: from, To: to, MaxRangeDays: maxRangeDays, Filters: filters,
 	}, tools...)
-	snapshot := analyticstools.Snapshot()
-	if len(filters) > 0 {
-		delete(snapshot, analyticstools.ToolAnnotations)
-	}
 	return askAIPreparedRun{
 		SiteID:       siteID,
 		RequestHash:  requestHash,
@@ -650,7 +652,7 @@ func (h *handler) prepareAskAI(w http.ResponseWriter, r *http.Request) (askAIPre
 			TeamID: teamID, SiteID: siteID, ActorID: userID, ActorType: "user", SiteDomain: site.Domain,
 			Query: request.Query, From: from, To: to, Route: request.Route, Filters: filters, History: toAIAskHistory(request.History),
 			SkillText: publicskills.EmbeddedAnalyticsProcedurePack(), Tools: aiTools,
-			Snapshot: snapshot, ToolTitles: analyticstools.Titles(tools...),
+			Snapshot: analyticstools.Snapshot(), ToolTitles: analyticstools.Titles(tools...),
 		},
 	}, true
 }
@@ -713,7 +715,7 @@ func (h *handler) prepareAskAIHistory(w http.ResponseWriter, r *http.Request) (a
 		http.Error(w, "Ask AI requires a dashboard session", http.StatusForbidden)
 		return prepared, false
 	}
-	hasSiteView, err := h.hasAskAISiteView(r.Context(), userID, siteID)
+	hasSiteView, _, err := h.askAISiteAccess(r.Context(), userID, siteID)
 	if err != nil {
 		shared.LoggerFromContext(r.Context()).Error("Failed to resolve Ask AI history site permission", "error", err, "site_id", siteID, "user_id", userID)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
@@ -1111,23 +1113,23 @@ func (h *handler) handleAskAIError(ctx context.Context, w http.ResponseWriter, e
 	}
 }
 
-func (h *handler) hasAskAISiteView(ctx context.Context, userID, siteID uuid.UUID) (bool, error) {
+func (h *handler) askAISiteAccess(ctx context.Context, userID, siteID uuid.UUID) (view, imports bool, err error) {
 	instanceRole, err := h.ctx.Store.GetInstanceRole(ctx, userID)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	if instanceRole.HasPermission(authcore.PermSiteView) {
-		return true, nil
+		return true, instanceRole.HasPermission(authcore.PermInstanceManageImports), nil
 	}
 
 	siteRole, err := h.ctx.Store.GetSiteRole(ctx, userID, siteID)
 	if err != nil {
 		if isNoAskAISiteAccessError(err) {
-			return false, nil
+			return false, false, nil
 		}
-		return false, err
+		return false, false, err
 	}
-	return siteRole.HasPermission(authcore.PermSiteView), nil
+	return siteRole.HasPermission(authcore.PermSiteView), siteRole.HasPermission(authcore.PermSiteManageData), nil
 }
 
 func isNoAskAISiteAccessError(err error) bool {

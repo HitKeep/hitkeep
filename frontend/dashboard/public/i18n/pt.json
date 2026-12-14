@@ -393,7 +393,7 @@
         "suggestions": {
             "traffic": "O que mudou no tráfego?",
             "events": "Quais eventos geraram conversões?",
-            "export": "Preparar uma exportação da visão atual"
+            "export": "Preparar uma exportação de todo o site"
         },
         "mcp": {
             "title": "Use seu próprio agente de IA",
@@ -418,6 +418,7 @@
             "statusAction": "Abrir Estado do sistema",
             "guide": "Configuração e limites de IA"
         },
+        "downloadSite": "Transferir todo o site ({{format}}, sem filtros)",
         "exportSuccess": "Download da exportação iniciado.",
         "disabled": {
             "notConfigured": "Ask AI não configurado",

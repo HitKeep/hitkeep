@@ -102,7 +102,7 @@ describe('AskAIControl charts', () => {
                                 suggestions: {
                                     traffic: 'What changed in traffic?',
                                     events: 'Which events drove conversions?',
-                                    export: 'Prepare an export for the current view'
+                                    export: 'Prepare a whole-site export'
                                 },
                                 dictation: {
                                     startAria: 'Start voice dictation',
@@ -233,6 +233,17 @@ describe('AskAIControl charts', () => {
         const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
         component.openSystemStatus();
         expect(navigate).toHaveBeenCalledWith('/admin/status');
+    });
+
+    it('requires an exact site and format match before starting a compressed download', () => {
+        const action: AskAIAction = { type: 'download_export', label: 'Export', target: '/api/sites/site-1/takeout?format=csv.gz', format: 'csv.gz' };
+        const download = vi.spyOn(TestBed.inject(TakeoutDownloadService), 'downloadFromUrl');
+        component.runAction({ ...action, format: 'tsv' });
+        component.runAction({ ...action, target: action.target + '&from=ignored' });
+        component.runAction({ ...action, target: action.target.replace('site-1', 'site-2') });
+        expect(download).not.toHaveBeenCalled();
+        component.runAction(action);
+        expect(download).toHaveBeenCalledWith(action.target, expect.stringMatching(/\.csv\.gz$/));
     });
 
     it('releases a pending export after a follow-up request settles', () => {

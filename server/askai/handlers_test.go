@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/HitKeep/skills"
 	"github.com/google/uuid"
 
 	hitai "hitkeep/ai"
@@ -246,6 +247,11 @@ func TestAskAIReadsBoundReportsWithoutDashboardFilters(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("unexpected response %d", rec.Code)
 	}
+	for _, report := range analyticstools.Analytics() {
+		if ai.last.ToolTitles[report.Name] != report.Title {
+			t.Fatalf("missing Ask AI report %s", report.Name)
+		}
+	}
 	called := 0
 	for _, tool := range ai.last.Tools {
 		switch tool.Name {
@@ -267,6 +273,42 @@ func TestAskAIReadsBoundReportsWithoutDashboardFilters(t *testing.T) {
 	if called != 3 {
 		t.Fatalf("called %d reports", called)
 	}
+}
+
+func TestAskAIViewerToolsRespectCurrentAccess(t *testing.T) {
+	mux, store, siteID, owner, ai := setupAskAIHandlerTestEnv(t, askAITestConfig())
+	ctx := t.Context()
+	viewer, err := store.CreateUser(ctx, "ask-viewer@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	team := requireSiteTeamID(t, store, siteID)
+	if err := store.AddTeamMember(ctx, team, viewer, database.TenantRoleMember, owner); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AddSiteMember(ctx, siteID, viewer, authcore.SiteViewer, owner); err != nil {
+		t.Fatal(err)
+	}
+	ai.output = &hitai.AskAIOutput{AnswerMarkdown: "No evidence yet."}
+	rec := requestAskAIWithBody(t, mux, siteID, askAISessionCookie(t, viewer), "", `{"query":"Read site traffic"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("viewer request failed: %d", rec.Code)
+	}
+	if ai.last.ToolTitles[analyticstools.ToolGA4Views] != "" {
+		t.Error("offered import history without import permission")
+	}
+	if err := store.RemoveTeamMemberAs(ctx, team, owner, viewer); err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range ai.last.Tools {
+		if tool.Name == analyticstools.ToolSiteOverview {
+			if _, err := tool.Execute(ctx, []byte(`{"sections":["kpis"]}`)); err == nil || err.Error() != "forbidden" {
+				t.Fatalf("tool did not honor revoked access: %v", err)
+			}
+			return
+		}
+	}
+	t.Fatal("viewer was missing the site overview")
 }
 
 func TestAskAIHumanSessionUsesScopedToolsAndSkills(t *testing.T) {
@@ -296,14 +338,20 @@ func TestAskAIHumanSessionUsesScopedToolsAndSkills(t *testing.T) {
 	if ai.last.SiteID != siteID || ai.last.TeamID == uuid.Nil {
 		t.Fatalf("expected site/team scoping, got site=%s team=%s", ai.last.SiteID, ai.last.TeamID)
 	}
-	for _, report := range analyticstools.Analytics() {
-		if ai.last.ToolTitles[report.Name] != report.Title {
-			t.Fatalf("missing Ask AI report %s", report.Name)
+	for _, name := range []string{analyticstools.ToolSiteOverview, analyticstools.ToolSavedSegments, analyticstools.ToolBreakdown} {
+		if ai.last.ToolTitles[name] == "" {
+			t.Errorf("missing filtered Ask AI tool %s", name)
+		}
+	}
+	for _, tool := range ai.last.Tools {
+		switch tool.Name {
+		case analyticstools.ToolAnnotations, analyticstools.ToolGA4Views, analyticstools.ToolSearchConsolePerformance, analyticstools.ToolTrackingStatus:
+			t.Errorf("offered site-wide tool %s with active filters", tool.Name)
 		}
 	}
 
-	if !strings.Contains(ai.last.SkillText, "General analytics procedure") {
-		t.Fatal("expected public HitKeep skills to be supplied")
+	if ai.last.SkillText == "" || ai.last.SkillText != skills.EmbeddedAnalyticsProcedurePack() {
+		t.Fatal("Ask AI must receive exactly the public analytics procedures")
 	}
 
 	var response api.AskAIResponse
