@@ -1,0 +1,21 @@
+Subject: Traffic spike at shop.example
+
+shop.example · Traffic alert
+
+53 more pageviews than expected
+
+Check top pages and referrers for this period to see where traffic increased.
+
+Recorded pageviews: 53
+Expected pageviews: 0
+
+Period: Sep 29, 2026 · 05:00–08:00 UTC
+
+Expected pageviews are the median for the same weekday and UTC hours over the previous 2 weeks.
+
+-- 
+Email alerts are enabled for shop.example.
+HitKeep Cloud
+Contact: https://hitkeep.com/support/help/
+Privacy Policy: https://hitkeep.com/legal/privacy-policy/
+Imprint: https://hitkeep.com/legal/imprint/

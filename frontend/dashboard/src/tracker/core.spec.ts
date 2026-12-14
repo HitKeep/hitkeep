@@ -380,7 +380,7 @@ describe('tracker core', () => {
         }
     });
 
-    it.each(['DNT', 'bot', 'opt-out'])('keeps paid pageviews and declarative events inactive when blocked by %s', (reason) => {
+    it.each(['DNT', 'bot', 'WebDriver', 'opt-out'])('keeps paid pageviews and declarative events inactive when blocked by %s', (reason) => {
         const harness = trackerHarness();
         harness.script.setAttribute('data-enable-declarative-events', 'true');
         harness.script.setAttribute('data-enable-paid-signals', 'true');
@@ -388,6 +388,8 @@ describe('tracker core', () => {
             Object.defineProperty(harness.win.navigator, 'doNotTrack', { value: '1' });
         } else if (reason === 'bot') {
             Object.defineProperty(harness.win.navigator, 'userAgent', { value: 'Googlebot' });
+        } else if (reason === 'WebDriver') {
+            Object.defineProperty(harness.win.navigator, 'webdriver', { value: true });
         } else {
             setTrackingOptOut(harness.win, true);
         }

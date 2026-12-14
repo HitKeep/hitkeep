@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"hash/maphash"
 	"log/slog"
 	"net/netip"
 	"net/url"
@@ -11,8 +12,14 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/google/uuid"
+	"github.com/hashicorp/golang-lru/v2/simplelru"
+
+	"hitkeep/api"
 )
 
 const defaultSpamRefreshInterval = 24 * time.Hour
@@ -49,6 +56,11 @@ type SpamFilter struct {
 	transition chan struct{}
 
 	snap atomic.Pointer[spamSnapshot]
+
+	sweepMu  sync.Mutex
+	seed     maphash.Seed
+	sweeps   *simplelru.LRU[uint64, *pageSweep]
+	landings *simplelru.LRU[[2]uint64, [2]landing]
 }
 
 func NewSpamFilter(path string, logger *slog.Logger) *SpamFilter {
@@ -59,7 +71,10 @@ func NewSpamFilter(path string, logger *slog.Logger) *SpamFilter {
 		path:       path,
 		logger:     logger,
 		transition: make(chan struct{}, 1),
+		seed:       maphash.MakeSeed(),
 	}
+	filter.sweeps, _ = simplelru.NewLRU[uint64, *pageSweep](2048, nil)
+	filter.landings, _ = simplelru.NewLRU[[2]uint64, [2]landing](8192, nil)
 	filter.transition <- struct{}{}
 	if embedded, err := LoadEmbeddedSpamFeedData(); err == nil {
 		filter.apply(embedded)
@@ -205,6 +220,63 @@ func (f *SpamFilter) Evaluate(siteDomain, userIP string, referrer *string) SpamD
 	}
 
 	return SpamDecision{}
+}
+
+const sweepPages = 24
+
+type pageSweep struct {
+	paths [sweepPages]uint64
+	times [sweepPages]time.Time
+	next  int
+}
+
+type landing struct {
+	path uint64
+	at   time.Time
+}
+
+// IsPageSweep requires both a rapid run of distinct paths and repeated external
+// landings in the current session. Other visitors cannot trigger a drop alone.
+func (f *SpamFilter) IsPageSweep(siteDomain string, hit *api.Hit) bool {
+	if hit.SessionID == uuid.Nil || hit.Referrer == nil || hit.Path == "" || hit.ASN == nil || hit.City == nil || hit.Browser == nil || hit.DeviceType == nil {
+		return false
+	}
+	if hit.QRCodeID != nil || (hit.PaidClick != nil && *hit.PaidClick) ||
+		hit.UTMSource != nil || hit.UTMMedium != nil || hit.UTMCampaign != nil || hit.UTMTerm != nil || hit.UTMContent != nil {
+		return false
+	}
+	host := normalizeReferrerHost(hit.Referrer)
+	if host == "" || isSameSiteHost(host, siteDomain) {
+		return false
+	}
+	key := maphash.Comparable(f.seed, struct {
+		site                        uuid.UUID
+		asn                         int
+		city, browser, device, host string
+	}{hit.SiteID, *hit.ASN, *hit.City, *hit.Browser, *hit.DeviceType, host})
+	path := maphash.String(f.seed, hit.Path)
+	visitor := [2]uint64{key, maphash.Comparable(f.seed, hit.SessionID)}
+
+	f.sweepMu.Lock()
+	defer f.sweepMu.Unlock()
+	// Keep only process-local hashes and timestamps, including suppressed hits.
+	prev, _ := f.landings.Get(visitor)
+	f.landings.Add(visitor, [2]landing{prev[1], {path, hit.Timestamp}})
+	window, ok := f.sweeps.Get(key)
+	if !ok {
+		window = &pageSweep{}
+		f.sweeps.Add(key, window)
+	}
+	if slices.Contains(window.paths[:], path) {
+		*window = pageSweep{}
+	}
+	window.paths[window.next] = path
+	window.times[window.next] = hit.Timestamp
+	window.next = (window.next + 1) % sweepPages
+	oldest := window.times[window.next]
+	return !oldest.IsZero() && hit.Timestamp.Sub(oldest) <= 20*time.Second &&
+		!prev[0].at.IsZero() && hit.Timestamp.Sub(prev[0].at) <= 90*time.Second &&
+		prev[0].path != prev[1].path && prev[0].path != path && prev[1].path != path
 }
 
 func (s *spamSnapshot) isBlockedIP(value string) bool {

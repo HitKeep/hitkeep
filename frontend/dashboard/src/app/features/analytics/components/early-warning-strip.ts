@@ -5,6 +5,7 @@ import { switchMap, timer } from 'rxjs';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { MessageModule } from '@openng/optimus-ui/message';
+import { formatCompactComparisonPeriod } from '@core/analytics/comparison-period';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { localeForLanguage } from '@core/i18n/duration-format';
 import { AskAIControlService } from '@features/ask-ai/ask-ai-control.service';
@@ -14,6 +15,8 @@ interface Warning {
     status: string;
     observed: number;
     expected: number;
+    window_start: string;
+    window_end: string;
     driver?: string;
     driver_delta?: number;
 }
@@ -25,11 +28,14 @@ interface Warning {
     template: ` @if (warning(); as w) {
         <p-message [severity]="severity()" [icon]="icon()" styleClass="mb-4 w-full" role="status">
             <div class="flex w-full flex-wrap items-center justify-between gap-2">
-                <span class="text-sm">
+                <span class="min-w-0 text-sm [overflow-wrap:anywhere]">
                     <strong class="font-semibold">{{ 'dashboard.alerts.' + w.status | transloco }}</strong>
                     · {{ 'dashboard.alerts.counts' | transloco: { observed: number().format(w.observed), expected: number().format(w.expected) } }}
+                    <span class="block">{{ 'dashboard.alerts.entireSite' | transloco }} · {{ period() }}</span>
                     @if (w.driver) {
-                        · <span class="font-medium">{{ w.driver }}</span> ({{ delta().format(w.driver_delta ?? 0) }})
+                        {{ (w.status === 'spike' ? 'dashboard.alerts.largestIncrease' : 'dashboard.alerts.largestDecrease') | transloco }} · <bdi class="font-medium">{{ w.driver }}</bdi> ({{
+                            'dashboard.alerts.weeklyChange' | transloco: { delta: delta().format(w.driver_delta ?? 0) }
+                        }})
                     }
                 </span>
                 <div class="flex flex-wrap items-center gap-1.5">
@@ -57,6 +63,10 @@ export class EarlyWarningStrip {
     protected readonly warning = computed(() => {
         const w = this.report.hasValue() ? this.report.value() : null;
         return w && ['spike', 'drop', 'outage'].includes(w.status) ? w : null;
+    });
+    protected readonly period = computed(() => {
+        const w = this.warning();
+        return w ? formatCompactComparisonPeriod({ from: w.window_start, to: w.window_end }, localeForLanguage(this.lang())) : '';
     });
     protected readonly severity = computed<'error' | 'warn' | 'info'>(() => {
         const status = this.warning()?.status;

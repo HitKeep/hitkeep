@@ -56,7 +56,14 @@ var fixtures = []Fixture{
 		return mailables.TrafficAlert{LocaleCode: locale, Domain: "shop.example", Kind: "drop", Observed: 30, Expected: 90, Start: Now.Add(-time.Hour), End: Now}
 	}},
 	{ID: "traffic_alert_spike", Build: func(locale string) mailer.Mailable {
-		return mailables.TrafficAlert{LocaleCode: locale, Domain: "shop.example", Kind: "spike", Observed: 1600, Expected: 800, Start: Now.Add(-time.Hour), End: Now}
+		return mailables.TrafficAlert{
+			LocaleCode: locale, Domain: "shop.example", Kind: "spike", Observed: 1600, Expected: 800,
+			Start: Now.Add(-3 * time.Hour), End: Now, Weeks: 4, Sessions: 735, Paths: 48,
+			PeakStart: Now.Add(-25 * time.Minute), PeakViews: 960,
+		}
+	}},
+	{ID: "traffic_alert_spike_counts_only", Build: func(locale string) mailer.Mailable {
+		return mailables.TrafficAlert{LocaleCode: locale, Domain: "shop.example", Kind: "spike", Observed: 53, Expected: 0, Start: Now.Add(-3 * time.Hour), End: Now, Weeks: 2}
 	}},
 	{ID: "traffic_alert_outage", Build: func(locale string) mailer.Mailable {
 		return mailables.TrafficAlert{LocaleCode: locale, Domain: "shop.example", Kind: "outage", Observed: 0, Expected: 800, Start: Now.Add(-time.Hour), End: Now}

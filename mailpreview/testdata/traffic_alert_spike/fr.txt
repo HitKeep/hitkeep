@@ -2,16 +2,19 @@ Subject: Pic de trafic sur shop.example
 
 shop.example · Alerte de trafic
 
-Plus de pages vues que prévu
+800 pages vues de plus que prévu
 
-Consultez les pages les plus vues et les sites référents. Si vous avez modifié le site récemment, vérifiez que le script de suivi n’est pas installé deux fois.
+Consultez les pages les plus vues et les sites référents sur cette période pour repérer la hausse.
 
 Pages vues enregistrées: 1 600
 Pages vues attendues: 800
 
-Période: 29 septembre 2026 · 07:00–08:00 UTC
+Période: 29 septembre 2026 · 05:00–08:00 UTC
+Pic de pages vues en 5 minutes: 960 · 07:35–07:40 UTC
+Sessions: 735
+Chemins de page distincts: 48
 
-La valeur attendue correspond à la médiane des mêmes heures au cours des semaines précédentes.
+La valeur attendue est la médiane des pages vues le même jour de la semaine aux mêmes heures (UTC) au cours des 4 semaines précédentes.
 
 -- 
 Les alertes par e-mail sont activées pour shop.example.

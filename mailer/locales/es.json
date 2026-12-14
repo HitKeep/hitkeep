@@ -283,11 +283,14 @@
     "traffic.outage": "Posible interrupción en %s",
     "traffic.outage_body": "Abre una página publicada y consulta la vista en tiempo real. Un período sin actividad no basta para confirmar una interrupción.",
     "traffic.outage_heading": "No se registraron páginas vistas",
+    "traffic.paths": "Rutas de página distintas",
+    "traffic.peak": "Máximo de páginas vistas en 5 minutos",
     "traffic.reason": "Las alertas por correo están activadas para %s.",
     "traffic.recorded": "Páginas vistas registradas",
     "traffic.spike": "Pico de tráfico en %s",
-    "traffic.spike_body": "Revisa las páginas más vistas y las fuentes de referencia. Si cambiaste el sitio hace poco, comprueba que el script de seguimiento no esté duplicado.",
-    "traffic.spike_heading": "Más páginas vistas de lo previsto",
+    "traffic.spike_baseline": "El valor previsto es la mediana de las páginas vistas el mismo día de la semana a las mismas horas (UTC) durante las %s semanas anteriores.",
+    "traffic.spike_body": "Revisa las páginas más vistas y las fuentes de referencia de este período para localizar el aumento.",
+    "traffic.spike_heading": "Se registraron %s páginas vistas más de lo previsto",
     "traffic.window": "Período"
   },
   "months": {

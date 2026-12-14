@@ -2,16 +2,19 @@ Subject: Traffic-Anstieg bei shop.example
 
 shop.example · Traffic-Hinweis
 
-Mehr Seitenaufrufe als erwartet
+800 Seitenaufrufe mehr als erwartet
 
-Prüfe die meistbesuchten Seiten und die Verweisquellen. Hast du die Website kürzlich geändert, prüfe, ob das Tracking-Skript doppelt eingebunden ist.
+Prüfe die meistbesuchten Seiten und Verweisquellen in diesem Zeitraum, um den Anstieg einzugrenzen.
 
 Erfasste Seitenaufrufe: 1.600
 Erwartete Seitenaufrufe: 800
 
-Zeitraum: 29. September 2026 · 07:00–08:00 UTC
+Zeitraum: 29. September 2026 · 05:00–08:00 UTC
+Höchste Aufrufzahl in 5 Minuten: 960 · 07:35–07:40 UTC
+Sitzungen: 735
+Unterschiedliche Seitenpfade: 48
 
-Der erwartete Wert ist der Median für dieselben Stunden in den Vorwochen.
+Der Erwartungswert ist der Median der Seitenaufrufe am selben Wochentag zur selben Uhrzeit (UTC) in den letzten 4 Wochen.
 
 -- 
 Für shop.example sind E-Mail-Benachrichtigungen aktiviert.

@@ -2,16 +2,19 @@ Subject: Traffic spike at shop.example
 
 shop.example · Traffic alert
 
-More pageviews than expected
+800 more pageviews than expected
 
-Review top pages and referrers. If you changed the site recently, check for a duplicate tracker.
+Check top pages and referrers for this period to see where traffic increased.
 
 Recorded pageviews: 1,600
 Expected pageviews: 800
 
-Period: Sep 29, 2026 · 07:00–08:00 UTC
+Period: Sep 29, 2026 · 05:00–08:00 UTC
+Peak pageviews in 5 minutes: 960 · 07:35–07:40 UTC
+Sessions: 735
+Distinct page paths: 48
 
-Expected traffic is the median for the same hours in previous weeks.
+Expected pageviews are the median for the same weekday and UTC hours over the previous 4 weeks.
 
 -- 
 Email alerts are enabled for shop.example.

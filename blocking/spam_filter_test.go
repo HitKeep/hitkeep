@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"hitkeep/api"
 	"hitkeep/blocking/spamfeed"
 )
 
@@ -202,6 +203,57 @@ func TestSpamFilterEvaluate(t *testing.T) {
 				t.Fatalf("expected %+v, got %+v", tc.want, got)
 			}
 		})
+	}
+}
+
+func TestPageSweep(t *testing.T) {
+	filter := NewSpamFilter("", testBlockingLogger())
+	hit := api.Hit{
+		Timestamp: time.Now(), Referrer: new("https://www.google.com/"),
+		ASN: new(64500), City: new("Example"), Browser: new("Chrome"), DeviceType: new("Desktop"),
+	}
+	check := func(h api.Hit, want bool) {
+		t.Helper()
+		if got := filter.IsPageSweep("site.example", &h); got != want {
+			t.Fatalf("path %q at %v: sweep = %t, want %t", h.Path, h.Timestamp, got, want)
+		}
+	}
+	// Sixty independent search arrivals in 20 seconds, each to a different page.
+	for i := range 60 {
+		hit.Path = fmt.Sprintf("/docs/%d", i)
+		hit.Timestamp = hit.Timestamp.Add(time.Second / 3)
+		hit.SessionID[0] = byte(i + 1)
+		check(hit, false)
+	}
+
+	// Only repeated external landings in this session corroborate a sweep.
+	hit.Path = "/another"
+	check(hit, false)
+	hit.Path = "/third"
+	other := hit
+	other.SiteID[0]++
+	check(other, false)
+	other = hit
+	other.ASN = new(64501)
+	check(other, false)
+	other = hit
+	other.Referrer = new("https://news.example/")
+	check(other, false)
+	other = hit
+	other.UTMSource = new("newsletter")
+	check(other, false)
+	check(hit, true)
+	hit.Path = "/new-visitor"
+	hit.SessionID[0]++
+	check(hit, false)
+	hit.Path = "/popular"
+	for range 100 {
+		check(hit, false)
+	}
+	for i := range 40 {
+		hit.Path = fmt.Sprintf("/slow/%d", i)
+		hit.Timestamp = hit.Timestamp.Add(time.Second)
+		check(hit, false)
 	}
 }
 

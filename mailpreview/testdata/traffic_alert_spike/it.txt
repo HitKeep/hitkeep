@@ -2,16 +2,19 @@ Subject: Picco di traffico su shop.example
 
 shop.example · Avviso sul traffico
 
-Più visualizzazioni del previsto
+800 visualizzazioni in più del previsto
 
-Controlla le pagine più viste e i siti di provenienza. Se hai modificato il sito di recente, verifica che lo script di monitoraggio non sia installato due volte.
+Controlla le pagine più viste e i siti di provenienza in questo periodo per individuare dove è aumentato il traffico.
 
 Visualizzazioni registrate: 1.600
 Visualizzazioni previste: 800
 
-Periodo: 29 settembre 2026 · 07:00–08:00 UTC
+Periodo: 29 settembre 2026 · 05:00–08:00 UTC
+Picco di visualizzazioni in 5 minuti: 960 · 07:35–07:40 UTC
+Sessioni: 735
+Percorsi di pagina distinti: 48
 
-Il valore previsto è la mediana delle stesse ore nelle settimane precedenti.
+Il valore previsto è la mediana delle visualizzazioni nello stesso giorno della settimana e nelle stesse ore (UTC) delle 4 settimane precedenti.
 
 -- 
 Gli avvisi via email sono attivi per shop.example.

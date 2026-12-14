@@ -2,16 +2,19 @@ Subject: Pico de tráfico en shop.example
 
 shop.example · Alerta de tráfico
 
-Más páginas vistas de lo previsto
+Se registraron 800 páginas vistas más de lo previsto
 
-Revisa las páginas más vistas y las fuentes de referencia. Si cambiaste el sitio hace poco, comprueba que el script de seguimiento no esté duplicado.
+Revisa las páginas más vistas y las fuentes de referencia de este período para localizar el aumento.
 
 Páginas vistas registradas: 1.600
 Páginas vistas previstas: 800
 
-Período: 29 sep 2026 · 07:00–08:00 UTC
+Período: 29 sep 2026 · 05:00–08:00 UTC
+Máximo de páginas vistas en 5 minutos: 960 · 07:35–07:40 UTC
+Sesiones: 735
+Rutas de página distintas: 48
 
-El valor previsto es la mediana de las mismas horas de las semanas anteriores.
+El valor previsto es la mediana de las páginas vistas el mismo día de la semana a las mismas horas (UTC) durante las 4 semanas anteriores.
 
 -- 
 Las alertas por correo están activadas para shop.example.

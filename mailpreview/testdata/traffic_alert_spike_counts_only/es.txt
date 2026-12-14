@@ -1,0 +1,21 @@
+Subject: Pico de tráfico en shop.example
+
+shop.example · Alerta de tráfico
+
+Se registraron 53 páginas vistas más de lo previsto
+
+Revisa las páginas más vistas y las fuentes de referencia de este período para localizar el aumento.
+
+Páginas vistas registradas: 53
+Páginas vistas previstas: 0
+
+Período: 29 sep 2026 · 05:00–08:00 UTC
+
+El valor previsto es la mediana de las páginas vistas el mismo día de la semana a las mismas horas (UTC) durante las 2 semanas anteriores.
+
+-- 
+Las alertas por correo están activadas para shop.example.
+HitKeep Cloud
+Contacto: https://hitkeep.com/support/help/
+Política de privacidad: https://hitkeep.com/legal/privacy-policy/
+Aviso legal: https://hitkeep.com/legal/imprint/

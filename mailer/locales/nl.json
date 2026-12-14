@@ -283,11 +283,14 @@
     "traffic.outage": "Mogelijke storing op %s",
     "traffic.outage_body": "Open een gepubliceerde pagina en controleer de liveweergave. Een rustige periode bewijst op zichzelf geen storing.",
     "traffic.outage_heading": "Geen paginaweergaven gemeten",
+    "traffic.paths": "Unieke paginapaden",
+    "traffic.peak": "Meeste paginaweergaven in 5 minuten",
     "traffic.reason": "E-mailmeldingen zijn ingeschakeld voor %s.",
     "traffic.recorded": "Gemeten paginaweergaven",
     "traffic.spike": "Verkeerspiek op %s",
-    "traffic.spike_body": "Bekijk de populairste pagina’s en verwijzers. Heb je de website onlangs aangepast? Controleer dan of het trackingscript dubbel is geïnstalleerd.",
-    "traffic.spike_heading": "Meer paginaweergaven dan verwacht",
+    "traffic.spike_baseline": "De verwachte waarde is de mediaan van de paginaweergaven op dezelfde weekdag en dezelfde uren (UTC) in de afgelopen %s weken.",
+    "traffic.spike_body": "Bekijk de populairste pagina’s en verwijzers in deze periode om te zien waar het verkeer toenam.",
+    "traffic.spike_heading": "%s paginaweergaven meer dan verwacht",
     "traffic.window": "Periode"
   },
   "months": {

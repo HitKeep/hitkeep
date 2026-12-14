@@ -68,9 +68,9 @@ func TestTrafficAlertComparison(t *testing.T) {
 		title                        string
 	}{
 		{"drop", 30, 90, 33, 100, "Fewer pageviews than expected"},
-		{"spike", 1600, 800, 100, 50, "More pageviews than expected"},
+		{"spike", 1600, 800, 100, 50, "800 more pageviews than expected"},
 		{"outage", 0, 800, 0, 100, "No pageviews recorded"},
-		{"spike", 50, 0, 100, 0, "More pageviews than expected"},
+		{"spike", 50, 0, 100, 0, "50 more pageviews than expected"},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			alert := TrafficAlert{LocaleCode: "en", Domain: "shop.example", Kind: tc.kind, Observed: tc.recorded, Expected: tc.expected}
@@ -99,6 +99,24 @@ func TestTrafficAlertPreservesMedianAcrossMidnight(t *testing.T) {
 	for _, want := range []string{"31. Dezember 2026", "23:00 UTC", "1. Januar 2027", "01:00 UTC", "80,5", "Median"} {
 		if !strings.Contains(msg.Text, want) || !strings.Contains(msg.HTML, want) {
 			t.Errorf("missing %q from traffic alert", want)
+		}
+	}
+}
+
+func TestTrafficSpikeLocalizedDifference(t *testing.T) {
+	t.Parallel()
+	alert := TrafficAlert{
+		LocaleCode: "de-DE", Domain: "shop.example", Kind: "spike",
+		Observed: 1280, Expected: 22.5, Weeks: 2, Sessions: 1024, Paths: 7,
+		PeakStart: time.Date(2026, 12, 31, 23, 55, 0, 0, time.UTC), PeakViews: 1056,
+	}
+	msg, err := mailer.Render(alert, mailer.RenderOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"1.257,5 Seitenaufrufe mehr", "22,5", "2 Wochen", "Sitzungen", "1.024", "Seitenpfade", "1.056 · 23:55–00:00 UTC"} {
+		if !strings.Contains(msg.Text, want) || !strings.Contains(msg.HTML, want) {
+			t.Errorf("missing %q from localized spike", want)
 		}
 	}
 }

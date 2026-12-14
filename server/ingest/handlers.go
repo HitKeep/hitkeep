@@ -40,6 +40,9 @@ type handler struct {
 var (
 	forwardedHostPattern   = regexp.MustCompile(`^(?i:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*)$`)
 	leaderForwardTransport = newProxyTransport(5 * time.Second)
+	// Narrow subset of https://github.com/omrilotan/isbot/blob/main/src/patterns.json.
+	// Match explicit automation products, never a brand substring or a URL.
+	automationProduct = regexp.MustCompile(`(?i)(^|[\s(;,])(HeadlessChrome|Chrome-Lighthouse|PhantomJS|Playwright|Selenium)(/|[\s);,]|$)`)
 )
 
 func Register(mux *http.ServeMux, ctx *shared.Context) {
@@ -716,6 +719,13 @@ func (h *handler) allowBrowserTraffic(w http.ResponseWriter, r *http.Request, si
 		w.WriteHeader(http.StatusAccepted)
 		return false
 	}
+	// A proxy may rewrite the HTTP agent. Missing or stripped hints are normal.
+	if strings.Contains(r.Header.Get("Sec-Ch-Ua"), `"HeadlessChrome"`) ||
+		automationProduct.MatchString(header) || (traffic.UserAgent != header && automationProduct.MatchString(traffic.UserAgent)) {
+		h.recordSpamDrop()
+		w.WriteHeader(http.StatusAccepted)
+		return false
+	}
 	return true
 }
 
@@ -812,6 +822,11 @@ func (h *handler) handleIngestLeader(w http.ResponseWriter, r *http.Request) {
 		TrackerVersion: payload.TrackerVersion,
 	}
 
+	if h.ctx.SpamFilter != nil && h.ctx.SpamFilter.IsPageSweep(site.Domain, &hit) {
+		h.recordSpamDrop()
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
 	if h.dropMonthlyHit(r.Context(), site.ID) {
 		w.WriteHeader(http.StatusAccepted)
 		return
