@@ -21,10 +21,6 @@ describe('SiteService', () => {
         httpMock.verify();
     });
 
-    it('should be created', () => {
-        expect(service).toBeTruthy();
-    });
-
     it('should clear active site when the active team has no sites', () => {
         service.activeSite.set(site('site-1', 'example.com'));
 

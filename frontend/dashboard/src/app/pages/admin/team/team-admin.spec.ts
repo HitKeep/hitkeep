@@ -134,10 +134,6 @@ describe('TeamAdminPage', () => {
         fixture.detectChanges();
     });
 
-    it('should create', () => {
-        expect(component).toBeTruthy();
-    });
-
     it('should show the activity tab for team admins and owners', () => {
         expect(fixture.nativeElement.textContent).toContain('admin.team.tabs.activity');
     });

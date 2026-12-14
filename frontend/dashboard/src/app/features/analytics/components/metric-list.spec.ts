@@ -45,10 +45,6 @@ describe('MetricList', () => {
         fixture.detectChanges();
     });
 
-    it('should create', () => {
-        expect(fixture.componentInstance).toBeTruthy();
-    });
-
     it('should show distribution percentages for the rows', () => {
         expect(fixture.nativeElement.textContent).toContain('70%');
         expect(fixture.nativeElement.textContent).toContain('30%');

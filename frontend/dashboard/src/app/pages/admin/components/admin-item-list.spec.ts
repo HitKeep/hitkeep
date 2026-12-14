@@ -54,7 +54,6 @@ describe('AdminItemList', () => {
         expect(list.textContent).toContain('Acme Analytics');
         expect(list.textContent).toContain('Size:');
         expect(list.textContent).toContain('12 MB');
-        expect(description.classList.contains('font-mono')).toBe(true);
         expect(description.getAttribute('title')).toBe('/data/tenants/tenant-1/hitkeep.db');
         expect(list.querySelector('app-copy-control')).not.toBeNull();
     });

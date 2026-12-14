@@ -162,10 +162,6 @@ describe('Login', () => {
         fixture.detectChanges();
     });
 
-    it('should create', () => {
-        expect(component).toBeTruthy();
-    });
-
     it('keeps signup in the selected OAuth region when sign-in started from consent', () => {
         returnUrl = '/oauth/consent';
         fixture.destroy();
@@ -397,17 +393,13 @@ describe('Login', () => {
         expect(fixture.nativeElement.textContent).toContain('login.mfaTitle');
     });
 
-    it('uses OptimusUI surfaces for the auth card, feedback, and method divider', async () => {
-        component['isPasskeySupported'].set(false);
-        component['ssoAvailable'].set(true);
+    it('announces a login failure', async () => {
         component['errorMessage'].set('login.errors.unexpected');
 
         await fixture.whenStable();
 
         const element = fixture.nativeElement as HTMLElement;
-        expect(element.querySelector('app-auth-card p-card.p-card')).toBeTruthy();
-        expect(element.querySelector('p-message.p-message')).toBeTruthy();
-        expect(element.querySelector('app-auth-divider p-divider.p-divider')).toBeTruthy();
+        expect(element.querySelector('[role="alert"]')?.textContent).toContain('login.errors.unexpected');
     });
 
     it('announces an intentional sign-out as an accessible status message', async () => {

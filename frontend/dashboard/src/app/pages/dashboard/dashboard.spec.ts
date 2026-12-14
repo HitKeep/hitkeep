@@ -179,10 +179,6 @@ describe('Dashboard', () => {
         initialOnboarding = http.expectOne(onboardingRequest);
     });
 
-    it('should create', () => {
-        expect(component).toBeTruthy();
-    });
-
     it('shows tracked session shares and filters by the stable channel ID from the keyboard', async () => {
         const data = {
             total: 2,

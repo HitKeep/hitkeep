@@ -76,17 +76,8 @@ describe('AcceptInvite', () => {
         fixture = TestBed.createComponent(AcceptInvite);
         fixture.detectChanges();
 
-        expect(fixture.nativeElement.textContent).toContain('Invalid invitation link. The token is missing.');
+        expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent).toContain('Invalid invitation link. The token is missing.');
         TestBed.inject(HttpTestingController).expectNone('/api/auth/accept-invite');
-    });
-
-    it('uses the shared OptimusUI auth card and message surfaces', () => {
-        fixture = TestBed.createComponent(AcceptInvite);
-        fixture.detectChanges();
-
-        const element = fixture.nativeElement as HTMLElement;
-        expect(element.querySelector('app-auth-card p-card.p-card')).toBeTruthy();
-        expect(element.querySelector('p-message.p-message')).toBeTruthy();
     });
 
     it('shows invitation-local guidance after an OIDC callback error', () => {

@@ -72,17 +72,9 @@ describe('TeamSwitcher', () => {
         vi.restoreAllMocks();
     });
 
-    it('should create', () => {
-        expect(component).toBeTruthy();
-    });
-
-    it('should render the team select trigger', () => {
+    it('shows the selected team once in the switcher', () => {
         const trigger = fixture.nativeElement.querySelector("[data-testid='team-switcher-trigger']");
-        expect(trigger).toBeTruthy();
-        expect(trigger.textContent).toContain('Alpha Team');
-    });
-
-    it('should not render a duplicated current team header', () => {
+        expect(trigger?.textContent).toContain('Alpha Team');
         expect(fixture.nativeElement.textContent).not.toContain('Current team');
     });
 

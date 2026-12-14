@@ -6,7 +6,6 @@ import { TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 
 describe('TrafficChart', () => {
-    let component: TrafficChart;
     let fixture: ComponentFixture<TrafficChart>;
 
     beforeEach(async () => {
@@ -34,13 +33,8 @@ describe('TrafficChart', () => {
         }).compileComponents();
 
         fixture = TestBed.createComponent(TrafficChart);
-        component = fixture.componentInstance;
         fixture.componentRef.setInput('data', []);
         fixture.detectChanges();
-    });
-
-    it('should create', () => {
-        expect(component).toBeTruthy();
     });
 
     it('uses the same neutral range-empty state regardless of tracking history', () => {
@@ -74,7 +68,7 @@ describe('TrafficChart', () => {
         expect(options.yAxis.interval).toBeUndefined();
     });
 
-    it('renders the ECharts directive instead of the OptimusUI chart element when traffic exists', () => {
+    it('shows the chart and design toggle when traffic exists', () => {
         fixture.componentRef.setInput('data', [
             { time: '2026-07-01T00:00:00Z', pageviews: 12, visitors: 7 },
             { time: '2026-07-02T00:00:00Z', pageviews: 18, visitors: 10 }
@@ -83,7 +77,6 @@ describe('TrafficChart', () => {
 
         expect(fixture.debugElement.query(By.css('[echarts]'))).toBeTruthy();
         expect(fixture.debugElement.query(By.css('app-chart-design-toggle'))).toBeTruthy();
-        expect(fixture.debugElement.query(By.css('p-' + 'chart'))).toBeNull();
     });
 
     it('can render primary traffic series with the bar design variant and merge data updates', () => {

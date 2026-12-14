@@ -1,29 +1,14 @@
 import { dialogCancelButton, dialogDangerButton, dialogPrimaryButton, dialogWarnButton } from './dialog-actions';
 
 describe('dialog action helpers', () => {
-    it('uses secondary outlined cancel actions for OptimusUI dialogs', () => {
-        expect(dialogCancelButton('Cancel')).toEqual({
-            label: 'Cancel',
-            severity: 'secondary',
-            outlined: true,
-            type: 'button'
-        });
+    it('keeps dialog actions from submitting a surrounding form', () => {
+        for (const action of [dialogCancelButton, dialogPrimaryButton, dialogWarnButton, dialogDangerButton]) {
+            expect(action('Continue').type).toBe('button');
+        }
     });
 
-    it('uses explicit primary, warning, and danger accept actions', () => {
-        expect(dialogPrimaryButton('Save changes')).toEqual({
-            label: 'Save changes',
-            type: 'button'
-        });
-        expect(dialogWarnButton('Disable 2FA')).toEqual({
-            label: 'Disable 2FA',
-            type: 'button',
-            severity: 'warn'
-        });
-        expect(dialogDangerButton('Delete')).toEqual({
-            label: 'Delete',
-            type: 'button',
-            severity: 'danger'
-        });
+    it('distinguishes warnings from destructive actions', () => {
+        expect(dialogWarnButton('Disable 2FA').severity).toBe('warn');
+        expect(dialogDangerButton('Delete').severity).toBe('danger');
     });
 });

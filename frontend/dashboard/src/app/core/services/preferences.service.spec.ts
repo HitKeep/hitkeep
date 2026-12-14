@@ -23,10 +23,6 @@ describe('PreferencesService', () => {
         vi.restoreAllMocks();
     });
 
-    it('should be created', () => {
-        expect(service).toBeTruthy();
-    });
-
     it('should toggle theme signal', () => {
         const initial = service.isDarkMode();
         service.toggleTheme();

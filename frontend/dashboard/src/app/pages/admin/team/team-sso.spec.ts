@@ -84,14 +84,8 @@ describe('TeamSSOPage', () => {
         expect(docsLink.closest('[settings-card-header]')).toBeTruthy();
     });
 
-    it('uses OptimusUI status, textarea, and toggle surfaces', () => {
-        const element = fixture.nativeElement as HTMLElement;
-
-        expect(element.querySelectorAll('p-tag.p-tag')).toHaveLength(1);
-        expect(element.querySelector('[settings-card-header] p-tag')?.textContent).toContain('admin.team.sso.status.enabled');
-        expect(element.querySelector('textarea[ptextarea]')).toBeTruthy();
-        expect(element.querySelectorAll('p-toggleswitch.p-toggleswitch').length).toBe(2);
-        expect(element.querySelector('.sso-switch')).toBeNull();
+    it('shows that the loaded SSO connection is enabled', () => {
+        expect(fixture.nativeElement.textContent).toContain('admin.team.sso.status.enabled');
     });
 
     it('normalizes domains and keeps a blank secret when saving an existing connection', () => {

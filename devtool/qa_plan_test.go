@@ -94,10 +94,12 @@ func TestReleaseFilesSelectDeliveryArea(t *testing.T) {
 	}
 }
 
-func TestAnalyticsToolBridgeSelectsProductionMCPArea(t *testing.T) {
-	areas, known := classifyChangedPath("analyticstools/tools.go")
-	if !known || len(areas) != 1 || areas[0] != changeProductionMCP {
-		t.Fatalf("analyticstools/tools.go areas = %v, known = %t, want production MCP", areas, known)
+func TestProductionMCPChangeClassification(t *testing.T) {
+	for _, path := range []string{"analyticstools/tools.go", "tests/scripts/mcp-audit.sh"} {
+		areas, known := classifyChangedPath(path)
+		if !known || !slices.Equal(areas, []string{changeProductionMCP}) {
+			t.Errorf("%s areas = %v, known = %t, want production MCP", path, areas, known)
+		}
 	}
 }
 
@@ -194,12 +196,5 @@ func TestPrepareQARequestAutoPlansWhenPlanIDOmitted(t *testing.T) {
 	}
 	if fullRequest.PlanID == "" || fullRequest.Profile != "full" || !slices.Equal(fullRequest.GateIDs, []string{"cloud-build"}) {
 		t.Fatalf("auto-planned full gate request = %+v", fullRequest)
-	}
-}
-
-func TestMCPAuditScriptSelectsProductionMCPGates(t *testing.T) {
-	areas, known := classifyChangedPath("tests/scripts/mcp-audit.sh")
-	if !known || len(areas) != 1 || areas[0] != changeProductionMCP {
-		t.Fatalf("areas %v known %t", areas, known)
 	}
 }

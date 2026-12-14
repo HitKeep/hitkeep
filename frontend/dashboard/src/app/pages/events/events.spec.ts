@@ -204,10 +204,6 @@ describe('Events', () => {
 
     const answerSetupState = (overrides: Partial<SiteSetupState> = {}) => flushSetupState(httpMock, 'site-1', overrides, fixture);
 
-    it('should create', () => {
-        expect(component).toBeTruthy();
-    });
-
     it('renders a setup callout when the site never sent a custom event', () => {
         createWithoutEvents();
         answerSetupState({ has_custom_events: false });

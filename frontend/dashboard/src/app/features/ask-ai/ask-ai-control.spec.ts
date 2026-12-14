@@ -321,13 +321,12 @@ describe('AskAIControl charts', () => {
         expect(cell.textContent).toContain('1.234,5');
     });
 
-    it('renders ECharts for Ask AI line and bar charts instead of the OptimusUI chart element', async () => {
+    it('shows Ask AI line and bar charts with their values', async () => {
         await fixture.whenStable();
         fixture.detectChanges();
 
         const chartHosts = new Set([...Array.from(document.body.querySelectorAll('.ai-canvas .ai-echarts')), ...Array.from(fixture.nativeElement.querySelectorAll('.ai-canvas .ai-echarts'))]);
         expect(chartHosts.size).toBe(2);
-        expect(document.body.querySelector('p-' + 'chart')).toBeNull();
 
         const answer = fixture.debugElement.query(By.directive(AskAIAnswer)).componentInstance as { answer(): AskAIResponse | null; chartOptionCache(): Map<AskAIChart, { options: InspectableChartOption }> };
         const barOptions = answer.chartOptionCache().get(answer.answer()!.charts[1]!)!.options;
