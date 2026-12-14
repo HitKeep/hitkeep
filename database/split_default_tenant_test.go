@@ -836,6 +836,16 @@ func TestTenantStoreManagerUsesOneAttachedDataPlane(t *testing.T) {
 	if otherStore.catalog != "tenant_"+strings.ReplaceAll(otherTenant.String(), "-", "") {
 		t.Fatalf("unexpected tenant catalog %q", otherStore.catalog)
 	}
+	// The attached pool has no idle connections. A fresh session must keep
+	// the root's restrictions and select its own tenant in UTC.
+	for _, setting := range []string{"threads", "memory_limit", "preserve_insertion_order", "allow_community_extensions", "autoload_known_extensions", "autoinstall_known_extensions"} {
+		if got, want := querySetting(t, otherStore, setting), querySetting(t, defaultStore, setting); got != want {
+			t.Fatalf("attached %s = %q, root = %q", setting, got, want)
+		}
+	}
+	if got := querySetting(t, otherStore, "TimeZone"); got != "UTC" {
+		t.Fatalf("attached time zone = %q", got)
+	}
 	otherSite := *defaultSite
 	otherSite.ID = uuid.New()
 	otherSite.Domain = "attached-other.test"

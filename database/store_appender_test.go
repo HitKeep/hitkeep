@@ -172,6 +172,11 @@ func TestCreateHitsBulkWithLegacyHostnameColumnOrder(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 
+	// Columns present only in another tenant must not enter this appender.
+	if _, err := store.DB().ExecContext(ctx, "ATTACH ':memory:' AS other_tenant; CREATE TABLE other_tenant.hits (status_code INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+
 	if _, err := store.DB().ExecContext(ctx, `
 		CREATE TABLE hits (
 			id              UUID        PRIMARY KEY,

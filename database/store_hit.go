@@ -7,6 +7,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -122,32 +123,22 @@ func (s *Store) availableHitAppenderColumns(ctx context.Context) ([]string, []hi
 }
 
 func (s *Store) queryAvailableHitAppenderColumns(ctx context.Context) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT column_name
-		FROM information_schema.columns
-		WHERE table_name = 'hits'
-			AND table_schema NOT IN ('information_schema', 'pg_catalog')
-	`)
+	// Resolve the same table as the appender. Scanning information_schema
+	// would include hits columns from every attached tenant.
+	rows, err := s.db.QueryContext(ctx, "SELECT * FROM hits LIMIT 0")
 	if err != nil {
 		return nil, fmt.Errorf("list hit columns: %w", err)
 	}
 	defer rows.Close()
 
-	existing := map[string]struct{}{}
-	for rows.Next() {
-		var column string
-		if err := rows.Scan(&column); err != nil {
-			return nil, fmt.Errorf("scan hit column: %w", err)
-		}
-		existing[column] = struct{}{}
-	}
-	if err := rows.Err(); err != nil {
+	existing, err := rows.Columns()
+	if err != nil {
 		return nil, fmt.Errorf("read hit columns: %w", err)
 	}
 
 	columns := make([]string, 0, len(hitAppenderColumns))
 	for _, column := range hitAppenderColumns {
-		if _, ok := existing[column]; ok {
+		if slices.Contains(existing, column) {
 			columns = append(columns, column)
 		}
 	}
