@@ -530,9 +530,7 @@ func (h *handler) resolveServerIngestContext(w http.ResponseWriter, r *http.Requ
 	}, true
 }
 
-// publishJSON publishes synchronously on purpose: the 202 response must not
-// be sent before nsqd has accepted the message, and against the embedded
-// loopback nsqd the round-trip costs microseconds.
+// Wait for broker acceptance before returning HTTP 202.
 func (h *handler) publishJSON(topic string, value any) error {
 	body, err := json.Marshal(value)
 	if err != nil {

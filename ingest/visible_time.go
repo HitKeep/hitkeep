@@ -66,7 +66,7 @@ func (c *Consumer) handleVisibleTime(m *nsq.Message) error {
 		return nil
 	}
 
-	result, err := c.visibleTimeBatcher.Enqueue(batchItem[*visibleTimeDelivery]{value: &delivery, store: store})
+	result, err := c.visibleTimeBatcher.enqueueWithResult(batchItem[*visibleTimeDelivery]{value: &delivery, store: store})
 	if err == nil {
 		err = <-result
 	}

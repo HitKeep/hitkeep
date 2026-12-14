@@ -46,6 +46,7 @@ type HandlerConfig struct {
 }
 
 type MessageProducer interface {
+	// Publish takes ownership of body. Callers must not reuse its buffer.
 	Publish(topic string, body []byte) error
 	Ping() error
 }

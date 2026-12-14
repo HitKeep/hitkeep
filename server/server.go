@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nsqio/go-nsq"
 	"golang.org/x/time/rate"
 
 	hitai "hitkeep/ai"
@@ -73,7 +72,6 @@ type Server struct {
 	logger           *slog.Logger
 	store            *database.Store
 	cluster          *cluster.Manager
-	producer         *nsq.Producer
 	mailer           *mailer.Mailer
 	conf             *config.Config
 	ingestLimiter    *shared.IPRateLimiter
@@ -97,7 +95,7 @@ type Server struct {
 	publicBasePath string
 }
 
-func New(conf *config.Config, publicFS fs.FS, store *database.Store, tenantStores *database.TenantStoreManager, ent entitlements.Provider, cluster *cluster.Manager, producer *nsq.Producer, mailService *mailer.Mailer, realtimeBroker *realtime.Broker, logger *slog.Logger) *Server {
+func New(conf *config.Config, publicFS fs.FS, store *database.Store, tenantStores *database.TenantStoreManager, ent entitlements.Provider, cluster *cluster.Manager, producer shared.MessageProducer, mailService *mailer.Mailer, realtimeBroker *realtime.Broker, logger *slog.Logger) *Server {
 	if logger == nil {
 		panic("server: logger is required")
 	}
@@ -144,7 +142,6 @@ func New(conf *config.Config, publicFS fs.FS, store *database.Store, tenantStore
 		logger:         logger,
 		store:          store,
 		cluster:        cluster,
-		producer:       producer,
 		mailer:         mailService,
 		conf:           conf,
 		ingestLimiter:  ingestLim,

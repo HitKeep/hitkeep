@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nsqio/go-nsq"
 	"github.com/nsqio/nsq/nsqd"
 	"github.com/spf13/afero"
 	"golang.org/x/sync/errgroup"
@@ -100,7 +99,7 @@ func run(ctx context.Context, fs afero.Fs, logger *slog.Logger, args []string, c
 
 	var store *database.Store
 	var tenantMgr *database.TenantStoreManager
-	var producer *nsq.Producer
+	var producer shared.MessageProducer
 	var leaderShutdown func(context.Context)
 	ent := entitlements.NewProvider(conf)
 	realtimeBroker := realtime.NewBroker()
@@ -249,7 +248,7 @@ func startSearchConsoleSyncWorker(ctx context.Context, conf *config.Config, tena
 	go searchConsoleWorker.Start(ctx)
 }
 
-func startLeaderServices(ctx context.Context, conf *config.Config, logger *slog.Logger, logLevel slog.Level, realtimeBroker *realtime.Broker) (*database.Store, *database.TenantStoreManager, *nsq.Producer, func(context.Context), error) {
+func startLeaderServices(ctx context.Context, conf *config.Config, logger *slog.Logger, logLevel slog.Level, realtimeBroker *realtime.Broker) (*database.Store, *database.TenantStoreManager, shared.MessageProducer, func(context.Context), error) {
 	logger.Debug("(Leader) Starting stateful services...")
 	if err := validateLiveDatabasePaths(conf); err != nil {
 		return nil, nil, nil, nil, err
@@ -349,6 +348,7 @@ func startLeaderServices(ctx context.Context, conf *config.Config, logger *slog.
 	}
 
 	nsqdOpts := nsqd.NewOptions()
+	nsqdOpts.MaxRdyCount = ingest.HitMaxInFlight
 	tmpDir, err := os.MkdirTemp("", "nsqd")
 	if err != nil {
 		closeStores()
@@ -380,37 +380,13 @@ func startLeaderServices(ctx context.Context, conf *config.Config, logger *slog.
 		nsqdServer.Exit()
 		_ = os.RemoveAll(tmpDir)
 	}
-	// Producer connects to the local embedded NSQ
-	producer, err := nsq.NewProducer(conf.NSQTCPAddress, nsq.NewConfig())
-	if err != nil {
-		closeBroker()
-		closeStores()
-		return nil, nil, nil, nil, err
-	}
-	// Wire up Producer logger to slog
-	producer.SetLogger(hklog.GoNSQLogger{Logger: logger}, hklog.NSQGoLevel(logLevel))
-
-	// The embedded nsqd starts asynchronously; wait until it accepts
-	// connections instead of racing it with a fixed sleep.
-	var pingErr error
-	for range 50 {
-		if pingErr = producer.Ping(); pingErr == nil {
-			break
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	if pingErr != nil {
-		producer.Stop()
-		closeBroker()
-		closeStores()
-		return nil, nil, nil, nil, fmt.Errorf("embedded nsqd did not become ready: %w", pingErr)
-	}
-
+	// nsqd.New binds the listener. Connecting the consumers below verifies
+	// that it is serving before HTTP starts accepting requests.
+	producer := &ingest.EmbeddedProducer{Broker: nsqdServer, MaxMsgSize: nsqdOpts.MaxMsgSize}
 	consumer := ingest.NewConsumer(tenantMgr, logger, logLevel, realtimeBroker)
 	consumer.SetWebhookEmitter(webhookdispatcher.NewEmitter(store, producer, conf.Version, logger))
 	if err := consumer.Connect(conf.NSQTCPAddress); err != nil {
 		consumer.Stop()
-		producer.Stop()
 		closeBroker()
 		closeStores()
 		return nil, nil, nil, nil, err
@@ -418,7 +394,6 @@ func startLeaderServices(ctx context.Context, conf *config.Config, logger *slog.
 	webhookWorker := webhookdispatcher.NewWorker(store, producer, *conf, logger, logLevel)
 	if err := webhookWorker.Connect(ctx, conf.NSQTCPAddress); err != nil {
 		consumer.Stop()
-		producer.Stop()
 		closeBroker()
 		closeStores()
 		return nil, nil, nil, nil, err
@@ -430,7 +405,6 @@ func startLeaderServices(ctx context.Context, conf *config.Config, logger *slog.
 		stopWithinDeadline(shutdownCtx, logger, func() {
 			consumer.Stop()
 			webhookWorker.Stop()
-			producer.Stop()
 			closeBroker()
 			closeStores()
 		})

@@ -7,13 +7,20 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/nsqio/go-nsq"
-
 	"hitkeep/database"
 )
 
 const (
+	hitBatchSize = 2048
+	// Tenant stores share one DuckDB instance. Let a waiting store collect
+	// more hits per transaction instead of competing on small metadata writes.
+	hitStoreWriters = 2
+
+	// HitMaxInFlight lets the broker deliver more hits while earlier
+	// batches are committing across tenants. Keep the broker and consumer
+	// limits in sync without increasing the size or interval of a flush.
+	HitMaxInFlight = 3 * hitBatchSize
+
 	ingestBatchSize           = 512
 	ingestMaxCoalesceSize     = 2048
 	ingestBatchFlushInterval  = 100 * time.Millisecond
@@ -24,12 +31,9 @@ const (
 var errBatcherStopped = errors.New("ingest batcher stopped")
 
 type batchItem[T any] struct {
-	message  *nsq.Message
 	value    T
 	store    *database.Store
-	siteID   uuid.UUID
-	logAttrs []any
-	result   chan error
+	complete func(error)
 }
 
 type storeBatcher[T any] struct {
@@ -41,9 +45,10 @@ type storeBatcher[T any] struct {
 	persistTimeout  time.Duration
 	persist         func(*database.Store, context.Context, []T) error
 
-	items chan batchItem[T]
-	done  chan struct{}
-	once  sync.Once
+	items   chan batchItem[T]
+	writers chan struct{}
+	done    chan struct{}
+	once    sync.Once
 }
 
 // storeFlusher serializes persistence for one DuckDB store while allowing
@@ -52,7 +57,6 @@ type storeBatcher[T any] struct {
 type storeFlusher[T any] struct {
 	store  *database.Store
 	mu     sync.Mutex
-	closed bool
 	items  []batchItem[T]
 	notify chan struct{}
 }
@@ -74,22 +78,10 @@ func (f *storeFlusher[T]) enqueue(group []batchItem[T]) {
 	}
 }
 
-func (f *storeFlusher[T]) close() {
-	f.mu.Lock()
-	f.closed = true
-	f.mu.Unlock()
-	select {
-	case f.notify <- struct{}{}:
-	default:
-	}
-}
-
+// take reports whether another batch is already waiting.
 func (f *storeFlusher[T]) take(limit int) ([]batchItem[T], bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if len(f.items) == 0 {
-		return nil, f.closed
-	}
 	if len(f.items) <= limit {
 		batch := f.items
 		f.items = nil
@@ -100,7 +92,7 @@ func (f *storeFlusher[T]) take(limit int) ([]batchItem[T], bool) {
 	remaining := copy(f.items, f.items[limit:])
 	clear(f.items[remaining:])
 	f.items = f.items[:remaining]
-	return batch, false
+	return batch, true
 }
 
 func newStoreBatcher[T any](
@@ -120,23 +112,35 @@ func newStoreBatcher[T any](
 		flushInterval:   flushInterval,
 		persistTimeout:  persistTimeout,
 		persist:         persist,
-		items:           make(chan batchItem[T], max(batchSize*2, 128)),
+		items:           make(chan batchItem[T], batchSize),
 		done:            make(chan struct{}),
+	}
+	if kind == "hit" {
+		b.writers = make(chan struct{}, hitStoreWriters)
 	}
 	go b.run()
 	return b
 }
 
-func (b *storeBatcher[T]) Enqueue(item batchItem[T]) (<-chan error, error) {
+// enqueue transfers completion to the writer. NSQ keeps the message in
+// flight until the writer knows whether the transaction succeeded.
+func (b *storeBatcher[T]) enqueue(item batchItem[T]) error {
 	select {
 	case <-b.done:
-		return nil, errBatcherStopped
+		return errBatcherStopped
 	default:
 	}
-
-	item.result = make(chan error, 1)
 	b.items <- item
-	return item.result, nil
+	return nil
+}
+
+func (b *storeBatcher[T]) enqueueWithResult(item batchItem[T]) (<-chan error, error) {
+	result := make(chan error, 1)
+	item.complete = func(err error) { result <- err }
+	if err := b.enqueue(item); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 func (b *storeBatcher[T]) Stop() {
@@ -162,23 +166,24 @@ func (b *storeBatcher[T]) run() {
 			if !ok {
 				b.dispatch(pending, flushers, &flusherWG)
 				for _, flusher := range flushers {
-					flusher.close()
+					close(flusher.notify)
 				}
 				flusherWG.Wait()
 				return
 			}
 			pending = append(pending, item)
-			if len(pending) >= b.batchSize {
-				b.dispatch(pending, flushers, &flusherWG)
-				pending = make([]batchItem[T], 0, b.batchSize)
+			if len(pending) < b.batchSize {
+				continue
 			}
 		case <-ticker.C:
 			if len(pending) == 0 {
 				continue
 			}
-			b.dispatch(pending, flushers, &flusherWG)
-			pending = make([]batchItem[T], 0, b.batchSize)
 		}
+		// enqueue copies each group into the store flusher's own slice.
+		b.dispatch(pending, flushers, &flusherWG)
+		clear(pending)
+		pending = pending[:0]
 	}
 }
 
@@ -195,16 +200,10 @@ func (b *storeBatcher[T]) dispatch(items []batchItem[T], flushers map[*database.
 		flusher = newStoreFlusher[T](store)
 		flushers[store] = flusher
 		wg.Go(func() {
-			for {
-				batch, done := flusher.take(b.maxCoalesceSize)
-				if len(batch) > 0 {
-					b.flushStore(flusher.store, batch)
-					continue
+			for range flusher.notify {
+				for more := true; more; {
+					more = b.flushPending(flusher)
 				}
-				if done {
-					return
-				}
-				<-flusher.notify
 			}
 		})
 		return flusher
@@ -233,14 +232,24 @@ func (b *storeBatcher[T]) dispatch(items []batchItem[T], flushers map[*database.
 	}
 }
 
-func (b *storeBatcher[T]) flushStore(store *database.Store, group []batchItem[T]) {
+func (b *storeBatcher[T]) flushPending(flusher *storeFlusher[T]) bool {
+	// Wait before taking the batch so hits for a queued tenant can still
+	// coalesce instead of opening many small transactions at once.
+	if b.writers != nil {
+		b.writers <- struct{}{}
+		defer func() { <-b.writers }()
+	}
+	group, more := flusher.take(b.maxCoalesceSize)
+	if len(group) == 0 {
+		return false
+	}
 	values := make([]T, len(group))
 	for i := range group {
 		values[i] = group[i].value
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), b.persistTimeout)
-	err := b.persist(store, ctx, values)
+	err := b.persist(flusher.store, ctx, values)
 	cancel()
 
 	if err != nil {
@@ -250,7 +259,7 @@ func (b *storeBatcher[T]) flushStore(store *database.Store, group []batchItem[T]
 	}
 
 	for _, item := range group {
-		item.result <- err
-		close(item.result)
+		item.complete(err)
 	}
+	return more
 }
