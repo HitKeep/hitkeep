@@ -16,7 +16,7 @@ exclude (
 require (
 	codeberg.org/go-pdf/fpdf v0.12.0
 	github.com/DataDog/zstd v1.5.8-0.20260421145859-31a7e515a571
-	github.com/HitKeep/skills v1.0.1
+	github.com/HitKeep/skills v1.1.0
 	github.com/Notifuse/safe-mjml v1.1.1
 	github.com/aws/aws-sdk-go-v2 v1.49.1
 	github.com/aws/aws-sdk-go-v2/config v1.33.30
