@@ -135,6 +135,9 @@ func (s *Store) queryAvailableHitAppenderColumns(ctx context.Context) ([]string,
 	if err != nil {
 		return nil, fmt.Errorf("read hit columns: %w", err)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list hit columns: %w", err)
+	}
 
 	columns := make([]string, 0, len(hitAppenderColumns))
 	for _, column := range hitAppenderColumns {
