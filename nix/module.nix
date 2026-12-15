@@ -57,6 +57,10 @@ in
         AmbientCapabilities = lib.optional (cfg.port < 1024) "CAP_NET_BIND_SERVICE";
         StateDirectory = "hitkeep";
         StateDirectoryMode = "0700";
+        # DynamicUser's id-mapped state is noexec. Only DuckDB's disposable
+        # libraries need executable mappings. The 0700 parent and the unit's
+        # mount namespace keep this root-owned tmpfs private to the service.
+        TemporaryFileSystem = [ "${state}/.duckdb/extensions:exec,nosuid,nodev,mode=1777" ];
         WorkingDirectory = state;
         UMask = "0077";
         PrivateTmp = true;

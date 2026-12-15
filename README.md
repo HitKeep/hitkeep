@@ -90,7 +90,9 @@ For NixOS, add `inputs.hitkeep.url = "github:HitKeep/hitkeep";` to your flake an
 }
 ```
 
-Provide a persistent key generated with `openssl rand -hex 32` through your secret manager. Keep it outside the Nix store. The service listens on `127.0.0.1:8080` and stores data in `/var/lib/hitkeep` on a filesystem that permits [DuckDB extension loading](duckdbextensions/README.md). Set `services.hitkeep.port` to change the port. The example assumes a local HTTPS reverse proxy that sets the client IP header. Omit `trustedProxies` to trust no forwarding headers.
+Provide a persistent key generated with `openssl rand -hex 32` through your secret manager. Keep it outside the Nix store. The service listens on `127.0.0.1:8080` and stores data in `/var/lib/hitkeep`. It unpacks the [bundled DuckDB extensions](duckdbextensions/README.md) into a private tmpfs on each start, so the data filesystem can stay mounted `noexec`.
+
+Set `services.hitkeep.port` to change the port. The example assumes a local HTTPS reverse proxy that sets the client IP header. Omit `trustedProxies` to trust no forwarding headers.
 
 ## Authentication
 
