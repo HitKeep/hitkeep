@@ -1,9 +1,11 @@
 {
   lib,
+  stdenv,
   stdenvNoCC,
   fetchurl,
   fetchNpmDeps,
   nodejs_26,
+  patchelf,
   writeTextDir,
 }:
 let
@@ -40,7 +42,7 @@ stdenvNoCC.mkDerivation {
     fileset = src;
   };
   inherit (manifest) version;
-  nativeBuildInputs = [ nodejs_26 ];
+  nativeBuildInputs = [ nodejs_26 patchelf ];
   passthru = { inherit npmDeps; };
 
   configurePhase = ''
@@ -59,6 +61,9 @@ stdenvNoCC.mkDerivation {
     ln -s ${npmDeps}/_cacache/content-v2 "$npm_config_cache/_cacache/"
     npm ci --no-fund --no-audit
     patchShebangs --build node_modules
+    # Angular starts Sass's bundled Dart during the build, before Nix runs fixup.
+    find node_modules -type f -path '*/dart-sass/src/dart' \
+      -exec patchelf --set-interpreter ${stdenv.cc.bintools.dynamicLinker} {} +
     runHook postConfigure
   '';
 
