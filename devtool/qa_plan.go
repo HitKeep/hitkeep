@@ -55,7 +55,8 @@ func classifyChangedPath(path string) ([]string, bool) {
 		return []string{changeDashboard}, true
 	case strings.HasPrefix(path, "docs/") || path == "README.md" || path == "CONTRIBUTING.md" || path == "AGENTS.md":
 		return []string{changeDocumentation}, true
-	case strings.HasPrefix(path, ".github/") || strings.HasPrefix(path, "charts/") || path == ".goreleaser.yaml" || path == "Dockerfile" || strings.HasPrefix(path, "scripts/") || strings.HasPrefix(path, "compose"):
+	case path == "flake.nix" || path == "flake.lock" || strings.HasPrefix(path, "nix/"),
+		strings.HasPrefix(path, ".github/") || strings.HasPrefix(path, "charts/") || path == ".goreleaser.yaml" || path == "Dockerfile" || strings.HasPrefix(path, "scripts/") || strings.HasPrefix(path, "compose"):
 		return []string{changeDelivery}, true
 	case strings.HasPrefix(path, "mailer/") || strings.HasPrefix(path, "mailables/") || strings.HasPrefix(path, "mailpreview/") || strings.HasPrefix(path, "cmd/email-preview/"):
 		return []string{changeEmail, changeBackend}, true

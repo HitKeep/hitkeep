@@ -72,6 +72,26 @@ Open [http://localhost:8080](http://localhost:8080) and create the first account
 
 Before exposing an instance publicly, follow the [Docker Compose guide](https://hitkeep.com/guides/installation/docker-compose/) for HTTPS and trusted proxies, then review [backups](https://hitkeep.com/guides/data/backups-and-restore/) and the [configuration reference](https://hitkeep.com/reference/configuration/). For a native Linux service, download an AMD64 or ARM64 binary from [GitHub Releases](https://github.com/HitKeep/hitkeep/releases) and follow the [binary installation guide](https://hitkeep.com/guides/installation/binary/).
 
+### Nix and NixOS
+
+On x86_64 or ARM64 Linux, run `nix run github:HitKeep/hitkeep -- --version` to check the self-hosted build. Use `nix build github:HitKeep/hitkeep` to install the binary under `result/bin/`.
+
+For NixOS, add `inputs.hitkeep.url = "github:HitKeep/hitkeep";` to your flake and include this module in your system's `modules` list:
+
+```nix
+{
+  imports = [ inputs.hitkeep.nixosModules.default ];
+  services.hitkeep = {
+    enable = true;
+    publicUrl = "https://analytics.example.org";
+    trustedProxies = [ "127.0.0.1/32" ];
+    jwtSecretFile = "/run/secrets/hitkeep-jwt";
+  };
+}
+```
+
+Provide a persistent key generated with `openssl rand -hex 32` through your secret manager. Keep it outside the Nix store. The service listens on `127.0.0.1:8080` and stores data in `/var/lib/hitkeep` on a filesystem that permits [DuckDB extension loading](duckdbextensions/README.md). Set `services.hitkeep.port` to change the port. The example assumes a local HTTPS reverse proxy that sets the client IP header. Omit `trustedProxies` to trust no forwarding headers.
+
 ## Authentication
 
 Native apps sign in through the system browser. Native Android passkeys are disabled until the operator configures the release app's signing certificate and verified domain association.
