@@ -14,7 +14,10 @@ in
     port = mkOption {
       type = types.ints.between 1 65535;
       default = 8080;
-      description = "HTTP port on the IPv4 loopback interface.";
+      description = ''
+        HTTP port on the IPv4 loopback interface. Ports below 1024 grant
+        the service `CAP_NET_BIND_SERVICE`.
+      '';
     };
     publicUrl = mkOption {
       type = types.strMatching "https?://[^/?#[:space:]]+";
@@ -51,6 +54,7 @@ in
       };
       serviceConfig = {
         DynamicUser = true;
+        AmbientCapabilities = lib.optional (cfg.port < 1024) "CAP_NET_BIND_SERVICE";
         StateDirectory = "hitkeep";
         StateDirectoryMode = "0700";
         WorkingDirectory = state;

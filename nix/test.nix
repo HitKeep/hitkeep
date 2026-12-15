@@ -7,9 +7,10 @@ testers.runNixOSTest {
       memorySize = 4096;
       cores = 2;
     };
+    boot.kernel.sysctl."net.ipv4.ip_unprivileged_port_start" = 1024;
     services.hitkeep = {
       enable = true;
-      port = 8123;
+      port = 80;
       jwtSecretFile = "/run/hitkeep-test-key";
     };
     systemd.services.hitkeep-test-key = {
@@ -25,11 +26,11 @@ testers.runNixOSTest {
   };
 
   testScript = ''
-    url = "http://127.0.0.1:8123"
+    url = "http://127.0.0.1:80"
     ready = f"curl -fsS {url}/readyz | grep -Fx ok"
     machine.wait_for_unit("hitkeep.service")
     machine.wait_until_succeeds(ready)
-    for port in (8123, 7946, 4150, 4151):
+    for port in (80, 7946, 4150, 4151):
         listeners = machine.succeed(f"ss -H -ltn 'sport = :{port}' | awk '{{print $4}}'")
         assert listeners.strip() == f"127.0.0.1:{port}", listeners
 
