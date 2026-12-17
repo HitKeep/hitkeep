@@ -17,7 +17,7 @@ import (
 // unrecognized format fails closed. All other audit actions are unchanged.
 const auditDetailsSQL = `CASE WHEN action = 'google_search_console.sync_failed' THEN
 	'outcome=failed;' || regexp_extract(details,
-	'^outcome=failed;(?:property_uri=[^;]*;)?((?:stage=(?:connection|query|import|orchestration);)?category=(?:quota_limited|authorization_revoked|token_refresh_failed|property_access_lost|credentials_invalid|credentials_missing|api_disabled|invalid_report_request|google_unavailable|unknown)(?:;http_status=[1-5][0-9]{2})?)(?:;|$)', 1)
+	'^outcome=failed;(?:property_uri=[^;]*;)?((?:stage=(?:connection|query|import|orchestration);)?category=(?:quota_limited|authorization_revoked|token_refresh_failed|property_access_lost|credentials_invalid|credentials_missing|api_disabled|invalid_report_request|google_unavailable|unknown)(?:;http_status=[1-5][0-9]{2})?(?:;scope=(?:overall|generativeAi))?)(?:;|$)', 1)
 	ELSE details END`
 
 type InstanceAuditParams struct {

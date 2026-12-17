@@ -103,7 +103,9 @@ Visit the site and check the dashboard. You can also use the [npm tracker](https
 
 [Import historical analytics](https://hitkeep.com/guides/migration/) from Plausible, Simple Analytics or Google Analytics 4. Direct GA4 imports use read-only Google access and skip days with native traffic. An offline GA4 views file stays in its own history report.
 
-## AI search with DataForSEO
+## AI search with Search Console and DataForSEO
+
+[Search Console](https://hitkeep.com/guides/integrations/google-search-console/) shows how often your pages appear in Google AI Overviews and AI Mode. In **Explore**, switch to **Google AI** to see clicks and impressions already included in **Overall Web**. Both reports sync daily after the first Web import. These imports use Google’s read-only API and do not require DataForSEO.
 
 1. Connect your team’s API credentials under **Integration → DataForSEO**. Choose a country, language and platform.
 2. Review the domain and estimated cost, then confirm a paid citation or prompt check for Google AI Overviews or ChatGPT.

@@ -187,7 +187,7 @@ func (w *SearchConsoleSyncWorker) AdvanceSearchConsoleV2(ctx context.Context, ma
 		return r.status(), nil
 	}
 	status, err := r.advance(ctx, w.source, googleSearchConsoleToken(conn))
-	wake = err == nil && status.State == "succeeded" && req.Scope == database.SearchConsoleScopeOverall
+	wake = err == nil && status.State == "succeeded"
 	return status, err
 }
 

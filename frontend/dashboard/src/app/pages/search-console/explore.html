@@ -79,12 +79,12 @@
                     <span>{{ 'searchConsole.explore.replace' | transloco }}</span>
                     }
                 </div>
-                @if (target.scope === 'overall' && !status.scheduled && !sync.running()) {
-                <p>{{ 'searchConsole.explore.finishWeb' | transloco }}</p>
+                @if (!status.scheduled && !sync.running()) {
+                <p>{{ 'searchConsole.explore.finishRefresh' | transloco }}</p>
                 } } } @if (sync.failure(); as failure) {
                 <p role="alert" class="font-medium">
-                    {{ failure | transloco }} @if (sync.waiting() && status.next_retry_at) { · {{ 'integration.googleSearchConsole.labels.nextRetry' | transloco }} {{ timestamp(status.next_retry_at) }} } @else { {{ 'searchConsole.explore.recovery' |
-                    transloco }} }
+                    {{ failure | transloco }} @if (sync.waiting() && status.next_retry_at) { · {{ 'integration.googleSearchConsole.labels.nextRetry' | transloco }} {{ timestamp(status.next_retry_at) }} } @else { {{ (status.scheduled ?
+                    'searchConsole.explore.retryScheduled' : 'searchConsole.explore.recovery') | transloco }} }
                 </p>
                 } @if (sync.running()) {
                 <button type="button" pButton severity="secondary" [outlined]="true" (click)="sync.pause()"><i class="pi pi-pause" aria-hidden="true"></i>{{ 'searchConsole.explore.pause' | transloco }}</button>
@@ -159,6 +159,7 @@
         <div class="unavailable">
             <p role="status">{{ (report.coverage.covered_days ? 'table.noResults' : 'searchConsole.explore.unavailable') | transloco }}</p>
             @if (!report.coverage.covered_days) {
+            <p class="text-sm text-muted-color">{{ 'searchConsole.explore.intro' | transloco }}</p>
             <button type="button" pButton severity="secondary" [outlined]="true" (click)="navigateTo.emit('performance')">{{'searchConsole.controls.scheduled' | transloco}} <i class="pi pi-arrow-right" aria-hidden="true"></i></button>
             }
         </div>

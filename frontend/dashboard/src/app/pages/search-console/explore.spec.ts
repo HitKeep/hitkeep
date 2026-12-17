@@ -549,10 +549,12 @@ describe('Explore', () => {
         expect(refresh).not.toHaveBeenCalled();
     });
 
-    it('shows scheduled Web progress without taking over the worker generation', () => {
-        status.mockReturnValue(of({ ...pending, scheduled: true }));
-        const { sync } = open(true);
-        expect(sync.pending()?.completed_cells).toBe(8);
+    it.each(['overall', 'generativeAi'] as const)('shows scheduled %s progress without taking over the worker generation', (scope) => {
+        status.mockImplementation((_site, source) => of({ ...pending, scope: source, scheduled: true }));
+        const { view, sync } = open(true);
+        view.scope.set(scope);
+        TestBed.tick();
+        expect(sync.pending()).toMatchObject({ scope, completed_cells: 8 });
         sync.start();
         expect(refresh).not.toHaveBeenCalled();
     });

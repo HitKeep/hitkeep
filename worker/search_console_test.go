@@ -63,12 +63,18 @@ func TestSearchConsoleSyncWorkerRunDueFailureUsesStructuredDiagnostics(t *testin
 func drainScheduledSearchConsole(ctx context.Context, w *SearchConsoleSyncWorker, siteID uuid.UUID) error {
 	w.wait = nil
 	for range 90 {
-		if err := w.ImportSite(ctx, siteID); err != nil {
+		pending, err := w.importSiteRevision(ctx, siteID, uuid.Nil, database.SearchConsoleScopeOverall)
+		if err != nil {
 			return err
 		}
 		select {
 		case <-w.tenantMgr.GoogleSearchConsoleWake():
 		default:
+			if pending {
+				return errors.New("scheduled import did not queue its next batch")
+			}
+		}
+		if !pending {
 			return nil
 		}
 	}
@@ -590,7 +596,7 @@ func TestSearchConsoleSyncWorkerInvalidRequestDoesNotRetryOrExposeDetails(t *tes
 		t.Fatalf("unexpected diagnostics: %s", logs.String())
 	}
 	var details string
-	if err := fixture.shared.DB().QueryRowContext(ctx, "SELECT details FROM instance_audit_log WHERE action = 'google_search_console.sync_failed'").Scan(&details); err != nil || details != "outcome=failed;stage=query;category=invalid_report_request;http_status=400" {
+	if err := fixture.shared.DB().QueryRowContext(ctx, "SELECT details FROM instance_audit_log WHERE action = 'google_search_console.sync_failed'").Scan(&details); err != nil || details != "outcome=failed;stage=query;category=invalid_report_request;http_status=400;scope=overall" {
 		t.Fatalf("stored diagnostic: %q, %v", details, err)
 	}
 	if summary, err := worker.RunDue(ctx, 1); err != nil || summary.Attempted != 0 {
