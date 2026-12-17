@@ -2,12 +2,14 @@ import { previousPeriod } from '@core/analytics/comparison-period';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { Subject } from 'rxjs';
 import { vi } from 'vitest';
 
+import { CopyControl } from '@components/copy-control/copy-control';
 import type { FilterChipItem } from '@components/filter-chip-row/filter-chip-row';
 import { kpiDelta, type KpiComparisonCard } from '@features/analytics/components/kpi-comparison-metric';
 import type { MetricCardGroupRowClick, MetricCardGroupTab } from '@features/analytics/components/metric-card-group';
@@ -497,6 +499,21 @@ describe('AIAgentsPage', () => {
         expect(instance().showHealthStrip()).toBe(false);
         expect(instance().showFetchTools()).toBe(false);
         httpMock.expectNone(CORRELATION_URL);
+    });
+
+    it('copies the absolute AI fetch endpoint for each selected site', () => {
+        selectSite(null);
+        create();
+        for (const siteId of ['site-1', 'site-2']) {
+            selectSite(siteId);
+            fixture.detectChanges();
+            httpMock.expectOne((request) => request.url === `/api/sites/${siteId}/ai-activity`).flush(emptyAIActivityReport());
+            fixture.detectChanges();
+            flushSetupState(httpMock, siteId, { has_ai_fetches: false }, fixture);
+
+            const copy = fixture.debugElement.query(By.css('[data-testid="setup-callout-copy-agent-prompt"]')).injector.get(CopyControl);
+            expect(copy.value()).toContain(`${window.location.origin}/api/sites/${siteId}/ingest/ai-fetch`);
+        }
     });
 
     it('keeps the pitch out of the page while the setup lookup is still pending', () => {
