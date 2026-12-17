@@ -348,7 +348,7 @@ func TestTransferSiteCleanupPurgedWithArchivedTenant(t *testing.T) {
 	assertSearchConsoleV2Cleared(t, f.manager.shared, sourceRun)
 	currentRun := f.seedSearchConsole(t, f.home)
 	assertTableCount(t, ctx, f.manager.shared, "site_transfer_cleanup", "tenant_id", f.other, 1)
-	event := WebhookEventInput{EventType: webhooks.EventSiteDeleted, APIVersion: "2.10"}
+	event := WebhookEventInput{EventType: webhooks.EventSiteDeleted, APIVersion: "2.10", Data: webhooks.SiteData{Site: webhooks.Site{ID: f.site, TeamID: f.home}}}
 	if _, err := f.manager.DeleteSiteWithWebhookEvent(ctx, f.site, event); err == nil {
 		t.Fatal("deleted site with unresolved source cleanup")
 	}

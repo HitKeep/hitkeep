@@ -68,6 +68,7 @@ func (e *Emitter) EmitBatch(ctx context.Context, events []webhooks.Event) ([]web
 			EventType:                 event.Type,
 			APIVersion:                e.apiVersion,
 			Data:                      event.Data,
+			OccurredAt:                event.OccurredAt,
 			PreserveAfterSiteDeletion: event.PreserveAfterSiteDeletion,
 			Deduplicate:               deduplicate,
 		}

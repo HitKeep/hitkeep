@@ -107,7 +107,7 @@ func TestHandleUpdateUserRoleEmitsOperationalWebhookEvent(t *testing.T) {
 	if len(emitter.events) != 1 || emitter.events[0].Type != webhooks.EventSystemUserUpdated {
 		t.Fatalf("expected system.user.updated webhook event, got %+v", emitter.events)
 	}
-	if got := emitter.events[0].Data["user_id"]; got != targetUserID.String() {
+	if got := emitter.events[0].Data.(webhooks.UserData); got.User.ID != targetUserID || got.Actor.ID != actorUserID || got.Changes.InstanceRole.To != "admin" {
 		t.Fatalf("expected user_id %s, got %v", targetUserID, got)
 	}
 	if role, err := store.GetInstanceRole(context.Background(), targetUserID); err != nil || role != auth.InstanceAdmin {

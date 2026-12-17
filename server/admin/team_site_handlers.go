@@ -130,7 +130,7 @@ func (h *handler) handleAdminDeleteTeam() http.HandlerFunc {
 					return
 				}
 				for _, site := range sites {
-					err := h.deleteSite(r.Context(), site.ID)
+					err := h.deleteSite(r.Context(), site.ID, actorID)
 					if err != nil {
 						shared.LoggerFromContext(r.Context()).Error("Failed to delete site during force team delete", "error", err, "site_id", site.ID, "team_id", teamID)
 						http.Error(w, "Failed to delete team", http.StatusInternalServerError)
@@ -224,7 +224,7 @@ func (h *handler) handleAdminDeleteSite() http.HandlerFunc {
 			return
 		}
 
-		err = h.deleteSite(r.Context(), siteID)
+		err = h.deleteSite(r.Context(), siteID, shared.GetUserIDFromContext(r))
 		if err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to delete site", "error", err)
 			http.Error(w, "Failed to delete site", http.StatusInternalServerError)

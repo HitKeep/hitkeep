@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"hitkeep/api"
 	"hitkeep/webhooks"
 )
@@ -20,8 +22,8 @@ func TestDeleteWebhookHistoryBeforeKeepsPendingAndRemovesOldTerminalRows(t *test
 		t.Fatalf("create webhook: %v", err)
 	}
 
-	oldJobs, _ := store.EnqueueWebhookEvent(ctx, WebhookEventInput{SiteID: &site.ID, EventType: webhooks.EventGoalCreated, APIVersion: "2.10", Data: map[string]any{"kind": "old"}})
-	pendingJobs, _ := store.EnqueueWebhookEvent(ctx, WebhookEventInput{SiteID: &site.ID, EventType: webhooks.EventGoalCreated, APIVersion: "2.10", Data: map[string]any{"kind": "pending"}})
+	oldJobs, _ := store.EnqueueWebhookEvent(ctx, WebhookEventInput{SiteID: &site.ID, EventType: webhooks.EventGoalCreated, APIVersion: "2.10", Data: webhooks.GoalData{Site: webhooks.Reference{ID: site.ID}, Goal: webhooks.Goal{ID: uuid.New()}}})
+	pendingJobs, _ := store.EnqueueWebhookEvent(ctx, WebhookEventInput{SiteID: &site.ID, EventType: webhooks.EventGoalCreated, APIVersion: "2.10", Data: webhooks.GoalData{Site: webhooks.Reference{ID: site.ID}, Goal: webhooks.Goal{ID: uuid.New()}}})
 	old := time.Now().UTC().AddDate(0, 0, -31)
 	if _, err := store.DB().ExecContext(ctx, `
 		UPDATE webhook_deliveries SET status = ?, completed_at = ?, created_at = ?, updated_at = ? WHERE id = ?

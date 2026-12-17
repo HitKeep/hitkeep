@@ -128,7 +128,7 @@ func TestRotateWebhookSecretUpdatesOutstandingDeliveries(t *testing.T) {
 		t.Fatalf("create webhook: %v", err)
 	}
 	jobs, err := store.EnqueueWebhookEvent(ctx, WebhookEventInput{
-		SiteID: &site.ID, EventType: webhooks.EventGoalCreated, APIVersion: "2.10", Data: map[string]any{"site_id": site.ID.String()},
+		SiteID: &site.ID, EventType: webhooks.EventGoalCreated, APIVersion: "2.10", Data: webhooks.GoalData{Site: webhooks.Reference{ID: site.ID}, Goal: webhooks.Goal{ID: uuid.New()}},
 	})
 	if err != nil || len(jobs) != 1 {
 		t.Fatalf("enqueue delivery: jobs=%+v err=%v", jobs, err)

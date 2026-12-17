@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"hitkeep/api"
 	"hitkeep/database"
 	"hitkeep/testutil/testdb"
@@ -40,7 +42,7 @@ func TestEmitterPersistsBeforePublishingAndIgnoresProducerFailure(t *testing.T) 
 	emission, err := emitter.Emit(context.Background(), webhooks.Event{
 		Type:   webhooks.EventGoalCreated,
 		SiteID: &site.ID,
-		Data:   map[string]any{"site_id": site.ID.String(), "goal_id": "goal-1"},
+		Data:   webhooks.GoalData{Site: webhooks.Reference{ID: site.ID}, Goal: webhooks.Goal{ID: uuid.New()}},
 	})
 	if err != nil {
 		t.Fatalf("producer failure must not fail emission: %v", err)

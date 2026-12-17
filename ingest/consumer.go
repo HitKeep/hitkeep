@@ -125,17 +125,19 @@ func (c *Consumer) SetWebhookEmitter(emitter webhooks.EventEmitter) {
 
 func (c *Consumer) emitHitGoalConversions(ctx context.Context, store *database.Store, hits []*api.Hit) error {
 	return emitGoalConversionSources(ctx, c, store, "hit", hits, func(hit *api.Hit) goalConversionSource {
-		return goalConversionSource{id: hit.ID, siteID: hit.SiteID, sourceType: "path", value: hit.Path, occurredAt: hit.Timestamp}
+		return goalConversionSource{hit: hit, id: hit.ID, siteID: hit.SiteID, sourceType: "path", value: hit.Path, occurredAt: hit.Timestamp}
 	})
 }
 
 func (c *Consumer) emitEventGoalConversions(ctx context.Context, store *database.Store, events []*api.Event) error {
 	return emitGoalConversionSources(ctx, c, store, "event", events, func(event *api.Event) goalConversionSource {
-		return goalConversionSource{id: event.ID, siteID: event.SiteID, sourceType: "event", value: event.Name, occurredAt: event.Timestamp}
+		return goalConversionSource{event: event, id: event.ID, siteID: event.SiteID, sourceType: "event", value: event.Name, occurredAt: event.Timestamp}
 	})
 }
 
 type goalConversionSource struct {
+	hit        *api.Hit
+	event      *api.Event
 	id         uuid.UUID
 	siteID     uuid.UUID
 	sourceType string
@@ -170,7 +172,7 @@ func emitGoalConversionSources[T any](ctx context.Context, c *Consumer, store *d
 		if len(goals) == 0 {
 			continue
 		}
-		conversionEvents = append(conversionEvents, goalConversionEvents(goals, source.id, source.siteID, source.sourceType, source.value, source.occurredAt)...)
+		conversionEvents = append(conversionEvents, goalConversionEvents(goals, source)...)
 	}
 	return c.emitGoalConversions(ctx, conversionEvents)
 }
@@ -206,20 +208,33 @@ func (c *Consumer) hasGoalConversionSubscribers(ctx context.Context, siteID uuid
 	return hasSubscribers
 }
 
-func goalConversionEvents(goals []api.Goal, sourceID, siteID uuid.UUID, sourceType, value string, occurredAt time.Time) []webhooks.Event {
-	result := make([]webhooks.Event, 0)
+func (source goalConversionSource) snapshot() any {
+	if event := source.event; event != nil {
+		properties := event.Properties
+		if properties == nil {
+			properties = map[string]any{}
+		}
+		return webhooks.EventSource{Type: "event", ID: event.ID, SessionID: event.SessionID, OccurredAt: event.Timestamp.UTC(), Name: event.Name, Properties: properties}
+	}
+	hit := source.hit
+	return webhooks.PageviewSource{
+		Type: "pageview", ID: hit.ID, SessionID: hit.SessionID, OccurredAt: hit.Timestamp.UTC(), Path: hit.Path,
+		Hostname: hit.Hostname, Referrer: hit.Referrer, UTMSource: hit.UTMSource, UTMMedium: hit.UTMMedium,
+		UTMCampaign: hit.UTMCampaign, UTMTerm: hit.UTMTerm, UTMContent: hit.UTMContent,
+	}
+}
+
+func goalConversionEvents(goals []api.Goal, source goalConversionSource) []webhooks.Event {
+	var result []webhooks.Event
 	for _, goal := range goals {
-		if goal.SiteID != siteID || goal.Type != sourceType || goal.Value != value {
+		if goal.SiteID != source.siteID || goal.Type != source.sourceType || goal.Value != source.value {
 			continue
 		}
-		eventID := uuid.NewSHA1(uuid.NameSpaceOID, []byte(sourceID.String()+":"+goal.ID.String()+":"+webhooks.EventGoalConverted))
+		eventID := uuid.NewSHA1(uuid.NameSpaceOID, []byte(source.id.String()+":"+goal.ID.String()+":"+webhooks.EventGoalConverted))
 		result = append(result, webhooks.Event{
-			ID:     eventID,
-			Type:   webhooks.EventGoalConverted,
-			SiteID: &siteID,
-			Data: map[string]any{
-				"site_id": siteID.String(), "goal_id": goal.ID.String(), "goal_name": goal.Name,
-				"goal_type": goal.Type, "converted_at": occurredAt.UTC(),
+			ID: eventID, Type: webhooks.EventGoalConverted, SiteID: &source.siteID, OccurredAt: source.occurredAt.UTC(),
+			Data: webhooks.ConversionData{
+				Site: webhooks.Reference{ID: source.siteID}, Goal: webhooks.GoalSnapshot(goal), Source: source.snapshot(),
 			},
 		})
 	}

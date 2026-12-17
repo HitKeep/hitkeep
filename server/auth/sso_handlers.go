@@ -493,9 +493,9 @@ func (h *handler) completeSSOTeamAccess(r *http.Request, config *database.TeamSS
 		})
 		h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{
 			Type: webhooks.EventTeamMemberAdded,
-			Data: map[string]any{
-				"team_id": config.TeamID.String(),
-				"user_id": userID.String(),
+			Data: webhooks.MembershipData{
+				Team: webhooks.Reference{ID: config.TeamID}, Member: webhooks.Reference{ID: userID},
+				Cause: "sso_provisioned", Actor: webhooks.Actor(userID),
 			},
 		})
 		return nil

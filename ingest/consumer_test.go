@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -36,19 +37,33 @@ func TestGoalConversionEventsAreStableAndPrivacySafe(t *testing.T) {
 		{ID: uuid.New(), SiteID: siteID, Name: "Other", Type: "event", Value: "other"},
 	}
 
-	first := goalConversionEvents(goals, sourceID, siteID, "event", "signup", occurredAt)
-	second := goalConversionEvents(goals, sourceID, siteID, "event", "signup", occurredAt)
+	event := &api.Event{ID: sourceID, SiteID: siteID, SessionID: uuid.New(), Name: "signup", Timestamp: occurredAt, Properties: map[string]any{"plan": "pro"}, TrackerSource: "private"}
+	source := goalConversionSource{event: event, id: sourceID, siteID: siteID, sourceType: "event", value: "signup", occurredAt: occurredAt}
+	first := goalConversionEvents(goals, source)
+	second := goalConversionEvents(goals, source)
 	if len(first) != 1 || len(second) != 1 {
 		t.Fatalf("expected one goal conversion, got first=%+v second=%+v", first, second)
 	}
 	if first[0].Type != webhooks.EventGoalConverted || first[0].ID == uuid.Nil || first[0].ID != second[0].ID {
 		t.Fatalf("expected stable goal.converted event ID, got first=%+v second=%+v", first[0], second[0])
 	}
-	if first[0].Data["goal_id"] != goalID.String() || first[0].Data["goal_name"] != "Signup" {
-		t.Fatalf("unexpected conversion summary: %+v", first[0].Data)
+	data := first[0].Data.(webhooks.ConversionData)
+	if data.Goal.ID != goalID || data.Goal.Name != "Signup" || data.Actor != nil || !first[0].OccurredAt.Equal(occurredAt) {
+		t.Fatalf("unexpected conversion: %+v", first[0])
 	}
-	if _, ok := first[0].Data["properties"]; ok {
-		t.Fatalf("conversion payload must not contain raw event properties: %+v", first[0].Data)
+	if got := data.Source.(webhooks.EventSource); got.Properties["plan"] != "pro" || got.SessionID != event.SessionID {
+		t.Fatalf("missing event context: %+v", got)
+	}
+	event.Properties = nil
+	if source.snapshot().(webhooks.EventSource).Properties == nil {
+		t.Fatal("absent properties must encode as an object")
+	}
+	private, campaign := "private", "winter"
+	hit := &api.Hit{ID: sourceID, SessionID: event.SessionID, Timestamp: occurredAt, Path: "/checkout", UTMCampaign: &campaign, UserAgent: &private, Language: &private, CountryCode: &private, QRCodeID: &sourceID, TrackerSource: private}
+	pageview := goalConversionSource{hit: hit}.snapshot()
+	body, err := json.Marshal(pageview)
+	if err != nil || !strings.Contains(string(body), `"utm_campaign":"winter"`) || !strings.Contains(string(body), `"path":"/checkout"`) || strings.Contains(string(body), "private") || strings.Contains(string(body), "qr_code_id") {
+		t.Fatalf("unexpected pageview: %s, %v", body, err)
 	}
 }
 

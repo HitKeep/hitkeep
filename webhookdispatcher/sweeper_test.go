@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"hitkeep/api"
 	"hitkeep/config"
 	"hitkeep/database"
@@ -37,7 +39,7 @@ func TestSweeperRecoversStaleProcessingAndPublishesDueDeliveries(t *testing.T) {
 		t.Fatalf("create webhook: %v", err)
 	}
 	jobs, err := store.EnqueueWebhookEvent(context.Background(), database.WebhookEventInput{
-		SiteID: &site.ID, EventType: webhooks.EventGoalCreated, APIVersion: "2.10", Data: map[string]any{},
+		SiteID: &site.ID, EventType: webhooks.EventGoalCreated, APIVersion: "2.10", Data: webhooks.GoalData{Site: webhooks.Reference{ID: site.ID}, Goal: webhooks.Goal{ID: uuid.New()}},
 	})
 	if err != nil || len(jobs) != 1 {
 		t.Fatalf("enqueue: jobs=%+v err=%v", jobs, err)
@@ -75,7 +77,7 @@ func TestSweeperDoesNotRepublishRecentlyQueuedDelivery(t *testing.T) {
 		t.Fatalf("create webhook: %v", err)
 	}
 	if _, err := store.EnqueueWebhookEvent(context.Background(), database.WebhookEventInput{
-		SiteID: &site.ID, EventType: webhooks.EventGoalCreated, APIVersion: "2.10", Data: map[string]any{},
+		SiteID: &site.ID, EventType: webhooks.EventGoalCreated, APIVersion: "2.10", Data: webhooks.GoalData{Site: webhooks.Reference{ID: site.ID}, Goal: webhooks.Goal{ID: uuid.New()}},
 	}); err != nil {
 		t.Fatalf("enqueue: %v", err)
 	}

@@ -137,7 +137,10 @@ func sendTrafficAlert(ctx context.Context, m *database.TenantStoreManager, mail 
 	events := map[string]string{"spike": webhooks.EventTrafficSpike, "drop": webhooks.EventTrafficDrop, "outage": webhooks.EventTrackingOutage}
 	var deliveryErr error
 	if rule.Webhook {
-		_, deliveryErr = emitter.Emit(ctx, webhooks.Event{ID: id, SiteID: &s.site, Type: events[warning.Status], Data: map[string]any{"observed": warning.Observed, "expected": warning.Expected, "window_start": warning.Start, "window_end": warning.End}})
+		_, deliveryErr = emitter.Emit(ctx, webhooks.Event{ID: id, SiteID: &s.site, Type: events[warning.Status], Data: webhooks.TrafficData{
+			Site: webhooks.Reference{ID: s.site}, Observed: warning.Observed, Expected: warning.Expected,
+			WindowStart: warning.Start, WindowEnd: warning.End,
+		}})
 	}
 	if rule.Email {
 		alert := mailables.TrafficAlert{

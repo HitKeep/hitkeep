@@ -40,7 +40,7 @@ func TestConversionDefinitionUpdatesPreserveIdentityAndInvalidateRollups(t *test
 	}
 
 	goal.Name, goal.Type, goal.Value = "New goal", "event", "signup"
-	if err := store.UpdateGoal(ctx, &goal); err != nil {
+	if _, err := store.UpdateGoal(ctx, &goal); err != nil {
 		t.Fatalf("update goal: %v", err)
 	}
 	funnel.Name = "New funnel"
@@ -66,7 +66,7 @@ func TestConversionDefinitionUpdatesPreserveIdentityAndInvalidateRollups(t *test
 	}
 
 	missing := api.Goal{ID: uuid.New(), SiteID: site.ID, Name: "Missing", Type: "path", Value: "/missing"}
-	if err := store.UpdateGoal(ctx, &missing); !errors.Is(err, ErrGoalNotFound) {
+	if _, err := store.UpdateGoal(ctx, &missing); !errors.Is(err, ErrGoalNotFound) {
 		t.Fatalf("expected ErrGoalNotFound, got %v", err)
 	}
 }

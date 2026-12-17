@@ -121,10 +121,9 @@ func (h *handler) handleListDefinitions(
 func (h *handler) handleDeleteDefinition(
 	pathParam string,
 	invalidIDMessage string,
-	deleteDefinition func(context.Context, *database.Store, uuid.UUID, uuid.UUID) error,
+	deleteDefinition func(*http.Request, *database.Store, uuid.UUID, uuid.UUID) error,
 	deleteLogMessage string,
 	realtimeKind string,
-	onDeleted func(context.Context, uuid.UUID, uuid.UUID),
 ) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		siteID, ok := parseSiteID(w, r)
@@ -144,15 +143,12 @@ func (h *handler) handleDeleteDefinition(
 			return
 		}
 
-		if err := deleteDefinition(r.Context(), analyticsStore, definitionID, siteID); err != nil {
+		if err := deleteDefinition(r, analyticsStore, definitionID, siteID); err != nil {
 			shared.LoggerFromContext(r.Context()).Error(deleteLogMessage, "error", err)
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
 		h.publishDefinitionChange(siteID, realtimeKind)
-		if onDeleted != nil {
-			onDeleted(r.Context(), siteID, definitionID)
-		}
 		w.WriteHeader(http.StatusOK)
 	}
 }
@@ -212,11 +208,8 @@ func (h *handler) handleCreateGoal() http.HandlerFunc {
 		h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{
 			Type:   webhooks.EventGoalCreated,
 			SiteID: &siteID,
-			Data: map[string]any{
-				"site_id": siteID.String(),
-				"goal_id": req.ID.String(),
-				"name":    req.Name,
-				"type":    req.Type,
+			Data: webhooks.GoalData{
+				Site: webhooks.Reference{ID: siteID}, Goal: webhooks.GoalSnapshot(req), Actor: webhooks.Actor(shared.GetUserIDFromContext(r)),
 			},
 		})
 
@@ -228,18 +221,19 @@ func (h *handler) handleDeleteGoal() http.HandlerFunc {
 	return h.handleDeleteDefinition(
 		"goalID",
 		"Invalid goal_id",
-		func(ctx context.Context, store *database.Store, definitionID uuid.UUID, siteID uuid.UUID) error {
-			return store.DeleteGoal(ctx, definitionID, siteID)
+		func(r *http.Request, store *database.Store, definitionID uuid.UUID, siteID uuid.UUID) error {
+			goal, err := store.DeleteGoal(r.Context(), definitionID, siteID)
+			if err != nil {
+				return err
+			}
+			h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{
+				Type: webhooks.EventGoalDeleted, SiteID: &siteID,
+				Data: webhooks.GoalData{Site: webhooks.Reference{ID: siteID}, Goal: webhooks.GoalSnapshot(goal), Actor: webhooks.Actor(shared.GetUserIDFromContext(r))},
+			})
+			return nil
 		},
 		"Failed to delete goal",
 		realtime.KindGoals,
-		func(ctx context.Context, siteID, goalID uuid.UUID) {
-			h.ctx.EmitWebhookEvent(ctx, webhooks.Event{
-				Type:   webhooks.EventGoalDeleted,
-				SiteID: &siteID,
-				Data:   map[string]any{"site_id": siteID.String(), "goal_id": goalID.String()},
-			})
-		},
 	)
 }
 
@@ -269,7 +263,8 @@ func (h *handler) handleUpdateGoal() http.HandlerFunc {
 		}
 		input.ID = goalID
 		input.SiteID = siteID
-		if err := analyticsStore.UpdateGoal(r.Context(), &input); err != nil {
+		before, err := analyticsStore.UpdateGoal(r.Context(), &input)
+		if err != nil {
 			if errors.Is(err, database.ErrGoalNotFound) {
 				http.Error(w, "Goal not found", http.StatusNotFound)
 				return
@@ -282,8 +277,9 @@ func (h *handler) handleUpdateGoal() http.HandlerFunc {
 		h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{
 			Type:   webhooks.EventGoalUpdated,
 			SiteID: &siteID,
-			Data: map[string]any{
-				"site_id": siteID.String(), "goal_id": goalID.String(), "name": input.Name, "type": input.Type,
+			Data: webhooks.GoalData{
+				Site: webhooks.Reference{ID: siteID}, Goal: webhooks.GoalSnapshot(input), Actor: webhooks.Actor(shared.GetUserIDFromContext(r)),
+				Changes: &webhooks.GoalChanges{Name: webhooks.Changed(before.Name, input.Name), Type: webhooks.Changed(before.Type, input.Type), Value: webhooks.Changed(before.Value, input.Value)},
 			},
 		})
 		shared.WriteJSON(r.Context(), w, http.StatusOK, input)
@@ -477,12 +473,11 @@ func (h *handler) handleDeleteFunnel() http.HandlerFunc {
 	return h.handleDeleteDefinition(
 		"funnelID",
 		"Invalid funnel_id",
-		func(ctx context.Context, store *database.Store, definitionID uuid.UUID, siteID uuid.UUID) error {
-			return store.DeleteFunnel(ctx, definitionID, siteID)
+		func(r *http.Request, store *database.Store, definitionID uuid.UUID, siteID uuid.UUID) error {
+			return store.DeleteFunnel(r.Context(), definitionID, siteID)
 		},
 		"Failed to delete funnel",
 		realtime.KindFunnels,
-		nil,
 	)
 }
 

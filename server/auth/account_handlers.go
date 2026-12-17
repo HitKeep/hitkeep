@@ -355,9 +355,9 @@ func (h *handler) appendInviteAcceptedAuditEvents(r *http.Request, userID uuid.U
 		})
 		h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{
 			Type: webhooks.EventTeamMemberAdded,
-			Data: map[string]any{
-				"team_id": invite.TeamID.String(),
-				"user_id": userID.String(),
+			Data: webhooks.MembershipData{
+				Team: webhooks.Reference{ID: invite.TeamID}, Member: webhooks.Reference{ID: userID},
+				Cause: "invite_accepted", Actor: webhooks.Actor(userID),
 			},
 		})
 	}
