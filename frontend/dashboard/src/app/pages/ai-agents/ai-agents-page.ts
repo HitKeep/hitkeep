@@ -108,7 +108,7 @@ interface AIAgentKpiCard extends KpiComparisonCard {
 })
 export class AIAgentsPage {
     protected readonly docsUrl = 'https://hitkeep.com/guides/tracking/ai-fetch-ingest/';
-    protected readonly aiFetchIngestUrl = browserAbsoluteAppUrl(inject(DOCUMENT), '/api/ingest/ai-fetch');
+    private readonly document = inject(DOCUMENT);
 
     private readonly siteService = inject(SiteService);
     private readonly analyticsService = inject(AnalyticsService);
@@ -128,6 +128,10 @@ export class AIAgentsPage {
     private readonly activityQuery = injectAIActivityQuery();
 
     protected readonly site = this.siteService.activeSite;
+    protected readonly aiFetchIngestUrl = computed(() => {
+        const site = this.site();
+        return site ? browserAbsoluteAppUrl(this.document, `/api/sites/${site.id}/ingest/ai-fetch`) : '';
+    });
     protected readonly noSite = computed(() => !this.site());
     private readonly embed = inject(EmbedService);
     protected readonly shareMode = computed(() => this.share.isShareMode() || this.embed.isEmbedMode());

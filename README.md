@@ -85,7 +85,29 @@ hitkeep --version
 
 Follow the [Homebrew guide](https://hitkeep.com/guides/installation/homebrew/) to configure and run HitKeep as a service. On Linux ARM64, use Docker or a native binary from [GitHub Releases](https://github.com/HitKeep/hitkeep/releases) ([binary guide](https://hitkeep.com/guides/installation/binary/)).
 
-### Option 3: Managed Cloud (EU or US)
+### Nix and NixOS
+
+On x86_64 or ARM64 Linux with flakes enabled, run `nix run github:HitKeep/hitkeep -- --version` to check the self-hosted build. Run `nix build github:HitKeep/hitkeep` to build `./result/bin/hitkeep`.
+
+For NixOS, add `inputs.hitkeep.url = "github:HitKeep/hitkeep";` to your flake and include this module in your system's `modules` list:
+
+```nix
+{
+  imports = [ inputs.hitkeep.nixosModules.default ];
+  services.hitkeep = {
+    enable = true;
+    publicUrl = "https://analytics.example.org";
+    trustedProxies = [ "127.0.0.1/32" ];
+    jwtSecretFile = "/run/secrets/hitkeep-jwt";
+  };
+}
+```
+
+Provide a persistent key generated with `openssl rand -hex 32` through your secret manager. Keep it outside the Nix store. The service listens on `127.0.0.1:8080` and stores data in `/var/lib/hitkeep`. It unpacks the [bundled DuckDB extensions](duckdbextensions/README.md) into a private tmpfs on each start, so the data filesystem can stay mounted `noexec`.
+
+Set `services.hitkeep.port` to change the port. The example assumes a local HTTPS reverse proxy that sets the client IP header. Omit `trustedProxies` to trust no forwarding headers. See the [NixOS installation guide](https://hitkeep.com/guides/installation/#nix-and-nixos).
+
+### Managed Cloud (EU or US)
 
 Skip server maintenance with [HitKeep Cloud](https://hitkeep.com/pricing/)—same MIT foundation, free tier included, with explicit region choice in **Frankfurt (EU)** or **Virginia (US)**.
 

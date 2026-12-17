@@ -81,7 +81,7 @@
                 <app-copy-control
                     class="min-w-0 max-w-full"
                     styleClass="max-w-full whitespace-normal"
-                    [value]="'aiAgents.enrich.agentPrompt' | transloco: { domain: site()!.domain, endpoint: aiFetchIngestUrl, docsUrl: docsUrl }"
+                    [value]="'aiAgents.enrich.agentPrompt' | transloco: { domain: site()!.domain, endpoint: aiFetchIngestUrl(), docsUrl: docsUrl }"
                     labelKey="common.copyAgentPrompt"
                     ariaLabelKey="common.copyAgentPrompt"
                     [rounded]="true"

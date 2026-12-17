@@ -86,7 +86,10 @@ func TestExampleConfigurationSelectsBackendAndDocumentationAreas(t *testing.T) {
 }
 
 func TestReleaseFilesSelectDeliveryArea(t *testing.T) {
-	for _, path := range []string{"scripts/docker-smoke.sh", "scripts/compose-smoke.sh", "scripts/update-default-ai-agents.sh", "scripts/update-default-spam-filter.sh", ".goreleaser.yaml"} {
+	for _, path := range []string{
+		"scripts/docker-smoke.sh", "scripts/compose-smoke.sh", "scripts/update-default-ai-agents.sh", "scripts/update-default-spam-filter.sh", ".goreleaser.yaml",
+		"flake.nix", "flake.lock", "nix/package.nix",
+	} {
 		areas, known := classifyChangedPath(path)
 		if !known || len(areas) != 1 || areas[0] != changeDelivery {
 			t.Fatalf("%s areas = %v, known = %t, want delivery", path, areas, known)

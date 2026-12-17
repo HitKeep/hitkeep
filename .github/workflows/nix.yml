@@ -1,0 +1,46 @@
+name: Nix
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/nix.yml
+      - flake.nix
+      - flake.lock
+      - nix/**
+      - go.mod
+      - go.sum
+      - devtool/catalog.json
+      - frontend/dashboard/package*.json
+      - frontend/dashboard/.node-version
+      - frontend/dashboard/.npmrc
+      - frontend/dashboard/patches/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nix-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c
+        with:
+          extra_nix_config: experimental-features = nix-command flakes
+      - name: Check the package and NixOS service
+        run: nix flake check -L --no-update-lock-file --max-jobs 1 --cores 2
+      - name: Check the default app
+        run: |
+          version=$(jq -r '.["."]' .release-please-manifest.json)
+          test "$(nix run --no-update-lock-file . -- --version)" = "v$version"
