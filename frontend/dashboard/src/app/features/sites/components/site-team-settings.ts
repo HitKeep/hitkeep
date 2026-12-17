@@ -167,10 +167,9 @@ export class SiteTeamSettings {
                     this.isAdding.set(false);
                     this.loadMembers(siteId);
                 },
-                error: (err) => {
-                    console.error('Failed to add member', err);
+                error: (err: HttpErrorResponse) => {
                     this.isAdding.set(false);
-                    this.memberErrorKey.set('sites.team.errors.addFailed');
+                    this.memberErrorKey.set(err.error?.code === 'sso_domain_mismatch' ? 'admin.team.sso.policy.domainError' : 'sites.team.errors.addFailed');
                 }
             });
     }

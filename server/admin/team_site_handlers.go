@@ -400,6 +400,10 @@ func (h *handler) resolveSiteMemberUser(ctx context.Context, teamID, actorID uui
 	if user != nil {
 		result.userID = user.ID
 	} else {
+		// Creating a placeholder also grants default team membership on self-hosted instances.
+		if err := h.ctx.Store.CheckInviteSSODomain(ctx, teamID, email); err != nil {
+			return resolvedSiteMemberUser{}, err
+		}
 		tempPassword := uuid.New().String()
 		hashedPassword, err := serverauth.HashPassword(tempPassword)
 		if err != nil {
@@ -504,6 +508,13 @@ func (h *handler) validateHostedCloudSiteInvitee(ctx context.Context, teamID, us
 
 func (h *handler) writeSiteInvitePreflightError(ctx context.Context, w http.ResponseWriter, err error, teamID, actorID uuid.UUID) bool {
 	switch {
+	case errors.Is(err, database.ErrSSODomainMismatch):
+		shared.WriteJSON(ctx, w, http.StatusConflict, map[string]string{
+			"status":  "error",
+			"code":    "sso_domain_mismatch",
+			"message": "Invite a member with a verified SSO email domain",
+		})
+		return true
 	case errors.Is(err, entitlements.ErrTeamMemberLimitReached):
 		shared.LoggerFromContext(ctx).Warn("Cloud team member limit reached for site invite", "error", err, "team_id", teamID, "actor_id", actorID)
 		http.Error(w, "Team member limit reached", http.StatusForbidden)

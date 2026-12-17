@@ -250,9 +250,25 @@ func openAPIV1AdminSitePaths() map[string]any {
 		},
 		"/api/sites/{id}/members": map[string]any{
 			"get": op([]string{"Admin"}, "List site members", "Lists site members and roles.", secCookie(), []any{paramRef("#/components/parameters/siteID")}, nil, map[string]any{"200": jsonSchemaResp("Members", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/SiteMember"}})}),
-			"post": op([]string{"Admin"}, "Add site member", "Adds member to site and optionally sends invite.", secCookie(), []any{paramRef("#/components/parameters/siteID")},
+			"post": op([]string{"Admin"}, "Add site member", "Grants site access to a team member or sends an invitation. Teams requiring SSO can only invite addresses on verified domains, including during the grace period.", secCookie(), []any{paramRef("#/components/parameters/siteID")},
 				jsonBody(map[string]any{"type": "object", "properties": map[string]any{"email": map[string]any{"type": "string", "format": "email"}, "role": map[string]any{"type": "string"}}, "required": []string{"email", "role"}}),
-				map[string]any{"200": jsonRefResp("Status", "#/components/schemas/Status")}),
+				map[string]any{
+					"200": jsonRefResp("Status", "#/components/schemas/Status"),
+					"409": map[string]any{
+						"description": "Unverified SSO email domain (JSON) or cloud team membership limit reached (plain text).",
+						"content": map[string]any{
+							"application/json": map[string]any{"schema": map[string]any{
+								"type": "object", "required": []string{"status", "code", "message"},
+								"properties": map[string]any{
+									"status":  map[string]any{"type": "string", "enum": []string{"error"}},
+									"code":    map[string]any{"type": "string", "enum": []string{"sso_domain_mismatch"}},
+									"message": map[string]any{"type": "string"},
+								},
+							}},
+							"text/plain": map[string]any{"schema": map[string]any{"type": "string"}},
+						},
+					},
+				}),
 		},
 		"/api/sites/{id}/members/{userId}": map[string]any{
 			"delete": op([]string{"Admin"}, "Remove site member", "Removes a user from site membership.", secCookie(), []any{paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/userID")}, nil, map[string]any{"200": jsonRefResp("Status", "#/components/schemas/Status")}),

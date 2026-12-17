@@ -659,6 +659,39 @@ func TestHandleAddSiteMemberUsesInviterLocaleForNewUserInvite(t *testing.T) {
 	}
 }
 
+func TestHandleAddSiteMemberRejectsUnverifiedDomainBeforeCreatingUser(t *testing.T) {
+	t.Parallel()
+	h, store, _, _, actorID, _ := setupAdminTestEnv(t)
+	ctx := t.Context()
+	team, site := createAdminTestTeamSite(t, store, actorID, "SSO Team", "sso-site.example")
+	if err := store.UpsertTeamSSOConfig(ctx, database.TeamSSOConfig{
+		TeamID: team.ID, ProviderType: "oidc", IssuerURL: "https://id.example.com/",
+		ClientID: "dashboard", ClientSecretEncrypted: "encrypted", Enabled: true,
+		AllowedDomains: []string{"example.com"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.DB().ExecContext(ctx, "UPDATE team_sso_configs SET required_from = now() + INTERVAL 7 DAY WHERE tenant_id = ?", team.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	body := strings.NewReader(`{"email":"new@outside.test","role":"viewer"}`)
+	req := withAdminTestUser(httptest.NewRequest(http.MethodPost, "/api/sites/"+site.ID.String()+"/members", body), actorID)
+	req.SetPathValue("id", site.ID.String())
+	w := httptest.NewRecorder()
+	h.handleAddSiteMember().ServeHTTP(w, req)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("expected conflict during the SSO grace period, got %d: %s", w.Code, w.Body.String())
+	}
+	var response map[string]string
+	if err := json.UnmarshalRead(w.Body, &response); err != nil || response["code"] != "sso_domain_mismatch" {
+		t.Fatalf("expected SSO domain error, got %v, err=%v", response, err)
+	}
+	if user, err := store.GetUserByEmail(ctx, "new@outside.test"); err != nil || user != nil {
+		t.Fatalf("rejected invitation must not create a user, found=%t, err=%v", user != nil, err)
+	}
+}
+
 func TestHandleAddSiteMemberCreatesTeamInviteForNewUserOutsideSiteTeam(t *testing.T) {
 	t.Parallel()
 	h, store, _, _, actorUserID, _ := setupAdminTestEnv(t)

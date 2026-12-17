@@ -26,6 +26,7 @@ interface SiteTeamSettingsTestAccess {
         };
     };
     isAddMemberDialogVisible(): boolean;
+    memberErrorKey(): string | null;
     memberSuccessKey(): string | null;
     transferForm: {
         teamId(): {
@@ -255,6 +256,18 @@ describe('SiteTeamSettings', () => {
 
         expect(document.body.querySelector('#member-email')).toBeTruthy();
         expect(document.body.textContent).toContain('Add site member');
+    });
+
+    it('keeps the invitation open and explains the verified SSO domain requirement', () => {
+        const access = component as unknown as SiteTeamSettingsTestAccess;
+        component.openAddMemberDialog();
+        access.memberForm.email().control().setValue('new@outside.test');
+        access.addMember();
+
+        httpMock.expectOne('/api/sites/site-1/members').flush({ code: 'sso_domain_mismatch' }, { status: 409, statusText: 'Conflict' });
+
+        expect(access.isAddMemberDialogVisible()).toBe(true);
+        expect(access.memberErrorKey()).toBe('admin.team.sso.policy.domainError');
     });
 
     it('adds a site member from the dialog and shows local table feedback', () => {
