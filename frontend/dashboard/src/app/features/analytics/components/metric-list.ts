@@ -55,7 +55,7 @@ export class MetricList {
     showLanguageFlags = input<boolean>(false);
     showLanguageNames = input<boolean>(false);
     showAICategoryNames = input<boolean>(false);
-    aiIconKind = input<'none' | 'agent' | 'source'>('none');
+    aiIconKind = input<'none' | 'agent' | 'source' | 'family'>('none');
     /**
      * Annotates rows of the AI activity report with where their requests came
      * from. Only rows the forwarded logs contributed to get the hint; pure
@@ -178,6 +178,12 @@ export class MetricList {
         });
     }
 
+    /** Compact inline provenance badge; full tracked/logs split stays on hover/title. */
+    protected provenanceBadge(item: MetricStat): string | null {
+        if (!this.showProvenance() || !hasProvenanceCounters(item) || item.fetch_count <= 0) return null;
+        return this.transloco.translate('aiAgents.provenance.badge', { fetched: item.fetch_count });
+    }
+
     protected shareForItem(item: MetricListItem): number {
         const total = this.totalValue();
         if (!total) return 0;
@@ -191,7 +197,9 @@ export class MetricList {
     protected aiIconDomain(item: MetricStat): string | null {
         const kind = this.aiIconKind();
         if (kind === 'none') return null;
-        return kind === 'agent' ? this.aiAgentIcons.agentIconHost(item.name) : this.aiAgentIcons.referrerIconHost(item.name);
+        if (kind === 'agent') return this.aiAgentIcons.agentIconHost(item.name);
+        if (kind === 'family') return this.aiAgentIcons.familyIconHost(item.name);
+        return this.aiAgentIcons.referrerIconHost(item.name);
     }
 
     protected isDeviceMetric(): boolean {

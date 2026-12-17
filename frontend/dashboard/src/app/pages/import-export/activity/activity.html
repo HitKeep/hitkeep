@@ -1,10 +1,8 @@
 <div class="space-y-4">
     @if (team() && site()) {
-    <div class="flex flex-wrap gap-2" role="group" [attr.aria-label]="'importExport.tabs.activity' | transloco">
+    <div class="transfer-segment" role="group" [attr.aria-label]="'importExport.tabs.activity' | transloco">
         @for (type of ['all', 'imports', 'migration']; track type) {
-        <button pButton type="button" [severity]="filter() === type ? 'primary' : 'secondary'" [outlined]="filter() !== type" [attr.aria-pressed]="filter() === type" (click)="filter.set(type)">
-            {{ ("importExport.activity." + type) | transloco }}
-        </button>
+        <button type="button" [attr.aria-pressed]="filter() === type" (click)="filter.set(type)">{{ ("importExport.activity." + type) | transloco }}</button>
         }
     </div>
     } @if (team() && (!site() || filter() !== 'imports')) {

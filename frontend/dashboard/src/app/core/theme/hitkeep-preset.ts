@@ -41,19 +41,6 @@ export const hitKeepThemeOverrides = {
                 labelColor: 'color-mix(in srgb, {text.muted.color} 82%, {text.color})'
             },
             /**
-             * Aura dropped PrimeNG v3's `surface-border` / `surface-card` /
-             * `surface-ground` names, but the dashboard still references all
-             * three in ~25 files. An undefined var is invalid at computed-value
-             * time, so today those declarations silently do nothing: borders
-             * render at zero width, backgrounds fall back to transparent. These
-             * aliases give the existing call sites their intended value; each
-             * resolves through a semantic token, so both schemes are covered.
-             */
-            surface: {
-                border: '{content.border.color}',
-                card: '{content.background}'
-            },
-            /**
              * Code surfaces (snippet panels, inline command chips). Like `tile`, the
              * scheme flip lives here rather than in a `:host-context(.p-dark)` block
              * per component. Light sinks the panel to a dark slab; dark *lifts* it
@@ -70,22 +57,28 @@ export const hitKeepThemeOverrides = {
             // stays within ~1.05:1 of the card, so the theme's own text tokens
             // keep the contrast they were designed for.
             //
-            // `surface.ground` is the page backdrop behind the cards. It has to
-            // be declared per scheme rather than as a semantic alias because it
-            // mirrors `index.html`'s `bg-surface-50 dark:bg-surface-950` on
-            // `<body>` — which is what has been masking the dead token.
+            // `surface.ground` is the page backdrop behind the cards. `surface.subtle`
+            // is the recessed tint for card footers, tracks, and subtle icon chips.
             light: {
                 extend: {
                     tile: { background: 'color-mix(in srgb, {content.hover.background} 55%, {content.background})' },
-                    surface: { ground: '{surface.50}' },
-                    code: { background: '{surface.900}', color: '{surface.0}' }
+                    surface: {
+                        ground: '{surface.50}',
+                        subtle: 'color-mix(in srgb, {content.hover.background} 55%, {content.background})'
+                    },
+                    code: { background: '{surface.900}', color: '{surface.0}' },
+                    status: { ok: '{green.700}', warn: '{amber.700}', error: '{red.700}' }
                 }
             },
             dark: {
                 extend: {
                     tile: { background: 'color-mix(in srgb, {content.background} 72%, {surface.950})' },
-                    surface: { ground: '{surface.950}' },
-                    code: { background: '{surface.800}', color: '{surface.100}' }
+                    surface: {
+                        ground: '{surface.950}',
+                        subtle: 'color-mix(in srgb, {content.background} 72%, {surface.950})'
+                    },
+                    code: { background: '{surface.800}', color: '{surface.100}' },
+                    status: { ok: '{green.300}', warn: '{amber.300}', error: '{red.300}' }
                 }
             }
         }
@@ -99,10 +92,40 @@ export const hitKeepThemeOverrides = {
         },
         card: {
             root: {
+                background: '{content.background}',
                 borderRadius: '{border.radius.lg}',
-                shadow: '0 1px 2px color-mix(in srgb, {text.color}, transparent 94%)'
+                color: '{content.color}'
             },
-            body: { padding: '1.25rem' }
+            body: { padding: '1rem', gap: '1rem' },
+            title: { fontSize: '1rem', fontWeight: '600' },
+            colorScheme: {
+                light: {
+                    root: { shadow: '0 1px 2px rgb(15 23 42 / 0.04)' }
+                },
+                dark: {
+                    root: { shadow: '0 1px 2px rgb(0 0 0 / 0.28)' }
+                }
+            }
+        },
+        selectbutton: {
+            root: {
+                borderRadius: '{border.radius.md}'
+            }
+        },
+        tabs: {
+            tablist: {
+                background: 'transparent',
+                borderColor: '{content.border.color}'
+            },
+            tab: {
+                background: 'transparent',
+                gap: '0.45rem',
+                fontWeight: '600'
+            },
+            tabpanel: {
+                background: 'transparent',
+                padding: '1rem 0 0'
+            }
         },
         dialog: {
             header: {
@@ -151,12 +174,11 @@ export const HitKeepPreset = definePreset(Aura, hitKeepThemeOverrides);
 export const AUTH_CARD_DESIGN_TOKENS = {
     root: {
         background: '{content.background}',
-        borderRadius: '{border.radius.xl}',
-        color: '{content.color}',
-        shadow: '0 1px 2px color-mix(in srgb, {text.color}, transparent 94%)'
+        borderRadius: '{border.radius.lg}',
+        color: '{content.color}'
     },
     body: {
-        padding: 'clamp(1.25rem, 3vw, 2rem)',
+        padding: '0',
         gap: '0'
     }
 } satisfies CardDesignTokens;
@@ -180,7 +202,7 @@ export const AUTH_DIVIDER_DESIGN_TOKENS = {
 
 export const AUTH_SELECT_BUTTON_DESIGN_TOKENS = {
     root: {
-        borderRadius: '{border.radius.xl}'
+        borderRadius: '{border.radius.lg}'
     }
 } satisfies SelectButtonDesignTokens;
 
@@ -188,7 +210,7 @@ export const AUTH_FIELDSET_DESIGN_TOKENS = {
     root: {
         background: '{content.hover.background}',
         borderColor: '{content.border.color}',
-        borderRadius: '{border.radius.xl}',
+        borderRadius: '{border.radius.lg}',
         color: '{content.color}',
         padding: '0.75rem'
     },

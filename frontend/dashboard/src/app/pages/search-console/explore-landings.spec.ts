@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@a
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NgModel } from '@angular/forms';
 import { By } from '@angular/platform-browser';
+import { provideRouter } from '@angular/router';
 import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { vi } from 'vitest';
 import { LandingReport, LandingSelection } from '@services/search-console-explore.service';
@@ -56,7 +57,7 @@ describe('Explore landing outcomes', () => {
         invalidated.mockReset();
         TestBed.configureTestingModule({
             imports: [ExploreLandings, TranslocoTestingModule.forRoot({ langs: { en, de }, preloadLangs: true, translocoConfig: { availableLangs: ['en', 'de'], defaultLang: 'en', reRenderOnLangChange: true } })],
-            providers: [provideHttpClient(), provideHttpClientTesting()]
+            providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])]
         });
         http = TestBed.inject(HttpTestingController);
         fixture = TestBed.createComponent(ExploreLandings);
@@ -67,6 +68,9 @@ describe('Explore landing outcomes', () => {
         initial = request();
         expect(initial.request.params.has('goal_id')).toBe(false);
         goals = http.expectOne({ method: 'GET', url: goalsPath });
+        for (const req of http.match((r) => r.method === 'GET' && r.url.endsWith('/dataforseo/prompts'))) {
+            req.flush({ prompts: [] });
+        }
     });
 
     afterEach(() => http.verify());

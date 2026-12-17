@@ -12,7 +12,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"hitkeep/api"
-	"hitkeep/database"
 	json "hitkeep/jsonapi"
 )
 
@@ -138,20 +137,34 @@ func TestSavedSourceSnapshotsPreserveCoverageAcrossAssistants(t *testing.T) {
     `, id, team, revision); err != nil {
 		t.Fatal(err)
 	}
+	if err := store.Exec(ctx, `
+        INSERT INTO dataforseo_cited_prompts
+        VALUES (?, ?, ?, uuid(), 'notes.example', now() - INTERVAL 1 HOUR, 'chat_gpt', 2840, 'en', 1, 'Best privacy analytics?', 1200, 'https://notes.example/docs', 'Docs')
+    `, id, team, revision); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Exec(ctx, `
+        INSERT INTO dataforseo_keyword_volumes
+        VALUES (?, ?, ?, 'notes.example', 2840, 'en', 'privacy analytics', 900, '[{"year":2026,"month":11,"ai_search_volume":900}]', now() - INTERVAL 1 HOUR)
+    `, id, team, revision); err != nil {
+		t.Fatal(err)
+	}
 	scope := Scope{Resolve: func(context.Context, uuid.UUID) (Site, error) {
 		return Site{ID: id, TeamID: team, UserID: user, Control: store, Analytics: store, Recheck: func(context.Context) error { return nil }}, nil
 	}}
 	session := reportTestClient(t, scope)
-	var report database.DataForSEOCitationReport
+	var report dataForSEOReport
 	callReportMCP(t, session, ToolDataForSEOCitations, map[string]any{"site_id": id.String(), "platform": "google"}, &report)
 	if len(report.Snapshots) != 2 || !report.Snapshots[0].NoData || report.Snapshots[0].Mentions != nil ||
-		report.Snapshots[1].NoData || report.Snapshots[1].Mentions == nil || *report.Snapshots[1].Mentions != 0 {
-		t.Fatal("MCP conflated a missing result and measured zero")
+		report.Snapshots[1].NoData || report.Snapshots[1].Mentions == nil || *report.Snapshots[1].Mentions != 0 ||
+		len(report.Prompts) != 0 || len(report.KeywordVolumes) != 1 {
+		t.Fatal("MCP conflated a missing result and measured zero or missed keyword volumes")
 	}
 	scope.SiteID = id
 	raw, err := goaiTool(t, scope, DataForSEOCitations).Execute(ctx, []byte(`{"platform":"chat_gpt"}`))
-	if err != nil || !strings.Contains(raw, `"mentions":8`) || !strings.Contains(raw, `"ai_search_volume":57`) {
-		t.Fatalf("Ask AI snapshot: %v", err)
+	if err != nil || !strings.Contains(raw, `"mentions":8`) || !strings.Contains(raw, `"ai_search_volume":57`) ||
+		!strings.Contains(raw, `"Best privacy analytics?"`) || !strings.Contains(raw, `"privacy analytics"`) {
+		t.Fatalf("Ask AI snapshot: %v %s", err, raw)
 	}
 	for _, s := range []string{"opaque-marker", "request_id", "site_id", "cost_usd", "google", revision.String(), team.String()} {
 		if strings.Contains(raw, s) {

@@ -117,6 +117,12 @@ func (s *Store) UpdateDataForSEOConnection(ctx context.Context, teamID, actorID 
 		if _, err := tx.ExecContext(ctx, "DELETE FROM dataforseo_citation_snapshots WHERE tenant_id = ?", teamID); err != nil {
 			return err
 		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM dataforseo_cited_prompts WHERE tenant_id = ?", teamID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM dataforseo_keyword_volumes WHERE tenant_id = ?", teamID); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM dataforseo_citation_scopes WHERE tenant_id = ?", teamID); err != nil {
 			return err
 		}

@@ -1,4 +1,5 @@
 import { encodeFilter, type FilterRule } from '@core/analytics/filter-rules';
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, linkedSignal, output, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -44,7 +45,7 @@ export type TrafficRecordFilter = FilterRule<string>;
 @Component({
     selector: 'app-traffic-records-card',
     standalone: true,
-    imports: [CardModule, DialogShell, TranslocoDatePipe, ExportSplitButton, ExportStatusBanner, PageState, AppTable, AppTableCell, SiteFavicon, TranslocoPipe],
+    imports: [NgTemplateOutlet, CardModule, DialogShell, TranslocoDatePipe, ExportSplitButton, ExportStatusBanner, PageState, AppTable, AppTableCell, SiteFavicon, TranslocoPipe],
     providers: [HitService],
     templateUrl: './traffic-records-card.html',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -60,6 +61,7 @@ export class TrafficRecordsCard {
     refreshKey = input(0);
     shareToken = input<string | null>(null);
     readonly segmentable = input(false);
+    readonly framed = input(true);
     readonly filterSelected = output<{ type: 'path' | 'referrer' | 'device'; value: string }>();
     showExport = input(false);
     titleKey = input('dashboard.rawHitsTitle');

@@ -1,6 +1,6 @@
 <div class="flex flex-col min-h-full w-full bg-[var(--p-surface-ground)] transition-colors duration-200">
     @if (showOnboarding()) { @let progress = onboardingProgress();
-    <section class="mb-4 rounded-border border border-surface bg-surface-0 px-4 py-2 dark:bg-surface-900" aria-labelledby="dashboard-onboarding-title">
+    <section class="mb-4 rounded-lg border border-surface bg-[var(--p-content-background)] px-4 py-2 shadow-[var(--p-card-shadow)]" aria-labelledby="dashboard-onboarding-title">
         <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <h2 id="dashboard-onboarding-title" class="min-w-0">
                 <button
@@ -39,12 +39,15 @@
                     @for (intent of intents; track intent) {
                     <button
                         type="button"
-                        class="cursor-pointer min-h-11 rounded-border border border-surface px-3 py-1.5 text-sm font-medium text-color transition-colors hover:border-primary hover:bg-emphasis focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-contrast disabled:cursor-wait"
+                        class="inline-flex items-center gap-2 cursor-pointer min-h-11 rounded-border border border-surface px-3 py-1.5 text-sm font-medium text-color transition-colors hover:border-primary hover:bg-emphasis focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-contrast disabled:cursor-wait"
                         [disabled]="savingIntent()"
                         [attr.aria-pressed]="onboarding.onboarding()?.intent === intent"
                         (click)="chooseIntent(intent)"
                     >
-                        {{ ('dashboard.onboarding.intents.' + intent) | transloco }}
+                        @if (intent === 'plausible_migration') {
+                        <img src="icons/importers/plausible.svg" class="size-4 shrink-0 object-contain" width="16" height="16" alt="" draggable="false" />
+                        }
+                        <span>{{ ('dashboard.onboarding.intents.' + intent) | transloco }}</span>
                     </button>
                     }
                 </div>
@@ -90,7 +93,7 @@
     }
 
     <!-- Traffic Chart -->
-    <div class="mb-6">
+    <div class="mb-4">
         <p-card styleClass="hk-card">
             <div class="hk-chart-heading">
                 <h3>{{ 'dashboard.chartTitleOverview' | transloco }}</h3>
@@ -113,7 +116,7 @@
     </div>
     }
 
-    <div class="hk-report-filter-bar mb-6">
+    <div class="hk-report-filter-bar mb-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <app-report-filter-toolbar class="flex-auto max-sm:basis-full" [filters]="routeFilters" [window]="dashboardWindow()" [scopeChips]="scopeChips()" [chips]="filterChips()" (clearAll)="clearFilter()" />
             @if (!embed.isEmbedMode()) {
@@ -123,9 +126,9 @@
     </div>
     <app-export-status-banner [state]="filteredExportState()" successKey="dashboard.exportStatus.success" errorKey="dashboard.exportStatus.error" />
 
-    @if (!statsFailed()) {
     <app-metric-card-group
-        class="mb-6"
+        class="mb-4"
+        layoutKey="dashboard"
         [tabs]="metricCardTabs()"
         [breakdownRequest]="breakdownRequest()"
         [filterChips]="filterChips()"
@@ -134,38 +137,9 @@
         (rowClicked)="onMetricCardClick($event)"
         (actionClicked)="onMetricCardAction($event)"
     />
-    } @if (!embed.isEmbedMode()) {
-    <app-traffic-records-card
-        class="mb-6 block"
-        [segmentable]="true"
-        (filterSelected)="filterDimension($event.type, $event.value)"
-        [siteId]="siteService.activeSite()?.id || null"
-        [siteDomain]="siteDomain()"
-        [window]="dashboardWindow()"
-        [filters]="activeFilters()"
-        [goalIds]="trafficGoalIds()"
-        [funnelIds]="trafficFunnelIds()"
-        [refreshKey]="trafficRefreshKey()"
-        [shareToken]="trafficShareToken()"
-    />
-    } @if (reportRequest(); as scope) {
-    <app-entry-journeys-card [scope]="scope" [goals]="stats()?.goals ?? []" [refreshKey]="trafficRefreshKey()" (filter)="filterDimension($event.type, $event.value)" />
-    } @if (canViewSearchConsole()) { @if (searchConsoleDateRange(); as searchConsoleRange) { @if (supportsSearchConsole()) {
-    <app-search-console-drilldown
-        class="mt-6 block"
-        [compact]="true"
-        [preset]="reportRange.selectedRange().value"
-        [from]="searchConsoleRange.from"
-        [to]="searchConsoleRange.to"
-        [path]="searchConsoleFilters().path"
-        [country]="searchConsoleFilters().country"
-        [device]="searchConsoleFilters().device"
-        [shareMode]="isShareMode()"
-        [refreshKey]="searchConsoleRefreshKey()"
-    />
-    } @else if (!isShareMode()) {
+    @if (canViewSearchConsole() && searchConsoleDateRange() && !supportsSearchConsole() && !isShareMode()) {
     <p-message severity="info">{{ 'common.filters.unsupportedSearchConsole' | transloco }}</p-message>
-    } } } } @else if (!showOnboarding() || currentOnboardingStep()?.key !== "create_site") {
+    } } @else if (!showOnboarding() || currentOnboardingStep()?.key !== "create_site") {
     <div class="flex flex-col items-center justify-center h-[50vh] gap-4">
         <i class="pi pi-globe text-6xl text-primary opacity-20" aria-hidden="true"></i>
         @if (emptyTeamName(); as teamName) {
@@ -204,6 +178,60 @@
         [activeValue]="activeFilterValue('channel')"
         (rowClicked)="filterDimension('channel', $event.key!)"
     />
+    }
+</ng-template>
+<ng-template #latestHitsTemplate>
+    <app-traffic-records-card
+        [framed]="false"
+        [segmentable]="true"
+        (filterSelected)="filterDimension($event.type, $event.value)"
+        [siteId]="siteService.activeSite()?.id || null"
+        [siteDomain]="siteDomain()"
+        [window]="dashboardWindow()"
+        [filters]="activeFilters()"
+        [goalIds]="trafficGoalIds()"
+        [funnelIds]="trafficFunnelIds()"
+        [refreshKey]="trafficRefreshKey()"
+        [shareToken]="trafficShareToken()"
+    />
+</ng-template>
+<ng-template #entryJourneysTemplate>
+    @if (reportRequest(); as scope) {
+    <app-entry-journeys-card [framed]="false" [scope]="scope" [goals]="stats()?.goals ?? []" [refreshKey]="trafficRefreshKey()" (filter)="filterDimension($event.type, $event.value)" />
+    }
+</ng-template>
+<ng-template #searchConsoleTemplate>
+    @if (searchConsoleDateRange(); as searchConsoleRange) {
+    <app-search-console-drilldown
+        [compact]="true"
+        [framed]="false"
+        [preset]="reportRange.selectedRange().value"
+        [from]="searchConsoleRange.from"
+        [to]="searchConsoleRange.to"
+        [path]="searchConsoleFilters().path"
+        [country]="searchConsoleFilters().country"
+        [device]="searchConsoleFilters().device"
+        [shareMode]="isShareMode()"
+        [refreshKey]="searchConsoleRefreshKey()"
+    />
+    }
+</ng-template>
+<ng-template #dataforseoCitationsTemplate>
+    @if (siteService.activeSite(); as activeSite) {
+    <app-dataforseo-dashboard-island
+        [framed]="false"
+        section="citations"
+        [connected]="dataforseoConnected()"
+        [siteId]="activeSite.id"
+        [activePath]="activeFilterValue('path') || null"
+        (hasDataChange)="dataforseoCitationsHasData.set($event)"
+        (pathSelected)="filterDimension('path', $event)"
+    />
+    }
+</ng-template>
+<ng-template #dataforseoQueriesTemplate>
+    @if (siteService.activeSite(); as activeSite) {
+    <app-dataforseo-dashboard-island [framed]="false" section="queries" [connected]="dataforseoConnected()" [siteId]="activeSite.id" (hasDataChange)="dataforseoQueriesHasData.set($event)" />
     }
 </ng-template>
 <!-- Date Range Dialog -->

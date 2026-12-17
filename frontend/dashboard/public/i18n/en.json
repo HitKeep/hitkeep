@@ -759,8 +759,28 @@
             "empty": "No importers are available for this site."
         },
         "ga4": {
+            "oauth": {
+                "providerSubtitle": "Google OAuth · or ga4-views-v1.json",
+                "title": "Import directly with Google Analytics",
+                "description": "Connect your Google account (read-only) to choose a GA4 property and import historical traffic, pages, sources, countries, browsers and devices into HitKeep.",
+                "connected": "Google connected",
+                "notConfigured": "Google OAuth is not configured on this HitKeep instance yet. Use the offline CLI snapshot below or configure HITKEEP_GOOGLE_ANALYTICS_CLIENT_ID / HITKEEP_GOOGLE_SEARCH_CONSOLE_CLIENT_ID.",
+                "connect": "Continue with Google",
+                "disconnect": "Disconnect Google",
+                "property": "GA4 property",
+                "propertyPlaceholder": "Select a GA4 property",
+                "host": "Hostname filter (optional)",
+                "allHosts": "All hostnames in property",
+                "from": "Start date",
+                "to": "End date",
+                "overlapNote": "Days where HitKeep already has live traffic are skipped automatically so nothing is double-counted. Your temporary Google access token stays in memory and is never stored on disk.",
+                "start": "Import from GA4",
+                "offlineFallback": "Or upload an offline CLI snapshot ({{file}})",
+                "callbackError": "Google authorization did not complete. Try connecting again."
+            },
             "separate": "GA4 web views stay in this history. HitKeep reports, visitors, sessions and bounce rate stay unchanged.",
             "prepare": "Create a snapshot with the HitKeep CLI",
+            "agentPrompt": "Help me import historical Google Analytics 4 web views for {{ domain }} into HitKeep following {{ docsUrl }}. HitKeep does not use browser Google OAuth for GA4 so Google Analytics credentials and API quota stay off the HitKeep server, and GA4 web views remain in isolated history separate from HitKeep reports. Guide me to create or locate a local Google Cloud Viewer service account JSON key with the Google Analytics Data API enabled, set {{ variable }} to its path, run `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` (1–31 inclusive days ending at least eight days ago), re-run with `--export-dir <PRIVATE_DIR>` to write {{ file }}, and upload only {{ file }} in HitKeep Import (never upload the Google key file).",
             "preview": "On your computer, set {{variable}} to the path of your service account key. Replace the example property and web stream IDs, exact hostname, property time zone and dates. Choose 1–31 days ending at least eight days ago.",
             "export": "Check the preview, then run again with {{flag}} pointing to an existing private directory. Both runs use Google API quota.",
             "choose": "Check site retention before importing. Upload only {{file}}. Never upload your Google key file.",
@@ -987,7 +1007,8 @@
             "edit": "Edit",
             "delete": "Delete",
             "archive": "Archive",
-            "otherFormats": "Other formats"
+            "otherFormats": "Other formats",
+            "exportTsv": "Export TSV"
         },
         "yes": "Yes",
         "no": "No",
@@ -1245,6 +1266,27 @@
             "names": "Export event names",
             "steps": "Export funnel steps",
             "transactions": "Export transactions"
+        },
+        "all": "All",
+        "cardLayout": {
+            "dragTooltip": "Drag to reorder · Arrow keys to move",
+            "dragAria": "Reorder {{card}} card",
+            "reset": "Reset layout",
+            "moved": "Moved {{card}} to position {{position}} of {{total}}.",
+            "resetDone": "Card layout reset to default.",
+            "saveError": "Could not save your card order. Try again.",
+            "viewAll": "View all",
+            "moveLeft": "Move card left",
+            "moveRight": "Move card right",
+            "switchMetricAria": "Switch metric for {{group}}",
+            "width": "Card width",
+            "spanThird": "1/3 width",
+            "spanHalf": "1/2 width",
+            "spanTwoThirds": "2/3 width",
+            "spanFull": "Full width",
+            "resizeTooltip": "Click or drag to resize",
+            "resizeAria": "Resize {{card}} card ({{size}})",
+            "resized": "Resized {{card}} to {{size}}."
         }
     },
     "dashboard": {
@@ -3912,7 +3954,8 @@
             "errorPaths": "Top error paths"
         },
         "provenance": {
-            "hint": "tracked {{tracked}} · logs {{fetched}}"
+            "hint": "tracked {{tracked}} · logs {{fetched}}",
+            "badge": "+{{fetched}} logs"
         },
         "enrich": {
             "title": "Set up crawler fetch tracking",
@@ -3956,6 +3999,11 @@
                 "success": "Export download started.",
                 "error": "Failed to export AI fetch data. Please try again."
             }
+        },
+        "citations": {
+            "empty": "Connect DataForSEO to track how often ChatGPT and Google AI Overviews cite {{domain}}.",
+            "manage": "Manage DataForSEO",
+            "connect": "Set up DataForSEO"
         },
         "noSiteDescription": "Select a site to see AI agent traffic.",
         "views": {
@@ -4027,7 +4075,7 @@
             "disconnected": "Not connected",
             "unavailable": "Unavailable",
             "verified": "Last verified",
-            "scope": "HitKeep uses this connection only for AI visibility and citations. Testing, saving and loading markets are free. These credentials can access all DataForSEO APIs.",
+            "scope": "HitKeep uses this connection only for DataForSEO AI Optimization lookups: AI citations, cited prompts, and AI keyword search volume. Testing, saving, and loading markets are free. These credentials can access all DataForSEO APIs.",
             "instructions": "Copy the API credentials from API Access. Your account password is different.",
             "signup": "Create a DataForSEO account",
             "commission": "HitKeep may earn a commission if you sign up here and make a purchase.",
@@ -4046,11 +4094,22 @@
             "removed": "Connection removed from HitKeep.",
             "unreadable": "HitKeep cannot read these credentials. Ask your administrator to check HITKEEP_JWT_SECRET before disconnecting. Changing it affects other teams. Disconnecting deletes this team’s saved credentials.",
             "cloudUnreadable": "HitKeep cannot read the saved credentials. Contact HitKeep support. Disconnecting deletes the local connection and cannot recover the key.",
+            "onboarding": {
+                "intro": "Track AI citations, see which prompts cite your pages in ChatGPT and Google AI Overviews, and enrich Search Console queries with AI search volume. Saved checks stay available in HitKeep, Ask AI, and MCP without additional provider charges.",
+                "step1Title": "Create a DataForSEO account (optional)",
+                "step1Body": "DataForSEO uses pay-as-you-go billing with no monthly subscription. Testing your connection and loading markets are free; each confirmed citation check costs about {{cost}}, and cited prompts and AI search volume lookups are billed per confirmed request.",
+                "step2Title": "Copy your API credentials",
+                "step3Title": "Connect {{team}}"
+            },
             "markets": {
                 "load": "Load markets",
                 "hide": "Hide markets",
                 "hint": "Check availability for Google AI Overviews and ChatGPT without sharing site data.",
                 "title": "Supported markets and platforms",
+                "label": "Market (region and language)",
+                "placeholder": "Select a region and language",
+                "platformLabel": "AI platform",
+                "loading": "Loading supported markets…",
                 "search": "Search by region or language",
                 "count": "Showing {{shown}} of {{total}}",
                 "empty": "No matching markets.",
@@ -4076,6 +4135,8 @@
                 "invalid": "No paid lookup was sent. Check the market and use a public domain of up to 63 characters without www.",
                 "title": "AI citations",
                 "hint": "Choose a market and platform for {{domain}}. Review the cost before sending.",
+                "noSiteHint": "Select a site you manage to run a paid citation lookup.",
+                "estimateShort": "Estimated cost: about {{cost}} per confirmed check.",
                 "review": "Review paid lookup",
                 "estimate": "DataForSEO receives the domain, region, language and platform. One request costs about {{cost}}. Prices may vary.",
                 "pricing": "DataForSEO pricing",
@@ -4084,6 +4145,56 @@
                 "volume": "Estimated AI search volume",
                 "cost": "Request cost",
                 "failed": "We couldn’t verify the result. You may have been charged. Check your DataForSEO account before trying again."
+            },
+            "history": {
+                "title": "Recent saved checks",
+                "subtitle": "Saved AI citation snapshots for {{domain}} (past 90 days).",
+                "empty": "No saved citation checks for {{domain}} yet. Run your first check above.",
+                "error": "Could not load saved citation checks.",
+                "note": "Reading saved checks does not contact DataForSEO or incur a charge. Up to 100 checks per site are retained for 90 days."
+            },
+            "prompts": {
+                "title": "Cited AI prompts",
+                "subtitle": "Questions where AI platforms cited {{domain}} (past 90 days).",
+                "review": "Check cited prompts",
+                "saved": "Site viewers can read saved cited prompts for the past 90 days. Raw LLM answers are not stored.",
+                "estimate": "Fetches up to {{limit}} top cited prompts for this domain, market and platform. One request costs about {{cost}}. Prices may vary.",
+                "confirm": "Confirm prompt lookup",
+                "found": "Saved {{count}} of {{total}} matching prompts.",
+                "empty": "No cited prompts found for this market and platform.",
+                "zeroClicks": "Cited · 0 clicks"
+            },
+            "keywordVolume": {
+                "action": "Enrich AI volume",
+                "column": "AI volume",
+                "notConnected": "Connect DataForSEO to enrich Search Console queries with estimated monthly AI search volume.",
+                "estimate": "On confirmation, HitKeep sends {{count}} Search Console queries and the selected location and language to DataForSEO. Estimated cost {{cost}}.",
+                "confirm": "Confirm AI volume lookup",
+                "done": "AI search volume updated (request cost: {{cost}}).",
+                "squeezeOnly": "AI squeeze only",
+                "squeeze": "AI squeeze"
+            },
+            "island": {
+                "title": "AI visibility and search demand",
+                "citationsTitle": "Where AI cites you",
+                "citationsEmpty": "Run a citation or cited-prompt check in AI Agents to see where ChatGPT and Google AI cite this site.",
+                "filteredPath": "Filtered to {{path}}",
+                "noPathPrompts": "No saved AI prompts cite this path yet.",
+                "queriesTitle": "AI search volume by query",
+                "queriesEmpty": "Enrich Search Console queries with AI search volume to track 12-month AI trends here."
+            },
+            "inline": {
+                "updateCheck": "Update check",
+                "notConnected": "Connect DataForSEO to run paid citation or prompt checks here.",
+                "checkType": "Lookup type",
+                "typeCitations": "Citation counts (~{{cost}})",
+                "typePrompts": "Top 10 cited prompts (~{{cost}})",
+                "disclosure": "HitKeep never charges automatically. Review the target and confirm to run one paid lookup.",
+                "citationsDone": "Citation snapshot saved (request cost: {{cost}}).",
+                "promptsDone": "Saved {{count}} cited prompts (request cost: {{cost}})."
+            },
+            "landings": {
+                "citedTitle": "Cited in {{count}} AI answers"
             }
         },
         "apiClients": {

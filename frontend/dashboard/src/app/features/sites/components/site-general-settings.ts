@@ -8,6 +8,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { InputTextModule } from '@openng/optimus-ui/inputtext';
 import { CopyControl } from '@components/copy-control/copy-control';
+import { SettingsCard } from '@features/settings/components/settings-card';
 import { Site } from '@models/analytics.types';
 import { SITE_CAPABILITIES } from '@core/access/capabilities';
 import { AccessService } from '@services/access.service';
@@ -17,7 +18,7 @@ import { domainValidator, sanitizeDomainInput } from '@features/sites/utils/doma
 @Component({
     selector: 'app-site-general-settings',
     standalone: true,
-    imports: [ReactiveFormsModule, ButtonModule, InputTextModule, RouterLink, CopyControl, TranslocoPipe],
+    imports: [ReactiveFormsModule, ButtonModule, InputTextModule, RouterLink, CopyControl, SettingsCard, TranslocoPipe],
     changeDetection: ChangeDetectionStrategy.OnPush,
     templateUrl: './site-general-settings.html',
     styleUrl: './site-general-settings.css'

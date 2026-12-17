@@ -36,7 +36,8 @@ describe('NativeManagePage', () => {
 
     it('requires an explicit exact-action decision without offering session persistence', async () => {
         await load();
-        expect(fixture.nativeElement.querySelector('dl img')).toBeNull();
+        expect(fixture.nativeElement.querySelector('dl img[src="x"]')).toBeNull();
+        expect(fixture.nativeElement.querySelector('dl app-social-provider-icon img')?.getAttribute('src')).toBe('icons/social-auth/google.svg');
         expect(fixture.nativeElement.textContent).toContain('nativeAuth.management.social_link');
         expect(fixture.nativeElement.textContent).toContain('google');
         const form = fixture.nativeElement.querySelector('form') as HTMLFormElement;

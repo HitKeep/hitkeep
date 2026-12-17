@@ -8,16 +8,9 @@
     </div>
 
     @if (notice(); as noticeMessage) {
-    <div
-        class="hk-feedback-message flex items-center gap-3"
-        [class.hk-feedback-message--success]="noticeMessage.kind === 'success'"
-        [class.hk-feedback-message--error]="noticeMessage.kind === 'error'"
-        [attr.role]="noticeMessage.kind === 'error' ? 'alert' : 'status'"
-        [attr.aria-live]="noticeMessage.kind === 'error' ? 'assertive' : 'polite'"
-    >
-        <i class="pi" [class.pi-check-circle]="noticeMessage.kind === 'success'" [class.pi-exclamation-circle]="noticeMessage.kind === 'error'" aria-hidden="true"></i>
-        <span class="font-medium">{{ noticeMessage.key | transloco }}</span>
-    </div>
+    <p-message [severity]="noticeMessage.kind" [icon]="noticeMessage.kind === 'success' ? 'pi pi-check-circle' : 'pi pi-exclamation-circle'" styleClass="w-full" [attr.role]="noticeMessage.kind === 'error' ? 'alert' : 'status'">
+        {{ noticeMessage.key | transloco }}
+    </p-message>
     }
 
     <app-table

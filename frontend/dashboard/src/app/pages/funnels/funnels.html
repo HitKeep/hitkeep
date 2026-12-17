@@ -66,7 +66,7 @@
         } @else if (!seriesFailed()) {
         <p role="status" class="flex h-64 items-center justify-center text-sm text-muted-color sm:h-72">{{ 'common.loadingSiteData' | transloco }}</p>
         } @if (selectedFunnel()) {
-        <section class="mt-6 pt-5 border-t border-surface-200 dark:border-surface-700" aria-labelledby="funnel-steps-heading" [attr.aria-busy]="stepReport.isLoading()">
+        <section class="mt-6 pt-5 border-t border-surface" aria-labelledby="funnel-steps-heading" [attr.aria-busy]="stepReport.isLoading()">
             @let stats = funnelStats();
             <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-2">
@@ -173,11 +173,21 @@
                     <ng-template appTableCell="value" let-row>
                         @if (row.is_other) {
                         <span class="text-muted-color italic">{{ 'funnels.breakdown.other' | transloco }}</span>
-                        } @else if (canOpenSegment()) {
-                        <a class="font-medium text-primary hover:underline focus-visible:underline" routerLink="/dashboard" [queryParams]="{ funnel: selectedFunnelId(), filter: breakdownFilters(activeDimension, row.value) }"
-                            >{{ segmentLabel(row) }}</a
-                        >
-                        } @else { {{ segmentLabel(row) }} }
+                        } @else {
+                        <span class="inline-flex items-center gap-2">
+                            @if (activeDimension === 'browser') {
+                            <img [src]="browserIconUrl(row.value)" class="size-4 shrink-0 object-contain" width="16" height="16" alt="" draggable="false" />
+                            } @else if (activeDimension === 'country' && countryFlagUrl(row.value); as flagUrl) {
+                            <img [src]="flagUrl" class="size-4 shrink-0 rounded-full object-cover" width="16" height="16" alt="" draggable="false" />
+                            } @else if (segmentFaviconDomain(activeDimension, row.value); as domain) {
+                            <app-site-favicon compact [site]="{ domain }" />
+                            } @if (canOpenSegment()) {
+                            <a class="font-medium text-primary hover:underline focus-visible:underline" routerLink="/dashboard" [queryParams]="{ funnel: selectedFunnelId(), filter: breakdownFilters(activeDimension, row.value) }"
+                                >{{ segmentLabel(row) }}</a
+                            >
+                            } @else { <span>{{ segmentLabel(row) }}</span> }
+                        </span>
+                        }
                     </ng-template>
                     @for (step of stats.steps; track step.step_index; let index = $index) {
                     <ng-template [appTableCell]="'steps.' + index + '.visitors'" let-row>

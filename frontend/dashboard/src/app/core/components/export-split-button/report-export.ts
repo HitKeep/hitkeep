@@ -67,7 +67,7 @@ export interface FullReportExport {
         </app-dialog-shell>
     `
 })
-class ReportExportDialog {
+export class ReportExportDialog {
     readonly full = input.required<FullReportExport>();
     readonly label = input.required<string>();
     readonly count = input.required<number>();

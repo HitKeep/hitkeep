@@ -66,12 +66,12 @@
                 }
             </div>
             } @else {
-            <app-empty-state icon="pi-inbox" [title]="'opportunities.empty.title' | transloco" [description]="'opportunities.empty.body' | transloco" />
+            <app-page-state icon="pi pi-inbox" titleKey="opportunities.empty.title" messageKey="opportunities.empty.body" />
             }
         </main>
     </div>
     } @else {
-    <app-empty-state icon="pi-sparkles" [title]="'common.noSiteSelected' | transloco" [description]="'opportunities.noSiteDescription' | transloco" />
+    <app-page-state icon="pi pi-sparkles" titleKey="common.noSiteSelected" messageKey="opportunities.noSiteDescription" />
     }
 </app-page-frame>
 

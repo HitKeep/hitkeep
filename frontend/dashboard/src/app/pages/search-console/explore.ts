@@ -1,14 +1,25 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, output } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, linkedSignal, output, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { InputTextModule } from '@openng/optimus-ui/inputtext';
 import { MessageModule } from '@openng/optimus-ui/message';
+import { SelectModule } from '@openng/optimus-ui/select';
+import { TagModule } from '@openng/optimus-ui/tag';
+import { first, map, of, Subscription, switchMap } from 'rxjs';
 import { DialogShell } from '@components/dialog-shell/dialog-shell';
 import { FilterChipItem, FilterChipRow } from '@components/filter-chip-row/filter-chip-row';
+import { TEAM_CAPABILITIES } from '@core/access/capabilities';
+import { buildSparkline, formatDataForSEOMarketOptions, isAiSqueeze, pickPreferredMarket, saveRememberedMarketKey, type DataForSEOSparkline } from '@core/analytics/dataforseo-ui.utils';
 import { localeForLanguage } from '@core/i18n/duration-format';
+import { SiteService } from '@features/sites/services/site.service';
+import { AccessService } from '@services/access.service';
+import { DataForSEOKeywordVolumeRow, DataForSEOMarket, DataForSEOService, DataForSEOStatus } from '@services/dataforseo.service';
 import { Breakdown, LandingSelection, ReportTable, WebMetrics } from '@services/search-console-explore.service';
+import { TeamService } from '@services/team.service';
 import { SearchContextChart, SearchContextSession } from './context-chart';
 import { ExploreLandings } from './explore-landings';
 import { injectExploreRefresh } from './explore-refresh';
@@ -25,7 +36,7 @@ function pageLabel(value: string) {
 
 @Component({
     selector: 'app-search-console-explore',
-    imports: [NgTemplateOutlet, TranslocoPipe, ButtonModule, InputTextModule, MessageModule, SearchContextChart, FilterChipRow, DialogShell, ExploreLandings],
+    imports: [NgTemplateOutlet, FormsModule, RouterLink, TranslocoPipe, ButtonModule, InputTextModule, MessageModule, SelectModule, TagModule, SearchContextChart, FilterChipRow, DialogShell, ExploreLandings],
     providers: [SearchContextSession],
     templateUrl: './explore.html',
     styleUrl: './explore.css',
@@ -37,9 +48,77 @@ export class SearchConsoleExplore {
     protected readonly spans = [7, 28, 90];
 
     private readonly i18n = inject(TranslocoService);
+    private readonly dataforseo = inject(DataForSEOService);
+    private readonly access = inject(AccessService);
+    private readonly destroyRef = inject(DestroyRef);
+    private readonly teams = inject(TeamService);
+    private readonly sites = inject(SiteService);
     private readonly language = toSignal(this.i18n.langChanges$, { initialValue: this.i18n.getActiveLang() });
     protected readonly view = injectExploreReport();
     protected readonly sync = injectExploreRefresh(this.view);
+
+    private keywordVolumesRequest?: Subscription;
+    private enrichRequest?: Subscription;
+    protected readonly keywordVolumes = signal<DataForSEOKeywordVolumeRow[]>([]);
+    protected readonly enrichOpen = linkedSignal({ source: () => this.teams.activeTeamId(), computation: () => false });
+    protected readonly enrichLoading = signal(false);
+    protected readonly enrichBusy = signal(false);
+    protected readonly enrichError = signal('');
+    protected readonly enrichCost = signal<number | null>(null);
+    protected readonly dataforseoStatus = linkedSignal<string | null, DataForSEOStatus | null>({ source: () => this.teams.activeTeamId(), computation: () => null });
+    protected readonly dataforseoMarkets = linkedSignal<string | null, DataForSEOMarket[]>({ source: () => this.teams.activeTeamId(), computation: () => [] });
+    protected readonly selectedMarketKey = linkedSignal<string | null, string | null>({ source: () => this.teams.activeTeamId(), computation: () => null });
+    protected readonly sortByAiVolume = signal(false);
+    protected readonly filterAiSqueezeOnly = signal(false);
+
+    protected readonly canEnrichQueries = computed(() => this.view.table().table === 'queries' && !this.ai() && !!this.view.target()?.manager && this.access.canAdministerActiveTeam(TEAM_CAPABILITIES.manageIntegrations) && this.rows().length > 0);
+    protected readonly showAiVolumeColumn = computed(() => this.view.table().table === 'queries' && !this.ai() && this.keywordVolumes().length > 0);
+    protected readonly keywordVolumeMap = computed(() => {
+        const map = new Map<string, DataForSEOKeywordVolumeRow>();
+        for (const row of this.keywordVolumes()) {
+            const key = row.keyword.toLowerCase();
+            if (!map.has(key)) map.set(key, row);
+        }
+        return map;
+    });
+    protected readonly enrichableKeywords = computed(() =>
+        Array.from(
+            new Set(
+                this.rows()
+                    .map((row) => row.value.trim().toLowerCase())
+                    .filter(Boolean)
+            )
+        ).slice(0, 50)
+    );
+    protected readonly marketOptions = computed(() => formatDataForSEOMarketOptions(this.dataforseoMarkets(), this.language()));
+    protected readonly selectedMarket = computed(() => {
+        const key = this.selectedMarketKey();
+        return this.marketOptions().find((opt) => opt.key === key)?.market ?? this.dataforseoMarkets()[0] ?? null;
+    });
+    protected readonly estimatedEnrichCost = computed(() => 0.02 + 0.0002 * this.enrichableKeywords().length);
+
+    constructor() {
+        this.destroyRef.onDestroy(() => {
+            this.enrichRequest?.unsubscribe();
+            this.keywordVolumesRequest?.unsubscribe();
+        });
+        effect((onCleanup) => {
+            const siteId = this.view.target()?.site;
+            const queriesActive = this.view.table().table === 'queries' && !this.ai();
+            if (!siteId || !queriesActive) {
+                this.keywordVolumesRequest?.unsubscribe();
+                this.keywordVolumesRequest = undefined;
+                if (!siteId) this.keywordVolumes.set([]);
+                this.enrichOpen.set(false);
+                return;
+            }
+            this.loadKeywordVolumes(siteId);
+            onCleanup(() => {
+                this.keywordVolumesRequest?.unsubscribe();
+                this.keywordVolumesRequest = undefined;
+            });
+        });
+    }
     protected readonly landing = computed<LandingSelection | null>(() => {
         const report = this.view.report();
         const target = this.view.target();
@@ -64,9 +143,32 @@ export class SearchConsoleExplore {
     protected readonly rows = computed(() => {
         const page = this.view.page();
         if (!page) return [];
-        return page.rows.map((row) => {
+        const showAi = this.showAiVolumeColumn();
+        const volumeMap = showAi ? this.keywordVolumeMap() : null;
+        const countFormat = showAi ? this.formats().count : null;
+        let mapped = page.rows.map((row) => {
             const filterable = canFilter(page.name, row.value);
-            return { ...row, filterable, address: filterable && page.name === 'pages' ? pageLabel(row.value) : null };
+            const entry = volumeMap?.get(row.value.trim().toLowerCase()) ?? null;
+            const aiVolume = entry ? entry.ai_search_volume : null;
+            const aiSqueeze = entry ? isAiSqueeze(row.impressions, row.ctr, aiVolume) : false;
+            const aiVol = showAi ? this.formatAiVolume(entry, countFormat!) : null;
+            return { ...row, filterable, address: filterable && page.name === 'pages' ? pageLabel(row.value) : null, aiVolume, aiSqueeze, aiVol };
+        });
+        if (showAi && this.filterAiSqueezeOnly()) {
+            mapped = mapped.filter((row) => row.aiSqueeze);
+        }
+        if (showAi && this.sortByAiVolume()) {
+            mapped = [...mapped].sort((a, b) => (b.aiVolume ?? -1) - (a.aiVolume ?? -1));
+        }
+        return mapped;
+    });
+    protected readonly hasAiSqueezeRows = computed(() => {
+        const page = this.view.page();
+        if (!page || !this.showAiVolumeColumn()) return false;
+        const map = this.keywordVolumeMap();
+        return page.rows.some((row) => {
+            const entry = map.get(row.value.trim().toLowerCase());
+            return !!entry && isAiSqueeze(row.impressions, row.ctr, entry.ai_search_volume);
         });
     });
     protected readonly metrics = computed(() => {
@@ -88,7 +190,8 @@ export class SearchConsoleExplore {
             ctr: new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 }),
             position: new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }),
             date: new Intl.DateTimeFormat(locale, { timeZone: 'UTC', dateStyle: 'medium' }),
-            timestamp: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
+            timestamp: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }),
+            usd: new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', currencyDisplay: 'code', minimumFractionDigits: 3, maximumFractionDigits: 6 })
         };
     });
 
@@ -134,8 +237,123 @@ export class SearchConsoleExplore {
     }
 
     protected sort(key: ReportTable['sort']) {
+        this.sortByAiVolume.set(false);
         const { sort, direction } = this.view.table();
         const ascending = sort === key ? direction === 'desc' : key === 'value';
         this.view.changeTable({ sort: key, direction: ascending ? 'asc' : 'desc' });
+    }
+
+    private formatAiVolume(entry: DataForSEOKeywordVolumeRow | null, countFormat: Intl.NumberFormat): { label: string; trend: string | null; positive: boolean; sparkline: DataForSEOSparkline | null; title: string | null } {
+        if (!entry) return { label: '—', trend: null, positive: false, sparkline: null, title: null };
+        const label = countFormat.format(entry.ai_search_volume);
+        const sparkline = buildSparkline(entry.monthly);
+        let trend: string | null = null;
+        let positive = false;
+        let title: string | null = null;
+        if (sparkline) {
+            if (sparkline.deltaPct !== null) {
+                positive = sparkline.deltaPct >= 0;
+                trend = `${sparkline.deltaPct >= 0 ? '+' : ''}${sparkline.deltaPct}%`;
+            }
+            const firstFmt = countFormat.format(sparkline.first);
+            const lastFmt = countFormat.format(sparkline.last);
+            title = `${sparkline.firstPeriod}: ${firstFmt} → ${sparkline.lastPeriod}: ${lastFmt}${trend ? ` (${trend})` : ''}`;
+        }
+        return { label, trend, positive, sparkline, title };
+    }
+
+    protected selectEnrichMarket(key: string): void {
+        this.selectedMarketKey.set(key);
+        const market = this.selectedMarket();
+        if (market) saveRememberedMarketKey(this.view.target()?.site, market);
+    }
+
+    protected toggleEnrich(): void {
+        if (this.enrichOpen()) {
+            this.enrichOpen.set(false);
+            return;
+        }
+        this.enrichOpen.set(true);
+        this.enrichError.set('');
+        this.enrichCost.set(null);
+        const teamId = this.teams.activeTeamId();
+        if (!teamId) return;
+        if (this.dataforseoStatus()?.team_id === teamId && this.dataforseoMarkets().length) return;
+        this.enrichRequest?.unsubscribe();
+        this.enrichLoading.set(true);
+        this.enrichRequest = this.dataforseo
+            .getStatus(teamId)
+            .pipe(
+                first(),
+                switchMap((status) => {
+                    if (!status.connected || !status.available) {
+                        return of({ status, markets: [] as DataForSEOMarket[] });
+                    }
+                    return this.dataforseo.loadMarkets(status).pipe(
+                        first(),
+                        map((markets) => ({ status, markets }))
+                    );
+                }),
+                takeUntilDestroyed(this.destroyRef)
+            )
+            .subscribe({
+                next: ({ status, markets }) => {
+                    if (this.teams.activeTeamId() !== teamId) return;
+                    this.dataforseoStatus.set(status);
+                    this.dataforseoMarkets.set(markets);
+                    const preferred = pickPreferredMarket(markets, this.view.target()?.site);
+                    if (preferred) this.selectedMarketKey.set(`${preferred.location_code}:${preferred.language_code}`);
+                    this.enrichLoading.set(false);
+                },
+                error: () => {
+                    if (this.teams.activeTeamId() !== teamId) return;
+                    this.enrichLoading.set(false);
+                    this.enrichError.set('integration.dataforseo.errors.unavailable');
+                }
+            });
+    }
+
+    protected confirmEnrich(): void {
+        const status = this.dataforseoStatus();
+        const market = this.selectedMarket();
+        const site = this.sites.activeSite();
+        const keywords = this.enrichableKeywords();
+        if (!status?.connected || !status.available || !market || !site?.domain || !keywords.length || this.enrichBusy()) return;
+        saveRememberedMarketKey(site.id, market);
+        this.enrichBusy.set(true);
+        this.enrichError.set('');
+        this.enrichCost.set(null);
+        this.enrichRequest?.unsubscribe();
+        this.enrichRequest = this.dataforseo
+            .checkKeywordVolume(status, { id: site.id, domain: site.domain }, market, keywords)
+            .pipe(first(), takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (res) => {
+                    if (this.sites.activeSite()?.id !== site.id) return;
+                    this.enrichBusy.set(false);
+                    this.enrichCost.set(res.cost_usd);
+                    this.loadKeywordVolumes(site.id);
+                },
+                error: () => {
+                    if (this.sites.activeSite()?.id !== site.id) return;
+                    this.enrichBusy.set(false);
+                    this.enrichError.set('integration.dataforseo.errors.provider');
+                }
+            });
+    }
+
+    private loadKeywordVolumes(siteId: string): void {
+        this.keywordVolumesRequest?.unsubscribe();
+        this.keywordVolumesRequest = this.dataforseo
+            .listKeywordVolumes(siteId, 250)
+            .pipe(first(), takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (items) => {
+                    if (this.view.target()?.site === siteId) this.keywordVolumes.set(items);
+                },
+                error: () => {
+                    if (this.view.target()?.site === siteId) this.keywordVolumes.set([]);
+                }
+            });
     }
 }

@@ -162,7 +162,18 @@
                 size="small"
                 ariaLabelledBy="tracking-install-method-label"
                 data-testid="tracking-install-method"
-            />
+            >
+                <ng-template #item let-option>
+                    <span class="inline-flex items-center gap-1.5">
+                        @if (option.iconSrc) {
+                        <img [src]="option.iconSrc" class="size-3.5 shrink-0 object-contain" width="14" height="14" alt="" draggable="false" />
+                        } @else {
+                        <i class="pi pi-code text-xs" aria-hidden="true"></i>
+                        }
+                        <span>{{ option.label }}</span>
+                    </span>
+                </ng-template>
+            </p-selectbutton>
         </div>
 
         <div settings-card-body class="tracking-install">

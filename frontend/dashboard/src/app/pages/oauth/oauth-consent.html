@@ -9,7 +9,13 @@
                 </header>
                 @if (consent(); as request) {
                 <div class="oauth-application">
-                    <span class="oauth-application-icon" aria-hidden="true"><i class="pi pi-link"></i></span>
+                    <span class="oauth-application-icon" aria-hidden="true">
+                        @if (clientOriginDomain(); as domain) {
+                        <app-site-favicon [site]="{ domain }" />
+                        } @else {
+                        <i class="pi pi-link"></i>
+                        }
+                    </span>
                     <div class="min-w-0">
                         <h2 class="oauth-application-name">{{ request.client.name }}</h2>
                         <span class="oauth-origin">{{ request.client.callback_origin }}</span>

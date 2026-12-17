@@ -35,9 +35,10 @@ import (
 const defaultImportChunkSize = 8 << 20
 
 type handler struct {
-	ctx      *shared.Context
-	registry *importables.Registry
-	runner   *importRunner
+	ctx       *shared.Context
+	registry  *importables.Registry
+	runner    *importRunner
+	ga4Client *ga4.OAuthClient
 
 	// Validation, deletion and startup recovery must not share a stage.
 	stageOwners sync.Map // importRequest -> struct{}
@@ -101,6 +102,8 @@ func Register(mux *http.ServeMux, ctx *shared.Context) func(context.Context) err
 		AllowAPIKey: true,
 		RateLimiter: ctx.ApiLimiter,
 	}, requireImportAccess(h.handleDeleteImport())))
+
+	h.registerGA4OAuth(mux, requireImportAccess)
 	return h.runner.Stop
 }
 

@@ -268,16 +268,8 @@
     font-size: 0.8125rem;
 }
 
-:host ::ng-deep .qr-codes-detail app-metric-card-group .p-tablist-content {
-    overflow-x: auto;
-}
-
 :host ::ng-deep .qr-codes-detail app-metric-card-group .metric-card-group__grid {
     grid-template-columns: minmax(0, 1fr);
-}
-
-:host ::ng-deep .qr-codes-detail app-metric-card-group .p-tablist-tab-list {
-    min-width: max-content;
 }
 
 :host ::ng-deep .qr-codes-editor .p-fileupload {

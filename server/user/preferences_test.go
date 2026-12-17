@@ -1,6 +1,75 @@
 package user
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"hitkeep/api"
+)
+
+func TestValidateUserPreferencesMetricCardOrders(t *testing.T) {
+	t.Parallel()
+
+	got, err := validateUserPreferences(api.UserPreferences{
+		MetricCardOrders: map[string][]string{
+			"dashboard": {"ai", "content", "acquisition"},
+			"events":    {},
+		},
+	})
+	if err != nil {
+		t.Fatalf("valid metric card orders failed: %v", err)
+	}
+	if !slices.Equal(got.MetricCardOrders["dashboard"], []string{"ai", "content", "acquisition"}) {
+		t.Fatalf("unexpected dashboard order: %v", got.MetricCardOrders["dashboard"])
+	}
+	if got.MetricCardOrders["events"] == nil || len(got.MetricCardOrders["events"]) != 0 {
+		t.Fatalf("expected empty non-nil reset slice for events, got %+v", got.MetricCardOrders["events"])
+	}
+
+	for _, bad := range []map[string][]string{
+		{"unknown-page": {"content"}},
+		{"dashboard": {"Bad_ID!"}},
+		{"dashboard": {"content", "content"}},
+	} {
+		if _, err := validateUserPreferences(api.UserPreferences{MetricCardOrders: bad}); err == nil {
+			t.Fatalf("expected error for invalid metric card orders %v", bad)
+		}
+	}
+}
+
+func TestValidateUserPreferencesMetricCardSpans(t *testing.T) {
+	t.Parallel()
+
+	got, err := validateUserPreferences(api.UserPreferences{
+		MetricCardSpans: map[string]map[string]int{
+			"dashboard": {"latest-hits": 4, "content": 3, "ai": 0},
+			"events":    {},
+		},
+	})
+	if err != nil {
+		t.Fatalf("valid metric card spans failed: %v", err)
+	}
+	if got.MetricCardSpans["dashboard"]["latest-hits"] != 4 || got.MetricCardSpans["dashboard"]["content"] != 3 {
+		t.Fatalf("unexpected dashboard spans: %+v", got.MetricCardSpans["dashboard"])
+	}
+	if _, exists := got.MetricCardSpans["dashboard"]["ai"]; exists {
+		t.Fatalf("expected span 0 to omit card from clean map, got %+v", got.MetricCardSpans["dashboard"])
+	}
+	if got.MetricCardSpans["events"] == nil || len(got.MetricCardSpans["events"]) != 0 {
+		t.Fatalf("expected empty non-nil reset map for events, got %+v", got.MetricCardSpans["events"])
+	}
+
+	for _, bad := range []map[string]map[string]int{
+		{"unknown-page": {"content": 2}},
+		{"dashboard": {"Bad_ID!": 2}},
+		{"dashboard": {"content": 1}},
+		{"dashboard": {"content": 5}},
+	} {
+		if _, err := validateUserPreferences(api.UserPreferences{MetricCardSpans: bad}); err == nil {
+			t.Fatalf("expected error for invalid metric card spans %v", bad)
+		}
+	}
+}
 
 func TestDefaultPreferencesFromHeader(t *testing.T) {
 	t.Parallel()

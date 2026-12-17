@@ -185,6 +185,7 @@
     }
     <app-metric-card-group
         class="mt-6 block"
+        layoutKey="events"
         [exportContext]="{ event_name: selectedEvent(), from: seriesRange()?.from, to: seriesRange()?.to }"
         [fullExport]="selectedPropertyValue() || isLoadingEventSeries() ? undefined : eventExport()"
         [tabs]="metricCardTabs()"

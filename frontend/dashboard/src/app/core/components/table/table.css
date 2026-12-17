@@ -57,13 +57,17 @@
 }
 
 :host ::ng-deep .app-table__table {
-    border: 1px solid var(--p-surface-border);
-    border-radius: 0.75rem;
+    border: 1px solid var(--p-content-border-color);
+    border-radius: var(--p-border-radius-md);
     overflow: hidden;
 }
 
 :host ::ng-deep .app-table__table .p-datatable-thead > tr > th {
     white-space: nowrap;
+    background: color-mix(in srgb, var(--p-content-hover-background) 65%, var(--p-content-background));
+    color: var(--p-text-muted-color);
+    font-size: 0.75rem;
+    font-weight: 600;
 }
 
 .app-table__row--selectable {
@@ -142,8 +146,9 @@
 }
 
 .app-table__empty {
-    padding-block: 2rem;
+    padding-block: 1.5rem;
     text-align: center;
+    font-size: 0.875rem;
     color: var(--p-text-muted-color);
 }
 

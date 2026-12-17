@@ -10,6 +10,7 @@ export class SettingsCard {
     readonly title = input.required<string>();
     readonly subtitle = input('');
     readonly icon = input('');
+    readonly iconSrc = input('');
     readonly titleId = input('');
     readonly tone = input<'default' | 'danger'>('default');
 }

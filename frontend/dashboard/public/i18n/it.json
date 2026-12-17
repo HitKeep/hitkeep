@@ -759,8 +759,28 @@
             "empty": "Nessun importatore disponibile per questo sito."
         },
         "ga4": {
+            "oauth": {
+                "providerSubtitle": "Google OAuth · o ga4-views-v1.json",
+                "title": "Importa direttamente da Google Analytics",
+                "description": "Collega il tuo account Google (sola lettura) per scegliere una proprietà GA4 e importare traffico storico, pagine, sorgenti, paesi, browser e dispositivi in HitKeep.",
+                "connected": "Google collegato",
+                "notConfigured": "Google OAuth non è ancora configurato su questa istanza HitKeep. Usa l’istantanea CLI offline qui sotto o configura HITKEEP_GOOGLE_ANALYTICS_CLIENT_ID / HITKEEP_GOOGLE_SEARCH_CONSOLE_CLIENT_ID.",
+                "connect": "Continua con Google",
+                "disconnect": "Disconnetti Google",
+                "property": "Proprietà GA4",
+                "propertyPlaceholder": "Seleziona una proprietà GA4",
+                "host": "Filtro hostname (opzionale)",
+                "allHosts": "Tutti gli hostname della proprietà",
+                "from": "Data di inizio",
+                "to": "Data di fine",
+                "overlapNote": "I giorni in cui HitKeep ha già traffico live vengono saltati automaticamente per evitare doppi conteggi. Il token temporaneo di Google resta solo in memoria.",
+                "start": "Importa da GA4",
+                "offlineFallback": "Oppure carica un’istantanea CLI offline ({{file}})",
+                "callbackError": "L’autorizzazione Google non è stata completata. Riprova."
+            },
             "separate": "Le visualizzazioni web di GA4 restano in questa cronologia. I report, i visitatori, le sessioni e la frequenza di rimbalzo di HitKeep restano invariati.",
             "prepare": "Crea un’istantanea con la CLI di HitKeep",
+            "agentPrompt": "Aiutami a importare in HitKeep le visualizzazioni web storiche di Google Analytics 4 per {{ domain }} seguendo {{ docsUrl }}. HitKeep non usa Google OAuth nel browser per GA4 affinché le credenziali di Google Analytics e la quota API restino fuori dal server HitKeep e le visualizzazioni web GA4 restino in una cronologia separata dai report di HitKeep. Guidami a creare o trovare una chiave JSON locale di account di servizio Google Cloud con ruolo Visualizzatore e Google Analytics Data API abilitata, impostare {{ variable }} sul suo percorso, eseguire `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` (da 1 a 31 giorni inclusi terminati almeno otto giorni fa), ripetere il comando con `--export-dir <PRIVATE_DIR>` per creare {{ file }} e caricare solo {{ file }} in HitKeep Import (non caricare mai la chiave Google).",
             "preview": "Sul tuo computer, imposta {{variable}} sul percorso della chiave dell’account di servizio. Sostituisci gli ID della proprietà e dello stream web, il nome host esatto, il fuso orario della proprietà e le date di esempio. Scegli da 1 a 31 giorni con fine almeno otto giorni fa.",
             "export": "Controlla l’anteprima, poi ripeti il comando con {{flag}} indicando una cartella privata esistente. Entrambe le esecuzioni consumano la quota dell’API Google.",
             "choose": "Verifica la conservazione dei dati del sito. Carica solo {{file}}. Non caricare mai la chiave Google.",
@@ -987,7 +1007,8 @@
             "delete": "Elimina",
             "archive": "Archive",
             "remove": "Rimuovi",
-            "otherFormats": "Altri formati"
+            "otherFormats": "Altri formati",
+            "exportTsv": "Esporta TSV"
         },
         "previous": "Precedente",
         "next": "Successivo",
@@ -1245,6 +1266,27 @@
             "names": "Esporta nomi degli eventi",
             "steps": "Esporta passaggi del funnel",
             "transactions": "Esporta transazioni"
+        },
+        "all": "Tutti",
+        "cardLayout": {
+            "dragTooltip": "Trascina per riordinare · Frecce per spostare",
+            "dragAria": "Riordina la scheda {{card}}",
+            "reset": "Ripristina layout",
+            "moved": "{{card}} spostato in posizione {{position}} di {{total}}.",
+            "resetDone": "Layout delle schede ripristinato.",
+            "saveError": "Impossibile salvare l’ordine delle schede. Riprova.",
+            "viewAll": "Vedi tutto",
+            "moveLeft": "Sposta scheda a sinistra",
+            "moveRight": "Sposta scheda a destra",
+            "switchMetricAria": "Cambia metrica per {{group}}",
+            "width": "Larghezza scheda",
+            "spanThird": "1/3 larghezza",
+            "spanHalf": "1/2 larghezza",
+            "spanTwoThirds": "2/3 larghezza",
+            "spanFull": "Larghezza piena",
+            "resizeTooltip": "Fai clic o trascina per ridimensionare",
+            "resizeAria": "Ridimensiona scheda {{card}} ({{size}})",
+            "resized": "{{card}} ridimensionata a {{size}}."
         }
     },
     "dashboard": {
@@ -3912,7 +3954,8 @@
             "errorPaths": "Percorsi con errori"
         },
         "provenance": {
-            "hint": "tracciato {{tracked}} · log {{fetched}}"
+            "hint": "tracciato {{tracked}} · log {{fetched}}",
+            "badge": "+{{fetched}} log"
         },
         "enrich": {
             "title": "Configura il tracciamento dei fetch dei crawler",
@@ -3956,6 +3999,11 @@
                 "success": "Download dell'esportazione avviato.",
                 "error": "Esportazione dei dati AI fetch non riuscita. Riprova."
             }
+        },
+        "citations": {
+            "empty": "Collega DataForSEO per scoprire quanto spesso ChatGPT e Google AI Overviews citano {{domain}}.",
+            "manage": "Gestisci DataForSEO",
+            "connect": "Configura DataForSEO"
         },
         "noSiteDescription": "Seleziona un sito per vedere il traffico degli agenti IA.",
         "views": {
@@ -4027,7 +4075,7 @@
             "disconnected": "Non connesso",
             "unavailable": "Non disponibile",
             "verified": "Ultima verifica",
-            "scope": "HitKeep usa questa connessione solo per la visibilità e le citazioni nelle risposte IA. Test, salvataggio e caricamento dei mercati sono gratuiti. Le credenziali danno accesso a tutte le API di DataForSEO.",
+            "scope": "HitKeep usa questa connessione solo per DataForSEO AI Optimization: citazioni IA, prompt citati e volume di ricerca IA per parole chiave. Test, salvataggio e caricamento dei mercati sono gratuiti. Le credenziali danno accesso a tutte le API di DataForSEO.",
             "instructions": "Copia le credenziali da «API Access». La password del tuo account è diversa.",
             "signup": "Crea un account DataForSEO",
             "commission": "HitKeep può ricevere una commissione se ti registri qui e fai un acquisto.",
@@ -4046,11 +4094,22 @@
             "removed": "Connessione rimossa da HitKeep.",
             "unreadable": "HitKeep non riesce a leggere le credenziali. Chiedi di verificare HITKEEP_JWT_SECRET prima di disconnetterti. Una modifica ha effetto sugli altri team. La disconnessione elimina le credenziali salvate per questo team.",
             "cloudUnreadable": "HitKeep non riesce a leggere le credenziali salvate. Contatta il supporto di HitKeep. La disconnessione elimina la connessione locale e non recupera la chiave.",
+            "onboarding": {
+                "intro": "Monitora le citazioni IA, scopri quali prompt citano le tue pagine su ChatGPT e Google AI Overviews e arricchisci le query di Search Console con il volume di ricerca IA. Le verifiche salvate restano disponibili in HitKeep, Ask AI e MCP senza costi aggiuntivi.",
+                "step1Title": "Crea un account DataForSEO (opzionale)",
+                "step1Body": "DataForSEO utilizza la fatturazione a consumo senza abbonamento mensile. Testare la connessione e caricare i mercati è gratuito; ogni verifica delle citazioni confermata costa circa {{cost}}, e le ricerche per prompt citati e volume di ricerca IA vengono addebitate per richiesta confermata.",
+                "step2Title": "Copia le tue credenziali API",
+                "step3Title": "Collega {{team}}"
+            },
             "markets": {
                 "load": "Carica mercati",
                 "hide": "Nascondi mercati",
                 "hint": "Verifica la disponibilità di Google AI Overviews e ChatGPT senza inviare dati del sito.",
                 "title": "Mercati e piattaforme supportati",
+                "label": "Mercato (area geografica e lingua)",
+                "placeholder": "Seleziona un’area geografica e una lingua",
+                "platformLabel": "Piattaforma IA",
+                "loading": "Caricamento dei mercati supportati…",
                 "search": "Cerca per area geografica o lingua",
                 "count": "Visualizzati {{shown}} su {{total}}",
                 "empty": "Nessun mercato corrispondente.",
@@ -4076,6 +4135,8 @@
                 "invalid": "Nessuna richiesta a pagamento inviata. Verifica il mercato e usa un dominio pubblico di massimo 63 caratteri senza www.",
                 "title": "Citazioni nelle risposte IA",
                 "hint": "Scegli il mercato e la piattaforma per {{domain}}. Verifica il costo prima dell’invio.",
+                "noSiteHint": "Seleziona un sito che gestisci per eseguire una verifica a pagamento.",
+                "estimateShort": "Costo stimato: circa {{cost}} per verifica confermata.",
                 "review": "Verifica richiesta a pagamento",
                 "estimate": "DataForSEO riceve dominio, area, lingua e piattaforma. Ogni richiesta costa circa {{cost}}. I prezzi possono variare.",
                 "pricing": "Tariffe DataForSEO",
@@ -4084,6 +4145,56 @@
                 "volume": "Volume stimato delle ricerche IA",
                 "cost": "Costo della richiesta",
                 "failed": "Impossibile verificare il risultato. La richiesta potrebbe essere stata addebitata. Controlla il tuo account DataForSEO prima di riprovare."
+            },
+            "history": {
+                "title": "Verifiche salvate recenti",
+                "subtitle": "Istantanee delle citazioni IA salvate per {{domain}} (ultimi 90 giorni).",
+                "empty": "Nessuna verifica salvata per {{domain}}. Esegui la tua prima verifica sopra.",
+                "error": "Impossibile caricare le verifiche salvate.",
+                "note": "La lettura delle verifiche salvate non contatta DataForSEO e non comporta addebiti. Vengono conservate fino a 100 verifiche per sito per 90 giorni."
+            },
+            "prompts": {
+                "title": "Prompt IA citati",
+                "subtitle": "Domande in cui le piattaforme IA hanno citato {{domain}} (ultimi 90 giorni).",
+                "review": "Controlla prompt citati",
+                "saved": "Chi ha accesso in lettura al sito può vedere i prompt salvati negli ultimi 90 giorni. Le risposte grezze degli LLM non vengono salvate.",
+                "estimate": "Recupera fino a {{limit}} prompt citati per questo dominio, mercato e piattaforma. Una richiesta costa circa {{cost}}. I prezzi possono variare.",
+                "confirm": "Conferma ricerca prompt",
+                "found": "Salvati {{count}} di {{total}} prompt corrispondenti.",
+                "empty": "Nessun prompt citato trovato per questo mercato e piattaforma.",
+                "zeroClicks": "Citato · 0 clic"
+            },
+            "keywordVolume": {
+                "action": "Arricchisci volume IA",
+                "column": "Volume IA",
+                "notConnected": "Collega DataForSEO per arricchire le query di Search Console con il volume mensile stimato di ricerca IA.",
+                "estimate": "Alla conferma, HitKeep invia a DataForSEO {{count}} query di Search Console insieme alla località e alla lingua selezionate. Costo stimato di {{cost}}.",
+                "confirm": "Conferma ricerca volume IA",
+                "done": "Volume di ricerca IA aggiornato (costo richiesta: {{cost}}).",
+                "squeezeOnly": "Solo pressione IA",
+                "squeeze": "Pressione IA"
+            },
+            "island": {
+                "title": "Visibilità IA e domanda di ricerca",
+                "citationsTitle": "Dove l’IA ti cita",
+                "citationsEmpty": "Esegui un controllo di citazioni o prompt in Agenti AI per vedere dove ChatGPT e Google AI citano questo sito.",
+                "filteredPath": "Filtrato su {{path}}",
+                "noPathPrompts": "Nessun prompt IA salvato cita ancora questo percorso.",
+                "queriesTitle": "Volume di ricerca IA per query",
+                "queriesEmpty": "Arricchisci le query di Search Console con il volume di ricerca IA per vedere qui i trend a 12 mesi."
+            },
+            "inline": {
+                "updateCheck": "Aggiorna controllo",
+                "notConnected": "Collega DataForSEO per eseguire controlli di citazioni o prompt direttamente qui.",
+                "checkType": "Tipo di controllo",
+                "typeCitations": "Conteggio citazioni (~{{cost}})",
+                "typePrompts": "Top 10 prompt citati (~{{cost}})",
+                "disclosure": "HitKeep non addebita mai costi automaticamente. Controlla destinazione e mercato e conferma una richiesta a pagamento.",
+                "citationsDone": "Istantanea citazioni salvata (costo: {{cost}}).",
+                "promptsDone": "Salvati {{count}} prompt citati (costo: {{cost}})."
+            },
+            "landings": {
+                "citedTitle": "Citato in {{count}} risposte IA"
             }
         },
         "webhooks": {

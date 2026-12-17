@@ -1,96 +1,217 @@
 @if (visibleGroups().length) {
 <section class="metric-card-group">
-    <div data-testid="metric-card-group" class="metric-card-group__grid">
-        @for (group of visibleGroups(); track group.id) {
-        <p-card [attr.data-testid]="'metric-card-group-' + group.id" class="metric-card-group__card surface-card h-full border border-surface-200 shadow-sm dark:border-surface-700">
-            <div class="metric-card-group__card-header">
-                <div class="metric-card-group__title-wrap">
-                    <h3 class="metric-card-group__title">{{ group.label }}</h3>
-                </div>
-                @if (activeCard(group); as card) { @if (exportable() && !card.body && card.data.length) {
-                <app-report-export
-                    [label]="('common.reportExport.groups' | transloco: { count: card.data.length }) + ' · ' + card.title"
-                    [compact]="true"
-                    [disabled]="card.isLoading ?? false"
-                    [count]="card.data.length"
-                    [full]="fullExport()"
-                    [checkExport]="checkExport()"
-                    (local)="exportGroups(card, $event)"
-                />
-                } @if (breakdownRequest() && card.dimension) {
-                <p-button
+    @if ((canCustomize() && (isCustomLayout() || orderSaveError())) || exportDenied()) {
+    <div class="metric-card-group__toolbar">
+        @if (orderSaveError()) {
+        <p-message severity="warn" size="small" role="alert">{{ 'common.cardLayout.saveError' | transloco }}</p-message>
+        } @if (exportDenied()) {
+        <p-message severity="warn" size="small" role="alert">{{ 'dashboard.exportStatus.error' | transloco }}</p-message>
+        } @if (canCustomize() && isCustomLayout()) {
+        <button type="button" pButton size="small" severity="secondary" [text]="true" data-testid="metric-card-reset-order" (click)="resetCardLayout()">
+            <i pButtonIcon class="pi pi-refresh" aria-hidden="true"></i>
+            <span pButtonLabel>{{ 'common.cardLayout.reset' | transloco }}</span>
+        </button>
+        }
+    </div>
+    }
+    <span class="sr-only" role="status" aria-live="polite">{{ orderAnnouncement() }}</span>
+    <div #gridEl data-testid="metric-card-group" class="metric-card-group__grid" cdkDropList cdkDropListOrientation="mixed" [cdkDropListDisabled]="!canSort()" [cdkDropListData]="visibleGroups()" (cdkDropListDropped)="onCardDrop($event)">
+        @for (group of visibleGroups(); track group.id; let idx = $index) { @let card = activeCard(group); @let hasTabs = group.cards.length > 1; @let overflows = overflowingGroups().has(group.id); @let span = cardSpan(group);
+        <div
+            cdkDrag
+            [hidden]="group.hidden"
+            [cdkDragDisabled]="!canSort() || group.hidden"
+            [cdkDragData]="group.id"
+            class="metric-card-group__item"
+            [class]="'metric-card-group__item metric-card-group__item--span-' + span + (group.autoHeight ? ' metric-card-group__item--auto' : '') + (resizingGroupId() === group.id ? ' metric-card-group__item--resizing' : '')"
+        >
+            <div *cdkDragPlaceholder class="metric-card-group__placeholder">
+                <i class="pi pi-arrows-alt" aria-hidden="true"></i>
+                <span>{{ headerTitle(group) }}</span>
+            </div>
+            <div *cdkDragPreview class="metric-card-group__preview">
+                <svg class="metric-card-group__grip-icon text-primary" width="12" height="16" viewBox="0 0 12 16" fill="currentColor" aria-hidden="true">
+                    <circle cx="3" cy="3" r="1.4" />
+                    <circle cx="9" cy="3" r="1.4" />
+                    <circle cx="3" cy="8" r="1.4" />
+                    <circle cx="9" cy="8" r="1.4" />
+                    <circle cx="3" cy="13" r="1.4" />
+                    <circle cx="9" cy="13" r="1.4" />
+                </svg>
+                <span>{{ headerTitle(group) }}</span>
+            </div>
+            <p-card [attr.data-testid]="'metric-card-group-' + group.id" styleClass="hk-card metric-card-group__card" class="h-full">
+                @if (canSort()) {
+                <button
                     type="button"
-                    icon="pi pi-expand"
-                    size="small"
-                    severity="secondary"
-                    [text]="true"
-                    [rounded]="true"
-                    [ariaLabel]="'dashboard.expandMetric' | transloco: {metric: card.title}"
-                    (onClick)="expanded.set({groupId: group.id, cardId: card.id})"
-                />
-                } @if (card.actionLabel && card.actionId) {
-                <p-button [label]="card.actionLabel" [ariaLabel]="card.actionAriaLabel ?? card.actionLabel" [icon]="card.actionIcon ?? 'pi pi-plus'" size="small" [text]="true" (onClick)="handleAction(group, card)" />
-                } }
-            </div>
-
-            @if (group.cards.length > 1) {
-            <p-tabs [value]="activeCardValue(group)" (valueChange)="setActiveCard(group.id, $event)" [scrollable]="true" [lazy]="true" styleClass="metric-card-group__tabs">
-                <p-tablist [pt]="{ tabList: { 'aria-label': group.label } }">
-                    @for (card of group.cards; track card.id) {
-                    <p-tab [value]="card.id">
-                        <span>{{ card.title }}</span>
-                    </p-tab>
-                    }
-                </p-tablist>
-                <p-tabpanels>
-                    @for (card of group.cards; track card.id) {
-                    <p-tabpanel [value]="card.id">
-                        <ng-container [ngTemplateOutlet]="cardBody" [ngTemplateOutletContext]="{ $implicit: card }" />
-                    </p-tabpanel>
-                    }
-                </p-tabpanels>
-            </p-tabs>
-            } @else if (activeCard(group); as card) {
-            <div class="metric-card-group__single-label">
-                <span>{{ card.title }}</span>
-            </div>
-            <ng-container [ngTemplateOutlet]="cardBody" [ngTemplateOutletContext]="{ $implicit: card }" />
-            }
-            <ng-template #cardBody let-card>
-                @if (card.body) {
-                <ng-container [ngTemplateOutlet]="card.body" />
-                } @else {
-                <app-metric-list
-                    [framed]="false"
-                    [showHeader]="false"
-                    [title]="card.title"
-                    [icon]="card.icon ?? 'pi-list'"
-                    [data]="card.data"
-                    [isLoading]="card.isLoading ?? false"
-                    [linkMode]="card.linkMode ?? 'none'"
-                    [siteDomain]="card.siteDomain ?? null"
-                    [isRowClickable]="card.isRowClickable ?? false"
-                    [activeValue]="card.activeValue ?? null"
-                    [activeValues]="selectedValues().get(card.filterType ?? '') ?? []"
-                    [showBrowserIcons]="card.showBrowserIcons ?? false"
-                    [showCountryFlags]="card.showCountryFlags ?? false"
-                    [showCountryNames]="card.showCountryNames ?? false"
-                    [showLanguageFlags]="card.showLanguageFlags ?? false"
-                    [showLanguageNames]="card.showLanguageNames ?? false"
-                    [showAICategoryNames]="card.showAICategoryNames ?? false"
-                    [aiIconKind]="card.aiIconKind ?? 'none'"
-                    [showProvenance]="card.showProvenance ?? false"
-                    [showShare]="card.showShare ?? true"
-                    [shareTotal]="card.shareTotal"
-                    (rowClicked)="handleRowClick(group, card, $event)"
-                />
+                    cdkDragHandle
+                    class="metric-card-group__drag-handle"
+                    [attr.data-testid]="'metric-card-drag-handle-' + group.id"
+                    [attr.aria-label]="'common.cardLayout.dragAria' | transloco: { card: headerTitle(group) }"
+                    [pTooltip]="'common.cardLayout.dragTooltip' | transloco"
+                    tooltipPosition="top"
+                    [showDelay]="350"
+                    (keydown)="onHandleKeydown($event, idx)"
+                >
+                    <svg class="metric-card-group__grip-icon" width="10" height="14" viewBox="0 0 12 16" fill="currentColor" aria-hidden="true">
+                        <circle cx="3" cy="3" r="1.4" />
+                        <circle cx="9" cy="3" r="1.4" />
+                        <circle cx="3" cy="8" r="1.4" />
+                        <circle cx="9" cy="8" r="1.4" />
+                        <circle cx="3" cy="13" r="1.4" />
+                        <circle cx="9" cy="13" r="1.4" />
+                    </svg>
+                </button>
                 }
-            </ng-template>
-        </p-card>
+                <div class="metric-card-group__card-header" [class.metric-card-group__card-header--solo]="!hasTabs">
+                    <h3 class="metric-card-group__title">{{ headerTitle(group) }}</h3>
+                    @if (hasOverflowMenu(group)) {
+                    <button
+                        type="button"
+                        class="metric-card-group__icon-btn"
+                        [class.metric-card-group__icon-btn--open]="activeMenuGroupId() === group.id"
+                        [attr.data-testid]="'metric-card-menu-' + group.id"
+                        aria-haspopup="menu"
+                        [attr.aria-expanded]="activeMenuGroupId() === group.id"
+                        [attr.aria-label]="'common.actions.more' | transloco"
+                        (click)="toggleCardMenu($event, group.id)"
+                    >
+                        <i class="pi pi-ellipsis-h" aria-hidden="true"></i>
+                    </button>
+                    }
+                </div>
+
+                @if (hasTabs) {
+                <div class="metric-card-group__tabbar" [class.metric-card-group__tabbar--overflow]="overflows">
+                    <div #tablist [attr.data-group-id]="group.id" class="metric-card-group__tablist" role="tablist" [attr.aria-label]="group.label">
+                        @for (tabCard of group.cards; track tabCard.id; let tabIdx = $index) { @let selected = activeCardValue(group) === tabCard.id;
+                        <button
+                            type="button"
+                            role="tab"
+                            class="metric-card-group__tab"
+                            [class.metric-card-group__tab--active]="selected"
+                            [attr.data-testid]="'metric-card-tab-' + group.id + '-' + tabCard.id"
+                            [attr.aria-selected]="selected"
+                            [attr.tabindex]="selected ? 0 : -1"
+                            (click)="setActiveCard(group.id, tabCard.id, true)"
+                            (keydown)="onTabKeydown($event, group, tabIdx)"
+                        >
+                            {{ tabCard.title }}
+                        </button>
+                        }
+                    </div>
+                    @if (overflows) {
+                    <button
+                        type="button"
+                        class="metric-card-group__tab-more"
+                        [class.metric-card-group__tab-more--open]="activeDimGroupId() === group.id"
+                        [attr.data-testid]="'metric-card-dim-trigger-' + group.id"
+                        aria-haspopup="menu"
+                        [attr.aria-expanded]="activeDimGroupId() === group.id"
+                        [attr.aria-label]="'common.cardLayout.switchMetricAria' | transloco: { group: group.label }"
+                        (click)="toggleDimMenu($event, group.id)"
+                    >
+                        <i class="pi pi-chevron-down" aria-hidden="true"></i>
+                    </button>
+                    }
+                </div>
+                } @if (card) {
+                <div class="metric-card-group__body" [attr.role]="hasTabs ? 'tabpanel' : null">
+                    @if (card.body) {
+                    <ng-container [ngTemplateOutlet]="card.body" />
+                    } @else {
+                    <app-metric-list
+                        [framed]="false"
+                        [showHeader]="false"
+                        [title]="card.title"
+                        [icon]="card.icon ?? 'pi-list'"
+                        [data]="card.data"
+                        [isLoading]="card.isLoading ?? false"
+                        [linkMode]="card.linkMode ?? 'none'"
+                        [siteDomain]="card.siteDomain ?? null"
+                        [isRowClickable]="card.isRowClickable ?? false"
+                        [activeValue]="card.activeValue ?? null"
+                        [activeValues]="selectedValues().get(card.filterType ?? '') ?? []"
+                        [showBrowserIcons]="card.showBrowserIcons ?? false"
+                        [showCountryFlags]="card.showCountryFlags ?? false"
+                        [showCountryNames]="card.showCountryNames ?? false"
+                        [showLanguageFlags]="card.showLanguageFlags ?? false"
+                        [showLanguageNames]="card.showLanguageNames ?? false"
+                        [showAICategoryNames]="card.showAICategoryNames ?? false"
+                        [aiIconKind]="card.aiIconKind ?? 'none'"
+                        [showProvenance]="card.showProvenance ?? false"
+                        [showShare]="card.showShare ?? true"
+                        [shareTotal]="card.shareTotal"
+                        (rowClicked)="handleRowClick(group, card, $event)"
+                    />
+                    }
+                </div>
+                @if (hasFooter(card)) {
+                <div class="metric-card-group__footer">
+                    @if (breakdownRequest() && card.dimension) {
+                    <button
+                        type="button"
+                        class="metric-card-group__footer-link"
+                        [attr.data-testid]="'metric-card-expand-' + group.id"
+                        [attr.aria-label]="'dashboard.expandMetric' | transloco: { metric: card.title }"
+                        (click)="expanded.set({ groupId: group.id, cardId: card.id })"
+                    >
+                        <i class="pi pi-expand" aria-hidden="true"></i>
+                        <span>{{ 'common.cardLayout.viewAll' | transloco }}</span>
+                    </button>
+                    } @else {
+                    <span></span>
+                    } @if (card.actionLabel && card.actionId) {
+                    <button
+                        type="button"
+                        class="metric-card-group__footer-link metric-card-group__footer-link--accent"
+                        [attr.data-testid]="'metric-card-action-' + card.id"
+                        [attr.aria-label]="card.actionAriaLabel ?? card.actionLabel"
+                        (click)="handleAction(group, card)"
+                    >
+                        @if (card.actionIcon === 'pi pi-plus' || !card.actionIcon) {
+                        <i class="pi pi-plus" aria-hidden="true"></i>
+                        <span>{{ card.actionLabel }}</span>
+                        } @else {
+                        <span>{{ card.actionLabel }}</span>
+                        <i class="pi pi-arrow-right" aria-hidden="true"></i>
+                        }
+                    </button>
+                    }
+                </div>
+                } } @if (canCustomize() && allowedSpans(group).length > 1) {
+                <button
+                    type="button"
+                    class="metric-card-group__resize-handle"
+                    [attr.data-testid]="'metric-card-resize-handle-' + group.id"
+                    [attr.aria-label]="'common.cardLayout.resizeAria' | transloco: { card: headerTitle(group), size: spanLabel(span) }"
+                    [pTooltip]="'common.cardLayout.resizeTooltip' | transloco"
+                    tooltipPosition="left"
+                    [showDelay]="350"
+                    (pointerdown)="onResizePointerDown($event, group)"
+                    (keydown)="onResizeKeydown($event, group)"
+                >
+                    <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+                        <path d="M10 3L3 10M10 7.5L7.5 10" />
+                    </svg>
+                </button>
+                }
+            </p-card>
+        </div>
         }
     </div>
 </section>
-@if (expandedDetails(); as details) {
+<p-menu #actionsMenu [popup]="true" [model]="cardMenuItems()" appendTo="body" (onHide)="onActionsMenuHide()" />
+<p-menu #dimMenu [popup]="true" [model]="dimMenuItems()" appendTo="body" (onHide)="onDimMenuHide()" />
+@if (fullExport(); as report) { @if (fullExportTarget(); as target) {
+<app-report-export-dialog
+    [label]="('common.reportExport.groups' | transloco: { count: target.data.length }) + ' · ' + target.title"
+    [full]="report"
+    [count]="target.data.length"
+    (local)="exportCard(target, $event)"
+    (closed)="fullExportTarget.set(null)"
+/>
+} } @if (expandedDetails(); as details) {
 <app-metric-card-details-dialog
     [card]="details.card"
     [request]="details.request"

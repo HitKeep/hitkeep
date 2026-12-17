@@ -10,9 +10,9 @@ import { type KpiComparisonCard, kpiDelta } from './kpi-comparison-metric';
     changeDetection: ChangeDetectionStrategy.OnPush,
     host: { class: 'block' },
     template: `
-        <div class="rounded-lg border border-[var(--p-content-border-color)] bg-[var(--p-content-background)]" [class]="gridClass()">
+        <div class="overflow-hidden rounded-lg border border-[var(--p-content-border-color)] bg-[var(--p-content-border-color)] gap-px shadow-[0_1px_2px_rgb(15_23_42/0.04)] dark:shadow-[0_1px_2px_rgb(0_0_0/0.28)]" [class]="gridClass()">
             @for (card of cards(); track card.id) {
-                <div class="relative">
+                <div class="relative bg-[var(--p-content-background)]">
                     <app-kpi-card
                         [flat]="true"
                         [label]="card.label"

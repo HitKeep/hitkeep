@@ -1,14 +1,6 @@
 <div class="site-settings-stack">
-    <section class="site-settings-card">
-        <header class="site-settings-card__header">
-            <div class="site-settings-card__title-row">
-                <span class="site-settings-card__icon"><i class="pi pi-globe" aria-hidden="true"></i></span>
-                <div>
-                    <h3>{{ "sites.settings.general.title" | transloco }}</h3>
-                </div>
-            </div>
-        </header>
-        <div class="site-settings-card__body">
+    <app-settings-card [title]="'sites.settings.general.title' | transloco" icon="pi pi-globe">
+        <div settings-card-body class="site-settings-general-body">
             <div class="site-settings-field">
                 @if (canRenameDomain()) {
                 <label for="siteDomain" class="site-settings-field-label">{{ "sites.settings.general.domainLabel" | transloco }}</label>
@@ -50,22 +42,13 @@
             </div>
             }
         </div>
-    </section>
+    </app-settings-card>
 
-    <section class="site-settings-card">
-        <header class="site-settings-card__header">
-            <div class="site-settings-card__title-row">
-                <span class="site-settings-card__icon"><i class="pi pi-database" aria-hidden="true"></i></span>
-                <div>
-                    <h3>{{ "sites.settings.general.exportShortcutTitle" | transloco }}</h3>
-                    <p>{{ "sites.settings.general.exportShortcutDescription" | transloco }}</p>
-                </div>
-            </div>
-        </header>
-        <footer class="site-settings-card__footer site-settings-card__footer--shortcut">
+    <app-settings-card [title]="'sites.settings.general.exportShortcutTitle' | transloco" [subtitle]="'sites.settings.general.exportShortcutDescription' | transloco" icon="pi pi-database">
+        <div settings-card-footer class="site-settings-shortcut-footer">
             <a pButton routerLink="/import-export/export" class="site-settings-action-link" icon="pi pi-arrow-right" [attr.aria-label]="'sites.settings.general.exportShortcutAction' | transloco">
                 <span pButtonLabel>{{ "sites.settings.general.exportShortcutAction" | transloco }}</span>
             </a>
-        </footer>
-    </section>
+        </div>
+    </app-settings-card>
 </div>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"math"
 
 	"github.com/google/uuid"
 
@@ -82,8 +83,28 @@ func (s *Store) CheckDataForSEOCitation(ctx context.Context, scope DataForSEOCit
 // ambiguous outcomes, including cancellation. The provider may have charged.
 // No network request runs inside the transaction or while holding lifecycleMu.
 func (s *Store) ReserveDataForSEOCitation(ctx context.Context, scope DataForSEOCitationScope, requestID uuid.UUID) (DataForSEOCitationReservation, error) {
-	const action = "dataforseo.citations_requested"
-	if requestID == uuid.Nil || !scope.CitationTarget.Valid() {
+	if !scope.CitationTarget.Valid() {
+		return DataForSEOCitationReservation{}, ErrDataForSEOStale
+	}
+	return s.reserveDataForSEOScope(ctx, scope, "dataforseo.citations_requested", requestID)
+}
+
+func (s *Store) ReserveDataForSEOPrompts(ctx context.Context, scope DataForSEOCitationScope, requestID uuid.UUID) (DataForSEOCitationReservation, error) {
+	if !scope.CitationTarget.Valid() {
+		return DataForSEOCitationReservation{}, ErrDataForSEOStale
+	}
+	return s.reserveDataForSEOScope(ctx, scope, "dataforseo.prompts_requested", requestID)
+}
+
+func (s *Store) ReserveDataForSEOKeywordVolume(ctx context.Context, scope DataForSEOCitationScope, requestID uuid.UUID) (DataForSEOCitationReservation, error) {
+	if scope.Domain == "" || scope.LocationCode <= 0 || scope.LocationCode > math.MaxInt32 || !dataForSEOLanguageCode.MatchString(scope.LanguageCode) {
+		return DataForSEOCitationReservation{}, ErrDataForSEOStale
+	}
+	return s.reserveDataForSEOScope(ctx, scope, "dataforseo.keyword_volume_requested", requestID)
+}
+
+func (s *Store) reserveDataForSEOScope(ctx context.Context, scope DataForSEOCitationScope, action string, requestID uuid.UUID) (DataForSEOCitationReservation, error) {
+	if requestID == uuid.Nil {
 		return DataForSEOCitationReservation{}, ErrDataForSEOStale
 	}
 	s.lifecycleMu.Lock()
@@ -131,6 +152,12 @@ func (s *Store) ReserveDataForSEOCitation(ctx context.Context, scope DataForSEOC
 // the same team or a rename back to the original domain.
 func clearDataForSEOCitations(ctx context.Context, exec sqlExecContext, siteID, keepTeamID uuid.UUID) error {
 	if _, err := exec.ExecContext(ctx, "DELETE FROM dataforseo_citation_snapshots WHERE site_id = ? AND tenant_id <> ?", siteID, keepTeamID); err != nil {
+		return err
+	}
+	if _, err := exec.ExecContext(ctx, "DELETE FROM dataforseo_cited_prompts WHERE site_id = ? AND tenant_id <> ?", siteID, keepTeamID); err != nil {
+		return err
+	}
+	if _, err := exec.ExecContext(ctx, "DELETE FROM dataforseo_keyword_volumes WHERE site_id = ? AND tenant_id <> ?", siteID, keepTeamID); err != nil {
 		return err
 	}
 	_, err := exec.ExecContext(ctx, "DELETE FROM dataforseo_citation_scopes WHERE site_id = ? AND tenant_id <> ?", siteID, keepTeamID)

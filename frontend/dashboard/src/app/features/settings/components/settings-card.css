@@ -12,6 +12,7 @@
     border: 1px solid var(--p-content-border-color);
     border-radius: var(--p-card-border-radius, 8px);
     background: var(--p-content-background);
+    box-shadow: var(--p-card-shadow);
     overflow: hidden;
 }
 
@@ -43,7 +44,7 @@
     color: var(--p-text-color);
     font-size: 1rem;
     line-height: 1.25;
-    font-weight: 700;
+    font-weight: 600;
 }
 
 .settings-card-icon {
@@ -51,6 +52,14 @@
     color: var(--p-primary-color);
     font-size: 1rem;
     line-height: 1;
+}
+
+.settings-card-icon-img {
+    margin-top: 0.0625rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    object-fit: contain;
+    flex-shrink: 0;
 }
 
 .settings-card-subtitle {
@@ -74,6 +83,7 @@
     min-width: 0;
     padding: 0.75rem 1rem;
     border-top: 1px solid var(--p-content-border-color);
+    background: var(--p-surface-subtle);
 }
 
 .settings-card-footer:not(:has(*)) {

@@ -10,6 +10,8 @@ import { MessageModule } from '@openng/optimus-ui/message';
 import { firstValueFrom } from 'rxjs';
 import { AuthCard } from '@core/components/auth-card/auth-card';
 import { Brand } from '@components/brand/brand';
+import { SocialProviderIcon } from '@core/components/social-provider-icon/social-provider-icon';
+import type { SocialProviderID } from '@services/auth.service';
 import { browserAppUrl } from '@core/interceptors/base-path.interceptor';
 import { SKIP_AUTH_REDIRECT } from '@core/interceptors/auth.interceptor';
 import { PasskeyRegistrationStartResponse } from '@services/user-security.service';
@@ -34,7 +36,7 @@ interface ManagementConsent {
 
 @Component({
     selector: 'app-native-manage',
-    imports: [ReactiveFormsModule, TranslocoPipe, ButtonModule, InputTextModule, MessageModule, AuthCard, Brand],
+    imports: [ReactiveFormsModule, TranslocoPipe, ButtonModule, InputTextModule, MessageModule, AuthCard, Brand, SocialProviderIcon],
     templateUrl: './native-manage.html',
     changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -47,6 +49,13 @@ export class NativeManagePage {
     protected readonly failed = signal(false);
     protected readonly pending = signal(false);
     protected readonly name = new FormControl('', { nonNullable: true });
+
+    protected socialProviderId(provider: string | undefined): SocialProviderID | null {
+        if (provider === 'google' || provider === 'github' || provider === 'apple' || provider === 'microsoft') {
+            return provider;
+        }
+        return null;
+    }
 
     constructor() {
         if (!/^[A-Za-z0-9_-]{43}$/.test(this.request)) {

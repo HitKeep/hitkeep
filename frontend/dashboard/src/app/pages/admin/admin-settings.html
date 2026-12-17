@@ -334,7 +334,12 @@
                                 </div>
                                 <div>
                                     <dt>{{ "admin.system.ai.provider" | transloco }}</dt>
-                                    <dd>{{ ai.provider || "-" }}</dd>
+                                    <dd class="inline-flex items-center gap-2">
+                                        @if (aiProviderIconSrc(ai.provider); as iconSrc) {
+                                        <img [src]="iconSrc" class="size-4 shrink-0 object-contain" width="16" height="16" alt="" draggable="false" />
+                                        }
+                                        <span>{{ ai.provider || "-" }}</span>
+                                    </dd>
                                 </div>
                                 <div>
                                     <dt>{{ "admin.system.ai.model" | transloco }}</dt>
@@ -408,7 +413,14 @@
                                 @for (feature of enabledFeatureRows(); track feature.label) {
                                 <div class="admin-feature">
                                     <span class="min-w-0 font-semibold">
-                                        <span class="text-sm text-[var(--p-text-color)] [overflow-wrap:anywhere]">{{ feature.label }}</span>
+                                        <span class="inline-flex items-center gap-2 text-sm text-[var(--p-text-color)] [overflow-wrap:anywhere]">
+                                            @if (feature.socialProvider; as provider) {
+                                            <app-social-provider-icon [provider]="provider" />
+                                            } @else if (feature.iconSrc; as iconSrc) {
+                                            <img [src]="iconSrc" class="size-4 shrink-0 object-contain" width="16" height="16" alt="" draggable="false" />
+                                            }
+                                            <span>{{ feature.label }}</span>
+                                        </span>
                                         @if (feature.detail) {
                                         <br />
                                         <small class="text-sm text-[var(--p-text-muted-color)] [overflow-wrap:anywhere]">{{ feature.detail }}</small>

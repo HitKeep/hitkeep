@@ -685,7 +685,7 @@ describe('Login', () => {
         expect((fixture.nativeElement as HTMLElement).querySelector('.hk-auth-footer a[href$="/signup"]')).toBeNull();
     });
 
-    it('offers one unchecked choice before all methods and uses the instance duration', async () => {
+    it('offers one unchecked session choice in the card footer and uses the instance duration', async () => {
         component['isPasskeySupported'].set(true);
         component['rememberDays'].set(1);
         await fixture.whenStable();
@@ -695,7 +695,8 @@ describe('Login', () => {
         expect(host.querySelector('#remember-label')?.textContent).toContain('login.rememberOneDay');
         const firstMethod = host.querySelector('[data-auth-method]')!;
         expect(firstMethod.getAttribute('data-auth-method')).toBe('passkey');
-        expect(choice.compareDocumentPosition(firstMethod) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(firstMethod.compareDocumentPosition(choice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(choice.closest('.hk-auth-card__footer')).not.toBeNull();
         expect(host.querySelector('#email')?.getAttribute('autocomplete')).toBe('username webauthn');
     });
 

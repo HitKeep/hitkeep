@@ -16,7 +16,7 @@ func TestDataForSEOOpenAPIKeepsCredentialsWriteOnlyWithoutAI(t *testing.T) {
 		schema := requireMap(t, requireMap(t, content, "application/json"), "schema")
 		return requireMap(t, schema, "properties")
 	}
-	for _, route := range [][2]string{{"get", "/status"}, {"post", "/test"}, {"post", "/markets"}, {"post", "/citations"}, {"put", ""}, {"delete", ""}} {
+	for _, route := range [][2]string{{"get", "/status"}, {"post", "/test"}, {"post", "/markets"}, {"post", "/citations"}, {"post", "/prompts"}, {"post", "/keyword-volume"}, {"put", ""}, {"delete", ""}} {
 		method, suffix := route[0], route[1]
 		operation := requireMap(t, requireMap(t, paths, base+suffix), method)
 		security := operation["security"].([]any)
@@ -42,6 +42,12 @@ func TestDataForSEOOpenAPIKeepsCredentialsWriteOnlyWithoutAI(t *testing.T) {
 			if len(input) != 8 || input["site_id"] == nil || input["request_id"] == nil || requireMap(t, input, "confirm_paid")["const"] != true || input["password"] != nil ||
 				len(output) != 11 || output["cost_usd"] == nil || output["no_data"] == nil || output["mentions"] == nil || output["ai_search_volume"] == nil || responses["502"] == nil {
 				t.Fatal("citation lookup requires an explicit paid confirmation and aggregate-only response")
+			}
+		} else if suffix == "/prompts" || suffix == "/keyword-volume" {
+			input := properties(requireMap(t, operation, "requestBody"))
+			if input["site_id"] == nil || input["request_id"] == nil || requireMap(t, input, "confirm_paid")["const"] != true || input["password"] != nil ||
+				output["cost_usd"] == nil || responses["502"] == nil {
+				t.Fatalf("%s requires explicit paid confirmation and safe response", suffix)
 			}
 		} else if suffix == "/markets" {
 			input := properties(requireMap(t, operation, "requestBody"))

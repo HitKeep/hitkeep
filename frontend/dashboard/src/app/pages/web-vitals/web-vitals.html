@@ -135,7 +135,7 @@
             />
         </p-card>
 
-        <p-card class="shadow-sm border border-surface-200 dark:border-surface-700 surface-card">
+        <p-card>
             <div class="mb-5">
                 <div>
                     <h3 class="text-lg font-semibold">{{ "webVitals.distribution.title" | transloco }}</h3>
@@ -194,7 +194,7 @@
         </p-card>
     </div>
 
-    <p-card class="shadow-sm border border-surface-200 dark:border-surface-700 surface-card">
+    <p-card>
         <p-tabs [value]="activeBreakdownTab()" (valueChange)="setBreakdownTab($event)" [scrollable]="true" styleClass="web-vitals-breakdown-tabs">
             <p-tablist>
                 @for (tab of breakdownTabs(); track tab.value) {
@@ -303,7 +303,18 @@
                         emptyTextKey="webVitals.breakdown.empty"
                         data-testid="web-vitals-breakdown-table"
                     >
-                        <ng-template appTableCell="name" let-row><span class="font-semibold">{{ dimensionLabel(row) }}</span></ng-template>
+                        <ng-template appTableCell="name" let-row>
+                            <span class="inline-flex items-center gap-2 font-semibold">
+                                @if (tab.value === 'browser') {
+                                <img [src]="browserIconUrl(row.name)" class="size-4 shrink-0 object-contain" width="16" height="16" alt="" draggable="false" />
+                                } @else if (tab.value === 'country' && countryFlagUrl(row.name); as flagUrl) {
+                                <img [src]="flagUrl" class="size-4 shrink-0 rounded-full object-cover" width="16" height="16" alt="" draggable="false" />
+                                } @else if (tab.value === 'language' && languageFlagUrl(row.name); as flagUrl) {
+                                <img [src]="flagUrl" class="size-4 shrink-0 rounded-full object-cover" width="16" height="16" alt="" draggable="false" />
+                                }
+                                <span>{{ dimensionLabel(row) }}</span>
+                            </span>
+                        </ng-template>
                         <ng-template appTableCell="p75" let-row><span class="tabular-nums font-semibold">{{ formatMetricValue(selectedMetric(), row.p75) }}</span></ng-template>
                         <ng-template appTableCell="rating" let-row><p-tag [value]="'webVitals.ratings.' + row.rating | transloco" [severity]="ratingSeverity(row.rating)" [rounded]="true" /></ng-template>
                     </app-table>

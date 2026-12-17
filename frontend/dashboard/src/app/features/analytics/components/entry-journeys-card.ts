@@ -1,12 +1,14 @@
 import { reportFilterParams, type FilterRule } from '@core/analytics/filter-rules';
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, output } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { CardModule } from '@openng/optimus-ui/card';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { AppTable, AppTableCell, type AppTableColumn } from '@components/table/table';
+import { SiteFavicon } from '@features/sites/components/site-favicon';
 import { tableFilterPillClass } from '@core/analytics/filter-utils';
 import { CompactDurationPipe } from '@core/i18n/compact-duration.pipe';
 import { injectActiveLang } from '@core/i18n/active-lang';
@@ -37,13 +39,14 @@ interface JourneyRow extends Journey {
 
 @Component({
     selector: 'app-entry-journeys-card',
-    imports: [FormsModule, CardModule, CompactDurationPipe, SelectModule, AppTable, AppTableCell, TranslocoPipe],
+    imports: [FormsModule, NgTemplateOutlet, CardModule, CompactDurationPipe, SelectModule, SiteFavicon, AppTable, AppTableCell, TranslocoPipe],
     templateUrl: './entry-journeys-card.html',
     changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class EntryJourneysCard {
     readonly scope = input.required<JourneyScope>();
     readonly goals = input.required<GoalStats[]>();
+    readonly framed = input(true);
     readonly filter = output<{ type: 'entry_source' | 'path'; value: string }>();
     readonly refreshKey = input(0);
 
@@ -53,6 +56,17 @@ export class EntryJourneysCard {
     protected readonly lang = injectActiveLang();
 
     protected readonly counts = computed(() => new Intl.NumberFormat(localeForLanguage(this.lang())));
+
+    protected sourceDomain(source: string | null | undefined): string | null {
+        const trimmed = source?.trim() ?? '';
+        if (!trimmed || trimmed.toLowerCase() === 'direct' || trimmed.toLowerCase() === '(direct)' || /\s/.test(trimmed)) return null;
+        try {
+            const host = new URL(trimmed.includes('://') ? trimmed : `https://${trimmed}`).hostname;
+            return host.includes('.') ? host : null;
+        } catch {
+            return null;
+        }
+    }
     protected readonly percent = computed(() => new Intl.NumberFormat(localeForLanguage(this.lang()), { style: 'percent', maximumFractionDigits: 1 }));
 
     protected readonly goalOptions = computed(() => {

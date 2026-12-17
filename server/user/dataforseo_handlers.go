@@ -20,11 +20,14 @@ import (
 const dataForSEOMarketsPattern = "POST /api/user/teams/{id}/integrations/dataforseo/markets"
 
 func (h *handler) registerDataForSEO(mux *http.ServeMux, transport http.RoundTripper) {
-	mux.HandleFunc("GET /api/sites/{id}/dataforseo/citations", h.ctx.Handler(shared.HandlerConfig{
+	readCfg := shared.HandlerConfig{
 		OAuthScope:  "analytics:read",
 		SitePerm:    auth.PermSiteView,
 		RateLimiter: h.ctx.ApiLimiter,
-	}, h.readDataForSEOCitations))
+	}
+	mux.HandleFunc("GET /api/sites/{id}/dataforseo/citations", h.ctx.Handler(readCfg, h.readDataForSEOCitations))
+	mux.HandleFunc("GET /api/sites/{id}/dataforseo/prompts", h.ctx.Handler(readCfg, h.readDataForSEOPrompts))
+	mux.HandleFunc("GET /api/sites/{id}/dataforseo/keyword-volume", h.ctx.Handler(readCfg, h.readDataForSEOKeywordVolumes))
 
 	config := shared.HandlerConfig{TeamCap: auth.CapTeamManageIntegrations, HumanOnly: true, RateLimiter: h.ctx.ApiLimiter}
 	handle := h.handleDataForSEO(transport)
@@ -33,6 +36,8 @@ func (h *handler) registerDataForSEO(mux *http.ServeMux, transport http.RoundTri
 	mux.HandleFunc("POST /api/user/teams/{id}/integrations/dataforseo/test", h.ctx.Handler(config, handle))
 	mux.HandleFunc(dataForSEOMarketsPattern, h.ctx.Handler(config, handle))
 	mux.HandleFunc(dataForSEOCitationsPattern, h.ctx.Handler(config, handle))
+	mux.HandleFunc(dataForSEOPromptsPattern, h.ctx.Handler(config, handle))
+	mux.HandleFunc(dataForSEOKeywordVolumePattern, h.ctx.Handler(config, handle))
 	mux.HandleFunc("PUT /api/user/teams/{id}/integrations/dataforseo", h.ctx.Handler(config, handle))
 	mux.HandleFunc("DELETE /api/user/teams/{id}/integrations/dataforseo", h.ctx.Handler(config, handle))
 }
@@ -79,8 +84,15 @@ func (h *handler) handleDataForSEO(transport http.RoundTripper) http.HandlerFunc
 		if !ok {
 			return
 		}
-		if r.Pattern == dataForSEOCitationsPattern {
+		switch r.Pattern {
+		case dataForSEOCitationsPattern:
 			h.dataForSEOCitations(w, r, teamID, transport)
+			return
+		case dataForSEOPromptsPattern:
+			h.dataForSEOPrompts(w, r, teamID, transport)
+			return
+		case dataForSEOKeywordVolumePattern:
+			h.dataForSEOKeywordVolume(w, r, teamID, transport)
 			return
 		}
 		// Read the bounded body before checking the active team and revision.

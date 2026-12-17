@@ -52,7 +52,7 @@ interface StepControl {
                     </div>
                     <ol cdkDropList class="m-0 p-0 list-none flex flex-col gap-2" (cdkDropListDropped)="dropStep($event)">
                         @for (step of steps(); track step.key; let index = $index) {
-                            <li cdkDrag class="grid grid-cols-[auto_minmax(7rem,9rem)_1fr_auto] items-center gap-2 rounded-md border border-surface-200 dark:border-surface-700 p-2">
+                            <li cdkDrag class="grid grid-cols-[auto_minmax(7rem,9rem)_1fr_auto] items-center gap-2 rounded-md border border-surface p-2">
                                 <button type="button" cdkDragHandle class="min-w-11 min-h-11 text-muted-color cursor-grab" [attr.aria-label]="'funnels.manager.dragStepAria' | transloco: { index: index + 1 }">
                                     <i class="pi pi-bars" aria-hidden="true"></i>
                                 </button>

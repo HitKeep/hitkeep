@@ -12,6 +12,7 @@ import { DrawerModule } from '@openng/optimus-ui/drawer';
 import { FileSelectEvent, FileUploadModule } from '@openng/optimus-ui/fileupload';
 import { InputNumberModule } from '@openng/optimus-ui/inputnumber';
 import { InputTextModule } from '@openng/optimus-ui/inputtext';
+import { MessageModule } from '@openng/optimus-ui/message';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { SplitButtonModule } from '@openng/optimus-ui/splitbutton';
 import { TagModule } from '@openng/optimus-ui/tag';
@@ -68,6 +69,7 @@ const QR_CORNER_OPTIONS = ['square', 'dot', 'extra-rounded'] as const;
         FileUploadModule,
         InputNumberModule,
         InputTextModule,
+        MessageModule,
         SelectModule,
         SplitButtonModule,
         TagModule,

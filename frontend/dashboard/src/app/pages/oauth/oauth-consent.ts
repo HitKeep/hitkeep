@@ -18,12 +18,13 @@ import { injectActiveLang } from '@core/i18n/active-lang';
 import { browserAppUrl } from '@core/interceptors/base-path.interceptor';
 import { AuthCard } from '@core/components/auth-card/auth-card';
 import { Brand } from '@components/brand/brand';
+import { SiteFavicon } from '@features/sites/components/site-favicon';
 import { UserProfileService } from '@services/user-profile.service';
 import { UserMenuService } from '@services/user-menu.service';
 
 @Component({
     selector: 'app-oauth-consent',
-    imports: [ReactiveFormsModule, RouterLink, TranslocoPipe, ButtonModule, CheckboxModule, MessageModule, SelectModule, InputTextModule, AuthCard, Brand],
+    imports: [ReactiveFormsModule, RouterLink, TranslocoPipe, ButtonModule, CheckboxModule, MessageModule, SelectModule, InputTextModule, AuthCard, Brand, SiteFavicon],
     templateUrl: './oauth-consent.html',
     styleUrl: './oauth-consent.scss',
     changeDetection: ChangeDetectionStrategy.OnPush
@@ -72,6 +73,19 @@ export class OAuthConsentPage {
     protected readonly billingOnly = computed(() => {
         const scopes = this.consent()?.scopes ?? [];
         return scopes.length > 0 && scopes.every((scope) => scope === 'billing:write');
+    });
+    protected readonly clientOriginDomain = computed(() => {
+        const origin = this.consent()?.client.callback_origin?.trim() ?? '';
+        if (!origin) return null;
+        try {
+            const url = new URL(origin);
+            if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+            const host = url.hostname.toLowerCase();
+            if (!host.includes('.') || host === 'localhost' || host.endsWith('.localhost')) return null;
+            return host;
+        } catch {
+            return null;
+        }
     });
     protected readonly canApprove = computed(
         () => !!this.selectedTeam() && (this.billingOnly() || this.selectedSiteIds().length > 0) && (!this.consent()?.agent_claim || /^[0-9]{6}$/.test(this.form.claim_code().value())) && !this.expired() && !this.submitting() && !this.creatingSite()

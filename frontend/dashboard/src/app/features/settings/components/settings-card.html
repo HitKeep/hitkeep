@@ -1,7 +1,9 @@
 <article class="settings-card" [class.settings-card--danger]="tone() === 'danger'" [attr.aria-labelledby]="titleId() || null">
     <header class="settings-card-header">
         <div class="settings-card-title-row">
-            @if (icon()) {
+            @if (iconSrc()) {
+            <img [src]="iconSrc()" class="settings-card-icon-img" width="20" height="20" alt="" draggable="false" />
+            } @else if (icon()) {
             <i [class]="icon() + ' settings-card-icon'" aria-hidden="true"></i>
             }
             <div class="settings-card-title-copy">

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, output, signal, untracked, viewChild, TemplateRef, WritableSignal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { injectActiveLang } from '@core/i18n/active-lang';
 import { RouterLink } from '@angular/router';
 import { map, Observable, Subscription, timeout } from 'rxjs';
 import { injectSearchConsoleMapping, injectSearchConsoleScope, scopeRejected, syncFailureKey } from '@services/search-console-state';
@@ -338,9 +338,10 @@ const SEARCH_CONSOLE_ALPHA3_TO_ALPHA2 = new Map(
 export class SearchConsoleDrilldown {
     private readonly service = inject(GoogleSearchConsoleService);
     private readonly transloco = inject(TranslocoService);
-    private readonly activeLanguage = toSignal(this.transloco.langChanges$, { initialValue: this.transloco.getActiveLang() });
+    private readonly activeLanguage = injectActiveLang();
 
     readonly compact = input(false);
+    readonly framed = input(true);
     readonly active = input(true);
     readonly preset = input<RangeValue>();
     readonly from = input<string | null>(null);

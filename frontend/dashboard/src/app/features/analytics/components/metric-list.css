@@ -58,9 +58,12 @@
 .metric-list__scroll-frame {
     height: 100%;
     overflow-y: auto;
-    padding-right: 0.85rem;
-    scrollbar-gutter: stable;
+    padding-right: 0;
     scrollbar-width: none;
+}
+
+.metric-list__scroll-shell--scrollable .metric-list__scroll-frame {
+    padding-right: 0.65rem;
 }
 
 .metric-list__scroll-frame::-webkit-scrollbar {
@@ -68,14 +71,14 @@
 }
 
 .metric-list__scroll-fade {
-    background: linear-gradient(to bottom, transparent, var(--p-card-background) 85%);
+    background: linear-gradient(to bottom, transparent, var(--p-content-background) 85%);
     bottom: 0;
-    height: 2.4rem;
+    height: 1.75rem;
     left: 0;
     opacity: 0;
     pointer-events: none;
     position: absolute;
-    right: 0.85rem;
+    right: 0.65rem;
     transition: opacity 160ms ease;
     z-index: 2;
 }
@@ -85,7 +88,7 @@
 }
 
 .metric-list__scrollbar {
-    background: color-mix(in srgb, var(--p-surface-border) 52%, transparent);
+    background: color-mix(in srgb, var(--p-content-border-color) 55%, transparent);
     border-radius: 999px;
     bottom: 0.1rem;
     opacity: 0;
@@ -112,16 +115,16 @@
 }
 
 .metric-list__rows--compact {
-    gap: 0.375rem;
+    gap: 0.25rem;
 }
 
 .metric-list__row {
-    min-height: 2.8rem;
+    min-height: 2.125rem;
 }
 
 .metric-list__row--active {
-    background: color-mix(in srgb, var(--p-primary-color) 9%, var(--p-card-background));
-    box-shadow: inset 0 0 0 1px var(--p-primary-color);
+    background: color-mix(in srgb, var(--p-primary-color) 11%, var(--p-content-background));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--p-primary-color) 65%, transparent);
 }
 
 .metric-list__row:focus-visible {
@@ -132,9 +135,9 @@
 .metric-list__row-fill {
     position: absolute;
     inset: 0 auto 0 0;
-    border-radius: 0 0.45rem 0.45rem 0;
+    border-radius: var(--p-border-radius-md);
     transition: width 220ms ease;
-    background: color-mix(in srgb, var(--p-primary-color) 15%, transparent);
+    background: color-mix(in srgb, var(--p-primary-color) 10%, transparent);
 }
 
 .metric-list__row-content,
@@ -149,8 +152,8 @@
     width: 100%;
     align-items: center;
     justify-content: space-between;
-    gap: 0.55rem;
-    padding: 0.35rem 0.45rem 0.35rem 0.6rem;
+    gap: 0.5rem;
+    padding: 0.3rem 0.55rem;
 }
 
 .metric-list__row-main {
@@ -159,32 +162,35 @@
     align-items: center;
     flex: 1 1 auto;
     gap: 0.5rem;
-    padding-right: 0.45rem;
+    padding-right: 0.25rem;
 }
 
 .metric-list__meta {
     display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    justify-content: center;
-    gap: 0.15rem;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 0.625rem;
     flex-shrink: 0;
-    min-width: 2.35rem;
-    line-height: 1;
+    line-height: 1.25;
 }
 
 .metric-list__label {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--p-text-color);
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
 }
 
 .metric-list__provenance {
     flex: 0 0 auto;
-    font-size: 0.625rem;
+    padding: 0.0625rem 0.4rem;
+    border: 1px solid var(--p-content-border-color);
+    border-radius: 999px;
+    background: var(--p-content-hover-background);
+    font-size: 0.6875rem;
     font-variant-numeric: tabular-nums;
     font-weight: 500;
     color: var(--p-text-muted-color);
@@ -192,18 +198,20 @@
 }
 
 .metric-list__share {
-    font-size: 0.58rem;
+    font-size: 0.75rem;
     font-variant-numeric: tabular-nums;
     font-weight: 500;
     color: var(--p-text-muted-color);
+    min-width: 2.5rem;
+    text-align: right;
 }
 
 .metric-list__value {
-    font-weight: 700;
+    font-weight: 600;
     color: var(--p-text-color);
-    font-size: 0.9rem;
+    font-size: 0.8125rem;
     font-variant-numeric: tabular-nums;
-    min-width: 2rem;
+    min-width: 1.75rem;
     text-align: right;
 }
 
@@ -249,7 +257,7 @@
 
 .metric-list__row--empty {
     align-items: center;
-    border: 1px dashed var(--p-surface-border);
+    border: 1px dashed var(--p-content-border-color);
     color: var(--p-text-muted-color);
     display: flex;
     justify-content: center;

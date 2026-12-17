@@ -12,6 +12,7 @@ import { MessageModule } from '@openng/optimus-ui/message';
 import { CodeBlock } from '@components/code-block/code-block';
 import { CopyControl } from '@components/copy-control/copy-control';
 import { PageFrame } from '@components/page-frame/page-frame';
+import { SocialProviderIcon } from '@core/components/social-provider-icon/social-provider-icon';
 import { TEAM_CAPABILITIES } from '@core/access/capabilities';
 import { AGENT_SKILLS_REPO_URL, DOCS_LINKS } from '@core/config/docs-links';
 import { SettingsCard } from '@features/settings/components/settings-card';
@@ -20,7 +21,7 @@ import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service
 
 @Component({
     selector: 'app-assistants',
-    imports: [AgentSetupPill, CodeBlock, CopyControl, PageFrame, SettingsCard, RouterLink, TranslocoPipe, ButtonModule, InputGroupModule, InputGroupAddonModule, InputTextModule, MessageModule, TagModule],
+    imports: [AgentSetupPill, CodeBlock, CopyControl, PageFrame, SettingsCard, SocialProviderIcon, RouterLink, TranslocoPipe, ButtonModule, InputGroupModule, InputGroupAddonModule, InputTextModule, MessageModule, TagModule],
     templateUrl: './assistants.html',
     changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -49,8 +50,8 @@ export class AssistantsPage {
     });
     protected readonly canManageClients = computed(() => this.access.canActiveTeam(TEAM_CAPABILITIES.manageApiClients));
     protected readonly setupGuides = [
-        { label: 'assistants.claude', url: 'https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp' },
-        { label: 'assistants.chatgpt', url: 'https://learn.chatgpt.com/docs/extend/mcp?surface=web' },
-        { label: 'assistants.codex', url: 'https://learn.chatgpt.com/docs/extend/mcp?surface=cli' }
+        { label: 'assistants.claude', iconSrc: 'icons/brands/claude.svg', url: 'https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp' },
+        { label: 'assistants.chatgpt', iconSrc: 'icons/brands/openai.svg', url: 'https://learn.chatgpt.com/docs/extend/mcp?surface=web' },
+        { label: 'assistants.codex', iconSrc: 'icons/brands/openai.svg', url: 'https://learn.chatgpt.com/docs/extend/mcp?surface=cli' }
     ];
 }

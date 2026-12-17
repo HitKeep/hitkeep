@@ -21,12 +21,12 @@ import { TakeoutDownloadService } from '@services/takeout-download.service';
 import { TeamService } from '@services/team.service';
 
 const formats = [
-    { id: 'xlsx', icon: 'pi-file-excel' },
-    { id: 'csv', icon: 'pi-table' },
-    { id: 'tsv', icon: 'pi-list' },
-    { id: 'json', icon: 'pi-code' },
-    { id: 'ndjson', icon: 'pi-align-left' },
-    { id: 'parquet', icon: 'pi-database' }
+    { id: 'xlsx', icon: 'pi-file-excel', iconSrc: 'icons/brands/excel.svg' },
+    { id: 'csv', icon: 'pi-table', iconSrc: null },
+    { id: 'tsv', icon: 'pi-list', iconSrc: null },
+    { id: 'json', icon: 'pi-code', iconSrc: null },
+    { id: 'ndjson', icon: 'pi-align-left', iconSrc: null },
+    { id: 'parquet', icon: 'pi-database', iconSrc: 'icons/brands/parquet.svg' }
 ] as const;
 type Format = (typeof formats)[number]['id'];
 
@@ -34,7 +34,7 @@ type Format = (typeof formats)[number]['id'];
     selector: 'app-import-export-export-page',
     imports: [ButtonModule, CheckboxModule, DialogShell, FormsModule, MessageModule, RadioButtonModule, RouterLink, SelectModule, TranslocoPipe],
     templateUrl: './import-export-export.html',
-    styleUrls: ['./transfer.css', './import-export-export.css'],
+    styleUrl: './transfer.css',
     changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ImportExportExportPage {

@@ -658,9 +658,11 @@ type UserProfile struct {
 }
 
 type UserPreferences struct {
-	OnboardingIntent      *string    `json:"onboarding_intent,omitempty"`
-	DefaultLocale         string     `json:"default_locale"`
-	DismissedOnboardingAt *time.Time `json:"dismissed_onboarding_at,omitempty"`
+	OnboardingIntent      *string                   `json:"onboarding_intent,omitempty"`
+	DefaultLocale         string                    `json:"default_locale"`
+	DismissedOnboardingAt *time.Time                `json:"dismissed_onboarding_at,omitempty"`
+	MetricCardOrders      map[string][]string       `json:"metric_card_orders,omitempty"`
+	MetricCardSpans       map[string]map[string]int `json:"metric_card_spans,omitempty"`
 }
 
 type UserTeamsResponse struct {

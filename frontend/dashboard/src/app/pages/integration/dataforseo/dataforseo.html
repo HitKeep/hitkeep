@@ -1,217 +1,450 @@
 <app-page-frame>
     @let team = scope(); @if (team || needsAccess()) { @let connection = currentStatus(); @let busy = refreshing() ? 'load' : pending();
-    <app-settings-card class="max-w-3xl wrap-anywhere" titleId="dataforseo-heading" icon="pi pi-database" [title]="'integration.dataforseo.connection' | transloco" [subtitle]="team?.name ?? ''">
-        <div settings-card-header class="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 max-sm:w-full max-sm:justify-between">
-            @if (team) {
-            <a pButton class="min-h-11 max-w-full whitespace-normal" [href]="docsURL()" target="_blank" rel="noopener noreferrer" severity="secondary" [outlined]="true">
-                <span pButtonLabel class="min-w-0 whitespace-normal">{{ 'integration.dataforseo.docs' | transloco }}</span>
-                <i pButtonIcon class="pi pi-external-link" aria-hidden="true"></i>
-            </a>
-            } @if (connection) {
-            <p-tag
-                [severity]="!connection.available ? 'warn' : connection.connected ? 'success' : 'secondary'"
-                [value]="(!connection.available ? 'integration.dataforseo.unavailable' : connection.connected ? 'integration.dataforseo.connected' : 'integration.dataforseo.disconnected') | transloco"
-            />
-            }
-        </div>
-
-        <div settings-card-body class="flex min-w-0 flex-col gap-4 text-sm leading-relaxed">
-            @if (busy) {
-            <span role="status" [class.sr-only]="busy !== 'load'">{{ 'common.loading' | transloco }}</span>
-            } @else if (needsAccess()) {
-            <p-message severity="error" role="alert">{{ 'integration.dataforseo.errors.access' | transloco }}</p-message>
-            } @if (team && connection?.last_checked_at; as date) {
-            <dl class="m-0 flex flex-wrap gap-x-3 gap-y-1">
-                <dt class="font-medium">{{ 'integration.dataforseo.verified' | transloco }}</dt>
-                <dd class="m-0 text-muted-color"><time [attr.datetime]="date">{{ date | translocoDate: { dateStyle: 'medium', timeStyle: 'short' } }}</time></dd>
-            </dl>
-            } @if (team && (connection || errorKey()) && mode() !== 'confirm') {
-            <p class="m-0">{{ 'integration.dataforseo.scope' | transloco }}</p>
-            } @if (connection && team) { @if (!connection.available) {
-            <p-message #guidance tabindex="-1" severity="warn" role="alert">{{ encryptionGuidance() | transloco }}</p-message>
-            } @if (mode() === 'confirm') {
-            <p-message severity="warn" role="alert">{{ 'integration.dataforseo.confirm' | transloco: { team: team.name } }}</p-message>
-            } @else if (connection.available) { @if (connection.connected && mode() === 'summary') {
-            <div class="border-t border-surface pt-3">
-                <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-                    <button
-                        pButton
-                        type="button"
-                        class="min-h-11 max-w-full whitespace-normal"
-                        severity="secondary"
-                        [outlined]="true"
-                        [disabled]="!!busy"
-                        [loading]="busy === 'markets'"
-                        aria-controls="dataforseo-markets"
-                        aria-describedby="dataforseo-markets-hint"
-                        [attr.aria-expanded]="!!markets()"
-                        (click)="markets() ? closeMarkets() : loadMarkets()"
-                    >
-                        {{ (markets() ? 'integration.dataforseo.markets.hide' : 'integration.dataforseo.markets.load') | transloco }}
-                    </button>
-                    @if (busy === 'markets') {
-                    <button pButton type="button" class="min-h-11" severity="secondary" [text]="true" (click)="closeMarkets()">{{ 'common.actions.cancel' | transloco }}</button>
-                    }
-                    <span id="dataforseo-markets-hint" class="min-w-0 flex-1 basis-60 text-muted-color">{{ 'integration.dataforseo.markets.hint' | transloco }}</span>
-                </div>
-                <div id="dataforseo-markets" [attr.aria-busy]="busy === 'markets'">
-                    @if (markets(); as rows) { @let site = citationSite(); @let checking = busy === 'citations';
-                    <app-dataforseo-markets [markets]="rows" [domain]="site?.domain" [busy]="checking" [(selection)]="selection" />
-                    @if (selection(); as choice) { @if (site) { @let result = citations();
-                    <div class="mt-2 grid min-w-0 gap-3 border-t border-surface pt-3">
-                        <p id="dataforseo-selection" class="m-0">
-                            <bdi class="font-semibold">{{ site.domain }}</bdi> · <bdi>{{ choice.market.location_name }}</bdi> · {{ marketLanguage() }} ({{ choice.market.language_code }}) · {{ (choice.platform === 'google' ?
-                            'integration.dataforseo.markets.google' : 'integration.dataforseo.markets.chatGPT') | transloco }}
-                        </p>
-                        @if (result === 'review') {
-                        <div id="dataforseo-estimate">
-                            <p class="mb-1 mt-0">{{ 'integration.dataforseo.citations.saved' | transloco }}</p>
-                            {{ 'integration.dataforseo.citations.estimate' | transloco: { cost: usd().format(0.101) } }}
-                            <a href="https://dataforseo.com/pricing/ai-optimization/llm-mentions" target="_blank" rel="noopener noreferrer" class="font-medium text-primary hover:underline">
-                                {{ 'integration.dataforseo.citations.pricing' | transloco }} <i class="pi pi-external-link text-xs" aria-hidden="true"></i>
-                            </a>
-                        </div>
-                        <div class="flex flex-wrap justify-end gap-2">
-                            <button #cancelButton pButton type="button" class="min-h-11" severity="secondary" [text]="true" (click)="reviewCitations(false)">{{ 'common.actions.cancel' | transloco }}</button>
-                            <button pButton type="button" class="min-h-11 max-w-full whitespace-normal" aria-describedby="dataforseo-selection dataforseo-estimate" (click)="confirmCitations()">
-                                {{ 'integration.dataforseo.citations.confirm' | transloco }}
-                            </button>
-                        </div>
-                        } @else { @if (result) {
-                        <dl class="m-0 grid min-w-0 gap-3 sm:grid-cols-3" role="status">
-                            @if (result.no_data || result.mentions === null || result.ai_search_volume === null) {
-                            <div class="sm:col-span-2">
-                                <dt class="text-muted-color">{{ 'integration.dataforseo.citations.title' | transloco }}</dt>
-                                <dd class="m-0">{{ 'integration.dataforseo.citations.noData' | transloco }}</dd>
-                            </div>
-                            } @else {
-                            <div>
-                                <dt class="text-muted-color">{{ 'integration.dataforseo.citations.mentions' | transloco }}</dt>
-                                <dd class="m-0 text-lg font-semibold tabular-nums">{{ result.mentions | translocoDecimal }}</dd>
-                            </div>
-                            <div>
-                                <dt class="text-muted-color">{{ 'integration.dataforseo.citations.volume' | transloco }}</dt>
-                                <dd class="m-0 text-lg font-semibold tabular-nums">{{ result.ai_search_volume | translocoDecimal }}</dd>
-                            </div>
-                            }
-                            <div>
-                                <dt class="text-muted-color">{{ 'integration.dataforseo.citations.cost' | transloco }}</dt>
-                                <dd class="m-0 text-lg font-semibold tabular-nums">{{ usd().format(result.cost_usd) }}</dd>
-                            </div>
-                        </dl>
-                        <app-report-export [label]="'common.reportExport.top' | transloco" [disabled]="!!busy" (local)="exportCitations($event)" />
-                        }
-                        <button
-                            #reviewButton
-                            pButton
-                            type="button"
-                            class="min-h-11 max-w-full justify-self-end whitespace-normal"
-                            [outlined]="true"
-                            [disabled]="checking"
-                            [loading]="checking"
-                            aria-describedby="dataforseo-selection"
-                            (click)="reviewCitations(true)"
-                        >
-                            {{ 'integration.dataforseo.citations.review' | transloco }}
-                        </button>
-                        }
-                    </div>
-                    } } }
-                </div>
-            </div>
-            } @if (mode() === 'edit') { @if (!connection.connected) {
-            <p class="m-0 text-muted-color">
-                <a href="https://hitkeep.com/go/dataforseo/" target="_blank" rel="sponsored nofollow noopener noreferrer" referrerpolicy="no-referrer" class="font-medium text-primary underline underline-offset-2">
-                    {{ 'integration.dataforseo.signup' | transloco }}
+    <div class="flex max-w-4xl min-w-0 flex-col gap-4 wrap-anywhere">
+        <app-settings-card titleId="dataforseo-heading" iconSrc="icons/brands/dataforseo.png" [title]="'integration.dataforseo.connection' | transloco" [subtitle]="team?.name ?? ''">
+            <div settings-card-header class="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 max-sm:w-full max-sm:justify-between">
+                @if (team) {
+                <a pButton class="min-h-11 max-w-full whitespace-normal" [href]="docsURL()" target="_blank" rel="noopener noreferrer" severity="secondary" [outlined]="true">
+                    <span pButtonLabel class="min-w-0 whitespace-normal">{{ 'integration.dataforseo.docs' | transloco }}</span>
+                    <i pButtonIcon class="pi pi-external-link" aria-hidden="true"></i>
                 </a>
-                {{ 'integration.dataforseo.commission' | transloco }}
-            </p>
-            }
-            <form #editor id="dataforseo-form" class="flex min-w-0 flex-col gap-4" autocomplete="off" method="post" novalidate aria-labelledby="dataforseo-heading" (submit)="$event.preventDefault(); submit('save')">
-                <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-                    <span class="text-muted-color">{{ 'integration.dataforseo.instructions' | transloco }}</span>
-                    <a href="https://app.dataforseo.com/api-access" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center gap-2 font-medium text-primary hover:underline">
-                        {{ 'integration.dataforseo.apiAccess' | transloco }} <i class="pi pi-external-link text-xs" aria-hidden="true"></i>
+                } @if (connection) {
+                <p-tag
+                    [severity]="!connection.available ? 'warn' : connection.connected ? 'success' : 'secondary'"
+                    [value]="(!connection.available ? 'integration.dataforseo.unavailable' : connection.connected ? 'integration.dataforseo.connected' : 'integration.dataforseo.disconnected') | transloco"
+                />
+                }
+            </div>
+
+            <div settings-card-body class="flex min-w-0 flex-col gap-4 text-sm leading-relaxed">
+                @if (busy === 'load') {
+                <span role="status">{{ 'common.loading' | transloco }}</span>
+                } @else if (busy) {
+                <span role="status" class="sr-only">{{ 'common.loading' | transloco }}</span>
+                } @else if (needsAccess()) {
+                <p-message severity="error" role="alert">{{ 'integration.dataforseo.errors.access' | transloco }}</p-message>
+                } @if (connection && team) { @if (!connection.available) {
+                <p-message #guidance tabindex="-1" severity="warn" role="alert">{{ encryptionGuidance() | transloco }}</p-message>
+                <p class="m-0 text-muted-color">{{ 'integration.dataforseo.scope' | transloco }}</p>
+                } @if (connection.last_checked_at && mode() !== 'confirm') {
+                <dl class="m-0 flex flex-wrap gap-x-3 gap-y-1">
+                    <dt class="font-medium">{{ 'integration.dataforseo.verified' | transloco }}</dt>
+                    <dd class="m-0 text-muted-color"><time [attr.datetime]="connection.last_checked_at">{{ connection.last_checked_at | translocoDate: { dateStyle: 'medium', timeStyle: 'short' } }}</time></dd>
+                </dl>
+                } @if (mode() === 'confirm') {
+                <p-message severity="warn" role="alert">{{ 'integration.dataforseo.confirm' | transloco: { team: team.name } }}</p-message>
+                } @else if (connection.connected && connection.available && mode() === 'summary') {
+                <p class="m-0 text-muted-color">{{ 'integration.dataforseo.scope' | transloco }}</p>
+                <div class="flex flex-wrap items-center gap-2 border-t border-surface pt-3">
+                    <a pButton routerLink="/ai-agents" size="small" severity="secondary" [outlined]="true">
+                        <span pButtonLabel>{{ 'nav.aiAgents' | transloco }}</span>
+                        <i pButtonIcon class="pi pi-arrow-right" aria-hidden="true"></i>
+                    </a>
+                    <a pButton routerLink="/search-console" [queryParams]="{ tab: 'explore' }" size="small" severity="secondary" [outlined]="true">
+                        <span pButtonLabel>{{ 'searchConsole.open' | transloco }}</span>
+                        <i pButtonIcon class="pi pi-arrow-right" aria-hidden="true"></i>
                     </a>
                 </div>
-                <fieldset class="m-0 grid min-w-0 items-start gap-4 border-0 p-0 sm:grid-cols-2" [disabled]="!!busy">
-                    @let invalidLogin = attempted() && fields.login().invalid(); @let invalidPassword = attempted() && fields.password().invalid();
-                    <div class="grid min-w-0 gap-2">
-                        <label class="font-medium" for="dataforseo-login">{{ 'integration.dataforseo.login' | transloco }}</label>
-                        <input
-                            #login
-                            pInputText
-                            id="dataforseo-login"
-                            type="text"
-                            class="min-h-11 w-full min-w-0"
-                            autocomplete="off"
-                            autocapitalize="none"
-                            autocorrect="off"
-                            spellcheck="false"
-                            [formField]="fields.login"
-                            (input)="edited()"
-                            [attr.aria-invalid]="invalidLogin"
-                            [attr.aria-describedby]="invalidLogin ? 'dataforseo-login-error' : null"
-                        />
-                        @if (invalidLogin) {
-                        <p-message id="dataforseo-login-error" severity="error" variant="simple" size="small" role="alert">{{ 'integration.dataforseo.errors.login' | transloco }}</p-message>
-                        }
-                    </div>
-                    <div class="grid min-w-0 gap-2">
-                        <label class="font-medium" for="dataforseo-password">{{ 'integration.dataforseo.password' | transloco }}</label>
-                        <input
-                            pInputText
-                            id="dataforseo-password"
-                            type="password"
-                            class="min-h-11 w-full min-w-0"
-                            autocomplete="new-password"
-                            autocapitalize="none"
-                            autocorrect="off"
-                            spellcheck="false"
-                            [formField]="fields.password"
-                            (input)="edited()"
-                            [attr.aria-invalid]="invalidPassword"
-                            [attr.aria-describedby]="invalidPassword ? 'dataforseo-password-error' : null"
-                        />
-                        @if (invalidPassword) {
-                        <p-message id="dataforseo-password-error" severity="error" variant="simple" size="small" role="alert">{{ 'integration.dataforseo.errors.password' | transloco }}</p-message>
-                        }
-                    </div>
-                </fieldset>
-            </form>
-            } } } @if (citationFailed()) {
-            <p-message severity="warn" role="alert">{{ 'integration.dataforseo.citations.failed' | transloco }}</p-message>
-            } @if (errorKey(); as key) {
-            <p-message severity="error" role="alert">{{ key | transloco }}</p-message>
-            } @if (success(); as key) {
-            <p-message severity="success" role="status">{{ key | transloco }}</p-message>
-            }
-        </div>
+                } @else if (connection.available && mode() === 'edit') { @if (!connection.connected) {
+                <p class="m-0 text-muted-color">{{ 'integration.dataforseo.onboarding.intro' | transloco }}</p>
 
-        @if (connection ? connection.available || connection.connected : !busy && (needsAccess() || errorKey())) {
-        <div settings-card-footer class="flex w-full min-w-0 flex-wrap justify-end gap-2 **:whitespace-normal">
-            @if (connection) { @if (mode() !== 'summary') {
-            <button #cancelButton pButton type="button" class="settings-action-btn min-h-11 sm:mr-auto" severity="secondary" [text]="true" [disabled]="busy === 'save' || busy === 'disconnect'" (click)="cancel()">
-                {{ 'common.actions.cancel' | transloco }}
-            </button>
-            } @if (mode() === 'confirm') {
-            <button pButton type="button" class="settings-action-btn min-h-11" severity="danger" [disabled]="!!busy" [loading]="busy === 'disconnect'" (click)="disconnect()">{{ 'integration.dataforseo.confirmDisconnect' | transloco }}</button>
-            } @else if (mode() === 'edit' && connection.available) {
-            <button pButton type="button" class="settings-action-btn min-h-11" severity="secondary" [outlined]="true" [disabled]="!!busy" [loading]="busy === 'test'" (click)="submit('test')">{{ 'integration.dataforseo.test' | transloco }}</button>
-            <button pButton type="submit" form="dataforseo-form" class="settings-action-btn min-h-11" [disabled]="!!busy" [loading]="busy === 'save'">{{ 'integration.dataforseo.save' | transloco }}</button>
-            } @else { @if (connection.connected) {
-            <button #disconnectButton pButton type="button" class="settings-action-btn min-h-11 sm:mr-auto" severity="danger" [outlined]="true" [disabled]="busy === 'citations'" (click)="changeMode('confirm')">
-                {{ 'integration.dataforseo.disconnect' | transloco }}
-            </button>
-            } @if (connection.available) {
-            <button #editButton pButton type="button" class="settings-action-btn min-h-11" [disabled]="busy === 'citations'" (click)="changeMode('edit')">
-                {{ (connection.connected ? 'integration.dataforseo.replace' : 'integration.dataforseo.connect') | transloco }}
-            </button>
-            } } } @else if (!busy) {
-            <button pButton type="button" class="settings-action-btn min-h-11" severity="secondary" [outlined]="true" (click)="retry()">{{ 'common.actions.retry' | transloco }}</button>
+                <ol class="m-0 grid list-none gap-4 p-0">
+                    <li class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-lg border border-surface p-4">
+                        <span class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary" aria-hidden="true">1</span>
+                        <div class="grid min-w-0 gap-2">
+                            <h3 class="m-0 text-sm font-semibold">{{ 'integration.dataforseo.onboarding.step1Title' | transloco }}</h3>
+                            <p class="m-0 text-muted-color">{{ 'integration.dataforseo.onboarding.step1Body' | transloco: { cost: usd().format(0.101) } }}</p>
+                            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+                                <a
+                                    pButton
+                                    href="https://hitkeep.com/go/dataforseo/"
+                                    target="_blank"
+                                    rel="sponsored nofollow noopener noreferrer"
+                                    referrerpolicy="no-referrer"
+                                    severity="secondary"
+                                    [outlined]="true"
+                                    size="small"
+                                    class="min-h-11 max-w-full whitespace-normal"
+                                >
+                                    <span pButtonLabel class="min-w-0 whitespace-normal">{{ 'integration.dataforseo.signup' | transloco }}</span>
+                                    <i pButtonIcon class="pi pi-external-link" aria-hidden="true"></i>
+                                </a>
+                                <span class="text-xs text-muted-color">{{ 'integration.dataforseo.commission' | transloco }}</span>
+                            </div>
+                        </div>
+                    </li>
+
+                    <li class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-lg border border-surface p-4">
+                        <span class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary" aria-hidden="true">2</span>
+                        <div class="grid min-w-0 gap-2">
+                            <h3 class="m-0 text-sm font-semibold">{{ 'integration.dataforseo.onboarding.step2Title' | transloco }}</h3>
+                            <p class="m-0 text-muted-color">{{ 'integration.dataforseo.instructions' | transloco }}</p>
+                            <div>
+                                <a pButton href="https://app.dataforseo.com/api-access" target="_blank" rel="noopener noreferrer" severity="secondary" [outlined]="true" size="small" class="min-h-11 max-w-full whitespace-normal">
+                                    <span pButtonLabel class="min-w-0 whitespace-normal">{{ 'integration.dataforseo.apiAccess' | transloco }}</span>
+                                    <i pButtonIcon class="pi pi-external-link" aria-hidden="true"></i>
+                                </a>
+                            </div>
+                        </div>
+                    </li>
+
+                    <li class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-3 rounded-lg border border-surface p-4">
+                        <span class="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary" aria-hidden="true">3</span>
+                        <div class="grid min-w-0 gap-3">
+                            <div class="grid min-w-0 gap-1">
+                                <h3 class="m-0 text-sm font-semibold">{{ 'integration.dataforseo.onboarding.step3Title' | transloco: { team: team.name } }}</h3>
+                                <p class="m-0 text-muted-color">{{ 'integration.dataforseo.scope' | transloco }}</p>
+                            </div>
+                            <form #editor id="dataforseo-form" class="flex min-w-0 flex-col gap-4" autocomplete="off" method="post" novalidate aria-labelledby="dataforseo-heading" (submit)="$event.preventDefault(); submit('save')">
+                                <fieldset class="m-0 grid min-w-0 items-start gap-4 border-0 p-0 sm:grid-cols-2" [disabled]="!!busy">
+                                    @let invalidLogin = attempted() && fields.login().invalid(); @let invalidPassword = attempted() && fields.password().invalid();
+                                    <div class="grid min-w-0 gap-2">
+                                        <label class="font-medium" for="dataforseo-login">{{ 'integration.dataforseo.login' | transloco }}</label>
+                                        <input
+                                            #login
+                                            pInputText
+                                            id="dataforseo-login"
+                                            type="text"
+                                            class="min-h-11 w-full min-w-0"
+                                            autocomplete="off"
+                                            autocapitalize="none"
+                                            autocorrect="off"
+                                            spellcheck="false"
+                                            [formField]="fields.login"
+                                            (input)="edited()"
+                                            [attr.aria-invalid]="invalidLogin"
+                                            [attr.aria-describedby]="invalidLogin ? 'dataforseo-login-error' : null"
+                                        />
+                                        @if (invalidLogin) {
+                                        <p-message id="dataforseo-login-error" severity="error" variant="simple" size="small" role="alert">{{ 'integration.dataforseo.errors.login' | transloco }}</p-message>
+                                        }
+                                    </div>
+                                    <div class="grid min-w-0 gap-2">
+                                        <label class="font-medium" for="dataforseo-password">{{ 'integration.dataforseo.password' | transloco }}</label>
+                                        <input
+                                            pInputText
+                                            id="dataforseo-password"
+                                            type="password"
+                                            class="min-h-11 w-full min-w-0"
+                                            autocomplete="new-password"
+                                            autocapitalize="none"
+                                            autocorrect="off"
+                                            spellcheck="false"
+                                            [formField]="fields.password"
+                                            (input)="edited()"
+                                            [attr.aria-invalid]="invalidPassword"
+                                            [attr.aria-describedby]="invalidPassword ? 'dataforseo-password-error' : null"
+                                        />
+                                        @if (invalidPassword) {
+                                        <p-message id="dataforseo-password-error" severity="error" variant="simple" size="small" role="alert">{{ 'integration.dataforseo.errors.password' | transloco }}</p-message>
+                                        }
+                                    </div>
+                                </fieldset>
+                            </form>
+                        </div>
+                    </li>
+                </ol>
+                } @else {
+                <p class="m-0 text-muted-color">{{ 'integration.dataforseo.scope' | transloco }}</p>
+                <form #editor id="dataforseo-form" class="flex min-w-0 flex-col gap-4" autocomplete="off" method="post" novalidate aria-labelledby="dataforseo-heading" (submit)="$event.preventDefault(); submit('save')">
+                    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                        <span class="text-muted-color">{{ 'integration.dataforseo.instructions' | transloco }}</span>
+                        <a href="https://app.dataforseo.com/api-access" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 items-center gap-2 font-medium text-primary hover:underline">
+                            {{ 'integration.dataforseo.apiAccess' | transloco }} <i class="pi pi-external-link text-xs" aria-hidden="true"></i>
+                        </a>
+                    </div>
+                    <fieldset class="m-0 grid min-w-0 items-start gap-4 border-0 p-0 sm:grid-cols-2" [disabled]="!!busy">
+                        @let invalidLogin = attempted() && fields.login().invalid(); @let invalidPassword = attempted() && fields.password().invalid();
+                        <div class="grid min-w-0 gap-2">
+                            <label class="font-medium" for="dataforseo-login">{{ 'integration.dataforseo.login' | transloco }}</label>
+                            <input
+                                #login
+                                pInputText
+                                id="dataforseo-login"
+                                type="text"
+                                class="min-h-11 w-full min-w-0"
+                                autocomplete="off"
+                                autocapitalize="none"
+                                autocorrect="off"
+                                spellcheck="false"
+                                [formField]="fields.login"
+                                (input)="edited()"
+                                [attr.aria-invalid]="invalidLogin"
+                                [attr.aria-describedby]="invalidLogin ? 'dataforseo-login-error' : null"
+                            />
+                            @if (invalidLogin) {
+                            <p-message id="dataforseo-login-error" severity="error" variant="simple" size="small" role="alert">{{ 'integration.dataforseo.errors.login' | transloco }}</p-message>
+                            }
+                        </div>
+                        <div class="grid min-w-0 gap-2">
+                            <label class="font-medium" for="dataforseo-password">{{ 'integration.dataforseo.password' | transloco }}</label>
+                            <input
+                                pInputText
+                                id="dataforseo-password"
+                                type="password"
+                                class="min-h-11 w-full min-w-0"
+                                autocomplete="new-password"
+                                autocapitalize="none"
+                                autocorrect="off"
+                                spellcheck="false"
+                                [formField]="fields.password"
+                                (input)="edited()"
+                                [attr.aria-invalid]="invalidPassword"
+                                [attr.aria-describedby]="invalidPassword ? 'dataforseo-password-error' : null"
+                            />
+                            @if (invalidPassword) {
+                            <p-message id="dataforseo-password-error" severity="error" variant="simple" size="small" role="alert">{{ 'integration.dataforseo.errors.password' | transloco }}</p-message>
+                            }
+                        </div>
+                    </fieldset>
+                </form>
+                } } } @if (errorKey(); as key) {
+                <p-message severity="error" role="alert">{{ key | transloco }}</p-message>
+                } @if (success(); as key) {
+                <p-message severity="success" role="status">{{ key | transloco }}</p-message>
+                }
+            </div>
+
+            @if (connection ? connection.available || connection.connected : !busy && (needsAccess() || errorKey())) {
+            <div settings-card-footer class="flex w-full min-w-0 flex-wrap justify-end gap-2 **:whitespace-normal">
+                @if (connection) { @if (mode() === 'confirm' || (mode() === 'edit' && connection.connected)) {
+                <button #cancelButton pButton type="button" class="settings-action-btn min-h-11 sm:mr-auto" severity="secondary" [text]="true" [disabled]="busy === 'save' || busy === 'disconnect'" (click)="cancel()">
+                    {{ 'common.actions.cancel' | transloco }}
+                </button>
+                } @if (mode() === 'confirm') {
+                <button pButton type="button" class="settings-action-btn min-h-11" severity="danger" [disabled]="!!busy" [loading]="busy === 'disconnect'" (click)="disconnect()">{{ 'integration.dataforseo.confirmDisconnect' | transloco }}</button>
+                } @else if (mode() === 'edit' && connection.available) {
+                <button pButton type="button" class="settings-action-btn min-h-11" severity="secondary" [outlined]="true" [disabled]="!!busy" [loading]="busy === 'test'" (click)="submit('test')">
+                    {{ 'integration.dataforseo.test' | transloco }}
+                </button>
+                <button pButton type="submit" form="dataforseo-form" class="settings-action-btn min-h-11" [disabled]="!!busy" [loading]="busy === 'save'">
+                    {{ (connection.connected ? 'integration.dataforseo.save' : 'integration.dataforseo.connect') | transloco }}
+                </button>
+                } @else { @if (connection.connected) {
+                <button #disconnectButton pButton type="button" class="settings-action-btn min-h-11 sm:mr-auto" severity="danger" [outlined]="true" [disabled]="busy === 'citations' || busy === 'prompts'" (click)="changeMode('confirm')">
+                    {{ 'integration.dataforseo.disconnect' | transloco }}
+                </button>
+                } @if (connection.available) {
+                <button #editButton pButton type="button" class="settings-action-btn min-h-11" severity="secondary" [outlined]="connection.connected" [disabled]="busy === 'citations' || busy === 'prompts'" (click)="changeMode('edit')">
+                    {{ (connection.connected ? 'integration.dataforseo.replace' : 'integration.dataforseo.connect') | transloco }}
+                </button>
+                } } } @else if (!busy) {
+                <button pButton type="button" class="settings-action-btn min-h-11" severity="secondary" [outlined]="true" (click)="retry()">{{ 'common.actions.retry' | transloco }}</button>
+                }
+            </div>
             }
-        </div>
-        }
-    </app-settings-card>
+        </app-settings-card>
+
+        @if (connection && team && connection.connected && connection.available && mode() === 'summary') {
+        <app-settings-card
+            titleId="dataforseo-citations-heading"
+            icon="pi pi-sparkles"
+            [title]="'integration.dataforseo.citations.title' | transloco"
+            [subtitle]="citationSite() ? ('integration.dataforseo.citations.hint' | transloco: { domain: citationSite()!.domain }) : ('integration.dataforseo.citations.noSiteHint' | transloco)"
+        >
+            <div settings-card-body class="flex min-w-0 flex-col gap-4 text-sm leading-relaxed" [attr.aria-busy]="marketsLoading() || busy === 'citations' || busy === 'prompts'">
+                @if (marketsLoading()) {
+                <div role="status" class="flex items-center gap-2 text-muted-color">
+                    <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
+                    <span>{{ 'integration.dataforseo.markets.loading' | transloco }}</span>
+                </div>
+                } @else if (marketsError(); as marketErr) {
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <p-message severity="error" role="alert" class="min-w-0 flex-1">{{ marketErr | transloco }}</p-message>
+                    <button pButton type="button" class="min-h-11" severity="secondary" [outlined]="true" (click)="loadMarkets()">{{ 'common.actions.retry' | transloco }}</button>
+                </div>
+                } @else if (markets(); as rows) { @let site = citationSite(); @let checking = busy === 'citations' || busy === 'prompts';
+                <app-dataforseo-markets [markets]="rows" [domain]="site?.domain" [busy]="checking" [(selection)]="selection" />
+
+                @if (selection(); as choice) { @if (site) { @let result = citations(); @let promptResult = prompts();
+                <div class="grid min-w-0 gap-3 rounded-lg border border-surface p-4">
+                    <p id="dataforseo-selection" class="m-0 flex flex-wrap items-center gap-1.5">
+                        <bdi class="font-semibold">{{ site.domain }}</bdi> · <bdi>{{ choice.market.location_name }}</bdi> · {{ marketLanguage() }} ({{ choice.market.language_code }}) ·
+                        <span class="inline-flex items-center gap-1.5">
+                            <img [src]="choice.platform === 'google' ? 'icons/social-auth/google.svg' : 'icons/brands/openai.svg'" class="size-3.5 shrink-0 object-contain" width="14" height="14" alt="" draggable="false" />
+                            <span>{{ (choice.platform === 'google' ? 'integration.dataforseo.markets.google' : 'integration.dataforseo.markets.chatGPT') | transloco }}</span>
+                        </span>
+                    </p>
+
+                    @if (result === 'review') {
+                    <div id="dataforseo-estimate" class="text-muted-color">
+                        <p class="mb-1 mt-0">{{ 'integration.dataforseo.citations.saved' | transloco }}</p>
+                        {{ 'integration.dataforseo.citations.estimate' | transloco: { cost: usd().format(0.101) } }}
+                        <a href="https://dataforseo.com/pricing/ai-optimization/llm-mentions" target="_blank" rel="noopener noreferrer" class="font-medium text-primary hover:underline">
+                            {{ 'integration.dataforseo.citations.pricing' | transloco }} <i class="pi pi-external-link text-xs" aria-hidden="true"></i>
+                        </a>
+                    </div>
+                    <div class="flex flex-wrap justify-end gap-2">
+                        <button #cancelButton pButton type="button" class="min-h-11" severity="secondary" [text]="true" (click)="reviewCitations(false)">{{ 'common.actions.cancel' | transloco }}</button>
+                        <button pButton type="button" class="min-h-11 max-w-full whitespace-normal" aria-describedby="dataforseo-selection dataforseo-estimate" (click)="confirmCitations()">
+                            {{ 'integration.dataforseo.citations.confirm' | transloco }}
+                        </button>
+                    </div>
+                    } @else if (promptResult === 'review') {
+                    <div id="dataforseo-prompts-estimate" class="text-muted-color">
+                        <p class="mb-1 mt-0">{{ 'integration.dataforseo.prompts.saved' | transloco }}</p>
+                        {{ 'integration.dataforseo.prompts.estimate' | transloco: { cost: usd().format(0.11), limit: 10 } }}
+                        <a href="https://dataforseo.com/pricing/ai-optimization/llm-mentions" target="_blank" rel="noopener noreferrer" class="font-medium text-primary hover:underline">
+                            {{ 'integration.dataforseo.citations.pricing' | transloco }} <i class="pi pi-external-link text-xs" aria-hidden="true"></i>
+                        </a>
+                    </div>
+                    <div class="flex flex-wrap justify-end gap-2">
+                        <button pButton type="button" class="min-h-11" severity="secondary" [text]="true" (click)="reviewPrompts(false)">{{ 'common.actions.cancel' | transloco }}</button>
+                        <button pButton type="button" class="min-h-11 max-w-full whitespace-normal" aria-describedby="dataforseo-selection dataforseo-prompts-estimate" (click)="confirmPrompts()">
+                            {{ 'integration.dataforseo.prompts.confirm' | transloco }}
+                        </button>
+                    </div>
+                    } @else { @if (result) {
+                    <dl class="m-0 grid min-w-0 gap-3 sm:grid-cols-3" role="status">
+                        @if (result.no_data || result.mentions === null || result.ai_search_volume === null) {
+                        <div class="rounded-md bg-emphasis/40 p-3 sm:col-span-2">
+                            <dt class="text-xs text-muted-color">{{ 'integration.dataforseo.citations.title' | transloco }}</dt>
+                            <dd class="m-0 mt-1 font-medium">{{ 'integration.dataforseo.citations.noData' | transloco }}</dd>
+                        </div>
+                        } @else {
+                        <div class="rounded-md bg-emphasis/40 p-3">
+                            <dt class="text-xs text-muted-color">{{ 'integration.dataforseo.citations.mentions' | transloco }}</dt>
+                            <dd class="m-0 mt-1 text-lg font-semibold tabular-nums">{{ result.mentions | translocoDecimal }}</dd>
+                        </div>
+                        <div class="rounded-md bg-emphasis/40 p-3">
+                            <dt class="text-xs text-muted-color">{{ 'integration.dataforseo.citations.volume' | transloco }}</dt>
+                            <dd class="m-0 mt-1 text-lg font-semibold tabular-nums">{{ result.ai_search_volume | translocoDecimal }}</dd>
+                        </div>
+                        }
+                        <div class="rounded-md bg-emphasis/40 p-3">
+                            <dt class="text-xs text-muted-color">{{ 'integration.dataforseo.citations.cost' | transloco }}</dt>
+                            <dd class="m-0 mt-1 text-lg font-semibold tabular-nums">{{ usd().format(result.cost_usd) }}</dd>
+                        </div>
+                    </dl>
+                    } @if (promptResult) {
+                    <div class="grid min-w-0 gap-2 rounded-md bg-emphasis/30 p-3" role="status">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-color">
+                            <span>{{ 'integration.dataforseo.prompts.found' | transloco: { count: promptResult.prompts.length, total: promptResult.total_count } }}</span>
+                            <span class="font-medium tabular-nums">{{ 'integration.dataforseo.citations.cost' | transloco }}: {{ usd().format(promptResult.cost_usd) }}</span>
+                        </div>
+                        @if (!promptResult.prompts.length) {
+                        <p class="m-0 text-muted-color">{{ 'integration.dataforseo.prompts.empty' | transloco }}</p>
+                        }
+                    </div>
+                    }
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        @if (result) {
+                        <app-report-export [label]="'common.reportExport.top' | transloco" [disabled]="!!busy" (local)="exportCitations($event)" />
+                        } @else {
+                        <span class="text-xs text-muted-color">{{ 'integration.dataforseo.citations.estimateShort' | transloco: { cost: usd().format(0.101) } }}</span>
+                        }
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button pButton type="button" class="min-h-11 max-w-full whitespace-normal" severity="secondary" [outlined]="true" [disabled]="checking" [loading]="busy === 'prompts'" (click)="reviewPrompts(true)">
+                                {{ 'integration.dataforseo.prompts.review' | transloco }}
+                            </button>
+                            <button #reviewButton pButton type="button" class="min-h-11 max-w-full whitespace-normal" [disabled]="checking" [loading]="busy === 'citations'" aria-describedby="dataforseo-selection" (click)="reviewCitations(true)">
+                                {{ 'integration.dataforseo.citations.review' | transloco }}
+                            </button>
+                        </div>
+                    </div>
+                    }
+                </div>
+                } } } @else {
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <span class="text-muted-color">{{ 'integration.dataforseo.markets.hint' | transloco }}</span>
+                    <button pButton type="button" class="min-h-11" severity="secondary" [outlined]="true" (click)="loadMarkets()">{{ 'integration.dataforseo.markets.load' | transloco }}</button>
+                </div>
+                } @if (citationFailed()) {
+                <p-message severity="warn" role="alert">{{ 'integration.dataforseo.citations.failed' | transloco }}</p-message>
+                }
+            </div>
+        </app-settings-card>
+
+        @if (historySite(); as site) {
+        <app-settings-card titleId="dataforseo-history-heading" icon="pi pi-history" [title]="'integration.dataforseo.history.title' | transloco" [subtitle]="'integration.dataforseo.history.subtitle' | transloco: { domain: site.domain }">
+            <div settings-card-header class="flex min-w-0 flex-wrap items-center gap-2">
+                @if (history()?.snapshots?.length) {
+                <app-report-export [label]="'common.reportExport.top' | transloco" [disabled]="historyLoading()" (local)="exportHistory($event)" />
+                }
+                <button pButton type="button" class="min-h-11" severity="secondary" [outlined]="true" [loading]="historyLoading()" (click)="retryHistory()">{{ 'common.actions.refresh' | transloco }}</button>
+            </div>
+
+            <div settings-card-body class="flex min-w-0 flex-col gap-3 text-sm leading-relaxed" [attr.aria-busy]="historyLoading()">
+                @if (historyLoading() && !history()) {
+                <div role="status" class="flex items-center gap-2 text-muted-color">
+                    <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
+                    <span>{{ 'common.loading' | transloco }}</span>
+                </div>
+                } @else if (historyError()) {
+                <p-message severity="error" role="alert">{{ 'integration.dataforseo.history.error' | transloco }}</p-message>
+                } @else if (history(); as report) { @if (report.snapshots.length) {
+                <ul class="m-0 list-none divide-y divide-surface-200 dark:divide-surface-700 p-0" data-testid="dataforseo-history-list">
+                    @for (row of report.snapshots; track row.captured_at + ':' + row.platform + ':' + row.location_code + ':' + row.language_code) {
+                    <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+                        <div class="grid min-w-0 gap-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <p-tag severity="secondary">
+                                    <span class="inline-flex items-center gap-1.5">
+                                        <img [src]="row.platform === 'google' ? 'icons/social-auth/google.svg' : 'icons/brands/openai.svg'" class="size-3.5 shrink-0 object-contain" width="14" height="14" alt="" draggable="false" />
+                                        <span>{{ (row.platform === 'google' ? 'integration.dataforseo.markets.google' : 'integration.dataforseo.markets.chatGPT') | transloco }}</span>
+                                    </span>
+                                </p-tag>
+                                <span class="font-medium">{{ snapshotMarketLabel(row) }}</span>
+                            </div>
+                            <span class="text-xs text-muted-color"><time [attr.datetime]="row.captured_at">{{ row.captured_at | translocoDate: { dateStyle: 'medium', timeStyle: 'short' } }}</time></span>
+                        </div>
+                        @if (row.no_data || row.mentions === null || row.ai_search_volume === null) {
+                        <p-tag severity="secondary" [value]="'integration.dataforseo.citations.noData' | transloco" />
+                        } @else {
+                        <dl class="m-0 flex flex-wrap gap-x-5 gap-y-1 tabular-nums">
+                            <div>
+                                <dt class="text-xs text-muted-color">{{ 'integration.dataforseo.citations.mentions' | transloco }}</dt>
+                                <dd class="m-0 font-semibold">{{ row.mentions | translocoDecimal }}</dd>
+                            </div>
+                            <div>
+                                <dt class="text-xs text-muted-color">{{ 'integration.dataforseo.citations.volume' | transloco }}</dt>
+                                <dd class="m-0 font-semibold">{{ row.ai_search_volume | translocoDecimal }}</dd>
+                            </div>
+                        </dl>
+                        }
+                    </li>
+                    }
+                </ul>
+                <p class="m-0 text-xs text-muted-color">{{ 'integration.dataforseo.history.note' | transloco }}</p>
+                } @else {
+                <p class="m-0 text-muted-color">{{ 'integration.dataforseo.history.empty' | transloco: { domain: site.domain } }}</p>
+                } }
+            </div>
+        </app-settings-card>
+
+        @if (savedPrompts().length) {
+        <app-settings-card titleId="dataforseo-prompts-heading" icon="pi pi-comments" [title]="'integration.dataforseo.prompts.title' | transloco" [subtitle]="'integration.dataforseo.prompts.subtitle' | transloco: { domain: site.domain }">
+            <div settings-card-header class="flex min-w-0 flex-wrap items-center gap-2">
+                <app-report-export [label]="'common.reportExport.top' | transloco" [disabled]="historyLoading()" (local)="exportPrompts($event)" />
+            </div>
+            <div settings-card-body class="flex min-w-0 flex-col gap-3 text-sm leading-relaxed">
+                <ul class="m-0 list-none divide-y divide-surface-200 dark:divide-surface-700 p-0" data-testid="dataforseo-prompts-list">
+                    @for (row of savedPrompts(); track row.captured_at + ':' + row.platform + ':' + row.question) {
+                    <li class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3">
+                        <div class="grid min-w-0 flex-1 gap-1">
+                            <p class="m-0 font-medium">{{ row.question }}</p>
+                            <div class="flex flex-wrap items-center gap-2 text-xs text-muted-color">
+                                <p-tag severity="secondary">
+                                    <span class="inline-flex items-center gap-1.5">
+                                        <img [src]="row.platform === 'google' ? 'icons/social-auth/google.svg' : 'icons/brands/openai.svg'" class="size-3 shrink-0 object-contain" width="12" height="12" alt="" draggable="false" />
+                                        <span>{{ (row.platform === 'google' ? 'integration.dataforseo.markets.google' : 'integration.dataforseo.markets.chatGPT') | transloco }}</span>
+                                    </span>
+                                </p-tag>
+                                @if (row.cited_url) {
+                                <a [href]="row.cited_url" target="_blank" rel="noopener noreferrer" class="truncate text-primary hover:underline">{{ row.cited_url }}</a>
+                                }
+                            </div>
+                        </div>
+                        <div class="text-right tabular-nums">
+                            <span class="block text-xs text-muted-color">{{ 'integration.dataforseo.citations.volume' | transloco }}</span>
+                            <span class="font-semibold">{{ row.ai_search_volume | translocoDecimal }}</span>
+                        </div>
+                    </li>
+                    }
+                </ul>
+            </div>
+        </app-settings-card>
+        } } }
+    </div>
     }
 </app-page-frame>

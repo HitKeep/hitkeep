@@ -1,8 +1,8 @@
 <section class="transfer-grid" [attr.aria-label]="'importExport.export.title' | transloco">
-    <div class="space-y-4">
+    <div class="min-w-0 space-y-4">
         <div class="transfer-panel space-y-5">
             <h2>{{ "importExport.export.scopeTitle" | transloco }}</h2>
-            <div class="scope-switch" role="group" [attr.aria-label]="'importExport.export.scope' | transloco">
+            <div class="transfer-segment" role="group" [attr.aria-label]="'importExport.export.scope' | transloco">
                 <button type="button" [attr.aria-pressed]="!account()" [disabled]="busy()" (click)="chooseScope(false)">{{ "importExport.export.oneSite" | transloco }}</button>
                 <button type="button" [attr.aria-pressed]="account()" [disabled]="busy()" (click)="chooseScope(true)">{{ "importExport.export.account" | transloco }}</button>
             </div>
@@ -26,7 +26,13 @@
                 <div class="transfer-options" role="radiogroup" aria-labelledby="format-title">
                     @for (choice of formats; track choice.id) {
                     <label class="transfer-choice" [class.selected]="choice.id === format()" [for]="'format-' + choice.id">
+                        @if (choice.iconSrc) {
+                        <span class="transfer-brand-icon" aria-hidden="true">
+                            <img [src]="choice.iconSrc" width="22" height="22" alt="" draggable="false" />
+                        </span>
+                        } @else {
                         <i class="pi transfer-icon" [class]="choice.icon" aria-hidden="true"></i>
+                        }
                         <span>
                             <strong>{{ ("common.exportFormats." + choice.id) | transloco }}</strong>
                             <small>{{ ("importExport.export.uses." + choice.id) | transloco }}</small>
@@ -45,19 +51,24 @@
         </div>
         @if (duckdb(); as url) {
         <a class="transfer-link" [href]="url" download>
-            <i class="pi pi-database transfer-icon" aria-hidden="true"></i>
+            <span class="transfer-brand-icon" aria-hidden="true">
+                <img src="icons/brands/duckdb.svg" width="22" height="22" alt="" draggable="false" />
+            </span>
             <span><strong>{{ "importExport.export.duckdb" | transloco }}</strong><small>{{ "importExport.export.offline" | transloco: { site: site()?.domain } }}</small></span>
             <i class="pi pi-download" aria-hidden="true"></i>
         </a>
         }
     </div>
-    <aside class="transfer-side space-y-4">
+    <aside class="transfer-side min-w-0 space-y-4">
         <section class="transfer-panel space-y-5" aria-live="polite">
             <h2>{{ "importExport.export.summary" | transloco }}</h2>
             @if (account() || site()) {
-            <div class="flex items-center gap-3">
+            <div class="flex min-w-0 items-center gap-3">
                 <i class="pi pi-file-export transfer-icon" aria-hidden="true"></i>
-                <span><small>{{ "importExport.export.suggested" | transloco }}</small><strong>{{ filename() }}</strong></span>
+                <div class="min-w-0 flex-1">
+                    <small>{{ "importExport.export.suggested" | transloco }}</small>
+                    <strong class="block font-mono text-[0.8125rem] font-semibold leading-snug [overflow-wrap:anywhere]">{{ filename() }}</strong>
+                </div>
             </div>
             <dl class="transfer-divider">
                 <dt>{{ "importExport.export.scope" | transloco }}</dt>

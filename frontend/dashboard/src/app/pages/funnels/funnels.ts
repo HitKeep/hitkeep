@@ -28,6 +28,10 @@ import { HITKEEP_CHART_PALETTE } from '@core/charts/hitkeep-chart-options';
 import { CompactDurationPipe } from '@core/i18n/compact-duration.pipe';
 import { formatCompactDuration, localeForLanguage } from '@core/i18n/duration-format';
 import { injectActiveLang } from '@core/i18n/active-lang';
+import { browserIconUrl } from '@core/i18n/browser-utils';
+import { countryFlagUrl } from '@core/i18n/flag-utils';
+import { SiteFavicon } from '@features/sites/components/site-favicon';
+import { AIAgentIconsService } from '@services/ai-agent-icons.service';
 import { CopyControl } from '@components/copy-control/copy-control';
 import { dialogCancelButton, dialogDangerButton } from '@components/dialog-actions/dialog-actions';
 import { SetupCallout } from '@components/setup-callout/setup-callout';
@@ -73,6 +77,7 @@ import { EmbedService } from '@services/embed.service';
         ProgressBarModule,
         RouterLink,
         SelectModule,
+        SiteFavicon,
         KpiComparisonCards,
         PageState,
         SetupCallout,
@@ -530,6 +535,26 @@ export class Funnels {
                 }
             });
     }
+    private readonly aiAgentIcons = inject(AIAgentIconsService);
+    protected readonly browserIconUrl = browserIconUrl;
+    protected readonly countryFlagUrl = countryFlagUrl;
+
+    protected segmentFaviconDomain(dimension: FunnelBreakdownDimension | '' | undefined, value: string): string | null {
+        if (!value) return null;
+        if (dimension === 'ai_source') return this.aiAgentIcons.referrerIconHost(value);
+        if (dimension === 'entry_source') {
+            const trimmed = value.trim();
+            if (!trimmed || trimmed.toLowerCase() === 'direct' || trimmed.toLowerCase() === '(direct)' || /\s/.test(trimmed)) return null;
+            try {
+                const host = new URL(trimmed.includes('://') ? trimmed : `https://${trimmed}`).hostname;
+                return host.includes('.') ? host : null;
+            } catch {
+                return null;
+            }
+        }
+        return null;
+    }
+
     protected selectBreakdown(dimension: FunnelBreakdownDimension | '' | null) {
         const next = dimension ?? '';
         this.breakdown.set(next);

@@ -285,7 +285,7 @@ func (a *App) ComposeEnvironment(variant Variant) []string {
 	for key, value := range variant.Environment {
 		values[key] = replaceDefaultPorts(value, a.workspace.Ports)
 	}
-	values["HITKEEP_JWT_SECRET"] = "dev-workspace-" + a.workspace.ID
+	values["HITKEEP_JWT_SECRET"] = "hitkeep-dev-workspace-" + a.workspace.ID
 	environment := make([]string, 0, len(values))
 	for key, value := range values {
 		environment = append(environment, key+"="+value)

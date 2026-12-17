@@ -83,7 +83,7 @@
                 }
             </div>
             } @for (site of rows(); track site.id) {
-            <div class="flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-surface py-3">
+            <div class="-mx-2 flex min-h-13 flex-wrap items-center justify-between gap-3 rounded-md border-b border-surface px-2 py-2.5 transition-colors last:border-b-0 hover:bg-emphasis/30">
                 <div class="flex min-w-0 flex-1 items-center gap-3">
                     @if (review()) {
                     <p-checkbox [inputId]="'migrate-' + site.id" [value]="site.id" [(ngModel)]="selected" [disabled]="busy() || !allowed(site)" />
@@ -122,12 +122,12 @@
     <aside class="transfer-side space-y-4">
         <section class="transfer-panel space-y-4">
             <h2>{{ (inbound() ? "importExport.import.destination" : "importExport.import.source") | transloco }}</h2>
-            <div class="flex items-center gap-3">
+            <div class="flex min-w-0 items-center gap-3">
                 <i class="pi pi-users transfer-icon" aria-hidden="true"></i>
-                <span>
-                    <strong>{{ team()?.name }}</strong>
-                    <small>{{ host }} @if (cloud()?.region; as region) { · {{ region }} }</small>
-                </span>
+                <div class="min-w-0 flex-1">
+                    <strong class="block truncate">{{ team()?.name }}</strong>
+                    <small class="truncate">{{ host }} @if (cloud()?.region; as region) { · {{ region }} }</small>
+                </div>
             </div>
             @if (info.retention_days > 0 && inbound()) {
             <small>{{ "importExport.migration.days" | transloco: { days: count(info.retention_days) } }}</small>

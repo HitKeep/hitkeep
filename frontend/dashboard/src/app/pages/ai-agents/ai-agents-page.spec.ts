@@ -142,6 +142,12 @@ describe('AIAgentsPage', () => {
         for (const request of httpMock.match((candidate) => candidate.url === '/api/ai-agents')) {
             request.flush({ agents: [], ai_referrers: [] });
         }
+        for (const request of httpMock.match((candidate) => candidate.url.endsWith('/dataforseo/citations'))) {
+            request.flush({ snapshots: [], truncated: false });
+        }
+        for (const request of httpMock.match((candidate) => candidate.url.endsWith('/dataforseo/prompts'))) {
+            request.flush({ prompts: [] });
+        }
         flushSetupState(httpMock, 'site-1');
         flushAnnotations(httpMock);
     }
@@ -678,7 +684,7 @@ describe('AIAgentsPage', () => {
         const summary = page.querySelector('[data-testid="ai-visibility-stat-group-correlation"]')!;
         const guidance = page.querySelector('[data-testid="ai-visibility-fetch-depth"]')!;
         const values = (parent: Element, selector: string) => Array.from(parent.querySelectorAll(selector), (node) => node.textContent?.trim());
-        expect(card.querySelector('p-tab')?.textContent?.trim()).toBe('AI referral visits by path');
+        expect(card.querySelector('[role="tab"]')?.textContent?.trim()).toBe('AI referral visits by path');
         expect(values(card, '.metric-list__label')).toEqual(['/guide', '/docs', '/other']);
         expect(values(card, '.metric-list__value')).toEqual(['3', '2', '0']);
         expect(card.querySelector('.metric-list__share')).toBeNull();
@@ -695,7 +701,7 @@ describe('AIAgentsPage', () => {
 
         TestBed.inject(TranslocoService).setActiveLang('de');
         await fixture.whenStable();
-        expect(card.querySelector('p-tab')?.textContent?.trim()).toBe('KI-Verweisbesuche je Pfad');
+        expect(card.querySelector('[role="tab"]')?.textContent?.trim()).toBe('KI-Verweisbesuche je Pfad');
         expect(summary.textContent).toContain('Passende Besuche');
         expect(guidance.textContent).toContain(de.aiAgents.fetchDepth.note);
         expect(values(card, '.metric-list__value')).toEqual(['3', '2', '0']);

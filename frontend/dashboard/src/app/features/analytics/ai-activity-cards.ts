@@ -101,7 +101,7 @@ export function buildAIActivityCardGroups({ transloco, report, isLoading, active
         {
             id: 'by-category',
             label: transloco.translate('aiAgents.groups.byCategory'),
-            icon: 'pi-android',
+            icon: 'pi-th-large',
             // While the report loads every category stays visible to avoid layout
             // shift; afterwards only the ones with traffic keep a card.
             cards: AI_CATEGORY_ORDER.map((category) => ({
@@ -127,6 +127,7 @@ export function buildAIActivityCardGroups({ transloco, report, isLoading, active
                               icon: 'pi-sitemap',
                               data: report?.top_families ?? [],
                               isLoading,
+                              aiIconKind: 'family' as const,
                               isRowClickable: false,
                               showProvenance: true
                           },

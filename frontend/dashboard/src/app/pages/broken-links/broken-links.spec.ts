@@ -74,7 +74,7 @@ describe('BrokenLinksPage', () => {
         await Promise.resolve();
         TestBed.tick();
         expect(fixture.nativeElement.querySelector('app-setup-callout')).toBeNull();
-        const clear = fixture.nativeElement.querySelector('app-empty-state button');
+        const clear = fixture.nativeElement.querySelector('app-page-state button');
         expect(clear).toBeTruthy();
         clear.click();
         TestBed.tick();

@@ -13,6 +13,7 @@ import { ShareService } from '@services/share.service';
 interface SidebarItem {
     labelKey: string;
     icon: string;
+    iconSrc?: string;
     routerLink?: string;
     shareRouterLink?: string;
     url?: string;
@@ -122,6 +123,7 @@ export class SidebarMenuService {
         return {
             label: this.transloco.translate(item.labelKey),
             icon: item.icon,
+            state: item.iconSrc ? { iconSrc: item.iconSrc } : undefined,
             routerLink,
             url: item.url,
             target: item.target,
@@ -204,7 +206,13 @@ export class SidebarMenuService {
                 visible: notShare,
                 items: [
                     { labelKey: 'assistants.title', icon: 'pi pi-sparkles', routerLink: '/integration/assistants' },
-                    { labelKey: 'integration.dataforseo.title', icon: 'pi pi-database', routerLink: '/integration/dataforseo', visible: () => this.access.canAdministerActiveTeam(TEAM_CAPABILITIES.manageIntegrations) },
+                    {
+                        labelKey: 'integration.dataforseo.title',
+                        icon: 'pi pi-database',
+                        iconSrc: 'icons/brands/dataforseo.png',
+                        routerLink: '/integration/dataforseo',
+                        visible: () => this.access.canAdministerActiveTeam(TEAM_CAPABILITIES.manageIntegrations)
+                    },
                     { labelKey: 'nav.importExport', icon: 'pi pi-sync', routerLink: '/import-export' },
                     {
                         labelKey: 'nav.apiClients',

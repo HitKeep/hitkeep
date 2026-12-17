@@ -759,8 +759,28 @@
             "empty": "Er zijn geen importeurs beschikbaar voor deze site."
         },
         "ga4": {
+            "oauth": {
+                "providerSubtitle": "Google OAuth · of ga4-views-v1.json",
+                "title": "Direct importeren via Google Analytics",
+                "description": "Koppel je Google-account (alleen-lezen) om een GA4-property te kiezen en historisch verkeer, pagina’s, bronnen, landen, browsers en apparaten in HitKeep te importeren.",
+                "connected": "Google gekoppeld",
+                "notConfigured": "Google OAuth is nog niet geconfigureerd op deze HitKeep-instantie. Gebruik de offline CLI-momentopname hieronder of stel HITKEEP_GOOGLE_ANALYTICS_CLIENT_ID / HITKEEP_GOOGLE_SEARCH_CONSOLE_CLIENT_ID in.",
+                "connect": "Doorgaan met Google",
+                "disconnect": "Google ontkoppelen",
+                "property": "GA4-property",
+                "propertyPlaceholder": "Selecteer een GA4-property",
+                "host": "Hostnaamfilter (optioneel)",
+                "allHosts": "Alle hostnamen in property",
+                "from": "Startdatum",
+                "to": "Einddatum",
+                "overlapNote": "Dagen waarop HitKeep al live verkeer heeft, worden automatisch overgeslagen om dubbeltelling te voorkomen. Je tijdelijke Google-toegangstoken blijft in het geheugen en wordt nooit op schijf opgeslagen.",
+                "start": "Importeren uit GA4",
+                "offlineFallback": "Of upload een offline CLI-momentopname ({{file}})",
+                "callbackError": "De Google-autorisatie is niet voltooid. Probeer opnieuw te koppelen."
+            },
             "separate": "GA4-webweergaven blijven in deze geschiedenis. De rapporten, bezoekers, sessies en het bouncepercentage van HitKeep blijven ongewijzigd.",
             "prepare": "Maak een momentopname met de HitKeep-CLI",
+            "agentPrompt": "Help mij historische Google Analytics 4-webweergaven voor {{ domain }} in HitKeep te importeren volgens {{ docsUrl }}. HitKeep gebruikt geen browser-Google-OAuth voor GA4 zodat Google Analytics-inloggegevens en API-quotum buiten de HitKeep-server blijven en GA4-webweergaven in een aparte geschiedenis buiten HitKeep-rapporten blijven. Begeleid mij bij het maken of vinden van een lokale JSON-sleutel voor een Google Cloud Viewer-serviceaccount met de Google Analytics Data API ingeschakeld, stel {{ variable }} in op dat pad, voer `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` uit (1–31 dagen inclusief met een einddatum van minstens acht dagen geleden), voer opnieuw uit met `--export-dir <PRIVATE_DIR>` om {{ file }} te schrijven en upload alleen {{ file }} in HitKeep Import (upload nooit het Google-sleutelbestand).",
             "preview": "Stel op je computer {{variable}} in op het pad naar de sleutel van je serviceaccount. Vervang de property-ID en webstream-ID, de exacte hostnaam, de tijdzone van de property en de datums in het voorbeeld. Kies 1–31 dagen met een einddatum van minstens acht dagen geleden.",
             "export": "Controleer de voorvertoning en voer de opdracht opnieuw uit met {{flag}} voor een bestaande privémap. Beide opdrachten gebruiken Google API-quotum.",
             "choose": "Controleer de bewaartermijn van de website. Upload alleen {{file}}. Upload nooit je Google-sleutel.",
@@ -987,7 +1007,8 @@
             "delete": "Verwijderen",
             "archive": "Archive",
             "remove": "Verwijderen",
-            "otherFormats": "Andere formaten"
+            "otherFormats": "Andere formaten",
+            "exportTsv": "TSV exporteren"
         },
         "yes": "Ja",
         "no": "Nee",
@@ -1245,6 +1266,27 @@
             "names": "Gebeurtenisnamen exporteren",
             "steps": "Trechterstappen exporteren",
             "transactions": "Transacties exporteren"
+        },
+        "all": "Alle",
+        "cardLayout": {
+            "dragTooltip": "Sleep om te sorteren · Pijltoetsen om te verplaatsen",
+            "dragAria": "Kaart {{card}} verplaatsen",
+            "reset": "Indeling resetten",
+            "moved": "{{card}} verplaatst naar positie {{position}} van {{total}}.",
+            "resetDone": "Kaartindeling teruggezet naar standaard.",
+            "saveError": "Kon de kaartvolgorde niet opslaan. Probeer het opnieuw.",
+            "viewAll": "Alles bekijken",
+            "moveLeft": "Kaart naar links",
+            "moveRight": "Kaart naar rechts",
+            "switchMetricAria": "Metriek voor {{group}} wisselen",
+            "width": "Kaartbreedte",
+            "spanThird": "1/3 breedte",
+            "spanHalf": "1/2 breedte",
+            "spanTwoThirds": "2/3 breedte",
+            "spanFull": "Volledige breedte",
+            "resizeTooltip": "Klik of sleep om formaat te wijzigen",
+            "resizeAria": "Formaat van {{card}} wijzigen ({{size}})",
+            "resized": "{{card}} gewijzigd naar {{size}}."
         }
     },
     "dashboard": {
@@ -3912,7 +3954,8 @@
             "errorPaths": "Belangrijkste foutpaden"
         },
         "provenance": {
-            "hint": "getrackt {{tracked}} · logs {{fetched}}"
+            "hint": "getrackt {{tracked}} · logs {{fetched}}",
+            "badge": "+{{fetched}} logs"
         },
         "enrich": {
             "title": "Crawler-fetchtracking instellen",
@@ -3956,6 +3999,11 @@
                 "success": "Exportdownload gestart.",
                 "error": "Kan AI-ophaalgegevens niet exporteren. Probeer het opnieuw."
             }
+        },
+        "citations": {
+            "empty": "Koppel DataForSEO om te zien hoe vaak ChatGPT en Google AI Overviews {{domain}} vermelden.",
+            "manage": "DataForSEO beheren",
+            "connect": "DataForSEO instellen"
         },
         "noSiteDescription": "Selecteer een site om AI-agentverkeer te bekijken.",
         "views": {
@@ -4027,7 +4075,7 @@
             "disconnected": "Niet verbonden",
             "unavailable": "Niet beschikbaar",
             "verified": "Laatst geverifieerd",
-            "scope": "HitKeep gebruikt deze koppeling alleen voor zichtbaarheid en bronvermeldingen in AI-antwoorden. Testen, opslaan en markten laden is gratis. Deze inloggegevens geven toegang tot alle API’s van DataForSEO.",
+            "scope": "HitKeep gebruikt deze koppeling alleen voor DataForSEO AI Optimization: AI-vermeldingen, geciteerde prompts en AI-zoekvolume voor zoekwoorden. Testen, opslaan en markten laden is gratis. Deze inloggegevens geven toegang tot alle API’s van DataForSEO.",
             "instructions": "Kopieer de API-inloggegevens uit ‘API Access’. Je account heeft een ander wachtwoord.",
             "signup": "Een DataForSEO-account aanmaken",
             "commission": "HitKeep kan een commissie ontvangen als je je hier aanmeldt en een aankoop doet.",
@@ -4046,11 +4094,22 @@
             "removed": "Verbinding verwijderd uit HitKeep.",
             "unreadable": "HitKeep kan deze gegevens niet lezen. Laat je beheerder HITKEEP_JWT_SECRET controleren voordat je de koppeling verbreekt. Een wijziging raakt andere teams. Bij het verbreken worden de opgeslagen gegevens van dit team verwijderd.",
             "cloudUnreadable": "HitKeep kan de opgeslagen inloggegevens niet lezen. Neem contact op met HitKeep-support. Als je de verbinding verbreekt, verwijder je de lokale verbinding en herstel je de sleutel niet.",
+            "onboarding": {
+                "intro": "Volg AI-vermeldingen, zie welke prompts je pagina’s citeren in ChatGPT en Google AI Overviews en verrijk Search Console-zoekopdrachten met AI-zoekvolume. Opgeslagen controles blijven beschikbaar in HitKeep, Ask AI en MCP zonder extra kosten.",
+                "step1Title": "Maak een DataForSEO-account aan (optioneel)",
+                "step1Body": "DataForSEO werkt met betalen naar gebruik zonder maandelijks abonnement. De verbinding testen en markten laden zijn gratis; elke bevestigde vermeldingscontrole kost ongeveer {{cost}}, en controles voor geciteerde prompts en AI-zoekvolume worden per bevestigde aanvraag berekend.",
+                "step2Title": "Kopieer je API-inloggegevens",
+                "step3Title": "{{team}} koppelen"
+            },
             "markets": {
                 "load": "Markten laden",
                 "hide": "Markten verbergen",
                 "hint": "Controleer de beschikbaarheid van Google AI Overviews en ChatGPT zonder sitegegevens te delen.",
                 "title": "Ondersteunde markten en platforms",
+                "label": "Markt (regio en taal)",
+                "placeholder": "Kies een regio en taal",
+                "platformLabel": "AI-platform",
+                "loading": "Ondersteunde markten laden…",
                 "search": "Zoeken op regio of taal",
                 "count": "{{shown}} van {{total}} getoond",
                 "empty": "Geen overeenkomende markten.",
@@ -4076,6 +4135,8 @@
                 "invalid": "Er is geen betaalde aanvraag verstuurd. Controleer de markt en gebruik een openbaar domein van maximaal 63 tekens zonder www.",
                 "title": "AI-bronvermeldingen",
                 "hint": "Kies een markt en platform voor {{domain}}. Controleer de kosten voor je de aanvraag verstuurt.",
+                "noSiteHint": "Selecteer een site die je beheert om een betaalde controle uit te voeren.",
+                "estimateShort": "Geschatte kosten: ongeveer {{cost}} per bevestigde controle.",
                 "review": "Betaalde aanvraag bekijken",
                 "estimate": "DataForSEO ontvangt het domein, de regio, de taal en het platform. Een aanvraag kost ongeveer {{cost}}. De prijs kan variëren.",
                 "pricing": "Tarieven van DataForSEO",
@@ -4084,6 +4145,56 @@
                 "volume": "Geschat AI-zoekvolume",
                 "cost": "Kosten van de aanvraag",
                 "failed": "We konden het resultaat niet verifiëren. Er kunnen kosten in rekening zijn gebracht. Controleer je DataForSEO-account voordat je het opnieuw probeert."
+            },
+            "history": {
+                "title": "Recent opgeslagen controles",
+                "subtitle": "Opgeslagen AI-bronvermeldingen voor {{domain}} (afgelopen 90 dagen).",
+                "empty": "Nog geen opgeslagen controles voor {{domain}}. Voer hierboven je eerste controle uit.",
+                "error": "Kan opgeslagen controles niet laden.",
+                "note": "Het lezen van opgeslagen controles neemt geen contact op met DataForSEO en kost niets. Er worden tot 100 controles per site 90 dagen bewaard."
+            },
+            "prompts": {
+                "title": "Geciteerde AI-prompts",
+                "subtitle": "Vragen waarbij AI-platformen {{domain}} citeerden (afgelopen 90 dagen).",
+                "review": "Geciteerde prompts controleren",
+                "saved": "Sitekijkers kunnen opgeslagen prompts van de afgelopen 90 dagen bekijken. Ruwe LLM-antwoorden worden niet opgeslagen.",
+                "estimate": "Haalt tot {{limit}} veelgeciteerde prompts op voor dit domein, deze markt en dit platform. Eén aanvraag kost ongeveer {{cost}}. Prijzen kunnen variëren.",
+                "confirm": "Prompt-opzoeking bevestigen",
+                "found": "{{count}} van {{total}} overeenkomende prompts opgeslagen.",
+                "empty": "Geen geciteerde prompts gevonden voor deze markt en dit platform.",
+                "zeroClicks": "Geciteerd · 0 klikken"
+            },
+            "keywordVolume": {
+                "action": "AI-volume verrijken",
+                "column": "AI-volume",
+                "notConnected": "Koppel DataForSEO om Search Console-zoekopdrachten te verrijken met het geschatte maandelijkse AI-zoekvolume.",
+                "estimate": "Na bevestiging stuurt HitKeep {{count}} Search Console-zoekopdrachten en de gekozen locatie en taal naar DataForSEO. Geschatte kosten {{cost}}.",
+                "confirm": "AI-volume-opzoeking bevestigen",
+                "done": "AI-zoekvolume bijgewerkt (aanvraagkosten: {{cost}}).",
+                "squeezeOnly": "Alleen AI-druk",
+                "squeeze": "AI-druk"
+            },
+            "island": {
+                "title": "AI-zichtbaarheid en zoekvraag",
+                "citationsTitle": "Waar AI je citeert",
+                "citationsEmpty": "Voer een citatie- of promptcontrole uit bij AI-agenten om te zien waar ChatGPT en Google AI deze site citeren.",
+                "filteredPath": "Gefilterd op {{path}}",
+                "noPathPrompts": "Nog geen opgeslagen AI-prompts citeren dit pad.",
+                "queriesTitle": "AI-zoekvolume per zoekopdracht",
+                "queriesEmpty": "Verrijk Search Console-zoekopdrachten met AI-zoekvolume om hier 12-maandentrends te volgen."
+            },
+            "inline": {
+                "updateCheck": "Controle bijwerken",
+                "notConnected": "Koppel DataForSEO om hier betaalde citatie- of promptcontroles uit te voeren.",
+                "checkType": "Type controle",
+                "typeCitations": "Citatie-aantallen (~{{cost}})",
+                "typePrompts": "Top 10 geciteerde prompts (~{{cost}})",
+                "disclosure": "HitKeep brengt nooit automatisch kosten in rekening. Controleer het doel en bevestig één betaalde aanvraag.",
+                "citationsDone": "Citatiemomentopname opgeslagen (kosten: {{cost}}).",
+                "promptsDone": "{{count}} geciteerde prompts opgeslagen (kosten: {{cost}})."
+            },
+            "landings": {
+                "citedTitle": "Geciteerd in {{count}} AI-antwoorden"
             }
         },
         "webhooks": {

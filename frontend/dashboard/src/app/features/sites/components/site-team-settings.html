@@ -39,17 +39,8 @@
 </app-crud-dialog>
 <div class="site-settings-stack">
     @if (canManageTeam() && availableTransferTeams().length) {
-    <section class="site-settings-card">
-        <header class="site-settings-card__header">
-            <div class="site-settings-card__title-row">
-                <span class="site-settings-card__icon"><i class="pi pi-arrow-right-arrow-left" aria-hidden="true"></i></span>
-                <div>
-                    <h3>{{ 'sites.team.transfer.title' | transloco }}</h3>
-                    <p>{{ 'sites.team.transfer.description' | transloco }}</p>
-                </div>
-            </div>
-        </header>
-        <div class="site-settings-card__body">
+    <app-settings-card [title]="'sites.team.transfer.title' | transloco" [subtitle]="'sites.team.transfer.description' | transloco" icon="pi pi-arrow-right-arrow-left">
+        <div settings-card-body class="grid gap-4">
             @if (transferSuccessKey(); as key) {
             <p-message severity="success" [text]="key | transloco" />
             } @if (transferErrorKey(); as key) {
@@ -68,29 +59,20 @@
                 />
             </div>
         </div>
-        <footer class="site-settings-card__footer">
-            <p-button
-                styleClass="site-settings-action-btn"
-                [label]="'sites.team.transfer.action' | transloco"
-                icon="pi pi-arrow-right-arrow-left"
-                [loading]="isTransferring()"
-                [disabled]="isTransferring() || transferForm().invalid()"
-                (onClick)="transferSite()"
-            />
-        </footer>
-    </section>
+        <p-button
+            settings-card-footer
+            styleClass="site-settings-action-btn"
+            [label]="'sites.team.transfer.action' | transloco"
+            icon="pi pi-arrow-right-arrow-left"
+            [loading]="isTransferring()"
+            [disabled]="isTransferring() || transferForm().invalid()"
+            (onClick)="transferSite()"
+        />
+    </app-settings-card>
     }
 
-    <section class="site-settings-card">
-        <header class="site-settings-card__header">
-            <div class="site-settings-card__title-row">
-                <span class="site-settings-card__icon"><i class="pi pi-users" aria-hidden="true"></i></span>
-                <div>
-                    <h3>{{ 'sites.settings.tabs.access' | transloco }}</h3>
-                </div>
-            </div>
-        </header>
-        <div class="site-settings-card__body">
+    <app-settings-card [title]="'sites.settings.tabs.access' | transloco" icon="pi pi-users">
+        <div settings-card-body class="grid gap-4">
             @if (memberSuccessKey(); as key) {
             <p-message severity="success" [text]="key | transloco" />
             } @if (memberErrorKey() && !isAddMemberDialogVisible()) {
@@ -116,5 +98,5 @@
                 </ng-template>
             </app-table>
         </div>
-    </section>
+    </app-settings-card>
 </div>

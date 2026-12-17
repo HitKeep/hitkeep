@@ -58,6 +58,7 @@
                     @for (guide of setupGuides; track guide.url) {
                     <li>
                         <a pButton [outlined]="true" severity="secondary" size="small" [href]="guide.url" target="_blank" rel="noopener noreferrer">
+                            <img [src]="guide.iconSrc" class="size-4 shrink-0 object-contain" width="16" height="16" alt="" draggable="false" />
                             <span pButtonLabel>{{ guide.label | transloco }}</span><i pButtonIcon class="pi pi-external-link" aria-hidden="true"></i>
                         </a>
                     </li>
@@ -80,7 +81,7 @@
                         ><span pButtonLabel>{{ 'assistants.skillsGuide' | transloco }}</span><i pButtonIcon class="pi pi-external-link" aria-hidden="true"></i
                     ></a>
                     <a pButton [outlined]="true" severity="secondary" size="small" [href]="skillsRepoUrl" target="_blank" rel="noopener noreferrer"
-                        ><span pButtonLabel>{{ 'assistants.skillsRepo' | transloco }}</span><i pButtonIcon class="pi pi-external-link" aria-hidden="true"></i
+                        ><app-social-provider-icon provider="github" /><span pButtonLabel>{{ 'assistants.skillsRepo' | transloco }}</span><i pButtonIcon class="pi pi-external-link" aria-hidden="true"></i
                     ></a>
                 </div>
                 <div class="grid gap-2 border-t border-surface pt-3">

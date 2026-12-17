@@ -1,0 +1,147 @@
+@if (visible()) {
+<section
+    [class]="section() === 'all' ? (framed() ? 'mt-6 grid gap-4 lg:grid-cols-2' : 'grid gap-4 @[44rem]:grid-cols-2') : 'flex min-w-0 flex-col gap-3'"
+    [attr.data-testid]="section() === 'all' ? 'dataforseo-dashboard-island' : 'dataforseo-dashboard-' + section()"
+    [attr.aria-label]="(section() === 'queries' ? 'integration.dataforseo.island.queriesTitle' : section() === 'citations' ? 'integration.dataforseo.island.citationsTitle' : 'integration.dataforseo.island.title') | transloco"
+>
+    @if (showCitations()) {
+    <!-- Where AI Cites You -->
+    <div [class]="framed() ? 'flex min-w-0 flex-col gap-3.5 rounded-lg border border-surface bg-[var(--p-content-background)] p-4 shadow-[var(--p-card-shadow)]' : 'flex min-w-0 flex-col gap-3'">
+        @if (framed()) {
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="min-w-0">
+                <h3 class="m-0 flex items-center gap-2 text-base font-semibold">
+                    <img src="icons/brands/dataforseo.png" class="size-4 shrink-0 object-contain" width="16" height="16" alt="" draggable="false" />
+                    <span>{{ 'integration.dataforseo.island.citationsTitle' | transloco }}</span>
+                </h3>
+                @if (activePath(); as path) {
+                <p class="m-0 mt-0.5 truncate text-xs text-muted-color">{{ 'integration.dataforseo.island.filteredPath' | transloco: { path } }}</p>
+                }
+            </div>
+            <a pButton routerLink="/ai-agents" size="small" severity="secondary" [outlined]="true">
+                <span pButtonLabel>{{ 'nav.aiAgents' | transloco }}</span>
+                <i pButtonIcon class="pi pi-arrow-right" aria-hidden="true"></i>
+            </a>
+        </div>
+        } @else if (activePath(); as path) {
+        <p class="m-0 truncate text-xs text-muted-color">{{ 'integration.dataforseo.island.filteredPath' | transloco: { path } }}</p>
+        } @if (latestCitations().length) {
+        <div class="grid gap-2 sm:grid-cols-2">
+            @for (row of latestCitations(); track row.platform) {
+            <div class="flex items-center justify-between gap-3 rounded-md border border-[var(--p-tile-border-color)] bg-[var(--p-tile-background)] px-3 py-2 text-xs tabular-nums">
+                <span class="inline-flex min-w-0 items-center gap-1.5 font-medium">
+                    <img [src]="row.platform === 'google' ? 'icons/social-auth/google.svg' : 'icons/brands/openai.svg'" class="size-3.5 shrink-0 object-contain" width="14" height="14" alt="" draggable="false" />
+                    <span class="truncate">{{ (row.platform === 'google' ? 'integration.dataforseo.markets.google' : 'integration.dataforseo.markets.chatGPT') | transloco }}</span>
+                </span>
+                @if (!row.no_data && row.mentions !== null) {
+                <span class="shrink-0 font-semibold text-color">
+                    {{ row.mentions | translocoDecimal }} @if (row.ai_search_volume !== null) {
+                    <span class="font-normal text-muted-color">· {{ row.ai_search_volume | translocoDecimal }}</span>
+                    }
+                </span>
+                } @else {
+                <span class="text-muted-color">—</span>
+                }
+            </div>
+            }
+        </div>
+        } @if (visiblePrompts().length) {
+        <ul class="m-0 list-none divide-y divide-[var(--p-content-border-color)] p-0 text-sm">
+            @for (entry of visiblePrompts(); track entry.prompt.captured_at + ':' + entry.prompt.platform + ':' + entry.prompt.question) {
+            <li class="flex items-start justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                <div class="grid min-w-0 flex-1 gap-1.5">
+                    <span class="font-medium leading-snug">{{ entry.prompt.question }}</span>
+                    <div class="flex flex-wrap items-center gap-2 text-xs text-muted-color">
+                        <p-tag severity="secondary">
+                            <span class="inline-flex items-center gap-1">
+                                <img [src]="entry.prompt.platform === 'google' ? 'icons/social-auth/google.svg' : 'icons/brands/openai.svg'" class="size-3 shrink-0 object-contain" width="12" height="12" alt="" draggable="false" />
+                                <span>{{ (entry.prompt.platform === 'google' ? 'integration.dataforseo.markets.google' : 'integration.dataforseo.markets.chatGPT') | transloco }}</span>
+                            </span>
+                        </p-tag>
+                        @if (entry.path; as path) {
+                        <button
+                            type="button"
+                            class="max-w-full cursor-pointer truncate rounded border-0 bg-primary/10 px-1.5 py-0.5 font-mono text-xs text-primary transition-colors hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-primary"
+                            [class.ring-1]="activePath() === path"
+                            [class.ring-primary]="activePath() === path"
+                            [attr.aria-pressed]="activePath() === path"
+                            (click)="pathSelected.emit(path)"
+                        >
+                            {{ path }}
+                        </button>
+                        }
+                    </div>
+                </div>
+                <div class="shrink-0 text-right tabular-nums">
+                    <span class="block text-xs text-muted-color">{{ 'integration.dataforseo.keywordVolume.column' | transloco }}</span>
+                    <span class="font-semibold">{{ entry.prompt.ai_search_volume | translocoDecimal }}</span>
+                </div>
+            </li>
+            }
+        </ul>
+        } @else if (activePath()) {
+        <p class="m-0 text-xs text-muted-color">{{ 'integration.dataforseo.island.noPathPrompts' | transloco }}</p>
+        } @else if (!latestCitations().length) {
+        <p class="m-0 text-sm text-muted-color">{{ 'integration.dataforseo.island.citationsEmpty' | transloco }}</p>
+        } @if (!framed()) {
+        <div class="mt-auto flex items-center justify-end border-t border-surface pt-2.5">
+            <a pButton routerLink="/ai-agents" size="small" severity="secondary" [text]="true">
+                <span pButtonLabel>{{ 'nav.aiAgents' | transloco }}</span>
+                <i pButtonIcon class="pi pi-arrow-right" aria-hidden="true"></i>
+            </a>
+        </div>
+        }
+    </div>
+    } @if (showQueries()) {
+    <!-- Queries Shifting to AI Search -->
+    <div [class]="framed() ? 'flex min-w-0 flex-col gap-3.5 rounded-lg border border-surface bg-[var(--p-content-background)] p-4 shadow-[var(--p-card-shadow)]' : 'flex min-w-0 flex-col gap-3'">
+        @if (framed()) {
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="m-0 flex items-center gap-2 text-base font-semibold">
+                <i class="pi pi-chart-line text-primary" aria-hidden="true"></i>
+                <span>{{ 'integration.dataforseo.island.queriesTitle' | transloco }}</span>
+            </h3>
+            <a pButton routerLink="/search-console" [queryParams]="{ tab: 'explore' }" size="small" severity="secondary" [outlined]="true">
+                <span pButtonLabel>{{ 'searchConsole.open' | transloco }}</span>
+                <i pButtonIcon class="pi pi-arrow-right" aria-hidden="true"></i>
+            </a>
+        </div>
+        } @if (topKeywords().length) {
+        <ul class="m-0 list-none divide-y divide-[var(--p-content-border-color)] p-0 text-sm">
+            @for (row of topKeywords(); track row.item.keyword) {
+            <li class="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                <span class="min-w-0 truncate font-medium">{{ row.item.keyword }}</span>
+                <div class="flex shrink-0 items-center gap-2.5 tabular-nums" [attr.title]="row.sparkline ? row.sparkline.firstPeriod + ': ' + row.sparkline.first + ' → ' + row.sparkline.lastPeriod + ': ' + row.sparkline.last : null">
+                    <span class="min-w-12 text-right font-semibold">{{ row.item.ai_search_volume | translocoDecimal }}</span>
+                    @if (row.sparkline; as spark) {
+                    <svg width="48" height="16" viewBox="0 0 48 16" class="shrink-0" aria-hidden="true">
+                        <polyline
+                            fill="none"
+                            [attr.stroke]="spark.direction === 'up' ? 'var(--p-green-500, #10b981)' : spark.direction === 'down' ? 'var(--p-amber-500, #f59e0b)' : 'var(--p-text-muted-color, #64748b)'"
+                            stroke-width="1.75"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            [attr.points]="spark.points"
+                        />
+                    </svg>
+                    @if (spark.deltaPct !== null) {
+                    <span class="min-w-11 text-right text-xs font-semibold" [class]="spark.direction === 'up' ? 'text-[var(--p-status-ok)]' : 'text-muted-color'"> {{ spark.deltaPct >= 0 ? '+' : '' }}{{ spark.deltaPct }}% </span>
+                    } }
+                </div>
+            </li>
+            }
+        </ul>
+        } @else {
+        <p class="m-0 text-sm text-muted-color">{{ 'integration.dataforseo.island.queriesEmpty' | transloco }}</p>
+        } @if (!framed()) {
+        <div class="mt-auto flex items-center justify-end border-t border-surface pt-2.5">
+            <a pButton routerLink="/search-console" [queryParams]="{ tab: 'explore' }" size="small" severity="secondary" [text]="true">
+                <span pButtonLabel>{{ 'searchConsole.open' | transloco }}</span>
+                <i pButtonIcon class="pi pi-arrow-right" aria-hidden="true"></i>
+            </a>
+        </div>
+        }
+    </div>
+    }
+</section>
+}

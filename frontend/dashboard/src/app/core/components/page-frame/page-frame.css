@@ -40,13 +40,10 @@
 :host ::ng-deep .hk-page-tabs > .p-tablist,
 :host ::ng-deep .hk-admin-tabs > .p-tablist {
     overflow-x: auto;
-    background: transparent;
-    border-bottom: 1px solid var(--p-content-border-color);
 }
 
 :host ::ng-deep .hk-page-tabs .p-tab,
 :host ::ng-deep .hk-admin-tabs .p-tab {
-    gap: 0.45rem;
     white-space: nowrap;
 }
 
@@ -73,15 +70,9 @@
     background: var(--p-primary-color);
     color: var(--p-primary-contrast-color);
     font-size: 0.75rem;
-    font-weight: 800;
+    font-weight: 700;
     letter-spacing: 0.06em;
     line-height: 1.2;
-}
-
-:host ::ng-deep .hk-page-tabs .p-tabpanels,
-:host ::ng-deep .hk-admin-tabs .p-tabpanels {
-    padding: 1rem 0 0;
-    background: transparent;
 }
 
 @media (max-width: 760px) {

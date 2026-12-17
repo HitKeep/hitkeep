@@ -1,14 +1,21 @@
 <main class="hk-auth-page">
     <section class="hk-auth-shell" aria-labelledby="account-deleted-title">
         <app-auth-card>
-            <div class="grid gap-4">
+            <header class="hk-auth-header">
+                <app-brand size="large" />
                 <h1 id="account-deleted-title" class="hk-auth-title">{{ 'settings.user.deletion.completedTitle' | transloco }}</h1>
-                <p>{{ 'settings.user.deletion.completedDescription' | transloco }}</p>
+                <p class="hk-auth-subtitle">{{ 'settings.user.deletion.completedDescription' | transloco }}</p>
+            </header>
+
+            <div class="hk-auth-form text-center">
                 @if (manualApple) {
-                <p role="status">{{ 'settings.user.deletion.manualApple' | transloco }}</p>
-                <a pButton href="https://account.apple.com/" rel="noopener noreferrer"><span pButtonLabel>{{ 'settings.user.deletion.manageApple' | transloco }}</span></a>
+                <p class="m-0 text-sm text-muted-color" role="status">{{ 'settings.user.deletion.manualApple' | transloco }}</p>
+                <a pButton href="https://account.apple.com/" rel="noopener noreferrer" [fluid]="true">
+                    <app-social-provider-icon provider="apple" />
+                    <span pButtonLabel>{{ 'settings.user.deletion.manageApple' | transloco }}</span>
+                </a>
                 }
-                <a routerLink="/login" class="underline">{{ 'login.signIn' | transloco }}</a>
+                <a routerLink="/login" class="hk-auth-link self-center">{{ 'login.signIn' | transloco }}</a>
             </div>
         </app-auth-card>
     </section>

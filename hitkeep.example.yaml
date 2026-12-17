@@ -50,6 +50,12 @@ db-path: "hitkeep.db"
 # duckdb-memory-limit:
 # DuckDB threads per database; 0 derives the default from GOMAXPROCS (type: integer; default: "GOMAXPROCS"; derived)
 # duckdb-threads:
+# Google Analytics (GA4) OAuth client ID (defaults to Google Search Console OAuth client when unset) (type: string; default: "")
+google-analytics-client-id: ""
+# Google Analytics (GA4) OAuth client secret (defaults to Google Search Console OAuth client when unset) (type: string; default: "unset"; sensitive)
+# google-analytics-client-secret:
+# Google Analytics (GA4) OAuth callback URL override (type: string; default: "unset"; sensitive)
+# google-analytics-redirect-url:
 # Maximum staged import upload size in bytes (type: integer; default: "107374182400")
 import-max-stage-bytes: 107374182400
 # Days to keep stale staged import upload files; 0 disables import staging cleanup (type: integer; default: "7")

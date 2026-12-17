@@ -14,7 +14,7 @@ describe('MetricList', () => {
             imports: [
                 MetricList,
                 TranslocoTestingModule.forRoot({
-                    langs: { en: { aiAgents: { provenance: { hint: 'tracked {{tracked}} · logs {{fetched}}' } } } },
+                    langs: { en: { aiAgents: { provenance: { hint: 'tracked {{tracked}} · logs {{fetched}}', badge: '+{{fetched}} logs' } } } },
                     translocoConfig: {
                         availableLangs: ['en'],
                         defaultLang: 'en'
@@ -239,7 +239,8 @@ describe('MetricList', () => {
 
             const hints = fixture.debugElement.queryAll(By.css('.metric-list__provenance'));
             expect(hints.length).toBe(1);
-            expect(hints[0].nativeElement.textContent.trim()).toBe('tracked 10 · logs 40');
+            expect(hints[0].nativeElement.textContent.trim()).toBe('+40 logs');
+            expect(hints[0].nativeElement.getAttribute('title')).toBe('tracked 10 · logs 40');
 
             const labels = fixture.debugElement.queryAll(By.css('.metric-list__label'));
             expect(labels[0].nativeElement.getAttribute('title')).toBe('GPTBot · tracked 10 · logs 40');
@@ -262,7 +263,8 @@ describe('MetricList', () => {
             fixture.componentRef.setInput('data', [{ name: '/docs', value: 10, tracked_hits: 2, fetch_count: 8 }]);
             fixture.detectChanges();
 
-            expect(fixture.debugElement.query(By.css('.metric-list__provenance')).nativeElement.textContent.trim()).toBe('tracked 2 · logs 8');
+            expect(fixture.debugElement.query(By.css('.metric-list__provenance')).nativeElement.textContent.trim()).toBe('+8 logs');
+            expect(fixture.debugElement.query(By.css('.metric-list__provenance')).nativeElement.getAttribute('title')).toBe('tracked 2 · logs 8');
             expect(fixture.debugElement.query(By.css('.metric-list__link'))).not.toBeNull();
         });
     });

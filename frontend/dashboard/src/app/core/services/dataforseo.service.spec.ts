@@ -92,6 +92,19 @@ describe('DataForSEOService', () => {
             http.expectOne(`${base}/citations`).flush({ team_id: saved.team_id, ...target, ...result, ...change });
             await expect(read).rejects.toThrow('Invalid DataForSEO citations');
         });
+
+        it('reads saved site citation snapshots with bounded 89-day RFC3339 params', async () => {
+            const read = firstValueFrom(service.listCitations('site/1', 20));
+            const get = http.expectOne((req) => req.method === 'GET' && req.url === '/api/sites/site%2F1/dataforseo/citations');
+            expect(get.request.cache).toBe('no-store');
+            expect(get.request.params.get('limit')).toBe('20');
+            const from = Date.parse(get.request.params.get('from') ?? '');
+            const to = Date.parse(get.request.params.get('to') ?? '');
+            expect(to - from).toBe(89 * 24 * 60 * 60 * 1000);
+            const snapshot = { captured_at: checked, platform: 'google' as const, location_code: 2276, language_code: 'de', no_data: false, mentions: 12, ai_search_volume: 340 };
+            get.flush({ snapshots: [{ ...snapshot, extra: 'drop' }], truncated: false });
+            expect(await read).toEqual({ snapshots: [snapshot], truncated: false });
+        });
     });
 
     it('keeps credentials only in test and save JSON and uses the returned revision for disconnect', async () => {

@@ -9,27 +9,34 @@
 
 .hk-remember {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
+    justify-content: space-between;
+    gap: 0.35rem 0.75rem;
 }
 
-.hk-remember label {
+.hk-remember__control {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2rem;
+}
+
+.hk-remember__label {
     cursor: pointer;
-    display: grid;
-    align-content: center;
-    min-height: 2.75rem;
-    font-size: 0.875rem;
-    font-weight: 600;
-    line-height: 1.4;
+    color: var(--p-text-color);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.35;
 }
 
-#remember-help {
+.hk-remember__help {
     color: var(--p-text-muted-color);
-    font-size: 0.8125rem;
-    font-weight: 400;
+    font-size: 0.75rem;
+    line-height: 1.35;
 }
 
 .hk-method-switch {
-    min-height: 2.75rem;
+    min-height: 2.5rem;
     cursor: pointer;
 }

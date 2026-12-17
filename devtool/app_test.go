@@ -301,6 +301,9 @@ func TestComposeEnvironmentExposesSocialProvidersInLocalDevelopment(t *testing.T
 	if value := environmentValue(environment, "HITKEEP_DB_AUTO_RECOVER_WAL"); value != "true" {
 		t.Fatalf("local development environment does not enable controlled WAL recovery: %q", value)
 	}
+	if value := environmentValue(environment, "HITKEEP_JWT_SECRET"); len(value) < 32 {
+		t.Fatalf("local development HITKEEP_JWT_SECRET too short for persistent encryption (%d bytes): %q", len(value), value)
+	}
 }
 
 func environmentValue(environment []string, name string) string {

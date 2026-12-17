@@ -32,16 +32,9 @@
         </div>
 
         @if (pageNotice(); as notice) {
-        <div
-            class="hk-feedback-message qr-codes-notice"
-            [class.hk-feedback-message--success]="notice.kind === 'success'"
-            [class.hk-feedback-message--error]="notice.kind === 'error'"
-            [attr.role]="notice.kind === 'error' ? 'alert' : 'status'"
-            [attr.aria-live]="notice.kind === 'error' ? 'assertive' : 'polite'"
-        >
-            <i class="pi" [class.pi-check-circle]="notice.kind === 'success'" [class.pi-exclamation-circle]="notice.kind === 'error'" aria-hidden="true"></i>
-            <span>{{ notice.key | transloco }}</span>
-        </div>
+        <p-message [severity]="notice.kind" [icon]="notice.kind === 'success' ? 'pi pi-check-circle' : 'pi pi-exclamation-circle'" styleClass="w-full" [attr.role]="notice.kind === 'error' ? 'alert' : 'status'">
+            {{ notice.key | transloco }}
+        </p-message>
         } @if (!qrs().length) {
         <div class="qr-codes-empty">
             <i class="pi pi-qrcode" aria-hidden="true"></i>
@@ -103,16 +96,9 @@
         </div>
 
         @if (pageNotice(); as notice) {
-        <div
-            class="hk-feedback-message qr-codes-notice"
-            [class.hk-feedback-message--success]="notice.kind === 'success'"
-            [class.hk-feedback-message--error]="notice.kind === 'error'"
-            [attr.role]="notice.kind === 'error' ? 'alert' : 'status'"
-            [attr.aria-live]="notice.kind === 'error' ? 'assertive' : 'polite'"
-        >
-            <i class="pi" [class.pi-check-circle]="notice.kind === 'success'" [class.pi-exclamation-circle]="notice.kind === 'error'" aria-hidden="true"></i>
-            <span>{{ notice.key | transloco }}</span>
-        </div>
+        <p-message [severity]="notice.kind" [icon]="notice.kind === 'success' ? 'pi pi-check-circle' : 'pi pi-exclamation-circle'" styleClass="w-full" [attr.role]="notice.kind === 'error' ? 'alert' : 'status'">
+            {{ notice.key | transloco }}
+        </p-message>
         }
 
         <div class="qr-codes-overview">
@@ -366,10 +352,7 @@
             </aside>
 
             @if (saveErrorKey()) {
-            <div class="hk-feedback-message hk-feedback-message--error qr-codes-notice" role="alert">
-                <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
-                <span>{{ saveErrorKey()! | transloco }}</span>
-            </div>
+            <p-message severity="error" icon="pi pi-exclamation-circle" styleClass="w-full" role="alert"> {{ saveErrorKey()! | transloco }} </p-message>
             }
 
             <div class="qr-codes-editor-actions">
@@ -388,16 +371,9 @@
             </div>
 
             @if (shareNotice(); as notice) {
-            <div
-                class="hk-feedback-message qr-codes-notice"
-                [class.hk-feedback-message--success]="notice.kind === 'success'"
-                [class.hk-feedback-message--error]="notice.kind === 'error'"
-                [attr.role]="notice.kind === 'error' ? 'alert' : 'status'"
-                [attr.aria-live]="notice.kind === 'error' ? 'assertive' : 'polite'"
-            >
-                <i class="pi" [class.pi-check-circle]="notice.kind === 'success'" [class.pi-exclamation-circle]="notice.kind === 'error'" aria-hidden="true"></i>
-                <span>{{ notice.key | transloco }}</span>
-            </div>
+            <p-message [severity]="notice.kind" [icon]="notice.kind === 'success' ? 'pi pi-check-circle' : 'pi pi-exclamation-circle'" styleClass="w-full" [attr.role]="notice.kind === 'error' ? 'alert' : 'status'">
+                {{ notice.key | transloco }}
+            </p-message>
             }
 
             <app-table

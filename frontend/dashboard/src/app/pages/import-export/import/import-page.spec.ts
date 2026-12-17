@@ -98,8 +98,11 @@ describe('Import manager', () => {
         http.expectOne(base + '/importers').flush([ga4, { key, name, accepted_extensions: extensions, capabilities: [] }]);
         http.expectOne(base + '/imports').flush({ imports: [] });
         await fixture.whenStable();
-        page.querySelector<HTMLButtonElement>(`button[aria-label="Select ${name} importer"]`)!.click();
+        const option = page.querySelector<HTMLButtonElement>(`button[aria-label="Select ${name} importer"]`)!;
+        expect(option.querySelector('img')?.getAttribute('src')).toBe(`icons/importers/${key}.svg`);
+        option.click();
         await fixture.whenStable();
+        expect(page.querySelector('.imports-upload-toolbar img')?.getAttribute('src')).toBe(`icons/importers/${key}.svg`);
         const picker = page.querySelector<HTMLInputElement>('input[type=file]')!;
         expect(picker.multiple).toBe(true);
         expect(picker.accept).toBe(extensions.join(','));
@@ -108,12 +111,14 @@ describe('Import manager', () => {
         expect(page.textContent).not.toContain(GA4_FILENAME);
     });
 
-    async function selectGa4() {
+    async function selectGa4(oauth = { configured: true, connected: false }) {
         TestBed.tick();
         http.expectOne(base + '/importers').flush([ga4]);
         http.expectOne(base + '/imports').flush({ imports: [] });
         await fixture.whenStable();
         page.querySelector<HTMLButtonElement>('.imports-provider-option')!.click();
+        await fixture.whenStable();
+        http.expectOne(base + '/imports/ga4/oauth/status').flush(oauth);
         await fixture.whenStable();
     }
 
@@ -128,15 +133,45 @@ describe('Import manager', () => {
     });
 
     it('shows a single snapshot picker, local preview and export instructions and a key warning', async () => {
-        await selectGa4();
+        await selectGa4({ configured: true, connected: false });
         const input = page.querySelector<HTMLInputElement>('input[type=file]')!;
         expect(input.multiple).toBe(false);
         expect(input.accept).toBe('.json');
+        expect(page.querySelector('[data-testid="ga4-oauth-connect"]')).not.toBeNull();
+        expect(page.querySelector('[data-testid="ga4-copy-agent-prompt"]')).not.toBeNull();
         expect(page.textContent).toContain('hitkeep import ga4-preview');
         expect(page.textContent).toContain('--export-dir DIR');
         expect(page.textContent).toContain('Never upload your Google key file');
         expect(page.textContent).toContain(en.imports.ga4.takeout);
         expect(page.querySelector('a')?.href).toBe('https://hitkeep.com/guides/data/import-ga4/');
+        expect(page.querySelector('a')?.closest('details')).toBeNull();
+    });
+
+    it('loads GA4 properties and runs a direct OAuth import when Google is connected', async () => {
+        await selectGa4({ configured: true, connected: true });
+        http.expectOne(base + '/imports/ga4/oauth/properties').flush({
+            properties: [{ property_id: '987654', display_name: 'Acme Web', account_name: 'Acme' }]
+        });
+        await fixture.whenStable();
+        fixture.componentInstance['onGa4PropertySelected']('987654');
+        http.expectOne(base + '/imports/ga4/oauth/properties/987654/streams').flush({
+            property_id: '987654',
+            display_name: 'Acme Web',
+            time_zone: 'UTC',
+            streams: [{ stream_id: '123456', display_name: 'Main', default_uri: 'https://example.org', host: 'example.org' }]
+        });
+        await fixture.whenStable();
+        expect(fixture.componentInstance['ga4SelectedHost']()).toBe('example.org');
+
+        const pending = fixture.componentInstance['runGa4OAuthImport']();
+        const post = http.expectOne({ method: 'POST', url: base + '/imports/ga4/oauth/import' });
+        expect(post.request.body).toMatchObject({ property_id: '987654', host: 'example.org' });
+        const completedJob = { ...job, status: 'completed', rows_imported: 14, manifest: { ...job.manifest, overlap: { policy: 'skip_native_day', native_traffic_days: 0 } } };
+        post.flush(completedJob);
+        await pending;
+        http.expectOne(base + '/imports').flush({ imports: [completedJob] });
+        await fixture.whenStable();
+        expect(fixture.componentInstance['currentJob']()?.status).toBe('completed');
     });
 
     it('refuses renamed keys, extra fields, wrong reports and invalid selections before any upload request', async () => {

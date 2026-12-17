@@ -8,7 +8,7 @@ import { ButtonModule } from '@openng/optimus-ui/button';
 import { MessageModule } from '@openng/optimus-ui/message';
 import { TagModule } from '@openng/optimus-ui/tag';
 import { SiteService } from '@features/sites/services/site.service';
-import { EmptyState } from '@components/molecules/empty-state';
+import { PageState } from '@components/page-state/page-state';
 import { PageFrame } from '@components/page-frame/page-frame';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { INSTANCE_CAPABILITIES, SITE_CAPABILITIES } from '@core/access/capabilities';
@@ -26,7 +26,7 @@ import { OpportunityEvidenceView, OpportunityFilter, OpportunityFilterItem, Oppo
 
 @Component({
     selector: 'app-opportunities',
-    imports: [ReportExport, TranslocoPipe, ButtonModule, MessageModule, TagModule, PageFrame, EmptyState, ReportRangeToolbar, OpportunityFilterRail, OpportunityCard, OpportunityDetailDrawer],
+    imports: [ReportExport, TranslocoPipe, ButtonModule, MessageModule, TagModule, PageFrame, PageState, ReportRangeToolbar, OpportunityFilterRail, OpportunityCard, OpportunityDetailDrawer],
     templateUrl: './opportunities.html',
     styleUrl: './opportunities.css',
     changeDetection: ChangeDetectionStrategy.OnPush

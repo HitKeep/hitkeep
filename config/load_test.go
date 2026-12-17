@@ -300,6 +300,7 @@ var alternateStringValues = map[string][]string{
 	"SocialMicrosoftTenant":          {"organizations", "consumers", "common"},
 	"SpamFilterPath":                 {"parity-spam-filter.json", "parity-spam-filter-next.json", "parity-spam-filter-last.json"},
 	"GoogleSearchConsoleRedirectURL": {"https://parity.example/callback", "https://next.parity.example/callback", "https://last.parity.example/callback"},
+	"GoogleAnalyticsRedirectURL":     {"https://parity.example/ga4-callback", "https://next.parity.example/ga4-callback", "https://last.parity.example/ga4-callback"},
 	"BackupPath":                     {"parity-backups", "parity-backups-next", "parity-backups-last"},
 	"S3Endpoint":                     {"https://s3.parity.example", "https://s3-next.parity.example", "https://s3-last.parity.example"},
 	"S3URLStyle":                     {"path", "vhost", ""},
