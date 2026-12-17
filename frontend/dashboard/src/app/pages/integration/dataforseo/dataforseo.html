@@ -32,7 +32,7 @@
                     <dd class="m-0 text-muted-color"><time [attr.datetime]="connection.last_checked_at">{{ connection.last_checked_at | translocoDate: { dateStyle: 'medium', timeStyle: 'short' } }}</time></dd>
                 </dl>
                 } @if (mode() === 'confirm') {
-                <p-message severity="warn" role="alert">{{ 'integration.dataforseo.confirm' | transloco: { team: team.name } }}</p-message>
+                <p-message id="dataforseo-disconnect-warning" severity="warn" role="alert">{{ 'integration.dataforseo.confirm' | transloco: { team: team.name } }}</p-message>
                 } @else if (connection.connected && connection.available && mode() === 'summary') {
                 <p class="m-0 text-muted-color">{{ 'integration.dataforseo.scope' | transloco }}</p>
                 <div class="flex flex-wrap items-center gap-2 border-t border-surface pt-3">
@@ -146,6 +146,7 @@
                 </ol>
                 } @else {
                 <p class="m-0 text-muted-color">{{ 'integration.dataforseo.scope' | transloco }}</p>
+                <p-message id="dataforseo-replace-warning" severity="warn" role="alert">{{ 'integration.dataforseo.replaceWarning' | transloco: { team: team.name } }}</p-message>
                 <form #editor id="dataforseo-form" class="flex min-w-0 flex-col gap-4" autocomplete="off" method="post" novalidate aria-labelledby="dataforseo-heading" (submit)="$event.preventDefault(); submit('save')">
                     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                         <span class="text-muted-color">{{ 'integration.dataforseo.instructions' | transloco }}</span>
@@ -212,12 +213,14 @@
                     {{ 'common.actions.cancel' | transloco }}
                 </button>
                 } @if (mode() === 'confirm') {
-                <button pButton type="button" class="settings-action-btn min-h-11" severity="danger" [disabled]="!!busy" [loading]="busy === 'disconnect'" (click)="disconnect()">{{ 'integration.dataforseo.confirmDisconnect' | transloco }}</button>
+                <button pButton type="button" class="settings-action-btn min-h-11" severity="danger" [disabled]="!!busy" [loading]="busy === 'disconnect'" aria-describedby="dataforseo-disconnect-warning" (click)="disconnect()">
+                    {{ 'integration.dataforseo.confirmDisconnect' | transloco }}
+                </button>
                 } @else if (mode() === 'edit' && connection.available) {
                 <button pButton type="button" class="settings-action-btn min-h-11" severity="secondary" [outlined]="true" [disabled]="!!busy" [loading]="busy === 'test'" (click)="submit('test')">
                     {{ 'integration.dataforseo.test' | transloco }}
                 </button>
-                <button pButton type="submit" form="dataforseo-form" class="settings-action-btn min-h-11" [disabled]="!!busy" [loading]="busy === 'save'">
+                <button pButton type="submit" form="dataforseo-form" class="settings-action-btn min-h-11" [disabled]="!!busy" [loading]="busy === 'save'" [attr.aria-describedby]="connection.connected ? 'dataforseo-replace-warning' : null">
                     {{ (connection.connected ? 'integration.dataforseo.save' : 'integration.dataforseo.connect') | transloco }}
                 </button>
                 } @else { @if (connection.connected) {

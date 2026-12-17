@@ -168,6 +168,8 @@ describe('DataForSEO team settings', () => {
             await load();
             expect(root.textContent).toContain('Alpha');
             expect(root.textContent).toContain(labels.disconnected);
+            expect(root.querySelector('#dataforseo-replace-warning')).toBeNull();
+            expect(button(labels.connect).hasAttribute('aria-describedby')).toBe(false);
             expect(root.textContent).toContain(labels.onboarding.intro);
             expect(root.textContent).toContain(labels.onboarding.step1Title);
             expect(root.textContent).toContain(labels.onboarding.step2Title);
@@ -256,6 +258,22 @@ describe('DataForSEO team settings', () => {
             await fixture.whenStable();
             await click(labels.replace);
             expect(input('password').value).toBe('');
+        });
+
+        it('identifies the affected team before replacing credentials or disconnecting', async () => {
+            await load(saved);
+            await click(labels.replace);
+            const saveWarning = button(labels.save).getAttribute('aria-describedby');
+            expect(root.querySelector(`#${saveWarning}`)?.textContent).toContain(labels.replaceWarning.replace('{{team}}', 'Alpha'));
+
+            await click(en.common.actions.cancel);
+            http.expectOne({ method: 'POST', url: marketsUrl }).flush(catalog);
+            await fixture.whenStable();
+            expect(root.querySelector(`#${saveWarning}`)).toBeNull();
+
+            await click(labels.disconnect);
+            const disconnectWarning = button(labels.confirmDisconnect).getAttribute('aria-describedby');
+            expect(root.querySelector(`#${disconnectWarning}`)?.textContent).toContain(labels.confirm.replace('{{team}}', 'Alpha'));
         });
 
         it('clears a draft and aborts a pending test on browser history suspension', async () => {
