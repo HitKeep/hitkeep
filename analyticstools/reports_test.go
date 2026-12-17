@@ -157,7 +157,7 @@ func TestSavedSourceSnapshotsPreserveCoverageAcrossAssistants(t *testing.T) {
 	callReportMCP(t, session, ToolDataForSEOCitations, map[string]any{"site_id": id.String(), "platform": "google"}, &report)
 	if len(report.Snapshots) != 2 || !report.Snapshots[0].NoData || report.Snapshots[0].Mentions != nil ||
 		report.Snapshots[1].NoData || report.Snapshots[1].Mentions == nil || *report.Snapshots[1].Mentions != 0 ||
-		len(report.Prompts) != 0 || len(report.KeywordVolumes) != 1 {
+		len(report.Prompts) != 0 || len(report.KeywordVolumes) != 1 || report.Truncated {
 		t.Fatal("MCP conflated a missing result and measured zero or missed keyword volumes")
 	}
 	scope.SiteID = id
@@ -170,5 +170,30 @@ func TestSavedSourceSnapshotsPreserveCoverageAcrossAssistants(t *testing.T) {
 		if strings.Contains(raw, s) {
 			t.Fatal("unrelated or restricted snapshot field")
 		}
+	}
+
+	if err := store.Exec(ctx, `
+        INSERT INTO dataforseo_cited_prompts
+        SELECT ?, ?, ?, uuid(), 'notes.example', now() - INTERVAL 1 HOUR, 'chat_gpt', 2840, 'en', 1, 'Test ' || i, 42, 'https://notes.example/docs', 'Docs'
+        FROM range(50) r(i)
+    `, id, team, revision); err != nil {
+		t.Fatal(err)
+	}
+	var prompts dataForSEOReport
+	callReportMCP(t, session, ToolDataForSEOCitations, map[string]any{"site_id": id.String(), "platform": "chat_gpt"}, &prompts)
+	if len(prompts.Prompts) != 50 || !prompts.Truncated {
+		t.Fatal("missing truncation signal for prompts")
+	}
+	if err := store.Exec(ctx, `
+        INSERT INTO dataforseo_keyword_volumes
+        SELECT ?, ?, ?, 'notes.example', 2840, 'en', 'keyword ' || i, 42, '[]', now() - INTERVAL 1 HOUR
+        FROM range(100) r(i)
+    `, id, team, revision); err != nil {
+		t.Fatal(err)
+	}
+	var keywords dataForSEOReport
+	callReportMCP(t, session, ToolDataForSEOCitations, map[string]any{"site_id": id.String(), "platform": "google"}, &keywords)
+	if len(keywords.KeywordVolumes) != 100 || !keywords.Truncated {
+		t.Fatal("missing truncation signal for keyword volumes")
 	}
 }

@@ -22,7 +22,7 @@ const (
 
 var (
 	DataForSEOCitations = Define(ToolDataForSEOCitations, "Saved DataForSEO AI visibility",
-		"Read local source-only AI visibility snapshots, cited AI prompts, and saved AI keyword search volumes. No provider call or charge. Use up to 90 days of capture times [from,to). Compare matching markets and platforms. Never sum snapshots. no_data means no matching row, and an empty list means no saved evidence. Mentions and estimated AI search volume are not visits.", dataForSEOCitations)
+		"Read local source-only AI visibility snapshots, cited AI prompts, and saved AI keyword search volumes. No provider call or charge. Use up to 90 days of capture times [from,to). Compare matching markets and platforms. Never sum snapshots. If truncated, narrow the date range or market. no_data means no matching row, and an empty list means no saved evidence. Mentions and estimated AI search volume are not visits.", dataForSEOCitations)
 	AIActivity = Define(ToolAIActivity, "AI activity",
 		"Separate tracked AI hits, server-log fetches and AI referral sessions. Requests combine hits and fetches. Never sum referral sessions across buckets or infer citations. Only path and AI filters can narrow log requests. Network metrics cover log requests only.", aiActivity)
 	TrackingStatus = Define(ToolTrackingStatus, "Tracking status",
@@ -71,17 +71,26 @@ func dataForSEOCitations(ctx context.Context, call Call, in dataForSEOInput) (da
 	if err != nil {
 		return checkedReport(ctx, call, dataForSEOReport{}, err)
 	}
+	const promptLimit, keywordLimit = 50, 100
 	promptsReport, err := call.Control.GetDataForSEOCitedPrompts(ctx, database.DataForSEOPromptsQuery{
-		SiteID: call.ID, From: call.From, To: call.To, Platform: in.Platform, LocationCode: in.LocationCode, LanguageCode: in.LanguageCode, Limit: 50,
+		SiteID: call.ID, From: call.From, To: call.To, Platform: in.Platform, LocationCode: in.LocationCode, LanguageCode: in.LanguageCode, Limit: promptLimit + 1,
 	})
 	if err != nil {
 		return checkedReport(ctx, call, dataForSEOReport{}, err)
 	}
 	kwReport, err := call.Control.GetDataForSEOKeywordVolumes(ctx, database.DataForSEOKeywordVolumeQuery{
-		SiteID: call.ID, From: call.From, To: call.To, LocationCode: in.LocationCode, LanguageCode: in.LanguageCode, Limit: 100,
+		SiteID: call.ID, From: call.From, To: call.To, LocationCode: in.LocationCode, LanguageCode: in.LanguageCode, Limit: keywordLimit + 1,
 	})
 	if err != nil {
 		return checkedReport(ctx, call, dataForSEOReport{}, err)
+	}
+	if len(promptsReport.Prompts) > promptLimit {
+		citations.Truncated = true
+		promptsReport.Prompts = promptsReport.Prompts[:promptLimit]
+	}
+	if len(kwReport.Items) > keywordLimit {
+		citations.Truncated = true
+		kwReport.Items = kwReport.Items[:keywordLimit]
 	}
 	return checkedReport(ctx, call, dataForSEOReport{
 		DataForSEOCitationReport: citations,
