@@ -4189,7 +4189,7 @@
                 "confirm": "Prompt-opzoeking bevestigen",
                 "found": "{{count}} van {{total}} overeenkomende prompts opgeslagen.",
                 "empty": "Geen geciteerde prompts gevonden voor deze markt en dit platform.",
-                "zeroClicks": "Geciteerd · 0 klikken"
+                "zeroReferrals": "Geen bezoeken vanuit AI op deze pagina"
             },
             "keywordVolume": {
                 "action": "AI-volume verrijken",

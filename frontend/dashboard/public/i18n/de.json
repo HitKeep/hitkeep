@@ -4189,7 +4189,7 @@
                 "confirm": "Prompt-Abfrage bestätigen",
                 "found": "{{count}} von {{total}} passenden Prompts gespeichert.",
                 "empty": "Keine zitierten Prompts für diesen Markt und diese Plattform gefunden.",
-                "zeroClicks": "Zitiert · 0 Klicks"
+                "zeroReferrals": "Keine KI-Verweise auf diese Seite"
             },
             "keywordVolume": {
                 "action": "KI-Volumen anreichern",

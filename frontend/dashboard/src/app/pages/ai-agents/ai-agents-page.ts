@@ -13,7 +13,7 @@ import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { TagModule } from '@openng/optimus-ui/tag';
-import { finalize, first, map, of, Subscription, switchMap } from 'rxjs';
+import { finalize, first, map, Observable, of, Subscription, switchMap } from 'rxjs';
 
 import { ExportSplitButton, ExportStatusBanner } from '@components/export-split-button/export-split-button';
 import type { FilterChipItem } from '@components/filter-chip-row/filter-chip-row';
@@ -50,7 +50,7 @@ import { EmbedService } from '@services/embed.service';
 import { TEAM_CAPABILITIES } from '@core/access/capabilities';
 import { citedUrlPath, formatDataForSEOMarketOptions, pickPreferredMarket, saveRememberedMarketKey } from '@core/analytics/dataforseo-ui.utils';
 import { AccessService } from '@services/access.service';
-import { DataForSEOCitationSnapshot, DataForSEOCitedPromptRow, DataForSEOMarket, DataForSEOService, DataForSEOStatus } from '@services/dataforseo.service';
+import { DataForSEOCitations, DataForSEOCitationSnapshot, DataForSEOCitedPromptRow, DataForSEOCitedPromptsResult, DataForSEOMarket, DataForSEOService, DataForSEOStatus } from '@services/dataforseo.service';
 import { TeamService } from '@services/team.service';
 import { TakeoutDownloadService } from '@services/takeout-download.service';
 
@@ -173,38 +173,36 @@ export class AIAgentsPage {
         return set.has('google') && set.has('chat_gpt');
     });
     protected readonly enrichedCitedPrompts = computed(() => {
-        const platform = this.promptPlatformFilter();
+        const platform = this.hasBothPromptPlatforms() ? this.promptPlatformFilter() : 'all';
         const activePath = this.pathName();
-        const corr = this.correlation();
-        const referralByPath = new Map<string, number>();
-        const fetchByPath = new Map<string, number>();
-        for (const row of corr?.citation_paths ?? []) {
-            referralByPath.set(row.path, (referralByPath.get(row.path) ?? 0) + row.ai_referred_visits);
-            fetchByPath.set(row.path, (fetchByPath.get(row.path) ?? 0) + row.fetch_count);
-        }
-        for (const row of corr?.opportunity_pages ?? []) {
-            fetchByPath.set(row.path, Math.max(fetchByPath.get(row.path) ?? 0, row.fetch_count));
-        }
+        const corr = this.isLoadingCorrelation() ? null : this.correlation();
+        // Both lists rank the same paths. Missing from the top rows does not establish zero visits.
+        const byPath = new Map([...(corr?.opportunity_pages ?? []), ...(corr?.citation_paths ?? [])].map((row) => [row.path, row]));
         return this.citedPrompts()
             .filter((row) => platform === 'all' || row.platform === platform)
             .map((prompt) => {
                 const path = citedUrlPath(prompt.cited_url);
-                const referrals = path ? (referralByPath.get(path) ?? 0) : null;
-                const fetches = path ? (fetchByPath.get(path) ?? 0) : null;
-                const zeroClicks = referrals !== null && referrals === 0 && prompt.ai_search_volume >= 500;
-                return { prompt, path, referrals, fetches, zeroClicks, active: !!path && path === activePath };
+                const row = path ? byPath.get(path) : undefined;
+                const referrals = row?.ai_referred_visits ?? null;
+                const fetches = row?.fetch_count ?? null;
+                const zeroReferrals = referrals === 0 && prompt.ai_search_volume >= 500;
+                return { prompt, path, referrals, fetches, zeroReferrals, active: !!path && path === activePath };
             });
     });
 
-    // In-place DataForSEO check drawer state
-    protected readonly checkDrawerOpen = linkedSignal({ source: () => this.teams.activeTeamId(), computation: () => false });
+    private readonly checkScope = computed(() => {
+        const teamId = this.teams.activeTeamId();
+        const site = this.site();
+        return teamId && site && this.canManageDataForSEO() ? { teamId, site } : null;
+    });
+    protected readonly checkDrawerOpen = linkedSignal({ source: this.checkScope, computation: () => false });
     protected readonly checkDrawerLoading = signal(false);
-    protected readonly checkDrawerBusy = signal(false);
+    protected readonly checkDrawerBusy = linkedSignal({ source: this.checkScope, computation: () => false });
     protected readonly checkDrawerError = signal('');
     protected readonly checkDrawerFeedback = signal('');
-    protected readonly checkStatus = linkedSignal<string | null, DataForSEOStatus | null>({ source: () => this.teams.activeTeamId(), computation: () => null });
-    protected readonly checkMarkets = linkedSignal<string | null, DataForSEOMarket[]>({ source: () => this.teams.activeTeamId(), computation: () => [] });
-    protected readonly checkMarketKey = linkedSignal<string | null, string | null>({ source: () => this.teams.activeTeamId(), computation: () => null });
+    protected readonly checkStatus = linkedSignal({ source: this.checkScope, computation: (): DataForSEOStatus | null => null });
+    protected readonly checkMarkets = linkedSignal({ source: this.checkScope, computation: (): DataForSEOMarket[] => [] });
+    protected readonly checkMarketKey = linkedSignal({ source: this.checkScope, computation: (): string | null => null });
     protected readonly checkPlatform = signal<'google' | 'chat_gpt'>('google');
     protected readonly checkKind = signal<'citations' | 'prompts'>('citations');
     protected readonly checkMarketOptions = computed(() => formatDataForSEOMarketOptions(this.checkMarkets(), this.activeLanguage()));
@@ -439,50 +437,16 @@ export class AIAgentsPage {
             this.loadCorrelation(site.id, dates.from, dates.to, agentName, pathName);
         });
 
-        // One registration for both kinds: every event reloads the same single
-        // report, so splitting them would only refetch what the other half owns.
         effect((onCleanup) => {
             const site = this.site();
-            if (!site || this.shareMode()) {
-                this.citationsRequest?.unsubscribe();
-                this.citationsRequest = null;
-                this.citationSnapshots.set(null);
-                this.promptsRequest?.unsubscribe();
-                this.promptsRequest = null;
-                this.citedPrompts.set([]);
-                return;
-            }
-            this.citationsRequest?.unsubscribe();
-            const sub = this.dataforseo
-                .listCitations(site.id, 20)
-                .pipe(first())
-                .subscribe({
-                    next: ({ snapshots }) => {
-                        if (this.site()?.id === site.id) this.citationSnapshots.set(snapshots);
-                    },
-                    error: () => {
-                        if (this.site()?.id === site.id) this.citationSnapshots.set([]);
-                    }
-                });
-            this.citationsRequest = sub;
-            this.promptsRequest?.unsubscribe();
-            const pSub = this.dataforseo
-                .listPrompts(site.id, 10)
-                .pipe(first())
-                .subscribe({
-                    next: (rows) => {
-                        if (this.site()?.id === site.id) this.citedPrompts.set(rows);
-                    },
-                    error: () => {
-                        if (this.site()?.id === site.id) this.citedPrompts.set([]);
-                    }
-                });
-            this.promptsRequest = pSub;
+            this.citationSnapshots.set(null);
+            this.citedPrompts.set([]);
+            this.promptPlatformFilter.set('all');
+            if (!site || this.shareMode()) return;
+            this.reloadDataForSEOCache(site.id);
             onCleanup(() => {
-                sub.unsubscribe();
-                pSub.unsubscribe();
-                if (this.citationsRequest === sub) this.citationsRequest = null;
-                if (this.promptsRequest === pSub) this.promptsRequest = null;
+                this.citationsRequest?.unsubscribe();
+                this.promptsRequest?.unsubscribe();
             });
         });
 
@@ -522,11 +486,12 @@ export class AIAgentsPage {
             this.checkDrawerOpen.set(false);
             return;
         }
+        const scope = this.checkScope();
+        if (!scope) return;
+        const { teamId, site } = scope;
         this.checkDrawerOpen.set(true);
         this.checkDrawerError.set('');
         this.checkDrawerFeedback.set('');
-        const teamId = this.teams.activeTeamId();
-        if (!teamId) return;
         if (this.checkStatus()?.team_id === teamId && this.checkMarkets().length) return;
         this.checkRequest?.unsubscribe();
         this.checkDrawerLoading.set(true);
@@ -547,10 +512,10 @@ export class AIAgentsPage {
             )
             .subscribe({
                 next: ({ status, markets }) => {
-                    if (this.teams.activeTeamId() !== teamId) return;
+                    if (this.checkScope() !== scope) return;
                     this.checkStatus.set(status);
                     this.checkMarkets.set(markets);
-                    const preferred = pickPreferredMarket(markets, this.site()?.id);
+                    const preferred = pickPreferredMarket(markets, site.id);
                     if (preferred) {
                         this.checkMarketKey.set(`${preferred.location_code}:${preferred.language_code}`);
                         if (!preferred.platforms.includes(this.checkPlatform())) {
@@ -560,7 +525,7 @@ export class AIAgentsPage {
                     this.checkDrawerLoading.set(false);
                 },
                 error: () => {
-                    if (this.teams.activeTeamId() !== teamId) return;
+                    if (this.checkScope() !== scope) return;
                     this.checkDrawerLoading.set(false);
                     this.checkDrawerError.set('integration.dataforseo.errors.unavailable');
                 }
@@ -581,50 +546,32 @@ export class AIAgentsPage {
     protected confirmInlineCheck(): void {
         const status = this.checkStatus();
         const market = this.selectedCheckMarket();
-        const site = this.site();
+        const scope = this.checkScope();
         const platform = this.checkPlatform();
-        if (!status?.connected || !status.available || !market || !site?.domain || !market.platforms.includes(platform) || this.checkDrawerBusy()) return;
+        if (!this.checkDrawerOpen() || !scope || !status?.connected || status.team_id !== scope.teamId || !status.available || !market || !scope.site.domain || !market.platforms.includes(platform) || this.checkDrawerBusy()) return;
+        const { site } = scope;
         saveRememberedMarketKey(site.id, market);
         this.checkDrawerBusy.set(true);
         this.checkDrawerError.set('');
         this.checkDrawerFeedback.set('');
-        this.checkRequest?.unsubscribe();
-
-        if (this.checkKind() === 'prompts') {
-            this.checkRequest = this.dataforseo
-                .checkPrompts(status, { id: site.id, domain: site.domain }, { market, platform }, 10)
-                .pipe(first(), takeUntilDestroyed(this.destroyRef))
-                .subscribe({
-                    next: (res) => {
-                        if (this.site()?.id !== site.id) return;
-                        this.checkDrawerBusy.set(false);
-                        this.checkDrawerFeedback.set(this.transloco.translate('integration.dataforseo.inline.promptsDone', { count: res.prompts.length, cost: this.usdFormatter().format(res.cost_usd) }));
-                        this.reloadDataForSEOCache(site.id);
-                    },
-                    error: () => {
-                        if (this.site()?.id !== site.id) return;
-                        this.checkDrawerBusy.set(false);
-                        this.checkDrawerError.set('integration.dataforseo.citations.failed');
-                    }
-                });
-        } else {
-            this.checkRequest = this.dataforseo
-                .checkCitations(status, { id: site.id, domain: site.domain }, { market, platform })
-                .pipe(first(), takeUntilDestroyed(this.destroyRef))
-                .subscribe({
-                    next: (res) => {
-                        if (this.site()?.id !== site.id) return;
-                        this.checkDrawerBusy.set(false);
-                        this.checkDrawerFeedback.set(this.transloco.translate('integration.dataforseo.inline.citationsDone', { cost: this.usdFormatter().format(res.cost_usd) }));
-                        this.reloadDataForSEOCache(site.id);
-                    },
-                    error: () => {
-                        if (this.site()?.id !== site.id) return;
-                        this.checkDrawerBusy.set(false);
-                        this.checkDrawerError.set('integration.dataforseo.citations.failed');
-                    }
-                });
-        }
+        const lookup: Observable<DataForSEOCitations | DataForSEOCitedPromptsResult> =
+            this.checkKind() === 'prompts' ? this.dataforseo.checkPrompts(status, site, { market, platform }, 10) : this.dataforseo.checkCitations(status, site, { market, platform });
+        lookup.pipe(first(), takeUntilDestroyed(this.destroyRef)).subscribe({
+            next: (res) => {
+                if (this.checkScope() !== scope) return;
+                this.checkDrawerBusy.set(false);
+                const cost = this.usdFormatter().format(res.cost_usd);
+                this.checkDrawerFeedback.set(
+                    'prompts' in res ? this.transloco.translate('integration.dataforseo.inline.promptsDone', { count: res.prompts.length, cost }) : this.transloco.translate('integration.dataforseo.inline.citationsDone', { cost })
+                );
+                this.reloadDataForSEOCache(site.id);
+            },
+            error: () => {
+                if (this.checkScope() !== scope) return;
+                this.checkDrawerBusy.set(false);
+                this.checkDrawerError.set('integration.dataforseo.citations.failed');
+            }
+        });
     }
 
     private reloadDataForSEOCache(siteId: string): void {
@@ -640,7 +587,7 @@ export class AIAgentsPage {
             });
         this.promptsRequest?.unsubscribe();
         this.promptsRequest = this.dataforseo
-            .listPrompts(siteId, 15)
+            .listPrompts(siteId, 20)
             .pipe(first(), takeUntilDestroyed(this.destroyRef))
             .subscribe({
                 next: (rows) => {

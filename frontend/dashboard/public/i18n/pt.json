@@ -4189,7 +4189,7 @@
                 "confirm": "Confirmar pesquisa de prompts",
                 "found": "Guardados {{count}} de {{total}} prompts correspondentes.",
                 "empty": "Nenhum prompt citado encontrado para este mercado e plataforma.",
-                "zeroClicks": "Citado · 0 cliques"
+                "zeroReferrals": "Nenhuma visita de IA a esta página"
             },
             "keywordVolume": {
                 "action": "Enriquecer volume de IA",

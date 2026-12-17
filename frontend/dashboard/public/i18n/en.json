@@ -4189,7 +4189,7 @@
                 "confirm": "Confirm prompt lookup",
                 "found": "Saved {{count}} of {{total}} matching prompts.",
                 "empty": "No cited prompts found for this market and platform.",
-                "zeroClicks": "Cited · 0 clicks"
+                "zeroReferrals": "No AI referrals to this page"
             },
             "keywordVolume": {
                 "action": "Enrich AI volume",
