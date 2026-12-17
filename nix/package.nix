@@ -36,7 +36,7 @@ buildGoModule {
   # Keep the native DuckDB archives and fetch only from the module graph.
   proxyVendor = true;
   goSum = ../go.sum;
-  vendorHash = "sha256-FyFQ6LhTtsM+B/ka0R5bP1RAfvQEjnpko9Id8fzPYPo=";
+  vendorHash = "sha256-7ijjznV9IH0/EWJfFwTpBXvNy8cD8A8a2zv1F2+RAhw=";
   overrideModAttrs = _: _: {
     src = lib.fileset.toSource {
       root = ../.;
