@@ -13,7 +13,7 @@ permissions: {}
 jobs:
   select:
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     permissions:
       pull-requests: read
     outputs:
@@ -141,7 +141,7 @@ jobs:
       - homebrew-candidate
       - cross-cgo
       - helm-lifecycle
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     permissions: {}
     steps:
       - name: Enforce selected validation
@@ -190,13 +190,13 @@ jobs:
     needs: select
     if: >-
       always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.select.outputs.run_homebrew == 'true'))
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
     outputs:
       artifact_id: ${{ steps.source.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -231,9 +231,9 @@ jobs:
       fail-fast: false
       matrix:
         runner:
-          - macos-15
-          - ubuntu-24.04
-          - ubuntu-24.04-arm
+          - blacksmith-6vcpu-macos-15
+          - blacksmith-4vcpu-ubuntu-2404
+          - blacksmith-4vcpu-ubuntu-2404-arm
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -315,11 +315,11 @@ jobs:
     needs: select
     if: >-
       always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.select.outputs.run_cross_cgo == 'true'))
-    runs-on: ubuntu-22.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -399,12 +399,12 @@ jobs:
     needs: select
     if: >-
       always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.select.outputs.run_helm == 'true'))
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
       packages: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0

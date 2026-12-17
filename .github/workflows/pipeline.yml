@@ -84,12 +84,12 @@ on:
 jobs:
   build-dashboard:
     name: Build dashboard assets
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.checkout_ref || github.sha }}
@@ -122,11 +122,11 @@ jobs:
 
   build-configuration:
     name: Generate release configuration
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.checkout_ref || github.sha }}
@@ -175,21 +175,21 @@ jobs:
         include:
           - id: linux-amd64
             label: Linux amd64
-            runner: ubuntu-22.04
+            runner: blacksmith-4vcpu-ubuntu-2404
             goos: linux
             goarch: amd64
             artifact_suffix: linux-amd64
             glibc_baseline: "2.35"
           - id: linux-arm64
             label: Linux arm64
-            runner: ubuntu-22.04-arm
+            runner: blacksmith-4vcpu-ubuntu-2404-arm
             goos: linux
             goarch: arm64
             artifact_suffix: linux-arm64
             glibc_baseline: "2.35"
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.checkout_ref || github.sha }}
@@ -298,12 +298,12 @@ jobs:
     needs:
       - build-binaries
       - build-configuration
-    runs-on: ubuntu-22.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -389,12 +389,12 @@ jobs:
       - build-binaries
       - build-release-archives
     if: ${{ inputs.upload_to_release && inputs.release_tag_name != '' }}
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: write
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.checkout_ref || github.sha }}
@@ -529,7 +529,7 @@ jobs:
       image_digest: ${{ steps.push.outputs.digest }}
     needs:
       - build-binaries
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
       packages: write
@@ -538,7 +538,7 @@ jobs:
       artifact-metadata: write
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.checkout_ref || github.sha }}
@@ -561,7 +561,8 @@ jobs:
             exit 1
           fi
 
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Setup Blacksmith Builder
+        uses: useblacksmith/setup-docker-builder@v1
 
       - name: Login to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -594,7 +595,7 @@ jobs:
             org.opencontainers.image.version=${{ inputs.version }}
 
       - name: Build and Push Docker Image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        uses: useblacksmith/build-push-action@v2 # v7.4.0
         id: push
         with:
           context: .
@@ -628,11 +629,11 @@ jobs:
   docs-compatibility:
     if: ${{ inputs.stable_candidate }}
     needs: build-configuration
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup-node-npm
@@ -684,11 +685,11 @@ jobs:
   package-source:
     if: ${{ inputs.stable_candidate }}
     needs: build-dashboard
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.release_source_sha }}
@@ -719,11 +720,11 @@ jobs:
 
   package-tracker:
     if: ${{ inputs.stable_candidate }}
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.checkout_ref }}
@@ -753,11 +754,11 @@ jobs:
 
   package-chart:
     if: ${{ inputs.stable_candidate }}
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.checkout_ref }}
@@ -787,7 +788,7 @@ jobs:
     name: Upgrade ${{ matrix.surface }} from supported floor
     if: ${{ inputs.stable_candidate }}
     needs: [build-and-push-image, package-chart]
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
       packages: read
@@ -796,7 +797,7 @@ jobs:
       matrix:
         surface: [docker, compose, helm]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ inputs.checkout_ref }}

@@ -23,7 +23,7 @@ permissions:
 jobs:
   refresh:
     name: Refresh ${{ matrix.target }}
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 120
     concurrency:
       group: data-refresh-${{ matrix.target }}
@@ -52,7 +52,7 @@ jobs:
       SELECTED: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == matrix.target }}
     steps:
       - if: env.SELECTED == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false

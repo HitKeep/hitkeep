@@ -29,7 +29,7 @@ jobs:
       - dashboard-checks
       - e2e-dashboard
       - email-review
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     permissions: {}
     steps:
       - name: Enforce CI results
@@ -91,7 +91,7 @@ jobs:
 
   changes:
     name: Classify changed paths
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 5
     permissions:
       contents: read
@@ -112,7 +112,7 @@ jobs:
       tracker_only: ${{ steps.classify.outputs.tracker_only }}
       e2e: ${{ steps.classify.outputs.e2e }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
       - name: Classify changes from catalog contract
@@ -131,10 +131,10 @@ jobs:
     # ci-group: go-checks
     needs: changes
     if: needs.changes.outputs.go_lint == 'true'
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
       - name: Setup Go
@@ -203,10 +203,10 @@ jobs:
       needs.changes.outputs.delivery_helm == 'true' ||
       needs.changes.outputs.delivery_goreleaser == 'true' ||
       needs.changes.outputs.developer_docs == 'true'
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
       - name: Resolve pinned Helm version
@@ -270,10 +270,10 @@ jobs:
     # ci-group: email-checks
     needs: changes
     if: needs.changes.outputs.email == 'true'
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
       - name: Setup Go
@@ -308,14 +308,14 @@ jobs:
     # ci-group: go-race
     needs: changes
     if: needs.changes.outputs.go_race_shards != '[]'
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.changes.outputs.go_race_shards) }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
       - name: Setup Go
@@ -373,10 +373,10 @@ jobs:
     # ci-group: production-mcp
     needs: changes
     if: needs.changes.outputs.mcp_schema == 'true' || needs.changes.outputs.mcp_audit == 'true'
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
       - if: needs.changes.outputs.mcp_schema == 'true'
@@ -420,10 +420,10 @@ jobs:
     # ci-group: frontend-unit
     needs: changes
     if: needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.tracker_only == 'true'
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup-node-npm
@@ -468,10 +468,10 @@ jobs:
     # ci-group: frontend-e2e
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
       - name: Setup Go
@@ -535,10 +535,10 @@ jobs:
     name: Email visual review
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.email_review == 'true'
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2604
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0

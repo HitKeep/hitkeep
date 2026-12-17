@@ -37,7 +37,7 @@ env:
 jobs:
   verify:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') }}
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       actions: read
       contents: read
@@ -66,7 +66,7 @@ jobs:
           fi
           echo "has_candidate=true" >> "$GITHUB_OUTPUT"
       - if: steps.preflight.outputs.has_candidate == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
@@ -86,13 +86,13 @@ jobs:
   github:
     needs: verify
     if: ${{ needs.verify.outputs.ready == 'true' && (github.event_name == 'workflow_run' || inputs.channel == 'all' || inputs.channel == 'github') }}
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       actions: read
       contents: write
       attestations: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
@@ -104,14 +104,14 @@ jobs:
   npm:
     needs: verify
     if: ${{ needs.verify.outputs.ready == 'true' && (github.event_name == 'workflow_run' || inputs.channel == 'all' || inputs.channel == 'npm') }}
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       actions: read
       contents: read
       attestations: read
       id-token: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
@@ -124,18 +124,19 @@ jobs:
   images:
     needs: verify
     if: ${{ needs.verify.outputs.ready == 'true' && (github.event_name == 'workflow_run' || inputs.channel == 'all' || inputs.channel == 'images') }}
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       actions: read
       contents: read
       attestations: read
       packages: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Setup Blacksmith Builder
+        uses: useblacksmith/setup-docker-builder@v1
       - name: Verify attested manifest before exposing registry credentials
         env:
           GH_TOKEN: ${{ github.token }}
@@ -158,14 +159,14 @@ jobs:
   helm:
     needs: verify
     if: ${{ needs.verify.outputs.ready == 'true' && (github.event_name == 'workflow_run' || inputs.channel == 'all' || inputs.channel == 'helm') }}
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       actions: read
       contents: read
       attestations: read
       packages: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
@@ -191,7 +192,7 @@ jobs:
   docs:
     needs: [verify, github]
     if: ${{ needs.github.result == 'success' && (github.event_name == 'workflow_run' || inputs.channel == 'all') }}
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5
     permissions:
       actions: read
@@ -201,7 +202,7 @@ jobs:
       run_url: ${{ steps.dispatch.outputs.run_url }}
       dispatched: ${{ steps.dispatch.outputs.dispatched }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
@@ -255,7 +256,7 @@ jobs:
   cloud:
     needs: [verify, github, npm, images, helm]
     if: ${{ needs.github.result == 'success' && needs.npm.result == 'success' && needs.images.result == 'success' && needs.helm.result == 'success' && (github.event_name == 'workflow_run' || inputs.channel == 'all') }}
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5
     permissions:
       actions: read
@@ -265,7 +266,7 @@ jobs:
       run_url: ${{ steps.dispatch.outputs.run_url }}
       dispatched: ${{ steps.dispatch.outputs.dispatched }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
@@ -320,7 +321,7 @@ jobs:
   homebrew:
     needs: [verify, github]
     if: ${{ needs.github.result == 'success' && (github.event_name == 'workflow_run' || inputs.channel == 'all') }}
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5
     permissions:
       actions: read
@@ -330,7 +331,7 @@ jobs:
       run_url: ${{ steps.dispatch.outputs.run_url }}
       dispatched: ${{ steps.dispatch.outputs.dispatched }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: useblacksmith/checkout@v1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
@@ -382,7 +383,7 @@ jobs:
   summary:
     if: ${{ always() }}
     needs: [verify, github, npm, images, helm, docs, cloud, homebrew]
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions: {}
     steps:
       - name: Report independent destination results
