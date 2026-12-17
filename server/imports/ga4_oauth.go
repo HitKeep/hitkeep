@@ -20,7 +20,6 @@ import (
 	"hitkeep/importables/ga4"
 	json "hitkeep/jsonapi"
 	"hitkeep/server/shared"
-	"hitkeep/webhooks"
 )
 
 const ga4OAuthCallbackPath = "/api/integrations/google-analytics/oauth/callback"
@@ -289,12 +288,12 @@ func (h *handler) handleGA4OAuthImport() http.HandlerFunc {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		analyticsStore, err := h.ctx.AnalyticsStore(r.Context(), siteID)
+		req.Host = strings.ToLower(strings.TrimSpace(req.Host))
+		teamID, err := h.ctx.Store.GetSiteTenantID(r.Context(), siteID)
 		if err != nil {
-			http.Error(w, "Analytics store unavailable", http.StatusServiceUnavailable)
+			http.Error(w, "Site unavailable", http.StatusServiceUnavailable)
 			return
 		}
-
 		data, err := h.ga4OAuthClient().FetchAnalytics(r.Context(), tok.AccessToken, req)
 		if err != nil {
 			h.writeGA4OAuthError(r.Context(), w, userID, siteID, err)
@@ -305,24 +304,36 @@ func (h *handler) handleGA4OAuthImport() http.HandlerFunc {
 		sum := sha256.Sum256([]byte(siteID.String() + ":" + sourceName + ":" + strings.TrimSpace(req.Host)))
 		sourceHash := hex.EncodeToString(sum[:])
 
-		job, err := h.ctx.Store.CreateSiteImportUpload(r.Context(), siteID, userID, importables.ProviderGA4, []database.ImportFileCreate{{
-			Filename:     sourceName,
-			RelativePath: "",
-			SizeBytes:    int64(len(data.Traffic) + len(data.Dimensions)),
-		}})
+		job, release, err := h.ctx.Store.BeginGA4OAuthImport(r.Context(), siteID, userID, sourceHash)
+		defer release()
 		if err != nil {
-			http.Error(w, "Could not create GA4 import job", http.StatusInternalServerError)
+			http.Error(w, "Could not start GA4 import", http.StatusInternalServerError)
 			return
 		}
-		if err := h.ctx.Store.MarkImportRunning(r.Context(), siteID, job.ID); err != nil {
-			http.Error(w, "Could not start GA4 import job", http.StatusInternalServerError)
+		if job.Status == database.ImportStatusCompleted {
+			writeStateConflict(w, r, "This source has already been imported")
 			return
+		}
+		if current, err := h.ctx.Store.GetSiteTenantID(r.Context(), siteID); err != nil || current != teamID {
+			h.failImport(r.Context(), job, "site changed during GA4 import")
+			writeStateConflict(w, r, "Site changed during GA4 import")
+			return
+		}
+		analyticsStore, err := h.ctx.AnalyticsStore(r.Context(), siteID)
+		if err != nil {
+			h.failImport(r.Context(), job, "could not resolve analytics store")
+			http.Error(w, "Analytics store unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		fail := func(message string, cause error) {
+			shared.LoggerFromContext(r.Context()).Error(message, "error", cause, "import_id", job.ID)
+			h.abortGA4OAuthImport(r.Context(), analyticsStore, job, message)
+			http.Error(w, message, http.StatusInternalServerError)
 		}
 
 		overlapPlan, err := analyticsStore.BuildImportOverlapPlan(r.Context(), siteID, fromDate, toDate)
 		if err != nil {
-			_ = h.ctx.Store.MarkImportFailed(r.Context(), siteID, job.ID, err.Error())
-			http.Error(w, "Could not evaluate existing traffic overlap", http.StatusInternalServerError)
+			fail("Could not evaluate existing traffic overlap", err)
 			return
 		}
 
@@ -330,8 +341,7 @@ func (h *handler) handleGA4OAuthImport() http.HandlerFunc {
 			Overlap: overlapPlan,
 		})
 		if err != nil {
-			_ = h.ctx.Store.MarkImportFailed(r.Context(), siteID, job.ID, err.Error())
-			http.Error(w, "Could not open analytics import sink", http.StatusInternalServerError)
+			fail("Could not open analytics import sink", err)
 			return
 		}
 		defer sink.Abort()
@@ -353,8 +363,8 @@ func (h *handler) handleGA4OAuthImport() http.HandlerFunc {
 				VisitDuration: row.VisitDuration,
 				SourceFile:    sourceName,
 			}); err != nil {
-				_ = h.ctx.Store.MarkImportFailed(r.Context(), siteID, job.ID, err.Error())
-				http.Error(w, "Could not save GA4 traffic rows", http.StatusInternalServerError)
+				sink.Abort()
+				fail("Could not save GA4 traffic rows", err)
 				return
 			}
 			totalPageviews += row.Pageviews
@@ -379,8 +389,8 @@ func (h *handler) handleGA4OAuthImport() http.HandlerFunc {
 				VisitDuration: dim.VisitDuration,
 				SourceFile:    sourceName,
 			}); err != nil {
-				_ = h.ctx.Store.MarkImportFailed(r.Context(), siteID, job.ID, err.Error())
-				http.Error(w, "Could not save GA4 breakdown rows", http.StatusInternalServerError)
+				sink.Abort()
+				fail("Could not save GA4 breakdown rows", err)
 				return
 			}
 			c := datasetCounts[dim.Dimension]
@@ -389,8 +399,7 @@ func (h *handler) handleGA4OAuthImport() http.HandlerFunc {
 			datasetCounts[dim.Dimension] = c
 		}
 		if err := sink.Flush(r.Context()); err != nil {
-			_ = h.ctx.Store.MarkImportFailed(r.Context(), siteID, job.ID, err.Error())
-			http.Error(w, "Could not commit GA4 import", http.StatusInternalServerError)
+			fail("Could not commit GA4 import", err)
 			return
 		}
 
@@ -423,29 +432,22 @@ func (h *handler) handleGA4OAuthImport() http.HandlerFunc {
 				EstimatedSkippedRows: skippedRows,
 			},
 		}
-		if err := h.ctx.Store.MarkImportCompleted(r.Context(), siteID, job.ID, rowsImported, manifest); err != nil {
-			_ = h.ctx.Store.MarkImportFailed(r.Context(), siteID, job.ID, err.Error())
-			http.Error(w, "Could not finalize GA4 import", http.StatusInternalServerError)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+		defer cancel()
+		if err := h.ctx.Store.MarkImportCompleted(ctx, siteID, job.ID, rowsImported, manifest); err != nil {
+			fail("Could not finalize GA4 import", err)
 			return
 		}
 
-		h.appendImportAudit(r.Context(), r, siteID, job.ID, userID, importables.ProviderGA4, "import.completed", "success", fmt.Sprintf("GA4 OAuth import completed (%d rows, %d pageviews)", rowsImported, totalPageviews))
+		h.appendImportAudit(ctx, r, siteID, job.ID, userID, importables.ProviderGA4, "import.completed", "success", fmt.Sprintf("GA4 OAuth import completed (%d rows, %d pageviews)", rowsImported, totalPageviews))
 		h.publishImportChange(siteID, rowsImported)
-		h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{
-			Type:   webhooks.EventImportCompleted,
-			SiteID: &siteID,
-			Data: map[string]any{
-				"site_id":       siteID.String(),
-				"import_id":     job.ID.String(),
-				"provider":      importables.ProviderGA4,
-				"rows_imported": rowsImported,
-			},
-		})
-
-		completed, err := h.ctx.Store.GetSiteImport(r.Context(), siteID, job.ID)
+		h.emitImportEvent(ctx, siteID, job.ID)
+		completed, err := h.ctx.Store.GetSiteImport(ctx, siteID, job.ID)
 		if err != nil || completed == nil {
-			shared.WriteJSON(r.Context(), w, http.StatusOK, job)
-			return
+			job.Status = database.ImportStatusCompleted
+			job.Manifest = manifest
+			job.RowsScanned, job.RowsImported = manifest.RowsScanned, rowsImported
+			completed = job
 		}
 		shared.WriteJSON(r.Context(), w, http.StatusOK, completed)
 	}
@@ -464,4 +466,30 @@ func (h *handler) writeGA4OAuthError(ctx context.Context, w http.ResponseWriter,
 		shared.LoggerFromContext(ctx).Warn("GA4 OAuth API request failed", "error", err, "site_id", siteID)
 		http.Error(w, "Google Analytics API request failed", http.StatusBadGateway)
 	}
+}
+
+func (h *handler) abortGA4OAuthImport(ctx context.Context, store *database.Store, job *api.ImportJob, message string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if removed, err := store.DeleteImportedDataForImport(ctx, job.SiteID, job.ID); err != nil {
+		shared.LoggerFromContext(ctx).Error("Could not clear partial GA4 import", "error", err, "import_id", job.ID)
+		message = "partial data may remain after import failure. Delete this import to retry cleanup"
+	} else if removed > 0 {
+		h.publishImportChange(job.SiteID, removed)
+	}
+	h.failImport(ctx, job, message)
+}
+
+func (h *handler) recoverGA4OAuthImport(ctx context.Context, siteID, importID uuid.UUID) {
+	job, release, err := h.ctx.Store.SiteImportForMutation(ctx, siteID, importID)
+	defer release()
+	if err != nil || job == nil || job.Status != database.ImportStatusRunning {
+		return
+	}
+	store, err := h.ctx.AnalyticsStore(ctx, siteID)
+	if err != nil {
+		shared.LoggerFromContext(ctx).Error("GA4 import cleanup deferred", "error", err, "import_id", importID)
+		return
+	}
+	h.abortGA4OAuthImport(ctx, store, job, "Google Analytics import was interrupted. Start it again.")
 }

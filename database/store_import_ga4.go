@@ -43,6 +43,30 @@ func (s *Store) SiteImportForMutation(ctx context.Context, siteID, importID uuid
 	return job, s.lifecycleMu.Unlock, err
 }
 
+// BeginGA4OAuthImport takes the same lifecycle lock as file imports, after
+// the Google request has finished. An OAuth job has no staged upload to replay.
+func (s *Store) BeginGA4OAuthImport(ctx context.Context, siteID, actorID uuid.UUID, hash string) (*api.ImportJob, func(), error) {
+	s.lifecycleMu.Lock()
+	release := s.lifecycleMu.Unlock
+	id, err := s.CompletedImportForSourceHash(ctx, siteID, importables.ProviderGA4, hash, uuid.Nil)
+	if err != nil {
+		return nil, release, err
+	}
+	if id != uuid.Nil {
+		job, err := s.GetSiteImport(ctx, siteID, id)
+		return job, release, err
+	}
+	now := time.Now().UTC()
+	job := &api.ImportJob{ID: uuid.New(), SiteID: siteID, Provider: importables.ProviderGA4, SourceHash: hash,
+		Status: ImportStatusRunning, CreatedBy: &actorID, CreatedAt: now, UpdatedAt: now, StartedAt: &now}
+	_, err = s.db.ExecContext(ctx, `
+		INSERT INTO site_imports (id, site_id, provider, status, source_hash, bytes_total, bytes_received,
+			rows_scanned, rows_imported, created_by, created_at, updated_at, started_at)
+		VALUES (?, ?, ?, ?, ?, 0, 0, 0, 0, ?, ?, ?, ?)
+	`, job.ID, siteID, job.Provider, job.Status, hash, actorID, now, now, now)
+	return job, release, err
+}
+
 // removeGA4Uploads runs under the site lifecycle lock before deletion drops
 // the upload records that the regular stage cleaner needs. Reconstruct the
 // fixed path from typed IDs instead of trusting a stored relative path.

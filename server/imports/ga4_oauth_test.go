@@ -141,8 +141,16 @@ func TestGA4OAuthConnectCallbackAndImportFlow(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &job); err != nil {
 		t.Fatal(err)
 	}
-	if job.ID == uuid.Nil || job.Status != "completed" || job.RowsImported < 2 {
+	if job.ID == uuid.Nil || job.Status != "completed" || job.RowsImported < 2 || job.SourceHash == "" || len(job.Files) != 0 || job.BytesTotal != 0 {
 		t.Fatalf("unexpected completed import job: %+v", job)
+	}
+
+	w = httptest.NewRecorder()
+	req = withUser(httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"property_id":"987654","host":"EXAMPLE.COM","from":"2026-04-01","to":"2026-04-07"}`)))
+	req.SetPathValue("id", site.ID.String())
+	h.handleGA4OAuthImport().ServeHTTP(w, req)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("duplicate import: %d %s", w.Code, w.Body.String())
 	}
 
 	// 7. Disconnect clears token

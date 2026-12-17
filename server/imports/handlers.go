@@ -603,16 +603,11 @@ func (h *handler) handleStartImport() http.HandlerFunc {
 		h.appendImportAudit(r.Context(), r, siteID, importID, actorID, job.Provider, "import.queued", "success", fmt.Sprintf("%s import queued", job.Provider))
 
 		if err := h.runner.TryEnqueue(siteID, importID); err != nil {
-			failureCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
 			failureMessage := "import queue is unavailable"
 			if errors.Is(err, errImportQueueFull) {
 				failureMessage = "import queue is full"
 			}
-			if markErr := h.ctx.Store.MarkImportFailed(failureCtx, siteID, importID, failureMessage); markErr != nil {
-				shared.LoggerFromContext(r.Context()).Error("Failed to mark import queue failure", "error", markErr, "import_id", importID)
-			}
-			h.appendImportAudit(failureCtx, nil, siteID, importID, actorID, job.Provider, "import.failed", "failure", failureMessage)
+			h.failImport(r.Context(), job, failureMessage)
 			http.Error(w, "Import queue is unavailable", http.StatusServiceUnavailable)
 			return
 		}
@@ -700,21 +695,7 @@ func (h *handler) runImportContext(ctx context.Context, siteID, importID uuid.UU
 	}
 	actorID := importActorID(job)
 	markFailed := func(message string) {
-		// Failure recording needs its own budget even if cleanup timed out.
-		failureCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		if err := h.ctx.Store.MarkImportFailed(failureCtx, siteID, importID, message); err != nil {
-			shared.LoggerFromContext(ctx).Error("Failed to record import failure", "error", err, "site_id", siteID, "import_id", importID)
-			return
-		}
-		h.appendImportAudit(failureCtx, nil, siteID, importID, actorID, job.Provider, "import.failed", "failure", message)
-		h.ctx.EmitWebhookEvent(failureCtx, webhooks.Event{
-			Type:   webhooks.EventImportFailed,
-			SiteID: &siteID,
-			Data: map[string]any{
-				"site_id": siteID.String(), "import_id": importID.String(), "provider": job.Provider,
-			},
-		})
+		h.failImport(ctx, job, message)
 	}
 	provider, ok := h.registry.Provider(job.Provider)
 	if !ok {
@@ -732,7 +713,8 @@ func (h *handler) runImportContext(ctx context.Context, siteID, importID uuid.UU
 	}
 	sourceSet, err := h.sourceSet(ctx, siteID, importID, true)
 	if err != nil {
-		markFailed(err.Error())
+		shared.LoggerFromContext(ctx).Error("Import failed", "error", err, "import_id", importID)
+		markFailed(importSourceMessage(err))
 		return
 	}
 	if sourceSet.SourceHash != job.SourceHash {
@@ -775,7 +757,8 @@ func (h *handler) runImportContext(ctx context.Context, siteID, importID uuid.UU
 	}
 	sink, err := database.NewImportedDataSinkWithOptions(ctx, analyticsStore, siteID, importID, database.ImportedDataSinkOptions{Overlap: overlap})
 	if err != nil {
-		markFailed(err.Error())
+		shared.LoggerFromContext(ctx).Error("Import failed", "error", err, "import_id", importID)
+		markFailed("could not open analytics import")
 		return
 	}
 	manifest, err := provider.Import(ctx, sourceSet, sink)
@@ -795,7 +778,8 @@ func (h *handler) runImportContext(ctx context.Context, siteID, importID uuid.UU
 			h.appendImportAudit(ctx, nil, siteID, importID, actorID, job.Provider, "import.data_cleared", "success", fmt.Sprintf("Cleared %d imported row(s) after failed import", deletedRows))
 			h.publishImportChange(siteID, deletedRows)
 		}
-		markFailed(err.Error())
+		shared.LoggerFromContext(ctx).Error("Import failed", "error", err, "import_id", importID)
+		markFailed("could not import the supplied data")
 		return
 	}
 	manifest.SourceHash = sourceSet.SourceHash
@@ -813,15 +797,50 @@ func (h *handler) runImportContext(ctx context.Context, siteID, importID uuid.UU
 		h.appendImportAudit(ctx, nil, siteID, importID, actorID, job.Provider, "import.data_written", "success", fmt.Sprintf("Wrote %d imported row(s)", sink.Rows()))
 	}
 	h.appendImportAudit(ctx, nil, siteID, importID, actorID, job.Provider, "import.completed", "success", fmt.Sprintf("%s import completed with %d imported row(s)", job.Provider, sink.Rows()))
-	h.ctx.EmitWebhookEvent(ctx, webhooks.Event{
-		Type:   webhooks.EventImportCompleted,
-		SiteID: &siteID,
-		Data: map[string]any{
-			"site_id": siteID.String(), "import_id": importID.String(), "provider": job.Provider, "rows_imported": sink.Rows(),
-		},
-	})
+	h.emitImportEvent(ctx, siteID, importID)
 	h.publishJobChange(job, sink.Rows())
 	h.cleanupStagedFiles(context.WithoutCancel(ctx), siteID, importID)
+}
+
+// File paths, database errors and raw provider responses are not public job errors.
+func importSourceMessage(err error) string {
+	if strings.HasPrefix(err.Error(), "checksum mismatch") {
+		return "checksum mismatch for staged import"
+	}
+	return "staged import files are missing or incomplete"
+}
+
+func (h *handler) failImport(ctx context.Context, job *api.ImportJob, message string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := h.ctx.Store.MarkImportFailed(ctx, job.SiteID, job.ID, message); err != nil {
+		shared.LoggerFromContext(ctx).Error("Failed to record import failure", "error", err, "import_id", job.ID)
+		return
+	}
+	h.appendImportAudit(ctx, nil, job.SiteID, job.ID, importActorID(job), job.Provider, "import.failed", "failure", message)
+	h.emitImportEvent(ctx, job.SiteID, job.ID)
+}
+
+func (h *handler) emitImportEvent(ctx context.Context, siteID, importID uuid.UUID) {
+	if h.ctx.Webhooks == nil {
+		return
+	}
+	job, err := h.ctx.Store.GetSiteImport(ctx, siteID, importID)
+	if err != nil || job == nil {
+		shared.LoggerFromContext(ctx).Warn("Failed to load import for webhook", "error", err, "import_id", importID)
+		return
+	}
+	eventType := webhooks.EventImportCompleted
+	if job.Status == database.ImportStatusFailed {
+		eventType = webhooks.EventImportFailed
+	}
+	h.ctx.EmitWebhookEvent(ctx, webhooks.Event{
+		Type: eventType, SiteID: &siteID,
+		Data: webhooks.ImportData{Site: webhooks.Reference{ID: siteID}, Import: webhooks.Import{
+			ID: job.ID, Provider: job.Provider, Status: job.Status, RowsImported: job.RowsImported,
+			CreatedAt: job.CreatedAt, StartedAt: job.StartedAt, FinishedAt: job.FinishedAt, Error: job.Error,
+		}},
+	})
 }
 
 func (h *handler) publishImportChange(siteID uuid.UUID, rows int64) {
