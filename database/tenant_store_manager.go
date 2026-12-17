@@ -278,6 +278,40 @@ func (m *TenantStoreManager) ResolveTenantStore(ctx context.Context, userID uuid
 	return store, tenantID, nil
 }
 
+// ErrIngestRouteChanged asks the queue to resolve a moving site again.
+var ErrIngestRouteChanged = errors.New("site analytics store changed during ingest")
+
+// WithIngestRoutes validates each distinct site once at flush time. The
+// callback writes only entries with nil errors. Do not take lifecycleMu in
+// write, as a transfer holds it while waiting for previous writes to finish.
+func (m *TenantStoreManager) WithIngestRoutes(ctx context.Context, store *Store, sites map[uuid.UUID]error, write func() error) error {
+	store.ingestMu.RLock()
+	defer store.ingestMu.RUnlock()
+	for id := range sites {
+		sites[id] = m.validateIngestRoute(ctx, store, id)
+	}
+	return write()
+}
+
+// The caller holds store.ingestMu for reading.
+func (m *TenantStoreManager) validateIngestRoute(ctx context.Context, store *Store, siteID uuid.UUID) error {
+	if store.movingSite == siteID {
+		return ErrIngestRouteChanged
+	}
+	owner, err := m.shared.GetSiteTenantID(ctx, siteID)
+	if err != nil {
+		return err
+	}
+	expected := store.tenantID
+	if store == m.shared {
+		expected = m.defaultID
+	}
+	if owner != expected {
+		return ErrIngestRouteChanged
+	}
+	return nil
+}
+
 // ResolveSiteStore resolves the tenant for a site, ensures the tenant-local
 // mirror/config bridge is in place, and returns the analytics store.
 func (m *TenantStoreManager) ResolveSiteStore(ctx context.Context, siteID uuid.UUID) (*Store, uuid.UUID, error) {
@@ -303,6 +337,12 @@ func (m *TenantStoreManager) ResolveSiteStore(ctx context.Context, siteID uuid.U
 	refreshed := m.siteSyncs.DoChan(tenantID.String()+"/"+siteID.String(), func() (any, error) {
 		if _, ok := m.recentSyncs.Get(key); ok {
 			return nil, nil
+		}
+		// A delayed refresh must not recreate the previous owner's mirror.
+		store.ingestMu.RLock()
+		defer store.ingestMu.RUnlock()
+		if err := m.validateIngestRoute(ctx, store, siteID); err != nil {
+			return nil, err
 		}
 		if err := m.syncSiteTenantData(ctx, siteID, tenantID); err != nil {
 			return nil, err

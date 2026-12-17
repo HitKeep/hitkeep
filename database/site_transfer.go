@@ -31,6 +31,17 @@ func (m *TenantStoreManager) moveSiteAnalytics(ctx context.Context, site *api.Si
 		return errors.New("site transfer requires distinct stores")
 	}
 
+	// Wait for previous source writes before copying. lifecycleMu serializes
+	// transfers, so only this site needs to retry during the copy and cleanup.
+	source.ingestMu.Lock()
+	source.movingSite = site.ID
+	source.ingestMu.Unlock()
+	defer func() {
+		source.ingestMu.Lock()
+		source.movingSite = uuid.Nil
+		source.ingestMu.Unlock()
+	}()
+
 	// Retention and visible-time changes must wait through local cleanup.
 	source.visibleTimeMu.Lock()
 	defer source.visibleTimeMu.Unlock()

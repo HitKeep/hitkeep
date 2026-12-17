@@ -381,6 +381,7 @@ func startLeaderServices(ctx context.Context, conf *config.Config, logger *slog.
 	// that it is serving before HTTP starts accepting requests.
 	producer := &ingest.EmbeddedProducer{Broker: nsqdServer, MaxMsgSize: nsqdOpts.MaxMsgSize}
 	consumer := ingest.NewConsumer(tenantMgr, logger, logLevel, realtimeBroker)
+	consumer.SetEmbeddedProducer(producer)
 	consumer.SetWebhookEmitter(webhookdispatcher.NewEmitter(store, producer, conf.Version, logger))
 	if err := consumer.Connect(conf.NSQTCPAddress); err != nil {
 		consumer.Stop()

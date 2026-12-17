@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
+
 	"hitkeep/database"
 )
 
@@ -33,11 +35,13 @@ var errBatcherStopped = errors.New("ingest batcher stopped")
 type batchItem[T any] struct {
 	value    T
 	store    *database.Store
+	siteID   uuid.UUID
 	complete func(error)
 }
 
 type storeBatcher[T any] struct {
 	kind            string
+	tenantMgr       *database.TenantStoreManager
 	logger          *slog.Logger
 	batchSize       int
 	maxCoalesceSize int
@@ -243,22 +247,43 @@ func (b *storeBatcher[T]) flushPending(flusher *storeFlusher[T]) bool {
 	if len(group) == 0 {
 		return false
 	}
-	values := make([]T, len(group))
-	for i := range group {
-		values[i] = group[i].value
-	}
-
 	ctx, cancel := context.WithTimeout(context.Background(), b.persistTimeout)
-	err := b.persist(flusher.store, ctx, values)
+	var routes map[uuid.UUID]error
+	values := make([]T, 0, len(group))
+	write := func() error {
+		for _, item := range group {
+			if routes[item.siteID] == nil {
+				values = append(values, item.value)
+			}
+		}
+		if len(values) == 0 {
+			return nil
+		}
+		return b.persist(flusher.store, ctx, values)
+	}
+	var err error
+	if b.tenantMgr != nil {
+		routes = make(map[uuid.UUID]error)
+		for _, item := range group {
+			routes[item.siteID] = nil
+		}
+		err = b.tenantMgr.WithIngestRoutes(ctx, flusher.store, routes, write)
+	} else {
+		err = write()
+	}
 	cancel()
 
 	if err != nil {
-		b.logger.Error("Failed to flush batched ingest records", "kind", b.kind, "count", len(group), "error", err)
+		b.logger.Error("Failed to flush batched ingest records", "kind", b.kind, "count", len(values), "error", err)
 	} else if b.logger.Enabled(context.Background(), slog.LevelDebug) {
-		b.logger.Debug("Flushed batched ingest records", "kind", b.kind, "count", len(group))
+		b.logger.Debug("Flushed batched ingest records", "kind", b.kind, "count", len(values))
 	}
 
 	for _, item := range group {
+		if routeErr := routes[item.siteID]; routeErr != nil {
+			item.complete(routeErr)
+			continue
+		}
 		item.complete(err)
 	}
 	return more

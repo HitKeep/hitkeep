@@ -82,6 +82,7 @@ type runtimeCache struct {
 
 	instanceRoles *ttlcache.Cache[uuid.UUID, auth.InstanceRole]
 
+	siteTenantMu  sync.RWMutex
 	siteTenantIDs *ttlcache.Cache[uuid.UUID, uuid.UUID]
 	siteTenantSF  singleflight.Group
 
@@ -273,6 +274,8 @@ func (s *Store) invalidateSiteTenantID(siteID uuid.UUID) {
 	if s == nil || s.runtime == nil || siteID == uuid.Nil {
 		return
 	}
+	s.runtime.siteTenantMu.Lock()
+	defer s.runtime.siteTenantMu.Unlock()
 	s.runtime.siteTenantIDs.Remove(siteID)
 }
 

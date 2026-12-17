@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -53,6 +54,7 @@ func partitionIngestBatch[T any](items []ingestEnvelope[T]) (all, fresh, dedup [
 
 type Consumer struct {
 	tenantMgr           *database.TenantStoreManager
+	producer            *EmbeddedProducer
 	hitsConsumer        *nsq.Consumer
 	eventConsumer       *nsq.Consumer
 	vitalConsumer       *nsq.Consumer
@@ -115,8 +117,17 @@ func NewConsumer(tenantMgr *database.TenantStoreManager, logger *slog.Logger, le
 		consumer.publishWebVitalsChanged(created)
 		return nil
 	})
+	consumer.hitBatcher.tenantMgr = tenantMgr
+	consumer.eventBatcher.tenantMgr = tenantMgr
+	consumer.vitalBatcher.tenantMgr = tenantMgr
 	consumer.visibleTimeBatcher = newStoreBatcher("page_visible_time", logger, ingestBatchSize, ingestBatchFlushInterval, ingestPersistTimeout, consumer.writeVisibleTimeBatch)
 	return consumer
+}
+
+// SetEmbeddedProducer allows a site transfer to defer a delivery in place
+// without counting the transfer as a failed persistence attempt.
+func (c *Consumer) SetEmbeddedProducer(producer *EmbeddedProducer) {
+	c.producer = producer
 }
 
 func (c *Consumer) SetWebhookEmitter(emitter webhooks.EventEmitter) {
@@ -340,19 +351,19 @@ func (c *Consumer) Stop() {
 func (c *Consumer) handleHit(m *nsq.Message) error {
 	return processMessage(m, c, c.hitBatcher, func(v *api.Hit) (uuid.UUID, *uuid.UUID, time.Time) {
 		return v.SiteID, &v.ID, v.Timestamp
-	}, "hit")
+	}, "hit", "hits")
 }
 
 func (c *Consumer) handleEvent(m *nsq.Message) error {
 	return processMessage(m, c, c.eventBatcher, func(v *api.Event) (uuid.UUID, *uuid.UUID, time.Time) {
 		return v.SiteID, &v.ID, v.Timestamp
-	}, "event")
+	}, "event", "events")
 }
 
 func (c *Consumer) handleWebVital(m *nsq.Message) error {
 	return processMessage(m, c, c.vitalBatcher, func(v *api.WebVital) (uuid.UUID, *uuid.UUID, time.Time) {
 		return v.SiteID, &v.ID, v.Timestamp
-	}, "web vital")
+	}, "web vital", "web_vitals")
 }
 
 type siteIdentifiable interface {
@@ -364,7 +375,7 @@ func processMessage[T siteIdentifiable](
 	c *Consumer,
 	batcher *storeBatcher[ingestEnvelope[*T]],
 	identify func(*T) (uuid.UUID, *uuid.UUID, time.Time),
-	kind string,
+	kind, topic string,
 ) error {
 	m.DisableAutoResponse()
 
@@ -387,12 +398,30 @@ func processMessage[T siteIdentifiable](
 	needsDedup := hadCallerID || m.Attempts != 1
 	boundTimestamp := !hadCallerID && !wireTS.IsZero()
 
+	complete := func(err error) {
+		if err == nil {
+			m.Finish()
+			return
+		}
+		if errors.Is(err, database.ErrIngestRouteChanged) && c.producer != nil {
+			if err := c.producer.deferTransfer(topic, m, &v); err == nil {
+				m.Finish()
+				return
+			} else {
+				c.logger.Error("Failed to defer delivery during site transfer", "error", err, "site_id", siteID)
+			}
+		}
+		m.Requeue(-1)
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	store, err := c.resolveStore(ctx, siteID)
 	cancel()
 	if err != nil {
-		c.logger.Error("Failed to resolve tenant store for "+kind, "error", err, "site_id", siteID)
-		m.Requeue(-1)
+		if !errors.Is(err, database.ErrIngestRouteChanged) {
+			c.logger.Error("Failed to resolve tenant store for "+kind, "error", err, "site_id", siteID)
+		}
+		complete(err)
 		return nil
 	}
 
@@ -402,14 +431,9 @@ func processMessage[T siteIdentifiable](
 			needsDedup:     needsDedup,
 			boundTimestamp: boundTimestamp,
 		},
-		store: store,
-		complete: func(err error) {
-			if err != nil {
-				m.Requeue(-1)
-				return
-			}
-			m.Finish()
-		},
+		store:    store,
+		siteID:   siteID,
+		complete: complete,
 	})
 	if err != nil {
 		c.logger.Error("Failed to enqueue "+kind+" for batched persistence", "error", err, "site_id", siteID)

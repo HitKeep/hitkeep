@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/nsqio/go-nsq"
+	"github.com/nsqio/nsq/nsqd"
 
 	"hitkeep/api"
 	"hitkeep/database"
@@ -640,6 +641,133 @@ func TestConsumerFirstAttemptAndRedeliveryDeduplication(t *testing.T) {
 	var count int
 	if err := store.DB().QueryRowContext(ctx, "SELECT COUNT(*) FROM hits WHERE site_id = ? AND status_code = 503", site.ID).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("expected 1 deduplicated hit across attempt 1 + redelivery 2, got count=%d err=%v", count, err)
+	}
+}
+
+func TestQueuedHitFollowsTransferWithoutUsingRetryBudget(t *testing.T) {
+	ctx := t.Context()
+	store := setupConsumerStore(t)
+	mgr := database.NewTenantStoreManager(store, t.TempDir())
+	t.Cleanup(func() { _ = mgr.Close() })
+	userID, err := store.CreateUser(ctx, "transfer@example.com", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, err := store.CreateSite(ctx, userID, "transfer.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, err := store.GetSiteTenantID(ctx, site.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	to := uuid.New()
+	if err := store.Exec(ctx, "INSERT INTO tenants (id, name, is_default, created_at) VALUES (?, 'Destination', FALSE, now())", to); err != nil {
+		t.Fatal(err)
+	}
+
+	opts := nsqd.NewOptions()
+	opts.DataPath = t.TempDir()
+	opts.TCPAddress, opts.HTTPAddress = "127.0.0.1:0", "127.0.0.1:0"
+	opts.MemQueueSize = 0
+	broker, err := nsqd.New(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(broker.Exit)
+	go func() {
+		if err := broker.Main(); err != nil {
+			t.Errorf("serve NSQ: %v", err)
+		}
+	}()
+	consumer := NewConsumer(mgr, testBatchLogger(), slog.LevelWarn, nil)
+	consumer.SetEmbeddedProducer(&EmbeddedProducer{Broker: broker, MaxMsgSize: opts.MaxMsgSize})
+	t.Cleanup(consumer.Stop)
+	reader, err := nsq.NewConsumer("hits", "db-writer", newIngestConsumerConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader.SetLogger(nil, nsq.LogLevelError)
+	delivered := make(chan *nsq.Message, 2)
+	reader.AddHandler(nsq.HandlerFunc(func(m *nsq.Message) error {
+		if m.Attempts == 4 {
+			m.RequeueWithoutBackoff(0) // The first database write after transfer fails.
+		}
+		delivered <- m
+		return nil
+	}))
+	t.Cleanup(func() { reader.Stop(); <-reader.StopChan })
+	if err := reader.ConnectToNSQD(broker.RealTCPAddr().String()); err != nil {
+		t.Fatal(err)
+	}
+
+	hit := &api.Hit{
+		SiteID: site.ID, SessionID: uuid.New(), PageID: uuid.New(), TrackerSource: "web",
+		Timestamp: time.Now().UTC().Truncate(time.Microsecond), Path: "/moved",
+	}
+	body, err := json.Marshal(NewHitMessage(hit))
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := nsq.NewMessage(nsq.MessageID{1}, body)
+	original.Attempts = 4
+	done := make(testDelivery, 1)
+	original.Delegate = done
+	// Resolve to the source, then hold both writers until cleanup commits.
+	writers := consumer.hitBatcher.writers
+	for range cap(writers) {
+		writers <- struct{}{}
+	}
+	err = consumer.handleHit(original)
+	if err == nil {
+		err = mgr.TransferSite(ctx, site.ID, to,
+			database.AuditEntryParams{TeamID: from, Action: "site.transferred_out", TargetType: "site", TargetID: site.ID.String(), Outcome: "success"},
+			database.AuditEntryParams{TeamID: to, Action: "site.transferred_in", TargetType: "site", TargetID: site.ID.String(), Outcome: "success"},
+		)
+	}
+	for range cap(writers) {
+		<-writers
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("source did not finish after deferral")
+	}
+	expectedID := uuid.NewSHA1(site.ID, []byte("hit:"+string(original.ID[:])))
+	for _, attempt := range []uint16{4, 5} {
+		select {
+		case m := <-delivered:
+			var got api.Hit
+			if m.Attempts != attempt || m.Timestamp != original.Timestamp || decodeMessage(m.Body, &got) != nil ||
+				got.ID != expectedID || !got.Timestamp.Equal(hit.Timestamp) || got.TrackerSource != hit.TrackerSource {
+				t.Fatalf("incorrect deferred delivery on attempt %d: attempts=%d, hit=%+v", attempt, m.Attempts, got)
+			}
+			if attempt == 5 {
+				retry := nsq.NewMessage(m.ID, m.Body)
+				retry.Attempts = attempt
+				if err := deliverAndWait(consumer.handleHit, retry); err != nil {
+					t.Fatal(err)
+				}
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("missing deferred attempt %d", attempt)
+		}
+	}
+	dest, err := mgr.ForTenant(ctx, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for db, want := range map[*database.Store]int{store: 0, dest: 1} {
+		var got int
+		if err := db.DB().QueryRowContext(ctx, "SELECT count(*) FROM hits WHERE id = ?", expectedID).Scan(&got); err != nil || got != want {
+			t.Fatalf("hit count = %d, want %d: %v", got, want, err)
+		}
 	}
 }
 

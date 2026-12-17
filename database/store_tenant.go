@@ -123,6 +123,12 @@ func (s *Store) GetSiteTenantID(ctx context.Context, siteID uuid.UUID) (uuid.UUI
 	if tenantID, ok := s.getCachedSiteTenantID(siteID); ok {
 		return tenantID, nil
 	}
+	// A cold read started before an ownership commit must finish filling
+	// the cache before invalidation. Hot lookups stay lock-free here.
+	if s.runtime != nil {
+		s.runtime.siteTenantMu.RLock()
+		defer s.runtime.siteTenantMu.RUnlock()
+	}
 	if s.tenantID != uuid.Nil {
 		var exists bool
 		if err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM sites WHERE id = ?)", siteID).Scan(&exists); err != nil {

@@ -55,6 +55,8 @@ type Store struct {
 	closed                          bool
 	analyticsMu                     sync.Mutex
 	visibleTimeMu                   sync.Mutex
+	ingestMu                        sync.RWMutex
+	movingSite                      uuid.UUID
 	aiBudgetMu                      sync.Mutex
 	segmentMu                       sync.Mutex
 	siteQuotaMu                     sync.Mutex
