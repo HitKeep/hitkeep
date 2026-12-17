@@ -4,6 +4,14 @@ Use the repository-owned `./hk` developer CLI for setup, development, builds, an
 
 Repository policy and product invariants live in [`AGENTS.md`](./AGENTS.md). Read it before making a change.
 
+## Issues and AI-assisted contributions
+
+Contributions made with AI agents are welcome. Check for an existing issue first. For a bug, share the smallest reproduction, the affected version and what you observed. For a feature, describe the workflow and the result you need.
+
+Review the diff before opening a pull request. Include the checks you ran, their results and any remaining uncertainty. Use synthetic examples and [report vulnerabilities privately](./SECURITY.md).
+
+The [organization templates](https://github.com/HitKeep/.github/tree/main/.github) cover issues and pull requests across HitKeep.
+
 ## Start in One Command
 
 ```bash
@@ -294,6 +302,7 @@ to a maintainer-controlled branch before release. Only explicitly unselected
 families may skip.
 
 - Keep changes focused and explain the user-visible or maintenance outcome.
+- For API changes, update OpenAPI. For changes to MCP or Ask AI, check read-only access, privacy, structured output and any affected [analytics skills](https://github.com/HitKeep/skills).
 - Add tests at the narrowest useful level, then run the appropriate `hk` QA profile.
 - Describe the documentation impact when public behavior changes. The rendered docs are public, but their source repository is private; maintainers apply website changes that external contributors cannot make directly.
 - Do not include credentials, customer data, private infrastructure details, or private screenshots.
