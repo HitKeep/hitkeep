@@ -757,7 +757,7 @@ func TestGoogleSearchConsoleManualSyncFailureDoesNotExposeProviderDiagnostics(t 
 		t.Fatalf("exposed provider details: %s", w.Body)
 	}
 	entries := requireGoogleSearchConsoleAuditEntries(t, store, teamID, "google_search_console.sync_failed")
-	if entries[0].Details != "outcome=failed;stage=query;category=invalid_report_request;http_status=400" {
+	if entries[0].Details != "outcome=failed;stage=query;category=invalid_report_request;http_status=400;scope=overall" {
 		t.Fatalf("unexpected failure audit: %q", entries[0].Details)
 	}
 

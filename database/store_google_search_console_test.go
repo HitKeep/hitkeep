@@ -270,7 +270,7 @@ func TestGoogleSearchConsoleMappingOwnsProgressAndAudit(t *testing.T) {
 			NextRetryAt: new(now.Add(time.Hour)), Manual: true, LastErrorCategory: "property_access_lost", TotalsBackfilledPropertyURI: original.PropertyURI,
 		}))
 		requireNoDatabaseGoogleSearchConsoleError(t, save("https://remap.example.com/", audit))
-		candidates, err := store.ListGoogleSearchConsoleSyncCandidates(ctx, now, 1)
+		candidates, err := store.ListGoogleSearchConsoleSyncCandidates(ctx, now, 1, 0)
 		if err != nil || len(candidates) != 1 || candidates[0].SiteID != siteID || candidates[0].State != "idle" || candidates[0].Manual || candidates[0].LastSuccessAt != nil || candidates[0].NextRetryAt != nil {
 			t.Fatalf("replacement after %s not due for initial sync: %+v, %v", status, candidates, err)
 		}
@@ -345,7 +345,7 @@ func TestGoogleSearchConsoleReconnectResumesAuthorizationOnlyAfterCommit(t *test
 		SiteID: siteID, TeamID: teamID, State: "needs_attention", LastErrorCategory: "invalid_report_request",
 	}))
 	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleConnection(ctx, conn))
-	if due, err := store.ListGoogleSearchConsoleSyncCandidates(ctx, last, 10); err != nil || len(due) != 0 {
+	if due, err := store.ListGoogleSearchConsoleSyncCandidates(ctx, last, 10, 0); err != nil || len(due) != 0 {
 		t.Fatalf("reconnect retried invalid report: %+v, %v", due, err)
 	}
 }
@@ -453,6 +453,34 @@ func TestGoogleSearchConsoleUpgradePrunesStalePropertyBatches(t *testing.T) {
 	}
 }
 
+func TestGoogleSearchConsoleUpgradeKeepsWebRetrySeparateFromAI(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := newSharedTestFixtureStore(t)
+	userID, teamID := createGoogleSearchConsoleTestTeam(t, store)
+	siteID := seedGoogleSearchConsoleCandidateSite(t, store, userID, teamID, "scope-upgrade.example.com")
+	retry := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
+	// Recreate the pre-upgrade row with no scope column.
+	_, err := store.DB().ExecContext(ctx, `CREATE OR REPLACE TABLE google_search_console_sync_state AS
+		SELECT * EXCLUDE (scope) FROM google_search_console_sync_state`)
+	requireNoDatabaseGoogleSearchConsoleError(t, err)
+	_, err = store.DB().ExecContext(ctx, `INSERT INTO google_search_console_sync_state
+		(site_id, team_id, state, manual, last_error_category, updated_at, next_retry_at, totals_backfilled_property_uri)
+		VALUES (?, ?, 'failed', false, 'quota_limited', now(), ?, 'sc-domain:scope-upgrade.example.com')`, siteID, teamID, retry)
+	requireNoDatabaseGoogleSearchConsoleError(t, err)
+	migration, err := migrations.Fs.ReadFile("2026_12_17_030000_scope_search_console_sync_state.sql")
+	requireNoDatabaseGoogleSearchConsoleError(t, err)
+	_, err = store.DB().ExecContext(ctx, string(migration))
+	requireNoDatabaseGoogleSearchConsoleError(t, err)
+	requireNoDatabaseGoogleSearchConsoleError(t, store.UpsertGoogleSearchConsoleSyncState(ctx, GoogleSearchConsoleSyncStateInput{
+		SiteID: siteID, TeamID: teamID, Scope: SearchConsoleScopeGenerativeAI, State: "pending",
+	}))
+	web, err := store.GetGoogleSearchConsoleSyncState(ctx, siteID)
+	if err != nil || web == nil || web.State != "failed" || web.NextRetryAt == nil || !web.NextRetryAt.Equal(retry) || web.TotalsBackfilledPropertyURI != "sc-domain:scope-upgrade.example.com" {
+		t.Fatalf("lost legacy Web state: %+v, %v", web, err)
+	}
+}
+
 func TestGoogleSearchConsoleUpgradeDropsInconsistentLegacyProgress(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -490,7 +518,7 @@ func TestListGoogleSearchConsoleSyncCandidatesSelectsDueConnectedMappings(t *tes
 	ctx := context.Background()
 	store := newSharedTestFixtureStore(t)
 
-	now := time.Date(2026, 5, 5, 12, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 6, 5, 12, 0, 0, 0, time.UTC)
 	connectedUserID, connectedTeamID := createGoogleSearchConsoleNamedTeam(t, store, "gsc-connected@test.dev", "Connected GSC Team")
 	disconnectedUserID, disconnectedTeamID := createGoogleSearchConsoleNamedTeam(t, store, "gsc-disconnected@test.dev", "Disconnected GSC Team")
 	if err := store.UpsertGoogleSearchConsoleConnection(ctx, GoogleSearchConsoleConnectionInput{
@@ -567,18 +595,21 @@ func TestListGoogleSearchConsoleSyncCandidatesSelectsDueConnectedMappings(t *tes
 		t.Fatalf("seed disconnected sync state: %v", err)
 	}
 
-	candidates, err := store.ListGoogleSearchConsoleSyncCandidates(ctx, now, 10)
+	candidates, err := store.ListGoogleSearchConsoleSyncCandidates(ctx, now, 10, 0)
 	if err != nil {
 		t.Fatalf("list sync candidates: %v", err)
 	}
-	if len(candidates) != 2 {
-		t.Fatalf("expected pending and overdue candidates only, got %+v", candidates)
+	if len(candidates) != 3 {
+		t.Fatalf("expected manual Web, first AI and overdue Web, got %+v", candidates)
 	}
 	if candidates[0].SiteID != pendingSite || !candidates[0].Manual {
 		t.Fatalf("expected manual pending candidate first, got %+v", candidates[0])
 	}
-	if candidates[1].SiteID != overdueSite || candidates[1].Manual {
-		t.Fatalf("expected overdue recurring candidate second, got %+v", candidates[1])
+	if candidates[1].SiteID != overdueSite || candidates[1].Scope != SearchConsoleScopeGenerativeAI || candidates[1].Manual {
+		t.Fatalf("expected first AI import on the verified site, got %+v", candidates[1])
+	}
+	if candidates[2].SiteID != overdueSite || candidates[2].Scope != SearchConsoleScopeOverall || candidates[2].Manual {
+		t.Fatalf("expected overdue Web import, got %+v", candidates[2])
 	}
 }
 

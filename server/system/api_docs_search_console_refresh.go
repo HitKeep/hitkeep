@@ -34,7 +34,7 @@ func searchConsoleV2RefreshPath() map[string]any {
 			"generation":       id,
 			"start_date":       date,
 			"end_date":         date,
-			"scheduled":        map[string]any{"type": "boolean", "description": "The scheduler owns this overall Web import. Wait for publication before starting a custom refresh."},
+			"scheduled":        map[string]any{"type": "boolean", "description": "HitKeep is importing this scope automatically. Wait for publication before starting a custom refresh in the same scope."},
 			"completed_cells":  map[string]any{"type": "integer", "minimum": 0},
 			"total_cells":      map[string]any{"type": "integer", "minimum": 0},
 			"error_category":   map[string]any{"type": "string", "enum": searchconsole.ErrorCategories()},
@@ -44,7 +44,7 @@ func searchConsoleV2RefreshPath() map[string]any {
 	}
 	responses := func() map[string]any {
 		return map[string]any{
-			"200": jsonSchemaResp("Progress in date and dataset pairs, including empty responses. A non-idle result includes the generation and inclusive window. A failed result includes a recovery category and may specify the earliest retry time. An empty property conflicting with observed rows returns google_unavailable and resets the affected dates. Resume the generation after next_retry_at. Prior publication is preserved.", status),
+			"200": jsonSchemaResp("Progress in date and dataset pairs, including empty responses. A non-idle result includes the generation and inclusive window. A failed result includes a recovery category and may specify the earliest retry time. An empty property conflicting with observed rows returns google_unavailable and resets the affected dates. After next_retry_at, HitKeep retries scheduled imports automatically. Resume custom imports explicitly. Prior publication is preserved.", status),
 			"400": errResp("Invalid scope, dates or request"),
 			"401": errResp("Unauthorized"),
 			"403": errResp("Access denied or wrong active team"),
@@ -61,7 +61,7 @@ func searchConsoleV2RefreshPath() map[string]any {
 			"Requires site.manage_team. Reads local progress and date limits for one scope. Idle means no unfinished work. Use report coverage to check published dates.",
 			secAnyAuth(), []any{site, map[string]any{"name": "scope", "in": "query", "required": true, "schema": scope}}, nil, responses())),
 		"post": internalOp(op([]string{"Integrations"}, "Advance a final Web refresh",
-			"Requires site.manage_team and the current mapping revision. Start with 1–90 inclusive Pacific dates ending at least three days before today in Pacific time, within the past 16 months, within site retention and from May 18, 2026 for generativeAi. A new window requires idle status. To replace a different unfinished window, include its exact replace_generation with the dates. Continue a pending window with generation alone and omit dates and replace_generation. Each call advances up to eight cells. Each day requires eight cells for overall or three for generativeAi (property, pages and audience). Only succeeded means published. Custom windows require explicit continuation. Scheduled overall Web imports advance automatically and cannot be replaced here.",
+			"Requires site.manage_team and the current mapping revision. Start with 1–90 inclusive Pacific dates ending at least three days before today in Pacific time, within the past 16 months, within site retention and from May 18, 2026 for generativeAi. A new window requires idle status. To replace a different unfinished window, include its exact replace_generation with the dates. Continue a pending window with generation alone and omit dates and replace_generation. Each call advances up to eight cells. Each day requires eight cells for overall or three for generativeAi (property, pages and audience). Only succeeded means published. Custom windows require explicit continuation. Scheduled imports for either scope advance automatically and cannot be replaced here.",
 			secAnyAuth(), []any{site}, request, postResponses)),
 	}
 }

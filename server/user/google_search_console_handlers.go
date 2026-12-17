@@ -404,6 +404,8 @@ func (h *handler) runGoogleSearchConsoleManualSync(r *http.Request, mapping data
 	if h == nil || h.ctx == nil || h.ctx.TenantStores == nil {
 		return fmt.Errorf("search console sync worker is not configured")
 	}
+	// A manager retry can also requeue a stopped Google AI import.
+	defer h.ctx.TenantStores.WakeGoogleSearchConsole()
 	syncWorker := worker.NewSearchConsoleSyncWorker(h.ctx.TenantStores, h.googleSearchConsoleClient())
 	return syncWorker.ImportSiteRevision(r.Context(), mapping.SiteID, mapping.Revision)
 }

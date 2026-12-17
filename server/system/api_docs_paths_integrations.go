@@ -63,7 +63,7 @@ func openAPIV1IntegrationPaths() map[string]any {
 				}),
 		},
 		"/api/sites/{id}/integrations/google-search-console/sync": map[string]any{
-			"post": op([]string{"Integrations"}, "Request Search Console sync", "Requests an immediate Web import for the current mapping. Refreshes recent days and fills missing days within the last 90 finalized days, limited by the site's inclusive UTC retention date. Returns current status and discards late results for a replaced mapping or expired date.", secCookie(), []any{paramRef("#/components/parameters/siteID")}, nil,
+			"post": op([]string{"Integrations"}, "Request Search Console sync", "Requests an immediate Web import for the current mapping. Also requeues a scheduled Google AI import that needs attention. Active quota delays and unfinished custom refreshes are preserved. Refreshes recent days and fills missing days within the last 90 finalized days, limited by the site's inclusive UTC retention date. Returns current status and discards late results for a replaced mapping or expired date.", secCookie(), []any{paramRef("#/components/parameters/siteID")}, nil,
 				map[string]any{
 					"200": jsonSchemaResp("Google Search Console site mapping", googleSearchConsoleSiteMappingSchema()),
 					"403": errResp("Access denied"),

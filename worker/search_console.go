@@ -156,16 +156,30 @@ func (w *SearchConsoleSyncWorker) runDue(ctx context.Context, limit int, prune b
 			hklog.LoggerFromContext(ctx).Info("Pruned retained Google Search Console error messages", "audit_entries", pruned)
 		}
 	}
-	candidates, err := w.tenantMgr.Shared().ListGoogleSearchConsoleSyncCandidates(ctx, now, limit)
-	if err != nil {
-		return SearchConsoleSyncRunSummary{}, err
+	if limit <= 0 {
+		_, limit = w.startConfig()
 	}
+	// A paused custom refresh is only visible in the tenant store. Skip
+	// wholly blocked pages so they cannot starve other scopes or sites.
+	for offset := 0; ; offset += limit {
+		candidates, err := w.tenantMgr.Shared().ListGoogleSearchConsoleSyncCandidates(ctx, now, limit, offset)
+		if err != nil {
+			return SearchConsoleSyncRunSummary{}, err
+		}
+		summary := w.runCandidates(ctx, candidates)
+		if summary.Attempted > 0 || len(candidates) < limit || ctx.Err() != nil {
+			return summary, nil
+		}
+	}
+}
+
+func (w *SearchConsoleSyncWorker) runCandidates(ctx context.Context, candidates []database.GoogleSearchConsoleSyncCandidate) SearchConsoleSyncRunSummary {
 	var summary SearchConsoleSyncRunSummary
 	for _, candidate := range candidates {
 		if ctx.Err() != nil {
 			break
 		}
-		pending, err := w.importSiteRevision(ctx, candidate.SiteID, candidate.Revision)
+		pending, err := w.importSiteRevision(ctx, candidate.SiteID, candidate.Revision, candidate.Scope)
 		if errors.Is(err, ErrSearchConsoleSyncInProgress) || errors.Is(err, database.ErrGoogleSearchConsoleMappingChanged) {
 			continue
 		}
@@ -176,6 +190,7 @@ func (w *SearchConsoleSyncWorker) runDue(ctx context.Context, limit int, prune b
 			logValues = append(logValues,
 				"site_id", candidate.SiteID,
 				"team_id", candidate.TeamID,
+				"scope", candidate.Scope,
 			)
 			logValues = append(logValues, SearchConsoleSyncLogValues(err)...)
 			hklog.LoggerFromContext(ctx).Warn("Search Console site sync failed", logValues...)
@@ -185,7 +200,7 @@ func (w *SearchConsoleSyncWorker) runDue(ctx context.Context, limit int, prune b
 			summary.Succeeded++
 		}
 	}
-	return summary, nil
+	return summary
 }
 
 func (w *SearchConsoleSyncWorker) ImportSite(ctx context.Context, siteID uuid.UUID) error {
@@ -195,11 +210,11 @@ func (w *SearchConsoleSyncWorker) ImportSite(ctx context.Context, siteID uuid.UU
 // ImportSiteRevision pins both scheduled and manual work to the mapping that
 // queued it. A nil revision selects the current mapping for a direct import.
 func (w *SearchConsoleSyncWorker) ImportSiteRevision(ctx context.Context, siteID, revision uuid.UUID) error {
-	_, err := w.importSiteRevision(ctx, siteID, revision)
+	_, err := w.importSiteRevision(ctx, siteID, revision, database.SearchConsoleScopeOverall)
 	return err
 }
 
-func (w *SearchConsoleSyncWorker) importSiteRevision(ctx context.Context, siteID, revision uuid.UUID) (bool, error) {
+func (w *SearchConsoleSyncWorker) importSiteRevision(ctx context.Context, siteID, revision uuid.UUID, scope string) (bool, error) {
 	if w == nil || w.tenantMgr == nil || w.source == nil {
 		return false, fmt.Errorf("search console sync worker is not configured")
 	}
@@ -215,15 +230,15 @@ func (w *SearchConsoleSyncWorker) importSiteRevision(ctx context.Context, siteID
 	if !claimed {
 		return false, ErrSearchConsoleSyncInProgress
 	}
-	more := false
+	var more, firstWeb bool
 	defer func() {
 		release()
-		if more {
+		if more || firstWeb {
 			w.tenantMgr.WakeGoogleSearchConsole()
 		}
 	}()
 
-	r, err := w.resolveV2Refresh(ctx, *mapping, database.SearchConsoleScopeOverall)
+	r, err := w.resolveV2Refresh(ctx, *mapping, scope)
 	if err != nil {
 		return false, err
 	}
@@ -237,7 +252,7 @@ func (w *SearchConsoleSyncWorker) importSiteRevision(ctx context.Context, siteID
 			// continues or replaces it. Never spend quota on their behalf.
 			return ErrSearchConsoleSyncInProgress
 		}
-		state, err := shared.GetGoogleSearchConsoleSyncState(ctx, siteID)
+		state, err := shared.GetGoogleSearchConsoleScopeSyncState(ctx, siteID, scope)
 		if err != nil {
 			return err
 		}
@@ -251,7 +266,7 @@ func (w *SearchConsoleSyncWorker) importSiteRevision(ctx context.Context, siteID
 		}
 		if r.minDate.After(r.maxDate) {
 			return shared.UpsertGoogleSearchConsoleSyncState(ctx, database.GoogleSearchConsoleSyncStateInput{
-				SiteID: siteID, TeamID: mapping.TeamID, State: "succeeded", LastSuccessAt: &now, LastAttemptAt: &now,
+				SiteID: siteID, TeamID: mapping.TeamID, Scope: scope, State: "succeeded", LastSuccessAt: &now, LastAttemptAt: &now,
 			})
 		}
 		if r.run == nil || !r.validWindow(r.run.StartDate, r.run.EndDate) {
@@ -259,8 +274,8 @@ func (w *SearchConsoleSyncWorker) importSiteRevision(ctx context.Context, siteID
 			if start.Before(r.minDate) {
 				start = r.minDate
 			}
-			if err := appendSearchConsoleSyncStartedAudit(ctx, shared, *mapping); err != nil {
-				return err
+			if err := shared.AppendAuditEntry(ctx, r.syncAudit(ctx, "sync_started", "success", "outcome=started;property_uri="+mapping.PropertyURI)); err != nil {
+				return fmt.Errorf("append Search Console sync start audit: %w", err)
 			}
 			if _, err := r.tenant.BeginScheduledSearchConsoleImport(ctx, r.key, start, r.maxDate); err != nil {
 				return err
@@ -275,7 +290,7 @@ func (w *SearchConsoleSyncWorker) importSiteRevision(ctx context.Context, siteID
 	if err != nil || conn == nil {
 		return false, err
 	}
-	// One bounded batch per site and turn. A wake-up after releasing the
+	// One bounded batch per scope and turn. A wake-up after releasing the
 	// mapping claim lets other due sites run before the next batch.
 	if err := r.stageBatch(ctx, w.source, googleSearchConsoleToken(conn)); err != nil {
 		if errors.Is(err, database.ErrGoogleSearchConsoleMappingChanged) || errors.Is(err, database.ErrSearchConsoleV2Stale) || errors.Is(err, context.Canceled) {
@@ -290,7 +305,7 @@ func (w *SearchConsoleSyncWorker) importSiteRevision(ctx context.Context, siteID
 		if err := r.reloadPending(ctx); err != nil {
 			return err
 		}
-		state, err := shared.GetGoogleSearchConsoleSyncState(ctx, siteID)
+		state, err := shared.GetGoogleSearchConsoleScopeSyncState(ctx, siteID, scope)
 		if err != nil {
 			return err
 		}
@@ -299,7 +314,7 @@ func (w *SearchConsoleSyncWorker) importSiteRevision(ctx context.Context, siteID
 			// provider result must not leave a disconnected site pending.
 			now := w.now().UTC()
 			input := database.GoogleSearchConsoleSyncStateInput{
-				SiteID: siteID, TeamID: mapping.TeamID, State: "pending", LastAttemptAt: &now,
+				SiteID: siteID, TeamID: mapping.TeamID, Scope: scope, State: "pending", LastAttemptAt: &now,
 			}
 			if state != nil {
 				input.ImportedStartDate, input.ImportedEndDate = state.ImportedStartDate, state.ImportedEndDate
@@ -315,8 +330,9 @@ func (w *SearchConsoleSyncWorker) importSiteRevision(ctx context.Context, siteID
 				importedRows += cell.RowCount
 			}
 		}
-		if err := appendSearchConsoleSyncPreparedAudit(ctx, shared, *mapping, importedRows); err != nil {
-			return err
+		prepared := fmt.Sprintf("outcome=prepared;property_uri=%s;prepared_rows=%d", mapping.PropertyURI, importedRows)
+		if err := shared.AppendAuditEntry(ctx, r.syncAudit(ctx, "sync_import_prepared", "success", prepared)); err != nil {
+			return fmt.Errorf("append Search Console sync import prepared audit: %w", err)
 		}
 		if err := r.tenant.PublishSearchConsoleV2Import(ctx, *r.run); err != nil {
 			return err
@@ -324,11 +340,14 @@ func (w *SearchConsoleSyncWorker) importSiteRevision(ctx context.Context, siteID
 		now := w.now().UTC()
 		span := searchConsoleSyncWindow{Start: r.run.StartDate, End: r.run.EndDate}
 		importedStart, importedEnd := mergedSearchConsoleImportedRange(state, span, r.minDate)
-		return shared.UpsertGoogleSearchConsoleSyncStateWithAudit(ctx, database.GoogleSearchConsoleSyncStateInput{
-			SiteID: siteID, TeamID: mapping.TeamID, State: "succeeded",
+		imported := fmt.Sprintf("outcome=imported;property_uri=%s;imported_rows=%d", mapping.PropertyURI, importedRows)
+		err = shared.UpsertGoogleSearchConsoleSyncStateWithAudit(ctx, database.GoogleSearchConsoleSyncStateInput{
+			SiteID: siteID, TeamID: mapping.TeamID, Scope: scope, State: "succeeded",
 			ImportedStartDate: importedStart, ImportedEndDate: importedEnd,
 			LastSuccessAt: &now, LastAttemptAt: &now, TotalsBackfilledPropertyURI: mapping.PropertyURI,
-		}, searchConsoleSyncAuditParams(ctx, shared, *mapping, importedRows))
+		}, r.syncAudit(ctx, "sync_imported", "success", imported))
+		firstWeb = err == nil && scope == database.SearchConsoleScopeOverall && (state == nil || state.LastSuccessAt == nil)
+		return err
 	})
 	if errors.Is(err, database.ErrSearchConsoleV2Inconsistent) {
 		return false, w.recordSyncFailure(ctx, r, searchConsoleSyncStageImport, searchconsole.ClassifiedError(searchconsole.CategoryGoogleUnavailable, err))
@@ -376,6 +395,7 @@ func (w *SearchConsoleSyncWorker) recordSyncFailure(ctx context.Context, r *sear
 	}
 	input := database.GoogleSearchConsoleSyncStateInput{
 		SiteID:            mapping.SiteID,
+		Scope:             r.key.Scope,
 		TeamID:            mapping.TeamID,
 		State:             state,
 		LastAttemptAt:     &now,
@@ -388,7 +408,7 @@ func (w *SearchConsoleSyncWorker) recordSyncFailure(ctx context.Context, r *sear
 		if err := r.tenant.RecordSearchConsoleV2Failure(ctx, *r.run, category, nextRetry); err != nil {
 			return err
 		}
-		previous, err := shared.GetGoogleSearchConsoleSyncState(ctx, mapping.SiteID)
+		previous, err := shared.GetGoogleSearchConsoleScopeSyncState(ctx, mapping.SiteID, r.key.Scope)
 		if err != nil {
 			return err
 		}
@@ -397,7 +417,11 @@ func (w *SearchConsoleSyncWorker) recordSyncFailure(ctx context.Context, r *sear
 			input.ImportedEndDate = previous.ImportedEndDate
 			input.LastSuccessAt = previous.LastSuccessAt
 		}
-		failureAudit := searchConsoleSyncFailureAuditParams(ctx, shared, mapping, stage, diagnostic)
+		details := fmt.Sprintf("outcome=failed;stage=%s;category=%s", stage, diagnostic.Category)
+		if diagnostic.HTTPStatus > 0 {
+			details += fmt.Sprintf(";http_status=%d", diagnostic.HTTPStatus)
+		}
+		failureAudit := r.syncAudit(ctx, "sync_failed", "failure", details)
 		return shared.UpsertGoogleSearchConsoleSyncStateWithAudit(ctx, input, failureAudit)
 	}); err != nil {
 		return &searchConsoleSyncError{stage: stage, err: fmt.Errorf("record sync failure: %w", err)}
@@ -440,76 +464,18 @@ func searchConsoleDate(value time.Time) time.Time {
 	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
 }
 
-func searchConsoleSyncAuditParams(ctx context.Context, shared *database.Store, mapping database.GoogleSearchConsoleSiteMapping, importedRows int) database.AuditEntryParams {
+func (r *searchConsoleV2Refresh) syncAudit(ctx context.Context, action, outcome, details string) database.AuditEntryParams {
 	targetLabel := ""
-	if site, err := shared.GetSiteByID(ctx, mapping.SiteID); err == nil && site != nil {
+	if site, err := r.shared.GetSiteByID(ctx, r.mapping.SiteID); err == nil && site != nil {
 		targetLabel = site.Domain
 	}
 	return database.AuditEntryParams{
-		TeamID:      mapping.TeamID,
-		Action:      "google_search_console.sync_imported",
+		TeamID:      r.mapping.TeamID,
+		Action:      "google_search_console." + action,
 		TargetType:  "site",
-		TargetID:    mapping.SiteID.String(),
+		TargetID:    r.mapping.SiteID.String(),
 		TargetLabel: targetLabel,
-		Outcome:     "success",
-		Details:     fmt.Sprintf("outcome=imported;property_uri=%s;imported_rows=%d", mapping.PropertyURI, importedRows),
-	}
-}
-
-func appendSearchConsoleSyncPreparedAudit(ctx context.Context, shared *database.Store, mapping database.GoogleSearchConsoleSiteMapping, preparedRows int) error {
-	targetLabel := ""
-	if site, err := shared.GetSiteByID(ctx, mapping.SiteID); err == nil && site != nil {
-		targetLabel = site.Domain
-	}
-	if err := shared.AppendAuditEntry(ctx, database.AuditEntryParams{
-		TeamID:      mapping.TeamID,
-		Action:      "google_search_console.sync_import_prepared",
-		TargetType:  "site",
-		TargetID:    mapping.SiteID.String(),
-		TargetLabel: targetLabel,
-		Outcome:     "success",
-		Details:     fmt.Sprintf("outcome=prepared;property_uri=%s;prepared_rows=%d", strings.TrimSpace(mapping.PropertyURI), preparedRows),
-	}); err != nil {
-		return fmt.Errorf("append Search Console sync import prepared audit: %w", err)
-	}
-	return nil
-}
-
-func appendSearchConsoleSyncStartedAudit(ctx context.Context, shared *database.Store, mapping database.GoogleSearchConsoleSiteMapping) error {
-	targetLabel := ""
-	if site, err := shared.GetSiteByID(ctx, mapping.SiteID); err == nil && site != nil {
-		targetLabel = site.Domain
-	}
-	if err := shared.AppendAuditEntry(ctx, database.AuditEntryParams{
-		TeamID:      mapping.TeamID,
-		Action:      "google_search_console.sync_started",
-		TargetType:  "site",
-		TargetID:    mapping.SiteID.String(),
-		TargetLabel: targetLabel,
-		Outcome:     "success",
-		Details:     fmt.Sprintf("outcome=started;property_uri=%s", strings.TrimSpace(mapping.PropertyURI)),
-	}); err != nil {
-		return fmt.Errorf("append Search Console sync start audit: %w", err)
-	}
-	return nil
-}
-
-func searchConsoleSyncFailureAuditParams(ctx context.Context, shared *database.Store, mapping database.GoogleSearchConsoleSiteMapping, stage string, diagnostic searchconsole.ErrorDiagnostic) database.AuditEntryParams {
-	targetLabel := ""
-	if site, err := shared.GetSiteByID(ctx, mapping.SiteID); err == nil && site != nil {
-		targetLabel = site.Domain
-	}
-	details := fmt.Sprintf("outcome=failed;stage=%s;category=%s", stage, diagnostic.Category)
-	if diagnostic.HTTPStatus > 0 {
-		details += fmt.Sprintf(";http_status=%d", diagnostic.HTTPStatus)
-	}
-	return database.AuditEntryParams{
-		TeamID:      mapping.TeamID,
-		Action:      "google_search_console.sync_failed",
-		TargetType:  "site",
-		TargetID:    mapping.SiteID.String(),
-		TargetLabel: targetLabel,
-		Outcome:     "failure",
-		Details:     details,
+		Outcome:     outcome,
+		Details:     details + ";scope=" + r.key.Scope,
 	}
 }

@@ -1,6 +1,7 @@
 package database
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -80,6 +81,7 @@ type GoogleSearchConsoleSiteMapping struct {
 }
 
 type GoogleSearchConsoleSyncStateInput struct {
+	Scope             string // Empty selects Overall Web.
 	SiteID            uuid.UUID
 	TeamID            uuid.UUID
 	State             string
@@ -113,6 +115,7 @@ type GoogleSearchConsoleSyncState struct {
 }
 
 type GoogleSearchConsoleSyncCandidate struct {
+	Scope         string
 	Revision      uuid.UUID
 	SiteID        uuid.UUID
 	TeamID        uuid.UUID
@@ -710,26 +713,30 @@ func (s *Store) RequestGoogleSearchConsoleSync(ctx context.Context, mapping Goog
 		if audit.TeamID != mapping.TeamID {
 			return ErrActiveTenantChanged
 		}
-		previous, err := s.GetGoogleSearchConsoleSyncState(ctx, mapping.SiteID)
-		if err != nil {
-			return err
-		}
-		if previous != nil && previous.NextRetryAt != nil && time.Now().Before(*previous.NextRetryAt) {
-			return nil
-		}
-		input := GoogleSearchConsoleSyncStateInput{
-			SiteID:        mapping.SiteID,
-			TeamID:        mapping.TeamID,
-			State:         "pending",
-			LastAttemptAt: new(time.Now().UTC()),
-			Manual:        true,
-		}
-		if previous != nil {
-			input.ImportedStartDate = previous.ImportedStartDate
-			input.ImportedEndDate = previous.ImportedEndDate
-			input.LastSuccessAt = previous.LastSuccessAt
-		}
-		return s.UpsertGoogleSearchConsoleSyncStateWithAudit(ctx, input, audit)
+		return s.Transact(ctx, func(tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO google_search_console_sync_state (site_id, team_id)
+				VALUES (?, ?) ON CONFLICT (site_id, scope) DO NOTHING
+			`, mapping.SiteID, mapping.TeamID); err != nil {
+				return fmt.Errorf("initialize Web sync state: %w", err)
+			}
+			// A stopped AI report needs a manager's explicit retry after a fix.
+			// Preserve both scopes' coverage, checkpoints and quota deadlines.
+			result, err := tx.ExecContext(ctx, `
+				UPDATE google_search_console_sync_state
+				SET state = 'pending', manual = true, last_attempt_at = now(), updated_at = now(),
+					last_error_category = '', next_retry_at = NULL
+				WHERE site_id = ? AND team_id = ? AND (scope = 'overall' OR state = 'needs_attention')
+					AND (next_retry_at IS NULL OR next_retry_at <= now())
+			`, mapping.SiteID, mapping.TeamID)
+			if err != nil {
+				return fmt.Errorf("request Search Console sync: %w", err)
+			}
+			if count, err := result.RowsAffected(); err != nil || count == 0 {
+				return err
+			}
+			return appendAuditEntryTx(ctx, tx, audit)
+		})
 	})
 }
 
@@ -759,11 +766,11 @@ func upsertGoogleSearchConsoleSyncState(ctx context.Context, exec sqlExecContext
 	}
 	_, err := exec.ExecContext(ctx, `
 		INSERT INTO google_search_console_sync_state (
-			site_id, team_id, state, imported_start_date, imported_end_date,
+			site_id, team_id, scope, state, imported_start_date, imported_end_date,
 			last_success_at, last_attempt_at, last_error_category, next_retry_at,
 			manual, totals_backfilled_property_uri, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now())
-		ON CONFLICT (site_id) DO UPDATE SET
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now())
+		ON CONFLICT (site_id, scope) DO UPDATE SET
 			team_id = excluded.team_id,
 			state = excluded.state,
 			imported_start_date = excluded.imported_start_date,
@@ -781,6 +788,7 @@ func upsertGoogleSearchConsoleSyncState(ctx context.Context, exec sqlExecContext
 	`,
 		input.SiteID,
 		input.TeamID,
+		cmp.Or(input.Scope, SearchConsoleScopeOverall),
 		state,
 		nullableTimePtr(input.ImportedStartDate),
 		nullableTimePtr(input.ImportedEndDate),
@@ -798,6 +806,10 @@ func upsertGoogleSearchConsoleSyncState(ctx context.Context, exec sqlExecContext
 }
 
 func (s *Store) GetGoogleSearchConsoleSyncState(ctx context.Context, siteID uuid.UUID) (*GoogleSearchConsoleSyncState, error) {
+	return s.GetGoogleSearchConsoleScopeSyncState(ctx, siteID, SearchConsoleScopeOverall)
+}
+
+func (s *Store) GetGoogleSearchConsoleScopeSyncState(ctx context.Context, siteID uuid.UUID, scope string) (*GoogleSearchConsoleSyncState, error) {
 	var state GoogleSearchConsoleSyncState
 	var importedStart, importedEnd, lastSuccess, lastAttempt, nextRetry sql.NullTime
 	err := s.db.QueryRowContext(ctx, `
@@ -806,9 +818,9 @@ func (s *Store) GetGoogleSearchConsoleSyncState(ctx context.Context, siteID uuid
 			manual, COALESCE(totals_backfilled_property_uri, ''), ss.updated_at
 		`+googleSearchConsoleMappingsSQL+`
 		JOIN google_search_console_sync_state ss ON ss.site_id = m.site_id AND ss.team_id = m.team_id
-		WHERE m.site_id = ?
+		WHERE m.site_id = ? AND ss.scope = ?
 		LIMIT 1
-	`, siteID).Scan(
+	`, siteID, scope).Scan(
 		&state.SiteID,
 		&state.TeamID,
 		&state.State,
@@ -861,7 +873,7 @@ func (s *Store) PruneGoogleSearchConsoleErrorMessages(ctx context.Context, befor
 	return pruned, nil
 }
 
-func (s *Store) ListGoogleSearchConsoleSyncCandidates(ctx context.Context, now time.Time, limit int) ([]GoogleSearchConsoleSyncCandidate, error) {
+func (s *Store) ListGoogleSearchConsoleSyncCandidates(ctx context.Context, now time.Time, limit, offset int) ([]GoogleSearchConsoleSyncCandidate, error) {
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
@@ -874,6 +886,7 @@ func (s *Store) ListGoogleSearchConsoleSyncCandidates(ctx context.Context, now t
 			m.revision,
 			m.site_id,
 			m.team_id,
+			report.scope,
 			COALESCE(ss.state, 'idle') AS state,
 			ss.last_success_at,
 			ss.next_retry_at,
@@ -882,21 +895,28 @@ func (s *Store) ListGoogleSearchConsoleSyncCandidates(ctx context.Context, now t
 		JOIN google_search_console_connections c
 			ON c.team_id = m.team_id
 			AND c.connected = true
+		CROSS JOIN (VALUES ('overall'), ('generativeAi')) AS report(scope)
 		LEFT JOIN google_search_console_sync_state ss
-			ON ss.site_id = m.site_id AND ss.team_id = m.team_id
-		WHERE
+			ON ss.site_id = m.site_id AND ss.team_id = m.team_id AND ss.scope = report.scope
+		-- Verify the property with its first Web import before scheduling AI.
+		WHERE (report.scope = 'overall' OR EXISTS (
+			SELECT 1 FROM google_search_console_sync_state web
+			WHERE web.site_id = m.site_id AND web.team_id = m.team_id AND web.scope = 'overall'
+				AND web.last_success_at IS NOT NULL
+		)) AND (
 			ss.site_id IS NULL
 			OR ss.state = 'pending'
 			OR (ss.state IN ('idle', 'failed') AND (ss.next_retry_at IS NULL OR ss.next_retry_at <= ?))
 			OR (ss.state = 'succeeded' AND (ss.last_success_at IS NULL OR ss.last_success_at <= ?))
+		)
 		ORDER BY
 			COALESCE(ss.manual, false) DESC,
 			ss.last_attempt_at ASC NULLS FIRST,
 			ss.next_retry_at ASC NULLS FIRST,
 			ss.last_success_at ASC NULLS FIRST,
-			m.site_id ASC
-		LIMIT ?
-	`, now.UTC(), recurringBefore, limit)
+			m.site_id ASC, report.scope DESC
+		LIMIT ? OFFSET ?
+	`, now.UTC(), recurringBefore, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list Google Search Console sync candidates: %w", err)
 	}
@@ -910,6 +930,7 @@ func (s *Store) ListGoogleSearchConsoleSyncCandidates(ctx context.Context, now t
 			&candidate.Revision,
 			&candidate.SiteID,
 			&candidate.TeamID,
+			&candidate.Scope,
 			&candidate.State,
 			&lastSuccess,
 			&nextRetry,

@@ -98,11 +98,8 @@ func (s *Store) BeginSearchConsoleV2Import(ctx context.Context, key SearchConsol
 }
 
 // BeginScheduledSearchConsoleImport never replaces a manager's unfinished
-// refresh. Only final overall Web data is eligible for background work.
+// refresh in the same scope.
 func (s *Store) BeginScheduledSearchConsoleImport(ctx context.Context, key SearchConsoleV2Key, start, end time.Time) (SearchConsoleV2Import, error) {
-	if key.Scope != SearchConsoleScopeOverall {
-		return SearchConsoleV2Import{}, errors.New("only overall Web data can be scheduled")
-	}
 	return s.beginSearchConsoleV2Import(ctx, key, start, end, true)
 }
 
@@ -337,7 +334,7 @@ func (s *Store) PublishSearchConsoleV2Import(ctx context.Context, run SearchCons
 		if len(seen) != days*len(datasets) {
 			return ErrSearchConsoleV2Incomplete
 		}
-		if run.Scheduled {
+		if run.replacesLegacyWeb() {
 			return run.retireLegacy(ctx, tx)
 		}
 		return nil
@@ -355,7 +352,11 @@ func (run SearchConsoleV2Import) refreshStart() time.Time {
 	return run.StartDate
 }
 
-// Only a validated scheduled publication retires v1. Keep older dates,
+func (run SearchConsoleV2Import) replacesLegacyWeb() bool {
+	return run.Scheduled && run.Key.Scope == SearchConsoleScopeOverall
+}
+
+// Only a validated scheduled Web publication retires v1. Keep older dates,
 // other properties, other sites and non-final imports intact.
 func (run SearchConsoleV2Import) retireLegacy(ctx context.Context, tx *sql.Tx) error {
 	// A previously published manual window can predate the legacy conflict
@@ -396,7 +397,7 @@ func (run SearchConsoleV2Import) invalidateConflictingDays(ctx context.Context, 
 						SELECT date FROM search_console_facts
 						WHERE site_id = $1 AND property_uri = $3 AND data_state = 'final' AND date BETWEEN $6 AND $7
 					)))
-			)`, key.SiteID, key.Scope, key.PropertyURI, key.Revision, run.Generation, run.StartDate, run.EndDate, run.Scheduled)
+			)`, key.SiteID, key.Scope, key.PropertyURI, key.Revision, run.Generation, run.StartDate, run.EndDate, run.replacesLegacyWeb())
 	if err != nil {
 		return false, fmt.Errorf("check Search Console property coverage: %w", err)
 	}
