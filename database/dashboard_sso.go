@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/duckdb/duckdb-go/v2"
 	"github.com/google/uuid"
 
 	"hitkeep/auth"
@@ -95,4 +96,19 @@ func (s *Store) SelectLocalLoginTeam(ctx context.Context, userID uuid.UUID) erro
 		}
 	}
 	return nil
+}
+
+func dashboardBlockedTeams(ctx context.Context) []duckdb.UUID {
+	restricted, _ := ctx.Value(dashboardSSOKey{}).(dashboardSSO)
+	var blocked []duckdb.UUID
+	for team, deadline := range restricted {
+		if !time.Now().Before(deadline) {
+			blocked = append(blocked, duckdb.UUID(team))
+		}
+	}
+	return blocked
+}
+
+func DashboardNeedsSSO(ctx context.Context) bool {
+	return len(dashboardBlockedTeams(ctx)) > 0
 }

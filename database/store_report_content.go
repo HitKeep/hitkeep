@@ -23,7 +23,7 @@ func (s *Store) listReportAccessibleSites(ctx context.Context, userID uuid.UUID)
 	}
 
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT DISTINCT s.id, s.domain
+		SELECT DISTINCT s.id, s.domain, tm.tenant_id
 		FROM sites s
 		LEFT JOIN site_tenants st ON st.site_id = s.id
 		JOIN tenant_members tm ON tm.tenant_id = COALESCE(st.tenant_id, ?) AND tm.user_id = ?
@@ -41,10 +41,13 @@ func (s *Store) listReportAccessibleSites(ctx context.Context, userID uuid.UUID)
 	sites := make([]reportAccessibleSite, 0)
 	for rows.Next() {
 		var site reportAccessibleSite
-		if err := rows.Scan(&site.SiteID, &site.Domain); err != nil {
+		var teamID uuid.UUID
+		if err := rows.Scan(&site.SiteID, &site.Domain, &teamID); err != nil {
 			return nil, err
 		}
-		sites = append(sites, site)
+		if !TeamSSOBlocked(ctx, teamID) {
+			sites = append(sites, site)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -54,6 +57,11 @@ func (s *Store) listReportAccessibleSites(ctx context.Context, userID uuid.UUID)
 }
 
 func (s *Store) CanAccessSiteForReports(ctx context.Context, userID, siteID uuid.UUID) (bool, error) {
+	if HasSSORestrictions(ctx) {
+		if _, _, err := s.GetLiveSite(ctx, siteID); err != nil {
+			return false, err
+		}
+	}
 	defaultTenantID, err := s.GetDefaultTenantID(ctx)
 	if err != nil {
 		return false, err

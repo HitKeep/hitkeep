@@ -122,6 +122,10 @@ func (h *handler) handleUpsertTeamSSO() http.HandlerFunc {
 			Enabled:               normalized.Enabled,
 		}
 		if err := h.ctx.Store.UpsertTeamSSOConfig(r.Context(), config); err != nil {
+			if errors.Is(err, database.ErrSSOEnforced) {
+				writeTeamActionError(r.Context(), w, http.StatusConflict, "sso_enforced", "Make SSO optional before editing the provider")
+				return
+			}
 			if errors.Is(err, database.ErrTeamSSODomainConflict) {
 				writeTeamActionError(r.Context(), w, http.StatusConflict, "domain_conflict", "One of these email domains is already assigned to another team's SSO provider")
 				return
@@ -181,6 +185,10 @@ func (h *handler) handleDeleteTeamSSO() http.HandlerFunc {
 			return
 		}
 		if err := h.ctx.Store.DeleteTeamSSOConfig(r.Context(), teamID); err != nil {
+			if errors.Is(err, database.ErrSSOEnforced) {
+				writeTeamActionError(r.Context(), w, http.StatusConflict, "sso_enforced", "Make SSO optional before deleting the provider")
+				return
+			}
 			if errors.Is(err, database.ErrTeamSSONotFound) {
 				writeTeamActionError(r.Context(), w, http.StatusNotFound, "not_configured", "SSO is not configured for this team")
 				return
@@ -329,6 +337,10 @@ func (h *handler) teamSSOResponse(config *database.TeamSSOConfig) api.TeamSSOCon
 	resp.DisplayNameClaim = config.DisplayNameClaim
 	resp.AutoProvision = config.AutoProvision
 	resp.Enabled = config.Enabled
+	resp.RequiredFrom = config.RequiredFrom
+	if config.Enabled {
+		resp.VerificationTXT = h.ssoVerificationTXT(config.TeamID)
+	}
 	resp.UpdatedAt = config.UpdatedAt
 	return resp
 }

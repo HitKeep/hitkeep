@@ -371,6 +371,12 @@ func TestSSOInvitationFlowPreservesTokenAndRequestedRole(t *testing.T) {
 	if _, err := store.DB().ExecContext(t.Context(), "UPDATE team_sso_configs SET required_from = now() WHERE tenant_id = ?", teamID); err != nil {
 		t.Fatal(err)
 	}
+	if _, _, _, err := store.AcceptInviteWithPassword(t.Context(), inviteToken, "new-hash"); !errors.Is(err, database.ErrTeamInviteLoginRequired) {
+		t.Fatalf("protected invitation accepted a password: %v", err)
+	}
+	if _, _, err := store.AcceptInviteForAuthenticatedUser(t.Context(), inviteToken, inviteeID); !errors.Is(err, database.ErrTeamInviteNotFound) {
+		t.Fatalf("protected invitation accepted a local session: %v", err)
+	}
 	availabilityBody, _ := json.Marshal(map[string]string{"invite_token": inviteToken})
 	availabilityRequest := httptest.NewRequest(http.MethodPost, "/api/auth/sso/invite", bytes.NewReader(availabilityBody))
 	availabilityResponse := httptest.NewRecorder()

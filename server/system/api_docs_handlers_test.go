@@ -1184,6 +1184,7 @@ func TestOpenAPISpecV1DocumentsRedactedOIDCSSOFlows(t *testing.T) {
 		"/api/auth/sso/callback":        {"get"},
 		"/api/user/teams/{id}/sso":      {"get", "put", "delete"},
 		"/api/user/teams/{id}/sso/test": {"post"},
+		"/api/user/teams/{id}/sso/enforcement": {"put"},
 	} {
 		pathItem := requireMap(t, paths, path)
 		for _, method := range methods {
@@ -1204,6 +1205,8 @@ func TestOpenAPISpecV1DocumentsRedactedOIDCSSOFlows(t *testing.T) {
 	if _, ok := responseProperties["auto_provision"]; !ok {
 		t.Fatal("TeamSSOConfig should expose auto_provision")
 	}
+	requireMap(t, responseProperties, "required_from")
+	requireMap(t, responseProperties, "verification_txt")
 	inputSchema := requireMap(t, schemas, "TeamSSOInput")
 	inputProperties := requireMap(t, inputSchema, "properties")
 	secret := requireMap(t, inputProperties, "client_secret")

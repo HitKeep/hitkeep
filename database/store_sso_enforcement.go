@@ -13,9 +13,9 @@ import (
 )
 
 var (
-	ErrSSOEnforced = errors.New("turn off SSO enforcement before changing providers")
+	ErrSSOEnforced       = errors.New("turn off SSO enforcement before changing providers")
 	ErrSSODomainMismatch = errors.New("member or invitation is outside the configured SSO domains")
-	ErrSSORequired = errors.New("sign in through the team SSO provider")
+	ErrSSORequired       = errors.New("sign in through the team SSO provider")
 )
 
 const teamSSOGracePeriod = 7 * 24 * time.Hour

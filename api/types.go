@@ -1689,7 +1689,7 @@ type SiteMember struct {
 }
 
 type Team struct {
-	SSORequired bool `json:"sso_required,omitempty"`
+	SSORequired  bool              `json:"sso_required,omitempty"`
 	ID           uuid.UUID         `json:"id"`
 	Name         string            `json:"name"`
 	LogoURL      string            `json:"logo_url"`
@@ -1726,19 +1726,19 @@ type TeamPlan struct {
 }
 
 type TeamSSOConfig struct {
-	RequiredFrom *time.Time `json:"required_from,omitempty"`
-	VerificationTXT string `json:"verification_txt,omitempty"`
-	ProviderType           string    `json:"provider_type"`
-	IssuerURL              string    `json:"issuer_url"`
-	ClientID               string    `json:"client_id"`
-	ClientSecretConfigured bool      `json:"client_secret_configured"`
-	AllowedDomains         []string  `json:"allowed_domains"`
-	EmailClaim             string    `json:"email_claim"`
-	DisplayNameClaim       string    `json:"display_name_claim"`
-	AutoProvision          bool      `json:"auto_provision"`
-	Enabled                bool      `json:"enabled"`
-	CallbackURL            string    `json:"callback_url"`
-	UpdatedAt              time.Time `json:"updated_at"`
+	RequiredFrom           *time.Time `json:"required_from,omitempty"`
+	VerificationTXT        string     `json:"verification_txt,omitempty"`
+	ProviderType           string     `json:"provider_type"`
+	IssuerURL              string     `json:"issuer_url"`
+	ClientID               string     `json:"client_id"`
+	ClientSecretConfigured bool       `json:"client_secret_configured"`
+	AllowedDomains         []string   `json:"allowed_domains"`
+	EmailClaim             string     `json:"email_claim"`
+	DisplayNameClaim       string     `json:"display_name_claim"`
+	AutoProvision          bool       `json:"auto_provision"`
+	Enabled                bool       `json:"enabled"`
+	CallbackURL            string     `json:"callback_url"`
+	UpdatedAt              time.Time  `json:"updated_at"`
 }
 
 type SSOAvailability struct {
@@ -1784,12 +1784,12 @@ type CloudStatus struct {
 }
 
 type TeamMember struct {
-	SSOStatus string `json:"sso_status,omitempty"`
-	ID      uuid.UUID `json:"id"`
-	UserID  uuid.UUID `json:"user_id"`
-	Email   string    `json:"email"`
-	Role    string    `json:"role"`
-	AddedAt time.Time `json:"added_at"`
+	SSOStatus string    `json:"sso_status,omitempty"`
+	ID        uuid.UUID `json:"id"`
+	UserID    uuid.UUID `json:"user_id"`
+	Email     string    `json:"email"`
+	Role      string    `json:"role"`
+	AddedAt   time.Time `json:"added_at"`
 }
 
 type TeamInvite struct {

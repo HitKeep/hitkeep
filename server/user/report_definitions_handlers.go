@@ -783,6 +783,9 @@ func (h *handler) canonicalizeReportRecipients(r *http.Request, req api.CreateRe
 	if req.Scope != api.ReportScopeTeam || req.TenantID == nil {
 		return req, nil
 	}
+	if database.TeamSSOBlocked(r.Context(), *req.TenantID) {
+		return req, errReportForbidden
+	}
 	members, err := h.ctx.Store.ListTeamMembers(r.Context(), *req.TenantID)
 	if err != nil {
 		return req, err
@@ -818,6 +821,10 @@ func uniqueReportUserIDs(values []uuid.UUID) []uuid.UUID {
 }
 
 func (h *handler) authorizeReportRequest(r *http.Request, actorID uuid.UUID, req api.CreateReportRequest) error {
+	if req.TenantID != nil && database.TeamSSOBlocked(r.Context(), *req.TenantID) ||
+		req.SiteMode == api.ReportSiteModeAllAccessible && database.DashboardNeedsSSO(r.Context()) {
+		return errReportForbidden
+	}
 	if req.Scope == api.ReportScopePersonal {
 		if len(req.ExternalRecipientEmails) > 0 {
 			return errReportInvalidRecipient

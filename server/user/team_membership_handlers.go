@@ -48,6 +48,15 @@ func (h *handler) handleAddTeamMember() http.HandlerFunc {
 			return
 		}
 
+		if err := h.ctx.Store.CheckInviteSSODomain(r.Context(), teamID, email); err != nil {
+			if errors.Is(err, database.ErrSSODomainMismatch) {
+				writeTeamActionError(r.Context(), w, http.StatusConflict, "sso_domain_mismatch", "Invite a member with a verified SSO email domain")
+				return
+			}
+			http.Error(w, "Could not check the invitation domain", http.StatusInternalServerError)
+			return
+		}
+
 		limitsBypassed := h.ctx.Limits().BypassesCloudLimits(r.Context(), actorID)
 
 		user, err := h.ctx.Store.GetUserByEmail(r.Context(), email)

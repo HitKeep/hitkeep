@@ -34,7 +34,7 @@ func (s *Store) ListPendingTeamInvitesByEmail(ctx context.Context, email string)
 			accepted_at,
 			revoked_at
 		FROM team_invites
-		WHERE lower(email) = lower(?) AND status = ? `+localInviteFilter+`
+		WHERE lower(email) = lower(?) AND status = ?
 		ORDER BY created_at ASC
 	`, email, TeamInviteStatusPending)
 	if err != nil {
@@ -706,7 +706,7 @@ func acceptTeamInvitesByEmailTx(ctx context.Context, tx *sql.Tx, email string, u
 			accepted_at,
 			revoked_at
 		FROM team_invites
-		WHERE lower(email) = lower(?) AND status = ?
+		WHERE lower(email) = lower(?) AND status = ? `+localInviteFilter+`
 		ORDER BY created_at ASC
 	`, email, TeamInviteStatusPending)
 	if err != nil {
