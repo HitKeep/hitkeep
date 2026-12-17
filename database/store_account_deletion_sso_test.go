@@ -17,7 +17,7 @@ func TestAccountDeletionSSOLookupRequiresExistingSubjectWithoutEmailLink(t *test
 	if user, err := s.GetUserBySSOIdentity(ctx, team, "https://issuer.example.test", "unlinked-subject"); err != nil || user != nil {
 		t.Fatalf("unlinked subject=%v %v", user, err)
 	}
-	linked, err := s.ResolveSSOUser(ctx, ResolveSSOUserInput{TeamID: team, IssuerURL: "https://issuer.example.test", Subject: "linked-subject", Email: "existing-sso@example.test", PasswordHash: "unused"})
+	linked, err := s.ResolveSSOUser(ctx, ResolveSSOUserInput{TeamID: team, IssuerURL: "https://issuer.example.test", Subject: "linked-subject", ConfirmedUserID: owner, Email: "existing-sso@example.test", PasswordHash: "unused"})
 	if err != nil || linked.UserID != owner {
 		t.Fatalf("seed identity=%+v %v", linked, err)
 	}

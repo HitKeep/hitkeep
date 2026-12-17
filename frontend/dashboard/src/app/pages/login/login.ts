@@ -288,10 +288,17 @@ export class Login {
         this.errorMessage.set(null);
         this.infoMessage.set(null);
 
+        // Existing users receive a login link wrapping the invitation. SSO
+        // consumes the token at callback, so do not revisit that spent link.
+        const target = this.resolveReturnUrl();
+        const invitation = target.startsWith('/accept-invite?') ? new URLSearchParams(target.slice(target.indexOf('?'))) : null;
+        const token = invitation?.get('token');
+
         this.auth
             .startSSOLogin({
                 email: this.loginForm.email().value(),
-                return_url: this.resolveReturnUrl(),
+                ...(token && { invite_token: token }),
+                return_url: token ? (nativeAuthReturnPath(invitation?.get('returnUrl')) ?? '/dashboard') : target,
                 remember_me: this.loginForm.rememberMe().value()
             })
             .pipe(finalize(() => this.isSSOLoading.set(false)))
@@ -593,6 +600,8 @@ export class Login {
                 return 'login.errors.ssoEmailNotAllowed';
             case 'sso_unavailable':
                 return 'login.errors.ssoUnavailable';
+            case 'sso_link_required':
+                return 'login.errors.ssoLinkRequired';
             case 'sso_access_denied':
                 return 'login.errors.ssoAccessDenied';
             case 'sso_failed':

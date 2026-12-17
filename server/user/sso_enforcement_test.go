@@ -49,10 +49,16 @@ func TestTeamSSOEnforcement(t *testing.T) {
 		return cfg
 	}
 	proof := &auth.SSOProof{TeamID: team.ID, ConfigVersion: current().UpdatedAt.UnixMicro()}
-	_, err = store.ResolveSSOUser(ctx, database.ResolveSSOUserInput{
+	login := database.ResolveSSOUserInput{
 		TeamID: team.ID, IssuerURL: provider.IssuerURL, Subject: "owner", Email: "owner@example.com",
-		PasswordHash: "hash", ExpectedUserID: owner,
-	})
+		PasswordHash: "hash", ExpectedUserID: owner, ConfirmedUserID: owner,
+		ProviderVersion: proof.ConfigVersion - 1,
+	}
+	if _, err := store.ResolveSSOUser(ctx, login); !errors.Is(err, database.ErrTeamSSONotFound) {
+		t.Fatalf("a superseded provider completed sign-in: %v", err)
+	}
+	login.ProviderVersion = proof.ConfigVersion
+	_, err = store.ResolveSSOUser(ctx, login)
 	must(err)
 	members, err := store.ListTeamMembers(ctx, team.ID)
 	must(err)
@@ -142,6 +148,11 @@ func TestTeamSSOEnforcement(t *testing.T) {
 		access(&http.Cookie{Name: auth.CookieName, Value: token}, want)
 	}
 
+	localRequest, err := store.DashboardSSO(ctx, owner, nil)
+	must(err)
+	if _, err := store.GetActiveTenantID(localRequest, owner); !errors.Is(err, database.ErrSSORequired) {
+		t.Fatalf("implicit team lookup bypassed SSO: %v", err)
+	}
 	must(store.SelectLocalLoginTeam(ctx, owner))
 	access(password, http.StatusNoContent)
 	restricted, err := store.DashboardSSO(ctx, owner, nil)
@@ -162,6 +173,16 @@ func TestTeamSSOEnforcement(t *testing.T) {
 	if _, _, err := store.GetLiveSite(restricted, site.ID); !errors.Is(err, database.ErrSiteAccessDenied) {
 		t.Fatalf("live site access: %v", err)
 	}
+	exported, err := store.TakeoutSites(restricted, owner, uuid.Nil)
+	must(err)
+	if _, ok := exported[site.ID]; ok {
+		t.Fatal("account export included a protected site")
+	}
+	exportedReports, err := store.TakeoutReportIDs(restricted, owner)
+	must(err)
+	if exportedReports == nil || len(exportedReports) != 0 {
+		t.Fatalf("expected an empty report allowlist, got %#v", exportedReports)
+	}
 	if ok, err := store.CanViewReport(restricted, report.ID, owner); err != nil || ok {
 		t.Fatalf("personal report allowed=%v err=%v", ok, err)
 	}
@@ -172,6 +193,10 @@ func TestTeamSSOEnforcement(t *testing.T) {
 		t.Fatalf("outside invitation: %v", err)
 	}
 
+	if err := store.UpdateUserProfile(restricted, owner, "new@outside.test", "", ""); !errors.Is(err, database.ErrSSOEnforced) {
+		t.Fatalf("a local session changed the protected account address: %v", err)
+	}
+	must(store.UpdateUserProfile(restricted, owner, "owner@example.com", "Local", "Name"))
 	issuer.Close()
 	change(operator, nil, false, http.StatusNoContent, "")
 	if current().RequiredFrom != nil {

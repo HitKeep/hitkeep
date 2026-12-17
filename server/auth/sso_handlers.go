@@ -122,7 +122,18 @@ func (h *handler) handleSSOStart() http.HandlerFunc {
 			writeSSOStartError(r.Context(), w, http.StatusServiceUnavailable, "sso_unavailable")
 			return
 		}
+		// Capture account confirmation at initiation. A callback can be
+		// opened in another browser and must never borrow its session.
+		var confirmed uuid.UUID
+		if decision.UserID != uuid.Nil {
+			if strings.TrimSpace(req.InviteToken) != "" {
+				confirmed = decision.UserID
+			} else if id, _, err := h.ctx.CurrentHumanSession(r); err == nil && id == decision.UserID {
+				confirmed = id
+			}
+		}
 		state := h.ctx.AuthState.CreateSSOOAuthState(shared.SSOOAuthState{
+			ConfirmedUserID: confirmed,
 			Revision:     config.UpdatedAt.UnixMicro(),
 			UserID:       decision.UserID,
 			TeamID:       config.TeamID,
@@ -357,7 +368,7 @@ func (h *handler) handleSSOCallback() http.HandlerFunc {
 			http.Redirect(w, r, h.ssoErrorRedirectURL(state, "sso_access_denied"), http.StatusSeeOther)
 			return
 		}
-		if state.UserID != uuid.Nil && decision.UserID != state.UserID {
+		if decision.UserID != state.UserID {
 			http.Redirect(w, r, h.ssoErrorRedirectURL(state, "sso_access_denied"), http.StatusSeeOther)
 			return
 		}
@@ -368,7 +379,7 @@ func (h *handler) handleSSOCallback() http.HandlerFunc {
 		}
 
 		linked, err := h.ctx.Store.GetUserBySSOIdentity(r.Context(), config.TeamID, config.IssuerURL, identity.Subject)
-		if err != nil || (h.deletionReauthentication(state.ReturnPath) && (linked == nil || !h.validateDeletionSubject(state.ReturnPath, linked.ID))) {
+		if err != nil || (linked != nil && linked.ID != decision.UserID) || (h.deletionReauthentication(state.ReturnPath) && (linked == nil || !h.validateDeletionSubject(state.ReturnPath, linked.ID))) {
 			http.Redirect(w, r, h.ssoErrorRedirectURL(state, "sso_access_denied"), http.StatusSeeOther)
 			return
 		}
@@ -394,7 +405,14 @@ func (h *handler) handleSSOCallback() http.HandlerFunc {
 			LastName:       lastName,
 			PasswordHash:   passwordHash,
 			ExpectedUserID: decision.UserID,
+			ConfirmedUserID: state.ConfirmedUserID,
+			ProviderVersion: state.Revision,
 		})
+		if errors.Is(err, database.ErrSSOLinkRequired) {
+			h.appendSSOAudit(r, "auth.sso_login_failed", "failure", config.TeamID, decision.UserID, identity.Email, ssoAuditFlowCallback, ssoReasonIdentityLinkFailed, decision.Mode, "SSO needs confirmation from the existing account")
+			http.Redirect(w, r, h.ssoErrorRedirectURL(state, "sso_link_required"), http.StatusSeeOther)
+			return
+		}
 		if err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to resolve SSO user", "error_kind", ssoErrorKind(err, "identity_resolution_failed"), "team_id", config.TeamID)
 			h.appendSSOAudit(r, "auth.sso_login_failed", "failure", config.TeamID, decision.UserID, identity.Email, ssoAuditFlowCallback, ssoReasonIdentityLinkFailed, decision.Mode, "SSO identity could not be linked")

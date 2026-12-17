@@ -74,6 +74,7 @@ type ga4TokenKey struct {
 }
 
 type SSOOAuthState struct {
+	ConfirmedUserID uuid.UUID
 	Revision     int64
 	UserID       uuid.UUID
 	TeamID       uuid.UUID

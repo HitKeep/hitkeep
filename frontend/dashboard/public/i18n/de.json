@@ -1938,6 +1938,7 @@
                 "errors": {
                     "loadFailed": "Profil konnte nicht geladen werden.",
                     "invalidInput": "Bitte prüfe die markierten Felder und versuche es erneut.",
+                    "ssoEmailManaged": "Ein Team verlangt SSO für diese E-Mail-Adresse. Bitte deinen Teamadministrator, dir bei der Änderung zu helfen.",
                     "emailTaken": "Diese E-Mail wird bereits verwendet.",
                     "notFound": "Dein Konto wurde nicht gefunden.",
                     "updateFailed": "Profil konnte nicht aktualisiert werden. Bitte versuche es erneut."
@@ -3700,6 +3701,7 @@
             "ssoEmailUnverified": "Der Identitätsanbieter hat keine verifizierte E-Mail-Adresse geliefert. Kontaktiere deine Team-Administration.",
             "ssoEmailNotAllowed": "Das Konto beim Identitätsanbieter stimmt nicht mit der eingegebenen E-Mail-Adresse oder Team-Domain überein.",
             "ssoUnavailable": "Für diese E-Mail-Domain ist kein SSO konfiguriert. Prüfe die Adresse oder verwende dein Passwort.",
+            "ssoLinkRequired": "Melde dich zuerst bei deinem bestehenden HitKeep-Konto an. Kehre im selben Browser zu dieser Seite zurück und wähle SSO, um dein Konto zu verknüpfen.",
             "ssoAccessDenied": "Dein Konto hat keinen Zugriff auf dieses Team. Bitte einen Teamadministrator um eine Einladung oder verwende eine andere Anmeldemethode.",
             "ssoFailed": "Die SSO-Anmeldung ist fehlgeschlagen. Versuche es erneut oder wende dich an die Teamverwaltung.",
             "invalidTotp": "Ungültiger Authenticator-Code.",

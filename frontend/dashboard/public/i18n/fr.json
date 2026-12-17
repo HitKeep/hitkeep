@@ -1938,6 +1938,7 @@
                 "errors": {
                     "loadFailed": "Impossible de charger votre profil.",
                     "invalidInput": "Vérifiez les champs mis en évidence et réessayez.",
+                    "ssoEmailManaged": "Une équipe exige le SSO pour cette adresse e-mail. Contactez son administrateur pour la modifier.",
                     "emailTaken": "Cette adresse e-mail est déjà utilisée.",
                     "notFound": "Votre compte est introuvable.",
                     "updateFailed": "Impossible de mettre à jour le profil. Veuillez réessayer."
@@ -3697,6 +3698,7 @@
             "ssoEmailUnverified": "Votre fournisseur d’identité n’a pas renvoyé d’adresse e-mail vérifiée. Contactez l’administrateur de votre équipe.",
             "ssoEmailNotAllowed": "Le compte du fournisseur ne correspond pas à l’adresse e-mail ou au domaine d’équipe saisi.",
             "ssoUnavailable": "SSO n’est pas configuré pour ce domaine e-mail. Vérifiez l’adresse ou utilisez votre mot de passe.",
+            "ssoLinkRequired": "Connectez-vous d’abord à votre compte HitKeep. Dans le même navigateur, revenez sur cette page et choisissez SSO pour le lier.",
             "ssoAccessDenied": "Votre compte n’a pas accès à cette équipe. Demandez une invitation à un administrateur ou utilisez une autre méthode de connexion.",
             "ssoFailed": "La connexion SSO a échoué. Réessayez ou contactez l’administrateur de votre équipe.",
             "invalidCredentials": "E-mail ou mot de passe invalide.",

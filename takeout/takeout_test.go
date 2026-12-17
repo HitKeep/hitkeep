@@ -1273,6 +1273,22 @@ func TestExportUserDataIncludesSafeReportMetadataWithoutDeliverySecrets(t *testi
 			t.Fatalf("takeout leaked report delivery secret %q", forbidden)
 		}
 	}
+
+	plan, err := service.prepareTakeout(ctx, userID, uuid.Nil)
+	requireTakeoutSuccess(t, err)
+	for i := range plan.sources {
+		plan.sources[i].Source.ReportIDs = []uuid.UUID{}
+	}
+	restricted, err := service.exportData(ctx, plan, "json")
+	requireTakeoutSuccess(t, err)
+	defer service.CleanupExportFile(restricted)
+	filtered := readJSONTakeoutRows(t, restricted)
+	findTakeoutRow(t, filtered, "hit")
+	for _, row := range filtered {
+		if strings.HasPrefix(takeoutString(row["record_type"]), "report_") {
+			t.Fatal("a restricted report was included in the account export")
+		}
+	}
 }
 
 func requireTakeoutAIRunRejectsRawProviderPayload(t *testing.T, ctx context.Context, store *database.Store, teamID, siteID uuid.UUID) {

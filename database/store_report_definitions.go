@@ -830,8 +830,16 @@ func (s *Store) EnsureReportNextRuns(ctx context.Context, now time.Time) error {
 	return nil
 }
 
-// A personal report can span teams. Hiding only rows with a team owner
-// would still expose protected sites via a selected or all-sites report.
+// A personal report can span teams. Filter selected sites as well as
+// team-owned and all-sites reports. The blocked CTE comes from this session.
+const dashboardReportScope = `rd.site_mode <> 'all_accessible'
+	AND (rd.tenant_id IS NULL OR rd.tenant_id NOT IN (SELECT id FROM blocked))
+	AND NOT EXISTS (
+		SELECT 1 FROM report_definition_sites rs
+		LEFT JOIN site_tenants st ON st.site_id = rs.site_id
+		WHERE rs.report_id = rd.id AND COALESCE(st.tenant_id, rs.tenant_id) IN (SELECT id FROM blocked)
+	)`
+
 func (s *Store) dashboardReportAllowed(ctx context.Context, reportID uuid.UUID) (bool, error) {
 	blocked := dashboardBlockedTeams(ctx)
 	if len(blocked) == 0 {
@@ -842,13 +850,7 @@ func (s *Store) dashboardReportAllowed(ctx context.Context, reportID uuid.UUID) 
 		WITH blocked AS (SELECT unnest($2::UUID[]) AS id)
 		SELECT EXISTS (
 			SELECT 1 FROM report_definitions rd
-			WHERE rd.id = $1 AND rd.site_mode <> 'all_accessible'
-			  AND (rd.tenant_id IS NULL OR rd.tenant_id NOT IN (SELECT id FROM blocked))
-			  AND NOT EXISTS (
-				SELECT 1 FROM report_definition_sites rs
-				LEFT JOIN site_tenants st ON st.site_id = rs.site_id
-				WHERE rs.report_id = rd.id AND COALESCE(st.tenant_id, rs.tenant_id) IN (SELECT id FROM blocked)
-			  )
+			WHERE rd.id = $1 AND `+dashboardReportScope+`
 		)`, reportID, blocked).Scan(&allowed)
 	return allowed, err
 }

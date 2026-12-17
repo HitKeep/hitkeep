@@ -16,6 +16,7 @@ import (
 var (
 	ErrTeamSSONotFound         = errors.New("team SSO configuration not found")
 	ErrTeamSSODomainConflict   = errors.New("SSO domain is already configured for another team")
+	ErrSSOLinkRequired         = errors.New("confirm the existing HitKeep account before linking SSO")
 	ErrSSOIdentityUserMismatch = errors.New("SSO identity does not match the authorized user")
 )
 
@@ -44,6 +45,8 @@ type ResolveSSOUserInput struct {
 	LastName       string
 	PasswordHash   string
 	ExpectedUserID uuid.UUID
+	ConfirmedUserID uuid.UUID
+	ProviderVersion int64
 }
 
 type ResolveSSOUserResult struct {
@@ -250,6 +253,19 @@ func (s *Store) ResolveSSOUser(ctx context.Context, input ResolveSSOUserInput) (
 
 	result := ResolveSSOUserResult{}
 	err := s.Transact(ctx, func(tx *sql.Tx) error {
+		// Discovery and the token exchange may have outlived the configuration.
+		if input.ProviderVersion != 0 {
+			var current bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
+				SELECT 1 FROM team_sso_configs WHERE tenant_id = ? AND enabled
+				AND issuer_url = ? AND epoch_us(updated_at) = ?
+			)`, input.TeamID, input.IssuerURL, input.ProviderVersion).Scan(&current); err != nil {
+				return err
+			}
+			if !current {
+				return ErrTeamSSONotFound
+			}
+		}
 		var linkedUserID uuid.UUID
 		err := tx.QueryRowContext(ctx, `
 			SELECT user_id
@@ -290,6 +306,21 @@ func (s *Store) ResolveSSOUser(ctx context.Context, input ResolveSSOUserInput) (
 			}
 			if err == nil && input.ExpectedUserID != uuid.Nil && result.UserID != input.ExpectedUserID {
 				return ErrSSOIdentityUserMismatch
+			}
+			if err == nil && result.UserID != input.ConfirmedUserID {
+				// An administrator controls their team's IdP. Its email claim
+				// alone must never grant access to an unrelated or privileged account.
+				var isolatedMember bool
+				if err := tx.QueryRowContext(ctx, `
+					SELECT EXISTS (SELECT 1 FROM tenant_members WHERE user_id = $1 AND tenant_id = $2 AND role = 'member')
+					AND NOT EXISTS (SELECT 1 FROM tenant_members WHERE user_id = $1 AND tenant_id <> $2)
+					AND NOT EXISTS (SELECT 1 FROM instance_roles WHERE user_id = $1 AND role IN ('owner', 'admin'))
+				`, result.UserID, input.TeamID).Scan(&isolatedMember); err != nil {
+					return err
+				}
+				if !isolatedMember {
+					return ErrSSOLinkRequired
+				}
 			}
 			if errors.Is(err, sql.ErrNoRows) {
 				result.UserID = uuid.New()

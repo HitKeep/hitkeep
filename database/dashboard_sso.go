@@ -33,6 +33,7 @@ func (s *Store) DashboardSSO(ctx context.Context, userID uuid.UUID, proof *auth.
 			AND si.issuer_url = c.issuer_url AND lower(si.email) = lower(u.email) AND si.updated_at >= c.updated_at
 		LEFT JOIN team_sso_domains d ON d.tenant_id = c.tenant_id AND d.domain = split_part(lower(u.email), '@', 2)
 		WHERE c.required_from IS NOT NULL AND COALESCE(ir.role, '') <> 'owner'
+		  AND NOT EXISTS (SELECT 1 FROM tenant_archives ta WHERE ta.tenant_id = c.tenant_id)
 		  AND (tm.user_id IS NOT NULL OR ir.role = 'admin')
 		  AND NOT (c.tenant_id = $2 AND epoch_us(c.updated_at) = $3 AND c.enabled
 		           AND si.user_id IS NOT NULL AND d.domain IS NOT NULL)

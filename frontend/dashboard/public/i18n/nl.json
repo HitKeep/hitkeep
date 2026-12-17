@@ -1938,6 +1938,7 @@
                 "errors": {
                     "loadFailed": "Kan je profiel niet laden.",
                     "invalidInput": "Controleer de gemarkeerde velden en probeer het opnieuw.",
+                    "ssoEmailManaged": "Een team vereist SSO voor dit e-mailadres. Neem contact op met de teambeheerder om het te wijzigen.",
                     "emailTaken": "Dat e-mailadres is al in gebruik.",
                     "notFound": "Je account kan niet worden gevonden.",
                     "updateFailed": "Kan profiel niet updaten. Probeer het opnieuw."
@@ -3697,6 +3698,7 @@
             "ssoEmailUnverified": "Je identiteitsprovider gaf geen geverifieerd e-mailadres terug. Neem contact op met je teambeheerder.",
             "ssoEmailNotAllowed": "Het provideraccount komt niet overeen met het ingevoerde e-mailadres of teamdomein.",
             "ssoUnavailable": "SSO is niet geconfigureerd voor dit e-maildomein. Controleer het adres of gebruik je wachtwoord.",
+            "ssoLinkRequired": "Meld je eerst aan bij je bestaande HitKeep-account. Ga in dezelfde browser terug naar deze pagina en kies SSO om je account te koppelen.",
             "ssoAccessDenied": "Je account heeft geen toegang tot dit team. Vraag een teambeheerder om een uitnodiging of gebruik een andere aanmeldmethode.",
             "ssoFailed": "Inloggen via SSO is mislukt. Probeer het opnieuw of neem contact op met de teambeheerder.",
             "invalidCredentials": "Ongeldig e-mailadres of wachtwoord.",

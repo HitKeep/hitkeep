@@ -13,7 +13,7 @@ import (
 )
 
 var (
-	ErrSSOEnforced       = errors.New("turn off SSO enforcement before changing providers")
+	ErrSSOEnforced       = errors.New("turn off SSO enforcement before changing the provider or email")
 	ErrSSODomainMismatch = errors.New("member or invitation is outside the configured SSO domains")
 	ErrSSORequired       = errors.New("sign in through the team SSO provider")
 )

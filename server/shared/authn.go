@@ -293,7 +293,7 @@ func (c *Context) dashboardRequest(w http.ResponseWriter, r *http.Request, id uu
 	if !database.HasSSORestrictions(ctx) {
 		return r
 	}
-	active, err := c.Store.GetActiveTenantID(ctx, id)
+	active, err := c.Store.GetActiveTenantID(r.Context(), id)
 	if err != nil {
 		http.Error(w, "Service not available", http.StatusServiceUnavailable)
 		return nil

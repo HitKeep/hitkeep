@@ -242,6 +242,9 @@ export class UserSettings {
             return 'settings.user.profile.errors.updateFailed';
         }
 
+        if (error.status === 403 && error.error?.code === 'sso_email_managed') {
+            return 'settings.user.profile.errors.ssoEmailManaged';
+        }
         if (error.status === 409) {
             return 'settings.user.profile.errors.emailTaken';
         }

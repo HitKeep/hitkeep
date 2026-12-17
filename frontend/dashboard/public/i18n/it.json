@@ -1938,6 +1938,7 @@
                 "errors": {
                     "loadFailed": "Impossibile caricare il tuo profilo.",
                     "invalidInput": "Controlla i campi evidenziati e riprova.",
+                    "ssoEmailManaged": "Un team richiede SSO per questa email. Contatta il suo amministratore per modificarla.",
                     "emailTaken": "Questo indirizzo email è già in uso.",
                     "notFound": "Il tuo account non è stato trovato.",
                     "updateFailed": "Impossibile aggiornare il profilo. Riprova."
@@ -3697,6 +3698,7 @@
             "ssoEmailUnverified": "Il provider di identità non ha restituito un indirizzo email verificato. Contatta l’amministratore del team.",
             "ssoEmailNotAllowed": "L’account del provider non corrisponde all’indirizzo email o al dominio del team inserito.",
             "ssoUnavailable": "SSO non è configurato per questo dominio email. Controlla l’indirizzo o usa la password.",
+            "ssoLinkRequired": "Accedi prima al tuo account HitKeep. Nello stesso browser, torna a questa pagina e scegli SSO per collegarlo.",
             "ssoAccessDenied": "Il tuo account non ha accesso a questo team. Chiedi un invito a un amministratore del team o usa un altro metodo di accesso.",
             "ssoFailed": "Accesso SSO non riuscito. Riprova o contatta l’amministratore del team.",
             "invalidCredentials": "Email o password non validi.",

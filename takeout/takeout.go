@@ -153,6 +153,7 @@ type takeoutQuerySource struct {
 	IncludeAnalytics bool
 	IncludeControl   bool
 	UserID           *uuid.UUID
+	ReportIDs        []uuid.UUID
 	SearchConsole    []database.TakeoutSite
 	Spreadsheet      bool
 	QR               *qrScope
@@ -204,6 +205,10 @@ func (s *TakeoutService) takeoutSourcesForSites(ctx context.Context, actor uuid.
 	if actor != uuid.Nil {
 		userID = &actor
 	}
+	reportIDs, err := s.store.TakeoutReportIDs(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
 	ids := slices.Collect(maps.Keys(selected))
 	if len(ids) > 0 && !s.tenantStores.TenantDataPlaneEnabled() {
 		split, err := s.store.HasDefaultTenantSplit(ctx)
@@ -234,7 +239,7 @@ func (s *TakeoutService) takeoutSourcesForSites(ctx context.Context, actor uuid.
 	}
 
 	analytics := func(store *database.Store, sites []uuid.UUID) takeoutStoreSource {
-		source := takeoutQuerySource{WhereClause: takeoutWhereClauseForSiteIDs(sites), IncludeAnalytics: true}
+		source := takeoutQuerySource{WhereClause: takeoutIDsClause("site_id", sites), IncludeAnalytics: true}
 		for _, id := range sites {
 			if m := selected[id]; m.Revision != uuid.Nil {
 				source.SearchConsole = append(source.SearchConsole, m)
@@ -247,12 +252,13 @@ func (s *TakeoutService) takeoutSourcesForSites(ctx context.Context, actor uuid.
 		source := analytics(s.store, ids)
 		source.Source.IncludeControl = true
 		source.Source.UserID = userID
+		source.Source.ReportIDs = reportIDs
 		return []takeoutStoreSource{source}, nil
 	}
 
 	control := takeoutStoreSource{
 		Store:  s.store,
-		Source: takeoutQuerySource{WhereClause: takeoutWhereClauseForSiteIDs(ids), IncludeControl: true, UserID: userID},
+		Source: takeoutQuerySource{WhereClause: takeoutIDsClause("site_id", ids), IncludeControl: true, UserID: userID, ReportIDs: reportIDs},
 	}
 	sources := make([]takeoutStoreSource, 0, len(byStore)+1)
 	if shared := byStore[s.store]; len(shared) > 0 {
@@ -370,14 +376,20 @@ func buildTakeoutQuery(source takeoutQuerySource, filename, format string) (stri
 				webhookDeliveryAttemptTakeoutSelect(whereClause),
 			)
 			if source.UserID != nil && *source.UserID != uuid.Nil {
-				selects = append(selects,
-					socialIdentityTakeoutSelect(*source.UserID),
+				selects = append(selects, socialIdentityTakeoutSelect(*source.UserID))
+				reports := []string{
 					reportDefinitionTakeoutSelect(*source.UserID),
 					reportSiteTakeoutSelect(*source.UserID),
 					reportRecipientTakeoutSelect(*source.UserID),
 					reportRunTakeoutSelect(*source.UserID),
 					reportDeliveryTakeoutSelect(*source.UserID),
-				)
+				}
+				if source.ReportIDs != nil {
+					// Definitions identify themselves by id. Related rows use report_id.
+					reports = []string{"SELECT * FROM (" + strings.Join(reports, "\nUNION ALL BY NAME\n") +
+						") WHERE " + takeoutIDsClause("COALESCE(report_id, id)", source.ReportIDs)}
+				}
+				selects = append(selects, reports...)
 			}
 		}
 		if source.IncludeAnalytics && len(source.SearchConsole) > 0 {
@@ -635,16 +647,16 @@ func buildTakeoutMergeQuery(filenames []string, filename, format string) string 
 `, strings.Join(escapedFiles, ", "), escapeTakeoutSQLString(filename), format)
 }
 
-func takeoutWhereClauseForSiteIDs(siteIDs []uuid.UUID) string {
-	if len(siteIDs) == 0 {
+func takeoutIDsClause(column string, targetIDs []uuid.UUID) string {
+	if len(targetIDs) == 0 {
 		return "FALSE"
 	}
 
-	ids := make([]string, 0, len(siteIDs))
-	for _, siteID := range siteIDs {
-		ids = append(ids, fmt.Sprintf("'%s'", siteID))
+	ids := make([]string, 0, len(targetIDs))
+	for _, id := range targetIDs {
+		ids = append(ids, fmt.Sprintf("'%s'", id))
 	}
-	return fmt.Sprintf("site_id IN (%s)", strings.Join(ids, ", "))
+	return fmt.Sprintf("%s IN (%s)", column, strings.Join(ids, ", "))
 }
 
 func escapeTakeoutSQLString(value string) string {

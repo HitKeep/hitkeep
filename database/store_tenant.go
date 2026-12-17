@@ -92,11 +92,19 @@ func removeUserTenantScopedSiteAccessTx(ctx context.Context, tx *sql.Tx, tenantI
 }
 
 func (s *Store) GetPrimaryTenantID(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
-	return getPrimaryTenantID(ctx, s.db, userID)
+	id, err := getPrimaryTenantID(ctx, s.db, userID)
+	if err == nil && TeamSSOBlocked(ctx, id) {
+		return uuid.Nil, ErrSSORequired
+	}
+	return id, err
 }
 
 func (s *Store) GetActiveTenantID(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
-	return getActiveTenantID(ctx, s.db, userID)
+	id, err := getActiveTenantID(ctx, s.db, userID)
+	if err == nil && TeamSSOBlocked(ctx, id) {
+		return uuid.Nil, ErrSSORequired
+	}
+	return id, err
 }
 
 func (s *Store) GetDefaultTenantID(ctx context.Context) (uuid.UUID, error) {
@@ -251,7 +259,8 @@ func (s *Store) SetActiveTenantID(ctx context.Context, userID, tenantID uuid.UUI
 }
 
 func (s *Store) ListUserTeams(ctx context.Context, userID uuid.UUID) ([]api.Team, uuid.UUID, error) {
-	activeTenantID, err := s.GetActiveTenantID(ctx, userID)
+	// The switcher must still identify a locked active team at local sign-in.
+	activeTenantID, err := getActiveTenantID(ctx, s.db, userID)
 	if err != nil {
 		return nil, uuid.Nil, fmt.Errorf("could not resolve active team: %w", err)
 	}

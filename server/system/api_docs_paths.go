@@ -397,6 +397,7 @@ func openAPIV1CorePaths() map[string]any {
 				map[string]any{
 					"200": jsonRefResp("Updated profile", "#/components/schemas/UserProfile"),
 					"400": errResp("Invalid request"),
+					"403": errResp("A team requires SSO for this email"),
 					"404": errResp("User not found"),
 					"409": errResp("Email already exists"),
 				}),

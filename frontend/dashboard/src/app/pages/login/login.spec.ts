@@ -196,6 +196,7 @@ describe('Login', () => {
     });
 
     it('maps a revoked membership or invitation to the SSO access guidance', () => {
+        expect(component['authErrorKey']('sso_link_required')).toBe('login.errors.ssoLinkRequired');
         expect(component['authErrorKey']('sso_access_denied')).toBe('login.errors.ssoAccessDenied');
     });
 
@@ -475,6 +476,21 @@ describe('Login', () => {
             remember_me: true
         });
         expect(navigate).toHaveBeenCalledWith('https://identity.example.com/authorize');
+    });
+
+    it('passes the one-time invitation to SSO when an existing user follows the emailed login link', () => {
+        vi.spyOn(component as unknown as { navigateToSSOProvider: (authURL: string) => void }, 'navigateToSSOProvider').mockImplementation(() => undefined);
+        returnUrl = '/accept-invite?token=invite-123';
+        component['loginForm'].email().control().setValue('analyst@example.com');
+
+        component['onSSOLogin']();
+
+        expect(authMock.startSSOLogin).toHaveBeenCalledWith({
+            email: 'analyst@example.com',
+            invite_token: 'invite-123',
+            return_url: '/dashboard',
+            remember_me: false
+        });
     });
 
     it('submits the email-only form through SSO instead of password login', () => {

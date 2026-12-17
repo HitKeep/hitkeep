@@ -1938,6 +1938,7 @@
                 "errors": {
                     "loadFailed": "Failed to load your profile.",
                     "invalidInput": "Please check the highlighted fields and try again.",
+                    "ssoEmailManaged": "A team requires SSO for this email. Contact your team admin to change it.",
                     "emailTaken": "That email is already in use.",
                     "notFound": "Your account could not be found.",
                     "updateFailed": "Failed to update profile. Please try again."
@@ -3700,6 +3701,7 @@
             "ssoEmailUnverified": "Your identity provider did not return a verified email address. Contact your team administrator.",
             "ssoEmailNotAllowed": "The identity provider account does not match the email address or team domain you entered.",
             "ssoUnavailable": "SSO is not configured for this email domain. Check the address or use your password.",
+            "ssoLinkRequired": "Sign in to your existing HitKeep account first. In the same browser, return to this page and choose SSO to link it.",
             "ssoAccessDenied": "Your account does not have access to this team. Ask a team administrator for an invitation or use another sign-in method.",
             "ssoFailed": "SSO sign-in failed. Try again or contact your team administrator.",
             "invalidTotp": "Invalid authenticator code.",

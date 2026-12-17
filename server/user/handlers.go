@@ -382,6 +382,8 @@ func (h *handler) handleUpdateUserProfile() http.HandlerFunc {
 		h.ctx.AuthState.InvalidateNativeAuth(userID)
 		if err != nil {
 			switch {
+			case errors.Is(err, database.ErrSSOEnforced):
+				writeTeamActionError(r.Context(), w, http.StatusForbidden, "sso_email_managed", "A team requires SSO for this email")
 			case errors.Is(err, database.ErrUserEmailAlreadyExists):
 				http.Error(w, "Email already exists", http.StatusConflict)
 			case errors.Is(err, database.ErrUserNotFound):
