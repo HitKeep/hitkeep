@@ -85,7 +85,9 @@ export class TeamSSOPage {
     protected readonly saveErrorKey = signal('');
     protected readonly testSuccessKey = signal('');
     protected readonly testErrorKey = signal('');
-    protected readonly canSave = computed(() => !this.deadline() && !this.isChangingPolicy() && !this.isLoading() && !this.isSaving() && !this.isTesting() && !this.ssoForm().invalid() && (this.clientSecretConfigured() || this.model().clientSecret.trim().length > 0));
+    protected readonly canSave = computed(
+        () => !this.deadline() && !this.isChangingPolicy() && !this.isLoading() && !this.isSaving() && !this.isTesting() && !this.ssoForm().invalid() && (this.clientSecretConfigured() || this.model().clientSecret.trim().length > 0)
+    );
 
     constructor() {
         effect((onCleanup) => {

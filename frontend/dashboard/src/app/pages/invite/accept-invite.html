@@ -21,8 +21,7 @@
                 <app-auth-divider labelKey="login.or" />
                 }
             </div>
-            }
-            @if (!ssoRequired()) {
+            } @if (!ssoRequired()) {
             <form (submit)="onSubmit($event)" class="hk-auth-form" novalidate>
                 <div class="hk-auth-field">
                     <label for="password" class="hk-auth-field-label">{{ "invite.accept.passwordLabel" | transloco }}</label>
@@ -42,8 +41,7 @@
 
                 <p-button [label]="'invite.accept.submit' | transloco" type="submit" [loading]="isLoading()" [fluid]="true" [disabled]="isLoading() || form().invalid()" />
             </form>
-            }
-            }
+            } }
         </app-auth-card>
     </section>
 </main>

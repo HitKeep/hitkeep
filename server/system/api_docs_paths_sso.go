@@ -62,7 +62,7 @@ func openAPIV1SSOPaths() map[string]any {
 				jsonBody(map[string]any{
 					"type": "object", "additionalProperties": false,
 					"properties": map[string]any{"required": map[string]any{"type": "boolean"}},
-					"required": []string{"required"},
+					"required":   []string{"required"},
 				}),
 				map[string]any{
 					"204": desc("Policy saved. Read the team SSO configuration for the effective date."),

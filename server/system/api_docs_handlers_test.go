@@ -1178,12 +1178,12 @@ func TestOpenAPISpecV1DocumentsRedactedOIDCSSOFlows(t *testing.T) {
 	schemas := requireMap(t, components, "schemas")
 
 	for path, methods := range map[string][]string{
-		"/api/auth/sso":                 {"get"},
-		"/api/auth/sso/invite":          {"post"},
-		"/api/auth/sso/start":           {"post"},
-		"/api/auth/sso/callback":        {"get"},
-		"/api/user/teams/{id}/sso":      {"get", "put", "delete"},
-		"/api/user/teams/{id}/sso/test": {"post"},
+		"/api/auth/sso":                        {"get"},
+		"/api/auth/sso/invite":                 {"post"},
+		"/api/auth/sso/start":                  {"post"},
+		"/api/auth/sso/callback":               {"get"},
+		"/api/user/teams/{id}/sso":             {"get", "put", "delete"},
+		"/api/user/teams/{id}/sso/test":        {"post"},
 		"/api/user/teams/{id}/sso/enforcement": {"put"},
 	} {
 		pathItem := requireMap(t, paths, path)

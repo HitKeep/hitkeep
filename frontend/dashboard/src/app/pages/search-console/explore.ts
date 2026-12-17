@@ -335,7 +335,19 @@ export class SearchConsoleExplore {
         const market = this.selectedMarket();
         const site = this.sites.activeSite();
         const keywords = this.enrichableKeywords();
-        if (!this.canEnrichQueries() || !this.enrichOpen() || !status?.connected || !status.available || status.team_id !== this.teams.activeTeamId() || !market || !site?.domain || site.id !== this.reportSite() || !keywords.length || this.enrichBusy()) return;
+        if (
+            !this.canEnrichQueries() ||
+            !this.enrichOpen() ||
+            !status?.connected ||
+            !status.available ||
+            status.team_id !== this.teams.activeTeamId() ||
+            !market ||
+            !site?.domain ||
+            site.id !== this.reportSite() ||
+            !keywords.length ||
+            this.enrichBusy()
+        )
+            return;
         saveRememberedMarketKey(site.id, market);
         this.enrichBusy.set(true);
         this.enrichError.set('');
