@@ -1689,7 +1689,7 @@ type SiteMember struct {
 }
 
 type Team struct {
-	SSORequired  bool              `json:"sso_required,omitempty"`
+	SSORequired  bool              `json:"sso_required,omitzero"`
 	ID           uuid.UUID         `json:"id"`
 	Name         string            `json:"name"`
 	LogoURL      string            `json:"logo_url"`
@@ -1743,7 +1743,7 @@ type TeamSSOConfig struct {
 
 type SSOAvailability struct {
 	Enabled  bool `json:"enabled"`
-	Required bool `json:"required,omitempty"`
+	Required bool `json:"required,omitzero"`
 }
 
 type SSOStartResponse struct {
