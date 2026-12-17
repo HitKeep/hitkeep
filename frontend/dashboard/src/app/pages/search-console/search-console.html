@@ -2,8 +2,8 @@
     @if (scope()) {
     <p-tabs class="hk-page-tabs" [value]="tab()" (valueChange)="changeTab($event)" [scrollable]="true">
         <p-tablist [pt]="{ tabList: { 'aria-label': 'nav.googleSearchConsole' | transloco } }">
-            <p-tab value="explore" class="min-h-11 max-sm:text-sm!"> <i class="pi pi-search max-sm:hidden!" aria-hidden="true"></i>{{ 'searchConsole.explore.title' | transloco }} </p-tab>
             <p-tab value="performance" class="min-h-11 max-sm:text-sm!"> <i class="pi pi-chart-line max-sm:hidden!" aria-hidden="true"></i>{{ 'searchConsole.performance' | transloco }} </p-tab>
+            <p-tab value="explore" class="min-h-11 max-sm:text-sm!"> <i class="pi pi-search max-sm:hidden!" aria-hidden="true"></i>{{ 'searchConsole.explore.title' | transloco }} </p-tab>
             @if (canConfigure()) {
             <p-tab value="connection" class="min-h-11 max-sm:text-sm!"> <i class="pi pi-link max-sm:hidden!" aria-hidden="true"></i>{{ 'integration.googleSearchConsole.labels.connection' | transloco }} </p-tab>
             }

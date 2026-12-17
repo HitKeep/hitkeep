@@ -50,6 +50,8 @@ test("explores the published AI audience separately from pages without starting 
         if (request.method() === "POST" && request.url().includes("/google-search-console/sync-v2")) writes.push(request.method());
     });
     await login(page, "/search-console");
+    await expect(page.getByRole("tab", { name: "Performance" })).toHaveAttribute("aria-selected", "true");
+    await page.getByRole("tab", { name: "Explore", exact: true }).click();
     const report = page.locator("app-search-console-explore");
     const button = (name) => report.getByRole("button", { name, exact: true });
     const group = report.getByRole("group", { name: "Group by" });
