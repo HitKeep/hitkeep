@@ -37,7 +37,8 @@ type AuthMode = 'password' | 'sso' | 'social';
 
 const SESSION_END_NOTICES = {
     'signed-out': { key: 'login.sessionEnded.signedOut', severity: 'success' },
-    'session-ended': { key: 'login.sessionEnded.expired', severity: 'warn' }
+    'session-ended': { key: 'login.sessionEnded.expired', severity: 'warn' },
+    'sso-required': { key: 'login.sessionEnded.ssoRequired', severity: 'warn' }
 } as const;
 
 @Component({

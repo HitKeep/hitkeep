@@ -532,7 +532,9 @@
             "reportUpdated": "Rapport mis à jour",
             "reportDeleted": "Rapport supprimé",
             "reportTestSent": "Test du rapport envoyé",
-            "reportRetryRequested": "Nouvelle tentative du rapport demandée"
+            "reportRetryRequested": "Nouvelle tentative du rapport demandée",
+            "ssoEnforcementEnabled": "SSO obligatoire programmé",
+            "ssoEnforcementDisabled": "SSO rendu facultatif"
         },
         "columns": {
             "evidence": "Preuves",
@@ -2297,7 +2299,7 @@
                 "expiredOrInvalid": "Ce lien d'invitation a expiré ou est invalide.",
                 "teamLimit": "Cette invitation ne peut pas être acceptée, car le compte est déjà lié à une autre équipe.",
                 "acceptFailed": "Impossible d'accepter cette invitation. Veuillez réessayer.",
-                "ssoFailed": "Impossible de terminer le SSO pour cette invitation. Réessayez ou utilisez votre mot de passe."
+                "ssoFailed": "La connexion SSO pour cette invitation a échoué. Réessayez."
             }
         }
     },
@@ -2887,8 +2889,9 @@
                 "title": "Authentification unique",
                 "description": "Connectez cette équipe à son fournisseur d’identité OpenID Connect.",
                 "status": {
-                    "enabled": "Activée",
-                    "disabled": "Désactivée"
+                    "enabled": "Facultatif",
+                    "disabled": "Désactivée",
+                    "required": "Obligatoire"
                 },
                 "callbackURL": {
                     "label": "URL de rappel",
@@ -2927,7 +2930,7 @@
                 },
                 "enable": {
                     "label": "Activer la connexion SSO",
-                    "hint": "Affiche le SSO pour les membres existants et les utilisateurs invités des domaines approuvés. La connexion par mot de passe reste disponible."
+                    "hint": "Permettez aux membres et aux invités de se connecter avec ce fournisseur. Vous pourrez imposer le SSO après l’avoir testé."
                 },
                 "docsAction": "Guide de configuration",
                 "saveAction": "Enregistrer la configuration SSO",
@@ -2942,6 +2945,26 @@
                     "issuerRequired": "Saisissez une URL d’émetteur HTTPS valide.",
                     "clientIDRequired": "Saisissez l’ID client.",
                     "domainRequired": "Saisissez au moins un domaine e-mail."
+                },
+                "policy": {
+                    "title": "Imposer le SSO à cette équipe",
+                    "description": "Après sept jours, les membres devront utiliser ce fournisseur pour accéder à l’équipe ou accepter une invitation.",
+                    "verify": "Connectez-vous avec le fournisseur enregistré, puis ajoutez cette valeur TXT à chaque nom DNS ci-dessous.",
+                    "copy": "Copier la valeur TXT",
+                    "deadline": "Le SSO est obligatoire à partir du {{ date }}. Rendez-le facultatif avant de modifier le fournisseur.",
+                    "recovery": "En cas de panne, les propriétaires de l’instance peuvent se connecter localement et rendre le SSO facultatif.",
+                    "enable": "Imposer le SSO dans sept jours",
+                    "disable": "Rendre le SSO facultatif",
+                    "login": "Connectez-vous avec le fournisseur SSO enregistré avant d’imposer le SSO.",
+                    "dnsError": "Vérifiez l’enregistrement TXT de chaque domaine et attendez la mise à jour du DNS.",
+                    "domainError": "Utilisez des domaines de messagerie validés pour tous les membres et les invitations en attente.",
+                    "saveError": "Impossible de modifier la politique SSO. Actualisez la page et réessayez."
+                },
+                "members": {
+                    "linked": "SSO associé",
+                    "pending": "SSO en attente",
+                    "outside_domain": "Hors des domaines SSO",
+                    "recovery": "Propriétaire de l’instance · accès de secours"
                 }
             },
             "settings": {
@@ -3634,7 +3657,8 @@
         "subtitle": "Connectez-vous à votre tableau de bord",
         "sessionEnded": {
             "signedOut": "Vous avez été déconnecté.",
-            "expired": "Votre session a pris fin. Reconnectez-vous pour continuer."
+            "expired": "Votre session a pris fin. Reconnectez-vous pour continuer.",
+            "ssoRequired": "Connectez-vous via le fournisseur SSO de votre équipe pour continuer."
         },
         "ssoSubtitle": "Saisissez votre adresse e-mail professionnelle pour continuer avec le fournisseur d’identité de votre équipe.",
         "authenticationMethods": "Options de connexion",
@@ -3674,7 +3698,7 @@
             "ssoEmailNotAllowed": "Le compte du fournisseur ne correspond pas à l’adresse e-mail ou au domaine d’équipe saisi.",
             "ssoUnavailable": "SSO n’est pas configuré pour ce domaine e-mail. Vérifiez l’adresse ou utilisez votre mot de passe.",
             "ssoAccessDenied": "Votre compte n’a pas accès à cette équipe. Demandez une invitation à un administrateur ou utilisez une autre méthode de connexion.",
-            "ssoFailed": "La connexion SSO n’a pas pu aboutir. Réessayez ou utilisez votre mot de passe.",
+            "ssoFailed": "La connexion SSO a échoué. Réessayez ou contactez l’administrateur de votre équipe.",
             "invalidCredentials": "E-mail ou mot de passe invalide.",
             "passkeyNotSupported": "La connexion par passkey n'est pas prise en charge sur cet appareil.",
             "passkeyFailed": "Échec de la connexion par passkey. Veuillez réessayer.",

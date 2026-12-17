@@ -532,7 +532,9 @@
             "reportUpdated": "Relatório atualizado",
             "reportDeleted": "Relatório eliminado",
             "reportTestSent": "Teste do relatório enviado",
-            "reportRetryRequested": "Nova tentativa do relatório solicitada"
+            "reportRetryRequested": "Nova tentativa do relatório solicitada",
+            "ssoEnforcementEnabled": "SSO obrigatório agendado",
+            "ssoEnforcementDisabled": "SSO definido como opcional"
         },
         "columns": {
             "evidence": "Evidência",
@@ -2297,7 +2299,7 @@
                 "expiredOrInvalid": "Este link de convite expirou ou é inválido.",
                 "teamLimit": "Este convite não pode ser aceito porque a conta já está vinculada a outra equipe.",
                 "acceptFailed": "Não foi possível aceitar este convite. Tente novamente.",
-                "ssoFailed": "Não foi possível concluir o SSO para este convite. Tente novamente ou use sua senha."
+                "ssoFailed": "Não foi possível concluir o SSO deste convite. Tente novamente."
             }
         }
     },
@@ -2887,8 +2889,9 @@
                 "title": "Login único",
                 "description": "Conecte esta equipe ao provedor de identidade OpenID Connect.",
                 "status": {
-                    "enabled": "Ativado",
-                    "disabled": "Desativado"
+                    "enabled": "Opcional",
+                    "disabled": "Desativado",
+                    "required": "Obrigatório"
                 },
                 "callbackURL": {
                     "label": "URL de callback",
@@ -2927,7 +2930,7 @@
                 },
                 "enable": {
                     "label": "Ativar login com SSO",
-                    "hint": "Mostra SSO para membros existentes e usuários convidados de domínios confiáveis. O login com senha continua disponível."
+                    "hint": "Permita que membros e convidados entrem com este provedor. Você pode exigir o SSO depois de testá-lo."
                 },
                 "docsAction": "Guia de configuração",
                 "saveAction": "Salvar configuração de SSO",
@@ -2942,6 +2945,26 @@
                     "issuerRequired": "Informe uma URL de emissor HTTPS válida.",
                     "clientIDRequired": "Informe o ID do cliente.",
                     "domainRequired": "Informe pelo menos um domínio de e-mail."
+                },
+                "policy": {
+                    "title": "Exigir SSO para esta equipe",
+                    "description": "Após sete dias, os membros precisarão usar este provedor para acessar a equipe ou aceitar um convite.",
+                    "verify": "Entre com o provedor salvo e adicione este valor TXT a cada nome DNS abaixo.",
+                    "copy": "Copiar valor TXT",
+                    "deadline": "O SSO é obrigatório a partir de {{ date }}. Torne o SSO opcional antes de editar o provedor.",
+                    "recovery": "Em caso de indisponibilidade, os proprietários da instância podem entrar localmente e tornar o SSO opcional.",
+                    "enable": "Exigir SSO em sete dias",
+                    "disable": "Tornar o SSO opcional",
+                    "login": "Entre com o provedor de SSO salvo antes de tornar o SSO obrigatório.",
+                    "dnsError": "Confira o registro TXT de cada domínio e aguarde a atualização do DNS.",
+                    "domainError": "Use domínios de e-mail verificados para todos os membros e convites pendentes.",
+                    "saveError": "Não foi possível atualizar a política de SSO. Recarregue a página e tente novamente."
+                },
+                "members": {
+                    "linked": "SSO vinculado",
+                    "pending": "SSO pendente",
+                    "outside_domain": "Fora dos domínios de SSO",
+                    "recovery": "Proprietário da instância · recuperação"
                 }
             },
             "settings": {
@@ -3634,7 +3657,8 @@
         "subtitle": "Faça login no seu painel",
         "sessionEnded": {
             "signedOut": "Você saiu da sua conta.",
-            "expired": "Sua sessão terminou. Faça login novamente para continuar."
+            "expired": "Sua sessão terminou. Faça login novamente para continuar.",
+            "ssoRequired": "Entre com o provedor de SSO da sua equipe para continuar."
         },
         "ssoSubtitle": "Digite seu e-mail profissional para continuar com o provedor de identidade da sua equipe.",
         "authenticationMethods": "Opções de login",
@@ -3674,7 +3698,7 @@
             "ssoEmailNotAllowed": "A conta do provedor não corresponde ao endereço de e-mail ou domínio da equipe informado.",
             "ssoUnavailable": "O SSO não está configurado para este domínio de e-mail. Confira o endereço ou use sua senha.",
             "ssoAccessDenied": "Sua conta não tem acesso a esta equipe. Peça um convite a um administrador da equipe ou use outro método de login.",
-            "ssoFailed": "Não foi possível concluir o login com SSO. Tente novamente ou use sua senha.",
+            "ssoFailed": "Falha ao entrar com SSO. Tente novamente ou fale com o administrador da equipe.",
             "invalidCredentials": "E-mail ou senha inválidos.",
             "passkeyNotSupported": "O login com passkey não é suportado neste dispositivo.",
             "passkeyFailed": "Falha no login com passkey. Tente novamente.",

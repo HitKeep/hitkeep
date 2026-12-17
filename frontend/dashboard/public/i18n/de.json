@@ -532,7 +532,9 @@
             "reportUpdated": "Bericht aktualisiert",
             "reportDeleted": "Bericht gelöscht",
             "reportTestSent": "Berichtstest gesendet",
-            "reportRetryRequested": "Bericht erneut angefordert"
+            "reportRetryRequested": "Bericht erneut angefordert",
+            "ssoEnforcementEnabled": "SSO-Pflicht geplant",
+            "ssoEnforcementDisabled": "SSO auf optional gesetzt"
         },
         "columns": {
             "evidence": "Nachweise",
@@ -2297,7 +2299,7 @@
                 "expiredOrInvalid": "Dieser Einladungslink ist abgelaufen oder ungültig.",
                 "teamLimit": "Diese Einladung kann nicht angenommen werden, weil das Konto bereits mit einem anderen Team verknüpft ist.",
                 "acceptFailed": "Einladung konnte nicht angenommen werden. Bitte versuche es erneut.",
-                "ssoFailed": "SSO konnte für diese Einladung nicht abgeschlossen werden. Versuche es erneut oder verwende dein Passwort."
+                "ssoFailed": "Die SSO-Anmeldung für diese Einladung ist fehlgeschlagen. Versuche es erneut."
             }
         }
     },
@@ -2887,8 +2889,9 @@
                 "title": "Single Sign-on",
                 "description": "Dieses Team mit seinem OpenID-Connect-Identitätsanbieter verbinden.",
                 "status": {
-                    "enabled": "Aktiviert",
-                    "disabled": "Deaktiviert"
+                    "enabled": "Optional",
+                    "disabled": "Deaktiviert",
+                    "required": "Erforderlich"
                 },
                 "callbackURL": {
                     "label": "Callback-URL",
@@ -2927,7 +2930,7 @@
                 },
                 "enable": {
                     "label": "SSO-Login aktivieren",
-                    "hint": "Zeigt SSO für bestehende Mitglieder und eingeladene Benutzer aus vertrauenswürdigen Domains. Der Passwort-Login bleibt verfügbar."
+                    "hint": "Mitglieder und Eingeladene können sich über diesen Anbieter anmelden. Nach dem Test kannst du SSO verpflichtend machen."
                 },
                 "docsAction": "Einrichtungsanleitung",
                 "saveAction": "SSO-Konfiguration speichern",
@@ -2942,6 +2945,26 @@
                     "issuerRequired": "Eine gültige HTTPS-Issuer-URL eingeben.",
                     "clientIDRequired": "Die Client-ID eingeben.",
                     "domainRequired": "Mindestens eine E-Mail-Domain eingeben."
+                },
+                "policy": {
+                    "title": "SSO für dieses Team vorschreiben",
+                    "description": "Nach sieben Tagen müssen Mitglieder diesen Anbieter nutzen, um das Team zu öffnen oder eine Einladung anzunehmen.",
+                    "verify": "Melde dich über den gespeicherten Anbieter an und hinterlege diesen TXT-Wert für jeden unten aufgeführten DNS-Namen.",
+                    "copy": "TXT-Wert kopieren",
+                    "deadline": "SSO ist ab {{ date }} erforderlich. Mache SSO optional, bevor du den Anbieter bearbeitest.",
+                    "recovery": "Instanzinhaber können sich bei einem Ausfall lokal anmelden und SSO optional machen.",
+                    "enable": "SSO in sieben Tagen vorschreiben",
+                    "disable": "SSO optional machen",
+                    "login": "Melde dich zuerst über den gespeicherten SSO-Anbieter an.",
+                    "dnsError": "Prüfe den TXT-Eintrag jeder Domain. DNS-Änderungen können etwas dauern.",
+                    "domainError": "Verwende für alle Mitglieder und offenen Einladungen bestätigte E-Mail-Domains.",
+                    "saveError": "Die SSO-Richtlinie konnte nicht aktualisiert werden. Lade die Seite neu und versuche es erneut."
+                },
+                "members": {
+                    "linked": "SSO verknüpft",
+                    "pending": "SSO ausstehend",
+                    "outside_domain": "Außerhalb der SSO-Domains",
+                    "recovery": "Instanzinhaber · Notfallzugriff"
                 }
             },
             "settings": {
@@ -3634,7 +3657,8 @@
         "subtitle": "Melde dich an, um dein Dashboard zu öffnen.",
         "sessionEnded": {
             "signedOut": "Du wurdest abgemeldet.",
-            "expired": "Deine Sitzung ist beendet. Melde dich erneut an, um fortzufahren."
+            "expired": "Deine Sitzung ist beendet. Melde dich erneut an, um fortzufahren.",
+            "ssoRequired": "Melde dich über den SSO-Anbieter deines Teams an, um fortzufahren."
         },
         "ssoSubtitle": "Gib deine geschäftliche E-Mail-Adresse ein, um mit dem Identitätsanbieter deines Teams fortzufahren.",
         "authenticationMethods": "Anmeldeoptionen",
@@ -3677,7 +3701,7 @@
             "ssoEmailNotAllowed": "Das Konto beim Identitätsanbieter stimmt nicht mit der eingegebenen E-Mail-Adresse oder Team-Domain überein.",
             "ssoUnavailable": "Für diese E-Mail-Domain ist kein SSO konfiguriert. Prüfe die Adresse oder verwende dein Passwort.",
             "ssoAccessDenied": "Dein Konto hat keinen Zugriff auf dieses Team. Bitte einen Teamadministrator um eine Einladung oder verwende eine andere Anmeldemethode.",
-            "ssoFailed": "Die SSO-Anmeldung konnte nicht abgeschlossen werden. Versuche es erneut oder verwende dein Passwort.",
+            "ssoFailed": "Die SSO-Anmeldung ist fehlgeschlagen. Versuche es erneut oder wende dich an die Teamverwaltung.",
             "invalidTotp": "Ungültiger Authenticator-Code.",
             "invalidRecoveryCode": "Ungültiger Wiederherstellungscode.",
             "emailLinkFailed": "Der Anmeldelink konnte nicht gesendet werden. Bitte versuche es erneut.",

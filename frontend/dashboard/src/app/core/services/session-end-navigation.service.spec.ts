@@ -34,6 +34,12 @@ describe('SessionEndNavigationService', () => {
         expect(JSON.stringify(command.navigationBehaviorOptions?.state)).not.toContain('private');
     });
 
+    it('opens the SSO method when a team requires a fresh provider sign-in', () => {
+        const command = TestBed.inject(SessionEndNavigationService).redirectToLogin('sso-required', '/events');
+        expect(command.redirectTo.queryParams).toEqual({ returnUrl: '/events', method: 'sso' });
+        expect(readSessionEndState(command.navigationBehaviorOptions?.state)?.reason).toBe('sso-required');
+    });
+
     it('deduplicates concurrent imperative expiry redirects', async () => {
         const service = TestBed.inject(SessionEndNavigationService);
         const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);

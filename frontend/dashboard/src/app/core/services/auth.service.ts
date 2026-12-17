@@ -32,6 +32,7 @@ export interface LoginResponse {
 }
 
 export interface SSOAvailability {
+    required?: boolean;
     enabled: boolean;
 }
 

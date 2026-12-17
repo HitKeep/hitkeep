@@ -532,7 +532,9 @@
             "reportUpdated": "Rapport bijgewerkt",
             "reportDeleted": "Rapport verwijderd",
             "reportTestSent": "Rapporttest verzonden",
-            "reportRetryRequested": "Nieuwe rapportpoging aangevraagd"
+            "reportRetryRequested": "Nieuwe rapportpoging aangevraagd",
+            "ssoEnforcementEnabled": "Verplichte SSO ingepland",
+            "ssoEnforcementDisabled": "SSO optioneel gemaakt"
         },
         "columns": {
             "evidence": "Bewijs",
@@ -2297,7 +2299,7 @@
                 "expiredOrInvalid": "Deze uitnodigingslink is verlopen of ongeldig.",
                 "teamLimit": "Deze uitnodiging kan niet worden geaccepteerd omdat het account al aan een ander team is gekoppeld.",
                 "acceptFailed": "We konden deze uitnodiging niet accepteren. Probeer het opnieuw.",
-                "ssoFailed": "We konden SSO voor deze uitnodiging niet voltooien. Probeer het opnieuw of gebruik je wachtwoord."
+                "ssoFailed": "Inloggen via SSO voor deze uitnodiging is mislukt. Probeer het opnieuw."
             }
         }
     },
@@ -2887,8 +2889,9 @@
                 "title": "Single sign-on",
                 "description": "Koppel dit team aan de OpenID Connect-identiteitsprovider.",
                 "status": {
-                    "enabled": "Ingeschakeld",
-                    "disabled": "Uitgeschakeld"
+                    "enabled": "Optioneel",
+                    "disabled": "Uitgeschakeld",
+                    "required": "Verplicht"
                 },
                 "callbackURL": {
                     "label": "Callback-URL",
@@ -2927,7 +2930,7 @@
                 },
                 "enable": {
                     "label": "Inloggen met SSO inschakelen",
-                    "hint": "Toont SSO voor bestaande leden en uitgenodigde gebruikers van vertrouwde domeinen. Inloggen met een wachtwoord blijft beschikbaar."
+                    "hint": "Laat leden en genodigden via deze provider inloggen. Na het testen kun je SSO verplicht stellen."
                 },
                 "docsAction": "Configuratiehandleiding",
                 "saveAction": "SSO-configuratie opslaan",
@@ -2942,6 +2945,26 @@
                     "issuerRequired": "Voer een geldige HTTPS-issuer-URL in.",
                     "clientIDRequired": "Voer de client-ID in.",
                     "domainRequired": "Voer ten minste één e-maildomein in."
+                },
+                "policy": {
+                    "title": "SSO verplicht stellen voor dit team",
+                    "description": "Na zeven dagen moeten leden deze provider gebruiken om het team te openen of een uitnodiging te accepteren.",
+                    "verify": "Log in via de opgeslagen provider en voeg deze TXT-waarde toe aan elke DNS-naam hieronder.",
+                    "copy": "TXT-waarde kopiëren",
+                    "deadline": "SSO is verplicht vanaf {{ date }}. Maak SSO optioneel voordat je de provider bewerkt.",
+                    "recovery": "Bij een storing kunnen instantie-eigenaren lokaal inloggen en SSO optioneel maken.",
+                    "enable": "SSO over zeven dagen verplicht stellen",
+                    "disable": "SSO optioneel maken",
+                    "login": "Log eerst in via de opgeslagen SSO-provider.",
+                    "dnsError": "Controleer het TXT-record van elk domein en wacht tot de DNS-wijzigingen zijn verwerkt.",
+                    "domainError": "Gebruik geverifieerde e-maildomeinen voor alle leden en openstaande uitnodigingen.",
+                    "saveError": "Het SSO-beleid kon niet worden bijgewerkt. Vernieuw de pagina en probeer het opnieuw."
+                },
+                "members": {
+                    "linked": "SSO gekoppeld",
+                    "pending": "SSO in afwachting",
+                    "outside_domain": "Buiten de SSO-domeinen",
+                    "recovery": "Instantie-eigenaar · herstel"
                 }
             },
             "settings": {
@@ -3634,7 +3657,8 @@
         "subtitle": "Log in op je dashboard",
         "sessionEnded": {
             "signedOut": "Je bent uitgelogd.",
-            "expired": "Je sessie is beëindigd. Log opnieuw in om door te gaan."
+            "expired": "Je sessie is beëindigd. Log opnieuw in om door te gaan.",
+            "ssoRequired": "Log in via de SSO-provider van je team om door te gaan."
         },
         "ssoSubtitle": "Voer je zakelijke e-mailadres in om door te gaan naar de identiteitsprovider van je team.",
         "authenticationMethods": "Aanmeldopties",
@@ -3674,7 +3698,7 @@
             "ssoEmailNotAllowed": "Het provideraccount komt niet overeen met het ingevoerde e-mailadres of teamdomein.",
             "ssoUnavailable": "SSO is niet geconfigureerd voor dit e-maildomein. Controleer het adres of gebruik je wachtwoord.",
             "ssoAccessDenied": "Je account heeft geen toegang tot dit team. Vraag een teambeheerder om een uitnodiging of gebruik een andere aanmeldmethode.",
-            "ssoFailed": "Inloggen met SSO kon niet worden voltooid. Probeer opnieuw of gebruik je wachtwoord.",
+            "ssoFailed": "Inloggen via SSO is mislukt. Probeer het opnieuw of neem contact op met de teambeheerder.",
             "invalidCredentials": "Ongeldig e-mailadres of wachtwoord.",
             "passkeyNotSupported": "Inloggen met passkey wordt niet ondersteund op dit apparaat.",
             "passkeyFailed": "Inloggen met passkey is mislukt. Probeer het opnieuw.",

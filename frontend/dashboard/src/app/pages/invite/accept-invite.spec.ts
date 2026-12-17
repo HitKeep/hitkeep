@@ -37,7 +37,7 @@ describe('AcceptInvite', () => {
                                         expiredOrInvalid: 'This invitation link has expired or is invalid.',
                                         teamLimit: 'This invite cannot be accepted because the account is already linked to another team.',
                                         acceptFailed: 'We could not accept this invitation. Please try again.',
-                                        ssoFailed: 'We could not complete SSO for this invitation. Try again or use your password.'
+                                        ssoFailed: 'We could not complete SSO for this invitation. Try again.'
                                     }
                                 }
                             }
@@ -86,7 +86,7 @@ describe('AcceptInvite', () => {
         fixture.detectChanges();
         flushUnauthenticatedSession(fixture);
 
-        expect(fixture.nativeElement.textContent).toContain('We could not complete SSO for this invitation. Try again or use your password.');
+        expect(fixture.nativeElement.textContent).toContain('We could not complete SSO for this invitation. Try again.');
     });
 
     it('keeps invite acceptance local when the password is invalid', () => {
@@ -203,6 +203,20 @@ describe('AcceptInvite', () => {
         expect(navigateSpy).toHaveBeenCalledWith('/dashboard');
     });
 
+    it('requires the invited team provider even with a local session and social providers', () => {
+        TestBed.inject(AuthService).markAuthenticated();
+        queryParams = { token: 'managed-team-invite' };
+        fixture = TestBed.createComponent(AcceptInvite);
+        fixture.detectChanges();
+        const http = TestBed.inject(HttpTestingController);
+        http.expectOne('/api/auth/social/providers').flush({ providers: [{ id: 'google', display_name: 'Google' }] });
+        http.expectOne('/api/auth/sso/invite').flush({ enabled: true, required: true });
+        fixture.detectChanges();
+        http.expectNone('/api/auth/accept-invite');
+        expect(fixture.nativeElement.querySelector('[data-auth-method="sso"] button')).toBeTruthy();
+        expect(fixture.nativeElement.querySelector('[data-auth-method="google"], input[type="password"]')).toBeNull();
+    });
+
     it('accepts an invitation with only the token when the user is already signed in', () => {
         const navigateSpy = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
         TestBed.inject(AuthService).markAuthenticated();
@@ -211,6 +225,7 @@ describe('AcceptInvite', () => {
         fixture.detectChanges();
 
         flushSocialProviders();
+        TestBed.inject(HttpTestingController).expectOne('/api/auth/sso/invite').flush({ enabled: false });
         const request = TestBed.inject(HttpTestingController).expectOne('/api/auth/accept-invite');
         expect(request.request.method).toBe('POST');
         expect(request.request.body).toEqual({ token: 'existing-user-token' });

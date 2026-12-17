@@ -532,7 +532,9 @@
             "reportUpdated": "Report aggiornato",
             "reportDeleted": "Report eliminato",
             "reportTestSent": "Test del report inviato",
-            "reportRetryRequested": "Nuovo tentativo del report richiesto"
+            "reportRetryRequested": "Nuovo tentativo del report richiesto",
+            "ssoEnforcementEnabled": "SSO obbligatorio programmato",
+            "ssoEnforcementDisabled": "SSO reso facoltativo"
         },
         "columns": {
             "evidence": "Prove",
@@ -2297,7 +2299,7 @@
                 "expiredOrInvalid": "Questo link di invito è scaduto o non valido.",
                 "teamLimit": "Questo invito non può essere accettato perché l'account è già collegato a un altro team.",
                 "acceptFailed": "Non è stato possibile accettare questo invito. Riprova.",
-                "ssoFailed": "Non è stato possibile completare l'SSO per questo invito. Riprova o usa la password."
+                "ssoFailed": "Impossibile completare l’accesso SSO per questo invito. Riprova."
             }
         }
     },
@@ -2887,8 +2889,9 @@
                 "title": "Single sign-on",
                 "description": "Collega questo team al suo provider di identità OpenID Connect.",
                 "status": {
-                    "enabled": "Attivato",
-                    "disabled": "Disattivato"
+                    "enabled": "Facoltativo",
+                    "disabled": "Disattivato",
+                    "required": "Obbligatorio"
                 },
                 "callbackURL": {
                     "label": "URL di callback",
@@ -2927,7 +2930,7 @@
                 },
                 "enable": {
                     "label": "Attiva accesso SSO",
-                    "hint": "Mostra SSO ai membri esistenti e agli utenti invitati dei domini attendibili. L’accesso con password resta disponibile."
+                    "hint": "Consenti ai membri e agli invitati di accedere con questo provider. Potrai imporre il SSO dopo averlo provato."
                 },
                 "docsAction": "Guida alla configurazione",
                 "saveAction": "Salva configurazione SSO",
@@ -2942,6 +2945,26 @@
                     "issuerRequired": "Inserisci un URL issuer HTTPS valido.",
                     "clientIDRequired": "Inserisci l’ID client.",
                     "domainRequired": "Inserisci almeno un dominio email."
+                },
+                "policy": {
+                    "title": "Richiedi il SSO per questo team",
+                    "description": "Dopo sette giorni, i membri dovranno usare questo provider per accedere al team o accettare un invito.",
+                    "verify": "Accedi con il provider salvato, poi aggiungi questo valore TXT a ciascun nome DNS qui sotto.",
+                    "copy": "Copia valore TXT",
+                    "deadline": "Il SSO è obbligatorio a partire da {{ date }}. Rendilo facoltativo prima di modificare il provider.",
+                    "recovery": "In caso di interruzione, i proprietari dell’istanza possono accedere localmente e rendere il SSO facoltativo.",
+                    "enable": "Richiedi il SSO tra sette giorni",
+                    "disable": "Rendi il SSO facoltativo",
+                    "login": "Accedi con il provider SSO salvato prima di rendere obbligatorio il SSO.",
+                    "dnsError": "Controlla il record TXT di ogni dominio e attendi l’aggiornamento DNS.",
+                    "domainError": "Usa domini email verificati per tutti i membri e gli inviti in sospeso.",
+                    "saveError": "Impossibile aggiornare il criterio SSO. Ricarica la pagina e riprova."
+                },
+                "members": {
+                    "linked": "SSO collegato",
+                    "pending": "SSO in attesa",
+                    "outside_domain": "Fuori dai domini SSO",
+                    "recovery": "Proprietario dell’istanza · recupero"
                 }
             },
             "settings": {
@@ -3634,7 +3657,8 @@
         "subtitle": "Accedi alla tua dashboard",
         "sessionEnded": {
             "signedOut": "Hai effettuato la disconnessione.",
-            "expired": "La sessione è terminata. Accedi di nuovo per continuare."
+            "expired": "La sessione è terminata. Accedi di nuovo per continuare.",
+            "ssoRequired": "Accedi con il provider SSO del tuo team per continuare."
         },
         "ssoSubtitle": "Inserisci il tuo indirizzo email di lavoro per continuare con il provider di identità del tuo team.",
         "authenticationMethods": "Opzioni di accesso",
@@ -3674,7 +3698,7 @@
             "ssoEmailNotAllowed": "L’account del provider non corrisponde all’indirizzo email o al dominio del team inserito.",
             "ssoUnavailable": "SSO non è configurato per questo dominio email. Controlla l’indirizzo o usa la password.",
             "ssoAccessDenied": "Il tuo account non ha accesso a questo team. Chiedi un invito a un amministratore del team o usa un altro metodo di accesso.",
-            "ssoFailed": "Impossibile completare l’accesso SSO. Riprova o usa la password.",
+            "ssoFailed": "Accesso SSO non riuscito. Riprova o contatta l’amministratore del team.",
             "invalidCredentials": "Email o password non validi.",
             "passkeyNotSupported": "L'accesso con passkey non è supportato su questo dispositivo.",
             "passkeyFailed": "Accesso con passkey non riuscito. Riprova.",

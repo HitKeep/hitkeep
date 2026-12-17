@@ -44,6 +44,7 @@ export interface SiteTrackingDomainOptions {
 }
 
 export interface Team {
+    sso_required?: boolean;
     id: string;
     name: string;
     logo_url: string;
@@ -80,6 +81,8 @@ export interface TeamPlan {
 }
 
 export interface TeamSSOConfig {
+    required_from?: string;
+    verification_txt?: string;
     provider_type: 'oidc';
     issuer_url: string;
     client_id: string;
@@ -119,6 +122,7 @@ export interface UserTeamsResponse {
 }
 
 export interface TeamMember {
+    sso_status?: 'linked' | 'pending' | 'outside_domain' | 'recovery';
     id: string;
     user_id: string;
     email: string;

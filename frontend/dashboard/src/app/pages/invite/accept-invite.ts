@@ -35,13 +35,14 @@ export class AcceptInvite implements OnInit {
     protected readonly isSSOLoading = signal(false);
     protected readonly socialLoading = signal<SocialProviderID | null>(null);
     protected readonly ssoAvailable = signal(false);
+    protected readonly ssoRequired = signal(false);
     protected readonly socialProviders = signal<readonly SocialProvider[]>([]);
     protected readonly isAutoAccepting = signal(false);
     protected readonly errorMessage = signal<string | null>(null);
     protected readonly loginRequired = signal(false);
     protected readonly authMethods = computed<readonly AuthMethodOption[]>(() => {
         const disabled = this.isLoading() || this.isSSOLoading() || this.socialLoading() !== null;
-        const methods: AuthMethodOption[] = this.socialProviders().map((provider) => ({
+        const methods: AuthMethodOption[] = (this.ssoRequired() ? [] : this.socialProviders()).map((provider) => ({
             id: provider.id,
             labelKey: `social.continueWith.${provider.id}`,
             providerIcon: provider.id,
@@ -91,22 +92,16 @@ export class AcceptInvite implements OnInit {
             this.completeSocialInvite(completionToken);
             return;
         }
+        this.isCheckingSession.set(true);
         if (this.authService.isAuthenticated()) {
-            this.acceptAuthenticatedInvite();
+            this.loadInviteSSOAvailability(true);
             return;
         }
-        this.isCheckingSession.set(true);
-        this.authService
-            .loadSession()
-            .pipe(finalize(() => this.isCheckingSession.set(false)))
-            .subscribe((session) => {
-                if (session || this.authService.isAuthenticated()) {
-                    this.acceptAuthenticatedInvite();
-                    return;
-                }
-                this.authService.markUnauthenticated();
-                this.loadInviteSSOAvailability();
-            });
+        this.authService.loadSession().subscribe((session) => {
+            const authenticated = !!session || this.authService.isAuthenticated();
+            if (!authenticated) this.authService.markUnauthenticated();
+            this.loadInviteSSOAvailability(authenticated);
+        });
     }
 
     protected selectAuthMethod(method: string): void {
@@ -120,7 +115,7 @@ export class AcceptInvite implements OnInit {
     }
 
     protected onSocialLogin(provider: SocialProviderID): void {
-        if (!this.token || this.socialLoading() !== null) return;
+        if (!this.token || this.ssoRequired() || this.socialLoading() !== null) return;
         this.socialLoading.set(provider);
         this.errorMessage.set(null);
         this.authService
@@ -154,7 +149,7 @@ export class AcceptInvite implements OnInit {
 
     protected onSubmit(event?: Event): void {
         event?.preventDefault();
-        if (!this.token) return;
+        if (!this.token || this.ssoRequired() || this.isCheckingSession()) return;
         if (this.form().invalid()) {
             this.form.password().markAsTouched();
             return;
@@ -204,12 +199,19 @@ export class AcceptInvite implements OnInit {
             });
     }
 
-    private loadInviteSSOAvailability(): void {
+    private loadInviteSSOAvailability(authenticated: boolean): void {
         if (!this.token) return;
-        this.authService.getInviteSSOAvailability(this.token).subscribe({
-            next: (availability) => this.ssoAvailable.set(availability.enabled),
-            error: () => this.ssoAvailable.set(false)
-        });
+        this.authService
+            .getInviteSSOAvailability(this.token)
+            .pipe(finalize(() => this.isCheckingSession.set(false)))
+            .subscribe({
+                next: (availability) => {
+                    this.ssoAvailable.set(availability.enabled);
+                    this.ssoRequired.set(availability.required === true);
+                    if (authenticated && !this.ssoRequired()) this.acceptAuthenticatedInvite();
+                },
+                error: () => this.errorMessage.set('invite.accept.errors.acceptFailed')
+            });
     }
 
     private navigateToSSOProvider(authURL: string): void {

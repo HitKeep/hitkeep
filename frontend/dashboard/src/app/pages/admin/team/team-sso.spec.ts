@@ -41,6 +41,7 @@ describe('TeamSSOPage', () => {
             void payload;
             return of(config);
         }),
+        setTeamSSORequired: vi.fn((_teamID: string, required: boolean) => of({ ...config, required_from: required ? '2027-01-01T12:00:00Z' : undefined })),
         testTeamSSO: vi.fn((teamID: string) => {
             void teamID;
             return of({ status: 'ok' });
@@ -86,6 +87,19 @@ describe('TeamSSOPage', () => {
 
     it('shows that the loaded SSO connection is enabled', () => {
         expect(fixture.nativeElement.textContent).toContain('admin.team.sso.status.enabled');
+    });
+
+    it('requires SSO separately from enabling the provider and protects scheduled settings', () => {
+        component['changePolicy']();
+        fixture.detectChanges();
+        expect(teamServiceMock.setTeamSSORequired).toHaveBeenCalledWith('team-1', true);
+        expect(fixture.nativeElement.querySelector('[data-testid="sso-deadline"]')).toBeTruthy();
+        expect(component['canSave']()).toBe(false);
+        component['saveSettings']();
+        expect(teamServiceMock.updateTeamSSO).not.toHaveBeenCalled();
+        component['changePolicy']();
+        expect(teamServiceMock.setTeamSSORequired).toHaveBeenCalledWith('team-1', false);
+        expect(component['deadline']()).toBe('');
     });
 
     it('normalizes domains and keeps a blank secret when saving an existing connection', () => {

@@ -532,7 +532,9 @@
             "reportUpdated": "Report updated",
             "reportDeleted": "Report deleted",
             "reportTestSent": "Report test sent",
-            "reportRetryRequested": "Report retry requested"
+            "reportRetryRequested": "Report retry requested",
+            "ssoEnforcementEnabled": "SSO requirement scheduled",
+            "ssoEnforcementDisabled": "SSO made optional"
         },
         "columns": {
             "evidence": "Evidence",
@@ -2297,7 +2299,7 @@
                 "expiredOrInvalid": "This invitation link has expired or is invalid.",
                 "teamLimit": "This invitation cannot be accepted because the account is already linked to another team.",
                 "acceptFailed": "We could not accept this invitation. Please try again.",
-                "ssoFailed": "We could not complete SSO for this invitation. Try again or use your password."
+                "ssoFailed": "We could not complete SSO for this invitation. Try again."
             }
         }
     },
@@ -2887,8 +2889,9 @@
                 "title": "Single sign-on",
                 "description": "Connect this team to its OpenID Connect identity provider.",
                 "status": {
-                    "enabled": "Enabled",
-                    "disabled": "Disabled"
+                    "enabled": "Optional",
+                    "disabled": "Disabled",
+                    "required": "Required"
                 },
                 "callbackURL": {
                     "label": "Callback URL",
@@ -2927,7 +2930,7 @@
                 },
                 "enable": {
                     "label": "Enable SSO login",
-                    "hint": "Shows SSO for existing members and invited users from trusted domains. Password login stays available."
+                    "hint": "Allow members and invitees to sign in with this provider. You can require SSO after testing it."
                 },
                 "docsAction": "Setup guide",
                 "saveAction": "Save SSO configuration",
@@ -2942,6 +2945,26 @@
                     "issuerRequired": "Enter a valid HTTPS issuer URL.",
                     "clientIDRequired": "Enter the client ID.",
                     "domainRequired": "Enter at least one email domain."
+                },
+                "policy": {
+                    "title": "Require SSO for this team",
+                    "description": "After seven days, members must use this provider to open the team or accept an invitation.",
+                    "verify": "Sign in with the saved provider, then add this TXT value at each DNS name below.",
+                    "copy": "Copy TXT value",
+                    "deadline": "SSO is required from {{ date }}. Make SSO optional before editing the provider.",
+                    "recovery": "Instance owners can sign in locally and make SSO optional during an outage.",
+                    "enable": "Require SSO in seven days",
+                    "disable": "Make SSO optional",
+                    "login": "Sign in with the saved SSO provider before enabling enforcement.",
+                    "dnsError": "Check the TXT record for every domain and allow time for DNS updates.",
+                    "domainError": "Use verified email domains for all members and pending invitations.",
+                    "saveError": "Could not update the SSO policy. Reload and try again."
+                },
+                "members": {
+                    "linked": "SSO linked",
+                    "pending": "SSO pending",
+                    "outside_domain": "Outside SSO domains",
+                    "recovery": "Instance owner · recovery"
                 }
             },
             "settings": {
@@ -3634,7 +3657,8 @@
         "subtitle": "Sign in to your dashboard",
         "sessionEnded": {
             "signedOut": "You have been signed out.",
-            "expired": "Your session has ended. Sign in again to continue."
+            "expired": "Your session has ended. Sign in again to continue.",
+            "ssoRequired": "Sign in through your team’s SSO provider to continue."
         },
         "ssoSubtitle": "Enter your work email to continue to your team's identity provider.",
         "authenticationMethods": "Sign-in options",
@@ -3677,7 +3701,7 @@
             "ssoEmailNotAllowed": "The identity provider account does not match the email address or team domain you entered.",
             "ssoUnavailable": "SSO is not configured for this email domain. Check the address or use your password.",
             "ssoAccessDenied": "Your account does not have access to this team. Ask a team administrator for an invitation or use another sign-in method.",
-            "ssoFailed": "SSO login could not be completed. Try again or use your password.",
+            "ssoFailed": "SSO sign-in failed. Try again or contact your team administrator.",
             "invalidTotp": "Invalid authenticator code.",
             "invalidRecoveryCode": "Invalid recovery code.",
             "emailLinkFailed": "We could not send your sign-in link. Please try again.",

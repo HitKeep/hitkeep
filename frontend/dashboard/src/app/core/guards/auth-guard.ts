@@ -23,7 +23,7 @@ export const authGuard: CanActivateFn = (_route, state) => {
         catchError((error: unknown) => {
             if (error instanceof HttpErrorResponse && error.status === 401) {
                 auth.markUnauthenticated();
-                return of(sessionEndNavigation.redirectToLogin('session-ended', state.url));
+                return of(sessionEndNavigation.redirectToLogin(error.error?.code === 'sso_required' ? 'sso-required' : 'session-ended', state.url));
             }
             return of(applicationErrors.fromHttp(error, 'dashboard-bootstrap', state.url));
         })

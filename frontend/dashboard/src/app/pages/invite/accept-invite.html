@@ -4,7 +4,7 @@
             <header class="hk-auth-header">
                 <app-brand size="large" />
                 <h1 id="accept-invite-title" class="hk-auth-title">{{ "invite.accept.title" | transloco }}</h1>
-                <p class="hk-auth-subtitle">{{ "invite.accept.description" | transloco }}</p>
+                <p class="hk-auth-subtitle">{{ (ssoRequired() ? 'login.sessionEnded.ssoRequired' : 'invite.accept.description') | transloco }}</p>
             </header>
 
             @if (errorMessage()) {
@@ -17,9 +17,12 @@
             } @if (token && !loginRequired() && !isCheckingSession() && !isAutoAccepting()) { @if (authMethods().length > 0) {
             <div class="hk-auth-actions-stack">
                 <app-auth-methods [methods]="authMethods()" (methodSelected)="selectAuthMethod($event)" />
+                @if (!ssoRequired()) {
                 <app-auth-divider labelKey="login.or" />
+                }
             </div>
             }
+            @if (!ssoRequired()) {
             <form (submit)="onSubmit($event)" class="hk-auth-form" novalidate>
                 <div class="hk-auth-field">
                     <label for="password" class="hk-auth-field-label">{{ "invite.accept.passwordLabel" | transloco }}</label>
@@ -39,6 +42,7 @@
 
                 <p-button [label]="'invite.accept.submit' | transloco" type="submit" [loading]="isLoading()" [fluid]="true" [disabled]="isLoading() || form().invalid()" />
             </form>
+            }
             }
         </app-auth-card>
     </section>

@@ -532,7 +532,9 @@
             "reportUpdated": "Informe actualizado",
             "reportDeleted": "Informe eliminado",
             "reportTestSent": "Prueba de informe enviada",
-            "reportRetryRequested": "Reintento de informe solicitado"
+            "reportRetryRequested": "Reintento de informe solicitado",
+            "ssoEnforcementEnabled": "SSO obligatorio programado",
+            "ssoEnforcementDisabled": "SSO establecido como opcional"
         },
         "columns": {
             "evidence": "Evidencia",
@@ -2297,7 +2299,7 @@
                 "expiredOrInvalid": "Este enlace de invitación ha expirado o no es válido.",
                 "teamLimit": "No se puede aceptar esta invitación porque la cuenta ya está vinculada a otro equipo.",
                 "acceptFailed": "No se pudo aceptar esta invitación. Inténtalo de nuevo.",
-                "ssoFailed": "No se pudo completar el SSO para esta invitación. Inténtalo de nuevo o usa tu contraseña."
+                "ssoFailed": "No se pudo completar el SSO de esta invitación. Inténtalo de nuevo."
             }
         }
     },
@@ -2887,8 +2889,9 @@
                 "title": "Inicio de sesión único",
                 "description": "Conecta este equipo con su proveedor de identidad OpenID Connect.",
                 "status": {
-                    "enabled": "Activado",
-                    "disabled": "Desactivado"
+                    "enabled": "Opcional",
+                    "disabled": "Desactivado",
+                    "required": "Obligatorio"
                 },
                 "callbackURL": {
                     "label": "URL de retorno",
@@ -2927,7 +2930,7 @@
                 },
                 "enable": {
                     "label": "Activar inicio de sesión SSO",
-                    "hint": "Muestra SSO para miembros existentes y usuarios invitados de dominios de confianza. El acceso con contraseña sigue disponible."
+                    "hint": "Permite que los miembros e invitados inicien sesión con este proveedor. Podrás exigir el SSO después de probarlo."
                 },
                 "docsAction": "Guía de configuración",
                 "saveAction": "Guardar configuración SSO",
@@ -2942,6 +2945,26 @@
                     "issuerRequired": "Introduce una URL de emisor HTTPS válida.",
                     "clientIDRequired": "Introduce el ID de cliente.",
                     "domainRequired": "Introduce al menos un dominio de correo."
+                },
+                "policy": {
+                    "title": "Exigir SSO para este equipo",
+                    "description": "Después de siete días, los miembros tendrán que usar este proveedor para acceder al equipo o aceptar una invitación.",
+                    "verify": "Inicia sesión con el proveedor guardado y añade este valor TXT a cada nombre DNS de la lista.",
+                    "copy": "Copiar valor TXT",
+                    "deadline": "El SSO es obligatorio a partir del {{ date }}. Hazlo opcional antes de editar el proveedor.",
+                    "recovery": "Si el proveedor falla, los propietarios de la instancia pueden iniciar sesión localmente y hacer que el SSO sea opcional.",
+                    "enable": "Exigir SSO en siete días",
+                    "disable": "Hacer que el SSO sea opcional",
+                    "login": "Inicia sesión con el proveedor de SSO guardado antes de exigir su uso.",
+                    "dnsError": "Comprueba el registro TXT de cada dominio y espera a que se actualice el DNS.",
+                    "domainError": "Usa dominios de correo verificados para todos los miembros y las invitaciones pendientes.",
+                    "saveError": "No se pudo actualizar la política de SSO. Recarga la página e inténtalo de nuevo."
+                },
+                "members": {
+                    "linked": "SSO vinculado",
+                    "pending": "SSO pendiente",
+                    "outside_domain": "Fuera de los dominios de SSO",
+                    "recovery": "Propietario de la instancia · recuperación"
                 }
             },
             "settings": {
@@ -3634,7 +3657,8 @@
         "subtitle": "Inicia sesión en tu panel",
         "sessionEnded": {
             "signedOut": "Has cerrado sesión.",
-            "expired": "Tu sesión ha terminado. Inicia sesión de nuevo para continuar."
+            "expired": "Tu sesión ha terminado. Inicia sesión de nuevo para continuar.",
+            "ssoRequired": "Inicia sesión con el proveedor de SSO de tu equipo para continuar."
         },
         "ssoSubtitle": "Introduce tu correo de trabajo para continuar con el proveedor de identidad de tu equipo.",
         "authenticationMethods": "Opciones de inicio de sesión",
@@ -3674,7 +3698,7 @@
             "ssoEmailNotAllowed": "La cuenta del proveedor no coincide con el correo o el dominio de equipo introducido.",
             "ssoUnavailable": "SSO no está configurado para este dominio de correo. Comprueba la dirección o usa tu contraseña.",
             "ssoAccessDenied": "Tu cuenta no tiene acceso a este equipo. Pide una invitación a un administrador del equipo o usa otro método de inicio de sesión.",
-            "ssoFailed": "No se pudo completar el acceso SSO. Inténtalo de nuevo o usa tu contraseña.",
+            "ssoFailed": "No se pudo iniciar sesión con SSO. Inténtalo de nuevo o contacta con el administrador del equipo.",
             "invalidCredentials": "Correo o contraseña inválidos.",
             "passkeyNotSupported": "El inicio de sesión con passkey no está disponible en este dispositivo.",
             "passkeyFailed": "Error al iniciar sesión con passkey. Inténtalo de nuevo.",
