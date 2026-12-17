@@ -45,9 +45,16 @@ func (s *Store) SiteImportForMutation(ctx context.Context, siteID, importID uuid
 
 // BeginGA4OAuthImport takes the same lifecycle lock as file imports, after
 // the Google request has finished. An OAuth job has no staged upload to replay.
-func (s *Store) BeginGA4OAuthImport(ctx context.Context, siteID, actorID uuid.UUID, hash string) (*api.ImportJob, func(), error) {
+func (s *Store) BeginGA4OAuthImport(ctx context.Context, siteID, teamID, actorID uuid.UUID, hash string) (*api.ImportJob, func(), error) {
 	s.lifecycleMu.Lock()
 	release := s.lifecycleMu.Unlock
+	_, current, err := s.GetLiveSite(ctx, siteID)
+	if err != nil {
+		return nil, release, err
+	}
+	if current != teamID {
+		return nil, release, ErrSiteAccessDenied
+	}
 	id, err := s.CompletedImportForSourceHash(ctx, siteID, importables.ProviderGA4, hash, uuid.Nil)
 	if err != nil {
 		return nil, release, err

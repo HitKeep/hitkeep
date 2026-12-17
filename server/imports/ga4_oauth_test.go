@@ -2,6 +2,7 @@ package imports
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,10 +12,25 @@ import (
 	"github.com/google/uuid"
 
 	"hitkeep/api"
+	"hitkeep/database"
 	"hitkeep/importables/ga4"
 	json "hitkeep/jsonapi"
 	"hitkeep/server/shared"
 )
+
+func TestGA4OAuthSiteTransferLeavesNoImport(t *testing.T) {
+	_, store, site := setupImportHandlerTest(t)
+	defer store.Close()
+
+	job, release, err := store.BeginGA4OAuthImport(t.Context(), site.ID, uuid.New(), site.UserID, "unrelated-team")
+	release()
+	if !errors.Is(err, database.ErrSiteAccessDenied) || job != nil {
+		t.Fatalf("expected site transfer to stop import, got %v, %v", job, err)
+	}
+	if jobs, err := store.ListSiteImports(t.Context(), site.ID); err != nil || len(jobs) != 0 {
+		t.Fatalf("unexpected import history after transfer: %v %v", jobs, err)
+	}
+}
 
 func TestGA4OAuthConnectCallbackAndImportFlow(t *testing.T) {
 	h, store, site := setupImportHandlerTest(t)

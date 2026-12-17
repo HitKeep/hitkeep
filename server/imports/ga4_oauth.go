@@ -289,7 +289,7 @@ func (h *handler) handleGA4OAuthImport() http.HandlerFunc {
 			return
 		}
 		req.Host = strings.ToLower(strings.TrimSpace(req.Host))
-		teamID, err := h.ctx.Store.GetSiteTenantID(r.Context(), siteID)
+		_, teamID, err := h.ctx.Store.GetLiveSite(r.Context(), siteID)
 		if err != nil {
 			http.Error(w, "Site unavailable", http.StatusServiceUnavailable)
 			return
@@ -304,19 +304,18 @@ func (h *handler) handleGA4OAuthImport() http.HandlerFunc {
 		sum := sha256.Sum256([]byte(siteID.String() + ":" + sourceName + ":" + strings.TrimSpace(req.Host)))
 		sourceHash := hex.EncodeToString(sum[:])
 
-		job, release, err := h.ctx.Store.BeginGA4OAuthImport(r.Context(), siteID, userID, sourceHash)
+		job, release, err := h.ctx.Store.BeginGA4OAuthImport(r.Context(), siteID, teamID, userID, sourceHash)
 		defer release()
+		if errors.Is(err, database.ErrSiteAccessDenied) {
+			writeStateConflict(w, r, "Site changed during GA4 import")
+			return
+		}
 		if err != nil {
 			http.Error(w, "Could not start GA4 import", http.StatusInternalServerError)
 			return
 		}
 		if job.Status == database.ImportStatusCompleted {
 			writeStateConflict(w, r, "This source has already been imported")
-			return
-		}
-		if current, err := h.ctx.Store.GetSiteTenantID(r.Context(), siteID); err != nil || current != teamID {
-			h.failImport(r.Context(), job, "site changed during GA4 import")
-			writeStateConflict(w, r, "Site changed during GA4 import")
 			return
 		}
 		analyticsStore, err := h.ctx.AnalyticsStore(r.Context(), siteID)
