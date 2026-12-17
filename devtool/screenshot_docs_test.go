@@ -3,6 +3,7 @@ package devtool
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -16,7 +17,7 @@ func TestSyncDocsScreenshotsCopiesDocsSetAndReadmeSubset(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"dashboard-overview.png", "analytics-ecommerce.png", "analytics-search-console.png", "analytics-ai-visibility.png", "analytics-ai-agents-traffic.png", "feature-ask-ai-answer.png", "mcp.png", "settings-sites.png"} {
+	for _, name := range append(slices.Clone(readmeScreenshots), "settings-sites.png") {
 		if err := os.WriteFile(filepath.Join(source, name), []byte(name), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -26,10 +27,10 @@ func TestSyncDocsScreenshotsCopiesDocsSetAndReadmeSubset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(written) != 15 {
-		t.Fatalf("written = %v, want eight docs images and all seven README images", written)
+	if len(written) != 2*len(readmeScreenshots)+1 {
+		t.Fatalf("written = %v, want all README images in both locations plus the docs-only image", written)
 	}
-	for _, path := range []string{filepath.Join(docs, "settings-sites.png"), filepath.Join(readme, "dashboard-overview.png"), filepath.Join(readme, "mcp.png"), filepath.Join(readme, "analytics-ai-agents-traffic.png")} {
+	for _, path := range []string{filepath.Join(docs, "settings-sites.png"), filepath.Join(readme, "dashboard-overview.png"), filepath.Join(readme, "mcp.png"), filepath.Join(readme, "integration-dataforseo.png"), filepath.Join(readme, "analytics-ai-agents-traffic.png")} {
 		if _, err := os.Stat(path); err != nil {
 			t.Fatalf("expected %s: %v", path, err)
 		}
