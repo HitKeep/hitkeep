@@ -20,14 +20,21 @@ import (
 const dataForSEOMarketsPattern = "POST /api/user/teams/{id}/integrations/dataforseo/markets"
 
 func (h *handler) registerDataForSEO(mux *http.ServeMux, transport http.RoundTripper) {
-	readCfg := shared.HandlerConfig{
+	mux.HandleFunc("GET /api/sites/{id}/dataforseo/citations", h.ctx.Handler(shared.HandlerConfig{
 		OAuthScope:  "analytics:read",
 		SitePerm:    auth.PermSiteView,
 		RateLimiter: h.ctx.ApiLimiter,
-	}
-	mux.HandleFunc("GET /api/sites/{id}/dataforseo/citations", h.ctx.Handler(readCfg, h.readDataForSEOCitations))
-	mux.HandleFunc("GET /api/sites/{id}/dataforseo/prompts", h.ctx.Handler(readCfg, h.readDataForSEOPrompts))
-	mux.HandleFunc("GET /api/sites/{id}/dataforseo/keyword-volume", h.ctx.Handler(readCfg, h.readDataForSEOKeywordVolumes))
+	}, h.readDataForSEOCitations))
+	mux.HandleFunc("GET /api/sites/{id}/dataforseo/prompts", h.ctx.Handler(shared.HandlerConfig{
+		OAuthScope:  "analytics:read",
+		SitePerm:    auth.PermSiteView,
+		RateLimiter: h.ctx.ApiLimiter,
+	}, h.readDataForSEOPrompts))
+	mux.HandleFunc("GET /api/sites/{id}/dataforseo/keyword-volume", h.ctx.Handler(shared.HandlerConfig{
+		OAuthScope:  "analytics:read",
+		SitePerm:    auth.PermSiteView,
+		RateLimiter: h.ctx.ApiLimiter,
+	}, h.readDataForSEOKeywordVolumes))
 
 	config := shared.HandlerConfig{TeamCap: auth.CapTeamManageIntegrations, HumanOnly: true, RateLimiter: h.ctx.ApiLimiter}
 	handle := h.handleDataForSEO(transport)
