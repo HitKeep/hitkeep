@@ -29,7 +29,7 @@
   <a href="https://www.bestpractices.dev/projects/11990"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/11990/badge"></a>
 </p>
 
-![HitKeep dashboard showing traffic KPIs, a 30-day comparison chart, and analytics navigation](./.github/assets/dashboard-overview.png)
+![HitKeep dashboard showing pageviews, visitors and session metrics over 28 days](./.github/assets/dashboard-overview.png)
 
 ## What you can measure
 
@@ -144,11 +144,15 @@ DataForSEO bills your account for confirmed checks. You can read saved results i
 
 ## Operator notes
 
-When upgrading to 2.22, check [webhook receiver compatibility](https://hitkeep.com/guides/integrations/webhooks/). New deliveries include nested snapshots. Retries keep their original body and API version.
+Before upgrading to 2.22, [back up your data](https://hitkeep.com/guides/data/backups-and-restore/) and review these changes.
+
+- **Webhook receivers** ([#260](https://github.com/HitKeep/hitkeep/issues/260)) now receive [event-specific snapshots](https://hitkeep.com/guides/integrations/webhooks/). Handle both versions during rollout. Retries keep their original body and API version.
+- **Team SSO** ([#226](https://github.com/HitKeep/hitkeep/issues/226)) can be required after you [verify the provider and domain](https://hitkeep.com/guides/security/single-sign-on/). Members have seven days to switch.
+- **Search Console** ([#261](https://github.com/HitKeep/hitkeep/issues/261)) has a [dedicated workspace](https://hitkeep.com/guides/integrations/google-search-console/). Use **Performance** for site trends, **Explore** for landing pages and **Connection** for property mapping and sync status.
 
 Native apps sign in through the system browser. Native Android passkeys remain disabled until the operator configures the release app’s signing certificate and verified domain association. See the [security reference](https://hitkeep.com/reference/security/), [social sign-in setup](https://hitkeep.com/guides/security/social-sign-in/), and [native Android passkey setup](https://hitkeep.com/guides/security/two-factor-authentication/#native-android-passkeys-operator-setup).
 
-HitKeep bundles the DuckDB extensions required for S3 backups and XLSX exports directly in the binary—no runtime downloads required. On first use, bundled files extract into `HITKEEP_DATA_PATH/.duckdb/extensions`; ensure this directory is writable by HitKeep and not mounted `noexec`. The cache is disposable and rebuilds offline. For upgrades, see [duckdbextensions/README.md](duckdbextensions/README.md).
+HitKeep bundles the DuckDB extensions for S3 backups and XLSX exports. On first use, HitKeep extracts them into `HITKEEP_DATA_PATH/.duckdb/extensions`. Allow writes and execution there. The cache rebuilds offline. For upgrades, see [duckdbextensions/README.md](duckdbextensions/README.md).
 
 ## Contributing
 
