@@ -30,6 +30,7 @@ type TeamSSOConfig struct {
 	DisplayNameClaim      string
 	AutoProvision         bool
 	Enabled               bool
+	RequiredFrom          *time.Time
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
 }
@@ -53,7 +54,7 @@ type ResolveSSOUserResult struct {
 func (s *Store) GetTeamSSOConfig(ctx context.Context, teamID uuid.UUID) (*TeamSSOConfig, error) {
 	config, err := scanTeamSSOConfig(s.db.QueryRowContext(ctx, `
 		SELECT tenant_id, provider_type, issuer_url, client_id, client_secret_encrypted,
-		       email_claim, display_name_claim, auto_provision, enabled, created_at, updated_at
+		       email_claim, display_name_claim, auto_provision, enabled, created_at, updated_at, required_from
 		FROM team_sso_configs
 		WHERE tenant_id = ?
 	`, teamID))
@@ -78,7 +79,7 @@ func (s *Store) GetEnabledTeamSSOConfigByDomain(ctx context.Context, domain stri
 	}
 	config, err := scanTeamSSOConfig(s.db.QueryRowContext(ctx, `
 		SELECT c.tenant_id, c.provider_type, c.issuer_url, c.client_id, c.client_secret_encrypted,
-		       c.email_claim, c.display_name_claim, c.auto_provision, c.enabled, c.created_at, c.updated_at
+		       c.email_claim, c.display_name_claim, c.auto_provision, c.enabled, c.created_at, c.updated_at, c.required_from
 		FROM team_sso_configs c
 		JOIN team_sso_domains d ON d.tenant_id = c.tenant_id
 		LEFT JOIN tenant_archives ta ON ta.tenant_id = c.tenant_id
@@ -361,6 +362,7 @@ func scanTeamSSOConfig(row *sql.Row) (*TeamSSOConfig, error) {
 		&config.Enabled,
 		&config.CreatedAt,
 		&config.UpdatedAt,
+		&config.RequiredFrom,
 	)
 	if err != nil {
 		return nil, err

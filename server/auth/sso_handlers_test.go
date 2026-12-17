@@ -84,6 +84,14 @@ func TestSSOLoginUsesPKCENonceAndCreatesNormalSession(t *testing.T) {
 	if !hasCookie(w.Result().Cookies(), appauth.CookieName) || !hasCookie(w.Result().Cookies(), appauth.RememberMeCookieName) {
 		t.Fatalf("expected normal and remembered HitKeep session cookies, got %+v", w.Result().Cookies())
 	}
+	for _, cookie := range w.Result().Cookies() {
+		if cookie.Name == appauth.CookieName {
+			claims, err := appauth.ValidateTokenClaims(cookie.Value, h.ctx.Config.JWTSecret, h.ctx.Config.PublicURL)
+			if err != nil || claims.SSO == nil || claims.SSO.TeamID != teamID || claims.SSO.ConfigVersion <= 0 {
+				t.Fatalf("missing team-specific SSO proof: %v", err)
+			}
+		}
+	}
 	verifier := provider.codeVerifier()
 	if verifier == "" || oauth2.S256ChallengeFromVerifier(verifier) != query.Get("code_challenge") {
 		t.Fatal("token exchange did not present the matching PKCE verifier")
@@ -360,11 +368,14 @@ func TestSSOInvitationFlowPreservesTokenAndRequestedRole(t *testing.T) {
 		t.Fatalf("create invite token: %v", err)
 	}
 
+	if _, err := store.DB().ExecContext(t.Context(), "UPDATE team_sso_configs SET required_from = now() WHERE tenant_id = ?", teamID); err != nil {
+		t.Fatal(err)
+	}
 	availabilityBody, _ := json.Marshal(map[string]string{"invite_token": inviteToken})
 	availabilityRequest := httptest.NewRequest(http.MethodPost, "/api/auth/sso/invite", bytes.NewReader(availabilityBody))
 	availabilityResponse := httptest.NewRecorder()
 	h.handleSSOInviteAvailability().ServeHTTP(availabilityResponse, availabilityRequest)
-	if availabilityResponse.Code != http.StatusOK || !strings.Contains(availabilityResponse.Body.String(), `"enabled":true`) {
+	if availabilityResponse.Code != http.StatusOK || !strings.Contains(availabilityResponse.Body.String(), `"enabled":true`) || !strings.Contains(availabilityResponse.Body.String(), `"required":true`) {
 		t.Fatalf("expected invitation SSO availability, status=%d body=%s", availabilityResponse.Code, availabilityResponse.Body.String())
 	}
 

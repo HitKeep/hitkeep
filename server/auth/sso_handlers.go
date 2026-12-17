@@ -14,6 +14,7 @@ import (
 
 	"hitkeep/api"
 	"hitkeep/appurl"
+	authcore "hitkeep/auth"
 	"hitkeep/database"
 	json "hitkeep/jsonapi"
 	"hitkeep/security"
@@ -122,6 +123,7 @@ func (h *handler) handleSSOStart() http.HandlerFunc {
 			return
 		}
 		state := h.ctx.AuthState.CreateSSOOAuthState(shared.SSOOAuthState{
+			Revision:     config.UpdatedAt.UnixMicro(),
 			UserID:       decision.UserID,
 			TeamID:       config.TeamID,
 			IssuerURL:    config.IssuerURL,
@@ -181,7 +183,11 @@ func (h *handler) handleSSOInviteAvailability() http.HandlerFunc {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
-		writeSSOAvailability(r.Context(), w, decision.Mode == ssoAccessInvitation)
+		enabled := decision.Mode == ssoAccessInvitation
+		shared.WriteJSON(r.Context(), w, http.StatusOK, api.SSOAvailability{
+			Enabled:  enabled,
+			Required: enabled && config.RequiredFrom != nil && !time.Now().Before(*config.RequiredFrom),
+		})
 	}
 }
 
@@ -423,7 +429,10 @@ func (h *handler) handleSSOCallback() http.HandlerFunc {
 				return
 			}
 		} else {
-			_, _, issueErr = h.ctx.IssueLoginSession(r, w, resolved.UserID, shared.LoginSessionOptions{RememberMe: state.RememberMe})
+			_, _, issueErr = h.ctx.IssueLoginSession(r, w, resolved.UserID, shared.LoginSessionOptions{
+				RememberMe: state.RememberMe,
+				SSO:        &authcore.SSOProof{TeamID: config.TeamID, ConfigVersion: state.Revision},
+			})
 		}
 		if err := issueErr; err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to issue SSO login session", "error_kind", ssoErrorKind(err, "session_issue_failed"), "user_id", resolved.UserID)
@@ -529,7 +538,8 @@ func (h *handler) teamSSOConfig(config *database.TeamSSOConfig) (sso.TeamConfig,
 }
 
 func ssoStateMatchesConfig(state shared.SSOOAuthState, config *database.TeamSSOConfig) bool {
-	return config != nil && config.Enabled && state.TeamID == config.TeamID && subtle.ConstantTimeCompare([]byte(state.IssuerURL), []byte(config.IssuerURL)) == 1 && subtle.ConstantTimeCompare([]byte(state.ClientID), []byte(config.ClientID)) == 1
+	return config != nil && config.Enabled && state.TeamID == config.TeamID && state.Revision == config.UpdatedAt.UnixMicro() &&
+		subtle.ConstantTimeCompare([]byte(state.IssuerURL), []byte(config.IssuerURL)) == 1 && subtle.ConstantTimeCompare([]byte(state.ClientID), []byte(config.ClientID)) == 1
 }
 
 func splitSSODisplayName(displayName string) (string, string) {

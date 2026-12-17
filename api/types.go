@@ -1739,7 +1739,8 @@ type TeamSSOConfig struct {
 }
 
 type SSOAvailability struct {
-	Enabled bool `json:"enabled"`
+	Enabled  bool `json:"enabled"`
+	Required bool `json:"required,omitempty"`
 }
 
 type SSOStartResponse struct {

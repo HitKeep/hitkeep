@@ -20,6 +20,7 @@ const ExtendSessionPattern = "POST /api/auth/session/extend"
 // AuthSessionContext carries the authenticated session's lifetime, set by
 // RequireAuth for handlers that report session state.
 type AuthSessionContext struct {
+	SSO       *auth.SSOProof
 	ID        string
 	ExpiresAt time.Time
 	IssuedAt  time.Time
@@ -196,7 +197,7 @@ func authSessionContextFromClaims(claims *auth.Claims) *AuthSessionContext {
 		return nil
 	}
 
-	session := &AuthSessionContext{ID: claims.ID, ExpiresAt: claims.ExpiresAt.UTC()}
+	session := &AuthSessionContext{ID: claims.ID, SSO: claims.SSO, ExpiresAt: claims.ExpiresAt.UTC()}
 	if claims.IssuedAt != nil {
 		session.IssuedAt = claims.IssuedAt.UTC()
 	}

@@ -17,7 +17,15 @@ const (
 	RememberMeDuration   = 30 * 24 * time.Hour
 )
 
+// SSOProof binds a dashboard session to the exact provider verified at sign-in.
+// No IdP token or profile data is kept in the cookie.
+type SSOProof struct {
+	TeamID        uuid.UUID `json:"team_id"`
+	ConfigVersion int64     `json:"config_version"`
+}
+
 type Claims struct {
+	SSO    *SSOProof `json:"sso,omitempty"`
 	UserID uuid.UUID `json:"user_id"`
 	jwt.RegisteredClaims
 }
@@ -30,6 +38,10 @@ func GenerateToken(secret string, issuer string, userID uuid.UUID) (string, erro
 }
 
 func GenerateTokenWithDuration(secret string, issuer string, userID uuid.UUID, duration time.Duration) (string, time.Time, error) {
+	return GenerateSessionToken(secret, issuer, userID, duration, nil)
+}
+
+func GenerateSessionToken(secret string, issuer string, userID uuid.UUID, duration time.Duration, sso *SSOProof) (string, time.Time, error) {
 	if duration <= 0 {
 		duration = TokenDuration
 	}
@@ -38,6 +50,7 @@ func GenerateTokenWithDuration(secret string, issuer string, userID uuid.UUID, d
 	claims := Claims{
 		ID:        uuid.NewString(),
 		UserID:    userID,
+		SSO:       sso,
 		ExpiresAt: jwt.NewNumericDate(expiresAt),
 		IssuedAt:  jwt.NewNumericDate(now),
 		Issuer:    issuer,

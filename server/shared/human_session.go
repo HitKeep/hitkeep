@@ -25,6 +25,7 @@ func (c *Context) HumanSessionUserAvailable(ctx context.Context, id uuid.UUID) (
 }
 
 type LoginSessionOptions struct {
+	SSO              *auth.SSOProof
 	RememberMe       bool
 	Reauthentication bool
 }
@@ -40,7 +41,7 @@ func (c *Context) IssueLoginSession(r *http.Request, w http.ResponseWriter, id u
 		return "", "", errors.New("account unavailable")
 	}
 	duration := c.Config.AuthSessionDuration()
-	token, _, err := auth.GenerateTokenWithDuration(c.Config.JWTSecret, c.Config.PublicURL, id, duration)
+	token, _, err := auth.GenerateSessionToken(c.Config.JWTSecret, c.Config.PublicURL, id, duration, opts.SSO)
 	if err != nil {
 		return "", "", err
 	}

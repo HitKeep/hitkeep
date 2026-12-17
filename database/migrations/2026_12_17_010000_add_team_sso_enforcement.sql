@@ -1,0 +1,2 @@
+ALTER TABLE team_sso_configs
+ADD COLUMN IF NOT EXISTS required_from TIMESTAMPTZ;
