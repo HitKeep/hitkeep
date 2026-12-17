@@ -92,7 +92,7 @@ func (w *SearchConsoleSyncWorker) Start(ctx context.Context) {
 	}
 	interval, limit := w.startConfig()
 	hklog.LoggerFromContext(ctx).Info("Search Console sync worker enabled", "interval", interval.String(), "limit", limit)
-	w.runDueAndLog(ctx, limit, "Initial Search Console sync run")
+	w.runDueAndLog(ctx, limit, "Initial Search Console sync run", true)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -100,9 +100,10 @@ func (w *SearchConsoleSyncWorker) Start(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			w.runDueAndLog(ctx, limit, "Search Console sync run", true)
 		case <-w.tenantMgr.GoogleSearchConsoleWake():
+			w.runDueAndLog(ctx, limit, "Search Console sync run", false)
 		}
-		w.runDueAndLog(ctx, limit, "Search Console sync run")
 	}
 }
 
@@ -118,8 +119,8 @@ func (w *SearchConsoleSyncWorker) startConfig() (time.Duration, int) {
 	return interval, limit
 }
 
-func (w *SearchConsoleSyncWorker) runDueAndLog(ctx context.Context, limit int, label string) {
-	summary, err := w.RunDue(ctx, limit)
+func (w *SearchConsoleSyncWorker) runDueAndLog(ctx context.Context, limit int, label string, prune bool) {
+	summary, err := w.runDue(ctx, limit, prune)
 	if err != nil {
 		hklog.LoggerFromContext(ctx).Error(label+" failed", SearchConsoleSyncLogValues(err)...)
 		return
@@ -135,17 +136,25 @@ const (
 )
 
 func (w *SearchConsoleSyncWorker) RunDue(ctx context.Context, limit int) (SearchConsoleSyncRunSummary, error) {
+	return w.runDue(ctx, limit, true)
+}
+
+func (w *SearchConsoleSyncWorker) runDue(ctx context.Context, limit int, prune bool) (SearchConsoleSyncRunSummary, error) {
 	ctx, cancel := context.WithTimeout(ctx, searchConsoleRunDueTimeout)
 	defer cancel()
 	if w == nil || w.tenantMgr == nil || w.source == nil {
 		return SearchConsoleSyncRunSummary{}, fmt.Errorf("search console sync worker is not configured")
 	}
 	now := w.now().UTC()
-	pruned, pruneErr := w.tenantMgr.Shared().PruneGoogleSearchConsoleErrorMessages(ctx, now.Add(-database.GoogleSearchConsoleErrorMessageRetention))
-	if pruneErr != nil {
-		hklog.LoggerFromContext(ctx).Error("Failed to prune retained Google Search Console error messages", SearchConsoleSyncLogValues(pruneErr)...)
-	} else if pruned > 0 {
-		hklog.LoggerFromContext(ctx).Info("Pruned retained Google Search Console error messages", "audit_entries", pruned)
+	// A backfill can wake once per day of data. Keep global audit
+	// maintenance on its original startup and periodic cadence.
+	if prune {
+		pruned, pruneErr := w.tenantMgr.Shared().PruneGoogleSearchConsoleErrorMessages(ctx, now.Add(-database.GoogleSearchConsoleErrorMessageRetention))
+		if pruneErr != nil {
+			hklog.LoggerFromContext(ctx).Error("Failed to prune retained Google Search Console error messages", SearchConsoleSyncLogValues(pruneErr)...)
+		} else if pruned > 0 {
+			hklog.LoggerFromContext(ctx).Info("Pruned retained Google Search Console error messages", "audit_entries", pruned)
+		}
 	}
 	candidates, err := w.tenantMgr.Shared().ListGoogleSearchConsoleSyncCandidates(ctx, now, limit)
 	if err != nil {

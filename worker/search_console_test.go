@@ -48,7 +48,7 @@ func TestSearchConsoleSyncWorkerRunDueFailureUsesStructuredDiagnostics(t *testin
 	ctx := hklog.WithLogger(context.Background(), logger)
 	worker := NewSearchConsoleSyncWorker(nil, nil)
 
-	worker.runDueAndLog(ctx, 10, "Search Console sync run")
+	worker.runDueAndLog(ctx, 10, "Search Console sync run", true)
 
 	if strings.Contains(logs.String(), "error=") {
 		t.Fatalf("run-level sync failure logged raw error: %q", logs.String())
@@ -372,6 +372,15 @@ func TestSearchConsoleSyncWorkerPrunesExpiredErrorPayloadsWithoutRetryingAttenti
 
 	worker := NewSearchConsoleSyncWorker(fixture.tenantMgr, &fakeSearchConsoleSource{})
 	worker.now = func() time.Time { return now }
+	if _, err := worker.runDue(ctx, 10, false); err != nil {
+		t.Fatal(err)
+	}
+	var retained bool
+	if err := fixture.shared.DB().QueryRowContext(ctx, `
+		SELECT contains(details, ';error_message=') FROM instance_audit_log WHERE target_id = ?
+	`, fixture.site.ID.String()).Scan(&retained); err != nil || !retained {
+		t.Fatalf("immediate continuation performed audit maintenance: %v", err)
+	}
 	summary, err := worker.RunDue(ctx, 10)
 	if err != nil {
 		t.Fatalf("run due: %v", err)
