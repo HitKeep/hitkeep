@@ -78,11 +78,8 @@
                 {{ "integration.googleSearchConsole.actions.disconnect" | transloco }}
             </button>
             } } @else if (status()?.can_manage) {
-            <button pButton class="settings-action-btn min-h-11" type="button" [loading]="actionBusy()" (click)="connect()" [disabled]="busy() || loading() || !status()?.configured || !status()?.can_manage">
-                <span class="inline-grid size-5 shrink-0 place-items-center rounded-full bg-white" aria-hidden="true">
-                    <img src="icons/social-auth/google.svg" width="13" height="13" alt="" draggable="false" />
-                </span>
-                <span pButtonLabel>{{ "integration.googleSearchConsole.actions.connect" | transloco }}</span>
+            <button pButton class="settings-action-btn min-h-11" type="button" icon="pi pi-link" [loading]="actionBusy()" (click)="connect()" [disabled]="busy() || loading() || !status()?.configured || !status()?.can_manage">
+                {{ "integration.googleSearchConsole.actions.connect" | transloco }}
             </button>
             }
         </div>
