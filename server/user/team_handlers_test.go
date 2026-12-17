@@ -129,7 +129,7 @@ func TestAppendTeamAuditEmitsOperationalWebhookEvent(t *testing.T) {
 	if len(emitter.events) != 1 || emitter.events[0].Type != webhooks.EventTeamUpdated {
 		t.Fatalf("expected team.updated webhook event, got %+v", emitter.events)
 	}
-	if got := emitter.events[0].Data["team_id"]; got != teamID.String() {
+	if got := emitter.events[0].Data.(webhooks.TeamData); got.Team.ID != teamID || got.Actor.ID != userID || got.Changes.Name.To != "Renamed team" || got.Changes.Name.From == got.Changes.Name.To {
 		t.Fatalf("expected team_id %s, got %v", teamID, got)
 	}
 }

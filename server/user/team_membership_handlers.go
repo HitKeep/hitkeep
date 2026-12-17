@@ -16,6 +16,7 @@ import (
 	json "hitkeep/jsonapi"
 	serverauth "hitkeep/server/auth"
 	"hitkeep/server/shared"
+	"hitkeep/webhooks"
 )
 
 type addTeamMemberRequest struct {
@@ -390,12 +391,23 @@ func (h *handler) handleUpdateTeam() http.HandlerFunc {
 			return
 		}
 
+		before, err := h.ctx.Store.GetTenant(r.Context(), teamID)
+		if err != nil || before == nil {
+			http.Error(w, "Failed to load team", http.StatusInternalServerError)
+			return
+		}
 		if err := h.ctx.Store.UpdateTenant(r.Context(), teamID, name, logoURL); err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to update team", "error", err, "team_id", teamID, "actor_id", actorID)
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
 		h.appendTeamAudit(r, teamID, actorID, "team.updated", fmt.Sprintf("Team settings updated (name=%q)", name), nil)
+		team := webhooks.TeamSnapshot(*before)
+		team.Name, team.LogoURL = name, logoURL
+		h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{Type: webhooks.EventTeamUpdated,
+			Data: webhooks.TeamData{Team: team, Actor: webhooks.Actor(actorID),
+				Changes: &webhooks.TeamChanges{Name: webhooks.Changed(before.Name, name), LogoURL: webhooks.Changed(before.LogoURL, logoURL)}},
+		})
 
 		shared.WriteJSON(r.Context(), w, http.StatusOK, map[string]string{"status": "ok"})
 	}
@@ -475,6 +487,11 @@ func (h *handler) handleArchiveTeam() http.HandlerFunc {
 			return
 		}
 
+		team, err := h.ctx.Store.GetTenant(r.Context(), teamID)
+		if err != nil {
+			http.Error(w, "Failed to load team", http.StatusInternalServerError)
+			return
+		}
 		if err := h.ctx.Store.ArchiveTenant(r.Context(), teamID, actorID); err != nil {
 			switch {
 			case errors.Is(err, database.ErrTenantMembershipRequired), errors.Is(err, database.ErrTeamArchiveRequiresOwner):
@@ -494,6 +511,11 @@ func (h *handler) handleArchiveTeam() http.HandlerFunc {
 		}
 
 		h.appendTeamAudit(r, teamID, actorID, "team.archived", fmt.Sprintf("Team %s archived", teamID), nil)
+		if team != nil {
+			h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{Type: webhooks.EventTeamArchived,
+				Data: webhooks.TeamData{Team: webhooks.TeamSnapshot(*team), Actor: webhooks.Actor(actorID)},
+			})
+		}
 
 		teams, activeTeamID, teamsErr := h.ctx.Store.ListUserTeams(r.Context(), actorID)
 		if teamsErr != nil {
