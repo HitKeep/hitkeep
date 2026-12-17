@@ -1,6 +1,7 @@
 package database
 
 import (
+	"bytes"
 	"context"
 	"testing"
 	"time"
@@ -60,9 +61,9 @@ func TestEnqueueWebhookEventCreatesDurableDeliveriesForEnabledSubscribers(t *tes
 	if len(jobs) != 2 {
 		t.Fatalf("expected 2 enabled subscribers, got %+v", jobs)
 	}
-	seen := map[uuid.UUID]bool{}
+	seen := map[uuid.UUID][]byte{}
 	for _, job := range jobs {
-		seen[job.WebhookID] = true
+		seen[job.WebhookID] = job.Payload
 		if job.EventID != eventID || job.DeliveryID == uuid.Nil {
 			t.Fatalf("unexpected stable IDs in %+v", job)
 		}
@@ -84,7 +85,7 @@ func TestEnqueueWebhookEventCreatesDurableDeliveriesForEnabledSubscribers(t *tes
 			t.Fatalf("unexpected payload data: %+v", payload.Data)
 		}
 	}
-	if !seen[instanceWebhook.ID] || !seen[siteWebhook.ID] {
+	if seen[instanceWebhook.ID] == nil || seen[siteWebhook.ID] == nil {
 		t.Fatalf("expected instance and site subscribers, got %+v", seen)
 	}
 
@@ -94,6 +95,11 @@ func TestEnqueueWebhookEventCreatesDurableDeliveriesForEnabledSubscribers(t *tes
 	}
 	if len(due) != 2 {
 		t.Fatalf("expected durable due rows, got %+v", due)
+	}
+	for _, job := range due {
+		if !bytes.Equal(job.Payload, seen[job.WebhookID]) {
+			t.Fatalf("retry changed the original version or payload for %s", job.WebhookID)
+		}
 	}
 }
 
