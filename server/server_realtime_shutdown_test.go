@@ -68,7 +68,7 @@ func TestShutdownClosesActiveRealtimeStreamBeforeDeadline(t *testing.T) {
 	}
 }
 
-func TestShutdownClosesRealtimeBeforeBlockingImportStop(t *testing.T) {
+func TestShutdownClosesListenerAndRealtimeBeforeBlockingImportStop(t *testing.T) {
 	broker := realtime.NewBroker()
 	limiters := [4]*shared.IPRateLimiter{
 		shared.NewIPRateLimiter(rate.Inf, 1),
@@ -76,6 +76,7 @@ func TestShutdownClosesRealtimeBeforeBlockingImportStop(t *testing.T) {
 		shared.NewIPRateLimiter(rate.Inf, 1),
 		shared.NewIPRateLimiter(rate.Inf, 1),
 	}
+	importStopping := make(chan struct{})
 	releaseImportStop := make(chan struct{})
 	var releaseOnce sync.Once
 	defer releaseOnce.Do(func() { close(releaseImportStop) })
@@ -87,6 +88,7 @@ func TestShutdownClosesRealtimeBeforeBlockingImportStop(t *testing.T) {
 		webhookLimiter: limiters[3],
 		ctx:            &shared.Context{Realtime: broker},
 		importRunnerStop: func(context.Context) error {
+			close(importStopping)
 			<-releaseImportStop
 			return nil
 		},
@@ -125,6 +127,15 @@ func TestShutdownClosesRealtimeBeforeBlockingImportStop(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("realtime stream stayed open while import shutdown blocked")
+	}
+	select {
+	case <-importStopping:
+	case <-time.After(time.Second):
+		t.Fatal("import shutdown did not start")
+	}
+	if conn, err := net.DialTimeout("tcp", listener.Addr().String(), time.Second); err == nil {
+		_ = conn.Close()
+		t.Fatal("HTTP listener accepted a new connection during import shutdown")
 	}
 	releaseOnce.Do(func() { close(releaseImportStop) })
 	select {

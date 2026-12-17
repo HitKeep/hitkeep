@@ -312,6 +312,12 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		s.ctx.Realtime.Close()
 	}
 
+	// Stop accepting traffic before waiting on background imports.
+	shutdownErr := s.httpServer.Shutdown(ctx)
+	if shutdownErr != nil {
+		_ = s.httpServer.Close()
+	}
+
 	if s.migrationStop != nil {
 		if err := s.migrationStop(ctx); err != nil {
 			s.logger.Warn("Migration runner did not stop cleanly", "error", err)
@@ -335,7 +341,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	s.authLimiter.Stop()
 	s.webhookLimiter.Stop()
 
-	return s.httpServer.Shutdown(ctx)
+	return shutdownErr
 }
 
 // loadStaticAssets reads index.html and scalar/index.html once at startup.

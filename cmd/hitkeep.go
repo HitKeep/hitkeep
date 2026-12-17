@@ -189,7 +189,10 @@ func run(ctx context.Context, fs afero.Fs, logger *slog.Logger, args []string, c
 		logger.Info("Shutdown signal received, shutting down HTTP server...")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		err := httpServer.Shutdown(shutdownCtx)
+		// Reserve the last two seconds for already accepted queue entries.
+		httpCtx, stopHTTP := context.WithTimeout(shutdownCtx, 8*time.Second)
+		err := httpServer.Shutdown(httpCtx)
+		stopHTTP()
 		if leaderShutdown != nil {
 			leaderShutdown(shutdownCtx)
 		}
