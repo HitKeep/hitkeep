@@ -228,7 +228,7 @@ export class ImportPage {
     protected readonly loadingHistory = signal(false);
     protected readonly awaitingHistory = computed(() => {
         const job = this.currentJob();
-        return (job?.status === 'validated' || (job?.provider === 'ga4' && job.status === 'completed')) && (this.loadingHistory() || this.historyFailed());
+        return (job?.status === 'validated' || (this.isSeparateGa4History(job) && job?.status === 'completed')) && (this.loadingHistory() || this.historyFailed());
     });
     private historyRequest?: Subscription;
     private pollRequest?: Subscription;
@@ -754,7 +754,7 @@ export class ImportPage {
     protected async deleteImport(job: ImportJob) {
         const scope = this.scope();
         if (!scope || job.site_id !== scope.siteId || this.deletingId() || this.isBusy() || ['queued', 'running', 'validating'].includes(job.status)) return;
-        if (this.pendingDelete() !== job || (job.provider === 'ga4' && job.status === 'completed' && !this.originalRange(job))) return;
+        if (this.pendingDelete() !== job || (this.isSeparateGa4History(job) && job.status === 'completed' && !this.originalRange(job))) return;
         this.deletingId.set(job.id);
         if (this.historyId() === job.id) this.historyId.set('');
         this.errorMessage.set('');

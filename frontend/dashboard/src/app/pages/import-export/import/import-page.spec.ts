@@ -442,11 +442,12 @@ describe('Import manager', () => {
         http.expectOne(base + '/importers').flush([ga4]);
         const complete = { ...job, status: 'completed', rows_imported: 1 };
         http.expectOne(base + '/imports').flush({
-            imports: [complete, { ...job, id: 'pending' }, { ...complete, id: 'other', provider: 'simpleanalytics' }, { ...complete, id: 'foreign', site_id: 'b' }]
+            imports: [complete, { ...complete, id: 'direct', manifest: { overlap: { policy: 'skip_native_day' } } }, { ...job, id: 'pending' }, { ...complete, id: 'other', provider: 'simpleanalytics' }, { ...complete, id: 'foreign', site_id: 'b' }]
         });
         await fixture.whenStable();
         const open = page.querySelectorAll<HTMLButtonElement>('app-table button[data-testid="ga4-open"]');
         expect(open).toHaveLength(1);
+        expect(page.querySelector('[data-row-key="direct"]')?.textContent).not.toContain(en.imports.ga4.days);
         expect(open[0].textContent).toContain(en.imports.ga4.originalRange.replace('{{range}}', '2026-04-01 – 2026-04-01'));
         expect(page.querySelector('[data-row-key="pending"] td')?.textContent?.trim()).toBe(en.imports.ga4.title);
         expect(page.querySelector('[data-row-key="pending"]')?.textContent).toContain(`${en.imports.ga4.days} · 0`);

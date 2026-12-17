@@ -128,6 +128,18 @@ describe('Explore', () => {
         vi.useRealTimers();
     });
 
+    it('keeps AI volume in one market and clears it on a site switch', async () => {
+        const fixture = TestBed.createComponent(SearchConsoleExplore);
+        await fixture.whenStable();
+        const report = fixture.componentInstance;
+        const volume = { keyword: 'exact query', captured_at: '2026-06-10T12:00:00Z', location_code: 2840, language_code: 'en', ai_search_volume: 900, monthly: [] };
+        report['keywordVolumes'].set([volume, { ...volume, location_code: 2276, language_code: 'de', ai_search_volume: 300 }]);
+        report['selectedMarketKey'].set('2276:de');
+        expect(report['keywordVolumeMap']().get('exact query')?.ai_search_volume).toBe(300);
+        TestBed.inject(SiteService).activeSite.set(null);
+        expect(report['keywordVolumeMap']().size).toBe(0);
+    });
+
     it('moves both ends of the range together using settled Pacific dates', async () => {
         const fixture = TestBed.createComponent(SearchConsoleExplore);
         await fixture.whenStable();

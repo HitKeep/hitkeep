@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/oauth2/google"
 	"golang.org/x/sync/errgroup"
 
 	json "hitkeep/jsonapi"
@@ -22,8 +23,6 @@ import (
 
 const (
 	ReadOnlyScope   = "https://www.googleapis.com/auth/analytics.readonly"
-	defaultAuthURL  = "https://accounts.google.com/o/oauth2/v2/auth"
-	defaultTokenURL = "https://oauth2.googleapis.com/token"
 	defaultAdminAPI = "https://analyticsadmin.googleapis.com/v1beta"
 	defaultDataAPI  = "https://analyticsdata.googleapis.com/v1beta"
 
@@ -130,8 +129,8 @@ func NewOAuthClient(cfg OAuthConfig) *OAuthClient {
 	return &OAuthClient{
 		clientID:     strings.TrimSpace(cfg.ClientID),
 		clientSecret: strings.TrimSpace(cfg.ClientSecret),
-		authURL:      cmp.Or(strings.TrimSpace(cfg.AuthURL), defaultAuthURL),
-		tokenURL:     cmp.Or(strings.TrimSpace(cfg.TokenURL), defaultTokenURL),
+		authURL:      cmp.Or(strings.TrimSpace(cfg.AuthURL), google.Endpoint.AuthURL),
+		tokenURL:     cmp.Or(strings.TrimSpace(cfg.TokenURL), google.Endpoint.TokenURL),
 		adminBaseURL: strings.TrimRight(cmp.Or(strings.TrimSpace(cfg.AdminBaseURL), defaultAdminAPI), "/"),
 		dataBaseURL:  strings.TrimRight(cmp.Or(strings.TrimSpace(cfg.DataBaseURL), defaultDataAPI), "/"),
 		httpClient:   client,

@@ -145,10 +145,10 @@ describe('AIAgentsPage', () => {
             request.flush({ agents: [], ai_referrers: [] });
         }
         for (const request of httpMock.match((candidate) => candidate.url.endsWith('/dataforseo/citations'))) {
-            request.flush({ snapshots: [], truncated: false });
+            if (!request.cancelled) request.flush({ snapshots: [], truncated: false });
         }
         for (const request of httpMock.match((candidate) => candidate.url.endsWith('/dataforseo/prompts'))) {
-            request.flush({ prompts: [] });
+            if (!request.cancelled) request.flush({ prompts: [] });
         }
         flushSetupState(httpMock, 'site-1');
         flushAnnotations(httpMock);

@@ -413,8 +413,8 @@
                         <span class="text-sm text-[var(--p-text-muted-color)]">{{ "imports.running" | transloco }}</span>
                     </div>
                     } @else if (job.status === 'completed') {
-                    <p-message severity="success" styleClass="w-full">{{ "imports.completed" | transloco }} {{ (job.provider === 'ga4' ? "imports.ga4.days" : "imports.datasets.rows") | transloco }} · {{ job.rows_imported | number }}</p-message>
-                    @if (job.provider !== 'ga4') { <a routerLink="/dashboard" class="font-medium text-primary underline">{{ "nav.dashboard" | transloco }}</a> } } @else if (job.status === 'failed' || job.status === 'validation_failed') {
+                    <p-message severity="success" styleClass="w-full">{{ "imports.completed" | transloco }} {{ (isSeparateGa4History(job) ? "imports.ga4.days" : "imports.datasets.rows") | transloco }} · {{ job.rows_imported | number }}</p-message>
+                    @if (!isSeparateGa4History(job)) { <a routerLink="/dashboard" class="font-medium text-primary underline">{{ "nav.dashboard" | transloco }}</a> } } @else if (job.status === 'failed' || job.status === 'validation_failed') {
                     <p-message severity="error" styleClass="w-full">{{ job.provider === "ga4" ? ("imports.ga4.failed" | transloco) : job.error || ("imports.errors.generic" | transloco) }}</p-message>
                     }
                 </section>
@@ -505,7 +505,7 @@
                     </ng-template>
                     <ng-template appTableCell="status" let-job><p-tag [value]="('imports.status.' + job.status) | transloco" [severity]="statusSeverity(job.status)" /></ng-template>
                     <ng-template appTableCell="rows_imported" let-job>
-                        @if (job.provider === 'ga4') { {{ "imports.ga4.days" | transloco }} · {{ job.rows_imported | number }} } @else { {{ (job.status === 'completed' ? job.rows_imported : job.rows_scanned) | number }} }
+                        @if (isSeparateGa4History(job)) { {{ "imports.ga4.days" | transloco }} · {{ job.rows_imported | number }} } @else { {{ (job.status === 'completed' ? job.rows_imported : job.rows_scanned) | number }} }
                     </ng-template>
                     <ng-template appTableSlot="actions" let-job>
                         <p-button
@@ -536,11 +536,11 @@
     <app-dialog-shell
         [role]="'alertdialog'"
         [visible]="!!pending"
-        [title]="(pending?.provider === 'ga4' ? 'imports.ga4.deleteTitle' : 'importExport.import.remove') | transloco"
+        [title]="(isSeparateGa4History(pending) ? 'imports.ga4.deleteTitle' : 'importExport.import.remove') | transloco"
         [secondaryLabel]="'common.actions.cancel' | transloco"
         [primaryLabel]="'imports.actions.delete' | transloco"
         primarySeverity="danger"
-        [primaryDisabled]="pending?.provider === 'ga4' && pending.status === 'completed' && !originalRange(pending)"
+        [primaryDisabled]="!!pending && isSeparateGa4History(pending) && pending.status === 'completed' && !originalRange(pending)"
         [busy]="!!deletingId()"
         [primaryLoading]="!!deletingId()"
         (visibleChange)="$event || pendingDelete.set(null)"
@@ -555,13 +555,13 @@
                 }
                 <span>{{ job.provider }} · {{ activeSite()?.domain }}</span>
             </strong>
-            @if (originalRange(job); as range) {
+            @if (isSeparateGa4History(job) && originalRange(job); as range) {
             <p class="tabular-nums">{{ "imports.ga4.originalRange" | transloco: { range } }} · {{ job.manifest?.time_zone }}</p>
-            } @else if (job.provider === 'ga4' && job.status === 'completed') {
+            } @else if (isSeparateGa4History(job) && job.status === 'completed') {
             <p-message severity="error">{{ "imports.ga4.retry" | transloco }}</p-message>
             }
             <code class="block text-sm text-muted-color">{{ job.id }}</code>
-            <p>{{ (job.provider === 'ga4' ? "imports.ga4.deleteWarning" : "importExport.import.removeWarning") | transloco }}</p>
+            <p>{{ (isSeparateGa4History(job) ? "imports.ga4.deleteWarning" : "importExport.import.removeWarning") | transloco }}</p>
         </div>
         }
     </app-dialog-shell>

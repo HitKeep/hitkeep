@@ -94,6 +94,9 @@ func TestGA4OAuthConnectCallbackAndImportFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if scopes := parsed.Query()["scope"]; len(scopes) != 1 || scopes[0] != "https://www.googleapis.com/auth/analytics.readonly" {
+		t.Fatalf("unexpected GA4 permissions: %v", scopes)
+	}
 	state := parsed.Query().Get("state")
 	if state == "" {
 		t.Fatalf("expected OAuth state in %q", connectResp.AuthURL)

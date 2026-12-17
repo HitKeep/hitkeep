@@ -13,7 +13,7 @@ import { first, map, of, Subscription, switchMap } from 'rxjs';
 import { DialogShell } from '@components/dialog-shell/dialog-shell';
 import { FilterChipItem, FilterChipRow } from '@components/filter-chip-row/filter-chip-row';
 import { TEAM_CAPABILITIES } from '@core/access/capabilities';
-import { buildSparkline, formatDataForSEOMarketOptions, isAiSqueeze, pickPreferredMarket, saveRememberedMarketKey, type DataForSEOSparkline } from '@core/analytics/dataforseo-ui.utils';
+import { buildSparkline, formatDataForSEOMarketOptions, isAiSqueeze, loadRememberedMarketKey, pickPreferredMarket, saveRememberedMarketKey, type DataForSEOSparkline } from '@core/analytics/dataforseo-ui.utils';
 import { localeForLanguage } from '@core/i18n/duration-format';
 import { SiteService } from '@features/sites/services/site.service';
 import { AccessService } from '@services/access.service';
@@ -59,23 +59,32 @@ export class SearchConsoleExplore {
 
     private keywordVolumesRequest?: Subscription;
     private enrichRequest?: Subscription;
-    protected readonly keywordVolumes = signal<DataForSEOKeywordVolumeRow[]>([]);
-    protected readonly enrichOpen = linkedSignal({ source: () => this.teams.activeTeamId(), computation: () => false });
+    private readonly reportSite = computed(() => this.view.target()?.site);
+    protected readonly keywordVolumes = linkedSignal({ source: this.reportSite, computation: (): DataForSEOKeywordVolumeRow[] => [] });
+    protected readonly enrichOpen = linkedSignal({ source: this.reportSite, computation: () => false });
     protected readonly enrichLoading = signal(false);
-    protected readonly enrichBusy = signal(false);
+    protected readonly enrichBusy = linkedSignal({ source: this.reportSite, computation: () => false });
     protected readonly enrichError = signal('');
     protected readonly enrichCost = signal<number | null>(null);
     protected readonly dataforseoStatus = linkedSignal<string | null, DataForSEOStatus | null>({ source: () => this.teams.activeTeamId(), computation: () => null });
     protected readonly dataforseoMarkets = linkedSignal<string | null, DataForSEOMarket[]>({ source: () => this.teams.activeTeamId(), computation: () => [] });
-    protected readonly selectedMarketKey = linkedSignal<string | null, string | null>({ source: () => this.teams.activeTeamId(), computation: () => null });
+    protected readonly selectedMarketKey = linkedSignal({ source: this.reportSite, computation: (site) => loadRememberedMarketKey(site) });
+    protected readonly volumeMarket = computed(() => {
+        const rows = this.keywordVolumes();
+        const key = this.selectedMarketKey();
+        const match = rows.find((row) => `${row.location_code}:${row.language_code}` === key);
+        return match ?? (this.enrichOpen() && key ? null : rows[0]);
+    });
     protected readonly sortByAiVolume = signal(false);
     protected readonly filterAiSqueezeOnly = signal(false);
 
     protected readonly canEnrichQueries = computed(() => this.view.table().table === 'queries' && !this.ai() && !!this.view.target()?.manager && this.access.canAdministerActiveTeam(TEAM_CAPABILITIES.manageIntegrations) && this.rows().length > 0);
-    protected readonly showAiVolumeColumn = computed(() => this.view.table().table === 'queries' && !this.ai() && this.keywordVolumes().length > 0);
+    protected readonly showAiVolumeColumn = computed(() => this.view.table().table === 'queries' && !this.ai() && !!this.volumeMarket());
     protected readonly keywordVolumeMap = computed(() => {
         const map = new Map<string, DataForSEOKeywordVolumeRow>();
+        const market = this.volumeMarket();
         for (const row of this.keywordVolumes()) {
+            if (row.location_code !== market?.location_code || row.language_code !== market.language_code) continue;
             const key = row.keyword.toLowerCase();
             if (!map.has(key)) map.set(key, row);
         }
@@ -95,7 +104,11 @@ export class SearchConsoleExplore {
         const key = this.selectedMarketKey();
         return this.marketOptions().find((opt) => opt.key === key)?.market ?? this.dataforseoMarkets()[0] ?? null;
     });
-    protected readonly estimatedEnrichCost = computed(() => 0.02 + 0.0002 * this.enrichableKeywords().length);
+    protected readonly estimatedEnrichCost = computed(() => {
+        // DataForSEO doubles both rates on 13 January 2027.
+        const rate = Date.now() < Date.UTC(2027, 0, 13) ? 0.0001 : 0.0002;
+        return (100 + this.enrichableKeywords().length) * rate;
+    });
 
     constructor() {
         this.destroyRef.onDestroy(() => {
@@ -278,7 +291,11 @@ export class SearchConsoleExplore {
         this.enrichCost.set(null);
         const teamId = this.teams.activeTeamId();
         if (!teamId) return;
-        if (this.dataforseoStatus()?.team_id === teamId && this.dataforseoMarkets().length) return;
+        if (this.dataforseoStatus()?.team_id === teamId && this.dataforseoMarkets().length) {
+            const preferred = pickPreferredMarket(this.dataforseoMarkets(), this.reportSite());
+            if (preferred) this.selectedMarketKey.set(`${preferred.location_code}:${preferred.language_code}`);
+            return;
+        }
         this.enrichRequest?.unsubscribe();
         this.enrichLoading.set(true);
         this.enrichRequest = this.dataforseo
@@ -318,7 +335,7 @@ export class SearchConsoleExplore {
         const market = this.selectedMarket();
         const site = this.sites.activeSite();
         const keywords = this.enrichableKeywords();
-        if (!status?.connected || !status.available || !market || !site?.domain || !keywords.length || this.enrichBusy()) return;
+        if (!this.canEnrichQueries() || !this.enrichOpen() || !status?.connected || !status.available || status.team_id !== this.teams.activeTeamId() || !market || !site?.domain || site.id !== this.reportSite() || !keywords.length || this.enrichBusy()) return;
         saveRememberedMarketKey(site.id, market);
         this.enrichBusy.set(true);
         this.enrichError.set('');

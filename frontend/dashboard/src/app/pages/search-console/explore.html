@@ -202,7 +202,9 @@
                 }
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                @if (showAiVolumeColumn() && (hasAiSqueezeRows() || filterAiSqueezeOnly())) {
+                @if (showAiVolumeColumn() && volumeMarket(); as market) {
+                <span class="text-xs text-muted-color">{{ 'integration.dataforseo.markets.label' | transloco }} · {{ market.location_code }} / {{ market.language_code }}</span>
+                } @if (showAiVolumeColumn() && (hasAiSqueezeRows() || filterAiSqueezeOnly())) {
                 <button
                     type="button"
                     pButton
@@ -253,10 +255,18 @@
                     />
                     <span class="text-xs text-muted-color">
                         {{ 'integration.dataforseo.keywordVolume.estimate' | transloco: { count: enrichableKeywords().length, cost: formats().usd.format(estimatedEnrichCost()) } }}
-                        <a href="https://dataforseo.com/pricing/ai-optimization/ai-keyword-data" target="_blank" rel="noopener noreferrer" class="font-medium text-primary hover:underline">
+                        <a href="https://dataforseo.com/pricing/ai-optimization/ai-keyword-search-volume" target="_blank" rel="noopener noreferrer" class="font-medium text-primary hover:underline">
                             {{ 'integration.dataforseo.citations.pricing' | transloco }}
                         </a>
                     </span>
+                    <details>
+                        <summary class="cursor-pointer text-xs">{{ 'searchConsole.explore.queries' | transloco }} ({{ enrichableKeywords().length }})</summary>
+                        <ul class="max-h-44 overflow-auto text-xs break-words">
+                            @for (keyword of enrichableKeywords(); track keyword) {
+                            <li>{{ keyword }}</li>
+                            }
+                        </ul>
+                    </details>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <button type="button" pButton size="small" severity="secondary" [text]="true" [disabled]="enrichBusy()" (click)="enrichOpen.set(false)">
