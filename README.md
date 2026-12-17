@@ -2,59 +2,65 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./frontend/dashboard/public/hitkeep-wordmark-white.png">
     <source media="(prefers-color-scheme: light)" srcset="./frontend/dashboard/public/hitkeep-wordmark-blue.png">
-    <img src="./frontend/dashboard/public/hitkeep-wordmark-blue.png" alt="HitKeep" width="352">
+    <img src="./frontend/dashboard/public/hitkeep-wordmark-blue.png" alt="HitKeep logo" width="340">
   </picture>
 </p>
 
-<h1 align="center">AI native, sovereign, privacy-first web analytics in one binary.</h1>
+<h1 align="center">Open-source, privacy-first &amp; AI-native web analytics in one binary.</h1>
 
 <p align="center">
-  100% open source under MIT, HitKeep unifies traffic, conversions, Search Console, and AI visibility with custom tracking domains, SSO, open exports, and no separate database, queue, or cache.
+  <strong>HitKeep</strong> is a 100% MIT-licensed web analytics platform compiled into a single Go binary with embedded DuckDB and in-process NSQ.<br>
+  Measure website traffic, funnels, ecommerce, Google Search Console, AI crawler fetches, and AI citations—without cookies, PostgreSQL, ClickHouse, Redis, or Kafka.
 </p>
 
 <p align="center">
-  <a href="https://hitkeep.com/guides/installation/">Self-host</a> ·
+  <a href="#quick-start">Quick Start</a> ·
   <a href="https://hitkeep.com/guides/introduction/">Documentation</a> ·
-  <a href="https://hitkeep.com/cloud">Cloud</a> ·
-  <a href="https://hitkeep.com">Website</a>
+  <a href="https://hitkeep.com/pricing/">Managed Cloud (EU / US)</a> ·
+  <a href="https://hitkeep.com/api/">REST API</a> ·
+  <a href="https://hitkeep.com/guides/integrations/mcp/">MCP &amp; AI Assistants</a> ·
+  <a href="https://hitkeep.com/vs/">Comparisons</a>
 </p>
 
 <p align="center">
   <a href="https://github.com/HitKeep/hitkeep/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/HitKeep/hitkeep?sort=semver"></a>
-  <a href="https://github.com/HitKeep/hitkeep/actions/workflows/ci.yml"><img alt="Continuous integration status" src="https://github.com/HitKeep/hitkeep/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/HitKeep/hitkeep/actions/workflows/ci.yml"><img alt="Continuous integration status" src="https://img.shields.io/github/actions/workflow/status/HitKeep/hitkeep/ci.yml?branch=main&label=CI"></a>
   <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/HitKeep/hitkeep"></a>
   <a href="https://hub.docker.com/r/pascalebeier/hitkeep"><img alt="Docker pulls" src="https://img.shields.io/docker/pulls/pascalebeier/hitkeep?logo=docker&label=docker%20pulls"></a>
-  <a href="https://www.bestpractices.dev/projects/11990"><img alt="OpenSSF Best Practices badge" src="https://www.bestpractices.dev/projects/11990/badge"></a>
+  <a href="https://www.bestpractices.dev/projects/11990"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/11990/badge"></a>
 </p>
 
-![HitKeep dashboard showing traffic metrics, a 30-day comparison chart, and analytics navigation](./.github/assets/dashboard-overview.png)
+![HitKeep dashboard showing traffic KPIs, a 30-day comparison chart, and analytics navigation](./.github/assets/dashboard-overview.png)
 
-To connect an analytics assistant, open **Connect your agent** in the dashboard and copy **Onboard your agent to HitKeep**. The prompt opens your instance’s public `/agent-setup/prompt.md` guide. Tracking settings include the selected site in the link.
+---
 
-## Why HitKeep
+## Why Teams Choose HitKeep
 
-- **100% open source.** The complete product is MIT-licensed. Custom tracking domains and team SSO live in the same public codebase—not in a separate proprietary edition.
-- **Full data sovereignty.** Self-host one Go binary with embedded DuckDB and NSQ, or export your data in open formats. Complete takeout, APIs, webhooks, share links, and permissions keep the data useful outside HitKeep.
-- **AI-native analytics.** HitKeep treats AI as a first-class traffic channel: crawler fetches, AI-referred visits, and chatbot outcomes remain distinct. Ask AI uses cited aggregate evidence, read-only MCP gives approved assistants governed analytics access, and built-in coding-assistant prompts help configure tracking, events, goals, funnels, webhooks, and custom domains.
-- **Privacy by default.** The browser tracker sets no analytics cookies, respects Do Not Track, and collects focused website analytics without building a cross-site identity.
-- **Reporting that reaches the outcome.** Follow acquisition through pages, automatic and custom events, goals, funnels, ecommerce revenue, UTM and QR campaigns, Search Console, and Web Vitals.
+- **100% MIT open source—no enterprise paywall.** Custom tracking domains, OIDC team SSO, multi-team workspaces, role-based access, and full data portability live in the same public MIT repository.
+- **Single binary, zero external infrastructure.** One Go executable embeds the Angular dashboard, DuckDB analytics engine, and in-process NSQ queue. Back up to S3 or export your full DuckDB file, XLSX, Parquet, CSV, or `.hitkeep.zip` site archives whenever you want.
+- **AI-native visibility from crawl to citation.** Keep AI crawler fetches (edge/server logs), AI-referred human visits (ChatGPT, Perplexity, Claude, Gemini), on-site chatbot funnels, and verified AI source citations (via DataForSEO) clearly separated and filterable.
+- **Governed AI assistants via read-only MCP & Ask AI.** Connect Claude, ChatGPT, or Codex over OAuth 2.1 Streamable HTTP MCP, pair with the official [`HitKeep/skills`](https://github.com/HitKeep/skills) pack, or ask cited aggregate questions directly inside the dashboard.
+- **Privacy by default.** Cookieless browser tracking (`hk.js`), Do Not Track support, no cross-site visitor profiles, and no session replay. Self-host anywhere or choose managed [HitKeep Cloud](https://hitkeep.com/pricing/) in **Frankfurt (EU)** or **Virginia (US)**.
 
-Self-host the complete open-source product, or use [HitKeep Cloud](https://hitkeep.com/cloud) in a managed EU or US region when you do not want to operate it yourself.
+---
 
-HitKeep is web-focused. It favors aggregate traffic and conversion evidence over visitor profiles, session replay, mobile SDKs, or built-in experimentation. The result is a smaller collection boundary and operating surface without stopping at a basic pageview counter.
+## Feature Overview
+
+| Capability | Included in HitKeep (MIT) |
+| :--- | :--- |
+| **Traffic & Acquisition** | Real-time & historical pageviews, sessions, bounce rate, foreground dwell time, 11 acquisition channels, entry journeys, UTM & QR campaigns, custom comparisons, chart zoom, annotations |
+| **Conversions & Revenue** | Automatic events (outbound links, downloads, forms, `tel:`/`mailto:`), custom events, goals, multi-step funnels with step timing & 9 breakdowns, ecommerce revenue & top products |
+| **AI Visibility & Citations** | Unified AI Agents report, edge/server AI crawler fetch ingest & citation-yield correlation, on-site AI chatbot analytics, and on-demand **Google AI Overviews & ChatGPT citation checks via DataForSEO** |
+| **Search & Technical SEO** | Direct **Google Search Console** OAuth sync (Performance + Web/AI Explore overlays), Core Web Vitals (LCP, INP, CLS, FCP, TTFB), and 4xx/5xx Broken Links |
+| **AI Assistants & Automation** | Read-only OAuth 2.1 **MCP server**, dashboard **Ask AI** with cited aggregate evidence, [`HitKeep/skills`](https://github.com/HitKeep/skills), copyable coding-assistant setup prompts, REST API, and webhooks |
+| **Migration & Portability** | Direct **Google Analytics 4 OAuth import** (plus offline CLI snapshot), **Plausible** & **Simple Analytics** imports, full **DuckDB** takeout, XLSX/CSV/TSV/JSON/NDJSON/Parquet exports, `.hitkeep.zip` site migrations |
+| **Security & Governance** | Passkeys (WebAuthn), TOTP 2FA, recovery codes, social sign-in (Google, GitHub, Microsoft, Apple), team OIDC SSO, scoped API clients, audit logs, and custom tracking domains |
+
+---
 
 ## Quick Start
 
-On Apple silicon macOS or x86_64 Linux, install HitKeep with Homebrew:
-
-```bash
-brew install HitKeep/hitkeep/hitkeep
-hitkeep --version
-```
-
-Follow the [Homebrew installation guide](https://hitkeep.com/guides/installation/homebrew/) to configure and start HitKeep. On Linux ARM64, use the published ARM64 binary or Docker instead.
-
-For a production-oriented self-hosted setup, download the Docker Compose file and environment template:
+### Option 1: Docker Compose (recommended for self-hosting)
 
 ```bash
 mkdir hitkeep && cd hitkeep
@@ -62,100 +68,161 @@ curl -fsSLo compose.yml https://raw.githubusercontent.com/HitKeep/hitkeep/main/e
 curl -fsSLo .env https://raw.githubusercontent.com/HitKeep/hitkeep/main/examples/.env.example
 ```
 
-Open `.env` and replace `paste-the-generated-value-here` with a long random value from your password manager. Then start HitKeep:
+Edit `.env` and replace `paste-the-generated-value-here` with a strong random secret (at least 32 characters), then start HitKeep:
 
 ```bash
 docker compose up -d
 ```
 
-Open [http://localhost:8080](http://localhost:8080) and create the first account. Keep `.env` private and retain the same secret across restarts.
+Open [http://localhost:8080](http://localhost:8080) to create your first account. Keep `.env` private and retain the same secret across restarts. Before exposing publicly, review the [Docker Compose guide](https://hitkeep.com/guides/installation/docker-compose/), [backups](https://hitkeep.com/guides/data/backups-and-restore/), and [configuration reference](https://hitkeep.com/reference/configuration/).
 
-Before exposing an instance publicly, follow the [Docker Compose guide](https://hitkeep.com/guides/installation/docker-compose/) for HTTPS and trusted proxies, then review [backups](https://hitkeep.com/guides/data/backups-and-restore/) and the [configuration reference](https://hitkeep.com/reference/configuration/). For a native Linux service, download an AMD64 or ARM64 binary from [GitHub Releases](https://github.com/HitKeep/hitkeep/releases) and follow the [binary installation guide](https://hitkeep.com/guides/installation/binary/).
+### Option 2: Homebrew (Apple silicon macOS & x86_64 Linux)
 
-## Authentication
+```bash
+brew install HitKeep/hitkeep/hitkeep
+hitkeep --version
+```
 
-Native apps sign in through the system browser. Native Android passkeys are disabled until the operator configures the release app's signing certificate and verified domain association.
+Follow the [Homebrew guide](https://hitkeep.com/guides/installation/homebrew/) to configure and run HitKeep as a service. On Linux ARM64, use Docker or a native binary from [GitHub Releases](https://github.com/HitKeep/hitkeep/releases) ([binary guide](https://hitkeep.com/guides/installation/binary/)).
 
-See the [security reference](https://hitkeep.com/reference/security/), [social sign-in setup](https://hitkeep.com/guides/security/social-sign-in/), and [native Android passkey setup](https://hitkeep.com/guides/security/two-factor-authentication/#native-android-passkeys-operator-setup).
+### Option 3: Managed Cloud (EU or US)
 
-## Track Your First Site
+Skip server maintenance with [HitKeep Cloud](https://hitkeep.com/pricing/)—same MIT foundation, free tier included, with explicit region choice in **Frankfurt (EU)** or **Virginia (US)**.
 
-Create a site in the dashboard, then add the tracker to your pages:
+---
+
+## Track Your First Site in 30 Seconds
+
+Create a site in the dashboard and add one lightweight script tag:
 
 ```html
 <script async src="https://analytics.example.com/hk.js"></script>
 ```
 
-Pageviews and supported automatic interaction events—outbound clicks, file downloads, and form submissions—start flowing immediately. Prefer letting your coding agent wire up the snippet, `@hitkeep/tracker` npm package, WordPress plugin, or server-side ingest? Use **Copy coding assistant prompt** in **Site settings → Tracking** (and across Web Vitals, Ecommerce, AI Agents, Chatbots, Events, Goals, Funnels, Custom Domains, and Webhooks), or connect your assistant directly from the dashboard setup checklist when MCP is enabled. Use the [custom events guide](https://hitkeep.com/guides/tracking/custom-events/) for product-specific actions such as signups, purchases, or qualified leads.
+Pageviews and automatic events (outbound clicks, file downloads, form submissions) start flowing immediately without analytics cookies.
 
-## Explore HitKeep
+- **Prefer packages or edge proxies?** Install `@hitkeep/tracker` via npm, deploy `@hitkeep/cloudflare-worker` for hybrid browser + AI crawler tracking, install the WordPress plugin, or send hits via the [server-side tracking API](https://hitkeep.com/guides/tracking/server-side-tracking/).
+- **Prefer letting your coding agent do it?** Open **Connect your agent** in the dashboard to copy **Onboard your agent to HitKeep** (pointing to `/agent-setup/prompt.md`), or use **Copy coding assistant prompt** inside **Site settings → Tracking**, **Goals**, **Funnels**, **Ecommerce**, **Web Vitals**, **AI Agents**, **Chatbots**, **Custom Domains**, and **Webhooks**.
 
-Select metrics above the chart. Checkmarks let you overlay several metrics. Round controls switch between measures with different units. Use **Previous** beside a metric to add its earlier values as a dashed line.
+---
 
-Switch between **Area**, **Line** and **Bars** below the plot. On time charts, hover, tap or use the arrow keys to inspect a point. Open **Values** to drag through the dates and step through exact readings. Choose **Add note** where available to mark a change.
+## AI Citations, Cited Prompts & AI Search Volume with DataForSEO
 
-To zoom into a report, drag across at least two intervals or hold Shift and use the arrow keys, then press Enter. Escape cancels a selection. **Reset zoom** restores the original dates. On touch screens, use the date picker. Search Console Explore keeps its own Pacific dates. Dashboard links preserve the selected window, and scheduled links with calendar dates open at local day boundaries.
+Check how often **Google AI Overviews** and **ChatGPT** cite your domain, see the exact **AI prompts** citing your pages, and enrich **Google Search Console queries** with monthly **AI search volume**—right inside HitKeep:
 
-Press **Cmd+K** (macOS) or **Ctrl+K** to find a site across your teams, open a page or settings, apply a report date preset, switch theme, or open Ask AI when available. On public shares, the palette offers shared report pages, applicable date presets, and the theme switch.
+1. Connect your team’s own DataForSEO API credentials in **Integration → DataForSEO** ([setup guide](https://hitkeep.com/guides/integrations/dataforseo/)).
+2. Browse supported countries, languages, and platforms for free.
+3. Review the exact target and estimated cost (`~USD 0.101` for citation counts, `~USD 0.11` for top cited prompts, `~USD 0.02 + $0.0002/query` for GSC AI search volume) before confirming any paid lookup—HitKeep never runs a paid check automatically.
+4. Read saved snapshots, cited prompts, and AI keyword volumes locally for up to **90 days** across **Analytics → AI Agents**, **Search Console → Explore**, **Integration → DataForSEO**, the REST API, MCP (`hitkeep_get_dataforseo_citations`), and **Ask AI** without triggering another DataForSEO charge.
 
-**AI citations.** To check whether ChatGPT or Google AI Overviews cite your site, [connect your team’s own DataForSEO credentials](https://hitkeep.com/guides/integrations/dataforseo/). Each paid check requires confirmation. Site viewers can read up to 100 recent checks from the last 90 days through the API, MCP and Ask AI. Reading saved results does not trigger a DataForSEO charge. A check can incur a charge even when the provider returns no matching source.
+> **Need a DataForSEO account?** <a href="https://hitkeep.com/go/dataforseo/" target="_blank" rel="sponsored nofollow noopener noreferrer" referrerpolicy="no-referrer">Create a DataForSEO account</a> (pay-as-you-go, no monthly subscription). *Disclosure: HitKeep may earn a commission if you sign up through this partner link and make a purchase.*
 
-[Create a DataForSEO account](https://hitkeep.com/go/dataforseo/). HitKeep may earn a commission if you sign up here and make a purchase.
+![HitKeep DataForSEO integration showing a verified team connection, United States market and Google AI Overviews / ChatGPT selector, transparent cost preview, and recent saved citation checks](./.github/assets/integration-dataforseo.png)
+
+---
+
+## Product Tour
 
 <details>
-<summary>See AI visibility, ecommerce, Search Console, Ask AI, and Assistants</summary>
+<summary><strong>Explore screenshots: AI Visibility, Search Console, Ecommerce, Ask AI, and MCP Assistants</strong></summary>
 
-### AI visibility
+### AI Visibility & Crawler Fetch Correlation
 
 ![HitKeep AI visibility report separating crawler fetches, AI referrals, and related activity](./.github/assets/analytics-ai-visibility.png)
 
-### Ecommerce
-
-![HitKeep ecommerce analytics showing revenue KPIs, trends, top products, and revenue sources](./.github/assets/analytics-ecommerce.png)
-
-### Search Console
+### Google Search Console Performance & Explore
 
 ![HitKeep Search Console report showing clicks, impressions, click-through rate, position, and query trends](./.github/assets/analytics-search-console.png)
 
-### Ask AI
+### Ecommerce Analytics
+
+![HitKeep ecommerce analytics showing revenue KPIs, trends, top products, and revenue sources](./.github/assets/analytics-ecommerce.png)
+
+### Ask AI with Cited Evidence
 
 ![HitKeep Ask AI answer with completed analytics tools, cited evidence, a table, and a safe dashboard action](./.github/assets/feature-ask-ai-answer.png)
 
-### Assistants
+### MCP Assistants & Skills Setup
 
 ![HitKeep Assistants setup showing the MCP endpoint, connection guides, official skills install command, and starter prompt](./.github/assets/mcp.png)
 
 </details>
 
-## Documentation, Community, and Support
+### Interactive Exploration Shortcuts
 
-Find answers in the documentation, report reproducible bugs through GitHub Issues, and disclose vulnerabilities privately through the security policy.
+- **Chart overlays & styles:** Toggle metrics above any chart, add **Previous** period dashed lines, switch between **Area**, **Line**, and **Bars**, inspect exact values with keyboard arrows or **Values**, and attach **Notes** to mark launches or incidents.
+- **Drag-to-zoom:** Drag across two or more intervals (or use `Shift` + Arrow keys and `Enter`) to zoom into a spike; click **Reset zoom** to restore the original window.
+- **Command palette:** Press `Cmd+K` (macOS) or `Ctrl+K` (Windows/Linux) to jump between teams, sites, reports, date presets, theme toggles, and Ask AI.
+
+---
+
+## Frequently Asked Questions
+
+<details>
+<summary><strong>Is HitKeep really 100% open source, or are SSO and custom domains paywalled?</strong></summary>
+
+HitKeep is 100% MIT-licensed. Custom tracking domains, team OIDC SSO, multi-team workspaces, DataForSEO AI citations, Google Search Console sync, direct GA4 OAuth imports, read-only MCP, and full DuckDB/XLSX/Parquet takeouts are all included in the open-source codebase.
+
+</details>
+
+<details>
+<summary><strong>Does HitKeep require PostgreSQL, ClickHouse, Redis, or Kafka?</strong></summary>
+
+No. HitKeep runs as a single Go binary with an embedded Angular dashboard, embedded DuckDB storage, and an in-process NSQ queue. You can back up directly to S3-compatible storage and deploy with one container or one systemd service.
+
+</details>
+
+<details>
+<summary><strong>How does HitKeep separate AI crawler fetches, AI referrals, and AI citations?</strong></summary>
+
+- **AI crawler fetches** come from edge/server logs (e.g., Cloudflare Worker or CloudFront forwarder) and track non-JS bot requests (`GPTBot`, `ClaudeBot`, `PerplexityBot`, etc.) separately from human visits.
+- **AI referrals** track human visitors arriving from ChatGPT, Perplexity, Claude, and other AI surfaces.
+- **AI citations** use your optional team DataForSEO credentials to measure how often Google AI Overviews or ChatGPT cite your domain as a source in a specific country and language.
+
+</details>
+
+<details>
+<summary><strong>Can I migrate historical analytics from GA4, Plausible, or Simple Analytics?</strong></summary>
+
+Yes. Open **Integration → Import & Export → Import** to import historical traffic and breakdowns directly from **Google Analytics 4** via read-only Google OAuth (`analytics.readonly`) or an offline CLI snapshot, or upload exports from **Plausible** (`.zip`/`.csv`) and **Simple Analytics** (`.csv`). Overlap protection automatically skips days where HitKeep already recorded live traffic.
+
+</details>
+
+<details>
+<summary><strong>How does HitKeep’s MCP server keep analytics access safe for AI assistants?</strong></summary>
+
+HitKeep’s MCP route is optional, read-only, aggregate-only, and authenticated via scoped OAuth 2.1 access tokens or API-client bearer tokens bound to consented sites and live user permissions. It never accepts dashboard cookies and never exposes write actions, raw hit exports, or token management.
+
+</details>
+
+---
+
+## Operator Notes
+
+### Authentication & Native Apps
+
+Native apps sign in through the system browser. Native Android passkeys remain disabled until the operator configures the release app’s signing certificate and verified domain association. See the [security reference](https://hitkeep.com/reference/security/), [social sign-in setup](https://hitkeep.com/guides/security/social-sign-in/), and [native Android passkey setup](https://hitkeep.com/guides/security/two-factor-authentication/#native-android-passkeys-operator-setup).
+
+### Bundled DuckDB Extensions
+
+HitKeep bundles the DuckDB extensions required for S3 backups and XLSX exports directly in the binary—no runtime downloads required. On first use, bundled files extract into `HITKEEP_DATA_PATH/.duckdb/extensions`; ensure this directory is writable by HitKeep and not mounted `noexec`. The cache is disposable and rebuilds offline. Contributor instructions for DuckDB upgrades live in [duckdbextensions/README.md](duckdbextensions/README.md).
+
+---
+
+## Documentation, Contributing & Support
+
+- **Operate:** [Installation](https://hitkeep.com/guides/installation/) · [Configuration](https://hitkeep.com/reference/configuration/) · [REST API](https://hitkeep.com/api/) · [Goals](https://hitkeep.com/guides/analytics/goals/) · [Funnels](https://hitkeep.com/guides/analytics/funnels/) · [DataForSEO Integration](https://hitkeep.com/guides/integrations/dataforseo/)
+- **Evaluate:** [Comparison Library](https://hitkeep.com/vs/) · [Compliance Overview](https://hitkeep.com/compliance/overview/) · [Releases](https://github.com/HitKeep/hitkeep/releases) · [Changelog](./CHANGELOG.md)
+- **Contribute:** [Contributing Guide](./CONTRIBUTING.md) · [Security Policy](./SECURITY.md) · [GitHub Issues](https://github.com/HitKeep/hitkeep/issues)
+- **Support Open Source:** [Sponsor HitKeep on GitHub](https://github.com/sponsors/PascaleBeier) · [One-Time Contribution via PayPal](https://www.paypal.me/kreuztal) · <a href="https://hitkeep.com/go/dataforseo/" target="_blank" rel="sponsored nofollow noopener noreferrer" referrerpolicy="no-referrer">Sign up for DataForSEO via our partner link</a> *(affiliate link — HitKeep may earn a commission on purchases; [integration guide](https://hitkeep.com/guides/integrations/dataforseo/))*
 
 <details>
 <summary>Contributor quick path</summary>
 
-Run `./hk setup`, then start seeded development with `./hk dev --seed` or use `./hk dev --detach`. Capture product proof with `./hk screenshot`; inspect `./hk catalog commands --output json` and `./hk catalog configuration --output json` instead of copying mutable workflow facts. Validate with `./hk qa pr`. The Compose stack and complete workflow live in [CONTRIBUTING.md](./CONTRIBUTING.md).
+Run `./hk setup`, then start seeded local development with `./hk dev --seed` (or `./hk dev --detach`). Discover live commands and configuration contracts via `./hk catalog commands --output json` and `./hk catalog configuration --output json`, capture docs screenshots with `./hk screenshot`, and validate PR readiness with `./hk qa pr`. See [CONTRIBUTING.md](./CONTRIBUTING.md) for full details.
 
 </details>
 
-- **Operate:** [Installation](https://hitkeep.com/guides/installation/) · [Configuration](https://hitkeep.com/reference/configuration/) · [REST API](https://hitkeep.com/api/) · [Goals](https://hitkeep.com/guides/analytics/goals/) · [Funnels](https://hitkeep.com/guides/analytics/funnels/)
-- **Evaluate:** [Comparison library](https://hitkeep.com/vs/) · [Compliance](https://hitkeep.com/compliance/overview/) · [Releases](https://github.com/HitKeep/hitkeep/releases) · [Changelog](./CHANGELOG.md)
-- **Contribute:** [Contributor guide](./CONTRIBUTING.md) · [Security policy](./SECURITY.md) · [Issues](https://github.com/HitKeep/hitkeep/issues)
-- **Support open source:** [Fund HitKeep on GitHub Sponsors](https://github.com/sponsors/PascaleBeier) or [make a one-time contribution](https://www.paypal.me/kreuztal).
-
 ## License
 
-HitKeep is distributed under the [MIT License](./LICENSE).
-
-### DuckDB extensions
-
-HitKeep includes the DuckDB extensions required for S3 backups and XLSX exports.
-It does not download extensions at startup. On first use, bundled files are
-extracted into `HITKEEP_DATA_PATH/.duckdb/extensions`; this directory must be
-writable by the process running HitKeep and reside on a mount without `noexec`.
-The cache is disposable and can be
-recreated without network access. No `HOME` override or separate extension
-installation is needed for binary, Homebrew, or container deployments.
-
-Contributor instructions for DuckDB upgrades are in
-[the extension bundle documentation](duckdbextensions/README.md).
+HitKeep is open-source software licensed under the [MIT License](./LICENSE).
