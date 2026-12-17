@@ -281,8 +281,7 @@ func (w *SearchConsoleSyncWorker) importSiteRevision(ctx context.Context, siteID
 		if errors.Is(err, database.ErrGoogleSearchConsoleMappingChanged) || errors.Is(err, database.ErrSearchConsoleV2Stale) || errors.Is(err, context.Canceled) {
 			return false, err
 		}
-		var provider *searchConsoleSyncError
-		if errors.As(err, &provider) {
+		if provider, ok := errors.AsType[*searchConsoleSyncError](err); ok {
 			return false, w.recordSyncFailure(ctx, r, provider.stage, provider.err)
 		}
 		return false, w.recordSyncFailure(ctx, r, searchConsoleSyncStageImport, err)

@@ -164,8 +164,8 @@ func (h *handler) dataForSEOKeywordVolume(w http.ResponseWriter, r *http.Request
 	}
 	scope := database.DataForSEOCitationScope{
 		TeamID: teamID, ActorID: actor, SiteID: in.SiteID,
-		CitationTarget: dataforseo.CitationTarget{Domain: in.Domain, LocationCode: in.LocationCode, LanguageCode: in.LanguageCode},
-		Connection:     conn,
+		Domain: in.Domain, LocationCode: in.LocationCode, LanguageCode: in.LanguageCode,
+		Connection: conn,
 	}
 	if err := store.CheckDataForSEOCitation(ctx, scope); err != nil {
 		writeDataForSEOError(ctx, w, err)

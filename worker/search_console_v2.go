@@ -285,8 +285,7 @@ func (r *searchConsoleV2Refresh) nextCells() []searchConsoleV2CellID {
 
 func (r *searchConsoleV2Refresh) advance(ctx context.Context, source searchconsole.Client, token searchconsole.Token) (api.SearchConsoleV2RefreshStatus, error) {
 	if err := r.stageBatch(ctx, source, token); err != nil {
-		var provider *searchConsoleSyncError
-		if errors.As(err, &provider) {
+		if provider, ok := errors.AsType[*searchConsoleSyncError](err); ok {
 			return r.fail(ctx, searchconsole.DiagnoseError(provider.err))
 		}
 		return api.SearchConsoleV2RefreshStatus{}, err
