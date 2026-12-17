@@ -33,9 +33,9 @@ const (
 )
 
 var (
-	ErrOAuthUnauthorized = errors.New("Google Analytics authorization expired or denied")
+	ErrOAuthUnauthorized = errors.New("authorization for Google Analytics expired or was denied")
 	ErrOAuthNotFound     = errors.New("GA4 property not found")
-	ErrOAuthQuota        = errors.New("Google Analytics API quota exceeded, retry later")
+	ErrOAuthQuota        = errors.New("quota exceeded for the Google Analytics API, retry later")
 )
 
 type OAuthConfig struct {
@@ -584,7 +584,7 @@ func (c *OAuthClient) doAuthorizedJSON(req *http.Request, accessToken string, ta
 		return errors.New("could not read Google Analytics API response")
 	}
 	if int64(len(data)) > maxGA4RespBody {
-		return errors.New("Google Analytics API response exceeded size limit")
+		return errors.New("response from the Google Analytics API exceeded the size limit")
 	}
 	switch resp.StatusCode {
 	case http.StatusOK:
@@ -599,6 +599,6 @@ func (c *OAuthClient) doAuthorizedJSON(req *http.Request, accessToken string, ta
 	case http.StatusTooManyRequests:
 		return ErrOAuthQuota
 	default:
-		return fmt.Errorf("Google Analytics API returned HTTP %d", resp.StatusCode)
+		return fmt.Errorf("unexpected HTTP %d from the Google Analytics API", resp.StatusCode)
 	}
 }
