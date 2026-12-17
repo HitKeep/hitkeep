@@ -534,12 +534,18 @@ func (c *OAuthClient) runPagedReport(ctx context.Context, accessToken string, pa
 		if err := c.postJSON(ctx, accessToken, endpoint, body, &resp); err != nil {
 			return nil, err
 		}
+		if resp.RowCount > maxReportRows {
+			return nil, fmt.Errorf("more than %d rows, choose a shorter date range", maxReportRows)
+		}
 		all = append(all, resp.Rows...)
-		if len(resp.Rows) < reportPageSize || len(all) >= resp.RowCount {
+		if len(all) == resp.RowCount {
+			return all, nil
+		}
+		if len(resp.Rows) != reportPageSize || len(all) > resp.RowCount {
 			break
 		}
 	}
-	return all, nil
+	return nil, errors.New("incomplete Google Analytics report")
 }
 
 func (c *OAuthClient) getJSON(ctx context.Context, accessToken, endpoint string, target any) error {
@@ -567,12 +573,15 @@ func (c *OAuthClient) doAuthorizedJSON(req *http.Request, accessToken string, ta
 	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(accessToken))
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("reach Google Analytics API: %w", err)
+		if req.Context().Err() != nil {
+			return req.Context().Err()
+		}
+		return errors.New("could not reach Google Analytics API")
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxGA4RespBody+1))
 	if err != nil {
-		return fmt.Errorf("read Google Analytics API response: %w", err)
+		return errors.New("could not read Google Analytics API response")
 	}
 	if int64(len(data)) > maxGA4RespBody {
 		return errors.New("Google Analytics API response exceeded size limit")

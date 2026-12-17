@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	json "hitkeep/jsonapi"
 )
 
 func TestOAuthClientFlowAndImport(t *testing.T) {
@@ -26,21 +28,28 @@ func TestOAuthClientFlowAndImport(t *testing.T) {
 			_, _ = w.Write([]byte(`{"dataStreams":[{"name":"properties/987654/dataStreams/123456","type":"WEB_DATA_STREAM","displayName":"Main Site","webStreamData":{"defaultUri":"https://acme.example"}}],"nextPageToken":""}`))
 		case r.Method == http.MethodPost && r.URL.Path == "/data/properties/987654:runReport":
 			var body struct {
-				Dimensions []struct{ Name string } `json:"dimensions"`
+				Dimensions []struct {
+					Name string `json:"name"`
+				} `json:"dimensions"`
 			}
-			_ = r.ParseForm()
-			buf := make([]byte, 4096)
-			n, _ := r.Body.Read(buf)
-			raw := string(buf[:n])
-			if strings.Contains(raw, `"pagePath"`) {
+			if err := json.UnmarshalRead(r.Body, &body); err != nil || len(body.Dimensions) == 0 {
+				http.Error(w, "invalid report", http.StatusBadRequest)
+				return
+			}
+			switch body.Dimensions[len(body.Dimensions)-1].Name {
+			case "pagePath":
 				_, _ = w.Write([]byte(`{"rows":[{"dimensionValues":[{"value":"20260401"},{"value":"/pricing"}],"metricValues":[{"value":"10"},{"value":"12"},{"value":"25"},{"value":"0.25"},{"value":"120"}]}],"rowCount":1}`))
-			} else if strings.Contains(raw, `"sessionSource"`) {
+			case "sessionSource":
 				_, _ = w.Write([]byte(`{"rows":[{"dimensionValues":[{"value":"20260401"},{"value":"(direct)"}],"metricValues":[{"value":"5"},{"value":"5"},{"value":"5"},{"value":"0"},{"value":"10"}]},{"dimensionValues":[{"value":"20260401"},{"value":"google"}],"metricValues":[{"value":"7"},{"value":"8"},{"value":"15"},{"value":"0.5"},{"value":"60"}]}],"rowCount":2}`))
-			} else if strings.Contains(raw, `"deviceCategory"`) {
+			case "deviceCategory":
 				_, _ = w.Write([]byte(`{"rows":[{"dimensionValues":[{"value":"20260401"},{"value":"Desktop"}],"metricValues":[{"value":"10"},{"value":"12"},{"value":"25"},{"value":"0.25"},{"value":"120"}]}],"rowCount":1}`))
-			} else if len(body.Dimensions) == 0 && !strings.Contains(raw, `"landingPage"`) && !strings.Contains(raw, `"country"`) && !strings.Contains(raw, `"browser"`) && !strings.Contains(raw, `"operatingSystem"`) {
+			case "date":
 				_, _ = w.Write([]byte(`{"rows":[{"dimensionValues":[{"value":"20260401"}],"metricValues":[{"value":"15"},{"value":"20"},{"value":"45"},{"value":"0.3"},{"value":"300"}]}],"rowCount":1}`))
-			} else {
+			case "landingPage":
+				_, _ = w.Write([]byte(`{"rows":[{}],"rowCount":50001}`))
+			case "country":
+				_, _ = w.Write([]byte(`{"rows":[{}],"rowCount":2}`))
+			default:
 				_, _ = w.Write([]byte(`{"rows":[],"rowCount":0}`))
 			}
 		default:
@@ -90,6 +99,9 @@ func TestOAuthClientFlowAndImport(t *testing.T) {
 	}
 	if len(data.Traffic) != 1 || data.Traffic[0].Pageviews != 45 || data.Traffic[0].Bounces != 6 {
 		t.Fatalf("unexpected traffic: %+v", data.Traffic)
+	}
+	if len(data.Warnings) != 2 || !strings.Contains(data.Warnings[0], "entry_page breakdown: more than 50000 rows") || !strings.Contains(data.Warnings[1], "country breakdown: incomplete") {
+		t.Fatalf("expected warnings for skipped reports, got %v", data.Warnings)
 	}
 	// Expect /pricing (page), google (source, skipping direct), desktop (device lowercased)
 	if len(data.Dimensions) != 3 {
