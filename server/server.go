@@ -6,6 +6,7 @@ import (
 	"html"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -280,7 +281,13 @@ func New(conf *config.Config, publicFS fs.FS, store *database.Store, tenantStore
 
 func (s *Server) ListenAndServe() error {
 	s.logger.Info("HTTP server starting", "addr", s.httpServer.Addr)
-	return s.httpServer.ListenAndServe()
+	var config net.ListenConfig
+	listener, err := config.Listen(context.Background(), "tcp", s.httpServer.Addr)
+	if err != nil {
+		return err
+	}
+	s.logger.Info("Application is running. Press Ctrl+C to exit.", "addr", listener.Addr().String())
+	return s.httpServer.Serve(listener)
 }
 
 // BackupStatus returns the runtime backup tracker shared with background workers.

@@ -178,7 +178,6 @@ func run(ctx context.Context, fs afero.Fs, logger *slog.Logger, args []string, c
 	}
 
 	g.Go(func() error {
-		logger.Info("HTTP server starting", "addr", conf.HTTPAddr)
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}
@@ -196,8 +195,6 @@ func run(ctx context.Context, fs afero.Fs, logger *slog.Logger, args []string, c
 		}
 		return err
 	})
-
-	logger.Info("Application is running. Press Ctrl+C to exit.")
 
 	if err := g.Wait(); err != nil {
 		return fail(err)
