@@ -188,10 +188,11 @@ func loadSearchConsoleSignal(ctx context.Context, shared *database.Store, input 
 		return nil, nil
 	}
 	overview, err := input.Store.GetSearchConsoleOverview(ctx, api.SearchConsoleReportParams{
-		SiteID:      input.Site.ID,
-		PropertyURI: mapping.PropertyURI,
-		Start:       input.From,
-		End:         input.To,
+		SiteID:          input.Site.ID,
+		PropertyURI:     mapping.PropertyURI,
+		MappingRevision: mapping.Revision,
+		Start:           input.From,
+		End:             input.To,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("load search console overview: %w", err)

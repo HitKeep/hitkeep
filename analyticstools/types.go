@@ -3,6 +3,8 @@ package analyticstools
 import (
 	"time"
 
+	"github.com/google/uuid"
+
 	"hitkeep/api"
 	"hitkeep/database"
 )
@@ -258,6 +260,7 @@ type qrCampaign struct {
 }
 
 type SearchConsoleStatusOutput struct {
+	mappingRevision         uuid.UUID
 	SiteID                  string                   `json:"site_id"`
 	TeamID                  string                   `json:"team_id,omitempty"`
 	Mapped                  bool                     `json:"mapped"`

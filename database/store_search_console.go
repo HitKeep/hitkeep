@@ -229,7 +229,7 @@ func searchConsoleFactValues(input SearchConsoleFactInput) []driver.Value {
 }
 
 func (s *Store) GetSearchConsoleOverview(ctx context.Context, params api.SearchConsoleReportParams) (api.SearchConsoleOverview, error) {
-	where, args := searchConsoleSliceWhere(params, "")
+	from, args := searchConsoleReportSource(params, "")
 	var overview api.SearchConsoleOverview
 	if err := s.db.QueryRowContext(ctx, `
 		SELECT
@@ -240,11 +240,10 @@ func (s *Store) GetSearchConsoleOverview(ctx context.Context, params api.SearchC
 				ELSE 0
 			END AS ctr,
 			CASE WHEN COALESCE(SUM(impressions), 0) > 0
-				THEN SUM(position * impressions) / SUM(impressions)
+				THEN COALESCE(SUM(position * impressions) / NULLIF(SUM(impressions) FILTER (WHERE position IS NOT NULL), 0), 0)
 				ELSE 0
 			END AS average_position
-		FROM search_console_facts
-		`+where,
+		`+from,
 		args...,
 	).Scan(&overview.Clicks, &overview.Impressions, &overview.CTR, &overview.AveragePosition); err != nil {
 		return api.SearchConsoleOverview{}, fmt.Errorf("get Search Console overview: %w", err)
@@ -254,8 +253,8 @@ func (s *Store) GetSearchConsoleOverview(ctx context.Context, params api.SearchC
 }
 
 func (s *Store) GetSearchConsoleSeries(ctx context.Context, params api.SearchConsoleReportParams) (api.SearchConsoleSeriesResponse, error) {
-	where, args := searchConsoleSliceWhere(params, "")
-	// #nosec G202 -- where is built from fixed clauses and parameterized values only.
+	from, args := searchConsoleReportSource(params, "")
+	// #nosec G202 -- from is built from fixed clauses and parameterized values only.
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT
 			date,
@@ -266,11 +265,10 @@ func (s *Store) GetSearchConsoleSeries(ctx context.Context, params api.SearchCon
 				ELSE 0
 			END AS ctr,
 			CASE WHEN COALESCE(SUM(impressions), 0) > 0
-				THEN SUM(position * impressions) / SUM(impressions)
+				THEN COALESCE(SUM(position * impressions) / NULLIF(SUM(impressions) FILTER (WHERE position IS NOT NULL), 0), 0)
 				ELSE 0
 			END AS average_position
-		FROM search_console_facts
-		`+where+`
+		`+from+`
 		GROUP BY date
 		ORDER BY date ASC
 	`, args...)
@@ -338,9 +336,9 @@ func (s *Store) GetSearchConsoleDimension(ctx context.Context, params api.Search
 	if params.Limit > 100 {
 		params.Limit = 100
 	}
-	where, args := searchConsoleSliceWhere(params, dimension)
+	from, args := searchConsoleReportSource(params, dimension)
 	args = append(args, params.Limit)
-	// #nosec G202 -- column is selected through searchConsoleDimensionColumn; where values stay parameterized.
+	// #nosec G202 -- column is selected through searchConsoleDimensionColumn; report values stay parameterized.
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT
 			`+column+` AS value,
@@ -351,11 +349,10 @@ func (s *Store) GetSearchConsoleDimension(ctx context.Context, params api.Search
 				ELSE 0
 			END AS ctr,
 			CASE WHEN COALESCE(SUM(impressions), 0) > 0
-				THEN SUM(position * impressions) / SUM(impressions)
+				THEN COALESCE(SUM(position * impressions) / NULLIF(SUM(impressions) FILTER (WHERE position IS NOT NULL), 0), 0)
 				ELSE 0
 			END AS average_position
-		FROM search_console_facts
-		`+where+`
+		`+from+`
 		GROUP BY `+column+`
 		ORDER BY clicks DESC, impressions DESC, value ASC
 		LIMIT ?
@@ -392,6 +389,45 @@ func searchConsoleDimensionColumn(dimension string) (string, bool) {
 	default:
 		return "", false
 	}
+}
+
+// Read older days through their legacy shapes until scheduled publication
+// removes them. Pin v2 to the active grant, never an old grant for the same
+// property. Both sides share one snapshot, including during a cutover.
+func searchConsoleReportSource(params api.SearchConsoleReportParams, dimension string) (string, []any) {
+	where, args := searchConsoleSliceWhere(params, dimension)
+	if params.MappingRevision == uuid.Nil {
+		return "FROM search_console_facts " + where, args
+	}
+	key := SearchConsoleV2Key{
+		SiteID: params.SiteID, PropertyURI: strings.TrimSpace(params.PropertyURI),
+		Revision: params.MappingRevision, Scope: SearchConsoleScopeOverall,
+	}
+	p := SearchConsolePerformanceParams{
+		To: searchConsoleReportDate(params.End), Page: strings.TrimSpace(params.Page),
+		Country: normalizeSearchConsoleCountry(params.Country), Device: strings.ToUpper(strings.TrimSpace(params.Device)),
+	}
+	shape := p
+	if shape.Page == "" {
+		shape.Page = strings.TrimSpace(params.Path)
+	}
+	table := map[string]string{"query": "queries", "page": "pages", "country": "countries", "device": "devices"}[dimension]
+	from, current := p.performanceFacts(key, shape.dataset(key.Scope, table), searchConsoleReportDate(params.Start))
+	if path := strings.TrimSpace(params.Path); p.Page == "" && path != "" {
+		from += " AND " + searchConsolePagePathExpr() + " = ?"
+		current = append(current, normalizeSearchConsolePagePath(path))
+	}
+	return `FROM (
+		SELECT date, query, page, country, device, clicks, impressions, position
+		FROM search_console_facts ` + where + `
+		UNION ALL
+		SELECT c.date, f.query, f.page, f.country, f.device, f.clicks, f.impressions, f.position
+		` + from + ` AND NOT EXISTS (
+			SELECT 1 FROM search_console_facts legacy
+			WHERE legacy.site_id = c.site_id AND legacy.property_uri = c.property_uri
+				AND legacy.date = c.date AND legacy.data_state = 'final'
+		)
+	) AS report`, append(args, current...)
 }
 
 // Each imported day holds three shapes of rows. Google omits anonymized

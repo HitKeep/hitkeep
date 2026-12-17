@@ -385,15 +385,16 @@ type GoogleSearchConsoleSyncStatus struct {
 }
 
 type SearchConsoleReportParams struct {
-	SiteID      uuid.UUID
-	PropertyURI string
-	Start       time.Time
-	End         time.Time
-	Page        string
-	Path        string
-	Country     string
-	Device      string
-	Limit       int
+	MappingRevision uuid.UUID
+	SiteID          uuid.UUID
+	PropertyURI     string
+	Start           time.Time
+	End             time.Time
+	Page            string
+	Path            string
+	Country         string
+	Device          string
+	Limit           int
 }
 
 type SearchConsoleOverview struct {

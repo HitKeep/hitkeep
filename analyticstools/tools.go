@@ -603,7 +603,7 @@ var SearchConsole = Define(ToolSearchConsole, "Get HitKeep Search Console",
 			return SearchConsoleOutput{}, err
 		}
 		params := api.SearchConsoleReportParams{
-			SiteID: call.ID, PropertyURI: status.PropertyURI, Start: call.From, End: call.To,
+			SiteID: call.ID, PropertyURI: status.PropertyURI, MappingRevision: status.mappingRevision, Start: call.From, End: call.To,
 			Page: strings.TrimSpace(in.Page), Path: strings.TrimSpace(in.Path), Country: strings.TrimSpace(in.Country),
 			Device: strings.TrimSpace(in.Device), Limit: normalizeLimit(in.Limit),
 		}
@@ -655,6 +655,7 @@ func searchConsoleStatus(ctx context.Context, call Call) (SearchConsoleStatusOut
 		return out, err
 	}
 	out.Mapped = true
+	out.mappingRevision = mapping.Revision
 	out.PropertyURI = mapping.PropertyURI
 	property, err := call.Control.GetGoogleSearchConsoleProperty(ctx, teamID, mapping.PropertyURI)
 	if err != nil {

@@ -140,15 +140,16 @@ func (h *handler) parseReportParams(w http.ResponseWriter, r *http.Request) (api
 
 	now := time.Now().UTC()
 	params := api.SearchConsoleReportParams{
-		SiteID:      siteID,
-		PropertyURI: mapping.PropertyURI,
-		Start:       now.AddDate(0, 0, -30),
-		End:         now,
-		Page:        strings.TrimSpace(r.URL.Query().Get("page")),
-		Path:        strings.TrimSpace(r.URL.Query().Get("path")),
-		Country:     strings.TrimSpace(r.URL.Query().Get("country")),
-		Device:      strings.TrimSpace(r.URL.Query().Get("device")),
-		Limit:       10,
+		SiteID:          siteID,
+		PropertyURI:     mapping.PropertyURI,
+		MappingRevision: mapping.Revision,
+		Start:           now.AddDate(0, 0, -30),
+		End:             now,
+		Page:            strings.TrimSpace(r.URL.Query().Get("page")),
+		Path:            strings.TrimSpace(r.URL.Query().Get("path")),
+		Country:         strings.TrimSpace(r.URL.Query().Get("country")),
+		Device:          strings.TrimSpace(r.URL.Query().Get("device")),
+		Limit:           10,
 	}
 	if from := strings.TrimSpace(r.URL.Query().Get("from")); from != "" {
 		parsed, err := time.Parse(time.RFC3339, from)
