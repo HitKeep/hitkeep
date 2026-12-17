@@ -37,14 +37,14 @@ type TeamSSOConfig struct {
 }
 
 type ResolveSSOUserInput struct {
-	TeamID         uuid.UUID
-	IssuerURL      string
-	Subject        string
-	Email          string
-	GivenName      string
-	LastName       string
-	PasswordHash   string
-	ExpectedUserID uuid.UUID
+	TeamID          uuid.UUID
+	IssuerURL       string
+	Subject         string
+	Email           string
+	GivenName       string
+	LastName        string
+	PasswordHash    string
+	ExpectedUserID  uuid.UUID
 	ConfirmedUserID uuid.UUID
 	ProviderVersion int64
 }

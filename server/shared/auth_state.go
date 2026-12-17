@@ -75,18 +75,18 @@ type ga4TokenKey struct {
 
 type SSOOAuthState struct {
 	ConfirmedUserID uuid.UUID
-	Revision     int64
-	UserID       uuid.UUID
-	TeamID       uuid.UUID
-	IssuerURL    string
-	ClientID     string
-	Email        string
-	InviteToken  string
-	Nonce        string
-	CodeVerifier string
-	ReturnPath   string
-	RememberMe   bool
-	ExpiresAt    time.Time
+	Revision        int64
+	UserID          uuid.UUID
+	TeamID          uuid.UUID
+	IssuerURL       string
+	ClientID        string
+	Email           string
+	InviteToken     string
+	Nonce           string
+	CodeVerifier    string
+	ReturnPath      string
+	RememberMe      bool
+	ExpiresAt       time.Time
 }
 
 type SocialOAuthState struct {

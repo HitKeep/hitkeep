@@ -134,18 +134,18 @@ func (h *handler) handleSSOStart() http.HandlerFunc {
 		}
 		state := h.ctx.AuthState.CreateSSOOAuthState(shared.SSOOAuthState{
 			ConfirmedUserID: confirmed,
-			Revision:     config.UpdatedAt.UnixMicro(),
-			UserID:       decision.UserID,
-			TeamID:       config.TeamID,
-			IssuerURL:    config.IssuerURL,
-			ClientID:     config.ClientID,
-			Email:        email,
-			InviteToken:  strings.TrimSpace(req.InviteToken),
-			Nonce:        authorization.FlowState.Nonce,
-			CodeVerifier: authorization.FlowState.CodeVerifier,
-			ReturnPath:   sanitizeAuthReturnPath(req.ReturnURL),
-			RememberMe:   req.RememberMe,
-			ExpiresAt:    time.Now().UTC().Add(ssoFlowTTL),
+			Revision:        config.UpdatedAt.UnixMicro(),
+			UserID:          decision.UserID,
+			TeamID:          config.TeamID,
+			IssuerURL:       config.IssuerURL,
+			ClientID:        config.ClientID,
+			Email:           email,
+			InviteToken:     strings.TrimSpace(req.InviteToken),
+			Nonce:           authorization.FlowState.Nonce,
+			CodeVerifier:    authorization.FlowState.CodeVerifier,
+			ReturnPath:      sanitizeAuthReturnPath(req.ReturnURL),
+			RememberMe:      req.RememberMe,
+			ExpiresAt:       time.Now().UTC().Add(ssoFlowTTL),
 		})
 
 		shared.WriteJSON(r.Context(), w, http.StatusOK, api.SSOStartResponse{AuthURL: authorization.URL(state)})
@@ -397,14 +397,14 @@ func (h *handler) handleSSOCallback() http.HandlerFunc {
 		}
 		givenName, lastName := splitSSODisplayName(identity.DisplayName)
 		resolved, err := h.ctx.Store.ResolveSSOUser(r.Context(), database.ResolveSSOUserInput{
-			TeamID:         config.TeamID,
-			IssuerURL:      config.IssuerURL,
-			Subject:        identity.Subject,
-			Email:          identity.Email,
-			GivenName:      givenName,
-			LastName:       lastName,
-			PasswordHash:   passwordHash,
-			ExpectedUserID: decision.UserID,
+			TeamID:          config.TeamID,
+			IssuerURL:       config.IssuerURL,
+			Subject:         identity.Subject,
+			Email:           identity.Email,
+			GivenName:       givenName,
+			LastName:        lastName,
+			PasswordHash:    passwordHash,
+			ExpectedUserID:  decision.UserID,
 			ConfirmedUserID: state.ConfirmedUserID,
 			ProviderVersion: state.Revision,
 		})
