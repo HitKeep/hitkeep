@@ -117,6 +117,11 @@ func (s *Store) ListReportDefinitions(ctx context.Context, userID uuid.UUID) ([]
 		if err != nil {
 			return nil, fmt.Errorf("scan report: %w", err)
 		}
+		if allowed, err := s.dashboardReportAllowed(ctx, report.ID); err != nil {
+			return nil, err
+		} else if !allowed {
+			continue
+		}
 		if err := s.loadReportRelations(ctx, report); err != nil {
 			return nil, err
 		}
@@ -255,6 +260,9 @@ func (s *Store) loadReportRelations(ctx context.Context, report *api.ReportDefin
 }
 
 func (s *Store) CanManageReport(ctx context.Context, reportID, userID uuid.UUID) (bool, error) {
+	if allowed, err := s.dashboardReportAllowed(ctx, reportID); err != nil || !allowed {
+		return false, err
+	}
 	var count int
 	err := s.db.QueryRowContext(ctx, `
 		SELECT COUNT(*)
@@ -267,6 +275,9 @@ func (s *Store) CanManageReport(ctx context.Context, reportID, userID uuid.UUID)
 }
 
 func (s *Store) CanViewReport(ctx context.Context, reportID, userID uuid.UUID) (bool, error) {
+	if allowed, err := s.dashboardReportAllowed(ctx, reportID); err != nil || !allowed {
+		return false, err
+	}
 	var count int
 	err := s.db.QueryRowContext(ctx, `
 		SELECT COUNT(*)
@@ -817,4 +828,29 @@ func (s *Store) EnsureReportNextRuns(ctx context.Context, now time.Time) error {
 		}
 	}
 	return nil
+}
+
+// A personal report can span teams. Filter selected sites as well as
+// team-owned and all-sites reports. The blocked CTE comes from this session.
+const dashboardReportScope = `rd.site_mode <> 'all_accessible'
+	AND (rd.tenant_id IS NULL OR rd.tenant_id NOT IN (SELECT id FROM blocked))
+	AND NOT EXISTS (
+		SELECT 1 FROM report_definition_sites rs
+		LEFT JOIN site_tenants st ON st.site_id = rs.site_id
+		WHERE rs.report_id = rd.id AND COALESCE(st.tenant_id, rs.tenant_id) IN (SELECT id FROM blocked)
+	)`
+
+func (s *Store) dashboardReportAllowed(ctx context.Context, reportID uuid.UUID) (bool, error) {
+	blocked := dashboardBlockedTeams(ctx)
+	if len(blocked) == 0 {
+		return true, nil
+	}
+	var allowed bool
+	err := s.db.QueryRowContext(ctx, `
+		WITH blocked AS (SELECT unnest($2::UUID[]) AS id)
+		SELECT EXISTS (
+			SELECT 1 FROM report_definitions rd
+			WHERE rd.id = $1 AND `+dashboardReportScope+`
+		)`, reportID, blocked).Scan(&allowed)
+	return allowed, err
 }

@@ -3,16 +3,16 @@
         @if (verificationSent()) {
         <app-auth-card>
             <header class="hk-auth-header">
-                <i class="pi pi-envelope text-4xl text-primary-500"></i>
+                <i class="pi pi-envelope text-4xl text-primary" aria-hidden="true"></i>
                 <h1 id="signup-title" class="hk-auth-title">{{ "signup.verifyTitle" | transloco }}</h1>
                 <p class="hk-auth-subtitle">{{ "signup.verifySubtitle" | transloco : { email: submittedEmail() } }}</p>
                 @if (selectedPlan() !== 'free') {
                 <p class="m-0 text-sm font-semibold">{{ ('signup.plans.' + selectedPlan() + '.name') | transloco }} · {{ ('signup.billing.' + selectedBilling()) | transloco }}</p>
-                <p class="m-0 text-sm text-[var(--p-text-muted-color)]">{{ 'signup.paidNextSteps' | transloco }}</p>
+                <p class="m-0 text-sm text-muted-color">{{ 'signup.paidNextSteps' | transloco }}</p>
                 }
             </header>
             <div class="hk-auth-form">
-                <p class="text-sm text-[var(--p-text-muted-color)]">{{ "signup.verification.spamGuidance" | transloco }}</p>
+                <p class="m-0 text-sm text-muted-color">{{ "signup.verification.spamGuidance" | transloco }}</p>
 
                 @if (verificationResendFeedbackKey(); as feedbackKey) {
                 <p-message [severity]="verificationResendFeedbackSeverity()" role="status" aria-live="polite">{{ feedbackKey | transloco }}</p-message>
@@ -55,13 +55,13 @@
                         >
                     </div>
                     @if (selectedBilling() === 'annual' && priceLabel()) {
-                    <p class="mt-1 mb-0 text-[var(--p-text-muted-color)]">{{ 'signup.annualCharge' | transloco }}</p>
+                    <p class="mt-1 mb-0 text-muted-color">{{ 'signup.annualCharge' | transloco }}</p>
                     } @if (selectedTier(); as tier) {
-                    <p class="mt-1 mb-0 text-[var(--p-text-muted-color)]">
+                    <p class="mt-1 mb-0 text-muted-color">
                         {{ 'admin.team.overview.plans.features.sites' | transloco: { count: tier.entitlements.max_sites_per_team } }} · {{ 'admin.team.overview.plans.features.members' | transloco: { count: tier.entitlements.max_team_members } }}
                     </p>
                     }
-                    <p class="mt-1 mb-0 text-[var(--p-text-muted-color)]">{{ 'signup.paidNextSteps' | transloco }}</p>
+                    <p class="mt-1 mb-0 text-muted-color">{{ 'signup.paidNextSteps' | transloco }}</p>
                     <p class="mt-2 mb-0 text-xs">{{ 'cloud.billing.priceNotice' | transloco }}</p>
                 </div>
                 }

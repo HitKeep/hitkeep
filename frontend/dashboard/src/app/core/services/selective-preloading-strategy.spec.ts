@@ -18,7 +18,6 @@ describe('SelectivePreloadingStrategy', () => {
 
         const result = await firstValueFrom(service.preload({ path: 'events' }, load));
 
-        expect(service).toBeTruthy();
         expect(result).toBeNull();
         expect(load).not.toHaveBeenCalled();
     });

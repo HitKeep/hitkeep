@@ -1,0 +1,21 @@
+Subject: Picco di traffico su shop.example
+
+shop.example · Avviso sul traffico
+
+53 visualizzazioni in più del previsto
+
+Controlla le pagine più viste e i siti di provenienza in questo periodo per individuare dove è aumentato il traffico.
+
+Visualizzazioni registrate: 53
+Visualizzazioni previste: 0
+
+Periodo: 29 settembre 2026 · 05:00–08:00 UTC
+
+Il valore previsto è la mediana delle visualizzazioni nello stesso giorno della settimana e nelle stesse ore (UTC) delle 2 settimane precedenti.
+
+-- 
+Gli avvisi via email sono attivi per shop.example.
+HitKeep Cloud
+Contatti: https://hitkeep.com/support/help/
+Informativa sulla privacy: https://hitkeep.com/legal/privacy-policy/
+Note legali: https://hitkeep.com/legal/imprint/

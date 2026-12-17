@@ -1,77 +1,122 @@
-<section class="import-export-export-page" [attr.aria-label]="'importExport.export.title' | transloco">
-    <p class="text-sm text-muted-color">{{ "imports.ga4.takeout" | transloco }}</p>
-
-    <p-card styleClass="import-export-export-card">
-        <section class="import-export-export-card__content" aria-labelledby="import-export-all-sites-title">
-            <header class="import-export-export-card__header">
-                <span class="import-export-export-card__icon"><i class="pi pi-database" aria-hidden="true"></i></span>
-                <div>
-                    <h2 id="import-export-all-sites-title">{{ "importExport.export.allSites.title" | transloco }}</h2>
-                    <p>{{ "importExport.export.allSites.description" | transloco }}</p>
-                </div>
-            </header>
-
-            @if (allSitesExportState() === "success") {
-            <p-message severity="success" styleClass="w-full">{{ "importExport.export.allSites.success" | transloco }}</p-message>
-            } @else if (allSitesExportState() === "error") {
-            <p-message severity="error" styleClass="w-full">{{ "importExport.export.allSites.error" | transloco }}</p-message>
-            }
-
-            <footer class="import-export-export-card__footer">
-                <p-splitButton
-                    data-testid="all-sites-export-primary"
-                    styleClass="import-export-export-card__split-button"
-                    [label]="isAllSitesExporting() ? ('common.preparing' | transloco) : ('importExport.export.allSites.primaryAction' | transloco)"
-                    icon="pi pi-download"
-                    [expandAriaLabel]="'common.actions.otherFormats' | transloco"
-                    [model]="allSitesExportMenuItems()"
-                    [disabled]="isAllSitesExporting()"
-                    (onClick)="downloadAllSites('xlsx')"
-                />
-            </footer>
-        </section>
-    </p-card>
-
-    <p-card styleClass="import-export-export-card">
-        <section class="import-export-export-card__content" aria-labelledby="import-export-sites-title">
-            <header class="import-export-export-card__header">
-                <span class="import-export-export-card__icon"><i class="pi pi-list" aria-hidden="true"></i></span>
-                <div>
-                    <h2 id="import-export-sites-title">{{ "importExport.export.siteExports.title" | transloco }}</h2>
-                    <p>{{ "importExport.export.siteExports.description" | transloco }}</p>
-                </div>
-            </header>
-
-            @if (isSitesLoading()) {
-            <div class="import-export-export-card__state"><i class="pi pi-spin pi-spinner" aria-hidden="true"></i>{{ "importExport.export.siteExports.loading" | transloco }}</div>
-            } @else if (sites().length === 0) {
-            <div class="import-export-export-card__state">{{ "importExport.export.siteExports.empty" | transloco }}</div>
-            } @else {
-            <div class="site-export-list" role="list">
-                @for (site of sites(); track site.id) {
-                <section class="site-export-row" role="listitem" [attr.data-testid]="'site-export-row-' + site.id">
-                    <div class="site-export-row__main">
-                        <span class="site-export-row__domain" [title]="site.domain">{{ site.domain }}</span>
-                        @if (siteExportState(site.id) === "success") {
-                        <p-message severity="success" styleClass="site-export-row__message">{{ "importExport.export.siteExports.success" | transloco }}</p-message>
-                        } @else if (siteExportState(site.id) === "error") {
-                        <p-message severity="error" styleClass="site-export-row__message">{{ "importExport.export.siteExports.error" | transloco }}</p-message>
-                        }
-                    </div>
-                    <p-splitButton
-                        [attr.data-testid]="'site-export-primary-' + site.id"
-                        styleClass="site-export-row__split-button"
-                        [label]="isSiteExporting(site.id) ? ('common.preparing' | transloco) : ('importExport.export.siteExports.primaryAction' | transloco)"
-                        icon="pi pi-download"
-                        [expandAriaLabel]="('common.actions.otherFormats' | transloco) + ' · ' + site.domain"
-                        [model]="siteExportMenuItems(site.id)"
-                        [disabled]="isSiteExporting(site.id)"
-                        (onClick)="downloadSite(site, 'xlsx')"
-                    />
-                </section>
-                }
+<section class="transfer-grid" [attr.aria-label]="'importExport.export.title' | transloco">
+    <div class="min-w-0 space-y-4">
+        <div class="transfer-panel space-y-5">
+            <h2>{{ "importExport.export.scopeTitle" | transloco }}</h2>
+            <div class="transfer-segment" role="group" [attr.aria-label]="'importExport.export.scope' | transloco">
+                <button type="button" [attr.aria-pressed]="!account()" [disabled]="busy()" (click)="chooseScope(false)">{{ "importExport.export.oneSite" | transloco }}</button>
+                <button type="button" [attr.aria-pressed]="account()" [disabled]="busy()" (click)="chooseScope(true)">{{ "importExport.export.account" | transloco }}</button>
             </div>
+            @if (account()) { @if (instanceWide()) {
+            <p-message severity="warn">{{ "importExport.export.instanceNotice" | transloco }}</p-message>
+            } @else if (accountCounts(); as counts) {
+            <p-message severity="warn">{{ "importExport.export.notice" | transloco: counts }}</p-message>
+            } @else if (directory.error()) {
+            <p-message severity="error">{{ "importExport.export.countsError" | transloco }}</p-message>
+            <p-button severity="secondary" [label]="'common.actions.retry' | transloco" (onClick)="directory.reload()" />
+            } @else { <span role="status">{{ "importExport.export.siteExports.loading" | transloco }}</span> } } @else if (loading()) {
+            <span role="status">{{ "importExport.export.siteExports.loading" | transloco }}</span>
+            } @else if (sites().length) {
+            <div class="grid gap-2">
+                <label for="export-site" class="font-medium">{{ "importExport.export.oneSite" | transloco }} @if(team(); as active) { · {{ active.name }} }</label>
+                <p-select inputId="export-site" [options]="sites()" optionLabel="domain" optionValue="id" [filter]="sites().length > 6" filterBy="domain" [(ngModel)]="siteId" [disabled]="busy()" appendTo="body" />
+            </div>
+            } @else { <span>{{ "importExport.export.siteExports.empty" | transloco }}</span> }
+            <section class="transfer-divider space-y-4" aria-labelledby="format-title">
+                <h3 id="format-title">{{ "importExport.export.format" | transloco }}</h3>
+                <div class="transfer-options" role="radiogroup" aria-labelledby="format-title">
+                    @for (choice of formats; track choice.id) {
+                    <label class="transfer-choice" [class.selected]="choice.id === format()" [for]="'format-' + choice.id">
+                        @if (choice.iconSrc) {
+                        <span class="transfer-brand-icon" aria-hidden="true">
+                            <img [src]="choice.iconSrc" width="22" height="22" alt="" draggable="false" />
+                        </span>
+                        } @else {
+                        <i class="pi transfer-icon" [class]="choice.icon" aria-hidden="true"></i>
+                        }
+                        <span>
+                            <strong>{{ ("common.exportFormats." + choice.id) | transloco }}</strong>
+                            <small>{{ ("importExport.export.uses." + choice.id) | transloco }}</small>
+                        </span>
+                        <p-radiobutton [inputId]="'format-' + choice.id" name="format" [value]="choice.id" [(ngModel)]="format" [disabled]="busy()" />
+                    </label>
+                    }
+                </div>
+                @if (format() === 'csv' || format() === 'ndjson' || format() === 'parquet') {
+                <label for="export-compress" class="flex min-h-11 items-center gap-3">
+                    <p-checkbox inputId="export-compress" [binary]="true" [(ngModel)]="compressed" [disabled]="busy()" />
+                    {{ (format() === "parquet" ? "importExport.export.zstd" : "importExport.export.gzip") | transloco }}
+                </label>
+                }
+            </section>
+        </div>
+        @if (duckdb(); as url) {
+        <a class="transfer-link" [href]="url" download>
+            <span class="transfer-brand-icon" aria-hidden="true">
+                <img src="icons/brands/duckdb.svg" width="22" height="22" alt="" draggable="false" />
+            </span>
+            <span><strong>{{ "importExport.export.duckdb" | transloco }}</strong><small>{{ "importExport.export.offline" | transloco: { site: site()?.domain } }}</small></span>
+            <i class="pi pi-download" aria-hidden="true"></i>
+        </a>
+        }
+    </div>
+    <aside class="transfer-side min-w-0 space-y-4">
+        <section class="transfer-panel space-y-5" aria-live="polite">
+            <h2>{{ "importExport.export.summary" | transloco }}</h2>
+            @if (account() || site()) {
+            <div class="flex min-w-0 items-center gap-3">
+                <i class="pi pi-file-export transfer-icon" aria-hidden="true"></i>
+                <div class="min-w-0 flex-1">
+                    <small>{{ "importExport.export.suggested" | transloco }}</small>
+                    <strong class="block font-mono text-[0.8125rem] font-semibold leading-snug [overflow-wrap:anywhere]">{{ filename() }}</strong>
+                </div>
+            </div>
+            <dl class="transfer-divider">
+                <dt>{{ "importExport.export.scope" | transloco }}</dt>
+                <dd>{{ account() ? ("importExport.export.account" | transloco) : site()?.domain }}</dd>
+                <dt>{{ "imports.metrics.range" | transloco }}</dt>
+                <dd>{{ "importExport.export.period" | transloco }}</dd>
+            </dl>
+            <details>
+                <summary>{{ "importExport.export.includes" | transloco }}</summary>
+                <p class="mt-2">{{ "importExport.export.coverage" | transloco }}</p>
+            </details>
+            <small>{{ "imports.ga4.takeout" | transloco }}</small>
+            @if (state() === 'success') {
+            <p-message severity="success">{{ "importExport.export.started" | transloco }}</p-message>
+            } @else if (state() === 'error') {
+            <p-message severity="error">{{ "importExport.export.siteExports.error" | transloco }}</p-message>
             }
+            <p-button
+                styleClass="w-full"
+                icon="pi pi-download"
+                [loading]="busy()"
+                [disabled]="loading() || (account() && !instanceWide() && !accountCounts())"
+                [label]="busy() ? ('common.preparing' | transloco) : ('importExport.export.prepare' | transloco: { format: ('common.exportFormats.' + format()) | transloco })"
+                (onClick)="download()"
+            />
+            } @else { <small>{{ "importExport.export.siteExports.empty" | transloco }}</small> }
         </section>
-    </p-card>
+        @if (team()?.role === 'owner') {
+        <a class="transfer-link" routerLink="/import-export/migration">
+            <i class="pi pi-box transfer-icon" aria-hidden="true"></i>
+            <span><strong>{{ "importExport.tabs.migration" | transloco }}</strong><small>{{ "importExport.migration.intro" | transloco }}</small></span>
+            <i class="pi pi-angle-right" aria-hidden="true"></i>
+        </a>
+        }
+    </aside>
 </section>
+<app-dialog-shell
+    [title]="'importExport.export.confirm' | transloco"
+    [visible]="confirming()"
+    (visibleChange)="confirming.set($event)"
+    [primaryLabel]="'importExport.export.allSites.primaryAction' | transloco"
+    [secondaryLabel]="'common.actions.cancel' | transloco"
+    (primaryAction)="download()"
+>
+    @if (instanceWide()) {
+    <p>{{ "importExport.export.instanceNotice" | transloco }}</p>
+    } @else if (accountCounts(); as counts) {
+    <p>{{ "importExport.export.notice" | transloco: counts }}</p>
+    }
+    <strong class="mt-3 block">{{ filename() }}</strong>
+</app-dialog-shell>

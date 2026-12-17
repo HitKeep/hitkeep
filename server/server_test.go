@@ -99,7 +99,7 @@ func TestCustomTrackingHostLookupLogsOnlyAtHTTPBoundary(t *testing.T) {
 		http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}),
 	).ServeHTTP(recorder, request)
 
-	if count := strings.Count(logs.String(), "Failed to resolve custom tracking request host"); count != 1 {
+	if count := strings.Count(logs.String(), "stage=tracking_host"); count != 1 {
 		t.Fatalf("expected one boundary log, got %d: %s", count, logs.String())
 	}
 }

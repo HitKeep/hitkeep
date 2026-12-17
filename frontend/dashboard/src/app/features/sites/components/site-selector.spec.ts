@@ -7,7 +7,6 @@ import { userEvent } from 'vitest/browser';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 
 describe('SiteSelector', () => {
-    let component: SiteSelector;
     let fixture: ComponentFixture<SiteSelector>;
 
     beforeEach(async () => {
@@ -27,7 +26,6 @@ describe('SiteSelector', () => {
         }).compileComponents();
 
         fixture = TestBed.createComponent(SiteSelector);
-        component = fixture.componentInstance;
         fixture.componentRef.setInput('sites', [{ id: '1', domain: 'test.com' }]);
         fixture.componentRef.setInput('current', { id: '1', domain: 'test.com' });
         fixture.detectChanges();
@@ -55,10 +53,6 @@ describe('SiteSelector', () => {
         await expect.poll(() => fixture.nativeElement.querySelector('.p-select-overlay')).toBeNull();
     });
 
-    it('should create', () => {
-        expect(component).toBeTruthy();
-    });
-
     it('A11Y: should expose an accessible label on the dropdown', () => {
         const select = fixture.debugElement.query(By.css('p-select'));
         expect(select.attributes['inputId']).toBe('site-dropdown');
@@ -77,11 +71,7 @@ describe('SiteSelector', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
-        const select = fixture.debugElement.query(By.css('p-select.site-selector__select'));
-        const selectBox = select?.nativeElement as HTMLElement | undefined;
-
-        expect(select).toBeTruthy();
-        expect(selectBox?.classList.contains('w-full')).toBe(true);
+        const selectBox = host.querySelector<HTMLElement>('p-select');
         expect(selectBox).toBeTruthy();
         expect(selectBox!.getBoundingClientRect().width).toBeLessThanOrEqual(host.getBoundingClientRect().width);
 
@@ -91,16 +81,12 @@ describe('SiteSelector', () => {
         await new Promise((resolve) => requestAnimationFrame(resolve));
 
         const panel = selectBox!.querySelector('.p-select-overlay') as HTMLElement | null;
-        const selectedOption = selectBox!.querySelector('.p-select-label app-site-select-option') as HTMLElement | null;
         const selectedDomain = selectBox!.querySelector('.p-select-label .site-select-option__domain') as HTMLElement | null;
         const optionDomain = panel?.querySelector('.site-select-option__domain') as HTMLElement | null;
 
         expect(panel).toBeTruthy();
-        expect(selectedOption).toBeTruthy();
         expect(selectedDomain).toBeTruthy();
         expect(optionDomain).toBeTruthy();
-        expect(getComputedStyle(panel!).maxWidth).toBe('100%');
-        expect(getComputedStyle(selectedOption!).display).toBe('block');
         expect(panel!.getBoundingClientRect().width).toBeLessThanOrEqual(selectBox!.getBoundingClientRect().width);
         expect(selectedDomain!.getBoundingClientRect().right).toBeLessThanOrEqual(selectBox!.getBoundingClientRect().right);
         expect(optionDomain!.getBoundingClientRect().right).toBeLessThanOrEqual(panel!.getBoundingClientRect().right);

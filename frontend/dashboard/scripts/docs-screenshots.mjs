@@ -60,7 +60,7 @@ const DEMO_ASK_AI_STATUS = {
 const DEMO_SITE_DOMAIN = process.env.HITKEEP_SCREENSHOT_SITE ?? "acme-analytics.io";
 // Full runs must replace the entire owned set; omissions must never sync stale assets.
 const EXPECTED_SCREENSHOTS =
-    `admin-sites-list admin-system-activation admin-system-audit admin-system-operations admin-system-status admin-team-api-clients admin-team-audit admin-team-custom-domains admin-team-members admin-team-overview admin-team-settings analytics-ai-agents-traffic analytics-ai-chatbots analytics-ai-visibility-correlation analytics-ai-visibility analytics-annotations-dialog analytics-annotations analytics-ecommerce event-breakdown analytics-events analytics-funnels analytics-goals analytics-opportunities analytics-search-console-mobile analytics-search-console analytics-search-console-ai analytics-utm analytics-web-vitals-rating-pages analytics-web-vitals dashboard-comparison dashboard-overview dashboard-sites-overview feature-ask-ai-answer feature-ask-ai-budget-selfhost-mobile feature-ask-ai-budget-selfhost feature-ask-ai-empty feature-ask-ai-mobile feature-create-team feature-custom-domain-setup feature-email-reports-mobile feature-email-reports feature-onboarding-checklist feature-report-email-preview feature-share-dashboard feature-shared-table feature-site-tracking feature-site-transfer feature-team-switcher feature-theme-dialog feature-tracking-verifier global_filters global-filters-current-ip-review imports-plausible-events-report imports-plausible-provider imports-plausible-zip-review imports-simple-analytics-upload integration-api-reference integration-google-search-console-mobile integration-google-search-console integration-webhook-deliveries integration-webhook-form integration-webhooks-events integration-webhooks mcp oauth-client-registration oauth-clients oauth-client-details oauth-connected-applications oauth-application-details page-login qr-campaigns-analytics qr-campaigns-editor qr-campaigns-list qr-campaigns-share-links security-2fa-setup security-api-clients security-sso-login security-sso-team-configuration session-expiry-warning settings-profile social-sign-in-providers team-traffic-exclusions-inherited tools-utm-builder wordpress-plugin-oauth-consent`.split(
+    `admin-sites-list admin-system-activation admin-system-audit admin-system-operations admin-system-status admin-team-api-clients admin-team-audit admin-team-custom-domains admin-team-members admin-team-overview admin-team-settings analytics-ai-agents-traffic analytics-ai-chatbots analytics-ai-visibility-correlation analytics-ai-citations-dataforseo analytics-ai-visibility analytics-annotations-dialog analytics-annotations analytics-ecommerce event-breakdown analytics-events analytics-funnels analytics-goals analytics-opportunities analytics-search-console-mobile analytics-search-console analytics-search-console-ai analytics-utm analytics-web-vitals-rating-pages analytics-web-vitals dashboard-comparison dashboard-overview dashboard-sites-overview feature-ask-ai-answer feature-ask-ai-budget-selfhost-mobile feature-ask-ai-budget-selfhost feature-ask-ai-empty feature-ask-ai-mobile feature-create-team feature-custom-domain-setup feature-email-reports-mobile feature-email-reports feature-onboarding-checklist feature-report-email-preview feature-share-dashboard feature-shared-table feature-site-tracking feature-site-transfer feature-team-switcher feature-theme-dialog feature-tracking-verifier global_filters global-filters-current-ip-review imports-plausible-events-report imports-plausible-provider imports-plausible-zip-review imports-simple-analytics-upload integration-dataforseo integration-api-reference integration-google-search-console-mobile integration-google-search-console integration-webhook-deliveries integration-webhook-form integration-webhooks-events integration-webhooks mcp oauth-client-registration oauth-clients oauth-client-details oauth-connected-applications oauth-application-details page-login qr-campaigns-analytics qr-campaigns-editor qr-campaigns-list qr-campaigns-share-links security-2fa-setup security-api-clients security-sso-login security-sso-team-configuration session-expiry-warning settings-profile social-sign-in-providers team-traffic-exclusions-inherited tools-utm-builder wordpress-plugin-oauth-consent`.split(
         /\s+/
     );
 
@@ -395,7 +395,7 @@ async function captureRoute(page, record, slug, path, settle = TABLE_SETTLE) {
     if (path === "/dashboard") {
         await selectRangePreset(page, slug === "dashboard-comparison" ? "7d" : "28d");
         if (slug === "dashboard-comparison") {
-            const comparison = page.locator("app-chart-legend").getByRole("button", { name: /\(prev\.\)/ });
+            const comparison = page.locator("app-chart-legend").getByRole("button", { name: /· Previous$/ });
             await comparison.first().waitFor({ state: "visible" });
             for (const series of await comparison.all()) {
                 if ((await series.getAttribute("aria-pressed")) === "false") await series.click();
@@ -420,8 +420,19 @@ async function captureRoute(page, record, slug, path, settle = TABLE_SETTLE) {
     record(slug, await shoot(page, slug));
 }
 
+async function screenshotData(page, path) {
+    const url = BASE_URL + path;
+    let response = await page.request.get(url);
+    if (response.status() === 429) {
+        await page.waitForTimeout(TABLE_SETTLE);
+        response = await page.request.get(url);
+    }
+    if (!response.ok()) throw new Error(`Read screenshot data ${path}: ${response.status()}`);
+    return response.json();
+}
+
 async function selectSiteByDomain(page, domain = DEMO_SITE_DOMAIN) {
-    const sites = await page.evaluate(async () => (await fetch("/api/sites")).json());
+    const sites = await screenshotData(page, "/api/sites");
     const site = sites.find((site) => site.domain === domain);
     if (!site) throw new Error(`Seeded screenshot site not found: ${domain}`);
     // Reuse the app's persisted selection, as the seeded QR tests do.
@@ -435,19 +446,27 @@ async function selectSiteByDomain(page, domain = DEMO_SITE_DOMAIN) {
         .locator("main > div")
         .first()
         .evaluate((el) => el.scrollTo(0, 0));
-    return true;
+    return site;
+}
+
+// Google may still be finalizing the newest days in the seeded property.
+async function searchConsoleWeek(page) {
+    const site = await selectSiteByDomain(page);
+    const { sync_status } = await screenshotData(page, `/api/sites/${site.id}/integrations/google-search-console`);
+    const last = Date.parse(sync_status.imported_end_date);
+    const day = (offset) => new Date(last - offset * 86400000).toISOString().slice(0, 10);
+    return { from: day(8), to: day(2) };
 }
 
 async function captureSearchConsoleDrilldown(page, record, slug) {
-    await nav(page, "/search-console?tab=performance", CHART_SETTLE);
-    await selectSiteByDomain(page);
-    await selectRangePreset(page, "7d", CHART_SETTLE);
+    const week = await searchConsoleWeek(page);
+    await nav(page, "/search-console?tab=performance&" + new URLSearchParams(week), CHART_SETTLE);
     const drilldown = page.locator('[data-testid="search-console-drilldown"]').first();
     if (!(await drilldown.count())) {
         console.warn("    ! Search Console drilldown not found, skipping screenshot");
         return;
     }
-    await drilldown.evaluate((el) => el.scrollIntoView({ behavior: "instant", block: "start" }));
+    if (page.viewportSize().width === MOBILE_VIEWPORT.width) await drilldown.evaluate((el) => el.scrollIntoView({ behavior: "instant", block: "start" }));
     await page.waitForSelector('[data-testid="search-console-setup-prompt"]', { state: "detached", timeout: 8_000 }).catch(() => {});
     await page
         .getByText(/privacy friendly analytics|self hosted web analytics|cookie free analytics/i)
@@ -461,10 +480,13 @@ async function captureSearchConsoleDrilldown(page, record, slug) {
 }
 
 async function captureSearchConsoleAI(page, record) {
+    const { from, to } = await searchConsoleWeek(page);
     await nav(page, "/search-console?tab=explore", CHART_SETTLE);
-    await selectSiteByDomain(page);
     const report = page.locator("app-search-console-explore");
     await report.getByRole("button", { name: "Google AI", exact: true }).click();
+    await report.locator("#explore-from").fill(from);
+    await report.locator("#explore-to").fill(to);
+    await report.locator("#explore-to").blur();
     await report.getByRole("button", { name: "https://acme-analytics.io/docs", exact: true }).waitFor({ state: "visible" });
     await page.waitForTimeout(CHART_SETTLE);
     record("analytics-search-console-ai", await shoot(page, "analytics-search-console-ai"));
@@ -559,20 +581,24 @@ async function captureAskAI(page, record) {
 }
 
 /** Demo notes relative to today, so the chart always shows the same story in the four-week view. */
-function demoAnnotations() {
+function demoAnnotations(siteId) {
     const day = (daysAgo) => {
         const date = new Date();
         date.setUTCHours(0, 0, 0, 0);
         date.setUTCDate(date.getUTCDate() - daysAgo);
         return date.toISOString();
     };
-    const note = (id, startsAgo, body, endsAgo) => ({ id, site_id: "demo", starts_at: day(startsAgo), ...(endsAgo === undefined ? {} : { ends_at: day(endsAgo) }), body, created_at: day(startsAgo) });
+    const note = (id, startsAgo, body, endsAgo) => ({ id, site_id: siteId, starts_at: day(startsAgo), ...(endsAgo === undefined ? {} : { ends_at: day(endsAgo) }), body, created_at: day(startsAgo) });
     return [note("demo-campaign", 22, "Autumn newsletter campaign", 17), note("demo-pricing", 13, "Launched the new pricing page"), note("demo-outage", 6, "CDN outage (40 min)"), note("demo-launch", 2, "Product Hunt launch")];
 }
 
 async function captureAnnotations(page, record) {
     const pattern = "**/api/sites/*/annotations*";
-    const handler = (route) => (route.request().method() === "GET" ? route.fulfill({ json: demoAnnotations() }) : route.continue());
+    const handler = (route) => {
+        if (route.request().method() !== "GET") return route.continue();
+        const siteId = new URL(route.request().url()).pathname.split("/").at(-2);
+        return route.fulfill({ json: demoAnnotations(siteId) });
+    };
     await page.route(pattern, handler);
     try {
         await nav(page, "/dashboard", CHART_SETTLE);
@@ -597,24 +623,18 @@ async function captureAnnotations(page, record) {
         await page.waitForTimeout(FORM_SETTLE);
         record("analytics-annotations", await shoot(page, "analytics-annotations", { clip }));
 
-        // Drag across a few days to show the range gesture ending in the note dialog.
-        const canvas = chart.locator("canvas").first();
-        const box = await canvas.boundingBox();
-        if (box) {
-            const y = box.y + box.height * 0.55;
-            await page.mouse.move(box.x + box.width * 0.62, y);
-            await page.mouse.down();
-            await page.mouse.move(box.x + box.width * 0.7, y, { steps: 6 });
-            await page.mouse.move(box.x + box.width * 0.76, y, { steps: 6 });
-            await page.mouse.up();
-            const dialog = page.getByRole("dialog");
-            await dialog.waitFor({ state: "visible", timeout: 8_000 });
-            await page.locator("#annotation-body").fill("Spring sale landing page");
-            await page.waitForTimeout(FORM_SETTLE);
-            record("analytics-annotations-dialog", await shoot(page, "analytics-annotations-dialog"));
-            await page.keyboard.press("Escape");
-            await dialog.waitFor({ state: "hidden", timeout: 8_000 }).catch(() => {});
-        }
+        // Dragging zooms the dashboard. Open the note editor from its toolbar.
+        await chart.getByRole("button", { name: "Add note", exact: true }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog.waitFor({ state: "visible", timeout: 8_000 });
+        const campaign = demoAnnotations("demo")[0];
+        await dialog.locator("#annotation-body").fill(campaign.body);
+        await dialog.locator("#annotation-start-date").fill(campaign.starts_at.slice(0, 10));
+        await dialog.locator("#annotation-end-date").fill(campaign.ends_at.slice(0, 10));
+        await page.waitForTimeout(FORM_SETTLE);
+        record("analytics-annotations-dialog", await shoot(page, "analytics-annotations-dialog"));
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden", timeout: 8_000 });
     } finally {
         await page.unroute(pattern, handler);
     }
@@ -704,7 +724,7 @@ function demoTrackingStatus(siteId) {
 }
 
 async function captureSiteSettings(page, record) {
-    const sites = await page.evaluate(async () => (await (await fetch("/api/sites")).json()) ?? []);
+    const sites = await screenshotData(page, "/api/sites");
     const siteId = sites.find((site) => site.domain === DEMO_SITE_DOMAIN)?.id;
     if (!siteId) {
         console.warn(`    ! ${DEMO_SITE_DOMAIN} not found, skipping site settings screenshots`);
@@ -810,6 +830,61 @@ async function captureTeamCustomDomains(page, record) {
     record("admin-team-custom-domains", await shoot(page, "admin-team-custom-domains"));
 }
 
+async function captureDataForSEO(page, record) {
+    const pattern = "**/dataforseo/**";
+    const revision = "fedcba98-7654-4321-8123-000000000001";
+    const market = { location_code: 2840, language_code: "en" };
+    const captured_at = new Date(Date.now() - 3600000).toISOString();
+    const snapshots = [
+        { ...market, captured_at, platform: "google", no_data: false, mentions: 1284, ai_search_volume: 84500 },
+        { ...market, captured_at, platform: "chat_gpt", no_data: false, mentions: 742, ai_search_volume: 51200 }
+    ];
+    const prompts = [
+        { ...market, captured_at, platform: "google", question: "Which analytics tools work without cookies?", ai_search_volume: 3200, cited_url: `https://${DEMO_SITE_DOMAIN}/docs/getting-started`, source_title: "Cookieless analytics" },
+        { ...market, captured_at, platform: "chat_gpt", question: "How do I self-host web analytics?", ai_search_volume: 1840, cited_url: `https://${DEMO_SITE_DOMAIN}/blog`, source_title: "Self-hosting guide" },
+        { ...market, captured_at, platform: "google", question: "How much does privacy-friendly analytics cost?", ai_search_volume: 920, cited_url: `https://${DEMO_SITE_DOMAIN}/pricing`, source_title: "Pricing" }
+    ];
+    const handler = (route) => {
+        const request = route.request();
+        const path = new URL(request.url()).pathname;
+        const team_id = path.split("/")[4];
+        if (path.endsWith("/markets") && request.method() === "POST") {
+            return route.fulfill({ json: { team_id, revision, markets: [{ ...market, location_name: "United States", platforms: ["google", "chat_gpt"] }] } });
+        }
+        // Captures must never start a paid request.
+        if (request.method() !== "GET") return route.abort();
+        if (path.endsWith("/status")) return route.fulfill({ json: { team_id, revision, available: true, connected: true, last_checked_at: captured_at } });
+        if (path.endsWith("/citations")) return route.fulfill({ json: { snapshots, truncated: false } });
+        if (path.endsWith("/prompts")) return route.fulfill({ json: { prompts } });
+        if (path.endsWith("/keyword-volume")) return route.fulfill({ json: { items: [] } });
+        return route.abort();
+    };
+    const viewport = page.viewportSize();
+    await page.route(pattern, handler);
+    try {
+        await selectSiteByDomain(page);
+        await nav(page, "/integration/dataforseo");
+        await page.getByTestId("dataforseo-market-select").click();
+        const marketOption = page.getByRole("option", { name: /United States/ });
+        await marketOption.click();
+        await marketOption.waitFor({ state: "hidden" });
+        await page.getByRole("radio", { name: "Google AI Overviews" }).check();
+        await page.getByRole("button", { name: "Review paid lookup" }).waitFor({ state: "visible" });
+        await page.waitForTimeout(FORM_SETTLE);
+        record("integration-dataforseo", await shoot(page, "integration-dataforseo"));
+        await page.setViewportSize({ width: 1440, height: 960 });
+        await nav(page, "/ai-agents", CHART_SETTLE);
+        await selectRangePreset(page, "28d");
+        await page.getByTestId("ai-agents-cited-prompts").getByText(prompts[0].question).waitFor({ state: "visible" });
+        await page.getByTestId("ai-agents-dataforseo-citations").evaluate((el) => el.scrollIntoView({ behavior: "instant", block: "end" }));
+        await page.waitForTimeout(TABLE_SETTLE);
+        record("analytics-ai-citations-dataforseo", await shoot(page, "analytics-ai-citations-dataforseo"));
+    } finally {
+        await page.unroute(pattern, handler);
+        await page.setViewportSize(viewport);
+    }
+}
+
 // Provider-dependent states use explicit synthetic API fixtures, as in seeded e2e.
 async function captureAdditionalScreenshots(page, record) {
     const attempt = async (slug, capture) => {
@@ -821,6 +896,7 @@ async function captureAdditionalScreenshots(page, record) {
         }
     };
     const route = (slug, path) => attempt(slug, () => captureRoute(page, record, slug, path, CHART_SETTLE));
+    await attempt("integration-dataforseo", () => captureDataForSEO(page, record));
     await route("dashboard-sites-overview", "/overview");
     await route("mcp", "/integration/assistants");
     await attempt("security-sso-team-configuration", async () => {
@@ -831,7 +907,7 @@ async function captureAdditionalScreenshots(page, record) {
         record("security-sso-team-configuration", await shoot(page, "security-sso-team-configuration", { fullPage: true }));
     });
     await attempt("feature-share-dashboard", async () => {
-        const sites = await (await page.request.get(`${BASE_URL}/api/sites`)).json();
+        const sites = await screenshotData(page, "/api/sites");
         const site = sites.find((site) => site.domain === DEMO_SITE_DOMAIN);
         await captureRoute(page, record, "feature-share-dashboard", `/sites/${site.id}/settings/share`);
     });
@@ -1047,11 +1123,14 @@ async function captureImportScreenshots(page, record, attempt) {
     });
     await attempt("imports-plausible-zip-review", async () => {
         const previousRange = await page.evaluate(() => localStorage.getItem("hitkeep.reportRange"));
-        const site = await page.evaluate(async (domain) => {
-            const response = await fetch("/api/sites", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domain }) });
-            if (!response.ok) throw new Error(`Create synthetic import site: ${response.status}`);
-            return response.json();
-        }, `screenshot-import-${Date.now()}.example.test`);
+        const site = await page.evaluate(
+            async (domain) => {
+                const response = await fetch("/api/sites", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domain }) });
+                if (!response.ok) throw new Error(`Create synthetic import site: ${response.status}`);
+                return response.json();
+            },
+            `shop-${Date.now().toString(36)}.test`
+        );
         try {
             const fixtureDir = resolve("tests/fixtures/imports/plausible");
             const files = readdirSync(fixtureDir, { recursive: true }).filter((file) => file.endsWith(".csv"));
@@ -1066,32 +1145,32 @@ async function captureImportScreenshots(page, record, attempt) {
             await page.getByText("Validation manifest", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
             if (!(await page.locator(".imports-manifest-grid").innerText()).includes("16")) throw new Error("Import fixture validation did not accept 16 rows");
             record("imports-plausible-zip-review", await shoot(page, "imports-plausible-zip-review", { fullPage: true }));
-            await page.getByRole("button", { name: /start import/i }).click();
-            await page.getByText("Import completed.", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+            await page.getByRole("button", { name: "Import about 16 rows" }).click();
+            await page.getByText("Import completed.").waitFor({ state: "visible", timeout: 30_000 });
             // Keep the checked-in fixture's exact dates independent of the current year.
             await page.evaluate(() => localStorage.setItem("hitkeep.reportRange", JSON.stringify({ value: "custom", customRange: ["2026-04-02T00:00:00Z", "2026-05-01T00:00:00Z"] })));
             await nav(page, "/events", CHART_SETTLE);
-            await selectVisibleOptionMatching(page, "#event-name-select", /outbound_click/);
-            const total = await page.evaluate(async (siteId) => {
-                const rows = await (await fetch(`/api/sites/${siteId}/events/timeseries?from=2026-04-02T00%3A00%3A00Z&to=2026-05-01T00%3A00%3A00Z&event_name=outbound_click`)).json();
-                return rows.reduce((sum, row) => sum + row.count, 0);
-            }, site.id);
-            if (total !== 3) throw new Error(`Imported fixture should contain three outbound clicks, got ${total}`);
+            if (!(await selectVisibleOptionMatching(page, "#event-name-select", /outbound_click/))) throw new Error("Imported event missing from the report");
             await page.waitForTimeout(CHART_SETTLE);
+            const rows = await screenshotData(page, `/api/sites/${site.id}/events/timeseries?from=2026-04-02T00%3A00%3A00Z&to=2026-05-01T00%3A00%3A00Z&event_name=outbound_click`);
+            const total = rows.reduce((sum, row) => sum + row.count, 0);
+            if (total !== 3) throw new Error(`Imported fixture should contain three outbound clicks, got ${total}`);
             record("imports-plausible-events-report", await shoot(page, "imports-plausible-events-report"));
         } finally {
-            await page.evaluate(async (siteId) => {
-                const imports = await (await fetch(`/api/sites/${siteId}/imports`)).json();
-                for (const job of imports.imports || []) {
-                    const response = await fetch(`/api/sites/${siteId}/imports/${job.id}`, { method: "DELETE" });
-                    if (!response.ok) throw new Error(`Cleanup synthetic import: ${response.status}`);
-                }
-                const deleted = await fetch(`/api/sites/${siteId}`, { method: "DELETE" });
-                if (!deleted.ok) throw new Error(`Cleanup synthetic import site: ${deleted.status}`);
-            }, site.id);
             await page.evaluate((range) => (range === null ? localStorage.removeItem("hitkeep.reportRange") : localStorage.setItem("hitkeep.reportRange", range)), previousRange);
-            await nav(page, "/dashboard");
             await selectSiteByDomain(page);
+            const imports = await screenshotData(page, `/api/sites/${site.id}/imports`);
+            await page.evaluate(
+                async ({ siteId, imports }) => {
+                    for (const job of imports.imports || []) {
+                        const response = await fetch(`/api/sites/${siteId}/imports/${job.id}`, { method: "DELETE" });
+                        if (!response.ok) throw new Error(`Cleanup synthetic import: ${response.status}`);
+                    }
+                    const deleted = await fetch(`/api/sites/${siteId}`, { method: "DELETE" });
+                    if (!deleted.ok) throw new Error(`Cleanup synthetic import site: ${deleted.status}`);
+                },
+                { siteId: site.id, imports }
+            );
         }
     });
 }
@@ -1147,6 +1226,9 @@ async function run() {
             await captureAnnotations(page, record);
         } else if (SCREENSHOT_TARGET === "release") {
             console.log("  Release highlights:");
+            await captureDataForSEO(page, record);
+            await captureSearchConsoleDrilldown(page, record, "analytics-search-console");
+            await captureSearchConsoleAI(page, record);
             await captureAnnotations(page, record);
             await captureReportEmailPreview(page, record);
             await captureThemeDialog(page, record);
@@ -1368,6 +1450,7 @@ async function run() {
                 target: SCREENSHOT_TARGET,
                 fixtures: [
                     "seeded synthetic analytics",
+                    "DataForSEO connection, citations and prompts",
                     "Ask AI deterministic SSE and budget state",
                     "annotations",
                     "tracking verifier",

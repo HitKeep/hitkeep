@@ -63,6 +63,36 @@
     <p class="text-muted-color">{{ 'searchConsole.landings.timing' | transloco }}</p>
     @if (goal()) {
     <p class="text-muted-color">{{ 'searchConsole.landings.goalRule' | transloco }}</p>
+    } @if (matchedCitedPrompts().length) {
+    <section class="grid gap-2 rounded-lg border border-surface bg-emphasis/25 p-3" data-testid="explore-landings-cited-prompts">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="m-0 text-sm font-semibold">{{ 'integration.dataforseo.landings.citedTitle' | transloco: { count: matchedCitedPrompts().length } }}</h3>
+            @if (pathname(); as pagePath) {
+            <a pButton routerLink="/ai-agents" [queryParams]="{ filter: 'path:' + pagePath }" size="small" severity="secondary" [text]="true">
+                <span pButtonLabel>{{ 'nav.aiAgents' | transloco }}</span>
+                <i pButtonIcon class="pi pi-arrow-right" aria-hidden="true"></i>
+            </a>
+            }
+        </div>
+        <ul class="m-0 list-none divide-y divide-surface-200 dark:divide-surface-700 p-0 text-sm">
+            @for (prompt of matchedCitedPrompts(); track prompt.captured_at + ':' + prompt.platform + ':' + prompt.question) {
+            <li class="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
+                <div class="grid min-w-0 flex-1 gap-1">
+                    <span class="font-medium">{{ prompt.question }}</span>
+                    <div>
+                        <p-tag severity="secondary">
+                            <span class="inline-flex items-center gap-1">
+                                <img [src]="prompt.platform === 'google' ? 'icons/social-auth/google.svg' : 'icons/brands/openai.svg'" class="size-3 shrink-0 object-contain" width="12" height="12" alt="" draggable="false" />
+                                <span>{{ (prompt.platform === 'google' ? 'integration.dataforseo.markets.google' : 'integration.dataforseo.markets.chatGPT') | transloco }}</span>
+                            </span>
+                        </p-tag>
+                    </div>
+                </div>
+                <span class="shrink-0 font-semibold tabular-nums">{{ formats().count.format(prompt.ai_search_volume) }}</span>
+            </li>
+            }
+        </ul>
+    </section>
     } } @else {
     <p role="status">{{ 'common.loading' | transloco }}</p>
     }

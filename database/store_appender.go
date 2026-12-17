@@ -25,7 +25,7 @@ func (s *Store) withAppenderColumns(ctx context.Context, table string, columns [
 
 // withAppenderTransaction keeps the native appender and accompanying SQL on one connection and commit.
 func (s *Store) withAppenderTransaction(ctx context.Context, table string, columns []string, appendRows func(rowAppender) error, write func(*sql.Tx) error) error {
-	return s.WithDuckDBSession(ctx, DuckDBSessionOptions{}, func(conn *sql.Conn) error {
+	attempt := func(conn *sql.Conn) error {
 		tx, err := conn.BeginTx(ctx, nil)
 		if err != nil {
 			return err
@@ -38,6 +38,9 @@ func (s *Store) withAppenderTransaction(ctx context.Context, table string, colum
 			return err
 		}
 		return tx.Commit()
+	}
+	return retryDuckDBConflict(ctx, func() error {
+		return s.WithDuckDBSession(ctx, DuckDBSessionOptions{}, attempt)
 	})
 }
 

@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import { Observable } from 'rxjs';
-import { TakeoutExportFormat } from '@core/export/export-formats';
+import { takeoutExtension, TakeoutExportFormat } from '@core/export/export-formats';
 import { QRCode, QRCodeAsset, QRCodeOpenSeriesPoint, QRCodeRequest, QRCodeShareLink, QRCodeSummary } from '@models/analytics.types';
 import { TakeoutDownloadService } from '@services/takeout-download.service';
 
@@ -88,11 +88,11 @@ export class QRCodesService {
     }
 
     downloadTakeout(siteID: string, qr: QRCode, format: TakeoutExportFormat, siteDomain?: string): Observable<string> {
-        return this.takeout.downloadFromUrl(`/api/sites/${siteID}/qr-codes/${qr.id}/takeout?format=${format}`, `${qrExportFilename(siteDomain, qr.name, 'analytics')}.${format}`);
+        return this.takeout.downloadFromUrl(`/api/sites/${siteID}/qr-codes/${qr.id}/takeout?format=${format}`, `${qrExportFilename(siteDomain, qr.name, 'analytics')}.${takeoutExtension(format)}`);
     }
 
     downloadQRShareTakeout(token: string, qr: QRCode, format: TakeoutExportFormat): Observable<string> {
-        return this.takeout.downloadFromUrl(`/api/qr-share/${token}/qr-code/takeout?format=${format}`, `${qrExportFilename(undefined, qr.name, 'analytics')}.${format}`);
+        return this.takeout.downloadFromUrl(`/api/qr-share/${token}/qr-code/takeout?format=${format}`, `${qrExportFilename(undefined, qr.name, 'analytics')}.${takeoutExtension(format)}`);
     }
 
     private rangeParams(from?: string, to?: string): HttpParams {

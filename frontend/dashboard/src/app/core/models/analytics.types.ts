@@ -1,3 +1,4 @@
+import type { TakeoutExportFormat } from '@core/export/export-formats';
 import { type FilterRule } from '@core/analytics/filter-rules';
 import type { TeamRole } from '@core/access/capabilities';
 export type { TeamRole } from '@core/access/capabilities';
@@ -43,6 +44,7 @@ export interface SiteTrackingDomainOptions {
 }
 
 export interface Team {
+    sso_required?: boolean;
     id: string;
     name: string;
     logo_url: string;
@@ -79,6 +81,8 @@ export interface TeamPlan {
 }
 
 export interface TeamSSOConfig {
+    required_from?: string;
+    verification_txt?: string;
     provider_type: 'oidc';
     issuer_url: string;
     client_id: string;
@@ -118,6 +122,7 @@ export interface UserTeamsResponse {
 }
 
 export interface TeamMember {
+    sso_status?: 'linked' | 'pending' | 'outside_domain' | 'recovery';
     id: string;
     user_id: string;
     email: string;
@@ -893,7 +898,7 @@ export interface AskAIAction {
     type: 'navigate' | 'download_export';
     label: string;
     target: string;
-    format?: 'xlsx' | 'json' | 'csv' | 'ndjson';
+    format?: TakeoutExportFormat;
 }
 
 export interface CloudStatus {

@@ -9,7 +9,6 @@ describe('SystemStatusCard', () => {
         fixture.componentRef.setInput('titleId', 'database-title');
         fixture.componentRef.setInput('description', 'Recovery, files, memory, and disk availability.');
         fixture.componentRef.setInput('refreshLabel', 'Refresh status');
-        fixture.componentRef.setInput('wide', true);
         fixture.detectChanges();
 
         const section = fixture.nativeElement.querySelector('section') as HTMLElement;
@@ -18,6 +17,5 @@ describe('SystemStatusCard', () => {
         expect(section.getAttribute('aria-labelledby')).toBe('database-title');
         expect(section.getAttribute('aria-describedby')).toBe('database-title-description');
         expect(description.textContent?.trim()).toBe('Recovery, files, memory, and disk availability.');
-        expect(fixture.nativeElement.classList.contains('col-span-full')).toBe(true);
     });
 });

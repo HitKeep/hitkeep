@@ -4,12 +4,12 @@ import { NavigationExtras, RedirectCommand, Router } from '@angular/router';
 
 import { browserBasePath } from '@core/interceptors/base-path.interceptor';
 
-export type SessionEndReason = 'signed-out' | 'session-ended';
+export type SessionEndReason = 'signed-out' | 'session-ended' | 'sso-required';
 
 export const SESSION_END_STATE_KEY = 'sessionEnd';
 export const SESSION_END_STATE_VERSION = 1;
 
-const SESSION_END_REASONS = ['signed-out', 'session-ended'] as const;
+const SESSION_END_REASONS = ['signed-out', 'session-ended', 'sso-required'] as const;
 
 export interface SessionEndNavigationState {
     version: typeof SESSION_END_STATE_VERSION;
@@ -39,7 +39,7 @@ export class SessionEndNavigationService {
     navigateToLogin(reason: SessionEndReason, returnUrl?: string): void {
         if (this.navigationPending) return;
 
-        const target = reason === 'session-ended' ? (returnUrl ?? resolveCurrentReturnUrl(this.router, browserBasePath(this.document))) : undefined;
+        const target = reason !== 'signed-out' ? (returnUrl ?? resolveCurrentReturnUrl(this.router, browserBasePath(this.document))) : undefined;
         if (target && !shouldRedirectAfterUnauthorized(target)) return;
 
         this.navigationPending = true;
@@ -115,7 +115,7 @@ function hasOnlyKeys(value: unknown, expectedKeys: readonly string[]): value is 
 function sessionEndNavigationExtras(reason: SessionEndReason, returnUrl?: string): NavigationExtras {
     const target = sanitizeSessionEndReturnUrl(returnUrl ?? '/dashboard');
     return {
-        ...(reason === 'session-ended' && { queryParams: { returnUrl: target, ...(target.split(/[?#]/, 1)[0] === '/oauth/consent' ? { oauth: '1' } : {}) } }),
+        ...(reason !== 'signed-out' && { queryParams: { returnUrl: target, ...(reason === 'sso-required' ? { method: 'sso' } : {}), ...(target.split(/[?#]/, 1)[0] === '/oauth/consent' ? { oauth: '1' } : {}) } }),
         replaceUrl: true,
         state: { [SESSION_END_STATE_KEY]: createSessionEndState(reason) }
     };

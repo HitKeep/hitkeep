@@ -105,6 +105,10 @@ type Config struct {
 	GoogleSearchConsoleClientSecret string `env:"HITKEEP_GOOGLE_SEARCH_CONSOLE_CLIENT_SECRET" default:"" desc:"Google Search Console OAuth client secret" sensitive:"redact"`
 	GoogleSearchConsoleRedirectURL  string `env:"HITKEEP_GOOGLE_SEARCH_CONSOLE_REDIRECT_URL"  default:"" desc:"Google Search Console OAuth callback URL override" sensitive:"url"`
 
+	GoogleAnalyticsClientID     string `env:"HITKEEP_GOOGLE_ANALYTICS_CLIENT_ID"     default:"" desc:"Google Analytics (GA4) OAuth client ID (defaults to Google Search Console OAuth client when unset)"`
+	GoogleAnalyticsClientSecret string `env:"HITKEEP_GOOGLE_ANALYTICS_CLIENT_SECRET" default:"" desc:"Google Analytics (GA4) OAuth client secret (defaults to Google Search Console OAuth client when unset)" sensitive:"redact"`
+	GoogleAnalyticsRedirectURL  string `env:"HITKEEP_GOOGLE_ANALYTICS_REDIRECT_URL"  default:"" desc:"Google Analytics (GA4) OAuth callback URL override" sensitive:"url"`
+
 	BackupPath            string `env:"HITKEEP_BACKUP_PATH"      default:""   desc:"Backup snapshot destination (local directory or s3://); live databases remain on the local data path" sensitive:"url"`
 	BackupIntervalMinutes int    `env:"HITKEEP_BACKUP_INTERVAL"  default:"60" desc:"Minutes between backups"`
 	BackupRetentionCount  int    `env:"HITKEEP_BACKUP_RETENTION" default:"24" desc:"Number of backup snapshots to keep"`
@@ -173,6 +177,22 @@ type Config struct {
 	Version          string
 	trustedProxyNets []netip.Prefix
 	generatedJWTKey  bool
+}
+
+// GoogleAnalyticsOAuthCredentials returns the configured GA4 OAuth client pair,
+// falling back to the Google Search Console OAuth client when dedicated GA4
+// credentials are not set.
+func (c *Config) GoogleAnalyticsOAuthCredentials() (string, string) {
+	if c == nil {
+		return "", ""
+	}
+	if id, secret := strings.TrimSpace(c.GoogleAnalyticsClientID), strings.TrimSpace(c.GoogleAnalyticsClientSecret); id != "" && secret != "" {
+		return id, secret
+	}
+	if id, secret := strings.TrimSpace(c.GoogleSearchConsoleClientID), strings.TrimSpace(c.GoogleSearchConsoleClientSecret); id != "" && secret != "" {
+		return id, secret
+	}
+	return "", ""
 }
 
 // PersistentJWTSecret excludes startup-generated keys and short secrets from

@@ -434,7 +434,8 @@ func (h *handler) handleExtendSession() http.HandlerFunc {
 			return
 		}
 		duration := h.ctx.Config.AuthSessionDuration()
-		token, expiresAt, err := authcore.GenerateTokenWithDuration(h.ctx.Config.JWTSecret, h.ctx.Config.PublicURL, userID, duration)
+		session, _ := r.Context().Value(shared.AuthSessionKey).(shared.AuthSessionContext)
+		token, expiresAt, err := authcore.GenerateSessionToken(h.ctx.Config.JWTSecret, h.ctx.Config.PublicURL, userID, duration, session.SSO)
 		if err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to extend auth session", "error", err, "user_id", userID)
 			http.Error(w, "Internal server error", http.StatusInternalServerError)

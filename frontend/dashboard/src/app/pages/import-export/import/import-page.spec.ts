@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
+import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { SiteService } from '@features/sites/services/site.service';
 import { PermissionService } from '@services/permission.service';
@@ -48,7 +49,7 @@ describe('Import manager', () => {
                     preloadLangs: true
                 })
             ],
-            providers: [provideHttpClient(), provideHttpClientTesting(), provideTranslocoLocale({ langToLocaleMapping: { en: 'en-US' } })]
+            providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), provideTranslocoLocale({ langToLocaleMapping: { en: 'en-US' } })]
         }).compileComponents();
         http = TestBed.inject(HttpTestingController);
         sites = TestBed.inject(SiteService);
@@ -97,8 +98,11 @@ describe('Import manager', () => {
         http.expectOne(base + '/importers').flush([ga4, { key, name, accepted_extensions: extensions, capabilities: [] }]);
         http.expectOne(base + '/imports').flush({ imports: [] });
         await fixture.whenStable();
-        page.querySelector<HTMLButtonElement>(`button[aria-label="Select ${name} importer"]`)!.click();
+        const option = page.querySelector<HTMLButtonElement>(`button[aria-label="Select ${name} importer"]`)!;
+        expect(option.querySelector('img')?.getAttribute('src')).toBe(`icons/importers/${key}.svg`);
+        option.click();
         await fixture.whenStable();
+        expect(page.querySelector('.imports-upload-toolbar img')?.getAttribute('src')).toBe(`icons/importers/${key}.svg`);
         const picker = page.querySelector<HTMLInputElement>('input[type=file]')!;
         expect(picker.multiple).toBe(true);
         expect(picker.accept).toBe(extensions.join(','));
@@ -107,12 +111,14 @@ describe('Import manager', () => {
         expect(page.textContent).not.toContain(GA4_FILENAME);
     });
 
-    async function selectGa4() {
+    async function selectGa4(oauth = { configured: true, connected: false }) {
         TestBed.tick();
         http.expectOne(base + '/importers').flush([ga4]);
         http.expectOne(base + '/imports').flush({ imports: [] });
         await fixture.whenStable();
         page.querySelector<HTMLButtonElement>('.imports-provider-option')!.click();
+        await fixture.whenStable();
+        http.expectOne(base + '/imports/ga4/oauth/status').flush(oauth);
         await fixture.whenStable();
     }
 
@@ -127,15 +133,45 @@ describe('Import manager', () => {
     });
 
     it('shows a single snapshot picker, local preview and export instructions and a key warning', async () => {
-        await selectGa4();
+        await selectGa4({ configured: true, connected: false });
         const input = page.querySelector<HTMLInputElement>('input[type=file]')!;
         expect(input.multiple).toBe(false);
         expect(input.accept).toBe('.json');
+        expect(page.querySelector('[data-testid="ga4-oauth-connect"]')).not.toBeNull();
+        expect(page.querySelector('[data-testid="ga4-copy-agent-prompt"]')).not.toBeNull();
         expect(page.textContent).toContain('hitkeep import ga4-preview');
         expect(page.textContent).toContain('--export-dir DIR');
         expect(page.textContent).toContain('Never upload your Google key file');
         expect(page.textContent).toContain(en.imports.ga4.takeout);
         expect(page.querySelector('a')?.href).toBe('https://hitkeep.com/guides/data/import-ga4/');
+        expect(page.querySelector('a')?.closest('details')).toBeNull();
+    });
+
+    it('loads GA4 properties and runs a direct OAuth import when Google is connected', async () => {
+        await selectGa4({ configured: true, connected: true });
+        http.expectOne(base + '/imports/ga4/oauth/properties').flush({
+            properties: [{ property_id: '987654', display_name: 'Acme Web', account_name: 'Acme' }]
+        });
+        await fixture.whenStable();
+        fixture.componentInstance['onGa4PropertySelected']('987654');
+        http.expectOne(base + '/imports/ga4/oauth/properties/987654/streams').flush({
+            property_id: '987654',
+            display_name: 'Acme Web',
+            time_zone: 'UTC',
+            streams: [{ stream_id: '123456', display_name: 'Main', default_uri: 'https://example.org', host: 'example.org' }]
+        });
+        await fixture.whenStable();
+        expect(fixture.componentInstance['ga4SelectedHost']()).toBe('example.org');
+
+        const pending = fixture.componentInstance['runGa4OAuthImport']();
+        const post = http.expectOne({ method: 'POST', url: base + '/imports/ga4/oauth/import' });
+        expect(post.request.body).toMatchObject({ property_id: '987654', host: 'example.org' });
+        const completedJob = { ...job, status: 'completed', rows_imported: 14, manifest: { ...job.manifest, overlap: { policy: 'skip_native_day', native_traffic_days: 0 } } };
+        post.flush(completedJob);
+        await pending;
+        http.expectOne(base + '/imports').flush({ imports: [completedJob] });
+        await fixture.whenStable();
+        expect(fixture.componentInstance['currentJob']()?.status).toBe('completed');
     });
 
     it('refuses renamed keys, extra fields, wrong reports and invalid selections before any upload request', async () => {
@@ -383,6 +419,7 @@ describe('Import manager', () => {
         { source: 'history row', selector: '[data-testid="ga4-open"]' },
         { source: 'conflict notice', selector: 'p-message button' }
     ])('returns focus to the $source when closing a GA4 series', async ({ selector }) => {
+        fixture.componentRef.setInput('historyOnly', selector.includes('ga4-open'));
         TestBed.tick();
         http.expectOne(base + '/importers').flush([ga4]);
         http.expectOne(base + '/imports').flush({ imports: [{ ...job, status: 'completed', rows_imported: 1 }] });
@@ -400,19 +437,23 @@ describe('Import manager', () => {
     });
 
     it('reopens only completed GA4 imports and drops the open series when changing teams', async () => {
+        fixture.componentRef.setInput('historyOnly', true);
         TestBed.tick();
         http.expectOne(base + '/importers').flush([ga4]);
         const complete = { ...job, status: 'completed', rows_imported: 1 };
         http.expectOne(base + '/imports').flush({
-            imports: [complete, { ...job, id: 'pending' }, { ...complete, id: 'other', provider: 'simpleanalytics' }, { ...complete, id: 'foreign', site_id: 'b' }]
+            imports: [complete, { ...complete, id: 'direct', manifest: { overlap: { policy: 'skip_native_day' } } }, { ...job, id: 'pending' }, { ...complete, id: 'other', provider: 'simpleanalytics' }, { ...complete, id: 'foreign', site_id: 'b' }]
         });
         await fixture.whenStable();
         const open = page.querySelectorAll<HTMLButtonElement>('app-table button[data-testid="ga4-open"]');
         expect(open).toHaveLength(1);
+        expect(page.querySelector('[data-row-key="direct"]')?.textContent).not.toContain(en.imports.ga4.days);
         expect(open[0].textContent).toContain(en.imports.ga4.originalRange.replace('{{range}}', '2026-04-01 – 2026-04-01'));
         expect(page.querySelector('[data-row-key="pending"] td')?.textContent?.trim()).toBe(en.imports.ga4.title);
         expect(page.querySelector('[data-row-key="pending"]')?.textContent).toContain(`${en.imports.ga4.days} · 0`);
         expect(page.querySelector('[data-row-key="other"] td')?.textContent?.trim()).toBe('simpleanalytics');
+        expect(page.querySelector('[data-row-key="pending"] a')?.getAttribute('href')).toBe('/import-export/import?job=pending');
+        expect(page.querySelector('[data-row-key="other"] a')?.getAttribute('href')).toBe('/import-export/import?job=other');
         open[0].click();
         TestBed.tick();
         const read = http.expectOne(base + '/imports/batch/ga4-views');
@@ -492,6 +533,8 @@ describe('Import manager', () => {
         await fixture.whenStable();
         expect(page.textContent).toContain(en.imports.ga4.dateConflict.replace('{{id}}', conflictId).replace('{{date}}', conflict.conflicting_date));
         expect(page.textContent).not.toContain('internal details');
+        fixture.componentRef.setInput('historyOnly', true);
+        await fixture.whenStable();
         const remove = page.querySelector<HTMLButtonElement>(`button[aria-label="Delete GA4 import ${conflictId}"]`)!;
         const dialog = () => document.body.querySelector<HTMLElement>('[role="alertdialog"]')!;
         const action = (label: string) =>
@@ -535,6 +578,8 @@ describe('Import manager', () => {
     it('invalidates a pending deletion without moving focus to the next site’s history', async () => {
         await reviewGa4();
         const target = fixture.componentInstance['history']()[0];
+        fixture.componentRef.setInput('historyOnly', true);
+        await fixture.whenStable();
         const focus = vi.spyOn(page.querySelector<HTMLElement>('#imports-history-title')!, 'focus');
         page.querySelector<HTMLButtonElement>('button[aria-label="Delete GA4 import batch"]')!.click();
         await fixture.whenStable();

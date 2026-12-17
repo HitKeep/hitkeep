@@ -30,6 +30,7 @@ type SearchConsoleV2RefreshStatus struct {
 	Generation      uuid.UUID  `json:"generation,omitzero"`
 	StartDate       *DateOnly  `json:"start_date,omitempty"`
 	EndDate         *DateOnly  `json:"end_date,omitempty"`
+	Scheduled       bool       `json:"scheduled,omitempty"`
 	CompletedCells  int        `json:"completed_cells"`
 	TotalCells      int        `json:"total_cells"`
 	ErrorCategory   string     `json:"error_category,omitempty"`

@@ -70,7 +70,6 @@ class FakeAskAIService {
 class LayoutTitleProbe {}
 
 describe('MainLayout', () => {
-    let component: MainLayout;
     let fixture: ComponentFixture<MainLayout>;
     let httpMock: HttpTestingController;
     let bootstrap: DashboardBootstrapService;
@@ -199,7 +198,6 @@ describe('MainLayout', () => {
         }).compileComponents();
 
         fixture = TestBed.createComponent(MainLayout);
-        component = fixture.componentInstance;
         httpMock = TestBed.inject(HttpTestingController);
         bootstrap = TestBed.inject(DashboardBootstrapService);
         layoutContext = fixture.debugElement.injector.get(MainLayoutContextService);
@@ -351,10 +349,6 @@ describe('MainLayout', () => {
         handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', code: 'ArrowLeft', bubbles: true }));
         handle.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowLeft', code: 'ArrowLeft', bubbles: true }));
         expect(layoutContext.sidebarWidthPx()).toBe(240);
-    });
-
-    it('should create', () => {
-        expect(component).toBeTruthy();
     });
 
     it('renders and dismisses one-shot navigation feedback', () => {

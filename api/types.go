@@ -385,15 +385,16 @@ type GoogleSearchConsoleSyncStatus struct {
 }
 
 type SearchConsoleReportParams struct {
-	SiteID      uuid.UUID
-	PropertyURI string
-	Start       time.Time
-	End         time.Time
-	Page        string
-	Path        string
-	Country     string
-	Device      string
-	Limit       int
+	MappingRevision uuid.UUID
+	SiteID          uuid.UUID
+	PropertyURI     string
+	Start           time.Time
+	End             time.Time
+	Page            string
+	Path            string
+	Country         string
+	Device          string
+	Limit           int
 }
 
 type SearchConsoleOverview struct {
@@ -658,9 +659,11 @@ type UserProfile struct {
 }
 
 type UserPreferences struct {
-	OnboardingIntent      *string    `json:"onboarding_intent,omitempty"`
-	DefaultLocale         string     `json:"default_locale"`
-	DismissedOnboardingAt *time.Time `json:"dismissed_onboarding_at,omitempty"`
+	OnboardingIntent      *string                   `json:"onboarding_intent,omitempty"`
+	DefaultLocale         string                    `json:"default_locale"`
+	DismissedOnboardingAt *time.Time                `json:"dismissed_onboarding_at,omitempty"`
+	MetricCardOrders      map[string][]string       `json:"metric_card_orders,omitempty"`
+	MetricCardSpans       map[string]map[string]int `json:"metric_card_spans,omitempty"`
 }
 
 type UserTeamsResponse struct {
@@ -1687,6 +1690,7 @@ type SiteMember struct {
 }
 
 type Team struct {
+	SSORequired  bool              `json:"sso_required,omitzero"`
 	ID           uuid.UUID         `json:"id"`
 	Name         string            `json:"name"`
 	LogoURL      string            `json:"logo_url"`
@@ -1723,21 +1727,24 @@ type TeamPlan struct {
 }
 
 type TeamSSOConfig struct {
-	ProviderType           string    `json:"provider_type"`
-	IssuerURL              string    `json:"issuer_url"`
-	ClientID               string    `json:"client_id"`
-	ClientSecretConfigured bool      `json:"client_secret_configured"`
-	AllowedDomains         []string  `json:"allowed_domains"`
-	EmailClaim             string    `json:"email_claim"`
-	DisplayNameClaim       string    `json:"display_name_claim"`
-	AutoProvision          bool      `json:"auto_provision"`
-	Enabled                bool      `json:"enabled"`
-	CallbackURL            string    `json:"callback_url"`
-	UpdatedAt              time.Time `json:"updated_at"`
+	RequiredFrom           *time.Time `json:"required_from,omitempty"`
+	VerificationTXT        string     `json:"verification_txt,omitempty"`
+	ProviderType           string     `json:"provider_type"`
+	IssuerURL              string     `json:"issuer_url"`
+	ClientID               string     `json:"client_id"`
+	ClientSecretConfigured bool       `json:"client_secret_configured"`
+	AllowedDomains         []string   `json:"allowed_domains"`
+	EmailClaim             string     `json:"email_claim"`
+	DisplayNameClaim       string     `json:"display_name_claim"`
+	AutoProvision          bool       `json:"auto_provision"`
+	Enabled                bool       `json:"enabled"`
+	CallbackURL            string     `json:"callback_url"`
+	UpdatedAt              time.Time  `json:"updated_at"`
 }
 
 type SSOAvailability struct {
-	Enabled bool `json:"enabled"`
+	Enabled  bool `json:"enabled"`
+	Required bool `json:"required,omitzero"`
 }
 
 type SSOStartResponse struct {
@@ -1778,11 +1785,12 @@ type CloudStatus struct {
 }
 
 type TeamMember struct {
-	ID      uuid.UUID `json:"id"`
-	UserID  uuid.UUID `json:"user_id"`
-	Email   string    `json:"email"`
-	Role    string    `json:"role"`
-	AddedAt time.Time `json:"added_at"`
+	SSOStatus string    `json:"sso_status,omitempty"`
+	ID        uuid.UUID `json:"id"`
+	UserID    uuid.UUID `json:"user_id"`
+	Email     string    `json:"email"`
+	Role      string    `json:"role"`
+	AddedAt   time.Time `json:"added_at"`
 }
 
 type TeamInvite struct {

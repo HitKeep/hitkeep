@@ -237,8 +237,7 @@ func (h *handler) handleGetSiteStatsReport(breakdown bool) http.HandlerFunc {
 
 		analyticsStore, err := h.ctx.AnalyticsStore(r.Context(), siteID)
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to resolve analytics store", "error", err, "site_id", siteID)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			shared.InternalError(w, r, "tenant_lookup", err)
 			return
 		}
 
@@ -248,11 +247,10 @@ func (h *handler) handleGetSiteStatsReport(breakdown bool) http.HandlerFunc {
 		}
 		stats, err := analyticsStore.GetSiteStats(r.Context(), params)
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to get site stats", "error", err, "site_id", siteID)
 			if strings.Contains(err.Error(), "not found") {
 				http.Error(w, "Site not found", http.StatusNotFound)
 			} else {
-				http.Error(w, "Internal server error", http.StatusInternalServerError)
+				shared.InternalError(w, r, "site_stats", err)
 			}
 			return
 		}

@@ -329,6 +329,22 @@ func (s *Store) UpdateUserProfile(ctx context.Context, userID uuid.UUID, email s
 		return nil
 	}
 
+	// A local session for another team must not be able to break the
+	// provider binding, especially for the last managed administrator.
+	var managed bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM tenant_members tm
+		JOIN team_sso_configs c ON c.tenant_id = tm.tenant_id AND c.required_from IS NOT NULL
+		LEFT JOIN instance_roles ir ON ir.user_id = tm.user_id
+		WHERE tm.user_id = ? AND COALESCE(ir.role, '') <> 'owner'
+		  AND NOT EXISTS (SELECT 1 FROM tenant_archives ta WHERE ta.tenant_id = tm.tenant_id)
+	)`, userID).Scan(&managed); err != nil {
+		return err
+	}
+	if managed {
+		return ErrSSOEnforced
+	}
+
 	shadowUserID := uuid.New()
 	shadowEmail := fmt.Sprintf("__shadow_%s@hitkeep.invalid", strings.ReplaceAll(shadowUserID.String(), "-", ""))
 	cleanupShadow := func() error {

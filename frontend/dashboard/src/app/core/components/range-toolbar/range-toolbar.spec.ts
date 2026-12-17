@@ -504,8 +504,8 @@ describe('RangeToolbar', () => {
 
         expect(groupStyle.backgroundColor).toBe('rgb(39, 39, 42)');
         expect(groupStyle.borderTopColor).toBe('rgb(63, 63, 70)');
-        expect(groupStyle.getPropertyValue('--p-togglebutton-content-checked-background').trim()).toBe('rgb(9, 9, 11)');
-        expect(groupStyle.getPropertyValue('--p-button-secondary-background').trim()).toBe('rgb(9, 9, 11)');
+        expect(groupStyle.getPropertyValue('--p-togglebutton-content-checked-background').trim()).toBe('rgb(24, 24, 27)');
+        expect(groupStyle.getPropertyValue('--p-button-secondary-background').trim()).toBe('rgb(24, 24, 27)');
         expect(getComputedStyle(segment).backgroundColor).not.toBe('rgb(255, 255, 255)');
         expect(getComputedStyle(overflowSelect).backgroundColor).not.toBe('rgb(255, 255, 255)');
     });

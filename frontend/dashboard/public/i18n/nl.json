@@ -393,7 +393,7 @@
         "suggestions": {
             "traffic": "Wat veranderde er in het verkeer?",
             "events": "Welke events dreven conversies?",
-            "export": "Maak een export voor de huidige weergave"
+            "export": "Een export van de hele website voorbereiden"
         },
         "mcp": {
             "title": "Gebruik je eigen AI-agent",
@@ -418,6 +418,7 @@
             "statusAction": "Systeemstatus openen",
             "guide": "AI-instelling en limieten"
         },
+        "downloadSite": "Hele website downloaden ({{format}}, ongefilterd)",
         "exportSuccess": "Exportdownload gestart.",
         "disabled": {
             "notConfigured": "Ask AI niet geconfigureerd",
@@ -531,7 +532,9 @@
             "reportUpdated": "Rapport bijgewerkt",
             "reportDeleted": "Rapport verwijderd",
             "reportTestSent": "Rapporttest verzonden",
-            "reportRetryRequested": "Nieuwe rapportpoging aangevraagd"
+            "reportRetryRequested": "Nieuwe rapportpoging aangevraagd",
+            "ssoEnforcementEnabled": "Verplichte SSO ingepland",
+            "ssoEnforcementDisabled": "SSO optioneel gemaakt"
         },
         "columns": {
             "evidence": "Bewijs",
@@ -620,10 +623,21 @@
         "title": "Importeren en exporteren",
         "tabs": {
             "import": "Importeren",
-            "export": "Exporteren"
+            "export": "Exporteren",
+            "migration": "Migratie",
+            "activity": "Activiteit"
         },
         "import": {
-            "title": "Importeren"
+            "title": "Importeren",
+            "source": "Bron",
+            "upload": "Uploaden",
+            "review": "Controleren",
+            "destination": "Bestemming",
+            "guidance": "Controleer de datums, dekking en overlap voordat je importeert.",
+            "stay": "Houd deze pagina open tot de upload klaar is.",
+            "estimate": "Ongeveer {{count}} rijen importeren",
+            "remove": "Deze import verwijderen?",
+            "removeWarning": "Deze import wordt definitief verwijderd. Andere imports en rechtstreeks gemeten verkeer blijven behouden."
         },
         "export": {
             "title": "Exporteren",
@@ -642,7 +656,87 @@
                 "empty": "Er zijn geen sites beschikbaar om te exporteren.",
                 "success": "Site-export gedownload.",
                 "error": "Exporteren is mislukt. Probeer het opnieuw of kies een ander formaat."
-            }
+            },
+            "scopeTitle": "Wat wil je exporteren?",
+            "scope": "Bereik",
+            "oneSite": "Eén site",
+            "account": "Mijn account en sites",
+            "notice": "Persoonlijke gegevens en analyses van {{sites}} sites in {{teams}} teams. Controleer wie het bestand ontvangt.",
+            "countsError": "Kan niet controleren welke sites zijn inbegrepen.",
+            "format": "Bestandsindeling",
+            "uses": {
+                "xlsx": "Excel voor kleinere datasets",
+                "csv": "Spreadsheets en imports",
+                "tsv": "Velden gescheiden door tabs",
+                "json": "Eén array met records",
+                "ndjson": "Eén record per regel",
+                "parquet": "Grote datasets en SQL"
+            },
+            "gzip": "Comprimeren met gzip (.gz)",
+            "zstd": "Zstandard gebruiken in plaats van Snappy",
+            "duckdb": "DuckDB-bestand downloaden",
+            "offline": "Analyseer tabellen van {{site}} offline.",
+            "summary": "Exportoverzicht",
+            "suggested": "Voorgestelde bestandsnaam",
+            "period": "Alle bewaarde gegevens",
+            "includes": "Wat zit erin?",
+            "coverage": "Hits, gebeurtenissen, doelen, trechters, Web Vitals en ondersteunde geïmporteerde gegevens.",
+            "started": "Download gestart.",
+            "prepare": "{{format}}-bestand voorbereiden",
+            "confirm": "Persoonlijke gegevens en alle sites opnemen?",
+            "instanceNotice": "Je rechten gelden voor alle toegankelijke sites op deze instantie, ook buiten je teams. Het bestand bevat ook je persoonlijke gegevens. Controleer wie het ontvangt."
+        },
+        "activity": {
+            "all": "Alles",
+            "imports": "Imports van aanbieders",
+            "migration": "Teammigraties",
+            "empty": "Nog geen migraties.",
+            "permission": "Gegevensbeheerders van de site kunnen imports bekijken. Teameigenaren kunnen migraties bekijken."
+        },
+        "migration": {
+            "export": "Archief maken",
+            "import": "Sites hierheen halen",
+            "intro": "Kopieer sites tussen HitKeep-installaties. De bron blijft intact.",
+            "permission": "Alleen de eigenaar van dit team kan migratiearchieven maken en importeren.",
+            "archiveOnly": "Gebruik een origineel .hitkeep.zip-bestand bij Migratie. DuckDB-bestanden en serverback-ups kun je hier niet importeren.",
+            "choose": "Sites kiezen",
+            "all": "Beschikbare sites selecteren",
+            "selected": "{{count}} van {{total}} sites geselecteerd",
+            "exists": "Dit domein bestaat al. De gegevens blijven behouden.",
+            "retention": "De geschiedenis overschrijdt de bewaartermijn van het team. Kies een bestemming met een langere bewaartermijn.",
+            "days": "Bewaartermijn van {{days}} dagen",
+            "limit": "Dit team mag maximaal {{limit}} sites hebben. Selecteer minder sites.",
+            "private": "Gevoelig, onversleuteld archief. Bewaar het veilig. De download verloopt 24 uur na aanmaak.",
+            "snapshot": "Pauzeer de gegevensverzameling vóór het kopiëren. Later verkeer blijft bij de bron.",
+            "fresh": "Maak nieuwe sites voor de geselecteerde domeinen. Bestaande sites blijven ongewijzigd.",
+            "coverage": "Bewaarde analyses, voltooide imports, doelen, trechters, annotaties, segmenten en QR-codes met nieuwe links.",
+            "excluded": "Accounts, lidmaatschappen, inloggegevens, gedeelde links, integraties, facturering, kansen en rapportplanningen blijven bij de bron.",
+            "transfer": "Dezelfde installatie? Zet {{site}} over naar een ander team",
+            "download": ".hitkeep.zip downloaden",
+            "expiry": "Download beschikbaar tot {{time}}",
+            "discard": "Archief verwijderen",
+            "discardNote": "Stop de migratie en verwijder tijdelijke bestanden. Geïmporteerde sites blijven behouden.",
+            "resume": "Selecteer het oorspronkelijke bestand opnieuw om de upload te controleren en te hervatten.",
+            "background": "Je kunt deze pagina verlaten en de voortgang volgen bij Activiteit.",
+            "partial": "Sommige sites vereisen aandacht. Probeer alleen onvoltooide sites opnieuw.",
+            "next": "Vergelijk rapporten met de bron. Werk tracking-ID’s, eindpunten en QR-links bij. Koppel diensten opnieuw, nodig leden uit en controleer het verkeer voordat je de bron uitschakelt.",
+            "error": "Kan de migratie niet controleren. Mogelijk loopt deze nog. Vernieuw de pagina voordat je het opnieuw probeert.",
+            "conflict": "Controleer Activiteit op een bestaande migratie. Kies hetzelfde bestand om de upload te hervatten.",
+            "tooLarge": "Het archief is te groot. Maak een kleiner archief met minder sites.",
+            "invalid": "Migratie mislukt. Controleer het archief en de geselecteerde sites.",
+            "status": {
+                "uploading": "Uploaden",
+                "validating": "Archief controleren",
+                "review": "Klaar voor controle",
+                "running": "Bezig",
+                "ready": "Klaar voor download",
+                "completed": "Geïmporteerd",
+                "partial": "Gedeeltelijk geïmporteerd",
+                "failed": "Mislukt",
+                "expired": "Verlopen"
+            },
+            "expired": "Deze migratie is verlopen of verwijderd. Start een nieuwe migratie.",
+            "space": "Onvoldoende ruimte. Verwijder ongebruikte archieven bij Activiteit of kies minder sites."
         }
     },
     "imports": {
@@ -667,8 +761,28 @@
             "empty": "Er zijn geen importeurs beschikbaar voor deze site."
         },
         "ga4": {
+            "oauth": {
+                "providerSubtitle": "Google OAuth · of ga4-views-v1.json",
+                "title": "Direct importeren via Google Analytics",
+                "description": "Koppel je Google-account (alleen-lezen) om een GA4-property te kiezen en historisch verkeer, pagina’s, bronnen, landen, browsers en apparaten in HitKeep te importeren.",
+                "connected": "Google gekoppeld",
+                "notConfigured": "Google OAuth is nog niet geconfigureerd op deze HitKeep-instantie. Gebruik de offline CLI-momentopname hieronder of stel HITKEEP_GOOGLE_ANALYTICS_CLIENT_ID / HITKEEP_GOOGLE_SEARCH_CONSOLE_CLIENT_ID in.",
+                "connect": "Doorgaan met Google",
+                "disconnect": "Google ontkoppelen",
+                "property": "GA4-property",
+                "propertyPlaceholder": "Selecteer een GA4-property",
+                "host": "Hostnaamfilter (optioneel)",
+                "allHosts": "Alle hostnamen in property",
+                "from": "Startdatum",
+                "to": "Einddatum",
+                "overlapNote": "Dagen waarop HitKeep al live verkeer heeft, worden automatisch overgeslagen om dubbeltelling te voorkomen. Je tijdelijke Google-toegangstoken blijft in het geheugen en wordt nooit op schijf opgeslagen.",
+                "start": "Importeren uit GA4",
+                "offlineFallback": "Of upload een offline CLI-momentopname ({{file}})",
+                "callbackError": "De Google-autorisatie is niet voltooid. Probeer opnieuw te koppelen."
+            },
             "separate": "GA4-webweergaven blijven in deze geschiedenis. De rapporten, bezoekers, sessies en het bouncepercentage van HitKeep blijven ongewijzigd.",
             "prepare": "Maak een momentopname met de HitKeep-CLI",
+            "agentPrompt": "Help mij historische Google Analytics 4-webweergaven voor {{ domain }} in HitKeep te importeren volgens {{ docsUrl }}. HitKeep gebruikt geen browser-Google-OAuth voor GA4 zodat Google Analytics-inloggegevens en API-quotum buiten de HitKeep-server blijven en GA4-webweergaven in een aparte geschiedenis buiten HitKeep-rapporten blijven. Begeleid mij bij het maken of vinden van een lokale JSON-sleutel voor een Google Cloud Viewer-serviceaccount met de Google Analytics Data API ingeschakeld, stel {{ variable }} in op dat pad, voer `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` uit (1–31 dagen inclusief met een einddatum van minstens acht dagen geleden), voer opnieuw uit met `--export-dir <PRIVATE_DIR>` om {{ file }} te schrijven en upload alleen {{ file }} in HitKeep Import (upload nooit het Google-sleutelbestand).",
             "preview": "Stel op je computer {{variable}} in op het pad naar de sleutel van je serviceaccount. Vervang de property-ID en webstream-ID, de exacte hostnaam, de tijdzone van de property en de datums in het voorbeeld. Kies 1–31 dagen met een einddatum van minstens acht dagen geleden.",
             "export": "Controleer de voorvertoning en voer de opdracht opnieuw uit met {{flag}} voor een bestaande privémap. Beide opdrachten gebruiken Google API-quotum.",
             "choose": "Controleer de bewaartermijn van de website. Upload alleen {{file}}. Upload nooit je Google-sleutel.",
@@ -895,7 +1009,8 @@
             "delete": "Verwijderen",
             "archive": "Archive",
             "remove": "Verwijderen",
-            "otherFormats": "Andere formaten"
+            "otherFormats": "Andere formaten",
+            "exportTsv": "TSV exporteren"
         },
         "yes": "Ja",
         "no": "Nee",
@@ -947,7 +1062,11 @@
             "xlsx": "XLSX",
             "parquet": "Parquet",
             "json": "JSON",
-            "ndjson": "NDJSON"
+            "ndjson": "NDJSON",
+            "tsv": "TSV",
+            "csvGzip": "CSV (.gz)",
+            "ndjsonGzip": "NDJSON (.gz)",
+            "parquetZstd": "Parquet (Zstandard)"
         },
         "filters": {
             "showSuggestions": "Voorgestelde waarden tonen",
@@ -1132,6 +1251,44 @@
         "report": {
             "retained": "Vernieuwen mislukt. Je ziet de gegevens voor {{period}}.",
             "comparisonUnavailable": "Vergelijking niet beschikbaar."
+        },
+        "reportExport": {
+            "title": "Exporteren",
+            "download": "Downloaden",
+            "format": "Bestandsindeling",
+            "page": "Deze pagina exporteren",
+            "filtered": "Gefilterde rijen exporteren",
+            "groups": "Getoonde groepen exporteren ({{count}})",
+            "top": "Getoonde resultaten exporteren",
+            "all": "Alle overeenkomende records",
+            "local": "De getoonde kolommen en groepering blijven behouden.",
+            "hits": "Alle overeenkomende verkeersgegevens van alle pagina’s worden opgenomen.",
+            "native": "Eén rij per gebeurtenis in de geselecteerde periode. Geïmporteerde totalen bevatten geen afzonderlijke gebeurtenissen en worden weggelaten.",
+            "series": "Tijdreeks exporteren",
+            "names": "Gebeurtenisnamen exporteren",
+            "steps": "Trechterstappen exporteren",
+            "transactions": "Transacties exporteren"
+        },
+        "all": "Alle",
+        "cardLayout": {
+            "dragTooltip": "Sleep om te sorteren · Pijltoetsen om te verplaatsen",
+            "dragAria": "Kaart {{card}} verplaatsen",
+            "reset": "Indeling resetten",
+            "moved": "{{card}} verplaatst naar positie {{position}} van {{total}}.",
+            "resetDone": "Kaartindeling teruggezet naar standaard.",
+            "saveError": "Kon de kaartvolgorde niet opslaan. Probeer het opnieuw.",
+            "viewAll": "Alles bekijken",
+            "moveLeft": "Kaart naar links",
+            "moveRight": "Kaart naar rechts",
+            "switchMetricAria": "Metriek voor {{group}} wisselen",
+            "width": "Kaartbreedte",
+            "spanThird": "1/3 breedte",
+            "spanHalf": "1/2 breedte",
+            "spanTwoThirds": "2/3 breedte",
+            "spanFull": "Volledige breedte",
+            "resizeTooltip": "Klik of sleep om formaat te wijzigen",
+            "resizeAria": "Formaat van {{card}} wijzigen ({{size}})",
+            "resized": "{{card}} gewijzigd naar {{size}}."
         }
     },
     "dashboard": {
@@ -1244,7 +1401,11 @@
             "drop": "Verkeersdaling",
             "outage": "Tracking onderbroken",
             "counts": "{{observed}} paginaweergaven, {{expected}} verwacht",
-            "filter": "Filteren",
+            "entireSite": "Hele website",
+            "largestIncrease": "Pagina met de grootste stijging",
+            "largestDecrease": "Pagina met de grootste daling",
+            "weeklyChange": "{{delta}} ten opzichte van vorige week",
+            "filter": "Filteren op pagina",
             "enabled": "Meldingen inschakelen",
             "spike_enabled": "Verkeerspieken",
             "drop_enabled": "Verkeersdalingen",
@@ -1777,6 +1938,7 @@
                 "errors": {
                     "loadFailed": "Kan je profiel niet laden.",
                     "invalidInput": "Controleer de gemarkeerde velden en probeer het opnieuw.",
+                    "ssoEmailManaged": "Een team vereist SSO voor dit e-mailadres. Neem contact op met de teambeheerder om het te wijzigen.",
                     "emailTaken": "Dat e-mailadres is al in gebruik.",
                     "notFound": "Je account kan niet worden gevonden.",
                     "updateFailed": "Kan profiel niet updaten. Probeer het opnieuw."
@@ -1790,8 +1952,8 @@
                 "error": "Kan gegevens niet exporteren. Probeer het opnieuw."
             },
             "exportShortcut": {
-                "title": "Analytics-export",
-                "description": "Exporteer alle toegankelijke sites of individuele site-afnames vanuit de Import & Export-hub.",
+                "title": "Accountexport",
+                "description": "Download persoonlijke gegevens en analyses van alle toegankelijke sites in alle teams.",
                 "action": "Open Importeren en exporteren"
             }
         },
@@ -2138,7 +2300,7 @@
                 "expiredOrInvalid": "Deze uitnodigingslink is verlopen of ongeldig.",
                 "teamLimit": "Deze uitnodiging kan niet worden geaccepteerd omdat het account al aan een ander team is gekoppeld.",
                 "acceptFailed": "We konden deze uitnodiging niet accepteren. Probeer het opnieuw.",
-                "ssoFailed": "We konden SSO voor deze uitnodiging niet voltooien. Probeer het opnieuw of gebruik je wachtwoord."
+                "ssoFailed": "Inloggen via SSO voor deze uitnodiging is mislukt. Probeer het opnieuw."
             }
         }
     },
@@ -2728,8 +2890,9 @@
                 "title": "Single sign-on",
                 "description": "Koppel dit team aan de OpenID Connect-identiteitsprovider.",
                 "status": {
-                    "enabled": "Ingeschakeld",
-                    "disabled": "Uitgeschakeld"
+                    "enabled": "Optioneel",
+                    "disabled": "Uitgeschakeld",
+                    "required": "Verplicht"
                 },
                 "callbackURL": {
                     "label": "Callback-URL",
@@ -2768,7 +2931,7 @@
                 },
                 "enable": {
                     "label": "Inloggen met SSO inschakelen",
-                    "hint": "Toont SSO voor bestaande leden en uitgenodigde gebruikers van vertrouwde domeinen. Inloggen met een wachtwoord blijft beschikbaar."
+                    "hint": "Laat leden en genodigden via deze provider inloggen. Na het testen kun je SSO verplicht stellen."
                 },
                 "docsAction": "Configuratiehandleiding",
                 "saveAction": "SSO-configuratie opslaan",
@@ -2783,6 +2946,26 @@
                     "issuerRequired": "Voer een geldige HTTPS-issuer-URL in.",
                     "clientIDRequired": "Voer de client-ID in.",
                     "domainRequired": "Voer ten minste één e-maildomein in."
+                },
+                "policy": {
+                    "title": "SSO verplicht stellen voor dit team",
+                    "description": "Na zeven dagen moeten leden deze provider gebruiken om het team te openen of een uitnodiging te accepteren.",
+                    "verify": "Log in via de opgeslagen provider en voeg deze TXT-waarde toe aan elke DNS-naam hieronder.",
+                    "copy": "TXT-waarde kopiëren",
+                    "deadline": "SSO is verplicht vanaf {{ date }}. Maak SSO optioneel voordat je de provider bewerkt.",
+                    "recovery": "Bij een storing kunnen instantie-eigenaren lokaal inloggen en SSO optioneel maken.",
+                    "enable": "SSO over zeven dagen verplicht stellen",
+                    "disable": "SSO optioneel maken",
+                    "login": "Log eerst in via de opgeslagen SSO-provider.",
+                    "dnsError": "Controleer het TXT-record van elk domein en wacht tot de DNS-wijzigingen zijn verwerkt.",
+                    "domainError": "Gebruik geverifieerde e-maildomeinen voor alle leden en openstaande uitnodigingen.",
+                    "saveError": "Het SSO-beleid kon niet worden bijgewerkt. Vernieuw de pagina en probeer het opnieuw."
+                },
+                "members": {
+                    "linked": "SSO gekoppeld",
+                    "pending": "SSO in afwachting",
+                    "outside_domain": "Buiten de SSO-domeinen",
+                    "recovery": "Instantie-eigenaar · herstel"
                 }
             },
             "settings": {
@@ -3475,7 +3658,8 @@
         "subtitle": "Log in op je dashboard",
         "sessionEnded": {
             "signedOut": "Je bent uitgelogd.",
-            "expired": "Je sessie is beëindigd. Log opnieuw in om door te gaan."
+            "expired": "Je sessie is beëindigd. Log opnieuw in om door te gaan.",
+            "ssoRequired": "Log in via de SSO-provider van je team om door te gaan."
         },
         "ssoSubtitle": "Voer je zakelijke e-mailadres in om door te gaan naar de identiteitsprovider van je team.",
         "authenticationMethods": "Aanmeldopties",
@@ -3514,8 +3698,9 @@
             "ssoEmailUnverified": "Je identiteitsprovider gaf geen geverifieerd e-mailadres terug. Neem contact op met je teambeheerder.",
             "ssoEmailNotAllowed": "Het provideraccount komt niet overeen met het ingevoerde e-mailadres of teamdomein.",
             "ssoUnavailable": "SSO is niet geconfigureerd voor dit e-maildomein. Controleer het adres of gebruik je wachtwoord.",
+            "ssoLinkRequired": "Meld je eerst aan bij je bestaande HitKeep-account. Ga in dezelfde browser terug naar deze pagina en kies SSO om je account te koppelen.",
             "ssoAccessDenied": "Je account heeft geen toegang tot dit team. Vraag een teambeheerder om een uitnodiging of gebruik een andere aanmeldmethode.",
-            "ssoFailed": "Inloggen met SSO kon niet worden voltooid. Probeer opnieuw of gebruik je wachtwoord.",
+            "ssoFailed": "Inloggen via SSO is mislukt. Probeer het opnieuw of neem contact op met de teambeheerder.",
             "invalidCredentials": "Ongeldig e-mailadres of wachtwoord.",
             "passkeyNotSupported": "Inloggen met passkey wordt niet ondersteund op dit apparaat.",
             "passkeyFailed": "Inloggen met passkey is mislukt. Probeer het opnieuw.",
@@ -3795,7 +3980,8 @@
             "errorPaths": "Belangrijkste foutpaden"
         },
         "provenance": {
-            "hint": "getrackt {{tracked}} · logs {{fetched}}"
+            "hint": "getrackt {{tracked}} · logs {{fetched}}",
+            "badge": "+{{fetched}} logs"
         },
         "enrich": {
             "title": "Crawler-fetchtracking instellen",
@@ -3839,6 +4025,11 @@
                 "success": "Exportdownload gestart.",
                 "error": "Kan AI-ophaalgegevens niet exporteren. Probeer het opnieuw."
             }
+        },
+        "citations": {
+            "empty": "Koppel DataForSEO om te zien hoe vaak ChatGPT en Google AI Overviews {{domain}} vermelden.",
+            "manage": "DataForSEO beheren",
+            "connect": "DataForSEO instellen"
         },
         "noSiteDescription": "Selecteer een site om AI-agentverkeer te bekijken.",
         "views": {
@@ -3910,7 +4101,7 @@
             "disconnected": "Niet verbonden",
             "unavailable": "Niet beschikbaar",
             "verified": "Laatst geverifieerd",
-            "scope": "HitKeep gebruikt deze koppeling alleen voor zichtbaarheid en bronvermeldingen in AI-antwoorden. Testen, opslaan en markten laden is gratis. Deze inloggegevens geven toegang tot alle API’s van DataForSEO.",
+            "scope": "HitKeep gebruikt deze koppeling alleen voor DataForSEO AI Optimization: AI-vermeldingen, geciteerde prompts en AI-zoekvolume voor zoekwoorden. Testen, opslaan en markten laden is gratis. Deze inloggegevens geven toegang tot alle API’s van DataForSEO.",
             "instructions": "Kopieer de API-inloggegevens uit ‘API Access’. Je account heeft een ander wachtwoord.",
             "signup": "Een DataForSEO-account aanmaken",
             "commission": "HitKeep kan een commissie ontvangen als je je hier aanmeldt en een aankoop doet.",
@@ -3921,19 +4112,31 @@
             "save": "Verbinding opslaan",
             "connect": "Verbinden",
             "replace": "Inloggegevens vervangen",
+            "replaceWarning": "Als je nieuwe inloggegevens opslaat, verwijdert HitKeep de opgeslagen aantallen citaties, prompts en zoekvolumes voor alle sites van {{team}}.",
             "disconnect": "Verbinding verbreken",
             "confirmDisconnect": "Verbreken bevestigen",
-            "confirm": "Verbinding voor {{team}} verbreken? HitKeep verwijdert de inloggegevens van dit team zonder ze bij DataForSEO in te trekken.",
+            "confirm": "Verbinding voor {{team}} verbreken? HitKeep verwijdert de inloggegevens van het team en de opgeslagen aantallen citaties, prompts en zoekvolumes voor alle sites van het team. De inloggegevens worden bij DataForSEO niet ingetrokken.",
             "tested": "Test geslaagd. De inloggegevens zijn nog niet opgeslagen.",
             "saved": "Verbinding geverifieerd en opgeslagen.",
             "removed": "Verbinding verwijderd uit HitKeep.",
             "unreadable": "HitKeep kan deze gegevens niet lezen. Laat je beheerder HITKEEP_JWT_SECRET controleren voordat je de koppeling verbreekt. Een wijziging raakt andere teams. Bij het verbreken worden de opgeslagen gegevens van dit team verwijderd.",
             "cloudUnreadable": "HitKeep kan de opgeslagen inloggegevens niet lezen. Neem contact op met HitKeep-support. Als je de verbinding verbreekt, verwijder je de lokale verbinding en herstel je de sleutel niet.",
+            "onboarding": {
+                "intro": "Volg AI-vermeldingen, zie welke prompts je pagina’s citeren in ChatGPT en Google AI Overviews en verrijk Search Console-zoekopdrachten met AI-zoekvolume. Opgeslagen controles blijven beschikbaar in HitKeep, Ask AI en MCP zonder extra kosten.",
+                "step1Title": "Maak een DataForSEO-account aan (optioneel)",
+                "step1Body": "DataForSEO werkt met betalen naar gebruik zonder maandelijks abonnement. De verbinding testen en markten laden zijn gratis; elke bevestigde vermeldingscontrole kost ongeveer {{cost}}, en controles voor geciteerde prompts en AI-zoekvolume worden per bevestigde aanvraag berekend.",
+                "step2Title": "Kopieer je API-inloggegevens",
+                "step3Title": "{{team}} koppelen"
+            },
             "markets": {
                 "load": "Markten laden",
                 "hide": "Markten verbergen",
                 "hint": "Controleer de beschikbaarheid van Google AI Overviews en ChatGPT zonder sitegegevens te delen.",
                 "title": "Ondersteunde markten en platforms",
+                "label": "Markt (regio en taal)",
+                "placeholder": "Kies een regio en taal",
+                "platformLabel": "AI-platform",
+                "loading": "Ondersteunde markten laden…",
                 "search": "Zoeken op regio of taal",
                 "count": "{{shown}} van {{total}} getoond",
                 "empty": "Geen overeenkomende markten.",
@@ -3959,6 +4162,8 @@
                 "invalid": "Er is geen betaalde aanvraag verstuurd. Controleer de markt en gebruik een openbaar domein van maximaal 63 tekens zonder www.",
                 "title": "AI-bronvermeldingen",
                 "hint": "Kies een markt en platform voor {{domain}}. Controleer de kosten voor je de aanvraag verstuurt.",
+                "noSiteHint": "Selecteer een site die je beheert om een betaalde controle uit te voeren.",
+                "estimateShort": "Geschatte kosten: ongeveer {{cost}} per bevestigde controle.",
                 "review": "Betaalde aanvraag bekijken",
                 "estimate": "DataForSEO ontvangt het domein, de regio, de taal en het platform. Een aanvraag kost ongeveer {{cost}}. De prijs kan variëren.",
                 "pricing": "Tarieven van DataForSEO",
@@ -3967,6 +4172,56 @@
                 "volume": "Geschat AI-zoekvolume",
                 "cost": "Kosten van de aanvraag",
                 "failed": "We konden het resultaat niet verifiëren. Er kunnen kosten in rekening zijn gebracht. Controleer je DataForSEO-account voordat je het opnieuw probeert."
+            },
+            "history": {
+                "title": "Recent opgeslagen controles",
+                "subtitle": "Opgeslagen AI-bronvermeldingen voor {{domain}} (afgelopen 90 dagen).",
+                "empty": "Nog geen opgeslagen controles voor {{domain}}. Voer hierboven je eerste controle uit.",
+                "error": "Kan opgeslagen controles niet laden.",
+                "note": "Het lezen van opgeslagen controles neemt geen contact op met DataForSEO en kost niets. Er worden tot 100 controles per site 90 dagen bewaard."
+            },
+            "prompts": {
+                "title": "Geciteerde AI-prompts",
+                "subtitle": "Vragen waarbij AI-platformen {{domain}} citeerden (afgelopen 90 dagen).",
+                "review": "Geciteerde prompts controleren",
+                "saved": "Sitekijkers kunnen opgeslagen prompts van de afgelopen 90 dagen bekijken. Ruwe LLM-antwoorden worden niet opgeslagen.",
+                "estimate": "Haalt tot {{limit}} veelgeciteerde prompts op voor dit domein, deze markt en dit platform. Eén aanvraag kost ongeveer {{cost}}. Prijzen kunnen variëren.",
+                "confirm": "Prompt-opzoeking bevestigen",
+                "found": "{{count}} van {{total}} overeenkomende prompts opgeslagen.",
+                "empty": "Geen geciteerde prompts gevonden voor deze markt en dit platform.",
+                "zeroReferrals": "Geen bezoeken vanuit AI op deze pagina"
+            },
+            "keywordVolume": {
+                "action": "AI-volume verrijken",
+                "column": "AI-volume",
+                "notConnected": "Koppel DataForSEO om Search Console-zoekopdrachten te verrijken met het geschatte maandelijkse AI-zoekvolume.",
+                "estimate": "Na bevestiging stuurt HitKeep {{count}} Search Console-zoekopdrachten en de gekozen locatie en taal naar DataForSEO. Geschatte kosten {{cost}}.",
+                "confirm": "AI-volume-opzoeking bevestigen",
+                "done": "AI-zoekvolume bijgewerkt (aanvraagkosten: {{cost}}).",
+                "squeezeOnly": "Alleen AI-druk",
+                "squeeze": "AI-druk"
+            },
+            "island": {
+                "title": "AI-zichtbaarheid en zoekvraag",
+                "citationsTitle": "Waar AI je citeert",
+                "citationsEmpty": "Voer een citatie- of promptcontrole uit bij AI-agenten om te zien waar ChatGPT en Google AI deze site citeren.",
+                "filteredPath": "Gefilterd op {{path}}",
+                "noPathPrompts": "Nog geen opgeslagen AI-prompts citeren dit pad.",
+                "queriesTitle": "AI-zoekvolume per zoekopdracht",
+                "queriesEmpty": "Verrijk Search Console-zoekopdrachten met AI-zoekvolume om hier 12-maandentrends te volgen."
+            },
+            "inline": {
+                "updateCheck": "Controle bijwerken",
+                "notConnected": "Koppel DataForSEO om hier betaalde citatie- of promptcontroles uit te voeren.",
+                "checkType": "Type controle",
+                "typeCitations": "Citatie-aantallen (~{{cost}})",
+                "typePrompts": "Top 10 geciteerde prompts (~{{cost}})",
+                "disclosure": "HitKeep brengt nooit automatisch kosten in rekening. Controleer het doel en bevestig één betaalde aanvraag.",
+                "citationsDone": "Citatiemomentopname opgeslagen (kosten: {{cost}}).",
+                "promptsDone": "{{count}} geciteerde prompts opgeslagen (kosten: {{cost}})."
+            },
+            "landings": {
+                "citedTitle": "Geciteerd in {{count}} AI-antwoorden"
             }
         },
         "webhooks": {
@@ -4265,7 +4520,7 @@
         },
         "explore": {
             "title": "Verkennen",
-            "intro": "Definitieve Google-gegevens per dag in Pacific-tijd. Elk rapport wordt los van Prestaties vernieuwd.",
+            "intro": "Prestaties en Hele web delen de definitieve Google-gegevens in Pacific-tijd. Vernieuw Google AI apart.",
             "overall": "Hele web",
             "generativeAi": "Google AI",
             "ai": "AI-overzichten en AI-modus · inbegrepen in Web",
@@ -4300,6 +4555,8 @@
             "anonymous": "Anonieme zoekopdrachten kunnen ontbreken.",
             "refresh": "Vernieuwen via Google",
             "quota": "Alle gekozen dagen gebruiken Google-quotum. Pauzeert na één minuut of als je weggaat.",
+            "automatic": "Bij automatische websynchronisatie blijft het vorige rapport zichtbaar totdat alle dagen klaar zijn.",
+            "finishWeb": "Hervat deze webvernieuwing zodat automatische imports kunnen doorgaan.",
             "noDates": "Er zijn geen datums beschikbaar om te vernieuwen.",
             "limits": "Beschikbare datums om te vernieuwen",
             "progress": "{{done}} van {{total}} dagelijkse gegevenssets opgeslagen",

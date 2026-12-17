@@ -40,17 +40,33 @@ func TestTrafficAlertsOnlyNotifyOptedInSitesOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	end := time.Now().UTC().Truncate(time.Hour)
+	end := time.Date(2026, 12, 14, 1, 0, 0, 0, time.UTC)
 	for i := range 4 {
 		count := 10
-		if i == 0 {
-			count = 60
-		}
 		for h := 1; h <= 3; h++ {
+			if i == 0 && h == 1 {
+				count = 1680
+			} else if i == 0 {
+				count = 60
+			}
 			if err := data.Exec(ctx, `INSERT INTO site_activity_hourly_counts(site_id,tenant_id,bucket,hits) VALUES(?,?,?,?)`, site, team, end.AddDate(0, 0, -7*i).Add(-time.Duration(h)*time.Hour), count); err != nil {
 				t.Fatal(err)
 			}
 		}
+	}
+	// Two sessions across three paths. The two busiest buckets tie across
+	// the last hour, so the earliest one should win.
+	if err := data.Exec(ctx, `INSERT INTO hits(site_id,page_id,session_id,timestamp,path)
+		SELECT ?,uuid(),CASE WHEN i < 1200 THEN '00000000-0000-0000-0000-000000000001'::UUID
+			ELSE '00000000-0000-0000-0000-000000000002'::UUID END,
+			?::TIMESTAMPTZ + CASE WHEN i < 60 THEN 0 WHEN i < 120 THEN 60
+				WHEN i < 960 THEN 127 ELSE 131 END * INTERVAL '1 minute', '/private/' || (i % 3)
+		FROM range(1800) t(i)`, site, end.Add(-3*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := data.Exec(ctx, `INSERT INTO hits(site_id,page_id,session_id,timestamp,path)
+		VALUES (?,uuid(),uuid(),?,'/next')`, site, end); err != nil {
+		t.Fatal(err)
 	}
 	var events trafficWebhookRecorder
 	var messages trafficMailRecorder
@@ -76,10 +92,47 @@ func TestTrafficAlertsOnlyNotifyOptedInSitesOnce(t *testing.T) {
 	if len(messages) != 1 {
 		t.Fatalf("sent %d alerts, want one", len(messages))
 	}
-	for _, want := range []string{"180", "30", end.Add(-3 * time.Hour).Format("15:04"), end.Format("15:04 UTC")} {
+	for _, want := range []string{
+		"1,800", "30", "1,770 more pageviews", "previous 3 weeks",
+		"Peak pageviews in 5 minutes: 840 · 00:05–00:10 UTC", "Sessions: 2", "Distinct page paths: 3",
+		end.Add(-3 * time.Hour).Format("15:04"), end.Format("15:04 UTC"),
+	} {
 		if !strings.Contains(messages[0].Text, want) {
 			t.Errorf("missing %q from detector comparison", want)
 		}
+	}
+	for _, private := range []string{"/private/", "00000000-0000-0000", "/next"} {
+		if strings.Contains(messages[0].Text+messages[0].HTML, private) {
+			t.Errorf("traffic email leaked %q", private)
+		}
+	}
+
+	// Keep the same spike active past the six-hour cooldown, then recover.
+	for hour := 1; hour <= 10; hour++ {
+		count := 60
+		if hour > 6 && hour < 10 {
+			count = 10
+		}
+		for week := range 4 {
+			hits := 10
+			if week == 0 {
+				hits = count
+			}
+			if err := data.Exec(ctx, `INSERT INTO site_activity_hourly_counts(site_id,tenant_id,bucket,hits) VALUES(?,?,?,?)`, site, team, end.AddDate(0, 0, -7*week), hits); err != nil {
+				t.Fatal(err)
+			}
+		}
+		end = end.Add(time.Hour)
+		scan()
+		if hour <= 9 && (len(messages) != 1 || len(events) != 1) {
+			t.Fatalf("repeat notification for one spike at hour %d", hour)
+		}
+	}
+	if len(messages) != 2 || len(events) != 2 {
+		t.Fatal("a new spike after recovery should notify again")
+	}
+	if strings.Contains(messages[1].Text, "Sessions:") || strings.Contains(messages[1].Text, "Peak pageviews") {
+		t.Error("raw hits did not match the hourly total, but breakdown was included")
 	}
 }
 

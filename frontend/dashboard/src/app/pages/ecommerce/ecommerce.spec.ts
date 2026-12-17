@@ -35,7 +35,7 @@ describe('EcommercePage', () => {
     let realtimeRefresh: (() => void) | undefined;
 
     const clickTab = (label: string): void => {
-        const tab = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('p-tab')).find((element) => element.textContent?.includes(label));
+        const tab = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[role="tab"]')).find((element) => element.textContent?.includes(label));
         expect(tab).toBeTruthy();
         tab?.click();
         fixture.detectChanges();

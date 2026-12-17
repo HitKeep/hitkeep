@@ -118,8 +118,8 @@ func TestQAPlanIDIgnoresSerializationOnlyFields(t *testing.T) {
 		Profile:          "changed",
 		BaseRef:          "origin/main",
 		SourceSnapshot:   "legacy-snapshot",
-		PlannerVersion:   qaPlannerVersion,
-		CatalogVersion:   qaCatalogVersion,
+		PlannerVersion:   "2",
+		CatalogVersion:   "2",
 		GateIDs:          []string{"go-format", "go-vet"},
 		ChangedPathCount: 0,
 	}

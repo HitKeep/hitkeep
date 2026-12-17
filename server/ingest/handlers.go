@@ -40,6 +40,9 @@ type handler struct {
 var (
 	forwardedHostPattern   = regexp.MustCompile(`^(?i:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*)$`)
 	leaderForwardTransport = newProxyTransport(5 * time.Second)
+	// Narrow subset of https://github.com/omrilotan/isbot/blob/main/src/patterns.json.
+	// Match explicit automation products, never a brand substring or a URL.
+	automationProduct = regexp.MustCompile(`(?i)(^|[\s(;,])(HeadlessChrome|Chrome-Lighthouse|PhantomJS|Playwright|Selenium)(/|[\s);,]|$)`)
 )
 
 func Register(mux *http.ServeMux, ctx *shared.Context) {
@@ -275,8 +278,7 @@ func (h *handler) handleServerPageviewIngestLeader() http.HandlerFunc {
 			return
 		}
 		if err := h.publishJSON("hits", queue.NewHitMessage(&hit)); err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to publish server-side hit to NSQ", "error", err, "site_id", ingestCtx.site.ID)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			shared.InternalError(w, r, "publish_hit", err)
 			return
 		}
 
@@ -374,8 +376,7 @@ func (h *handler) handleServerEventIngestLeader() http.HandlerFunc {
 			return
 		}
 		if err := h.publishJSON("events", queue.NewEventMessage(&event)); err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to publish server-side event to NSQ", "error", err, "site_id", ingestCtx.site.ID)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			shared.InternalError(w, r, "publish_event", err)
 			return
 		}
 
@@ -484,8 +485,7 @@ func (h *handler) resolveServerIngestContext(w http.ResponseWriter, r *http.Requ
 
 	site, err := h.ctx.Store.FindSiteByDomain(r.Context(), domain)
 	if err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to find site", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		shared.InternalError(w, r, "site_lookup", err)
 		return serverIngestContext{}, false
 	}
 	if site == nil {
@@ -530,9 +530,7 @@ func (h *handler) resolveServerIngestContext(w http.ResponseWriter, r *http.Requ
 	}, true
 }
 
-// publishJSON publishes synchronously on purpose: the 202 response must not
-// be sent before nsqd has accepted the message, and against the embedded
-// loopback nsqd the round-trip costs microseconds.
+// Wait for broker acceptance before returning HTTP 202.
 func (h *handler) publishJSON(topic string, value any) error {
 	body, err := json.Marshal(value)
 	if err != nil {
@@ -646,8 +644,7 @@ func (h *handler) canForwardVisitorIP(ctx context.Context, token string, siteID 
 func (h *handler) browserSite(w http.ResponseWriter, r *http.Request, domain string) *api.Site {
 	site, err := h.ctx.Store.FindSiteByDomain(r.Context(), domain)
 	if err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to find ingest site", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		shared.InternalError(w, r, "site_lookup", err)
 		return nil
 	}
 	if site == nil {
@@ -717,6 +714,13 @@ func (h *handler) allowBrowserTraffic(w http.ResponseWriter, r *http.Request, si
 				shared.LoggerFromContext(r.Context()).Warn("Could not record excluded crawler count", "error", err)
 			}
 		}
+		w.WriteHeader(http.StatusAccepted)
+		return false
+	}
+	// A proxy may rewrite the HTTP agent. Missing or stripped hints are normal.
+	if strings.Contains(r.Header.Get("Sec-Ch-Ua"), `"HeadlessChrome"`) ||
+		automationProduct.MatchString(header) || (traffic.UserAgent != header && automationProduct.MatchString(traffic.UserAgent)) {
+		h.recordSpamDrop()
 		w.WriteHeader(http.StatusAccepted)
 		return false
 	}
@@ -816,13 +820,17 @@ func (h *handler) handleIngestLeader(w http.ResponseWriter, r *http.Request) {
 		TrackerVersion: payload.TrackerVersion,
 	}
 
+	if h.ctx.SpamFilter != nil && h.ctx.SpamFilter.IsPageSweep(site.Domain, &hit) {
+		h.recordSpamDrop()
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
 	if h.dropMonthlyHit(r.Context(), site.ID) {
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
 	if err := h.publishJSON("hits", queue.NewHitMessage(&hit)); err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to publish hit to NSQ", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		shared.InternalError(w, r, "publish_hit", err)
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
@@ -919,8 +927,7 @@ func (h *handler) handleIngestWebVitalsLeader(w http.ResponseWriter, r *http.Req
 
 	vital.SessionID = h.visitors.resolveAddr(site.ID, ingest.addr, resolvedUA, vital.SessionID, vital.Timestamp)
 	if err := h.publishJSON("web_vitals", vital); err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to publish web vital to NSQ", "error", err, "site_id", site.ID)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		shared.InternalError(w, r, "publish_web_vital", err)
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
@@ -1046,8 +1053,7 @@ func (h *handler) handleIngestEventLeader(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if err := h.publishJSON("events", queue.NewEventMessage(&event)); err != nil {
-		shared.LoggerFromContext(r.Context()).Error("Failed to publish event to NSQ", "error", err)
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		shared.InternalError(w, r, "publish_event", err)
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)

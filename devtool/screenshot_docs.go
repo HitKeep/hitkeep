@@ -19,6 +19,7 @@ var readmeScreenshots = []string{
 	"dashboard-overview.png",
 	"analytics-ecommerce.png",
 	"analytics-search-console.png",
+	"integration-dataforseo.png",
 	"analytics-ai-visibility.png",
 	"analytics-ai-agents-traffic.png",
 	"feature-ask-ai-answer.png",

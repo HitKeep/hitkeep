@@ -12,8 +12,9 @@ import (
 	"strings"
 	"time"
 
-	lru "github.com/hashicorp/golang-lru/v2/expirable"
 	"golang.org/x/sync/singleflight"
+
+	"hitkeep/internal/ttlcache"
 )
 
 const (
@@ -23,11 +24,10 @@ const (
 
 type Docs struct {
 	base       *url.URL
-	ttl        time.Duration
 	httpClient *http.Client
 
 	fetches singleflight.Group
-	pages   *lru.LRU[string, DocPage]
+	pages   *ttlcache.Cache[string, DocPage]
 }
 
 type DocPage struct {
@@ -51,7 +51,12 @@ type catalogEntry struct {
 	Description string
 }
 
-var errDocsRedirect = errors.New("docs redirect rejected")
+var (
+	errDocsRedirect = errors.New("docs redirect rejected")
+	ErrDocsFetch    = errors.New("fetch docs markdown failed")
+	ErrDocsStatus   = errors.New("fetch docs markdown")
+	ErrDocNotFound  = fmt.Errorf("%w: status %d", ErrDocsStatus, http.StatusNotFound)
+)
 
 func NewDocs(baseURL string, ttl time.Duration) *Docs {
 	if ttl <= 0 {
@@ -63,7 +68,6 @@ func NewDocs(baseURL string, ttl time.Duration) *Docs {
 	}
 	return &Docs{
 		base: parsed,
-		ttl:  ttl,
 		httpClient: &http.Client{
 			Timeout: 10 * time.Second,
 			CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -73,7 +77,7 @@ func NewDocs(baseURL string, ttl time.Duration) *Docs {
 				return nil
 			},
 		},
-		pages: lru.NewLRU[string, DocPage](maxDocCacheEntries, nil, ttl),
+		pages: ttlcache.New[string, DocPage](maxDocCacheEntries, ttl),
 	}
 }
 
@@ -233,11 +237,14 @@ func (c *Docs) fetchMarkdown(ctx context.Context, path string) (DocPage, error) 
 		if errors.Is(err, context.DeadlineExceeded) {
 			return DocPage{}, context.DeadlineExceeded
 		}
-		return DocPage{}, errors.New("fetch docs markdown failed")
+		return DocPage{}, ErrDocsFetch
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return DocPage{}, ErrDocNotFound
+	}
 	if resp.StatusCode != http.StatusOK {
-		return DocPage{}, fmt.Errorf("fetch docs markdown: status %d", resp.StatusCode)
+		return DocPage{}, fmt.Errorf("%w: status %d", ErrDocsStatus, resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxDocBytes+1))
 	if err != nil {
@@ -246,7 +253,11 @@ func (c *Docs) fetchMarkdown(ctx context.Context, path string) (DocPage, error) 
 	if len(body) > maxDocBytes {
 		return DocPage{}, errors.New("docs response too large")
 	}
-	return DocPage{URL: target.String(), Path: path, Markdown: string(body)}, nil
+	markdown := string(body)
+	if strings.HasPrefix(path, "/api/operations/") && strings.Contains(markdown, "Redirecting to: /api/#tag/") {
+		return DocPage{}, fmt.Errorf("%w: API operation Markdown unavailable", ErrDocsFetch)
+	}
+	return DocPage{URL: target.String(), Path: path, Markdown: markdown}, nil
 }
 
 func parseCatalog(markdown string, base *url.URL) []catalogEntry {

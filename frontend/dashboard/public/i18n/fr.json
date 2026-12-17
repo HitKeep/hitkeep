@@ -393,7 +393,7 @@
         "suggestions": {
             "traffic": "Qu’est-ce qui a changé dans le trafic ?",
             "events": "Quels événements ont généré des conversions ?",
-            "export": "Préparer un export pour la vue actuelle"
+            "export": "Préparer un export de tout le site"
         },
         "mcp": {
             "title": "Utilisez votre propre agent IA",
@@ -418,6 +418,7 @@
             "statusAction": "Ouvrir l’état du système",
             "guide": "Configuration et limites de l’IA"
         },
+        "downloadSite": "Télécharger tout le site ({{format}}, sans filtre)",
         "exportSuccess": "Téléchargement de l’export lancé.",
         "disabled": {
             "notConfigured": "Ask AI non configuré",
@@ -531,7 +532,9 @@
             "reportUpdated": "Rapport mis à jour",
             "reportDeleted": "Rapport supprimé",
             "reportTestSent": "Test du rapport envoyé",
-            "reportRetryRequested": "Nouvelle tentative du rapport demandée"
+            "reportRetryRequested": "Nouvelle tentative du rapport demandée",
+            "ssoEnforcementEnabled": "SSO obligatoire programmé",
+            "ssoEnforcementDisabled": "SSO rendu facultatif"
         },
         "columns": {
             "evidence": "Preuves",
@@ -620,10 +623,21 @@
         "title": "Import et export",
         "tabs": {
             "import": "Importer",
-            "export": "Exporter"
+            "export": "Exporter",
+            "migration": "Migration",
+            "activity": "Activité"
         },
         "import": {
-            "title": "Importer"
+            "title": "Importer",
+            "source": "Source",
+            "upload": "Envoi",
+            "review": "Vérifier",
+            "destination": "Destination",
+            "guidance": "Vérifiez les dates, la couverture et les chevauchements avant l’import.",
+            "stay": "Gardez cette page ouverte jusqu’à la fin de l’envoi.",
+            "estimate": "Importer environ {{count}} lignes",
+            "remove": "Supprimer cet import ?",
+            "removeWarning": "Cet import sera supprimé définitivement. Les autres imports et le trafic natif seront conservés."
         },
         "export": {
             "title": "Exporter",
@@ -642,7 +656,87 @@
                 "empty": "Aucun site disponible à exporter.",
                 "success": "Export du site téléchargé.",
                 "error": "Échec de l’export. Réessayez ou choisissez un autre format."
-            }
+            },
+            "scopeTitle": "Que souhaitez-vous exporter ?",
+            "scope": "Périmètre",
+            "oneSite": "Un site",
+            "account": "Mon compte et mes sites",
+            "notice": "Données personnelles et analyses de {{sites}} sites dans {{teams}} équipes. Vérifiez qui recevra le fichier.",
+            "countsError": "Impossible de vérifier les sites inclus.",
+            "format": "Format du fichier",
+            "uses": {
+                "xlsx": "Excel pour les petits volumes",
+                "csv": "Tableurs et outils d’import",
+                "tsv": "Champs séparés par des tabulations",
+                "json": "Un tableau d’enregistrements",
+                "ndjson": "Un enregistrement par ligne",
+                "parquet": "Grands volumes de données et SQL"
+            },
+            "gzip": "Compresser avec gzip (.gz)",
+            "zstd": "Utiliser Zstandard au lieu de Snappy",
+            "duckdb": "Télécharger le fichier DuckDB",
+            "offline": "Analysez les tables de {{site}} hors ligne.",
+            "summary": "Récapitulatif de l’export",
+            "suggested": "Nom de fichier suggéré",
+            "period": "Tout l’historique conservé",
+            "includes": "Que contient le fichier ?",
+            "coverage": "Hits, événements, objectifs, entonnoirs, Web Vitals et données importées admissibles.",
+            "started": "Téléchargement lancé.",
+            "prepare": "Préparer le fichier {{format}}",
+            "confirm": "Inclure les données personnelles et tous les sites ?",
+            "instanceNotice": "Vos droits sur l’instance couvrent tous les sites accessibles, même hors de vos équipes. Le fichier contient aussi vos données personnelles. Vérifiez qui le recevra."
+        },
+        "activity": {
+            "all": "Tout",
+            "imports": "Imports de fournisseurs",
+            "migration": "Migrations de l’équipe",
+            "empty": "Aucune migration pour le moment.",
+            "permission": "Les gestionnaires de données du site peuvent consulter les imports. Les propriétaires de l’équipe peuvent consulter les migrations."
+        },
+        "migration": {
+            "export": "Créer une archive",
+            "import": "Importer des sites ici",
+            "intro": "Copiez des sites entre installations HitKeep. La source reste intacte.",
+            "permission": "Seul le propriétaire de cette équipe peut créer et importer des archives de migration.",
+            "archiveOnly": "Utilisez un fichier .hitkeep.zip original dans Migration. Les fichiers DuckDB et les sauvegardes du serveur ne sont pas acceptés ici.",
+            "choose": "Choisir les sites",
+            "all": "Sélectionner les sites disponibles",
+            "selected": "{{count}} sites sélectionnés sur {{total}}",
+            "exists": "Ce domaine existe déjà. Ses données resteront intactes.",
+            "retention": "L’historique dépasse la durée de conservation de l’équipe. Choisissez une destination qui le conserve plus longtemps.",
+            "days": "Conservation pendant {{days}} jours",
+            "limit": "Cette équipe accepte jusqu’à {{limit}} sites. Sélectionnez moins de sites.",
+            "private": "Cette archive sensible n’est pas chiffrée. Conservez-la en lieu sûr. Le téléchargement expire 24 heures après sa création.",
+            "snapshot": "Suspendez la collecte avant la copie. Le trafic ultérieur reste à la source.",
+            "fresh": "Créez des sites pour les domaines sélectionnés. Les sites existants restent inchangés.",
+            "coverage": "Analyses conservées, imports terminés, objectifs, entonnoirs, annotations, segments et codes QR avec de nouveaux liens.",
+            "excluded": "Comptes, adhésions, identifiants, partages, intégrations, facturation, opportunités et planifications des rapports restent à la source.",
+            "transfer": "Même installation ? Transférer {{site}} vers une autre équipe",
+            "download": "Télécharger .hitkeep.zip",
+            "expiry": "Téléchargement disponible jusqu’au {{time}}",
+            "discard": "Supprimer l’archive",
+            "discardNote": "Arrêtez la migration et supprimez les fichiers temporaires. Les sites importés seront conservés.",
+            "resume": "Sélectionnez à nouveau le fichier d’origine pour vérifier et reprendre l’envoi.",
+            "background": "Vous pouvez quitter cette page et suivre la progression dans Activité.",
+            "partial": "Certains sites nécessitent votre attention. Réessayez uniquement les sites incomplets.",
+            "next": "Comparez les rapports avec la source. Mettez à jour les identifiants de suivi, les points de terminaison et les liens QR. Reconnectez les services, invitez les membres et vérifiez le trafic avant de retirer la source.",
+            "error": "Impossible de vérifier la migration. Elle est peut-être encore en cours. Actualisez avant de réessayer.",
+            "conflict": "Vérifiez dans Activité si une migration existe déjà. Pour reprendre l’envoi, sélectionnez le même fichier.",
+            "tooLarge": "L’archive est trop volumineuse. Créez-en une avec moins de sites.",
+            "invalid": "Échec de la migration. Vérifiez l’archive et les sites sélectionnés.",
+            "status": {
+                "uploading": "Envoi",
+                "validating": "Vérification de l’archive",
+                "review": "À vérifier",
+                "running": "En cours",
+                "ready": "Prêt à télécharger",
+                "completed": "Importé",
+                "partial": "Import partiel",
+                "failed": "Échec",
+                "expired": "Expiré"
+            },
+            "expired": "Cette migration a expiré ou a été supprimée. Lancez une nouvelle migration.",
+            "space": "Espace insuffisant. Supprimez les archives inutiles dans Activité ou sélectionnez moins de sites."
         }
     },
     "imports": {
@@ -667,8 +761,28 @@
             "empty": "Aucun importateur n’est disponible pour ce site."
         },
         "ga4": {
+            "oauth": {
+                "providerSubtitle": "Google OAuth · ou ga4-views-v1.json",
+                "title": "Importer directement avec Google Analytics",
+                "description": "Connectez votre compte Google (lecture seule) pour choisir une propriété GA4 et importer l’historique de trafic, pages, sources, pays, navigateurs et appareils dans HitKeep.",
+                "connected": "Google connecté",
+                "notConfigured": "Google OAuth n’est pas encore configuré sur cette instance HitKeep. Utilisez l’instantané CLI hors ligne ci-dessous ou configurez HITKEEP_GOOGLE_ANALYTICS_CLIENT_ID / HITKEEP_GOOGLE_SEARCH_CONSOLE_CLIENT_ID.",
+                "connect": "Continuer avec Google",
+                "disconnect": "Déconnecter Google",
+                "property": "Propriété GA4",
+                "propertyPlaceholder": "Sélectionner une propriété GA4",
+                "host": "Filtre de nom d’hôte (facultatif)",
+                "allHosts": "Tous les noms d’hôte de la propriété",
+                "from": "Date de début",
+                "to": "Date de fin",
+                "overlapNote": "Les jours contenant déjà du trafic HitKeep sont ignorés automatiquement pour éviter tout doublon. Votre jeton Google temporaire reste en mémoire et n’est jamais enregistré sur disque.",
+                "start": "Importer depuis GA4",
+                "offlineFallback": "Ou envoyer un instantané CLI hors ligne ({{file}})",
+                "callbackError": "L’autorisation Google n’a pas abouti. Réessayez."
+            },
             "separate": "Les vues web GA4 restent dans cet historique. Les rapports, les visiteurs, les sessions et le taux de rebond de HitKeep restent inchangés.",
             "prepare": "Créer un instantané avec la CLI HitKeep",
+            "agentPrompt": "Aide-moi à importer l’historique des vues web Google Analytics 4 pour {{ domain }} dans HitKeep en suivant {{ docsUrl }}. HitKeep n’utilise pas Google OAuth dans le navigateur pour GA4 afin que les identifiants Google Analytics et le quota API restent hors du serveur HitKeep, et que les vues web GA4 restent dans un historique isolé séparé des rapports HitKeep. Guide-moi pour créer ou localiser une clé JSON locale de compte de service Google Cloud avec le rôle Lecteur et l’API Google Analytics Data activée, définir {{ variable }} sur son chemin, exécuter `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` (1 à 31 jours inclus se terminant il y a au moins huit jours), relancer avec `--export-dir <PRIVATE_DIR>` pour écrire {{ file }}, puis importer uniquement {{ file }} dans HitKeep (ne jamais envoyer le fichier de clé Google).",
             "preview": "Sur votre ordinateur, définissez {{variable}} sur le chemin de la clé du compte de service. Remplacez les identifiants de propriété et de flux web, le nom d’hôte exact, le fuseau horaire de la propriété et les dates de l’exemple. Choisissez de 1 à 31 jours se terminant il y a au moins huit jours.",
             "export": "Vérifiez l’aperçu, puis relancez la commande avec {{flag}} en indiquant un dossier privé existant. Les deux exécutions consomment du quota de l’API Google.",
             "choose": "Vérifie la durée de conservation du site. Envoie uniquement {{file}}. N’envoie jamais ta clé Google.",
@@ -895,7 +1009,8 @@
             "delete": "Supprimer",
             "archive": "Archive",
             "remove": "Supprimer",
-            "otherFormats": "Autres formats"
+            "otherFormats": "Autres formats",
+            "exportTsv": "Exporter en TSV"
         },
         "previous": "Précédent",
         "next": "Suivant",
@@ -942,7 +1057,11 @@
             "xlsx": "XLSX",
             "parquet": "Parquet",
             "json": "JSON",
-            "ndjson": "NDJSON"
+            "ndjson": "NDJSON",
+            "tsv": "TSV",
+            "csvGzip": "CSV (.gz)",
+            "ndjsonGzip": "NDJSON (.gz)",
+            "parquetZstd": "Parquet (Zstandard)"
         },
         "filters": {
             "showSuggestions": "Afficher les valeurs suggérées",
@@ -1132,6 +1251,44 @@
         "report": {
             "retained": "Échec de l’actualisation. Données affichées pour {{period}}.",
             "comparisonUnavailable": "Comparaison indisponible."
+        },
+        "reportExport": {
+            "title": "Exporter",
+            "download": "Télécharger",
+            "format": "Format du fichier",
+            "page": "Exporter cette page",
+            "filtered": "Exporter les lignes filtrées",
+            "groups": "Exporter les groupes affichés ({{count}})",
+            "top": "Exporter les résultats affichés",
+            "all": "Tous les enregistrements correspondants",
+            "local": "Les colonnes et les groupes affichés sont conservés.",
+            "hits": "Inclure tous les enregistrements de trafic correspondants sur toutes les pages.",
+            "native": "Une ligne par événement de la période sélectionnée. Les totaux importés sont exclus car ils ne contiennent aucun événement individuel.",
+            "series": "Exporter la série temporelle",
+            "names": "Exporter les noms des événements",
+            "steps": "Exporter les étapes de l’entonnoir",
+            "transactions": "Exporter les transactions"
+        },
+        "all": "Tous",
+        "cardLayout": {
+            "dragTooltip": "Glisser pour réorganiser · Flèches pour déplacer",
+            "dragAria": "Réorganiser la carte {{card}}",
+            "reset": "Réinitialiser la disposition",
+            "moved": "{{card}} déplacé à la position {{position}} sur {{total}}.",
+            "resetDone": "Disposition des cartes réinitialisée.",
+            "saveError": "Impossible d’enregistrer l’ordre des cartes. Réessayez.",
+            "viewAll": "Tout voir",
+            "moveLeft": "Déplacer la carte à gauche",
+            "moveRight": "Déplacer la carte à droite",
+            "switchMetricAria": "Changer la métrique pour {{group}}",
+            "width": "Largeur de carte",
+            "spanThird": "1/3 de largeur",
+            "spanHalf": "1/2 de largeur",
+            "spanTwoThirds": "2/3 de largeur",
+            "spanFull": "Pleine largeur",
+            "resizeTooltip": "Cliquer ou glisser pour redimensionner",
+            "resizeAria": "Redimensionner {{card}} ({{size}})",
+            "resized": "{{card}} redimensionnée à {{size}}."
         }
     },
     "dashboard": {
@@ -1244,7 +1401,11 @@
             "drop": "Baisse du trafic",
             "outage": "Interruption du suivi",
             "counts": "{{observed}} pages vues, {{expected}} attendues",
-            "filter": "Filtrer",
+            "entireSite": "Ensemble du site",
+            "largestIncrease": "Page en plus forte hausse",
+            "largestDecrease": "Page en plus forte baisse",
+            "weeklyChange": "{{delta}} par rapport à la semaine dernière",
+            "filter": "Filtrer par page",
             "enabled": "Activer les alertes",
             "spike_enabled": "Pics de trafic",
             "drop_enabled": "Baisses de trafic",
@@ -1777,6 +1938,7 @@
                 "errors": {
                     "loadFailed": "Impossible de charger votre profil.",
                     "invalidInput": "Vérifiez les champs mis en évidence et réessayez.",
+                    "ssoEmailManaged": "Une équipe exige le SSO pour cette adresse e-mail. Contactez son administrateur pour la modifier.",
                     "emailTaken": "Cette adresse e-mail est déjà utilisée.",
                     "notFound": "Votre compte est introuvable.",
                     "updateFailed": "Impossible de mettre à jour le profil. Veuillez réessayer."
@@ -1790,8 +1952,8 @@
                 "error": "Échec de l'export des données. Veuillez réessayer."
             },
             "exportShortcut": {
-                "title": "Export des analyses",
-                "description": "Exportez tous les sites accessibles ou les takeouts de sites individuels depuis le hub Importer et exporter.",
+                "title": "Export du compte",
+                "description": "Téléchargez vos données personnelles et les analyses de tous les sites accessibles dans vos équipes.",
                 "action": "Ouvrir Importer et exporter"
             }
         },
@@ -2138,7 +2300,7 @@
                 "expiredOrInvalid": "Ce lien d'invitation a expiré ou est invalide.",
                 "teamLimit": "Cette invitation ne peut pas être acceptée, car le compte est déjà lié à une autre équipe.",
                 "acceptFailed": "Impossible d'accepter cette invitation. Veuillez réessayer.",
-                "ssoFailed": "Impossible de terminer le SSO pour cette invitation. Réessayez ou utilisez votre mot de passe."
+                "ssoFailed": "La connexion SSO pour cette invitation a échoué. Réessayez."
             }
         }
     },
@@ -2728,8 +2890,9 @@
                 "title": "Authentification unique",
                 "description": "Connectez cette équipe à son fournisseur d’identité OpenID Connect.",
                 "status": {
-                    "enabled": "Activée",
-                    "disabled": "Désactivée"
+                    "enabled": "Facultatif",
+                    "disabled": "Désactivée",
+                    "required": "Obligatoire"
                 },
                 "callbackURL": {
                     "label": "URL de rappel",
@@ -2768,7 +2931,7 @@
                 },
                 "enable": {
                     "label": "Activer la connexion SSO",
-                    "hint": "Affiche le SSO pour les membres existants et les utilisateurs invités des domaines approuvés. La connexion par mot de passe reste disponible."
+                    "hint": "Permettez aux membres et aux invités de se connecter avec ce fournisseur. Vous pourrez imposer le SSO après l’avoir testé."
                 },
                 "docsAction": "Guide de configuration",
                 "saveAction": "Enregistrer la configuration SSO",
@@ -2783,6 +2946,26 @@
                     "issuerRequired": "Saisissez une URL d’émetteur HTTPS valide.",
                     "clientIDRequired": "Saisissez l’ID client.",
                     "domainRequired": "Saisissez au moins un domaine e-mail."
+                },
+                "policy": {
+                    "title": "Imposer le SSO à cette équipe",
+                    "description": "Après sept jours, les membres devront utiliser ce fournisseur pour accéder à l’équipe ou accepter une invitation.",
+                    "verify": "Connectez-vous avec le fournisseur enregistré, puis ajoutez cette valeur TXT à chaque nom DNS ci-dessous.",
+                    "copy": "Copier la valeur TXT",
+                    "deadline": "Le SSO est obligatoire à partir du {{ date }}. Rendez-le facultatif avant de modifier le fournisseur.",
+                    "recovery": "En cas de panne, les propriétaires de l’instance peuvent se connecter localement et rendre le SSO facultatif.",
+                    "enable": "Imposer le SSO dans sept jours",
+                    "disable": "Rendre le SSO facultatif",
+                    "login": "Connectez-vous avec le fournisseur SSO enregistré avant d’imposer le SSO.",
+                    "dnsError": "Vérifiez l’enregistrement TXT de chaque domaine et attendez la mise à jour du DNS.",
+                    "domainError": "Utilisez des domaines de messagerie validés pour tous les membres et les invitations en attente.",
+                    "saveError": "Impossible de modifier la politique SSO. Actualisez la page et réessayez."
+                },
+                "members": {
+                    "linked": "SSO associé",
+                    "pending": "SSO en attente",
+                    "outside_domain": "Hors des domaines SSO",
+                    "recovery": "Propriétaire de l’instance · accès de secours"
                 }
             },
             "settings": {
@@ -3475,7 +3658,8 @@
         "subtitle": "Connectez-vous à votre tableau de bord",
         "sessionEnded": {
             "signedOut": "Vous avez été déconnecté.",
-            "expired": "Votre session a pris fin. Reconnectez-vous pour continuer."
+            "expired": "Votre session a pris fin. Reconnectez-vous pour continuer.",
+            "ssoRequired": "Connectez-vous via le fournisseur SSO de votre équipe pour continuer."
         },
         "ssoSubtitle": "Saisissez votre adresse e-mail professionnelle pour continuer avec le fournisseur d’identité de votre équipe.",
         "authenticationMethods": "Options de connexion",
@@ -3514,8 +3698,9 @@
             "ssoEmailUnverified": "Votre fournisseur d’identité n’a pas renvoyé d’adresse e-mail vérifiée. Contactez l’administrateur de votre équipe.",
             "ssoEmailNotAllowed": "Le compte du fournisseur ne correspond pas à l’adresse e-mail ou au domaine d’équipe saisi.",
             "ssoUnavailable": "SSO n’est pas configuré pour ce domaine e-mail. Vérifiez l’adresse ou utilisez votre mot de passe.",
+            "ssoLinkRequired": "Connectez-vous d’abord à votre compte HitKeep. Dans le même navigateur, revenez sur cette page et choisissez SSO pour le lier.",
             "ssoAccessDenied": "Votre compte n’a pas accès à cette équipe. Demandez une invitation à un administrateur ou utilisez une autre méthode de connexion.",
-            "ssoFailed": "La connexion SSO n’a pas pu aboutir. Réessayez ou utilisez votre mot de passe.",
+            "ssoFailed": "La connexion SSO a échoué. Réessayez ou contactez l’administrateur de votre équipe.",
             "invalidCredentials": "E-mail ou mot de passe invalide.",
             "passkeyNotSupported": "La connexion par passkey n'est pas prise en charge sur cet appareil.",
             "passkeyFailed": "Échec de la connexion par passkey. Veuillez réessayer.",
@@ -3795,7 +3980,8 @@
             "errorPaths": "Chemins avec erreurs"
         },
         "provenance": {
-            "hint": "suivi {{tracked}} · logs {{fetched}}"
+            "hint": "suivi {{tracked}} · logs {{fetched}}",
+            "badge": "+{{fetched}} logs"
         },
         "enrich": {
             "title": "Configurer le suivi des fetchs de crawlers",
@@ -3839,6 +4025,11 @@
                 "success": "Téléchargement de l'export lancé.",
                 "error": "Échec de l'export des données AI fetch. Veuillez réessayer."
             }
+        },
+        "citations": {
+            "empty": "Connectez DataForSEO pour suivre la fréquence à laquelle ChatGPT et Google AI Overviews citent {{domain}}.",
+            "manage": "Gérer DataForSEO",
+            "connect": "Configurer DataForSEO"
         },
         "noSiteDescription": "Sélectionnez un site pour voir le trafic des agents IA.",
         "views": {
@@ -3910,7 +4101,7 @@
             "disconnected": "Non connecté",
             "unavailable": "Indisponible",
             "verified": "Dernière vérification",
-            "scope": "HitKeep utilise cette connexion uniquement pour la visibilité et les citations dans les réponses d’IA. Le test, l’enregistrement et le chargement des marchés sont gratuits. Ces identifiants donnent accès à toutes les API DataForSEO.",
+            "scope": "HitKeep utilise cette connexion uniquement pour DataForSEO AI Optimization : citations IA, prompts cités et volume de recherche IA par mot-clé. Le test, l’enregistrement et le chargement des marchés sont gratuits. Ces identifiants donnent accès à toutes les API DataForSEO.",
             "instructions": "Copiez les identifiants depuis « API Access ». Le mot de passe de votre compte est différent.",
             "signup": "Créer un compte DataForSEO",
             "commission": "HitKeep peut recevoir une commission si vous vous inscrivez ici et effectuez un achat.",
@@ -3921,19 +4112,31 @@
             "save": "Enregistrer la connexion",
             "connect": "Connecter",
             "replace": "Remplacer les identifiants",
+            "replaceWarning": "Enregistrer de nouveaux identifiants supprime les nombres de citations, les prompts et les volumes de recherche enregistrés pour tous les sites de l’équipe « {{team}} ».",
             "disconnect": "Déconnecter",
             "confirmDisconnect": "Confirmer la déconnexion",
-            "confirm": "Déconnecter l’équipe « {{team}} » ? HitKeep supprimera les identifiants de cette équipe sans les révoquer chez DataForSEO.",
+            "confirm": "Déconnecter l’équipe « {{team}} » ? HitKeep supprime ses identifiants ainsi que les nombres de citations, les prompts et les volumes de recherche enregistrés pour tous ses sites. Les identifiants ne sont pas révoqués chez DataForSEO.",
             "tested": "Test réussi. Les identifiants ne sont pas encore enregistrés.",
             "saved": "Connexion vérifiée et enregistrée.",
             "removed": "Connexion supprimée de HitKeep.",
             "unreadable": "HitKeep ne peut pas lire ces identifiants. Demande à ton administrateur de vérifier HITKEEP_JWT_SECRET avant la déconnexion. Le modifier affecte les autres équipes. La déconnexion efface les identifiants enregistrés pour cette équipe.",
             "cloudUnreadable": "HitKeep ne peut pas lire les identifiants enregistrés. Contactez le support HitKeep. La déconnexion supprime la connexion locale sans récupérer la clé.",
+            "onboarding": {
+                "intro": "Suivez vos citations IA, découvrez quels prompts citent vos pages dans ChatGPT et Google AI Overviews, et enrichissez vos requêtes Search Console avec le volume de recherche par IA. Les résultats enregistrés restent accessibles dans HitKeep, Ask AI et MCP sans frais supplémentaires.",
+                "step1Title": "Créer un compte DataForSEO (facultatif)",
+                "step1Body": "DataForSEO facture à l’usage, sans abonnement mensuel. Tester la connexion et charger les marchés sont gratuits ; chaque vérification de citations confirmée coûte environ {{cost}}, et les requêtes de prompts cités ainsi que de volume de recherche IA sont facturées à la demande confirmée.",
+                "step2Title": "Copier vos identifiants API",
+                "step3Title": "Connecter {{team}}"
+            },
             "markets": {
                 "load": "Charger les marchés",
                 "hide": "Masquer les marchés",
                 "hint": "Vérifiez la disponibilité de Google AI Overviews et de ChatGPT sans transmettre de données du site.",
                 "title": "Marchés et plateformes disponibles",
+                "label": "Marché (région et langue)",
+                "placeholder": "Sélectionner une région et une langue",
+                "platformLabel": "Plateforme d’IA",
+                "loading": "Chargement des marchés disponibles…",
                 "search": "Rechercher par région ou langue",
                 "count": "{{shown}} sur {{total}} affichés",
                 "empty": "Aucun marché correspondant.",
@@ -3959,6 +4162,8 @@
                 "invalid": "Aucune recherche payante envoyée. Vérifiez le marché et utilisez un domaine public de 63 caractères maximum sans le préfixe www.",
                 "title": "Citations dans les réponses d’IA",
                 "hint": "Choisissez un marché et une plateforme pour {{domain}}. Vérifiez le coût avant l’envoi.",
+                "noSiteHint": "Sélectionnez un site que vous gérez pour lancer une vérification payante.",
+                "estimateShort": "Coût estimé : environ {{cost}} par vérification confirmée.",
                 "review": "Vérifier la requête payante",
                 "estimate": "DataForSEO reçoit le domaine, la région, la langue et la plateforme. Une requête coûte environ {{cost}}. Les tarifs peuvent varier.",
                 "pricing": "Tarifs DataForSEO",
@@ -3967,6 +4172,56 @@
                 "volume": "Volume estimé des recherches par IA",
                 "cost": "Coût de la requête",
                 "failed": "Impossible de vérifier le résultat. La requête a pu être facturée. Vérifiez votre compte DataForSEO avant de réessayer."
+            },
+            "history": {
+                "title": "Vérifications enregistrées récentes",
+                "subtitle": "Instantanés de citations IA enregistrés pour {{domain}} (90 derniers jours).",
+                "empty": "Aucune vérification enregistrée pour {{domain}} pour le moment. Lancez votre première vérification ci-dessus.",
+                "error": "Impossible de charger les vérifications enregistrées.",
+                "note": "La lecture des vérifications enregistrées ne contacte pas DataForSEO et n’entraîne aucun frais. Jusqu’à 100 vérifications par site sont conservées pendant 90 jours."
+            },
+            "prompts": {
+                "title": "Prompts IA cités",
+                "subtitle": "Questions pour lesquelles les plateformes IA ont cité {{domain}} (90 derniers jours).",
+                "review": "Vérifier les prompts cités",
+                "saved": "Les lecteurs du site peuvent consulter les prompts enregistrés des 90 derniers jours. Les réponses brutes des LLM ne sont pas stockées.",
+                "estimate": "Récupère jusqu’à {{limit}} prompts cités pour ce domaine, ce marché et cette plateforme. Une requête coûte environ {{cost}}. Les tarifs peuvent varier.",
+                "confirm": "Confirmer la recherche de prompts",
+                "found": "{{count}} sur {{total}} prompts correspondants enregistrés.",
+                "empty": "Aucun prompt cité trouvé pour ce marché et cette plateforme.",
+                "zeroReferrals": "Aucune visite issue de l’IA sur cette page"
+            },
+            "keywordVolume": {
+                "action": "Enrichir le volume IA",
+                "column": "Volume IA",
+                "notConnected": "Connectez DataForSEO pour enrichir les requêtes Search Console avec le volume mensuel estimé de recherche IA.",
+                "estimate": "Après confirmation, HitKeep envoie à DataForSEO {{count}} requêtes Search Console avec la zone géographique et la langue choisies. Coût estimé à {{cost}}.",
+                "confirm": "Confirmer la recherche de volume IA",
+                "done": "Volume de recherche IA mis à jour (coût de la requête : {{cost}}).",
+                "squeezeOnly": "Pression IA uniquement",
+                "squeeze": "Pression IA"
+            },
+            "island": {
+                "title": "Visibilité IA et demande de recherche",
+                "citationsTitle": "Où l’IA vous cite",
+                "citationsEmpty": "Lancez une vérification de citations ou de prompts dans Agents IA pour voir où ChatGPT et Google AI citent ce site.",
+                "filteredPath": "Filtré sur {{path}}",
+                "noPathPrompts": "Aucun prompt IA enregistré ne cite encore ce chemin.",
+                "queriesTitle": "Volume de recherche IA par requête",
+                "queriesEmpty": "Enrichissez les requêtes Search Console avec le volume de recherche IA pour suivre ici les tendances sur 12 mois."
+            },
+            "inline": {
+                "updateCheck": "Mettre à jour",
+                "notConnected": "Connectez DataForSEO pour lancer des vérifications de citations ou de prompts ici.",
+                "checkType": "Type de recherche",
+                "typeCitations": "Nombre de citations (~{{cost}})",
+                "typePrompts": "Top 10 prompts cités (~{{cost}})",
+                "disclosure": "HitKeep ne facture jamais automatiquement. Vérifiez la cible et confirmez pour lancer une requête payante.",
+                "citationsDone": "Instantané des citations enregistré (coût : {{cost}}).",
+                "promptsDone": "{{count}} prompts cités enregistrés (coût : {{cost}})."
+            },
+            "landings": {
+                "citedTitle": "Cité dans {{count}} réponses IA"
             }
         },
         "webhooks": {
@@ -4265,7 +4520,7 @@
         },
         "explore": {
             "title": "Explorer",
-            "intro": "Données définitives de Google à l’heure du Pacifique. Chaque rapport s’actualise indépendamment de Performances.",
+            "intro": "Performances et Web global utilisent les mêmes données définitives de Google à l’heure du Pacifique. Actualisez IA de Google séparément.",
             "overall": "Web global",
             "generativeAi": "IA de Google",
             "ai": "Aperçus IA et Mode IA · inclus dans le Web",
@@ -4300,6 +4555,8 @@
             "anonymous": "Certaines requêtes anonymes peuvent être absentes.",
             "refresh": "Actualiser depuis Google",
             "quota": "Toutes les dates utilisent le quota Google. Pause après une minute ou à la fermeture.",
+            "automatic": "La synchronisation automatique du Web conserve le rapport précédent jusqu’à ce que toutes les dates soient prêtes.",
+            "finishWeb": "Reprenez cette actualisation Web pour permettre la reprise des imports automatiques.",
             "noDates": "Aucune date disponible pour l’actualisation.",
             "limits": "Dates disponibles pour l’actualisation",
             "progress": "{{done}} jeux de données quotidiens enregistrés sur {{total}}",

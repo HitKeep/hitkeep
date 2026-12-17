@@ -95,8 +95,7 @@ func (h *handler) handleGetStatus() http.HandlerFunc {
 
 		response, err := h.ctx.SystemStatusResponse(r.Context())
 		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to get user count", "error", err)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			shared.InternalError(w, r, "system_status", err)
 			return
 		}
 

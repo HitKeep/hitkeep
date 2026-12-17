@@ -162,10 +162,6 @@ describe('Login', () => {
         fixture.detectChanges();
     });
 
-    it('should create', () => {
-        expect(component).toBeTruthy();
-    });
-
     it('keeps signup in the selected OAuth region when sign-in started from consent', () => {
         returnUrl = '/oauth/consent';
         fixture.destroy();
@@ -200,6 +196,7 @@ describe('Login', () => {
     });
 
     it('maps a revoked membership or invitation to the SSO access guidance', () => {
+        expect(component['authErrorKey']('sso_link_required')).toBe('login.errors.ssoLinkRequired');
         expect(component['authErrorKey']('sso_access_denied')).toBe('login.errors.ssoAccessDenied');
     });
 
@@ -397,17 +394,13 @@ describe('Login', () => {
         expect(fixture.nativeElement.textContent).toContain('login.mfaTitle');
     });
 
-    it('uses OptimusUI surfaces for the auth card, feedback, and method divider', async () => {
-        component['isPasskeySupported'].set(false);
-        component['ssoAvailable'].set(true);
+    it('announces a login failure', async () => {
         component['errorMessage'].set('login.errors.unexpected');
 
         await fixture.whenStable();
 
         const element = fixture.nativeElement as HTMLElement;
-        expect(element.querySelector('app-auth-card p-card.p-card')).toBeTruthy();
-        expect(element.querySelector('p-message.p-message')).toBeTruthy();
-        expect(element.querySelector('app-auth-divider p-divider.p-divider')).toBeTruthy();
+        expect(element.querySelector('[role="alert"]')?.textContent).toContain('login.errors.unexpected');
     });
 
     it('announces an intentional sign-out as an accessible status message', async () => {
@@ -483,6 +476,21 @@ describe('Login', () => {
             remember_me: true
         });
         expect(navigate).toHaveBeenCalledWith('https://identity.example.com/authorize');
+    });
+
+    it('passes the one-time invitation to SSO when an existing user follows the emailed login link', () => {
+        vi.spyOn(component as unknown as { navigateToSSOProvider: (authURL: string) => void }, 'navigateToSSOProvider').mockImplementation(() => undefined);
+        returnUrl = '/accept-invite?token=invite-123';
+        component['loginForm'].email().control().setValue('analyst@example.com');
+
+        component['onSSOLogin']();
+
+        expect(authMock.startSSOLogin).toHaveBeenCalledWith({
+            email: 'analyst@example.com',
+            invite_token: 'invite-123',
+            return_url: '/dashboard',
+            remember_me: false
+        });
     });
 
     it('submits the email-only form through SSO instead of password login', () => {
@@ -693,7 +701,7 @@ describe('Login', () => {
         expect((fixture.nativeElement as HTMLElement).querySelector('.hk-auth-footer a[href$="/signup"]')).toBeNull();
     });
 
-    it('offers one unchecked choice before all methods and uses the instance duration', async () => {
+    it('offers one unchecked session choice in the card footer and uses the instance duration', async () => {
         component['isPasskeySupported'].set(true);
         component['rememberDays'].set(1);
         await fixture.whenStable();
@@ -703,7 +711,8 @@ describe('Login', () => {
         expect(host.querySelector('#remember-label')?.textContent).toContain('login.rememberOneDay');
         const firstMethod = host.querySelector('[data-auth-method]')!;
         expect(firstMethod.getAttribute('data-auth-method')).toBe('passkey');
-        expect(choice.compareDocumentPosition(firstMethod) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(firstMethod.compareDocumentPosition(choice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(choice.closest('.hk-auth-card__footer')).not.toBeNull();
         expect(host.querySelector('#email')?.getAttribute('autocomplete')).toBe('username webauthn');
     });
 

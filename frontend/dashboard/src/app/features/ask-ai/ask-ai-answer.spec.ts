@@ -42,6 +42,22 @@ describe('AskAIAnswer charts', () => {
         page = fixture.nativeElement;
     });
 
+    it('labels a site download independently of the suggested action label', () => {
+        fixture.componentRef.setInput('answer', {
+            run_id: '1',
+            answer_markdown: 'Download',
+            actions: [{ type: 'download_export', label: 'Only this week', format: 'csv.gz', target: '/api/sites/site-1/takeout?format=csv.gz' }],
+            citations: [],
+            charts: []
+        });
+        fixture.detectChanges();
+        expect(page.textContent).toContain(en.askAi.downloadSite.replace('{{format}}', 'csv.gz'));
+        expect(page.textContent).not.toContain('Only this week');
+        TestBed.inject(TranslocoService).setActiveLang('de');
+        fixture.detectChanges();
+        expect(page.textContent).toContain(de.askAi.downloadSite.replace('{{format}}', 'csv.gz'));
+    });
+
     function render(...charts: AskAIChart[]): void {
         const answer: AskAIResponse = { run_id: 'example', answer_markdown: '', actions: [], citations: [], charts };
         fixture.componentRef.setInput('answer', answer);

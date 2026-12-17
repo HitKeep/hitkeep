@@ -9,37 +9,26 @@ import (
 	"hitkeep/server/filterparams"
 )
 
-func TestParseFiltersAllowsGeoNetworkDimensions(t *testing.T) {
-	filters, err := parseFilters([]FilterInput{
+func TestParseFiltersPreservesNetworkAndAIDimensions(t *testing.T) {
+	inputs := []FilterInput{
 		{Type: "city", Value: "Mountain View"},
 		{Type: "provider", Value: "Google LLC"},
 		{Type: "asn", Value: "AS15169 Google LLC"},
-	})
-	if err != nil {
-		t.Fatalf("parse filters: %v", err)
-	}
-	if len(filters) != 3 {
-		t.Fatalf("expected 3 filters, got %d", len(filters))
-	}
-	if filters[0].Type != "city" || filters[1].Type != "provider" || filters[2].Type != "asn" {
-		t.Fatalf("unexpected filters: %+v", filters)
-	}
-}
-
-func TestParseFiltersAllowsAIVisibilityDimensions(t *testing.T) {
-	filters, err := parseFilters([]FilterInput{
 		{Type: "ai_bot", Value: "GPTBot"},
 		{Type: "ai_bot_category", Value: "ai_training_crawler"},
 		{Type: "ai_source", Value: "ChatGPT"},
-	})
+	}
+	got, err := parseFilters(inputs)
 	if err != nil {
-		t.Fatalf("parse filters: %v", err)
+		t.Fatal(err)
 	}
-	if len(filters) != 3 {
-		t.Fatalf("expected 3 filters, got %d", len(filters))
+	if len(got) != len(inputs) {
+		t.Fatalf("got %d filters, want %d", len(got), len(inputs))
 	}
-	if filters[0].Type != "ai_bot" || filters[1].Type != "ai_bot_category" || filters[2].Type != "ai_source" {
-		t.Fatalf("unexpected filters: %+v", filters)
+	for i, input := range inputs {
+		if got[i].Type != input.Type || got[i].Value != input.Value {
+			t.Errorf("filter %d: got %+v, want %+v", i, got[i], input)
+		}
 	}
 }
 

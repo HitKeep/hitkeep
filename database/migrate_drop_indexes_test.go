@@ -536,6 +536,50 @@ func TestCopySiteAnalyticsIsIdempotentWithoutUniqueIndexes(t *testing.T) {
 	}
 }
 
+func TestDropTenantActivityIndexesPreservesCounts(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := newTenantTestFixtureStoreWithOptions(t, withTenantID(uuid.New()))
+	site := &api.Site{ID: uuid.New(), Domain: "activity-index.test"}
+	if err := store.UpsertSiteMirror(ctx, site); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate upgrading a populated tenant. Old recovery runs may already
+	// have removed some of the secondary indexes.
+	if _, err := store.DB().ExecContext(ctx, `
+		DELETE FROM migrations WHERE migration = '0028_drop_activity_secondary_indexes.sql';
+		CREATE INDEX site_activity_summary_last_hit_idx ON site_activity_summary (last_hit_at);
+		CREATE INDEX site_activity_hourly_counts_tenant_bucket_idx ON site_activity_hourly_counts (tenant_id, bucket);
+		CREATE INDEX rollup_dirty_buckets_site_updated_idx ON rollup_dirty_buckets (site_id, updated_at);
+	`); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Hour)
+	write := func() {
+		t.Helper()
+		hit := &api.Hit{SiteID: site.ID, SessionID: uuid.New(), PageID: uuid.New(), Timestamp: now, Path: "/"}
+		if _, err := store.CreateHitsBulkIngest(ctx, []*api.Hit{hit}, nil, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write()
+	if err := store.MigrateTenant(ctx); err != nil {
+		t.Fatal(err)
+	}
+	write()
+	for _, table := range []string{"site_activity_summary", "site_activity_hourly_counts", "rollup_dirty_buckets"} {
+		if indexes, keys := countArtIndexState(t, store, table); indexes != 0 || keys == 0 {
+			t.Fatalf("%s has %d secondary indexes and %d key constraints", table, indexes, keys)
+		}
+	}
+	var hits, dirty int
+	if err := store.DB().QueryRowContext(ctx, `
+		SELECT hits, (SELECT count(*) FROM rollup_dirty_buckets)
+		FROM site_activity_hourly_counts WHERE site_id = ?`, site.ID).Scan(&hits, &dirty); err != nil || hits != 2 || dirty != 6 {
+		t.Fatalf("after upgrade hits=%d dirty=%d error=%v", hits, dirty, err)
+	}
+}
+
 // TestFreshSchemasCarryNoAnalyticsArtIndexes covers both fresh installs: the
 // shared store after Migrate and a tenant store after MigrateTenant.
 func TestFreshSchemasCarryNoAnalyticsArtIndexes(t *testing.T) {

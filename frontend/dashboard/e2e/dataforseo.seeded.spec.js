@@ -5,6 +5,7 @@ const de = require("../public/i18n/de.json");
 const labels = de.integration.dataforseo;
 const teamName = "InternationaleUnternehmensanalysenUndProduktentwicklung";
 const connection = /\/api\/user\/teams\/[^/]+\/integrations\/dataforseo(?:[/?]|$)/;
+const siteHistory = /\/api\/sites\/[^/]+\/dataforseo\/citations(?:\?|$)/;
 const revision = "00000000-0000-0000-0000-000000000001";
 
 async function mockTeam(page, site) {
@@ -27,7 +28,6 @@ for (const width of [320, 1280]) {
         await page.setViewportSize({ width, height: 800 });
         await page.addInitScript((mode) => localStorage.setItem("hk_theme_mode", mode), width === 320 ? "dark" : "light");
 
-        // Intercept all connection requests, including the explicit market check.
         const methods = [];
         await page.route(connection, async (route) => {
             const request = route.request();
@@ -50,54 +50,29 @@ for (const width of [320, 1280]) {
         const action = (name) => settings.getByRole("button", { name, exact: true });
         await expect(settings).toContainText(teamName);
         await expect(settings).toContainText(labels.verified);
+        await expect(settings.getByTestId("dataforseo-market-select")).toBeVisible();
         await expectFits(settings);
-        expect(methods).toEqual(["GET"]);
-        await action(labels.markets.load).press("Enter");
-        const rows = settings.getByRole("region", { name: labels.markets.title }).getByRole("listitem");
-        await expect(rows).toHaveCount(2);
-        await expectFits(settings);
-        await settings.getByLabel(labels.markets.search).fill("Englisch");
-        await expect(rows).toHaveCount(1);
-        await expect(rows).toContainText(labels.markets.google);
-        await expect(rows).not.toContainText(labels.markets.chatGPT);
+        expect(methods).toEqual(["GET", "POST"]);
+
+        await action(labels.replace).click();
         const loginField = settings.getByLabel(labels.login, { exact: true });
         const password = settings.getByLabel(labels.password, { exact: true });
-        const cancel = action(de.common.actions.cancel);
-        await action(labels.replace).focus();
-        await page.keyboard.press("Enter");
-        await expect(rows).toHaveCount(0);
         await expect(loginField).toBeFocused();
         await expect(loginField).toHaveValue("");
-        await page.keyboard.press("Tab");
-        await expect(password).toBeFocused();
         await expect(password).toHaveValue("");
-        await page.keyboard.press("Tab");
-        await expect(cancel).toBeFocused();
-        await page.keyboard.press("Tab");
-        await expect(action(labels.test)).toBeFocused();
-        await page.keyboard.press("Enter");
-        await expect(loginField).toBeFocused();
+        await action(labels.test).click();
         await expect(settings).toContainText(labels.errors.login);
         await expect(settings).toContainText(labels.errors.password);
         await expectFits(settings);
-        await page.keyboard.press("Tab");
-        await page.keyboard.press("Tab");
-        await expect(cancel).toBeFocused();
-        await page.keyboard.press("Enter");
-        await expect(action(labels.replace)).toBeFocused();
-        await page.keyboard.press("Shift+Tab");
-        await expect(action(labels.disconnect)).toBeFocused();
-        await page.keyboard.press("Enter");
-        await expect(cancel).toBeFocused();
+        await action(de.common.actions.cancel).click();
+        await action(labels.disconnect).click();
         await expect(settings).toContainText(labels.confirm.replace("{{team}}", teamName));
         await expectFits(settings);
-        await page.keyboard.press("Enter");
-        await expect(action(labels.disconnect)).toBeFocused();
-        expect(methods).toEqual(["GET", "POST"]);
+        await action(de.common.actions.cancel).click();
     });
 }
 
-test("DataForSEO signup is optional and separate from team API access on mobile", async ({ page }) => {
+test("DataForSEO 3-step onboarding shows optional signup and API Access on mobile", async ({ page }) => {
     await mockTeam(page);
     await page.setViewportSize({ width: 320, height: 800 });
     const requests = [];
@@ -111,24 +86,28 @@ test("DataForSEO signup is optional and separate from team API access on mobile"
     });
     await login(page, "/integration/dataforseo");
     const settings = page.locator("app-dataforseo-page");
+    await expect(settings).toContainText(labels.onboarding.step1Title);
+    await expect(settings).toContainText(labels.onboarding.step2Title);
     const signup = settings.getByRole("link", { name: labels.signup });
     await expect(signup).toHaveAttribute("href", "https://hitkeep.com/go/dataforseo/");
     await expect(signup).toHaveAttribute("rel", /sponsored/);
     await expect(settings).toContainText(labels.commission);
-    await expectFits(settings);
-    await signup.focus();
-    await page.keyboard.press("Tab");
     const access = settings.getByRole("link", { name: labels.apiAccess });
-    await expect(access).toBeFocused();
     await expect(access).toHaveAttribute("href", "https://app.dataforseo.com/api-access");
+    await expect(settings.getByRole("button", { name: de.common.actions.cancel, exact: true })).toHaveCount(0);
+    await expectFits(settings);
     expect(requests).toEqual(["GET"]);
 });
 
-test("DataForSEO keyboard review confirms just one paid lookup on mobile", async ({ page }) => {
+test("DataForSEO selects market, confirms one paid lookup and shows saved history on mobile", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 });
     const site = { id: "00000000-0000-0000-0000-000000000002", domain: "example.com", user_id: "owner", created_at: "2026-02-01T12:00:00Z" };
     await mockTeam(page, site);
     const requests = [];
+    let snapshots = [];
+    await page.route(siteHistory, async (route) => {
+        await route.fulfill({ json: { snapshots, truncated: false } });
+    });
     await page.route(connection, async (route) => {
         const request = route.request();
         const path = new URL(request.url()).pathname;
@@ -141,31 +120,25 @@ test("DataForSEO keyboard review confirms just one paid lookup on mobile", async
         requests.push(request.postDataJSON());
         const target = { revision, site_id: site.id, domain: site.domain, ...market, platform: "chat_gpt" };
         expect(requests[0]).toEqual({ ...target, confirm_paid: true, request_id: expect.any(String) });
+        snapshots = [{ captured_at: "2026-02-01T12:00:00Z", platform: "chat_gpt", ...market, no_data: false, mentions: 1234, ai_search_volume: 5678 }];
         await route.fulfill({ json: { team_id, ...target, no_data: false, mentions: 1234, ai_search_volume: 5678, cost_usd: 0.109 } });
     });
 
     await login(page, "/integration/dataforseo");
     const settings = page.locator("app-dataforseo-page");
     const action = (name) => settings.getByRole("button", { name, exact: true });
-    await action(labels.markets.load).press("Enter");
-    await settings.getByRole("radio", { name: /Google/ }).press("Space");
-    await page.keyboard.press("ArrowRight");
-    await expect(settings.getByRole("radio", { name: /ChatGPT/ })).toBeChecked();
-    // The browser updates the radio before Angular renders the review step.
+    await settings.getByTestId("dataforseo-market-select").click();
+    await page.getByRole("option").first().click();
+    await settings.getByRole("radio", { name: /ChatGPT/ }).check();
     await expect(settings.locator("#dataforseo-selection")).toContainText("ChatGPT");
-    await expect(action(labels.citations.review)).toBeVisible();
-    await page.keyboard.press("Tab");
-    await expect(action(labels.citations.review)).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(action(de.common.actions.cancel)).toBeFocused();
+    await action(labels.citations.review).click();
     await expect(settings).toContainText("0,101");
     await expectFits(settings);
     expect(requests).toHaveLength(0);
-    await page.keyboard.press("Tab");
-    await expect(action(labels.citations.confirm)).toBeFocused();
-    await page.keyboard.press("Enter");
+    await action(labels.citations.confirm).click();
     await expect(settings).toContainText(labels.citations.volume);
     await expect(settings).toContainText("0,109");
+    await expect(settings.getByTestId("dataforseo-history-list")).toContainText("1.234");
     await expectFits(settings);
     expect(requests).toHaveLength(1);
 });

@@ -16,6 +16,10 @@ To use dynamic dialog, a reference should be declared as DynamicDialogRef after 
 
 The open method of the DialogService is used to open a Dialog. First parameter is the component to load and second one is the configuration object to customize the Dialog.
 
+## Feature Providers
+
+When dialog content depends on providers from a feature or lazy-loaded environment, pass the caller's EnvironmentInjector in the dialog configuration.
+
 ## Customization
 
 DynamicDialog uses the Dialog component internally, visit dialog for more information about the available props.
@@ -140,6 +144,7 @@ Dialogs can be created dynamically with any component as the content using a Dia
 
 | Name | Type | Description |
 |---|---|---|
+| `environmentInjector` | `EnvironmentInjector \| undefined` | Environment injector used to create the dynamically loaded component. Use the injector from the caller's feature or lazy-loaded environment when the component depends on providers scoped there. |
 | `data` | `DataType \| undefined` | An object to pass to the component loaded inside the Dialog. |
 | `inputValues` | `InputValuesType \| undefined` | An object to pass to the component loaded inside the Dialog. |
 | `header` | `string \| undefined` | Header text of the dialog. |

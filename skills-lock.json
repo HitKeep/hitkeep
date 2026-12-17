@@ -1,23 +1,34 @@
 {
-  "version": 1,
   "skills": {
     "angular-developer": {
-      "source": "angular/angular",
-      "sourceType": "github",
+      "commit": "5dd2c450a1caaaadb11ccdb9b323b3f152883375",
+      "computedHash": "66c997bf604f471bc99a1c2fdf47b4ec180d612114d9c33bb63eedfbb772327c",
+      "ref": "main",
       "skillPath": "skills/dev-skills/angular-developer/SKILL.md",
-      "computedHash": "910a053a15650922bada6218f5ac572b8914c209ed326e15b9c4b01497fbbd3a"
+      "source": "angular/angular",
+      "sourceType": "github"
     },
     "cobra-viper": {
-      "source": "spf13/go-skills",
-      "sourceType": "github",
+      "commit": "383c2f8916313b7f1260a6d15d92a468e4ecc89e",
+      "computedHash": "76d292f0320684e64bd7aad7bcb87f045fab12dd3f532f683b09c00ed9455f2a",
       "skillPath": "cobra-viper/SKILL.md",
-      "computedHash": "904d925297ebc6499917bfe10061f8177801364ae7d7ce89071db5036e477e07"
+      "source": "spf13/go-skills",
+      "sourceType": "github"
     },
     "go": {
-      "source": "spf13/go-skills",
-      "sourceType": "github",
+      "commit": "383c2f8916313b7f1260a6d15d92a468e4ecc89e",
+      "computedHash": "c08dbdf02ad162d5c9362cc6199ea65946625967ffe14eac6580980fae5f63b9",
       "skillPath": "go/SKILL.md",
-      "computedHash": "e651ec9fdfa9b241f3636e3ad8513e8b9833b684af1d6b3390f34a1531d8fe45"
+      "source": "spf13/go-skills",
+      "sourceType": "github"
+    },
+    "optimus-ui": {
+      "computedHash": "0ecc20df1bd46345dfbb4474662f44860d1935dc1627055b1304a05da9224ff9",
+      "source": "optimus.openng.org",
+      "sourceType": "well-known",
+      "sourceUrl": "https://optimus.openng.org",
+      "wellKnownDigest": "sha256:8f146f62fc9621d7b633e647c5b5b96915f797b784fb40b29513c3540ae363c1"
     }
-  }
+  },
+  "version": 2
 }

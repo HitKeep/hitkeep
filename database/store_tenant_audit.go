@@ -294,46 +294,26 @@ func (s *Store) CreateTenant(ctx context.Context, creatorID uuid.UUID, name, log
 }
 
 func (s *Store) ListNonDefaultTenantIDs(ctx context.Context) ([]uuid.UUID, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT CAST(t.id AS VARCHAR)
-		FROM tenants t
-		LEFT JOIN tenant_archives ta ON ta.tenant_id = t.id
-		WHERE t.is_default = FALSE AND ta.tenant_id IS NULL
-		ORDER BY t.created_at`,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("could not list non-default tenants: %w", err)
-	}
-	defer rows.Close()
-
-	ids := make([]uuid.UUID, 0)
-	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
-			return nil, fmt.Errorf("could not scan tenant id: %w", err)
-		}
-		id, err := uuid.Parse(strings.TrimSpace(raw))
-		if err != nil {
-			return nil, fmt.Errorf("invalid tenant id %q: %w", raw, err)
-		}
-		ids = append(ids, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("could not read tenant rows: %w", err)
-	}
-	return ids, nil
+	return listTenantIDs(ctx, s.db, false)
 }
 
-// ListActiveTenantIDs returns every active tenant, including the default
-// tenant. Billing callers should continue using ListNonDefaultTenantIDs.
+// ListActiveTenantIDs includes the default tenant. Billing callers use ListNonDefaultTenantIDs.
 func (s *Store) ListActiveTenantIDs(ctx context.Context) ([]uuid.UUID, error) {
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT CAST(t.id AS VARCHAR)
-		 FROM tenants t
-		 LEFT JOIN tenant_archives ta ON ta.tenant_id = t.id
-		 WHERE ta.tenant_id IS NULL
-		 ORDER BY t.created_at`,
-	)
+	return listTenantIDs(ctx, s.db, true)
+}
+
+// ListActiveTenantIDsTx reads the tenant set from the control export's snapshot.
+func ListActiveTenantIDsTx(ctx context.Context, tx *sql.Tx) ([]uuid.UUID, error) {
+	return listTenantIDs(ctx, tx, true)
+}
+
+func listTenantIDs(ctx context.Context, db sqlQueryContext, includeDefault bool) ([]uuid.UUID, error) {
+	rows, err := db.QueryContext(ctx, `
+		SELECT CAST(t.id AS VARCHAR)
+		FROM tenants t
+		LEFT JOIN tenant_archives ta ON ta.tenant_id = t.id
+		WHERE ta.tenant_id IS NULL AND (? OR t.is_default = FALSE)
+		ORDER BY t.created_at`, includeDefault)
 	if err != nil {
 		return nil, fmt.Errorf("could not list active tenants: %w", err)
 	}

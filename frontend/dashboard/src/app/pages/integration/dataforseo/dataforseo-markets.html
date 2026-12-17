@@ -1,56 +1,53 @@
-@if (domain(); as site) {
-<div>
-    <h3 class="m-0 text-base font-semibold">{{ 'integration.dataforseo.citations.title' | transloco }}</h3>
-    <p class="m-0 text-muted-color">{{ 'integration.dataforseo.citations.hint' | transloco: { domain: site } }}</p>
-</div>
-}
-<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-    <label for="dataforseo-market-search" class="font-medium">{{ 'integration.dataforseo.markets.search' | transloco }}</label>
-    <span role="status" class="text-muted-color tabular-nums">
-        @if (matches().length) { {{ 'integration.dataforseo.markets.count' | transloco: { shown: (matches().length | translocoDecimal), total: (markets().length | translocoDecimal) } }} } @else { {{ 'integration.dataforseo.markets.empty' | transloco
-        }} }
-    </span>
-</div>
-<input
-    #search
-    pInputText
-    id="dataforseo-market-search"
-    type="search"
-    class="min-h-11 w-full min-w-0"
-    autocomplete="off"
-    spellcheck="false"
-    aria-controls="dataforseo-market-list"
-    [disabled]="busy()"
-    (input)="query.set(search.value); selection.set(null); list.scrollTop = 0"
-/>
-<div #list id="dataforseo-market-list" role="region" [attr.aria-label]="'integration.dataforseo.markets.title' | transloco" class="max-h-80 overflow-y-auto rounded-md focus-visible:outline-primary" [attr.tabindex]="matches().length ? 0 : null">
-    <ul class="m-0 list-none divide-y divide-surface p-0">
-        @for (row of matches(); track row.key) {
-        <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 py-2 pe-2">
-            <div class="grid min-w-0 gap-0.5">
-                <bdi class="font-medium">{{ row.region }}</bdi>
-                <span class="text-muted-color">@if (row.language) { {{ row.language }} · }{{ row.code }}</span>
-            </div>
-            <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-                @for (platform of row.platforms; track platform) { @let label = (platform === 'google' ? 'integration.dataforseo.markets.google' : 'integration.dataforseo.markets.chatGPT') | transloco; @if (domain()) {
-                <label class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded px-2 hover:bg-emphasis has-checked:bg-emphasis has-focus-visible:outline-2">
-                    <input
-                        type="radio"
-                        name="dataforseo-platform"
-                        class="accent-[var(--p-primary-color)]"
-                        [value]="row.key + ':' + platform"
-                        [disabled]="busy()"
-                        [checked]="selection()?.market === row.market && selection()?.platform === platform"
-                        (change)="selection.set({ market: row.market, platform })"
-                    />
-                    <span class="sr-only">{{ row.region }} {{ row.language }} {{ row.code }}</span>
-                    {{ label }}
-                </label>
-                } @else {
-                <p-tag severity="secondary" [value]="label" />
-                } }
-            </div>
-        </li>
+<div class="grid min-w-0 gap-4 sm:grid-cols-2 sm:items-end">
+    <div class="grid min-w-0 grid-cols-1 gap-2">
+        <label for="dataforseo-market-select" class="font-medium">{{ 'integration.dataforseo.markets.label' | transloco }}</label>
+        <p-select
+            inputId="dataforseo-market-select"
+            data-testid="dataforseo-market-select"
+            [options]="options()"
+            [ngModel]="selectedKey()"
+            (ngModelChange)="selectMarket($event)"
+            optionLabel="label"
+            optionValue="key"
+            [filter]="true"
+            filterBy="searchText,label"
+            [placeholder]="'integration.dataforseo.markets.placeholder' | transloco"
+            [filterPlaceholder]="'integration.dataforseo.markets.search' | transloco"
+            [emptyFilterMessage]="'integration.dataforseo.markets.empty' | transloco"
+            appendTo="body"
+            class="w-full min-w-0"
+            [disabled]="busy() || !options().length"
+        />
+    </div>
+
+    @if (activeMarket(); as current) {
+    <div class="grid min-w-0 gap-2">
+        <span id="dataforseo-platform-label" class="font-medium">{{ 'integration.dataforseo.markets.platformLabel' | transloco }}</span>
+        @if (domain()) {
+        <div role="radiogroup" aria-labelledby="dataforseo-platform-label" class="flex min-w-0 flex-wrap gap-2">
+            @for (platform of current.platforms; track platform) { @let label = (platform === 'google' ? 'integration.dataforseo.markets.google' : 'integration.dataforseo.markets.chatGPT') | transloco; @let checked = selection()?.market ===
+            current.market && selection()?.platform === platform;
+            <label
+                class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-surface px-3 transition-colors hover:bg-emphasis has-checked:border-primary has-checked:bg-primary/10 has-checked:font-medium has-checked:text-primary has-focus-visible:outline-2"
+            >
+                <input type="radio" name="dataforseo-platform" class="accent-[var(--p-primary-color)]" [value]="current.key + ':' + platform" [disabled]="busy()" [checked]="checked" (change)="selectPlatform(platform)" />
+                <img [src]="platform === 'google' ? 'icons/social-auth/google.svg' : 'icons/brands/openai.svg'" class="size-4 shrink-0 object-contain" width="16" height="16" alt="" draggable="false" />
+                <span>{{ label }}</span>
+            </label>
+            }
+        </div>
+        } @else {
+        <div class="flex min-h-11 flex-wrap items-center gap-2">
+            @for (platform of current.platforms; track platform) { @let label = (platform === 'google' ? 'integration.dataforseo.markets.google' : 'integration.dataforseo.markets.chatGPT') | transloco;
+            <p-tag severity="secondary">
+                <span class="inline-flex items-center gap-1.5">
+                    <img [src]="platform === 'google' ? 'icons/social-auth/google.svg' : 'icons/brands/openai.svg'" class="size-3.5 shrink-0 object-contain" width="14" height="14" alt="" draggable="false" />
+                    <span>{{ label }}</span>
+                </span>
+            </p-tag>
+            }
+        </div>
         }
-    </ul>
+    </div>
+    }
 </div>

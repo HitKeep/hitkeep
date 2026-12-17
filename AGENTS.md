@@ -12,7 +12,7 @@ This file is public guidance for AI-assisted contributions to HitKeep. It is wri
 - Inspect the current workspace before setup, services, builds, or QA. Reuse an active run instead of starting duplicate work.
 - Development is one container-only session per workspace. It has status and event cursors, not a run ID. Setup, QA, builds, and smokes remain finite runs.
 - Use the developer CLI's formatter and Go migration surfaces for deliberate source rewrites. QA and MCP checks must remain non-mutating.
-- Keep changes small and tied to the user-visible behavior or maintenance task being requested.
+- Start with the smallest change that solves the reported problem and a check that would catch its regression. Reuse existing paths. Add layers, configuration, dependencies, or adjacent features only when the requested behavior needs them.
 - Do not include credentials, customer data, private deployment details, local machine paths, or screenshots that reveal private analytics.
 - Preserve HitKeep's product shape: one deployable application, clear operator controls, and no unnecessary service dependencies.
 
@@ -138,6 +138,6 @@ Use the delivery reference under `$hitkeep-development` for adjacent documentati
 
 ## Testing Expectations
 
-Use `$hitkeep-qa` with `changed` for the smallest useful checks while iterating, `complete` as the default before declaring work complete, `pr` only for exact CI parity, and `full` for release risk, cloud behavior, or image behavior. Query live `hk` catalogs; do not maintain a second command matrix here.
+Use `$hitkeep-qa` to select checks proportional to the change. For a localized fix, run a focused regression check and the relevant gates from `changed`. Use `complete` for cross-cutting changes or risks the focused checks cannot cover, `pr` for exact CI parity, and `full` for release, cloud, or image risk. Choose one profile up front and reuse passing evidence. Read-only investigation needs no QA run.
 
 Before opening a PR, report the QA profile, stable gate IDs, and final run status, plus anything that could not run and why. AI-assisted changes receive the same review standard as human-written changes.

@@ -71,23 +71,11 @@ func (h *handler) appendTeamAudit(r *http.Request, teamID, actorID uuid.UUID, ac
 		Details:      details,
 	})
 
-	eventType := ""
-	switch action {
-	case "team.created":
-		eventType = webhooks.EventTeamCreated
-	case "team.updated":
-		eventType = webhooks.EventTeamUpdated
-	case "team.archived":
-		eventType = webhooks.EventTeamArchived
-	case "member.removed", "member.left":
-		eventType = webhooks.EventTeamMemberRemoved
-	}
-	if eventType != "" {
-		data := map[string]any{"team_id": teamID.String()}
-		if resolvedTargetUserID != uuid.Nil {
-			data["user_id"] = resolvedTargetUserID.String()
-		}
-		h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{Type: eventType, Data: data})
+	if action == "member.removed" || action == "member.left" {
+		h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{Type: webhooks.EventTeamMemberRemoved, Data: webhooks.MembershipData{
+			Team: webhooks.Reference{ID: teamID}, Member: webhooks.Reference{ID: resolvedTargetUserID},
+			Cause: strings.TrimPrefix(action, "member."), Actor: webhooks.Actor(actorID),
+		}})
 	}
 }
 
@@ -153,6 +141,9 @@ func (h *handler) hydrateTeamSummaries(r *http.Request, teams []api.Team) []api.
 	limits := h.ctx.Limits()
 	isOperator := limits.BypassesCloudLimits(r.Context(), actorID)
 	for idx, team := range enriched {
+		if team.SSORequired {
+			continue
+		}
 		if isOperator && team.Role == database.TenantRoleOwner {
 			enriched[idx].Entitlements = operatorTeamEntitlements()
 			enriched[idx].Plan = operatorTeamPlan()
@@ -311,6 +302,9 @@ func (h *handler) handleCreateTeam() http.HandlerFunc {
 			shared.LoggerFromContext(r.Context()).Warn("Failed to auto-activate new team", "error", err, "team_id", team.ID, "actor_id", actorID)
 		}
 		h.appendTeamAudit(r, team.ID, actorID, "team.created", fmt.Sprintf("Team %q created", team.Name), nil)
+		h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{Type: webhooks.EventTeamCreated,
+			Data: webhooks.TeamData{Team: webhooks.TeamSnapshot(*team), Actor: webhooks.Actor(actorID)},
+		})
 
 		shared.WriteJSON(r.Context(), w, http.StatusCreated, map[string]any{"team": team})
 	}
@@ -359,6 +353,9 @@ func (h *handler) handleSetActiveTeam() http.HandlerFunc {
 			return
 		}
 
+		if !shared.CheckAgentTeam(w, r, teamID) {
+			return
+		}
 		if err := h.ctx.Store.SetActiveTenantID(r.Context(), userID, teamID); err != nil {
 			if errors.Is(err, database.ErrTenantMembershipRequired) {
 				http.Error(w, "Access denied", http.StatusForbidden)

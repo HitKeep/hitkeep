@@ -40,7 +40,7 @@
     <app-kpi-comparison-cards [cards]="kpiCards()" [currentPeriod]="seriesRange()" gridClass="grid grid-cols-2 lg:grid-cols-3" class="mb-6" />
     }
 
-    <p-card class="shadow-sm border border-surface-200 dark:border-surface-700 surface-card mb-6">
+    <p-card class="mb-6 block">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div class="flex flex-col gap-1">
                 <label for="scope-key-select" class="text-sm font-medium">{{ "aiChatbots.filters.groupBy" | transloco }}</label>
@@ -102,6 +102,6 @@
     @if (audienceDimFilters().length) {
     <p-message severity="info">{{ 'common.filters.unsupportedProperties' | transloco }}</p-message>
     } @if (!detailsFailed() && !seriesFailed()) {
-    <app-metric-card-group [tabs]="metricCardTabs()" (rowClicked)="onMetricCardClick($event)" />
+    <app-metric-card-group layoutKey="ai-chatbots" [tabs]="metricCardTabs()" (rowClicked)="onMetricCardClick($event)" />
     } }
 </div>

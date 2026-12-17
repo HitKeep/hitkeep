@@ -30,18 +30,15 @@ describe('Setup', () => {
         fixture.detectChanges();
     });
 
-    it('should create', () => {
-        expect(component).toBeTruthy();
-    });
-
-    it('uses shared OptimusUI auth surfaces', async () => {
+    it('announces setup errors', async () => {
         component['errorMessage'].set('setup.errors.unexpected');
 
         await fixture.whenStable();
 
         const element = fixture.nativeElement as HTMLElement;
-        expect(element.querySelector('app-auth-card p-card.p-card')).toBeTruthy();
-        expect(element.querySelector('p-message.p-message')).toBeTruthy();
-        expect(element.querySelector('#setup-password-help')?.getAttribute('role')).not.toBe('alert');
+        expect(element.querySelector('[role="alert"]')?.textContent).toContain('setup.errors.unexpected');
+        const help = element.querySelector('#setup-password-help');
+        expect(help?.textContent).toContain('password.reset.minimumLength');
+        expect(help?.getAttribute('role')).not.toBe('alert');
     });
 });

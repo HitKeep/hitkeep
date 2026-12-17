@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, UrlTree, provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { TeamService } from '@services/team.service';
 import { PermissionService } from '@services/permission.service';
 import { SiteService } from '@features/sites/services/site.service';
 import { importExportDefaultGuard } from './import-export-default.guard';
@@ -11,6 +12,14 @@ describe('importExportDefaultGuard', () => {
         TestBed.configureTestingModule({
             providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()]
         });
+    });
+
+    it('lets a team owner bring in the first site', () => {
+        const teams = TestBed.inject(TeamService);
+        teams.teams.set([{ id: 'team', name: 'New', role: 'owner', logo_url: '', created_at: '' }]);
+        teams.activeTeamId.set('team');
+        const target = TestBed.runInInjectionContext(() => importExportDefaultGuard({} as never, {} as never));
+        expect(serialize(target)).toBe('/import-export/migration');
     });
 
     it('should send users who can manage the active site to the Import tab', () => {

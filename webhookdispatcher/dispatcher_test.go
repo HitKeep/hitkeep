@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"hitkeep/api"
 	"hitkeep/config"
 	"hitkeep/database"
@@ -40,7 +42,7 @@ func TestDispatcherSignsExactBodyAndMarksTwoHundredSuccess(t *testing.T) {
 		t.Fatalf("create webhook: %v", err)
 	}
 	jobs, err := store.EnqueueWebhookEvent(context.Background(), database.WebhookEventInput{
-		SiteID: &site.ID, EventType: webhooks.EventGoalCreated, APIVersion: "2.10", Data: map[string]any{"site_id": site.ID.String()},
+		SiteID: &site.ID, EventType: webhooks.EventGoalCreated, APIVersion: "2.10", Data: webhooks.GoalData{Site: webhooks.Reference{ID: site.ID}, Goal: webhooks.Goal{ID: uuid.New()}},
 	})
 	if err != nil || len(jobs) != 1 {
 		t.Fatalf("enqueue delivery: jobs=%+v err=%v", jobs, err)
@@ -97,7 +99,7 @@ func TestDispatcherDoesNotFollowRedirectAndSchedulesBoundedRetry(t *testing.T) {
 		t.Fatalf("create webhook: %v", err)
 	}
 	jobs, err := store.EnqueueWebhookEvent(context.Background(), database.WebhookEventInput{
-		SiteID: &site.ID, EventType: webhooks.EventImportFailed, APIVersion: "2.10", Data: map[string]any{"site_id": site.ID.String()},
+		SiteID: &site.ID, EventType: webhooks.EventImportFailed, APIVersion: "2.10", Data: webhooks.ImportData{Site: webhooks.Reference{ID: site.ID}, Import: webhooks.Import{ID: uuid.New(), Status: "failed", Error: "invalid data"}},
 	})
 	if err != nil || len(jobs) != 1 {
 		t.Fatalf("enqueue delivery: jobs=%+v err=%v", jobs, err)
@@ -142,7 +144,7 @@ func TestDispatcherEventuallyFailsWithoutDisablingWebhook(t *testing.T) {
 		t.Fatalf("create webhook: %v", err)
 	}
 	jobs, _ := store.EnqueueWebhookEvent(context.Background(), database.WebhookEventInput{
-		SiteID: &site.ID, EventType: webhooks.EventImportFailed, APIVersion: "2.10", Data: map[string]any{},
+		SiteID: &site.ID, EventType: webhooks.EventImportFailed, APIVersion: "2.10", Data: webhooks.ImportData{Site: webhooks.Reference{ID: site.ID}, Import: webhooks.Import{ID: uuid.New(), Status: "failed", Error: "invalid data"}},
 	})
 	dispatcher := NewDispatcher(store, config.Config{
 		WebhookAllowDevelopmentTargets: true,
@@ -179,7 +181,7 @@ func TestDispatcherDoesNotPersistDestinationOrTransportDetails(t *testing.T) {
 		t.Fatalf("list webhook: %+v err=%v", configured, err)
 	}
 	jobs, err := store.EnqueueWebhookEvent(context.Background(), database.WebhookEventInput{
-		SiteID: &site.ID, TargetWebhookID: &configured[0].ID, EventType: webhooks.EventWebhookTest, APIVersion: "2.10", Data: map[string]any{},
+		SiteID: &site.ID, TargetWebhookID: &configured[0].ID, EventType: webhooks.EventWebhookTest, APIVersion: "2.10", Data: webhooks.TestData{Site: &webhooks.Reference{ID: site.ID}, Webhook: webhooks.Webhook{ID: configured[0].ID, Name: configured[0].Name, Scope: "site"}},
 	})
 	if err != nil || len(jobs) != 1 {
 		t.Fatalf("enqueue: %+v err=%v", jobs, err)

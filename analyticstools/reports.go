@@ -21,8 +21,8 @@ const (
 )
 
 var (
-	DataForSEOCitations = Define(ToolDataForSEOCitations, "Saved DataForSEO citations",
-		"Read local source-only AI visibility snapshots. No provider call or charge. Use up to 90 days of capture times [from,to). Compare matching markets and platforms. Never sum snapshots. no_data means no matching row, and an empty list means no saved evidence. Mentions and estimated AI search volume are not visits.", dataForSEOCitations)
+	DataForSEOCitations = Define(ToolDataForSEOCitations, "Saved DataForSEO AI visibility",
+		"Read local source-only AI visibility snapshots, cited AI prompts, and saved AI keyword search volumes. No provider call or charge. Use up to 90 days of capture times [from,to). Compare matching markets and platforms. Never sum snapshots. If truncated, narrow the date range or market. no_data means no matching row, and an empty list means no saved evidence. Mentions and estimated AI search volume are not visits.", dataForSEOCitations)
 	AIActivity = Define(ToolAIActivity, "AI activity",
 		"Separate tracked AI hits, server-log fetches and AI referral sessions. Requests combine hits and fetches. Never sum referral sessions across buckets or infer citations. Only path and AI filters can narrow log requests. Network metrics cover log requests only.", aiActivity)
 	TrackingStatus = Define(ToolTrackingStatus, "Tracking status",
@@ -55,21 +55,49 @@ type dataForSEOInput struct {
 	Limit        int    `json:"limit,omitempty" jsonschema:"Most recent snapshots, 1 to 100. Defaults to 30."`
 }
 
-func dataForSEOCitations(ctx context.Context, call Call, in dataForSEOInput) (database.DataForSEOCitationReport, error) {
-	report, err := call.Control.GetDataForSEOCitations(ctx, database.DataForSEOCitationQuery{
+type dataForSEOReport struct {
+	database.DataForSEOCitationReport
+	Prompts        []database.DataForSEOCitedPromptRow   `json:"prompts,omitempty"`
+	KeywordVolumes []database.DataForSEOKeywordVolumeRow `json:"keyword_volumes,omitempty"`
+}
+
+func dataForSEOCitations(ctx context.Context, call Call, in dataForSEOInput) (dataForSEOReport, error) {
+	citations, err := call.Control.GetDataForSEOCitations(ctx, database.DataForSEOCitationQuery{
 		SiteID: call.ID, From: call.From, To: call.To, Platform: in.Platform, LocationCode: in.LocationCode, LanguageCode: in.LanguageCode, Limit: in.Limit,
 	})
 	if errors.Is(err, database.ErrInvalidDataForSEOCitationQuery) {
-		return database.DataForSEOCitationReport{}, InvalidInput("check the market, platform, limit and 90-day range")
+		return dataForSEOReport{}, InvalidInput("check the market, platform, limit and 90-day range")
 	}
-	return checkedReport(ctx, call, report, err)
+	if err != nil {
+		return checkedReport(ctx, call, dataForSEOReport{}, err)
+	}
+	const promptLimit, keywordLimit = 50, 100
+	promptsReport, err := call.Control.GetDataForSEOCitedPrompts(ctx, database.DataForSEOPromptsQuery{
+		SiteID: call.ID, From: call.From, To: call.To, Platform: in.Platform, LocationCode: in.LocationCode, LanguageCode: in.LanguageCode, Limit: promptLimit + 1,
+	})
+	if err != nil {
+		return checkedReport(ctx, call, dataForSEOReport{}, err)
+	}
+	kwReport, err := call.Control.GetDataForSEOKeywordVolumes(ctx, database.DataForSEOKeywordVolumeQuery{
+		SiteID: call.ID, From: call.From, To: call.To, LocationCode: in.LocationCode, LanguageCode: in.LanguageCode, Limit: keywordLimit + 1,
+	})
+	if err != nil {
+		return checkedReport(ctx, call, dataForSEOReport{}, err)
+	}
+	if len(promptsReport.Prompts) > promptLimit {
+		citations.Truncated = true
+		promptsReport.Prompts = promptsReport.Prompts[:promptLimit]
+	}
+	if len(kwReport.Items) > keywordLimit {
+		citations.Truncated = true
+		kwReport.Items = kwReport.Items[:keywordLimit]
+	}
+	return checkedReport(ctx, call, dataForSEOReport{
+		DataForSEOCitationReport: citations,
+		Prompts:                  promptsReport.Prompts,
+		KeywordVolumes:           kwReport.Items,
+	}, nil)
 }
-
-type currentSiteInput struct {
-	SiteID string `json:"site_id" jsonschema:"Site UUID."`
-}
-
-func (in currentSiteInput) target() Target { return Target{SiteID: in.SiteID} }
 
 type trackingSummary struct {
 	Status               api.TrackingStatus `json:"status"`
@@ -81,7 +109,7 @@ type trackingSummary struct {
 	TrackerVersion       string             `json:"tracker_version,omitempty"`
 }
 
-func trackingStatus(ctx context.Context, call Call, _ currentSiteInput) (trackingSummary, error) {
+func trackingStatus(ctx context.Context, call Call, _ SiteInput) (trackingSummary, error) {
 	status, err := call.Analytics.GetSiteTrackingStatus(ctx, call.ID, time.Now().UTC())
 	if err != nil || status == nil {
 		return trackingSummary{}, InvalidInput("tracking status unavailable")

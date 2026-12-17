@@ -33,4 +33,4 @@ Read this reference only when the change touches the Angular dashboard, tracker-
 - Capture only states that document real behavior. Check clipping, overlaps, blank charts, loading-only captures, and stale UI.
 - Keep screenshot filenames stable and update README/docs references only when the image adds user value.
 
-Run focused non-watch tests and browser checks while iterating, then delegate current formatting, unit, localization, and e2e gates to `$hitkeep-qa`.
+Use `$hitkeep-qa` to select focused checks. Verify in a browser when the change affects rendering or interaction that the selected tests cannot cover.

@@ -2,11 +2,13 @@ package mcpserver
 
 import (
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/HitKeep/skills"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/google/uuid"
@@ -58,7 +60,8 @@ func TestMCPPublishedSurfaceAudit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListPrompts: %v", err)
 	}
-	wantPrompts := []string{"hitkeep-ai-visibility-analyst", "hitkeep-analytics", "hitkeep-ecommerce-analyst", "hitkeep-tracking-verifier", "hitkeep-traffic-diagnosis"}
+	wantPrompts := skills.Names()
+	slices.Sort(wantPrompts)
 	gotPrompts := make([]string, 0, len(prompts.Prompts))
 	for _, prompt := range prompts.Prompts {
 		gotPrompts = append(gotPrompts, prompt.Name)
@@ -67,14 +70,6 @@ func TestMCPPublishedSurfaceAudit(t *testing.T) {
 	if !slices.Equal(gotPrompts, wantPrompts) {
 		t.Fatalf("prompts = %v, want the public procedures %v", gotPrompts, wantPrompts)
 	}
-	prompt, err := session.GetPrompt(t.Context(), &mcp.GetPromptParams{Name: "hitkeep-traffic-diagnosis", Arguments: map[string]string{"question": "Why did traffic drop?"}})
-	if err != nil || len(prompt.Messages) != 1 {
-		t.Fatalf("GetPrompt: %v %+v", err, prompt)
-	}
-	if text, ok := prompt.Messages[0].Content.(*mcp.TextContent); !ok || !strings.Contains(text.Text, "Why did traffic drop?") {
-		t.Fatalf("prompt did not carry the question: %+v", prompt.Messages[0].Content)
-	}
-
 	tools, err := session.ListTools(t.Context(), nil)
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
@@ -140,6 +135,29 @@ func TestMCPPublishedSurfaceAudit(t *testing.T) {
 		}
 		if isForbiddenToolName(tool.Name) {
 			t.Fatalf("tool %q violates read-only aggregate-only surface policy", tool.Name)
+		}
+	}
+
+	// Check the actual embedded adapters against the full advertised surface.
+	// Optional tools may be absent for OAuth or docs-disabled connections.
+	toolRef := regexp.MustCompile(`\bhitkeep_[a-z0-9_]+\b`)
+	for _, procedure := range skills.AnalyticsProcedures() {
+		adapter, err := skills.PublicFile(procedure.Name + "/SKILL.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range toolRef.FindAllString(string(adapter), -1) {
+			if !hasTool(tools.Tools, name) {
+				t.Errorf("%s references unavailable tool %q", procedure.Name, name)
+			}
+		}
+		const question = "What changed?"
+		prompt, err := session.GetPrompt(t.Context(), &mcp.GetPromptParams{Name: procedure.Name, Arguments: map[string]string{"question": question}})
+		if err != nil || len(prompt.Messages) != 1 {
+			t.Fatalf("GetPrompt %s: %v", procedure.Name, err)
+		}
+		if text, ok := prompt.Messages[0].Content.(*mcp.TextContent); !ok || text.Text != procedure.Markdown+"\n\nQuestion: "+question {
+			t.Errorf("%s prompt differs from the embedded procedure and question", procedure.Name)
 		}
 	}
 
@@ -231,6 +249,9 @@ func TestMCPPublishedSurfaceAudit(t *testing.T) {
 	help, err := session.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: helpMCPURI})
 	if err != nil {
 		t.Fatalf("ReadResource help: %v", err)
+	}
+	if len(help.Contents) != 1 || !strings.Contains(help.Contents[0].Text, analyticstools.ToolGetAPIReference) {
+		t.Error("missing API reference guidance")
 	}
 	if help.TTLMs != int(time.Hour/time.Millisecond) || help.CacheScope != "private" {
 		t.Fatalf("help resource cache = ttl %d scope %q, want 3600000/private", help.TTLMs, help.CacheScope)
@@ -419,6 +440,16 @@ func TestMCPDocsDisabledSurfaceAudit(t *testing.T) {
 	for _, tool := range tools.Tools {
 		if strings.Contains(tool.Name, "_doc") || strings.Contains(tool.Name, "_api_reference") || strings.Contains(tool.Name, "search_docs") {
 			t.Fatalf("docs-disabled server should not expose docs tool %q", tool.Name)
+		}
+	}
+
+	help, err := session.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: helpMCPURI})
+	if err != nil || len(help.Contents) != 1 {
+		t.Fatalf("ReadResource help: %v", err)
+	}
+	for _, name := range []string{analyticstools.ToolGetAPIReference, analyticstools.ToolSearchDocs, analyticstools.ToolGetDoc} {
+		if strings.Contains(help.Contents[0].Text, name) {
+			t.Errorf("docs-disabled help recommends %s", name)
 		}
 	}
 

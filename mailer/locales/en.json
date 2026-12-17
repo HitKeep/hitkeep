@@ -283,11 +283,14 @@
     "traffic.outage": "Possible outage at %s",
     "traffic.outage_body": "Open a published page and check the live view. A quiet period alone doesn’t prove an outage.",
     "traffic.outage_heading": "No pageviews recorded",
+    "traffic.paths": "Distinct page paths",
+    "traffic.peak": "Peak pageviews in 5 minutes",
     "traffic.reason": "Email alerts are enabled for %s.",
     "traffic.recorded": "Recorded pageviews",
     "traffic.spike": "Traffic spike at %s",
-    "traffic.spike_body": "Review top pages and referrers. If you changed the site recently, check for a duplicate tracker.",
-    "traffic.spike_heading": "More pageviews than expected",
+    "traffic.spike_baseline": "Expected pageviews are the median for the same weekday and UTC hours over the previous %s weeks.",
+    "traffic.spike_body": "Check top pages and referrers for this period to see where traffic increased.",
+    "traffic.spike_heading": "%s more pageviews than expected",
     "traffic.window": "Period"
   },
   "months": {

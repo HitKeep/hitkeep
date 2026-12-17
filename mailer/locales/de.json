@@ -283,11 +283,14 @@
     "traffic.outage": "Möglicher Ausfall bei %s",
     "traffic.outage_body": "Öffne eine veröffentlichte Seite und prüfe die Live-Ansicht. Eine ruhige Phase allein belegt keinen Ausfall.",
     "traffic.outage_heading": "Keine Seitenaufrufe erfasst",
+    "traffic.paths": "Unterschiedliche Seitenpfade",
+    "traffic.peak": "Höchste Aufrufzahl in 5 Minuten",
     "traffic.reason": "Für %s sind E-Mail-Benachrichtigungen aktiviert.",
     "traffic.recorded": "Erfasste Seitenaufrufe",
     "traffic.spike": "Traffic-Anstieg bei %s",
-    "traffic.spike_body": "Prüfe die meistbesuchten Seiten und die Verweisquellen. Hast du die Website kürzlich geändert, prüfe, ob das Tracking-Skript doppelt eingebunden ist.",
-    "traffic.spike_heading": "Mehr Seitenaufrufe als erwartet",
+    "traffic.spike_baseline": "Der Erwartungswert ist der Median der Seitenaufrufe am selben Wochentag zur selben Uhrzeit (UTC) in den letzten %s Wochen.",
+    "traffic.spike_body": "Prüfe die meistbesuchten Seiten und Verweisquellen in diesem Zeitraum, um den Anstieg einzugrenzen.",
+    "traffic.spike_heading": "%s Seitenaufrufe mehr als erwartet",
     "traffic.window": "Zeitraum"
   },
   "months": {

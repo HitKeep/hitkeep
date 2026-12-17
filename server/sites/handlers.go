@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
-	stdUUID "uuid"
 
 	"github.com/google/uuid"
 
@@ -129,6 +128,10 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 		SitePerm:    authcore.PermSiteView,
 		RateLimiter: ctx.ApiLimiter,
 	}, h.handleGetSiteEcommerceSummary()))
+	mux.HandleFunc("GET /api/sites/{id}/ecommerce/transactions/export", ctx.Handler(shared.HandlerConfig{
+		SitePerm:    authcore.PermSiteView,
+		RateLimiter: ctx.ApiLimiter,
+	}, h.handleExportTransactions()))
 	mux.HandleFunc("GET /api/sites/{id}/ecommerce/timeseries", ctx.Handler(shared.HandlerConfig{
 		OAuthScope:  "analytics:read",
 		SitePerm:    authcore.PermSiteView,
@@ -257,7 +260,7 @@ func (h *handler) handleGetSites() http.HandlerFunc {
 		)
 		switch {
 		case grant != nil:
-			sites, err = h.ctx.Store.ListSitesForTenant(r.Context(), uuid.UUID(grant.TeamID))
+			sites, err = h.ctx.ListOAuthSites(r.Context(), grant, h.ctx.OAuthProvider.Resource("api"), "sites:read")
 		case userID != uuid.Nil:
 			sites, err = h.ctx.Store.GetSites(r.Context(), userID)
 		case apiClientAuth != nil && apiClientAuth.TenantID != uuid.Nil:
@@ -272,15 +275,6 @@ func (h *handler) handleGetSites() http.HandlerFunc {
 			return
 		}
 
-		if grant != nil {
-			filtered := make([]api.Site, 0, len(sites))
-			for _, site := range sites {
-				if h.ctx.AuthorizeOAuthSite(r.Context(), grant, stdUUID.UUID(site.ID), h.ctx.OAuthProvider.Resource("api"), "sites:read", authcore.PermSiteView) == nil {
-					filtered = append(filtered, site)
-				}
-			}
-			sites = filtered
-		}
 		if apiClientAuth != nil {
 			filtered := make([]api.Site, 0, len(sites))
 			for _, site := range sites {
@@ -363,6 +357,8 @@ func (h *handler) handleCreateSite(expectedTeamID uuid.UUID) http.HandlerFunc {
 		if h.ctx.Config.DataRetentionDays > 0 {
 			if err := h.ctx.Store.UpdateSiteRetention(r.Context(), site.ID, userID, h.ctx.Config.DataRetentionDays, true); err != nil {
 				shared.LoggerFromContext(r.Context()).Warn("Failed to set default data retention policy", "site_id", site.ID, "error", err)
+			} else {
+				site.DataRetentionDays = h.ctx.Config.DataRetentionDays
 			}
 		}
 
@@ -398,7 +394,7 @@ func (h *handler) handleCreateSite(expectedTeamID uuid.UUID) http.HandlerFunc {
 		h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{
 			Type:   webhooks.EventSiteCreated,
 			SiteID: &site.ID,
-			Data:   map[string]any{"site_id": site.ID.String(), "domain": site.Domain},
+			Data:   webhooks.SiteData{Site: webhooks.SiteSnapshot(*site, teamID), Actor: webhooks.Actor(userID)},
 		})
 		shared.WriteJSON(r.Context(), w, http.StatusOK, site)
 	}
@@ -431,13 +427,18 @@ func (h *handler) handleDeleteSite() http.HandlerFunc {
 		}
 
 		userID := shared.GetUserIDFromContext(r)
-		site, _ := h.ctx.Store.GetSiteByID(r.Context(), siteID)
-		siteLabel := siteID.String()
-		if site != nil && strings.TrimSpace(site.Domain) != "" {
-			siteLabel = site.Domain
+		site, err := h.ctx.Store.GetSiteByID(r.Context(), siteID)
+		if err != nil || site == nil {
+			http.Error(w, "Site not found", http.StatusNotFound)
+			return
 		}
+		siteLabel := site.Domain
 		teamID, teamErr := h.ctx.Store.GetSiteTenantID(r.Context(), siteID)
-		if err := h.ctx.DeleteSiteWithWebhookEvent(r.Context(), siteID, map[string]any{"site_id": siteID.String(), "domain": siteLabel}); err != nil {
+		if teamErr != nil {
+			http.Error(w, "Failed to load site team", http.StatusInternalServerError)
+			return
+		}
+		if err := h.ctx.DeleteSiteWithWebhookEvent(r.Context(), siteID, webhooks.SiteData{Site: webhooks.SiteSnapshot(*site, teamID), Actor: webhooks.Actor(userID)}); err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to delete site", "error", err, "site_id", siteID)
 			http.Error(w, "Failed to delete site", http.StatusInternalServerError)
 			return
@@ -615,6 +616,7 @@ func (h *handler) handleRenameSiteDomain() http.HandlerFunc {
 				}
 			}
 
+			site.Domain = domain
 			userID := shared.GetUserIDFromContext(r)
 			if teamID, err := h.ctx.Store.GetSiteTenantID(r.Context(), siteID); err == nil {
 				h.ctx.AppendAuditEvent(r.Context(), r, shared.AuditEvent{
@@ -627,17 +629,13 @@ func (h *handler) handleRenameSiteDomain() http.HandlerFunc {
 					Outcome:     "success",
 					Details:     fmt.Sprintf("Domain renamed from %s to %s", oldDomain, domain),
 				})
+				h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{
+					Type: webhooks.EventSiteUpdated, SiteID: &siteID,
+					Data: webhooks.SiteData{Site: webhooks.SiteSnapshot(*site, teamID), Actor: webhooks.Actor(userID),
+						Changes: &webhooks.SiteChanges{Domain: webhooks.Changed(oldDomain, domain)}},
+				})
 			}
-
 			shared.LoggerFromContext(r.Context()).Info("Site domain renamed", "site_id", siteID, "old_domain", oldDomain, "new_domain", domain, "user_id", userID)
-			h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{
-				Type:   webhooks.EventSiteUpdated,
-				SiteID: &siteID,
-				Data: map[string]any{
-					"site_id": siteID.String(), "change": "domain", "old_domain": oldDomain, "domain": domain,
-				},
-			})
-			site.Domain = domain
 		}
 
 		shared.WriteJSON(r.Context(), w, http.StatusOK, site)
@@ -711,14 +709,13 @@ func (h *handler) handleUpdateSiteRetention() http.HandlerFunc {
 				Outcome:     "success",
 				Details:     fmt.Sprintf("Retention updated to %d days for %s", req.Days, site.Domain),
 			})
+			changes := &webhooks.SiteChanges{DataRetentionDays: webhooks.Changed(site.DataRetentionDays, req.Days)}
+			site.DataRetentionDays = req.Days
+			h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{
+				Type: webhooks.EventSiteUpdated, SiteID: &siteID,
+				Data: webhooks.SiteData{Site: webhooks.SiteSnapshot(*site, teamID), Actor: webhooks.Actor(userID), Changes: changes},
+			})
 		}
-		h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{
-			Type:   webhooks.EventSiteUpdated,
-			SiteID: &siteID,
-			Data: map[string]any{
-				"site_id": siteID.String(), "change": "retention", "data_retention_days": req.Days,
-			},
-		})
 
 		w.WriteHeader(http.StatusOK)
 	}

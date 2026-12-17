@@ -1,16 +1,27 @@
-import { ChangeDetectionStrategy, Component, computed, input, model, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, model } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { TranslocoDecimalPipe } from '@jsverse/transloco-locale';
-import { InputTextModule } from '@openng/optimus-ui/inputtext';
+import { SelectModule } from '@openng/optimus-ui/select';
 import { TagModule } from '@openng/optimus-ui/tag';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import type { DataForSEOMarket, DataForSEOSelection } from '@services/dataforseo.service';
 
+export interface DataForSEOMarketOption {
+    key: string;
+    market: DataForSEOMarket;
+    label: string;
+    region: string;
+    language: string | undefined;
+    code: string;
+    platforms: DataForSEOMarket['platforms'];
+    searchText: string;
+}
+
 @Component({
     selector: 'app-dataforseo-markets',
-    imports: [InputTextModule, TagModule, TranslocoPipe, TranslocoDecimalPipe],
+    imports: [FormsModule, SelectModule, TagModule, TranslocoPipe],
     templateUrl: './dataforseo-markets.html',
-    host: { class: 'mt-4 grid min-w-0 gap-2' },
+    host: { class: 'grid min-w-0 gap-4' },
     changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class DataForSEOMarkets {
@@ -19,9 +30,8 @@ export class DataForSEOMarkets {
     readonly busy = input(false);
     readonly selection = model<DataForSEOSelection | null>(null);
     private readonly language = injectActiveLang();
-    protected readonly query = signal('');
 
-    private readonly rows = computed(() => {
+    protected readonly options = computed<DataForSEOMarketOption[]>(() => {
         const locale = this.language();
         const names = new Intl.DisplayNames(locale, { type: 'language', fallback: 'none' });
         const english = new Intl.DisplayNames('en', { type: 'language', fallback: 'none' });
@@ -29,52 +39,54 @@ export class DataForSEOMarkets {
         return this.markets()
             .map((market) => {
                 const language = names.of(market.language_code);
+                const englishName = english.of(market.language_code);
+                const label = language ? `${market.location_name} — ${language} (${market.language_code})` : `${market.location_name} (${market.language_code})`;
                 return {
+                    key: marketKey(market),
                     market,
-                    key: `${market.location_code}:${market.language_code}`,
+                    label,
                     region: market.location_name,
                     language,
                     code: market.language_code,
                     platforms: market.platforms,
-                    place: searchable(market.location_name),
-                    languages: [market.language_code, language ?? '', english.of(market.language_code) ?? ''].map(searchable)
+                    searchText: [market.location_name, language ?? '', englishName ?? '', market.language_code].filter(Boolean).join(' ')
                 };
             })
             .sort((a, b) => order.compare(a.region, b.region) || order.compare(a.language ?? a.code, b.language ?? b.code) || order.compare(a.code, b.code));
     });
 
-    protected readonly matches = computed(() => {
-        const query = searchable(this.query());
-        const rows = this.rows();
-        if (!query) return rows;
-        // A whole name such as "French Polynesia" takes priority over a pair.
-        const exact = rows.filter(({ place, languages }) => place === query || languages.includes(query));
-        if (exact.length) return exact;
-
-        // A recognized place consumes its entire phrase, even when the requested
-        // language is missing. "Germany" cannot also satisfy "German".
-        const places = rows.filter(({ place }) => query.startsWith(place + ' ') || query.endsWith(' ' + place));
-        if (places.length) {
-            const languageQuery = (place: string) => (query.startsWith(place + ' ') ? query.slice(place.length + 1) : query.slice(0, -place.length - 1));
-            const pairs = places.filter(({ place, languages }) => languages.includes(languageQuery(place)));
-            return pairs.length ? pairs : places.filter(({ place, languages }) => matchesLanguage(languages, languageQuery(place)));
+    protected readonly selectedKey = linkedSignal({
+        source: () => ({ markets: this.markets(), selection: this.selection() }),
+        computation: ({ markets, selection }): string | null => {
+            if (selection && markets.includes(selection.market)) return marketKey(selection.market);
+            return null;
         }
-
-        const words = query.split(' ');
-        return rows.filter(({ place, languages }) => {
-            if (place.includes(query) || languages.some((name) => name.includes(query))) return true;
-            const inPlace = (word: string) => place.includes(word);
-            const inLanguage = (word: string) => matchesLanguage(languages, word);
-            return words.some(inPlace) && words.some(inLanguage) && words.every((word) => inPlace(word) || inLanguage(word));
-        });
     });
+
+    protected readonly activeMarket = computed(() => {
+        const key = this.selectedKey();
+        return key ? (this.options().find((option) => option.key === key) ?? null) : null;
+    });
+
+    protected selectMarket(key: string | null): void {
+        this.selectedKey.set(key);
+        const option = key ? (this.options().find((item) => item.key === key) ?? null) : null;
+        if (!option || !this.domain()) {
+            this.selection.set(null);
+            return;
+        }
+        const currentPlatform = this.selection()?.platform;
+        const platform = currentPlatform && option.platforms.includes(currentPlatform) ? currentPlatform : option.platforms[0];
+        this.selection.set({ market: option.market, platform });
+    }
+
+    protected selectPlatform(platform: DataForSEOMarket['platforms'][number]): void {
+        const option = this.activeMarket();
+        if (!option || !this.domain() || !option.platforms.includes(platform)) return;
+        this.selection.set({ market: option.market, platform });
+    }
 }
 
-function matchesLanguage(languages: string[], query: string): boolean {
-    // A code like "es" must not match a substring of "inglés".
-    return /^[a-z]{2}(-[a-z]{2})?$/.test(query) ? languages.includes(query) : languages.some((name) => name.includes(query));
-}
-
-function searchable(text: string): string {
-    return text.trim().normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').toLowerCase();
+export function marketKey(market: Pick<DataForSEOMarket, 'location_code' | 'language_code'>): string {
+    return `${market.location_code}:${market.language_code}`;
 }

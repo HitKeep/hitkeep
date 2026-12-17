@@ -15,6 +15,10 @@ type TrafficAlert struct {
 	Observed                 int64
 	Expected                 float64
 	Start, End               time.Time
+	Weeks                    int
+	Sessions, Paths          int64
+	PeakStart                time.Time
+	PeakViews                int64
 }
 
 func (m TrafficAlert) Subject() string {
@@ -37,11 +41,14 @@ func (m TrafficAlert) Data() any {
 	locale := mailer.NormalizeLocale(m.LocaleCode)
 	printer := message.NewPrinter(language.Make(locale))
 	recorded := printer.Sprintf("%d", m.Observed)
-	expected := printer.Sprintf("%.0f", m.Expected)
-	// The median of an even number of weeks can be half a pageview.
-	if math.Trunc(m.Expected) != m.Expected {
-		expected = printer.Sprintf("%.1f", m.Expected)
+	// An even number of weeks can yield a half-pageview median and difference.
+	pageviews := func(count float64) string {
+		if math.Trunc(count) != count {
+			return printer.Sprintf("%.1f", count)
+		}
+		return printer.Sprintf("%.0f", count)
 	}
+	expected := pageviews(m.Expected)
 	peak := max(float64(m.Observed), m.Expected)
 	n := &notice{
 		LocaleCode:  locale,
@@ -73,8 +80,20 @@ func (m TrafficAlert) Data() any {
 		n.Title = mailer.Translate(locale, "traffic.drop_heading")
 		n.Body = mailer.Translate(locale, "traffic.drop_body")
 	case "spike":
-		n.Title = mailer.Translate(locale, "traffic.spike_heading")
+		n.Title = mailer.Translatef(locale, "traffic.spike_heading", pageviews(float64(m.Observed)-m.Expected))
 		n.Body = mailer.Translate(locale, "traffic.spike_body")
+		if m.Weeks >= 2 {
+			n.Closing = mailer.Translatef(locale, "traffic.spike_baseline", printer.Sprintf("%d", m.Weeks))
+		}
+		if m.PeakViews > 0 && !m.PeakStart.IsZero() {
+			start := m.PeakStart.UTC()
+			peak := printer.Sprintf("%d", m.PeakViews) + " · " + start.Format("15:04") + "–" + start.Add(5*time.Minute).Format("15:04 UTC")
+			n.Facts = append(n.Facts,
+				noticeFact{Label: mailer.Translate(locale, "traffic.peak"), Value: peak},
+				noticeFact{Label: mailer.Translate(locale, "reports.sessions"), Value: printer.Sprintf("%d", m.Sessions)},
+				noticeFact{Label: mailer.Translate(locale, "traffic.paths"), Value: printer.Sprintf("%d", m.Paths)},
+			)
+		}
 	default:
 		n.Title = n.Preview
 	}

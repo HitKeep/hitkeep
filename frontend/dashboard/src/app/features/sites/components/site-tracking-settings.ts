@@ -193,7 +193,13 @@ export class SiteTrackingSettings {
 
     protected readonly installMethodOptions = computed(() => {
         this.activeLanguage();
-        return INSTALL_METHODS.map((value) => ({ value, label: this.transloco.translate(`sites.tracking.install.methods.${value}`) }));
+        const icons: Record<string, string | null> = {
+            script: null,
+            npm: 'icons/brands/npm.svg',
+            'cloudflare-worker': 'icons/brands/cloudflare.svg',
+            wordpress: 'icons/brands/wordpress.svg'
+        };
+        return INSTALL_METHODS.map((value) => ({ value, label: this.transloco.translate(`sites.tracking.install.methods.${value}`), iconSrc: icons[value] ?? null }));
     });
 
     protected readonly installTitle = computed(() => {

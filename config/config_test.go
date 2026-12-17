@@ -692,6 +692,14 @@ func TestLoadGoogleSearchConsoleConfigFromEnv(t *testing.T) {
 	if conf.GoogleSearchConsoleRedirectURL != "https://analytics.example.com/api/integrations/google-search-console/oauth/callback" {
 		t.Fatalf("expected GoogleSearchConsoleRedirectURL from env, got %q", conf.GoogleSearchConsoleRedirectURL)
 	}
+	if id, secret := conf.GoogleAnalyticsOAuthCredentials(); id != "gsc-client-id" || secret != "gsc-client-secret" {
+		t.Fatalf("expected GA4 credentials to fall back to GSC client, got %q / %q", id, secret)
+	}
+	conf.GoogleAnalyticsClientID = "ga4-client-id"
+	conf.GoogleAnalyticsClientSecret = "ga4-client-secret"
+	if id, secret := conf.GoogleAnalyticsOAuthCredentials(); id != "ga4-client-id" || secret != "ga4-client-secret" {
+		t.Fatalf("expected explicit GA4 credentials to override GSC client, got %q / %q", id, secret)
+	}
 }
 
 func TestHealthcheckLoadSkipsRuntimeNormalization(t *testing.T) {

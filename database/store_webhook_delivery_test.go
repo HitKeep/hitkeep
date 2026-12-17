@@ -1,6 +1,7 @@
 package database
 
 import (
+	"bytes"
 	"context"
 	"testing"
 	"time"
@@ -52,11 +53,7 @@ func TestEnqueueWebhookEventCreatesDurableDeliveriesForEnabledSubscribers(t *tes
 		EventType:  webhooks.EventGoalCreated,
 		APIVersion: "2.10",
 		OccurredAt: occurredAt,
-		Data: map[string]any{
-			"site_id": site.ID.String(),
-			"goal_id": goalID.String(),
-			"name":    "Signup",
-		},
+		Data:       webhooks.GoalData{Site: webhooks.Reference{ID: site.ID}, Goal: webhooks.Goal{ID: goalID, Name: "Signup"}},
 	})
 	if err != nil {
 		t.Fatalf("enqueue webhook event: %v", err)
@@ -64,19 +61,19 @@ func TestEnqueueWebhookEventCreatesDurableDeliveriesForEnabledSubscribers(t *tes
 	if len(jobs) != 2 {
 		t.Fatalf("expected 2 enabled subscribers, got %+v", jobs)
 	}
-	seen := map[uuid.UUID]bool{}
+	seen := map[uuid.UUID][]byte{}
 	for _, job := range jobs {
-		seen[job.WebhookID] = true
+		seen[job.WebhookID] = job.Payload
 		if job.EventID != eventID || job.DeliveryID == uuid.Nil {
 			t.Fatalf("unexpected stable IDs in %+v", job)
 		}
 		var payload struct {
-			APIVersion string         `json:"api_version"`
-			ID         uuid.UUID      `json:"id"`
-			DeliveryID uuid.UUID      `json:"delivery_id"`
-			Type       string         `json:"type"`
-			CreatedAt  time.Time      `json:"created_at"`
-			Data       map[string]any `json:"data"`
+			APIVersion string            `json:"api_version"`
+			ID         uuid.UUID         `json:"id"`
+			DeliveryID uuid.UUID         `json:"delivery_id"`
+			Type       string            `json:"type"`
+			CreatedAt  time.Time         `json:"created_at"`
+			Data       webhooks.GoalData `json:"data"`
 		}
 		if err := json.Unmarshal(job.Payload, &payload); err != nil {
 			t.Fatalf("decode payload: %v", err)
@@ -84,11 +81,11 @@ func TestEnqueueWebhookEventCreatesDurableDeliveriesForEnabledSubscribers(t *tes
 		if payload.APIVersion != "2.10" || payload.ID != eventID || payload.DeliveryID != job.DeliveryID || payload.Type != webhooks.EventGoalCreated {
 			t.Fatalf("unexpected payload: %+v", payload)
 		}
-		if payload.Data["goal_id"] != goalID.String() {
+		if payload.Data.Goal.ID != goalID || payload.Data.Site.ID != site.ID || payload.Data.Actor != nil {
 			t.Fatalf("unexpected payload data: %+v", payload.Data)
 		}
 	}
-	if !seen[instanceWebhook.ID] || !seen[siteWebhook.ID] {
+	if seen[instanceWebhook.ID] == nil || seen[siteWebhook.ID] == nil {
 		t.Fatalf("expected instance and site subscribers, got %+v", seen)
 	}
 
@@ -98,6 +95,11 @@ func TestEnqueueWebhookEventCreatesDurableDeliveriesForEnabledSubscribers(t *tes
 	}
 	if len(due) != 2 {
 		t.Fatalf("expected durable due rows, got %+v", due)
+	}
+	for _, job := range due {
+		if !bytes.Equal(job.Payload, seen[job.WebhookID]) {
+			t.Fatalf("retry changed the original version or payload for %s", job.WebhookID)
+		}
 	}
 }
 
@@ -113,7 +115,7 @@ func TestEnqueueWebhookEventDoesNotPersistWithoutEnabledSubscribers(t *testing.T
 		t.Fatalf("create disabled webhook: %v", err)
 	}
 	jobs, err := store.EnqueueWebhookEvent(ctx, WebhookEventInput{
-		SiteID: &site.ID, EventType: webhooks.EventImportFailed, APIVersion: "2.10", Data: map[string]any{"site_id": site.ID.String()},
+		SiteID: &site.ID, EventType: webhooks.EventImportFailed, APIVersion: "2.10", Data: webhooks.ImportData{Site: webhooks.Reference{ID: site.ID}, Import: webhooks.Import{ID: uuid.New(), Status: "failed", Error: "invalid data"}},
 	})
 	if err != nil {
 		t.Fatalf("enqueue event: %v", err)
@@ -177,8 +179,8 @@ func TestEnqueueWebhookEventsPersistsBatchAtomically(t *testing.T) {
 		t.Fatalf("create webhook: %v", err)
 	}
 	inputs := []WebhookEventInput{
-		{ID: uuid.New(), SiteID: &site.ID, EventType: webhooks.EventGoalConverted, APIVersion: "2.10", Data: map[string]any{"goal_id": "one"}},
-		{ID: uuid.New(), SiteID: &site.ID, EventType: webhooks.EventGoalConverted, APIVersion: "2.10", Data: map[string]any{"goal_id": "two"}},
+		{ID: uuid.New(), SiteID: &site.ID, EventType: webhooks.EventGoalConverted, APIVersion: "2.10", Data: conversionFixture(site.ID)},
+		{ID: uuid.New(), SiteID: &site.ID, EventType: webhooks.EventGoalConverted, APIVersion: "2.10", Data: conversionFixture(site.ID)},
 	}
 	jobsByEvent, err := store.EnqueueWebhookEvents(ctx, inputs)
 	if err != nil {
@@ -208,7 +210,7 @@ func TestEnqueueWebhookEventDeduplicatesStableEventIDs(t *testing.T) {
 	}
 	input := WebhookEventInput{
 		ID: uuid.New(), SiteID: &site.ID, EventType: webhooks.EventGoalConverted, APIVersion: "2.10",
-		Data: map[string]any{"goal_id": "one"}, Deduplicate: true,
+		Data: conversionFixture(site.ID), Deduplicate: true,
 	}
 	first, err := store.EnqueueWebhookEvent(ctx, input)
 	if err != nil {
@@ -247,7 +249,7 @@ func TestDeleteSiteWithWebhookEventDurablyCoordinatesDeletionAndFinalDeliveries(
 	}
 
 	jobs, err := store.DeleteSiteWithWebhookEvent(ctx, site.ID, WebhookEventInput{
-		EventType: webhooks.EventSiteDeleted, APIVersion: "2.10", Data: map[string]any{"site_id": site.ID.String(), "domain": site.Domain},
+		EventType: webhooks.EventSiteDeleted, APIVersion: "2.10", Data: webhooks.SiteData{Site: webhooks.Site{ID: site.ID, TeamID: uuid.New(), Domain: site.Domain}},
 	})
 	if err != nil {
 		t.Fatalf("delete site with lifecycle event: %v", err)
@@ -283,7 +285,7 @@ func TestRecoverStagedSiteDeletionWebhookEventsAfterInterruptedMaterialization(t
 	}
 	now := time.Now().UTC()
 	input, eventBody, _, err := prepareWebhookEventInput(WebhookEventInput{
-		SiteID: &site.ID, EventType: webhooks.EventSiteDeleted, APIVersion: "2.10", Data: map[string]any{"site_id": site.ID.String()}, PreserveAfterSiteDeletion: true,
+		SiteID: &site.ID, EventType: webhooks.EventSiteDeleted, APIVersion: "2.10", Data: webhooks.SiteData{Site: webhooks.Site{ID: site.ID, TeamID: uuid.New(), Domain: site.Domain}}, PreserveAfterSiteDeletion: true,
 	}, now)
 	if err != nil {
 		t.Fatalf("prepare event: %v", err)
@@ -322,5 +324,12 @@ func TestDeleteSiteWithWebhookEventRollsBackForInvalidEvent(t *testing.T) {
 	}
 	if found, err := store.GetSiteByID(ctx, site.ID); err != nil || found == nil {
 		t.Fatalf("invalid lifecycle event deleted site: site=%+v err=%v", found, err)
+	}
+}
+
+func conversionFixture(siteID uuid.UUID) webhooks.ConversionData {
+	return webhooks.ConversionData{
+		Site: webhooks.Reference{ID: siteID}, Goal: webhooks.Goal{ID: uuid.New()},
+		Source: webhooks.EventSource{ID: uuid.New(), Type: "event", OccurredAt: time.Now().UTC(), Properties: map[string]any{}},
 	}
 }

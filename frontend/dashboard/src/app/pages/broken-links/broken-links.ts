@@ -9,7 +9,7 @@ import { TagModule } from '@openng/optimus-ui/tag';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { TableLazyLoadEvent } from '@openng/optimus-ui/table';
 import { CopyControl } from '@components/copy-control/copy-control';
-import { EmptyState } from '@components/molecules/empty-state';
+import { PageState } from '@components/page-state/page-state';
 import { NoSiteSelected } from '@components/no-site-selected/no-site-selected';
 import { reportWindowBounds } from '@components/range-toolbar/range-options';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
@@ -43,7 +43,7 @@ interface Report {
 
 @Component({
     selector: 'app-broken-links',
-    imports: [AppTable, AppTableCell, ButtonModule, CopyControl, DrawerModule, EmptyState, FormsModule, NoSiteSelected, ReportRangeToolbar, SelectModule, SetupCallout, TagModule, TranslocoPipe],
+    imports: [AppTable, AppTableCell, ButtonModule, CopyControl, DrawerModule, PageState, FormsModule, NoSiteSelected, ReportRangeToolbar, SelectModule, SetupCallout, TagModule, TranslocoPipe],
     templateUrl: './broken-links.html',
     changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -118,7 +118,7 @@ export class BrokenLinksPage {
             { field: 'status_code', headerKey: 'brokenLinks.columns.status' },
             { field: 'hits', headerKey: 'brokenLinks.columns.hits', type: 'number' },
             { field: 'visitors', headerKey: 'brokenLinks.columns.visitors', type: 'number' },
-            { field: 'sources', headerKey: 'brokenLinks.sources.title' },
+            { field: 'sources', headerKey: 'brokenLinks.sources.title', exportValue: (row) => row.sources.map((source) => [source.kind, source.page, source.hits].join(' · ')).join('\n') },
             { field: 'delta', headerKey: 'brokenLinks.columns.change', type: 'number' },
             { field: 'last_seen', headerKey: 'brokenLinks.columns.lastSeen' }
         ] satisfies AppTableColumn<BrokenLink>[]

@@ -107,14 +107,14 @@ func (w *RetentionWorker) archiveFilename(siteID, tenantID, defaultTenantID uuid
 	name := fmt.Sprintf("site_%s_%d.parquet", siteID, time.Now().UnixNano())
 
 	if IsS3ArchivePath(w.path) {
-		return joinArchivePath(w.path, "tenants", tenantID.String(), "sites", siteID.String(), name)
+		return JoinArchivePath(w.path, "tenants", tenantID.String(), "sites", siteID.String(), name)
 	}
 
 	if tenantID == uuid.Nil || (defaultTenantID != uuid.Nil && tenantID == defaultTenantID) {
-		return joinArchivePath(w.path, name)
+		return JoinArchivePath(w.path, name)
 	}
 
-	return joinArchivePath(w.path, "tenants", tenantID.String(), "sites", siteID.String(), name)
+	return JoinArchivePath(w.path, "tenants", tenantID.String(), "sites", siteID.String(), name)
 }
 
 func (w *RetentionWorker) Start(ctx context.Context) {
@@ -623,7 +623,8 @@ func IsS3ArchivePath(path string) bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(path)), "s3://")
 }
 
-func joinArchivePath(base string, elems ...string) string {
+// JoinArchivePath joins local paths or S3 keys without collapsing the scheme.
+func JoinArchivePath(base string, elems ...string) string {
 	if IsS3ArchivePath(base) {
 		normalized := strings.TrimRight(base, "/")
 		parts := make([]string, 0, len(elems))

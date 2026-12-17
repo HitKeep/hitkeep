@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"hitkeep/api"
+	"hitkeep/hklog"
 )
 
 type dirtyRollupType string
@@ -25,9 +26,8 @@ type dirtyRollupBucket struct {
 	Bucket     time.Time
 }
 
-type bucketRange struct {
-	Start time.Time
-	End   time.Time
+type dirtyMarker struct {
+	bucket, updated time.Time
 }
 
 func addDirtyHitBuckets(buckets map[dirtyRollupBucket]struct{}, hit *api.Hit) {
@@ -73,13 +73,13 @@ func markDirtyRollupBucketsExec(ctx context.Context, exec sqlExecContext, bucket
 	return nil
 }
 
-func (s *Store) listDirtyRollupBuckets(ctx context.Context, siteID uuid.UUID, rollupType dirtyRollupType, bucketUnit string, start time.Time, end time.Time) ([]time.Time, error) {
+func (s *Store) listDirtyRollupBuckets(ctx context.Context, siteID uuid.UUID, rollupType dirtyRollupType, bucketUnit string, start time.Time, end time.Time) ([]dirtyMarker, error) {
 	if siteID == uuid.Nil || bucketUnit == "" || rollupType == "" {
 		return nil, nil
 	}
 
 	query := `
-		SELECT bucket
+		SELECT bucket, updated_at
 		FROM rollup_dirty_buckets
 		WHERE site_id = ? AND rollup_type = ? AND bucket_unit = ?
 	`
@@ -96,53 +96,36 @@ func (s *Store) listDirtyRollupBuckets(ctx context.Context, siteID uuid.UUID, ro
 	}
 	defer rows.Close()
 
-	var buckets []time.Time
+	var buckets []dirtyMarker
 	for rows.Next() {
-		var bucket time.Time
-		if err := rows.Scan(&bucket); err != nil {
+		var marker dirtyMarker
+		if err := rows.Scan(&marker.bucket, &marker.updated); err != nil {
 			return nil, fmt.Errorf("scan dirty rollup bucket: %w", err)
 		}
-		buckets = append(buckets, truncToUnit(bucket.UTC(), bucketUnit))
+		marker.bucket = marker.bucket.UTC()
+		buckets = append(buckets, marker)
 	}
 	return buckets, rows.Err()
 }
 
-func buildBucketRanges(buckets []time.Time, unit string) []bucketRange {
-	if len(buckets) == 0 {
-		return nil
-	}
-
-	ranges := make([]bucketRange, 0, len(buckets))
-	current := bucketRange{Start: buckets[0], End: buckets[0]}
-	for _, bucket := range buckets[1:] {
-		expected := addUnit(current.End, unit, 1)
-		if bucket.Equal(expected) {
-			current.End = bucket
-			continue
-		}
-		ranges = append(ranges, current)
-		current = bucketRange{Start: bucket, End: bucket}
-	}
-	ranges = append(ranges, current)
-	return ranges
-}
-
-func (s *Store) clearDirtyRollupBucketRange(
-	ctx context.Context,
-	siteID uuid.UUID,
-	rollupType dirtyRollupType,
-	bucketUnit string,
-	start time.Time,
-	end time.Time,
-	refreshedBeforeOrAt time.Time,
-) error {
-	if siteID == uuid.Nil || rollupType == "" || bucketUnit == "" {
-		return nil
+// Only clear versions the refresh observed. A concurrent ingest may have
+// assigned its timestamp before the scan but committed after it.
+func (s *Store) clearDirtyRollupBucketRange(ctx context.Context, siteID uuid.UUID, rollupType dirtyRollupType, unit string, markers []dirtyMarker, cutoff time.Time) error {
+	buckets := make([]time.Time, len(markers))
+	versions := make([]time.Time, len(markers))
+	for i, marker := range markers {
+		buckets[i], versions[i] = marker.bucket, marker.updated
 	}
 	_, err := s.db.ExecContext(ctx, `
 		DELETE FROM rollup_dirty_buckets
-		WHERE site_id = ? AND rollup_type = ? AND bucket_unit = ? AND bucket >= ? AND bucket <= ? AND updated_at <= ?
-	`, siteID, string(rollupType), bucketUnit, start.UTC(), end.UTC(), refreshedBeforeOrAt.UTC())
+		WHERE site_id = ? AND rollup_type = ? AND bucket_unit = ? AND updated_at <= ?
+			AND (bucket, updated_at) IN (SELECT unnest(?::TIMESTAMPTZ[]), unnest(?::TIMESTAMPTZ[]))
+	`, siteID, string(rollupType), unit, cutoff.UTC(), buckets, versions)
+	if IsDuckDBTransactionConflict(err) && ctx.Err() == nil {
+		// The aggregate was written. The next pass can refresh the pending markers.
+		hklog.LoggerFromContextOr(ctx, s.logger).Debug("Deferred dirty rollup cleanup", "kind", rollupType, "unit", unit)
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("clear dirty rollup buckets: %w", err)
 	}
@@ -162,15 +145,19 @@ func (s *Store) refreshDirtyRollupsInRange(ctx context.Context, siteID uuid.UUID
 		return err
 	}
 
-	for _, bucketRange := range buildBucketRanges(buckets, unit) {
-		if err := insertFn(ctx, siteID, bucketRange.Start, bucketRange.End); err != nil {
+	for len(buckets) > 0 {
+		n := 1
+		for n < len(buckets) && buckets[n].bucket.Equal(addUnit(buckets[n-1].bucket, unit, 1)) {
+			n++
+		}
+		if err := refreshRollup(ctx, siteID, kind, buckets[0].bucket, buckets[n-1].bucket, insertFn); err != nil {
 			return err
 		}
-		if err := s.clearDirtyRollupBucketRange(ctx, siteID, rollupType, unit, bucketRange.Start, bucketRange.End, refreshStartedAt); err != nil {
+		if err := s.clearDirtyRollupBucketRange(ctx, siteID, rollupType, unit, buckets[:n], refreshStartedAt); err != nil {
 			return err
 		}
+		buckets = buckets[n:]
 	}
-
 	return nil
 }
 

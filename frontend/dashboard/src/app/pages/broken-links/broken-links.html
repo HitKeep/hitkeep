@@ -29,7 +29,7 @@
     } @else if (setupState.hasValue() && setupState.value()?.has_error_hits === false) {
     <app-setup-callout testId="broken-links-setup" icon="pi pi-link" titleKey="brokenLinks.setup.title" descriptionKey="brokenLinks.setup.description" [agentPrompt]="'brokenLinks.setup.prompt' | transloco" />
     } @else if (empty() && (filtered() || setupState.hasValue())) {
-    <app-empty-state icon="pi-search" [title]="'brokenLinks.empty.title' | transloco" [actionLabel]="filtered() ? ('table.clearFilters' | transloco) : ''" actionIcon="pi pi-filter-slash" (actionClicked)="clearFilters()" />
+    <app-page-state icon="pi pi-search" titleKey="brokenLinks.empty.title" [actionLabelKey]="filtered() ? 'table.clearFilters' : undefined" actionIcon="pi pi-filter-slash" (actionClicked)="clearFilters()" />
     } @else {
     <app-table
         stateKey="broken-links"
@@ -46,7 +46,6 @@
         [totalRecords]="report.hasValue() ? report.value().total : 0"
         (lazyLoad)="page($event)"
         [loading]="report.isLoading() || !report.hasValue() || report.value().total === 0"
-        [exportable]="false"
         [searchable]="false"
         [externalChips]="chips()"
         (clearExternalFilters)="clearFilters()"

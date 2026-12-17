@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/duckdb/duckdb-go/v2"
 	"github.com/google/uuid"
 
 	"hitkeep/api"
@@ -29,6 +30,9 @@ func TestBackupErrorKindUsesStableCategories(t *testing.T) {
 		{name: "timeout", err: context.DeadlineExceeded, want: "timeout"},
 		{name: "not found", err: fmt.Errorf("open snapshot: %w", os.ErrNotExist), want: "not_found"},
 		{name: "permission denied", err: fmt.Errorf("write snapshot: %w", os.ErrPermission), want: "permission_denied"},
+		{name: "storage IO", err: &duckdb.Error{Type: duckdb.ErrorTypeIO}, want: "io"},
+		{name: "storage HTTP", err: &duckdb.Error{Type: duckdb.ErrorTypeHTTP}, want: "network"},
+		{name: "unrelated transaction", err: &duckdb.Error{Type: duckdb.ErrorTypeTransaction, Msg: "Conflict on update!"}, want: "backup_failed"},
 		{name: "storage failure", err: errors.New("provider returned credentials=secret"), want: "backup_failed"},
 	}
 	for _, tt := range tests {
@@ -46,13 +50,28 @@ func TestBackupFailureLogDoesNotIncludeRawError(t *testing.T) {
 	ctx := hklog.WithLogger(context.Background(), logger)
 	rawError := errors.New("provider response credentials=secret")
 
-	logBackupFailure(ctx, "Backup worker failed", rawError)
+	failure := &backupStageError{"export", rawError}
+	logBackupFailure(ctx, "Backup worker failed", fmt.Errorf("backup shared database: %w", failure))
 
-	if strings.Contains(logs.String(), rawError.Error()) || strings.Contains(logs.String(), "error=") {
+	if strings.Contains(logs.String(), rawError.Error()) || strings.Contains(logs.String(), "error=") || strings.Contains(failure.Error(), "secret") {
 		t.Fatalf("backup failure log included raw error: %q", logs.String())
 	}
-	if !strings.Contains(logs.String(), "error_kind=backup_failed") {
+	if !strings.Contains(logs.String(), "stage=export") || !strings.Contains(logs.String(), "error_kind=backup_failed") {
 		t.Fatalf("expected stable backup failure kind, got %q", logs.String())
+	}
+}
+
+func TestBackupFailsWhenTenantDiscoveryFails(t *testing.T) {
+	store := newTestStore(t)
+	if err := store.Exec(t.Context(), "DROP TABLE tenant_archives CASCADE"); err != nil {
+		t.Fatal(err)
+	}
+	status := &database.BackupStatusTracker{}
+	w := NewBackupWorker(newTestTenantMgr(t, store), t.TempDir(), t.TempDir(), 60, 24, nil, status)
+	err := w.Run(t.Context())
+	got := status.Status()
+	if err == nil || got.LastBackup != nil || got.RecentFailures != 1 || !strings.Contains(got.LastError, "tenant_discovery") {
+		t.Fatalf("incomplete backup reported success: %v", err)
 	}
 }
 
@@ -187,42 +206,33 @@ func TestBackupDisabledWhenPathEmpty(t *testing.T) {
 }
 
 func TestBackupPrunesOldLocalSnapshots(t *testing.T) {
-	ctx := context.Background()
-	store := newTestStore(t)
-	backupDir := filepath.Join(t.TempDir(), "backups")
-
-	mgr := newTestTenantMgr(t, store)
-
-	// Seed a site so the DB has tables to export.
-	seedSite(t, ctx, store, 365)
-
-	retentionCount := 2
-	w := NewBackupWorker(mgr, t.TempDir(), backupDir, 60, retentionCount, nil, nil)
-
-	// Run 4 backups.
-	for i := range 4 {
-		if err := w.Run(ctx); err != nil {
-			t.Fatalf("backup run %d: %v", i, err)
-		}
-		// Small delay so timestamps differ.
-		time.Sleep(1100 * time.Millisecond)
-	}
-
-	// Check that only retentionCount snapshots remain under shared/.
-	sharedDir := filepath.Join(backupDir, "shared")
-	entries, err := os.ReadDir(sharedDir)
-	if err != nil {
-		t.Fatalf("read shared dir: %v", err)
-	}
-
-	dirCount := 0
-	for _, e := range entries {
-		if e.IsDir() {
-			dirCount++
+	root := t.TempDir()
+	dirs := []string{"shared", "tenants/" + uuid.NewString()}
+	for _, dir := range dirs {
+		for _, name := range []string{"2026-01-01T000000Z", "2026-01-02T000000Z", "2026-01-03T000000Z", "notes"} {
+			if err := os.MkdirAll(filepath.Join(root, dir, name), 0o700); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
-	if dirCount != retentionCount {
-		t.Fatalf("expected %d snapshots after pruning, got %d", retentionCount, dirCount)
+	// Simulate a failure after publishing a tenant but before publishing shared.
+	if err := os.Mkdir(filepath.Join(root, dirs[1], "2026-01-02T120000Z"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	w := &BackupWorker{backupPath: root, retentionCount: 2}
+	w.pruneLocalSnapshots(t.Context(), dirs)
+	for _, dir := range dirs {
+		entries, err := os.ReadDir(filepath.Join(root, dir))
+		if err != nil || len(entries) != 3 || entries[0].Name() != "2026-01-02T000000Z" || entries[1].Name() != "2026-01-03T000000Z" || entries[2].Name() != "notes" {
+			t.Fatalf("unexpected snapshots in %s after pruning: %v, %v", dir, entries, err)
+		}
+	}
+	w.retentionCount = 0
+	w.pruneLocalSnapshots(t.Context(), dirs)
+	for _, dir := range dirs {
+		if _, err := os.Stat(filepath.Join(root, dir, "2026-01-03T000000Z")); err != nil {
+			t.Fatalf("lost the newest restore point: %v", err)
+		}
 	}
 }
 
@@ -250,7 +260,16 @@ func TestBackupAndRestoreRoundTrip(t *testing.T) {
 		t.Fatalf("seed page visible time: %v", err)
 	}
 
-	// Backup.
+	// A backup should see committed rows without waiting for an active writer.
+	tx, err := store.DB().BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "UPDATE hits SET path = '/uncommitted' WHERE site_id = ?", siteID); err != nil {
+		t.Fatal(err)
+	}
+
 	mgr := newTestTenantMgr(t, store)
 	w := NewBackupWorker(mgr, t.TempDir(), backupDir, 60, 24, nil, nil)
 	if err := w.Run(ctx); err != nil {
@@ -379,13 +398,10 @@ func TestBackupHandlesMultipleTenants(t *testing.T) {
 	}
 }
 
-func TestBackupExportsSplitDefaultAndAttachedTenantCatalogs(t *testing.T) {
-	ctx := context.Background()
-	root := t.TempDir()
-	sharedPath := filepath.Join(root, "hitkeep.db")
-	dataPath := filepath.Join(root, "data")
-	backupDir := filepath.Join(root, "backups")
-
+func newSplitBackupFixture(t *testing.T, dataPath string) (*database.TenantStoreManager, uuid.UUID) {
+	t.Helper()
+	ctx := t.Context()
+	sharedPath := filepath.Join(t.TempDir(), "hitkeep.db")
 	shared := database.NewStore(sharedPath)
 	if err := shared.Connect(); err != nil {
 		t.Fatalf("connect shared database: %v", err)
@@ -422,10 +438,6 @@ func TestBackupExportsSplitDefaultAndAttachedTenantCatalogs(t *testing.T) {
 	t.Cleanup(func() { _ = control.Close() })
 	mgr := database.NewTenantStoreManager(control, dataPath, database.WithTenantDataPlane(true))
 	t.Cleanup(func() { _ = mgr.Close() })
-	defaultID, err := mgr.DefaultTenantID(ctx)
-	if err != nil {
-		t.Fatalf("resolve default tenant: %v", err)
-	}
 	otherStore, err := mgr.ForTenant(ctx, otherTenantID)
 	if err != nil {
 		t.Fatalf("open attached tenant store: %v", err)
@@ -443,6 +455,17 @@ func TestBackupExportsSplitDefaultAndAttachedTenantCatalogs(t *testing.T) {
 		t.Fatalf("seed attached tenant hit: %v", err)
 	}
 
+	return mgr, otherTenantID
+}
+
+func TestBackupExportsSplitDefaultAndAttachedTenantCatalogs(t *testing.T) {
+	ctx := t.Context()
+	dataPath, backupDir := t.TempDir(), t.TempDir()
+	mgr, otherTenantID := newSplitBackupFixture(t, dataPath)
+	defaultID, err := mgr.DefaultTenantID(ctx)
+	if err != nil {
+		t.Fatalf("resolve default tenant: %v", err)
+	}
 	w := NewBackupWorker(mgr, dataPath, backupDir, 60, 24, nil, nil)
 	if err := w.Run(ctx); err != nil {
 		t.Fatalf("backup split data plane: %v", err)
@@ -521,32 +544,23 @@ func TestBackupFailsWhenTenantSnapshotFails(t *testing.T) {
 		t.Fatalf("close tenant store: %v", err)
 	}
 
-	w := NewBackupWorker(mgr, dataPath, backupDir, 60, 24, nil, nil)
+	const prior = "2020-01-01T000000Z"
+	if err := os.MkdirAll(filepath.Join(backupDir, "shared", prior), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	w := NewBackupWorker(mgr, dataPath, backupDir, 60, 1, nil, nil)
 	err = w.Run(ctx)
 	if err == nil || !strings.Contains(err.Error(), customTenantID.String()) {
 		t.Fatalf("expected tenant-specific backup failure, got %v", err)
 	}
 
+	if entries, err := os.ReadDir(filepath.Join(backupDir, "shared")); err != nil || len(entries) != 1 || entries[0].Name() != prior {
+		t.Fatalf("failed tenant export displaced the previous backup: %v, %v", entries, err)
+	}
 	tenantBackupDir := filepath.Join(backupDir, "tenants", customTenantID.String())
 	if entries, readErr := os.ReadDir(tenantBackupDir); readErr == nil && len(entries) != 0 {
 		t.Fatalf("expected incomplete tenant snapshot cleanup, found %d entries", len(entries))
 	} else if readErr != nil && !os.IsNotExist(readErr) {
 		t.Fatalf("inspect tenant backup directory: %v", readErr)
-	}
-}
-
-func TestRemoveIncompleteLocalSnapshot(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "partial")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatalf("create partial snapshot: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "partial.parquet"), []byte("partial"), 0o600); err != nil {
-		t.Fatalf("write partial snapshot: %v", err)
-	}
-
-	worker := &BackupWorker{}
-	worker.removeIncompleteLocalSnapshot(dir, false)
-	if _, err := os.Stat(dir); !os.IsNotExist(err) {
-		t.Fatalf("expected incomplete local snapshot to be removed, got %v", err)
 	}
 }

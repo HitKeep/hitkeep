@@ -2,6 +2,8 @@ package server
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -128,5 +130,45 @@ func TestAgentClaimRequestLoggingOmitsBearerQueryAndBody(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "/oauth/agent-claim") {
 		t.Fatal("request path was lost")
+	}
+}
+
+func TestRequestFailureOutcomes(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		cancel   bool
+		written  int
+		err      error
+		expected string
+	}{
+		{"disconnected", true, 0, context.Canceled, "http.status=0"},
+		{"committed", true, 500, context.Canceled, "http.status=500"},
+		{"inner cancel", false, 0, context.Canceled, "error_kind=operation_canceled"},
+		{"timeout", false, 0, context.DeadlineExceeded, "error_kind=timeout"},
+		{"storage error", false, 0, errors.New("private database detail"), "error_kind=internal"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			s := &Server{logger: slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/sites/private/ingest/ai-fetch", nil)
+			s.requestLoggingMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.written != 0 {
+					w.WriteHeader(tc.written)
+				}
+				if tc.cancel {
+					cancel()
+				}
+				shared.InternalError(w, r, "store_ai_fetch", tc.err)
+			})).ServeHTTP(httptest.NewRecorder(), r)
+			line := logs.String()
+			if !strings.Contains(line, tc.expected) || strings.Contains(line, "private") || strings.Count(line, "msg=") != 1 {
+				t.Fatalf("unexpected log: %s", line)
+			}
+			if !tc.cancel && (!strings.Contains(line, "stage=store_ai_fetch") || !strings.Contains(line, "http.status=500")) {
+				t.Fatalf("missing failure stage or status: %s", line)
+			}
+		})
 	}
 }

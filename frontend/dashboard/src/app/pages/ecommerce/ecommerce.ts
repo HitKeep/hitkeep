@@ -17,7 +17,13 @@ import { resolveChartColor } from '@core/charts/hitkeep-chart-options';
 import { AppTable, AppTableCell, AppTableColumn } from '@components/table/table';
 import { TabsModule } from '@openng/optimus-ui/tabs';
 import { SiteService } from '@features/sites/services/site.service';
-import { AnalyticsService } from '@core/services/analytics.service';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ExportSplitButton, ExportStatusBanner, type ExportStatusState } from '@components/export-split-button/export-split-button';
+import { buildTakeoutExportFilename, type TakeoutExportFormat } from '@core/export/export-formats';
+import { EmbedService } from '@services/embed.service';
+import { ShareService } from '@services/share.service';
+import { TakeoutDownloadService } from '@services/takeout-download.service';
+import { AnalyticsService, ecommerceReportParams } from '@core/services/analytics.service';
 import { NoSiteSelected } from '@components/no-site-selected/no-site-selected';
 import { SetupCallout } from '@components/setup-callout/setup-callout';
 import { KPI_MONEY_FALLBACK_FORMAT, KPI_PERCENT_FORMAT, KpiCard, KpiCardModel } from '@features/analytics/components/kpi-card';
@@ -47,6 +53,8 @@ type DataLoadMode = 'blocking' | 'background';
 @Component({
     selector: 'app-ecommerce',
     imports: [
+        ExportSplitButton,
+        ExportStatusBanner,
         InvalidFilterNotice,
         SiteFavicon,
         TranslocoPipe,
@@ -87,13 +95,13 @@ export class EcommercePage {
     protected readonly products = signal<EcommerceProductStat[]>([]);
     protected readonly sources = signal<EcommerceSourceStat[]>([]);
     protected readonly productColumns: AppTableColumn<EcommerceProductStat>[] = [
-        { field: 'item_name', headerKey: 'ecommerce.columns.product', frozen: true },
+        { field: 'item_name', headerKey: 'ecommerce.columns.product', frozen: true, exportValue: (row) => [row.item_name, row.item_id].filter(Boolean).join(' · ') },
         { field: 'quantity', headerKey: 'ecommerce.columns.quantity', type: 'number', align: 'end', total: true },
         { field: 'orders', headerKey: 'ecommerce.columns.orders', type: 'number', align: 'end', total: true },
         { field: 'revenue', headerKey: 'ecommerce.columns.revenue', type: 'number', align: 'end', total: true }
     ];
     protected readonly sourceColumns: AppTableColumn<EcommerceSourceStat>[] = [
-        { field: 'utm_source', headerKey: 'ecommerce.columns.source', frozen: true, groupable: true },
+        { field: 'utm_source', headerKey: 'ecommerce.columns.source', frozen: true, groupable: true, exportValue: (row) => [row.utm_source, row.utm_medium].filter(Boolean).join(' · ') },
         { field: 'utm_campaign', headerKey: 'ecommerce.columns.campaign', groupable: true },
         { field: 'referrer', headerKey: 'ecommerce.columns.referrer' },
         { field: 'orders', headerKey: 'ecommerce.columns.orders', type: 'number', align: 'end', total: true },
@@ -459,10 +467,38 @@ export class EcommercePage {
         return null;
     }
 
+    private readonly files = inject(TakeoutDownloadService);
+    private readonly share = inject(ShareService);
+    private readonly embed = inject(EmbedService);
+    protected readonly transactionFormats = ['csv', 'tsv', 'csv.gz'] as const;
+    protected readonly exporting = signal(false);
+    protected readonly exportState = signal<ExportStatusState>('idle');
+    protected readonly canExportTransactions = computed(() => !this.share.isShareMode() && !this.embed.isEmbedMode() && !!this.summary() && !this.mixedCurrency());
+
+    protected exportTransactions(format: TakeoutExportFormat): void {
+        const site = this.siteService.activeSite();
+        const period = this.loadedPeriod();
+        if (!this.canExportTransactions() || this.exporting() || this.isLoading() || !site || !period || this.routeFilters.invalid().length) return;
+        const product = this.selectedProduct();
+        const params = ecommerceReportParams(period.from, period.to, this.activeFilters(), product?.itemId, product?.itemName).set('format', format);
+        this.exporting.set(true);
+        this.exportState.set('idle');
+        this.files
+            .downloadFromUrl(`/api/sites/${site.id}/ecommerce/transactions/export?${params.toString()}`, buildTakeoutExportFilename(site.domain, 'transactions', format))
+            .pipe(
+                takeUntilDestroyed(this.destroyRef),
+                finalize(() => this.exporting.set(false))
+            )
+            .subscribe({ next: () => this.exportState.set('success'), error: () => this.exportState.set('error') });
+    }
+
     private loadData(siteId: string, from: string, to: string, filters: MetricFilter[], product: ProductFilter | null, mode: DataLoadMode = 'blocking') {
         const sequence = ++this.requestSequence;
         const blocking = mode === 'blocking' || this.isLoading() || !this.summary();
-        if (blocking) this.isLoading.set(true);
+        if (blocking) {
+            this.isLoading.set(true);
+            this.exportState.set('idle');
+        }
         forkJoin({
             summary: this.analyticsService.getEcommerceSummary(siteId, from, to, filters, product?.itemId, product?.itemName),
             series: this.analyticsService.getEcommerceTimeseries(siteId, from, to, filters, product?.itemId, product?.itemName),
@@ -489,13 +525,16 @@ export class EcommercePage {
                 },
                 error: (error: unknown) => {
                     if (sequence !== this.requestSequence) return;
-                    if (error instanceof HttpErrorResponse && error.status === 422) {
-                        this.mixedCurrency.set(true);
+                    if (blocking || (error instanceof HttpErrorResponse && [401, 403, 422].includes(error.status))) {
+                        this.loadedPeriod.set(null);
                         this.summary.set(null);
                         this.series.set([]);
                         this.products.set([]);
                         this.sources.set([]);
                         this.filterStats.set(null);
+                    }
+                    if (error instanceof HttpErrorResponse && error.status === 422) {
+                        this.mixedCurrency.set(true);
                         return;
                     }
                     console.error(error);

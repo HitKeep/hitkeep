@@ -6,6 +6,7 @@ import (
 	"html"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -15,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nsqio/go-nsq"
 	"golang.org/x/time/rate"
 
 	hitai "hitkeep/ai"
@@ -73,7 +73,6 @@ type Server struct {
 	logger           *slog.Logger
 	store            *database.Store
 	cluster          *cluster.Manager
-	producer         *nsq.Producer
 	mailer           *mailer.Mailer
 	conf             *config.Config
 	ingestLimiter    *shared.IPRateLimiter
@@ -85,6 +84,7 @@ type Server struct {
 	spamFilter       *blocking.SpamFilter
 	spamFilterStop   context.CancelFunc
 	importRunnerStop func(context.Context) error
+	migrationStop    func(context.Context) error
 	takeout          *takeout.TakeoutService
 	realtime         *realtime.Broker
 	ctx              *shared.Context
@@ -96,7 +96,7 @@ type Server struct {
 	publicBasePath string
 }
 
-func New(conf *config.Config, publicFS fs.FS, store *database.Store, tenantStores *database.TenantStoreManager, ent entitlements.Provider, cluster *cluster.Manager, producer *nsq.Producer, mailService *mailer.Mailer, realtimeBroker *realtime.Broker, logger *slog.Logger) *Server {
+func New(conf *config.Config, publicFS fs.FS, store *database.Store, tenantStores *database.TenantStoreManager, ent entitlements.Provider, cluster *cluster.Manager, producer shared.MessageProducer, mailService *mailer.Mailer, realtimeBroker *realtime.Broker, logger *slog.Logger) *Server {
 	if logger == nil {
 		panic("server: logger is required")
 	}
@@ -143,7 +143,6 @@ func New(conf *config.Config, publicFS fs.FS, store *database.Store, tenantStore
 		logger:         logger,
 		store:          store,
 		cluster:        cluster,
-		producer:       producer,
 		mailer:         mailService,
 		conf:           conf,
 		ingestLimiter:  ingestLim,
@@ -282,7 +281,13 @@ func New(conf *config.Config, publicFS fs.FS, store *database.Store, tenantStore
 
 func (s *Server) ListenAndServe() error {
 	s.logger.Info("HTTP server starting", "addr", s.httpServer.Addr)
-	return s.httpServer.ListenAndServe()
+	var config net.ListenConfig
+	listener, err := config.Listen(context.Background(), "tcp", s.httpServer.Addr)
+	if err != nil {
+		return err
+	}
+	s.logger.Info("Application is running. Press Ctrl+C to exit.", "addr", listener.Addr().String())
+	return s.httpServer.Serve(listener)
 }
 
 // BackupStatus returns the runtime backup tracker shared with background workers.
@@ -307,6 +312,17 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		s.ctx.Realtime.Close()
 	}
 
+	// Stop accepting traffic before waiting on background imports.
+	shutdownErr := s.httpServer.Shutdown(ctx)
+	if shutdownErr != nil {
+		_ = s.httpServer.Close()
+	}
+
+	if s.migrationStop != nil {
+		if err := s.migrationStop(ctx); err != nil {
+			s.logger.Warn("Migration runner did not stop cleanly", "error", err)
+		}
+	}
 	if s.importRunnerStop != nil {
 		if err := s.importRunnerStop(ctx); err != nil {
 			s.logger.Warn("Import runner did not stop cleanly", "error", err)
@@ -325,7 +341,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	s.authLimiter.Stop()
 	s.webhookLimiter.Stop()
 
-	return s.httpServer.Shutdown(ctx)
+	return shutdownErr
 }
 
 // loadStaticAssets reads index.html and scalar/index.html once at startup.
@@ -452,6 +468,7 @@ func (s *Server) setupRoutes(mux *http.ServeMux, publicFS fs.FS) {
 	segments.Register(mux, ctx)
 	webhookhandlers.Register(mux, ctx)
 	s.importRunnerStop = importhandlers.Register(mux, ctx)
+	s.migrationStop = sites.RegisterMigrations(mux, ctx)
 	events.Register(mux, ctx)
 	askaihandlers.Register(mux, ctx)
 	opportunityhandlers.Register(mux, ctx)

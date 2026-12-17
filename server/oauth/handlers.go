@@ -160,6 +160,9 @@ func (h *handler) consent(w http.ResponseWriter, r *http.Request, userID uuid.UU
 		return
 	}
 	for _, team := range teams {
+		if team.SSORequired {
+			continue
+		}
 		if info.RegistrationTeamID != uuid.Nil() && info.RegistrationTeamID != uuid.UUID(team.ID) {
 			continue
 		}
@@ -267,6 +270,9 @@ func (h *handler) grants(w http.ResponseWriter, r *http.Request, userID uuid.UUI
 	}
 	result := make([]api.OAuthAuthorizedApp, 0, len(grants))
 	for _, grant := range grants {
+		if database.TeamSSOBlocked(r.Context(), googleuuid.UUID(grant.TeamID)) {
+			continue
+		}
 		item := api.OAuthAuthorizedApp{ID: grant.ID, Client: api.OAuthClientSummary{ID: grant.ClientID, Name: grant.ClientName}, Team: api.OAuthTeamSummary{ID: grant.TeamID, Name: names[grant.TeamID]}, Sites: []api.OAuthSite{}, Scopes: grant.Scopes, Resource: grant.Audience, CreatedAt: grant.CreatedAt, ExpiresAt: grant.ExpiresAt, LastUsedAt: grant.LastUsedAt}
 		if _, member := names[grant.TeamID]; member {
 			if _, ok := siteCache[grant.TeamID]; !ok {

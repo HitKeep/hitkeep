@@ -38,6 +38,8 @@ type ecommerceItem struct {
 }
 
 type ecommercePurchase struct {
+	hasValue    bool
+	refundID    string
 	refund      bool
 	timestamp   time.Time
 	transaction string
@@ -343,6 +345,7 @@ func (s *Store) loadEcommerceDataset(ctx context.Context, params api.EcommercePa
 				}
 				refunds[key] = true
 				purchase.refund = true
+				purchase.refundID = refundID
 				purchase.value = -purchase.value
 				purchase.items = normalizeEcommerceRefundItems(props)
 				for index := range purchase.items {
@@ -559,6 +562,7 @@ func normalizeEcommercePurchase(timestamp time.Time, record ecommerceEventRecord
 	coupon, _ := firstString(props["coupon"])
 
 	return ecommercePurchase{
+		hasValue:    ok,
 		timestamp:   timestamp,
 		transaction: transaction,
 		value:       value,

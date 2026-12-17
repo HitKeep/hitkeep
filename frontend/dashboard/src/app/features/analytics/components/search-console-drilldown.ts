@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, output, signal, untracked, viewChild, TemplateRef, WritableSignal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { injectActiveLang } from '@core/i18n/active-lang';
 import { RouterLink } from '@angular/router';
 import { map, Observable, Subscription, timeout } from 'rxjs';
 import { injectSearchConsoleMapping, injectSearchConsoleScope, scopeRejected, syncFailureKey } from '@services/search-console-state';
@@ -338,9 +338,10 @@ const SEARCH_CONSOLE_ALPHA3_TO_ALPHA2 = new Map(
 export class SearchConsoleDrilldown {
     private readonly service = inject(GoogleSearchConsoleService);
     private readonly transloco = inject(TranslocoService);
-    private readonly activeLanguage = toSignal(this.transloco.langChanges$, { initialValue: this.transloco.getActiveLang() });
+    private readonly activeLanguage = injectActiveLang();
 
     readonly compact = input(false);
+    readonly framed = input(true);
     readonly active = input(true);
     readonly preset = input<RangeValue>();
     readonly from = input<string | null>(null);
@@ -446,6 +447,18 @@ export class SearchConsoleDrilldown {
     });
     private readonly unavailable = viewChild<TemplateRef<unknown>>('unavailable');
     readonly loading = computed(() => this.state.loading() || this.waiting().length > 0);
+    protected readonly checkExport = this.state.checkExport;
+    protected readonly exportable = computed(() => this.validated() && !!this.mapping()?.mapping_revision && !this.mappingError() && !this.loading() && !this.failures().length && !this.syncError());
+    protected readonly exportContext = computed(() => ({
+        property: this.mapping()?.property_uri,
+        timezone: 'America/Los_Angeles',
+        imported_from: this.mapping()?.sync_status?.imported_start_date,
+        imported_to: this.mapping()?.sync_status?.imported_end_date,
+        path: this.path(),
+        device: this.device(),
+        country: this.country()
+    }));
+    protected readonly exportCardContext = computed(() => ({ ...this.exportContext(), from: this.from(), to: this.to() }));
 
     private panel<T>(initial: T) {
         return linkedSignal({ source: this.reportKey, computation: (): T => initial });

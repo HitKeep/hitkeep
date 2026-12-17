@@ -45,6 +45,21 @@ describe('Search Console mapping lifecycle', () => {
         expect(getSiteMapping).toHaveBeenCalledTimes(count);
     });
 
+    it('checks the property revision again before a report download, including a reconnect to the same property', async () => {
+        const mapped = { ...initial, mapping_revision: 'original' };
+        const getSiteMapping = vi
+            .fn()
+            .mockReturnValueOnce(of(mapped))
+            .mockReturnValueOnce(of(mapped))
+            .mockReturnValue(of({ ...mapped, mapping_revision: 'new' }));
+        TestBed.configureTestingModule({ providers: [{ provide: GoogleSearchConsoleService, useValue: { getSiteMapping } }] });
+        const state = TestBed.runInInjectionContext(() => injectSearchConsoleMapping(signal(scope), signal(0), signal(false)));
+        TestBed.tick();
+        expect(await state.checkExport()).toBe(true);
+        expect(await state.checkExport()).toBe(false);
+        expect(state.mapping()?.mapping_revision).toBe('new');
+    });
+
     it('rejects another team’s mapping even if the site ID is unchanged', () => {
         const getSiteMapping = vi.fn(() => of({ ...initial, team_id: 'prior-team' }));
         TestBed.configureTestingModule({ providers: [{ provide: GoogleSearchConsoleService, useValue: { getSiteMapping } }] });

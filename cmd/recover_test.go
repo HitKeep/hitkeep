@@ -173,13 +173,32 @@ func TestActivateRestoredDatabaseRollsBackOriginalOnFailure(t *testing.T) {
 	}
 }
 
+func TestActivateSnapshotRollsBackEarlierFilesOnFailure(t *testing.T) {
+	dir := t.TempDir()
+	first := stagedDatabase{target: filepath.Join(dir, "control"), temp: filepath.Join(dir, "staged")}
+	second := stagedDatabase{target: filepath.Join(dir, "tenant"), temp: filepath.Join(dir, "missing")}
+	for _, name := range []string{first.target, first.target + ".wal", first.temp, second.target} {
+		if err := os.WriteFile(name, []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := activateSnapshot([]stagedDatabase{first, second}); err == nil {
+		t.Fatal("expected missing tenant to fail activation")
+	}
+	for _, name := range []string{first.target, first.target + ".wal", second.target} {
+		if data, err := os.ReadFile(name); err != nil || string(data) != name {
+			t.Fatalf("original file lost during rollback: %s: %v", name, err)
+		}
+	}
+}
+
 func TestRestoreDatabaseDoesNotLeaveWal(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
 	tmpDir := t.TempDir()
 	sourceDBPath := filepath.Join(tmpDir, "source.db")
-	sourceSnapshotPath := filepath.Join(tmpDir, "snapshot")
+	sourceSnapshotPath := filepath.Join(tmpDir, "shared", "snapshot")
 
 	sourceStore := database.NewStore(sourceDBPath)
 	if err := sourceStore.Connect(); err != nil {
@@ -207,7 +226,7 @@ func TestRestoreDatabaseDoesNotLeaveWal(t *testing.T) {
 	}
 
 	targetPath := filepath.Join(tmpDir, "restored.db")
-	if err := restoreDatabase(ctx, io.Discard, nil, targetPath, sourceSnapshotPath, nil); err != nil {
+	if err := (recoveryCommand{ctx: ctx, out: io.Discard}).restoreSnapshot(targetPath, tmpDir, tmpDir, "snapshot", nil); err != nil {
 		t.Fatalf("restoreDatabase: %v", err)
 	}
 
@@ -313,7 +332,7 @@ func runRecoverTestBackup(t *testing.T, ctx context.Context, sourceStore *databa
 	}
 }
 
-func TestDiscoverS3TenantBackupsFromRestoredControl(t *testing.T) {
+func TestDiscoverTenantBackupsFromRestoredControl(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
@@ -331,7 +350,7 @@ func TestDiscoverS3TenantBackupsFromRestoredControl(t *testing.T) {
 		t.Fatalf("insert non-default tenant: %v", err)
 	}
 
-	legacyIDs, err := discoverS3TenantBackupsFromControl(ctx, nil, controlPath)
+	legacyIDs, err := discoverTenantBackupsFromControl(ctx, control)
 	if err != nil {
 		t.Fatalf("discover legacy tenant backups: %v", err)
 	}
@@ -346,7 +365,7 @@ func TestDiscoverS3TenantBackupsFromRestoredControl(t *testing.T) {
 		t.Fatalf("mark default tenant split: %v", err)
 	}
 
-	splitIDs, err := discoverS3TenantBackupsFromControl(ctx, nil, controlPath)
+	splitIDs, err := discoverTenantBackupsFromControl(ctx, control)
 	if err != nil {
 		t.Fatalf("discover split tenant backups: %v", err)
 	}
@@ -355,7 +374,7 @@ func TestDiscoverS3TenantBackupsFromRestoredControl(t *testing.T) {
 	}
 }
 
-func TestDiscoverS3TenantBackupsSupportsPreTenantControlSnapshot(t *testing.T) {
+func TestDiscoverTenantBackupsSupportsPreTenantControlSnapshot(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
@@ -367,11 +386,9 @@ func TestDiscoverS3TenantBackupsSupportsPreTenantControlSnapshot(t *testing.T) {
 	if _, err := control.DB().ExecContext(ctx, "CREATE TABLE legacy_control (id INTEGER)"); err != nil {
 		t.Fatalf("create legacy control schema: %v", err)
 	}
-	if err := control.Close(); err != nil {
-		t.Fatalf("close legacy control store: %v", err)
-	}
+	defer control.Close()
 
-	ids, err := discoverS3TenantBackupsFromControl(ctx, nil, controlPath)
+	ids, err := discoverTenantBackupsFromControl(ctx, control)
 	if err != nil {
 		t.Fatalf("discover tenants in pre-tenant control snapshot: %v", err)
 	}
@@ -419,8 +436,7 @@ func restoreLatestSharedSnapshot(t *testing.T, ctx context.Context, backupDir st
 	if len(entries) == 0 {
 		t.Fatal("expected shared backup snapshot")
 	}
-	snapshotPath := filepath.Join(backupDir, "shared", entries[0].Name())
-	if err := restoreDatabase(ctx, io.Discard, nil, targetPath, snapshotPath, nil); err != nil {
+	if err := (recoveryCommand{ctx: ctx, out: io.Discard}).restoreSnapshot(targetPath, t.TempDir(), backupDir, entries[0].Name(), nil); err != nil {
 		t.Fatalf("restoreDatabase: %v", err)
 	}
 }
@@ -474,7 +490,7 @@ func TestRestoreDatabasePreservesExistingBrokenWalWithoutOpeningTarget(t *testin
 	ctx := context.Background()
 	tmpDir := t.TempDir()
 	sourceDBPath := filepath.Join(tmpDir, "source.db")
-	sourceSnapshotPath := filepath.Join(tmpDir, "snapshot")
+	sourceSnapshotPath := filepath.Join(tmpDir, "shared", "snapshot")
 
 	db, err := sql.Open("duckdb", sourceDBPath)
 	if err != nil {
@@ -503,7 +519,7 @@ func TestRestoreDatabasePreservesExistingBrokenWalWithoutOpeningTarget(t *testin
 		t.Fatalf("write target wal: %v", err)
 	}
 
-	if err := restoreDatabase(ctx, io.Discard, nil, targetPath, sourceSnapshotPath, nil); err != nil {
+	if err := (recoveryCommand{ctx: ctx, out: io.Discard}).restoreSnapshot(targetPath, tmpDir, tmpDir, "snapshot", nil); err != nil {
 		t.Fatalf("restoreDatabase with existing wal: %v", err)
 	}
 

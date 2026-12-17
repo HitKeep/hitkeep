@@ -112,20 +112,22 @@ func (s *Server) registerDiscoveryRoutes(mux *http.ServeMux) {
 			http.NotFound(w, r)
 			return
 		}
-		data, err := skills.PublicFile(r.PathValue("skill") + "/" + r.PathValue("file"))
-		if r.PathValue("file") == "skill.zip" {
-			data, err = skills.PublicArchive(r.PathValue("skill"))
+		name, file := r.PathValue("skill"), r.PathValue("file")
+		var data []byte
+		var err error
+		media := "text/markdown; charset=utf-8"
+		if file == "skill.zip" {
+			data, err = skills.PublicArchive(name)
+			media = "application/zip"
+		} else {
+			data, err = skills.PublicFile(name + "/" + file)
+			if file == "SKILL.md" {
+				media = "application/agent-skills+md; charset=utf-8"
+			}
 		}
 		if err != nil {
 			http.NotFound(w, r)
 			return
-		}
-		media := "text/markdown; charset=utf-8"
-		if r.PathValue("file") == "SKILL.md" {
-			media = "application/agent-skills+md; charset=utf-8"
-		}
-		if r.PathValue("file") == "skill.zip" {
-			media = "application/zip"
 		}
 		s.writeDiscovery(w, r, media, data)
 	})
@@ -188,12 +190,16 @@ func (s *Server) discoveryLinks() string {
 	return strings.Join(links, ", ")
 }
 
+func (s *Server) mcpOAuthAvailable() bool {
+	return s.mcpAvailable() && s.ctx.OAuthProvider != nil && s.ctx.OAuthProvider.Resource("mcp") != ""
+}
+
 func (s *Server) mcpServerCard(base *url.URL) any {
 	if !s.mcpAvailable() {
 		return nil
 	}
 	header := "Scoped HitKeep API-client bearer token."
-	if s.ctx.OAuthProvider != nil {
+	if s.mcpOAuthAvailable() {
 		header += " Also accepts an OAuth access token for this MCP resource with sites:read analytics:read and explicitly consented sites."
 	}
 	return map[string]any{
@@ -214,7 +220,7 @@ func (s *Server) authentication(base *url.URL) map[string]any {
 		if s.conf.AIEnabled && s.ctx.OAuthProvider.Ready() {
 			auth["delegated_actions"] = map[string]any{"resource": s.ctx.OAuthProvider.Resource("api"), "contract": appurl.Path(base.String(), "/openapi.json"), "scope_field": "x-hitkeep-oauth-scope", "consent": "Explicit team and site consent; billing-only consent does not require sites. Current permissions are checked on every request."}
 		}
-		if s.mcpAvailable() {
+		if s.mcpOAuthAvailable() {
 			auth["mcp_resource_metadata"] = s.ctx.OAuthProvider.ResourceMetadataURL("mcp")
 		}
 	}
@@ -442,10 +448,10 @@ func (s *Server) discoveryRobots(w http.ResponseWriter, r *http.Request) {
 					text.WriteString("Allow: /.well-known/poppy.json$\n")
 				}
 			}
-			for _, skill := range skills.AnalyticsProcedures() {
-				allow("/skills/" + skill.Name + "/skill.zip")
-				allow("/skills/" + skill.Name + "/SKILL.md")
-				allow("/skills/" + skill.Name + "/references/procedure.md")
+			for _, name := range skills.Names() {
+				allow("/skills/" + name + "/skill.zip")
+				allow("/skills/" + name + "/SKILL.md")
+				allow("/skills/" + name + "/references/procedure.md")
 			}
 		}
 		if s.ctx.A2AAvailable() {
@@ -594,7 +600,11 @@ func (s *Server) authMarkdown(base *url.URL) string {
 		text += "External assistants can use user-delegated OAuth at ordinary REST operations marked x-hitkeep-oauth-scope in OpenAPI while AI is enabled. Request only the operation's scope: sites:read or analytics:read for approved reads; goals:write for goals/funnels; annotations:write for timeline notes; segments:write for saved segments; sites:write for domain, retention and exclusions; opportunities:write for generation/status; billing:write for configured team Checkout. Each request intersects the grant with current user, team and site permissions. Billing-only consent selects a team without requiring sites; payment still needs human approval. The ingest:write scope can provision long-lived ingest tokens for individual consented sites. Revoke these separately in API Clients. Impersonation, raw export and instance administration remain excluded. Review and revoke grants in Settings → Connected applications.\n\n"
 	}
 	if s.mcpAvailable() {
-		text += "MCP endpoint: " + appurl.Path(base.String(), s.conf.MCPPath) + ". MCP accepts scoped bearer tokens for read-only aggregate analytics; OAuth requires sites:read and analytics:read plus explicitly consented sites.\n\n"
+		text += "Use " + appurl.Path(base.String(), s.conf.MCPPath) + " with a scoped bearer token for read-only aggregate analytics."
+		if s.mcpOAuthAvailable() {
+			text += " MCP OAuth requires sites:read and analytics:read plus explicitly consented sites."
+		}
+		text += "\n\n"
 	}
 	if s.ctx.A2AAvailable() {
 		text += "A2A 1.0 synchronous analytics: " + appurl.Path(base.String(), "/api/a2a/message:send") + ". Use the API OAuth resource with sites:read and analytics:read. Discover tool inputs at " + appurl.Path(base.String(), "/.well-known/agent-card.json") + ".\n\n"

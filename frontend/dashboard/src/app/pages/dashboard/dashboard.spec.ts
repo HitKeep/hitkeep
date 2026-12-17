@@ -69,7 +69,7 @@ describe('Dashboard', () => {
     };
 
     const clickTab = (label: string): void => {
-        const tab = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('p-tab')).find((element) => element.textContent?.includes(label));
+        const tab = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[role="tab"]')).find((element) => element.textContent?.includes(label));
         expect(tab).toBeTruthy();
         tab?.click();
         fixture.detectChanges();
@@ -179,10 +179,6 @@ describe('Dashboard', () => {
         initialOnboarding = http.expectOne(onboardingRequest);
     });
 
-    it('should create', () => {
-        expect(component).toBeTruthy();
-    });
-
     it('shows tracked session shares and filters by the stable channel ID from the keyboard', async () => {
         const data = {
             total: 2,
@@ -196,7 +192,7 @@ describe('Dashboard', () => {
         startTrackingSite();
         const card = () => (fixture.nativeElement as HTMLElement).querySelector('[data-testid="metric-card-group-acquisition"]')!;
         await fixture.whenStable();
-        expect(Array.from(card().querySelectorAll('p-tab'), (tab) => tab.textContent?.trim())).toEqual(['Sources', 'Channels']);
+        expect(Array.from(card().querySelectorAll('[role="tab"]'), (tab) => tab.textContent?.trim())).toEqual(['Sources', 'Channels']);
         expect(card().querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe('Sources');
         clickTab('Channels');
         await vi.waitFor(() => expect(card()?.textContent).toContain('Organic search'));
@@ -359,8 +355,10 @@ describe('Dashboard', () => {
         const conversionCard = fixture.debugElement.query(By.css('[data-testid="metric-card-group-conversions"]'));
 
         expect(conversionCard).toBeTruthy();
-        expect(conversionCard.queryAll(By.css('p-tab')).length).toBe(2);
-        expect(fixture.debugElement.queryAll(By.css('[data-testid^="metric-card-group-"]')).at(-1)).toBe(conversionCard);
+        expect(conversionCard.queryAll(By.css('[role="tab"]')).length).toBe(2);
+        const cardIds = fixture.debugElement.queryAll(By.css('[data-testid^="metric-card-group-"]')).map((el) => el.nativeElement.getAttribute('data-testid'));
+        expect(cardIds.indexOf('metric-card-group-conversions')).toBeGreaterThan(cardIds.indexOf('metric-card-group-location'));
+        expect(cardIds.indexOf('metric-card-group-latest-hits')).toBeGreaterThan(cardIds.indexOf('metric-card-group-conversions'));
         expect(fixture.debugElement.query(By.css('app-conversion-card'))).toBeNull();
         expect(fixture.debugElement.query(By.css('section[aria-labelledby="conversions-heading"]'))).toBeNull();
     });
@@ -1274,7 +1272,7 @@ describe('Dashboard', () => {
         fixture.detectChanges();
 
         const conversionCard = fixture.debugElement.query(By.css('[data-testid="metric-card-group-conversions"]'));
-        const funnelTab = conversionCard.queryAll(By.css('p-tab')).find((tab) => tab.nativeElement.textContent.includes('funnels.list.title'));
+        const funnelTab = conversionCard.queryAll(By.css('[role="tab"]')).find((tab) => tab.nativeElement.textContent.includes('funnels.list.title'));
         funnelTab?.nativeElement.click();
         fixture.detectChanges();
 
@@ -1540,5 +1538,35 @@ describe('Dashboard', () => {
         expect(trafficRecordsCard).toBeTruthy();
         expect(searchConsoleDrilldown).toBeTruthy();
         expect(trafficRecordsCard!.compareDocumentPosition(searchConsoleDrilldown!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('reveals the Entry journeys Bento card once entry-journeys rows load', async () => {
+        initialOnboarding.flush({ complete: true, steps: [] });
+        TestBed.inject(PermissionService).applyPermissions({ instance_role: 'user', permissions: { 'site-1': 'viewer' } });
+        vi.spyOn(TestBed.inject(FetchBackend), 'handle').mockImplementation((request) => {
+            if (request.url.endsWith('/annotations')) {
+                return of(new HttpResponse({ body: [] }));
+            }
+            if (request.url.endsWith('/entry-journeys')) {
+                return of(
+                    new HttpResponse({
+                        body: {
+                            rows: [{ entry_source: 'google.com', landing_path: '/docs', next_path: '/pricing', sessions: 12, completions: 2, conversion_rate: 16.7, median_duration_seconds: 90 }]
+                        }
+                    })
+                );
+            }
+            return of(new HttpResponse({ body: { data: [], total: 0, snapshots: [], prompts: [], keywords: [] } }));
+        });
+        vi.mocked(TestBed.inject(StatsService).fetchStats).mockReturnValue(of(emptySiteStats()));
+        startTrackingSite();
+        await fixture.whenStable();
+        fixture.detectChanges();
+
+        const journeyCard = fixture.nativeElement.querySelector('[data-testid="metric-card-group-entry-journeys"]') as HTMLElement | null;
+        expect(journeyCard).not.toBeNull();
+        expect(journeyCard!.closest('.metric-card-group__item')?.hasAttribute('hidden')).toBe(false);
+        expect(journeyCard!.textContent).toContain('google.com');
+        expect(journeyCard!.textContent).toContain('/docs');
     });
 });

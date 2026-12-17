@@ -20,13 +20,11 @@ describe('AuthDivider', () => {
         fixture = TestBed.createComponent(AuthDivider);
     });
 
-    it('renders localized content through OptimusUI divider', async () => {
+    it('displays the translated divider label', async () => {
         fixture.componentRef.setInput('labelKey', 'login.or');
 
         await fixture.whenStable();
 
-        const divider = fixture.nativeElement.querySelector('p-divider.p-divider');
-        expect(divider).toBeTruthy();
-        expect(divider.textContent.trim()).toBe('or');
+        expect(fixture.nativeElement.textContent.trim()).toBe('or');
     });
 });

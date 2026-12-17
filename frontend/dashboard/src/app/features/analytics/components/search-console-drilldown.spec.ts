@@ -27,7 +27,7 @@ describe('SearchConsoleDrilldown', () => {
     };
 
     const clickTab = (label: string): void => {
-        const tab = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('p-tab')).find((element) => element.textContent?.includes(label));
+        const tab = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[role="tab"]')).find((element) => element.textContent?.includes(label));
         expect(tab).toBeTruthy();
         tab?.click();
         fixture.detectChanges();
@@ -345,7 +345,7 @@ describe('SearchConsoleDrilldown', () => {
         const groups: HTMLElement = fixture.nativeElement.querySelector('app-metric-card-group');
         const counts = groups.querySelectorAll('[data-testid="metric-card-group-content"] .metric-list__value');
         expect(Array.from(counts, (element) => element.textContent?.trim())).toEqual(['10', '4', '3', '2', '1']);
-        expect(Array.from(groups.querySelectorAll('.metric-card-group__title'), (element) => element.textContent?.trim())).toEqual(['Content · Clicks', 'Audience · Clicks', 'Location · Clicks']);
+        expect(Array.from(groups.querySelectorAll('.metric-card-group__title'), (element) => element.textContent?.trim())).toEqual(['Content · Clicks', 'Devices', 'Countries']);
         expect(groups.querySelector('.metric-list__share')).toBeNull();
         clickTab('Top pages');
         expect(groups.querySelector('.metric-list__share')).toBeNull();

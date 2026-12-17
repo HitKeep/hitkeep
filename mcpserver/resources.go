@@ -5,6 +5,8 @@ import (
 	"errors"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"hitkeep/analyticstools"
 )
 
 const (
@@ -54,36 +56,34 @@ func (s *service) readResource(ctx context.Context, req *mcp.ReadResourceRequest
 	var text string
 	switch uri {
 	case helpMCPURI:
-		text = mcpHelpMarkdown()
+		text = s.mcpHelpMarkdown(ctx)
 	case helpMetricsURI:
 		text = metricDefinitionsMarkdown()
-	case docsLLMSURI:
-		if s.docs == nil {
-			return nil, errors.New("MCP docs resources are disabled")
-		}
-		page, err := s.docs.GetMarkdown(ctx, "/llms.txt")
-		if err != nil {
-			return nil, err
-		}
-		text = page.Markdown
 	default:
 		if s.docs == nil {
-			return nil, errors.New("MCP docs resources are disabled")
+			return nil, mcp.ResourceNotFoundError(uri)
 		}
 		page, err := s.docs.GetMarkdown(ctx, uri)
+		if errors.Is(err, analyticstools.ErrDocNotFound) {
+			return nil, mcp.ResourceNotFoundError(uri)
+		}
 		if err != nil {
 			return nil, err
 		}
 		text = page.Markdown
 	}
 
+	return markdownResource(uri, text), nil
+}
+
+func markdownResource(uri, text string) *mcp.ReadResourceResult {
 	return &mcp.ReadResourceResult{
 		Contents: []*mcp.ResourceContents{{
 			URI:      uri,
 			MIMEType: "text/markdown",
 			Text:     text,
 		}},
-	}, nil
+	}
 }
 
 func metricDefinitionsMarkdown() string {

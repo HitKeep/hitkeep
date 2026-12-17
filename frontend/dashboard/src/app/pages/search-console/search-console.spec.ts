@@ -151,11 +151,11 @@ describe('Search Console routing', () => {
         }
     });
 
-    it('starts on Explore from the sidebar and preserves management boundaries', async () => {
+    it('starts on Performance from the sidebar and preserves management boundaries', async () => {
         const harness = await RouterTestingHarness.create('/search-console');
         await harness.fixture.whenStable();
-        expect(TestBed.inject(Router).url).toBe('/search-console?tab=explore');
-        expect(harness.routeNativeElement?.querySelector('app-search-console-explore')).toBeTruthy();
+        expect(TestBed.inject(Router).url).toBe('/search-console?tab=performance');
+        expect(harness.routeNativeElement?.querySelector('app-search-console-drilldown')).toBeTruthy();
         expect(harness.routeNativeElement?.querySelector('app-google-search-console-page')).toBeNull();
         expect(service.getStatus).not.toHaveBeenCalled();
     });

@@ -6,6 +6,7 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { finalize, Subscription } from 'rxjs';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { InputTextModule } from '@openng/optimus-ui/inputtext';
+import { MessageModule } from '@openng/optimus-ui/message';
 import { ConfirmDialogModule } from '@openng/optimus-ui/confirmdialog';
 import { ConfirmationService } from '@openng/optimus-ui/api';
 import { dialogCancelButton, dialogDangerButton } from '@components/dialog-actions/dialog-actions';
@@ -23,7 +24,7 @@ interface ShareNotice {
 
 @Component({
     selector: 'app-site-share-settings-page',
-    imports: [ButtonModule, InputTextModule, ConfirmDialogModule, AppTable, AppTableCell, TranslocoPipe],
+    imports: [ButtonModule, InputTextModule, MessageModule, ConfirmDialogModule, AppTable, AppTableCell, TranslocoPipe],
     providers: [ConfirmationService],
     templateUrl: './site-share-settings-page.html',
     styleUrl: './site-share-settings-page.css',

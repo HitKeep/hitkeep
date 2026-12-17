@@ -54,7 +54,7 @@ func (h *handler) handleGA4Views() http.HandlerFunc {
 }
 
 func (h *handler) publishJobChange(job *api.ImportJob, rows int64) {
-	if job.Provider != importables.ProviderGA4 {
+	if job.Provider != importables.ProviderGA4 || (job.Manifest != nil && job.Manifest.Overlap.Policy == database.ImportOverlapPolicySkipNativeDay) {
 		h.publishImportChange(job.SiteID, rows)
 		return
 	}

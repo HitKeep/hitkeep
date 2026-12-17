@@ -1,21 +1,29 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { formatBytes } from '@pages/ai-agents/ai-agents-page.utils';
+import { localeForLanguage } from '@core/i18n/duration-format';
+import { DOCUMENT, DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { Subscription, exhaustMap, firstValueFrom, takeWhile, timer } from 'rxjs';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
 import { FileUpload, FileUploadHandlerEvent, FileUploadModule, FileRemoveEvent, FileSelectEvent } from '@openng/optimus-ui/fileupload';
+import { InputTextModule } from '@openng/optimus-ui/inputtext';
 import { MessageModule } from '@openng/optimus-ui/message';
 import { ProgressBarModule } from '@openng/optimus-ui/progressbar';
+import { SelectModule } from '@openng/optimus-ui/select';
 import { TagModule } from '@openng/optimus-ui/tag';
+import { CopyControl } from '@components/copy-control/copy-control';
 import { DialogShell } from '@components/dialog-shell/dialog-shell';
 import { PageState } from '@components/page-state/page-state';
 import { AppTable, AppTableCell, AppTableColumn, AppTableSlot } from '@components/table/table';
 import { SiteService } from '@features/sites/services/site.service';
 import { TeamService } from '@services/team.service';
 import { AccessService } from '@services/access.service';
-import { ImportJob, ImportManifest, ImportProviderDescriptor, ImportsService } from '@services/imports.service';
+import { Ga4OAuthStatus, Ga4PropertyDetails, Ga4PropertySummary, ImportJob, ImportManifest, ImportProviderDescriptor, ImportsService } from '@services/imports.service';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { DOCS_LINKS, localizedDocsUrl } from '@core/config/docs-links';
 import { DEFAULT_DASHBOARD_LANGUAGE } from '@core/i18n/supported-locales';
@@ -45,6 +53,7 @@ export function acceptsImportFileExtension(provider: ImportProviderDescriptor | 
     if (!provider) return false;
     if (provider.key === 'ga4') return filename === GA4_FILENAME;
     const name = filename.trim().toLowerCase();
+    if (name.endsWith('.hitkeep.zip')) return false;
     const extensionIndex = name.lastIndexOf('.');
     const extension = extensionIndex >= 0 ? name.slice(extensionIndex) : '';
     return provider.accepted_extensions.includes(extension);
@@ -92,14 +101,56 @@ function safeList<T>(value: readonly T[] | null | undefined): T[] {
     return Array.isArray(value) ? [...value] : [];
 }
 
+function defaultGa4To(): string {
+    const d = new Date();
+    d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString().slice(0, 10);
+}
+
+function defaultGa4From(): string {
+    const d = new Date();
+    d.setUTCFullYear(d.getUTCFullYear() - 1);
+    return d.toISOString().slice(0, 10);
+}
+
 @Component({
     selector: 'app-imports',
-    imports: [DatePipe, DecimalPipe, TranslocoPipe, ButtonModule, CardModule, FileUploadModule, MessageModule, ProgressBarModule, TagModule, PageState, AppTable, AppTableCell, AppTableSlot, DialogShell, Ga4History],
+    imports: [
+        RouterLink,
+        FormsModule,
+        DatePipe,
+        DecimalPipe,
+        TranslocoPipe,
+        ButtonModule,
+        CardModule,
+        FileUploadModule,
+        InputTextModule,
+        MessageModule,
+        ProgressBarModule,
+        SelectModule,
+        TagModule,
+        CopyControl,
+        PageState,
+        AppTable,
+        AppTableCell,
+        AppTableSlot,
+        DialogShell,
+        Ga4History
+    ],
     templateUrl: './import.html',
-    styleUrl: './import.css',
+    styleUrls: ['../transfer.css', './import.css'],
     changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class ImportPage {
+    readonly historyOnly = input(false);
+    private readonly historyTitle = viewChild<ElementRef<HTMLElement>>('historyTitle');
+    protected readonly uploadingName = signal('');
+    protected readonly acknowledged = signal(0);
+    private readonly route = inject(ActivatedRoute);
+    private readonly document = inject(DOCUMENT);
+    private requestedJob = this.route.snapshot.queryParamMap.get('job');
+    private requestedProvider = this.route.snapshot.queryParamMap.get('provider');
+    private requestedGa4OAuth = this.route.snapshot.queryParamMap.get('ga4_oauth');
     private readonly fileUpload = viewChild<FileUpload>('fileUpload');
     private readonly imports = inject(ImportsService);
     private readonly siteService = inject(SiteService);
@@ -109,6 +160,7 @@ export class ImportPage {
     private readonly destroyRef = inject(DestroyRef);
     private readonly activeLanguage = injectActiveLang();
 
+    protected readonly team = this.teams.activeTeam;
     protected readonly activeSite = computed(() => this.siteService.activeSite());
     private readonly scope = computed<ImportScope | null>(() => {
         const site = this.activeSite();
@@ -123,6 +175,40 @@ export class ImportPage {
     protected readonly ga4Filename = GA4_FILENAME;
     protected readonly isGa4 = computed(() => this.selectedProvider() === 'ga4');
     protected readonly ga4Notice = signal<Ga4Notice | null>(null);
+    protected readonly ga4OAuthStatus = signal<Ga4OAuthStatus | null>(null);
+    protected readonly ga4OAuthConfigured = computed(() => this.ga4OAuthStatus()?.configured ?? false);
+    protected readonly ga4OAuthConnected = computed(() => this.ga4OAuthStatus()?.connected ?? false);
+    protected readonly ga4OAuthLoading = signal(false);
+    protected readonly ga4OAuthError = signal('');
+    protected readonly ga4Properties = signal<Ga4PropertySummary[]>([]);
+    protected readonly ga4PropertiesLoading = signal(false);
+    protected readonly ga4SelectedPropertyId = signal('');
+    protected readonly ga4PropertyDetails = signal<Ga4PropertyDetails | null>(null);
+    protected readonly ga4DetailsLoading = signal(false);
+    protected readonly ga4SelectedHost = signal('');
+    protected readonly ga4From = signal(defaultGa4From());
+    protected readonly ga4To = signal(defaultGa4To());
+    protected readonly ga4Importing = signal(false);
+    protected readonly ga4PropertyOptions = computed(() =>
+        this.ga4Properties().map((p) => ({
+            value: p.property_id,
+            label: p.account_name ? `${p.display_name} (${p.account_name} · ${p.property_id})` : `${p.display_name} (${p.property_id})`
+        }))
+    );
+    protected readonly ga4HostOptions = computed(() => {
+        const allLabel = this.transloco.translate('imports.ga4.oauth.allHosts');
+        this.activeLanguage();
+        const opts: { value: string; label: string }[] = [{ value: '', label: allLabel }];
+        const seen = new Set<string>();
+        for (const stream of this.ga4PropertyDetails()?.streams ?? []) {
+            if (stream.host && !seen.has(stream.host)) {
+                seen.add(stream.host);
+                opts.push({ value: stream.host, label: `${stream.host} (${stream.display_name})` });
+            }
+        }
+        return opts;
+    });
+    private ga4OAuthRequest?: Subscription;
     protected readonly selectedFiles = signal<File[]>([]);
     protected readonly currentJob = signal<ImportJob | null>(null);
     protected readonly history = signal<ImportJob[]>([]);
@@ -140,9 +226,9 @@ export class ImportPage {
     protected readonly pollFailed = signal(false);
     protected readonly historyFailed = signal(false);
     protected readonly loadingHistory = signal(false);
-    protected readonly awaitingGa4History = computed(() => {
+    protected readonly awaitingHistory = computed(() => {
         const job = this.currentJob();
-        return job?.provider === 'ga4' && (job.status === 'validated' || job.status === 'completed') && (this.loadingHistory() || this.historyFailed());
+        return (job?.status === 'validated' || (this.isSeparateGa4History(job) && job?.status === 'completed')) && (this.loadingHistory() || this.historyFailed());
     });
     private historyRequest?: Subscription;
     private pollRequest?: Subscription;
@@ -166,14 +252,21 @@ export class ImportPage {
     protected importGuideUrl(providerKey: string): string {
         return importGuideUrl(providerKey, this.activeLanguage());
     }
+    protected providerIconSrc(providerKey: string): string | null {
+        if (providerKey === 'ga4' || providerKey === 'plausible' || providerKey === 'simpleanalytics') {
+            return `icons/importers/${providerKey}.svg`;
+        }
+        return null;
+    }
 
     protected readonly selectedFileBytes = computed(() => this.selectedFiles().reduce((sum, file) => sum + file.size, 0));
     protected readonly manifest = computed(() => this.currentJob()?.manifest ?? null);
+    protected readonly additions = computed(() => Math.max(0, (this.manifest()?.rows_accepted ?? 0) - (this.manifest()?.overlap?.estimated_skipped_rows ?? 0)));
     protected readonly manifestDatasets = computed(() => safeList(this.manifest()?.datasets));
-    protected readonly eventNamesPreview = computed(() => previewList(this.manifest()?.event_coverage.event_names, 8));
-    protected readonly eventPropertyKeysPreview = computed(() => previewList(this.manifest()?.event_property_coverage.attributed_property_keys, 8));
-    protected readonly availableEventDimensionsPreview = computed(() => previewList(this.manifest()?.event_dimension_coverage.available, 10));
-    protected readonly unavailableEventDimensionsPreview = computed(() => previewList(this.manifest()?.event_dimension_coverage.unavailable, 10));
+    protected readonly eventNamesPreview = computed(() => previewList(this.manifest()?.event_coverage?.event_names, 8));
+    protected readonly eventPropertyKeysPreview = computed(() => previewList(this.manifest()?.event_property_coverage?.attributed_property_keys, 8));
+    protected readonly availableEventDimensionsPreview = computed(() => previewList(this.manifest()?.event_dimension_coverage?.available, 10));
+    protected readonly unavailableEventDimensionsPreview = computed(() => previewList(this.manifest()?.event_dimension_coverage?.unavailable, 10));
     protected readonly showDatasetEventsColumn = computed(() => importManifestHasDatasetEvents(this.manifest()));
     protected readonly datasetColumns = computed<AppTableColumn[]>(() => [
         { field: 'name', headerKey: 'imports.datasets.dataset', frozen: true },
@@ -219,9 +312,21 @@ export class ImportPage {
                     providers.unsubscribe();
                     this.historyRequest?.unsubscribe();
                     this.pollRequest?.unsubscribe();
+                    this.ga4OAuthRequest?.unsubscribe();
                 });
             });
         });
+    }
+
+    // Resolve Activity links against the current site's authorized history.
+    // Do not accept a job ID from the URL as authority to start an import.
+    private openRequestedJob(scope: ImportScope): void {
+        if (this.historyOnly() || !this.requestedJob || this.isLoadingProviders() || this.loadingHistory()) return;
+        const job = this.history().find((item) => item.id === this.requestedJob);
+        this.requestedJob = null;
+        if (!job || job.status === 'uploading' || this.selectedProvider() || !this.providers().some((item) => item.key === job.provider)) return;
+        this.selectedProvider.set(job.provider);
+        this.reconcileJob(scope, job);
     }
 
     // Object identity also invalidates an operation when switching away and back.
@@ -229,8 +334,12 @@ export class ImportPage {
         return !this.destroyRef.destroyed && this.scope() === scope;
     }
 
+    protected isSeparateGa4History(job: ImportJob | null | undefined): boolean {
+        return !!job && job.provider === 'ga4' && (!job.manifest?.overlap?.policy || job.manifest.overlap.policy === 'separate_history');
+    }
+
     protected canOpenGa4(job: ImportJob): boolean {
-        return job.provider === 'ga4' && job.status === 'completed' && this.ga4Available() && job.site_id === this.scope()?.siteId && job.id !== this.deletingId();
+        return this.isSeparateGa4History(job) && job.status === 'completed' && this.ga4Available() && job.site_id === this.scope()?.siteId && job.id !== this.deletingId();
     }
 
     protected selectProvider(provider: ImportProviderDescriptor) {
@@ -241,6 +350,9 @@ export class ImportPage {
         this.ga4Notice.set(null);
         this.uploadProgress.set(0);
         this.fileUpload()?.clear();
+        if (provider.key === 'ga4') {
+            this.loadGa4OAuthStatus();
+        }
     }
 
     protected changeProvider() {
@@ -260,6 +372,7 @@ export class ImportPage {
             this.rejectGa4File();
             return;
         }
+        this.errorMessage.set(event.currentFiles.some((file) => file.name.toLowerCase().endsWith('.hitkeep.zip')) ? this.transloco.translate('importExport.migration.archiveOnly') : '');
         this.selectedFiles.set(event.currentFiles.filter((file) => this.isAcceptedFile(file)));
     }
 
@@ -281,6 +394,7 @@ export class ImportPage {
 
     protected resetFlow() {
         this.pollRequest?.unsubscribe();
+        this.ga4OAuthRequest?.unsubscribe();
         this.pollFailed.set(false);
         this.currentJob.set(null);
         this.selectedProvider.set('');
@@ -288,7 +402,164 @@ export class ImportPage {
         this.uploadProgress.set(0);
         this.errorMessage.set('');
         this.ga4Notice.set(null);
+        this.ga4OAuthStatus.set(null);
+        this.ga4OAuthError.set('');
+        this.ga4Properties.set([]);
+        this.ga4SelectedPropertyId.set('');
+        this.ga4PropertyDetails.set(null);
+        this.ga4SelectedHost.set('');
+        this.ga4Importing.set(false);
         this.fileUpload()?.clear();
+    }
+
+    protected loadGa4OAuthStatus(): void {
+        const scope = this.scope();
+        if (!scope) return;
+        this.ga4OAuthRequest?.unsubscribe();
+        this.ga4OAuthLoading.set(true);
+        this.ga4OAuthError.set('');
+        this.ga4OAuthRequest = this.imports
+            .ga4OAuthStatus(scope.siteId)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (status) => {
+                    if (!this.isCurrent(scope)) return;
+                    this.ga4OAuthLoading.set(false);
+                    this.ga4OAuthStatus.set(status);
+                    if (status.connected) {
+                        this.loadGa4Properties(scope);
+                    }
+                },
+                error: () => {
+                    if (!this.isCurrent(scope)) return;
+                    this.ga4OAuthLoading.set(false);
+                    this.ga4OAuthStatus.set({ configured: false, connected: false });
+                }
+            });
+    }
+
+    protected async connectGa4OAuth(): Promise<void> {
+        const scope = this.scope();
+        if (!scope || this.ga4OAuthLoading()) return;
+        this.ga4OAuthLoading.set(true);
+        this.ga4OAuthError.set('');
+        try {
+            const { auth_url } = await firstValueFrom(this.imports.ga4OAuthConnect(scope.siteId));
+            if (!this.isCurrent(scope)) return;
+            this.document.defaultView?.location.assign(auth_url);
+        } catch (error) {
+            if (!this.isCurrent(scope)) return;
+            this.ga4OAuthLoading.set(false);
+            this.ga4OAuthError.set(this.describeError(error));
+        }
+    }
+
+    protected async disconnectGa4OAuth(): Promise<void> {
+        const scope = this.scope();
+        if (!scope || this.ga4OAuthLoading() || this.ga4Importing()) return;
+        this.ga4OAuthLoading.set(true);
+        this.ga4OAuthError.set('');
+        try {
+            await firstValueFrom(this.imports.ga4OAuthDisconnect(scope.siteId));
+            if (!this.isCurrent(scope)) return;
+            this.ga4OAuthStatus.set({ configured: this.ga4OAuthConfigured(), connected: false });
+            this.ga4Properties.set([]);
+            this.ga4SelectedPropertyId.set('');
+            this.ga4PropertyDetails.set(null);
+            this.ga4SelectedHost.set('');
+        } catch (error) {
+            if (!this.isCurrent(scope)) return;
+            this.ga4OAuthError.set(this.describeError(error));
+        } finally {
+            if (this.isCurrent(scope)) this.ga4OAuthLoading.set(false);
+        }
+    }
+
+    private loadGa4Properties(scope: ImportScope): void {
+        this.ga4OAuthRequest?.unsubscribe();
+        this.ga4PropertiesLoading.set(true);
+        this.ga4OAuthError.set('');
+        this.ga4OAuthRequest = this.imports
+            .ga4OAuthProperties(scope.siteId)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: ({ properties }) => {
+                    if (!this.isCurrent(scope)) return;
+                    this.ga4PropertiesLoading.set(false);
+                    this.ga4Properties.set(properties);
+                },
+                error: (error) => {
+                    if (!this.isCurrent(scope)) return;
+                    this.ga4PropertiesLoading.set(false);
+                    if (error instanceof HttpErrorResponse && error.status === 401) {
+                        this.ga4OAuthStatus.set({ configured: this.ga4OAuthConfigured(), connected: false });
+                    }
+                    this.ga4OAuthError.set(this.describeError(error));
+                }
+            });
+    }
+
+    protected onGa4PropertySelected(propertyId: string): void {
+        const scope = this.scope();
+        this.ga4OAuthRequest?.unsubscribe();
+        this.ga4SelectedPropertyId.set(propertyId ?? '');
+        this.ga4PropertyDetails.set(null);
+        this.ga4SelectedHost.set('');
+        this.ga4DetailsLoading.set(false);
+        if (!scope || !propertyId) return;
+        this.ga4DetailsLoading.set(true);
+        this.ga4OAuthError.set('');
+        this.ga4OAuthRequest = this.imports
+            .ga4OAuthPropertyDetails(scope.siteId, propertyId)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (details) => {
+                    if (!this.isCurrent(scope) || this.ga4SelectedPropertyId() !== propertyId) return;
+                    this.ga4DetailsLoading.set(false);
+                    this.ga4PropertyDetails.set(details);
+                    const domain = this.activeSite()?.domain?.toLowerCase();
+                    const match = domain ? details.streams.find((stream) => stream.host.toLowerCase() === domain) : undefined;
+                    if (match) this.ga4SelectedHost.set(match.host);
+                },
+                error: (error) => {
+                    if (!this.isCurrent(scope)) return;
+                    this.ga4DetailsLoading.set(false);
+                    this.ga4OAuthError.set(this.describeError(error));
+                }
+            });
+    }
+
+    protected async runGa4OAuthImport(): Promise<void> {
+        const scope = this.scope();
+        const propertyId = this.ga4SelectedPropertyId();
+        if (!scope || !propertyId || this.ga4Importing() || this.isBusy()) return;
+        this.ga4Importing.set(true);
+        this.isBusy.set(true);
+        this.ga4OAuthError.set('');
+        try {
+            const job = await firstValueFrom(
+                this.imports.ga4OAuthImport(scope.siteId, {
+                    property_id: propertyId,
+                    host: this.ga4SelectedHost(),
+                    from: this.ga4From(),
+                    to: this.ga4To()
+                })
+            );
+            if (!this.isCurrent(scope)) return;
+            this.currentJob.set(job);
+            this.refreshHistory();
+        } catch (error) {
+            if (!this.isCurrent(scope)) return;
+            if (error instanceof HttpErrorResponse && error.status === 401) {
+                this.ga4OAuthStatus.set({ configured: this.ga4OAuthConfigured(), connected: false });
+            }
+            this.ga4OAuthError.set(this.describeError(error));
+        } finally {
+            if (this.isCurrent(scope)) {
+                this.ga4Importing.set(false);
+                this.isBusy.set(false);
+            }
+        }
     }
 
     protected async uploadAndValidate(event: FileUploadHandlerEvent) {
@@ -302,6 +573,8 @@ export class ImportPage {
         this.errorMessage.set('');
         this.ga4Notice.set(null);
         this.uploadProgress.set(0);
+        this.uploadingName.set('');
+        this.acknowledged.set(0);
         try {
             if (this.isGa4()) {
                 // Check the entire selection before creating an upload, even if
@@ -327,6 +600,7 @@ export class ImportPage {
             let uploadedBytes = 0;
             for (let i = 0; i < files.length; i++) {
                 const file = files[i]!;
+                this.uploadingName.set(file.name);
                 const target = upload.files[i]!;
                 const chunkSize = upload.chunk_size || 8 * 1024 * 1024;
                 for (let offset = 0; offset < file.size; offset += chunkSize) {
@@ -334,6 +608,7 @@ export class ImportPage {
                     await firstValueFrom(this.imports.uploadChunk(scope.siteId, upload.import_id, target.id, offset, chunk));
                     if (!this.isCurrent(scope)) return;
                     uploadedBytes += chunk.size;
+                    this.acknowledged.set(uploadedBytes);
                     this.uploadProgress.set(Math.round((uploadedBytes / this.selectedFileBytes()) * 100));
                 }
             }
@@ -365,7 +640,7 @@ export class ImportPage {
     protected async startImport() {
         const scope = this.scope();
         const job = this.currentJob();
-        if (!scope || job?.site_id !== scope.siteId || job.status !== 'validated' || this.isBusy() || this.deletingId() === job.id || this.awaitingGa4History()) return;
+        if (!scope || job?.site_id !== scope.siteId || job.status !== 'validated' || this.isBusy() || this.deletingId() === job.id || this.awaitingHistory()) return;
 
         this.isBusy.set(true);
         this.errorMessage.set('');
@@ -381,13 +656,10 @@ export class ImportPage {
             }
         } catch (error) {
             if (!this.isCurrent(scope)) return;
-            if (job.provider === 'ga4') {
-                // A lost response can still mean the runner accepted the job.
-                this.ga4Notice.set({ key: 'imports.ga4.retry' });
-                this.refreshHistory();
-            } else {
-                this.errorMessage.set(this.describeError(error));
-            }
+            // A lost response can still mean the runner accepted the job.
+            if (job.provider === 'ga4') this.ga4Notice.set({ key: 'imports.ga4.retry' });
+            else this.errorMessage.set(this.describeError(error));
+            this.refreshHistory();
         } finally {
             if (this.isCurrent(scope)) this.isBusy.set(false);
         }
@@ -406,15 +678,15 @@ export class ImportPage {
                 const jobs = response.imports.filter((job) => job.site_id === scope.siteId && job.status !== 'deleted');
                 this.history.set(jobs);
                 const pending = this.pendingDelete();
-                if (pending && !jobs.some((job) => job.id === pending.id && job.provider === 'ga4' && job.status === pending.status)) this.pendingDelete.set(null);
+                if (pending && !jobs.some((job) => job.id === pending.id && job.provider === pending.provider && job.status === pending.status)) this.pendingDelete.set(null);
                 if (!this.historyJob()) this.historyId.set('');
                 this.loadingHistory.set(false);
-                if (current?.provider === 'ga4' && this.currentJob() === current) {
-                    this.reconcileGa4Job(
+                if (current && this.currentJob() === current) {
+                    this.reconcileJob(
                         scope,
-                        jobs.find((job) => job.id === current.id && job.provider === 'ga4')
+                        jobs.find((job) => job.id === current.id && job.provider === current.provider)
                     );
-                }
+                } else this.openRequestedJob(scope);
             },
             error: () => {
                 if (!this.isCurrent(scope)) return;
@@ -427,7 +699,7 @@ export class ImportPage {
         });
     }
 
-    private reconcileGa4Job(scope: ImportScope, job: ImportJob | undefined) {
+    private reconcileJob(scope: ImportScope, job: ImportJob | undefined) {
         if (!job) {
             this.resetFlow();
             return;
@@ -455,7 +727,7 @@ export class ImportPage {
         this.dialogOrigin = scope && trigger ? { scope, jobId: job.id, trigger } : undefined;
     }
 
-    protected restoreFocus(historyTitle: HTMLElement) {
+    protected restoreFocus() {
         const origin = this.dialogOrigin;
         if (!origin || this.historyJob() || this.pendingDelete()) return;
         this.dialogOrigin = undefined;
@@ -465,7 +737,7 @@ export class ImportPage {
         if (origin.trigger.isConnected && !origin.trigger.disabled && this.history().some((job) => job.id === origin.jobId)) {
             origin.trigger.focus({ preventScroll: true });
         } else {
-            historyTitle.focus();
+            this.historyTitle()?.nativeElement.focus();
         }
     }
 
@@ -475,18 +747,14 @@ export class ImportPage {
     }
 
     protected requestDelete(job: ImportJob, event?: MouseEvent) {
-        if (job.provider === 'ga4') {
-            this.rememberOrigin(job, event);
-            this.pendingDelete.set(job);
-        } else {
-            void this.deleteImport(job);
-        }
+        this.rememberOrigin(job, event);
+        this.pendingDelete.set(job);
     }
 
     protected async deleteImport(job: ImportJob) {
         const scope = this.scope();
         if (!scope || job.site_id !== scope.siteId || this.deletingId() || this.isBusy() || ['queued', 'running', 'validating'].includes(job.status)) return;
-        if (job.provider === 'ga4' && (this.pendingDelete() !== job || (job.status === 'completed' && !this.originalRange(job)))) return;
+        if (this.pendingDelete() !== job || (this.isSeparateGa4History(job) && job.status === 'completed' && !this.originalRange(job))) return;
         this.deletingId.set(job.id);
         if (this.historyId() === job.id) this.historyId.set('');
         this.errorMessage.set('');
@@ -529,10 +797,7 @@ export class ImportPage {
     }
 
     protected formatBytes(bytes: number): string {
-        if (bytes < 1024) return `${bytes} B`;
-        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-        if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-        return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+        return formatBytes(bytes, localeForLanguage(this.activeLanguage()));
     }
 
     protected isZipFile(file: File): boolean {
@@ -553,6 +818,19 @@ export class ImportPage {
                 if (!this.isCurrent(scope)) return;
                 this.providers.set(providers.filter((provider) => provider.key !== 'ga4' || (provider.capabilities?.includes('ga4_web_views') && provider.accepted_extensions.includes('.json'))));
                 this.isLoadingProviders.set(false);
+                this.openRequestedJob(scope);
+                if (!this.historyOnly() && !this.selectedProvider() && this.requestedProvider === 'ga4') {
+                    const ga4Provider = this.providers().find((provider) => provider.key === 'ga4');
+                    this.requestedProvider = null;
+                    const oauthOutcome = this.requestedGa4OAuth;
+                    this.requestedGa4OAuth = null;
+                    if (ga4Provider) {
+                        this.selectProvider(ga4Provider);
+                        if (oauthOutcome === 'error') {
+                            this.ga4OAuthError.set(this.transloco.translate('imports.ga4.oauth.callbackError'));
+                        }
+                    }
+                }
             },
             error: () => {
                 if (!this.isCurrent(scope)) return;
@@ -582,10 +860,9 @@ export class ImportPage {
                     this.currentJob.set(job);
                     this.refreshHistory();
                 },
-                error: (error) => {
+                error: () => {
                     if (!this.isCurrent(scope)) return;
-                    if (this.isGa4()) this.pollFailed.set(true);
-                    else this.errorMessage.set(this.describeError(error));
+                    this.pollFailed.set(true);
                 }
             });
     }

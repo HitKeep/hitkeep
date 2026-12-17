@@ -7,9 +7,9 @@ import (
 
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
-	lru "github.com/hashicorp/golang-lru/v2/expirable"
 
 	"hitkeep/database"
+	"hitkeep/internal/ttlcache"
 )
 
 const (
@@ -18,6 +18,8 @@ const (
 	passkeyRegistrationTTL           = 5 * time.Minute
 	passkeyLoginChallengeTTL         = 5 * time.Minute
 	googleSearchConsoleOAuthStateTTL = 10 * time.Minute
+	ga4OAuthStateTTL                 = 10 * time.Minute
+	ga4OAuthTokenTTL                 = time.Hour
 	ssoOAuthStateTTL                 = 10 * time.Minute
 	socialOAuthStateTTL              = 10 * time.Minute
 	socialCompletionTTL              = 5 * time.Minute
@@ -52,18 +54,39 @@ type GoogleSearchConsoleOAuthState struct {
 	ExpiresAt  time.Time
 }
 
+type GA4OAuthState struct {
+	UserID     uuid.UUID
+	SiteID     uuid.UUID
+	ReturnPath string
+	ExpiresAt  time.Time
+}
+
+type GA4OAuthToken struct {
+	UserID      uuid.UUID
+	SiteID      uuid.UUID
+	AccessToken string
+	ExpiresAt   time.Time
+}
+
+type ga4TokenKey struct {
+	userID uuid.UUID
+	siteID uuid.UUID
+}
+
 type SSOOAuthState struct {
-	UserID       uuid.UUID
-	TeamID       uuid.UUID
-	IssuerURL    string
-	ClientID     string
-	Email        string
-	InviteToken  string
-	Nonce        string
-	CodeVerifier string
-	ReturnPath   string
-	RememberMe   bool
-	ExpiresAt    time.Time
+	ConfirmedUserID uuid.UUID
+	Revision        int64
+	UserID          uuid.UUID
+	TeamID          uuid.UUID
+	IssuerURL       string
+	ClientID        string
+	Email           string
+	InviteToken     string
+	Nonce           string
+	CodeVerifier    string
+	ReturnPath      string
+	RememberMe      bool
+	ExpiresAt       time.Time
 }
 
 type SocialOAuthState struct {
@@ -102,14 +125,17 @@ type AuthStateStore struct {
 	nativeEmailReturns      map[[32]byte]nativeEmailReturn
 	nativeRequests          map[[32]byte]NativeAuthRequest
 	nativeCodes             map[[32]byte][32]byte
-	pendingTOTP             *lru.LRU[uuid.UUID, PendingTOTPSetup]
-	passkeyRegistrations    *lru.LRU[uuid.UUID, PasskeyRegistrationChallenge]
-	mfaEmailLinks           *lru.LRU[uuid.UUID, MFAEmailLink]
-	googleSearchConsole     *lru.LRU[uuid.UUID, GoogleSearchConsoleOAuthState]
-	ssoOAuth                *lru.LRU[uuid.UUID, SSOOAuthState]
-	socialOAuth             *lru.LRU[uuid.UUID, SocialOAuthState]
-	socialCompletions       *lru.LRU[uuid.UUID, SocialCompletion]
-	socialPOSTReceipts      *lru.LRU[uuid.UUID, SocialPOSTReceipt]
+	pendingTOTP             *ttlcache.Cache[uuid.UUID, PendingTOTPSetup]
+	passkeyRegistrations    *ttlcache.Cache[uuid.UUID, PasskeyRegistrationChallenge]
+	mfaEmailLinks           *ttlcache.Cache[uuid.UUID, MFAEmailLink]
+	googleSearchConsole     *ttlcache.Cache[uuid.UUID, GoogleSearchConsoleOAuthState]
+	ga4OAuthStates          *ttlcache.Cache[uuid.UUID, GA4OAuthState]
+	ga4OAuthTokens          *ttlcache.Cache[ga4TokenKey, GA4OAuthToken]
+	ga4OAuthMu              sync.Mutex
+	ssoOAuth                *ttlcache.Cache[uuid.UUID, SSOOAuthState]
+	socialOAuth             *ttlcache.Cache[uuid.UUID, SocialOAuthState]
+	socialCompletions       *ttlcache.Cache[uuid.UUID, SocialCompletion]
+	socialPOSTReceipts      *ttlcache.Cache[uuid.UUID, SocialPOSTReceipt]
 	socialPOSTMu            sync.Mutex
 	ssoOAuthMu              sync.Mutex
 	socialOAuthMu           sync.Mutex
@@ -118,8 +144,8 @@ type AuthStateStore struct {
 
 	mfaResumes              map[uuid.UUID]mfaResume
 	loginChallengesMu       sync.Mutex
-	loginChallenges         *lru.LRU[uuid.UUID, database.LoginChallenge]
-	loginChallengeIDsByUser *lru.LRU[uuid.UUID, map[uuid.UUID]struct{}]
+	loginChallenges         *ttlcache.Cache[uuid.UUID, database.LoginChallenge]
+	loginChallengeIDsByUser *ttlcache.Cache[uuid.UUID, map[uuid.UUID]struct{}]
 }
 
 func NewAuthStateStore() *AuthStateStore {
@@ -129,18 +155,19 @@ func NewAuthStateStore() *AuthStateStore {
 		nativeEmailReturns:      make(map[[32]byte]nativeEmailReturn),
 		nativeRequests:          make(map[[32]byte]NativeAuthRequest),
 		nativeCodes:             make(map[[32]byte][32]byte),
-		pendingTOTP:             lru.NewLRU[uuid.UUID, PendingTOTPSetup](authStateCacheSize, nil, pendingTOTPSetupTTL),
-		passkeyRegistrations:    lru.NewLRU[uuid.UUID, PasskeyRegistrationChallenge](authStateCacheSize, nil, passkeyRegistrationTTL),
-		mfaEmailLinks:           lru.NewLRU[uuid.UUID, MFAEmailLink](authStateCacheSize, nil, passkeyLoginChallengeTTL),
-		googleSearchConsole:     lru.NewLRU[uuid.UUID, GoogleSearchConsoleOAuthState](authStateCacheSize, nil, googleSearchConsoleOAuthStateTTL),
-		ssoOAuth:                lru.NewLRU[uuid.UUID, SSOOAuthState](authStateCacheSize, nil, ssoOAuthStateTTL),
-		socialOAuth:             lru.NewLRU[uuid.UUID, SocialOAuthState](authStateCacheSize, nil, socialOAuthStateTTL),
-		socialCompletions:       lru.NewLRU[uuid.UUID, SocialCompletion](authStateCacheSize, nil, socialCompletionTTL),
-		socialPOSTReceipts:      lru.NewLRU[uuid.UUID, SocialPOSTReceipt](authStateCacheSize, nil, 90*time.Second),
-		loginChallenges:         lru.NewLRU[uuid.UUID, database.LoginChallenge](authStateCacheSize, nil, passkeyLoginChallengeTTL),
-		loginChallengeIDsByUser: lru.NewLRU[uuid.UUID, map[uuid.UUID]struct{}](
+		pendingTOTP:             ttlcache.New[uuid.UUID, PendingTOTPSetup](authStateCacheSize, pendingTOTPSetupTTL),
+		passkeyRegistrations:    ttlcache.New[uuid.UUID, PasskeyRegistrationChallenge](authStateCacheSize, passkeyRegistrationTTL),
+		mfaEmailLinks:           ttlcache.New[uuid.UUID, MFAEmailLink](authStateCacheSize, passkeyLoginChallengeTTL),
+		googleSearchConsole:     ttlcache.New[uuid.UUID, GoogleSearchConsoleOAuthState](authStateCacheSize, googleSearchConsoleOAuthStateTTL),
+		ga4OAuthStates:          ttlcache.New[uuid.UUID, GA4OAuthState](authStateCacheSize, ga4OAuthStateTTL),
+		ga4OAuthTokens:          ttlcache.New[ga4TokenKey, GA4OAuthToken](authStateCacheSize, ga4OAuthTokenTTL),
+		ssoOAuth:                ttlcache.New[uuid.UUID, SSOOAuthState](authStateCacheSize, ssoOAuthStateTTL),
+		socialOAuth:             ttlcache.New[uuid.UUID, SocialOAuthState](authStateCacheSize, socialOAuthStateTTL),
+		socialCompletions:       ttlcache.New[uuid.UUID, SocialCompletion](authStateCacheSize, socialCompletionTTL),
+		socialPOSTReceipts:      ttlcache.New[uuid.UUID, SocialPOSTReceipt](authStateCacheSize, 90*time.Second),
+		loginChallenges:         ttlcache.New[uuid.UUID, database.LoginChallenge](authStateCacheSize, passkeyLoginChallengeTTL),
+		loginChallengeIDsByUser: ttlcache.New[uuid.UUID, map[uuid.UUID]struct{}](
 			authStateCacheSize,
-			nil,
 			passkeyLoginChallengeTTL,
 		),
 	}
@@ -567,6 +594,18 @@ func (s *AuthStateStore) ClearUser(userID uuid.UUID) {
 	}
 
 	s.googleSearchConsoleMu.Unlock()
+	s.ga4OAuthMu.Lock()
+	for _, key := range s.ga4OAuthStates.Keys() {
+		if entry, ok := s.ga4OAuthStates.Peek(key); ok && entry.UserID == userID {
+			s.ga4OAuthStates.Remove(key)
+		}
+	}
+	for _, key := range s.ga4OAuthTokens.Keys() {
+		if key.userID == userID {
+			s.ga4OAuthTokens.Remove(key)
+		}
+	}
+	s.ga4OAuthMu.Unlock()
 
 	s.loginChallengesMu.Lock()
 	defer s.loginChallengesMu.Unlock()
@@ -618,4 +657,81 @@ func (s *AuthStateStore) PasskeyManagement(userID uuid.UUID) string {
 	}
 	entry, _ := s.passkeyRegistrations.Get(userID)
 	return entry.NativeManagement
+}
+
+func (s *AuthStateStore) CreateGA4OAuthState(userID, siteID uuid.UUID, returnPath string, expiresAt time.Time) string {
+	stateID := uuid.New()
+	if s == nil {
+		return stateID.String()
+	}
+	s.ga4OAuthMu.Lock()
+	defer s.ga4OAuthMu.Unlock()
+	s.ga4OAuthStates.Add(stateID, GA4OAuthState{
+		UserID:     userID,
+		SiteID:     siteID,
+		ReturnPath: returnPath,
+		ExpiresAt:  expiresAt.UTC(),
+	})
+	return stateID.String()
+}
+
+func (s *AuthStateStore) ConsumeGA4OAuthState(rawState string) (GA4OAuthState, bool) {
+	if s == nil {
+		return GA4OAuthState{}, false
+	}
+	s.ga4OAuthMu.Lock()
+	defer s.ga4OAuthMu.Unlock()
+	stateID, err := uuid.Parse(strings.TrimSpace(rawState))
+	if err != nil || stateID == uuid.Nil {
+		return GA4OAuthState{}, false
+	}
+	entry, ok := s.ga4OAuthStates.Get(stateID)
+	if !ok {
+		return GA4OAuthState{}, false
+	}
+	s.ga4OAuthStates.Remove(stateID)
+	if isExpired(entry.ExpiresAt) {
+		return GA4OAuthState{}, false
+	}
+	return entry, true
+}
+
+func (s *AuthStateStore) PutGA4OAuthToken(userID, siteID uuid.UUID, accessToken string, expiresAt time.Time) {
+	if s == nil || userID == uuid.Nil || siteID == uuid.Nil || strings.TrimSpace(accessToken) == "" {
+		return
+	}
+	s.ga4OAuthMu.Lock()
+	defer s.ga4OAuthMu.Unlock()
+	s.ga4OAuthTokens.Add(ga4TokenKey{userID: userID, siteID: siteID}, GA4OAuthToken{
+		UserID:      userID,
+		SiteID:      siteID,
+		AccessToken: accessToken,
+		ExpiresAt:   expiresAt.UTC(),
+	})
+}
+
+func (s *AuthStateStore) GetGA4OAuthToken(userID, siteID uuid.UUID) (GA4OAuthToken, bool) {
+	if s == nil || userID == uuid.Nil || siteID == uuid.Nil {
+		return GA4OAuthToken{}, false
+	}
+	s.ga4OAuthMu.Lock()
+	defer s.ga4OAuthMu.Unlock()
+	key := ga4TokenKey{userID: userID, siteID: siteID}
+	entry, ok := s.ga4OAuthTokens.Get(key)
+	if !ok || isExpired(entry.ExpiresAt) {
+		if ok {
+			s.ga4OAuthTokens.Remove(key)
+		}
+		return GA4OAuthToken{}, false
+	}
+	return entry, true
+}
+
+func (s *AuthStateStore) DeleteGA4OAuthToken(userID, siteID uuid.UUID) {
+	if s == nil || userID == uuid.Nil || siteID == uuid.Nil {
+		return
+	}
+	s.ga4OAuthMu.Lock()
+	defer s.ga4OAuthMu.Unlock()
+	s.ga4OAuthTokens.Remove(ga4TokenKey{userID: userID, siteID: siteID})
 }

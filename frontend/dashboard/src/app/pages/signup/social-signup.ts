@@ -13,6 +13,7 @@ import { MessageModule } from '@openng/optimus-ui/message';
 
 import { Brand } from '@components/brand/brand';
 import { AuthCard } from '@core/components/auth-card/auth-card';
+import { SocialProviderIcon } from '@core/components/social-provider-icon/social-provider-icon';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { AuthService, SocialPreviewResponse } from '@services/auth.service';
 import { OAuthService } from '@services/oauth.service';
@@ -25,7 +26,7 @@ type Jurisdiction = 'EU' | 'US';
 
 @Component({
     selector: 'app-social-signup',
-    imports: [AuthCard, Brand, ButtonModule, CheckboxModule, InputTextModule, MessageModule, ReactiveFormsModule, RouterLink, TranslocoPipe],
+    imports: [AuthCard, Brand, ButtonModule, CheckboxModule, InputTextModule, MessageModule, ReactiveFormsModule, RouterLink, SocialProviderIcon, TranslocoPipe],
     templateUrl: './social-signup.html',
     changeDetection: ChangeDetectionStrategy.OnPush
 })

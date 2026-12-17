@@ -16,6 +16,7 @@ import { RelativeDateTime } from '@components/relative-date-time/relative-date-t
 // Core
 import { AuthService } from '@services/auth.service';
 import { PasswordInput } from '@core/components/password-input/password-input';
+import { SocialProviderIcon } from '@core/components/social-provider-icon/social-provider-icon';
 import { SocialProvider, SocialProviderID } from '@services/auth.service';
 import { PasskeyRegistrationFinishRequest, PasskeyRegistrationStartResponse, UserRecoveryCodesResponse, UserSecurityService, UserSecurityStatus, UserTotpSetup } from '@services/user-security.service';
 import { UserProfileService } from '@services/user-profile.service';
@@ -24,7 +25,7 @@ import { ActivatedRoute } from '@angular/router';
 
 @Component({
     selector: 'app-settings-security',
-    imports: [ReactiveFormsModule, ButtonModule, PasswordInput, MessageModule, InputTextModule, QRCodePreview, SettingsCard, RelativeDateTime, TranslocoPipe],
+    imports: [ReactiveFormsModule, ButtonModule, PasswordInput, SocialProviderIcon, MessageModule, InputTextModule, QRCodePreview, SettingsCard, RelativeDateTime, TranslocoPipe],
     templateUrl: './settings-security.html',
     styleUrl: './settings-security.css',
     changeDetection: ChangeDetectionStrategy.OnPush

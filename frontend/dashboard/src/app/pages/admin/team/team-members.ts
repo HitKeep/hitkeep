@@ -574,6 +574,8 @@ export class TeamMembersPage {
         if (!(error instanceof HttpErrorResponse)) return fallback;
         if (error.error && typeof error.error === 'object' && 'code' in error.error && typeof error.error.code === 'string') {
             switch (error.error.code) {
+                case 'sso_domain_mismatch':
+                    return 'admin.team.sso.policy.domainError';
                 case 'ownership_transfer_required':
                     return 'teams.management.errors.transferRequired';
                 case 'team_last_owner':

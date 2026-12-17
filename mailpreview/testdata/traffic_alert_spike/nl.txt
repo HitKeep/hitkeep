@@ -2,16 +2,19 @@ Subject: Verkeerspiek op shop.example
 
 shop.example · Verkeersmelding
 
-Meer paginaweergaven dan verwacht
+800 paginaweergaven meer dan verwacht
 
-Bekijk de populairste pagina’s en verwijzers. Heb je de website onlangs aangepast? Controleer dan of het trackingscript dubbel is geïnstalleerd.
+Bekijk de populairste pagina’s en verwijzers in deze periode om te zien waar het verkeer toenam.
 
 Gemeten paginaweergaven: 1.600
 Verwachte paginaweergaven: 800
 
-Periode: 29 september 2026 · 07:00–08:00 UTC
+Periode: 29 september 2026 · 05:00–08:00 UTC
+Meeste paginaweergaven in 5 minuten: 960 · 07:35–07:40 UTC
+Sessies: 735
+Unieke paginapaden: 48
 
-De verwachte waarde is de mediaan voor dezelfde uren in eerdere weken.
+De verwachte waarde is de mediaan van de paginaweergaven op dezelfde weekdag en dezelfde uren (UTC) in de afgelopen 4 weken.
 
 -- 
 E-mailmeldingen zijn ingeschakeld voor shop.example.

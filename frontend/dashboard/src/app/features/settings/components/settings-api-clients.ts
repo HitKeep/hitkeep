@@ -11,6 +11,7 @@ import { ButtonModule } from '@openng/optimus-ui/button';
 import { ConfirmDialogModule } from '@openng/optimus-ui/confirmdialog';
 import { dialogCancelButton, dialogDangerButton, dialogPrimaryButton } from '@components/dialog-actions/dialog-actions';
 import { InputTextModule } from '@openng/optimus-ui/inputtext';
+import { MessageModule } from '@openng/optimus-ui/message';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { TagModule } from '@openng/optimus-ui/tag';
 
@@ -67,6 +68,7 @@ const expiresAtNotPastValidator = (): ValidatorFn => {
         ButtonModule,
         ConfirmDialogModule,
         InputTextModule,
+        MessageModule,
         SelectModule,
         TagModule,
         SettingsCard,

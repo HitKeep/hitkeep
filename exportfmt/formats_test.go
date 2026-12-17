@@ -62,3 +62,34 @@ func TestContentTypeForFilename(t *testing.T) {
 		}
 	}
 }
+
+func TestSuffixAndMediaType(t *testing.T) {
+	for _, tc := range []struct{ format, suffix, mime string }{
+		{"tsv", ".tsv", "text/tab-separated-values; charset=utf-8"},
+		{"csv.gz", ".csv.gz", "application/gzip"},
+		{"ndjson.gz", ".ndjson.gz", "application/gzip"},
+		{"parquet-zstd", ".parquet", "application/octet-stream"},
+	} {
+		if Suffix(tc.format) != tc.suffix || ContentType(tc.format) != tc.mime || ContentTypeForFilename("report"+tc.suffix) != tc.mime {
+			t.Errorf("invalid attachment mapping for %s", tc.format)
+		}
+	}
+	for _, value := range []string{"duckdb", "hitkeep.zip", "csv.gz.zip", "../../csv"} {
+		if IsSupported(value) || Suffix(value) != "" {
+			t.Errorf("accepted unsupported format %q", value)
+		}
+	}
+}
+
+func TestSpreadsheetText(t *testing.T) {
+	for _, text := range []string{"=1", "  -2", "\t@sum", "＋3", "\r4", "\n5", "\uFEFF＝6"} {
+		if SpreadsheetText(text) != "'"+text {
+			t.Errorf("unprotected text %q", text)
+		}
+	}
+	for _, text := range []string{"", "café", "/a?b=c", "東京", "0", "O'Brien"} {
+		if SpreadsheetText(text) != text {
+			t.Errorf("changed text %q", text)
+		}
+	}
+}

@@ -393,7 +393,7 @@
         "suggestions": {
             "traffic": "What changed in traffic?",
             "events": "Which events drove conversions?",
-            "export": "Prepare an export for the current view"
+            "export": "Prepare a whole-site export"
         },
         "mcp": {
             "title": "Use your own AI agent",
@@ -418,6 +418,7 @@
             "statusAction": "Open System Status",
             "guide": "AI setup and limits"
         },
+        "downloadSite": "Download entire site ({{format}}, unfiltered)",
         "exportSuccess": "Export download started.",
         "disabled": {
             "notConfigured": "Ask AI not configured",
@@ -531,7 +532,9 @@
             "reportUpdated": "Report updated",
             "reportDeleted": "Report deleted",
             "reportTestSent": "Report test sent",
-            "reportRetryRequested": "Report retry requested"
+            "reportRetryRequested": "Report retry requested",
+            "ssoEnforcementEnabled": "SSO requirement scheduled",
+            "ssoEnforcementDisabled": "SSO made optional"
         },
         "columns": {
             "evidence": "Evidence",
@@ -620,10 +623,21 @@
         "title": "Import & Export",
         "tabs": {
             "import": "Import",
-            "export": "Export"
+            "export": "Export",
+            "migration": "Migration",
+            "activity": "Activity"
         },
         "import": {
-            "title": "Import"
+            "title": "Import",
+            "source": "Source",
+            "upload": "Upload",
+            "review": "Review",
+            "destination": "Destination",
+            "guidance": "Review dates, coverage and overlap before adding history.",
+            "stay": "Keep this page open until the upload finishes.",
+            "estimate": "Import about {{count}} rows",
+            "remove": "Delete this import?",
+            "removeWarning": "This permanently removes this import. Other imports and native traffic remain intact."
         },
         "export": {
             "title": "Export",
@@ -642,7 +656,87 @@
                 "empty": "No sites available to export.",
                 "success": "Site export downloaded.",
                 "error": "Export failed. Try again or choose another format."
-            }
+            },
+            "scopeTitle": "What would you like to export?",
+            "scope": "Scope",
+            "oneSite": "One site",
+            "account": "My account and sites",
+            "notice": "Personal records and analytics for {{sites}} sites across {{teams}} teams. Check who will receive the file.",
+            "countsError": "Could not check which sites are included.",
+            "format": "File format",
+            "uses": {
+                "xlsx": "Excel for smaller datasets",
+                "csv": "Spreadsheet and tool imports",
+                "tsv": "Tab-separated fields",
+                "json": "One array of records",
+                "ndjson": "One record per line",
+                "parquet": "Large datasets and SQL"
+            },
+            "gzip": "Compress with gzip (.gz)",
+            "zstd": "Use Zstandard instead of Snappy",
+            "duckdb": "Download DuckDB file",
+            "offline": "Analyze tables from {{site}} offline.",
+            "summary": "Export summary",
+            "suggested": "Suggested filename",
+            "period": "All retained history",
+            "includes": "What’s included?",
+            "coverage": "Hits, events, goals, funnels, Web Vitals and eligible imported data.",
+            "started": "Download started.",
+            "prepare": "Prepare {{format}} file",
+            "confirm": "Include personal records and all sites?",
+            "instanceNotice": "Your instance permissions include every accessible site, even outside your teams. This file also includes your personal records. Check who will receive it."
+        },
+        "activity": {
+            "all": "All",
+            "imports": "Provider imports",
+            "migration": "Team migrations",
+            "empty": "No migrations yet.",
+            "permission": "Site data managers can review imports. Team owners can review migrations."
+        },
+        "migration": {
+            "export": "Create archive",
+            "import": "Bring sites here",
+            "intro": "Copy sites between HitKeep installations. The source stays intact.",
+            "permission": "Only the owner of this team can create and import migration archives.",
+            "archiveOnly": "Use an original .hitkeep.zip file in Migration. DuckDB files and server backups cannot be imported here.",
+            "choose": "Choose sites",
+            "all": "Select available sites",
+            "selected": "{{count}} of {{total}} sites selected",
+            "exists": "This domain already exists. Its data will stay intact.",
+            "retention": "History exceeds this team’s retention period. Choose a destination with longer retention.",
+            "days": "Retention of {{days}} days",
+            "limit": "This team allows up to {{limit}} sites. Select fewer sites.",
+            "private": "Sensitive, unencrypted archive. Store it securely. The download expires 24 hours after creation.",
+            "snapshot": "Pause collection before copying. Later traffic stays at the source.",
+            "fresh": "Create new sites for the selected domains. Existing sites remain unchanged.",
+            "coverage": "Retained analytics, completed imports, goals, funnels, annotations, segments and QR codes with new links.",
+            "excluded": "Accounts, membership, credentials, shares, integrations, billing, opportunities and report schedules stay at the source.",
+            "transfer": "Same installation? Transfer {{site}} to another team",
+            "download": "Download .hitkeep.zip",
+            "expiry": "Download available until {{time}}",
+            "discard": "Discard archive",
+            "discardNote": "Stop the migration and remove temporary files. Imported sites remain intact.",
+            "resume": "Select the original file again to verify and resume the upload.",
+            "background": "You can leave this page and follow progress in Activity.",
+            "partial": "Some sites need attention. Retry only unfinished sites.",
+            "next": "Compare reports with the source. Update tracker IDs, endpoints and QR links. Reconnect services, invite members and verify incoming traffic before retiring the source.",
+            "error": "Could not check the migration. It may still be running. Refresh before trying again.",
+            "conflict": "Check Activity for an existing migration. To resume an upload, select the same file.",
+            "tooLarge": "The archive is too large. Create a smaller archive with fewer sites.",
+            "invalid": "Migration failed. Check the archive and the selected sites.",
+            "status": {
+                "uploading": "Uploading",
+                "validating": "Checking archive",
+                "review": "Ready for review",
+                "running": "In progress",
+                "ready": "Ready to download",
+                "completed": "Imported",
+                "partial": "Partially imported",
+                "failed": "Failed",
+                "expired": "Expired"
+            },
+            "expired": "This migration expired or was discarded. Start a new migration.",
+            "space": "Insufficient storage. Discard unneeded archives in Activity or select fewer sites."
         }
     },
     "imports": {
@@ -667,8 +761,28 @@
             "empty": "No importers are available for this site."
         },
         "ga4": {
+            "oauth": {
+                "providerSubtitle": "Google OAuth · or ga4-views-v1.json",
+                "title": "Import directly with Google Analytics",
+                "description": "Connect your Google account (read-only) to choose a GA4 property and import historical traffic, pages, sources, countries, browsers and devices into HitKeep.",
+                "connected": "Google connected",
+                "notConfigured": "Google OAuth is not configured on this HitKeep instance yet. Use the offline CLI snapshot below or configure HITKEEP_GOOGLE_ANALYTICS_CLIENT_ID / HITKEEP_GOOGLE_SEARCH_CONSOLE_CLIENT_ID.",
+                "connect": "Continue with Google",
+                "disconnect": "Disconnect Google",
+                "property": "GA4 property",
+                "propertyPlaceholder": "Select a GA4 property",
+                "host": "Hostname filter (optional)",
+                "allHosts": "All hostnames in property",
+                "from": "Start date",
+                "to": "End date",
+                "overlapNote": "Days where HitKeep already has live traffic are skipped automatically so nothing is double-counted. Your temporary Google access token stays in memory and is never stored on disk.",
+                "start": "Import from GA4",
+                "offlineFallback": "Or upload an offline CLI snapshot ({{file}})",
+                "callbackError": "Google authorization did not complete. Try connecting again."
+            },
             "separate": "GA4 web views stay in this history. HitKeep reports, visitors, sessions and bounce rate stay unchanged.",
             "prepare": "Create a snapshot with the HitKeep CLI",
+            "agentPrompt": "Help me import historical Google Analytics 4 web views for {{ domain }} into HitKeep following {{ docsUrl }}. HitKeep does not use browser Google OAuth for GA4 so Google Analytics credentials and API quota stay off the HitKeep server, and GA4 web views remain in isolated history separate from HitKeep reports. Guide me to create or locate a local Google Cloud Viewer service account JSON key with the Google Analytics Data API enabled, set {{ variable }} to its path, run `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` (1–31 inclusive days ending at least eight days ago), re-run with `--export-dir <PRIVATE_DIR>` to write {{ file }}, and upload only {{ file }} in HitKeep Import (never upload the Google key file).",
             "preview": "On your computer, set {{variable}} to the path of your service account key. Replace the example property and web stream IDs, exact hostname, property time zone and dates. Choose 1–31 days ending at least eight days ago.",
             "export": "Check the preview, then run again with {{flag}} pointing to an existing private directory. Both runs use Google API quota.",
             "choose": "Check site retention before importing. Upload only {{file}}. Never upload your Google key file.",
@@ -895,7 +1009,8 @@
             "edit": "Edit",
             "delete": "Delete",
             "archive": "Archive",
-            "otherFormats": "Other formats"
+            "otherFormats": "Other formats",
+            "exportTsv": "Export TSV"
         },
         "yes": "Yes",
         "no": "No",
@@ -947,7 +1062,11 @@
             "xlsx": "XLSX",
             "parquet": "Parquet",
             "json": "JSON",
-            "ndjson": "NDJSON"
+            "ndjson": "NDJSON",
+            "tsv": "TSV",
+            "csvGzip": "CSV (.gz)",
+            "ndjsonGzip": "NDJSON (.gz)",
+            "parquetZstd": "Parquet (Zstandard)"
         },
         "filters": {
             "showSuggestions": "Show suggested values",
@@ -1132,6 +1251,44 @@
         "report": {
             "retained": "Refresh failed. Showing data for {{period}}.",
             "comparisonUnavailable": "Comparison unavailable."
+        },
+        "reportExport": {
+            "title": "Export",
+            "download": "Download",
+            "format": "File format",
+            "page": "Export this page",
+            "filtered": "Export filtered rows",
+            "groups": "Export displayed groups ({{count}})",
+            "top": "Export displayed results",
+            "all": "All matching records",
+            "local": "Keep the displayed columns and grouping.",
+            "hits": "Include all matching traffic records across every page.",
+            "native": "One row per event in the selected period. Imported totals have no individual event records and are excluded.",
+            "series": "Export time series",
+            "names": "Export event names",
+            "steps": "Export funnel steps",
+            "transactions": "Export transactions"
+        },
+        "all": "All",
+        "cardLayout": {
+            "dragTooltip": "Drag to reorder · Arrow keys to move",
+            "dragAria": "Reorder {{card}} card",
+            "reset": "Reset layout",
+            "moved": "Moved {{card}} to position {{position}} of {{total}}.",
+            "resetDone": "Card layout reset to default.",
+            "saveError": "Could not save your card order. Try again.",
+            "viewAll": "View all",
+            "moveLeft": "Move card left",
+            "moveRight": "Move card right",
+            "switchMetricAria": "Switch metric for {{group}}",
+            "width": "Card width",
+            "spanThird": "1/3 width",
+            "spanHalf": "1/2 width",
+            "spanTwoThirds": "2/3 width",
+            "spanFull": "Full width",
+            "resizeTooltip": "Click or drag to resize",
+            "resizeAria": "Resize {{card}} card ({{size}})",
+            "resized": "Resized {{card}} to {{size}}."
         }
     },
     "dashboard": {
@@ -1244,7 +1401,11 @@
             "drop": "Traffic drop",
             "outage": "Tracking outage",
             "counts": "{{observed}} pageviews, {{expected}} expected",
-            "filter": "Filter",
+            "entireSite": "Entire site",
+            "largestIncrease": "Largest page increase",
+            "largestDecrease": "Largest page decrease",
+            "weeklyChange": "{{delta}} vs. last week",
+            "filter": "Filter by page",
             "enabled": "Enable alerts",
             "spike_enabled": "Traffic spikes",
             "drop_enabled": "Traffic drops",
@@ -1777,6 +1938,7 @@
                 "errors": {
                     "loadFailed": "Failed to load your profile.",
                     "invalidInput": "Please check the highlighted fields and try again.",
+                    "ssoEmailManaged": "A team requires SSO for this email. Contact your team admin to change it.",
                     "emailTaken": "That email is already in use.",
                     "notFound": "Your account could not be found.",
                     "updateFailed": "Failed to update profile. Please try again."
@@ -1790,8 +1952,8 @@
                 "error": "Failed to export data. Please try again."
             },
             "exportShortcut": {
-                "title": "Analytics export",
-                "description": "Export all accessible sites or individual site takeouts from the Import & Export hub.",
+                "title": "Account export",
+                "description": "Download personal records and analytics for all accessible sites across teams.",
                 "action": "Open Import & Export"
             }
         },
@@ -2138,7 +2300,7 @@
                 "expiredOrInvalid": "This invitation link has expired or is invalid.",
                 "teamLimit": "This invitation cannot be accepted because the account is already linked to another team.",
                 "acceptFailed": "We could not accept this invitation. Please try again.",
-                "ssoFailed": "We could not complete SSO for this invitation. Try again or use your password."
+                "ssoFailed": "We could not complete SSO for this invitation. Try again."
             }
         }
     },
@@ -2728,8 +2890,9 @@
                 "title": "Single sign-on",
                 "description": "Connect this team to its OpenID Connect identity provider.",
                 "status": {
-                    "enabled": "Enabled",
-                    "disabled": "Disabled"
+                    "enabled": "Optional",
+                    "disabled": "Disabled",
+                    "required": "Required"
                 },
                 "callbackURL": {
                     "label": "Callback URL",
@@ -2768,7 +2931,7 @@
                 },
                 "enable": {
                     "label": "Enable SSO login",
-                    "hint": "Shows SSO for existing members and invited users from trusted domains. Password login stays available."
+                    "hint": "Allow members and invitees to sign in with this provider. You can require SSO after testing it."
                 },
                 "docsAction": "Setup guide",
                 "saveAction": "Save SSO configuration",
@@ -2783,6 +2946,26 @@
                     "issuerRequired": "Enter a valid HTTPS issuer URL.",
                     "clientIDRequired": "Enter the client ID.",
                     "domainRequired": "Enter at least one email domain."
+                },
+                "policy": {
+                    "title": "Require SSO for this team",
+                    "description": "After seven days, members must use this provider to open the team or accept an invitation.",
+                    "verify": "Sign in with the saved provider, then add this TXT value at each DNS name below.",
+                    "copy": "Copy TXT value",
+                    "deadline": "SSO is required from {{ date }}. Make SSO optional before editing the provider.",
+                    "recovery": "Instance owners can sign in locally and make SSO optional during an outage.",
+                    "enable": "Require SSO in seven days",
+                    "disable": "Make SSO optional",
+                    "login": "Sign in with the saved SSO provider before enabling enforcement.",
+                    "dnsError": "Check the TXT record for every domain and allow time for DNS updates.",
+                    "domainError": "Use verified email domains for all members and pending invitations.",
+                    "saveError": "Could not update the SSO policy. Reload and try again."
+                },
+                "members": {
+                    "linked": "SSO linked",
+                    "pending": "SSO pending",
+                    "outside_domain": "Outside SSO domains",
+                    "recovery": "Instance owner · recovery"
                 }
             },
             "settings": {
@@ -3475,7 +3658,8 @@
         "subtitle": "Sign in to your dashboard",
         "sessionEnded": {
             "signedOut": "You have been signed out.",
-            "expired": "Your session has ended. Sign in again to continue."
+            "expired": "Your session has ended. Sign in again to continue.",
+            "ssoRequired": "Sign in through your team’s SSO provider to continue."
         },
         "ssoSubtitle": "Enter your work email to continue to your team's identity provider.",
         "authenticationMethods": "Sign-in options",
@@ -3517,8 +3701,9 @@
             "ssoEmailUnverified": "Your identity provider did not return a verified email address. Contact your team administrator.",
             "ssoEmailNotAllowed": "The identity provider account does not match the email address or team domain you entered.",
             "ssoUnavailable": "SSO is not configured for this email domain. Check the address or use your password.",
+            "ssoLinkRequired": "Sign in to your existing HitKeep account first. In the same browser, return to this page and choose SSO to link it.",
             "ssoAccessDenied": "Your account does not have access to this team. Ask a team administrator for an invitation or use another sign-in method.",
-            "ssoFailed": "SSO login could not be completed. Try again or use your password.",
+            "ssoFailed": "SSO sign-in failed. Try again or contact your team administrator.",
             "invalidTotp": "Invalid authenticator code.",
             "invalidRecoveryCode": "Invalid recovery code.",
             "emailLinkFailed": "We could not send your sign-in link. Please try again.",
@@ -3795,7 +3980,8 @@
             "errorPaths": "Top error paths"
         },
         "provenance": {
-            "hint": "tracked {{tracked}} · logs {{fetched}}"
+            "hint": "tracked {{tracked}} · logs {{fetched}}",
+            "badge": "+{{fetched}} logs"
         },
         "enrich": {
             "title": "Set up crawler fetch tracking",
@@ -3839,6 +4025,11 @@
                 "success": "Export download started.",
                 "error": "Failed to export AI fetch data. Please try again."
             }
+        },
+        "citations": {
+            "empty": "Connect DataForSEO to track how often ChatGPT and Google AI Overviews cite {{domain}}.",
+            "manage": "Manage DataForSEO",
+            "connect": "Set up DataForSEO"
         },
         "noSiteDescription": "Select a site to see AI agent traffic.",
         "views": {
@@ -3910,7 +4101,7 @@
             "disconnected": "Not connected",
             "unavailable": "Unavailable",
             "verified": "Last verified",
-            "scope": "HitKeep uses this connection only for AI visibility and citations. Testing, saving and loading markets are free. These credentials can access all DataForSEO APIs.",
+            "scope": "HitKeep uses this connection only for DataForSEO AI Optimization lookups: AI citations, cited prompts, and AI keyword search volume. Testing, saving, and loading markets are free. These credentials can access all DataForSEO APIs.",
             "instructions": "Copy the API credentials from API Access. Your account password is different.",
             "signup": "Create a DataForSEO account",
             "commission": "HitKeep may earn a commission if you sign up here and make a purchase.",
@@ -3921,19 +4112,31 @@
             "save": "Save connection",
             "connect": "Connect",
             "replace": "Replace credentials",
+            "replaceWarning": "Saving new credentials deletes saved citation counts, prompts and keyword volumes for every site in {{team}}.",
             "disconnect": "Disconnect",
             "confirmDisconnect": "Confirm disconnect",
-            "confirm": "Disconnect {{team}}? This deletes the team’s credentials from HitKeep. It does not revoke them at DataForSEO.",
+            "confirm": "Disconnect {{team}}? HitKeep deletes the team’s credentials and saved citation counts, prompts and keyword volumes for all its sites. This does not revoke the credentials at DataForSEO.",
             "tested": "Test passed. Credentials have not been saved.",
             "saved": "Connection verified and saved.",
             "removed": "Connection removed from HitKeep.",
             "unreadable": "HitKeep cannot read these credentials. Ask your administrator to check HITKEEP_JWT_SECRET before disconnecting. Changing it affects other teams. Disconnecting deletes this team’s saved credentials.",
             "cloudUnreadable": "HitKeep cannot read the saved credentials. Contact HitKeep support. Disconnecting deletes the local connection and cannot recover the key.",
+            "onboarding": {
+                "intro": "Track AI citations, see which prompts cite your pages in ChatGPT and Google AI Overviews, and enrich Search Console queries with AI search volume. Saved checks stay available in HitKeep, Ask AI, and MCP without additional provider charges.",
+                "step1Title": "Create a DataForSEO account (optional)",
+                "step1Body": "DataForSEO uses pay-as-you-go billing with no monthly subscription. Testing your connection and loading markets are free; each confirmed citation check costs about {{cost}}, and cited prompts and AI search volume lookups are billed per confirmed request.",
+                "step2Title": "Copy your API credentials",
+                "step3Title": "Connect {{team}}"
+            },
             "markets": {
                 "load": "Load markets",
                 "hide": "Hide markets",
                 "hint": "Check availability for Google AI Overviews and ChatGPT without sharing site data.",
                 "title": "Supported markets and platforms",
+                "label": "Market (region and language)",
+                "placeholder": "Select a region and language",
+                "platformLabel": "AI platform",
+                "loading": "Loading supported markets…",
                 "search": "Search by region or language",
                 "count": "Showing {{shown}} of {{total}}",
                 "empty": "No matching markets.",
@@ -3959,6 +4162,8 @@
                 "invalid": "No paid lookup was sent. Check the market and use a public domain of up to 63 characters without www.",
                 "title": "AI citations",
                 "hint": "Choose a market and platform for {{domain}}. Review the cost before sending.",
+                "noSiteHint": "Select a site you manage to run a paid citation lookup.",
+                "estimateShort": "Estimated cost: about {{cost}} per confirmed check.",
                 "review": "Review paid lookup",
                 "estimate": "DataForSEO receives the domain, region, language and platform. One request costs about {{cost}}. Prices may vary.",
                 "pricing": "DataForSEO pricing",
@@ -3967,6 +4172,56 @@
                 "volume": "Estimated AI search volume",
                 "cost": "Request cost",
                 "failed": "We couldn’t verify the result. You may have been charged. Check your DataForSEO account before trying again."
+            },
+            "history": {
+                "title": "Recent saved checks",
+                "subtitle": "Saved AI citation snapshots for {{domain}} (past 90 days).",
+                "empty": "No saved citation checks for {{domain}} yet. Run your first check above.",
+                "error": "Could not load saved citation checks.",
+                "note": "Reading saved checks does not contact DataForSEO or incur a charge. Up to 100 checks per site are retained for 90 days."
+            },
+            "prompts": {
+                "title": "Cited AI prompts",
+                "subtitle": "Questions where AI platforms cited {{domain}} (past 90 days).",
+                "review": "Check cited prompts",
+                "saved": "Site viewers can read saved cited prompts for the past 90 days. Raw LLM answers are not stored.",
+                "estimate": "Fetches up to {{limit}} top cited prompts for this domain, market and platform. One request costs about {{cost}}. Prices may vary.",
+                "confirm": "Confirm prompt lookup",
+                "found": "Saved {{count}} of {{total}} matching prompts.",
+                "empty": "No cited prompts found for this market and platform.",
+                "zeroReferrals": "No AI referrals to this page"
+            },
+            "keywordVolume": {
+                "action": "Enrich AI volume",
+                "column": "AI volume",
+                "notConnected": "Connect DataForSEO to enrich Search Console queries with estimated monthly AI search volume.",
+                "estimate": "On confirmation, HitKeep sends {{count}} Search Console queries and the selected location and language to DataForSEO. Estimated cost {{cost}}.",
+                "confirm": "Confirm AI volume lookup",
+                "done": "AI search volume updated (request cost: {{cost}}).",
+                "squeezeOnly": "AI squeeze only",
+                "squeeze": "AI squeeze"
+            },
+            "island": {
+                "title": "AI visibility and search demand",
+                "citationsTitle": "Where AI cites you",
+                "citationsEmpty": "Run a citation or cited-prompt check in AI Agents to see where ChatGPT and Google AI cite this site.",
+                "filteredPath": "Filtered to {{path}}",
+                "noPathPrompts": "No saved AI prompts cite this path yet.",
+                "queriesTitle": "AI search volume by query",
+                "queriesEmpty": "Enrich Search Console queries with AI search volume to track 12-month AI trends here."
+            },
+            "inline": {
+                "updateCheck": "Update check",
+                "notConnected": "Connect DataForSEO to run paid citation or prompt checks here.",
+                "checkType": "Lookup type",
+                "typeCitations": "Citation counts (~{{cost}})",
+                "typePrompts": "Top 10 cited prompts (~{{cost}})",
+                "disclosure": "HitKeep never charges automatically. Review the target and confirm to run one paid lookup.",
+                "citationsDone": "Citation snapshot saved (request cost: {{cost}}).",
+                "promptsDone": "Saved {{count}} cited prompts (request cost: {{cost}})."
+            },
+            "landings": {
+                "citedTitle": "Cited in {{count}} AI answers"
             }
         },
         "apiClients": {
@@ -4265,7 +4520,7 @@
         },
         "explore": {
             "title": "Explore",
-            "intro": "Saved Google data is final and uses Pacific time. Each report refreshes separately from Performance.",
+            "intro": "Performance and Overall Web share final Google data in Pacific time. Refresh Google AI separately.",
             "overall": "Overall Web",
             "generativeAi": "Google AI",
             "ai": "AI Overviews + AI Mode · included in Web",
@@ -4300,6 +4555,8 @@
             "anonymous": "These results can omit anonymous queries.",
             "refresh": "Refresh from Google",
             "quota": "Uses Google quota for all selected dates. Pauses after a minute or when you leave.",
+            "automatic": "Automatic Web sync keeps the previous report until all dates are ready.",
+            "finishWeb": "Resume this Web refresh so automatic imports can continue.",
             "noDates": "No dates are available to refresh.",
             "limits": "Available refresh dates",
             "progress": "Saved {{done}} of {{total}} daily datasets",

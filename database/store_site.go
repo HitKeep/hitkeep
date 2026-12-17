@@ -125,29 +125,41 @@ func (s *Store) createSite(ctx context.Context, userID, expectedTenantID uuid.UU
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if err := ensureDefaultTenantTx(ctx, tx, defaultTenantName, false); err != nil {
+	if err := insertSiteTx(ctx, tx, userID, expectedTenantID, id, domain, maxSites, now); err != nil {
 		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("could not commit transaction: %w", err)
+	}
+	s.invalidateSiteDomain(domain)
+
+	return &api.Site{ID: id, UserID: userID, Domain: domain, CreatedAt: now}, nil
+}
+
+func insertSiteTx(ctx context.Context, tx *sql.Tx, userID, expectedTenantID, id uuid.UUID, domain string, maxSites int, now time.Time) error {
+	if err := ensureDefaultTenantTx(ctx, tx, defaultTenantName, false); err != nil {
+		return err
 	}
 
 	tenantID, err := getActiveTenantID(ctx, tx, userID)
 	if err != nil {
-		return nil, fmt.Errorf("could not resolve site tenant: %w", err)
+		return fmt.Errorf("could not resolve site tenant: %w", err)
 	}
 	if expectedTenantID != uuid.Nil && tenantID != expectedTenantID {
-		return nil, ErrActiveTenantChanged
+		return ErrActiveTenantChanged
 	}
 	if maxSites > 0 {
 		var count int
 		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM site_tenants WHERE tenant_id = ?", tenantID).Scan(&count); err != nil {
-			return nil, fmt.Errorf("could not count tenant sites: %w", err)
+			return fmt.Errorf("could not count tenant sites: %w", err)
 		}
 		if count >= maxSites {
-			return nil, ErrSiteLimitReached
+			return ErrSiteLimitReached
 		}
 	}
 
 	if err := ensureTenantMemberTx(ctx, tx, tenantID, userID, TenantRoleOwner, userID); err != nil {
-		return nil, err
+		return err
 	}
 
 	_, err = tx.ExecContext(ctx,
@@ -155,7 +167,7 @@ func (s *Store) createSite(ctx context.Context, userID, expectedTenantID uuid.UU
 		id, userID, domain, now,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("could not create site: %w", err)
+		return fmt.Errorf("could not create site: %w", err)
 	}
 
 	_, err = tx.ExecContext(ctx,
@@ -163,7 +175,7 @@ func (s *Store) createSite(ctx context.Context, userID, expectedTenantID uuid.UU
 		id, tenantID, now,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("could not create site tenant mapping: %w", err)
+		return fmt.Errorf("could not create site tenant mapping: %w", err)
 	}
 
 	_, err = tx.ExecContext(ctx,
@@ -171,15 +183,10 @@ func (s *Store) createSite(ctx context.Context, userID, expectedTenantID uuid.UU
 		id, userID, userID,
 	)
 	if err != nil {
-		return nil, fmt.Errorf("could not add site owner: %w", err)
+		return fmt.Errorf("could not add site owner: %w", err)
 	}
 
-	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("could not commit transaction: %w", err)
-	}
-	s.invalidateSiteDomain(domain)
-
-	return &api.Site{ID: id, UserID: userID, Domain: domain, CreatedAt: now}, nil
+	return nil
 }
 
 func (s *Store) UpdateSiteTenant(ctx context.Context, siteID, tenantID uuid.UUID) error {
@@ -289,7 +296,7 @@ func (s *Store) GetSitesByTeam(ctx context.Context, userID uuid.UUID) ([]api.Tea
 			return nil, err
 		}
 		idx, ok := indexByTeam[tenantID]
-		if !ok {
+		if !ok || TeamSSOBlocked(ctx, tenantID) {
 			continue
 		}
 		if !canManageByTeam[tenantID] && !hasDirectAccess {
@@ -356,6 +363,9 @@ func (s *Store) getSitesForTenant(ctx context.Context, userID, tenantID, default
 }
 
 func (s *Store) ListSitesForTenant(ctx context.Context, tenantID uuid.UUID) ([]api.Site, error) {
+	if TeamSSOBlocked(ctx, tenantID) {
+		return nil, ErrSSORequired
+	}
 	defaultTenantID, err := s.GetDefaultTenantID(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("could not resolve default tenant: %w", err)
@@ -571,7 +581,9 @@ func (s *Store) UpsertSiteMirror(ctx context.Context, site *api.Site) error {
 		VALUES (?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET
 			domain = excluded.domain,
-			data_retention_days = excluded.data_retention_days`,
+			data_retention_days = excluded.data_retention_days
+		WHERE sites.domain IS DISTINCT FROM excluded.domain
+		   OR sites.data_retention_days IS DISTINCT FROM excluded.data_retention_days`,
 		site.ID, site.Domain, site.DataRetentionDays,
 	)
 	if err != nil {
@@ -582,8 +594,8 @@ func (s *Store) UpsertSiteMirror(ctx context.Context, site *api.Site) error {
 
 func (s *Store) ListAllSites(ctx context.Context) ([]api.Site, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT s.id, s.user_id, s.domain, s.created_at, COALESCE(u.email, '') AS owner_email
-		 FROM sites s
+		`SELECT s.id, s.user_id, s.domain, s.created_at, COALESCE(u.email, '') AS owner_email, t.id
+		 `+siteOwnership+`
 		 LEFT JOIN users u ON u.id = s.user_id
 		 ORDER BY s.created_at DESC`,
 	)
@@ -595,10 +607,13 @@ func (s *Store) ListAllSites(ctx context.Context) ([]api.Site, error) {
 	sites := []api.Site{}
 	for rows.Next() {
 		var site api.Site
-		if err := rows.Scan(&site.ID, &site.UserID, &site.Domain, &site.CreatedAt, &site.OwnerEmail); err != nil {
+		var teamID uuid.UUID
+		if err := rows.Scan(&site.ID, &site.UserID, &site.Domain, &site.CreatedAt, &site.OwnerEmail, &teamID); err != nil {
 			return nil, err
 		}
-		sites = append(sites, site)
+		if !TeamSSOBlocked(ctx, teamID) {
+			sites = append(sites, site)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("failed to read all site rows: %w", err)

@@ -2,7 +2,7 @@
     display: block;
 }
 
-.site-settings-card__body {
+.site-settings-general-body {
     display: grid;
     gap: 1rem;
 }
@@ -21,7 +21,9 @@
     white-space: nowrap;
 }
 
-.site-settings-card__footer--shortcut {
+.site-settings-shortcut-footer {
+    width: 100%;
+    display: flex;
     justify-content: flex-start;
 }
 

@@ -313,7 +313,7 @@ func (h *handler) handleNativeDecision() http.HandlerFunc {
 		if h.nativeManagementDecision(w, r, entry, handle, cookie.Value, security, decision) {
 			return
 		}
-		code, ok := h.ctx.AuthState.DecideNativeAuth(handle, cookie.Value, r.PostForm.Get("csrf_token"), shared.GetUserIDFromContext(r), security, decision == "approve", remember == "true")
+		code, ok := h.ctx.AuthState.DecideNativeAuthForSession(handle, cookie.Value, r.PostForm.Get("csrf_token"), shared.GetUserIDFromContext(r), security, decision == "approve", remember == "true", session)
 		if !ok {
 			nativeError(w, r, 403, "access_denied")
 			return
@@ -363,7 +363,7 @@ func (h *handler) handleNativeExchange() http.HandlerFunc {
 		}
 		original := append([]string(nil), w.Header().Values("Set-Cookie")...)
 		authcore.ClearCookies(w, true)
-		_, jti, err := h.ctx.IssueLoginSession(r, w, entry.UserID, shared.LoginSessionOptions{RememberMe: entry.RememberMe})
+		_, jti, err := h.ctx.IssueLoginSession(r, w, entry.UserID, shared.LoginSessionOptions{RememberMe: entry.RememberMe, SSO: entry.SSO})
 		if err != nil {
 			w.Header()["Set-Cookie"] = original
 			nativeError(w, r, 503, "temporarily_unavailable")

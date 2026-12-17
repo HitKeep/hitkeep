@@ -15,7 +15,7 @@ import { CopyControl } from '@components/copy-control/copy-control';
     changeDetection: ChangeDetectionStrategy.OnPush,
     host: { '[attr.data-testid]': 'testId()' },
     template: `
-        <p-card class="shadow-sm border border-surface surface-card">
+        <p-card>
             <div class="flex flex-col items-center gap-3 py-8 text-center">
                 <span class="flex size-14 items-center justify-center rounded-full bg-primary/10 text-primary">
                     <i [class]="iconClass()" aria-hidden="true"></i>

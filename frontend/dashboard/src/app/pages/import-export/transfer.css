@@ -1,0 +1,229 @@
+:host {
+    display: block;
+    min-width: 0;
+    container-type: inline-size;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+
+.transfer-grid {
+    display: grid;
+    gap: 1.25rem;
+    align-items: start;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.transfer-grid > * {
+    min-width: 0;
+}
+
+.transfer-panel {
+    min-width: 0;
+    padding: clamp(1rem, 2.5cqi, 1.5rem);
+    border: 1px solid var(--p-content-border-color);
+    border-radius: var(--p-border-radius-lg);
+    background: var(--p-content-background);
+    box-shadow: var(--p-card-shadow);
+}
+
+.transfer-panel :is(h2, h3) {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.transfer-panel small:not(.inline-flex),
+.transfer-link small,
+.transfer-choice small {
+    display: block;
+    color: var(--p-text-muted-color);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+}
+
+.transfer-panel dl {
+    margin: 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.625rem 1rem;
+}
+
+.transfer-panel dt {
+    color: var(--p-text-muted-color);
+}
+
+.transfer-panel dd {
+    margin: 0;
+    font-weight: 500;
+    text-align: end;
+}
+
+.transfer-link,
+.transfer-choice {
+    display: flex;
+    gap: 0.875rem;
+    align-items: center;
+    color: var(--p-text-color);
+    padding: 0.875rem 1rem;
+    border: 1px solid var(--p-content-border-color);
+    background: var(--p-content-background);
+    border-radius: var(--p-border-radius-lg);
+    cursor: pointer;
+    text-align: start;
+    min-width: 0;
+    width: 100%;
+    transition:
+        border-color 150ms ease,
+        background-color 150ms ease,
+        box-shadow 150ms ease;
+}
+
+.transfer-link:focus-visible,
+.transfer-choice:focus-visible {
+    outline: 2px solid var(--p-primary-color);
+    outline-offset: 2px;
+}
+
+.transfer-link > span:not(.transfer-brand-icon),
+.transfer-choice > span:not(.transfer-brand-icon) {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+}
+
+.transfer-choice > strong,
+.transfer-choice > span > strong {
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.transfer-choice > .pi-angle-right,
+.transfer-link > .pi-angle-right,
+.transfer-link > .pi-download {
+    color: var(--p-text-muted-color);
+    flex-shrink: 0;
+}
+
+.transfer-link:hover,
+.transfer-choice:hover {
+    border-color: color-mix(in srgb, var(--p-primary-color) 55%, var(--p-content-border-color));
+    background: color-mix(in srgb, var(--p-primary-color) 4%, var(--p-content-background));
+}
+
+.transfer-choice.selected {
+    border-color: var(--p-primary-color);
+    background: color-mix(in srgb, var(--p-primary-color) 6%, var(--p-content-background));
+    box-shadow: 0 0 0 1px var(--p-primary-color);
+}
+
+.transfer-icon {
+    background: color-mix(in srgb, var(--p-primary-color) 10%, transparent);
+    color: var(--p-primary-color);
+    display: inline-grid;
+    place-items: center;
+    width: 2.375rem;
+    height: 2.375rem;
+    border-radius: var(--p-border-radius-md);
+    flex: 0 0 2.375rem;
+    font-size: 1.125rem;
+}
+
+.transfer-brand-icon {
+    background: var(--p-surface-subtle);
+    border: 1px solid var(--p-content-border-color);
+    display: inline-grid;
+    place-items: center;
+    width: 2.375rem;
+    height: 2.375rem;
+    border-radius: var(--p-border-radius-md);
+    flex: 0 0 2.375rem;
+}
+
+.transfer-brand-icon img {
+    width: 1.25rem;
+    height: 1.25rem;
+    object-fit: contain;
+    display: block;
+}
+
+.transfer-segment {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    max-width: 100%;
+    border: 1px solid var(--p-content-border-color);
+    border-radius: var(--p-border-radius-lg);
+    padding: 0.25rem;
+    background: var(--p-content-hover-background);
+}
+
+.transfer-segment button {
+    flex: auto;
+    min-height: 2.375rem;
+    border: 0;
+    border-radius: var(--p-border-radius-md);
+    padding: 0.4375rem 0.875rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--p-text-muted-color);
+    background: transparent;
+    cursor: pointer;
+    transition:
+        color 150ms ease,
+        background-color 150ms ease,
+        box-shadow 150ms ease;
+}
+
+.transfer-segment button:hover:not(:disabled) {
+    color: var(--p-text-color);
+}
+
+.transfer-segment button:focus-visible {
+    outline: 2px solid var(--p-primary-color);
+    outline-offset: 2px;
+}
+
+.transfer-segment button[aria-pressed="true"] {
+    background: var(--p-content-background);
+    color: var(--p-text-color);
+    box-shadow: var(--p-card-shadow);
+}
+
+.transfer-options {
+    display: grid;
+    gap: 0.75rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+
+.transfer-divider {
+    border-top: 1px solid var(--p-content-border-color);
+    padding-top: 1.25rem;
+}
+
+.transfer-panel :is(summary, label) {
+    cursor: pointer;
+}
+
+.transfer-panel summary {
+    color: var(--p-primary-color);
+    font-weight: 500;
+}
+
+:host ::ng-deep .p-button {
+    white-space: normal;
+    min-height: 2.75rem;
+}
+
+@container (min-width: 56rem) {
+    .transfer-grid {
+        grid-template-columns: minmax(0, 1.85fr) minmax(17.5rem, 1fr);
+    }
+
+    .transfer-side {
+        position: sticky;
+        top: 1rem;
+    }
+}

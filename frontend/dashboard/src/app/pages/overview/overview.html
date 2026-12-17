@@ -11,6 +11,9 @@
             <label class="hk-overview-sort__label" for="overview-sort">{{ "overview.sortLabel" | transloco }}</label>
             <p-select inputId="overview-sort" [options]="sortOptions()" [ngModel]="sortValue()" (ngModelChange)="setSort($event)" optionLabel="label" optionValue="value" size="small" appendTo="body" />
         </div>
+        @if (exportSites().length && !layoutContext.isContextPending()) {
+        <app-report-export [label]="'common.reportExport.series' | transloco" (local)="exportOverview($event)" />
+        }
     </section>
 
     @if (loadFailed()) {

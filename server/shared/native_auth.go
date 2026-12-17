@@ -16,6 +16,7 @@ import (
 
 	"hitkeep/api"
 	"hitkeep/appurl"
+	"hitkeep/auth"
 )
 
 const (
@@ -43,6 +44,7 @@ type NativeAuthRequest struct {
 	CodeHash         [32]byte
 	Approved         bool
 	RememberMe       bool
+	SSO              *auth.SSOProof
 }
 
 func nativeHashMatches(expected [32]byte, value string) bool {
@@ -238,6 +240,12 @@ func (s *AuthStateStore) RenderNativeAuth(handle, browser string, userID uuid.UU
 }
 
 func (s *AuthStateStore) DecideNativeAuth(handle, browser, csrf string, userID uuid.UUID, security string, approve, remember bool) (string, bool) {
+	return s.DecideNativeAuthForSession(handle, browser, csrf, userID, security, approve, remember, AuthSessionContext{})
+}
+
+// DecideNativeAuthForSession binds the browser proof to the one-time login
+// grant. Neither the native client nor its remember-me credential supplies it.
+func (s *AuthStateStore) DecideNativeAuthForSession(handle, browser, csrf string, userID uuid.UUID, security string, approve, remember bool, session AuthSessionContext) (string, bool) {
 	if s == nil || browser == "" || csrf == "" {
 		return "", false
 	}
@@ -272,6 +280,10 @@ func (s *AuthStateStore) DecideNativeAuth(handle, browser, csrf string, userID u
 	code := NativeAuthToken()
 	entry.Approved = true
 	entry.RememberMe = remember
+	if entry.Start.Purpose == "" && session.SSO != nil {
+		proof := *session.SSO
+		entry.SSO = &proof
+	}
 	entry.CodeHash = nativeHash(code)
 	entry.ExpiresAt = minTime(entry.ExpiresAt, time.Now().UTC().Add(time.Minute))
 	s.nativeRequests[nativeHash(handle)] = entry

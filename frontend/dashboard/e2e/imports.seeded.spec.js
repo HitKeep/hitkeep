@@ -67,6 +67,7 @@ async function runPlausibleImportFlow(page, files, mode, testInfo) {
         await expect(page.getByText("Validation manifest")).toBeVisible({ timeout: 30_000 });
         await expect(page.getByText("Rows accepted")).toBeVisible();
         await expect(page.locator(".imports-manifest-grid")).toContainText(String(FIXTURE_ROWS_ACCEPTED));
+        await page.locator("details:has(.imports-event-panel) summary").click();
         await expect(page.locator(".imports-event-panel").first()).toContainText(String(FIXTURE_EVENT_TOTAL));
         await expect(page.getByText("Unattributed rows")).toBeVisible();
         await expect(page.locator(".imports-event-panel").filter({ hasText: "Event properties" })).toContainText(String(FIXTURE_EVENT_PROPERTY_ROWS));
@@ -86,7 +87,7 @@ async function runPlausibleImportFlow(page, files, mode, testInfo) {
             await page.setViewportSize(DESKTOP_VIEWPORT);
         }
 
-        await page.getByRole("button", { name: /start import/i }).click();
+        await page.getByRole("button", { name: /import about [\d,]+ rows/i }).click();
         const completed = await waitForImportStatus(page, siteId, importId, "completed");
         expect(completed.rows_imported).toBeGreaterThanOrEqual(completed.manifest.rows_accepted);
         assertFixtureManifest(completed.manifest);
@@ -282,8 +283,9 @@ async function openImportedEventReport(page, domain) {
     const eventActivity = page.locator("p-card").filter({ hasText: "Event activity" }).first();
     await expect(eventActivity).toContainText("Total events");
     await expect(eventActivity).not.toContainText("No event data");
-    await expect(page.getByRole("heading", { name: "Content" })).toBeVisible();
-    await expect(page.getByText("Top pages", { exact: true })).toBeVisible();
+    const content = page.getByTestId("metric-card-group-content");
+    await expect(content.getByRole("heading", { name: "Top pages", exact: true })).toBeVisible();
+    await expect(content.getByText("/pricing", { exact: true })).toBeVisible();
 }
 
 async function selectOverflowRange(page, label) {

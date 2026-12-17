@@ -48,7 +48,6 @@ type BreakdownRow = DimensionPage['items'][number];
                 [rowSelected]="isRowActive"
                 [externalChips]="filterChips()"
                 [externalScopeChips]="scopeChips()"
-                [exportable]="false"
                 emptyTextKey="common.empty.noDataTitle"
                 (lazyLoad)="onLazyLoad($event)"
                 (rowSelect)="selectRow($event)"

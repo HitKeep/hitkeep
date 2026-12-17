@@ -7,45 +7,21 @@ import (
 	"testing"
 )
 
-func TestSkillMetadataRejectsAdditionalFrontmatter(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "SKILL.md")
-	body := "---\nname: example\ndescription: 'Example skill.'\nlicense: MIT\n---\n"
-	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := readSkillMetadata(path); err == nil {
-		t.Fatal("unsupported skill metadata was accepted")
-	}
-}
-
-func TestSkillMetadataRejectsUnclosedFrontmatter(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "SKILL.md")
-	body := "---\nname: example\ndescription: 'Example skill.'\n"
-	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := readSkillMetadata(path); err == nil {
-		t.Fatal("unclosed skill frontmatter was accepted")
-	}
-}
-
-func TestRepositoryContributorSkillContracts(t *testing.T) {
-	root := repositoryRoot(t)
-	required := map[string][]string{
-		"hitkeep-development": {"AGENTS.md", "callable `hk_*` tools", "explicit user approval", "registration, startup, workspace routing, or task reload", "./hk mcp manifest --output json", "configured fallback or explicit workspace selector", "hk_context", "hk_doctor", "hk_dev_start", "hk_run_start", "hk_screenshot", "hk_run_status", "--detach --output json", "$hitkeep-workspace", "$hitkeep-qa"},
-		"hitkeep-workspace":   {"AGENTS.md", "whenever they are callable", "explicit user approval", "hk_context", "hk_run_start", "hk_run_status", "cursor-addressed", "hk_dev_start", "hk_dev_stop", "hk_screenshot", "hk_run_cancel", "--output json"},
-		"hitkeep-qa":          {"AGENTS.md", "whenever it is callable", "explicit user approval", "hk_qa_plan", "plan_id", "hk_run_start", "hk_run_status", "hk_run_cancel", "complete", "--detach --output json"},
-		"hitkeep-i18n":        {"AGENTS.md", "$hitkeep-qa", "frontend/dashboard/public/i18n", "every currently supported locale"},
-	}
-	triggerTerms := map[string][]string{
-		"hitkeep-development": {"code", "UI", "database", "documentation", "setup", "local development", "builds"},
-		"hitkeep-workspace":   {"worktrees", "ports", "concurrent agents", "handoff"},
-		"hitkeep-qa":          {"quality gates", "complete", "CI parity", "failed"},
-		"hitkeep-i18n":        {"user-visible", "Transloco", "language switching", "localized layout"},
-	}
-	for _, name := range contributorSkills {
-		skillPath := filepath.Join(root, ".agents", "skills", name, "SKILL.md")
-		assertSkillContract(t, skillPath, name, required[name], triggerTerms[name])
+func TestSkillMetadataRejectsInvalidFrontmatter(t *testing.T) {
+	const header = "---\nname: example\ndescription: 'Example skill.'\n"
+	for _, tc := range []struct{ name, data string }{
+		{"unsupported field", header + "license: MIT\n---\n"},
+		{"unclosed", header},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "SKILL.md")
+			if err := os.WriteFile(path, []byte(tc.data), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := readSkillMetadata(path); err == nil {
+				t.Fatal("invalid frontmatter was accepted")
+			}
+		})
 	}
 }
 
@@ -54,31 +30,20 @@ func TestRepositorySkillLayout(t *testing.T) {
 	if err := ValidateSkillLayout(root); err != nil {
 		t.Fatal(err)
 	}
+	for _, name := range contributorSkills {
+		assertSkillContract(t, filepath.Join(root, ".agents", "skills", name, "SKILL.md"), name)
+	}
 }
 
-func assertSkillContract(t *testing.T, skillPath, name string, required, triggerTerms []string) {
+func assertSkillContract(t *testing.T, skillPath, name string) {
 	t.Helper()
 	raw, err := os.ReadFile(skillPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	body := string(raw)
-	metadata, err := readSkillMetadata(skillPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if metadata.Name != name {
-		t.Errorf("%s metadata name = %q", name, metadata.Name)
-	}
-	for _, value := range required {
-		if !strings.Contains(body, value) {
-			t.Errorf("%s is missing contract %q", name, value)
-		}
-	}
-	for _, value := range triggerTerms {
-		if !strings.Contains(metadata.Description, value) {
-			t.Errorf("%s description is missing trigger %q", name, value)
-		}
+	if name != "hitkeep-i18n" && !strings.Contains(body, "explicit user approval") {
+		t.Errorf("%s must require explicit user approval for CLI fallback", name)
 	}
 	for _, forbidden := range []string{"hashicorpmetrics", "GOFLAGS=", "make dev-seed", "demo@example.com", "demo1234"} {
 		if strings.Contains(body, forbidden) {

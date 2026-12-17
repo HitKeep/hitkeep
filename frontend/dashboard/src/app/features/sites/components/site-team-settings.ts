@@ -14,6 +14,7 @@ import { Site } from '@models/analytics.types';
 import { AccessService } from '@services/access.service';
 import { TeamService } from '@services/team.service';
 import { SiteService } from '@features/sites/services/site.service';
+import { SettingsCard } from '@features/settings/components/settings-card';
 import { NavigationNoticeService } from '@services/navigation-notice.service';
 import { ConfirmationService } from '@openng/optimus-ui/api';
 import { ButtonModule } from '@openng/optimus-ui/button';
@@ -32,7 +33,7 @@ interface SiteMember {
 
 @Component({
     selector: 'app-site-team-settings',
-    imports: [ReactiveFormsModule, ConfirmDialogModule, ButtonModule, SelectModule, InputTextModule, MessageModule, CrudDialog, AppTable, AppTableCell, AppTableSlot, TranslocoPipe],
+    imports: [ReactiveFormsModule, ConfirmDialogModule, ButtonModule, SelectModule, InputTextModule, MessageModule, CrudDialog, AppTable, AppTableCell, AppTableSlot, SettingsCard, TranslocoPipe],
     providers: [ConfirmationService],
     changeDetection: ChangeDetectionStrategy.OnPush,
     templateUrl: './site-team-settings.html'
@@ -166,10 +167,9 @@ export class SiteTeamSettings {
                     this.isAdding.set(false);
                     this.loadMembers(siteId);
                 },
-                error: (err) => {
-                    console.error('Failed to add member', err);
+                error: (err: HttpErrorResponse) => {
                     this.isAdding.set(false);
-                    this.memberErrorKey.set('sites.team.errors.addFailed');
+                    this.memberErrorKey.set(err.error?.code === 'sso_domain_mismatch' ? 'admin.team.sso.policy.domainError' : 'sites.team.errors.addFailed');
                 }
             });
     }

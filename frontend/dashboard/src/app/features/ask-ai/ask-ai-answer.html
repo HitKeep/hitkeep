@@ -69,7 +69,16 @@
         } @if (result.actions.length) {
         <div class="ai-actions" [attr.aria-label]="'askAi.actions' | transloco">
             @for (action of result.actions; track action.type + action.target) {
-            <p-button [icon]="actionIcon(action)" [label]="action.label" severity="secondary" [outlined]="true" size="small" [loading]="isActionRunning(action)" [disabled]="!!runningActionKey()" (onClick)="actionRequested.emit(action)" />
+            <p-button
+                [icon]="actionIcon(action)"
+                [label]="action.type === 'download_export' ? ('askAi.downloadSite' | transloco: { format: action.format ?? 'xlsx' }) : action.label"
+                severity="secondary"
+                [outlined]="true"
+                size="small"
+                [loading]="isActionRunning(action)"
+                [disabled]="!!runningActionKey()"
+                (onClick)="actionRequested.emit(action)"
+            />
             }
         </div>
         } }

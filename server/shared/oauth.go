@@ -10,6 +10,7 @@ import (
 
 	legacyuuid "github.com/google/uuid"
 
+	"hitkeep/api"
 	"hitkeep/auth"
 	"hitkeep/oauth"
 )
@@ -136,6 +137,35 @@ func (c *Context) writeOAuthAuthenticationError(w http.ResponseWriter) {
 	http.Error(w, "Unauthorized", http.StatusUnauthorized)
 }
 
+// ListOAuthSites applies the same permission decision as a single read, without
+// resolving every site in the team or querying membership once per grant.
+func (c *Context) ListOAuthSites(ctx context.Context, grant *auth.OAuthGrant, audience, scope string) ([]api.Site, error) {
+	if c.Store == nil || grant == nil {
+		return nil, ErrOAuthAccessDenied
+	}
+	// Discovery returns an empty list when no site matches the grant.
+	if audience == "" || grant.Audience != audience || !slices.Contains(grant.Scopes, scope) {
+		return []api.Site{}, nil
+	}
+	bindings, err := c.Store.ListSiteBindings(ctx, grant.UserID, grant.TeamID, grant.SiteIDs)
+	if err != nil {
+		return nil, err
+	}
+	sites := make([]api.Site, 0, len(bindings))
+	for _, binding := range bindings {
+		if allowsOAuthSite(grant, uuid.UUID(binding.Site.ID), binding.Role, audience, scope, auth.PermSiteView) {
+			sites = append(sites, binding.Site)
+		}
+	}
+	return sites, nil
+}
+
+func allowsOAuthSite(grant *auth.OAuthGrant, siteID uuid.UUID, role auth.SiteRole, audience, scope string, permission auth.Permission) bool {
+	resource := auth.Resource{Kind: auth.ResourceSite, ID: siteID, TeamID: grant.TeamID}
+	principal := auth.Principal{Kind: auth.PrincipalOAuth, SiteID: siteID, TeamID: grant.TeamID, SiteRole: role}
+	return auth.AuthorizeOAuth(grant, principal, auth.Capability(permission), resource, audience, scope)
+}
+
 // AuthorizeOAuthSite revalidates current consent-team membership and site roles.
 func (c *Context) AuthorizeOAuthSite(ctx context.Context, grant *auth.OAuthGrant, siteID uuid.UUID, expectedAudience, requiredScope string, permission auth.Permission) error {
 	_, err := c.authorizeOAuthSite(ctx, grant, siteID, expectedAudience, requiredScope, permission)
@@ -150,9 +180,7 @@ func (c *Context) authorizeOAuthSite(ctx context.Context, grant *auth.OAuthGrant
 	if err != nil {
 		return "", ErrOAuthAccessDenied
 	}
-	resource := auth.Resource{Kind: auth.ResourceSite, ID: siteID, TeamID: grant.TeamID}
-	principal := auth.Principal{Kind: auth.PrincipalOAuth, SiteID: siteID, TeamID: grant.TeamID, SiteRole: role}
-	if !auth.AuthorizeOAuth(grant, principal, auth.Capability(permission), resource, expectedAudience, requiredScope) {
+	if !allowsOAuthSite(grant, siteID, role, expectedAudience, requiredScope, permission) {
 		return "", ErrOAuthAccessDenied
 	}
 	return role, nil

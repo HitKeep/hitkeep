@@ -19,6 +19,8 @@ import { FilterChipItem, FilterChipRow, type FilterScopeChip } from '@components
 import { RelativeDateTime } from '@components/relative-date-time/relative-date-time';
 import { TableRowActionItem, TableRowActions } from '@components/table-row-actions/table-row-actions';
 import { localeForLanguage } from '@core/i18n/duration-format';
+import { ReportExport, type FullReportExport } from '@components/export-split-button/report-export';
+import { downloadReport, type ReportCell, type ReportFileFormat } from '@core/export/report-file';
 import { EmbedService } from '@services/embed.service';
 
 import { AppTableColumn, AppTableOption } from './table.types';
@@ -71,6 +73,7 @@ type Row = Record<string, unknown>;
         SkeletonModule,
         TooltipModule,
         FilterChipRow,
+        ReportExport,
         RelativeDateTime,
         TableRowActions
     ],
@@ -104,6 +107,9 @@ export class AppTable<T = Row> implements OnInit {
     readonly searchFields = input<readonly string[]>([]);
     readonly exportable = input(true);
     protected readonly canExport = computed(() => this.exportable() && !this.embed.isEmbedMode());
+    readonly fullExport = input<FullReportExport>();
+    readonly exportContext = input<Record<string, ReportCell>>({});
+    readonly exportScopeKey = input<string>();
     readonly exportFilename = input<string>();
     readonly emptyTextKey = input('table.empty');
     readonly mobile = input<'scroll' | 'cards'>('scroll');
@@ -366,19 +372,14 @@ export class AppTable<T = Row> implements OnInit {
         });
     }
 
-    protected exportCsv(): void {
-        if (!this.canExport()) return;
+    protected exportCsv(format: ReportFileFormat = 'csv'): void {
+        if (!this.canExport() || this.loading()) return;
         const table = this.table();
         const rows = ((this.lazy() ? this.tableValue() : (table.filteredValue ?? table.value)) ?? []) as T[];
         const columns = this.visibleColumns();
-        const lines = [columns.map((column) => this.headerLabel(column)), ...rows.map((row) => columns.map((column) => this.exportValue(row, column)))];
-        const csv = lines.map((line) => line.map(csvCell).join(',')).join('\r\n');
-        const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `${this.exportFilename() ?? this.stateKey()}.csv`;
-        link.click();
-        URL.revokeObjectURL(url);
+        const context = this.exportContext();
+        const lines = [[...Object.keys(context), ...columns.map((column) => this.headerLabel(column))], ...rows.map((row) => [...Object.values(context), ...columns.map((column) => this.exportValue(row, column))])];
+        downloadReport(this.exportFilename() ?? this.stateKey(), format, lines);
     }
 
     protected groupStart(rowIndex: number): string | null {
@@ -523,10 +524,11 @@ export class AppTable<T = Row> implements OnInit {
         }
     }
 
-    private exportValue(row: T, column: AppTableColumn<T>): string {
+    private exportValue(row: T, column: AppTableColumn<T>): ReportCell {
         if (column.exportValue) return column.exportValue(row);
         const value = this.resolve(row, column.field);
         if (value == null) return '';
+        if (typeof value === 'number' && column.type === 'number') return value;
         const format = (item: unknown) => (column.type === 'enum' || column.type === 'boolean' ? this.label(column, item) : String(item ?? ''));
         return Array.isArray(value) ? value.map(format).join('; ') : format(value);
     }
@@ -565,8 +567,4 @@ function pad(value: number): string {
     return String(value).padStart(2, '0');
 }
 
-/** Quotes a CSV cell and neutralises spreadsheet formulas. */
-export function csvCell(value: string): string {
-    const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-    return `"${safe.replace(/"/g, '""')}"`;
-}
+export { csvCell } from '@core/export/report-file';

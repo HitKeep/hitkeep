@@ -14,6 +14,7 @@ import (
 	"hitkeep/api"
 	"hitkeep/auth"
 	json "hitkeep/jsonapi"
+	"hitkeep/webhooks"
 )
 
 var ErrAdminUserDeletionForbidden = errors.New("current instance owner authority required")
@@ -26,7 +27,7 @@ func (e *AdminUserDeletionReviewError) Error() string { return e.Review.Code }
 
 type AdminUserDeletionResult struct {
 	Deliveries    []WebhookDeliveryJob
-	ArchivedTeams []uuid.UUID
+	ArchivedTeams []api.Team
 }
 
 func (s *Store) requireAnotherInstanceOwner(ctx context.Context, target uuid.UUID) error {
@@ -92,11 +93,13 @@ func (s *Store) adminDeleteUser(ctx context.Context, actor, target uuid.UUID, fo
 	}
 	canForce := true
 	sitesByID := map[uuid.UUID]api.AdminDeleteUserSite{}
+	snapshots := map[uuid.UUID]webhooks.Site{}
 	addSite := func(site api.Site) error {
 		teamID, err := s.GetSiteTenantID(ctx, site.ID)
 		if err != nil {
 			return err
 		}
+		snapshots[site.ID] = webhooks.SiteSnapshot(site, teamID)
 		sitesByID[site.ID] = api.AdminDeleteUserSite{ID: site.ID, TeamID: teamID, UserID: site.UserID, Domain: site.Domain}
 		return nil
 	}
@@ -163,7 +166,7 @@ func (s *Store) adminDeleteUser(ctx context.Context, actor, target uuid.UUID, fo
 		review.Code = "delete_consequences_changed"
 	default:
 		for _, site := range sites {
-			event.Data = map[string]any{"site_id": site.ID.String(), "domain": site.Domain}
+			event.Data = webhooks.SiteData{Site: snapshots[site.ID], Actor: webhooks.Actor(actor)}
 			jobs, err := deleteSite(ctx, site.ID, event)
 			result.Deliveries = append(result.Deliveries, jobs...)
 			if err != nil {
@@ -174,7 +177,7 @@ func (s *Store) adminDeleteUser(ctx context.Context, actor, target uuid.UUID, fo
 			if err := s.adminArchiveTenant(ctx, team.ID, actor); err != nil {
 				return result, err
 			}
-			result.ArchivedTeams = append(result.ArchivedTeams, team.ID)
+			result.ArchivedTeams = append(result.ArchivedTeams, team)
 		}
 		return result, s.deleteUser(ctx, target)
 	}

@@ -21,6 +21,8 @@ func addOAuthActionSecurity(paths map[string]any) {
 		"GET /api/sites/{id}/ecommerce/sources":               "analytics:read",
 		"GET /api/sites/{id}/excluded-crawlers":               "analytics:read",
 		"GET /api/sites/{id}/dataforseo/citations":            "analytics:read",
+		"GET /api/sites/{id}/dataforseo/prompts":              "analytics:read",
+		"GET /api/sites/{id}/dataforseo/keyword-volume":       "analytics:read",
 		"GET /api/sites/{id}/ai-activity":                     "analytics:read",
 		"GET /api/sites/{id}/web-vitals/summary":              "analytics:read",
 		"GET /api/sites/{id}/web-vitals/timeseries":           "analytics:read",

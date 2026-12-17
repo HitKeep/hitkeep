@@ -40,8 +40,12 @@ func TestConversionDefinitionUpdatesPreserveIdentityAndInvalidateRollups(t *test
 	}
 
 	goal.Name, goal.Type, goal.Value = "New goal", "event", "signup"
-	if err := store.UpdateGoal(ctx, &goal); err != nil {
+	before, err := store.UpdateGoal(ctx, &goal)
+	if err != nil {
 		t.Fatalf("update goal: %v", err)
+	}
+	if before.ID != goal.ID || before.Name != "Old goal" || before.Value != "/old" || !before.CreatedAt.Equal(now) {
+		t.Fatalf("wrong update snapshot: %+v", before)
 	}
 	funnel.Name = "New funnel"
 	funnel.Steps = []api.FunnelStep{{Type: "event", Value: "started"}, {Type: "event", Value: "finished"}}
@@ -65,8 +69,12 @@ func TestConversionDefinitionUpdatesPreserveIdentityAndInvalidateRollups(t *test
 		}
 	}
 
+	deleted, err := store.DeleteGoal(ctx, goal.ID, site.ID)
+	if err != nil || deleted.ID != goal.ID || deleted.Name != goal.Name || deleted.Value != goal.Value || !deleted.CreatedAt.Equal(now) {
+		t.Fatalf("wrong deletion snapshot: %+v %v", deleted, err)
+	}
 	missing := api.Goal{ID: uuid.New(), SiteID: site.ID, Name: "Missing", Type: "path", Value: "/missing"}
-	if err := store.UpdateGoal(ctx, &missing); !errors.Is(err, ErrGoalNotFound) {
+	if _, err := store.UpdateGoal(ctx, &missing); !errors.Is(err, ErrGoalNotFound) {
 		t.Fatalf("expected ErrGoalNotFound, got %v", err)
 	}
 }

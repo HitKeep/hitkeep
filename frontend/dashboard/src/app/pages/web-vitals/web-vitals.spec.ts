@@ -277,8 +277,8 @@ describe('WebVitalsPage', () => {
         fixture.detectChanges();
 
         expect(chart.data()).toEqual([
-            { time: measuredZero.time, p75: 0 },
-            { time: noSamples.time, p75: null }
+            { time: measuredZero.time, p75: 0, samples: 1 },
+            { time: noSamples.time, p75: null, samples: 0 }
         ]);
         expect(chart.valueFormatter()?.(0.08)).toBe('0.08');
         expect(fixture.nativeElement.querySelector('app-series-chart [echarts]')).not.toBeNull();

@@ -4,22 +4,24 @@
             <header class="hk-auth-header">
                 <app-brand size="large" />
                 <h1 id="accept-invite-title" class="hk-auth-title">{{ "invite.accept.title" | transloco }}</h1>
-                <p class="hk-auth-subtitle">{{ "invite.accept.description" | transloco }}</p>
+                <p class="hk-auth-subtitle">{{ (ssoRequired() ? 'login.sessionEnded.ssoRequired' : 'invite.accept.description') | transloco }}</p>
             </header>
 
             @if (errorMessage()) {
             <p-message severity="error" role="alert" aria-live="assertive">{{ errorMessage()! | transloco }}</p-message>
             } @if (loginRequired()) {
             <p-message severity="info" role="status" aria-live="polite">{{ "invite.accept.loginRequired" | transloco }}</p-message>
-            <p-button [label]="'invite.accept.signIn' | transloco" type="button" class="w-full" (onClick)="goToLogin()" />
+            <p-button [label]="'invite.accept.signIn' | transloco" type="button" [fluid]="true" (onClick)="goToLogin()" />
             } @if (isCheckingSession() || isAutoAccepting()) {
             <p-message severity="secondary" icon="pi pi-spin pi-spinner" role="status" aria-live="polite">{{ "invite.accept.checkingSession" | transloco }}</p-message>
             } @if (token && !loginRequired() && !isCheckingSession() && !isAutoAccepting()) { @if (authMethods().length > 0) {
             <div class="hk-auth-actions-stack">
                 <app-auth-methods [methods]="authMethods()" (methodSelected)="selectAuthMethod($event)" />
+                @if (!ssoRequired()) {
                 <app-auth-divider labelKey="login.or" />
+                }
             </div>
-            }
+            } @if (!ssoRequired()) {
             <form (submit)="onSubmit($event)" class="hk-auth-form" novalidate>
                 <div class="hk-auth-field">
                     <label for="password" class="hk-auth-field-label">{{ "invite.accept.passwordLabel" | transloco }}</label>
@@ -31,15 +33,15 @@
                         [describedBy]="form.password().touched() && form.password().invalid() ? 'accept-invite-password-error' : 'accept-invite-password-help'"
                     />
                     @if (form.password().touched() && form.password().invalid()) {
-                    <small id="accept-invite-password-error" class="hk-auth-field-error" role="status">{{ "invite.accept.minimumLength" | transloco }}</small>
+                    <p-message id="accept-invite-password-error" severity="error" variant="simple" size="small" role="status">{{ "invite.accept.minimumLength" | transloco }}</p-message>
                     } @else {
-                    <p id="accept-invite-password-help" class="hk-auth-field-help">{{ "invite.accept.minimumLength" | transloco }}</p>
+                    <small id="accept-invite-password-help" class="hk-auth-field-help">{{ "invite.accept.minimumLength" | transloco }}</small>
                     }
                 </div>
 
-                <p-button [label]="'invite.accept.submit' | transloco" type="submit" [loading]="isLoading()" class="w-full" [disabled]="isLoading() || form().invalid()" />
+                <p-button [label]="'invite.accept.submit' | transloco" type="submit" [loading]="isLoading()" [fluid]="true" [disabled]="isLoading() || form().invalid()" />
             </form>
-            }
+            } }
         </app-auth-card>
     </section>
 </main>

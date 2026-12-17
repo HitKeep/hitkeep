@@ -51,6 +51,7 @@
         <h2 class="hk-chart-heading">{{ selectedGoal()?.name || ('goals.series.title' | transloco) }}</h2>
         <app-series-chart
             ariaLabelKey="goals.series.title"
+            [exportContext]="{ goal: selectedGoal()?.name ?? ('goals.subject.all' | transloco) }"
             [zoomEnabled]="true"
             (rangeZoom)="reportRange.zoom($event)"
             [data]="goalSeriesChart()"

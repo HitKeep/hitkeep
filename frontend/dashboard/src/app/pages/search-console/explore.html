@@ -66,7 +66,7 @@
             <summary><i class="pi pi-cloud-download" aria-hidden="true"></i>{{ 'searchConsole.controls.sync' | transloco }}<i class="pi pi-chevron-down" aria-hidden="true"></i></summary>
             <section class="sync-controls" [attr.aria-label]="'searchConsole.explore.refresh' | transloco">
                 @if (sync.status(); as status) {
-                <p class="text-muted-color">{{ 'searchConsole.explore.quota' | transloco }}</p>
+                <p class="text-muted-color">{{ (status.scheduled ? 'searchConsole.explore.automatic' : 'searchConsole.explore.quota') | transloco }}</p>
                 @if (status.min_date && status.min_date > status.max_date) {
                 <p>{{ 'searchConsole.explore.noDates' | transloco }}</p>
                 } @else if (!sync.inBounds()) {
@@ -74,19 +74,21 @@
                 } @if (sync.pending(); as pending) { @if (pending.start_date && pending.end_date) {
                 <div class="flex flex-wrap items-center gap-x-3">
                     <span role="status">{{ 'searchConsole.explore.progress' | transloco: { done: pending.completed_cells, total: pending.total_cells } }} · {{ date(pending.start_date) }} – {{ date(pending.end_date) }}</span>
-                    @if (!sync.resume()) {
+                    @if (!status.scheduled && !sync.resume()) {
                     <button type="button" pButton [text]="true" (click)="sync.usePending()">{{ 'searchConsole.explore.useRange' | transloco }}</button>
                     <span>{{ 'searchConsole.explore.replace' | transloco }}</span>
                     }
                 </div>
-                } } @if (sync.failure(); as failure) {
+                @if (target.scope === 'overall' && !status.scheduled && !sync.running()) {
+                <p>{{ 'searchConsole.explore.finishWeb' | transloco }}</p>
+                } } } @if (sync.failure(); as failure) {
                 <p role="alert" class="font-medium">
                     {{ failure | transloco }} @if (sync.waiting() && status.next_retry_at) { · {{ 'integration.googleSearchConsole.labels.nextRetry' | transloco }} {{ timestamp(status.next_retry_at) }} } @else { {{ 'searchConsole.explore.recovery' |
                     transloco }} }
                 </p>
                 } @if (sync.running()) {
                 <button type="button" pButton severity="secondary" [outlined]="true" (click)="sync.pause()"><i class="pi pi-pause" aria-hidden="true"></i>{{ 'searchConsole.explore.pause' | transloco }}</button>
-                } @else {
+                } @else if (!status.scheduled) {
                 <button type="button" pButton class="max-w-full whitespace-normal" [disabled]="!view.valid() || !sync.inBounds() || sync.checking() || sync.waiting()" (click)="sync.start()">
                     <i class="pi pi-cloud-download" aria-hidden="true"></i>
                     {{ (sync.resume() ? 'searchConsole.explore.resume' : 'searchConsole.explore.refresh') | transloco }} · {{ 'searchConsole.explore.' + target.scope | transloco }}
@@ -96,7 +98,7 @@
                     @if (sync.checking()) { {{ 'integration.googleSearchConsole.status.loading' | transloco }} } @else if (sync.running()) { {{ 'integration.googleSearchConsole.actions.syncRunning' | transloco }} } @else if (sync.notice(); as notice)
                     { {{ notice | transloco }} @if (sync.status(); as latest) { @if (latest.state === 'succeeded' && latest.start_date && latest.end_date) { · {{ date(latest.start_date) }} – {{ date(latest.end_date) }} } } }
                 </div>
-                @if (!sync.checking() && !sync.running() && (!sync.status() || sync.notice() || sync.failure())) {
+                @if (!sync.checking() && !sync.running() && (!sync.status() || sync.status()?.scheduled || sync.notice() || sync.failure())) {
                 <button type="button" pButton severity="secondary" [text]="true" (click)="sync.check()">{{ 'searchConsole.explore.check' | transloco }}</button>
                 }
             </section>
@@ -143,6 +145,8 @@
         } @if (report.overview || hasDailyMetrics()) {
         <app-search-context-chart
             [site]="target.site"
+            [property]="!view.loading() && report.mapping_revision === target.revision ? target.property : undefined"
+            [checkExport]="view.state.checkExport"
             [report]="report"
             [filtered]="chips().length > 0"
             [stale]="view.error() || (view.loading() && !showingPriorRange())"
@@ -191,14 +195,97 @@
         </details>
     </section>
     } @let table = view.table();
-    <section class="breakdown surface-card flex min-w-0 flex-col gap-3 rounded-xl border border-surface p-3" [attr.aria-busy]="view.loading()" [attr.aria-label]="'table.groupBy' | transloco">
+    <section class="breakdown surface-card flex min-w-0 flex-col gap-3 rounded-lg border border-surface p-3" [attr.aria-busy]="view.loading()" [attr.aria-label]="'table.groupBy' | transloco">
         @let restricted = ai() && chips().length > 0;
-        <div role="group" class="dimension-picker" [attr.aria-label]="'table.groupBy' | transloco" [attr.aria-describedby]="restricted ? 'explore-ai-filters' : null">
-            @for (name of dimensions(); track name) {
-            <button type="button" [attr.aria-pressed]="table.table === name" [disabled]="!view.canSelectTable(name)" (click)="view.selectTable(name)">{{ 'searchConsole.explore.' + name | transloco }}</button>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div role="group" class="dimension-picker" [attr.aria-label]="'table.groupBy' | transloco" [attr.aria-describedby]="restricted ? 'explore-ai-filters' : null">
+                @for (name of dimensions(); track name) {
+                <button type="button" [attr.aria-pressed]="table.table === name" [disabled]="!view.canSelectTable(name)" (click)="view.selectTable(name)">{{ 'searchConsole.explore.' + name | transloco }}</button>
+                }
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                @if (showAiVolumeColumn() && volumeMarket(); as market) {
+                <span class="text-xs text-muted-color">{{ 'integration.dataforseo.markets.label' | transloco }} · {{ market.location_code }} / {{ market.language_code }}</span>
+                } @if (showAiVolumeColumn() && (hasAiSqueezeRows() || filterAiSqueezeOnly())) {
+                <button
+                    type="button"
+                    pButton
+                    size="small"
+                    [severity]="filterAiSqueezeOnly() ? 'warn' : 'secondary'"
+                    [outlined]="!filterAiSqueezeOnly()"
+                    [attr.aria-pressed]="filterAiSqueezeOnly()"
+                    data-testid="gsc-filter-ai-squeeze"
+                    (click)="filterAiSqueezeOnly.set(!filterAiSqueezeOnly())"
+                >
+                    <span pButtonLabel>{{ 'integration.dataforseo.keywordVolume.squeezeOnly' | transloco }}</span>
+                </button>
+                } @if (canEnrichQueries()) {
+                <button type="button" pButton size="small" severity="secondary" [outlined]="true" data-testid="gsc-enrich-ai-volume" (click)="toggleEnrich()">
+                    <img src="icons/brands/dataforseo.png" class="size-3.5 shrink-0 object-contain" width="14" height="14" alt="" draggable="false" />
+                    <span pButtonLabel>{{ 'integration.dataforseo.keywordVolume.action' | transloco }}</span>
+                </button>
+                }
+            </div>
+        </div>
+        @if (enrichOpen() && canEnrichQueries()) {
+        <div class="grid gap-3 rounded-lg border border-surface bg-emphasis/25 p-3.5 text-sm" data-testid="gsc-enrich-panel">
+            @if (enrichLoading()) {
+            <div role="status" class="flex items-center gap-2 text-muted-color">
+                <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
+                <span>{{ 'common.loading' | transloco }}</span>
+            </div>
+            } @else if (dataforseoStatus(); as status) { @if (!status.connected || !status.available) {
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-muted-color">{{ 'integration.dataforseo.keywordVolume.notConnected' | transloco }}</span>
+                <a pButton routerLink="/integration/dataforseo" size="small" severity="secondary" [outlined]="true">{{ 'aiAgents.citations.connect' | transloco }}</a>
+            </div>
+            } @else {
+            <div class="flex flex-wrap items-end justify-between gap-3">
+                <div class="grid min-w-0 flex-1 gap-1.5">
+                    <label for="gsc-ai-volume-market" class="font-medium">{{ 'integration.dataforseo.markets.label' | transloco }}</label>
+                    <p-select
+                        inputId="gsc-ai-volume-market"
+                        [options]="marketOptions()"
+                        [ngModel]="selectedMarketKey()"
+                        (ngModelChange)="selectEnrichMarket($event)"
+                        optionLabel="label"
+                        optionValue="key"
+                        [filter]="true"
+                        appendTo="body"
+                        class="w-full max-w-sm"
+                        [disabled]="enrichBusy()"
+                    />
+                    <span class="text-xs text-muted-color">
+                        {{ 'integration.dataforseo.keywordVolume.estimate' | transloco: { count: enrichableKeywords().length, cost: formats().usd.format(estimatedEnrichCost()) } }}
+                        <a href="https://dataforseo.com/pricing/ai-optimization/ai-keyword-search-volume" target="_blank" rel="noopener noreferrer" class="font-medium text-primary hover:underline">
+                            {{ 'integration.dataforseo.citations.pricing' | transloco }}
+                        </a>
+                    </span>
+                    <details>
+                        <summary class="cursor-pointer text-xs">{{ 'searchConsole.explore.queries' | transloco }} ({{ enrichableKeywords().length }})</summary>
+                        <ul class="max-h-44 overflow-auto text-xs break-words">
+                            @for (keyword of enrichableKeywords(); track keyword) {
+                            <li>{{ keyword }}</li>
+                            }
+                        </ul>
+                    </details>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" pButton size="small" severity="secondary" [text]="true" [disabled]="enrichBusy()" (click)="enrichOpen.set(false)">
+                        <span pButtonLabel>{{ 'common.actions.cancel' | transloco }}</span>
+                    </button>
+                    <button type="button" pButton size="small" [disabled]="enrichBusy() || !selectedMarket()" [loading]="enrichBusy()" (click)="confirmEnrich()">
+                        <span pButtonLabel>{{ 'integration.dataforseo.keywordVolume.confirm' | transloco }}</span>
+                    </button>
+                </div>
+            </div>
+            @if (enrichCost() !== null) {
+            <p class="m-0 text-xs text-muted-color" role="status">{{ 'integration.dataforseo.keywordVolume.done' | transloco: { cost: formats().usd.format(enrichCost()!) } }}</p>
+            } } } @if (enrichError(); as err) {
+            <p-message severity="warn" role="alert">{{ err | transloco }}</p-message>
             }
         </div>
-        @if (restricted) {
+        } @if (restricted) {
         <p id="explore-ai-filters" class="text-sm">{{ 'searchConsole.explore.aiFilters' | transloco }}</p>
         } @if (view.page(); as page) {
         <ng-container *ngTemplateOutlet="coverage; context: { $implicit: page.coverage }" />
@@ -216,10 +303,17 @@
                 <thead role="rowgroup">
                     <tr role="row">
                         @for (column of headers(); track column.key) {
-                        <th role="columnheader" scope="col" [attr.aria-sort]="table.sort === column.key ? (table.direction === 'asc' ? 'ascending' : 'descending') : null">
+                        <th role="columnheader" scope="col" [attr.aria-sort]="!sortByAiVolume() && table.sort === column.key ? (table.direction === 'asc' ? 'ascending' : 'descending') : null">
                             <button type="button" (click)="sort(column.key)">
                                 {{ column.label | transloco }}
-                                <i aria-hidden="true" class="pi" [class]="table.sort === column.key ? (table.direction === 'asc' ? 'pi-sort-up' : 'pi-sort-down') : 'pi-sort-alt'"></i>
+                                <i aria-hidden="true" class="pi" [class]="!sortByAiVolume() && table.sort === column.key ? (table.direction === 'asc' ? 'pi-sort-up' : 'pi-sort-down') : 'pi-sort-alt'"></i>
+                            </button>
+                        </th>
+                        } @if (showAiVolumeColumn()) {
+                        <th role="columnheader" scope="col" [attr.aria-sort]="sortByAiVolume() ? 'descending' : null">
+                            <button type="button" data-testid="gsc-sort-ai-volume" (click)="sortByAiVolume.set(!sortByAiVolume())">
+                                {{ 'integration.dataforseo.keywordVolume.column' | transloco }}
+                                <i aria-hidden="true" class="pi" [class]="sortByAiVolume() ? 'pi-sort-down' : 'pi-sort-alt'"></i>
                             </button>
                         </th>
                         }
@@ -230,24 +324,34 @@
                     <tr role="row">
                         <th role="rowheader" scope="row">
                             @if (row.filterable) {
-                            <button
-                                type="button"
-                                class="row-filter"
-                                [attr.aria-label]="row.address ? row.value : null"
-                                [attr.title]="row.address ? row.value : null"
-                                aria-describedby="explore-filter-hint"
-                                (click)="view.filter(table.table, row.value); filterAnchor.focus()"
-                            >
-                                @if (row.address; as address) {
-                                <bdi dir="ltr" class="filter-value">{{ address.path }}</bdi>
-                                <bdi dir="ltr" class="page-host text-xs text-muted-color">{{ address.host }}</bdi>
-                                <bdi dir="ltr" class="page-url text-xs text-muted-color">{{ row.value }}</bdi>
-                                } @else {
-                                <bdi class="filter-value whitespace-pre-wrap">{{ row.value }}</bdi>
+                            <div class="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <button
+                                    type="button"
+                                    class="row-filter"
+                                    [attr.aria-label]="row.address ? row.value : null"
+                                    [attr.title]="row.address ? row.value : null"
+                                    aria-describedby="explore-filter-hint"
+                                    (click)="view.filter(table.table, row.value); filterAnchor.focus()"
+                                >
+                                    @if (row.address; as address) {
+                                    <bdi dir="ltr" class="filter-value">{{ address.path }}</bdi>
+                                    <bdi dir="ltr" class="page-host text-xs text-muted-color">{{ address.host }}</bdi>
+                                    <bdi dir="ltr" class="page-url text-xs text-muted-color">{{ row.value }}</bdi>
+                                    } @else {
+                                    <bdi class="filter-value whitespace-pre-wrap">{{ row.value }}</bdi>
+                                    }
+                                </button>
+                                @if (row.aiSqueeze) {
+                                <p-tag severity="warn" [value]="'integration.dataforseo.keywordVolume.squeeze' | transloco" />
                                 }
-                            </button>
+                            </div>
                             } @else {
-                            <bdi>{{ row.value }}</bdi>
+                            <div class="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <bdi>{{ row.value }}</bdi>
+                                @if (row.aiSqueeze) {
+                                <p-tag severity="warn" [value]="'integration.dataforseo.keywordVolume.squeeze' | transloco" />
+                                }
+                            </div>
                             }
                         </th>
                         @for (column of metrics(); track column.key) {
@@ -255,11 +359,32 @@
                             <span class="metric-label text-xs text-muted-color" aria-hidden="true">{{ column.label | transloco }}</span>
                             {{ metric(row, column.key) }} @if (row[column.key] === null) { <span class="sr-only">{{ 'comparison.unavailable' | transloco }}</span> }
                         </td>
+                        } @if (row.aiVol; as aiVol) {
+                        <td role="cell" class="tabular-nums" [attr.title]="aiVol.title">
+                            <span class="metric-label text-xs text-muted-color" aria-hidden="true">{{ 'integration.dataforseo.keywordVolume.column' | transloco }}</span>
+                            <span class="inline-flex items-center justify-end gap-2">
+                                <span class="min-w-10 text-right font-semibold">{{ aiVol.label }}</span>
+                                @if (aiVol.sparkline; as spark) {
+                                <svg width="48" height="16" viewBox="0 0 48 16" class="shrink-0" aria-hidden="true">
+                                    <polyline
+                                        fill="none"
+                                        [attr.stroke]="spark.direction === 'up' ? 'var(--p-green-500, #10b981)' : spark.direction === 'down' ? 'var(--p-amber-500, #f59e0b)' : 'var(--p-text-muted-color, #64748b)'"
+                                        stroke-width="1.75"
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        [attr.points]="spark.points"
+                                    />
+                                </svg>
+                                } @if (aiVol.trend) {
+                                <span class="min-w-11 text-right text-xs font-semibold" [class]="aiVol.positive ? 'text-green-600 dark:text-green-400' : 'text-muted-color'">{{ aiVol.trend }}</span>
+                                }
+                            </span>
+                        </td>
                         }
                     </tr>
                     } @empty {
                     <tr role="row">
-                        <td role="cell" [attr.colspan]="metrics().length + 1">
+                        <td role="cell" [attr.colspan]="metrics().length + (showAiVolumeColumn() ? 2 : 1)">
                             <span role="status">{{ (!page.coverage.covered_days ? 'searchConsole.explore.unavailable' : view.activeFilters().length ? 'table.noResults' : 'searchConsole.explore.empty') | transloco }}</span>
                         </td>
                     </tr>

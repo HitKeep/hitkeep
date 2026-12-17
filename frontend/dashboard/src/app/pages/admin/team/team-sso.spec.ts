@@ -41,6 +41,7 @@ describe('TeamSSOPage', () => {
             void payload;
             return of(config);
         }),
+        setTeamSSORequired: vi.fn((_teamID: string, required: boolean) => of({ ...config, required_from: required ? '2027-01-01T12:00:00Z' : undefined })),
         testTeamSSO: vi.fn((teamID: string) => {
             void teamID;
             return of({ status: 'ok' });
@@ -84,14 +85,21 @@ describe('TeamSSOPage', () => {
         expect(docsLink.closest('[settings-card-header]')).toBeTruthy();
     });
 
-    it('uses OptimusUI status, textarea, and toggle surfaces', () => {
-        const element = fixture.nativeElement as HTMLElement;
+    it('shows that the loaded SSO connection is enabled', () => {
+        expect(fixture.nativeElement.textContent).toContain('admin.team.sso.status.enabled');
+    });
 
-        expect(element.querySelectorAll('p-tag.p-tag')).toHaveLength(1);
-        expect(element.querySelector('[settings-card-header] p-tag')?.textContent).toContain('admin.team.sso.status.enabled');
-        expect(element.querySelector('textarea[ptextarea]')).toBeTruthy();
-        expect(element.querySelectorAll('p-toggleswitch.p-toggleswitch').length).toBe(2);
-        expect(element.querySelector('.sso-switch')).toBeNull();
+    it('requires SSO separately from enabling the provider and protects scheduled settings', () => {
+        component['changePolicy']();
+        fixture.detectChanges();
+        expect(teamServiceMock.setTeamSSORequired).toHaveBeenCalledWith('team-1', true);
+        expect(fixture.nativeElement.querySelector('[data-testid="sso-deadline"]')).toBeTruthy();
+        expect(component['canSave']()).toBe(false);
+        component['saveSettings']();
+        expect(teamServiceMock.updateTeamSSO).not.toHaveBeenCalled();
+        component['changePolicy']();
+        expect(teamServiceMock.setTeamSSORequired).toHaveBeenCalledWith('team-1', false);
+        expect(component['deadline']()).toBe('');
     });
 
     it('normalizes domains and keeps a blank secret when saving an existing connection', () => {

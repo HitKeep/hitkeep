@@ -14,6 +14,7 @@ import (
 
 	"hitkeep/api"
 	"hitkeep/appurl"
+	authcore "hitkeep/auth"
 	"hitkeep/database"
 	json "hitkeep/jsonapi"
 	"hitkeep/security"
@@ -121,18 +122,30 @@ func (h *handler) handleSSOStart() http.HandlerFunc {
 			writeSSOStartError(r.Context(), w, http.StatusServiceUnavailable, "sso_unavailable")
 			return
 		}
+		// Capture account confirmation at initiation. A callback can be
+		// opened in another browser and must never borrow its session.
+		var confirmed uuid.UUID
+		if decision.UserID != uuid.Nil {
+			if strings.TrimSpace(req.InviteToken) != "" {
+				confirmed = decision.UserID
+			} else if id, _, err := h.ctx.CurrentHumanSession(r); err == nil && id == decision.UserID {
+				confirmed = id
+			}
+		}
 		state := h.ctx.AuthState.CreateSSOOAuthState(shared.SSOOAuthState{
-			UserID:       decision.UserID,
-			TeamID:       config.TeamID,
-			IssuerURL:    config.IssuerURL,
-			ClientID:     config.ClientID,
-			Email:        email,
-			InviteToken:  strings.TrimSpace(req.InviteToken),
-			Nonce:        authorization.FlowState.Nonce,
-			CodeVerifier: authorization.FlowState.CodeVerifier,
-			ReturnPath:   sanitizeAuthReturnPath(req.ReturnURL),
-			RememberMe:   req.RememberMe,
-			ExpiresAt:    time.Now().UTC().Add(ssoFlowTTL),
+			ConfirmedUserID: confirmed,
+			Revision:        config.UpdatedAt.UnixMicro(),
+			UserID:          decision.UserID,
+			TeamID:          config.TeamID,
+			IssuerURL:       config.IssuerURL,
+			ClientID:        config.ClientID,
+			Email:           email,
+			InviteToken:     strings.TrimSpace(req.InviteToken),
+			Nonce:           authorization.FlowState.Nonce,
+			CodeVerifier:    authorization.FlowState.CodeVerifier,
+			ReturnPath:      sanitizeAuthReturnPath(req.ReturnURL),
+			RememberMe:      req.RememberMe,
+			ExpiresAt:       time.Now().UTC().Add(ssoFlowTTL),
 		})
 
 		shared.WriteJSON(r.Context(), w, http.StatusOK, api.SSOStartResponse{AuthURL: authorization.URL(state)})
@@ -181,7 +194,11 @@ func (h *handler) handleSSOInviteAvailability() http.HandlerFunc {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
-		writeSSOAvailability(r.Context(), w, decision.Mode == ssoAccessInvitation)
+		enabled := decision.Mode == ssoAccessInvitation
+		shared.WriteJSON(r.Context(), w, http.StatusOK, api.SSOAvailability{
+			Enabled:  enabled,
+			Required: enabled && config.RequiredFrom != nil && !time.Now().Before(*config.RequiredFrom),
+		})
 	}
 }
 
@@ -351,7 +368,7 @@ func (h *handler) handleSSOCallback() http.HandlerFunc {
 			http.Redirect(w, r, h.ssoErrorRedirectURL(state, "sso_access_denied"), http.StatusSeeOther)
 			return
 		}
-		if state.UserID != uuid.Nil && decision.UserID != state.UserID {
+		if decision.UserID != state.UserID {
 			http.Redirect(w, r, h.ssoErrorRedirectURL(state, "sso_access_denied"), http.StatusSeeOther)
 			return
 		}
@@ -362,7 +379,7 @@ func (h *handler) handleSSOCallback() http.HandlerFunc {
 		}
 
 		linked, err := h.ctx.Store.GetUserBySSOIdentity(r.Context(), config.TeamID, config.IssuerURL, identity.Subject)
-		if err != nil || (h.deletionReauthentication(state.ReturnPath) && (linked == nil || !h.validateDeletionSubject(state.ReturnPath, linked.ID))) {
+		if err != nil || (linked != nil && linked.ID != decision.UserID) || (h.deletionReauthentication(state.ReturnPath) && (linked == nil || !h.validateDeletionSubject(state.ReturnPath, linked.ID))) {
 			http.Redirect(w, r, h.ssoErrorRedirectURL(state, "sso_access_denied"), http.StatusSeeOther)
 			return
 		}
@@ -380,15 +397,22 @@ func (h *handler) handleSSOCallback() http.HandlerFunc {
 		}
 		givenName, lastName := splitSSODisplayName(identity.DisplayName)
 		resolved, err := h.ctx.Store.ResolveSSOUser(r.Context(), database.ResolveSSOUserInput{
-			TeamID:         config.TeamID,
-			IssuerURL:      config.IssuerURL,
-			Subject:        identity.Subject,
-			Email:          identity.Email,
-			GivenName:      givenName,
-			LastName:       lastName,
-			PasswordHash:   passwordHash,
-			ExpectedUserID: decision.UserID,
+			TeamID:          config.TeamID,
+			IssuerURL:       config.IssuerURL,
+			Subject:         identity.Subject,
+			Email:           identity.Email,
+			GivenName:       givenName,
+			LastName:        lastName,
+			PasswordHash:    passwordHash,
+			ExpectedUserID:  decision.UserID,
+			ConfirmedUserID: state.ConfirmedUserID,
+			ProviderVersion: state.Revision,
 		})
+		if errors.Is(err, database.ErrSSOLinkRequired) {
+			h.appendSSOAudit(r, "auth.sso_login_failed", "failure", config.TeamID, decision.UserID, identity.Email, ssoAuditFlowCallback, ssoReasonIdentityLinkFailed, decision.Mode, "SSO needs confirmation from the existing account")
+			http.Redirect(w, r, h.ssoErrorRedirectURL(state, "sso_link_required"), http.StatusSeeOther)
+			return
+		}
 		if err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to resolve SSO user", "error_kind", ssoErrorKind(err, "identity_resolution_failed"), "team_id", config.TeamID)
 			h.appendSSOAudit(r, "auth.sso_login_failed", "failure", config.TeamID, decision.UserID, identity.Email, ssoAuditFlowCallback, ssoReasonIdentityLinkFailed, decision.Mode, "SSO identity could not be linked")
@@ -423,7 +447,10 @@ func (h *handler) handleSSOCallback() http.HandlerFunc {
 				return
 			}
 		} else {
-			_, _, issueErr = h.ctx.IssueLoginSession(r, w, resolved.UserID, shared.LoginSessionOptions{RememberMe: state.RememberMe})
+			_, _, issueErr = h.ctx.IssueLoginSession(r, w, resolved.UserID, shared.LoginSessionOptions{
+				RememberMe: state.RememberMe,
+				SSO:        &authcore.SSOProof{TeamID: config.TeamID, ConfigVersion: state.Revision},
+			})
 		}
 		if err := issueErr; err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to issue SSO login session", "error_kind", ssoErrorKind(err, "session_issue_failed"), "user_id", resolved.UserID)
@@ -484,9 +511,9 @@ func (h *handler) completeSSOTeamAccess(r *http.Request, config *database.TeamSS
 		})
 		h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{
 			Type: webhooks.EventTeamMemberAdded,
-			Data: map[string]any{
-				"team_id": config.TeamID.String(),
-				"user_id": userID.String(),
+			Data: webhooks.MembershipData{
+				Team: webhooks.Reference{ID: config.TeamID}, Member: webhooks.Reference{ID: userID},
+				Cause: "sso_provisioned", Actor: webhooks.Actor(userID),
 			},
 		})
 		return nil
@@ -529,7 +556,8 @@ func (h *handler) teamSSOConfig(config *database.TeamSSOConfig) (sso.TeamConfig,
 }
 
 func ssoStateMatchesConfig(state shared.SSOOAuthState, config *database.TeamSSOConfig) bool {
-	return config != nil && config.Enabled && state.TeamID == config.TeamID && subtle.ConstantTimeCompare([]byte(state.IssuerURL), []byte(config.IssuerURL)) == 1 && subtle.ConstantTimeCompare([]byte(state.ClientID), []byte(config.ClientID)) == 1
+	return config != nil && config.Enabled && state.TeamID == config.TeamID && state.Revision == config.UpdatedAt.UnixMicro() &&
+		subtle.ConstantTimeCompare([]byte(state.IssuerURL), []byte(config.IssuerURL)) == 1 && subtle.ConstantTimeCompare([]byte(state.ClientID), []byte(config.ClientID)) == 1
 }
 
 func splitSSODisplayName(displayName string) (string, string) {

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -27,6 +28,8 @@ type Tool struct {
 	Name        string
 	Title       string
 	Description string
+	// UnfilteredOnly reports cannot honor pinned dashboard filters.
+	UnfilteredOnly bool
 
 	goai func(Scope) goaisdk.Tool
 	mcp  func(*mcp.Server, Scope)
@@ -86,6 +89,17 @@ type targeted interface{ target() Target }
 
 type filtered interface{ filterSet() FilterSet }
 
+func requiresUnfiltered(in any) bool {
+	switch in.(type) {
+	case filtered, segmentCatalogInput:
+		return false
+	case targeted:
+		return true
+	default:
+		return false
+	}
+}
+
 var (
 	readOnly          = &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)}
 	readOnlyOpenWorld = &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(true)}
@@ -98,15 +112,26 @@ func Define[In, Out any](name, title, description string, run func(context.Conte
 
 // define also takes openWorld, which marks tools that fetch outside HitKeep.
 func define[In, Out any](name, title, description string, openWorld bool, run func(context.Context, Call, In) (Out, error)) Tool {
+	var input In
+	// Ask AI uses the same schema for every site. Only cache the schema,
+	// never the execution closure, which captures the caller's scope.
+	askSchema := sync.OnceValue(func() json.RawMessage { return goaiSchema[In](true, false) })
 	return Tool{
-		Name:        name,
-		Title:       title,
-		Description: description,
+		Name:           name,
+		Title:          title,
+		Description:    description,
+		UnfilteredOnly: requiresUnfiltered(input),
 		goai: func(scope Scope) goaisdk.Tool {
+			var schema json.RawMessage
+			if scope.SiteID != uuid.Nil && !scope.LockRange {
+				schema = slices.Clone(askSchema())
+			} else {
+				schema = goaiSchema[In](scope.SiteID != uuid.Nil, scope.LockRange)
+			}
 			return goaisdk.Tool{
 				Name:        name,
 				Description: description,
-				InputSchema: goaiSchema[In](scope),
+				InputSchema: schema,
 				Execute: func(ctx context.Context, raw json.RawMessage) (string, error) {
 					var in In
 					if len(raw) > 0 {
@@ -153,14 +178,23 @@ func define[In, Out any](name, title, description string, openWorld bool, run fu
 
 // shownError is an error whose message is safe for the model: an input it
 // can correct, or an authorization outcome.
-type shownError struct{ err error }
+type shownError struct {
+	err     error
+	invalid bool
+}
 
 func (e shownError) Error() string { return e.err.Error() }
 func (e shownError) Unwrap() error { return e.err }
 
 // InvalidInput reports a tool input the caller can correct.
 func InvalidInput(format string, args ...any) error {
-	return shownError{fmt.Errorf(format, args...)}
+	return shownError{err: fmt.Errorf(format, args...), invalid: true}
+}
+
+// IsInvalidInput distinguishes correctable arguments from authorization outcomes.
+func IsInvalidInput(err error) bool {
+	e, ok := errors.AsType[shownError](err)
+	return ok && e.invalid
 }
 
 // modelSafe keeps store, network, and other internal errors on the server:
@@ -204,7 +238,7 @@ func (s Scope) call(ctx context.Context, in any) (Call, error) {
 		siteID = parsed
 	}
 	var from, to time.Time
-	if _, current := in.(currentSiteInput); !current {
+	if _, current := in.(SiteInput); !current {
 		var err error
 		from, to, err = s.window(target)
 		if err != nil {
@@ -214,7 +248,7 @@ func (s Scope) call(ctx context.Context, in any) (Call, error) {
 	var set FilterSet
 	if f, ok := in.(filtered); ok {
 		set = f.filterSet()
-	} else if _, catalog := in.(segmentCatalogInput); !catalog && len(s.Filters) > 0 {
+	} else if len(s.Filters) > 0 && requiresUnfiltered(in) {
 		return Call{}, InvalidInput("this report does not support the active dashboard filters")
 	}
 	if s.Resolve == nil {
@@ -222,7 +256,7 @@ func (s Scope) call(ctx context.Context, in any) (Call, error) {
 	}
 	site, err := s.Resolve(ctx, siteID)
 	if err != nil {
-		return Call{}, shownError{err}
+		return Call{}, shownError{err: err}
 	}
 	var saved []api.Filter
 	if set.SegmentName != nil {
@@ -267,15 +301,15 @@ var (
 	rangeInputs = []string{"from", "to", "compare_from", "compare_to"}
 )
 
-func goaiSchema[In any](scope Scope) json.RawMessage {
+func goaiSchema[In any](boundSite, lockRange bool) json.RawMessage {
 	schema, err := jsonschema.For[In](nil)
 	if err != nil {
 		panic("analyticstools: input schema: " + err.Error())
 	}
-	if scope.SiteID != uuid.Nil {
+	if boundSite {
 		dropInputs(schema, siteInputs)
 	}
-	if scope.LockRange {
+	if lockRange {
 		dropInputs(schema, rangeInputs)
 	}
 	portable(schema)

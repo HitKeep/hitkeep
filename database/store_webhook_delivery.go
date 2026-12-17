@@ -31,7 +31,7 @@ type WebhookEventInput struct {
 	EventType                 string
 	APIVersion                string
 	OccurredAt                time.Time
-	Data                      map[string]any
+	Data                      any
 	PreserveAfterSiteDeletion bool
 	Deduplicate               bool
 }
@@ -90,12 +90,12 @@ type webhookSubscriber struct {
 }
 
 type webhookPayload struct {
-	APIVersion string         `json:"api_version"`
-	ID         uuid.UUID      `json:"id"`
-	DeliveryID *uuid.UUID     `json:"delivery_id,omitempty"`
-	Type       string         `json:"type"`
-	CreatedAt  time.Time      `json:"created_at"`
-	Data       map[string]any `json:"data"`
+	APIVersion string     `json:"api_version"`
+	ID         uuid.UUID  `json:"id"`
+	DeliveryID *uuid.UUID `json:"delivery_id,omitempty"`
+	Type       string     `json:"type"`
+	CreatedAt  time.Time  `json:"created_at"`
+	Data       any        `json:"data"`
 }
 
 func (s *Store) EnqueueWebhookEvent(ctx context.Context, input WebhookEventInput) ([]WebhookDeliveryJob, error) {
@@ -251,8 +251,8 @@ func prepareWebhookEventInput(input WebhookEventInput, now time.Time) (WebhookEv
 	} else {
 		input.OccurredAt = input.OccurredAt.UTC()
 	}
-	if input.Data == nil {
-		input.Data = map[string]any{}
+	if !webhooks.ValidData(input.EventType, input.Data, input.SiteID) {
+		return input, nil, nil, fmt.Errorf("invalid data for webhook event %q", input.EventType)
 	}
 	eventBody, err := json.Marshal(webhookPayload{
 		APIVersion: input.APIVersion,

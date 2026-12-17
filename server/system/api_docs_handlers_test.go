@@ -160,52 +160,41 @@ func TestOpenAPISpecV1TakeoutAndExportPathsListAllFormats(t *testing.T) {
 	spec := openAPISpecV1("http://localhost:8080")
 	paths := requireMap(t, spec, "paths")
 
-	tests := []struct {
-		path             string
-		expectedContains []string
-	}{
-		{
-			path:             "/api/user/takeout",
-			expectedContains: []string{"xlsx", "csv", "parquet", "json", "ndjson"},
-		},
-		{
-			path:             "/api/sites/{id}/takeout",
-			expectedContains: []string{"xlsx", "csv", "parquet", "json", "ndjson"},
-		},
-		{
-			path:             "/api/sites/{id}/hits/export",
-			expectedContains: []string{"xlsx", "csv", "parquet", "json", "ndjson"},
-		},
-		{
-			path:             "/api/share/{token}/sites/{id}/hits/export",
-			expectedContains: []string{"xlsx", "csv", "parquet", "json", "ndjson"},
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.path, func(t *testing.T) {
-			pathItem := requireMap(t, paths, tc.path)
-			getOp := requireMap(t, pathItem, "get")
-
-			description, ok := getOp["description"].(string)
-			if !ok {
-				t.Fatalf("expected description for %s to be string, got %T", tc.path, getOp["description"])
-			}
-
-			for _, expected := range tc.expectedContains {
+	for _, path := range []string{
+		"/api/user/takeout",
+		"/api/sites/{id}/takeout",
+		"/api/sites/{id}/hits/export",
+		"/api/sites/{id}/events/export",
+		"/api/sites/{id}/ai-fetch/export",
+		"/api/sites/{id}/ai-chatbots/export",
+		"/api/share/{token}/sites/{id}/hits/export",
+		"/api/sites/{id}/qr-codes/{qrID}/takeout",
+		"/api/share/{token}/sites/{id}/qr-codes/{qrID}/takeout",
+		"/api/qr-share/{token}/qr-code/takeout",
+	} {
+		t.Run(path, func(t *testing.T) {
+			getOp := requireMap(t, requireMap(t, paths, path), "get")
+			description, _ := getOp["description"].(string)
+			responses := requireMap(t, getOp, "responses")
+			requireMap(t, responses, "400")
+			requireMap(t, responses, "500")
+			content := requireMap(t, requireMap(t, responses, "200"), "content")
+			for _, expected := range exportfmt.SupportedFormats() {
 				if !strings.Contains(description, expected) {
-					t.Fatalf("expected description for %s to contain %q, got %q", tc.path, expected, description)
+					t.Fatalf("expected description to contain %q", expected)
 				}
+				media, _, _ := strings.Cut(exportfmt.ContentType(expected), ";")
+				requireMap(t, content, media)
 			}
-
 			parameters, ok := getOp["parameters"].([]any)
-			if !ok {
-				t.Fatalf("expected parameters for %s to be []any, got %T", tc.path, getOp["parameters"])
-			}
-			if !hasFormatParamRef(parameters) {
-				t.Fatalf("expected parameters for %s to include format parameter ref", tc.path)
+			if !ok || !hasFormatParamRef(parameters) {
+				t.Fatal("missing format parameter")
 			}
 		})
+	}
+	offline := requireMap(t, requireMap(t, paths, "/api/sites/{id}/takeout/duckdb"), "get")
+	if !reflect.DeepEqual(offline["security"], secCookie()) || hasFormatParamRef(offline["parameters"].([]any)) {
+		t.Fatal("DuckDB must be a separate session-only download")
 	}
 }
 
@@ -560,6 +549,9 @@ func TestOpenAPISpecV1IncludesAskAIPathAndSchemas(t *testing.T) {
 
 	actionSchema := requireMap(t, schemas, "AskAIAction")
 	actionProps := requireMap(t, actionSchema, "properties")
+	if got := asStringSlice(t, requireMap(t, actionProps, "format")["enum"]); !slices.Equal(got, exportfmt.SupportedFormats()) {
+		t.Fatalf("Ask AI formats %v", got)
+	}
 	actionTypeEnum := asStringSlice(t, requireMap(t, actionProps, "type")["enum"])
 	for _, want := range []string{"navigate", "download_export"} {
 		if !slices.Contains(actionTypeEnum, want) {
@@ -1186,12 +1178,13 @@ func TestOpenAPISpecV1DocumentsRedactedOIDCSSOFlows(t *testing.T) {
 	schemas := requireMap(t, components, "schemas")
 
 	for path, methods := range map[string][]string{
-		"/api/auth/sso":                 {"get"},
-		"/api/auth/sso/invite":          {"post"},
-		"/api/auth/sso/start":           {"post"},
-		"/api/auth/sso/callback":        {"get"},
-		"/api/user/teams/{id}/sso":      {"get", "put", "delete"},
-		"/api/user/teams/{id}/sso/test": {"post"},
+		"/api/auth/sso":                        {"get"},
+		"/api/auth/sso/invite":                 {"post"},
+		"/api/auth/sso/start":                  {"post"},
+		"/api/auth/sso/callback":               {"get"},
+		"/api/user/teams/{id}/sso":             {"get", "put", "delete"},
+		"/api/user/teams/{id}/sso/test":        {"post"},
+		"/api/user/teams/{id}/sso/enforcement": {"put"},
 	} {
 		pathItem := requireMap(t, paths, path)
 		for _, method := range methods {
@@ -1212,6 +1205,8 @@ func TestOpenAPISpecV1DocumentsRedactedOIDCSSOFlows(t *testing.T) {
 	if _, ok := responseProperties["auto_provision"]; !ok {
 		t.Fatal("TeamSSOConfig should expose auto_provision")
 	}
+	requireMap(t, responseProperties, "required_from")
+	requireMap(t, responseProperties, "verification_txt")
 	inputSchema := requireMap(t, schemas, "TeamSSOInput")
 	inputProperties := requireMap(t, inputSchema, "properties")
 	secret := requireMap(t, inputProperties, "client_secret")

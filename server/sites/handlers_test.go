@@ -1934,7 +1934,11 @@ func TestHandleExportSiteHitsSupportsAllFormats(t *testing.T) {
 		{name: "parquet", siteID: site.ID.String(), queryFormat: "parquet", expectedExt: ".parquet", expectedType: exportfmt.ContentType(exportfmt.FormatParquet), expectedStatus: http.StatusOK, withAuth: true},
 		{name: "json", siteID: site.ID.String(), queryFormat: "json", expectedExt: ".json", expectedType: exportfmt.ContentType(exportfmt.FormatJSON), expectedStatus: http.StatusOK, withAuth: true},
 		{name: "ndjson", siteID: site.ID.String(), queryFormat: "ndjson", expectedExt: ".ndjson", expectedType: exportfmt.ContentType(exportfmt.FormatNDJSON), expectedStatus: http.StatusOK, withAuth: true},
-		{name: "unknown defaults to csv", siteID: site.ID.String(), queryFormat: "xml", expectedExt: ".csv", expectedType: exportfmt.ContentType(exportfmt.FormatCSV), expectedStatus: http.StatusOK, withAuth: true},
+		{name: "tsv", siteID: site.ID.String(), queryFormat: "tsv", expectedExt: ".tsv", expectedType: "text/tab-separated-values; charset=utf-8", expectedStatus: http.StatusOK, withAuth: true},
+		{name: "csv.gz", siteID: site.ID.String(), queryFormat: "csv.gz", expectedExt: ".csv.gz", expectedType: "application/gzip", expectedStatus: http.StatusOK, withAuth: true},
+		{name: "ndjson.gz", siteID: site.ID.String(), queryFormat: "ndjson.gz", expectedExt: ".ndjson.gz", expectedType: "application/gzip", expectedStatus: http.StatusOK, withAuth: true},
+		{name: "parquet-zstd", siteID: site.ID.String(), queryFormat: "parquet-zstd", expectedExt: ".parquet", expectedType: "application/octet-stream", expectedStatus: http.StatusOK, withAuth: true},
+		{name: "reject unsupported format", siteID: site.ID.String(), queryFormat: "xml", expectedStatus: http.StatusBadRequest, withAuth: true},
 		{name: "unauthorized", siteID: site.ID.String(), queryFormat: "csv", expectedStatus: http.StatusUnauthorized},
 		{name: "invalid site id", siteID: "invalid-uuid", queryFormat: "csv", expectedStatus: http.StatusBadRequest, withAuth: true},
 	}
@@ -1962,7 +1966,7 @@ func TestHandleExportSiteHitsSupportsAllFormats(t *testing.T) {
 			}
 
 			disposition := w.Header().Get("Content-Disposition")
-			if !strings.Contains(disposition, tc.expectedExt) {
+			if !strings.HasSuffix(disposition, tc.expectedExt) {
 				t.Fatalf("expected content-disposition %q to contain extension %q", disposition, tc.expectedExt)
 			}
 

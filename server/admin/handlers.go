@@ -300,22 +300,35 @@ func (h *handler) refreshIPFilter(ctx context.Context) {
 	}
 }
 
-func (h *handler) deleteSite(ctx context.Context, siteID uuid.UUID) error {
-	siteLabel := siteID.String()
-	if site, err := h.ctx.Store.GetSiteByID(ctx, siteID); err == nil && site != nil && strings.TrimSpace(site.Domain) != "" {
-		siteLabel = site.Domain
+func (h *handler) deleteSite(ctx context.Context, siteID, actorID uuid.UUID) error {
+	site, err := h.ctx.Store.GetSiteByID(ctx, siteID)
+	if err != nil {
+		return err
 	}
-	return h.ctx.DeleteSiteWithWebhookEvent(ctx, siteID, map[string]any{"site_id": siteID.String(), "domain": siteLabel})
+	if site == nil {
+		return errors.New("site not found")
+	}
+	teamID, err := h.ctx.Store.GetSiteTenantID(ctx, siteID)
+	if err != nil {
+		return err
+	}
+	return h.ctx.DeleteSiteWithWebhookEvent(ctx, siteID, webhooks.SiteData{Site: webhooks.SiteSnapshot(*site, teamID), Actor: webhooks.Actor(actorID)})
 }
 
 func (h *handler) archiveTeam(ctx context.Context, teamID, actorID uuid.UUID) error {
+	team, err := h.ctx.Store.GetTenant(ctx, teamID)
+	if err != nil {
+		return err
+	}
 	if err := h.ctx.Store.AdminArchiveTenant(ctx, teamID, actorID); err != nil {
 		return err
 	}
-	h.ctx.EmitWebhookEvent(ctx, webhooks.Event{
-		Type: webhooks.EventTeamArchived,
-		Data: map[string]any{"team_id": teamID.String()},
-	})
+	if team != nil {
+		h.ctx.EmitWebhookEvent(ctx, webhooks.Event{
+			Type: webhooks.EventTeamArchived,
+			Data: webhooks.TeamData{Team: webhooks.TeamSnapshot(*team), Actor: webhooks.Actor(actorID)},
+		})
+	}
 	return nil
 }
 
@@ -413,7 +426,11 @@ func (h *handler) handleUpdateUserRole() http.HandlerFunc {
 			http.Error(w, "Cannot change your own role", http.StatusBadRequest)
 			return
 		}
-		oldRole, _ := h.ctx.Store.GetInstanceRole(r.Context(), targetUserID)
+		oldRole, err := h.ctx.Store.GetInstanceRole(r.Context(), targetUserID)
+		if err != nil {
+			http.Error(w, "Failed to load role", http.StatusInternalServerError)
+			return
+		}
 		targetLabel := targetUserID.String()
 		if target, targetErr := h.ctx.Store.GetUserByID(r.Context(), targetUserID); targetErr == nil && target != nil {
 			targetLabel = target.Email
@@ -441,9 +458,9 @@ func (h *handler) handleUpdateUserRole() http.HandlerFunc {
 		})
 		h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{
 			Type: webhooks.EventSystemUserUpdated,
-			Data: map[string]any{
-				"user_id": targetUserID.String(),
-				"role":    strings.TrimSpace(req.Role),
+			Data: webhooks.UserData{
+				User: webhooks.Reference{ID: targetUserID}, Actor: webhooks.Actor(actorID),
+				Changes: &webhooks.UserChanges{InstanceRole: webhooks.Change[string]{From: string(oldRole), To: strings.TrimSpace(req.Role)}},
 			},
 		})
 
@@ -510,8 +527,8 @@ func (h *handler) handleDeleteUser() http.HandlerFunc {
 			}
 			publisher.PublishDeliveries(r.Context(), ids)
 		}
-		for _, teamID := range result.ArchivedTeams {
-			h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{Type: webhooks.EventTeamArchived, Data: map[string]any{"team_id": teamID.String()}})
+		for _, team := range result.ArchivedTeams {
+			h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{Type: webhooks.EventTeamArchived, Data: webhooks.TeamData{Team: webhooks.TeamSnapshot(team), Actor: webhooks.Actor(actorID)}})
 		}
 		if err != nil {
 			if review, ok := errors.AsType[*database.AdminUserDeletionReviewError](err); ok {
@@ -534,7 +551,7 @@ func (h *handler) handleDeleteUser() http.HandlerFunc {
 		h.ctx.AuthState.ClearUser(targetUserID)
 		h.ctx.EmitWebhookEvent(r.Context(), webhooks.Event{
 			Type: webhooks.EventSystemUserDeleted,
-			Data: map[string]any{"user_id": targetUserID.String()},
+			Data: webhooks.UserData{User: webhooks.Reference{ID: targetUserID}, Actor: webhooks.Actor(actorID)},
 		})
 
 		w.WriteHeader(http.StatusOK)

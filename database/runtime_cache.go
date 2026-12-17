@@ -1,17 +1,16 @@
 package database
 
 import (
-	"maps"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
-	lru "github.com/hashicorp/golang-lru/v2/expirable"
 	"golang.org/x/sync/singleflight"
 
 	"hitkeep/api"
 	"hitkeep/auth"
+	"hitkeep/internal/ttlcache"
 )
 
 const (
@@ -23,9 +22,6 @@ const (
 
 	instanceRoleCacheSize = 8192
 	instanceRoleTTL       = 30 * time.Second
-
-	siteRoleCacheSize = 16384
-	siteRoleTTL       = 30 * time.Second
 
 	siteTenantCacheSize = 16384
 	siteTenantTTL       = 30 * time.Second
@@ -77,64 +73,51 @@ type apiClientAuthCacheEntry struct {
 
 type runtimeCache struct {
 	passwordResetMu         sync.Mutex
-	passwordResetsByToken   *lru.LRU[string, passwordResetEntry]
-	passwordResetTokenIndex *lru.LRU[string, string]
+	passwordResetsByToken   *ttlcache.Cache[string, passwordResetEntry]
+	passwordResetTokenIndex *ttlcache.Cache[string, string]
 
 	apiClientAuthMu        sync.Mutex
-	apiClientAuthByToken   *lru.LRU[string, apiClientAuthCacheEntry]
-	apiClientTokenByClient *lru.LRU[uuid.UUID, string]
+	apiClientAuthByToken   *ttlcache.Cache[string, apiClientAuthCacheEntry]
+	apiClientTokenByClient *ttlcache.Cache[uuid.UUID, string]
 
-	instanceRoles *lru.LRU[uuid.UUID, auth.InstanceRole]
+	instanceRoles *ttlcache.Cache[uuid.UUID, auth.InstanceRole]
 
-	siteRolesMu sync.Mutex
-	siteRoles   *lru.LRU[uuid.UUID, map[uuid.UUID]auth.SiteRole]
-
-	siteTenantIDs *lru.LRU[uuid.UUID, uuid.UUID]
+	siteTenantMu  sync.RWMutex
+	siteTenantIDs *ttlcache.Cache[uuid.UUID, uuid.UUID]
 	siteTenantSF  singleflight.Group
 
 	// A nil value is a cached negative lookup.
-	sitesByDomain *lru.LRU[string, *api.Site]
+	sitesByDomain *ttlcache.Cache[string, *api.Site]
 	siteDomainSF  singleflight.Group
 
 	// A nil value is a cached negative lookup.
-	customTrackingByHost *lru.LRU[string, *api.CustomTrackingDomain]
+	customTrackingByHost *ttlcache.Cache[string, *api.CustomTrackingDomain]
 	customTrackingSF     singleflight.Group
 
 	webhookSubscribersMu sync.RWMutex
-	webhookSubscribers   *lru.LRU[webhookSubscriberCacheKey, bool]
+	webhookSubscribers   *ttlcache.Cache[webhookSubscriberCacheKey, bool]
 	webhookSubscribersSF singleflight.Group
 
-	cloudConversionMilestones *lru.LRU[string, bool]
+	cloudConversionMilestones *ttlcache.Cache[string, bool]
 }
 
 func newRuntimeCache() *runtimeCache {
 	return &runtimeCache{
-		passwordResetsByToken:     lru.NewLRU[string, passwordResetEntry](passwordResetCacheSize, nil, passwordResetTTL),
-		passwordResetTokenIndex:   lru.NewLRU[string, string](passwordResetCacheSize, nil, passwordResetTTL),
-		apiClientAuthByToken:      lru.NewLRU[string, apiClientAuthCacheEntry](apiClientAuthCacheSize, nil, apiClientAuthTTL),
-		apiClientTokenByClient:    lru.NewLRU[uuid.UUID, string](apiClientAuthCacheSize, nil, apiClientAuthTTL),
-		instanceRoles:             lru.NewLRU[uuid.UUID, auth.InstanceRole](instanceRoleCacheSize, nil, instanceRoleTTL),
-		siteRoles:                 lru.NewLRU[uuid.UUID, map[uuid.UUID]auth.SiteRole](siteRoleCacheSize, nil, siteRoleTTL),
-		siteTenantIDs:             lru.NewLRU[uuid.UUID, uuid.UUID](siteTenantCacheSize, nil, siteTenantTTL),
-		sitesByDomain:             lru.NewLRU[string, *api.Site](siteDomainCacheSize, nil, siteDomainTTL),
-		customTrackingByHost:      lru.NewLRU[string, *api.CustomTrackingDomain](customTrackingDomainCacheSize, nil, customTrackingDomainTTL),
-		webhookSubscribers:        lru.NewLRU[webhookSubscriberCacheKey, bool](webhookSubscriberCacheSize, nil, webhookSubscriberTTL),
-		cloudConversionMilestones: lru.NewLRU[string, bool](cloudConversionMilestoneCacheSize, nil, cloudConversionMilestoneTTL),
+		passwordResetsByToken:     ttlcache.New[string, passwordResetEntry](passwordResetCacheSize, passwordResetTTL),
+		passwordResetTokenIndex:   ttlcache.New[string, string](passwordResetCacheSize, passwordResetTTL),
+		apiClientAuthByToken:      ttlcache.New[string, apiClientAuthCacheEntry](apiClientAuthCacheSize, apiClientAuthTTL),
+		apiClientTokenByClient:    ttlcache.New[uuid.UUID, string](apiClientAuthCacheSize, apiClientAuthTTL),
+		instanceRoles:             ttlcache.New[uuid.UUID, auth.InstanceRole](instanceRoleCacheSize, instanceRoleTTL),
+		siteTenantIDs:             ttlcache.New[uuid.UUID, uuid.UUID](siteTenantCacheSize, siteTenantTTL),
+		sitesByDomain:             ttlcache.New[string, *api.Site](siteDomainCacheSize, siteDomainTTL),
+		customTrackingByHost:      ttlcache.New[string, *api.CustomTrackingDomain](customTrackingDomainCacheSize, customTrackingDomainTTL),
+		webhookSubscribers:        ttlcache.New[webhookSubscriberCacheKey, bool](webhookSubscriberCacheSize, webhookSubscriberTTL),
+		cloudConversionMilestones: ttlcache.New[string, bool](cloudConversionMilestoneCacheSize, cloudConversionMilestoneTTL),
 	}
 }
 
 func normalizeEmailCacheKey(email string) string {
 	return strings.ToLower(strings.TrimSpace(email))
-}
-
-func cloneSiteRoleMap(input map[uuid.UUID]auth.SiteRole) map[uuid.UUID]auth.SiteRole {
-	if len(input) == 0 {
-		return map[uuid.UUID]auth.SiteRole{}
-	}
-
-	cloned := make(map[uuid.UUID]auth.SiteRole, len(input))
-	maps.Copy(cloned, input)
-	return cloned
 }
 
 func (s *Store) storePasswordResetToken(email, token string, expiresAt time.Time) {
@@ -273,69 +256,6 @@ func (s *Store) invalidateInstanceRole(userID uuid.UUID) {
 	s.runtime.instanceRoles.Remove(userID)
 }
 
-func (s *Store) getCachedSiteRole(userID, siteID uuid.UUID) (auth.SiteRole, bool) {
-	if s == nil || s.runtime == nil || userID == uuid.Nil || siteID == uuid.Nil {
-		return "", false
-	}
-
-	s.runtime.siteRolesMu.Lock()
-	defer s.runtime.siteRolesMu.Unlock()
-
-	rolesBySite, ok := s.runtime.siteRoles.Get(userID)
-	if !ok {
-		return "", false
-	}
-	role, ok := rolesBySite[siteID]
-	return role, ok
-}
-
-func (s *Store) cacheSiteRole(userID, siteID uuid.UUID, role auth.SiteRole) {
-	if s == nil || s.runtime == nil || userID == uuid.Nil || siteID == uuid.Nil {
-		return
-	}
-
-	s.runtime.siteRolesMu.Lock()
-	defer s.runtime.siteRolesMu.Unlock()
-
-	rolesBySite, _ := s.runtime.siteRoles.Peek(userID)
-	cloned := cloneSiteRoleMap(rolesBySite)
-	cloned[siteID] = role
-	s.runtime.siteRoles.Add(userID, cloned)
-}
-
-func (s *Store) invalidateSiteRole(userID, siteID uuid.UUID) {
-	if s == nil || s.runtime == nil || userID == uuid.Nil || siteID == uuid.Nil {
-		return
-	}
-
-	s.runtime.siteRolesMu.Lock()
-	defer s.runtime.siteRolesMu.Unlock()
-
-	rolesBySite, ok := s.runtime.siteRoles.Peek(userID)
-	if !ok {
-		return
-	}
-
-	cloned := cloneSiteRoleMap(rolesBySite)
-	delete(cloned, siteID)
-	if len(cloned) == 0 {
-		s.runtime.siteRoles.Remove(userID)
-		return
-	}
-	s.runtime.siteRoles.Add(userID, cloned)
-}
-
-func (s *Store) invalidateAllSiteRolesForUser(userID uuid.UUID) {
-	if s == nil || s.runtime == nil || userID == uuid.Nil {
-		return
-	}
-
-	s.runtime.siteRolesMu.Lock()
-	defer s.runtime.siteRolesMu.Unlock()
-
-	s.runtime.siteRoles.Remove(userID)
-}
-
 func (s *Store) getCachedSiteTenantID(siteID uuid.UUID) (uuid.UUID, bool) {
 	if s == nil || s.runtime == nil || siteID == uuid.Nil {
 		return uuid.Nil, false
@@ -354,6 +274,8 @@ func (s *Store) invalidateSiteTenantID(siteID uuid.UUID) {
 	if s == nil || s.runtime == nil || siteID == uuid.Nil {
 		return
 	}
+	s.runtime.siteTenantMu.Lock()
+	defer s.runtime.siteTenantMu.Unlock()
 	s.runtime.siteTenantIDs.Remove(siteID)
 }
 

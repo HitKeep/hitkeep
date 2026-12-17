@@ -7,6 +7,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/google/uuid"
 
 	"hitkeep/api"
+	"hitkeep/exportfmt"
 )
 
 var hitAppenderColumns = []string{
@@ -121,32 +123,25 @@ func (s *Store) availableHitAppenderColumns(ctx context.Context) ([]string, []hi
 }
 
 func (s *Store) queryAvailableHitAppenderColumns(ctx context.Context) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT column_name
-		FROM information_schema.columns
-		WHERE table_name = 'hits'
-			AND table_schema NOT IN ('information_schema', 'pg_catalog')
-	`)
+	// Resolve the same table as the appender. Scanning information_schema
+	// would include hits columns from every attached tenant.
+	rows, err := s.db.QueryContext(ctx, "SELECT * FROM hits LIMIT 0")
 	if err != nil {
 		return nil, fmt.Errorf("list hit columns: %w", err)
 	}
 	defer rows.Close()
 
-	existing := map[string]struct{}{}
-	for rows.Next() {
-		var column string
-		if err := rows.Scan(&column); err != nil {
-			return nil, fmt.Errorf("scan hit column: %w", err)
-		}
-		existing[column] = struct{}{}
+	existing, err := rows.Columns()
+	if err != nil {
+		return nil, fmt.Errorf("read hit columns: %w", err)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read hit columns: %w", err)
+		return nil, fmt.Errorf("list hit columns: %w", err)
 	}
 
 	columns := make([]string, 0, len(hitAppenderColumns))
 	for _, column := range hitAppenderColumns {
-		if _, ok := existing[column]; ok {
+		if slices.Contains(existing, column) {
 			columns = append(columns, column)
 		}
 	}
@@ -254,26 +249,10 @@ func (s *Store) createHitsBulk(ctx context.Context, hits []*api.Hit, skipDirtyBu
 
 // GetHits returns paginated, sorted, and filtered hits.
 func (s *Store) GetHits(ctx context.Context, params api.HitQueryParams) (*api.PaginatedHits, error) {
-	// Authorization is handled by the handler middleware (SitePerm/RequirePermission).
-	// This query runs against the tenant-specific analytics DB which has no sites table.
-	baseQuery := `
-		FROM hits h
-		WHERE h.site_id = ?
-		  AND h.timestamp >= ?
-		  AND h.timestamp <= ?
-	`
-	args := []any{params.SiteID, params.Start, params.End}
-
-	filterSQL, filterArgs := buildHitFilters(params.Filters, "h")
-	baseQuery += filterSQL
-	args = append(args, filterArgs...)
-	cohortSQL, cohortArgs, err := s.buildHitSessionFilter(ctx, params, "h")
+	baseQuery, args, err := s.buildHitScope(ctx, params)
 	if err != nil {
 		return nil, err
 	}
-	baseQuery += cohortSQL
-	args = append(args, cohortArgs...)
-
 	if params.Query != "" {
 		return s.getHitsSingleScan(ctx, baseQuery, args, params)
 	}
@@ -332,21 +311,7 @@ func (s *Store) GetHits(ctx context.Context, params api.HitQueryParams) (*api.Pa
 // only (rowid, sort_key) to compute total count and top-N pagination, then
 // late-materializes full hit columns only for the returned page rows.
 func (s *Store) getHitsSingleScan(ctx context.Context, baseQuery string, args []any, params api.HitQueryParams) (*api.PaginatedHits, error) {
-	baseQuery += ` AND (
-		h.path ILIKE ?
-		OR h.hostname ILIKE ?
-		OR h.referrer ILIKE ?
-		OR h.user_agent ILIKE ?
-		OR h.utm_source ILIKE ?
-		OR h.utm_medium ILIKE ?
-		OR h.utm_campaign ILIKE ?
-		OR h.utm_term ILIKE ?
-		OR h.utm_content ILIKE ?
-		OR CAST(h.qr_code_id AS VARCHAR) ILIKE ?
-	)`
-	wildcard := "%" + params.Query + "%"
-	args = append(args, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, params.Limit, params.Offset)
-
+	args = append(args, params.Limit, params.Offset)
 	sortCol := hitSortColumn(params.SortField)
 	sortDir := hitSortDirection(params.SortOrder)
 	//nolint:gosec // baseQuery, sortCol, and sortDir are built from fixed allowlists with bound parameters.
@@ -448,7 +413,7 @@ func (s *Store) ExportHitsCSV(ctx context.Context, params api.HitQueryParams, w 
 		return err
 	}
 
-	rows, err := s.db.QueryContext(ctx, selectQuery, args...)
+	rows, err := s.db.QueryContext(ctx, exportfmt.SpreadsheetQuery(selectQuery), args...)
 	if err != nil {
 		return fmt.Errorf("failed to query hits for export: %w", err)
 	}
@@ -589,7 +554,7 @@ func (s *Store) ExportHitsFile(ctx context.Context, params api.HitQueryParams, f
 	if err != nil {
 		return "", err
 	}
-	filename, err := s.exportQueryToTempFile(ctx, "hitkeep_hits_", "hitkeep_hits_", selectQuery, args, format)
+	filename, err := s.exportQueryToTempFile(ctx, "hitkeep_hits_", selectQuery, args, format)
 	if err != nil {
 		return "", fmt.Errorf("failed to export hits: %w", err)
 	}
@@ -628,9 +593,8 @@ func nullUUID(value uuid.NullUUID) string {
 	return ""
 }
 
-func (s *Store) buildHitExportQuery(ctx context.Context, params api.HitQueryParams) (string, []any, error) {
+func (s *Store) buildHitScope(ctx context.Context, params api.HitQueryParams) (string, []any, error) {
 	// Authorization is handled by the handler middleware (SitePerm/RequirePermission).
-	// This query runs against the tenant-specific analytics DB which has no sites table.
 	baseQuery := `
 		FROM hits h
 		WHERE h.site_id = ?
@@ -666,7 +630,15 @@ func (s *Store) buildHitExportQuery(ctx context.Context, params api.HitQueryPara
 		args = append(args, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard)
 	}
 
-	baseQuery += " ORDER BY h.timestamp DESC"
+	return baseQuery, args, nil
+}
+
+func (s *Store) buildHitExportQuery(ctx context.Context, params api.HitQueryParams) (string, []any, error) {
+	baseQuery, args, err := s.buildHitScope(ctx, params)
+	if err != nil {
+		return "", nil, err
+	}
+	baseQuery += fmt.Sprintf(" ORDER BY %s %s", hitSortColumn(params.SortField), hitSortDirection(params.SortOrder))
 
 	//nolint:gosec // baseQuery is built from fixed allowlists and parameter placeholders
 	selectQuery := `

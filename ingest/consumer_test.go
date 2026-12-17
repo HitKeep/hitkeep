@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/nsqio/go-nsq"
+	"github.com/nsqio/nsq/nsqd"
 
 	"hitkeep/api"
 	"hitkeep/database"
@@ -36,19 +38,33 @@ func TestGoalConversionEventsAreStableAndPrivacySafe(t *testing.T) {
 		{ID: uuid.New(), SiteID: siteID, Name: "Other", Type: "event", Value: "other"},
 	}
 
-	first := goalConversionEvents(goals, sourceID, siteID, "event", "signup", occurredAt)
-	second := goalConversionEvents(goals, sourceID, siteID, "event", "signup", occurredAt)
+	event := &api.Event{ID: sourceID, SiteID: siteID, SessionID: uuid.New(), Name: "signup", Timestamp: occurredAt, Properties: map[string]any{"plan": "pro"}, TrackerSource: "private"}
+	source := goalConversionSource{event: event, id: sourceID, siteID: siteID, sourceType: "event", value: "signup", occurredAt: occurredAt}
+	first := goalConversionEvents(goals, source)
+	second := goalConversionEvents(goals, source)
 	if len(first) != 1 || len(second) != 1 {
 		t.Fatalf("expected one goal conversion, got first=%+v second=%+v", first, second)
 	}
 	if first[0].Type != webhooks.EventGoalConverted || first[0].ID == uuid.Nil || first[0].ID != second[0].ID {
 		t.Fatalf("expected stable goal.converted event ID, got first=%+v second=%+v", first[0], second[0])
 	}
-	if first[0].Data["goal_id"] != goalID.String() || first[0].Data["goal_name"] != "Signup" {
-		t.Fatalf("unexpected conversion summary: %+v", first[0].Data)
+	data := first[0].Data.(webhooks.ConversionData)
+	if data.Goal.ID != goalID || data.Goal.Name != "Signup" || data.Actor != nil || !first[0].OccurredAt.Equal(occurredAt) {
+		t.Fatalf("unexpected conversion: %+v", first[0])
 	}
-	if _, ok := first[0].Data["properties"]; ok {
-		t.Fatalf("conversion payload must not contain raw event properties: %+v", first[0].Data)
+	if got := data.Source.(webhooks.EventSource); got.Properties["plan"] != "pro" || got.SessionID != event.SessionID {
+		t.Fatalf("missing event context: %+v", got)
+	}
+	event.Properties = nil
+	if source.snapshot().(webhooks.EventSource).Properties == nil {
+		t.Fatal("absent properties must encode as an object")
+	}
+	private, campaign := "private", "winter"
+	hit := &api.Hit{ID: sourceID, SessionID: event.SessionID, Timestamp: occurredAt, Path: "/checkout", UTMCampaign: &campaign, UserAgent: &private, Language: &private, CountryCode: &private, QRCodeID: &sourceID, TrackerSource: private}
+	pageview := goalConversionSource{hit: hit}.snapshot()
+	body, err := json.Marshal(pageview)
+	if err != nil || !strings.Contains(string(body), `"utm_campaign":"winter"`) || !strings.Contains(string(body), `"path":"/checkout"`) || strings.Contains(string(body), "private") || strings.Contains(string(body), "qr_code_id") {
+		t.Fatalf("unexpected pageview: %s, %v", body, err)
 	}
 }
 
@@ -115,11 +131,11 @@ func TestConsumerRetryAfterConversionOutboxFailureDoesNotDuplicateSourceEvent(t 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := consumer.handleEvent(newConsumerTestMessage(body)); err != nil {
-		t.Fatal(err)
+	if err := deliverAndWait(consumer.handleEvent, nsq.NewMessage(nsq.MessageID{}, body)); !errors.Is(err, errRequeued) {
+		t.Fatalf("outbox failure should requeue delivery, got %v", err)
 	}
 	emitter.err = nil
-	if err := consumer.handleEvent(newConsumerTestMessage(body)); err != nil {
+	if err := deliverAndWait(consumer.handleEvent, nsq.NewMessage(nsq.MessageID{}, body)); err != nil {
 		t.Fatal(err)
 	}
 	var count int
@@ -189,11 +205,11 @@ func TestStoreBatcherFlushesByStore(t *testing.T) {
 
 		results := make([]<-chan error, 0, 3)
 		for _, item := range []batchItem[*api.Hit]{
-			{store: storeA, siteID: uuid.New(), value: &api.Hit{Path: "/pricing"}},
-			{store: storeA, siteID: uuid.New(), value: &api.Hit{Path: "/signup"}},
-			{store: storeB, siteID: uuid.New(), value: &api.Hit{Path: "/docs"}},
+			{store: storeA, value: &api.Hit{Path: "/pricing"}},
+			{store: storeA, value: &api.Hit{Path: "/signup"}},
+			{store: storeB, value: &api.Hit{Path: "/docs"}},
 		} {
-			result, err := batcher.Enqueue(item)
+			result, err := batcher.enqueueWithResult(item)
 			if err != nil {
 				t.Fatalf("enqueue: %v", err)
 			}
@@ -223,10 +239,9 @@ func TestStoreBatcherFlushesOnIntervalAndPropagatesError(t *testing.T) {
 		})
 		defer batcher.Stop()
 
-		result, err := batcher.Enqueue(batchItem[*api.Event]{
-			store:  &database.Store{},
-			siteID: uuid.New(),
-			value:  &api.Event{Name: "signup"},
+		result, err := batcher.enqueueWithResult(batchItem[*api.Event]{
+			store: &database.Store{},
+			value: &api.Event{Name: "signup"},
 		})
 		if err != nil {
 			t.Fatalf("enqueue: %v", err)
@@ -263,11 +278,11 @@ func TestStoreBatcherFlushesStoresConcurrentlyAndCoalesces(t *testing.T) {
 		})
 		defer batcher.Stop()
 
-		resA1, err := batcher.Enqueue(batchItem[*api.Hit]{store: storeA, siteID: uuid.New(), value: &api.Hit{Path: "/a1"}})
+		resA1, err := batcher.enqueueWithResult(batchItem[*api.Hit]{store: storeA, value: &api.Hit{Path: "/a1"}})
 		if err != nil {
 			t.Fatalf("enqueue a1: %v", err)
 		}
-		resB1, err := batcher.Enqueue(batchItem[*api.Hit]{store: storeB, siteID: uuid.New(), value: &api.Hit{Path: "/b1"}})
+		resB1, err := batcher.enqueueWithResult(batchItem[*api.Hit]{store: storeB, value: &api.Hit{Path: "/b1"}})
 		if err != nil {
 			t.Fatalf("enqueue b1: %v", err)
 		}
@@ -283,7 +298,7 @@ func TestStoreBatcherFlushesStoresConcurrentlyAndCoalesces(t *testing.T) {
 		// they must coalesce into a single follow-up persist call.
 		var pendingA []<-chan error
 		for i := range 4 {
-			res, err := batcher.Enqueue(batchItem[*api.Hit]{store: storeA, siteID: uuid.New(), value: &api.Hit{Path: "/coalesce"}})
+			res, err := batcher.enqueueWithResult(batchItem[*api.Hit]{store: storeA, value: &api.Hit{Path: "/coalesce"}})
 			if err != nil {
 				t.Fatalf("enqueue coalesce %d: %v", i, err)
 			}
@@ -306,6 +321,51 @@ func TestStoreBatcherFlushesStoresConcurrentlyAndCoalesces(t *testing.T) {
 		mu.Unlock()
 		if len(got) != 2 || got[0] != 1 || got[1] != 4 {
 			t.Fatalf("expected storeA batches [1 4] via coalescing, got %v", got)
+		}
+	})
+}
+
+func TestHitBatcherCoalescesWhileWaitingForWriter(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		waiting := &database.Store{}
+		var batches []int
+		batcher := newStoreBatcher("hit", testBatchLogger(), 1, time.Hour, time.Second, func(store *database.Store, _ context.Context, hits []int) error {
+			if store != waiting {
+				<-release
+			} else {
+				batches = append(batches, len(hits))
+			}
+			return nil
+		})
+		var results []<-chan error
+		enqueue := func(store *database.Store) {
+			result, err := batcher.enqueueWithResult(batchItem[int]{store: store})
+			if err != nil {
+				t.Fatal(err)
+			}
+			results = append(results, result)
+		}
+		for range hitStoreWriters {
+			enqueue(&database.Store{})
+		}
+		synctest.Wait()
+		for range 3 {
+			enqueue(waiting)
+			synctest.Wait()
+		}
+		if len(batches) != 0 {
+			t.Error("waiting store started before a writer was available")
+		}
+		close(release)
+		batcher.Stop()
+		for _, result := range results {
+			if err := <-result; err != nil {
+				t.Fatal(err)
+			}
+		}
+		if len(batches) != 1 || batches[0] != 3 {
+			t.Fatalf("expected one batch of 3, got %v", batches)
 		}
 	})
 }
@@ -340,10 +400,10 @@ func TestConsumerPersistsHitCanonicalTimestampFromMessage(t *testing.T) {
 
 	consumer := NewConsumer(mgr, testBatchLogger(), slog.LevelWarn, nil)
 	t.Cleanup(consumer.Stop)
-	if err := consumer.handleHit(newConsumerTestMessage(body)); err != nil {
+	if err := deliverAndWait(consumer.handleHit, nsq.NewMessage(nsq.MessageID{}, body)); err != nil {
 		t.Fatalf("handleHit: %v", err)
 	}
-	if err := consumer.handleHit(newConsumerTestMessage(body)); err != nil {
+	if err := deliverAndWait(consumer.handleHit, nsq.NewMessage(nsq.MessageID{}, body)); err != nil {
 		t.Fatalf("handleHit: %v", err)
 	}
 
@@ -394,7 +454,7 @@ func TestConsumerPersistsEventCanonicalTimestampFromMessage(t *testing.T) {
 
 	consumer := NewConsumer(mgr, testBatchLogger(), slog.LevelWarn, nil)
 	t.Cleanup(consumer.Stop)
-	if err := consumer.handleEvent(newConsumerTestMessage(body)); err != nil {
+	if err := deliverAndWait(consumer.handleEvent, nsq.NewMessage(nsq.MessageID{}, body)); err != nil {
 		t.Fatalf("handleEvent: %v", err)
 	}
 
@@ -450,7 +510,7 @@ func TestConsumerPublishesRealtimeAfterPersistingEvents(t *testing.T) {
 
 	consumer := NewConsumer(mgr, testBatchLogger(), slog.LevelWarn, broker)
 	t.Cleanup(consumer.Stop)
-	if err := consumer.handleEvent(newConsumerTestMessage(body)); err != nil {
+	if err := deliverAndWait(consumer.handleEvent, nsq.NewMessage(nsq.MessageID{}, body)); err != nil {
 		t.Fatalf("handleEvent: %v", err)
 	}
 
@@ -503,10 +563,10 @@ func TestConsumerPersistsWebVitalCanonicalTimestampFromMessage(t *testing.T) {
 
 	consumer := NewConsumer(mgr, testBatchLogger(), slog.LevelWarn, nil)
 	t.Cleanup(consumer.Stop)
-	if err := consumer.handleWebVital(newConsumerTestMessage(body)); err != nil {
+	if err := deliverAndWait(consumer.handleWebVital, nsq.NewMessage(nsq.MessageID{}, body)); err != nil {
 		t.Fatalf("handleWebVital: %v", err)
 	}
-	if err := consumer.handleWebVital(newConsumerTestMessage(body)); err != nil {
+	if err := deliverAndWait(consumer.handleWebVital, nsq.NewMessage(nsq.MessageID{}, body)); err != nil {
 		t.Fatalf("handleWebVital: %v", err)
 	}
 
@@ -568,15 +628,13 @@ func TestConsumerFirstAttemptAndRedeliveryDeduplication(t *testing.T) {
 
 	firstMsg := nsq.NewMessage(msgID, body)
 	firstMsg.Attempts = 1
-	firstMsg.Delegate = noopMessageDelegate{}
-	if err := consumer.handleHit(firstMsg); err != nil {
+	if err := deliverAndWait(consumer.handleHit, firstMsg); err != nil {
 		t.Fatalf("first attempt: %v", err)
 	}
 
 	retryMsg := nsq.NewMessage(msgID, body)
 	retryMsg.Attempts = 2
-	retryMsg.Delegate = noopMessageDelegate{}
-	if err := consumer.handleHit(retryMsg); err != nil {
+	if err := deliverAndWait(consumer.handleHit, retryMsg); err != nil {
 		t.Fatalf("retry attempt: %v", err)
 	}
 
@@ -586,30 +644,165 @@ func TestConsumerFirstAttemptAndRedeliveryDeduplication(t *testing.T) {
 	}
 }
 
-type noopMessageDelegate struct{}
+func TestQueuedHitFollowsTransferWithoutUsingRetryBudget(t *testing.T) {
+	ctx := t.Context()
+	store := setupConsumerStore(t)
+	mgr := database.NewTenantStoreManager(store, t.TempDir())
+	t.Cleanup(func() { _ = mgr.Close() })
+	userID, err := store.CreateUser(ctx, "transfer@example.com", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, err := store.CreateSite(ctx, userID, "transfer.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, err := store.GetSiteTenantID(ctx, site.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	to := uuid.New()
+	if err := store.Exec(ctx, "INSERT INTO tenants (id, name, is_default, created_at) VALUES (?, 'Destination', FALSE, now())", to); err != nil {
+		t.Fatal(err)
+	}
 
-func (noopMessageDelegate) OnFinish(*nsq.Message) {}
+	opts := nsqd.NewOptions()
+	opts.DataPath = t.TempDir()
+	opts.TCPAddress, opts.HTTPAddress = "127.0.0.1:0", "127.0.0.1:0"
+	opts.MemQueueSize = 0
+	broker, err := nsqd.New(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(broker.Exit)
+	go func() {
+		if err := broker.Main(); err != nil {
+			t.Errorf("serve NSQ: %v", err)
+		}
+	}()
+	consumer := NewConsumer(mgr, testBatchLogger(), slog.LevelWarn, nil)
+	consumer.SetEmbeddedProducer(&EmbeddedProducer{Broker: broker, MaxMsgSize: opts.MaxMsgSize})
+	t.Cleanup(consumer.Stop)
+	reader, err := nsq.NewConsumer("hits", "db-writer", newIngestConsumerConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader.SetLogger(nil, nsq.LogLevelError)
+	delivered := make(chan *nsq.Message, 2)
+	reader.AddHandler(nsq.HandlerFunc(func(m *nsq.Message) error {
+		if m.Attempts == 4 {
+			m.RequeueWithoutBackoff(0) // The first database write after transfer fails.
+		}
+		delivered <- m
+		return nil
+	}))
+	t.Cleanup(func() { reader.Stop(); <-reader.StopChan })
+	if err := reader.ConnectToNSQD(broker.RealTCPAddr().String()); err != nil {
+		t.Fatal(err)
+	}
 
-func (noopMessageDelegate) OnRequeue(*nsq.Message, time.Duration, bool) {}
+	hit := &api.Hit{
+		SiteID: site.ID, SessionID: uuid.New(), PageID: uuid.New(), TrackerSource: "web",
+		Timestamp: time.Now().UTC().Truncate(time.Microsecond), Path: "/moved",
+	}
+	body, err := json.Marshal(NewHitMessage(hit))
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := nsq.NewMessage(nsq.MessageID{1}, body)
+	original.Attempts = 4
+	done := make(testDelivery, 1)
+	original.Delegate = done
+	// Resolve to the source, then hold both writers until cleanup commits.
+	writers := consumer.hitBatcher.writers
+	for range cap(writers) {
+		writers <- struct{}{}
+	}
+	err = consumer.handleHit(original)
+	if err == nil {
+		err = mgr.TransferSite(ctx, site.ID, to,
+			database.AuditEntryParams{TeamID: from, Action: "site.transferred_out", TargetType: "site", TargetID: site.ID.String(), Outcome: "success"},
+			database.AuditEntryParams{TeamID: to, Action: "site.transferred_in", TargetType: "site", TargetID: site.ID.String(), Outcome: "success"},
+		)
+	}
+	for range cap(writers) {
+		<-writers
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("source did not finish after deferral")
+	}
+	expectedID := uuid.NewSHA1(site.ID, []byte("hit:"+string(original.ID[:])))
+	for _, attempt := range []uint16{4, 5} {
+		select {
+		case m := <-delivered:
+			var got api.Hit
+			if m.Attempts != attempt || m.Timestamp != original.Timestamp || decodeMessage(m.Body, &got) != nil ||
+				got.ID != expectedID || !got.Timestamp.Equal(hit.Timestamp) || got.TrackerSource != hit.TrackerSource {
+				t.Fatalf("incorrect deferred delivery on attempt %d: attempts=%d, hit=%+v", attempt, m.Attempts, got)
+			}
+			if attempt == 5 {
+				retry := nsq.NewMessage(m.ID, m.Body)
+				retry.Attempts = attempt
+				if err := deliverAndWait(consumer.handleHit, retry); err != nil {
+					t.Fatal(err)
+				}
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("missing deferred attempt %d", attempt)
+		}
+	}
+	dest, err := mgr.ForTenant(ctx, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for db, want := range map[*database.Store]int{store: 0, dest: 1} {
+		var got int
+		if err := db.DB().QueryRowContext(ctx, "SELECT count(*) FROM hits WHERE id = ?", expectedID).Scan(&got); err != nil || got != want {
+			t.Fatalf("hit count = %d, want %d: %v", got, want, err)
+		}
+	}
+}
 
-func (noopMessageDelegate) OnTouch(*nsq.Message) {}
+var errRequeued = errors.New("message requeued")
 
-func newConsumerTestMessage(body []byte) *nsq.Message {
-	msg := nsq.NewMessage(nsq.MessageID{}, body)
-	msg.Delegate = noopMessageDelegate{}
-	return msg
+type testDelivery chan error
+
+func (d testDelivery) OnFinish(*nsq.Message)                       { d <- nil }
+func (d testDelivery) OnRequeue(*nsq.Message, time.Duration, bool) { d <- errRequeued }
+func (d testDelivery) OnTouch(*nsq.Message)                        {}
+
+func deliverAndWait(handler nsq.HandlerFunc, msg *nsq.Message) error {
+	done := make(testDelivery, 1)
+	msg.Delegate = done
+	if err := handler(msg); err != nil {
+		return err
+	}
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(5 * time.Second):
+		return errors.New("missing queue response")
+	}
 }
 
 // DeliverForTest lets external tests exercise the real handlers without a broker.
 func (c *Consumer) DeliverForTest(topic string, sequence byte, body []byte) error {
-	msg := newConsumerTestMessage(body)
+	msg := nsq.NewMessage(nsq.MessageID{}, body)
 	msg.ID[0] = sequence
 	msg.Attempts = 1
 	switch topic {
 	case "hits":
-		return c.handleHit(msg)
+		return deliverAndWait(c.handleHit, msg)
 	case "events":
-		return c.handleEvent(msg)
+		return deliverAndWait(c.handleEvent, msg)
 	default:
 		return errors.New("unexpected test topic")
 	}

@@ -113,7 +113,7 @@ describe('SeriesChart', () => {
         expect(container.nativeElement.hasAttribute('tabindex')).toBe(false);
     });
 
-    it('renders the ECharts directive instead of the OptimusUI chart element when data exists', () => {
+    it('shows the chart and design toggle when data exists', () => {
         fixture.componentRef.setInput('data', [
             { time: '2026-07-01T00:00:00Z', count: 5 },
             { time: '2026-07-02T00:00:00Z', count: 9 }
@@ -129,7 +129,6 @@ describe('SeriesChart', () => {
 
         expect(fixture.debugElement.query(By.css('[echarts]'))).toBeTruthy();
         expect(fixture.debugElement.query(By.css('app-chart-design-toggle'))).toBeTruthy();
-        expect(fixture.debugElement.query(By.css('p-' + 'chart'))).toBeNull();
     });
 
     it('inspects a date-only series without a comparison and keeps sampled zero distinct from a gap', () => {

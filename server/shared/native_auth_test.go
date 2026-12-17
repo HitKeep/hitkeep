@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"hitkeep/api"
+	"hitkeep/auth"
 	json "hitkeep/jsonapi"
 )
 
@@ -34,7 +35,10 @@ func TestNativeAuthBindingConsumptionAndClearUser(t *testing.T) {
 	if _, ok := s.DecideNativeAuth(request, "other", csrf, id, "security", true, false); ok {
 		t.Fatal("wrong browser approved")
 	}
-	code, ok := s.DecideNativeAuth(request, "browser", csrf, id, "security", true, true)
+	team := uuid.New()
+	session := AuthSessionContext{SSO: &auth.SSOProof{TeamID: team, ConfigVersion: 8}}
+	code, ok := s.DecideNativeAuthForSession(request, "browser", csrf, id, "security", true, true, session)
+	session.SSO.ConfigVersion++
 	if !ok {
 		t.Fatal("approval failed")
 	}
@@ -52,6 +56,9 @@ func TestNativeAuthBindingConsumptionAndClearUser(t *testing.T) {
 	for range 10 {
 		wg.Go(func() {
 			if entry, ok := s.ConsumeNativeAuth(input, "https://example.test/prefix", func(NativeAuthRequest) bool { return true }); ok {
+				if entry.SSO == nil || entry.SSO.TeamID != team || entry.SSO.ConfigVersion != 8 {
+					t.Error("SSO binding not frozen")
+				}
 				if !entry.RememberMe {
 					t.Error("remember choice not frozen")
 				}

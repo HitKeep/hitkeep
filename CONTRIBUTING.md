@@ -4,6 +4,14 @@ Use the repository-owned `./hk` developer CLI for setup, development, builds, an
 
 Repository policy and product invariants live in [`AGENTS.md`](./AGENTS.md). Read it before making a change.
 
+## Issues and AI-assisted contributions
+
+Contributions made with AI agents are welcome. Check for an existing issue first. For a bug, share the smallest reproduction, the affected version and what you observed. For a feature, describe the workflow and the result you need.
+
+Review the diff before opening a pull request. Include the checks you ran, their results and any remaining uncertainty. Use synthetic examples and [report vulnerabilities privately](./SECURITY.md).
+
+The [organization templates](https://github.com/HitKeep/.github/tree/main/.github) cover issues and pull requests across HitKeep.
+
 ## Start in One Command
 
 ```bash
@@ -138,7 +146,7 @@ The cloud image is local-only and cannot be published by `hk`. Local image refer
 
 ## Validate
 
-Use `changed` while iterating, `complete` as the default before declaring work complete, `pr` only for exact CI parity, and `full` for exhaustive self-hosted, cloud, and image coverage:
+Choose one profile based on the change. For a localized fix, pair a focused regression check with the relevant gates from `changed`. Use `complete` for cross-cutting changes or gaps in focused coverage, `pr` for exact CI parity, and `full` for exhaustive self-hosted, cloud, and image coverage. Omitting the profile selects `complete`.
 
 ```bash
 ./hk qa changed
@@ -158,6 +166,8 @@ The PR profile is the CI contract. Workflows resolve their execution groups from
 ## Multiple Worktrees and Agents
 
 Git worktree creation and deletion remain your responsibility. `hk` never creates or deletes a worktree and never runs `git clean`.
+
+Orca worktrees start without installing dependencies. Run setup when diagnostics show the workspace needs it. This keeps research and documentation checkouts small.
 
 ```bash
 ./hk workspace list
@@ -211,6 +221,8 @@ These are normal publishable skill bodies, not generated proxies. Use callable l
 ## Product Assistant Skills
 
 End-user product analytics skills live canonically in [`HitKeep/skills`](https://github.com/HitKeep/skills) (Claude Code marketplace, Codex plugin manifests, `npx skills add HitKeep/skills`, and the zero-dependency Go embed module `github.com/HitKeep/skills`). HitKeep consumes the five transport-neutral procedures and discovery archives directly through `go.mod`.
+
+The production MCP server exposes those same files through the [Skills extension](https://modelcontextprotocol.io/extensions/skills/overview). Keep each manifest consistent with the embedded `SKILL.md` and `references/procedure.md`. Existing prompts remain available for clients without native skill support. Contributor skills stay local.
 
 Installing skills does not grant data access. Use the instance's Assistants page and scoped OAuth or existing API-client setup, then verify the intended client separately. Keep external setup text out of the five transport-neutral procedures embedded by Ask AI.
 
@@ -290,6 +302,7 @@ to a maintainer-controlled branch before release. Only explicitly unselected
 families may skip.
 
 - Keep changes focused and explain the user-visible or maintenance outcome.
+- For API changes, update OpenAPI. For changes to MCP or Ask AI, check read-only access, privacy, structured output and any affected [analytics skills](https://github.com/HitKeep/skills).
 - Add tests at the narrowest useful level, then run the appropriate `hk` QA profile.
 - Describe the documentation impact when public behavior changes. The rendered docs are public, but their source repository is private; maintainers apply website changes that external contributors cannot make directly.
 - Do not include credentials, customer data, private infrastructure details, or private screenshots.

@@ -128,6 +128,18 @@ describe('Explore', () => {
         vi.useRealTimers();
     });
 
+    it('keeps AI volume in one market and clears it on a site switch', async () => {
+        const fixture = TestBed.createComponent(SearchConsoleExplore);
+        await fixture.whenStable();
+        const report = fixture.componentInstance;
+        const volume = { keyword: 'exact query', captured_at: '2026-06-10T12:00:00Z', location_code: 2840, language_code: 'en', ai_search_volume: 900, monthly: [] };
+        report['keywordVolumes'].set([volume, { ...volume, location_code: 2276, language_code: 'de', ai_search_volume: 300 }]);
+        report['selectedMarketKey'].set('2276:de');
+        expect(report['keywordVolumeMap']().get('exact query')?.ai_search_volume).toBe(300);
+        TestBed.inject(SiteService).activeSite.set(null);
+        expect(report['keywordVolumeMap']().size).toBe(0);
+    });
+
     it('moves both ends of the range together using settled Pacific dates', async () => {
         const fixture = TestBed.createComponent(SearchConsoleExplore);
         await fixture.whenStable();
@@ -533,6 +545,14 @@ describe('Explore', () => {
         expect(view.range().from).toBe('2026-05-31');
         expect(sync.resume()).toBe(true);
         expect(sync.inBounds()).toBe(false);
+        sync.start();
+        expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it('shows scheduled Web progress without taking over the worker generation', () => {
+        status.mockReturnValue(of({ ...pending, scheduled: true }));
+        const { sync } = open(true);
+        expect(sync.pending()?.completed_cells).toBe(8);
         sync.start();
         expect(refresh).not.toHaveBeenCalled();
     });

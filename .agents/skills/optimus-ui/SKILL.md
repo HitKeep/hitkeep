@@ -1,11 +1,11 @@
 ---
 name: optimus-ui
-description: "Offline Optimus UI (@openng/optimus-ui v2.1.0) component APIs, templates, pass-through options, CSS classes, and theming tokens. Use for p-* components, p* directives, or @openng/optimus-ui imports."
+description: Local, offline copy of the official Optimus UI (@openng/optimus-ui) documentation — usage examples, full API (props, events, templates), pass-through options, CSS classes and design tokens for all 80+ Angular components, plus the installation, configuration, theming (styled/unstyled), icons, Tailwind, pass-through, accessibility and PrimeNG-migration guides. Use this skill whenever writing, reviewing, debugging or answering questions about Angular code that uses Optimus UI — any `p-*` element or `p*` directive (p-button, p-table, p-select, p-dialog, pTooltip, ...), imports from `@openng/optimus-ui` or `@openng/optimus-ui-themes`, theming/design tokens, or migrating from PrimeNG — and prefer it over fetching optimus.openng.org pages.
 ---
 
 # Optimus UI docs (local copy)
 
-Optimus UI is a community-maintained, MIT-licensed continuation of PrimeNG: 80+ accessible Angular components, targeting Angular v21+. This skill bundles the documentation published at <https://optimus.openng.org/llms/llms.txt> (generated from Optimus UI v2.1.0), so you can read it from disk instead of fetching `https://optimus.openng.org/llms/components/<name>.md` each time.
+Optimus UI is a community-maintained, MIT-licensed continuation of PrimeNG: 80+ accessible Angular components, targeting Angular v21+. This skill bundles the documentation published at <https://optimus.openng.org/llms/llms.txt> (generated from Optimus UI v2.2.1), so you can read it from disk instead of fetching `https://optimus.openng.org/llms/components/<name>.md` each time.
 
 All paths below are relative to this skill's directory (the folder containing this SKILL.md).
 
@@ -38,7 +38,7 @@ Check the guides when in doubt; these are here so simple tasks don't need a look
 
 ## Keeping the docs up to date
 
-These docs are a snapshot of v2.1.0. If the project uses a newer Optimus UI release, or the docs contradict the installed package, offer to update it by running `npx skills update optimus-ui`, or `npx skills add https://optimus.openng.org` (add `-g` for a user-level install) if it was installed another way. Any single page can also be fetched live from `https://optimus.openng.org/llms/components/<name>.md` or `https://optimus.openng.org/llms/pages/<name>.md`, and the whole API as JSON from `https://optimus.openng.org/llms/manifest.json`. For live lookups inside the agent, the `@openng/optimus-ui-mcp` MCP server serves the same data.
+These docs are a snapshot of v2.2.1. If the project uses a newer Optimus UI release, or the docs contradict the installed package, offer to update it by running `npx skills update optimus-ui`, or `npx skills add https://optimus.openng.org` (add `-g` for a user-level install) if it was installed another way. Any single page can also be fetched live from `https://optimus.openng.org/llms/components/<name>.md` or `https://optimus.openng.org/llms/pages/<name>.md`, and the whole API as JSON from `https://optimus.openng.org/llms/manifest.json`. For live lookups inside the agent, the `@openng/optimus-ui-mcp` MCP server serves the same data.
 
 ## Index
 

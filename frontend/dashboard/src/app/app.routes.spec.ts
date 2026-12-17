@@ -30,6 +30,8 @@ describe('routes', () => {
         expect(importExportRoute?.children?.some((route) => route.path === '' && route.pathMatch === 'full' && !!route.canActivate?.length)).toBe(true);
         expect(importExportRoute?.children?.some((route) => route.path === 'import')).toBe(true);
         expect(importExportRoute?.children?.some((route) => route.path === 'export')).toBe(true);
+        expect(importExportRoute?.children?.some((route) => route.path === 'migration')).toBe(true);
+        expect(importExportRoute?.children?.some((route) => route.path === 'activity')).toBe(true);
         expect(children.some((route) => route.path === 'imports')).toBe(false);
     });
 

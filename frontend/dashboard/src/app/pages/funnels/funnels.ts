@@ -1,3 +1,5 @@
+import { ReportExport } from '@components/export-split-button/report-export';
+import { downloadReport, type ReportFileFormat } from '@core/export/report-file';
 import { ChartLoadError } from '@features/analytics/components/chart-load-error';
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -26,6 +28,10 @@ import { HITKEEP_CHART_PALETTE } from '@core/charts/hitkeep-chart-options';
 import { CompactDurationPipe } from '@core/i18n/compact-duration.pipe';
 import { formatCompactDuration, localeForLanguage } from '@core/i18n/duration-format';
 import { injectActiveLang } from '@core/i18n/active-lang';
+import { browserIconUrl } from '@core/i18n/browser-utils';
+import { countryFlagUrl } from '@core/i18n/flag-utils';
+import { SiteFavicon } from '@features/sites/components/site-favicon';
+import { AIAgentIconsService } from '@services/ai-agent-icons.service';
 import { CopyControl } from '@components/copy-control/copy-control';
 import { dialogCancelButton, dialogDangerButton } from '@components/dialog-actions/dialog-actions';
 import { SetupCallout } from '@components/setup-callout/setup-callout';
@@ -56,6 +62,7 @@ import { EmbedService } from '@services/embed.service';
 @Component({
     selector: 'app-funnels',
     imports: [
+        ReportExport,
         ChartLoadError,
         InvalidFilterNotice,
         ReportFilterToolbar,
@@ -70,6 +77,7 @@ import { EmbedService } from '@services/embed.service';
         ProgressBarModule,
         RouterLink,
         SelectModule,
+        SiteFavicon,
         KpiComparisonCards,
         PageState,
         SetupCallout,
@@ -149,6 +157,19 @@ export class Funnels {
         stream: ({ params: { siteId, funnelId, from, to, breakdown, filters } }) => this.analytics.getFunnelStats(siteId, funnelId, from, to, filters.length ? { breakdown, filters } : breakdown ? { breakdown } : undefined)
     });
     protected readonly funnelStats = computed(() => (this.stepReport.hasValue() ? this.stepReport.value() : null));
+    protected exportSteps(format: ReportFileFormat): void {
+        const stats = this.funnelStats();
+        const range = this.reportRange.currentDateRange();
+        if (!stats || !range || this.stepReport.isLoading()) return;
+        downloadReport('funnel-steps', format, [
+            ['funnel', 'from', 'to', 'step', 'name', 'visitors', 'previous_visitors', 'dropoff', 'conversion_percent', 'median_seconds_from_previous', 'median_dwell_seconds'],
+            ...stats.steps.map((step, index) => {
+                const previous = stats.steps[index - 1]?.visitors;
+                return [stats.name, range.from, range.to, index + 1, step.name, step.visitors, previous, step.dropoff, previous ? step.conversion_rate : null, step.median_seconds_from_previous, step.median_dwell_seconds];
+            })
+        ]);
+    }
+
     protected readonly breakdownMatrix = computed(() => {
         const active = this.breakdown();
         const matrix = this.funnelStats()?.breakdown;
@@ -262,14 +283,16 @@ export class Funnels {
         this.funnelSeries().map((point) => ({
             time: point.time,
             entries: point.entries,
-            completions: point.completions
+            completions: point.completions,
+            conversion_percent: point.entries ? (100 * point.completions) / point.entries : null
         }))
     );
     protected comparisonSeriesData = computed<SeriesChartPoint[]>(() =>
         this.comparisonFunnelSeries().map((point) => ({
             time: point.time,
             entries: point.entries,
-            completions: point.completions
+            completions: point.completions,
+            conversion_percent: point.entries ? (100 * point.completions) / point.entries : null
         }))
     );
     protected seriesConfig = computed<SeriesDefinition[]>(() => {
@@ -512,6 +535,26 @@ export class Funnels {
                 }
             });
     }
+    private readonly aiAgentIcons = inject(AIAgentIconsService);
+    protected readonly browserIconUrl = browserIconUrl;
+    protected readonly countryFlagUrl = countryFlagUrl;
+
+    protected segmentFaviconDomain(dimension: FunnelBreakdownDimension | '' | undefined, value: string): string | null {
+        if (!value) return null;
+        if (dimension === 'ai_source') return this.aiAgentIcons.referrerIconHost(value);
+        if (dimension === 'entry_source') {
+            const trimmed = value.trim();
+            if (!trimmed || trimmed.toLowerCase() === 'direct' || trimmed.toLowerCase() === '(direct)' || /\s/.test(trimmed)) return null;
+            try {
+                const host = new URL(trimmed.includes('://') ? trimmed : `https://${trimmed}`).hostname;
+                return host.includes('.') ? host : null;
+            } catch {
+                return null;
+            }
+        }
+        return null;
+    }
+
     protected selectBreakdown(dimension: FunnelBreakdownDimension | '' | null) {
         const next = dimension ?? '';
         this.breakdown.set(next);

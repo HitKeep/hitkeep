@@ -134,7 +134,7 @@
     </form>
 
     @if (dialogError(); as errorKey) {
-    <div class="hk-feedback-message hk-feedback-message--error" role="alert" aria-live="assertive">{{ errorKey | transloco }}</div>
+    <p-message severity="error" styleClass="w-full" role="alert">{{ errorKey | transloco }}</p-message>
     }
 </app-crud-dialog>
 
@@ -149,9 +149,9 @@
     <div settings-card-body class="flex flex-col gap-4">
         <div class="api-client-listing">
             @if (listError(); as errorKey) {
-            <div class="hk-feedback-message hk-feedback-message--error" role="alert" aria-live="assertive">{{ errorKey | transloco }}</div>
+            <p-message severity="error" styleClass="w-full" role="alert">{{ errorKey | transloco }}</p-message>
             } @if (listSuccess(); as successKey) {
-            <div class="hk-feedback-message hk-feedback-message--success" role="status" aria-live="polite">{{ successKey | transloco }}</div>
+            <p-message severity="success" styleClass="w-full" role="status">{{ successKey | transloco }}</p-message>
             } @if (listCreatedToken(); as token) {
             <app-one-time-credential [value]="token" titleKey="settings.apiClients.tokenNotice.title" descriptionKey="settings.apiClients.tokenNotice.description" />
             } @if (isLoading()) {

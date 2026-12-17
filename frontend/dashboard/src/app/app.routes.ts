@@ -402,12 +402,22 @@ export const routes: Routes = [
                     {
                         path: 'import',
                         loadComponent: () => import('@pages/import-export/import/import').then((m) => m.ImportPage),
-                        data: titleData('importExport.import.title', 'site')
+                        data: titleData('importExport.title', 'site')
                     },
                     {
                         path: 'export',
                         loadComponent: () => import('@pages/import-export/import-export-export').then((m) => m.ImportExportExportPage),
-                        data: titleData('importExport.export.title', 'site')
+                        data: titleData('importExport.title', 'site')
+                    },
+                    {
+                        path: 'migration',
+                        loadComponent: () => import('@pages/import-export/migration/migration').then((m) => m.MigrationPage),
+                        data: titleData('importExport.title', 'team')
+                    },
+                    {
+                        path: 'activity',
+                        loadComponent: () => import('@pages/import-export/activity/activity').then((m) => m.ActivityPage),
+                        data: titleData('importExport.title', 'team')
                     }
                 ]
             },

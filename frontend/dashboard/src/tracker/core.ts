@@ -351,7 +351,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
         };
     };
 
-    if (isTrackerBlocked(location.hostname, navigator.userAgent, navigator.doNotTrack, config.collectDnt, config.captureOnLocalhost) || isTrackingOptedOut(win)) {
+    if (navigator.webdriver === true || isTrackerBlocked(location.hostname, navigator.userAgent, navigator.doNotTrack, config.collectDnt, config.captureOnLocalhost) || isTrackingOptedOut(win)) {
         return bindHandle(noop, noop, noop);
     }
 

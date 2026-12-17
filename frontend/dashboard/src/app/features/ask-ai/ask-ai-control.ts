@@ -9,7 +9,7 @@ import { DrawerModule } from '@openng/optimus-ui/drawer';
 import { TextareaModule } from '@openng/optimus-ui/textarea';
 import { MessageModule } from '@openng/optimus-ui/message';
 import { injectActiveLang } from '@core/i18n/active-lang';
-import { buildTakeoutExportFilename } from '@core/export/export-formats';
+import { buildTakeoutExportFilename, DEFAULT_TAKEOUT_EXPORT_FORMAT, TAKEOUT_EXPORT_FORMATS } from '@core/export/export-formats';
 import { AskAIAction, AskAIRequest, AskAIStatus } from '@models/analytics.types';
 import { DOCS_LINKS } from '@core/config/docs-links';
 import { INSTANCE_CAPABILITIES, TEAM_CAPABILITIES } from '@core/access/capabilities';
@@ -312,7 +312,7 @@ export class AskAIControl {
         if (this.runningActionKey()) {
             return;
         }
-        if (action.type !== 'download_export' || !this.isSafeExportTarget(action.target)) {
+        if (action.type !== 'download_export' || !this.isSafeExportTarget(action)) {
             this.feedbackStatus.set({
                 severity: 'error',
                 key: 'askAi.errors.export'
@@ -433,9 +433,10 @@ export class AskAIControl {
         return progress.state === 'failed' ? 'pi pi-exclamation-circle' : 'pi pi-check';
     }
 
-    private isSafeExportTarget(target: string): boolean {
+    private isSafeExportTarget(action: AskAIAction): boolean {
         const site = this.activeSite();
-        return !!site && target.startsWith(`/api/sites/${site.id}/takeout?`);
+        const format = action.format ?? DEFAULT_TAKEOUT_EXPORT_FORMAT;
+        return !!site && TAKEOUT_EXPORT_FORMATS.includes(format) && action.target === `/api/sites/${site.id}/takeout?format=${format}`;
     }
 
     private isSafeNavigationTarget(target: string): boolean {
@@ -576,6 +577,6 @@ export class AskAIControl {
     }
 
     private exportFilename(action: AskAIAction): string {
-        return buildTakeoutExportFilename(this.activeSite()?.domain, 'ask-ai', action.format || 'xlsx');
+        return buildTakeoutExportFilename(this.activeSite()?.domain, 'ask-ai', action.format ?? DEFAULT_TAKEOUT_EXPORT_FORMAT);
     }
 }

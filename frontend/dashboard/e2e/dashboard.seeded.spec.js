@@ -230,7 +230,7 @@ async function collectMetricCardGroupState(page) {
                 title: card.querySelector(".metric-card-group__title")?.textContent?.trim() || "",
                 height: Math.round(rect.height),
                 width: Math.round(rect.width),
-                tabCount: card.querySelectorAll("p-tab").length,
+                tabCount: card.querySelectorAll('[role="tab"]').length,
                 scrollFrameCount: scrollFrames.length,
                 chainedScrollFrameCount: scrollFrames.filter((frame) => getComputedStyle(frame).overscrollBehaviorY === "auto").length,
                 scrollableCount: scrollableShells.length,
@@ -683,7 +683,10 @@ test("ai agents page reports merged activity with per-row provenance", async ({ 
 
     // GPTBot arrives through both feeds, so its row states where the count came from.
     const agentsPanel = await expectSeededMetricValue(page, "AI agents", SEEDED_AI_AGENT_RE);
-    await expect(agentsPanel.locator(".metric-list__provenance").filter({ hasText: SEEDED_AI_PROVENANCE_RE }).first()).toBeVisible();
+    const badge = agentsPanel.getByRole("button", { name: SEEDED_AI_AGENT_RE }).locator(".metric-list__provenance");
+    await expect(badge).toBeVisible();
+    await expect(badge).toHaveText(/^\+[\d,.]+ logs$/);
+    await expect(badge).toHaveAttribute("title", SEEDED_AI_PROVENANCE_RE);
 });
 
 test("ai agents page filters by a crawled page from the merged breakdown", async ({ page }) => {

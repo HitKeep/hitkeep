@@ -1,20 +1,33 @@
-<p-card data-testid="traffic-records-card">
-    <div class="mb-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+@if (framed()) {
+<p-card styleClass="hk-card" data-testid="traffic-records-card">
+    <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div class="min-w-0">
-            <h2 class="text-lg font-semibold">{{ titleKey() | transloco }}</h2>
+            <h2 class="hk-chart-heading mb-0">{{ titleKey() | transloco }}</h2>
             @if (descriptionKey()) {
             <p class="mt-1 text-sm text-muted-color">{{ descriptionKey()! | transloco }}</p>
             }
         </div>
-        @if (enabled()) {
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
-            @if (showExport()) {
-            <app-export-split-button [isExporting]="isExporting()" [disabled]="!exportUrl() || isExporting()" (export)="exportTraffic($event)" />
-            }
-        </div>
+        @if (enabled() && showExport()) {
+        <app-export-split-button [isExporting]="isExporting()" [disabled]="!exportUrl() || isExporting()" (export)="exportTraffic($event)" />
         }
     </div>
-
+    <ng-container *ngTemplateOutlet="trafficTable" />
+</p-card>
+} @else {
+<div data-testid="traffic-records-card" class="min-w-0">
+    @if (descriptionKey() || (enabled() && showExport())) {
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        @if (descriptionKey()) {
+        <p class="m-0 text-sm text-muted-color">{{ descriptionKey()! | transloco }}</p>
+        } @if (enabled() && showExport()) {
+        <app-export-split-button [isExporting]="isExporting()" [disabled]="!exportUrl() || isExporting()" (export)="exportTraffic($event)" />
+        }
+    </div>
+    }
+    <ng-container *ngTemplateOutlet="trafficTable" />
+</div>
+}
+<ng-template #trafficTable>
     @if (!enabled()) {
     <app-page-state [titleKey]="unavailableTitleKey()" [messageKey]="unavailableDescriptionKey()" icon="pi pi-filter" />
     } @else { @if (hitService.hasError()) {
@@ -35,7 +48,7 @@
         [selectable]="true"
         [rowSelected]="isHitRowSelected"
         (rowSelect)="openHit($event)"
-        [exportable]="false"
+        [fullExport]="fullExport()"
         emptyTextKey="trafficRecords.empty"
         data-testid="traffic-records-table"
     >
@@ -127,7 +140,7 @@
         </ng-template>
     </app-table>
     }
-</p-card>
+</ng-template>
 @if (showExport()) {
 <app-export-status-banner [state]="exportState()" successKey="dashboard.exportStatus.success" errorKey="dashboard.exportStatus.error" />
 } @if (selectedHit(); as hit) {

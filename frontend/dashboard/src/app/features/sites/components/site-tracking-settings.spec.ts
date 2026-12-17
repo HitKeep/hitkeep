@@ -180,9 +180,6 @@ describe('SiteTrackingSettings', () => {
         base.remove();
         previousBases.forEach((entry) => window.document.head.append(entry));
     });
-    it('should create', () => {
-        expect(component).toBeTruthy();
-    });
     it('invites users to connect an assistant only while enabled and disconnected', () => {
         const assistants = TestBed.inject(DashboardBootstrapService).assistants;
         const banner = () => testId('tracking-assistant-banner');

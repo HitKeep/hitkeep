@@ -60,6 +60,21 @@ func TestUnknownPathRequiresDecision(t *testing.T) {
 	}
 }
 
+func TestSkillGuidanceSelectsDocumentationOnly(t *testing.T) {
+	for path, want := range map[string]string{
+		".agents/skills/hitkeep-qa/SKILL.md":                       changeDocumentation,
+		".agents/skills/hitkeep-development/references/product.md": changeDocumentation,
+		".agents/skills/go/.claude-plugin/plugin.json":             changeDocumentation,
+		"skills-lock.json":                        changeDocumentation,
+		".agents/skills/example/scripts/check.sh": changeDeveloper,
+	} {
+		areas, known := classifyChangedPath(path)
+		if !known || !slices.Equal(areas, []string{want}) {
+			t.Errorf("%s areas = %v, known = %t, want %s", path, areas, known, want)
+		}
+	}
+}
+
 func TestExampleConfigurationSelectsBackendAndDocumentationAreas(t *testing.T) {
 	areas, known := classifyChangedPath("hitkeep.example.yaml")
 	if !known {
@@ -71,7 +86,10 @@ func TestExampleConfigurationSelectsBackendAndDocumentationAreas(t *testing.T) {
 }
 
 func TestReleaseFilesSelectDeliveryArea(t *testing.T) {
-	for _, path := range []string{"scripts/docker-smoke.sh", "scripts/compose-smoke.sh", "scripts/update-default-ai-agents.sh", "scripts/update-default-spam-filter.sh", ".goreleaser.yaml"} {
+	for _, path := range []string{
+		"scripts/docker-smoke.sh", "scripts/compose-smoke.sh", "scripts/update-default-ai-agents.sh", "scripts/update-default-spam-filter.sh", ".goreleaser.yaml",
+		"flake.nix", "flake.lock", "nix/package.nix",
+	} {
 		areas, known := classifyChangedPath(path)
 		if !known || len(areas) != 1 || areas[0] != changeDelivery {
 			t.Fatalf("%s areas = %v, known = %t, want delivery", path, areas, known)
@@ -79,10 +97,12 @@ func TestReleaseFilesSelectDeliveryArea(t *testing.T) {
 	}
 }
 
-func TestAnalyticsToolBridgeSelectsProductionMCPArea(t *testing.T) {
-	areas, known := classifyChangedPath("analyticstools/tools.go")
-	if !known || len(areas) != 1 || areas[0] != changeProductionMCP {
-		t.Fatalf("analyticstools/tools.go areas = %v, known = %t, want production MCP", areas, known)
+func TestProductionMCPChangeClassification(t *testing.T) {
+	for _, path := range []string{"analyticstools/tools.go", "tests/scripts/mcp-audit.sh"} {
+		areas, known := classifyChangedPath(path)
+		if !known || !slices.Equal(areas, []string{changeProductionMCP}) {
+			t.Errorf("%s areas = %v, known = %t, want production MCP", path, areas, known)
+		}
 	}
 }
 
@@ -179,12 +199,5 @@ func TestPrepareQARequestAutoPlansWhenPlanIDOmitted(t *testing.T) {
 	}
 	if fullRequest.PlanID == "" || fullRequest.Profile != "full" || !slices.Equal(fullRequest.GateIDs, []string{"cloud-build"}) {
 		t.Fatalf("auto-planned full gate request = %+v", fullRequest)
-	}
-}
-
-func TestMCPAuditScriptSelectsProductionMCPGates(t *testing.T) {
-	areas, known := classifyChangedPath("tests/scripts/mcp-audit.sh")
-	if !known || len(areas) != 1 || areas[0] != changeProductionMCP {
-		t.Fatalf("areas %v known %t", areas, known)
 	}
 }

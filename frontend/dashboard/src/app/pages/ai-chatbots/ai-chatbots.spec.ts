@@ -205,12 +205,6 @@ describe('AIChatbots', () => {
         httpMock.verify();
     });
 
-    it('should create', () => {
-        create();
-
-        expect(component).toBeTruthy();
-    });
-
     it('keeps the current chart when a breakdown fails and retries without replacing it', () => {
         plan.started = [{ time: rangeFrom, count: 4 }];
         const intents = new Subject<{ name: string; value: number }[]>();

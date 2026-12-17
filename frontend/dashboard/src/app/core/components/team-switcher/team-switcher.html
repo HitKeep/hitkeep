@@ -50,7 +50,11 @@
                     <img [src]="teamLogoUrl(team)" [alt]="team.name" class="team-switcher__avatar size-7 shrink-0" />
                     <div class="min-w-0 flex-1">
                         <div class="truncate text-sm font-medium text-[var(--p-text-color)]">{{ team.name }}</div>
-                        <div class="mt-1 text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--p-text-muted-color)]">{{ roleLabel(team.role) }}</div>
+                        <div class="mt-1 text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--p-text-muted-color)]">
+                            @if (team.sso_required) {
+                            <i class="pi pi-lock" aria-hidden="true"></i>
+                            {{ 'login.continueWithSSO' | transloco }} } @else { {{ roleLabel(team.role) }} }
+                        </div>
                     </div>
                 </div>
             </ng-template>

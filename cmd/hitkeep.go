@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nsqio/go-nsq"
 	"github.com/nsqio/nsq/nsqd"
 	"github.com/spf13/afero"
 	"golang.org/x/sync/errgroup"
@@ -100,13 +99,12 @@ func run(ctx context.Context, fs afero.Fs, logger *slog.Logger, args []string, c
 
 	var store *database.Store
 	var tenantMgr *database.TenantStoreManager
-	var producer *nsq.Producer
+	var producer shared.MessageProducer
+	var leaderShutdown func(context.Context)
 	ent := entitlements.NewProvider(conf)
 	realtimeBroker := realtime.NewBroker()
 
 	if clusterManager.IsLeader() {
-		var leaderShutdown func()
-
 		store, tenantMgr, producer, leaderShutdown, err = startLeaderServices(gCtx, conf, logger, logLevel, realtimeBroker)
 		if err != nil {
 			return fail(err)
@@ -157,12 +155,6 @@ func run(ctx context.Context, fs afero.Fs, logger *slog.Logger, args []string, c
 				return fatalErr
 			}
 		})
-
-		g.Go(func() error {
-			<-gCtx.Done()
-			leaderShutdown()
-			return nil
-		})
 	} else {
 		logger.Debug("Node is a follower, skipping stateful service initialization.")
 		if conf.MCPEnabled {
@@ -186,7 +178,6 @@ func run(ctx context.Context, fs afero.Fs, logger *slog.Logger, args []string, c
 	}
 
 	g.Go(func() error {
-		logger.Info("HTTP server starting", "addr", conf.HTTPAddr)
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}
@@ -198,10 +189,15 @@ func run(ctx context.Context, fs afero.Fs, logger *slog.Logger, args []string, c
 		logger.Info("Shutdown signal received, shutting down HTTP server...")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		return httpServer.Shutdown(shutdownCtx)
+		// Reserve the last two seconds for already accepted queue entries.
+		httpCtx, stopHTTP := context.WithTimeout(shutdownCtx, 8*time.Second)
+		err := httpServer.Shutdown(httpCtx)
+		stopHTTP()
+		if leaderShutdown != nil {
+			leaderShutdown(shutdownCtx)
+		}
+		return err
 	})
-
-	logger.Info("Application is running. Press Ctrl+C to exit.")
 
 	if err := g.Wait(); err != nil {
 		return fail(err)
@@ -252,7 +248,7 @@ func startSearchConsoleSyncWorker(ctx context.Context, conf *config.Config, tena
 	go searchConsoleWorker.Start(ctx)
 }
 
-func startLeaderServices(ctx context.Context, conf *config.Config, logger *slog.Logger, logLevel slog.Level, realtimeBroker *realtime.Broker) (*database.Store, *database.TenantStoreManager, *nsq.Producer, func(), error) {
+func startLeaderServices(ctx context.Context, conf *config.Config, logger *slog.Logger, logLevel slog.Level, realtimeBroker *realtime.Broker) (*database.Store, *database.TenantStoreManager, shared.MessageProducer, func(context.Context), error) {
 	logger.Debug("(Leader) Starting stateful services...")
 	if err := validateLiveDatabasePaths(conf); err != nil {
 		return nil, nil, nil, nil, err
@@ -335,10 +331,10 @@ func startLeaderServices(ctx context.Context, conf *config.Config, logger *slog.
 	tenantMgr := database.NewTenantStoreManager(store, conf.DataPath, tenantOpts...)
 	closeStores := func() {
 		if err := tenantMgr.Close(); err != nil {
-			logger.Error("Failed to close tenant databases during startup cleanup", "error", err)
+			logger.Error("Failed to close tenant databases", "error", err)
 		}
 		if err := store.Close(); err != nil {
-			logger.Error("Failed to close shared database during startup cleanup", "error", err)
+			logger.Error("Failed to close shared database", "error", err)
 		}
 	}
 	tenantMgr.StartMaintenance(ctx)
@@ -352,7 +348,12 @@ func startLeaderServices(ctx context.Context, conf *config.Config, logger *slog.
 	}
 
 	nsqdOpts := nsqd.NewOptions()
-	tmpDir, _ := os.MkdirTemp("", "nsqd")
+	nsqdOpts.MaxRdyCount = ingest.HitMaxInFlight
+	tmpDir, err := os.MkdirTemp("", "nsqd")
+	if err != nil {
+		closeStores()
+		return nil, nil, nil, nil, err
+	}
 	nsqdOpts.DataPath = tmpDir
 
 	// Use configured internal addresses
@@ -360,10 +361,11 @@ func startLeaderServices(ctx context.Context, conf *config.Config, logger *slog.
 	nsqdOpts.HTTPAddress = conf.NSQHTTPAddress
 
 	// Wire up NSQD logger to slog
-	hklog.ApplyNSQDLogger(nsqdOpts, logger, logLevel)
+	hklog.ApplyNSQDLogger(ctx, nsqdOpts, logger, logLevel)
 
 	nsqdServer, err := nsqd.New(nsqdOpts)
 	if err != nil {
+		_ = os.RemoveAll(tmpDir)
 		closeStores()
 		return nil, nil, nil, nil, err
 	}
@@ -373,65 +375,85 @@ func startLeaderServices(ctx context.Context, conf *config.Config, logger *slog.
 			logger.Error("Embedded NSQD server exited", "error", err)
 		}
 	}()
-	// Listen for context cancellation to gracefully shut down NSQD.
-	go func() {
-		<-ctx.Done()
+	// The HTTP shutdown owner closes the broker after its clients have drained.
+	closeBroker := func() {
 		nsqdServer.Exit()
-	}()
-	// Producer connects to the local embedded NSQ
-	producer, err := nsq.NewProducer(conf.NSQTCPAddress, nsq.NewConfig())
-	if err != nil {
-		closeStores()
-		return nil, nil, nil, nil, err
+		_ = os.RemoveAll(tmpDir)
 	}
-	// Wire up Producer logger to slog
-	producer.SetLogger(hklog.GoNSQLogger{Logger: logger}, hklog.NSQGoLevel(logLevel))
-
-	// The embedded nsqd starts asynchronously; wait until it accepts
-	// connections instead of racing it with a fixed sleep.
-	var pingErr error
-	for range 50 {
-		if pingErr = producer.Ping(); pingErr == nil {
-			break
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	if pingErr != nil {
-		producer.Stop()
-		closeStores()
-		return nil, nil, nil, nil, fmt.Errorf("embedded nsqd did not become ready: %w", pingErr)
-	}
-
+	// nsqd.New binds the listener. Connecting the consumers below verifies
+	// that it is serving before HTTP starts accepting requests.
+	producer := &ingest.EmbeddedProducer{Broker: nsqdServer, MaxMsgSize: nsqdOpts.MaxMsgSize}
 	consumer := ingest.NewConsumer(tenantMgr, logger, logLevel, realtimeBroker)
+	consumer.SetEmbeddedProducer(producer)
 	consumer.SetWebhookEmitter(webhookdispatcher.NewEmitter(store, producer, conf.Version, logger))
 	if err := consumer.Connect(conf.NSQTCPAddress); err != nil {
-		producer.Stop()
+		consumer.Stop()
+		closeBroker()
 		closeStores()
 		return nil, nil, nil, nil, err
 	}
 	webhookWorker := webhookdispatcher.NewWorker(store, producer, *conf, logger, logLevel)
 	if err := webhookWorker.Connect(ctx, conf.NSQTCPAddress); err != nil {
-		producer.Stop()
 		consumer.Stop()
+		closeBroker()
 		closeStores()
 		return nil, nil, nil, nil, err
 	}
 
-	shutdownFunc := func() {
+	shutdownFunc := func(shutdownCtx context.Context) {
 		logger.Debug("(Leader) Shutting down stateful services...")
-		webhookWorker.Stop()
-		consumer.Stop()
-		producer.Stop()
-		if err := tenantMgr.Close(); err != nil {
-			logger.Error("Failed to close tenant databases", "error", err)
-		}
-		if err := store.Close(); err != nil {
-			logger.Error("Failed to close shared database cleanly", "error", err)
-		}
-		os.RemoveAll(tmpDir)
+		drainNSQ(shutdownCtx, nsqdServer, logger)
+		stopWithinDeadline(shutdownCtx, logger, func() {
+			consumer.Stop()
+			webhookWorker.Stop()
+			closeBroker()
+			closeStores()
+		})
 	}
 
 	return store, tenantMgr, producer, shutdownFunc, nil
+}
+
+// NSQ Stop waits for handlers without accepting a context. Keep cleanup in
+// order even if the process reaches its shutdown deadline during a handler.
+func stopWithinDeadline(ctx context.Context, logger *slog.Logger, stop func()) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		stop()
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		logger.Warn("Leader shutdown exceeded deadline")
+	}
+}
+
+// Wait for two idle samples so a message moving from a topic to a channel
+// cannot make us stop its consumer early. Keep the broker available for webhooks.
+func drainNSQ(ctx context.Context, broker *nsqd.NSQD, logger *slog.Logger) {
+	ticker := time.NewTicker(25 * time.Millisecond)
+	defer ticker.Stop()
+	idle := false
+	for {
+		var pending int64
+		for _, topic := range broker.GetStats("", "", false).Topics {
+			pending += topic.Depth
+			for _, ch := range topic.Channels {
+				pending += ch.Depth + int64(ch.InFlightCount+ch.DeferredCount)
+			}
+		}
+		if pending == 0 && idle {
+			return
+		}
+		idle = pending == 0
+		select {
+		case <-ctx.Done():
+			logger.Warn("NSQ drain deadline reached", "pending", pending)
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 func validateLiveDatabasePaths(conf *config.Config) error {

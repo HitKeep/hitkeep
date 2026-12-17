@@ -1,53 +1,66 @@
 :host {
     display: block;
-    --metric-card-group-card-height: 30rem;
+    --metric-card-group-card-height: 27.5rem;
 }
 
 .metric-card-group {
     width: 100%;
 }
 
+.metric-card-group__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
 .metric-card-group__grid {
     display: grid;
     align-items: stretch;
-    grid-auto-rows: var(--metric-card-group-card-height);
     grid-template-columns: repeat(1, minmax(0, 1fr));
     gap: 1rem;
 }
 
-.metric-card-group__card-header {
-    align-items: center;
-    display: flex;
-    gap: 0.75rem;
-    justify-content: space-between;
-    margin-bottom: 0.85rem;
-    min-height: 1.75rem;
-}
-
-.metric-card-group__title-wrap {
-    align-items: center;
-    display: flex;
-    flex: 1 1 auto;
-    min-width: 0;
-}
-
-.metric-card-group__title {
-    font-size: 1.05rem;
-    font-weight: 700;
-    margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.metric-card-group__card {
+.metric-card-group__item {
     display: flex;
     flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    height: var(--metric-card-group-card-height);
+    transition: transform 220ms cubic-bezier(0, 0, 0.2, 1);
+}
+
+.metric-card-group__item[hidden] {
+    display: none;
+}
+
+.metric-card-group__item--auto {
+    height: auto;
+}
+
+.metric-card-group__item--resizing :is(.metric-card-group__card) {
+    border-color: var(--p-primary-color);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--p-primary-color) 22%, transparent);
+}
+
+.metric-card-group__grid.cdk-drop-list-dragging .metric-card-group__item:not(.cdk-drag-placeholder),
+.cdk-drag-animating {
+    transition: transform 220ms cubic-bezier(0, 0, 0.2, 1);
+}
+
+:host ::ng-deep .metric-card-group__card {
     height: 100%;
     min-height: 0;
 }
 
-:host ::ng-deep .metric-card-group__card .p-card-body,
+:host ::ng-deep .metric-card-group__card > .p-card-body {
+    position: relative;
+    gap: 0;
+    overflow: hidden;
+}
+
 :host ::ng-deep .metric-card-group__card .p-card-content {
     display: flex;
     flex: 1 1 auto;
@@ -55,120 +68,351 @@
     min-height: 0;
 }
 
-:host ::ng-deep .metric-card-group__card .p-card-body {
-    overflow: hidden;
-}
-
-.metric-card-group__card p-tabs {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-height: 0;
-}
-
-.metric-card-group__card p-tablist,
-:host ::ng-deep .metric-card-group__card .p-tablist {
-    flex: 0 0 auto;
-    border-bottom: 1px solid var(--p-surface-border);
-    margin-bottom: 0.85rem;
-}
-
-:host ::ng-deep .metric-card-group__card .p-tablist-tab-list {
-    gap: 0.15rem;
-}
-
-:host ::ng-deep .metric-card-group__card .p-tab {
-    gap: 0.35rem;
-    min-height: 2.2rem;
-    padding: 0.52rem 0.6rem;
-    font-size: 0.78rem;
-    font-weight: 700;
-}
-
-.metric-card-group__card p-tabpanels,
-:host ::ng-deep .metric-card-group__card .p-tabpanels {
+.metric-card-group__drag-handle,
+.metric-card-group__resize-handle {
+    position: absolute;
+    z-index: 2;
+    display: inline-grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--p-border-radius-sm);
     background: transparent;
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-height: 0;
-    padding: 0;
+    color: var(--p-text-muted-color);
+    opacity: 0.4;
+    touch-action: none;
+    transition:
+        opacity 140ms ease,
+        color 140ms ease,
+        background-color 140ms ease;
 }
 
-.metric-card-group__card p-tabpanel,
-:host ::ng-deep .metric-card-group__card .p-tabpanel {
+.metric-card-group__drag-handle {
+    left: 0.1rem;
+    top: 0.92rem;
+    width: 0.9rem;
+    height: 1.6rem;
+    cursor: grab;
+}
+
+.metric-card-group__resize-handle {
+    display: none;
+    right: 0.2rem;
+    bottom: 0.2rem;
+    width: 1.15rem;
+    height: 1.15rem;
+    cursor: ew-resize;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .metric-card-group__drag-handle,
+    .metric-card-group__resize-handle {
+        opacity: 0;
+    }
+
+    .metric-card-group__item:hover .metric-card-group__drag-handle,
+    .metric-card-group__item:hover .metric-card-group__resize-handle {
+        opacity: 0.55;
+    }
+}
+
+.metric-card-group__drag-handle:hover,
+.metric-card-group__drag-handle:focus-visible,
+.metric-card-group__resize-handle:hover,
+.metric-card-group__resize-handle:focus-visible,
+.metric-card-group__item--resizing .metric-card-group__resize-handle {
+    opacity: 1 !important;
+    color: var(--p-text-color);
+    background: var(--p-content-hover-background);
+}
+
+.metric-card-group__drag-handle:active {
+    cursor: grabbing;
+}
+
+.metric-card-group__grip-icon {
+    display: block;
+}
+
+.metric-card-group__placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 12rem;
     height: 100%;
-    min-height: 0;
-    padding: 0;
+    border-radius: 8px;
+    border: 2px dashed color-mix(in srgb, var(--p-primary-color) 55%, transparent);
+    background: color-mix(in srgb, var(--p-primary-color) 6%, transparent);
+    color: var(--p-primary-color);
+    font-size: 0.875rem;
+    font-weight: 600;
 }
 
-.metric-card-group__card p-tabpanel.p-tabpanel-active,
-:host ::ng-deep .metric-card-group__card .p-tabpanel-active {
+.metric-card-group__preview {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.65rem 0.9rem;
+    border-radius: 8px;
+    border: 1px solid var(--p-primary-color);
+    background: var(--p-content-background);
+    color: var(--p-text-color);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    box-shadow: 0 14px 32px -10px rgb(0 0 0 / 0.25);
+    max-width: min(22rem, 85vw);
+}
+
+.metric-card-group__card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 1.65rem;
+    margin-bottom: 0.4rem;
+}
+
+.metric-card-group__card-header--solo {
+    padding-bottom: 0.6rem;
+    margin-bottom: 0.75rem;
+    border-bottom: 1px solid var(--p-content-border-color);
+}
+
+.metric-card-group__title {
+    margin: 0;
+    min-width: 0;
+    color: var(--p-text-color);
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.4;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.metric-card-group__icon-btn,
+.metric-card-group__tab-more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border: 0;
+    border-radius: var(--p-border-radius-md);
+    background: transparent;
+    color: var(--p-text-muted-color);
+    cursor: pointer;
+    transition:
+        opacity 140ms ease,
+        color 140ms ease,
+        background-color 140ms ease;
+}
+
+.metric-card-group__icon-btn {
+    width: 1.65rem;
+    height: 1.65rem;
+    opacity: 0.55;
+}
+
+.metric-card-group__item:hover .metric-card-group__icon-btn,
+.metric-card-group__icon-btn:hover,
+.metric-card-group__icon-btn:focus-visible,
+.metric-card-group__icon-btn--open,
+.metric-card-group__tab-more:hover,
+.metric-card-group__tab-more:focus-visible,
+.metric-card-group__tab-more--open {
+    opacity: 1;
+    color: var(--p-text-color);
+    background: var(--p-content-hover-background);
+}
+
+.metric-card-group__tabbar {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    border-bottom: 1px solid var(--p-content-border-color);
+    margin-bottom: 0.75rem;
+}
+
+.metric-card-group__tablist {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 0.9rem;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.metric-card-group__tablist::-webkit-scrollbar {
+    display: none;
+}
+
+.metric-card-group__tabbar--overflow .metric-card-group__tablist {
+    padding-right: 0.75rem;
+    mask-image: linear-gradient(to right, #000 calc(100% - 1.25rem), transparent);
+}
+
+.metric-card-group__tab {
+    position: relative;
+    flex: 0 0 auto;
+    padding: 0.25rem 0 0.5rem;
+    border: 0;
+    background: transparent;
+    color: var(--p-text-muted-color);
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.3;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: color 140ms ease;
+}
+
+.metric-card-group__tab:hover {
+    color: var(--p-text-color);
+}
+
+.metric-card-group__tab--active {
+    color: var(--p-primary-color);
+    font-weight: 600;
+}
+
+.metric-card-group__tab--active::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    border-radius: 2px 2px 0 0;
+    background: var(--p-primary-color);
+}
+
+.metric-card-group__tab-more {
+    width: 1.5rem;
+    height: 1.5rem;
+    align-self: center;
+    margin-bottom: 0.25rem;
+    font-size: 0.6875rem;
+}
+
+.metric-card-group__body {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
     min-height: 0;
+    container-type: inline-size;
 }
 
-.metric-card-group__card app-metric-list {
+.metric-card-group__body app-metric-list {
     display: block;
     flex: 1 1 auto;
     min-height: 0;
 }
 
-.metric-card-group__single-label {
-    align-items: center;
-    border-bottom: 1px solid var(--p-surface-border);
-    color: var(--p-text-muted-color);
-    display: inline-flex;
+.metric-card-group__footer {
+    display: flex;
     flex: 0 0 auto;
-    font-size: 0.78rem;
-    font-weight: 700;
-    margin-bottom: 0.85rem;
-    min-height: 2.2rem;
-    padding: 0.52rem 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.7rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--p-content-border-color);
+}
+
+.metric-card-group__footer-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border: 0;
+    border-radius: var(--p-border-radius-sm);
+    padding: 0.2rem 0.4rem;
+    margin: -0.2rem -0.4rem;
+    background: transparent;
+    color: var(--p-text-muted-color);
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+        color 140ms ease,
+        background-color 140ms ease;
+}
+
+.metric-card-group__footer-link .pi {
+    font-size: 0.7rem;
+}
+
+.metric-card-group__footer-link:hover {
+    color: var(--p-text-color);
+    background: var(--p-content-hover-background);
+}
+
+.metric-card-group__footer-link--accent,
+.metric-card-group__footer-link--accent:hover {
+    color: var(--p-primary-color);
+}
+
+:is(.metric-card-group__drag-handle, .metric-card-group__resize-handle, .metric-card-group__icon-btn, .metric-card-group__tab, .metric-card-group__tab-more, .metric-card-group__footer-link):focus-visible {
+    outline: 2px solid var(--p-primary-color);
+    outline-offset: 1px;
 }
 
 @media (min-width: 768px) {
     .metric-card-group__grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+
+    .metric-card-group__item--span-4,
+    .metric-card-group__item--span-6 {
+        grid-column: span 2;
+    }
 }
 
 @media (min-width: 1280px) {
     .metric-card-group__grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        grid-auto-flow: dense;
+    }
+
+    .metric-card-group__item--span-2 {
+        grid-column: span 2;
+    }
+
+    .metric-card-group__item--span-3 {
+        grid-column: span 3;
+    }
+
+    .metric-card-group__item--span-4 {
+        grid-column: span 4;
+    }
+
+    .metric-card-group__item--span-6 {
+        grid-column: span 6;
+    }
+
+    .metric-card-group__resize-handle {
+        display: inline-grid;
     }
 }
 
 @media (max-width: 1024px) {
     :host {
-        --metric-card-group-card-height: 28rem;
+        --metric-card-group-card-height: 26rem;
     }
 }
 
 @media (max-width: 640px) {
     :host {
-        --metric-card-group-card-height: 26rem;
+        --metric-card-group-card-height: 24.5rem;
     }
+}
 
-    .metric-card-group__card-header {
-        margin-bottom: 0.7rem;
-    }
-
-    .metric-card-group__card p-tablist,
-    :host ::ng-deep .metric-card-group__card .p-tablist {
-        margin-bottom: 0.7rem;
-    }
-
-    :host ::ng-deep .metric-card-group__card .p-tab {
-        min-height: 2.1rem;
-        padding: 0.48rem 0.55rem;
-    }
-
-    .metric-card-group__single-label {
-        margin-bottom: 0.7rem;
-        min-height: 2.1rem;
-        padding: 0.48rem 0;
+@media (prefers-reduced-motion: reduce) {
+    .metric-card-group__item,
+    .metric-card-group__grid.cdk-drop-list-dragging .metric-card-group__item:not(.cdk-drag-placeholder),
+    .cdk-drag-animating {
+        transition: none;
     }
 }

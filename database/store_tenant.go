@@ -92,11 +92,19 @@ func removeUserTenantScopedSiteAccessTx(ctx context.Context, tx *sql.Tx, tenantI
 }
 
 func (s *Store) GetPrimaryTenantID(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
-	return getPrimaryTenantID(ctx, s.db, userID)
+	id, err := getPrimaryTenantID(ctx, s.db, userID)
+	if err == nil && TeamSSOBlocked(ctx, id) {
+		return uuid.Nil, ErrSSORequired
+	}
+	return id, err
 }
 
 func (s *Store) GetActiveTenantID(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
-	return getActiveTenantID(ctx, s.db, userID)
+	id, err := getActiveTenantID(ctx, s.db, userID)
+	if err == nil && TeamSSOBlocked(ctx, id) {
+		return uuid.Nil, ErrSSORequired
+	}
+	return id, err
 }
 
 func (s *Store) GetDefaultTenantID(ctx context.Context) (uuid.UUID, error) {
@@ -108,8 +116,18 @@ func (s *Store) GetDefaultTenantID(ctx context.Context) (uuid.UUID, error) {
 // short-TTL cache with singleflight collapsing concurrent misses; writers of
 // the site↔tenant mapping must call invalidateSiteTenantID.
 func (s *Store) GetSiteTenantID(ctx context.Context, siteID uuid.UUID) (uuid.UUID, error) {
+	if HasSSORestrictions(ctx) && s.tenantID == uuid.Nil {
+		_, tenantID, err := s.GetLiveSite(ctx, siteID)
+		return tenantID, err
+	}
 	if tenantID, ok := s.getCachedSiteTenantID(siteID); ok {
 		return tenantID, nil
+	}
+	// A cold read started before an ownership commit must finish filling
+	// the cache before invalidation. Hot lookups stay lock-free here.
+	if s.runtime != nil {
+		s.runtime.siteTenantMu.RLock()
+		defer s.runtime.siteTenantMu.RUnlock()
 	}
 	if s.tenantID != uuid.Nil {
 		var exists bool
@@ -167,6 +185,9 @@ func (s *Store) querySiteTenantID(ctx context.Context, siteID uuid.UUID) (uuid.U
 }
 
 func (s *Store) IsTenantMember(ctx context.Context, tenantID, userID uuid.UUID) (bool, error) {
+	if TeamSSOBlocked(ctx, tenantID) {
+		return false, nil
+	}
 	var count int
 	if err := s.db.QueryRowContext(ctx,
 		`SELECT COUNT(*)
@@ -186,6 +207,9 @@ func (s *Store) GetTenantRole(ctx context.Context, tenantID, userID uuid.UUID) (
 }
 
 func getTenantRole(ctx context.Context, q tenantRowQueryer, tenantID, userID uuid.UUID) (string, error) {
+	if TeamSSOBlocked(ctx, tenantID) {
+		return "", ErrSSORequired
+	}
 	var role string
 	err := q.QueryRowContext(ctx,
 		`SELECT tm.role
@@ -237,12 +261,12 @@ func (s *Store) SetActiveTenantID(ctx context.Context, userID, tenantID uuid.UUI
 	if err != nil {
 		return fmt.Errorf("could not set active tenant: %w", err)
 	}
-	s.invalidateAllSiteRolesForUser(userID)
 	return nil
 }
 
 func (s *Store) ListUserTeams(ctx context.Context, userID uuid.UUID) ([]api.Team, uuid.UUID, error) {
-	activeTenantID, err := s.GetActiveTenantID(ctx, userID)
+	// The switcher must still identify a locked active team at local sign-in.
+	activeTenantID, err := getActiveTenantID(ctx, s.db, userID)
 	if err != nil {
 		return nil, uuid.Nil, fmt.Errorf("could not resolve active team: %w", err)
 	}
@@ -273,6 +297,7 @@ func (s *Store) ListUserTeams(ctx context.Context, userID uuid.UUID) ([]api.Team
 		if err := rows.Scan(&team.ID, &team.Name, &team.LogoURL, &team.Role, &team.CreatedAt); err != nil {
 			return nil, uuid.Nil, fmt.Errorf("could not scan team: %w", err)
 		}
+		team.SSORequired = TeamSSOBlocked(ctx, team.ID)
 		teams = append(teams, team)
 	}
 	if err := rows.Err(); err != nil {

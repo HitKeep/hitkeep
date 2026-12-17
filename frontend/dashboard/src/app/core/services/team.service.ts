@@ -1,6 +1,6 @@
 import { computed, inject, signal, Service } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { finalize, of, tap } from 'rxjs';
+import { finalize, of, switchMap, tap } from 'rxjs';
 import { CustomTrackingDomain, Team, TeamAuditListResponse, TeamInvite, TeamMember, TeamRole, TeamSSOConfig, UpdateTeamSSORequest, UserTeamsResponse } from '@models/analytics.types';
 
 interface SetActiveTeamResponse {
@@ -179,6 +179,10 @@ export class TeamService {
 
     updateTeamSSO(teamID: string, payload: UpdateTeamSSORequest) {
         return this.http.put<TeamSSOConfig>(`/api/user/teams/${encodeURIComponent(teamID)}/sso`, payload);
+    }
+
+    setTeamSSORequired(teamID: string, required: boolean) {
+        return this.http.put<void>(`/api/user/teams/${encodeURIComponent(teamID)}/sso/enforcement`, { required }).pipe(switchMap(() => this.getTeamSSO(teamID)));
     }
 
     testTeamSSO(teamID: string) {

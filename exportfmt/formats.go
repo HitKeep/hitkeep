@@ -1,88 +1,99 @@
 package exportfmt
 
-import (
-	"path/filepath"
-	"strings"
-)
+import "strings"
 
 const (
-	FormatXLSX    = "xlsx"
-	FormatCSV     = "csv"
-	FormatParquet = "parquet"
-	FormatJSON    = "json"
-	FormatNDJSON  = "ndjson"
+	FormatXLSX        = "xlsx"
+	FormatCSV         = "csv"
+	FormatParquet     = "parquet"
+	FormatJSON        = "json"
+	FormatNDJSON      = "ndjson"
+	FormatTSV         = "tsv"
+	FormatCSVGzip     = "csv.gz"
+	FormatNDJSONGzip  = "ndjson.gz"
+	FormatParquetZstd = "parquet-zstd"
 )
 
-var supportedFormats = []string{
-	FormatXLSX,
-	FormatCSV,
-	FormatParquet,
-	FormatJSON,
-	FormatNDJSON,
+const binaryContentType = "application/octet-stream"
+
+type fileFormat struct {
+	value, suffix, contentType, copyOptions string
+	spreadsheet                             bool
+}
+
+var formats = []fileFormat{
+	{FormatXLSX, ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "XLSX, HEADER true", true},
+	{FormatCSV, ".csv", "text/csv; charset=utf-8", "CSV, HEADER", true},
+	{FormatParquet, ".parquet", binaryContentType, "PARQUET, COMPRESSION 'SNAPPY'", false},
+	{FormatJSON, ".json", "application/json; charset=utf-8", "JSON, ARRAY true", false},
+	{FormatNDJSON, ".ndjson", "application/x-ndjson; charset=utf-8", "JSON", false},
+	{FormatTSV, ".tsv", "text/tab-separated-values; charset=utf-8", "CSV, HEADER, DELIMITER '\\t'", true},
+	{FormatCSVGzip, ".csv.gz", "application/gzip", "CSV, HEADER, COMPRESSION 'gzip'", true},
+	{FormatNDJSONGzip, ".ndjson.gz", "application/gzip", "JSON, COMPRESSION 'gzip'", false},
+	{FormatParquetZstd, ".parquet", binaryContentType, "PARQUET, COMPRESSION 'ZSTD'", false},
 }
 
 func SupportedFormats() []string {
-	out := make([]string, len(supportedFormats))
-	copy(out, supportedFormats)
+	out := make([]string, len(formats))
+	for i, format := range formats {
+		out[i] = format.value
+	}
 	return out
 }
 
-func IsSupported(format string) bool {
-	switch strings.ToLower(strings.TrimSpace(format)) {
-	case FormatXLSX, FormatCSV, FormatParquet, FormatJSON, FormatNDJSON:
-		return true
-	default:
-		return false
+func lookup(value string) fileFormat {
+	value = strings.ToLower(strings.TrimSpace(value))
+	for _, format := range formats {
+		if format.value == value {
+			return format
+		}
 	}
+	return fileFormat{}
+}
+
+func IsSupported(format string) bool {
+	return lookup(format).value != ""
 }
 
 func Normalize(format, fallback string) string {
-	normalized := strings.ToLower(strings.TrimSpace(format))
-	if IsSupported(normalized) {
-		return normalized
+	if f := lookup(format); f.value != "" {
+		return f.value
 	}
-	if IsSupported(fallback) {
-		return strings.ToLower(strings.TrimSpace(fallback))
+	if f := lookup(fallback); f.value != "" {
+		return f.value
 	}
 	return FormatXLSX
 }
 
+// Suffix includes the leading dot and is independent of the wire value.
+func Suffix(format string) string {
+	return lookup(format).suffix
+}
+
+func IsSpreadsheet(format string) bool {
+	return lookup(format).spreadsheet
+}
+
 func DuckDBCopyOptions(format string) string {
-	switch strings.ToLower(strings.TrimSpace(format)) {
-	case FormatCSV:
-		return "CSV, HEADER"
-	case FormatParquet:
-		return "PARQUET, COMPRESSION 'SNAPPY'"
-	case FormatJSON:
-		return "JSON, ARRAY true"
-	case FormatNDJSON:
-		return "JSON"
-	case FormatXLSX:
-		fallthrough
-	default:
-		return "XLSX, HEADER true"
+	if f := lookup(format); f.value != "" {
+		return f.copyOptions
 	}
+	return lookup(FormatXLSX).copyOptions
 }
 
 func ContentType(format string) string {
-	switch strings.ToLower(strings.TrimSpace(format)) {
-	case FormatXLSX:
-		return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-	case FormatCSV:
-		return "text/csv; charset=utf-8"
-	case FormatJSON:
-		return "application/json; charset=utf-8"
-	case FormatNDJSON:
-		return "application/x-ndjson; charset=utf-8"
-	default:
-		return "application/octet-stream"
+	if f := lookup(format); f.value != "" {
+		return f.contentType
 	}
+	return binaryContentType
 }
 
 func ContentTypeForFilename(filename string) string {
-	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(filename)), ".")
-	if ext == "" {
-		return "application/octet-stream"
+	filename = strings.ToLower(filename)
+	for _, format := range formats {
+		if strings.HasSuffix(filename, format.suffix) {
+			return format.contentType
+		}
 	}
-	return ContentType(ext)
+	return binaryContentType
 }

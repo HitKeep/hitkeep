@@ -123,7 +123,7 @@
         <p-button icon="pi pi-refresh" [text]="true" [rounded]="true" [ariaLabel]="'integration.webhooks.actions.refresh' | transloco" (onClick)="showDeliveries(selected)" [loading]="deliveryLoading()" />
     </div>
     @if (deliveryError(); as errorKey) {
-    <div class="hk-feedback-message hk-feedback-message--error" role="alert" aria-live="assertive">{{ errorKey | transloco }}</div>
+    <p-message severity="error" styleClass="w-full" role="alert">{{ errorKey | transloco }}</p-message>
     } @else {
     <app-table
         [value]="deliveries()"

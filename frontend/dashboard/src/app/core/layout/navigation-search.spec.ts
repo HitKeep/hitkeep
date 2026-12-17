@@ -145,6 +145,7 @@ describe('NavigationSearch', () => {
         await userEvent.keyboard('{Enter}');
         await expect.poll(() => open.mock.calls.length).toBe(1);
         expect(document.querySelector('#navigation-search-input')).toBeNull();
+        await expect.poll(() => document.querySelector('.p-dialog-mask')).toBeNull();
         open.mockRestore();
         TestBed.inject(ShareService).setToken('token');
         vi.restoreAllMocks();

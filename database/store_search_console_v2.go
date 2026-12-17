@@ -41,6 +41,7 @@ type SearchConsoleV2Import struct {
 	Key                SearchConsoleV2Key
 	Generation         uuid.UUID
 	StartDate, EndDate time.Time
+	Scheduled          bool
 	ErrorCategory      searchconsole.ErrorCategory
 	NextRetryAt        *time.Time
 }
@@ -93,6 +94,19 @@ func validSearchConsoleV2Date(date time.Time) bool {
 // one. Call under WithGoogleSearchConsoleMapping. Bulk cleanup waits for the
 // first cell write, outside the control store's lifecycle lock.
 func (s *Store) BeginSearchConsoleV2Import(ctx context.Context, key SearchConsoleV2Key, start, end time.Time) (SearchConsoleV2Import, error) {
+	return s.beginSearchConsoleV2Import(ctx, key, start, end, false)
+}
+
+// BeginScheduledSearchConsoleImport never replaces a manager's unfinished
+// refresh. Only final overall Web data is eligible for background work.
+func (s *Store) BeginScheduledSearchConsoleImport(ctx context.Context, key SearchConsoleV2Key, start, end time.Time) (SearchConsoleV2Import, error) {
+	if key.Scope != SearchConsoleScopeOverall {
+		return SearchConsoleV2Import{}, errors.New("only overall Web data can be scheduled")
+	}
+	return s.beginSearchConsoleV2Import(ctx, key, start, end, true)
+}
+
+func (s *Store) beginSearchConsoleV2Import(ctx context.Context, key SearchConsoleV2Key, start, end time.Time, scheduled bool) (SearchConsoleV2Import, error) {
 	var run SearchConsoleV2Import
 	if !key.valid() || !validSearchConsoleV2Date(start) || !validSearchConsoleV2Date(end) ||
 		end.Before(start) || end.After(start.AddDate(0, 0, 89)) {
@@ -107,6 +121,9 @@ func (s *Store) BeginSearchConsoleV2Import(ctx context.Context, key SearchConsol
 		if err != nil {
 			return err
 		}
+		if pending != nil && scheduled && !pending.Scheduled {
+			return ErrSearchConsoleV2Stale
+		}
 		if pending != nil && pending.StartDate.Equal(start) && pending.EndDate.Equal(end) {
 			run = *pending
 			return nil
@@ -114,7 +131,7 @@ func (s *Store) BeginSearchConsoleV2Import(ctx context.Context, key SearchConsol
 		if _, err := tx.ExecContext(ctx, "DELETE FROM search_console_v2_imports WHERE site_id = ? AND scope = ?", key.SiteID, key.Scope); err != nil {
 			return fmt.Errorf("replace pending Search Console import: %w", err)
 		}
-		run = SearchConsoleV2Import{Key: key, Generation: uuid.New(), StartDate: start, EndDate: end}
+		run = SearchConsoleV2Import{Key: key, Generation: uuid.New(), StartDate: start, EndDate: end, Scheduled: scheduled}
 		return run.save(ctx, tx, 0)
 	})
 	return run, err
@@ -123,10 +140,10 @@ func (s *Store) BeginSearchConsoleV2Import(ctx context.Context, key SearchConsol
 func (run SearchConsoleV2Import) save(ctx context.Context, tx *sql.Tx, writes int64) error {
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO search_console_v2_imports
-			(site_id, scope, property_uri, mapping_revision, generation, start_date, end_date, writes, error_category, next_retry_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			(site_id, scope, property_uri, mapping_revision, generation, start_date, end_date, writes, error_category, next_retry_at, scheduled)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		run.Key.SiteID, run.Key.Scope, run.Key.PropertyURI, run.Key.Revision, run.Generation, run.StartDate, run.EndDate, writes,
-		string(run.ErrorCategory), nullableTimePtr(run.NextRetryAt))
+		string(run.ErrorCategory), nullableTimePtr(run.NextRetryAt), run.Scheduled)
 	if err != nil {
 		return fmt.Errorf("save pending Search Console import: %w", err)
 	}
@@ -155,9 +172,9 @@ func (run SearchConsoleV2Import) take(ctx context.Context, tx *sql.Tx) (int64, e
 	err := tx.QueryRowContext(ctx, `
 		DELETE FROM search_console_v2_imports
 		WHERE site_id = ? AND scope = ? AND property_uri = ? AND mapping_revision = ?
-			AND generation = ? AND start_date = ? AND end_date = ?
+			AND generation = ? AND start_date = ? AND end_date = ? AND scheduled = ?
 		RETURNING writes`,
-		run.Key.SiteID, run.Key.Scope, run.Key.PropertyURI, run.Key.Revision, run.Generation, run.StartDate, run.EndDate).Scan(&writes)
+		run.Key.SiteID, run.Key.Scope, run.Key.PropertyURI, run.Key.Revision, run.Generation, run.StartDate, run.EndDate, run.Scheduled).Scan(&writes)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrSearchConsoleV2Stale
 	}
@@ -172,9 +189,9 @@ func pendingSearchConsoleV2Import(ctx context.Context, tx *sql.Tx, key SearchCon
 	var category string
 	var retry sql.NullTime
 	err := tx.QueryRowContext(ctx, `
-		SELECT generation, start_date, end_date, coalesce(error_category, ''), next_retry_at FROM search_console_v2_imports
+		SELECT generation, start_date, end_date, coalesce(error_category, ''), next_retry_at, scheduled FROM search_console_v2_imports
 		WHERE site_id = ? AND scope = ? AND property_uri = ? AND mapping_revision = ?`,
-		key.SiteID, key.Scope, key.PropertyURI, key.Revision).Scan(&run.Generation, &run.StartDate, &run.EndDate, &category, &retry)
+		key.SiteID, key.Scope, key.PropertyURI, key.Revision).Scan(&run.Generation, &run.StartDate, &run.EndDate, &category, &retry, &run.Scheduled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -203,6 +220,13 @@ func (s *Store) PendingSearchConsoleV2Import(ctx context.Context, key SearchCons
 			return err
 		}
 		cells, err = searchConsoleV2Coverage(ctx, tx, key, run.StartDate, run.EndDate, run.Generation)
+		if err != nil || !run.Scheduled || run.StartDate.After(run.EndDate.AddDate(0, 0, -7)) {
+			return err
+		}
+		// Recheck the newest seven final days. Older dates need only
+		// missing v2 data. A v1 checkpoint never satisfies a v2 cell.
+		saved, err := searchConsoleV2Coverage(ctx, tx, key, run.StartDate, run.EndDate.AddDate(0, 0, -7), uuid.Nil)
+		cells = append(cells, saved...)
 		return err
 	})
 	return run, cells, err
@@ -266,17 +290,25 @@ func (s *Store) PublishSearchConsoleV2Import(ctx context.Context, run SearchCons
 			UPDATE search_console_v2_cells SET retired_at = now()
 			WHERE site_id = ? AND scope = ? AND published_at IS NOT NULL AND retired_at IS NULL
 				AND (property_uri <> ? OR mapping_revision <> ? OR date BETWEEN ? AND ?)`,
-			key.SiteID, key.Scope, key.PropertyURI, key.Revision, run.StartDate, run.EndDate); err != nil {
+			key.SiteID, key.Scope, key.PropertyURI, key.Revision, run.refreshStart(), run.EndDate); err != nil {
 			return fmt.Errorf("retire Search Console coverage: %w", err)
 		}
 
-		rows, err := tx.QueryContext(ctx, `
+		if _, err := tx.ExecContext(ctx, `
 			UPDATE search_console_v2_cells SET published_at = now()
 			WHERE site_id = ? AND scope = ? AND property_uri = ? AND mapping_revision = ?
-				AND generation = ? AND published_at IS NULL AND retired_at IS NULL
-			RETURNING date, dataset`, key.SiteID, key.Scope, key.PropertyURI, key.Revision, run.Generation)
-		if err != nil {
+				AND generation = ? AND published_at IS NULL AND retired_at IS NULL`,
+			key.SiteID, key.Scope, key.PropertyURI, key.Revision, run.Generation); err != nil {
 			return fmt.Errorf("publish Search Console coverage: %w", err)
+		}
+		rows, err := tx.QueryContext(ctx, `
+			SELECT date, dataset FROM search_console_v2_cells
+			WHERE site_id = ? AND scope = ? AND property_uri = ? AND mapping_revision = ?
+				AND published_at IS NOT NULL AND retired_at IS NULL
+				AND (generation = ? OR date BETWEEN ? AND ?)`,
+			key.SiteID, key.Scope, key.PropertyURI, key.Revision, run.Generation, run.StartDate, run.EndDate)
+		if err != nil {
+			return fmt.Errorf("validate Search Console coverage: %w", err)
 		}
 		defer rows.Close()
 
@@ -305,12 +337,42 @@ func (s *Store) PublishSearchConsoleV2Import(ctx context.Context, run SearchCons
 		if len(seen) != days*len(datasets) {
 			return ErrSearchConsoleV2Incomplete
 		}
+		if run.Scheduled {
+			return run.retireLegacy(ctx, tx)
+		}
 		return nil
 	})
 	if err == nil && retry {
 		return ErrSearchConsoleV2Inconsistent
 	}
 	return err
+}
+
+func (run SearchConsoleV2Import) refreshStart() time.Time {
+	if day := run.EndDate.AddDate(0, 0, -6); run.Scheduled && day.After(run.StartDate) {
+		return day
+	}
+	return run.StartDate
+}
+
+// Only a validated scheduled publication retires v1. Keep older dates,
+// other properties, other sites and non-final imports intact.
+func (run SearchConsoleV2Import) retireLegacy(ctx context.Context, tx *sql.Tx) error {
+	// A previously published manual window can predate the legacy conflict
+	// check. Preserve its v1 measurements if Google returned no property row.
+	const scope = ` WHERE site_id = $1 AND property_uri = $2 AND data_state = 'final' AND date BETWEEN $3 AND $4
+		AND date NOT IN (
+			SELECT date FROM search_console_v2_cells
+			WHERE site_id = $1 AND property_uri = $2 AND mapping_revision = $5 AND scope = $6
+				AND published_at IS NOT NULL AND retired_at IS NULL AND dataset = 'property'
+				AND row_count = 0 AND generation <> $7 AND date BETWEEN $3 AND $4
+		)`
+	for _, statement := range []string{"DELETE FROM search_console_facts" + scope, "DELETE FROM search_console_totals_days" + scope} {
+		if _, err := tx.ExecContext(ctx, statement, run.Key.SiteID, run.Key.PropertyURI, run.StartDate, run.EndDate, run.Key.Revision, run.Key.Scope, run.Generation); err != nil {
+			return fmt.Errorf("retire replaced Search Console data: %w", err)
+		}
+	}
+	return nil
 }
 
 // A missing DATE row cannot disprove observations from another dataset or
@@ -330,8 +392,11 @@ func (run SearchConsoleV2Import) invalidateConflictingDays(ctx context.Context, 
 					AND (generation = $5 OR published_at IS NOT NULL)
 				GROUP BY date
 				HAVING bool_or(generation = $5 AND dataset = 'property' AND row_count = 0)
-					AND max(row_count) > 0
-			)`, key.SiteID, key.Scope, key.PropertyURI, key.Revision, run.Generation, run.StartDate, run.EndDate)
+					AND (max(row_count) > 0 OR ($8 AND date IN (
+						SELECT date FROM search_console_facts
+						WHERE site_id = $1 AND property_uri = $3 AND data_state = 'final' AND date BETWEEN $6 AND $7
+					)))
+			)`, key.SiteID, key.Scope, key.PropertyURI, key.Revision, run.Generation, run.StartDate, run.EndDate, run.Scheduled)
 	if err != nil {
 		return false, fmt.Errorf("check Search Console property coverage: %w", err)
 	}

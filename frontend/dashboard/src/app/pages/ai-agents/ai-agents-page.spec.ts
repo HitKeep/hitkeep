@@ -2,12 +2,14 @@ import { previousPeriod } from '@core/analytics/comparison-period';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
-import { Subject } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { vi } from 'vitest';
 
+import { CopyControl } from '@components/copy-control/copy-control';
 import type { FilterChipItem } from '@components/filter-chip-row/filter-chip-row';
 import { kpiDelta, type KpiComparisonCard } from '@features/analytics/components/kpi-comparison-metric';
 import type { MetricCardGroupRowClick, MetricCardGroupTab } from '@features/analytics/components/metric-card-group';
@@ -15,6 +17,9 @@ import type { SeriesChartPoint, SeriesDefinition } from '@features/analytics/com
 import { SiteService } from '@features/sites/services/site.service';
 import type { AIActivityReport, AIFetchCorrelationReport } from '@models/analytics.types';
 import { RealtimeEvent, RealtimeService } from '@services/realtime.service';
+import { AccessService } from '@services/access.service';
+import { DataForSEOCitations, DataForSEOService } from '@services/dataforseo.service';
+import { TeamService } from '@services/team.service';
 import { ShareService } from '@services/share.service';
 import { aiActivityStat, emptyAIActivityComparison, emptyAIActivityReport, emptyAIFetchCorrelation } from '@testing/empty-ai-activity-report';
 import { flushAnnotations } from '@testing/annotations';
@@ -141,6 +146,12 @@ describe('AIAgentsPage', () => {
     function flushSupportingRequests(): void {
         for (const request of httpMock.match((candidate) => candidate.url === '/api/ai-agents')) {
             request.flush({ agents: [], ai_referrers: [] });
+        }
+        for (const request of httpMock.match((candidate) => candidate.url.endsWith('/dataforseo/citations'))) {
+            if (!request.cancelled) request.flush({ snapshots: [], truncated: false });
+        }
+        for (const request of httpMock.match((candidate) => candidate.url.endsWith('/dataforseo/prompts'))) {
+            if (!request.cancelled) request.flush({ prompts: [] });
         }
         flushSetupState(httpMock, 'site-1');
         flushAnnotations(httpMock);
@@ -499,6 +510,21 @@ describe('AIAgentsPage', () => {
         httpMock.expectNone(CORRELATION_URL);
     });
 
+    it('copies the absolute AI fetch endpoint for each selected site', () => {
+        selectSite(null);
+        create();
+        for (const siteId of ['site-1', 'site-2']) {
+            selectSite(siteId);
+            fixture.detectChanges();
+            httpMock.expectOne((request) => request.url === `/api/sites/${siteId}/ai-activity`).flush(emptyAIActivityReport());
+            fixture.detectChanges();
+            flushSetupState(httpMock, siteId, { has_ai_fetches: false }, fixture);
+
+            const copy = fixture.debugElement.query(By.css('[data-testid="setup-callout-copy-agent-prompt"]')).injector.get(CopyControl);
+            expect(copy.value()).toContain(`${window.location.origin}/api/sites/${siteId}/ingest/ai-fetch`);
+        }
+    });
+
     it('keeps the pitch out of the page while the setup lookup is still pending', () => {
         create();
         flushActivity(emptyAIActivityReport({ fetch_count: 0 }));
@@ -612,6 +638,71 @@ describe('AIAgentsPage', () => {
         expect(fixture.nativeElement.querySelectorAll('[data-testid="ai-visibility-fetch-depth-strips"] p-skeleton').length).toBe(0);
     });
 
+    it('only marks zero AI referrals for a measured path and clears stale prompt filters across sites', () => {
+        create();
+        flushActivity(emptyAIActivityReport({ fetch_count: 10 }));
+        answerSetupState(true);
+        const prompt = { captured_at: BUCKET, location_code: 2840, language_code: 'en', source_title: 'Guide', ai_search_volume: 650 };
+        const google = { ...prompt, question: 'Which guide?', platform: 'google', cited_url: 'https://example.com/guide' };
+        const chat = { ...prompt, question: 'What price?', platform: 'chat_gpt', cited_url: 'https://example.com/pricing' };
+        const list = () => fixture.nativeElement.querySelector('[data-testid="ai-agents-cited-prompts"]') as HTMLElement;
+        const first = httpMock.expectOne((req) => req.url.endsWith('/dataforseo/prompts'));
+        expect(first.request.params.get('limit')).toBe('20');
+        first.flush({ prompts: [google, chat] });
+        fixture.detectChanges();
+        expect(list().textContent).not.toContain(en.integration.dataforseo.prompts.zeroReferrals);
+        flushCorrelation(emptyAIFetchCorrelation({ opportunity_pages: [{ path: '/guide', fetch_count: 10, ai_referred_visits: 0, error_requests: 0, error_rate_pct: 0 }] }));
+        const rows = list().querySelectorAll('li');
+        expect(rows[0].textContent).toContain(en.integration.dataforseo.prompts.zeroReferrals);
+        expect(rows[1].textContent).not.toContain(en.integration.dataforseo.prompts.zeroReferrals);
+        const card = fixture.nativeElement.querySelector('[data-testid="ai-agents-dataforseo-citations"]') as HTMLElement;
+        card.querySelectorAll<HTMLButtonElement>('[role="group"] button')[1].click();
+        fixture.detectChanges();
+        expect(list().textContent).not.toContain(chat.question);
+        selectSite('site-2');
+        fixture.detectChanges();
+        expect(list()).toBeNull();
+        httpMock.expectOne((req) => req.url === '/api/sites/site-2/ai-activity').flush(emptyAIActivityReport());
+        flushSetupState(httpMock, 'site-2', { has_ai_fetches: false }, fixture);
+        httpMock.expectOne((req) => req.url.endsWith('/dataforseo/prompts')).flush({ prompts: [chat] });
+        fixture.detectChanges();
+        expect(list().textContent).toContain(chat.question);
+    });
+
+    it('requires a new paid review after a site switch and ignores the earlier response', () => {
+        vi.spyOn(TestBed.inject(AccessService), 'canAdministerActiveTeam').mockReturnValue(true);
+        TestBed.inject(TeamService).activeTeamId.set('team-1');
+        const service = TestBed.inject(DataForSEOService);
+        const status = vi.spyOn(service, 'getStatus').mockReturnValue(of({ team_id: 'team-1', revision: 'rev', available: true, connected: true, last_checked_at: BUCKET }));
+        vi.spyOn(service, 'loadMarkets').mockReturnValue(of([{ location_code: 2840, location_name: 'United States', language_code: 'en', platforms: ['google'] }]));
+        const response = new Subject<DataForSEOCitations>();
+        const paid = vi.spyOn(service, 'checkCitations').mockReturnValue(response);
+        const drawer = () => fixture.nativeElement.querySelector('[data-testid="ai-agents-check-drawer"]') as HTMLElement;
+        const open = () => {
+            fixture.nativeElement.querySelector('[data-testid="ai-agents-update-check"]').click();
+            fixture.detectChanges();
+            return Array.from(drawer().querySelectorAll('button')).find((button) => button.textContent.includes(en.integration.dataforseo.citations.confirm))!;
+        };
+        create();
+        flushActivity();
+        answerSetupState(false);
+        open().click();
+        fixture.detectChanges();
+        expect(paid).toHaveBeenCalledTimes(1);
+        expect(paid.mock.calls[0][1].id).toBe('site-1');
+        selectSite('site-2');
+        fixture.detectChanges();
+        expect(drawer()).toBeNull();
+        httpMock.expectOne((req) => req.url === '/api/sites/site-2/ai-activity').flush(emptyAIActivityReport());
+        flushSetupState(httpMock, 'site-2', { has_ai_fetches: false }, fixture);
+        expect(open().disabled).toBe(false);
+        expect(status).toHaveBeenCalledTimes(2);
+        response.next({ no_data: false, mentions: 2, ai_search_volume: 40, cost_usd: 0.101 });
+        fixture.detectChanges();
+        expect(drawer().querySelector('[role="status"]')).toBeNull();
+        expect(paid).toHaveBeenCalledTimes(1);
+    });
+
     it('loads the correlation report once logs contribute and merges it into the one grid', () => {
         create();
         flushActivity(emptyAIActivityReport({ fetch_count: 120, unique_agents: 3, error_rate_4xx: 1, error_rate_5xx: 1 }));
@@ -678,7 +769,7 @@ describe('AIAgentsPage', () => {
         const summary = page.querySelector('[data-testid="ai-visibility-stat-group-correlation"]')!;
         const guidance = page.querySelector('[data-testid="ai-visibility-fetch-depth"]')!;
         const values = (parent: Element, selector: string) => Array.from(parent.querySelectorAll(selector), (node) => node.textContent?.trim());
-        expect(card.querySelector('p-tab')?.textContent?.trim()).toBe('AI referral visits by path');
+        expect(card.querySelector('[role="tab"]')?.textContent?.trim()).toBe('AI referral visits by path');
         expect(values(card, '.metric-list__label')).toEqual(['/guide', '/docs', '/other']);
         expect(values(card, '.metric-list__value')).toEqual(['3', '2', '0']);
         expect(card.querySelector('.metric-list__share')).toBeNull();
@@ -695,7 +786,7 @@ describe('AIAgentsPage', () => {
 
         TestBed.inject(TranslocoService).setActiveLang('de');
         await fixture.whenStable();
-        expect(card.querySelector('p-tab')?.textContent?.trim()).toBe('KI-Verweisbesuche je Pfad');
+        expect(card.querySelector('[role="tab"]')?.textContent?.trim()).toBe('KI-Verweisbesuche je Pfad');
         expect(summary.textContent).toContain('Passende Besuche');
         expect(guidance.textContent).toContain(de.aiAgents.fetchDepth.note);
         expect(values(card, '.metric-list__value')).toEqual(['3', '2', '0']);

@@ -531,12 +531,9 @@ func (s *Store) importedEventAudienceAvailableDimensions(ctx context.Context, pa
 	return available, nil
 }
 
-// GetEventTimeseries returns event occurrence counts per time bucket for a given event name.
-// If both PropertyKey and PropertyValue are set, only events where that JSON property equals
-// the given value are counted.
-func (s *Store) GetEventTimeseries(ctx context.Context, params api.EventTimeseriesParams) ([]api.EventSeriesPoint, error) {
-	truncUnit := truncUnitForRange(params.Start, params.End)
-
+// eventRecordScope is shared by the chart, native record count and file export.
+// Imported daily aggregates have no individual records to contribute here.
+func eventRecordScope(params api.EventTimeseriesParams) (string, []any) {
 	args := []any{params.SiteID, params.Start, params.End, params.EventName}
 	propClause := ""
 	if params.PropertyKey != "" && params.PropertyValue != "" {
@@ -554,16 +551,35 @@ func (s *Store) GetEventTimeseries(ctx context.Context, params api.EventTimeseri
 		args = append(args, filterArgs...)
 	}
 
-	bucketExpr := bucketSQL("timestamp", truncUnit)
+	return " FROM events WHERE site_id = ? AND timestamp >= ? AND timestamp <= ? AND name = ?" + propClause + dimClause, args
+}
 
-	//nolint:gosec // bucketExpr is from a fixed allowlist; propClause/dimClause are literal SQL fragments with no user content
-	query := fmt.Sprintf(`
-		SELECT %s AS bucket, COUNT(*) AS count
-		FROM events
-		WHERE site_id = ? AND timestamp >= ? AND timestamp <= ? AND name = ?%s%s
-		GROUP BY bucket
-		ORDER BY bucket
-	`, bucketExpr, propClause, dimClause)
+func (s *Store) CountEventRecords(ctx context.Context, params api.EventTimeseriesParams) (int64, error) {
+	scope, args := eventRecordScope(params)
+	var count int64
+	//nolint:gosec // eventRecordScope builds only fixed SQL fragments with bound values.
+	err := s.db.QueryRowContext(ctx, "SELECT COUNT(*)"+scope, args...).Scan(&count)
+	return count, err
+}
+
+const EventExportPrefix = "hitkeep_events_"
+
+func (s *Store) ExportEventRecords(ctx context.Context, params api.EventTimeseriesParams, format string) (string, error) {
+	scope, args := eventRecordScope(params)
+	query := "SELECT id, site_id, session_id, timestamp, name, CAST(properties AS VARCHAR) AS properties_json" + scope + " ORDER BY timestamp DESC, id"
+	return s.exportQueryToTempFile(ctx, EventExportPrefix, query, args, format)
+}
+
+// GetEventTimeseries returns event occurrence counts per time bucket for a given event name.
+// If both PropertyKey and PropertyValue are set, only events where that JSON property equals
+// the given value are counted.
+func (s *Store) GetEventTimeseries(ctx context.Context, params api.EventTimeseriesParams) ([]api.EventSeriesPoint, error) {
+	truncUnit := truncUnitForRange(params.Start, params.End)
+
+	scope, args := eventRecordScope(params)
+	bucketExpr := bucketSQL("timestamp", truncUnit)
+	//nolint:gosec // bucketExpr and scope use fixed SQL fragments with bound values.
+	query := fmt.Sprintf("SELECT %s AS bucket, COUNT(*) AS count%s GROUP BY bucket ORDER BY bucket", bucketExpr, scope)
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {

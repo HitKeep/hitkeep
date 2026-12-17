@@ -184,6 +184,24 @@ func TestGoAISchemasAvoidTypeUnions(t *testing.T) {
 	}
 }
 
+func TestGoAISchemasRemainScoped(t *testing.T) {
+	scope := Scope{SiteID: uuid.New()}
+	first := goaiTool(t, scope, SiteOverview)
+	want := string(first.InputSchema)
+	first.InputSchema[0] = '!'
+	scope.SiteID = uuid.New()
+	if got := string(goaiTool(t, scope, SiteOverview).InputSchema); got != want || strings.Contains(got, "site_id") || !strings.Contains(got, `"from"`) {
+		t.Fatal("bound tools must have independent schemas without a site selector")
+	}
+	scope.LockRange = true
+	if got := string(goaiTool(t, scope, SiteOverview).InputSchema); strings.Contains(got, `"from"`) || strings.Contains(got, "site_id") {
+		t.Fatal("locked tool reused an editable schema")
+	}
+	if got := string(goaiTool(t, Scope{}, SiteOverview).InputSchema); !strings.Contains(got, "site_id") {
+		t.Fatal("unbound tool reused a site-bound schema")
+	}
+}
+
 func TestSiteStatsKeepsRequestedSections(t *testing.T) {
 	stats := &siteStats{
 		TopPages:     make([]api.MetricStat, 10),

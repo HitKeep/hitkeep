@@ -210,7 +210,7 @@ func TestDeleteUserRemovesSSOIdentitiesAndPreservesOtherAccounts(t *testing.T) {
 	}
 	other, err := store.ResolveSSOUser(ctx, ResolveSSOUserInput{
 		TeamID: otherTeam.ID, IssuerURL: "https://id.example.test", Subject: "retained",
-		Email: "owner@sso-delete.test", PasswordHash: "unused",
+		Email: "owner@sso-delete.test", ConfirmedUserID: ownerID, PasswordHash: "unused",
 	})
 	if err != nil {
 		t.Fatal(err)

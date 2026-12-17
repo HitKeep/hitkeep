@@ -71,6 +71,12 @@
                 emptyTextKey="teams.management.empty"
                 data-testid="team-members-table"
             >
+                <ng-template appTableCell="email" let-member>
+                    <span class="block">{{ member.email }}</span>
+                    @if (member.sso_status) {
+                    <span class="text-xs text-muted-color">{{ ('admin.team.sso.members.' + member.sso_status) | transloco }}</span>
+                    }
+                </ng-template>
                 <ng-template appTableCell="role" let-member>
                     @if (canEditMember(member)) {
                     <p-select

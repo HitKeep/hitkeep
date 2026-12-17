@@ -92,64 +92,65 @@ func (s *Store) GetGoals(ctx context.Context, siteID uuid.UUID) ([]api.Goal, err
 	return goals, nil
 }
 
-func (s *Store) UpdateGoal(ctx context.Context, goal *api.Goal) error {
+// UpdateGoal returns the previous definition from the same transaction as the write.
+func (s *Store) UpdateGoal(ctx context.Context, goal *api.Goal) (api.Goal, error) {
+	before := api.Goal{ID: goal.ID, SiteID: goal.SiteID}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("failed to begin transaction: %w", err)
+		return before, fmt.Errorf("failed to begin transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	res, err := tx.ExecContext(ctx, `
+	err = tx.QueryRowContext(ctx,
+		"SELECT name, type, value, created_at FROM goals WHERE id = ? AND site_id = ?", goal.ID, goal.SiteID,
+	).Scan(&before.Name, &before.Type, &before.Value, &before.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return before, ErrGoalNotFound
+	}
+	if err != nil {
+		return before, fmt.Errorf("failed to load goal: %w", err)
+	}
+	goal.CreatedAt = before.CreatedAt
+	if _, err := tx.ExecContext(ctx, `
 		UPDATE goals
 		SET name = ?, type = ?, value = ?
 		WHERE id = ? AND site_id = ?`,
 		goal.Name, goal.Type, goal.Value, goal.ID, goal.SiteID,
-	)
-	if err != nil {
-		return fmt.Errorf("failed to update goal: %w", err)
-	}
-	rows, _ := res.RowsAffected()
-	if rows == 0 {
-		return ErrGoalNotFound
-	}
-	if err := tx.QueryRowContext(ctx,
-		"SELECT created_at FROM goals WHERE id = ? AND site_id = ?", goal.ID, goal.SiteID,
-	).Scan(&goal.CreatedAt); err != nil {
-		return fmt.Errorf("failed to load updated goal: %w", err)
+	); err != nil {
+		return before, fmt.Errorf("failed to update goal: %w", err)
 	}
 	if err := deleteRollups(ctx, tx, goal.SiteID, goal.ID, goalRollupQueries); err != nil {
-		return err
+		return before, err
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("failed to commit transaction: %w", err)
+		return before, fmt.Errorf("failed to commit transaction: %w", err)
 	}
-	return nil
+	return before, nil
 }
 
-func (s *Store) DeleteGoal(ctx context.Context, id uuid.UUID, siteID uuid.UUID) error {
+func (s *Store) DeleteGoal(ctx context.Context, id uuid.UUID, siteID uuid.UUID) (api.Goal, error) {
+	goal := api.Goal{ID: id, SiteID: siteID}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("failed to begin transaction: %w", err)
+		return goal, fmt.Errorf("failed to begin transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	if err := deleteRollups(ctx, tx, siteID, id, goalRollupQueries); err != nil {
-		return err
+		return goal, err
 	}
 
-	res, err := tx.ExecContext(ctx, "DELETE FROM goals WHERE id = ? AND site_id = ?", id, siteID)
+	err = tx.QueryRowContext(ctx, "DELETE FROM goals WHERE id = ? AND site_id = ? RETURNING name, type, value, created_at", id, siteID).Scan(&goal.Name, &goal.Type, &goal.Value, &goal.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return goal, ErrGoalNotFound
+	}
 	if err != nil {
-		return fmt.Errorf("failed to delete goal: %w", err)
+		return goal, fmt.Errorf("failed to delete goal: %w", err)
 	}
-	rows, _ := res.RowsAffected()
-	if rows == 0 {
-		return fmt.Errorf("goal not found")
-	}
-
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("failed to commit transaction: %w", err)
+		return goal, fmt.Errorf("failed to commit transaction: %w", err)
 	}
-	return nil
+	return goal, nil
 }
 
 // Funnels

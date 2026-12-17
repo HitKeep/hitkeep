@@ -13,7 +13,10 @@
             @for (identity of socialIdentities(); track identity.provider) {
             <div class="passkey-item">
                 <div class="passkey-meta">
-                    <span class="font-medium text-sm">{{ providerName(identity.provider) }}</span>
+                    <span class="inline-flex items-center gap-2 font-medium text-sm">
+                        <app-social-provider-icon [provider]="identity.provider" />
+                        <span>{{ providerName(identity.provider) }}</span>
+                    </span>
                     @if (identity.observed_email) {
                     <span class="text-xs text-muted-color">{{ identity.observed_email }}</span>
                     }
@@ -31,8 +34,9 @@
         } @if (availableSocialProviders().length > 0) {
         <div class="flex flex-wrap gap-2">
             @for (provider of availableSocialProviders(); track provider.id) {
-            <button pButton type="button" severity="secondary" [outlined]="true" icon="pi pi-plus" [loading]="socialLoading() === provider.id" [disabled]="socialLoading() !== null" (click)="connectSocial(provider.id)">
-                {{ "settings.security.social.connectAction" | transloco : { provider: provider.display_name } }}
+            <button pButton type="button" severity="secondary" [outlined]="true" [loading]="socialLoading() === provider.id" [disabled]="socialLoading() !== null" (click)="connectSocial(provider.id)">
+                <app-social-provider-icon [provider]="provider.id" />
+                <span pButtonLabel>{{ "settings.security.social.connectAction" | transloco : { provider: provider.display_name } }}</span>
             </button>
             }
         </div>

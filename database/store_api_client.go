@@ -148,7 +148,8 @@ func (s *Store) createAPIClient(
 }
 
 func (s *Store) ListAPIClients(ctx context.Context, userID uuid.UUID) ([]api.APIClient, error) {
-	return s.listAPIClients(ctx, "c.user_id = ?", userID)
+	where, args := personalClientFilter(ctx, userID)
+	return s.listAPIClients(ctx, where, args...)
 }
 
 func (s *Store) ListTeamAPIClients(ctx context.Context, tenantID uuid.UUID) ([]api.APIClient, error) {
@@ -234,7 +235,8 @@ func (s *Store) listAPIClients(ctx context.Context, where string, args ...any) (
 }
 
 func (s *Store) GetAPIClient(ctx context.Context, userID uuid.UUID, clientID uuid.UUID) (*api.APIClient, error) {
-	return s.getAPIClient(ctx, clientID, "c.user_id = ?", userID)
+	where, args := personalClientFilter(ctx, userID)
+	return s.getAPIClient(ctx, clientID, where, args...)
 }
 
 func (s *Store) GetTeamAPIClient(ctx context.Context, tenantID, clientID uuid.UUID) (*api.APIClient, error) {
@@ -326,6 +328,15 @@ func (s *Store) UpdateTeamAPIClient(
 }
 
 func (s *Store) RotateAPIClient(ctx context.Context, userID uuid.UUID, clientID uuid.UUID) (*api.APIClient, string, error) {
+	if DashboardNeedsSSO(ctx) {
+		client, err := s.GetAPIClient(ctx, userID, clientID)
+		if err != nil {
+			return nil, "", err
+		}
+		if client == nil {
+			return nil, "", ErrAPIClientNotFound
+		}
+	}
 	return s.rotateAPIClient(ctx, clientID, "user_id = ?", []any{userID}, false)
 }
 
@@ -970,4 +981,19 @@ func toUTCPtr(value *time.Time) *time.Time {
 	}
 	ts := value.UTC()
 	return &ts
+}
+
+// A personal API client may delegate sites in several teams. A password
+// session must not be able to rotate such a client to recover its token.
+func personalClientFilter(ctx context.Context, userID uuid.UUID) (string, []any) {
+	blocked := dashboardBlockedTeams(ctx)
+	if len(blocked) == 0 {
+		return "c.user_id = ?", []any{userID}
+	}
+	return `c.user_id = ? AND c.instance_role = 'user' AND NOT EXISTS (
+		SELECT 1 FROM api_client_site_roles sr
+		LEFT JOIN site_tenants st ON st.site_id = sr.site_id
+		JOIN tenants t ON st.tenant_id = t.id OR (st.tenant_id IS NULL AND t.is_default)
+		WHERE sr.api_client_id = c.id AND t.id IN (SELECT unnest(?::UUID[]))
+	)`, []any{userID, blocked}
 }

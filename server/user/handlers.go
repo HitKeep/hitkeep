@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/mail"
 	"net/netip"
@@ -191,6 +192,10 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 		TeamCap:     authcore.CapTeamManageSettings,
 		RateLimiter: ctx.AuthLimiter,
 	}, h.handleUpsertTeamSSO()))
+	mux.HandleFunc("PUT /api/user/teams/{id}/sso/enforcement", ctx.Handler(shared.HandlerConfig{
+		HumanOnly:   true,
+		RateLimiter: ctx.AuthLimiter,
+	}, h.handleTeamSSOEnforcement(net.DefaultResolver.LookupTXT)))
 	mux.HandleFunc("POST /api/user/teams/{id}/sso/test", ctx.Handler(shared.HandlerConfig{
 		TeamCap:     authcore.CapTeamManageSettings,
 		RateLimiter: ctx.AuthLimiter,
@@ -377,6 +382,8 @@ func (h *handler) handleUpdateUserProfile() http.HandlerFunc {
 		h.ctx.AuthState.InvalidateNativeAuth(userID)
 		if err != nil {
 			switch {
+			case errors.Is(err, database.ErrSSOEnforced):
+				writeTeamActionError(r.Context(), w, http.StatusForbidden, "sso_email_managed", "A team requires SSO for this email")
 			case errors.Is(err, database.ErrUserEmailAlreadyExists):
 				http.Error(w, "Email already exists", http.StatusConflict)
 			case errors.Is(err, database.ErrUserNotFound):

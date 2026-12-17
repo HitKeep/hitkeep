@@ -1,0 +1,21 @@
+Subject: Traffic-Anstieg bei shop.example
+
+shop.example · Traffic-Hinweis
+
+53 Seitenaufrufe mehr als erwartet
+
+Prüfe die meistbesuchten Seiten und Verweisquellen in diesem Zeitraum, um den Anstieg einzugrenzen.
+
+Erfasste Seitenaufrufe: 53
+Erwartete Seitenaufrufe: 0
+
+Zeitraum: 29. September 2026 · 05:00–08:00 UTC
+
+Der Erwartungswert ist der Median der Seitenaufrufe am selben Wochentag zur selben Uhrzeit (UTC) in den letzten 2 Wochen.
+
+-- 
+Für shop.example sind E-Mail-Benachrichtigungen aktiviert.
+HitKeep Cloud
+Kontakt: https://hitkeep.com/support/help/
+Datenschutzerklärung: https://hitkeep.com/legal/privacy-policy/
+Impressum: https://hitkeep.com/legal/imprint/

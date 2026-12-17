@@ -21,6 +21,8 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { dialogCancelButton, dialogDangerButton, dialogWarnButton } from '@components/dialog-actions/dialog-actions';
 import { CopyControl } from '@components/copy-control/copy-control';
 import { RelativeDateTime } from '@components/relative-date-time/relative-date-time';
+import { SocialProviderIcon } from '@core/components/social-provider-icon/social-provider-icon';
+import type { SocialProviderID } from '@services/auth.service';
 import { AppTable, AppTableCell, AppTableColumn } from '@components/table/table';
 import { TableRowActionItem } from '@components/table-row-actions/table-row-actions';
 import { INSTANCE_CAPABILITIES, SITE_CAPABILITIES } from '@core/access/capabilities';
@@ -140,6 +142,7 @@ interface StatusState {
         SystemAudit,
         CopyControl,
         RelativeDateTime,
+        SocialProviderIcon,
         AppTable,
         AppTableCell,
         TranslocoPipe
@@ -259,9 +262,65 @@ export class AdminSettings implements OnInit {
                 label: this.featureLabel(feature),
                 detail: this.featureDetail(feature),
                 value: this.transloco.translate(feature.enabled ? 'common.enabled' : 'common.disabled'),
-                enabled: feature.enabled
+                enabled: feature.enabled,
+                socialProvider: this.featureSocialProvider(feature.key),
+                iconSrc: this.featureIconSrc(feature)
             }));
     });
+
+    protected aiProviderIconSrc(provider: string | null | undefined): string | null {
+        const key = provider?.trim().toLowerCase() ?? '';
+        switch (key) {
+            case 'openai':
+            case 'openai-compatible':
+                return 'icons/brands/openai.svg';
+            case 'anthropic':
+                return 'icons/brands/anthropic.svg';
+            case 'google':
+            case 'gemini':
+                return 'icons/brands/gemini.svg';
+            case 'bedrock':
+                return 'icons/brands/aws.svg';
+            case 'mistral':
+                return 'icons/brands/mistral.svg';
+            case 'ollama':
+                return 'icons/brands/ollama.svg';
+            case 'openrouter':
+                return 'icons/brands/openrouter.svg';
+            case 'deepseek':
+                return 'icons/brands/deepseek.svg';
+            default:
+                return null;
+        }
+    }
+
+    private featureSocialProvider(key: string): SocialProviderID | null {
+        switch (key) {
+            case 'social_google':
+                return 'google';
+            case 'social_github':
+                return 'github';
+            case 'social_microsoft':
+                return 'microsoft';
+            case 'social_apple':
+                return 'apple';
+            default:
+                return null;
+        }
+    }
+
+    private featureIconSrc(feature: SystemFeatureStatus): string | null {
+        switch (feature.key) {
+            case 'dataforseo':
+                return 'icons/brands/dataforseo.png';
+            case 'billing':
+                return 'icons/brands/stripe.svg';
+            case 'mail_delivery':
+                return feature.detail?.toLowerCase().includes('resend') ? 'icons/brands/resend.svg' : null;
+            default:
+                return null;
+        }
+    }
     protected readonly mcpServerFeature = computed(() => this.findFeature('mcp'));
     protected readonly mcpDocsFeature = computed(() => this.findFeature('mcp_docs'));
     protected readonly mcpEndpoint = computed(() => this.resolvePublicURL(this.mcpServerFeature()?.detail ?? ''));

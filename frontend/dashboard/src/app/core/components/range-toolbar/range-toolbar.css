@@ -1,19 +1,19 @@
 .range-toolbar__range-group,
 .range-toolbar__actions {
-    --p-selectbutton-border-radius: 0.8rem;
+    --p-selectbutton-border-radius: 8px;
     --p-togglebutton-background: transparent;
     --p-togglebutton-border-color: transparent;
     --p-togglebutton-checked-background: transparent;
     --p-togglebutton-checked-border-color: transparent;
     --p-togglebutton-sm-padding: 0.125rem;
-    --p-togglebutton-font-weight: 650;
-    --p-togglebutton-content-sm-padding: 0.34rem 0.78rem;
+    --p-togglebutton-font-weight: 600;
+    --p-togglebutton-content-sm-padding: 0.34rem 0.72rem;
     --p-togglebutton-content-checked-background: var(--p-content-background);
-    --p-togglebutton-content-checked-shadow: 0 4px 12px -6px color-mix(in srgb, var(--p-surface-950) 28%, transparent);
-    --p-button-border-radius: calc(var(--p-selectbutton-border-radius) - 0.25rem);
-    --p-button-sm-padding-x: 0.78rem;
+    --p-togglebutton-content-checked-shadow: var(--p-card-shadow);
+    --p-button-border-radius: 6px;
+    --p-button-sm-padding-x: 0.72rem;
     --p-button-sm-padding-y: 0.34rem;
-    --p-button-label-font-weight: 650;
+    --p-button-label-font-weight: 600;
     --p-button-secondary-background: var(--p-content-background);
     --p-button-secondary-border-color: transparent;
     --p-button-secondary-color: var(--p-text-color);
@@ -24,12 +24,12 @@
     --p-select-hover-border-color: transparent;
     --p-select-focus-border-color: transparent;
     --p-select-shadow: none;
-    --p-select-border-radius: calc(var(--p-selectbutton-border-radius) - 0.25rem);
+    --p-select-border-radius: 6px;
     --p-select-color: var(--p-text-muted-color);
     --p-select-placeholder-color: var(--p-text-muted-color);
     --p-select-dropdown-color: var(--p-text-muted-color);
     --p-select-sm-font-size: 0.875rem;
-    --p-select-sm-padding-x: 0.78rem;
+    --p-select-sm-padding-x: 0.72rem;
     --p-select-sm-padding-y: 0.34rem;
     --p-select-dropdown-width: 1.75rem;
     display: inline-flex;
@@ -49,27 +49,6 @@
     --p-button-secondary-hover-color: var(--p-text-color);
 }
 
-:host-context(.p-dark) .range-toolbar__range-group,
-:host-context(.p-dark) .range-toolbar__actions {
-    --p-togglebutton-content-checked-background: var(--p-surface-950);
-    --p-togglebutton-content-checked-shadow: none;
-    --p-button-secondary-background: var(--p-surface-950);
-    --p-button-secondary-color: var(--p-surface-0);
-    --p-button-secondary-hover-background: var(--p-surface-950);
-    --p-select-color: var(--p-surface-400);
-    --p-select-placeholder-color: var(--p-surface-400);
-    --p-select-dropdown-color: var(--p-surface-400);
-    border-color: var(--p-surface-700);
-    background: var(--p-surface-800);
-}
-
-:host-context(.p-dark) .range-toolbar__actions {
-    --p-button-secondary-background: transparent;
-    --p-button-secondary-color: var(--p-surface-300);
-    --p-button-secondary-hover-background: var(--p-surface-950);
-    --p-button-secondary-hover-color: var(--p-surface-0);
-}
-
 .range-toolbar__divider {
     width: 1px;
     height: 1.25rem;
@@ -85,13 +64,7 @@
 :host ::ng-deep .range-toolbar__compare-button--active .p-button {
     background: var(--p-content-background);
     color: var(--p-text-color);
-    box-shadow: 0 4px 12px -6px color-mix(in srgb, var(--p-surface-950) 28%, transparent);
-}
-
-:host-context(.p-dark) ::ng-deep .range-toolbar__compare-button--active .p-button {
-    background: var(--p-surface-950);
-    color: var(--p-surface-0);
-    box-shadow: none;
+    box-shadow: var(--p-card-shadow);
 }
 
 :host ::ng-deep .range-toolbar__preset-select.p-selectbutton {
@@ -102,7 +75,7 @@
 :host ::ng-deep .range-toolbar__preset-select.p-selectbutton .p-togglebutton {
     min-height: 2.1rem;
     border-width: 1px;
-    border-radius: calc(var(--p-selectbutton-border-radius) - 0.25rem);
+    border-radius: 6px;
 }
 
 :host ::ng-deep .range-toolbar__more-select-control.p-select,
@@ -125,16 +98,16 @@
     --p-select-color: var(--p-text-color);
     --p-select-placeholder-color: var(--p-text-color);
     --p-select-dropdown-color: var(--p-text-color);
-    --p-select-shadow: 0 4px 12px -6px color-mix(in srgb, var(--p-surface-950) 28%, transparent);
+    --p-select-shadow: 0 1px 2px rgb(15 23 42 / 0.06);
 }
 
 :host-context(.p-dark) ::ng-deep .range-toolbar__more-select-control--active.p-select {
-    --p-select-background: var(--p-surface-950);
-    --p-select-shadow: none;
+    --p-select-background: var(--p-content-background);
+    --p-select-shadow: 0 1px 2px rgb(0 0 0 / 0.28);
 }
 
 :host ::ng-deep .range-toolbar__more-select-control .p-select-label {
-    font-weight: 650;
+    font-weight: 600;
 }
 
 :host ::ng-deep .range-toolbar__custom-button .p-button-label {

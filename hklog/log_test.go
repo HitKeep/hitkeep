@@ -1,8 +1,10 @@
 package hklog
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
+	"strings"
 	"testing"
 )
 
@@ -49,3 +51,21 @@ func TestWritersUseDefaultLoggerWhenLoggerIsNil(t *testing.T) {
 type nilWriter struct{}
 
 func (nilWriter) Write(p []byte) (int, error) { return len(p), nil }
+
+func TestNSQDDisconnectSeverity(t *testing.T) {
+	var buf bytes.Buffer
+	done := make(chan struct{})
+	logger := NSQDLogger{Logger: slog.New(slog.NewTextHandler(&buf, nil)), Shutdown: done}
+	check := func(message string, wantError bool) {
+		t.Helper()
+		buf.Reset()
+		if err := logger.Output(1, "ERROR: "+message); err != nil || strings.Contains(buf.String(), "level=ERROR") != wantError {
+			t.Fatalf("unexpected disconnect log %q, error %v", buf.String(), err)
+		}
+	}
+	const closed = "failed to read command - read tcp: use of closed network connection"
+	check(closed, true)
+	close(done)
+	check(closed, false)
+	check("failed to read command - connection reset by peer", true)
+}

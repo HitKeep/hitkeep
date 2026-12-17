@@ -3,12 +3,12 @@ import { AgentSetupPill } from '@components/agent-setup-pill/agent-setup-pill';
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
 import { injectRouteFilters } from '@core/analytics/route-filters';
 import { encodeFilter, type FilterDimension, type FilterRule } from '@core/analytics/filter-rules';
-import { Component, DOCUMENT, effect, inject, signal, computed, ChangeDetectionStrategy, DestroyRef, TemplateRef, viewChild, untracked } from '@angular/core';
+import { Component, DOCUMENT, effect, inject, linkedSignal, signal, computed, ChangeDetectionStrategy, DestroyRef, TemplateRef, viewChild, untracked } from '@angular/core';
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toggleDimensionFilter } from '@core/analytics/filter-utils';
 import { injectActiveLang } from '@core/i18n/active-lang';
-import { finalize } from 'rxjs';
+import { finalize, first } from 'rxjs';
 import { TranslocoService } from '@jsverse/transloco';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { TranslocoLocaleService } from '@jsverse/transloco-locale';
@@ -30,6 +30,8 @@ import { MetricList } from '@features/analytics/components/metric-list';
 import { MetricCardGroup, MetricCardGroupAction, MetricCardGroupRowClick, MetricCardGroupTab } from '@features/analytics/components/metric-card-group';
 import { supportsSearchConsoleFilters } from '@services/search-console-state';
 import { searchConsoleRange } from '@core/analytics/search-console-calendar';
+import { DataForSEODashboardIsland } from '@features/analytics/components/dataforseo-dashboard-island';
+import { DataForSEOService } from '@services/dataforseo.service';
 import { SearchConsoleDrilldown } from '@features/analytics/components/search-console-drilldown';
 import { type Funnel, type GoalStats, type MetricStat, type SiteStats } from '@models/analytics.types';
 import type { ConversionSubject } from '@features/analytics/models/conversion-subject';
@@ -96,6 +98,7 @@ interface KpiCardData extends KpiComparisonCard {
         TrafficChart,
         MetricCardGroup,
         MetricList,
+        DataForSEODashboardIsland,
         SearchConsoleDrilldown,
         EntryJourneysCard,
         EarlyWarningStrip,
@@ -131,6 +134,21 @@ export class Dashboard {
     protected readonly breakdownRequest = this.statsQuery.reportRequest;
     private readonly statsService = inject(StatsService);
     private readonly channelsTemplate = viewChild<TemplateRef<unknown>>('channelsTemplate');
+    private readonly latestHitsTemplate = viewChild<TemplateRef<unknown>>('latestHitsTemplate');
+    private readonly entryJourneysTemplate = viewChild<TemplateRef<unknown>>('entryJourneysTemplate');
+    private readonly searchConsoleTemplate = viewChild<TemplateRef<unknown>>('searchConsoleTemplate');
+    private readonly dataforseoCitationsTemplate = viewChild<TemplateRef<unknown>>('dataforseoCitationsTemplate');
+    private readonly dataforseoQueriesTemplate = viewChild<TemplateRef<unknown>>('dataforseoQueriesTemplate');
+    private readonly dataforseoService = inject(DataForSEOService);
+    protected readonly dataforseoConnected = signal(false);
+    protected readonly dataforseoCitationsHasData = linkedSignal({
+        source: () => this.siteService.activeSite()?.id ?? null,
+        computation: () => false
+    });
+    protected readonly dataforseoQueriesHasData = linkedSignal({
+        source: () => this.siteService.activeSite()?.id ?? null,
+        computation: () => false
+    });
     protected readonly channels = rxResource({
         params: this.breakdownRequest,
         stream: ({ params }) => this.statsService.fetchBreakdown(params, 'channel', '', 0, 11, 'visitors', 'desc')
@@ -268,239 +286,310 @@ export class Dashboard {
         const stats = this.stats();
         const loading = this.isStatsLoading();
         const siteDomain = this.siteDomain();
-        return [
-            {
-                id: 'content',
-                label: this.transloco.translate('common.metricGroups.content'),
-                icon: 'pi-file',
-                cards: [
-                    {
-                        id: 'top-pages',
-                        actionId: this.isShareMode() ? undefined : 'broken-links',
-                        actionLabel: this.transloco.translate('nav.brokenLinks'),
-                        actionIcon: 'pi pi-link',
-                        title: this.transloco.translate('common.metrics.topPages'),
-                        icon: 'pi-file',
-                        data: stats?.top_pages ?? [],
-                        linkMode: 'path',
-                        siteDomain,
-                        isLoading: loading,
-                        isRowClickable: true,
-                        activeValue: this.activeFilterValue('path'),
-                        breakdownTotal: stats?.total_pageviews,
-                        dimension: 'page',
-                        filterType: 'path'
-                    },
-                    {
-                        id: 'landing-pages',
-                        title: this.transloco.translate('common.metrics.landingPages'),
-                        icon: 'pi-sign-in',
-                        data: stats?.top_landing_pages ?? [],
-                        linkMode: 'path',
-                        siteDomain,
-                        isLoading: loading,
-                        isRowClickable: true,
-                        activeValue: this.activeFilterValue('path'),
-                        breakdownTotal: stats?.unique_sessions,
-                        dimension: 'landing',
-                        filterType: 'path'
-                    },
-                    {
-                        id: 'exit-pages',
-                        title: this.transloco.translate('common.metrics.exitPages'),
-                        icon: 'pi-sign-out',
-                        data: stats?.top_exit_pages ?? [],
-                        linkMode: 'path',
-                        siteDomain,
-                        isLoading: loading,
-                        isRowClickable: true,
-                        activeValue: this.activeFilterValue('path'),
-                        breakdownTotal: stats?.unique_sessions,
-                        dimension: 'exit',
-                        filterType: 'path'
-                    },
-                    ...this.visibleTimeCards(stats, loading)
-                ]
-            },
-            {
-                id: 'acquisition',
-                label: this.transloco.translate('common.metricGroups.acquisition'),
-                icon: 'pi-link',
-                cards: [
-                    {
-                        id: 'sources',
-                        title: this.transloco.translate('common.metrics.sources'),
-                        icon: 'pi-link',
-                        data: stats?.top_referrers ?? [],
-                        linkMode: 'url',
-                        isLoading: loading,
-                        isRowClickable: true,
-                        activeValue: this.activeFilterValue('referrer'),
-                        breakdownTotal: stats?.total_pageviews,
-                        dimension: 'referrer',
-                        filterType: 'referrer'
-                    },
-                    {
-                        id: 'channels',
-                        title: this.transloco.translate('common.metrics.channels'),
-                        body: this.channelsTemplate(),
-                        data: []
-                    }
-                ]
-            },
-            ...buildAIMetricCardTabs(this.transloco, stats, this.aiActivity(), loading, this.isAIActivityLoading(), (type) => this.activeFilterValue(type)),
-            {
-                id: 'audience',
-                label: this.transloco.translate('common.metricGroups.audience'),
-                icon: 'pi-users',
-                cards: [
-                    {
-                        id: 'devices',
-                        title: this.transloco.translate('common.metrics.devices'),
-                        icon: 'pi-mobile',
-                        data: stats?.top_devices ?? [],
-                        isLoading: loading,
-                        isRowClickable: true,
-                        activeValue: this.activeFilterValue('device'),
-                        breakdownTotal: stats?.total_pageviews,
-                        dimension: 'device',
-                        filterType: 'device'
-                    },
-                    {
-                        id: 'browsers',
-                        title: this.transloco.translate('common.metrics.browsers'),
-                        icon: 'pi-globe',
-                        data: stats?.top_browsers ?? [],
-                        isLoading: loading,
-                        isRowClickable: true,
-                        activeValue: this.activeFilterValue('browser'),
-                        showBrowserIcons: true,
-                        breakdownTotal: stats?.total_pageviews,
-                        dimension: 'browser',
-                        filterType: 'browser'
-                    },
-                    {
-                        id: 'languages',
-                        title: this.transloco.translate('common.metrics.languages'),
-                        icon: 'pi-language',
-                        data: stats?.top_languages ?? [],
-                        isLoading: loading,
-                        isRowClickable: true,
-                        activeValue: this.activeFilterValue('language'),
-                        showLanguageFlags: true,
-                        showLanguageNames: true,
-                        breakdownTotal: stats?.total_pageviews,
-                        dimension: 'language',
-                        filterType: 'language'
-                    }
-                ]
-            },
-            {
-                id: 'location',
-                label: this.transloco.translate('common.metricGroups.location'),
-                icon: 'pi-map',
-                cards: [
-                    {
-                        id: 'countries',
-                        title: this.transloco.translate('common.metrics.countries'),
-                        icon: 'pi-map',
-                        data: stats?.top_countries ?? [],
-                        isLoading: loading,
-                        isRowClickable: true,
-                        activeValue: this.activeFilterValue('country'),
-                        showCountryFlags: true,
-                        showCountryNames: true,
-                        breakdownTotal: stats?.total_pageviews,
-                        dimension: 'country',
-                        filterType: 'country'
-                    },
-                    {
-                        id: 'cities',
-                        title: this.transloco.translate('common.metrics.cities'),
-                        icon: 'pi-map-marker',
-                        data: stats?.top_cities ?? [],
-                        isLoading: loading,
-                        isRowClickable: true,
-                        activeValue: this.activeFilterValue('city'),
-                        breakdownTotal: stats?.total_pageviews,
-                        dimension: 'city',
-                        filterType: 'city'
-                    },
-                    {
-                        id: 'providers',
-                        title: this.transloco.translate('common.metrics.providers'),
-                        icon: 'pi-server',
-                        data: stats?.top_providers ?? [],
-                        isLoading: loading,
-                        isRowClickable: true,
-                        activeValue: this.activeFilterValue('provider'),
-                        breakdownTotal: stats?.total_pageviews,
-                        dimension: 'provider',
-                        filterType: 'provider'
-                    },
-                    {
-                        id: 'asns',
-                        title: this.transloco.translate('common.metrics.asns'),
-                        icon: 'pi-sitemap',
-                        data: stats?.top_asns ?? [],
-                        isLoading: loading,
-                        isRowClickable: true,
-                        activeValue: this.activeFilterValue('asn'),
-                        breakdownTotal: stats?.total_pageviews,
-                        dimension: 'asn',
-                        filterType: 'asn'
-                    }
-                ]
-            },
-            {
-                id: 'conversions',
-                label: this.transloco.translate('dashboard.conversions.title'),
-                icon: 'pi-chart-line',
-                cards: [
-                    {
-                        id: 'goals',
-                        title: this.transloco.translate('goals.list.title'),
-                        data:
-                            stats?.goals.map((goal) => ({
-                                key: goal.goal_id,
-                                name: goal.name,
-                                value: goal.conversions,
-                                shareLabel: `${this.localeService.localizeNumber(goal.conversion_rate, 'decimal', undefined, { maximumFractionDigits: 1 })}%`,
-                                detailsHref: this.router.serializeUrl(this.router.createUrlTree(['/goals'], { queryParams: { goal: goal.goal_id, filter: this.activeFilters().map(encodeFilter) } })),
-                                detailsAriaLabel: this.transloco.translate('goals.list.detailsAria', { name: goal.name })
-                            })) ?? [],
-                        linkMode: 'details',
-                        isLoading: loading,
-                        isRowClickable: true,
-                        activeValue: this.selectedConversion()?.kind === 'goal' ? this.selectedConversion()?.id : null,
-                        filterType: 'goal',
-                        actionId: this.canManageConversions() ? 'goal' : undefined,
-                        actionLabel: this.canManageConversions() ? this.transloco.translate('goals.list.createAction') : undefined
-                    },
-                    {
-                        id: 'funnels',
-                        title: this.transloco.translate('funnels.list.title'),
-                        data:
-                            stats?.funnels.map((funnel) => ({
-                                key: funnel.id,
-                                name: funnel.name,
-                                value: funnel.steps.length,
-                                valueLabel: this.transloco.translate('funnels.list.stepsCount', { count: funnel.steps.length }),
-                                detailsHref: this.router.serializeUrl(this.router.createUrlTree(['/funnels'], { queryParams: { funnel: funnel.id, filter: this.activeFilters().map(encodeFilter) } })),
-                                detailsAriaLabel: this.transloco.translate('funnels.list.detailsAria', { name: funnel.name })
-                            })) ?? [],
-                        linkMode: 'details',
-                        isLoading: loading,
-                        isRowClickable: true,
-                        activeValue: this.selectedConversion()?.kind === 'funnel' ? this.selectedConversion()?.id : null,
-                        showShare: false,
-                        filterType: 'funnel',
-                        actionId: this.canManageConversions() ? 'funnel' : undefined,
-                        actionLabel: this.canManageConversions() ? this.transloco.translate('funnels.list.createAction') : undefined
-                    }
-                ]
-            }
-        ];
+        const groups: MetricCardGroupTab<DashboardMetricAction>[] = this.statsFailed()
+            ? []
+            : [
+                  {
+                      id: 'content',
+                      label: this.transloco.translate('common.metricGroups.content'),
+                      icon: 'pi-file',
+                      cards: [
+                          {
+                              id: 'top-pages',
+                              actionId: this.isShareMode() ? undefined : 'broken-links',
+                              actionLabel: this.transloco.translate('nav.brokenLinks'),
+                              actionIcon: 'pi pi-link',
+                              title: this.transloco.translate('common.metrics.topPages'),
+                              icon: 'pi-file',
+                              data: stats?.top_pages ?? [],
+                              linkMode: 'path',
+                              siteDomain,
+                              isLoading: loading,
+                              isRowClickable: true,
+                              activeValue: this.activeFilterValue('path'),
+                              breakdownTotal: stats?.total_pageviews,
+                              dimension: 'page',
+                              filterType: 'path'
+                          },
+                          {
+                              id: 'landing-pages',
+                              title: this.transloco.translate('common.metrics.landingPages'),
+                              icon: 'pi-sign-in',
+                              data: stats?.top_landing_pages ?? [],
+                              linkMode: 'path',
+                              siteDomain,
+                              isLoading: loading,
+                              isRowClickable: true,
+                              activeValue: this.activeFilterValue('path'),
+                              breakdownTotal: stats?.unique_sessions,
+                              dimension: 'landing',
+                              filterType: 'path'
+                          },
+                          {
+                              id: 'exit-pages',
+                              title: this.transloco.translate('common.metrics.exitPages'),
+                              icon: 'pi-sign-out',
+                              data: stats?.top_exit_pages ?? [],
+                              linkMode: 'path',
+                              siteDomain,
+                              isLoading: loading,
+                              isRowClickable: true,
+                              activeValue: this.activeFilterValue('path'),
+                              breakdownTotal: stats?.unique_sessions,
+                              dimension: 'exit',
+                              filterType: 'path'
+                          },
+                          ...this.visibleTimeCards(stats, loading)
+                      ]
+                  },
+                  {
+                      id: 'acquisition',
+                      label: this.transloco.translate('common.metricGroups.acquisition'),
+                      icon: 'pi-link',
+                      cards: [
+                          {
+                              id: 'sources',
+                              title: this.transloco.translate('common.metrics.sources'),
+                              icon: 'pi-link',
+                              data: stats?.top_referrers ?? [],
+                              linkMode: 'url',
+                              isLoading: loading,
+                              isRowClickable: true,
+                              activeValue: this.activeFilterValue('referrer'),
+                              breakdownTotal: stats?.total_pageviews,
+                              dimension: 'referrer',
+                              filterType: 'referrer'
+                          },
+                          {
+                              id: 'channels',
+                              title: this.transloco.translate('common.metrics.channels'),
+                              body: this.channelsTemplate(),
+                              data: []
+                          }
+                      ]
+                  },
+                  ...buildAIMetricCardTabs(this.transloco, stats, this.aiActivity(), loading, this.isAIActivityLoading(), (type) => this.activeFilterValue(type)),
+                  {
+                      id: 'audience',
+                      label: this.transloco.translate('common.metricGroups.audience'),
+                      icon: 'pi-users',
+                      cards: [
+                          {
+                              id: 'devices',
+                              title: this.transloco.translate('common.metrics.devices'),
+                              icon: 'pi-mobile',
+                              data: stats?.top_devices ?? [],
+                              isLoading: loading,
+                              isRowClickable: true,
+                              activeValue: this.activeFilterValue('device'),
+                              breakdownTotal: stats?.total_pageviews,
+                              dimension: 'device',
+                              filterType: 'device'
+                          },
+                          {
+                              id: 'browsers',
+                              title: this.transloco.translate('common.metrics.browsers'),
+                              icon: 'pi-globe',
+                              data: stats?.top_browsers ?? [],
+                              isLoading: loading,
+                              isRowClickable: true,
+                              activeValue: this.activeFilterValue('browser'),
+                              showBrowserIcons: true,
+                              breakdownTotal: stats?.total_pageviews,
+                              dimension: 'browser',
+                              filterType: 'browser'
+                          },
+                          {
+                              id: 'languages',
+                              title: this.transloco.translate('common.metrics.languages'),
+                              icon: 'pi-language',
+                              data: stats?.top_languages ?? [],
+                              isLoading: loading,
+                              isRowClickable: true,
+                              activeValue: this.activeFilterValue('language'),
+                              showLanguageFlags: true,
+                              showLanguageNames: true,
+                              breakdownTotal: stats?.total_pageviews,
+                              dimension: 'language',
+                              filterType: 'language'
+                          }
+                      ]
+                  },
+                  {
+                      id: 'location',
+                      label: this.transloco.translate('common.metricGroups.location'),
+                      icon: 'pi-map',
+                      cards: [
+                          {
+                              id: 'countries',
+                              title: this.transloco.translate('common.metrics.countries'),
+                              icon: 'pi-map',
+                              data: stats?.top_countries ?? [],
+                              isLoading: loading,
+                              isRowClickable: true,
+                              activeValue: this.activeFilterValue('country'),
+                              showCountryFlags: true,
+                              showCountryNames: true,
+                              breakdownTotal: stats?.total_pageviews,
+                              dimension: 'country',
+                              filterType: 'country'
+                          },
+                          {
+                              id: 'cities',
+                              title: this.transloco.translate('common.metrics.cities'),
+                              icon: 'pi-map-marker',
+                              data: stats?.top_cities ?? [],
+                              isLoading: loading,
+                              isRowClickable: true,
+                              activeValue: this.activeFilterValue('city'),
+                              breakdownTotal: stats?.total_pageviews,
+                              dimension: 'city',
+                              filterType: 'city'
+                          },
+                          {
+                              id: 'providers',
+                              title: this.transloco.translate('common.metrics.providers'),
+                              icon: 'pi-server',
+                              data: stats?.top_providers ?? [],
+                              isLoading: loading,
+                              isRowClickable: true,
+                              activeValue: this.activeFilterValue('provider'),
+                              breakdownTotal: stats?.total_pageviews,
+                              dimension: 'provider',
+                              filterType: 'provider'
+                          },
+                          {
+                              id: 'asns',
+                              title: this.transloco.translate('common.metrics.asns'),
+                              icon: 'pi-sitemap',
+                              data: stats?.top_asns ?? [],
+                              isLoading: loading,
+                              isRowClickable: true,
+                              activeValue: this.activeFilterValue('asn'),
+                              breakdownTotal: stats?.total_pageviews,
+                              dimension: 'asn',
+                              filterType: 'asn'
+                          }
+                      ]
+                  },
+                  {
+                      id: 'conversions',
+                      label: this.transloco.translate('dashboard.conversions.title'),
+                      icon: 'pi-chart-line',
+                      cards: [
+                          {
+                              id: 'goals',
+                              title: this.transloco.translate('goals.list.title'),
+                              data:
+                                  stats?.goals.map((goal) => ({
+                                      key: goal.goal_id,
+                                      name: goal.name,
+                                      value: goal.conversions,
+                                      shareLabel: `${this.localeService.localizeNumber(goal.conversion_rate, 'decimal', undefined, { maximumFractionDigits: 1 })}%`,
+                                      detailsHref: this.router.serializeUrl(this.router.createUrlTree(['/goals'], { queryParams: { goal: goal.goal_id, filter: this.activeFilters().map(encodeFilter) } })),
+                                      detailsAriaLabel: this.transloco.translate('goals.list.detailsAria', { name: goal.name })
+                                  })) ?? [],
+                              linkMode: 'details',
+                              isLoading: loading,
+                              isRowClickable: true,
+                              activeValue: this.selectedConversion()?.kind === 'goal' ? this.selectedConversion()?.id : null,
+                              filterType: 'goal',
+                              actionId: this.canManageConversions() ? 'goal' : undefined,
+                              actionLabel: this.canManageConversions() ? this.transloco.translate('goals.list.createAction') : undefined
+                          },
+                          {
+                              id: 'funnels',
+                              title: this.transloco.translate('funnels.list.title'),
+                              data:
+                                  stats?.funnels.map((funnel) => ({
+                                      key: funnel.id,
+                                      name: funnel.name,
+                                      value: funnel.steps.length,
+                                      valueLabel: this.transloco.translate('funnels.list.stepsCount', { count: funnel.steps.length }),
+                                      detailsHref: this.router.serializeUrl(this.router.createUrlTree(['/funnels'], { queryParams: { funnel: funnel.id, filter: this.activeFilters().map(encodeFilter) } })),
+                                      detailsAriaLabel: this.transloco.translate('funnels.list.detailsAria', { name: funnel.name })
+                                  })) ?? [],
+                              linkMode: 'details',
+                              isLoading: loading,
+                              isRowClickable: true,
+                              activeValue: this.selectedConversion()?.kind === 'funnel' ? this.selectedConversion()?.id : null,
+                              showShare: false,
+                              filterType: 'funnel',
+                              actionId: this.canManageConversions() ? 'funnel' : undefined,
+                              actionLabel: this.canManageConversions() ? this.transloco.translate('funnels.list.createAction') : undefined
+                          }
+                      ]
+                  }
+              ];
+
+        const latestHits = this.latestHitsTemplate();
+        if (!this.embed.isEmbedMode() && latestHits) {
+            const title = this.transloco.translate('dashboard.rawHitsTitle');
+            groups.push({
+                id: 'latest-hits',
+                label: title,
+                cards: [{ id: 'latest-hits', title, body: latestHits, data: [] }],
+                defaultSpan: 6,
+                minSpan: 3,
+                autoHeight: true
+            });
+        }
+
+        const entryJourneys = this.entryJourneysTemplate();
+        if (this.reportRequest() && entryJourneys) {
+            const title = this.transloco.translate('dashboard.journeys.title');
+            groups.push({
+                id: 'entry-journeys',
+                label: title,
+                cards: [{ id: 'entry-journeys', title, body: entryJourneys, data: [] }],
+                defaultSpan: 6,
+                minSpan: 4,
+                autoHeight: true
+            });
+        }
+
+        const searchConsole = this.searchConsoleTemplate();
+        if (this.canViewSearchConsole() && this.searchConsoleDateRange() && this.supportsSearchConsole() && searchConsole) {
+            const title = this.transloco.translate('searchConsole.title');
+            groups.push({
+                id: 'search-console',
+                label: title,
+                cards: [{ id: 'search-console', title, body: searchConsole, data: [] }],
+                defaultSpan: 6,
+                minSpan: 3,
+                autoHeight: true
+            });
+        }
+
+        const dataforseoCitations = this.dataforseoCitationsTemplate();
+        if (!this.isShareMode() && this.siteService.activeSite() && dataforseoCitations) {
+            const title = this.transloco.translate('integration.dataforseo.island.citationsTitle');
+            groups.push({
+                id: 'dataforseo-citations',
+                label: title,
+                cards: [{ id: 'dataforseo-citations', title, body: dataforseoCitations, data: [] }],
+                defaultSpan: 3,
+                minSpan: 2,
+                autoHeight: true,
+                hidden: !this.dataforseoCitationsHasData() && !this.dataforseoConnected()
+            });
+        }
+
+        const dataforseoQueries = this.dataforseoQueriesTemplate();
+        if (!this.isShareMode() && this.siteService.activeSite() && dataforseoQueries) {
+            const title = this.transloco.translate('integration.dataforseo.island.queriesTitle');
+            groups.push({
+                id: 'dataforseo-queries',
+                label: title,
+                cards: [{ id: 'dataforseo-queries', title, body: dataforseoQueries, data: [] }],
+                defaultSpan: 3,
+                minSpan: 2,
+                autoHeight: true,
+                hidden: !this.dataforseoQueriesHasData() && !this.dataforseoConnected()
+            });
+        }
+
+        return groups;
     });
     protected readonly showOnboarding = computed(() => {
         const onboarding = this.onboarding.onboarding();
@@ -649,6 +738,26 @@ export class Dashboard {
         effect(() => {
             this.teamService.activeTeamId();
             if (!this.isShareMode()) untracked(() => this.refreshOnboarding());
+        });
+
+        effect((onCleanup) => {
+            const teamId = this.teamService.activeTeamId();
+            const shareMode = this.isShareMode();
+            const hasSite = !!this.siteService.activeSite();
+            this.dataforseoConnected.set(false);
+            if (shareMode || !teamId || !hasSite) return;
+            const sub = this.dataforseoService
+                .getStatus(teamId)
+                .pipe(first())
+                .subscribe({
+                    next: (status) => {
+                        if (this.teamService.activeTeamId() === teamId) this.dataforseoConnected.set(status.connected);
+                    },
+                    error: () => {
+                        if (this.teamService.activeTeamId() === teamId) this.dataforseoConnected.set(false);
+                    }
+                });
+            onCleanup(() => sub.unsubscribe());
         });
 
         effect(() => {

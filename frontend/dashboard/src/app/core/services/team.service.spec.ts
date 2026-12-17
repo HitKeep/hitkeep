@@ -20,10 +20,6 @@ describe('TeamService', () => {
         httpMock.verify();
     });
 
-    it('should be created', () => {
-        expect(service).toBeTruthy();
-    });
-
     it('should load teams and set active team', () => {
         service.loadTeams().subscribe();
 

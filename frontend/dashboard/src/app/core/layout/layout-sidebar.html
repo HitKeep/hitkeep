@@ -1,6 +1,6 @@
 <aside
     id="focus-sidebar"
-    class="focus-sidebar flex h-full w-full flex-col bg-[var(--p-surface-card)] p-3 gap-4 overflow-y-auto"
+    class="focus-sidebar flex h-full w-full flex-col bg-[var(--p-content-background)] p-3 gap-4 overflow-y-auto"
     [hidden]="hiddenDesktop()"
     [attr.inert]="hiddenDesktop() ? '' : null"
     [attr.aria-label]="'nav.mainSidebarAria' | transloco"
@@ -63,11 +63,12 @@
         [target]="item.target"
         [title]="item.label"
         (click)="closeMobileDrawer()"
-        ><i [class]="item.icon" aria-hidden="true"></i><span>{{ item.label }}</span></a
+        >@if (item.state?.iconSrc) {<img [src]="item.state.iconSrc" class="size-4 shrink-0 object-contain" width="16" height="16" alt="" draggable="false" />} @else {<i [class]="item.icon" aria-hidden="true"></i>}<span>{{ item.label }}</span></a
     >
     } @else {
     <a class="focus-sidebar__link" [href]="item.url" [target]="item.target" rel="noopener noreferrer" [title]="item.label" (click)="closeMobileDrawer()">
-        <i [class]="item.icon" aria-hidden="true"></i><span>{{ item.label }}</span><i class="pi pi-external-link text-xs" aria-hidden="true"></i>
+        @if (item.state?.iconSrc) {<img [src]="item.state.iconSrc" class="size-4 shrink-0 object-contain" width="16" height="16" alt="" draggable="false" />} @else {<i [class]="item.icon" aria-hidden="true"></i>}<span>{{ item.label }}</span
+        ><i class="pi pi-external-link text-xs" aria-hidden="true"></i>
     </a>
     }
 </ng-template>

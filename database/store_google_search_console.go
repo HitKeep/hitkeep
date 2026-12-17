@@ -217,9 +217,9 @@ func upsertGoogleSearchConsoleConnection(ctx context.Context, exec sqlExecContex
 	if _, err := exec.ExecContext(ctx, `
 		UPDATE google_search_console_sync_state
 		SET state = 'pending', manual = false, next_retry_at = NULL, last_error_category = '', updated_at = now()
-		WHERE team_id = ? AND state = 'needs_attention'
+		WHERE team_id = ? AND (state = 'succeeded' OR (state = 'needs_attention'
 			AND last_error_category IN ('authorization_revoked', 'token_refresh_failed', 'credentials_invalid',
-				'credentials_missing', 'property_access_lost', 'api_disabled')
+				'credentials_missing', 'property_access_lost', 'api_disabled')))
 	`, input.TeamID); err != nil {
 		return fmt.Errorf("resume Search Console sync after reconnect: %w", err)
 	}
@@ -378,6 +378,18 @@ func (s *Store) ReplaceGoogleSearchConsolePropertiesWithAudit(ctx context.Contex
 			if err := upsertGoogleSearchConsoleProperty(ctx, tx, input); err != nil {
 				return err
 			}
+		}
+		// Only the current grant's verified properties can resume an access pause.
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE google_search_console_sync_state AS ss
+			SET state = 'pending', manual = false, next_retry_at = NULL, last_error_category = '', updated_at = now()
+			`+googleSearchConsoleMappingsSQL+`
+			JOIN google_search_console_properties p ON p.team_id = m.team_id AND p.property_uri = m.property_uri
+			WHERE m.team_id = ? AND ss.site_id = m.site_id AND ss.team_id = m.team_id
+				AND ss.state = 'needs_attention' AND ss.last_error_category = 'property_access_lost'
+				AND p.permission_level IN ('siteOwner', 'siteFullUser', 'siteRestrictedUser')
+		`, audit.TeamID); err != nil {
+			return fmt.Errorf("resume restored Search Console property access: %w", err)
 		}
 		return appendAuditEntryTx(ctx, tx, audit)
 	})
@@ -649,6 +661,19 @@ func deleteGoogleSearchConsoleSyncState(ctx context.Context, exec sqlExecContext
 
 var ErrGoogleSearchConsoleMappingChanged = errors.New("search console mapping or connection changed")
 
+// WakeGoogleSearchConsole coalesces mapping and continuation signals. The
+// durable mapping and pending state remain authoritative across a restart.
+func (m *TenantStoreManager) WakeGoogleSearchConsole() {
+	select {
+	case m.searchConsoleWake <- struct{}{}:
+	default:
+	}
+}
+
+func (m *TenantStoreManager) GoogleSearchConsoleWake() <-chan struct{} {
+	return m.searchConsoleWake
+}
+
 // ClaimGoogleSearchConsoleImport prevents simultaneous imports from racing to
 // overwrite the same day. A replacement mapping can start immediately, even
 // when the old provider call is still blocked.
@@ -688,6 +713,9 @@ func (s *Store) RequestGoogleSearchConsoleSync(ctx context.Context, mapping Goog
 		previous, err := s.GetGoogleSearchConsoleSyncState(ctx, mapping.SiteID)
 		if err != nil {
 			return err
+		}
+		if previous != nil && previous.NextRetryAt != nil && time.Now().Before(*previous.NextRetryAt) {
+			return nil
 		}
 		input := GoogleSearchConsoleSyncStateInput{
 			SiteID:        mapping.SiteID,
@@ -863,6 +891,7 @@ func (s *Store) ListGoogleSearchConsoleSyncCandidates(ctx context.Context, now t
 			OR (ss.state = 'succeeded' AND (ss.last_success_at IS NULL OR ss.last_success_at <= ?))
 		ORDER BY
 			COALESCE(ss.manual, false) DESC,
+			ss.last_attempt_at ASC NULLS FIRST,
 			ss.next_retry_at ASC NULLS FIRST,
 			ss.last_success_at ASC NULLS FIRST,
 			m.site_id ASC

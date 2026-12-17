@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"hitkeep/api"
+	"hitkeep/exportfmt"
 )
 
 var chatbotExportEventNames = []string{
@@ -25,7 +26,7 @@ var chatbotExportEventNames = []string{
 func (s *Store) ExportChatbotEventsCSV(ctx context.Context, params api.ChatbotExportParams, w io.Writer) error {
 	selectQuery, args := buildChatbotExportQuery(params)
 
-	rows, err := s.db.QueryContext(ctx, selectQuery, args...)
+	rows, err := s.db.QueryContext(ctx, exportfmt.SpreadsheetQuery(selectQuery), args...)
 	if err != nil {
 		return fmt.Errorf("failed to query chatbot events for export: %w", err)
 	}
@@ -108,7 +109,7 @@ func (s *Store) ExportChatbotEventsCSV(ctx context.Context, params api.ChatbotEx
 
 func (s *Store) ExportChatbotEventsFile(ctx context.Context, params api.ChatbotExportParams, format string) (string, error) {
 	selectQuery, args := buildChatbotExportQuery(params)
-	filename, err := s.exportQueryToTempFile(ctx, "hitkeep_ai_chatbots_", "hitkeep_ai_chatbots_", selectQuery, args, format)
+	filename, err := s.exportQueryToTempFile(ctx, "hitkeep_ai_chatbots_", selectQuery, args, format)
 	if err != nil {
 		return "", fmt.Errorf("failed to export chatbot events: %w", err)
 	}

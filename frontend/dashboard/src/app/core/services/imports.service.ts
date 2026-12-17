@@ -147,6 +147,39 @@ export interface ImportListResponse {
     imports: ImportJob[];
 }
 
+export interface Ga4OAuthStatus {
+    configured: boolean;
+    connected: boolean;
+    expires_at?: string;
+}
+
+export interface Ga4PropertySummary {
+    property_id: string;
+    display_name: string;
+    account_name: string;
+}
+
+export interface Ga4WebStream {
+    stream_id: string;
+    display_name: string;
+    default_uri: string;
+    host: string;
+}
+
+export interface Ga4PropertyDetails {
+    property_id: string;
+    display_name: string;
+    time_zone: string;
+    streams: Ga4WebStream[];
+}
+
+export interface Ga4OAuthImportRequest {
+    property_id: string;
+    host: string;
+    from: string;
+    to: string;
+}
+
 @Service()
 export class ImportsService {
     private readonly http = inject(HttpClient);
@@ -186,5 +219,29 @@ export class ImportsService {
 
     delete(siteId: string, importId: string) {
         return this.http.delete<{ status: string }>(`/api/sites/${siteId}/imports/${importId}`);
+    }
+
+    ga4OAuthStatus(siteId: string) {
+        return this.http.get<Ga4OAuthStatus>(`/api/sites/${siteId}/imports/ga4/oauth/status`, { cache: 'no-store', transferCache: false });
+    }
+
+    ga4OAuthConnect(siteId: string) {
+        return this.http.post<{ auth_url: string }>(`/api/sites/${siteId}/imports/ga4/oauth/connect`, {}, { cache: 'no-store', transferCache: false });
+    }
+
+    ga4OAuthDisconnect(siteId: string) {
+        return this.http.delete<{ connected: boolean }>(`/api/sites/${siteId}/imports/ga4/oauth`, { cache: 'no-store', transferCache: false });
+    }
+
+    ga4OAuthProperties(siteId: string) {
+        return this.http.get<{ properties: Ga4PropertySummary[] }>(`/api/sites/${siteId}/imports/ga4/oauth/properties`, { cache: 'no-store', transferCache: false });
+    }
+
+    ga4OAuthPropertyDetails(siteId: string, propertyId: string) {
+        return this.http.get<Ga4PropertyDetails>(`/api/sites/${siteId}/imports/ga4/oauth/properties/${encodeURIComponent(propertyId)}/streams`, { cache: 'no-store', transferCache: false });
+    }
+
+    ga4OAuthImport(siteId: string, payload: Ga4OAuthImportRequest) {
+        return this.http.post<ImportJob>(`/api/sites/${siteId}/imports/ga4/oauth/import`, payload, { cache: 'no-store', transferCache: false });
     }
 }

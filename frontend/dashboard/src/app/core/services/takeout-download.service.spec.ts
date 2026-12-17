@@ -160,6 +160,17 @@ describe('TakeoutDownloadService', () => {
         expect(downloadedFilename).toBe('ai-chatbots-export.csv');
     });
 
+    it.each([
+        ['csv.gz', 'export', 'export.csv.gz'],
+        ['ndjson.gz', 'export.ndjson', 'export.ndjson.gz'],
+        ['parquet-zstd', 'export', 'export.parquet']
+    ] as const)('restores %s filenames', (format, name, expected) => {
+        let downloaded = '';
+        service.downloadUserTakeout(format).subscribe((filename) => (downloaded = filename));
+        httpMock.expectOne('/api/user/takeout?format=' + format).flush(new Blob([]), { headers: { 'content-disposition': 'attachment; filename="' + name + '"' } });
+        expect(downloaded).toBe(expected);
+    });
+
     it('rejects unexpected html responses instead of downloading them', () => {
         let downloadError: unknown;
         const objectURLCallsBefore = createObjectURLSpy.mock.calls.length;

@@ -16,7 +16,7 @@
                 [label]="'admin.team.sso.docsAction' | transloco"
                 [attr.aria-label]="'admin.team.sso.docsAction' | transloco"
             ></a>
-            <p-tag [severity]="persistedEnabled() ? 'success' : 'secondary'" [value]="(persistedEnabled() ? 'admin.team.sso.status.enabled' : 'admin.team.sso.status.disabled') | transloco" />
+            <p-tag [severity]="persistedEnabled() ? 'success' : 'secondary'" [value]="(deadline() ? 'admin.team.sso.status.required' : persistedEnabled() ? 'admin.team.sso.status.enabled' : 'admin.team.sso.status.disabled') | transloco" />
         </div>
 
         <form settings-card-body id="team-sso-form" class="grid gap-5" (submit)="$event.preventDefault(); saveSettings()" novalidate>
@@ -33,115 +33,124 @@
                 </div>
             </div>
 
-            <div class="grid gap-4 sm:grid-cols-2">
-                <div class="grid min-w-0 gap-2 sm:col-span-2">
-                    <label for="sso-issuer-url" class="text-sm font-semibold text-[var(--p-text-color)]">{{ "admin.team.sso.issuerURL.label" | transloco }}</label>
-                    <span class="text-xs leading-5 text-[var(--p-text-muted-color)]">{{ "admin.team.sso.issuerURL.hint" | transloco }}</span>
-                    <input
-                        id="sso-issuer-url"
-                        type="url"
-                        pInputText
-                        [formField]="ssoForm.issuerURL"
-                        class="w-full"
-                        autocomplete="off"
-                        placeholder="https://id.example.com"
-                        [attr.aria-invalid]="ssoForm.issuerURL().touched() && ssoForm.issuerURL().invalid() ? true : null"
-                        [attr.aria-describedby]="ssoForm.issuerURL().touched() && ssoForm.issuerURL().invalid() ? 'sso-issuer-error' : null"
-                    />
-                    @if (ssoForm.issuerURL().touched() && ssoForm.issuerURL().invalid()) {
-                    <p-message id="sso-issuer-error" severity="error" variant="simple" size="small">{{ "admin.team.sso.errors.issuerRequired" | transloco }}</p-message>
-                    }
-                </div>
-
-                <div class="grid min-w-0 gap-2">
-                    <label for="sso-client-id" class="text-sm font-semibold text-[var(--p-text-color)]">{{ "admin.team.sso.clientID.label" | transloco }}</label>
-                    <span class="text-xs leading-5 text-[var(--p-text-muted-color)]">{{ "admin.team.sso.clientID.hint" | transloco }}</span>
-                    <input
-                        id="sso-client-id"
-                        type="text"
-                        pInputText
-                        [formField]="ssoForm.clientID"
-                        class="w-full"
-                        autocomplete="off"
-                        [attr.aria-invalid]="ssoForm.clientID().touched() && ssoForm.clientID().invalid() ? true : null"
-                        [attr.aria-describedby]="ssoForm.clientID().touched() && ssoForm.clientID().invalid() ? 'sso-client-id-error' : null"
-                    />
-                    @if (ssoForm.clientID().touched() && ssoForm.clientID().invalid()) {
-                    <p-message id="sso-client-id-error" severity="error" variant="simple" size="small">{{ "admin.team.sso.errors.clientIDRequired" | transloco }}</p-message>
-                    }
-                </div>
-
-                <div class="grid min-w-0 gap-2">
-                    <label for="sso-client-secret" class="text-sm font-semibold text-[var(--p-text-color)]">{{ "admin.team.sso.clientSecret.label" | transloco }}</label>
-                    <span class="text-xs leading-5 text-[var(--p-text-muted-color)]">{{ (clientSecretConfigured() ? "admin.team.sso.clientSecret.configuredHint" : "admin.team.sso.clientSecret.requiredHint") | transloco }}</span>
-                    <input
-                        id="sso-client-secret"
-                        type="password"
-                        pInputText
-                        [formField]="ssoForm.clientSecret"
-                        class="w-full"
-                        autocomplete="new-password"
-                        [placeholder]="(clientSecretConfigured() ? 'admin.team.sso.clientSecret.keepPlaceholder' : 'admin.team.sso.clientSecret.placeholder') | transloco"
-                    />
-                </div>
-
-                <div class="grid min-w-0 gap-2 sm:col-span-2">
-                    <label for="sso-allowed-domains" class="text-sm font-semibold text-[var(--p-text-color)]">{{ "admin.team.sso.allowedDomains.label" | transloco }}</label>
-                    <span class="text-xs leading-5 text-[var(--p-text-muted-color)]">{{ "admin.team.sso.allowedDomains.hint" | transloco }}</span>
-                    <textarea
-                        id="sso-allowed-domains"
-                        pTextarea
-                        [ngModel]="model().allowedDomains"
-                        [ngModelOptions]="{ standalone: true }"
-                        (ngModelChange)="setAllowedDomains($event)"
-                        (blur)="ssoForm.allowedDomains().markAsTouched()"
-                        rows="3"
-                        class="w-full"
-                        placeholder="example.com&#10;example.org"
-                        [attr.aria-invalid]="ssoForm.allowedDomains().touched() && ssoForm.allowedDomains().invalid() ? true : null"
-                        [attr.aria-describedby]="ssoForm.allowedDomains().touched() && ssoForm.allowedDomains().invalid() ? 'sso-domains-error' : null"
-                    ></textarea>
-                    @if (ssoForm.allowedDomains().touched() && ssoForm.allowedDomains().invalid()) {
-                    <p-message id="sso-domains-error" severity="error" variant="simple" size="small">{{ "admin.team.sso.errors.domainRequired" | transloco }}</p-message>
-                    }
-                </div>
-            </div>
-
-            <details class="border-t border-[var(--p-content-border-color)] pt-4">
-                <summary class="cursor-pointer text-sm font-semibold text-[var(--p-text-color)]">{{ "admin.team.sso.claimMapping.title" | transloco }}</summary>
-                <p class="mt-1 mb-3 text-xs leading-5 text-[var(--p-text-muted-color)]">{{ "admin.team.sso.claimMapping.description" | transloco }}</p>
+            <fieldset class="m-0 grid min-w-0 gap-5 border-0 p-0" [disabled]="!!deadline() || isChangingPolicy()">
                 <div class="grid gap-4 sm:grid-cols-2">
-                    <div class="grid min-w-0 gap-2">
-                        <label for="sso-email-claim" class="text-sm font-semibold text-[var(--p-text-color)]">{{ "admin.team.sso.claimMapping.email" | transloco }}</label>
-                        <input id="sso-email-claim" type="text" pInputText [formField]="ssoForm.emailClaim" class="w-full" autocomplete="off" />
+                    <div class="grid min-w-0 gap-2 sm:col-span-2">
+                        <label for="sso-issuer-url" class="text-sm font-semibold text-[var(--p-text-color)]">{{ "admin.team.sso.issuerURL.label" | transloco }}</label>
+                        <span class="text-xs leading-5 text-[var(--p-text-muted-color)]">{{ "admin.team.sso.issuerURL.hint" | transloco }}</span>
+                        <input
+                            id="sso-issuer-url"
+                            type="url"
+                            pInputText
+                            [formField]="ssoForm.issuerURL"
+                            class="w-full"
+                            autocomplete="off"
+                            placeholder="https://id.example.com"
+                            [attr.aria-invalid]="ssoForm.issuerURL().touched() && ssoForm.issuerURL().invalid() ? true : null"
+                            [attr.aria-describedby]="ssoForm.issuerURL().touched() && ssoForm.issuerURL().invalid() ? 'sso-issuer-error' : null"
+                        />
+                        @if (ssoForm.issuerURL().touched() && ssoForm.issuerURL().invalid()) {
+                        <p-message id="sso-issuer-error" severity="error" variant="simple" size="small">{{ "admin.team.sso.errors.issuerRequired" | transloco }}</p-message>
+                        }
                     </div>
+
                     <div class="grid min-w-0 gap-2">
-                        <label for="sso-name-claim" class="text-sm font-semibold text-[var(--p-text-color)]">{{ "admin.team.sso.claimMapping.name" | transloco }}</label>
-                        <input id="sso-name-claim" type="text" pInputText [formField]="ssoForm.displayNameClaim" class="w-full" autocomplete="off" />
+                        <label for="sso-client-id" class="text-sm font-semibold text-[var(--p-text-color)]">{{ "admin.team.sso.clientID.label" | transloco }}</label>
+                        <span class="text-xs leading-5 text-[var(--p-text-muted-color)]">{{ "admin.team.sso.clientID.hint" | transloco }}</span>
+                        <input
+                            id="sso-client-id"
+                            type="text"
+                            pInputText
+                            [formField]="ssoForm.clientID"
+                            class="w-full"
+                            autocomplete="off"
+                            [attr.aria-invalid]="ssoForm.clientID().touched() && ssoForm.clientID().invalid() ? true : null"
+                            [attr.aria-describedby]="ssoForm.clientID().touched() && ssoForm.clientID().invalid() ? 'sso-client-id-error' : null"
+                        />
+                        @if (ssoForm.clientID().touched() && ssoForm.clientID().invalid()) {
+                        <p-message id="sso-client-id-error" severity="error" variant="simple" size="small">{{ "admin.team.sso.errors.clientIDRequired" | transloco }}</p-message>
+                        }
+                    </div>
+
+                    <div class="grid min-w-0 gap-2">
+                        <label for="sso-client-secret" class="text-sm font-semibold text-[var(--p-text-color)]">{{ "admin.team.sso.clientSecret.label" | transloco }}</label>
+                        <span class="text-xs leading-5 text-[var(--p-text-muted-color)]">{{ (clientSecretConfigured() ? "admin.team.sso.clientSecret.configuredHint" : "admin.team.sso.clientSecret.requiredHint") | transloco }}</span>
+                        <input
+                            id="sso-client-secret"
+                            type="password"
+                            pInputText
+                            [formField]="ssoForm.clientSecret"
+                            class="w-full"
+                            autocomplete="new-password"
+                            [placeholder]="(clientSecretConfigured() ? 'admin.team.sso.clientSecret.keepPlaceholder' : 'admin.team.sso.clientSecret.placeholder') | transloco"
+                        />
+                    </div>
+
+                    <div class="grid min-w-0 gap-2 sm:col-span-2">
+                        <label for="sso-allowed-domains" class="text-sm font-semibold text-[var(--p-text-color)]">{{ "admin.team.sso.allowedDomains.label" | transloco }}</label>
+                        <span class="text-xs leading-5 text-[var(--p-text-muted-color)]">{{ "admin.team.sso.allowedDomains.hint" | transloco }}</span>
+                        <textarea
+                            id="sso-allowed-domains"
+                            pTextarea
+                            [ngModel]="model().allowedDomains"
+                            [ngModelOptions]="{ standalone: true }"
+                            (ngModelChange)="setAllowedDomains($event)"
+                            (blur)="ssoForm.allowedDomains().markAsTouched()"
+                            rows="3"
+                            class="w-full"
+                            placeholder="example.com&#10;example.org"
+                            [attr.aria-invalid]="ssoForm.allowedDomains().touched() && ssoForm.allowedDomains().invalid() ? true : null"
+                            [attr.aria-describedby]="ssoForm.allowedDomains().touched() && ssoForm.allowedDomains().invalid() ? 'sso-domains-error' : null"
+                        ></textarea>
+                        @if (ssoForm.allowedDomains().touched() && ssoForm.allowedDomains().invalid()) {
+                        <p-message id="sso-domains-error" severity="error" variant="simple" size="small">{{ "admin.team.sso.errors.domainRequired" | transloco }}</p-message>
+                        }
                     </div>
                 </div>
-            </details>
 
-            <aside class="grid grid-cols-[auto_1fr] items-start gap-3 rounded-md border border-[var(--p-content-border-color)] bg-[var(--p-content-hover-background)] p-3 text-[var(--p-text-muted-color)]">
-                <i class="pi pi-lock mt-0.5 text-[var(--p-primary-color)]" aria-hidden="true"></i>
-                <p class="m-0 text-xs leading-5">{{ "admin.team.sso.securityNote" | transloco }}</p>
-            </aside>
+                <details class="border-t border-[var(--p-content-border-color)] pt-4">
+                    <summary class="cursor-pointer text-sm font-semibold text-[var(--p-text-color)]">{{ "admin.team.sso.claimMapping.title" | transloco }}</summary>
+                    <p class="mt-1 mb-3 text-xs leading-5 text-[var(--p-text-muted-color)]">{{ "admin.team.sso.claimMapping.description" | transloco }}</p>
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div class="grid min-w-0 gap-2">
+                            <label for="sso-email-claim" class="text-sm font-semibold text-[var(--p-text-color)]">{{ "admin.team.sso.claimMapping.email" | transloco }}</label>
+                            <input id="sso-email-claim" type="text" pInputText [formField]="ssoForm.emailClaim" class="w-full" autocomplete="off" />
+                        </div>
+                        <div class="grid min-w-0 gap-2">
+                            <label for="sso-name-claim" class="text-sm font-semibold text-[var(--p-text-color)]">{{ "admin.team.sso.claimMapping.name" | transloco }}</label>
+                            <input id="sso-name-claim" type="text" pInputText [formField]="ssoForm.displayNameClaim" class="w-full" autocomplete="off" />
+                        </div>
+                    </div>
+                </details>
 
-            <div class="flex items-center justify-between gap-4 border-t border-[var(--p-content-border-color)] pt-4">
-                <span class="grid min-w-0 gap-1">
-                    <label id="sso-auto-provision-label" class="text-sm font-semibold text-[var(--p-text-color)]" for="sso-auto-provision">{{ "admin.team.sso.autoProvision.label" | transloco }}</label>
-                    <span class="text-xs leading-5 text-[var(--p-text-muted-color)]">{{ "admin.team.sso.autoProvision.hint" | transloco }}</span>
-                </span>
-                <p-toggleswitch inputId="sso-auto-provision" ariaLabelledBy="sso-auto-provision-label" [ngModel]="model().autoProvision" [ngModelOptions]="{ standalone: true }" (ngModelChange)="setAutoProvision($event)" />
-            </div>
+                <aside class="grid grid-cols-[auto_1fr] items-start gap-3 rounded-md border border-[var(--p-content-border-color)] bg-[var(--p-content-hover-background)] p-3 text-[var(--p-text-muted-color)]">
+                    <i class="pi pi-lock mt-0.5 text-[var(--p-primary-color)]" aria-hidden="true"></i>
+                    <p class="m-0 text-xs leading-5">{{ "admin.team.sso.securityNote" | transloco }}</p>
+                </aside>
 
-            <div class="flex items-center justify-between gap-4 border-t border-[var(--p-content-border-color)] pt-4">
-                <span class="grid min-w-0 gap-1">
-                    <label id="sso-enabled-label" class="text-sm font-semibold text-[var(--p-text-color)]" for="sso-enabled">{{ "admin.team.sso.enable.label" | transloco }}</label>
-                    <span class="text-xs leading-5 text-[var(--p-text-muted-color)]">{{ "admin.team.sso.enable.hint" | transloco }}</span>
-                </span>
-                <p-toggleswitch inputId="sso-enabled" ariaLabelledBy="sso-enabled-label" [ngModel]="model().enabled" [ngModelOptions]="{ standalone: true }" (ngModelChange)="setEnabled($event)" />
-            </div>
+                <div class="flex items-center justify-between gap-4 border-t border-[var(--p-content-border-color)] pt-4">
+                    <span class="grid min-w-0 gap-1">
+                        <label id="sso-auto-provision-label" class="text-sm font-semibold text-[var(--p-text-color)]" for="sso-auto-provision">{{ "admin.team.sso.autoProvision.label" | transloco }}</label>
+                        <span class="text-xs leading-5 text-[var(--p-text-muted-color)]">{{ "admin.team.sso.autoProvision.hint" | transloco }}</span>
+                    </span>
+                    <p-toggleswitch
+                        [disabled]="!!deadline() || isChangingPolicy()"
+                        inputId="sso-auto-provision"
+                        ariaLabelledBy="sso-auto-provision-label"
+                        [ngModel]="model().autoProvision"
+                        [ngModelOptions]="{ standalone: true }"
+                        (ngModelChange)="setAutoProvision($event)"
+                    />
+                </div>
+
+                <div class="flex items-center justify-between gap-4 border-t border-[var(--p-content-border-color)] pt-4">
+                    <span class="grid min-w-0 gap-1">
+                        <label id="sso-enabled-label" class="text-sm font-semibold text-[var(--p-text-color)]" for="sso-enabled">{{ "admin.team.sso.enable.label" | transloco }}</label>
+                        <span class="text-xs leading-5 text-[var(--p-text-muted-color)]">{{ "admin.team.sso.enable.hint" | transloco }}</span>
+                    </span>
+                    <p-toggleswitch [disabled]="!!deadline() || isChangingPolicy()" inputId="sso-enabled" ariaLabelledBy="sso-enabled-label" [ngModel]="model().enabled" [ngModelOptions]="{ standalone: true }" (ngModelChange)="setEnabled($event)" />
+                </div>
+            </fieldset>
         </form>
 
         <div settings-card-footer class="flex justify-end gap-3 max-sm:grid max-sm:gap-3">
@@ -153,7 +162,7 @@
                     severity="secondary"
                     [outlined]="true"
                     [loading]="isTesting()"
-                    [disabled]="isLoading() || isSaving() || isTesting() || !clientSecretConfigured()"
+                    [disabled]="isLoading() || isSaving() || isTesting() || isChangingPolicy() || !clientSecretConfigured()"
                     (onClick)="testConnection()"
                 />
                 @if (testSuccessKey(); as key) {
@@ -172,5 +181,40 @@
             </div>
         </div>
     </app-settings-card>
+    @if (persistedEnabled() && !loadErrorKey()) {
+    <app-settings-card [title]="'admin.team.sso.policy.title' | transloco" [subtitle]="'admin.team.sso.policy.description' | transloco" icon="pi pi-lock">
+        <div settings-card-body class="grid gap-4 text-sm">
+            @if (deadline(); as date) {
+            <p-message severity="info" data-testid="sso-deadline">{{ 'admin.team.sso.policy.deadline' | transloco: { date } }}</p-message>
+            } @else {
+            <p class="m-0">{{ 'admin.team.sso.policy.verify' | transloco }}</p>
+            <ul class="m-0 grid list-none gap-1 p-0">
+                @for (domain of savedConfig()?.allowed_domains; track domain) {
+                <li><code class="break-all">_hitkeep-sso.{{ domain }}</code></li>
+                }
+            </ul>
+            <div class="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                <input pInputText class="w-full" readonly [attr.aria-label]="'admin.team.sso.policy.copy' | transloco" [value]="savedConfig()?.verification_txt ?? ''" />
+                <app-copy-control [value]="savedConfig()?.verification_txt ?? ''" labelKey="admin.team.sso.policy.copy" />
+            </div>
+            }
+            <p class="m-0 text-xs text-muted-color">{{ 'admin.team.sso.policy.recovery' | transloco }}</p>
+            @if (policyErrorKey(); as key) {
+            <p-message severity="error" role="alert" data-testid="sso-policy-error">{{ key | transloco }}</p-message>
+            }
+        </div>
+        <div settings-card-footer class="flex justify-end">
+            <p-button
+                data-testid="sso-policy-action"
+                icon="pi pi-shield"
+                [label]="(deadline() ? 'admin.team.sso.policy.disable' : 'admin.team.sso.policy.enable') | transloco"
+                [severity]="deadline() ? 'secondary' : 'primary'"
+                [loading]="isChangingPolicy()"
+                [disabled]="isLoading() || isSaving() || isTesting() || isChangingPolicy()"
+                (onClick)="changePolicy()"
+            />
+        </div>
+    </app-settings-card>
+    }
 </div>
 }

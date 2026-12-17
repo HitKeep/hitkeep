@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -346,6 +347,12 @@ func TestGoogleSearchConsoleAdminCanMapAndReadSiteProperty(t *testing.T) {
 		t.Fatalf("unexpected mapping response: %+v", mapResp)
 	}
 
+	select {
+	case <-h.ctx.TenantStores.GoogleSearchConsoleWake():
+	default:
+		t.Fatal("mapping did not wake the initial sync worker")
+	}
+
 	getReq := withTestUser(httptest.NewRequest(http.MethodGet, "/api/sites/"+site.ID.String()+"/integrations/google-search-console", nil), userID)
 	getW := httptest.NewRecorder()
 	mux.ServeHTTP(getW, getReq)
@@ -574,9 +581,11 @@ func TestGoogleSearchConsoleManualSyncRunsImmediatelyAndAudits(t *testing.T) {
 	t.Parallel()
 	h, store, userID := setupUserSecurityTestEnv(t)
 	defer store.Close()
-	syncDateValue := time.Now().UTC().AddDate(0, 0, -2)
-	syncYear, syncMonth, syncDay := syncDateValue.Date()
-	syncDate := time.Date(syncYear, syncMonth, syncDay, 0, 0, 0, 0, time.UTC)
+	now := time.Now().UTC()
+	_, syncDate, err := searchconsole.FinalWebDates(now, database.SearchConsoleScopeOverall)
+	if err != nil {
+		t.Fatal(err)
+	}
 	h.ctx.SearchConsole = &fakeSearchConsoleClient{
 		rows: []searchconsole.SearchAnalyticsRow{
 			{
@@ -604,7 +613,12 @@ func TestGoogleSearchConsoleManualSyncRunsImmediatelyAndAudits(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed mapping: %v", err)
 	}
-	importedStart, _, lastSuccess := seedSucceededGoogleSearchConsoleSyncState(t, store, site.ID, teamID)
+	_, _, lastSuccess := seedSucceededGoogleSearchConsoleSyncState(t, store, site.ID, teamID)
+	// A single retained final date fits in the immediate eight-cell turn.
+	if err := store.SetSiteRetentionDaysSystem(t.Context(), site.ID, int(now.Sub(syncDate)/(24*time.Hour)), true); err != nil {
+		t.Fatal(err)
+	}
+	importedStart := syncDate
 	mux := googleSearchConsoleUserMux(h)
 
 	req := withTestUser(httptest.NewRequest(http.MethodPost, "/api/sites/"+site.ID.String()+"/integrations/google-search-console/sync", nil), userID)
@@ -648,10 +662,11 @@ func TestGoogleSearchConsoleManualSyncRunsImmediatelyAndAudits(t *testing.T) {
 		t.Fatalf("resolve tenant store: %v", err)
 	}
 	overview, err := tenantStore.GetSearchConsoleOverview(context.Background(), api.SearchConsoleReportParams{
-		SiteID:      site.ID,
-		PropertyURI: "sc-domain:manual-sync.example.com",
-		Start:       syncDate,
-		End:         syncDate,
+		SiteID:          site.ID,
+		PropertyURI:     "sc-domain:manual-sync.example.com",
+		MappingRevision: resp.MappingRevision,
+		Start:           syncDate,
+		End:             syncDate,
 	})
 	if err != nil {
 		t.Fatalf("get imported overview: %v", err)
@@ -1001,6 +1016,27 @@ func (c *fakeSearchConsoleClient) QuerySearchAnalytics(ctx context.Context, toke
 	for _, row := range c.rows {
 		if row.Date.Before(query.StartDate) || row.Date.After(query.EndDate) {
 			continue
+		}
+		if query.Metadata != nil {
+			if slices.Contains(query.Dimensions, "searchAppearance") {
+				continue
+			}
+			row.AggregationType = "byProperty"
+			if !slices.Contains(query.Dimensions, "query") {
+				row.Query = ""
+			}
+			if !slices.Contains(query.Dimensions, "country") {
+				row.Country = ""
+			}
+			if !slices.Contains(query.Dimensions, "device") {
+				row.Device = ""
+			}
+			if slices.Contains(query.Dimensions, "page") {
+				row.AggregationType = "byPage"
+			} else {
+				row.Page = ""
+			}
+			query.Metadata.AggregationType = row.AggregationType
 		}
 		rows = append(rows, row)
 	}

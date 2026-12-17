@@ -1,5 +1,5 @@
 @if (framed()) {
-<p-card class="metric-list surface-card h-full border border-surface-200 shadow-sm dark:border-surface-700">
+<p-card class="metric-list h-full">
     <ng-container *ngTemplateOutlet="metricListContent" />
 </p-card>
 } @else {
@@ -49,8 +49,8 @@
         <div #scrollFrame class="metric-list__scroll-frame" (scroll)="onScrollFrame()">
             <ul class="metric-list__rows metric-list__rows--compact">
                 @for (item of data(); track (item.key ?? item.name) + ':' + $index) {
-                <!-- Both branches below render the hint and pass it to the title, so it is resolved once per row. -->
-                @let provenance = provenanceHint(item);
+                <!-- Both branches below resolve provenance once per row. -->
+                @let provenance = provenanceHint(item); @let badge = provenanceBadge(item);
                 <li
                     [class]="rowClass(item)"
                     [attr.role]="isRowClickable() ? 'button' : null"
@@ -74,8 +74,8 @@
                             <app-site-favicon compact [site]="{ domain }" />
                             }
                             <span class="metric-list__label" [title]="titleForItem(item, provenance)">{{ displayLabel(item) }}</span>
-                            @if (provenance) {
-                            <span class="metric-list__provenance">{{ provenance }}</span>
+                            @if (badge) {
+                            <span class="metric-list__provenance" [title]="provenance ?? ''">{{ badge }}</span>
                             } @if (info.routerLink) {
                             <a class="metric-list__link" [routerLink]="info.routerLink" (click)="$event.stopPropagation()" [attr.aria-label]="info.ariaLabel">
                                 <i class="pi pi-external-link metric-list__link-icon" aria-hidden="true"></i>
@@ -95,16 +95,16 @@
                             <i [class]="deviceIconClass(item) + ' metric-list__item-icon'" aria-hidden="true"></i>
                             }
                             <span class="metric-list__label" [title]="titleForItem(item, provenance)">{{ displayLabel(item) }}</span>
-                            @if (provenance) {
-                            <span class="metric-list__provenance">{{ provenance }}</span>
+                            @if (badge) {
+                            <span class="metric-list__provenance" [title]="provenance ?? ''">{{ badge }}</span>
                             } }
                         </div>
 
                         <div class="metric-list__meta">
+                            <span class="metric-list__value"> @if (item.valueLabel) { {{ item.valueLabel }} } @else { {{ item.value | translocoDecimal }} } </span>
                             @if (showShare()) {
                             <span class="metric-list__share"> @if (item.shareLabel) { {{ item.shareLabel }} } @else { {{ shareForItem(item) | translocoPercent: { maximumFractionDigits: 0 } }} } </span>
                             }
-                            <span class="metric-list__value"> @if (item.valueLabel) { {{ item.valueLabel }} } @else { {{ item.value | translocoDecimal }} } </span>
                         </div>
                     </div>
                 </li>

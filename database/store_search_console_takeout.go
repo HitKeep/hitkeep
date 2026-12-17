@@ -81,7 +81,7 @@ func (s *Store) TakeoutSites(ctx context.Context, userID, siteID uuid.UUID) (map
 				continue
 			}
 		}
-		if site.SiteID == uuid.Nil || site.TeamID == uuid.Nil {
+		if site.SiteID == uuid.Nil || site.TeamID == uuid.Nil || TeamSSOBlocked(ctx, site.TeamID) {
 			continue
 		}
 		if site.Revision == uuid.Nil || site.PropertyURI == "" || strings.TrimSpace(site.PropertyURI) != site.PropertyURI {
@@ -94,4 +94,32 @@ func (s *Store) TakeoutSites(ctx context.Context, userID, siteID uuid.UUID) (map
 		sites[site.SiteID] = site
 	}
 	return sites, rows.Err()
+}
+
+// TakeoutReportIDs restricts all five report projections together. Nil means
+// there is no SSO restriction. An empty list allows no reports.
+func (s *Store) TakeoutReportIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	blocked := dashboardBlockedTeams(ctx)
+	if len(blocked) == 0 || userID == uuid.Nil {
+		return nil, nil
+	}
+	rows, err := s.db.QueryContext(ctx, `
+		WITH blocked AS (SELECT unnest($2::UUID[]) AS id)
+		SELECT rd.id FROM report_definitions rd
+		WHERE (rd.owner_user_id = $1 OR EXISTS (
+			SELECT 1 FROM report_recipients rr WHERE rr.report_id = rd.id AND rr.user_id = $1
+		)) AND `+dashboardReportScope, userID, blocked)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := make([]uuid.UUID, 0)
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }

@@ -20,10 +20,6 @@ describe('StatsService', () => {
         httpMock.verify();
     });
 
-    it('should be created', () => {
-        expect(service).toBeTruthy();
-    });
-
     it('requests an elapsed DST window and an equal comparison ending one millisecond before it', () => {
         const range = resolveDateRange({ value: '30m' }, null, new Date('2026-03-29T01:10:00.123Z'))!;
         service.fetchStats('site', range.from, range.to).subscribe();

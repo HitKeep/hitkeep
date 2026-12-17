@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
@@ -134,6 +136,13 @@ func ClassifyError(err error) ErrorCategory {
 	}
 	if googleErr, ok := errors.AsType[*googleapi.Error](err); ok {
 		return classifyGoogleAPIError(googleErr)
+	}
+	// A transport error may include a URL containing words like "access".
+	if errors.Is(err, context.Canceled) {
+		return CategoryUnknown
+	}
+	if _, ok := errors.AsType[net.Error](err); ok || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
+		return CategoryGoogleUnavailable
 	}
 	msg := strings.ToLower(err.Error())
 	switch {

@@ -90,7 +90,7 @@ func TestResolveSSOUserLinksExistingVerifiedEmail(t *testing.T) {
 	team, _ := store.CreateTenant(ctx, ownerID, "SSO team", "")
 	existingID, _ := store.CreateUser(ctx, "existing@example.com", "local-password-hash")
 
-	result, err := store.ResolveSSOUser(ctx, ResolveSSOUserInput{
+	input := ResolveSSOUserInput{
 		TeamID:       team.ID,
 		IssuerURL:    "https://id.example.com",
 		Subject:      "existing-subject",
@@ -98,7 +98,12 @@ func TestResolveSSOUserLinksExistingVerifiedEmail(t *testing.T) {
 		GivenName:    "Existing",
 		LastName:     "Person",
 		PasswordHash: "unused-random-password-hash",
-	})
+	}
+	if _, err := store.ResolveSSOUser(ctx, input); !errors.Is(err, ErrSSOLinkRequired) {
+		t.Fatalf("a different team's IdP claimed an existing local account: %v", err)
+	}
+	input.ConfirmedUserID = existingID
+	result, err := store.ResolveSSOUser(ctx, input)
 	if err != nil {
 		t.Fatalf("link existing user: %v", err)
 	}

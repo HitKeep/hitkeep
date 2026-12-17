@@ -10,6 +10,7 @@ import { TagModule } from '@openng/optimus-ui/tag';
 import { TextareaModule } from '@openng/optimus-ui/textarea';
 import { ToggleSwitchModule } from '@openng/optimus-ui/toggleswitch';
 
+import { injectActiveLang } from '@core/i18n/active-lang';
 import { CopyControl } from '@components/copy-control/copy-control';
 import { TeamSSOConfig, UpdateTeamSSORequest } from '@models/analytics.types';
 import { SettingsCard } from '@features/settings/components/settings-card';
@@ -67,7 +68,15 @@ export class TeamSSOPage {
     });
     protected readonly callbackURL = signal('');
     protected readonly clientSecretConfigured = signal(false);
-    protected readonly persistedEnabled = signal(false);
+    private readonly activeLanguage = injectActiveLang();
+    protected readonly savedConfig = signal<TeamSSOConfig | null>(null);
+    protected readonly persistedEnabled = computed(() => this.savedConfig()?.enabled ?? false);
+    protected readonly deadline = computed(() => {
+        const date = this.savedConfig()?.required_from;
+        return date ? new Intl.DateTimeFormat(this.activeLanguage(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(date)) : '';
+    });
+    protected readonly isChangingPolicy = signal(false);
+    protected readonly policyErrorKey = signal('');
     protected readonly isLoading = signal(false);
     protected readonly isSaving = signal(false);
     protected readonly isTesting = signal(false);
@@ -76,7 +85,9 @@ export class TeamSSOPage {
     protected readonly saveErrorKey = signal('');
     protected readonly testSuccessKey = signal('');
     protected readonly testErrorKey = signal('');
-    protected readonly canSave = computed(() => !this.isLoading() && !this.isSaving() && !this.isTesting() && !this.ssoForm().invalid() && (this.clientSecretConfigured() || this.model().clientSecret.trim().length > 0));
+    protected readonly canSave = computed(
+        () => !this.deadline() && !this.isChangingPolicy() && !this.isLoading() && !this.isSaving() && !this.isTesting() && !this.ssoForm().invalid() && (this.clientSecretConfigured() || this.model().clientSecret.trim().length > 0)
+    );
 
     constructor() {
         effect((onCleanup) => {
@@ -85,6 +96,10 @@ export class TeamSSOPage {
                 this.applyConfig(null);
                 return;
             }
+            this.applyConfig(null);
+            this.isChangingPolicy.set(false);
+            this.isSaving.set(false);
+            this.isTesting.set(false);
             this.isLoading.set(true);
             this.loadErrorKey.set('');
             this.saveSuccessKey.set('');
@@ -109,7 +124,7 @@ export class TeamSSOPage {
     }
 
     protected saveSettings(): void {
-        if (this.isSaving()) {
+        if (this.isSaving() || this.isChangingPolicy() || this.deadline()) {
             return;
         }
         if (this.ssoForm().invalid()) {
@@ -126,15 +141,45 @@ export class TeamSSOPage {
         this.isSaving.set(true);
         this.teamService.updateTeamSSO(teamID, this.requestPayload()).subscribe({
             next: (config) => {
+                if (this.team()?.id !== teamID) return;
                 this.applyConfig(config);
                 this.isSaving.set(false);
                 this.saveSuccessKey.set('admin.team.sso.saveSuccess');
             },
             error: (err) => {
+                if (this.team()?.id !== teamID) return;
                 this.isSaving.set(false);
                 this.saveErrorKey.set(err?.error?.code === 'domain_conflict' ? 'admin.team.sso.errors.domainConflict' : 'admin.team.sso.errors.saveFailed');
             }
         });
+    }
+
+    protected changePolicy(): void {
+        const teamID = this.team()?.id;
+        if (!teamID || !this.persistedEnabled() || this.isChangingPolicy() || this.isSaving()) return;
+        this.policyErrorKey.set('');
+        this.isChangingPolicy.set(true);
+        this.teamService
+            .setTeamSSORequired(teamID, !this.deadline())
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (config) => {
+                    if (this.team()?.id !== teamID) return;
+                    this.applyConfig(config);
+                    this.isChangingPolicy.set(false);
+                },
+                error: (err) => {
+                    if (this.team()?.id !== teamID) return;
+                    this.isChangingPolicy.set(false);
+                    const errors: Record<string, string> = {
+                        sso_sign_in_required: 'admin.team.sso.policy.login',
+                        sso_dns_unverified: 'admin.team.sso.policy.dnsError',
+                        sso_domain_mismatch: 'admin.team.sso.policy.domainError',
+                        discovery_failed: 'admin.team.sso.errors.testFailed'
+                    };
+                    this.policyErrorKey.set(errors[err?.error?.code] ?? 'admin.team.sso.policy.saveError');
+                }
+            });
     }
 
     protected testConnection(): void {
@@ -147,10 +192,12 @@ export class TeamSSOPage {
         this.isTesting.set(true);
         this.teamService.testTeamSSO(teamID).subscribe({
             next: () => {
+                if (this.team()?.id !== teamID) return;
                 this.isTesting.set(false);
                 this.testSuccessKey.set('admin.team.sso.testSuccess');
             },
             error: () => {
+                if (this.team()?.id !== teamID) return;
                 this.isTesting.set(false);
                 this.testErrorKey.set('admin.team.sso.errors.testFailed');
             }
@@ -204,7 +251,8 @@ export class TeamSSOPage {
         );
         this.callbackURL.set(config?.callback_url ?? '');
         this.clientSecretConfigured.set(config?.client_secret_configured ?? false);
-        this.persistedEnabled.set(config?.enabled ?? false);
+        this.savedConfig.set(config);
+        this.policyErrorKey.set('');
     }
 
     private touchRequiredFields(): void {

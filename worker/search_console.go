@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
-	"golang.org/x/sync/errgroup"
 
 	"hitkeep/database"
 	"hitkeep/hklog"
@@ -24,6 +22,7 @@ type SearchConsoleSyncWorker struct {
 	now       func() time.Time
 	interval  time.Duration
 	runLimit  int
+	wait      func(context.Context) error
 }
 
 type SearchConsoleSyncRunSummary struct {
@@ -63,6 +62,12 @@ func SearchConsoleSyncLogValues(err error) []any {
 		"stage", searchConsoleSyncErrorStage(err),
 		"category", diagnostic.Category,
 	}
+	switch {
+	case errors.Is(err, context.Canceled):
+		values = append(values, "error_kind", "canceled")
+	case errors.Is(err, context.DeadlineExceeded):
+		values = append(values, "error_kind", "timeout")
+	}
 	if diagnostic.HTTPStatus > 0 {
 		values = append(values, "http_status", diagnostic.HTTPStatus)
 	}
@@ -70,15 +75,14 @@ func SearchConsoleSyncLogValues(err error) []any {
 }
 
 func searchConsoleSyncErrorStage(err error) string {
-	var syncErr *searchConsoleSyncError
-	if errors.As(err, &syncErr) && strings.TrimSpace(syncErr.stage) != "" {
+	if syncErr, ok := errors.AsType[*searchConsoleSyncError](err); ok && strings.TrimSpace(syncErr.stage) != "" {
 		return syncErr.stage
 	}
 	return searchConsoleSyncStageOrchestration
 }
 
 func NewSearchConsoleSyncWorker(tenantMgr *database.TenantStoreManager, source searchconsole.Client) *SearchConsoleSyncWorker {
-	return &SearchConsoleSyncWorker{tenantMgr: tenantMgr, source: source, now: time.Now, interval: 15 * time.Minute, runLimit: 25}
+	return &SearchConsoleSyncWorker{tenantMgr: tenantMgr, source: source, now: time.Now, interval: 15 * time.Minute, runLimit: 25, wait: searchConsoleV2Pace.Wait}
 }
 
 func (w *SearchConsoleSyncWorker) Start(ctx context.Context) {
@@ -88,7 +92,7 @@ func (w *SearchConsoleSyncWorker) Start(ctx context.Context) {
 	}
 	interval, limit := w.startConfig()
 	hklog.LoggerFromContext(ctx).Info("Search Console sync worker enabled", "interval", interval.String(), "limit", limit)
-	w.runDueAndLog(ctx, limit, "Initial Search Console sync run")
+	w.runDueAndLog(ctx, limit, "Initial Search Console sync run", true)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -96,7 +100,9 @@ func (w *SearchConsoleSyncWorker) Start(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			w.runDueAndLog(ctx, limit, "Search Console sync run")
+			w.runDueAndLog(ctx, limit, "Search Console sync run", true)
+		case <-w.tenantMgr.GoogleSearchConsoleWake():
+			w.runDueAndLog(ctx, limit, "Search Console sync run", false)
 		}
 	}
 }
@@ -113,13 +119,13 @@ func (w *SearchConsoleSyncWorker) startConfig() (time.Duration, int) {
 	return interval, limit
 }
 
-func (w *SearchConsoleSyncWorker) runDueAndLog(ctx context.Context, limit int, label string) {
-	summary, err := w.RunDue(ctx, limit)
+func (w *SearchConsoleSyncWorker) runDueAndLog(ctx context.Context, limit int, label string, prune bool) {
+	summary, err := w.runDue(ctx, limit, prune)
 	if err != nil {
 		hklog.LoggerFromContext(ctx).Error(label+" failed", SearchConsoleSyncLogValues(err)...)
 		return
 	}
-	if summary.Attempted > 0 {
+	if summary.Succeeded+summary.Failed > 0 {
 		hklog.LoggerFromContext(ctx).Info(label+" completed", "attempted", summary.Attempted, "succeeded", summary.Succeeded, "failed", summary.Failed)
 	}
 }
@@ -130,17 +136,25 @@ const (
 )
 
 func (w *SearchConsoleSyncWorker) RunDue(ctx context.Context, limit int) (SearchConsoleSyncRunSummary, error) {
+	return w.runDue(ctx, limit, true)
+}
+
+func (w *SearchConsoleSyncWorker) runDue(ctx context.Context, limit int, prune bool) (SearchConsoleSyncRunSummary, error) {
 	ctx, cancel := context.WithTimeout(ctx, searchConsoleRunDueTimeout)
 	defer cancel()
 	if w == nil || w.tenantMgr == nil || w.source == nil {
 		return SearchConsoleSyncRunSummary{}, fmt.Errorf("search console sync worker is not configured")
 	}
 	now := w.now().UTC()
-	pruned, pruneErr := w.tenantMgr.Shared().PruneGoogleSearchConsoleErrorMessages(ctx, now.Add(-database.GoogleSearchConsoleErrorMessageRetention))
-	if pruneErr != nil {
-		hklog.LoggerFromContext(ctx).Error("Failed to prune retained Google Search Console error messages", SearchConsoleSyncLogValues(pruneErr)...)
-	} else if pruned > 0 {
-		hklog.LoggerFromContext(ctx).Info("Pruned retained Google Search Console error messages", "audit_entries", pruned)
+	// A backfill can wake once per day of data. Keep global audit
+	// maintenance on its original startup and periodic cadence.
+	if prune {
+		pruned, pruneErr := w.tenantMgr.Shared().PruneGoogleSearchConsoleErrorMessages(ctx, now.Add(-database.GoogleSearchConsoleErrorMessageRetention))
+		if pruneErr != nil {
+			hklog.LoggerFromContext(ctx).Error("Failed to prune retained Google Search Console error messages", SearchConsoleSyncLogValues(pruneErr)...)
+		} else if pruned > 0 {
+			hklog.LoggerFromContext(ctx).Info("Pruned retained Google Search Console error messages", "audit_entries", pruned)
+		}
 	}
 	candidates, err := w.tenantMgr.Shared().ListGoogleSearchConsoleSyncCandidates(ctx, now, limit)
 	if err != nil {
@@ -148,7 +162,10 @@ func (w *SearchConsoleSyncWorker) RunDue(ctx context.Context, limit int) (Search
 	}
 	var summary SearchConsoleSyncRunSummary
 	for _, candidate := range candidates {
-		err := w.ImportSiteRevision(ctx, candidate.SiteID, candidate.Revision)
+		if ctx.Err() != nil {
+			break
+		}
+		pending, err := w.importSiteRevision(ctx, candidate.SiteID, candidate.Revision)
 		if errors.Is(err, ErrSearchConsoleSyncInProgress) || errors.Is(err, database.ErrGoogleSearchConsoleMappingChanged) {
 			continue
 		}
@@ -164,7 +181,9 @@ func (w *SearchConsoleSyncWorker) RunDue(ctx context.Context, limit int) (Search
 			hklog.LoggerFromContext(ctx).Warn("Search Console site sync failed", logValues...)
 			continue
 		}
-		summary.Succeeded++
+		if !pending {
+			summary.Succeeded++
+		}
 	}
 	return summary, nil
 }
@@ -176,175 +195,150 @@ func (w *SearchConsoleSyncWorker) ImportSite(ctx context.Context, siteID uuid.UU
 // ImportSiteRevision pins both scheduled and manual work to the mapping that
 // queued it. A nil revision selects the current mapping for a direct import.
 func (w *SearchConsoleSyncWorker) ImportSiteRevision(ctx context.Context, siteID, revision uuid.UUID) error {
+	_, err := w.importSiteRevision(ctx, siteID, revision)
+	return err
+}
+
+func (w *SearchConsoleSyncWorker) importSiteRevision(ctx context.Context, siteID, revision uuid.UUID) (bool, error) {
 	if w == nil || w.tenantMgr == nil || w.source == nil {
-		return fmt.Errorf("search console sync worker is not configured")
+		return false, fmt.Errorf("search console sync worker is not configured")
 	}
 	shared := w.tenantMgr.Shared()
 	mapping, err := shared.GetGoogleSearchConsoleSiteMapping(ctx, siteID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if mapping == nil || (revision != uuid.Nil && revision != mapping.Revision) {
-		return database.ErrGoogleSearchConsoleMappingChanged
+		return false, database.ErrGoogleSearchConsoleMappingChanged
 	}
 	release, claimed := w.tenantMgr.ClaimGoogleSearchConsoleImport(mapping.Revision)
 	if !claimed {
-		return ErrSearchConsoleSyncInProgress
+		return false, ErrSearchConsoleSyncInProgress
 	}
-	defer release()
+	more := false
+	defer func() {
+		release()
+		if more {
+			w.tenantMgr.WakeGoogleSearchConsole()
+		}
+	}()
 
+	r, err := w.resolveV2Refresh(ctx, *mapping, database.SearchConsoleScopeOverall)
+	if err != nil {
+		return false, err
+	}
 	var conn *database.GoogleSearchConsoleConnection
-	var state *database.GoogleSearchConsoleSyncState
-	if err := shared.WithGoogleSearchConsoleMapping(ctx, *mapping, func() error {
+	err = shared.WithGoogleSearchConsoleMapping(ctx, *mapping, func() error {
+		if err := r.load(ctx); err != nil {
+			return err
+		}
+		if r.run != nil && !r.run.Scheduled {
+			// An explicit Explore refresh owns its dates until the manager
+			// continues or replaces it. Never spend quota on their behalf.
+			return ErrSearchConsoleSyncInProgress
+		}
+		state, err := shared.GetGoogleSearchConsoleSyncState(ctx, siteID)
+		if err != nil {
+			return err
+		}
+		now := w.now().UTC()
+		if revision != uuid.Nil && state != nil && state.State == "succeeded" && state.LastSuccessAt != nil && now.Sub(*state.LastSuccessAt) < 24*time.Hour {
+			return ErrSearchConsoleSyncInProgress
+		}
+		if (state != nil && state.NextRetryAt != nil && now.Before(*state.NextRetryAt)) ||
+			(r.run != nil && r.run.NextRetryAt != nil && now.Before(*r.run.NextRetryAt)) {
+			return ErrSearchConsoleSyncInProgress
+		}
+		if r.minDate.After(r.maxDate) {
+			return shared.UpsertGoogleSearchConsoleSyncState(ctx, database.GoogleSearchConsoleSyncStateInput{
+				SiteID: siteID, TeamID: mapping.TeamID, State: "succeeded", LastSuccessAt: &now, LastAttemptAt: &now,
+			})
+		}
+		if r.run == nil || !r.validWindow(r.run.StartDate, r.run.EndDate) {
+			start := r.maxDate.AddDate(0, 0, -89)
+			if start.Before(r.minDate) {
+				start = r.minDate
+			}
+			if err := appendSearchConsoleSyncStartedAudit(ctx, shared, *mapping); err != nil {
+				return err
+			}
+			if _, err := r.tenant.BeginScheduledSearchConsoleImport(ctx, r.key, start, r.maxDate); err != nil {
+				return err
+			}
+			if err := r.load(ctx); err != nil {
+				return err
+			}
+		}
 		conn, err = shared.GetGoogleSearchConsoleConnection(ctx, mapping.TeamID)
+		return err
+	})
+	if err != nil || conn == nil {
+		return false, err
+	}
+	// One bounded batch per site and turn. A wake-up after releasing the
+	// mapping claim lets other due sites run before the next batch.
+	if err := r.stageBatch(ctx, w.source, googleSearchConsoleToken(conn)); err != nil {
+		if errors.Is(err, database.ErrGoogleSearchConsoleMappingChanged) || errors.Is(err, database.ErrSearchConsoleV2Stale) || errors.Is(err, context.Canceled) {
+			return false, err
+		}
+		if provider, ok := errors.AsType[*searchConsoleSyncError](err); ok {
+			return false, w.recordSyncFailure(ctx, r, provider.stage, provider.err)
+		}
+		return false, w.recordSyncFailure(ctx, r, searchConsoleSyncStageImport, err)
+	}
+	err = shared.WithGoogleSearchConsoleMapping(ctx, *mapping, func() error {
+		if err := r.reloadPending(ctx); err != nil {
+			return err
+		}
+		state, err := shared.GetGoogleSearchConsoleSyncState(ctx, siteID)
 		if err != nil {
 			return err
 		}
-		state, err = shared.GetGoogleSearchConsoleSyncState(ctx, siteID)
-		if err != nil {
-			return err
-		}
-		return appendSearchConsoleSyncStartedAudit(ctx, shared, *mapping)
-	}); err != nil {
-		return err
-	}
-	tenantStore, owner, err := w.tenantMgr.ResolveSiteStore(ctx, siteID)
-	if err != nil {
-		return err
-	}
-	if owner != mapping.TeamID {
-		return database.ErrGoogleSearchConsoleMappingChanged
-	}
-
-	now := w.now().UTC()
-	// A request can cross UTC midnight or an owner can shorten retention
-	// while Google is responding. Narrow this run, never expand it in flight.
-	var firstRetained time.Time
-	checkRetention := func() error {
-		site, err := shared.SiteRetentionForTenant(ctx, siteID, mapping.TeamID)
-		if err != nil {
-			return err
-		}
-		if site == nil {
-			return database.ErrGoogleSearchConsoleMappingChanged
-		}
-		if floor := searchConsoleDate(database.RetentionCutoff(w.now(), site.DataRetentionDays)); floor.After(firstRetained) {
-			firstRetained = floor
-		}
-		return nil
-	}
-	if err := checkRetention(); err != nil {
-		return err
-	}
-	recent := searchConsoleRecentWindow(now)
-	span := recent
-	catchUp := state == nil || state.LastSuccessAt == nil || state.Manual
-	if catchUp {
-		span = searchConsoleInitialWindow(now)
-	}
-	days, err := searchConsoleSyncDays(ctx, tenantStore, *mapping, span, recent.Start, firstRetained)
-	if err != nil {
-		return err
-	}
-	token := googleSearchConsoleToken(conn)
-	importedRows := 0
-	for _, window := range days {
-		if err := checkRetention(); err != nil {
-			return err
-		}
-		if window.Start.Before(firstRetained) {
-			break
-		}
-		rows, err := w.querySearchConsoleDay(ctx, token, mapping.PropertyURI, window)
-		if err != nil {
-			return w.recordSyncFailure(ctx, *mapping, searchConsoleSyncStageQuery, err)
-		}
-		inputs := searchConsoleFactInputs(rows, siteID, mapping.PropertyURI, now)
-		if err := shared.WithGoogleSearchConsoleMapping(ctx, *mapping, func() error {
-			// Policy writers share the mapping's lifecycle lock.
-			if err := checkRetention(); err != nil || window.Start.Before(firstRetained) {
-				return err
+		if len(r.cells) < r.status().TotalCells {
+			// Record progress only after checking the grant again. A late
+			// provider result must not leave a disconnected site pending.
+			now := w.now().UTC()
+			input := database.GoogleSearchConsoleSyncStateInput{
+				SiteID: siteID, TeamID: mapping.TeamID, State: "pending", LastAttemptAt: &now,
 			}
-			return tenantStore.ReplaceSearchConsoleFacts(ctx, database.SearchConsoleFactScope{
-				SiteID: siteID, PropertyURI: mapping.PropertyURI, StartDate: window.Start, EndDate: window.End,
-				DataState: searchconsole.DataStateFinal, TotalsComplete: true, MappingRevision: mapping.Revision,
-			}, inputs)
-		}); err != nil {
-			if errors.Is(err, database.ErrGoogleSearchConsoleMappingChanged) {
-				return err
+			if state != nil {
+				input.ImportedStartDate, input.ImportedEndDate = state.ImportedStartDate, state.ImportedEndDate
+				input.LastSuccessAt = state.LastSuccessAt
 			}
-			return w.recordSyncFailure(ctx, *mapping, searchConsoleSyncStageImport, err)
-		}
-		if window.Start.Before(firstRetained) {
-			break
-		}
-		importedRows += len(rows)
-	}
-	return shared.WithGoogleSearchConsoleMapping(ctx, *mapping, func() error {
-		if err := checkRetention(); err != nil {
+			err := shared.UpsertGoogleSearchConsoleSyncState(ctx, input)
+			more = err == nil
 			return err
 		}
-		importedStart, importedEnd := mergedSearchConsoleImportedRange(state, span, firstRetained)
-		successState := database.GoogleSearchConsoleSyncStateInput{
-			SiteID:            siteID,
-			TeamID:            mapping.TeamID,
-			State:             "succeeded",
-			ImportedStartDate: importedStart,
-			ImportedEndDate:   importedEnd,
-			LastSuccessAt:     &now,
-			LastAttemptAt:     &now,
-		}
-		if catchUp && !span.Start.Before(firstRetained) {
-			successState.TotalsBackfilledPropertyURI = mapping.PropertyURI
+		importedRows := 0
+		for _, cell := range r.cells {
+			if cell.PublishedAt == nil {
+				importedRows += cell.RowCount
+			}
 		}
 		if err := appendSearchConsoleSyncPreparedAudit(ctx, shared, *mapping, importedRows); err != nil {
 			return err
 		}
-		successAudit := searchConsoleSyncAuditParams(ctx, shared, *mapping, importedRows)
-		return shared.UpsertGoogleSearchConsoleSyncStateWithAudit(ctx, successState, successAudit)
+		if err := r.tenant.PublishSearchConsoleV2Import(ctx, *r.run); err != nil {
+			return err
+		}
+		now := w.now().UTC()
+		span := searchConsoleSyncWindow{Start: r.run.StartDate, End: r.run.EndDate}
+		importedStart, importedEnd := mergedSearchConsoleImportedRange(state, span, r.minDate)
+		return shared.UpsertGoogleSearchConsoleSyncStateWithAudit(ctx, database.GoogleSearchConsoleSyncStateInput{
+			SiteID: siteID, TeamID: mapping.TeamID, State: "succeeded",
+			ImportedStartDate: importedStart, ImportedEndDate: importedEnd,
+			LastSuccessAt: &now, LastAttemptAt: &now, TotalsBackfilledPropertyURI: mapping.PropertyURI,
+		}, searchConsoleSyncAuditParams(ctx, shared, *mapping, importedRows))
 	})
+	if errors.Is(err, database.ErrSearchConsoleV2Inconsistent) {
+		return false, w.recordSyncFailure(ctx, r, searchConsoleSyncStageImport, searchconsole.ClassifiedError(searchconsole.CategoryGoogleUnavailable, err))
+	}
+	return more, err
 }
 
 type searchConsoleSyncWindow struct {
 	Start time.Time
 	End   time.Time
-}
-
-func searchConsoleRecentWindow(now time.Time) searchConsoleSyncWindow {
-	end := searchConsoleDate(now).AddDate(0, 0, -2)
-	return searchConsoleSyncWindow{Start: end.AddDate(0, 0, -6), End: end}
-}
-
-func searchConsoleInitialWindow(now time.Time) searchConsoleSyncWindow {
-	end := searchConsoleRecentWindow(now).End
-	return searchConsoleSyncWindow{Start: end.AddDate(0, 0, -89), End: end}
-}
-
-// Always refresh recent days. For initial and manual catch-up, the old
-// property-wide backfill flag cannot prove that days survived a shorter
-// retention policy. Consult the retained daily checkpoints, including empty
-// days, and fetch only missing older days.
-func searchConsoleSyncDays(ctx context.Context, tenant *database.Store, mapping database.GoogleSearchConsoleSiteMapping, span searchConsoleSyncWindow, recentStart, firstRetained time.Time) ([]searchConsoleSyncWindow, error) {
-	if span.Start.Before(firstRetained) {
-		span.Start = firstRetained
-	}
-	done := make(map[time.Time]bool)
-	if span.Start.Before(recentStart) {
-		withTotals, err := tenant.ListSearchConsoleAudienceTotalsDays(ctx, mapping.SiteID, mapping.PropertyURI, span.Start, recentStart.AddDate(0, 0, -1))
-		if err != nil {
-			return nil, err
-		}
-		for _, day := range withTotals {
-			done[day] = true
-		}
-	}
-	var days []searchConsoleSyncWindow
-	for day := span.End; !day.Before(span.Start); day = day.AddDate(0, 0, -1) {
-		if !done[day] {
-			days = append(days, searchConsoleSyncWindow{Start: day, End: day})
-		}
-	}
-	return days, nil
 }
 
 func mergedSearchConsoleImportedRange(state *database.GoogleSearchConsoleSyncState, span searchConsoleSyncWindow, firstRetained time.Time) (*time.Time, *time.Time) {
@@ -366,72 +360,8 @@ func mergedSearchConsoleImportedRange(state *database.GoogleSearchConsoleSyncSta
 	return &start, &end
 }
 
-// Replace the day only after every request succeeds.
-func (w *SearchConsoleSyncWorker) querySearchConsoleDay(ctx context.Context, token searchconsole.Token, property string, window searchConsoleSyncWindow) ([]searchconsole.SearchAnalyticsRow, error) {
-	queries := searchConsoleSyncQueries(property, window)
-	results := make([][]searchconsole.SearchAnalyticsRow, len(queries))
-	group, groupCtx := errgroup.WithContext(ctx)
-	for i, query := range queries {
-		group.Go(func() (err error) {
-			results[i], err = w.source.QuerySearchAnalytics(groupCtx, token, query)
-			return err
-		})
-	}
-	if err := group.Wait(); err != nil {
-		return nil, err
-	}
-	return slices.Concat(results...), nil
-}
-
-// searchConsoleSyncQueries returns one day's requests. Google omits anonymized
-// searches from rows grouped by query, and from rows grouped by page together
-// with country or device, so page and audience totals are separate requests
-// next to the query rows.
-func searchConsoleSyncQueries(propertyURI string, window searchConsoleSyncWindow) []searchconsole.SearchAnalyticsQuery {
-	dimensionSets := [][]string{
-		{"date", "query", "page", "country", "device"},
-		{"date", "page"},
-		{"date", "country", "device"},
-	}
-	queries := make([]searchconsole.SearchAnalyticsQuery, 0, len(dimensionSets))
-	for _, dimensions := range dimensionSets {
-		queries = append(queries, searchconsole.SearchAnalyticsQuery{
-			SiteURL:         propertyURI,
-			StartDate:       window.Start,
-			EndDate:         window.End,
-			Dimensions:      dimensions,
-			DataState:       searchconsole.DataStateFinal,
-			AggregationType: "auto",
-			RowLimit:        25000,
-		})
-	}
-	return queries
-}
-
-func searchConsoleFactInputs(rows []searchconsole.SearchAnalyticsRow, siteID uuid.UUID, propertyURI string, importedAt time.Time) []database.SearchConsoleFactInput {
-	inputs := make([]database.SearchConsoleFactInput, 0, len(rows))
-	for _, row := range rows {
-		inputs = append(inputs, database.SearchConsoleFactInput{
-			SiteID:          siteID,
-			PropertyURI:     propertyURI,
-			Date:            searchConsoleDate(row.Date),
-			Query:           row.Query,
-			Page:            row.Page,
-			Country:         row.Country,
-			Device:          row.Device,
-			Clicks:          row.Clicks,
-			Impressions:     row.Impressions,
-			CTR:             row.CTR,
-			Position:        row.Position,
-			AggregationType: row.AggregationType,
-			DataState:       row.DataState,
-			ImportedAt:      importedAt,
-		})
-	}
-	return inputs
-}
-
-func (w *SearchConsoleSyncWorker) recordSyncFailure(ctx context.Context, mapping database.GoogleSearchConsoleSiteMapping, stage string, syncErr error) error {
+func (w *SearchConsoleSyncWorker) recordSyncFailure(ctx context.Context, r *searchConsoleV2Refresh, stage string, syncErr error) error {
+	mapping := r.mapping
 	// The sync often fails because ctx expired or was canceled; the failure
 	// must still be recorded so the retry backs off and drops the manual flag.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), searchConsoleFailureRecordTimeout)
@@ -455,6 +385,9 @@ func (w *SearchConsoleSyncWorker) recordSyncFailure(ctx context.Context, mapping
 	}
 	shared := w.tenantMgr.Shared()
 	if err := shared.WithGoogleSearchConsoleMapping(ctx, mapping, func() error {
+		if err := r.tenant.RecordSearchConsoleV2Failure(ctx, *r.run, category, nextRetry); err != nil {
+			return err
+		}
 		previous, err := shared.GetGoogleSearchConsoleSyncState(ctx, mapping.SiteID)
 		if err != nil {
 			return err

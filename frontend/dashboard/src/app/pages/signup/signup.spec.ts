@@ -402,11 +402,6 @@ describe('Signup', () => {
         expect(authServiceMock.getSSOAvailability).not.toHaveBeenCalled();
     });
 
-    it('uses the scoped OptimusUI select-button design tokens', () => {
-        expect(component['jurisdictionFieldsetDesignTokens'].root?.background).toBe('{content.hover.background}');
-        expect(component['jurisdictionDesignTokens'].root?.borderRadius).toBe('{border.radius.xl}');
-    });
-
     it('hydrates team name and email from query params', async () => {
         queryParams = {
             team_name: 'Analytical Engine',

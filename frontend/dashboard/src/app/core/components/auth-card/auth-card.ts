@@ -6,7 +6,12 @@ import { AUTH_CARD_DESIGN_TOKENS } from '@core/theme/hitkeep-preset';
 @Component({
     selector: 'app-auth-card',
     imports: [CardModule],
-    template: `<p-card class="hk-auth-card" [dt]="designTokens"><ng-content /></p-card>`,
+    template: `
+        <p-card class="hk-auth-card" [dt]="designTokens">
+            <div class="hk-auth-card__body"><ng-content /></div>
+            <ng-content select="[authCardFooter]" />
+        </p-card>
+    `,
     styles: `
         :host {
             display: block;

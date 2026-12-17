@@ -106,6 +106,7 @@ func openAPISpecV1(publicURL string) map[string]any {
 			{"name": "Admin", "description": "Instance-level admin and membership management endpoints."},
 			{"name": "Sites", "description": "Site lifecycle, stats, hits, and retention endpoints."},
 			{"name": "Imports", "description": "Historical analytics import validation, upload, and lifecycle endpoints."},
+			{"name": "Data migration", "description": "Owner-only transfers of selected sites between HitKeep installations."},
 			{"name": "Goals", "description": "Goal and goal-timeseries endpoints."},
 			{"name": "Segments", "description": "Site-shared analytics filter definitions."},
 			{"name": "Annotations", "description": "Team-visible notes on a site's timeline, shown on every chart."},

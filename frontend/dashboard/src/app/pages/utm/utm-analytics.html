@@ -65,7 +65,16 @@
     </p-card>
 
     @if (!statsFailed()) {
-    <app-metric-card-group class="mb-6" [tabs]="metricCardTabs()" [breakdownRequest]="breakdownRequest()" [filterChips]="filterChips()" [scopeChips]="scopeChips()" (clearFilters)="clearFilter()" (rowClicked)="onMetricCardClick($event)" />
+    <app-metric-card-group
+        class="mb-6"
+        layoutKey="utm"
+        [tabs]="metricCardTabs()"
+        [breakdownRequest]="breakdownRequest()"
+        [filterChips]="filterChips()"
+        [scopeChips]="scopeChips()"
+        (clearFilters)="clearFilter()"
+        (rowClicked)="onMetricCardClick($event)"
+    />
     } } @else {
     <app-page-state titleKey="common.noSiteSelected" messageKey="utm.noSiteDescription" icon="pi pi-globe" />
     }

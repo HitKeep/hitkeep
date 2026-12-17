@@ -13,7 +13,7 @@ const translocoTestingModule = TranslocoTestingModule.forRoot({
 });
 
 describe('Password auth surfaces', () => {
-    it('renders forgot-password feedback with shared OptimusUI components', async () => {
+    it('announces forgot-password errors', async () => {
         await TestBed.configureTestingModule({
             imports: [ForgotPassword, translocoTestingModule],
             providers: [provideHttpClient(), provideRouter([])]
@@ -24,12 +24,10 @@ describe('Password auth surfaces', () => {
         await fixture.whenStable();
 
         const element = fixture.nativeElement as HTMLElement;
-        expect(element.querySelector('app-auth-card p-card.p-card')).toBeTruthy();
-        expect(element.querySelector('p-message.p-message')).toBeTruthy();
+        expect(element.querySelector('[role="alert"]')?.textContent).toContain('password.forgot.errors.unexpected');
     });
 
-    it('renders reset-password feedback with shared OptimusUI components', async () => {
-        TestBed.resetTestingModule();
+    it('announces reset-password errors', async () => {
         await TestBed.configureTestingModule({
             imports: [ResetPassword, translocoTestingModule],
             providers: [
@@ -47,8 +45,9 @@ describe('Password auth surfaces', () => {
         await fixture.whenStable();
 
         const element = fixture.nativeElement as HTMLElement;
-        expect(element.querySelector('app-auth-card p-card.p-card')).toBeTruthy();
-        expect(element.querySelector('p-message.p-message')).toBeTruthy();
-        expect(element.querySelector('#reset-password-help')?.getAttribute('role')).not.toBe('alert');
+        expect(element.querySelector('[role="alert"]')?.textContent).toContain('password.reset.errors.resetFailed');
+        const help = element.querySelector('#reset-password-help');
+        expect(help?.textContent).toContain('password.reset.minimumLength');
+        expect(help?.getAttribute('role')).not.toBe('alert');
     });
 });

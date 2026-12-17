@@ -33,73 +33,30 @@ func TestParseHitFiltersCombinesRepeatableAndLegacyFilters(t *testing.T) {
 		{Type: "device", Value: "Desktop"},
 		{Type: "country", Value: "US"},
 	}
-	if len(filters) != len(want) {
-		t.Fatalf("expected %d filters, got %d: %+v", len(want), len(filters), filters)
-	}
-	for i := range want {
-		if filters[i] != want[i] {
-			t.Fatalf("filter %d mismatch: got %+v want %+v", i, filters[i], want[i])
-		}
+	if !slices.Equal(filters, want) {
+		t.Fatalf("got %+v, want %+v", filters, want)
 	}
 }
 
-func TestParseHitFiltersAllowsGeoNetworkFilters(t *testing.T) {
-	values := url.Values{
-		"filter": {"city:Mountain View", "provider:Google LLC", "asn:AS15169 Google LLC"},
-	}
-
-	filters, err := ParseHitFilters(values, LegacyPair{
-		TypeParam:          "filter_type",
-		ValueParam:         "filter_value",
-		MissingMessage:     "filter_type and filter_value are required together",
-		InvalidTypeMessage: "invalid filter_type",
-	})
+func TestParseHitFiltersPreservesNetworkAndAIDimensions(t *testing.T) {
+	values := url.Values{"filter": {
+		"city:Mountain View", "provider:Google LLC", "asn:AS15169 Google LLC",
+		"ai_bot:GPTBot", "ai_bot_category:Training", "ai_source:ChatGPT",
+	}}
+	got, err := ParseHitFilters(values, LegacyPair{})
 	if err != nil {
-		t.Fatalf("ParseHitFilters: %v", err)
+		t.Fatal(err)
 	}
-
 	want := []api.Filter{
 		{Type: "city", Value: "Mountain View"},
 		{Type: "provider", Value: "Google LLC"},
 		{Type: "asn", Value: "AS15169 Google LLC"},
-	}
-	if len(filters) != len(want) {
-		t.Fatalf("expected %d filters, got %d: %+v", len(want), len(filters), filters)
-	}
-	for i := range want {
-		if filters[i] != want[i] {
-			t.Fatalf("filter %d mismatch: got %+v want %+v", i, filters[i], want[i])
-		}
-	}
-}
-
-func TestParseHitFiltersAllowsAIFilters(t *testing.T) {
-	values := url.Values{
-		"filter": {"ai_bot:GPTBot", "ai_bot_category:Training", "ai_source:ChatGPT"},
-	}
-
-	filters, err := ParseHitFilters(values, LegacyPair{
-		TypeParam:          "filter_type",
-		ValueParam:         "filter_value",
-		MissingMessage:     "filter_type and filter_value are required together",
-		InvalidTypeMessage: "invalid filter_type",
-	})
-	if err != nil {
-		t.Fatalf("ParseHitFilters: %v", err)
-	}
-
-	want := []api.Filter{
 		{Type: "ai_bot", Value: "GPTBot"},
 		{Type: "ai_bot_category", Value: "Training"},
 		{Type: "ai_source", Value: "ChatGPT"},
 	}
-	if len(filters) != len(want) {
-		t.Fatalf("expected %d filters, got %d: %+v", len(want), len(filters), filters)
-	}
-	for i := range want {
-		if filters[i] != want[i] {
-			t.Fatalf("filter %d mismatch: got %+v want %+v", i, filters[i], want[i])
-		}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }
 

@@ -1,5 +1,7 @@
 package system
 
+import "hitkeep/exportfmt"
+
 func openAPIV1AccountSchemas() map[string]any {
 	return map[string]any{
 		"SiteMember": map[string]any{
@@ -20,6 +22,7 @@ func openAPIV1AccountSchemas() map[string]any {
 				"logo_url":     map[string]any{"type": "string"},
 				"role":         map[string]any{"type": "string"},
 				"created_at":   map[string]any{"type": "string", "format": "date-time"},
+				"sso_required": map[string]any{"type": "boolean", "description": "This session must sign in through SSO to open this team."},
 				"usage":        map[string]any{"$ref": "#/components/schemas/TeamUsageSummary"},
 				"entitlements": map[string]any{"$ref": "#/components/schemas/TeamEntitlements"},
 				"plan":         map[string]any{"$ref": "#/components/schemas/TeamPlan"},
@@ -50,7 +53,8 @@ func openAPIV1AccountSchemas() map[string]any {
 		"SSOAvailability": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"enabled": map[string]any{"type": "boolean"},
+				"enabled":  map[string]any{"type": "boolean"},
+				"required": map[string]any{"type": "boolean", "description": "The invitation requires SSO."},
 			},
 			"required": []string{"enabled"},
 		},
@@ -179,6 +183,8 @@ func openAPIV1AccountSchemas() map[string]any {
 				"issuer_url":               map[string]any{"type": "string", "format": "uri"},
 				"client_id":                map[string]any{"type": "string"},
 				"client_secret_configured": map[string]any{"type": "boolean"},
+				"required_from":            map[string]any{"type": "string", "format": "date-time", "description": "SSO enforcement deadline. Absent when SSO is optional or disabled."},
+				"verification_txt":         map[string]any{"type": "string", "description": "Public TXT record value to publish at _hitkeep-sso.<domain> for every allowed domain."},
 				"allowed_domains":          map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 				"email_claim":              map[string]any{"type": "string"},
 				"display_name_claim":       map[string]any{"type": "string"},
@@ -229,11 +235,12 @@ func openAPIV1AccountSchemas() map[string]any {
 		"TeamMember": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"id":       map[string]any{"type": "string", "format": "uuid"},
-				"user_id":  map[string]any{"type": "string", "format": "uuid"},
-				"email":    map[string]any{"type": "string", "format": "email"},
-				"role":     map[string]any{"type": "string"},
-				"added_at": map[string]any{"type": "string", "format": "date-time"},
+				"sso_status": map[string]any{"type": "string", "enum": []string{"linked", "pending", "outside_domain", "recovery"}, "description": "Coverage for the enabled team provider. A linked account still needs a valid SSO session."},
+				"id":         map[string]any{"type": "string", "format": "uuid"},
+				"user_id":    map[string]any{"type": "string", "format": "uuid"},
+				"email":      map[string]any{"type": "string", "format": "email"},
+				"role":       map[string]any{"type": "string"},
+				"added_at":   map[string]any{"type": "string", "format": "date-time"},
 			},
 		},
 		"TeamInvite": map[string]any{
@@ -813,7 +820,7 @@ func openAPIV1AccountSchemas() map[string]any {
 				"type":   map[string]any{"type": "string", "enum": []string{"navigate", "download_export"}},
 				"label":  map[string]any{"type": "string"},
 				"target": map[string]any{"type": "string"},
-				"format": map[string]any{"type": "string", "enum": []string{"xlsx", "json", "csv", "ndjson"}},
+				"format": map[string]any{"type": "string", "enum": exportfmt.SupportedFormats(), "description": "Whole-site takeout only. Dashboard filters and dates do not apply. Imported GA4 views are excluded."},
 			},
 			"required": []string{"type", "label", "target"},
 		},

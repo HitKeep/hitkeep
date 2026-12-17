@@ -13,17 +13,17 @@ Define before broad implementation:
 5. Backend, API, dashboard, seed, docs, and migration impact.
 6. Observable acceptance criteria and explicit non-goals.
 
-For customer-facing behavior or customer-visible data, decide whether users would expect it through production MCP, takeout/open exports, and Playwright e2e. Turn applicable decisions into normal acceptance criteria; record a reason when a surface is intentionally excluded.
+For a localized fix, start at the failing behavior and stop when the existing workflow works. Consider MCP, exports, and end-to-end tests when a change affects their contracts or coverage.
 
 ## Implement an analytics feature
 
 1. Start from the user question, not the chart type.
 2. Prefer existing query and presentation models before changing schema.
-3. Update store/query behavior, permissioned handlers, public types/OpenAPI, dashboard services, and UI as one thin end-to-end slice.
+3. Change only the layers required by the workflow. Keep affected contracts and permission checks consistent.
 4. Reuse established KPI, series, metric-list, range, table, and filter primitives.
 5. Provide loading, empty, error, and populated states; make filters reversible and comparison math unambiguous.
-6. Add realistic seed data so the isolated seeded workflow demonstrates the feature.
-7. Update public docs and screenshots when the visible capability changes.
+6. Extend seed data only if existing fixtures cannot demonstrate the behavior.
+7. Update public docs for changed capabilities. Refresh screenshots when they would otherwise mislead readers.
 
 Keep scope honest. Preserve the single-binary and privacy model, avoid vanity metrics, and prefer the smallest version that helps a user make a decision.
 

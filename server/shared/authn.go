@@ -20,6 +20,7 @@ const ExtendSessionPattern = "POST /api/auth/session/extend"
 // AuthSessionContext carries the authenticated session's lifetime, set by
 // RequireAuth for handlers that report session state.
 type AuthSessionContext struct {
+	SSO       *auth.SSOProof
 	ID        string
 	ExpiresAt time.Time
 	IssuedAt  time.Time
@@ -156,6 +157,10 @@ func (c *Context) RequireAuth(allowAPIKey bool, next http.HandlerFunc) http.Hand
 				http.Error(w, "Unauthorized", http.StatusUnauthorized)
 				return
 			}
+			r = c.dashboardRequest(w, r, userID, sessionCtx)
+			if r == nil {
+				return
+			}
 			if restoreSession && r.Pattern != ExtendSessionPattern {
 				duration := c.Config.AuthSessionDuration()
 				newToken, _, err := auth.GenerateTokenWithDuration(c.Config.JWTSecret, c.Config.PublicURL, userID, duration)
@@ -196,7 +201,7 @@ func authSessionContextFromClaims(claims *auth.Claims) *AuthSessionContext {
 		return nil
 	}
 
-	session := &AuthSessionContext{ID: claims.ID, ExpiresAt: claims.ExpiresAt.UTC()}
+	session := &AuthSessionContext{ID: claims.ID, SSO: claims.SSO, ExpiresAt: claims.ExpiresAt.UTC()}
 	if claims.IssuedAt != nil {
 		session.IssuedAt = claims.IssuedAt.UTC()
 	}
@@ -263,8 +268,43 @@ func (c *Context) RequireCurrentHumanSession(next http.HandlerFunc) http.Handler
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
+		r = c.dashboardRequest(w, r, id, session)
+		if r == nil {
+			return
+		}
 		ctx := context.WithValue(r.Context(), UserIDKey, id)
 		ctx = context.WithValue(ctx, AuthSessionKey, *session)
 		next(w, r.WithContext(ctx))
 	}
+}
+
+// dashboardRequest also checks the active team, since legacy dashboard routes
+// may resolve that team implicitly instead of taking an explicit resource ID.
+func (c *Context) dashboardRequest(w http.ResponseWriter, r *http.Request, id uuid.UUID, session *AuthSessionContext) *http.Request {
+	var proof *auth.SSOProof
+	if session != nil {
+		proof = session.SSO
+	}
+	ctx, err := c.Store.DashboardSSO(r.Context(), id, proof)
+	if err != nil {
+		http.Error(w, "Service not available", http.StatusServiceUnavailable)
+		return nil
+	}
+	if !database.HasSSORestrictions(ctx) {
+		return r
+	}
+	active, err := c.Store.GetActiveTenantID(r.Context(), id)
+	if err != nil {
+		http.Error(w, "Service not available", http.StatusServiceUnavailable)
+		return nil
+	}
+	if database.TeamSSOBlocked(ctx, active) && r.Pattern != "PUT /api/user/teams/active" {
+		WriteSSORequired(w, r)
+		return nil
+	}
+	return r.WithContext(ctx)
+}
+
+func WriteSSORequired(w http.ResponseWriter, r *http.Request) {
+	WriteJSON(r.Context(), w, http.StatusUnauthorized, map[string]string{"code": "sso_required"})
 }

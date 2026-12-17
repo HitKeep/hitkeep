@@ -19,6 +19,35 @@ import (
 	"hitkeep/mcptest"
 )
 
+func TestDeveloperMCPProtocolVersions(t *testing.T) {
+	root := testRepository(t)
+	t.Setenv("HK_STATE_DIR", filepath.Join(t.TempDir(), "state"))
+	server := NewCentralServer(root, "test")
+	for _, version := range mcp.SupportedProtocolVersions() {
+		t.Run(version, func(t *testing.T) {
+			serverSide, clientSide := mcp.NewInMemoryTransports()
+			connection, err := server.Connect(t.Context(), serverSide, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer connection.Close()
+			client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "test"}, nil)
+			session, err := client.Connect(t.Context(), clientSide, &mcp.ClientSessionOptions{ProtocolVersion: version})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer session.Close()
+			init := session.InitializeResult()
+			if init.ProtocolVersion != version || init.Capabilities.Resources != nil || len(init.Capabilities.Extensions) != 0 {
+				t.Fatalf("unexpected developer negotiation for %s", version)
+			}
+			if tools, err := session.ListTools(t.Context(), nil); err != nil || len(tools.Tools) == 0 {
+				t.Fatalf("tools/list: %v", err)
+			}
+		})
+	}
+}
+
 func TestCentralDeveloperMCPUsesConfiguredFallback(t *testing.T) {
 	ctx := context.Background()
 	root := testRepository(t)

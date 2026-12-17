@@ -34,6 +34,7 @@ func searchConsoleV2RefreshPath() map[string]any {
 			"generation":       id,
 			"start_date":       date,
 			"end_date":         date,
+			"scheduled":        map[string]any{"type": "boolean", "description": "The scheduler owns this overall Web import. Wait for publication before starting a custom refresh."},
 			"completed_cells":  map[string]any{"type": "integer", "minimum": 0},
 			"total_cells":      map[string]any{"type": "integer", "minimum": 0},
 			"error_category":   map[string]any{"type": "string", "enum": searchconsole.ErrorCategories()},
@@ -60,7 +61,7 @@ func searchConsoleV2RefreshPath() map[string]any {
 			"Requires site.manage_team. Reads local progress and date limits for one scope. Idle means no unfinished work. Use report coverage to check published dates.",
 			secAnyAuth(), []any{site, map[string]any{"name": "scope", "in": "query", "required": true, "schema": scope}}, nil, responses())),
 		"post": internalOp(op([]string{"Integrations"}, "Advance a final Web refresh",
-			"Requires site.manage_team and the current mapping revision. Start with 1–90 inclusive Pacific dates ending at least three days before today in Pacific time, within the past 16 months, within site retention and from May 18, 2026 for generativeAi. A new window requires idle status. To replace a different unfinished window, include its exact replace_generation with the dates. Continue a pending window with generation alone and omit dates and replace_generation. Each call advances up to eight cells. Each day requires eight cells for overall or three for generativeAi (property, pages and audience). Only succeeded means published. No background retries.",
+			"Requires site.manage_team and the current mapping revision. Start with 1–90 inclusive Pacific dates ending at least three days before today in Pacific time, within the past 16 months, within site retention and from May 18, 2026 for generativeAi. A new window requires idle status. To replace a different unfinished window, include its exact replace_generation with the dates. Continue a pending window with generation alone and omit dates and replace_generation. Each call advances up to eight cells. Each day requires eight cells for overall or three for generativeAi (property, pages and audience). Only succeeded means published. Custom windows require explicit continuation. Scheduled overall Web imports advance automatically and cannot be replaced here.",
 			secAnyAuth(), []any{site}, request, postResponses)),
 	}
 }

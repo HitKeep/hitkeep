@@ -155,7 +155,7 @@
 
                     <app-settings-card [title]="'settings.user.exportShortcut.title' | transloco" [subtitle]="'settings.user.exportShortcut.description' | transloco" icon="pi pi-download">
                         <div settings-card-footer>
-                            <a pButton routerLink="/import-export/export" class="settings-action-btn" icon="pi pi-arrow-right" [attr.aria-label]="'settings.user.exportShortcut.action' | transloco">
+                            <a pButton routerLink="/import-export/export" [queryParams]="{ scope: 'account' }" class="settings-action-btn" icon="pi pi-arrow-right" [attr.aria-label]="'settings.user.exportShortcut.action' | transloco">
                                 <span pButtonLabel>{{ "settings.user.exportShortcut.action" | transloco }}</span>
                             </a>
                         </div>

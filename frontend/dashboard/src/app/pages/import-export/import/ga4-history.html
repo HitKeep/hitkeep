@@ -17,7 +17,7 @@
         </div>
     </dl>
     @if (manifest.overlap.policy === 'separate_history') {
-    <dl class="space-y-2 border-t border-surface-200 pt-3 tabular-nums dark:border-surface-700">
+    <dl class="space-y-2 border-t border-surface pt-3 tabular-nums">
         <div class="flex justify-between gap-3">
             <dt>{{ "imports.ga4.nativeDays" | transloco }}</dt>
             <dd class="font-semibold">{{ manifest.overlap.native_traffic_days }}</dd>
@@ -44,7 +44,7 @@
     @if (data.partial) {
     <p-message severity="warn" styleClass="w-full">{{ "imports.ga4.partial" | transloco }}</p-message>
     }
-    <figure class="@container space-y-3 border-t border-surface-200 pt-3 dark:border-surface-700">
+    <figure class="@container space-y-3 border-t border-surface pt-3">
         <figcaption class="font-semibold">{{ "imports.ga4.daily" | transloco }}</figcaption>
         <ol class="m-0 grid list-none gap-x-3 gap-y-2 p-0 tabular-nums @md:grid-cols-[auto_minmax(0,1fr)_auto]">
             @for (day of data.days; track day.date) {

@@ -62,8 +62,8 @@ func openAPIV1QRAuthenticatedPaths() map[string]any {
 				map[string]any{"200": jsonSchemaResp("QR open series", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/QRCodeOpenSeriesPoint"}})}),
 		},
 		"/api/sites/{id}/qr-codes/{qrID}/takeout": map[string]any{
-			"get": op([]string{"QR Campaigns"}, "Export QR takeout", "Exports one QR code definition, asset metadata, QR opens, and QR-filtered analytics rows. Requires site.view.", secAnyAuth(), append(qrParams(paramRef("#/components/parameters/siteID")), paramRef("#/components/parameters/format")), nil,
-				map[string]any{"200": desc("Export file stream")}),
+			"get": op([]string{"QR Campaigns"}, "Export QR takeout", "Exports one QR code definition, asset metadata, QR opens, and QR-filtered analytics rows in "+ordinaryExportFormats+". Requires site.view. Credentials and creator identities are omitted.", secAnyAuth(), append(qrParams(paramRef("#/components/parameters/siteID")), paramRef("#/components/parameters/format")), nil,
+				exportResponses()),
 		},
 		"/api/sites/{id}/qr-codes/{qrID}/share": map[string]any{
 			"get": op([]string{"QR Campaigns"}, "List QR share links", "Lists QR-only share links for one QR code. Requires site.view.", secCookie(), qrParams(paramRef("#/components/parameters/siteID")), nil,
@@ -101,8 +101,8 @@ func openAPIV1QRSharePaths() map[string]any {
 				map[string]any{"200": jsonSchemaResp("QR open series", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/QRCodeOpenSeriesPoint"}})}),
 		},
 		"/api/share/{token}/sites/{id}/qr-codes/{qrID}/takeout": map[string]any{
-			"get": op([]string{"Share"}, "Export shared QR takeout", "Exports one QR code's definition, opens, and scoped analytics through an existing site share link.", nil, append(qrParams(paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID")), paramRef("#/components/parameters/format")), nil,
-				map[string]any{"200": desc("Export file stream")}),
+			"get": op([]string{"Share"}, "Export shared QR takeout", "Exports one QR code's definition, opens, and scoped analytics through an existing site share link in "+ordinaryExportFormats+". Internal identifiers and credentials are omitted.", nil, append(qrParams(paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID")), paramRef("#/components/parameters/format")), nil,
+				sharedExportResponses()),
 		},
 		"/api/qr-share/{token}/qr-code": map[string]any{
 			"get": op([]string{"Share"}, "Get QR-only shared code", "Returns the single QR code exposed by a QR-only share link.", nil, []any{paramRef("#/components/parameters/token")}, nil,
@@ -121,8 +121,8 @@ func openAPIV1QRSharePaths() map[string]any {
 				map[string]any{"200": jsonSchemaResp("QR open series", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/QRCodeOpenSeriesPoint"}})}),
 		},
 		"/api/qr-share/{token}/qr-code/takeout": map[string]any{
-			"get": op([]string{"Share"}, "Export QR-only shared takeout", "Exports one QR code's definition, opens, and scoped analytics through a QR-only share link.", nil, []any{paramRef("#/components/parameters/token"), paramRef("#/components/parameters/format")}, nil,
-				map[string]any{"200": desc("Export file stream")}),
+			"get": op([]string{"Share"}, "Export QR-only shared takeout", "Exports one QR code's definition, opens, and scoped analytics through a QR-only share link in "+ordinaryExportFormats+". Internal identifiers and credentials are omitted.", nil, []any{paramRef("#/components/parameters/token"), paramRef("#/components/parameters/format")}, nil,
+				sharedExportResponses()),
 		},
 	}
 }

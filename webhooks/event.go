@@ -2,6 +2,7 @@ package webhooks
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -11,7 +12,8 @@ type Event struct {
 	Type                      string
 	SiteID                    *uuid.UUID
 	TargetWebhookID           *uuid.UUID
-	Data                      map[string]any
+	OccurredAt                time.Time
+	Data                      any
 	PreserveAfterSiteDeletion bool
 }
 

@@ -21,10 +21,6 @@ describe('HitService', () => {
         httpMock.verify();
     });
 
-    it('should be created', () => {
-        expect(service).toBeTruthy();
-    });
-
     it('sends dimension and conversion cohort filters together', () => {
         service.loadHits('site-1', { from: 'from', to: 'to' }, 2, 25, 'path', 'asc', 'checkout', [{ type: 'country', value: 'DE' }], ['goal-1'], ['funnel-1']);
 

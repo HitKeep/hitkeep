@@ -17,6 +17,7 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/google/uuid"
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"hitkeep/analyticstools"
@@ -66,6 +67,40 @@ func TestMCPLogMiddlewareDoesNotLogRawErrors(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "outcome=tool_error") || !strings.Contains(logs.String(), "error_kind=tool_error") {
 		t.Fatalf("expected safe tool error fields: %s", logs.String())
+	}
+	req := &mcp.CallToolRequest{Params: &mcp.CallToolParamsRaw{Name: rawError, Arguments: json.RawMessage(`{"site_id":"do-not-log"}`)}}
+	for _, tc := range []struct {
+		err  error
+		kind string
+	}{
+		{nil, "tool_error"},
+		{analyticstools.InvalidInput("bad filter %s", rawError), "invalid_input"},
+		{errForbidden, "access_denied"},
+		{errSiteUnavailable, "storage"},
+		{analyticstools.ErrDocsFetch, "upstream"},
+		{context.DeadlineExceeded, "timeout"},
+		{context.Canceled, "canceled"},
+	} {
+		logs.Reset()
+		toolResult = &mcp.CallToolResult{IsError: true}
+		if tc.err != nil {
+			toolResult.SetError(tc.err)
+		}
+		got, err := service.logMiddleware()(toolNext)(t.Context(), "tools/call", req)
+		if got != toolResult || err != nil || toolResult.GetError() != tc.err {
+			t.Fatal("middleware changed the result")
+		}
+		if line := logs.String(); !strings.Contains(line, "error_kind="+tc.kind) || !strings.Contains(line, "tool=unknown") || strings.Contains(line, "do-not-log") || strings.Contains(line, "site_id") {
+			t.Fatalf("unsafe or incorrect tool diagnostic: %s", line)
+		}
+	}
+	logs.Reset()
+	rpc := &jsonrpc.Error{Code: jsonrpc.CodeMethodNotFound, Message: rawError}
+	_, err = service.logMiddleware()(func(context.Context, string, mcp.Request) (mcp.Result, error) {
+		return nil, rpc
+	})(t.Context(), rawError, nil)
+	if err != rpc || !strings.Contains(logs.String(), "error_kind=unsupported_method") || strings.Contains(logs.String(), "do-not-log") {
+		t.Fatalf("unexpected protocol result or log: %v, %s", err, logs.String())
 	}
 }
 
@@ -1658,6 +1693,10 @@ func TestMCPDocsToolsFetchMarkdown(t *testing.T) {
 		case "/llms.txt":
 			w.Header().Set("Content-Type", "text/markdown")
 			_, _ = w.Write([]byte("- [API Clients](/guides/security/api-clients/): Create scoped tokens\n"))
+		case "/api/index.md":
+			_, _ = w.Write([]byte("- [GET /api/sites/{id}/takeout](/api/operations/apisitesidtakeout/): Site data\n"))
+		case "/api/operations/apisitesidtakeout/":
+			_, _ = w.Write([]byte("# Site takeout\nGET /api/sites/{id}/takeout\nparquet-zstd"))
 		case "/guides/security/api-clients/":
 			w.Header().Set("Content-Type", "text/markdown")
 			_, _ = w.Write([]byte("# API Clients\n\nUse bearer tokens for integrations.\n"))
@@ -1706,6 +1745,16 @@ func TestMCPDocsToolsFetchMarkdown(t *testing.T) {
 	}
 	if !strings.Contains(output.Markdown, "# API Clients") {
 		t.Fatalf("expected markdown doc, got %q", output.Markdown)
+	}
+	for _, query := range []string{"apisitesidtakeout", "GET /api/sites/{id}/takeout", docsTS.URL + "/api/#tag/takeout/GET/api/sites/%7Bid%7D/takeout"} {
+		result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "hitkeep_get_api_reference", Arguments: map[string]any{"path_or_operation": query}})
+		if err != nil || result.IsError {
+			t.Fatalf("lookup %q failed: %v", query, err)
+		}
+		data, err := json.Marshal(result.StructuredContent)
+		if err != nil || !strings.Contains(string(data), "parquet-zstd") {
+			t.Fatalf("missing contract for %q", query)
+		}
 	}
 	if !sawMarkdownAccept {
 		t.Fatalf("expected docs client to request text/markdown")

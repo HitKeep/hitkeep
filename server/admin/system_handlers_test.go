@@ -413,101 +413,41 @@ func TestAIStatusRejectsUnsupportedProviderConfig(t *testing.T) {
 	}
 }
 
-func TestAIStatusAllowsGoAIProviderCredentialEnvironment(t *testing.T) {
+func TestAIStatusProviderConfiguration(t *testing.T) {
 	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
-	h.ctx.Config.AIEnabled = true
-	h.ctx.Config.AIProvider = "openai"
-	h.ctx.Config.AIModel = "gpt-test"
-
-	req := withAdminTestUser(httptest.NewRequest(http.MethodGet, "/api/admin/system/ai", nil), ownerID)
-	w := httptest.NewRecorder()
-	h.handleGetAI().ServeHTTP(w, req)
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
-	}
-
-	var status api.SystemAIStatus
-	if err := json.UnmarshalRead(w.Body, &status); err != nil {
-		t.Fatalf("decode response: %v", err)
-	}
-	if !status.Configured || status.Status != "configured" {
-		t.Fatalf("expected native goAI provider credential env to be accepted, got %#v", status)
-	}
-}
-
-func TestAIStatusReportsMissingGatewayRouteAsNotConfigured(t *testing.T) {
-	t.Parallel()
-	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
-	h.ctx.Config.AIEnabled = true
-	h.ctx.Config.AIProvider = "openai-compatible"
-	h.ctx.Config.AIModel = "gpt-test"
-	h.ctx.Config.AIAPIKey = "super-secret-ai-key"
-
-	req := withAdminTestUser(httptest.NewRequest(http.MethodGet, "/api/admin/system/ai", nil), ownerID)
-	w := httptest.NewRecorder()
-	h.handleGetAI().ServeHTTP(w, req)
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
-	}
-	if strings.Contains(w.Body.String(), "super-secret-ai-key") {
-		t.Fatalf("AI system status leaked provider secret: %s", w.Body.String())
-	}
-
-	var status api.SystemAIStatus
-	if err := json.UnmarshalRead(w.Body, &status); err != nil {
-		t.Fatalf("decode response: %v", err)
-	}
-	if status.Configured || status.Status != "not_configured" || status.BaseURLConfigured {
-		t.Fatalf("expected missing gateway route to be not configured, got %#v", status)
-	}
-}
-
-func TestAIStatusReportsBedrockMantleInstanceRoleMissingRegionAsNotConfigured(t *testing.T) {
-	t.Parallel()
-	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
-	h.ctx.Config.AIEnabled = true
-	h.ctx.Config.AskAIEnabled = true
-	h.ctx.Config.AIProvider = "openai-compatible"
-	h.ctx.Config.AIModel = "openai.gpt-oss-120b"
-	h.ctx.Config.AIBaseURL = "https://bedrock-mantle.eu-central-1.api.aws/v1"
-
-	req := withAdminTestUser(httptest.NewRequest(http.MethodGet, "/api/admin/system/ai", nil), ownerID)
-	w := httptest.NewRecorder()
-	h.handleGetAI().ServeHTTP(w, req)
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
-	}
-
-	var status api.SystemAIStatus
-	if err := json.UnmarshalRead(w.Body, &status); err != nil {
-		t.Fatalf("decode response: %v", err)
-	}
-	if status.Configured || status.AskAIAvailable || status.Status != "not_configured" {
-		t.Fatalf("expected Mantle instance-role config without region to be not configured, got %#v", status)
-	}
-}
-
-func TestAIStatusAllowsKeylessLocalProviderConfig(t *testing.T) {
-	t.Parallel()
-	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
-	h.ctx.Config.AIEnabled = true
-	h.ctx.Config.AIProvider = "ollama"
-	h.ctx.Config.AIModel = "llama3"
-
-	req := withAdminTestUser(httptest.NewRequest(http.MethodGet, "/api/admin/system/ai", nil), ownerID)
-	w := httptest.NewRecorder()
-	h.handleGetAI().ServeHTTP(w, req)
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
-	}
-
-	var status api.SystemAIStatus
-	if err := json.UnmarshalRead(w.Body, &status); err != nil {
-		t.Fatalf("decode response: %v", err)
-	}
-	if !status.Configured || status.Status != "configured" {
-		t.Fatalf("expected keyless local provider to be configured, got %#v", status)
+	for _, tc := range []struct {
+		name string
+		cfg  config.Config
+		want string
+	}{
+		{"provider credentials from environment", config.Config{AIProvider: "openai", AIModel: "gpt-test"}, "configured"},
+		{"keyless local provider", config.Config{AIProvider: "ollama", AIModel: "llama3"}, "configured"},
+		{"missing gateway route", config.Config{AIProvider: "openai-compatible", AIModel: "gpt-test", AIAPIKey: "super-secret-ai-key"}, "not_configured"},
+		{"Mantle role without region", config.Config{AIProvider: "openai-compatible", AIModel: "openai.gpt-oss-120b", AIBaseURL: "https://bedrock-mantle.eu-central-1.api.aws/v1"}, "not_configured"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.cfg.AIEnabled = true
+			tc.cfg.AskAIEnabled = true
+			h.ctx.Config = &tc.cfg
+			req := withAdminTestUser(httptest.NewRequest(http.MethodGet, "/api/admin/system/ai", nil), ownerID)
+			w := httptest.NewRecorder()
+			h.handleGetAI().ServeHTTP(w, req)
+			if w.Code != http.StatusOK {
+				t.Fatalf("status %d: %s", w.Code, w.Body)
+			}
+			if key := tc.cfg.AIAPIKey; key != "" && strings.Contains(w.Body.String(), key) {
+				t.Fatal("AI status exposed the provider key")
+			}
+			var status api.SystemAIStatus
+			if err := json.UnmarshalRead(w.Body, &status); err != nil {
+				t.Fatal(err)
+			}
+			configured := tc.want == "configured"
+			if status.Status != tc.want || status.Configured != configured || status.AskAIAvailable != configured || status.BaseURLConfigured != (tc.cfg.AIBaseURL != "") {
+				t.Fatalf("want %s, got %+v", tc.want, status)
+			}
+		})
 	}
 }
 

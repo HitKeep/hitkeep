@@ -33,7 +33,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
             // If we receive a 401 Unauthorized, it means the cookie is missing or invalid.
             if (error.status === 401 && !share.isShareMode() && !isAuthRequest) {
                 auth.markUnauthenticated();
-                sessionEndNavigation.navigateToLogin('session-ended');
+                sessionEndNavigation.navigateToLogin(error.error?.code === 'sso_required' ? 'sso-required' : 'session-ended');
 
                 // Complete the request stream so late 401s do not crash screens with
                 // subscriptions that omit explicit error handlers.

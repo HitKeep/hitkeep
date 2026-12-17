@@ -14,6 +14,7 @@ type Result struct {
 	End         time.Time `json:"window_end"`
 	Driver      string    `json:"driver,omitempty"`
 	DriverDelta int64     `json:"driver_delta,omitempty"`
+	Weeks       int       `json:"-"`
 }
 
 // Evaluate interprets missing buckets after the first retained bucket as zero.
@@ -40,6 +41,7 @@ func Evaluate(counts map[time.Time]int64, first, now time.Time, hours int) Resul
 		if len(weeks) < 2 {
 			return r
 		}
+		r.Weeks = len(weeks)
 		slices.Sort(weeks)
 		r.Expected = float64(weeks[(len(weeks)-1)/2]+weeks[len(weeks)/2]) / 2
 		r.Status = "normal"

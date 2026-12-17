@@ -102,7 +102,7 @@ describe('AskAIControl charts', () => {
                                 suggestions: {
                                     traffic: 'What changed in traffic?',
                                     events: 'Which events drove conversions?',
-                                    export: 'Prepare an export for the current view'
+                                    export: 'Prepare a whole-site export'
                                 },
                                 dictation: {
                                     startAria: 'Start voice dictation',
@@ -235,6 +235,17 @@ describe('AskAIControl charts', () => {
         expect(navigate).toHaveBeenCalledWith('/admin/status');
     });
 
+    it('requires an exact site and format match before starting a compressed download', () => {
+        const action: AskAIAction = { type: 'download_export', label: 'Export', target: '/api/sites/site-1/takeout?format=csv.gz', format: 'csv.gz' };
+        const download = vi.spyOn(TestBed.inject(TakeoutDownloadService), 'downloadFromUrl');
+        component.runAction({ ...action, format: 'tsv' });
+        component.runAction({ ...action, target: action.target + '&from=ignored' });
+        component.runAction({ ...action, target: action.target.replace('site-1', 'site-2') });
+        expect(download).not.toHaveBeenCalled();
+        component.runAction(action);
+        expect(download).toHaveBeenCalledWith(action.target, expect.stringMatching(/\.csv\.gz$/));
+    });
+
     it('releases a pending export after a follow-up request settles', () => {
         const action: AskAIAction = { type: 'download_export', label: 'Download export', target: '/api/sites/site-1/takeout?format=json', format: 'json' };
         const takeout = TestBed.inject(TakeoutDownloadService) as unknown as FakeTakeoutDownloadService;
@@ -310,13 +321,12 @@ describe('AskAIControl charts', () => {
         expect(cell.textContent).toContain('1.234,5');
     });
 
-    it('renders ECharts for Ask AI line and bar charts instead of the OptimusUI chart element', async () => {
+    it('shows Ask AI line and bar charts with their values', async () => {
         await fixture.whenStable();
         fixture.detectChanges();
 
         const chartHosts = new Set([...Array.from(document.body.querySelectorAll('.ai-canvas .ai-echarts')), ...Array.from(fixture.nativeElement.querySelectorAll('.ai-canvas .ai-echarts'))]);
         expect(chartHosts.size).toBe(2);
-        expect(document.body.querySelector('p-' + 'chart')).toBeNull();
 
         const answer = fixture.debugElement.query(By.directive(AskAIAnswer)).componentInstance as { answer(): AskAIResponse | null; chartOptionCache(): Map<AskAIChart, { options: InspectableChartOption }> };
         const barOptions = answer.chartOptionCache().get(answer.answer()!.charts[1]!)!.options;

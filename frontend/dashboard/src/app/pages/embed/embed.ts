@@ -27,7 +27,7 @@ export const EMBED_ANALYTICS_TABS = [
     imports: [RouterOutlet, RouterLink, RouterLinkActive, TranslocoPipe, ButtonModule],
     template: `
         <main class="min-h-dvh bg-[var(--p-surface-ground)] p-3 text-color sm:p-5" [attr.aria-label]="'nav.contentAreaAria' | transloco">
-            <header class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-surface-200 pb-3 dark:border-surface-700">
+            <header class="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-surface pb-3">
                 <h1 class="m-0 min-w-0 break-all text-lg font-semibold">{{ sites.activeSite()?.domain || 'HitKeep' }}</h1>
                 <span class="text-sm text-muted-color">{{ 'embed.readOnly' | transloco }}</span>
             </header>
@@ -39,7 +39,7 @@ export const EMBED_ANALYTICS_TABS = [
             } @else if (!sites.activeSite()) {
                 <p class="py-12 text-center text-muted-color" role="status">{{ 'common.loadingSiteData' | transloco }}</p>
             } @else {
-                <nav class="mb-5 flex gap-1 overflow-x-auto border-b border-surface-200 pb-2 dark:border-surface-700" [attr.aria-label]="'embed.analyticsNavigation' | transloco">
+                <nav class="mb-5 flex gap-1 overflow-x-auto border-b border-surface pb-2" [attr.aria-label]="'embed.analyticsNavigation' | transloco">
                     @for (tab of tabs; track tab.path) {
                         <a
                             [routerLink]="[tab.path]"

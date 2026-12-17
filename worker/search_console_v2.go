@@ -19,7 +19,7 @@ var (
 	ErrSearchConsoleV2Request = errors.New("invalid Search Console refresh request")
 	ErrSearchConsoleV2Pending = errors.New("continue the pending Search Console generation")
 
-	// Limit all manual V2 imports together, including concurrent sites using
+	// Limit scheduled and manual imports together, including concurrent sites using
 	// one grant. A daily cell needs at most two default-size pages.
 	searchConsoleV2Pace = rate.NewLimiter(5, 1)
 )
@@ -39,6 +39,7 @@ type searchConsoleV2Refresh struct {
 	mapping database.GoogleSearchConsoleSiteMapping
 	key     database.SearchConsoleV2Key
 	now     func() time.Time
+	wait    func(context.Context) error
 	audit   database.AuditEntryParams
 
 	minDate, maxDate time.Time
@@ -62,7 +63,7 @@ func (w *SearchConsoleSyncWorker) resolveV2Refresh(ctx context.Context, mapping 
 		return nil, database.ErrGoogleSearchConsoleMappingChanged
 	}
 	return &searchConsoleV2Refresh{
-		shared: w.tenantMgr.Shared(), tenant: tenant, mapping: mapping, now: w.now,
+		shared: w.tenantMgr.Shared(), tenant: tenant, mapping: mapping, now: w.now, wait: w.wait,
 		key: database.SearchConsoleV2Key{
 			SiteID: mapping.SiteID, PropertyURI: mapping.PropertyURI, Revision: mapping.Revision, Scope: scope,
 		},
@@ -112,6 +113,7 @@ func (r *searchConsoleV2Refresh) status() api.SearchConsoleV2RefreshStatus {
 	}
 	if r.run != nil {
 		status.State = "pending"
+		status.Scheduled = r.run.Scheduled
 		status.Generation = r.run.Generation
 		status.StartDate = api.NewDateOnlyPtr(&r.run.StartDate)
 		status.EndDate = api.NewDateOnlyPtr(&r.run.EndDate)
@@ -157,7 +159,13 @@ func (w *SearchConsoleSyncWorker) AdvanceSearchConsoleV2(ctx context.Context, ma
 	if !claimed {
 		return empty, ErrSearchConsoleSyncInProgress
 	}
-	defer release()
+	wake := false
+	defer func() {
+		release()
+		if wake {
+			w.tenantMgr.WakeGoogleSearchConsole()
+		}
+	}()
 
 	r, err := w.resolveV2Refresh(ctx, mapping, req.Scope)
 	if err != nil {
@@ -178,7 +186,9 @@ func (w *SearchConsoleSyncWorker) AdvanceSearchConsoleV2(ctx context.Context, ma
 	if conn == nil { // Scope is still in backoff.
 		return r.status(), nil
 	}
-	return r.advance(ctx, w.source, googleSearchConsoleToken(conn))
+	status, err := r.advance(ctx, w.source, googleSearchConsoleToken(conn))
+	wake = err == nil && status.State == "succeeded" && req.Scope == database.SearchConsoleScopeOverall
+	return status, err
 }
 
 func (r *searchConsoleV2Refresh) validWindow(start, end time.Time) bool {
@@ -187,6 +197,9 @@ func (r *searchConsoleV2Refresh) validWindow(start, end time.Time) bool {
 }
 
 func (r *searchConsoleV2Refresh) prepare(ctx context.Context, req api.SearchConsoleV2RefreshRequest) (*database.GoogleSearchConsoleConnection, error) {
+	if r.run != nil && r.run.Scheduled {
+		return nil, ErrSearchConsoleV2Pending
+	}
 	var start, end time.Time
 	if req.Generation != nil {
 		if *req.Generation == uuid.Nil || req.ReplaceGeneration != nil || req.StartDate != nil || req.EndDate != nil {
@@ -271,51 +284,11 @@ func (r *searchConsoleV2Refresh) nextCells() []searchConsoleV2CellID {
 }
 
 func (r *searchConsoleV2Refresh) advance(ctx context.Context, source searchconsole.Client, token searchconsole.Token) (api.SearchConsoleV2RefreshStatus, error) {
-	var empty api.SearchConsoleV2RefreshStatus
-	// Both pages share the fetch budget. Either page can be the slower one.
-	batchCtx, cancel := context.WithTimeout(ctx, searchConsoleV2FetchTimeout)
-	defer cancel()
-	for i, id := range r.nextCells() {
-		// Once we have progress, defer the next cell to a fresh call if
-		// less than half the budget remains. Pages cannot be staged alone.
-		if deadline, ok := batchCtx.Deadline(); ok && i > 0 && time.Until(deadline) < searchConsoleV2FetchTimeout/2 {
-			break
+	if err := r.stageBatch(ctx, source, token); err != nil {
+		if provider, ok := errors.AsType[*searchConsoleSyncError](err); ok {
+			return r.fail(ctx, searchconsole.DiagnoseError(provider.err))
 		}
-		if err := searchConsoleV2Pace.Wait(batchCtx); err != nil {
-			return empty, err
-		}
-		if err := r.checkWindow(batchCtx); err != nil {
-			return empty, err
-		}
-		cell, err := r.fetch(batchCtx, source, token, id)
-		if err != nil {
-			diagnostic := searchconsole.DiagnoseError(err)
-			// A disconnect cannot turn a definite quota response into
-			// immediate permission to retry. Cancellation alone is resumable.
-			if diagnostic.Category == searchconsole.CategoryQuotaLimited {
-				return r.fail(ctx, diagnostic)
-			}
-			if ctx.Err() != nil {
-				return empty, ctx.Err()
-			}
-			if errors.Is(err, context.Canceled) {
-				return empty, context.Canceled
-			}
-			// Only a spent local budget after progress warrants continuation.
-			// Back off on a failed first cell instead of looping on pending.
-			if i > 0 && errors.Is(err, context.DeadlineExceeded) && batchCtx.Err() != nil {
-				break
-			}
-			return r.fail(ctx, diagnostic)
-		}
-		if err := r.checkWindow(ctx); err != nil {
-			return empty, err
-		}
-		// No lifecycle lock during network I/O or potentially large writes.
-		// The storage handle also guards against retention, reset and takeover.
-		if err := r.tenant.StageSearchConsoleV2Cell(ctx, *r.run, cell); err != nil {
-			return empty, err
-		}
+		return api.SearchConsoleV2RefreshStatus{}, err
 	}
 	status, err := r.finish(ctx)
 	if errors.Is(err, database.ErrSearchConsoleV2Inconsistent) {
@@ -325,6 +298,57 @@ func (r *searchConsoleV2Refresh) advance(ctx context.Context, source searchconso
 		return r.fail(ctx, searchconsole.ErrorDiagnostic{Category: searchconsole.CategoryGoogleUnavailable})
 	}
 	return status, err
+}
+
+func (r *searchConsoleV2Refresh) stageBatch(ctx context.Context, source searchconsole.Client, token searchconsole.Token) error {
+	// Both pages share the fetch budget. Either page can be the slower one.
+	batchCtx, cancel := context.WithTimeout(ctx, searchConsoleV2FetchTimeout)
+	defer cancel()
+	for i, id := range r.nextCells() {
+		// Once we have progress, defer the next cell to a fresh call if
+		// less than half the budget remains. Pages cannot be staged alone.
+		if deadline, ok := batchCtx.Deadline(); ok && i > 0 && time.Until(deadline) < searchConsoleV2FetchTimeout/2 {
+			break
+		}
+		if r.wait != nil {
+			if err := r.wait(batchCtx); err != nil {
+				return err
+			}
+		}
+		if err := r.checkWindow(batchCtx); err != nil {
+			return err
+		}
+		cell, err := r.fetch(batchCtx, source, token, id)
+		if err != nil {
+			diagnostic := searchconsole.DiagnoseError(err)
+			// A disconnect cannot turn a definite quota response into
+			// immediate permission to retry. Cancellation alone is resumable.
+			if diagnostic.Category == searchconsole.CategoryQuotaLimited {
+				return &searchConsoleSyncError{stage: searchConsoleSyncStageQuery, err: err}
+			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if errors.Is(err, context.Canceled) {
+				return context.Canceled
+			}
+			// Only a spent local budget after progress warrants continuation.
+			// Back off on a failed first cell instead of looping on pending.
+			if i > 0 && errors.Is(err, context.DeadlineExceeded) && batchCtx.Err() != nil {
+				break
+			}
+			return &searchConsoleSyncError{stage: searchConsoleSyncStageQuery, err: err}
+		}
+		if err := r.checkWindow(ctx); err != nil {
+			return err
+		}
+		// No lifecycle lock during network I/O or potentially large writes.
+		// The storage handle also guards against retention, reset and takeover.
+		if err := r.tenant.StageSearchConsoleV2Cell(ctx, *r.run, cell); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *searchConsoleV2Refresh) checkWindow(ctx context.Context) error {
@@ -353,7 +377,7 @@ var searchConsoleV2Dimensions = map[string][]string{
 func (r *searchConsoleV2Refresh) fetch(ctx context.Context, source searchconsole.Client, token searchconsole.Token, id searchConsoleV2CellID) (database.SearchConsoleV2Cell, error) {
 	var meta searchconsole.SearchAnalyticsMetadata
 	rows, err := source.QuerySearchAnalytics(ctx, token, searchconsole.SearchAnalyticsQuery{
-		SiteURL: r.key.PropertyURI, Scope: r.key.Scope, StartDate: id.date, EndDate: id.date,
+		SiteURL: r.key.PropertyURI, Scope: r.key.Scope, StartDate: id.date, EndDate: id.date, DataState: searchconsole.DataStateFinal,
 		Dimensions: searchConsoleV2Dimensions[id.dataset], Metadata: &meta,
 	})
 	if err != nil {

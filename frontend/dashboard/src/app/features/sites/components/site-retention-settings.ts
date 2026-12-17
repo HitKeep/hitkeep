@@ -6,52 +6,40 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { InputNumberModule } from '@openng/optimus-ui/inputnumber';
 import { SiteService } from '@features/sites/services/site.service';
+import { SettingsCard } from '@features/settings/components/settings-card';
 import { AnalyticsService } from '@services/analytics.service';
 import { Site } from '@models/analytics.types';
 
 @Component({
     selector: 'app-site-retention-settings',
     standalone: true,
-    imports: [ReactiveFormsModule, ButtonModule, InputNumberModule, TranslocoPipe],
+    imports: [ReactiveFormsModule, ButtonModule, InputNumberModule, SettingsCard, TranslocoPipe],
     template: `
         <div class="site-settings-stack">
-            <section class="site-settings-card">
-                <header class="site-settings-card__header">
-                    <div class="site-settings-card__title-row">
-                        <span class="site-settings-card__icon"><i class="pi pi-history" aria-hidden="true"></i></span>
-                        <div>
-                            <h3>{{ 'sites.retention.infoTitle' | transloco }}</h3>
-                            <p>{{ 'sites.retention.infoDescription' | transloco }}</p>
-                        </div>
+            <app-settings-card [title]="'sites.retention.infoTitle' | transloco" [subtitle]="'sites.retention.infoDescription' | transloco" icon="pi pi-history">
+                <div settings-card-body class="site-settings-field">
+                    <label for="retentionDays">{{ 'sites.retention.periodLabel' | transloco }}</label>
+                    <div class="site-settings-inline-control site-settings-inline-control--retention">
+                        <p-inputnumber
+                            inputId="retentionDays"
+                            [formControl]="retentionForm.retentionDays().control()"
+                            [min]="1"
+                            [max]="3650"
+                            [showButtons]="true"
+                            buttonLayout="horizontal"
+                            spinnerMode="horizontal"
+                            decrementButtonClass="p-button-secondary"
+                            incrementButtonClass="p-button-secondary"
+                            incrementButtonIcon="pi pi-plus"
+                            decrementButtonIcon="pi pi-minus"
+                            styleClass="site-settings-number-input"
+                        />
+                        <span class="site-settings-field-hint">{{ 'sites.retention.hotDataSuffix' | transloco }}</span>
                     </div>
-                </header>
-                <div class="site-settings-card__body">
-                    <div class="site-settings-field">
-                        <label for="retentionDays">{{ 'sites.retention.periodLabel' | transloco }}</label>
-                        <div class="site-settings-inline-control site-settings-inline-control--retention">
-                            <p-inputnumber
-                                inputId="retentionDays"
-                                [formControl]="retentionForm.retentionDays().control()"
-                                [min]="1"
-                                [max]="3650"
-                                [showButtons]="true"
-                                buttonLayout="horizontal"
-                                spinnerMode="horizontal"
-                                decrementButtonClass="p-button-secondary"
-                                incrementButtonClass="p-button-secondary"
-                                incrementButtonIcon="pi pi-plus"
-                                decrementButtonIcon="pi pi-minus"
-                                styleClass="site-settings-number-input"
-                            />
-                            <span class="site-settings-field-hint">{{ 'sites.retention.hotDataSuffix' | transloco }}</span>
-                        </div>
-                        <small class="site-settings-field-hint">{{ 'sites.retention.defaultHint' | transloco }}</small>
-                    </div>
+                    <small class="site-settings-field-hint">{{ 'sites.retention.defaultHint' | transloco }}</small>
                 </div>
-                <footer class="site-settings-card__footer">
-                    <p-button styleClass="site-settings-action-btn" [label]="'sites.retention.savePolicy' | transloco" icon="pi pi-check" (onClick)="savePolicy()" [loading]="saving()" [disabled]="!hasChanged()" />
-                </footer>
-            </section>
+                <p-button settings-card-footer styleClass="site-settings-action-btn" [label]="'sites.retention.savePolicy' | transloco" icon="pi pi-check" (onClick)="savePolicy()" [loading]="saving()" [disabled]="!hasChanged()" />
+            </app-settings-card>
         </div>
     `,
     changeDetection: ChangeDetectionStrategy.OnPush

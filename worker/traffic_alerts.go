@@ -92,8 +92,8 @@ func scanTrafficAlerts(ctx context.Context, m *database.TenantStoreManager, mail
 }
 func sendTrafficAlert(ctx context.Context, m *database.TenantStoreManager, mail *mailer.Mailer, emitter webhooks.EventEmitter, s trafficAlertSite, now time.Time) error {
 	control := m.Shared()
-	store, _, err := m.ResolveSiteStore(ctx, s.site)
-	if err != nil {
+	store, team, err := m.ResolveSiteStore(ctx, s.site)
+	if err != nil || team != s.team {
 		return err
 	}
 	warning, err := store.TrafficWarning(ctx, s.site, now, 3, false)
@@ -115,7 +115,19 @@ func sendTrafficAlert(ctx context.Context, m *database.TenantStoreManager, mail 
 		return nil
 	}
 	var id uuid.UUID
-	err = control.DB().QueryRowContext(ctx, `INSERT INTO site_alert_incidents(site_id,kind,window_start,observed,expected,status,created_at) SELECT ?,?,?,?,?,'pending',? WHERE NOT EXISTS(SELECT 1 FROM site_alert_incidents WHERE site_id=? AND kind=? AND created_at>?) ON CONFLICT DO NOTHING RETURNING id`, s.site, warning.Status, warning.Start, warning.Observed, int64(math.Round(warning.Expected)), now, s.site, warning.Status, now.Add(-6*time.Hour)).Scan(&id)
+	// A moving window is still the same spike until it resolves. Failed deliveries
+	// remain eligible after the usual cooldown.
+	err = control.DB().QueryRowContext(ctx, `
+		INSERT INTO site_alert_incidents(site_id,kind,window_start,observed,expected,status,created_at)
+		SELECT ?,?,?,?,?,'pending',?
+		WHERE NOT EXISTS (
+			SELECT 1 FROM site_alert_incidents
+			WHERE site_id=? AND kind=? AND (created_at>? OR
+				(kind='spike' AND resolved_at IS NULL AND notified_at IS NOT NULL))
+		)
+		ON CONFLICT DO NOTHING RETURNING id`,
+		s.site, warning.Status, warning.Start, warning.Observed, int64(math.Round(warning.Expected)), now,
+		s.site, warning.Status, now.Add(-6*time.Hour)).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -125,24 +137,61 @@ func sendTrafficAlert(ctx context.Context, m *database.TenantStoreManager, mail 
 	events := map[string]string{"spike": webhooks.EventTrafficSpike, "drop": webhooks.EventTrafficDrop, "outage": webhooks.EventTrackingOutage}
 	var deliveryErr error
 	if rule.Webhook {
-		_, deliveryErr = emitter.Emit(ctx, webhooks.Event{ID: id, SiteID: &s.site, Type: events[warning.Status], Data: map[string]any{"observed": warning.Observed, "expected": warning.Expected, "window_start": warning.Start, "window_end": warning.End}})
+		_, deliveryErr = emitter.Emit(ctx, webhooks.Event{ID: id, SiteID: &s.site, Type: events[warning.Status], Data: webhooks.TrafficData{
+			Site: webhooks.Reference{ID: s.site}, Observed: warning.Observed, Expected: warning.Expected,
+			WindowStart: warning.Start, WindowEnd: warning.End,
+		}})
 	}
 	if rule.Email {
+		alert := mailables.TrafficAlert{
+			Domain: s.domain, Kind: warning.Status,
+			Observed: warning.Observed, Expected: warning.Expected,
+			Start: warning.Start, End: warning.End, Weeks: warning.Weeks,
+		}
+		if warning.Status == "spike" && mail != nil {
+			addSpikeContext(ctx, store, s.site, &alert)
+		}
 		email, locale, err := trafficAlertRecipient(ctx, control, s)
 		if err != nil {
 			deliveryErr = errors.Join(deliveryErr, err)
 		} else if mail == nil {
 			deliveryErr = errors.Join(deliveryErr, errors.New("traffic alert mail unavailable"))
 		} else {
-			deliveryErr = errors.Join(deliveryErr, mail.Send(email, mailables.TrafficAlert{
-				LocaleCode: locale, Domain: s.domain, Kind: warning.Status,
-				Observed: warning.Observed, Expected: warning.Expected,
-				Start: warning.Start, End: warning.End,
-			}))
+			alert.LocaleCode = locale
+			deliveryErr = errors.Join(deliveryErr, mail.Send(email, alert))
 		}
 	}
 	if deliveryErr != nil {
 		return errors.Join(deliveryErr, control.Exec(ctx, "UPDATE site_alert_incidents SET status='delivery_failed' WHERE id=?", id))
 	}
 	return control.Exec(ctx, "UPDATE site_alert_incidents SET notified_at=?,status='notified' WHERE id=?", now, id)
+}
+
+// Keep paths and identifiers in the tenant store. Late arrivals or pruned hits
+// can make the raw window differ from the detector's hourly snapshot.
+func addSpikeContext(ctx context.Context, store *database.Store, site uuid.UUID, alert *mailables.TrafficAlert) {
+	var total, sessions, paths, peak int64
+	var start time.Time
+	err := store.DB().QueryRowContext(ctx, `
+		WITH window_hits AS (
+			SELECT session_id, path, time_bucket(INTERVAL '5 minutes', timestamp) AS bucket
+			FROM hits WHERE site_id=? AND timestamp>=? AND timestamp<?
+		)
+		SELECT totals.*, busiest.bucket, busiest.views
+		FROM (SELECT count(*), count(DISTINCT session_id), count(DISTINCT path) FROM window_hits) totals
+		CROSS JOIN (
+			SELECT bucket, count(*) AS views FROM window_hits
+			GROUP BY bucket ORDER BY views DESC, bucket LIMIT 1
+		) busiest`, site, alert.Start, alert.End).Scan(&total, &sessions, &paths, &start, &peak)
+	if errors.Is(err, sql.ErrNoRows) {
+		return
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "Traffic spike breakdown unavailable", "error", err)
+		return
+	}
+	if total == alert.Observed {
+		alert.Sessions, alert.Paths = sessions, paths
+		alert.PeakStart, alert.PeakViews = start, peak
+	}
 }

@@ -13,11 +13,17 @@ export class AIAgentIconsService {
     private readonly http = inject(HttpClient);
     private requested = false;
     private readonly agentHosts = signal<Record<string, string>>({});
+    private readonly familyHosts = signal<Record<string, string>>({});
     private readonly referrerHosts = signal<Record<string, string>>({});
 
     agentIconHost(name: string): string | null {
         this.ensureLoaded();
         return this.agentHosts()[name] ?? null;
+    }
+
+    familyIconHost(family: string): string | null {
+        this.ensureLoaded();
+        return this.familyHosts()[family] ?? null;
     }
 
     referrerIconHost(name: string): string | null {
@@ -31,14 +37,21 @@ export class AIAgentIconsService {
         this.http.get<AIAgentCatalog>('/api/ai-agents').subscribe({
             next: (catalog) => {
                 const agents: Record<string, string> = {};
+                const families: Record<string, string> = {};
                 for (const agent of catalog.agents ?? []) {
-                    if (agent.icon_host) agents[agent.name] = agent.icon_host;
+                    if (agent.icon_host) {
+                        agents[agent.name] = agent.icon_host;
+                        if (agent.family && !families[agent.family]) {
+                            families[agent.family] = agent.icon_host;
+                        }
+                    }
                 }
                 const referrers: Record<string, string> = {};
                 for (const referrer of catalog.ai_referrers ?? []) {
                     if (referrer.icon_host) referrers[referrer.name] = referrer.icon_host;
                 }
                 this.agentHosts.set(agents);
+                this.familyHosts.set(families);
                 this.referrerHosts.set(referrers);
             },
             error: () => {

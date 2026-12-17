@@ -16,6 +16,7 @@ import (
 var (
 	ErrTeamSSONotFound         = errors.New("team SSO configuration not found")
 	ErrTeamSSODomainConflict   = errors.New("SSO domain is already configured for another team")
+	ErrSSOLinkRequired         = errors.New("confirm the existing HitKeep account before linking SSO")
 	ErrSSOIdentityUserMismatch = errors.New("SSO identity does not match the authorized user")
 )
 
@@ -30,19 +31,22 @@ type TeamSSOConfig struct {
 	DisplayNameClaim      string
 	AutoProvision         bool
 	Enabled               bool
+	RequiredFrom          *time.Time
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
 }
 
 type ResolveSSOUserInput struct {
-	TeamID         uuid.UUID
-	IssuerURL      string
-	Subject        string
-	Email          string
-	GivenName      string
-	LastName       string
-	PasswordHash   string
-	ExpectedUserID uuid.UUID
+	TeamID          uuid.UUID
+	IssuerURL       string
+	Subject         string
+	Email           string
+	GivenName       string
+	LastName        string
+	PasswordHash    string
+	ExpectedUserID  uuid.UUID
+	ConfirmedUserID uuid.UUID
+	ProviderVersion int64
 }
 
 type ResolveSSOUserResult struct {
@@ -53,7 +57,7 @@ type ResolveSSOUserResult struct {
 func (s *Store) GetTeamSSOConfig(ctx context.Context, teamID uuid.UUID) (*TeamSSOConfig, error) {
 	config, err := scanTeamSSOConfig(s.db.QueryRowContext(ctx, `
 		SELECT tenant_id, provider_type, issuer_url, client_id, client_secret_encrypted,
-		       email_claim, display_name_claim, auto_provision, enabled, created_at, updated_at
+		       email_claim, display_name_claim, auto_provision, enabled, created_at, updated_at, required_from
 		FROM team_sso_configs
 		WHERE tenant_id = ?
 	`, teamID))
@@ -78,7 +82,7 @@ func (s *Store) GetEnabledTeamSSOConfigByDomain(ctx context.Context, domain stri
 	}
 	config, err := scanTeamSSOConfig(s.db.QueryRowContext(ctx, `
 		SELECT c.tenant_id, c.provider_type, c.issuer_url, c.client_id, c.client_secret_encrypted,
-		       c.email_claim, c.display_name_claim, c.auto_provision, c.enabled, c.created_at, c.updated_at
+		       c.email_claim, c.display_name_claim, c.auto_provision, c.enabled, c.created_at, c.updated_at, c.required_from
 		FROM team_sso_configs c
 		JOIN team_sso_domains d ON d.tenant_id = c.tenant_id
 		LEFT JOIN tenant_archives ta ON ta.tenant_id = c.tenant_id
@@ -150,6 +154,9 @@ func (s *Store) UpsertTeamSSOConfig(ctx context.Context, config TeamSSOConfig) e
 	if len(config.AllowedDomains) == 0 {
 		return errors.New("at least one SSO domain is required")
 	}
+	if err := s.checkSSOConfigMutable(ctx, config.TeamID); err != nil {
+		return err
+	}
 	now := time.Now().UTC()
 	err := s.Transact(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `
@@ -191,6 +198,9 @@ func (s *Store) UpsertTeamSSOConfig(ctx context.Context, config TeamSSOConfig) e
 func (s *Store) DeleteTeamSSOConfig(ctx context.Context, teamID uuid.UUID) error {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
+	if err := s.checkSSOConfigMutable(ctx, teamID); err != nil {
+		return err
+	}
 	// DuckDB checks the child reference against the transaction's original
 	// snapshot, so the child and parent deletes must be committed separately.
 	domains, err := s.listTeamSSODomains(ctx, teamID)
@@ -243,6 +253,19 @@ func (s *Store) ResolveSSOUser(ctx context.Context, input ResolveSSOUserInput) (
 
 	result := ResolveSSOUserResult{}
 	err := s.Transact(ctx, func(tx *sql.Tx) error {
+		// Discovery and the token exchange may have outlived the configuration.
+		if input.ProviderVersion != 0 {
+			var current bool
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
+				SELECT 1 FROM team_sso_configs WHERE tenant_id = ? AND enabled
+				AND issuer_url = ? AND epoch_us(updated_at) = ?
+			)`, input.TeamID, input.IssuerURL, input.ProviderVersion).Scan(&current); err != nil {
+				return err
+			}
+			if !current {
+				return ErrTeamSSONotFound
+			}
+		}
 		var linkedUserID uuid.UUID
 		err := tx.QueryRowContext(ctx, `
 			SELECT user_id
@@ -284,6 +307,21 @@ func (s *Store) ResolveSSOUser(ctx context.Context, input ResolveSSOUserInput) (
 			if err == nil && input.ExpectedUserID != uuid.Nil && result.UserID != input.ExpectedUserID {
 				return ErrSSOIdentityUserMismatch
 			}
+			if err == nil && result.UserID != input.ConfirmedUserID {
+				// An administrator controls their team's IdP. Its email claim
+				// alone must never grant access to an unrelated or privileged account.
+				var isolatedMember bool
+				if err := tx.QueryRowContext(ctx, `
+					SELECT EXISTS (SELECT 1 FROM tenant_members WHERE user_id = $1 AND tenant_id = $2 AND role = 'member')
+					AND NOT EXISTS (SELECT 1 FROM tenant_members WHERE user_id = $1 AND tenant_id <> $2)
+					AND NOT EXISTS (SELECT 1 FROM instance_roles WHERE user_id = $1 AND role IN ('owner', 'admin'))
+				`, result.UserID, input.TeamID).Scan(&isolatedMember); err != nil {
+					return err
+				}
+				if !isolatedMember {
+					return ErrSSOLinkRequired
+				}
+			}
 			if errors.Is(err, sql.ErrNoRows) {
 				result.UserID = uuid.New()
 				result.Created = true
@@ -318,7 +356,6 @@ func (s *Store) ResolveSSOUser(ctx context.Context, input ResolveSSOUserInput) (
 	if err != nil {
 		return ResolveSSOUserResult{}, err
 	}
-	s.invalidateAllSiteRolesForUser(result.UserID)
 	return result, nil
 }
 
@@ -362,6 +399,7 @@ func scanTeamSSOConfig(row *sql.Row) (*TeamSSOConfig, error) {
 		&config.Enabled,
 		&config.CreatedAt,
 		&config.UpdatedAt,
+		&config.RequiredFrom,
 	)
 	if err != nil {
 		return nil, err

@@ -15,7 +15,7 @@
             <main class="flex-1 flex flex-col h-full min-w-0 overflow-hidden relative" role="main" [attr.aria-label]="'nav.contentAreaAria' | transloco">
                 <div class="flex-1 overflow-y-auto p-4 md:p-8 md:pt-4 relative">
                     @if (context.hasPageHeader()) {
-                    <div class="mb-6 flex min-h-9 flex-wrap items-center justify-between gap-4 border-b border-surface-200 pb-4 dark:border-surface-700">
+                    <div class="mb-6 flex min-h-9 flex-wrap items-center justify-between gap-4 border-b border-surface pb-4">
                         <div class="min-w-0 flex-1"><ng-container [ngTemplateOutlet]="context.pageHeaderLeft()" /></div>
                         @if (context.pageHeaderRight(); as right) {
                         <div class="flex flex-wrap gap-2"><ng-container [ngTemplateOutlet]="right" /></div>

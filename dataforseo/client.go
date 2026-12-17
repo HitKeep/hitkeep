@@ -12,8 +12,9 @@ import (
 )
 
 const (
-	marketsURL = "https://api.dataforseo.com/v3/ai_optimization/llm_mentions/locations_and_languages"
-	maxBody    = 512 << 10
+	marketsURL      = "https://api.dataforseo.com/v3/ai_optimization/llm_mentions/locations_and_languages"
+	maxBody         = 512 << 10
+	maxBulkRespBody = 2 << 20
 )
 
 var (
@@ -47,10 +48,12 @@ func (c Credentials) roundTrip(req *http.Request, transport http.RoundTripper) (
 	if c.login == "" || c.password == "" || transport == nil || req.Context().Err() != nil {
 		return nil, ErrUnavailable
 	}
-	// Saved credentials are scoped to these two LLM Mentions operations.
+	// Saved credentials are scoped to these AI Optimization operations only.
 	catalogLookup := req.Method == http.MethodGet && req.URL.String() == marketsURL
 	citationLookup := req.Method == http.MethodPost && req.URL.String() == citationsURL
-	if req.Host != req.URL.Host || (!catalogLookup && !citationLookup) {
+	promptLookup := req.Method == http.MethodPost && req.URL.String() == promptsURL
+	keywordVolumeLookup := req.Method == http.MethodPost && req.URL.String() == keywordVolumeURL
+	if req.Host != req.URL.Host || (!catalogLookup && !citationLookup && !promptLookup && !keywordVolumeLookup) {
 		return nil, ErrUnavailable
 	}
 	req.SetBasicAuth(c.login, c.password)
@@ -65,8 +68,12 @@ func (c Credentials) roundTrip(req *http.Request, transport http.RoundTripper) (
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return nil, ErrRejected
 	case http.StatusOK:
-		body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
-		if err != nil || len(body) > maxBody || req.Context().Err() != nil {
+		limit := int64(maxBody)
+		if promptLookup || keywordVolumeLookup {
+			limit = maxBulkRespBody
+		}
+		body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+		if err != nil || int64(len(body)) > limit || req.Context().Err() != nil {
 			return nil, ErrUnavailable
 		}
 		return body, nil

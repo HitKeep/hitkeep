@@ -19,7 +19,7 @@ function sameWindow(value: RefreshStatus, range: PacificRange) {
 }
 
 function eligible(value: RefreshStatus, range: PacificRange) {
-    return validRange(range, value.max_date, value.min_date) && (!value.next_retry_at || Date.parse(value.next_retry_at) <= Date.now());
+    return !value.scheduled && validRange(range, value.max_date, value.min_date) && (!value.next_retry_at || Date.parse(value.next_retry_at) <= Date.now());
 }
 
 export function injectExploreRefresh(view: ReturnType<typeof injectExploreReport>) {

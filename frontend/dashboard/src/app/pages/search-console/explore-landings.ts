@@ -2,12 +2,16 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, OnInit, output, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { SelectModule } from '@openng/optimus-ui/select';
-import { Subscription, throwIfEmpty, timeout } from 'rxjs';
+import { TagModule } from '@openng/optimus-ui/tag';
+import { first, Subscription, throwIfEmpty, timeout } from 'rxjs';
+import { citedUrlPath } from '@core/analytics/dataforseo-ui.utils';
 import { localeForLanguage } from '@core/i18n/duration-format';
 import { AnalyticsService } from '@services/analytics.service';
+import { DataForSEOCitedPromptRow, DataForSEOService } from '@services/dataforseo.service';
 import { LandingPeriod, LandingReport, LandingSelection, SearchConsoleExploreService } from '@services/search-console-explore.service';
 
 // The auth interceptor can finish a 401 without emitting a response.
@@ -15,7 +19,7 @@ const emptySession = () => new HttpErrorResponse({ status: 401 });
 
 @Component({
     selector: 'app-explore-landings',
-    imports: [ButtonModule, FormsModule, SelectModule, TranslocoPipe],
+    imports: [ButtonModule, FormsModule, RouterLink, SelectModule, TagModule, TranslocoPipe],
     templateUrl: './explore-landings.html',
     changeDetection: ChangeDetectionStrategy.OnPush
 })
@@ -25,6 +29,7 @@ export class ExploreLandings implements OnInit {
 
     private readonly analytics = inject(AnalyticsService);
     private readonly api = inject(SearchConsoleExploreService);
+    private readonly dataforseo = inject(DataForSEOService);
     private readonly destroyRef = inject(DestroyRef);
     private readonly i18n = inject(TranslocoService);
     private readonly language = toSignal(this.i18n.langChanges$, { initialValue: this.i18n.getActiveLang() });
@@ -32,6 +37,7 @@ export class ExploreLandings implements OnInit {
     private goalsRequest?: Subscription;
     private rejected = false;
     protected readonly goals = signal<{ label: string; value: string }[] | null>(null);
+    protected readonly citedPrompts = signal<DataForSEOCitedPromptRow[]>([]);
     protected readonly goalError = signal(false);
     protected readonly goal = signal('');
     protected readonly result = signal<LandingReport | null>(null);
@@ -58,12 +64,32 @@ export class ExploreLandings implements OnInit {
         const url = new URL(this.selection().page);
         return url.hostname.replace(/^www\./i, '') + url.pathname;
     });
+    protected readonly pathname = computed(() => citedUrlPath(this.selection().page));
+    protected readonly matchedCitedPrompts = computed(() => {
+        const targetPath = this.pathname();
+        if (!targetPath) return [];
+        return this.citedPrompts()
+            .filter((prompt) => citedUrlPath(prompt.cited_url) === targetPath)
+            .slice(0, 3);
+    });
 
     // The parent mounts a new panel only on explicit activation and destroys
     // it on close or a change of report, access, site, page or date range.
     ngOnInit() {
         this.load();
         if (!this.rejected && !this.needsNewSelection()) this.loadGoals();
+        this.loadCitedPrompts();
+    }
+
+    private loadCitedPrompts() {
+        const { site } = this.selection();
+        this.dataforseo
+            .listPrompts(site, 50)
+            .pipe(first(), takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (rows) => this.citedPrompts.set(rows),
+                error: () => this.citedPrompts.set([])
+            });
     }
 
     protected dates(period: LandingPeriod): string {

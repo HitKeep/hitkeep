@@ -16,6 +16,8 @@ import { TagModule } from '@openng/optimus-ui/tag';
 import { SiteService } from '@features/sites/services/site.service';
 import { AnalyticsService } from '@core/services/analytics.service';
 import { injectActiveLang } from '@core/i18n/active-lang';
+import { browserIconUrl } from '@core/i18n/browser-utils';
+import { countryFlagUrl, languageFlagUrl } from '@core/i18n/flag-utils';
 import { FilterChipItem, FilterChipRow } from '@components/filter-chip-row/filter-chip-row';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { NoSiteSelected } from '@components/no-site-selected/no-site-selected';
@@ -257,7 +259,8 @@ export class WebVitalsPage {
         if (series?.metric !== this.selectedMetric()) return [];
         return series.points.map((point) => ({
             time: point.time,
-            p75: point.samples > 0 ? point.p75 : null
+            p75: point.samples > 0 ? point.p75 : null,
+            samples: point.samples
         }));
     });
     protected readonly chartConfig = computed<SeriesDefinition[]>(() => {
@@ -336,6 +339,10 @@ export class WebVitalsPage {
             debounceMs: 700
         });
     }
+
+    protected readonly browserIconUrl = browserIconUrl;
+    protected readonly countryFlagUrl = countryFlagUrl;
+    protected readonly languageFlagUrl = languageFlagUrl;
 
     protected refreshData() {
         this.refreshKey.update((key) => key + 1);

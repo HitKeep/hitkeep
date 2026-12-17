@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	qaPlannerVersion = "2"
+	qaPlannerVersion = "3"
 	qaCatalogVersion = "2"
 )
 
@@ -45,7 +45,10 @@ func classifyChangedPath(path string) ([]string, bool) {
 		return []string{changeDatabase}, true
 	case strings.HasPrefix(path, "mcpserver/") || strings.HasPrefix(path, "analyticstools/") || strings.HasPrefix(path, "skills/") || path == "server.json" || path == "tests/scripts/mcp-audit.sh":
 		return []string{changeProductionMCP}, true
-	case strings.HasPrefix(path, "devtool/") || strings.HasPrefix(path, "cmd/hk/") || path == "hk" || strings.HasPrefix(path, ".agents/"):
+	case path == "skills-lock.json" || (strings.HasPrefix(path, ".agents/skills/") &&
+		(strings.HasSuffix(path, ".md") || strings.HasSuffix(path, "/.claude-plugin/plugin.json"))):
+		return []string{changeDocumentation}, true
+	case strings.HasPrefix(path, "devtool/") || strings.HasPrefix(path, "cmd/hk/") || path == "hk" || path == "orca.yaml" || strings.HasPrefix(path, ".agents/"):
 		return []string{changeDeveloper}, true
 	case strings.HasPrefix(path, "api/") || strings.Contains(path, "openapi"):
 		return []string{changeAPI}, true
@@ -55,7 +58,8 @@ func classifyChangedPath(path string) ([]string, bool) {
 		return []string{changeDashboard}, true
 	case strings.HasPrefix(path, "docs/") || path == "README.md" || path == "CONTRIBUTING.md" || path == "AGENTS.md":
 		return []string{changeDocumentation}, true
-	case strings.HasPrefix(path, ".github/") || strings.HasPrefix(path, "charts/") || path == ".goreleaser.yaml" || path == "Dockerfile" || strings.HasPrefix(path, "scripts/") || strings.HasPrefix(path, "compose"):
+	case path == "flake.nix" || path == "flake.lock" || strings.HasPrefix(path, "nix/"),
+		strings.HasPrefix(path, ".github/") || strings.HasPrefix(path, "charts/") || path == ".goreleaser.yaml" || path == "Dockerfile" || strings.HasPrefix(path, "scripts/") || strings.HasPrefix(path, "compose"):
 		return []string{changeDelivery}, true
 	case strings.HasPrefix(path, "mailer/") || strings.HasPrefix(path, "mailables/") || strings.HasPrefix(path, "mailpreview/") || strings.HasPrefix(path, "cmd/email-preview/"):
 		return []string{changeEmail, changeBackend}, true

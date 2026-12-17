@@ -48,7 +48,7 @@ export interface KpiCardModel {
     imports: [CardModule, SkeletonModule, AnimatedDuration, AnimatedNumber, KpiComparisonTrigger],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
-        <p-card [class]="flat() ? 'hk-kpi-flat' : 'shadow-sm h-full border border-surface-200 dark:border-surface-700 surface-card'">
+        <p-card [class]="flat() ? 'hk-kpi-flat' : 'h-full'">
             <div class="hk-kpi-card__body flex flex-col gap-2">
                 @for (cue of updateCues(); track cue) {
                     <span class="hk-kpi-card__update-cue" [attr.data-update-cue]="cue" aria-hidden="true"></span>
@@ -89,7 +89,7 @@ export interface KpiCardModel {
             .hk-kpi-flat {
                 --p-card-shadow: none;
                 --p-card-background: transparent;
-                --p-card-body-padding: 0.625rem 0.85rem;
+                --p-card-body-padding: 0.85rem 1rem;
             }
 
             .hk-kpi-flat .hk-kpi-card__body {

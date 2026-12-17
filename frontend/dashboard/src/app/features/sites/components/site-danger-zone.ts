@@ -12,75 +12,59 @@ import { SiteService, SiteStatsResetResponse } from '@features/sites/services/si
 import { NavigationNoticeService } from '@services/navigation-notice.service';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { InputTextModule } from '@openng/optimus-ui/inputtext';
+import { MessageModule } from '@openng/optimus-ui/message';
+import { SettingsCard } from '@features/settings/components/settings-card';
 
 type SiteDangerAction = 'reset' | 'delete';
 
 @Component({
     selector: 'app-site-danger-zone',
     standalone: true,
-    imports: [ButtonModule, DialogShell, FormsModule, InputTextModule, TranslocoPipe],
+    imports: [ButtonModule, DialogShell, FormsModule, InputTextModule, MessageModule, SettingsCard, TranslocoPipe],
     template: `
         <div class="site-settings-stack">
             @if (canDeleteSite()) {
-                <section class="site-settings-card site-settings-card--danger">
-                    <header class="site-settings-card__header">
-                        <div class="site-settings-card__title-row">
-                            <span class="site-settings-card__icon site-settings-card__icon--danger"><i class="pi pi-refresh" aria-hidden="true"></i></span>
-                            <div>
-                                <h3>{{ 'sites.danger.resetTitle' | transloco }}</h3>
-                                <p>{{ 'sites.danger.resetDescription' | transloco }}</p>
-                            </div>
+                <app-settings-card [title]="'sites.danger.resetTitle' | transloco" [subtitle]="'sites.danger.resetDescription' | transloco" icon="pi pi-refresh" tone="danger">
+                    @if (resetSuccess() || resetError()) {
+                        <div settings-card-body class="grid gap-3">
+                            @if (resetSuccess()) {
+                                <p-message severity="success">
+                                    {{ 'sites.danger.resetSuccess' | transloco: { rows: resetSuccess()?.rows_cleared ?? 0, imports: resetSuccess()?.imports_marked_deleted ?? 0 } }}
+                                </p-message>
+                            }
+                            @if (resetError()) {
+                                <p-message severity="error">{{ resetError() | transloco }}</p-message>
+                            }
                         </div>
-                    </header>
-                    <div class="site-settings-card__body">
-                        @if (resetSuccess()) {
-                            <div class="site-settings-alert site-settings-alert--success">
-                                {{ 'sites.danger.resetSuccess' | transloco: { rows: resetSuccess()?.rows_cleared ?? 0, imports: resetSuccess()?.imports_marked_deleted ?? 0 } }}
-                            </div>
-                        }
-                        @if (resetError()) {
-                            <div class="site-settings-alert site-settings-alert--error">{{ resetError() | transloco }}</div>
-                        }
-                    </div>
-                    <footer class="site-settings-card__footer">
-                        <p-button
-                            styleClass="site-settings-danger-action"
-                            [label]="'sites.danger.resetAction' | transloco"
-                            icon="pi pi-refresh"
-                            severity="danger"
-                            [disabled]="isBusy()"
-                            [loading]="isResetting()"
-                            (onClick)="openConfirmDialog('reset')"
-                        />
-                    </footer>
-                </section>
-                <section class="site-settings-card site-settings-card--danger">
-                    <header class="site-settings-card__header">
-                        <div class="site-settings-card__title-row">
-                            <span class="site-settings-card__icon site-settings-card__icon--danger"><i class="pi pi-trash" aria-hidden="true"></i></span>
-                            <div>
-                                <h3>{{ 'sites.danger.deleteTitle' | transloco }}</h3>
-                                <p>{{ 'sites.danger.deleteDescription' | transloco }}</p>
-                            </div>
+                    }
+                    <p-button
+                        settings-card-footer
+                        styleClass="site-settings-danger-action"
+                        [label]="'sites.danger.resetAction' | transloco"
+                        icon="pi pi-refresh"
+                        severity="danger"
+                        [disabled]="isBusy()"
+                        [loading]="isResetting()"
+                        (onClick)="openConfirmDialog('reset')"
+                    />
+                </app-settings-card>
+                <app-settings-card [title]="'sites.danger.deleteTitle' | transloco" [subtitle]="'sites.danger.deleteDescription' | transloco" icon="pi pi-trash" tone="danger">
+                    @if (deleteError()) {
+                        <div settings-card-body>
+                            <p-message severity="error">{{ deleteError() | transloco }}</p-message>
                         </div>
-                    </header>
-                    <div class="site-settings-card__body">
-                        @if (deleteError()) {
-                            <div class="site-settings-alert site-settings-alert--error">{{ deleteError() | transloco }}</div>
-                        }
-                    </div>
-                    <footer class="site-settings-card__footer">
-                        <p-button
-                            styleClass="site-settings-danger-action"
-                            [label]="'sites.danger.deleteAction' | transloco"
-                            icon="pi pi-trash"
-                            severity="danger"
-                            [disabled]="isBusy()"
-                            [loading]="isDeleting()"
-                            (onClick)="openConfirmDialog('delete')"
-                        />
-                    </footer>
-                </section>
+                    }
+                    <p-button
+                        settings-card-footer
+                        styleClass="site-settings-danger-action"
+                        [label]="'sites.danger.deleteAction' | transloco"
+                        icon="pi pi-trash"
+                        severity="danger"
+                        [disabled]="isBusy()"
+                        [loading]="isDeleting()"
+                        (onClick)="openConfirmDialog('delete')"
+                    />
+                </app-settings-card>
             }
 
             <app-dialog-shell

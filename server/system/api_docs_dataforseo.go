@@ -118,10 +118,92 @@ func openAPIV1DataForSEOPaths() map[string]any {
 	citationResponses["200"] = jsonSchemaResp("Source citations, estimated AI search volume and provider-reported task cost in USD for one exact market.", citationOutput)
 	citationResponses["409"] = failure("Connection, domain or site state changed, or this confirmation was already used. Check provider billing before another lookup.", "stale_revision", "duplicate_request")
 	citationResponses["502"] = failure("Unverified or missing result. A charge may still have occurred.", "provider_unavailable")
+
+	promptItem := map[string]any{
+		"type": "object", "additionalProperties": false,
+		"required": []string{"question", "ai_search_volume", "cited_url", "source_title"},
+		"properties": map[string]any{
+			"question":         map[string]any{"type": "string", "minLength": 1, "maxLength": 500},
+			"ai_search_volume": map[string]any{"type": "integer", "format": "int64", "minimum": 0, "maximum": 9007199254740991},
+			"cited_url":        map[string]any{"type": "string", "maxLength": 1024},
+			"source_title":     map[string]any{"type": "string", "maxLength": 200},
+		},
+	}
+	promptInput := maps.Clone(citationInput)
+	promptInput["limit"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 25, "default": 10}
+	promptRequest := jsonBody(map[string]any{"type": "object", "additionalProperties": false, "properties": promptInput,
+		"required": []string{"revision", "request_id", "site_id", "domain", "location_code", "language_code", "platform", "confirm_paid"}})
+	promptOutput := map[string]any{
+		"type": "object", "additionalProperties": false,
+		"required": []string{"team_id", "revision", "site_id", "domain", "location_code", "language_code", "platform", "total_count", "prompts", "cost_usd"},
+		"properties": map[string]any{
+			"team_id": id, "revision": id, "site_id": id, "domain": selection["domain"],
+			"location_code": selection["location_code"], "language_code": selection["language_code"], "platform": selection["platform"],
+			"total_count": map[string]any{"type": "integer", "format": "int64", "minimum": 0},
+			"prompts":     map[string]any{"type": "array", "maxItems": 25, "items": promptItem},
+			"cost_usd":    selection["cost_usd"],
+		},
+	}
+	promptResponses := responses(promptOutput, true, true)
+	promptResponses["200"] = jsonSchemaResp("Top cited AI prompts and provider-reported task cost in USD for one exact market.", promptOutput)
+	promptResponses["409"] = citationResponses["409"]
+	promptResponses["502"] = citationResponses["502"]
+
+	monthlyPoint := map[string]any{
+		"type": "object", "additionalProperties": false,
+		"required": []string{"year", "month", "ai_search_volume"},
+		"properties": map[string]any{
+			"year":             map[string]any{"type": "integer", "minimum": 2000, "maximum": 2100},
+			"month":            map[string]any{"type": "integer", "minimum": 1, "maximum": 12},
+			"ai_search_volume": map[string]any{"type": "integer", "format": "int64", "minimum": 0, "maximum": 9007199254740991},
+		},
+	}
+	keywordVolumeItem := map[string]any{
+		"type": "object", "additionalProperties": false,
+		"required": []string{"keyword", "ai_search_volume", "monthly"},
+		"properties": map[string]any{
+			"keyword":          map[string]any{"type": "string", "minLength": 1, "maxLength": 250},
+			"ai_search_volume": map[string]any{"type": "integer", "format": "int64", "minimum": 0, "maximum": 9007199254740991},
+			"monthly":          map[string]any{"type": "array", "maxItems": 12, "items": monthlyPoint},
+		},
+	}
+	keywordVolumeRequest := jsonBody(map[string]any{
+		"type": "object", "additionalProperties": false,
+		"required": []string{"revision", "request_id", "site_id", "domain", "location_code", "language_code", "keywords", "confirm_paid"},
+		"properties": map[string]any{
+			"revision": id, "request_id": id, "site_id": id, "domain": selection["domain"],
+			"location_code": selection["location_code"], "language_code": selection["language_code"],
+			"keywords":     map[string]any{"type": "array", "minItems": 1, "maxItems": 100, "items": map[string]any{"type": "string", "minLength": 1, "maxLength": 250}},
+			"confirm_paid": map[string]any{"type": "boolean", "const": true},
+		},
+	})
+	keywordVolumeOutput := map[string]any{
+		"type": "object", "additionalProperties": false,
+		"required": []string{"team_id", "revision", "site_id", "domain", "location_code", "language_code", "items", "cost_usd"},
+		"properties": map[string]any{
+			"team_id": id, "revision": id, "site_id": id, "domain": selection["domain"],
+			"location_code": selection["location_code"], "language_code": selection["language_code"],
+			"items":    map[string]any{"type": "array", "maxItems": 100, "items": keywordVolumeItem},
+			"cost_usd": selection["cost_usd"],
+		},
+	}
+	keywordVolumeResponses := responses(keywordVolumeOutput, true, true)
+	keywordVolumeResponses["200"] = jsonSchemaResp("AI search volume and 12-month trend per keyword plus provider-reported task cost in USD.", keywordVolumeOutput)
+	keywordVolumeResponses["409"] = citationResponses["409"]
+	keywordVolumeResponses["502"] = citationResponses["502"]
+
 	return map[string]any{
-		"/api/sites/{id}/dataforseo/citations": dataForSEOCitationHistoryPath(selection),
+		"/api/sites/{id}/dataforseo/citations":      dataForSEOCitationHistoryPath(selection),
+		"/api/sites/{id}/dataforseo/prompts":        dataForSEOPromptsHistoryPath(selection, promptItem),
+		"/api/sites/{id}/dataforseo/keyword-volume": dataForSEOKeywordVolumeHistoryPath(selection, monthlyPoint),
 		base + "/citations": map[string]any{
 			"post": op([]string{"Integrations"}, "Check AI source citations", access+"Also requires site.manage_team on the selected site. Confirm a paid lookup with a fresh request UUID. After a free market check, sends one domain, market and platform to DataForSEO LLM Mentions Target Metrics Lite with source-only matching and a one-row limit. Records the request ID for duplicate protection in the team audit log. Validated results become available to site viewers for up to 90 days, limited to the latest 100 checks per site. Cost is returned only to the caller. An interrupted or failed response can still incur a charge. Never retry automatically.", secCookie(), []any{team}, citationRequest, citationResponses),
+		},
+		base + "/prompts": map[string]any{
+			"post": op([]string{"Integrations"}, "Check cited AI prompts", access+"Also requires site.manage_team on the selected site. Confirm a paid lookup with a fresh request UUID. Sends one domain, market, platform and limit (up to 25) to DataForSEO LLM Mentions Search Mentions with source-only matching. Discards raw LLM answers and saves validated prompts and cited URLs locally for up to 90 days. Cost is returned only to the caller.", secCookie(), []any{team}, promptRequest, promptResponses),
+		},
+		base + "/keyword-volume": map[string]any{
+			"post": op([]string{"Integrations"}, "Enrich queries with AI search volume", access+"Also requires site.manage_team on the selected site. Confirm a paid lookup with a fresh request UUID. Sends up to 100 keywords and one market to DataForSEO AI Keyword Data Search Volume and saves validated monthly volumes locally for up to 90 days. Cost is returned only to the caller.", secCookie(), []any{team}, keywordVolumeRequest, keywordVolumeResponses),
 		},
 		base + "/status": map[string]any{
 			"get": op([]string{"Integrations"}, "Get DataForSEO status", access+"Reads local status without contacting DataForSEO.", secCookie(), []any{team}, nil, responses(status, false, false)),
@@ -171,6 +253,75 @@ func dataForSEOCitationHistoryPath(selection map[string]any) map[string]any {
 		"get": op([]string{"Sites"}, "Read saved DataForSEO AI source citations", description, secAnyAuth(), params, nil, map[string]any{
 			"200": jsonSchemaResp("Saved AI source citation snapshots", report),
 			"400": desc("Invalid site, time window or filter"),
+			"401": desc("Authentication required"),
+			"403": desc("Site access denied"),
+			"429": desc("Too many requests"),
+			"503": desc("Local store unavailable"),
+		}),
+	}
+}
+
+func dataForSEOPromptsHistoryPath(selection, promptItem map[string]any) map[string]any {
+	timestamp := map[string]any{"type": "string", "format": "date-time"}
+	rowProps := maps.Clone(promptItem["properties"].(map[string]any))
+	rowProps["captured_at"] = timestamp
+	rowProps["platform"] = selection["platform"]
+	rowProps["location_code"] = selection["location_code"]
+	rowProps["language_code"] = selection["language_code"]
+	row := map[string]any{
+		"type": "object", "additionalProperties": false,
+		"required":   []string{"captured_at", "platform", "location_code", "language_code", "question", "ai_search_volume", "cited_url", "source_title"},
+		"properties": rowProps,
+	}
+	report := map[string]any{
+		"type": "object", "additionalProperties": false, "required": []string{"prompts"},
+		"properties": map[string]any{"prompts": map[string]any{"type": "array", "maxItems": 100, "items": row}},
+	}
+	params := []any{
+		paramRef("#/components/parameters/siteID"),
+		map[string]any{"name": "platform", "in": "query", "schema": selection["platform"]},
+		map[string]any{"name": "limit", "in": "query", "schema": map[string]any{"type": "integer", "minimum": 1, "maximum": 100, "default": 50}},
+	}
+	return map[string]any{
+		"get": op([]string{"Sites"}, "Read saved DataForSEO cited AI prompts", "Requires site.view. Reads local saved cited prompts for the site's current domain and active connection revision. No provider requests or charges.", secAnyAuth(), params, nil, map[string]any{
+			"200": jsonSchemaResp("Saved cited AI prompts", report),
+			"400": desc("Invalid site or filter"),
+			"401": desc("Authentication required"),
+			"403": desc("Site access denied"),
+			"429": desc("Too many requests"),
+			"503": desc("Local store unavailable"),
+		}),
+	}
+}
+
+func dataForSEOKeywordVolumeHistoryPath(selection, monthlyPoint map[string]any) map[string]any {
+	timestamp := map[string]any{"type": "string", "format": "date-time"}
+	row := map[string]any{
+		"type": "object", "additionalProperties": false,
+		"required": []string{"keyword", "location_code", "language_code", "ai_search_volume", "monthly", "captured_at"},
+		"properties": map[string]any{
+			"keyword":          map[string]any{"type": "string", "minLength": 1, "maxLength": 250},
+			"location_code":    selection["location_code"],
+			"language_code":    selection["language_code"],
+			"ai_search_volume": map[string]any{"type": "integer", "format": "int64", "minimum": 0, "maximum": 9007199254740991},
+			"monthly":          map[string]any{"type": "array", "maxItems": 12, "items": monthlyPoint},
+			"captured_at":      timestamp,
+		},
+	}
+	report := map[string]any{
+		"type": "object", "additionalProperties": false, "required": []string{"items"},
+		"properties": map[string]any{"items": map[string]any{"type": "array", "maxItems": 500, "items": row}},
+	}
+	params := []any{
+		paramRef("#/components/parameters/siteID"),
+		map[string]any{"name": "location_code", "in": "query", "schema": selection["location_code"]},
+		map[string]any{"name": "language_code", "in": "query", "schema": selection["language_code"]},
+		map[string]any{"name": "limit", "in": "query", "schema": map[string]any{"type": "integer", "minimum": 1, "maximum": 500, "default": 250}},
+	}
+	return map[string]any{
+		"get": op([]string{"Sites"}, "Read saved DataForSEO AI keyword volumes", "Requires site.view. Reads local saved AI search volumes for the site's current domain and active connection revision. No provider requests or charges.", secAnyAuth(), params, nil, map[string]any{
+			"200": jsonSchemaResp("Saved AI keyword search volumes", report),
+			"400": desc("Invalid site or filter"),
 			"401": desc("Authentication required"),
 			"403": desc("Site access denied"),
 			"429": desc("Too many requests"),

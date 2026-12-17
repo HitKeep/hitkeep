@@ -1,6 +1,6 @@
 <app-page-frame>
     <section class="import-export-shell" [attr.aria-label]="'importExport.title' | transloco">
-        <p-tabs class="hk-page-tabs import-export-tabs" [value]="activeTab()" (valueChange)="onTabChange($event)">
+        <p-tabs [scrollable]="true" class="hk-page-tabs import-export-tabs" [value]="activeTab()" (valueChange)="onTabChange($event)">
             <p-tablist>
                 <p-tab value="import">
                     <span class="import-export-tab-label">
@@ -13,6 +13,12 @@
                         <i class="pi pi-download" aria-hidden="true"></i>
                         <span>{{ "importExport.tabs.export" | transloco }}</span>
                     </span>
+                </p-tab>
+                <p-tab value="migration">
+                    <span class="import-export-tab-label"><i class="pi pi-arrow-right-arrow-left" aria-hidden="true"></i>{{ "importExport.tabs.migration" | transloco }}</span>
+                </p-tab>
+                <p-tab value="activity">
+                    <span class="import-export-tab-label"><i class="pi pi-history" aria-hidden="true"></i>{{ "importExport.tabs.activity" | transloco }}</span>
                 </p-tab>
             </p-tablist>
         </p-tabs>

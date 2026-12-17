@@ -36,6 +36,22 @@ func TestMCPToolSecurityWireDescriptors(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	t.Run("challenges match the MCP resource", func(t *testing.T) {
+		for _, tc := range []struct {
+			provider *oauth.Provider
+			enabled  bool
+		}{{provider, true}, {disabled, false}, {nil, false}} {
+			svc := &service{oauthProvider: tc.provider}
+			w := httptest.NewRecorder()
+			svc.oauthError(w, http.StatusUnauthorized)
+			for _, challenge := range []string{svc.oauthChallenge(), w.Header().Get("WWW-Authenticate")} {
+				if strings.Contains(challenge, "resource_metadata=") != tc.enabled {
+					t.Errorf("unexpected MCP metadata in %q", challenge)
+				}
+			}
+		}
+	})
+
 	t.Run("OAuth discovery excludes import management", func(t *testing.T) {
 		svc := &service{oauthProvider: provider}
 		tools := &mcp.ListToolsResult{Tools: []*mcp.Tool{
@@ -43,7 +59,7 @@ func TestMCPToolSecurityWireDescriptors(t *testing.T) {
 			{Name: analyticstools.ToolDataForSEOCitations},
 			{Name: analyticstools.ToolSearchConsolePerformance},
 		}}
-		handler := svc.toolSecurityMiddleware()(func(context.Context, string, mcp.Request) (mcp.Result, error) {
+		handler := svc.descriptorMiddleware()(func(context.Context, string, mcp.Request) (mcp.Result, error) {
 			return tools, nil
 		})
 		ctx := context.WithValue(t.Context(), oauthContextKey{}, &auth.OAuthGrant{})
@@ -166,7 +182,7 @@ func descriptorRequest(t *testing.T, handler http.Handler, token, protocol, meth
 	if params == nil {
 		params = map[string]any{}
 	}
-	if protocol == "2026-07-28" {
+	if protocol >= "2026-07-28" {
 		params["_meta"] = map[string]any{
 			"io.modelcontextprotocol/protocolVersion":    protocol,
 			"io.modelcontextprotocol/clientInfo":         map[string]any{"name": "descriptor-test", "version": "test"},
@@ -184,6 +200,8 @@ func descriptorRequest(t *testing.T, handler http.Handler, token, protocol, meth
 	req.Header.Set("Mcp-Method", method)
 	if name, ok := params["name"].(string); ok {
 		req.Header.Set("Mcp-Name", name)
+	} else if method == "resources/read" {
+		req.Header.Set("Mcp-Name", params["uri"].(string))
 	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -227,7 +245,7 @@ func TestMCPToolSecurityPreservesSourceAndPagination(t *testing.T) {
 	listed.CacheScope = "private"
 	listed.Meta = mcp.Meta{"retained": "result"}
 	next := func(context.Context, string, mcp.Request) (mcp.Result, error) { return listed, nil }
-	result, err := svc.toolSecurityMiddleware()(next)(t.Context(), "tools/list", nil)
+	result, err := svc.descriptorMiddleware()(next)(t.Context(), "tools/list", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +259,12 @@ func TestMCPToolSecurityPreservesSourceAndPagination(t *testing.T) {
 }
 
 func TestMCPHelpDescribesScopedOAuthAndLegacyClients(t *testing.T) {
-	help := mcpHelpMarkdown()
+	svc := &service{}
+	help := svc.mcpHelpMarkdown(t.Context())
+	grant := context.WithValue(t.Context(), oauthContextKey{}, &auth.OAuthGrant{})
+	if !strings.Contains(help, analyticstools.ToolGA4Views) || strings.Contains(svc.mcpHelpMarkdown(grant), analyticstools.ToolGA4Views) {
+		t.Error("import guidance must match the authentication method")
+	}
 	for _, want := range []string{"Integration → Assistants", "canonical", "OAuth", "sites:read analytics:read", "selected sites", "Connected applications", "API client", "Dashboard cookies do not authenticate MCP", "comparison_basis", "property_key", "kpis"} {
 		if !strings.Contains(help, want) {
 			t.Errorf("MCP help omits %q", want)

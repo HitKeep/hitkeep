@@ -4,9 +4,13 @@
 }
 <div class="min-w-0 [overflow-wrap:anywhere]" [attr.aria-busy]="loading()" [attr.data-testid]="compact() ? 'search-console-summary' : 'search-console-drilldown'">
     @if (compact()) {
-    <section class="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-border border border-surface bg-surface-0 px-4 py-3 dark:bg-surface-900" aria-labelledby="search-console-summary-title">
+    <section
+        [class]="framed() ? 'flex flex-wrap items-center gap-x-8 gap-y-3 rounded-lg border border-surface bg-[var(--p-content-background)] px-4 py-3 shadow-[var(--p-card-shadow)]' : 'flex flex-wrap items-center gap-x-6 gap-y-3'"
+        [attr.aria-labelledby]="framed() ? 'search-console-summary-title' : null"
+    >
+        @if (framed()) {
         <h3 id="search-console-summary-title" class="flex items-center gap-2 text-base font-semibold"><i class="pi pi-search text-primary" aria-hidden="true"></i>{{ 'searchConsole.title' | transloco }}</h3>
-        @if (visible() && dateRangeLabel(); as dates) {
+        } @if (visible() && dateRangeLabel(); as dates) {
         <span class="text-sm text-muted-color">{{ dates }}</span>
         } @if (summaryMetrics().length) {
         <dl class="flex flex-wrap gap-x-6 gap-y-2">
@@ -107,7 +111,7 @@
         @if (emptyReport()) {
         <p role="status" class="py-8 text-center text-sm text-muted-color" data-testid="search-console-empty">{{ (pending() ? pendingLabel() : 'searchConsole.states.empty') | transloco }}</p>
         } @else {
-        <p-card class="surface-card min-w-0 border border-surface shadow-sm">
+        <p-card class="min-w-0">
             <section aria-labelledby="search-console-trend-title">
                 <h3 id="search-console-trend-title" class="hk-chart-heading">{{ 'searchConsole.sections.trend' | transloco }}</h3>
                 @if (chartData(); as points) { @if (hasGaps()) {
@@ -115,6 +119,9 @@
                 }
                 <app-series-chart
                     ariaLabelKey="searchConsole.sections.trend"
+                    [exportable]="exportable()"
+                    [checkExport]="checkExport"
+                    [exportContext]="exportContext()"
                     [data]="points"
                     [currentPeriod]="chartPeriod()"
                     [localZoom]="true"
@@ -132,7 +139,7 @@
                 }
             </section>
         </p-card>
-        <app-metric-card-group class="block min-w-0" [tabs]="metricCardTabs()" />
+        <app-metric-card-group class="block min-w-0" layoutKey="search-console" [tabs]="metricCardTabs()" [exportable]="exportable()" [checkExport]="checkExport" [exportContext]="exportCardContext()" />
         } }
     </div>
     }

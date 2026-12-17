@@ -18,15 +18,7 @@
                 <p-message severity="success" icon="pi pi-envelope" role="status" aria-live="polite">{{ infoMessageKey | transloco }}</p-message>
                 } @if (passkeyNotice()) {
                 <p-message severity="info" role="status" aria-live="polite">{{ "login.passkeyCancelled" | transloco }}</p-message>
-                } @if (!isMfaRequired()) { @if (authMode() !== 'social') {
-                <div class="hk-remember">
-                    <p-checkbox [formControl]="loginForm.rememberMe().control()" [binary]="true" inputId="rememberMe" ariaLabelledBy="remember-label remember-help" />
-                    <label for="rememberMe">
-                        <span id="remember-label">@if (rememberDays(); as days) { {{ (days === 1 ? "login.rememberOneDay" : "login.rememberForDays") | transloco: { days } }} } @else { {{ "login.rememberMe" | transloco }} }</span>
-                        <span id="remember-help">{{ "login.sessionHelp" | transloco }}</span>
-                    </label>
-                </div>
-                } @if (authMethods().length > 0) {
+                } @if (!isMfaRequired()) { @if (authMethods().length > 0) {
                 <app-auth-methods [methods]="authMethods()" (methodSelected)="selectAuthMethod($event)" />
                 <app-auth-divider labelKey="login.or" />
                 }
@@ -167,6 +159,17 @@
                 <button type="button" class="hk-auth-link-muted hk-method-switch" [disabled]="mfaBusy()" (click)="restartSignIn()">{{ 'password.forgot.backToSignIn' | transloco }}</button>
                 }
             </form>
+            @if (!isMfaRequired() && authMode() !== 'social') {
+            <div authCardFooter class="hk-auth-card__footer hk-remember">
+                <div class="hk-remember__control">
+                    <p-checkbox [formControl]="loginForm.rememberMe().control()" [binary]="true" inputId="rememberMe" ariaLabelledBy="remember-label remember-help" />
+                    <label id="remember-label" for="rememberMe" class="hk-remember__label">
+                        @if (rememberDays(); as days) { {{ (days === 1 ? "login.rememberOneDay" : "login.rememberForDays") | transloco: { days } }} } @else { {{ "login.rememberMe" | transloco }} }
+                    </label>
+                </div>
+                <span id="remember-help" class="hk-remember__help">{{ "login.sessionHelp" | transloco }}</span>
+            </div>
+            }
         </app-auth-card>
 
         <footer class="hk-auth-footer">

@@ -213,13 +213,17 @@ func (h *handler) handleTest(siteID *uuid.UUID) http.HandlerFunc {
 			http.Error(w, "Webhook delivery is unavailable", http.StatusServiceUnavailable)
 			return
 		}
+		var site *webhookcore.Reference
+		if siteID != nil {
+			site = &webhookcore.Reference{ID: *siteID}
+		}
 		emission, err := h.ctx.Webhooks.Emit(r.Context(), webhookcore.Event{
 			Type:            webhookcore.EventWebhookTest,
 			SiteID:          siteID,
 			TargetWebhookID: &webhookID,
-			Data: map[string]any{
-				"webhook_id": webhookID.String(),
-				"scope":      configured.Scope,
+			Data: webhookcore.TestData{
+				Webhook: webhookcore.Webhook{ID: webhookID, Name: configured.Name, Scope: configured.Scope},
+				Site:    site, Actor: webhookcore.Actor(shared.GetUserIDFromContext(r)),
 			},
 		})
 		if err != nil {

@@ -55,6 +55,8 @@ type Store struct {
 	closed                          bool
 	analyticsMu                     sync.Mutex
 	visibleTimeMu                   sync.Mutex
+	ingestMu                        sync.RWMutex
+	movingSite                      uuid.UUID
 	aiBudgetMu                      sync.Mutex
 	segmentMu                       sync.Mutex
 	siteQuotaMu                     sync.Mutex
@@ -314,6 +316,10 @@ func (s *Store) Connect() error {
 		// connections accumulating independently in every tenant pool.
 		db.SetMaxIdleConns(0)
 		db.SetMaxOpenConns(4)
+	} else {
+		// Queue bursts in database/sql so waiters can reuse a returned
+		// connection instead of all opening their own behind the native gate.
+		db.SetMaxOpenConns(cap(s.connectionGate.sem))
 	}
 	s.closeMu.Lock()
 	s.closed = false
@@ -336,7 +342,7 @@ func (s *Store) openReconnectingDB(ctx context.Context) (*sql.DB, error) {
 		connectorPath = s.connectorPath
 	}
 	connector := newReconnectingConnector(connectorPath, func() (driver.Connector, error) {
-		return newDuckDBConnector(connectorPath, s.initConnection)
+		return newDuckDBConnector(connectorPath, s.connectionInitializer())
 	}, func(ctx context.Context, trigger error) error {
 		err := s.recoverAfterInvalidation(ctx, trigger)
 		if err != nil {
@@ -409,7 +415,7 @@ func (s *Store) openRawDB(ctx context.Context) (*sql.DB, error) {
 	if strings.TrimSpace(s.connectorPath) != "" {
 		connectorPath = s.connectorPath
 	}
-	connector, err := newDuckDBConnector(connectorPath, s.initConnection)
+	connector, err := newDuckDBConnector(connectorPath, s.connectionInitializer())
 	if err != nil {
 		return nil, err
 	}
@@ -432,10 +438,37 @@ func newDuckDBConnector(path string, init func(driver.ExecerContext) error) (*du
 	return duckdb.NewConnector(file+"?"+options.Encode(), init)
 }
 
-func (s *Store) initConnection(execer driver.ExecerContext) error {
-	if _, err := execer.ExecContext(context.Background(), "SET TimeZone = 'UTC';", nil); err != nil {
-		return fmt.Errorf("set database timezone: %w", err)
+// A new connector (including after recovery) owns a fresh DuckDB instance.
+// Only the time zone and current catalog need setting on every connection.
+func (s *Store) connectionInitializer() func(driver.ExecerContext) error {
+	var mu sync.Mutex
+	var initialized bool
+	return func(execer driver.ExecerContext) error {
+		if _, err := execer.ExecContext(context.Background(), "SET TimeZone = 'UTC';", nil); err != nil {
+			return fmt.Errorf("set database timezone: %w", err)
+		}
+		if s.catalog != "" {
+			// Attached catalogs share the already configured root.
+			if _, err := execer.ExecContext(context.Background(), "USE "+safeCatalogIdentifier(s.catalog)+";", nil); err != nil {
+				return fmt.Errorf("select DuckDB catalog %q: %w", s.catalog, err)
+			}
+			return nil
+		}
+
+		mu.Lock()
+		defer mu.Unlock()
+		if initialized {
+			return nil
+		}
+		if err := s.initInstance(execer); err != nil {
+			return err
+		}
+		initialized = true
+		return nil
 	}
+}
+
+func (s *Store) initInstance(execer driver.ExecerContext) error {
 	// Insertion-order preservation buffers whole results and parallel insert
 	// batches in memory; every user-visible ordering in HitKeep is an
 	// explicit ORDER BY, so trade the implicit order for lower memory use.
@@ -461,19 +494,13 @@ func (s *Store) initConnection(execer driver.ExecerContext) error {
 			return fmt.Errorf("set database threads %d: %w", s.threads, err)
 		}
 	}
-	if err := initializeCoreExtensions(context.Background(), execer); err != nil {
-		return err
-	}
-	if s.catalog != "" {
-		if _, err := execer.ExecContext(context.Background(), "USE "+safeCatalogIdentifier(s.catalog)+";", nil); err != nil {
-			return fmt.Errorf("select DuckDB catalog %q: %w", s.catalog, err)
-		}
-	}
-	return nil
+	return initializeCoreExtensions(context.Background(), execer)
 }
 
+var catalogIdentifierPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
 func safeCatalogIdentifier(catalog string) string {
-	if !regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`).MatchString(catalog) {
+	if !catalogIdentifierPattern.MatchString(catalog) {
 		panic("unsafe DuckDB catalog identifier")
 	}
 	return catalog

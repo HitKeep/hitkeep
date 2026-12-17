@@ -262,19 +262,6 @@ describe('WebhooksPage', () => {
         expect(document.body.querySelector('.p-dialog')?.textContent).toContain('Delivery history could not be loaded.');
     });
 
-    it('uses the shared default modal components for forms and delivery history', async () => {
-        fixture.componentInstance['openCreate']();
-        await fixture.whenStable();
-
-        expect(fixture.nativeElement.querySelector(':scope > app-crud-dialog')).not.toBeNull();
-
-        fixture.componentInstance['dialogVisible'].set(false);
-        fixture.componentInstance['showDeliveries'](webhook);
-        await fixture.whenStable();
-
-        expect(Array.from(fixture.nativeElement.children as HTMLCollectionOf<Element>).some((element) => element.tagName === 'APP-DIALOG-SHELL')).toBe(true);
-    });
-
     it('renders delivery history as the shared paginated and sortable table', async () => {
         service.deliveries.mockReturnValueOnce(of(Array.from({ length: 12 }, (_, index) => delivery(index))));
 

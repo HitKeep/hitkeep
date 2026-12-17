@@ -5,7 +5,7 @@ import { buildTakeoutExportFilename, buildTakeoutExportMenuItems, DEFAULT_HITS_E
 
 describe('export-formats', () => {
     it('should expose all supported export formats in one place', () => {
-        expect(TAKEOUT_EXPORT_FORMATS).toEqual(['csv', 'xlsx', 'parquet', 'json', 'ndjson']);
+        expect(TAKEOUT_EXPORT_FORMATS).toEqual(['csv', 'xlsx', 'parquet', 'json', 'ndjson', 'tsv', 'csv.gz', 'ndjson.gz', 'parquet-zstd']);
         expect(DEFAULT_TAKEOUT_EXPORT_FORMAT).toBe('xlsx');
         expect(DEFAULT_HITS_EXPORT_FORMAT).toBe('csv');
     });
@@ -19,7 +19,17 @@ describe('export-formats', () => {
         const menuItems = buildTakeoutExportMenuItems(transloco, (format) => selected.push(format));
 
         expect(menuItems.length).toBe(TAKEOUT_EXPORT_FORMATS.length);
-        expect(menuItems.map((item) => item.label)).toEqual(['tr:common.exportFormats.csv', 'tr:common.exportFormats.xlsx', 'tr:common.exportFormats.parquet', 'tr:common.exportFormats.json', 'tr:common.exportFormats.ndjson']);
+        expect(menuItems.map((item) => item.label)).toEqual([
+            'tr:common.exportFormats.csv',
+            'tr:common.exportFormats.xlsx',
+            'tr:common.exportFormats.parquet',
+            'tr:common.exportFormats.json',
+            'tr:common.exportFormats.ndjson',
+            'tr:common.exportFormats.tsv',
+            'tr:common.exportFormats.csvGzip',
+            'tr:common.exportFormats.ndjsonGzip',
+            'tr:common.exportFormats.parquetZstd'
+        ]);
 
         for (const item of menuItems) {
             item.command?.({} as never);
@@ -36,6 +46,11 @@ describe('export-formats', () => {
             expect(buildTakeoutExportFilename('sub.example.com', 'ai-chatbots', 'csv')).toBe('sub-example-com-ai-chatbots-2026-05-18.csv');
 
             vi.useRealTimers();
+        });
+
+        it('keeps compressed suffixes independent from API identifiers', () => {
+            expect(buildTakeoutExportFilename('example.org', 'takeout', 'csv.gz')).toMatch(/\.csv\.gz$/);
+            expect(buildTakeoutExportFilename('example.org', 'takeout', 'parquet-zstd')).toMatch(/\.parquet$/);
         });
 
         it('should trim leading and trailing separators from the slug', () => {

@@ -39,7 +39,3 @@ func TestDefaultProviderReturnsUnlimited(t *testing.T) {
 		t.Fatal("expected AllowExternalReportRecipients=true")
 	}
 }
-
-func TestDefaultProviderImplementsInterface(t *testing.T) {
-	var _ Provider = NewDefaultProvider()
-}

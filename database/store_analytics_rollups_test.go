@@ -556,7 +556,34 @@ func TestClearDirtyRollupBucketRangePreservesNewerMarkers(t *testing.T) {
 		t.Fatalf("insert dirty buckets: %v", err)
 	}
 
-	if err := store.clearDirtyRollupBucketRange(ctx, site.ID, dirtyRollupHit, "hour", oldBucket, newBucket, refreshStartedAt); err != nil {
+	// A transaction can start before the refresh, then commit after its snapshot.
+	tx, err := store.DB().BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, "UPDATE rollup_dirty_buckets SET updated_at = ? WHERE site_id = ? AND bucket = ?", refreshStartedAt.Add(-time.Second), site.ID, oldBucket); err != nil {
+		t.Fatal(err)
+	}
+	markers, err := store.listDirtyRollupBuckets(ctx, site.ID, dirtyRollupHit, "hour", oldBucket, newBucket)
+	if err != nil || len(markers) != 2 {
+		t.Fatalf("expected two dirty markers: %v", err)
+	}
+	// The cleanup itself may conflict while the writer still holds the row.
+	if err := store.clearDirtyRollupBucketRange(ctx, site.ID, dirtyRollupHit, "hour", markers, refreshStartedAt); err != nil {
+		t.Fatalf("conflicting cleanup should defer: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.clearDirtyRollupBucketRange(ctx, site.ID, dirtyRollupHit, "hour", markers, refreshStartedAt); err != nil {
+		t.Fatal(err)
+	}
+	markers, err = store.listDirtyRollupBuckets(ctx, site.ID, dirtyRollupHit, "hour", oldBucket, newBucket)
+	if err != nil || len(markers) != 2 {
+		t.Fatalf("late commit or newer bucket lost: %v, %v", markers, err)
+	}
+	if err := store.clearDirtyRollupBucketRange(ctx, site.ID, dirtyRollupHit, "hour", markers, refreshStartedAt); err != nil {
 		t.Fatalf("clearDirtyRollupBucketRange: %v", err)
 	}
 

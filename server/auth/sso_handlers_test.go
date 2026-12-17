@@ -84,6 +84,14 @@ func TestSSOLoginUsesPKCENonceAndCreatesNormalSession(t *testing.T) {
 	if !hasCookie(w.Result().Cookies(), appauth.CookieName) || !hasCookie(w.Result().Cookies(), appauth.RememberMeCookieName) {
 		t.Fatalf("expected normal and remembered HitKeep session cookies, got %+v", w.Result().Cookies())
 	}
+	for _, cookie := range w.Result().Cookies() {
+		if cookie.Name == appauth.CookieName {
+			claims, err := appauth.ValidateTokenClaims(cookie.Value, h.ctx.Config.JWTSecret, h.ctx.Config.PublicURL)
+			if err != nil || claims.SSO == nil || claims.SSO.TeamID != teamID || claims.SSO.ConfigVersion <= 0 {
+				t.Fatalf("missing team-specific SSO proof: %v", err)
+			}
+		}
+	}
 	verifier := provider.codeVerifier()
 	if verifier == "" || oauth2.S256ChallengeFromVerifier(verifier) != query.Get("code_challenge") {
 		t.Fatal("token exchange did not present the matching PKCE verifier")
@@ -102,6 +110,54 @@ func TestSSOLoginUsesPKCENonceAndCreatesNormalSession(t *testing.T) {
 	h.handleSSOCallback().ServeHTTP(replay, callback)
 	if replay.Code != http.StatusSeeOther || !strings.Contains(replay.Header().Get("Location"), "error=sso_failed") {
 		t.Fatalf("expected consumed state to reject replay, status=%d location=%q", replay.Code, replay.Header().Get("Location"))
+	}
+}
+
+func TestSSOFirstLinkCannotClaimInstanceOwner(t *testing.T) {
+	t.Parallel()
+	h, store := setupAuthTestEnv(t)
+	defer store.Close()
+	const email = "sso-instance-owner@example.net"
+	provider := newFakeOIDCProvider(t, email, true)
+	h.ctx.SSO = sso.NewClient(provider.server.Client())
+	teamID := configureTestSSO(t, h, store, provider.server.URL)
+	cfg, err := store.GetTeamSSOConfig(t.Context(), teamID)
+	if err != nil || cfg == nil {
+		t.Fatalf("get provider: %v", err)
+	}
+	cfg.AllowedDomains = []string{"example.net"}
+	cfg.AutoProvision = true
+	if err := store.UpsertTeamSSOConfig(t.Context(), *cfg); err != nil {
+		t.Fatal(err)
+	}
+	operator, err := store.GetUserByEmail(t.Context(), email)
+	if err != nil || operator == nil {
+		t.Fatalf("get operator: %v", err)
+	}
+	token, err := appauth.GenerateToken(h.ctx.Config.JWTSecret, h.ctx.Config.PublicURL, operator.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookie := &http.Cookie{Name: appauth.CookieName, Value: token}
+	finish := func(start string) *httptest.ResponseRecorder {
+		authorize, err := url.Parse(start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		provider.setNonce(authorize.Query().Get("nonce"))
+		req := httptest.NewRequest(http.MethodGet, "/api/auth/sso/callback?state="+url.QueryEscape(authorize.Query().Get("state"))+"&code=test-code", nil)
+		req.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		h.handleSSOCallback().ServeHTTP(w, req)
+		return w
+	}
+	denied := finish(startTestSSOLogin(t, h, email, "/dashboard", false))
+	if !strings.Contains(denied.Header().Get("Location"), "error=sso_link_required") || hasCookie(denied.Result().Cookies(), appauth.CookieName) {
+		t.Fatal("an unsolicited IdP callback borrowed the operator session")
+	}
+	allowed := finish(startTestSSOLogin(t, h, email, "/dashboard", false, cookie))
+	if allowed.Header().Get("Location") != "http://localhost:8080/dashboard" || !hasCookie(allowed.Result().Cookies(), appauth.CookieName) {
+		t.Fatalf("signed-in operator could not link SSO, location=%q", allowed.Header().Get("Location"))
 	}
 }
 
@@ -360,11 +416,20 @@ func TestSSOInvitationFlowPreservesTokenAndRequestedRole(t *testing.T) {
 		t.Fatalf("create invite token: %v", err)
 	}
 
+	if _, err := store.DB().ExecContext(t.Context(), "UPDATE team_sso_configs SET required_from = now() WHERE tenant_id = ?", teamID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := store.AcceptInviteWithPassword(t.Context(), inviteToken, "new-hash"); !errors.Is(err, database.ErrTeamInviteLoginRequired) {
+		t.Fatalf("protected invitation accepted a password: %v", err)
+	}
+	if _, _, err := store.AcceptInviteForAuthenticatedUser(t.Context(), inviteToken, inviteeID); !errors.Is(err, database.ErrTeamInviteNotFound) {
+		t.Fatalf("protected invitation accepted a local session: %v", err)
+	}
 	availabilityBody, _ := json.Marshal(map[string]string{"invite_token": inviteToken})
 	availabilityRequest := httptest.NewRequest(http.MethodPost, "/api/auth/sso/invite", bytes.NewReader(availabilityBody))
 	availabilityResponse := httptest.NewRecorder()
 	h.handleSSOInviteAvailability().ServeHTTP(availabilityResponse, availabilityRequest)
-	if availabilityResponse.Code != http.StatusOK || !strings.Contains(availabilityResponse.Body.String(), `"enabled":true`) {
+	if availabilityResponse.Code != http.StatusOK || !strings.Contains(availabilityResponse.Body.String(), `"enabled":true`) || !strings.Contains(availabilityResponse.Body.String(), `"required":true`) {
 		t.Fatalf("expected invitation SSO availability, status=%d body=%s", availabilityResponse.Code, availabilityResponse.Body.String())
 	}
 
@@ -499,11 +564,14 @@ func addTestSSOMember(t *testing.T, store *database.Store, teamID uuid.UUID, ema
 	return userID
 }
 
-func startTestSSOLogin(t *testing.T, h *handler, email, returnURL string, rememberMe bool) string {
+func startTestSSOLogin(t *testing.T, h *handler, email, returnURL string, rememberMe bool, cookies ...*http.Cookie) string {
 	t.Helper()
 	body, _ := json.Marshal(map[string]any{"email": email, "return_url": returnURL, "remember_me": rememberMe})
 	req := httptest.NewRequest(http.MethodPost, "/api/auth/sso/start", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	for _, cookie := range cookies {
+		req.AddCookie(cookie)
+	}
 	w := httptest.NewRecorder()
 	h.handleSSOStart().ServeHTTP(w, req)
 	if w.Code != http.StatusOK {

@@ -39,12 +39,18 @@ DISCOVER_JSON="$(rpc "server/discover")"
 TOOLS_JSON="$(rpc "tools/list")"
 RESOURCES_JSON="$(rpc "resources/list")"
 TEMPLATES_JSON="$(rpc "resources/templates/list")"
+if ! DISCOVER_JSON="$DISCOVER_JSON" node -e 'process.exit(JSON.parse(process.env.DISCOVER_JSON).result?.capabilities?.extensions?.["io.modelcontextprotocol/skills"] ? 0 : 1)'; then
+  echo "server/discover did not advertise the Skills extension" >&2
+  exit 1
+fi
+SKILLS_JSON="$(rpc "skills/list")"
 
-DISCOVER_JSON="$DISCOVER_JSON" TOOLS_JSON="$TOOLS_JSON" RESOURCES_JSON="$RESOURCES_JSON" TEMPLATES_JSON="$TEMPLATES_JSON" node <<'NODE'
+DISCOVER_JSON="$DISCOVER_JSON" TOOLS_JSON="$TOOLS_JSON" RESOURCES_JSON="$RESOURCES_JSON" TEMPLATES_JSON="$TEMPLATES_JSON" SKILLS_JSON="$SKILLS_JSON" node <<'NODE'
 const discover = JSON.parse(process.env.DISCOVER_JSON);
 const tools = JSON.parse(process.env.TOOLS_JSON);
 const resources = JSON.parse(process.env.RESOURCES_JSON);
 const templates = JSON.parse(process.env.TEMPLATES_JSON);
+const skills = JSON.parse(process.env.SKILLS_JSON);
 
 function assert(condition, message) {
   if (!condition) {
@@ -79,9 +85,6 @@ const expectedTools = new Set([
   "hitkeep_get_ga4_views",
   "hitkeep_get_search_console_status",
   "hitkeep_get_search_console",
-  "hitkeep_search_docs",
-  "hitkeep_get_doc",
-  "hitkeep_get_api_reference",
   "hitkeep_get_mcp_help",
 ]);
 // Import history cannot be granted by the MCP analytics OAuth scope.
@@ -115,14 +118,19 @@ function assertCache(result, label, ttlMs) {
 assert(!discover.error, `server/discover failed: ${JSON.stringify(discover.error)}`);
 assert(discover.result?.supportedVersions?.includes("2026-07-28"), "server/discover did not advertise 2026-07-28");
 assert(!discover.result?.capabilities?.logging, "deprecated logging capability advertised");
-assert(discover.result?.capabilities?.tools?.listChanged === false, "tools listChanged must be false");
-assert(discover.result?.capabilities?.resources?.listChanged === false, "resources listChanged must be false");
-assert(discover.result?.capabilities?.resources?.subscribe === false, "resource subscriptions must be disabled");
+const caps = discover.result?.capabilities;
+for (const name of ["tools", "resources", "prompts"]) {
+  assert(caps?.[name] && [false, undefined].includes(caps[name].listChanged), `missing or stateful ${name} capability`);
+}
+assert([false, undefined].includes(caps.resources.subscribe), "resource subscriptions must be disabled");
 assertCache(discover.result, "server/discover", 300000);
 
 assert(!tools.error, `tools/list failed: ${JSON.stringify(tools.error)}`);
 assert(Array.isArray(tools.result?.tools), "tools/list did not return result.tools");
 assertCache(tools.result, "tools/list", 300000);
+// Optional docs must be consistent across tools, resources and templates.
+const docsEnabled = tools.result.tools.some((tool) => openWorldTools.has(tool.name));
+if (docsEnabled) for (const name of openWorldTools) expectedTools.add(name);
 assert(tools.result.tools.length === expectedTools.size, "unexpected tool inventory size");
 for (const name of expectedTools) {
   assert(tools.result.tools.some((tool) => tool.name === name), `missing tool ${name}`);
@@ -134,9 +142,7 @@ for (const tool of tools.result.tools) {
   assert(tool.annotations?.idempotentHint === true, `tool ${tool.name} must be idempotent`);
   assert(tool.inputSchema?.type === "object", `tool ${tool.name} input schema must be an object`);
   assert(tool.outputSchema?.type === "object", `tool ${tool.name} output schema must be an object`);
-  if (!openWorldTools.has(tool.name)) {
-    assert(tool.annotations?.openWorldHint === false, `tool ${tool.name} must be closed-world`);
-  }
+  assert(tool.annotations?.openWorldHint === openWorldTools.has(tool.name), `unexpected openWorldHint for ${tool.name}`);
   assert(!forbidden.some((part) => tool.name.includes(part)), `forbidden tool surface ${tool.name}`);
 }
 
@@ -154,16 +160,24 @@ for (const field of ["breakdown", "property_keys", "property_keys_truncated"]) {
 assert(!resources.error, `resources/list failed: ${JSON.stringify(resources.error)}`);
 assertCache(resources.result, "resources/list", 300000);
 const resourceUris = new Set((resources.result?.resources ?? []).map((resource) => resource.uri));
-for (const uri of ["hitkeep://help/mcp", "hitkeep://help/metrics", "hitkeep://docs/llms"]) {
+assert(resourceUris.has("hitkeep://docs/llms") === docsEnabled, "docs resource and tools disagree");
+for (const uri of ["hitkeep://help/mcp", "hitkeep://help/metrics"]) {
   assert(resourceUris.has(uri), `missing resource ${uri}`);
 }
 
 assert(!templates.error, `resources/templates/list failed: ${JSON.stringify(templates.error)}`);
 assertCache(templates.result, "resources/templates/list", 300000);
 assert(
-  (templates.result?.resourceTemplates ?? []).some((template) => template.uriTemplate === "hitkeep://docs/{+path}"),
-  "missing docs resource template",
+  (templates.result?.resourceTemplates ?? []).some((template) => template.uriTemplate === "hitkeep://docs/{+path}") === docsEnabled,
+  "docs resource template and tools disagree",
 );
+
+assertCache(skills.result, "skills/list", 300000);
+assert(skills.result.skills?.length === 5, "expected five product skills");
+for (const entry of skills.result.skills) {
+  assert(entry.uri === `skill://${entry.frontmatter.name}/SKILL.md`, "invalid skill URI");
+  assert(entry.resources.length === 2 && entry.resources.every(file => resourceUris.has(file.uri)), "missing skill resources");
+}
 
 console.log("Live MCP audit passed");
 NODE

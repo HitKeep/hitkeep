@@ -1,7 +1,7 @@
 import { TranslocoService } from '@jsverse/transloco';
 import { MenuItem } from '@openng/optimus-ui/api';
 
-export const TAKEOUT_EXPORT_FORMATS = ['csv', 'xlsx', 'parquet', 'json', 'ndjson'] as const;
+export const TAKEOUT_EXPORT_FORMATS = ['csv', 'xlsx', 'parquet', 'json', 'ndjson', 'tsv', 'csv.gz', 'ndjson.gz', 'parquet-zstd'] as const;
 export type TakeoutExportFormat = (typeof TAKEOUT_EXPORT_FORMATS)[number];
 
 export const DEFAULT_TAKEOUT_EXPORT_FORMAT: TakeoutExportFormat = 'xlsx';
@@ -13,12 +13,16 @@ interface TakeoutExportMenuOption {
     labelKey: string;
 }
 
-const TAKEOUT_EXPORT_MENU_OPTIONS: readonly TakeoutExportMenuOption[] = [
+export const TAKEOUT_EXPORT_MENU_OPTIONS: readonly TakeoutExportMenuOption[] = [
     { format: 'csv', icon: 'pi pi-file', labelKey: 'common.exportFormats.csv' },
     { format: 'xlsx', icon: 'pi pi-file-excel', labelKey: 'common.exportFormats.xlsx' },
     { format: 'parquet', icon: 'pi pi-database', labelKey: 'common.exportFormats.parquet' },
     { format: 'json', icon: 'pi pi-file', labelKey: 'common.exportFormats.json' },
-    { format: 'ndjson', icon: 'pi pi-file', labelKey: 'common.exportFormats.ndjson' }
+    { format: 'ndjson', icon: 'pi pi-file', labelKey: 'common.exportFormats.ndjson' },
+    { format: 'tsv', icon: 'pi pi-file', labelKey: 'common.exportFormats.tsv' },
+    { format: 'csv.gz', icon: 'pi pi-box', labelKey: 'common.exportFormats.csvGzip' },
+    { format: 'ndjson.gz', icon: 'pi pi-box', labelKey: 'common.exportFormats.ndjsonGzip' },
+    { format: 'parquet-zstd', icon: 'pi pi-database', labelKey: 'common.exportFormats.parquetZstd' }
 ];
 
 export function buildTakeoutExportMenuItems(transloco: TranslocoService, onSelect: (format: TakeoutExportFormat) => void): MenuItem[] {
@@ -27,6 +31,10 @@ export function buildTakeoutExportMenuItems(transloco: TranslocoService, onSelec
         icon: option.icon,
         command: () => onSelect(option.format)
     }));
+}
+
+export function takeoutExtension(format: TakeoutExportFormat): string {
+    return format === 'parquet-zstd' ? 'parquet' : format;
 }
 
 /**
@@ -39,7 +47,7 @@ export function buildTakeoutExportFilename(domain: string | null | undefined, sl
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/(^-|-$)/g, '');
     const dateStamp = new Date().toISOString().slice(0, 10);
-    return `${safeDomain || 'site'}-${slug}-${dateStamp}.${format}`;
+    return `${safeDomain || 'site'}-${slug}-${dateStamp}.${takeoutExtension(format)}`;
 }
 
 /** Appends (or replaces) the `format` query parameter of an export URL. */

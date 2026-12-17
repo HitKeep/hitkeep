@@ -58,15 +58,12 @@
                 data-testid="table-columns"
             />
             } @if (canExport()) {
-            <p-button
-                icon="pi pi-download"
-                [text]="true"
-                [rounded]="true"
-                severity="secondary"
-                [ariaLabel]="'common.actions.exportCsv' | transloco"
-                [pTooltip]="'common.actions.exportCsv' | transloco"
-                tooltipPosition="top"
-                (onClick)="exportCsv()"
+            <app-report-export
+                [label]="(exportScopeKey() ?? (lazy() ? 'common.reportExport.page' : 'common.reportExport.filtered')) | transloco"
+                [disabled]="loading() || !value().length"
+                [full]="fullExport()"
+                [count]="value().length"
+                (local)="exportCsv($event)"
                 data-testid="table-export"
             />
             }

@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -39,8 +40,13 @@ func partitionIngestSplit[T any](items []ingestEnvelope[T]) (fresh, dedup []T, b
 
 func partitionIngestBatch[T any](items []ingestEnvelope[T]) (all, fresh, dedup []T, boundTimestamp bool) {
 	all = make([]T, len(items))
+	hasDedup := false
 	for i, item := range items {
 		all[i] = item.value
+		hasDedup = hasDedup || item.needsDedup
+	}
+	if !hasDedup {
+		return all, all, nil, true
 	}
 	fresh, dedup, boundTimestamp = partitionIngestSplit(items)
 	return all, fresh, dedup, boundTimestamp
@@ -48,6 +54,7 @@ func partitionIngestBatch[T any](items []ingestEnvelope[T]) (all, fresh, dedup [
 
 type Consumer struct {
 	tenantMgr           *database.TenantStoreManager
+	producer            *EmbeddedProducer
 	hitsConsumer        *nsq.Consumer
 	eventConsumer       *nsq.Consumer
 	vitalConsumer       *nsq.Consumer
@@ -72,7 +79,7 @@ func NewConsumer(tenantMgr *database.TenantStoreManager, logger *slog.Logger, le
 		logLevel:  level,
 		realtime:  realtimeBroker,
 	}
-	consumer.hitBatcher = newStoreBatcher("hit", logger, ingestBatchSize, ingestBatchFlushInterval, ingestPersistTimeout, func(store *database.Store, ctx context.Context, items []ingestEnvelope[*api.Hit]) error {
+	consumer.hitBatcher = newStoreBatcher("hit", logger, hitBatchSize, ingestBatchFlushInterval, ingestPersistTimeout, func(store *database.Store, ctx context.Context, items []ingestEnvelope[*api.Hit]) error {
 		hits, fresh, dedup, boundTS := partitionIngestBatch(items)
 		created, err := store.CreateHitsBulkIngest(ctx, fresh, dedup, boundTS)
 		if err != nil {
@@ -110,8 +117,17 @@ func NewConsumer(tenantMgr *database.TenantStoreManager, logger *slog.Logger, le
 		consumer.publishWebVitalsChanged(created)
 		return nil
 	})
+	consumer.hitBatcher.tenantMgr = tenantMgr
+	consumer.eventBatcher.tenantMgr = tenantMgr
+	consumer.vitalBatcher.tenantMgr = tenantMgr
 	consumer.visibleTimeBatcher = newStoreBatcher("page_visible_time", logger, ingestBatchSize, ingestBatchFlushInterval, ingestPersistTimeout, consumer.writeVisibleTimeBatch)
 	return consumer
+}
+
+// SetEmbeddedProducer allows a site transfer to defer a delivery in place
+// without counting the transfer as a failed persistence attempt.
+func (c *Consumer) SetEmbeddedProducer(producer *EmbeddedProducer) {
+	c.producer = producer
 }
 
 func (c *Consumer) SetWebhookEmitter(emitter webhooks.EventEmitter) {
@@ -119,34 +135,20 @@ func (c *Consumer) SetWebhookEmitter(emitter webhooks.EventEmitter) {
 }
 
 func (c *Consumer) emitHitGoalConversions(ctx context.Context, store *database.Store, hits []*api.Hit) error {
-	if c.webhookEmitter == nil {
-		return nil
-	}
-	sources := make([]goalConversionSource, 0, len(hits))
-	for _, hit := range hits {
-		if hit == nil {
-			continue
-		}
-		sources = append(sources, goalConversionSource{id: hit.ID, siteID: hit.SiteID, sourceType: "path", value: hit.Path, occurredAt: hit.Timestamp})
-	}
-	return c.emitGoalConversionSources(ctx, store, "hit", sources)
+	return emitGoalConversionSources(ctx, c, store, "hit", hits, func(hit *api.Hit) goalConversionSource {
+		return goalConversionSource{hit: hit, id: hit.ID, siteID: hit.SiteID, sourceType: "path", value: hit.Path, occurredAt: hit.Timestamp}
+	})
 }
 
 func (c *Consumer) emitEventGoalConversions(ctx context.Context, store *database.Store, events []*api.Event) error {
-	if c.webhookEmitter == nil {
-		return nil
-	}
-	sources := make([]goalConversionSource, 0, len(events))
-	for _, event := range events {
-		if event == nil {
-			continue
-		}
-		sources = append(sources, goalConversionSource{id: event.ID, siteID: event.SiteID, sourceType: "event", value: event.Name, occurredAt: event.Timestamp})
-	}
-	return c.emitGoalConversionSources(ctx, store, "event", sources)
+	return emitGoalConversionSources(ctx, c, store, "event", events, func(event *api.Event) goalConversionSource {
+		return goalConversionSource{event: event, id: event.ID, siteID: event.SiteID, sourceType: "event", value: event.Name, occurredAt: event.Timestamp}
+	})
 }
 
 type goalConversionSource struct {
+	hit        *api.Hit
+	event      *api.Event
 	id         uuid.UUID
 	siteID     uuid.UUID
 	sourceType string
@@ -154,21 +156,23 @@ type goalConversionSource struct {
 	occurredAt time.Time
 }
 
-func (c *Consumer) emitGoalConversionSources(ctx context.Context, store *database.Store, sourceLabel string, sources []goalConversionSource) error {
+func emitGoalConversionSources[T any](ctx context.Context, c *Consumer, store *database.Store, sourceLabel string, items []*T, sourceOf func(*T) goalConversionSource) error {
+	if c.webhookEmitter == nil {
+		return nil
+	}
 	bySite := make(map[uuid.UUID][]api.Goal)
-	subscriptions := make(map[uuid.UUID]bool)
-	conversionEvents := make([]webhooks.Event, 0)
-	for _, source := range sources {
-		subscribed, checked := subscriptions[source.siteID]
-		if !checked {
-			subscribed = c.hasGoalConversionSubscribers(ctx, source.siteID)
-			subscriptions[source.siteID] = subscribed
-		}
-		if !subscribed {
+	var conversionEvents []webhooks.Event
+	for _, item := range items {
+		if item == nil {
 			continue
 		}
+		source := sourceOf(item)
 		goals, ok := bySite[source.siteID]
 		if !ok {
+			if !c.hasGoalConversionSubscribers(ctx, source.siteID) {
+				bySite[source.siteID] = nil
+				continue
+			}
 			var err error
 			goals, err = store.GetGoals(ctx, source.siteID)
 			if err != nil {
@@ -176,7 +180,10 @@ func (c *Consumer) emitGoalConversionSources(ctx context.Context, store *databas
 			}
 			bySite[source.siteID] = goals
 		}
-		conversionEvents = append(conversionEvents, goalConversionEvents(goals, source.id, source.siteID, source.sourceType, source.value, source.occurredAt)...)
+		if len(goals) == 0 {
+			continue
+		}
+		conversionEvents = append(conversionEvents, goalConversionEvents(goals, source)...)
 	}
 	return c.emitGoalConversions(ctx, conversionEvents)
 }
@@ -212,31 +219,41 @@ func (c *Consumer) hasGoalConversionSubscribers(ctx context.Context, siteID uuid
 	return hasSubscribers
 }
 
-func goalConversionEvents(goals []api.Goal, sourceID, siteID uuid.UUID, sourceType, value string, occurredAt time.Time) []webhooks.Event {
-	result := make([]webhooks.Event, 0)
+func (source goalConversionSource) snapshot() any {
+	if event := source.event; event != nil {
+		properties := event.Properties
+		if properties == nil {
+			properties = map[string]any{}
+		}
+		return webhooks.EventSource{Type: "event", ID: event.ID, SessionID: event.SessionID, OccurredAt: event.Timestamp.UTC(), Name: event.Name, Properties: properties}
+	}
+	hit := source.hit
+	return webhooks.PageviewSource{
+		Type: "pageview", ID: hit.ID, SessionID: hit.SessionID, OccurredAt: hit.Timestamp.UTC(), Path: hit.Path,
+		Hostname: hit.Hostname, Referrer: hit.Referrer, UTMSource: hit.UTMSource, UTMMedium: hit.UTMMedium,
+		UTMCampaign: hit.UTMCampaign, UTMTerm: hit.UTMTerm, UTMContent: hit.UTMContent,
+	}
+}
+
+func goalConversionEvents(goals []api.Goal, source goalConversionSource) []webhooks.Event {
+	var result []webhooks.Event
 	for _, goal := range goals {
-		if goal.SiteID != siteID || goal.Type != sourceType || goal.Value != value {
+		if goal.SiteID != source.siteID || goal.Type != source.sourceType || goal.Value != source.value {
 			continue
 		}
-		eventID := uuid.NewSHA1(uuid.NameSpaceOID, []byte(sourceID.String()+":"+goal.ID.String()+":"+webhooks.EventGoalConverted))
+		eventID := uuid.NewSHA1(uuid.NameSpaceOID, []byte(source.id.String()+":"+goal.ID.String()+":"+webhooks.EventGoalConverted))
 		result = append(result, webhooks.Event{
-			ID:     eventID,
-			Type:   webhooks.EventGoalConverted,
-			SiteID: &siteID,
-			Data: map[string]any{
-				"site_id": siteID.String(), "goal_id": goal.ID.String(), "goal_name": goal.Name,
-				"goal_type": goal.Type, "converted_at": occurredAt.UTC(),
+			ID: eventID, Type: webhooks.EventGoalConverted, SiteID: &source.siteID, OccurredAt: source.occurredAt.UTC(),
+			Data: webhooks.ConversionData{
+				Site: webhooks.Reference{ID: source.siteID}, Goal: webhooks.GoalSnapshot(goal), Source: source.snapshot(),
 			},
 		})
 	}
 	return result
 }
 
-// newIngestConsumerConfig tunes delivery for the batching handlers: handlers
-// hold each message only until its batch flush (≤200ms) plus the 10s persist
-// timeout, so a 30s MsgTimeout redelivers wedged messages fast, and a 5s
-// requeue delay retries transient persist failures promptly instead of after
-// the 90s go-nsq default.
+// Allow for routing, waiting for a writer and persistence before redelivery.
+// Retry transient failures promptly instead of using the 90s go-nsq default.
 func newIngestConsumerConfig() *nsq.Config {
 	config := nsq.NewConfig()
 	config.MaxInFlight = ingestConsumerConcurrency
@@ -248,7 +265,9 @@ func newIngestConsumerConfig() *nsq.Config {
 
 func (c *Consumer) Connect(addr string) error {
 	// Hits Consumer
-	hitsConsumer, err := nsq.NewConsumer("hits", "db-writer", newIngestConsumerConfig())
+	hitConfig := newIngestConsumerConfig()
+	hitConfig.MaxInFlight = HitMaxInFlight
+	hitsConsumer, err := nsq.NewConsumer("hits", "db-writer", hitConfig)
 	if err != nil {
 		return err
 	}
@@ -330,25 +349,21 @@ func (c *Consumer) Stop() {
 }
 
 func (c *Consumer) handleHit(m *nsq.Message) error {
-	return processMessage(m, c, c.hitBatcher, func(v *api.Hit) (uuid.UUID, *uuid.UUID, time.Time, []any) {
-		attrs := []any{"path", v.Path}
-		if v.StatusCode != nil {
-			attrs = append(attrs, "status_code", *v.StatusCode)
-		}
-		return v.SiteID, &v.ID, v.Timestamp, attrs
-	}, "hit")
+	return processMessage(m, c, c.hitBatcher, func(v *api.Hit) (uuid.UUID, *uuid.UUID, time.Time) {
+		return v.SiteID, &v.ID, v.Timestamp
+	}, "hit", "hits")
 }
 
 func (c *Consumer) handleEvent(m *nsq.Message) error {
-	return processMessage(m, c, c.eventBatcher, func(v *api.Event) (uuid.UUID, *uuid.UUID, time.Time, []any) {
-		return v.SiteID, &v.ID, v.Timestamp, []any{"name", v.Name}
-	}, "event")
+	return processMessage(m, c, c.eventBatcher, func(v *api.Event) (uuid.UUID, *uuid.UUID, time.Time) {
+		return v.SiteID, &v.ID, v.Timestamp
+	}, "event", "events")
 }
 
 func (c *Consumer) handleWebVital(m *nsq.Message) error {
-	return processMessage(m, c, c.vitalBatcher, func(v *api.WebVital) (uuid.UUID, *uuid.UUID, time.Time, []any) {
-		return v.SiteID, &v.ID, v.Timestamp, []any{"metric", v.Metric, "path", v.Path}
-	}, "web vital")
+	return processMessage(m, c, c.vitalBatcher, func(v *api.WebVital) (uuid.UUID, *uuid.UUID, time.Time) {
+		return v.SiteID, &v.ID, v.Timestamp
+	}, "web vital", "web_vitals")
 }
 
 type siteIdentifiable interface {
@@ -359,8 +374,8 @@ func processMessage[T siteIdentifiable](
 	m *nsq.Message,
 	c *Consumer,
 	batcher *storeBatcher[ingestEnvelope[*T]],
-	identify func(*T) (uuid.UUID, *uuid.UUID, time.Time, []any),
-	kind string,
+	identify func(*T) (uuid.UUID, *uuid.UUID, time.Time),
+	kind, topic string,
 ) error {
 	m.DisableAutoResponse()
 
@@ -371,10 +386,7 @@ func processMessage[T siteIdentifiable](
 		return nil
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	siteID, id, wireTS, logAttrs := identify(&v)
+	siteID, id, wireTS := identify(&v)
 	hadCallerID := *id != uuid.Nil
 	// NSQ redelivers the original bytes even when the previous attempt committed.
 	// First-attempt NSQ messages without an explicit caller ID (m.Attempts == 1)
@@ -386,15 +398,34 @@ func processMessage[T siteIdentifiable](
 	needsDedup := hadCallerID || m.Attempts != 1
 	boundTimestamp := !hadCallerID && !wireTS.IsZero()
 
-	store, err := c.resolveStore(ctx, siteID)
-	if err != nil {
-		c.logger.Error("Failed to resolve tenant store for "+kind, "error", err, "site_id", siteID)
+	complete := func(err error) {
+		if err == nil {
+			m.Finish()
+			return
+		}
+		if errors.Is(err, database.ErrIngestRouteChanged) && c.producer != nil {
+			if err := c.producer.deferTransfer(topic, m, &v); err == nil {
+				m.Finish()
+				return
+			} else {
+				c.logger.Error("Failed to defer delivery during site transfer", "error", err, "site_id", siteID)
+			}
+		}
 		m.Requeue(-1)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	store, err := c.resolveStore(ctx, siteID)
+	cancel()
+	if err != nil {
+		if !errors.Is(err, database.ErrIngestRouteChanged) {
+			c.logger.Error("Failed to resolve tenant store for "+kind, "error", err, "site_id", siteID)
+		}
+		complete(err)
 		return nil
 	}
 
-	result, err := batcher.Enqueue(batchItem[ingestEnvelope[*T]]{
-		message: m,
+	err = batcher.enqueue(batchItem[ingestEnvelope[*T]]{
 		value: ingestEnvelope[*T]{
 			value:          &v,
 			needsDedup:     needsDedup,
@@ -402,23 +433,11 @@ func processMessage[T siteIdentifiable](
 		},
 		store:    store,
 		siteID:   siteID,
-		logAttrs: logAttrs,
+		complete: complete,
 	})
 	if err != nil {
 		c.logger.Error("Failed to enqueue "+kind+" for batched persistence", "error", err, "site_id", siteID)
 		m.Requeue(-1)
-		return nil
-	}
-
-	if err := <-result; err != nil {
-		c.logger.Error("Failed to persist "+kind+" batch", "error", err, "site_id", siteID)
-		m.Requeue(-1)
-		return nil
-	}
-
-	m.Finish()
-	if c.logger.Enabled(context.Background(), slog.LevelDebug) {
-		c.logger.Debug("Successfully processed "+kind, append([]any{"site_id", siteID}, logAttrs...)...)
 	}
 	return nil
 }

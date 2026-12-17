@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -364,6 +365,56 @@ func TestHandleIngestLeaderDropsBlockedReferrerBeforePublish(t *testing.T) {
 	}
 	if got := h.ctx.SystemCounters.Spam.Load(); got != 1 {
 		t.Fatalf("expected spam counter 1, got %d", got)
+	}
+}
+
+func TestBrowserAutomationSignals(t *testing.T) {
+	const chrome = "Mozilla/5.0 Chrome/130.0.0.0 Safari/537.36"
+	for _, tc := range []struct {
+		header, tracker, hints string
+		drop                   bool
+	}{
+		{"Mozilla/5.0 HeadlessChrome/130.0", chrome, "", true},
+		{chrome, "Mozilla/5.0 Chrome-Lighthouse", "", true},
+		{chrome, chrome, `"Chromium";v="130", "HeadlessChrome";v="130"`, true},
+		{chrome, chrome, "", false},
+		{chrome, chrome + " Mobile GoogleApp/2.0", `"Chromium";v="130"`, false},
+		{chrome, "MyPlaywrightApp/1.0 (https://example.org/Selenium)", "", false},
+	} {
+		h := handler{ctx: &shared.Context{SystemCounters: &database.SystemCounter{}}}
+		req := httptest.NewRequest(http.MethodPost, "/ingest", nil)
+		req.Header.Set("User-Agent", tc.header)
+		req.Header.Set("Sec-Ch-Ua", tc.hints)
+		rec := httptest.NewRecorder()
+		allowed := h.allowBrowserTraffic(rec, req, uuid.Nil, database.ExcludedPageview, blocking.TrafficExclusionContext{UserAgent: tc.tracker})
+		if allowed == tc.drop || (h.ctx.SystemCounters.Spam.Load() == 1) != tc.drop || (tc.drop && rec.Code != http.StatusAccepted) {
+			t.Fatalf("automation check for %+v: allowed = %t, status = %d", tc, allowed, rec.Code)
+		}
+	}
+}
+
+func TestHandleIngestLeaderDropsPageSweepBeforePublish(t *testing.T) {
+	producer := &capturingProducer{}
+	h, cleanup := setupIngestHandler(t, func(ctx *shared.Context) {
+		ctx.SpamFilter = blocking.NewSpamFilter("", testServerIngestLogger())
+		ctx.Producer = producer
+	})
+	defer cleanup()
+
+	// Rotate through 30 different browser sessions, each landing on three pages.
+	for i := range 90 {
+		req := newIngestRequest(t, "https://example.com", "8.8.8.8:1234", map[string]any{
+			"path": fmt.Sprintf("/docs/%d", i), "referrer": "https://www.google.com/",
+			"ua": fmt.Sprintf("Mozilla/5.0 Chrome/130.0.%d", i%30), "page_id": uuid.New(),
+		})
+		rec := httptest.NewRecorder()
+		h.handleIngestLeader(rec, req)
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("request %d: status %d", i, rec.Code)
+		}
+	}
+	if queued, spam := producer.messageCount("hits"), h.ctx.SystemCounters.Spam.Load(); queued != 60 || spam != 30 {
+		t.Fatalf("queued %d, dropped %d", queued, spam)
 	}
 }
 

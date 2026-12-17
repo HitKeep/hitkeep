@@ -19,7 +19,7 @@ func (c *Context) EmitWebhookEvent(ctx context.Context, event webhooks.Event) {
 	}
 }
 
-func (c *Context) DeleteSiteWithWebhookEvent(ctx context.Context, siteID uuid.UUID, data map[string]any) error {
+func (c *Context) DeleteSiteWithWebhookEvent(ctx context.Context, siteID uuid.UUID, data webhooks.SiteData) error {
 	if c == nil || c.Store == nil {
 		return fmt.Errorf("site store is not configured")
 	}

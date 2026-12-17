@@ -11,7 +11,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"hitkeep/analyticstools"
-	"hitkeep/api"
 	"hitkeep/auth"
 	"hitkeep/oauth"
 	"hitkeep/server/shared"
@@ -37,11 +36,12 @@ func (s *service) authenticateOAuth(w http.ResponseWriter, r *http.Request, next
 	if !oauth.IsOAuthToken(token) {
 		return false
 	}
-	if s.oauthProvider == nil {
+	audience := s.oauthAudience()
+	if audience == "" {
 		s.oauthError(w, http.StatusUnauthorized)
 		return true
 	}
-	grant, err := s.oauthProvider.Authenticate(r.Context(), token, s.oauthAudience())
+	grant, err := s.oauthProvider.Authenticate(r.Context(), token, audience)
 	if errors.Is(err, oauth.ErrUnavailable) {
 		http.Error(w, "Service not available on this node", http.StatusServiceUnavailable)
 		return true
@@ -69,7 +69,7 @@ func (s *service) oauthError(w http.ResponseWriter, status int) {
 		return
 	}
 	challenge := `Bearer error="invalid_token"`
-	if s.oauthProvider != nil {
+	if s.oauthAudience() != "" {
 		challenge += `, resource_metadata="` + s.oauthProvider.ResourceMetadataURL("mcp") + `"`
 	}
 	w.Header().Set("WWW-Authenticate", challenge)
@@ -78,7 +78,7 @@ func (s *service) oauthError(w http.ResponseWriter, status int) {
 
 func (s *service) oauthChallenge() string {
 	challenge := "Bearer"
-	if s.oauthProvider != nil {
+	if s.oauthAudience() != "" {
 		challenge += ` resource_metadata="` + s.oauthProvider.ResourceMetadataURL("mcp") + `"`
 	}
 	return challenge
@@ -86,7 +86,7 @@ func (s *service) oauthChallenge() string {
 
 func (s *service) authorizeOAuthSite(ctx context.Context, grant *auth.OAuthGrant, siteID uuid.UUID) error {
 	if !hasMCPScopes(grant) {
-		return errors.New("forbidden")
+		return errForbidden
 	}
 	boundary := shared.Context{Store: s.store}
 	return boundary.AuthorizeOAuthSite(ctx, grant, siteID, s.oauthAudience(), "analytics:read", auth.PermSiteView)
@@ -102,7 +102,7 @@ func (s *service) resolveOAuthSite(ctx context.Context, grant *auth.OAuthGrant, 
 		var teamID legacyuuid.UUID
 		analytics, teamID, err = s.tenantStores.ResolveSiteStore(ctx, siteID)
 		if err == nil && teamID != legacyuuid.UUID(grant.TeamID) {
-			return analyticstools.Site{}, errors.New("forbidden")
+			return analyticstools.Site{}, errForbidden
 		}
 		if err != nil {
 			return analyticstools.Site{}, err
@@ -114,15 +114,13 @@ func (s *service) resolveOAuthSite(ctx context.Context, grant *auth.OAuthGrant, 
 }
 
 func (s *service) listOAuthSites(ctx context.Context, grant *auth.OAuthGrant) (*mcp.CallToolResult, listSitesOutput, error) {
-	sites, err := s.store.ListSitesForTenant(ctx, legacyuuid.UUID(grant.TeamID))
+	if !hasMCPScopes(grant) {
+		return nil, listSitesOutput{}, errForbidden
+	}
+	boundary := shared.Context{Store: s.store}
+	sites, err := boundary.ListOAuthSites(ctx, grant, s.oauthAudience(), oauth.ScopeAnalyticsRead)
 	if err != nil {
 		return nil, listSitesOutput{}, err
 	}
-	filtered := make([]api.Site, 0, len(sites))
-	for _, site := range sites {
-		if s.authorizeOAuthSite(ctx, grant, uuid.UUID(site.ID)) == nil {
-			filtered = append(filtered, site)
-		}
-	}
-	return nil, listSitesOutput{Sites: toMCPSites(filtered)}, nil
+	return nil, listSitesOutput{Sites: toMCPSites(sites)}, nil
 }

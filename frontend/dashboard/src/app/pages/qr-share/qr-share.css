@@ -136,14 +136,6 @@
     grid-template-columns: minmax(0, 1fr);
 }
 
-:host ::ng-deep .qr-share-analytics app-metric-card-group .p-tablist-content {
-    overflow-x: auto;
-}
-
-:host ::ng-deep .qr-share-analytics app-metric-card-group .p-tablist-tab-list {
-    min-width: max-content;
-}
-
 @media (max-width: 960px) {
     .qr-share-grid,
     .qr-share-kpis {

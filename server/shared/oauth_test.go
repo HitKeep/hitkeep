@@ -159,6 +159,10 @@ func TestAuthorizeOAuthSiteUsesConsentTeamAndCurrentRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	otherSite, err := store.CreateSite(t.Context(), userID, "outside-consent.example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
 	otherTeam, err := store.CreateTenant(t.Context(), userID, "selected dashboard team", "")
 	if err != nil {
 		t.Fatal(err)
@@ -168,6 +172,10 @@ func TestAuthorizeOAuthSiteUsesConsentTeamAndCurrentRole(t *testing.T) {
 	}
 	grant := &auth.OAuthGrant{ID: uuid.NewV7(), UserID: uuid.UUID(userID), TeamID: uuid.UUID(teamID), SiteIDs: []uuid.UUID{uuid.UUID(site.ID)}, Scopes: []string{"sites:read", "ingest:write"}, Audience: "https://example.test/api"}
 	c := &Context{Store: store}
+	sites, err := c.ListOAuthSites(t.Context(), grant, grant.Audience, "sites:read")
+	if err != nil || len(sites) != 1 || sites[0].ID != site.ID {
+		t.Fatalf("list must respect consent independently of dashboard team: %v, %v", sites, err)
+	}
 	if err := c.AuthorizeOAuthSite(t.Context(), grant, uuid.UUID(site.ID), grant.Audience, "ingest:write", auth.PermSiteManageData); err != nil {
 		t.Fatal(err)
 	}
@@ -180,8 +188,13 @@ func TestAuthorizeOAuthSiteUsesConsentTeamAndCurrentRole(t *testing.T) {
 	if err := c.AuthorizeOAuthSite(t.Context(), grant, uuid.UUID(site.ID), "https://example.test/mcp", "sites:read", auth.PermSiteView); err == nil {
 		t.Fatal("API grant accepted at MCP audience")
 	}
-	grant.SiteIDs = []uuid.UUID{uuid.NewV7()}
-	if err := c.AuthorizeOAuthSite(t.Context(), grant, uuid.UUID(site.ID), grant.Audience, "sites:read", auth.PermSiteView); err == nil {
+	if err := c.AuthorizeOAuthSite(t.Context(), grant, uuid.UUID(otherSite.ID), grant.Audience, "sites:read", auth.PermSiteView); err == nil {
 		t.Fatal("site outside consent accepted")
+	}
+	if err := store.Exec(t.Context(), "UPDATE site_tenants SET tenant_id = ? WHERE site_id = ?", otherTeam.ID, site.ID); err != nil {
+		t.Fatal(err)
+	}
+	if sites, err := c.ListOAuthSites(t.Context(), grant, grant.Audience, "sites:read"); err != nil || len(sites) != 0 {
+		t.Fatalf("listed a transferred site: %v, %v", sites, err)
 	}
 }

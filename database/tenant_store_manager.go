@@ -13,9 +13,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	lru "github.com/hashicorp/golang-lru/v2/expirable"
+	"golang.org/x/sync/singleflight"
 
 	"hitkeep/api"
+	"hitkeep/internal/ttlcache"
 	json "hitkeep/jsonapi"
 )
 
@@ -47,12 +48,16 @@ type TenantStoreManager struct {
 	dataPlaneEnabled   bool
 	dataPlaneOptionSet bool
 
+	backupRevision uint64 // protected by shared.lifecycleMu
+
 	// recentSyncs suppresses repeated mirror syncs on the ingest path;
 	// explicit SyncSite calls bypass it and force a refresh.
-	recentSyncs *lru.LRU[siteSyncKey, struct{}]
+	recentSyncs *ttlcache.Cache[siteSyncKey, struct{}]
+	siteSyncs   singleflight.Group
 
 	// HTTP and scheduled workers share the same manager.
 	searchConsoleImports sync.Map // mapping revision -> struct{}
+	searchConsoleWake    chan struct{}
 
 	defaultID uuid.UUID
 
@@ -96,13 +101,14 @@ func WithTenantDataPlane(enabled bool) TenantStoreManagerOption {
 // It resolves and caches the default tenant ID from the shared database.
 func NewTenantStoreManager(shared *Store, basePath string, opts ...TenantStoreManagerOption) *TenantStoreManager {
 	mgr := &TenantStoreManager{
-		shared:          shared,
-		basePath:        basePath,
-		logger:          shared.logger,
-		stores:          make(map[uuid.UUID]*Store),
-		attachedAliases: make(map[uuid.UUID]string),
-		recentSyncs:     lru.NewLRU[siteSyncKey, struct{}](siteSyncMemoSize, nil, siteSyncMemoTTL),
-		fatalErrors:     make(chan error, 1),
+		shared:            shared,
+		basePath:          basePath,
+		logger:            shared.logger,
+		stores:            make(map[uuid.UUID]*Store),
+		attachedAliases:   make(map[uuid.UUID]string),
+		recentSyncs:       ttlcache.New[siteSyncKey, struct{}](siteSyncMemoSize, siteSyncMemoTTL),
+		fatalErrors:       make(chan error, 1),
+		searchConsoleWake: make(chan struct{}, 1),
 	}
 	for _, opt := range opts {
 		opt(mgr)
@@ -136,6 +142,15 @@ func (m *TenantStoreManager) Shared() *Store {
 
 // Control returns the control-plane store (hitkeep.db).
 func (m *TenantStoreManager) Control() *Store { return m.shared }
+
+// BackupRevision changes when a site can disappear from an analytics
+// catalog independently of the control snapshot. Even a move out and back
+// invalidates the copy. Never hold lifecycleMu during an export.
+func (m *TenantStoreManager) BackupRevision() uint64 {
+	m.shared.lifecycleMu.Lock()
+	defer m.shared.lifecycleMu.Unlock()
+	return m.backupRevision
+}
 
 // TenantDataPlaneEnabled reports whether analytics routing uses the split
 // tenant data plane for this process.
@@ -263,6 +278,40 @@ func (m *TenantStoreManager) ResolveTenantStore(ctx context.Context, userID uuid
 	return store, tenantID, nil
 }
 
+// ErrIngestRouteChanged asks the queue to resolve a moving site again.
+var ErrIngestRouteChanged = errors.New("site analytics store changed during ingest")
+
+// WithIngestRoutes validates each distinct site once at flush time. The
+// callback writes only entries with nil errors. Do not take lifecycleMu in
+// write, as a transfer holds it while waiting for previous writes to finish.
+func (m *TenantStoreManager) WithIngestRoutes(ctx context.Context, store *Store, sites map[uuid.UUID]error, write func() error) error {
+	store.ingestMu.RLock()
+	defer store.ingestMu.RUnlock()
+	for id := range sites {
+		sites[id] = m.validateIngestRoute(ctx, store, id)
+	}
+	return write()
+}
+
+// The caller holds store.ingestMu for reading.
+func (m *TenantStoreManager) validateIngestRoute(ctx context.Context, store *Store, siteID uuid.UUID) error {
+	if store.movingSite == siteID {
+		return ErrIngestRouteChanged
+	}
+	owner, err := m.shared.GetSiteTenantID(ctx, siteID)
+	if err != nil {
+		return err
+	}
+	expected := store.tenantID
+	if store == m.shared {
+		expected = m.defaultID
+	}
+	if owner != expected {
+		return ErrIngestRouteChanged
+	}
+	return nil
+}
+
 // ResolveSiteStore resolves the tenant for a site, ensures the tenant-local
 // mirror/config bridge is in place, and returns the analytics store.
 func (m *TenantStoreManager) ResolveSiteStore(ctx context.Context, siteID uuid.UUID) (*Store, uuid.UUID, error) {
@@ -279,14 +328,37 @@ func (m *TenantStoreManager) ResolveSiteStore(ctx context.Context, siteID uuid.U
 	// Ingest resolves the same sites continuously; memoize the mirror sync
 	// instead of re-running it per message.
 	key := siteSyncKey{siteID: siteID, tenantID: tenantID}
-	if _, ok := m.recentSyncs.Get(key); !ok {
-		if err := m.syncSiteTenantData(ctx, siteID, tenantID); err != nil {
-			return nil, uuid.Nil, err
-		}
-		m.recentSyncs.Add(key, struct{}{})
+	if _, ok := m.recentSyncs.Get(key); ok {
+		return store, tenantID, nil
 	}
 
-	return store, tenantID, nil
+	// A burst at expiry needs only one refresh for this owner. A transfer
+	// must never join a refresh of the previous tenant's mirror.
+	refreshed := m.siteSyncs.DoChan(tenantID.String()+"/"+siteID.String(), func() (any, error) {
+		if _, ok := m.recentSyncs.Get(key); ok {
+			return nil, nil
+		}
+		// A delayed refresh must not recreate the previous owner's mirror.
+		store.ingestMu.RLock()
+		defer store.ingestMu.RUnlock()
+		if err := m.validateIngestRoute(ctx, store, siteID); err != nil {
+			return nil, err
+		}
+		if err := m.syncSiteTenantData(ctx, siteID, tenantID); err != nil {
+			return nil, err
+		}
+		m.recentSyncs.Add(key, struct{}{})
+		return nil, nil
+	})
+	select {
+	case <-ctx.Done():
+		return nil, uuid.Nil, ctx.Err()
+	case result := <-refreshed:
+		if result.Err != nil {
+			return nil, uuid.Nil, result.Err
+		}
+		return store, tenantID, nil
+	}
 }
 
 // GetUserOnboarding keeps account and team progress on the control plane but
@@ -360,6 +432,7 @@ func (m *TenantStoreManager) deleteSite(ctx context.Context, siteID uuid.UUID) e
 	}
 
 	if analyticsStore != m.shared {
+		m.backupRevision++
 		if err := analyticsStore.DeleteSite(ctx, siteID); err != nil {
 			return fmt.Errorf("delete tenant analytics site %s: %w", siteID, err)
 		}
@@ -389,6 +462,7 @@ func (m *TenantStoreManager) deleteSiteWithWebhookEvent(ctx context.Context, sit
 		return nil, err
 	}
 	if analyticsStore != m.shared {
+		m.backupRevision++
 		if err := analyticsStore.DeleteSite(ctx, siteID); err != nil {
 			return nil, fmt.Errorf("delete tenant analytics site %s: %w", siteID, err)
 		}
@@ -413,6 +487,7 @@ func (m *TenantStoreManager) ResetSiteStats(ctx context.Context, siteID uuid.UUI
 		return m.shared.ResetSiteStats(ctx, siteID)
 	}
 
+	m.backupRevision++
 	result, err := analyticsStore.resetSiteAnalyticsMeasurements(ctx, siteID)
 	if err != nil {
 		return result, fmt.Errorf("reset tenant analytics stats for site %s: %w", siteID, err)
@@ -542,6 +617,7 @@ func (m *TenantStoreManager) transferSite(ctx context.Context, siteID, destinati
 	if err := m.finishSiteTransferCleanup(ctx, siteID); err != nil {
 		return err
 	}
+	m.backupRevision++
 	if err := m.moveSiteAnalytics(ctx, site, sourceTenantID, destinationTenantID, auditEntries); err != nil {
 		return err
 	}

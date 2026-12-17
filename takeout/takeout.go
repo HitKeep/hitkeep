@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -113,15 +112,19 @@ func (s *TakeoutService) exportData(ctx context.Context, plan *takeoutPlan, form
 		return "", fmt.Errorf("failed to create export directory: %w", err)
 	}
 	format = exportfmt.Normalize(format, exportfmt.FormatXLSX)
-	filename, err := s.privateFile(fmt.Sprintf("%s_takeout_%s_*.%s", label, id, format))
+	pattern := fmt.Sprintf("%s_takeout_%s_*%s", label, id, exportfmt.Suffix(format))
+	if len(plan.sources) > 0 && plan.sources[0].Source.QR != nil {
+		pattern = "qr_takeout_*" + exportfmt.Suffix(format)
+	}
+	filename, err := s.privateFile(pattern)
 	if err != nil {
 		return "", err
 	}
 	// Intermediate Parquet copies must use the final format's text rules.
 	for i := range plan.sources {
-		plan.sources[i].Source.Spreadsheet = format == exportfmt.FormatCSV || format == exportfmt.FormatXLSX
+		plan.sources[i].Source.Spreadsheet = exportfmt.IsSpreadsheet(format)
 	}
-	_, err = s.exportTakeoutFromSources(ctx, label, filename, format, exportfmt.DuckDBCopyOptions(format), plan.sources)
+	err = s.exportTakeoutFromSources(ctx, filename, format, plan.sources)
 	if err == nil {
 		err = s.validateTakeout(ctx, plan)
 	}
@@ -145,64 +148,15 @@ func (s *TakeoutService) privateFile(pattern string) (string, error) {
 	return file.Name(), nil
 }
 
-func (s *TakeoutService) ExportQRCodeData(ctx context.Context, siteID, qrCodeID uuid.UUID, format string) (string, error) {
-	if err := os.MkdirAll(s.path, 0755); err != nil {
-		return "", fmt.Errorf("failed to create export directory: %w", err)
-	}
-
-	normalizedFormat := exportfmt.Normalize(format, exportfmt.FormatXLSX)
-	filename := filepath.Join(s.path, fmt.Sprintf("qr_takeout_%s_%d.%s", qrCodeID, time.Now().Unix(), normalizedFormat))
-
-	analyticsStore := s.store
-	if s.tenantStores != nil {
-		resolved, _, err := s.tenantStores.ResolveSiteStore(ctx, siteID)
-		if err != nil {
-			return "", fmt.Errorf("failed to resolve qr analytics store: %w", err)
-		}
-		analyticsStore = resolved
-	}
-
-	if analyticsStore == s.store {
-		return s.exportQRCodeTakeoutFromStore(ctx, s.store, filename, normalizedFormat, exportfmt.DuckDBCopyOptions(normalizedFormat), siteID, qrCodeID, true, true)
-	}
-
-	tempFiles := []string{
-		filepath.Join(s.path, fmt.Sprintf("qr_takeout_control_%d.parquet", time.Now().UnixNano())),
-		filepath.Join(s.path, fmt.Sprintf("qr_takeout_analytics_%d.parquet", time.Now().UnixNano())),
-	}
-	defer func() {
-		for _, tempFile := range tempFiles {
-			_ = os.Remove(tempFile)
-		}
-	}()
-
-	if _, err := s.exportQRCodeTakeoutFromStore(ctx, s.store, tempFiles[0], exportfmt.FormatParquet, exportfmt.DuckDBCopyOptions(exportfmt.FormatParquet), siteID, qrCodeID, true, false); err != nil {
-		return "", err
-	}
-	if _, err := s.exportQRCodeTakeoutFromStore(ctx, analyticsStore, tempFiles[1], exportfmt.FormatParquet, exportfmt.DuckDBCopyOptions(exportfmt.FormatParquet), siteID, qrCodeID, false, true); err != nil {
-		return "", err
-	}
-
-	query := buildTakeoutMergeQuery(tempFiles, filename, exportfmt.DuckDBCopyOptions(normalizedFormat))
-	err := s.store.WithDuckDBSession(ctx, database.DuckDBSessionOptions{
-		Excel: normalizedFormat == exportfmt.FormatXLSX,
-	}, func(conn *sql.Conn) error {
-		_, err := conn.ExecContext(ctx, query)
-		return err
-	})
-	if err != nil {
-		return "", fmt.Errorf("failed to export qr data: %w", err)
-	}
-	return filename, nil
-}
-
 type takeoutQuerySource struct {
 	WhereClause      string
 	IncludeAnalytics bool
 	IncludeControl   bool
 	UserID           *uuid.UUID
+	ReportIDs        []uuid.UUID
 	SearchConsole    []database.TakeoutSite
 	Spreadsheet      bool
+	QR               *qrScope
 }
 
 type takeoutStoreSource struct {
@@ -210,73 +164,50 @@ type takeoutStoreSource struct {
 	Source takeoutQuerySource
 }
 
-func (s *TakeoutService) exportTakeoutFromSources(ctx context.Context, label, filename, normalizedFormat, duckFormat string, sources []takeoutStoreSource) (string, error) {
+func (s *TakeoutService) exportTakeoutFromSources(ctx context.Context, filename, format string, sources []takeoutStoreSource) error {
 	if len(sources) == 0 {
-		return s.exportTakeoutFromStore(ctx, s.store, label, filename, normalizedFormat, duckFormat, []takeoutQuerySource{{WhereClause: "FALSE"}})
+		return errTakeoutAccessChanged
 	}
 	if len(sources) == 1 {
-		return s.exportTakeoutFromStore(ctx, sources[0].Store, label, filename, normalizedFormat, duckFormat, []takeoutQuerySource{sources[0].Source})
+		return sources[0].write(ctx, filename, format)
 	}
 
-	tempFiles := make([]string, 0, len(sources))
-	defer func() {
-		for _, tempFile := range tempFiles {
-			_ = os.Remove(tempFile)
-		}
-	}()
-
+	files := make([]string, 0, len(sources))
 	for _, source := range sources {
-		tempFile, err := s.privateFile("takeout_merge_*.parquet")
+		path, err := s.privateFile("takeout_merge_*.parquet")
 		if err != nil {
-			return "", err
-		}
-		tempFiles = append(tempFiles, tempFile)
-		if _, err := s.exportTakeoutFromStore(ctx, source.Store, label, tempFile, exportfmt.FormatParquet, exportfmt.DuckDBCopyOptions(exportfmt.FormatParquet), []takeoutQuerySource{source.Source}); err != nil {
-			return "", err
-		}
-	}
-	if len(tempFiles) == 0 {
-		return s.exportTakeoutFromStore(ctx, s.store, label, filename, normalizedFormat, duckFormat, []takeoutQuerySource{{WhereClause: "FALSE"}})
-	}
-
-	// Keep the private file's permissions instead of replacing it on success.
-	query := buildTakeoutMergeQuery(tempFiles, filename, duckFormat+", USE_TMP_FILE false")
-	err := s.store.WithDuckDBSession(ctx, database.DuckDBSessionOptions{
-		Excel: normalizedFormat == exportfmt.FormatXLSX,
-	}, func(conn *sql.Conn) error {
-		if _, err := conn.ExecContext(ctx, query); err != nil {
 			return err
 		}
-		return nil
-	})
-	if err != nil {
-		return "", fmt.Errorf("failed to export %s data: %w", label, err)
+		defer os.Remove(path)
+		files = append(files, path)
+		if err = source.write(ctx, path, exportfmt.FormatParquet); err != nil {
+			return err
+		}
 	}
-
-	return filename, nil
+	query := buildTakeoutMergeQuery(files, filename, exportfmt.DuckDBCopyOptions(format))
+	return copyTakeout(ctx, s.store, format, query, nil)
 }
 
-func (s *TakeoutService) exportTakeoutFromStore(ctx context.Context, store *database.Store, label, filename, normalizedFormat, duckFormat string, sources []takeoutQuerySource) (string, error) {
-	query, args := buildTakeoutQuery(sources, filename, duckFormat)
-	err := store.WithDuckDBSession(ctx, database.DuckDBSessionOptions{
-		Excel: normalizedFormat == exportfmt.FormatXLSX,
-	}, func(conn *sql.Conn) error {
-		if _, err := conn.ExecContext(ctx, query, args...); err != nil {
-			return err
-		}
-		return nil
-	})
-	if err != nil {
-		return "", fmt.Errorf("failed to export %s data: %w", label, err)
-	}
+func (s takeoutStoreSource) write(ctx context.Context, filename, format string) error {
+	query, args := buildTakeoutQuery(s.Source, filename, exportfmt.DuckDBCopyOptions(format))
+	return copyTakeout(ctx, s.Store, format, query, args)
+}
 
-	return filename, nil
+func copyTakeout(ctx context.Context, store *database.Store, format, query string, args []any) error {
+	return store.WithDuckDBSession(ctx, database.DuckDBSessionOptions{Excel: format == exportfmt.FormatXLSX}, func(conn *sql.Conn) error {
+		_, err := conn.ExecContext(ctx, query, args...)
+		return err
+	})
 }
 
 func (s *TakeoutService) takeoutSourcesForSites(ctx context.Context, actor uuid.UUID, selected map[uuid.UUID]database.TakeoutSite) ([]takeoutStoreSource, error) {
 	var userID *uuid.UUID
 	if actor != uuid.Nil {
 		userID = &actor
+	}
+	reportIDs, err := s.store.TakeoutReportIDs(ctx, actor)
+	if err != nil {
+		return nil, err
 	}
 	ids := slices.Collect(maps.Keys(selected))
 	if len(ids) > 0 && !s.tenantStores.TenantDataPlaneEnabled() {
@@ -308,7 +239,7 @@ func (s *TakeoutService) takeoutSourcesForSites(ctx context.Context, actor uuid.
 	}
 
 	analytics := func(store *database.Store, sites []uuid.UUID) takeoutStoreSource {
-		source := takeoutQuerySource{WhereClause: takeoutWhereClauseForSiteIDs(sites), IncludeAnalytics: true}
+		source := takeoutQuerySource{WhereClause: takeoutIDsClause("site_id", sites), IncludeAnalytics: true}
 		for _, id := range sites {
 			if m := selected[id]; m.Revision != uuid.Nil {
 				source.SearchConsole = append(source.SearchConsole, m)
@@ -316,17 +247,18 @@ func (s *TakeoutService) takeoutSourcesForSites(ctx context.Context, actor uuid.
 		}
 		return takeoutStoreSource{Store: store, Source: source}
 	}
-	if s.tenantStores == nil || (userID == nil && len(byStore[s.store]) != 0) ||
-		(len(ids) == 0 && !s.tenantStores.TenantDataPlaneEnabled()) {
+	// A single shared store can write both projections in one COPY.
+	if len(byStore[s.store]) == len(ids) && (len(ids) > 0 || !s.tenantStores.TenantDataPlaneEnabled()) {
 		source := analytics(s.store, ids)
 		source.Source.IncludeControl = true
 		source.Source.UserID = userID
+		source.Source.ReportIDs = reportIDs
 		return []takeoutStoreSource{source}, nil
 	}
 
 	control := takeoutStoreSource{
 		Store:  s.store,
-		Source: takeoutQuerySource{WhereClause: takeoutWhereClauseForSiteIDs(ids), IncludeControl: true, UserID: userID},
+		Source: takeoutQuerySource{WhereClause: takeoutIDsClause("site_id", ids), IncludeControl: true, UserID: userID, ReportIDs: reportIDs},
 	}
 	sources := make([]takeoutStoreSource, 0, len(byStore)+1)
 	if shared := byStore[s.store]; len(shared) > 0 {
@@ -402,31 +334,17 @@ func (s *TakeoutService) cleanExportPath(filename string) (string, bool) {
 
 const takeoutHitSelect = "SELECT 'hit' AS record_type, h.*, v.visible_ms FROM hits h LEFT JOIN page_visible_time v USING (site_id, page_id)"
 
-func buildTakeoutQuery(sources []takeoutQuerySource, filename, format string) (string, []any) {
-	if len(sources) == 0 {
-		sources = []takeoutQuerySource{{WhereClause: "FALSE"}}
-	}
-
-	var reports []string
+func buildTakeoutQuery(source takeoutQuerySource, filename, format string) (string, []any) {
 	var args []any
-	selects := make([]string, 0, len(sources)*12)
-	for _, source := range sources {
+	var selects []string
+	if source.QR != nil {
+		selects = append(selects, qrTakeoutSelect(source))
+	} else {
 		whereClause := source.WhereClause
 		if whereClause == "" {
 			whereClause = "FALSE"
 		}
-		includeAnalytics := source.IncludeAnalytics
-		includeControl := source.IncludeControl
-		if !includeAnalytics && !includeControl {
-			includeAnalytics = true
-			includeControl = true
-		}
-		if includeAnalytics {
-			if len(source.SearchConsole) != 0 {
-				query, params := searchConsoleTakeoutSelect(source.SearchConsole, source.Spreadsheet)
-				reports = append(reports, query)
-				args = append(args, params...)
-			}
+		if source.IncludeAnalytics {
 			selects = append(selects,
 				takeoutHitSelect+" WHERE "+whereClause,
 				fmt.Sprintf("SELECT 'event' as record_type, * FROM events WHERE %s", whereClause),
@@ -442,11 +360,11 @@ func buildTakeoutQuery(sources []takeoutQuerySource, filename, format string) (s
 				fmt.Sprintf("SELECT 'imported_event_property' as record_type, * FROM imported_event_properties_daily WHERE %s", whereClause),
 			)
 		}
-		if includeControl {
+		if source.IncludeControl {
 			selects = append(selects,
-				fmt.Sprintf("SELECT 'qr_code' AS record_type, * FROM qr_codes WHERE %s", whereClause),
+				qrCodeTakeoutSelect(whereClause),
 				qrAssetTakeoutSelect(whereClause),
-				fmt.Sprintf("SELECT 'qr_code_share_link' AS record_type, * FROM qr_code_share_links WHERE %s", whereClause),
+				qrShareTakeoutSelect(whereClause),
 				// Notes carry no author: takeout matches what the API and MCP expose.
 				fmt.Sprintf("SELECT 'annotation' AS record_type, id, site_id, starts_at, ends_at, body, created_at FROM site_annotations WHERE %s", whereClause),
 				fmt.Sprintf("SELECT 'saved_segment' AS record_type, id, site_id, name, filters, revision, created_at, updated_at FROM saved_segments WHERE %s", whereClause),
@@ -458,29 +376,34 @@ func buildTakeoutQuery(sources []takeoutQuerySource, filename, format string) (s
 				webhookDeliveryAttemptTakeoutSelect(whereClause),
 			)
 			if source.UserID != nil && *source.UserID != uuid.Nil {
-				selects = append(selects,
-					socialIdentityTakeoutSelect(*source.UserID),
+				selects = append(selects, socialIdentityTakeoutSelect(*source.UserID))
+				reports := []string{
 					reportDefinitionTakeoutSelect(*source.UserID),
 					reportSiteTakeoutSelect(*source.UserID),
 					reportRecipientTakeoutSelect(*source.UserID),
 					reportRunTakeoutSelect(*source.UserID),
 					reportDeliveryTakeoutSelect(*source.UserID),
-				)
+				}
+				if source.ReportIDs != nil {
+					// Definitions identify themselves by id. Related rows use report_id.
+					reports = []string{"SELECT * FROM (" + strings.Join(reports, "\nUNION ALL BY NAME\n") +
+						") WHERE " + takeoutIDsClause("COALESCE(report_id, id)", source.ReportIDs)}
+				}
+				selects = append(selects, reports...)
 			}
 		}
+		if source.IncludeAnalytics && len(source.SearchConsole) > 0 {
+			report, params := searchConsoleTakeoutSelect(source.SearchConsole, source.Spreadsheet)
+			selects = append(selects, report)
+			args = params
+		}
 	}
-	if len(selects) == 0 {
-		selects = append(selects, "SELECT 'empty' as record_type WHERE FALSE")
+	// Identical observations must retain their multiplicity.
+	query := strings.Join(selects, "\nUNION ALL BY NAME\n")
+	if source.Spreadsheet {
+		query = exportfmt.SpreadsheetQuery(query)
 	}
-
-	// Keep report facts out of the existing wide UNION's duplicate elimination.
-	// Each published cell already has unique dimensions.
-	var body strings.Builder
-	body.WriteString(strings.Join(selects, "\n\t\tUNION BY NAME\n\t\t"))
-	for _, report := range reports {
-		body.WriteString("\nUNION ALL BY NAME\n" + report)
-	}
-	return fmt.Sprintf("COPY (%s) TO '%s' (FORMAT %s, USE_TMP_FILE false);", body.String(), escapeTakeoutSQLString(filename), format), args
+	return fmt.Sprintf("COPY (%s) TO '%s' (FORMAT %s, USE_TMP_FILE false);", query, escapeTakeoutSQLString(filename), format), args
 }
 
 func socialIdentityTakeoutSelect(userID uuid.UUID) string {
@@ -553,50 +476,6 @@ func reportDeliveryTakeoutSelect(userID uuid.UUID) string {
 		JOIN report_recipients rr ON rr.id = d.recipient_id
 		WHERE rr.user_id = '%s'
 	`, userID)
-}
-
-func (s *TakeoutService) exportQRCodeTakeoutFromStore(ctx context.Context, store *database.Store, filename, normalizedFormat, duckFormat string, siteID, qrCodeID uuid.UUID, includeControl, includeAnalytics bool) (string, error) {
-	query := buildQRCodeTakeoutQuery(filename, duckFormat, siteID, qrCodeID, includeControl, includeAnalytics)
-	err := store.WithDuckDBSession(ctx, database.DuckDBSessionOptions{
-		Excel: normalizedFormat == exportfmt.FormatXLSX,
-	}, func(conn *sql.Conn) error {
-		_, err := conn.ExecContext(ctx, query)
-		return err
-	})
-	if err != nil {
-		return "", fmt.Errorf("failed to export qr data: %w", err)
-	}
-	return filename, nil
-}
-
-func buildQRCodeTakeoutQuery(filename, format string, siteID, qrCodeID uuid.UUID, includeControl, includeAnalytics bool) string {
-	site := escapeTakeoutSQLString(siteID.String())
-	qr := escapeTakeoutSQLString(qrCodeID.String())
-	selects := []string{}
-	if includeControl {
-		selects = append(selects,
-			fmt.Sprintf("SELECT 'qr_code' AS record_type, * FROM qr_codes WHERE site_id = '%s' AND id = '%s'", site, qr),
-			qrAssetTakeoutSelect(fmt.Sprintf("site_id = '%s' AND qr_code_id = '%s'", site, qr)),
-			fmt.Sprintf("SELECT 'qr_code_share_link' AS record_type, * FROM qr_code_share_links WHERE site_id = '%s' AND qr_code_id = '%s'", site, qr),
-		)
-	}
-	if includeAnalytics {
-		sessionScope := fmt.Sprintf("SELECT DISTINCT session_id FROM hits WHERE site_id = '%s' AND qr_code_id = '%s'", site, qr)
-		selects = append(selects,
-			fmt.Sprintf(takeoutHitSelect+" WHERE site_id = '%s' AND qr_code_id = '%s'", site, qr),
-			fmt.Sprintf("SELECT 'qr_code_open' AS record_type, * FROM qr_code_opens WHERE site_id = '%s' AND qr_code_id = '%s'", site, qr),
-			fmt.Sprintf("SELECT 'event' AS record_type, * FROM events WHERE site_id = '%s' AND session_id IN (%s)", site, sessionScope),
-			fmt.Sprintf("SELECT 'web_vital' AS record_type, * FROM web_vitals WHERE site_id = '%s' AND session_id IN (%s)", site, sessionScope),
-		)
-	}
-	if len(selects) == 0 {
-		selects = append(selects, "SELECT 'empty' AS record_type WHERE FALSE")
-	}
-	return fmt.Sprintf(`
-	COPY (
-		%s
-	) TO '%s' (FORMAT %s);
-`, strings.Join(selects, "\n\t\tUNION BY NAME\n\t\t"), escapeTakeoutSQLString(filename), format)
 }
 
 func opportunityTakeoutSelect(whereClause string) string {
@@ -764,20 +643,20 @@ func buildTakeoutMergeQuery(filenames []string, filename, format string) string 
 	return fmt.Sprintf(`
 	COPY (
 		SELECT * FROM read_parquet([%s], union_by_name = true)
-	) TO '%s' (FORMAT %s);
+	) TO '%s' (FORMAT %s, USE_TMP_FILE false);
 `, strings.Join(escapedFiles, ", "), escapeTakeoutSQLString(filename), format)
 }
 
-func takeoutWhereClauseForSiteIDs(siteIDs []uuid.UUID) string {
-	if len(siteIDs) == 0 {
+func takeoutIDsClause(column string, targetIDs []uuid.UUID) string {
+	if len(targetIDs) == 0 {
 		return "FALSE"
 	}
 
-	ids := make([]string, 0, len(siteIDs))
-	for _, siteID := range siteIDs {
-		ids = append(ids, fmt.Sprintf("'%s'", siteID))
+	ids := make([]string, 0, len(targetIDs))
+	for _, id := range targetIDs {
+		ids = append(ids, fmt.Sprintf("'%s'", id))
 	}
-	return fmt.Sprintf("site_id IN (%s)", strings.Join(ids, ", "))
+	return fmt.Sprintf("%s IN (%s)", column, strings.Join(ids, ", "))
 }
 
 func escapeTakeoutSQLString(value string) string {

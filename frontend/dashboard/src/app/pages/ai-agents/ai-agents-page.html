@@ -52,7 +52,7 @@
     <app-report-filter-toolbar [filters]="routeFilters" [window]="reportRange.window()" class="hk-report-filter-bar" data-testid="ai-agents-page-chips" [chips]="filterChips()" (clearAll)="clearAllFilters()" />
 
     @if (!reportError()) {
-    <app-metric-card-group [tabs]="mainGroups()" (rowClicked)="onCardRowClick($event)" />
+    <app-metric-card-group layoutKey="ai-agents" [tabs]="mainGroups()" (rowClicked)="onCardRowClick($event)" />
 
     @if (detailGroups().length && !isLoading()) {
     <div>
@@ -64,12 +64,12 @@
         </button>
         <div id="ai-traffic-details">
             @if (detailsOpen()) {
-            <app-metric-card-group class="mt-3" [tabs]="detailGroups()" (rowClicked)="onCardRowClick($event)" />
+            <app-metric-card-group class="mt-3" layoutKey="ai-agents-detail" [tabs]="detailGroups()" (rowClicked)="onCardRowClick($event)" />
             }
         </div>
     </div>
     } @if (showLogGuide() || showHealthStrip()) {
-    <p-card [attr.data-testid]="showEnrichCallout() ? 'ai-agents-enrich-callout' : 'ai-visibility-fetch-depth'" class="shadow-sm border border-surface-200 dark:border-surface-700 surface-card">
+    <p-card [attr.data-testid]="showEnrichCallout() ? 'ai-agents-enrich-callout' : 'ai-visibility-fetch-depth'">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="flex flex-wrap items-baseline gap-x-2 text-base font-semibold">
                 @if (showEnrichCallout()) { {{ "aiAgents.enrich.title" | transloco }} } @else if (showHealthStrip()) { {{ "aiAgents.fetchDepth.title" | transloco }} } @else { {{ "aiAgents.views.logRequests" | transloco }}
@@ -81,7 +81,7 @@
                 <app-copy-control
                     class="min-w-0 max-w-full"
                     styleClass="max-w-full whitespace-normal"
-                    [value]="'aiAgents.enrich.agentPrompt' | transloco: { domain: site()!.domain, endpoint: aiFetchIngestUrl, docsUrl: docsUrl }"
+                    [value]="'aiAgents.enrich.agentPrompt' | transloco: { domain: site()!.domain, endpoint: aiFetchIngestUrl(), docsUrl: docsUrl }"
                     labelKey="common.copyAgentPrompt"
                     ariaLabelKey="common.copyAgentPrompt"
                     [rounded]="true"
@@ -115,6 +115,196 @@
             <p class="max-w-prose leading-relaxed">{{ "aiAgents.fetchDepth.note" | transloco }}</p>
         </details>
         } }
+    </p-card>
+    } @if (!shareMode() && (latestCitations().length || citedPrompts().length || canManageDataForSEO())) {
+    <p-card data-testid="ai-agents-dataforseo-citations">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="min-w-0">
+                <h2 class="m-0 flex items-center gap-2 text-base font-semibold">
+                    <img src="icons/brands/dataforseo.png" class="size-4 shrink-0 object-contain" width="16" height="16" alt="" draggable="false" />
+                    <span>{{ "integration.dataforseo.citations.title" | transloco }}</span>
+                </h2>
+                @if (!latestCitations().length && !citedPrompts().length && site()?.domain; as domain) {
+                <p class="m-0 mt-1 text-sm text-muted-color">{{ "aiAgents.citations.empty" | transloco: { domain } }}</p>
+                }
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                @if (hasBothPromptPlatforms()) {
+                <div class="hk-segmented" role="group" [attr.aria-label]="'integration.dataforseo.markets.platformLabel' | transloco">
+                    <button type="button" class="hk-segmented__item" [attr.aria-pressed]="promptPlatformFilter() === 'all'" (click)="promptPlatformFilter.set('all')">{{ "common.all" | transloco }}</button>
+                    <button type="button" class="hk-segmented__item" [attr.aria-pressed]="promptPlatformFilter() === 'google'" (click)="promptPlatformFilter.set('google')">{{ "integration.dataforseo.markets.google" | transloco }}</button>
+                    <button type="button" class="hk-segmented__item" [attr.aria-pressed]="promptPlatformFilter() === 'chat_gpt'" (click)="promptPlatformFilter.set('chat_gpt')">{{ "integration.dataforseo.markets.chatGPT" | transloco }}</button>
+                </div>
+                } @if (canManageDataForSEO()) { @if (checkStatus()?.connected !== false) {
+                <button type="button" pButton size="small" severity="secondary" [rounded]="true" [outlined]="true" data-testid="ai-agents-update-check" (click)="toggleCheckDrawer()">
+                    <i pButtonIcon class="pi pi-refresh" aria-hidden="true"></i>
+                    <span pButtonLabel>{{ "integration.dataforseo.inline.updateCheck" | transloco }}</span>
+                </button>
+                }
+                <a pButton routerLink="/integration/dataforseo" size="small" severity="secondary" [rounded]="true" [text]="true">
+                    <span pButtonLabel>{{ (checkStatus()?.connected === false ? "aiAgents.citations.connect" : "aiAgents.citations.manage") | transloco }}</span>
+                    <i pButtonIcon class="pi pi-arrow-right" aria-hidden="true"></i>
+                </a>
+                }
+            </div>
+        </div>
+        @if (checkDrawerOpen() && canManageDataForSEO()) {
+        <div class="mt-3 grid gap-3 rounded-lg border border-surface bg-emphasis/25 p-3.5 text-sm" data-testid="ai-agents-check-drawer">
+            @if (checkDrawerLoading()) {
+            <div role="status" class="flex items-center gap-2 text-muted-color">
+                <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
+                <span>{{ "common.loading" | transloco }}</span>
+            </div>
+            } @else if (checkStatus(); as status) { @if (!status.connected || !status.available) {
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-muted-color">{{ "integration.dataforseo.inline.notConnected" | transloco }}</span>
+                <a pButton routerLink="/integration/dataforseo" size="small" severity="secondary" [outlined]="true">{{ "aiAgents.citations.connect" | transloco }}</a>
+            </div>
+            } @else {
+            <div class="flex flex-wrap items-end justify-between gap-3">
+                <div class="flex flex-wrap items-end gap-3">
+                    <div class="grid gap-1">
+                        <label for="ai-check-market" class="text-xs font-medium">{{ "integration.dataforseo.markets.label" | transloco }}</label>
+                        <p-select
+                            inputId="ai-check-market"
+                            [options]="checkMarketOptions()"
+                            [ngModel]="checkMarketKey()"
+                            (ngModelChange)="onCheckMarketChange($event)"
+                            optionLabel="label"
+                            optionValue="key"
+                            [filter]="true"
+                            appendTo="body"
+                            class="w-full sm:w-72"
+                            [disabled]="checkDrawerBusy()"
+                        />
+                    </div>
+                    @if (selectedCheckMarket(); as market) {
+                    <div class="grid gap-1">
+                        <span class="text-xs font-medium">{{ "integration.dataforseo.markets.platformLabel" | transloco }}</span>
+                        <div class="hk-segmented">
+                            @for (plat of market.platforms; track plat) {
+                            <button type="button" class="hk-segmented__item" [attr.aria-pressed]="checkPlatform() === plat" [disabled]="checkDrawerBusy()" (click)="checkPlatform.set(plat)">
+                                <img [src]="plat === 'google' ? 'icons/social-auth/google.svg' : 'icons/brands/openai.svg'" class="size-3.5 shrink-0 object-contain" width="14" height="14" alt="" draggable="false" />
+                                <span>{{ (plat === 'google' ? 'integration.dataforseo.markets.google' : 'integration.dataforseo.markets.chatGPT') | transloco }}</span>
+                            </button>
+                            }
+                        </div>
+                    </div>
+                    }
+                    <div class="grid gap-1">
+                        <span class="text-xs font-medium">{{ "integration.dataforseo.inline.checkType" | transloco }}</span>
+                        <div class="hk-segmented">
+                            <button type="button" class="hk-segmented__item" [attr.aria-pressed]="checkKind() === 'citations'" [disabled]="checkDrawerBusy()" (click)="checkKind.set('citations')">
+                                {{ "integration.dataforseo.inline.typeCitations" | transloco: { cost: usdFormatter().format(0.101) } }}
+                            </button>
+                            <button type="button" class="hk-segmented__item" [attr.aria-pressed]="checkKind() === 'prompts'" [disabled]="checkDrawerBusy()" (click)="checkKind.set('prompts')">
+                                {{ "integration.dataforseo.inline.typePrompts" | transloco: { cost: usdFormatter().format(0.11) } }}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" pButton size="small" severity="secondary" [text]="true" [disabled]="checkDrawerBusy()" (click)="checkDrawerOpen.set(false)">
+                        <span pButtonLabel>{{ "common.actions.cancel" | transloco }}</span>
+                    </button>
+                    <button type="button" pButton size="small" [disabled]="checkDrawerBusy() || !selectedCheckMarket()" [loading]="checkDrawerBusy()" (click)="confirmInlineCheck()">
+                        <span pButtonLabel>{{ (checkKind() === 'prompts' ? 'integration.dataforseo.prompts.confirm' : 'integration.dataforseo.citations.confirm') | transloco }}</span>
+                    </button>
+                </div>
+            </div>
+            <p class="m-0 text-xs text-muted-color">
+                {{ "integration.dataforseo.inline.disclosure" | transloco }}
+                <a href="https://dataforseo.com/pricing/ai-optimization/llm-mentions" target="_blank" rel="noopener noreferrer" class="font-medium text-primary hover:underline">{{ "integration.dataforseo.citations.pricing" | transloco }}</a>
+            </p>
+            @if (checkDrawerFeedback(); as feedback) {
+            <p class="m-0 text-xs font-medium text-green-600 dark:text-green-400" role="status">{{ feedback }}</p>
+            } } } @if (checkDrawerError(); as err) {
+            <p-message severity="warn" role="alert">{{ err | transloco }}</p-message>
+            }
+        </div>
+        } @if (latestCitations().length) {
+        <div class="mt-3 grid gap-3 sm:grid-cols-2">
+            @for (row of latestCitations(); track row.platform) {
+            <div class="grid gap-2 rounded-lg border border-surface p-3 text-sm">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <p-tag severity="secondary">
+                        <span class="inline-flex items-center gap-1.5">
+                            <img [src]="row.platform === 'google' ? 'icons/social-auth/google.svg' : 'icons/brands/openai.svg'" class="size-3.5 shrink-0 object-contain" width="14" height="14" alt="" draggable="false" />
+                            <span>{{ (row.platform === 'google' ? 'integration.dataforseo.markets.google' : 'integration.dataforseo.markets.chatGPT') | transloco }}</span>
+                        </span>
+                    </p-tag>
+                    <span class="text-xs text-muted-color"><time [attr.datetime]="row.captured_at">{{ row.captured_at | translocoDate: { dateStyle: 'medium', timeStyle: 'short' } }}</time></span>
+                </div>
+                @if (row.no_data || row.mentions === null || row.ai_search_volume === null) {
+                <span class="text-muted-color">{{ "integration.dataforseo.citations.noData" | transloco }}</span>
+                } @else {
+                <dl class="m-0 grid grid-cols-2 gap-3 tabular-nums">
+                    <div>
+                        <dt class="text-xs text-muted-color">{{ "integration.dataforseo.citations.mentions" | transloco }}</dt>
+                        <dd class="m-0 mt-0.5 text-lg font-semibold">{{ row.mentions | translocoDecimal }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-muted-color">{{ "integration.dataforseo.citations.volume" | transloco }}</dt>
+                        <dd class="m-0 mt-0.5 text-lg font-semibold">{{ row.ai_search_volume | translocoDecimal }}</dd>
+                    </div>
+                </dl>
+                }
+            </div>
+            }
+        </div>
+        } @if (enrichedCitedPrompts().length) {
+        <div class="mt-4 border-t border-surface pt-3" data-testid="ai-agents-cited-prompts">
+            <h3 class="m-0 mb-2 text-sm font-semibold">{{ "integration.dataforseo.prompts.title" | transloco }}</h3>
+            <ul class="m-0 list-none divide-y divide-surface-200 p-0 text-sm dark:divide-surface-700">
+                @for (entry of enrichedCitedPrompts(); track entry.prompt.captured_at + ':' + entry.prompt.platform + ':' + entry.prompt.question) {
+                <li class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-2.5">
+                    <div class="grid min-w-0 flex-1 gap-1">
+                        <span class="font-medium">{{ entry.prompt.question }}</span>
+                        <div class="flex flex-wrap items-center gap-2 text-xs text-muted-color">
+                            <p-tag severity="secondary">
+                                <span class="inline-flex items-center gap-1">
+                                    <img [src]="entry.prompt.platform === 'google' ? 'icons/social-auth/google.svg' : 'icons/brands/openai.svg'" class="size-3 shrink-0 object-contain" width="12" height="12" alt="" draggable="false" />
+                                    <span>{{ (entry.prompt.platform === 'google' ? 'integration.dataforseo.markets.google' : 'integration.dataforseo.markets.chatGPT') | transloco }}</span>
+                                </span>
+                            </p-tag>
+                            @if (entry.path; as path) {
+                            <button
+                                type="button"
+                                class="max-w-full cursor-pointer truncate rounded border-0 bg-primary/10 px-1.5 py-0.5 font-mono text-xs text-primary transition-colors hover:bg-primary/20 focus-visible:outline-2 focus-visible:outline-primary"
+                                [class.ring-1]="entry.active"
+                                [class.ring-primary]="entry.active"
+                                [attr.aria-pressed]="entry.active"
+                                (click)="filterByCitedPath(path)"
+                            >
+                                {{ path }}
+                            </button>
+                            } @if (entry.zeroReferrals) {
+                            <p-tag severity="info" [value]="'integration.dataforseo.prompts.zeroReferrals' | transloco" />
+                            }
+                        </div>
+                    </div>
+                    <dl class="m-0 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 text-right tabular-nums">
+                        <div>
+                            <dt class="text-xs text-muted-color">{{ "integration.dataforseo.keywordVolume.column" | transloco }}</dt>
+                            <dd class="m-0 font-semibold">{{ entry.prompt.ai_search_volume | translocoDecimal }}</dd>
+                        </div>
+                        @if (entry.referrals !== null) {
+                        <div>
+                            <dt class="text-xs text-muted-color">{{ "aiAgents.kpis.referralVisits" | transloco }}</dt>
+                            <dd class="m-0 font-semibold">{{ entry.referrals | translocoDecimal }}</dd>
+                        </div>
+                        } @if (entry.fetches !== null && entry.fetches > 0) {
+                        <div>
+                            <dt class="text-xs text-muted-color">{{ "aiAgents.views.logRequests" | transloco }}</dt>
+                            <dd class="m-0 font-semibold">{{ entry.fetches | translocoDecimal }}</dd>
+                        </div>
+                        }
+                    </dl>
+                </li>
+                }
+            </ul>
+        </div>
+        }
     </p-card>
     } } }
 </div>

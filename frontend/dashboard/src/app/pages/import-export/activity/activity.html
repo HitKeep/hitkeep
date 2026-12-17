@@ -1,0 +1,38 @@
+<div class="space-y-4">
+    @if (team() && site()) {
+    <div class="transfer-segment" role="group" [attr.aria-label]="'importExport.tabs.activity' | transloco">
+        @for (type of ['all', 'imports', 'migration']; track type) {
+        <button type="button" [attr.aria-pressed]="filter() === type" (click)="filter.set(type)">{{ ("importExport.activity." + type) | transloco }}</button>
+        }
+    </div>
+    } @if (team() && (!site() || filter() !== 'imports')) {
+    <section class="transfer-panel space-y-4">
+        <header class="flex flex-wrap items-center justify-between gap-3">
+            <h2>{{ "importExport.activity.migration" | transloco }} · {{ team()?.name }}</h2>
+            <p-button severity="secondary" [text]="true" icon="pi pi-refresh" [label]="'common.actions.refresh' | transloco" (onClick)="directory.reload()" />
+        </header>
+        @if (directory.isLoading()) {
+        <span role="status">{{ "common.loading" | transloco }}</span>
+        } @else if (directory.error()) {
+        <p-message severity="error">{{ "importExport.migration.error" | transloco }}</p-message>
+        } @else { @for (job of directory.value()?.jobs; track job.id) {
+        <a class="transfer-link" routerLink="/import-export/migration" [queryParams]="{ job: job.id }">
+            <i class="pi transfer-icon" [class.pi-box]="job.direction === 'export'" [class.pi-upload]="job.direction === 'import'" aria-hidden="true"></i>
+            <span>
+                <strong>{{ ("importExport.migration." + job.direction) | transloco }}</strong>
+                <small>{{ date(job.created_at) }} @if(job.sites && job.sites.length) { · {{ job.sites[0].domain }} @if(job.sites.length > 1) { +{{ job.sites.length - 1 }} } }</small>
+                @if (job.status === 'ready') {
+                <small>{{ "importExport.migration.expiry" | transloco: { time: date(job.expires_at) } }}</small>
+                }
+            </span>
+            <p-tag [value]="('importExport.migration.status.' + job.status) | transloco" [severity]="job.status === 'failed' || job.status === 'partial' ? 'warn' : 'secondary'" />
+            <i class="pi pi-angle-right" aria-hidden="true"></i>
+        </a>
+        } @empty { <small>{{ "importExport.activity.empty" | transloco }}</small> } }
+    </section>
+    } @if (site() && (!team() || filter() !== 'migration')) {
+    <app-imports [historyOnly]="true" />
+    } @else if (!team()) {
+    <p-message severity="secondary">{{ "importExport.activity.permission" | transloco }}</p-message>
+    }
+</div>
