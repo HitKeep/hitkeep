@@ -48,6 +48,8 @@ type TenantStoreManager struct {
 	dataPlaneEnabled   bool
 	dataPlaneOptionSet bool
 
+	backupRevision uint64 // protected by shared.lifecycleMu
+
 	// recentSyncs suppresses repeated mirror syncs on the ingest path;
 	// explicit SyncSite calls bypass it and force a refresh.
 	recentSyncs *ttlcache.Cache[siteSyncKey, struct{}]
@@ -140,6 +142,15 @@ func (m *TenantStoreManager) Shared() *Store {
 
 // Control returns the control-plane store (hitkeep.db).
 func (m *TenantStoreManager) Control() *Store { return m.shared }
+
+// BackupRevision changes when a site can disappear from an analytics
+// catalog independently of the control snapshot. Even a move out and back
+// invalidates the copy. Never hold lifecycleMu during an export.
+func (m *TenantStoreManager) BackupRevision() uint64 {
+	m.shared.lifecycleMu.Lock()
+	defer m.shared.lifecycleMu.Unlock()
+	return m.backupRevision
+}
 
 // TenantDataPlaneEnabled reports whether analytics routing uses the split
 // tenant data plane for this process.
@@ -381,6 +392,7 @@ func (m *TenantStoreManager) deleteSite(ctx context.Context, siteID uuid.UUID) e
 	}
 
 	if analyticsStore != m.shared {
+		m.backupRevision++
 		if err := analyticsStore.DeleteSite(ctx, siteID); err != nil {
 			return fmt.Errorf("delete tenant analytics site %s: %w", siteID, err)
 		}
@@ -410,6 +422,7 @@ func (m *TenantStoreManager) deleteSiteWithWebhookEvent(ctx context.Context, sit
 		return nil, err
 	}
 	if analyticsStore != m.shared {
+		m.backupRevision++
 		if err := analyticsStore.DeleteSite(ctx, siteID); err != nil {
 			return nil, fmt.Errorf("delete tenant analytics site %s: %w", siteID, err)
 		}
@@ -434,6 +447,7 @@ func (m *TenantStoreManager) ResetSiteStats(ctx context.Context, siteID uuid.UUI
 		return m.shared.ResetSiteStats(ctx, siteID)
 	}
 
+	m.backupRevision++
 	result, err := analyticsStore.resetSiteAnalyticsMeasurements(ctx, siteID)
 	if err != nil {
 		return result, fmt.Errorf("reset tenant analytics stats for site %s: %w", siteID, err)
@@ -563,6 +577,7 @@ func (m *TenantStoreManager) transferSite(ctx context.Context, siteID, destinati
 	if err := m.finishSiteTransferCleanup(ctx, siteID); err != nil {
 		return err
 	}
+	m.backupRevision++
 	if err := m.moveSiteAnalytics(ctx, site, sourceTenantID, destinationTenantID, auditEntries); err != nil {
 		return err
 	}

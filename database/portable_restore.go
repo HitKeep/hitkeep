@@ -38,6 +38,7 @@ func (m *TenantStoreManager) RestorePortableSite(ctx context.Context, team, acto
 	id := uuid.New()
 	root := filepath.Join(stage, site.ID.String())
 	if dest != control {
+		m.backupRevision++
 		tables, err := listScopedCopyTables(ctx, dest.db, dest.db, "site_id", "sites", siteExtraEdges)
 		if err != nil {
 			return uuid.Nil, err

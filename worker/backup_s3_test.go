@@ -3,9 +3,13 @@ package worker
 import (
 	"database/sql"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
@@ -57,13 +61,18 @@ func TestBackupS3BundledExtensions(t *testing.T) {
 				t.Fatal(err)
 			}
 			destination := "s3://" + bucket + "/" + prefix + "/" + mode
-			worker := &BackupWorker{s3Config: config}
-			ids, err := worker.exportDatabase(t.Context(), store, destination, control)
-			if err != nil {
-				t.Fatalf("%v: %v", err, errors.Unwrap(err))
+			worker := &BackupWorker{tenantMgr: mgr, s3Config: config}
+			var exportTenants func([]uuid.UUID) error
+			if control {
+				exportTenants = func(ids []uuid.UUID) error {
+					if len(ids) == 0 {
+						t.Fatal("no tenants in control snapshot")
+					}
+					return nil
+				}
 			}
-			if control && len(ids) == 0 {
-				t.Fatal("no tenants in control snapshot")
+			if err := worker.exportDatabase(t.Context(), store, destination, exportTenants); err != nil {
+				t.Fatalf("%v: %v", err, errors.Unwrap(err))
 			}
 			restored := database.NewStore(filepath.Join(t.TempDir(), "restored.db"))
 			if err := restored.Connect(); err != nil {
@@ -86,5 +95,56 @@ func TestBackupS3BundledExtensions(t *testing.T) {
 				t.Fatalf("restored value = %d, want 42", value)
 			}
 		})
+	}
+}
+
+func TestBackupRejectsCrossCatalogChangeBeforePublishingControl(t *testing.T) {
+	ctx := t.Context()
+	control := newTestStore(t)
+	mgr := newTestTenantMgr(t, control)
+	siteID := seedSite(t, ctx, control, 365)
+	destinationID := uuid.New()
+	if _, err := control.DB().ExecContext(ctx,
+		"INSERT INTO tenants (id, name, is_default, created_at) VALUES (?, 'Backup tenant', FALSE, now())", destinationID); err != nil {
+		t.Fatal(err)
+	}
+	sourceID, err := control.GetSiteTenantID(ctx, siteID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var requests atomic.Int64
+	endpoint := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer endpoint.Close()
+	worker := &BackupWorker{tenantMgr: mgr, s3Config: &S3Config{
+		AccessKeyID: "hitkeep-test", SecretAccessKey: "hitkeep-test-only",
+		Region: "us-east-1", Endpoint: strings.TrimPrefix(endpoint.URL, "http://"), URLStyle: "path",
+	}}
+
+	// Move the site after the control transaction has pinned its original owner.
+	err = worker.exportDatabase(ctx, control, "s3://hitkeep-test/control", func([]uuid.UUID) error {
+		return mgr.TransferSite(ctx, siteID, destinationID,
+			database.AuditEntryParams{TeamID: sourceID, Action: "site.transferred_out", TargetType: "site", TargetID: siteID.String(), Outcome: "success"},
+			database.AuditEntryParams{TeamID: destinationID, Action: "site.transferred_in", TargetType: "site", TargetID: siteID.String(), Outcome: "success"},
+		)
+	})
+	if stage, ok := errors.AsType[*backupStageError](err); !ok || stage.stage != "site_layout_changed" {
+		t.Fatalf("expected backup rejection after transfer, got %v: %v", err, errors.Unwrap(err))
+	}
+	if requests.Load() != 0 {
+		t.Fatal("control snapshot reached S3 before transfer validation")
+	}
+
+	local := t.TempDir()
+	err = worker.exportDatabase(ctx, control, local, func([]uuid.UUID) error {
+		return mgr.DeleteSite(ctx, siteID)
+	})
+	if stage, ok := errors.AsType[*backupStageError](err); !ok || stage.stage != "site_layout_changed" {
+		t.Fatalf("expected backup rejection after deletion, got %v: %v", err, errors.Unwrap(err))
+	}
+	if files, err := os.ReadDir(local); err != nil || len(files) > 0 {
+		t.Fatalf("unexpected control snapshot files: %v, %v", files, err)
 	}
 }

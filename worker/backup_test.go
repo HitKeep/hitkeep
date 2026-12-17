@@ -206,22 +206,33 @@ func TestBackupDisabledWhenPathEmpty(t *testing.T) {
 }
 
 func TestBackupPrunesOldLocalSnapshots(t *testing.T) {
-	dir := t.TempDir()
-	for _, name := range []string{"2026-01-01T000000Z", "2026-01-02T000000Z", "2026-01-03T000000Z", "notes"} {
-		if err := os.Mkdir(filepath.Join(dir, name), 0o700); err != nil {
-			t.Fatal(err)
+	root := t.TempDir()
+	dirs := []string{"shared", "tenants/" + uuid.NewString()}
+	for _, dir := range dirs {
+		for _, name := range []string{"2026-01-01T000000Z", "2026-01-02T000000Z", "2026-01-03T000000Z", "notes"} {
+			if err := os.MkdirAll(filepath.Join(root, dir, name), 0o700); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
-	w := &BackupWorker{retentionCount: 2}
-	w.pruneLocalSnapshots(t.Context(), dir)
-	entries, err := os.ReadDir(dir)
-	if err != nil || len(entries) != 3 || entries[0].Name() != "2026-01-02T000000Z" || entries[2].Name() != "notes" {
-		t.Fatalf("unexpected snapshots after pruning: %v, %v", entries, err)
+	// Simulate a failure after publishing a tenant but before publishing shared.
+	if err := os.Mkdir(filepath.Join(root, dirs[1], "2026-01-02T120000Z"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	w := &BackupWorker{backupPath: root, retentionCount: 2}
+	w.pruneLocalSnapshots(t.Context(), dirs)
+	for _, dir := range dirs {
+		entries, err := os.ReadDir(filepath.Join(root, dir))
+		if err != nil || len(entries) != 3 || entries[0].Name() != "2026-01-02T000000Z" || entries[1].Name() != "2026-01-03T000000Z" || entries[2].Name() != "notes" {
+			t.Fatalf("unexpected snapshots in %s after pruning: %v, %v", dir, entries, err)
+		}
 	}
 	w.retentionCount = 0
-	w.pruneLocalSnapshots(t.Context(), dir)
-	if _, err := os.Stat(filepath.Join(dir, "2026-01-03T000000Z")); err != nil {
-		t.Fatalf("lost the newest restore point: %v", err)
+	w.pruneLocalSnapshots(t.Context(), dirs)
+	for _, dir := range dirs {
+		if _, err := os.Stat(filepath.Join(root, dir, "2026-01-03T000000Z")); err != nil {
+			t.Fatalf("lost the newest restore point: %v", err)
+		}
 	}
 }
 
