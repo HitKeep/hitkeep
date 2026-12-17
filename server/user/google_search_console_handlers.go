@@ -283,6 +283,9 @@ func (h *handler) handleMapGoogleSearchConsoleSiteProperty() http.HandlerFunc {
 			http.Error(w, "Could not load Google Search Console site mapping", http.StatusInternalServerError)
 			return
 		}
+		if resp.SyncStatus == nil && h.ctx.TenantStores != nil {
+			h.ctx.TenantStores.WakeGoogleSearchConsole()
+		}
 		shared.WriteJSON(r.Context(), w, http.StatusOK, resp)
 	}
 }
@@ -544,6 +547,9 @@ func (h *handler) completeGoogleSearchConsoleConnection(w http.ResponseWriter, r
 		shared.LoggerFromContext(r.Context()).Error("Failed to store Google Search Console connection", "category", searchconsole.ClassifyError(err), "team_id", teamID)
 		h.googleSearchConsoleCallbackFailure(w, r, state, http.StatusInternalServerError, "Could not store Google Search Console connection")
 		return false
+	}
+	if h.ctx.TenantStores != nil {
+		h.ctx.TenantStores.WakeGoogleSearchConsole()
 	}
 	return true
 }

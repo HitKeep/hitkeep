@@ -55,6 +55,7 @@ type TenantStoreManager struct {
 
 	// HTTP and scheduled workers share the same manager.
 	searchConsoleImports sync.Map // mapping revision -> struct{}
+	searchConsoleWake    chan struct{}
 
 	defaultID uuid.UUID
 
@@ -98,13 +99,14 @@ func WithTenantDataPlane(enabled bool) TenantStoreManagerOption {
 // It resolves and caches the default tenant ID from the shared database.
 func NewTenantStoreManager(shared *Store, basePath string, opts ...TenantStoreManagerOption) *TenantStoreManager {
 	mgr := &TenantStoreManager{
-		shared:          shared,
-		basePath:        basePath,
-		logger:          shared.logger,
-		stores:          make(map[uuid.UUID]*Store),
-		attachedAliases: make(map[uuid.UUID]string),
-		recentSyncs:     ttlcache.New[siteSyncKey, struct{}](siteSyncMemoSize, siteSyncMemoTTL),
-		fatalErrors:     make(chan error, 1),
+		shared:            shared,
+		basePath:          basePath,
+		logger:            shared.logger,
+		stores:            make(map[uuid.UUID]*Store),
+		attachedAliases:   make(map[uuid.UUID]string),
+		recentSyncs:       ttlcache.New[siteSyncKey, struct{}](siteSyncMemoSize, siteSyncMemoTTL),
+		fatalErrors:       make(chan error, 1),
+		searchConsoleWake: make(chan struct{}, 1),
 	}
 	for _, opt := range opts {
 		opt(mgr)

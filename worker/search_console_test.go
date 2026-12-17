@@ -58,6 +58,23 @@ func TestSearchConsoleSyncWorkerRunDueFailureUsesStructuredDiagnostics(t *testin
 	}
 }
 
+// Drain bounded turns against the local fake without real network pacing.
+// Never let a pending generation loop without a durable continuation.
+func drainScheduledSearchConsole(ctx context.Context, w *SearchConsoleSyncWorker, siteID uuid.UUID) error {
+	w.wait = nil
+	for range 90 {
+		if err := w.ImportSite(ctx, siteID); err != nil {
+			return err
+		}
+		select {
+		case <-w.tenantMgr.GoogleSearchConsoleWake():
+		default:
+			return nil
+		}
+	}
+	return errors.New("scheduled import exceeded the 90-day window")
+}
+
 func TestSearchConsoleSyncWorkerInitialSyncImportsRecentFinalizedRows(t *testing.T) {
 	ctx := context.Background()
 	fixture := newSearchConsoleWorkerFixture(t, "gsc-worker@test.dev", "gsc-worker.example.com")
@@ -75,12 +92,12 @@ func TestSearchConsoleSyncWorkerInitialSyncImportsRecentFinalizedRows(t *testing
 	worker := NewSearchConsoleSyncWorker(fixture.tenantMgr, source)
 	worker.now = func() time.Time { return time.Date(2026, 5, 5, 12, 0, 0, 0, time.UTC) }
 
-	if err := worker.ImportSite(ctx, fixture.site.ID); err != nil {
+	if err := drainScheduledSearchConsole(ctx, worker, fixture.site.ID); err != nil {
 		t.Fatalf("import site: %v", err)
 	}
 	requireInitialSearchConsoleQuery(t, source, fixture.propertyURI)
 	requireSearchConsoleImportedClicks(t, fixture.tenantMgr, fixture.site.ID, 10)
-	requireSearchConsoleSucceededState(t, fixture.shared, fixture.site.ID, "2026-02-03", "2026-05-03")
+	requireSearchConsoleSucceededState(t, fixture.shared, fixture.site.ID, "2026-02-02", "2026-05-02")
 	if state, err := fixture.shared.GetGoogleSearchConsoleSyncState(ctx, fixture.site.ID); err != nil || state.TotalsBackfilledPropertyURI != fixture.propertyURI {
 		t.Fatalf("expected the first sync to record its property as backfilled, got state=%+v err=%v", state, err)
 	}
@@ -116,11 +133,17 @@ func TestSearchConsoleSyncWorkerReplacementStartsFreshHistory(t *testing.T) {
 	if err := worker.ImportSiteRevision(ctx, f.site.ID, old.Revision); !errors.Is(err, database.ErrGoogleSearchConsoleMappingChanged) || len(source.queries) != 0 {
 		t.Fatalf("stale candidate imported replacement: %v", err)
 	}
-	if summary, err := worker.RunDue(ctx, 1); err != nil || summary.Succeeded != 1 {
+	worker.wait = nil
+	if summary, err := worker.RunDue(ctx, 1); err != nil || summary.Attempted != 1 {
 		t.Fatalf("replacement did not run: %+v, %v", summary, err)
 	}
-	requireInitialSearchConsoleQuery(t, source, replacement)
-	requireSearchConsoleSucceededState(t, f.shared, f.site.ID, "2026-02-03", "2026-05-03")
+	if len(source.queries) != 8 || source.queries[0].Query.SiteURL != replacement {
+		t.Fatalf("unexpected replacement queries: %d", len(source.queries))
+	}
+	state, err := f.shared.GetGoogleSearchConsoleSyncState(ctx, f.site.ID)
+	if err != nil || state == nil || state.State != "pending" || state.ImportedStartDate != nil {
+		t.Fatalf("replacement inherited old history: %+v, %v", state, err)
+	}
 }
 
 func TestSearchConsoleSyncWorkerRejectsLateProviderResults(t *testing.T) {
@@ -151,7 +174,10 @@ func TestSearchConsoleSyncWorkerRejectsLateProviderResults(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			day := searchConsoleRecentWindow(now).End
+			_, day, err := searchconsole.FinalWebDates(now, database.SearchConsoleScopeOverall)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if err := tenant.ReplaceSearchConsoleFacts(ctx, database.SearchConsoleFactScope{
 				SiteID: f.site.ID, PropertyURI: f.propertyURI, StartDate: day, EndDate: day,
 			}, []database.SearchConsoleFactInput{{Date: day, Query: "previous", Clicks: 7}}); err != nil {
@@ -567,6 +593,9 @@ func TestSearchConsoleSyncWorkerRecurringSyncRechecksRecentCompletedDays(t *test
 	ctx := context.Background()
 	fixture := newSearchConsoleWorkerFixture(t, "gsc-recurring@test.dev", "gsc-recurring.example.com")
 	defer fixture.shared.Close()
+	if err := fixture.shared.SetSiteRetentionDaysSystem(ctx, fixture.site.ID, 11, true); err != nil {
+		t.Fatal(err)
+	}
 	lastSuccess := time.Date(2026, 5, 4, 2, 0, 0, 0, time.UTC)
 	importedStart := time.Date(2026, 2, 3, 0, 0, 0, 0, time.UTC)
 	importedEnd := time.Date(2026, 5, 2, 0, 0, 0, 0, time.UTC)
@@ -585,16 +614,24 @@ func TestSearchConsoleSyncWorkerRecurringSyncRechecksRecentCompletedDays(t *test
 	worker := NewSearchConsoleSyncWorker(fixture.tenantMgr, source)
 	worker.now = func() time.Time { return time.Date(2026, 5, 5, 12, 0, 0, 0, time.UTC) }
 
-	if err := worker.ImportSite(ctx, fixture.site.ID); err != nil {
+	if err := drainScheduledSearchConsole(ctx, worker, fixture.site.ID); err != nil {
 		t.Fatalf("import site: %v", err)
 	}
-	if len(source.queries) != 21 {
-		t.Fatalf("expected three requests for each of seven daily recurring windows, got %d queries", len(source.queries))
+	// An old successful v1 state does not establish v2 coverage.
+	if len(source.queries) != 9*8 {
+		t.Fatalf("expected all nine retained days to be backfilled, got %d queries", len(source.queries))
+	}
+	source.queries = nil
+	if err := drainScheduledSearchConsole(ctx, worker, fixture.site.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(source.queries) != 56 {
+		t.Fatalf("expected eight requests per recent day, got %d", len(source.queries))
 	}
 	firstQuery := source.queries[0].Query
 	lastQuery := source.queries[len(source.queries)-1].Query
-	if firstQuery.StartDate.Format(time.DateOnly) != "2026-05-03" || firstQuery.EndDate.Format(time.DateOnly) != "2026-05-03" ||
-		lastQuery.StartDate.Format(time.DateOnly) != "2026-04-27" || lastQuery.EndDate.Format(time.DateOnly) != "2026-04-27" {
+	if firstQuery.StartDate.Format(time.DateOnly) != "2026-05-02" || firstQuery.EndDate.Format(time.DateOnly) != "2026-05-02" ||
+		lastQuery.StartDate.Format(time.DateOnly) != "2026-04-26" || lastQuery.EndDate.Format(time.DateOnly) != "2026-04-26" {
 		t.Fatalf("expected newest-first daily recheck window, got first=%s to %s last=%s to %s",
 			firstQuery.StartDate.Format(time.DateOnly), firstQuery.EndDate.Format(time.DateOnly),
 			lastQuery.StartDate.Format(time.DateOnly), lastQuery.EndDate.Format(time.DateOnly))
@@ -605,6 +642,9 @@ func TestSearchConsoleSyncWorkerManualSyncBackfillsAnonymizedClicks(t *testing.T
 	ctx := context.Background()
 	fixture := newSearchConsoleWorkerFixture(t, "gsc-anonymized@test.dev", "gsc-anonymized.example.com")
 	defer fixture.shared.Close()
+	if err := fixture.shared.SetSiteRetentionDaysSystem(ctx, fixture.site.ID, 12, true); err != nil {
+		t.Fatal(err)
+	}
 	lastSuccess := time.Date(2026, 5, 4, 12, 0, 0, 0, time.UTC)
 	if err := fixture.shared.UpsertGoogleSearchConsoleSyncState(ctx, database.GoogleSearchConsoleSyncStateInput{
 		SiteID: fixture.site.ID, TeamID: fixture.teamID, State: "pending", Manual: true, LastSuccessAt: &lastSuccess,
@@ -617,7 +657,7 @@ func TestSearchConsoleSyncWorkerManualSyncBackfillsAnonymizedClicks(t *testing.T
 	}
 	// Every click came from anonymized searches, so the named query has none.
 	// The date is outside the seven-day recurring window.
-	date := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
+	date := time.Date(2026, 4, 25, 0, 0, 0, 0, time.UTC)
 	page := "https://gsc-anonymized.example.com/landing"
 	detail := searchconsole.SearchAnalyticsRow{
 		Date: date, Query: "visible query", Page: page, Country: "USA", Device: "DESKTOP",
@@ -636,8 +676,8 @@ func TestSearchConsoleSyncWorkerManualSyncBackfillsAnonymizedClicks(t *testing.T
 	total.Clicks, total.Impressions, total.CTR, total.Position = 6, 100, 0.06, 12
 	// Every search on this day was anonymized, so the old import stored nothing.
 	anonymousOnly := total
-	anonymousOnly.Date, anonymousOnly.Clicks = time.Date(2026, 3, 15, 0, 0, 0, 0, time.UTC), 4
-	// Days before March 15 have no traffic, but still get completion checkpoints.
+	anonymousOnly.Date, anonymousOnly.Clicks = time.Date(2026, 4, 24, 0, 0, 0, 0, time.UTC), 4
+	// Days before April 24 have no traffic, but still get completion checkpoints.
 	source := &fakeSearchConsoleSource{
 		rows:   []searchconsole.SearchAnalyticsRow{detail},
 		totals: []searchconsole.SearchAnalyticsRow{total, anonymousOnly},
@@ -645,13 +685,17 @@ func TestSearchConsoleSyncWorkerManualSyncBackfillsAnonymizedClicks(t *testing.T
 	worker := NewSearchConsoleSyncWorker(fixture.tenantMgr, source)
 	worker.now = func() time.Time { return time.Date(2026, 5, 5, 12, 0, 0, 0, time.UTC) }
 
-	if err := worker.ImportSite(ctx, fixture.site.ID); err != nil {
+	if err := drainScheduledSearchConsole(ctx, worker, fixture.site.ID); err != nil {
 		t.Fatalf("manual sync: %v", err)
 	}
-	if len(source.queries) != 270 {
-		t.Fatalf("expected the seven-day window plus 83 backfilled days, got %d queries", len(source.queries))
+	if len(source.queries) != 10*8 {
+		t.Fatalf("expected the seven-day window plus three backfilled days, got %d queries", len(source.queries))
 	}
-	params := api.SearchConsoleReportParams{SiteID: fixture.site.ID, PropertyURI: fixture.propertyURI, Start: date, End: date}
+	mapping, err := fixture.shared.GetGoogleSearchConsoleSiteMapping(ctx, fixture.site.ID)
+	if err != nil || mapping == nil {
+		t.Fatalf("mapping: %+v, %v", mapping, err)
+	}
+	params := api.SearchConsoleReportParams{SiteID: fixture.site.ID, PropertyURI: fixture.propertyURI, MappingRevision: mapping.Revision, Start: date, End: date}
 	overview, err := tenantStore.GetSearchConsoleOverview(ctx, params)
 	if err != nil {
 		t.Fatalf("get overview: %v", err)
@@ -695,10 +739,10 @@ func TestSearchConsoleSyncWorkerManualSyncBackfillsAnonymizedClicks(t *testing.T
 		t.Fatalf("request another manual sync: %v", err)
 	}
 	source.queries = nil
-	if err := worker.ImportSite(ctx, fixture.site.ID); err != nil {
+	if err := drainScheduledSearchConsole(ctx, worker, fixture.site.ID); err != nil {
 		t.Fatalf("second manual sync: %v", err)
 	}
-	if len(source.queries) != 21 {
+	if len(source.queries) != 56 {
 		t.Fatalf("expected only the seven-day window after backfill, got %d queries", len(source.queries))
 	}
 }
@@ -707,9 +751,12 @@ func TestSearchConsoleSyncWorkerInitialSyncResumesAfterFailure(t *testing.T) {
 	ctx := context.Background()
 	fixture := newSearchConsoleWorkerFixture(t, "gsc-resume@test.dev", "gsc-resume.example.com")
 	defer fixture.shared.Close()
-	// One row of traffic on every day of the initial range, 2026-02-03 to 2026-05-03.
+	if err := fixture.shared.SetSiteRetentionDaysSystem(ctx, fixture.site.ID, 12, true); err != nil {
+		t.Fatal(err)
+	}
+	// One row of traffic on every day of the initial range, 2026-04-23 to 2026-05-02.
 	var rows []searchconsole.SearchAnalyticsRow
-	for day := time.Date(2026, 2, 3, 0, 0, 0, 0, time.UTC); !day.After(time.Date(2026, 5, 3, 0, 0, 0, 0, time.UTC)); day = day.AddDate(0, 0, 1) {
+	for day := time.Date(2026, 4, 23, 0, 0, 0, 0, time.UTC); !day.After(time.Date(2026, 5, 2, 0, 0, 0, 0, time.UTC)); day = day.AddDate(0, 0, 1) {
 		rows = append(rows, searchconsole.SearchAnalyticsRow{
 			Date: day, Query: "q", Page: "https://gsc-resume.example.com/", Country: "USA", Device: "DESKTOP",
 			Clicks: 1, Impressions: 10, DataState: searchconsole.DataStateFinal,
@@ -717,61 +764,64 @@ func TestSearchConsoleSyncWorkerInitialSyncResumesAfterFailure(t *testing.T) {
 	}
 	source := &fakeSearchConsoleSource{
 		rows:      rows,
-		errOnDate: map[string]error{"2026-04-01": searchconsole.ClassifiedError(searchconsole.CategoryGoogleUnavailable, errors.New("unavailable"))},
+		errOnDate: map[string]error{"2026-04-25": searchconsole.ClassifiedError(searchconsole.CategoryGoogleUnavailable, errors.New("unavailable"))},
 	}
 	worker := NewSearchConsoleSyncWorker(fixture.tenantMgr, source)
 	worker.now = func() time.Time { return time.Date(2026, 5, 5, 12, 0, 0, 0, time.UTC) }
 
-	if err := worker.ImportSite(ctx, fixture.site.ID); err == nil {
-		t.Fatal("expected the first sync to fail on 2026-04-01")
+	if err := drainScheduledSearchConsole(ctx, worker, fixture.site.ID); err == nil {
+		t.Fatal("expected the first sync to fail on 2026-04-25")
 	}
-	// 2026-05-03 back to 2026-04-02 committed before the failure.
+	// 2026-05-02 back to 2026-04-26 staged before the failure.
 	source.errOnDate = nil
+	worker.now = func() time.Time { return time.Date(2026, 5, 5, 14, 0, 0, 0, time.UTC) }
 	source.queries = nil
-	if err := worker.ImportSite(ctx, fixture.site.ID); err != nil {
+	if err := drainScheduledSearchConsole(ctx, worker, fixture.site.ID); err != nil {
 		t.Fatalf("retry first sync: %v", err)
 	}
-	// The retry fetches the seven recent days and the 58 older days that never
-	// committed, not the 25 older days that did.
-	if len(source.queries) != 65*3 {
+	// Completed v2 cells, including recent dates, survive a retry.
+	if len(source.queries) != 3*8 {
 		t.Fatalf("expected the retry to skip committed days, got %d queries", len(source.queries))
 	}
-	requireSearchConsoleImportedClicks(t, fixture.tenantMgr, fixture.site.ID, 90)
-	requireSearchConsoleSucceededState(t, fixture.shared, fixture.site.ID, "2026-02-03", "2026-05-03")
+	requireSearchConsoleImportedClicks(t, fixture.tenantMgr, fixture.site.ID, 10)
+	requireSearchConsoleSucceededState(t, fixture.shared, fixture.site.ID, "2026-04-23", "2026-05-02")
 }
 
 func TestSearchConsoleSyncWorkerInitialSyncResumesEmptyDaysAfterFailure(t *testing.T) {
 	ctx := t.Context()
 	fixture := newSearchConsoleWorkerFixture(t, "gsc-empty-resume@test.dev", "gsc-empty-resume.example.com")
 	defer fixture.shared.Close()
+	if err := fixture.shared.SetSiteRetentionDaysSystem(ctx, fixture.site.ID, 12, true); err != nil {
+		t.Fatal(err)
+	}
 	source := &fakeSearchConsoleSource{
 		rows: []searchconsole.SearchAnalyticsRow{{
-			Date: time.Date(2026, 2, 3, 0, 0, 0, 0, time.UTC), Query: "q",
+			Date: time.Date(2026, 4, 23, 0, 0, 0, 0, time.UTC), Query: "q",
 			Page: "https://gsc-empty-resume.example.com/", Country: "USA", Device: "DESKTOP",
 			Clicks: 1, Impressions: 10, DataState: searchconsole.DataStateFinal,
 		}},
-		errOnDate: map[string]error{"2026-04-01": context.DeadlineExceeded},
+		errOnDate: map[string]error{"2026-04-25": context.DeadlineExceeded},
 	}
 	worker := NewSearchConsoleSyncWorker(fixture.tenantMgr, source)
 	worker.now = func() time.Time { return time.Date(2026, 5, 5, 12, 0, 0, 0, time.UTC) }
-	if err := worker.ImportSite(ctx, fixture.site.ID); !errors.Is(err, context.DeadlineExceeded) {
+	if err := drainScheduledSearchConsole(ctx, worker, fixture.site.ID); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("expected first sync to time out, got %v", err)
 	}
 
-	// Empty days through April 2 committed before the timeout. Retrying one
+	// Empty days through April 26 staged before the timeout. Retrying one
 	// of those older days must not prevent reaching the oldest day's traffic.
-	source.errOnDate = map[string]error{"2026-04-02": errors.New("completed empty day was fetched again")}
+	source.errOnDate = map[string]error{"2026-04-26": errors.New("completed empty day was fetched again")}
 	source.queries = nil
 	worker = NewSearchConsoleSyncWorker(fixture.tenantMgr, source)
-	worker.now = func() time.Time { return time.Date(2026, 5, 5, 12, 0, 0, 0, time.UTC) }
-	if err := worker.ImportSite(ctx, fixture.site.ID); err != nil {
+	worker.now = func() time.Time { return time.Date(2026, 5, 5, 14, 0, 0, 0, time.UTC) }
+	if err := drainScheduledSearchConsole(ctx, worker, fixture.site.ID); err != nil {
 		t.Fatalf("resume past completed empty days: %v", err)
 	}
-	if len(source.queries) != 65*3 {
-		t.Fatalf("expected seven recent days plus 58 unfinished days, got %d queries", len(source.queries))
+	if len(source.queries) != 3*8 {
+		t.Fatalf("expected only three unfinished days, got %d queries", len(source.queries))
 	}
 	requireSearchConsoleImportedClicks(t, fixture.tenantMgr, fixture.site.ID, 1)
-	requireSearchConsoleSucceededState(t, fixture.shared, fixture.site.ID, "2026-02-03", "2026-05-03")
+	requireSearchConsoleSucceededState(t, fixture.shared, fixture.site.ID, "2026-04-23", "2026-05-02")
 }
 
 func TestSearchConsoleSyncWorkerRunDueImportsReadySitesAndContinuesAfterFailure(t *testing.T) {
@@ -824,7 +874,11 @@ func TestSearchConsoleSyncWorkerRunDueImportsReadySitesAndContinuesAfterFailure(
 			failing.propertyURI: searchconsole.ClassifiedError(searchconsole.CategoryGoogleUnavailable, errors.New("temporary Google outage")),
 		},
 	}
+	if err := first.shared.SetSiteRetentionDaysSystem(ctx, first.site.ID, 3, true); err != nil {
+		t.Fatal(err)
+	}
 	worker := NewSearchConsoleSyncWorker(first.tenantMgr, source)
+	worker.wait = nil
 	worker.now = func() time.Time { return time.Date(2026, 5, 5, 12, 0, 0, 0, time.UTC) }
 
 	summary, err := worker.RunDue(ctx, 25)
@@ -1001,17 +1055,17 @@ func initialSearchConsoleRows() []searchconsole.SearchAnalyticsRow {
 
 func requireInitialSearchConsoleQuery(t *testing.T, source *fakeSearchConsoleSource, propertyURI string) {
 	t.Helper()
-	if len(source.queries) != 270 {
-		t.Fatalf("expected three requests for each of 90 daily windows, got %d queries", len(source.queries))
+	if len(source.queries) != 720 {
+		t.Fatalf("expected eight requests for each of 90 daily windows, got %d queries", len(source.queries))
 	}
-	// Each day's requests run concurrently, so they may arrive in any order.
+	// Verify the eight final Web datasets including standalone appearance.
 	var dimensionSets []string
-	for _, q := range source.queries[:3] {
+	for _, q := range source.queries[:8] {
 		dimensionSets = append(dimensionSets, strings.Join(q.Query.Dimensions, ","))
 	}
 	slices.Sort(dimensionSets)
-	if got := strings.Join(dimensionSets, " | "); got != "date,country,device | date,page | date,query,page,country,device" {
-		t.Fatalf("expected query rows plus page and audience totals, got %s", got)
+	if got := strings.Join(dimensionSets, " | "); got != "date | date,country | date,country,device | date,device | date,page | date,query | date,query,page,country,device | searchAppearance" {
+		t.Fatalf("expected every final Web dataset, got %s", got)
 	}
 	query := source.queries[0]
 	if query.Token.RefreshToken != "refresh-token" {
@@ -1021,8 +1075,8 @@ func requireInitialSearchConsoleQuery(t *testing.T, source *fakeSearchConsoleSou
 		t.Fatalf("expected mapped property URI %q, got %q", propertyURI, query.Query.SiteURL)
 	}
 	lastQuery := source.queries[len(source.queries)-1].Query
-	if query.Query.StartDate.Format(time.DateOnly) != "2026-05-03" || query.Query.EndDate.Format(time.DateOnly) != "2026-05-03" ||
-		lastQuery.StartDate.Format(time.DateOnly) != "2026-02-03" || lastQuery.EndDate.Format(time.DateOnly) != "2026-02-03" {
+	if query.Query.StartDate.Format(time.DateOnly) != "2026-05-02" || query.Query.EndDate.Format(time.DateOnly) != "2026-05-02" ||
+		lastQuery.StartDate.Format(time.DateOnly) != "2026-02-02" || lastQuery.EndDate.Format(time.DateOnly) != "2026-02-02" {
 		t.Fatalf("expected newest-first finalized daily windows, got first=%s to %s last=%s to %s",
 			query.Query.StartDate.Format(time.DateOnly), query.Query.EndDate.Format(time.DateOnly),
 			lastQuery.StartDate.Format(time.DateOnly), lastQuery.EndDate.Format(time.DateOnly))
@@ -1044,7 +1098,7 @@ func requireSearchConsoleImportedClicks(t *testing.T, tenantMgr *database.Tenant
 		t.Fatalf("get mapping: %v", err)
 	}
 	overview, err := tenantStore.GetSearchConsoleOverview(ctx, api.SearchConsoleReportParams{
-		SiteID: siteID, PropertyURI: mapping.PropertyURI,
+		SiteID: siteID, PropertyURI: mapping.PropertyURI, MappingRevision: mapping.Revision,
 		Start: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), End: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC),
 	})
 	if err != nil {
@@ -1087,7 +1141,7 @@ func requireSearchConsoleImportAudit(t *testing.T, shared *database.Store, teamI
 	if entries[0].Outcome != "success" || entries[0].TargetType != "site" || entries[0].TargetID != siteID.String() {
 		t.Fatalf("unexpected sync import audit entry: %+v", entries[0])
 	}
-	if !strings.Contains(entries[0].Details, "imported_rows=6") || strings.Contains(entries[0].Details, "hitkeep analytics") || strings.Contains(entries[0].Details, "privacy analytics") {
+	if !strings.Contains(entries[0].Details, "imported_rows=14") || strings.Contains(entries[0].Details, "hitkeep analytics") || strings.Contains(entries[0].Details, "privacy analytics") {
 		t.Fatalf("expected aggregate import audit without query payloads, got %q", entries[0].Details)
 	}
 }
@@ -1104,7 +1158,7 @@ func requireSearchConsolePreparedAudit(t *testing.T, shared *database.Store, tea
 	if entries[0].Outcome != "success" || entries[0].TargetType != "site" || entries[0].TargetID != siteID.String() {
 		t.Fatalf("unexpected sync import prepared audit entry: %+v", entries[0])
 	}
-	if !strings.Contains(entries[0].Details, "prepared_rows=6") || strings.Contains(entries[0].Details, "hitkeep analytics") || strings.Contains(entries[0].Details, "privacy analytics") {
+	if !strings.Contains(entries[0].Details, "prepared_rows=14") || strings.Contains(entries[0].Details, "hitkeep analytics") || strings.Contains(entries[0].Details, "privacy analytics") {
 		t.Fatalf("expected aggregate prepared audit without query payloads, got %q", entries[0].Details)
 	}
 }
@@ -1219,9 +1273,18 @@ func (f *fakeSearchConsoleSource) QuerySearchAnalytics(ctx context.Context, toke
 	if !byQuery && f.totals != nil {
 		rows = f.totals
 	}
+	if slices.Contains(query.Dimensions, "searchAppearance") {
+		return nil, nil
+	}
+	query.Metadata.AggregationType = "byProperty"
+	if slices.Contains(query.Dimensions, "page") {
+		query.Metadata.AggregationType = "byPage"
+	}
 	filtered := searchConsoleRowsInQueryRange(rows, query)
 	for i := range filtered {
 		clearUngroupedSearchConsoleDimensions(&filtered[i], query.Dimensions)
+		filtered[i].AggregationType = query.Metadata.AggregationType
+		filtered[i].PositionAvailable = filtered[i].Position > 0
 	}
 	return filtered, nil
 }

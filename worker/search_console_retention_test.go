@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -34,57 +35,58 @@ func TestSearchConsoleRetentionLimitsSyncAndReopensExpiredDays(t *testing.T) {
 	run := func(oldest, wantDays int) {
 		t.Helper()
 		source.queries = nil
-		if err := syncer.ImportSite(ctx, f.site.ID); err != nil {
+		if err := drainScheduledSearchConsole(ctx, syncer, f.site.ID); err != nil {
 			t.Fatal(err)
 		}
-		if len(source.queries) != 3*wantDays {
+		if len(source.queries) != 8*wantDays {
 			t.Fatalf("got %d requests, want %d days", len(source.queries), wantDays)
 		}
 		for _, q := range source.queries {
-			if q.Query.StartDate.Before(day(oldest)) || q.Query.EndDate.After(day(2)) {
+			if q.Query.StartDate.Before(day(oldest)) || q.Query.EndDate.After(day(3)) {
 				t.Fatalf("outside retained range: %+v", q.Query)
 			}
 		}
-		requireSearchConsoleSucceededState(t, f.shared, f.site.ID, day(oldest).Format(time.DateOnly), day(2).Format(time.DateOnly))
+		requireSearchConsoleSucceededState(t, f.shared, f.site.ID, day(oldest).Format(time.DateOnly), day(3).Format(time.DateOnly))
 	}
+	mapping, err := f.shared.GetGoogleSearchConsoleSiteMapping(ctx, f.site.ID)
+	if err != nil || mapping == nil {
+		t.Fatalf("read current grant: %v", err)
+	}
+	key := database.SearchConsoleV2Key{SiteID: f.site.ID, PropertyURI: f.propertyURI, Revision: mapping.Revision, Scope: database.SearchConsoleScopeOverall}
 	checkCoverage := func(wantDays int) {
 		t.Helper()
-		days, err := tenant.ListSearchConsoleAudienceTotalsDays(ctx, f.site.ID, f.propertyURI, day(90), day(2))
-		if err != nil || len(days) != wantDays {
+		days, err := tenant.SearchConsoleV2Coverage(ctx, key, day(90), day(3))
+		if err != nil || len(days) != 8*wantDays {
 			t.Fatalf("completed days=%v want=%d err=%v", days, wantDays, err)
 		}
 	}
 	setDays(12)
-	run(12, 11)
-	checkCoverage(11)
+	run(12, 10)
+	checkCoverage(10)
 	setDays(7)
-	run(7, 6) // The recurring window normally starts eight days ago.
+	run(7, 5) // The recurring window normally starts nine days ago.
 	dir := t.TempDir()
 	w := NewRetentionWorker(f.tenantMgr, dir, 365, nil)
 	file := filepath.Join(dir, "expired.parquet")
 	if err := w.archiveAndPrune(ctx, tenant.DB(), f.site.ID, database.RetentionCutoff(now, 7), file); err != nil {
 		t.Fatal(err)
 	}
-	checkCoverage(6)
-	mapping, err := f.shared.GetGoogleSearchConsoleSiteMapping(ctx, f.site.ID)
-	if err != nil || mapping == nil {
-		t.Fatalf("read current grant: %v", err)
-	}
+	checkCoverage(5)
 	var valid bool
 	if err := tenant.DB().QueryRowContext(ctx, `
-		SELECT count(*) = 5 AND bool_and(mapping_revision IS NOT DISTINCT FROM ? AND replaced_at IS NOT NULL)
-			AND count(*) FILTER (WHERE web_fact_count = 0) = 4
-			AND sum(web_fact_count) = (SELECT count(*) FROM read_parquet(?) WHERE _source = 'search_console_facts')
-		FROM read_parquet(?) WHERE _source = 'search_console_totals_days'
-	`, mapping.Revision, file, file).Scan(&valid); err != nil || !valid {
+		SELECT count(DISTINCT date) = 5 AND bool_and(mapping_revision IS NOT DISTINCT FROM ? AND published_at IS NOT NULL)
+			AND count(DISTINCT (date, dataset)) = 40
+			AND count(*) FILTER (WHERE row_count > 0) = 7
+		FROM read_parquet(?) WHERE _source = 'search_console_v2'
+	`, mapping.Revision, file).Scan(&valid); err != nil || !valid {
 		t.Fatalf("missing Web checkpoint identity or incorrect fact counts: %v", err)
 	}
 
 	// An earlier property-level marker cannot hide expired facts or empty
-	// checkpoints after an extension. Keep one already completed empty day.
+	// checkpoints after an extension. A v1 empty day must be rechecked.
 	setDays(12)
 	if err := tenant.ReplaceSearchConsoleFacts(ctx, database.SearchConsoleFactScope{
-		SiteID: f.site.ID, PropertyURI: f.propertyURI, StartDate: day(9), EndDate: day(9), TotalsComplete: true,
+		SiteID: f.site.ID, PropertyURI: f.propertyURI, StartDate: day(11), EndDate: day(11), TotalsComplete: true,
 	}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -95,14 +97,9 @@ func TestSearchConsoleRetentionLimitsSyncAndReopensExpiredDays(t *testing.T) {
 		t.Fatal(err)
 	}
 	run(12, 10)
-	for _, q := range source.queries {
-		if q.Query.StartDate.Equal(day(9)) {
-			t.Fatal("repeated a retained empty day")
-		}
-	}
-	checkCoverage(11)
+	checkCoverage(10)
 	var clicks int
-	if err := tenant.DB().QueryRowContext(ctx, "SELECT sum(clicks) FROM search_console_facts WHERE site_id = ? AND date = ? AND query <> ''", f.site.ID, day(10)).Scan(&clicks); err != nil || clicks != 4 {
+	if err := tenant.DB().QueryRowContext(ctx, "SELECT sum(clicks) FROM search_console_v2_facts WHERE site_id = ? AND date = ? AND dataset = 'detail'", f.site.ID, day(10)).Scan(&clicks); err != nil || clicks != 4 {
 		t.Fatalf("missing restored day: clicks=%d err=%v", clicks, err)
 	}
 }
@@ -114,7 +111,7 @@ func TestSearchConsoleRetentionDropsLateDay(t *testing.T) {
 	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
 	source := &delayedSearchConsoleSource{started: make(chan struct{}), release: make(chan struct{})}
 	source.rows = []searchconsole.SearchAnalyticsRow{{
-		Date: searchConsoleRecentWindow(now).End, Query: "late", Clicks: 1, Impressions: 2, DataState: searchconsole.DataStateFinal,
+		Date: searchConsoleDate(now.AddDate(0, 0, -3)), Query: "late", Clicks: 1, Impressions: 2, DataState: searchconsole.DataStateFinal,
 	}}
 	w := NewSearchConsoleSyncWorker(f.tenantMgr, source)
 	w.now = func() time.Time { return now }
@@ -129,11 +126,11 @@ func TestSearchConsoleRetentionDropsLateDay(t *testing.T) {
 		t.Fatal(err)
 	}
 	close(source.release)
-	if err := <-done; err != nil {
+	if err := <-done; !errors.Is(err, database.ErrSearchConsoleV2Stale) {
 		t.Fatal(err)
 	}
 	// With no eligible finalized dates, even the next sync must be local.
-	if err := w.ImportSite(ctx, f.site.ID); err != nil || len(source.queries) != 3 {
+	if err := w.ImportSite(ctx, f.site.ID); err != nil || len(source.queries) != 1 {
 		t.Fatalf("requests=%d err=%v", len(source.queries), err)
 	}
 	state, err := f.shared.GetGoogleSearchConsoleSyncState(ctx, f.site.ID)
@@ -148,6 +145,7 @@ func TestSearchConsoleRetentionDropsLateDay(t *testing.T) {
 	if err := tenant.DB().QueryRowContext(ctx, `
 		SELECT NOT EXISTS (SELECT 1 FROM search_console_facts WHERE site_id = $1)
 			AND NOT EXISTS (SELECT 1 FROM search_console_totals_days WHERE site_id = $1)
+			AND NOT EXISTS (SELECT 1 FROM search_console_v2_cells WHERE site_id = $1)
 	`, f.site.ID).Scan(&empty); err != nil || !empty {
 		t.Fatalf("stored expired facts or empty checkpoint: %v", err)
 	}
