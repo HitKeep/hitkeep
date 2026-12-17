@@ -1,6 +1,6 @@
 <app-page-frame>
     @let team = scope(); @if (team || needsAccess()) { @let connection = currentStatus(); @let busy = refreshing() ? 'load' : pending();
-    <div class="flex max-w-4xl min-w-0 flex-col gap-4 wrap-anywhere">
+    <div class="flex max-w-4xl min-w-0 flex-col gap-4 wrap-anywhere max-sm:[&_app-report-export_button]:min-h-11 max-sm:[&_app-report-export_button]:min-w-11">
         <app-settings-card titleId="dataforseo-heading" iconSrc="icons/brands/dataforseo.png" [title]="'integration.dataforseo.connection' | transloco" [subtitle]="team?.name ?? ''">
             <div settings-card-header class="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 max-sm:w-full max-sm:justify-between">
                 @if (team) {
@@ -332,7 +332,7 @@
                     }
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         @if (result) {
-                        <app-report-export [label]="'common.reportExport.top' | transloco" [disabled]="!!busy" (local)="exportCitations($event)" />
+                        <app-report-export [compact]="true" [label]="'common.reportExport.top' | transloco" [disabled]="!!busy" (local)="exportCitations($event)" />
                         } @else {
                         <span class="text-xs text-muted-color">{{ 'integration.dataforseo.citations.estimateShort' | transloco: { cost: usd().format(0.101) } }}</span>
                         }
@@ -362,7 +362,7 @@
         <app-settings-card titleId="dataforseo-history-heading" icon="pi pi-history" [title]="'integration.dataforseo.history.title' | transloco" [subtitle]="'integration.dataforseo.history.subtitle' | transloco: { domain: site.domain }">
             <div settings-card-header class="flex min-w-0 flex-wrap items-center gap-2">
                 @if (history()?.snapshots?.length) {
-                <app-report-export [label]="'common.reportExport.top' | transloco" [disabled]="historyLoading()" (local)="exportHistory($event)" />
+                <app-report-export [compact]="true" [label]="'common.reportExport.top' | transloco" [disabled]="historyLoading()" (local)="exportHistory($event)" />
                 }
                 <button pButton type="button" class="min-h-11" severity="secondary" [outlined]="true" [loading]="historyLoading()" (click)="retryHistory()">{{ 'common.actions.refresh' | transloco }}</button>
             </div>
@@ -418,7 +418,7 @@
         @if (savedPrompts().length) {
         <app-settings-card titleId="dataforseo-prompts-heading" icon="pi pi-comments" [title]="'integration.dataforseo.prompts.title' | transloco" [subtitle]="'integration.dataforseo.prompts.subtitle' | transloco: { domain: site.domain }">
             <div settings-card-header class="flex min-w-0 flex-wrap items-center gap-2">
-                <app-report-export [label]="'common.reportExport.top' | transloco" [disabled]="historyLoading()" (local)="exportPrompts($event)" />
+                <app-report-export [compact]="true" [label]="'common.reportExport.top' | transloco" [disabled]="historyLoading()" (local)="exportPrompts($event)" />
             </div>
             <div settings-card-body class="flex min-w-0 flex-col gap-3 text-sm leading-relaxed">
                 <ul class="m-0 list-none divide-y divide-surface-200 dark:divide-surface-700 p-0" data-testid="dataforseo-prompts-list">

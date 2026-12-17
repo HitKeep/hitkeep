@@ -1,5 +1,5 @@
 <div class="grid min-w-0 gap-4 sm:grid-cols-2 sm:items-end">
-    <div class="grid min-w-0 gap-2">
+    <div class="grid min-w-0 grid-cols-1 gap-2">
         <label for="dataforseo-market-select" class="font-medium">{{ 'integration.dataforseo.markets.label' | transloco }}</label>
         <p-select
             inputId="dataforseo-market-select"
@@ -15,7 +15,7 @@
             [filterPlaceholder]="'integration.dataforseo.markets.search' | transloco"
             [emptyFilterMessage]="'integration.dataforseo.markets.empty' | transloco"
             appendTo="body"
-            class="w-full"
+            class="w-full min-w-0"
             [disabled]="busy() || !options().length"
         />
     </div>
