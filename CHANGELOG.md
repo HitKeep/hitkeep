@@ -2,6 +2,20 @@
 
 ## 2.22.0 (2026-12-17)
 
+### Highlights
+
+- Find prompts that cite your pages in ChatGPT and Google AI Overviews. DataForSEO shows a cost estimate before each paid check. Reading saved results in HitKeep, Ask AI or MCP is free of lookup charges.
+- Compare Google AI clicks with landing sessions in [Search Console](https://github.com/HitKeep/hitkeep/issues/261), import GA4 history with read-only access and see the baseline behind traffic alerts.
+- Transfer sites between instances, export DuckDB archives and install with Nix or NixOS.
+
+### Before upgrading
+
+- Back up your data and keep your existing `HITKEEP_JWT_SECRET`.
+- [Webhooks](https://github.com/HitKeep/hitkeep/issues/260) now send event-specific snapshots. Check `api_version` and `type` to handle retries of older payloads.
+- [Required team SSO](https://github.com/HitKeep/hitkeep/issues/226) needs a verified OIDC provider and email domains. Members have seven days to switch.
+
+Thanks to @caniko for [NixOS support](https://github.com/HitKeep/hitkeep/pull/542) and [site-specific AI fetch setup](https://github.com/HitKeep/hitkeep/pull/543), @pierre-b for recommending safe-mjml and @mrchypark for the Fosite backport. We adopted [Blacksmith](https://github.com/HitKeep/hitkeep/pull/546) for database and browser tests on internal PRs.
+
 ## What's Changed
 * chore(deps): bump distroless/cc-debian13 from `46bae19` to `1472269` in the docker group by @dependabot[bot] in https://github.com/HitKeep/hitkeep/pull/537
 * feat: streamline sign-in and redesign analytics emails by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/540
