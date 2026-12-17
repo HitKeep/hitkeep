@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-02T12:31:36.457924Z",
+  "generated_at": "2026-12-16T08:57:41.716363432Z",
   "sources": {
     "ai_robots_txt": "https://raw.githubusercontent.com/ai-robots-txt/ai.robots.txt/main/robots.json",
     "crawler_user_agents": "https://raw.githubusercontent.com/monperrus/crawler-user-agents/master/crawler-user-agents.json",
@@ -539,8 +539,10 @@
       "family": "Claude-Agent",
       "category": "ai_agent",
       "respects_robots_txt": "unclear",
+      "url": "https://support.claude.com/en/articles/18234133-how-do-anthropic-hosted-browsers-identify-themselves-when-they-browse-the-web-on-a-user-s-behalf",
       "sources": [
-        "ai_robots_txt"
+        "ai_robots_txt",
+        "device_detector_bots"
       ]
     },
     {
@@ -997,6 +999,16 @@
       ]
     },
     {
+      "token": "freeserpaibot",
+      "name": "FreeSerpAIBot",
+      "family": "FreeSerpAIBot",
+      "category": "ai_search_indexer",
+      "respects_robots_txt": "unclear",
+      "sources": [
+        "ai_robots_txt"
+      ]
+    },
+    {
       "token": "friendlycrawler",
       "name": "FriendlyCrawler",
       "family": "Unknown",
@@ -1078,8 +1090,10 @@
       "family": "Google-Agent",
       "category": "ai_agent",
       "respects_robots_txt": "yes",
+      "url": "https://developers.google.com/crawling/docs/crawlers-fetchers/google-user-triggered-fetchers#google-agent",
       "sources": [
-        "ai_robots_txt"
+        "ai_robots_txt",
+        "device_detector_bots"
       ]
     },
     {
@@ -1135,8 +1149,10 @@
       "family": "Google-GeminiNotebook",
       "category": "ai_assistant",
       "respects_robots_txt": "unclear",
+      "url": "https://developers.google.com/crawling/docs/crawlers-fetchers/google-user-triggered-fetchers#gemini-notebook",
       "sources": [
-        "ai_robots_txt"
+        "ai_robots_txt",
+        "crawler_user_agents"
       ]
     },
     {
@@ -1572,7 +1588,8 @@
       "respects_robots_txt": "unclear",
       "url": "https://keenable.ai/",
       "sources": [
-        "ai_robots_txt"
+        "ai_robots_txt",
+        "crawler_user_agents"
       ]
     },
     {
@@ -2004,7 +2021,8 @@
       "respects_robots_txt": "unclear",
       "url": "https://openai.com",
       "sources": [
-        "ai_robots_txt"
+        "ai_robots_txt",
+        "crawler_user_agents"
       ]
     },
     {
@@ -2466,6 +2484,28 @@
       ]
     },
     {
+      "token": "sofya-user",
+      "name": "Sofya-User",
+      "family": "Sofya",
+      "category": "ai_agent",
+      "respects_robots_txt": "yes",
+      "url": "https://sofya.co",
+      "sources": [
+        "ai_robots_txt"
+      ]
+    },
+    {
+      "token": "sofyabot",
+      "name": "SofyaBot",
+      "family": "Sofya",
+      "category": "ai_agent",
+      "respects_robots_txt": "yes",
+      "url": "https://sofya.co",
+      "sources": [
+        "ai_robots_txt"
+      ]
+    },
+    {
       "token": "spawning-ai",
       "name": "Spawning-AI",
       "family": "Spawning-AI",
@@ -2474,6 +2514,17 @@
       "url": "https://datadome.co/bots/spawning-bot/",
       "sources": [
         "crawler_user_agents"
+      ]
+    },
+    {
+      "token": "sunrisetranscriptionreach",
+      "name": "SunriseTranscriptionReach",
+      "family": "Sunrise Transcription",
+      "category": "ai_training_crawler",
+      "respects_robots_txt": "unclear",
+      "url": "https://www.sunrisetranscription.com/",
+      "sources": [
+        "ai_robots_txt"
       ]
     },
     {
@@ -2674,8 +2725,8 @@
     },
     {
       "token": "webzio-extended",
-      "name": "Webzio-Extended",
-      "family": "Webzio-Extended",
+      "name": "webzio-extended",
+      "family": "webzio-extended",
       "category": "ai_training_crawler",
       "respects_robots_txt": "unclear",
       "url": "https://docs.webz.io/reference/how-it-works-video",
