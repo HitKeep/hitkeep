@@ -24,12 +24,14 @@ let
       && lib.hasSuffix ".tgz" pkg.resolved && lib.hasPrefix "sha512-" pkg.integrity)
       "Unsupported npm dependency: ${name}";
     { inherit (pkg) version resolved integrity; };
+  index = builtins.toJSON {
+    lockfileVersion = 3;
+    packages = builtins.mapAttrs tarball (removeAttrs lock.packages [ "" ]);
+  };
   npmDeps = fetchNpmDeps {
-    name = "hitkeep-npm-deps";
-    src = writeTextDir "package-lock.json" (builtins.toJSON {
-      lockfileVersion = 3;
-      packages = builtins.mapAttrs tarball (removeAttrs lock.packages [ "" ]);
-    });
+    # Invalidate the fixed-output cache for dependency changes only.
+    name = "hitkeep-npm-deps-${builtins.hashString "sha256" index}";
+    src = writeTextDir "package-lock.json" index;
     hash = "sha256-xqPeDHqIaUg9xw3fkY6yFNKcZd0pflqnyEidRKckELA=";
   };
 in

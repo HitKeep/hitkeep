@@ -25,6 +25,7 @@ in
 buildGoModule {
   pname = "hitkeep";
   inherit version tags;
+  passthru = { inherit (dashboard) npmDeps; };
   src = lib.fileset.toSource {
     root = ../.;
     fileset = lib.fileset.difference ../. (lib.fileset.unions [
