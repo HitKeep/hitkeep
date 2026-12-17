@@ -1123,11 +1123,14 @@ async function captureImportScreenshots(page, record, attempt) {
     });
     await attempt("imports-plausible-zip-review", async () => {
         const previousRange = await page.evaluate(() => localStorage.getItem("hitkeep.reportRange"));
-        const site = await page.evaluate(async (domain) => {
-            const response = await fetch("/api/sites", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domain }) });
-            if (!response.ok) throw new Error(`Create synthetic import site: ${response.status}`);
-            return response.json();
-        }, `shop-${Date.now().toString(36)}.test`);
+        const site = await page.evaluate(
+            async (domain) => {
+                const response = await fetch("/api/sites", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ domain }) });
+                if (!response.ok) throw new Error(`Create synthetic import site: ${response.status}`);
+                return response.json();
+            },
+            `shop-${Date.now().toString(36)}.test`
+        );
         try {
             const fixtureDir = resolve("tests/fixtures/imports/plausible");
             const files = readdirSync(fixtureDir, { recursive: true }).filter((file) => file.endsWith(".csv"));
@@ -1157,14 +1160,17 @@ async function captureImportScreenshots(page, record, attempt) {
             await page.evaluate((range) => (range === null ? localStorage.removeItem("hitkeep.reportRange") : localStorage.setItem("hitkeep.reportRange", range)), previousRange);
             await selectSiteByDomain(page);
             const imports = await screenshotData(page, `/api/sites/${site.id}/imports`);
-            await page.evaluate(async ({ siteId, imports }) => {
-                for (const job of imports.imports || []) {
-                    const response = await fetch(`/api/sites/${siteId}/imports/${job.id}`, { method: "DELETE" });
-                    if (!response.ok) throw new Error(`Cleanup synthetic import: ${response.status}`);
-                }
-                const deleted = await fetch(`/api/sites/${siteId}`, { method: "DELETE" });
-                if (!deleted.ok) throw new Error(`Cleanup synthetic import site: ${deleted.status}`);
-            }, { siteId: site.id, imports });
+            await page.evaluate(
+                async ({ siteId, imports }) => {
+                    for (const job of imports.imports || []) {
+                        const response = await fetch(`/api/sites/${siteId}/imports/${job.id}`, { method: "DELETE" });
+                        if (!response.ok) throw new Error(`Cleanup synthetic import: ${response.status}`);
+                    }
+                    const deleted = await fetch(`/api/sites/${siteId}`, { method: "DELETE" });
+                    if (!deleted.ok) throw new Error(`Cleanup synthetic import site: ${deleted.status}`);
+                },
+                { siteId: site.id, imports }
+            );
         }
     });
 }
