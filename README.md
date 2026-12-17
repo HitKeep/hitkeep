@@ -60,14 +60,14 @@ docker compose up -d
 
 Open [http://localhost:8080](http://localhost:8080) to create your first account. Keep `.env` private and retain the same secret across restarts. Before exposing publicly, review the [Docker Compose guide](https://hitkeep.com/guides/installation/docker-compose/), [backups](https://hitkeep.com/guides/data/backups-and-restore/), and [configuration reference](https://hitkeep.com/reference/configuration/).
 
-### Homebrew on Apple silicon Macs and x86_64 Linux
+### Homebrew on Apple silicon Macs and Linux (x86_64 or ARM64)
 
 ```bash
 brew install HitKeep/hitkeep/hitkeep
 hitkeep --version
 ```
 
-Follow the [Homebrew guide](https://hitkeep.com/guides/installation/homebrew/) to configure and run HitKeep as a service. On Linux ARM64, use Docker or a native binary from [GitHub Releases](https://github.com/HitKeep/hitkeep/releases) ([binary guide](https://hitkeep.com/guides/installation/binary/)).
+Follow the [Homebrew guide](https://hitkeep.com/guides/installation/homebrew/) to configure and run HitKeep as a service. Linux users can also download a native binary from [GitHub Releases](https://github.com/HitKeep/hitkeep/releases) ([binary guide](https://hitkeep.com/guides/installation/binary/)).
 
 ### Nix and NixOS
 
