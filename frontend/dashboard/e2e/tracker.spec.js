@@ -5,6 +5,11 @@ const TRACKER_FIXTURE_DIR = path.resolve(__dirname, "../../../tests/fixtures/tra
 const TRACKER_SCRIPT_PATH = path.resolve(__dirname, "../dist/dashboard/browser/hk.js");
 
 test.beforeEach(async ({ context }) => {
+    // The local fixture simulates a visitor. core.spec.ts verifies WebDriver traffic is ignored.
+    await context.addInitScript(() => {
+        if (location.hostname === "lvh.me") Object.defineProperty(navigator, "webdriver", { value: false });
+    });
+
     await context.route("**/ingest", async (route) => {
         await route.fulfill({ status: 204, body: "" });
     });
