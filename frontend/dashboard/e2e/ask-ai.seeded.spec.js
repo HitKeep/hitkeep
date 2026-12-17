@@ -88,7 +88,7 @@ test("ask ai answers with a chart, page link, and export action", async ({ page 
 
     const exportResponse = page.waitForResponse((response) => postedSiteId !== "" && response.url().includes(`/api/sites/${postedSiteId}/takeout?format=json`) && response.ok());
     const exportDownload = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Download export" }).click();
+    await page.getByRole("button", { name: "Download entire site (json, unfiltered)" }).click();
     const [download] = await Promise.all([exportDownload, exportResponse]);
     expect(download.suggestedFilename().toLowerCase()).toContain(".json");
     await expect(page.getByText("Export download started.")).toBeVisible();

@@ -89,6 +89,8 @@
                             type="button"
                             role="tab"
                             class="metric-card-group__tab"
+                            [id]="tabId(group.id, tabCard.id)"
+                            [attr.aria-controls]="idPrefix + '-panel-' + group.id"
                             [class.metric-card-group__tab--active]="selected"
                             [attr.data-testid]="'metric-card-tab-' + group.id + '-' + tabCard.id"
                             [attr.aria-selected]="selected"
@@ -116,7 +118,7 @@
                     }
                 </div>
                 } @if (card) {
-                <div class="metric-card-group__body" [attr.role]="hasTabs ? 'tabpanel' : null">
+                <div class="metric-card-group__body" [attr.role]="hasTabs ? 'tabpanel' : null" [attr.id]="hasTabs ? idPrefix + '-panel-' + group.id : null" [attr.aria-labelledby]="hasTabs ? tabId(group.id, card.id) : null">
                     @if (card.body) {
                     <ng-container [ngTemplateOutlet]="card.body" />
                     } @else {

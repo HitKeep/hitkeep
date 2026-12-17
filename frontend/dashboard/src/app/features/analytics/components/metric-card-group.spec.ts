@@ -75,9 +75,21 @@ describe('MetricCardGroup', () => {
         fixture.detectChanges();
 
         expect(fixture.debugElement.queryAll(By.css('p-card')).length).toBe(1);
-        expect(fixture.debugElement.queryAll(By.css('[role="tab"]')).length).toBe(2);
+        const tabs = fixture.debugElement.queryAll(By.css('[role="tab"]')).map((tab) => tab.nativeElement as HTMLButtonElement);
+        const panel = fixture.nativeElement.querySelector('[role="tabpanel"]') as HTMLElement;
+        expect(tabs).toHaveLength(2);
         expect(fixture.nativeElement.textContent).toContain('Location');
         expect(fixture.nativeElement.textContent).toContain('Countries');
+        expect(panel.id).toBeTruthy();
+        expect(tabs[0].id).not.toBe(tabs[1].id);
+        expect(tabs.map((tab) => tab.getAttribute('aria-controls'))).toEqual([panel.id, panel.id]);
+        expect(panel.getAttribute('aria-labelledby')).toBe(tabs[0].id);
+
+        tabs[1].click();
+        fixture.detectChanges();
+        expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+        expect(panel.getAttribute('aria-labelledby')).toBe(tabs[1].id);
+        expect(panel.textContent).toContain('Berlin');
     });
 
     it('renders uniform underline tabs for 4+ card groups and reveals the overflow menu when narrow', async () => {

@@ -283,8 +283,9 @@ async function openImportedEventReport(page, domain) {
     const eventActivity = page.locator("p-card").filter({ hasText: "Event activity" }).first();
     await expect(eventActivity).toContainText("Total events");
     await expect(eventActivity).not.toContainText("No event data");
-    await expect(page.getByRole("heading", { name: "Content" })).toBeVisible();
-    await expect(page.getByText("Top pages", { exact: true })).toBeVisible();
+    const content = page.getByTestId("metric-card-group-content");
+    await expect(content.getByRole("heading", { name: "Top pages", exact: true })).toBeVisible();
+    await expect(content.getByText("/pricing", { exact: true })).toBeVisible();
 }
 
 async function selectOverflowRange(page, label) {

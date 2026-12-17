@@ -230,7 +230,7 @@ async function collectMetricCardGroupState(page) {
                 title: card.querySelector(".metric-card-group__title")?.textContent?.trim() || "",
                 height: Math.round(rect.height),
                 width: Math.round(rect.width),
-                tabCount: card.querySelectorAll("p-tab").length,
+                tabCount: card.querySelectorAll('[role="tab"]').length,
                 scrollFrameCount: scrollFrames.length,
                 chainedScrollFrameCount: scrollFrames.filter((frame) => getComputedStyle(frame).overscrollBehaviorY === "auto").length,
                 scrollableCount: scrollableShells.length,

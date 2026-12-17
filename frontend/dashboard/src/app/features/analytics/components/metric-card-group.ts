@@ -26,6 +26,7 @@ import { MetricList, MetricListItem } from './metric-list';
 export type MetricCardSpan = 2 | 3 | 4 | 6;
 
 const VALID_CARD_SPANS: readonly MetricCardSpan[] = [2, 3, 4, 6];
+let nextMetricCardGroupID = 0;
 
 function normalizeSpan(value: number | undefined, minSpan: MetricCardSpan, fallback: MetricCardSpan): MetricCardSpan {
     const candidate = VALID_CARD_SPANS.includes(value as MetricCardSpan) ? (value as MetricCardSpan) : fallback;
@@ -128,6 +129,7 @@ export class MetricCardGroup {
     private layoutSaveRequest?: Subscription;
     private resizeCleanup?: () => void;
 
+    protected readonly idPrefix = `metric-card-group-${nextMetricCardGroupID++}`;
     protected readonly orderSaveError = signal(false);
     protected readonly exportDenied = signal(false);
     protected readonly orderAnnouncement = signal('');
@@ -393,6 +395,10 @@ export class MetricCardGroup {
         return group.label;
     }
 
+    protected tabId(groupId: string, cardId: string): string {
+        return `${this.idPrefix}-tab-${groupId}-${cardId}`;
+    }
+
     protected activeCardValue(group: MetricCardGroupTab): string {
         const requested = this.requestedCards()[group.id];
         if (requested && group.cards.some((card) => card.id === requested)) {
@@ -424,7 +430,7 @@ export class MetricCardGroup {
         this.requestedCards.update((cards) => ({ ...cards, [groupId]: cardId }));
         if (scrollIntoView) {
             queueMicrotask(() => {
-                const tab = this.document.querySelector<HTMLElement>(`[data-testid="metric-card-tab-${groupId}-${cardId}"]`);
+                const tab = this.document.getElementById(this.tabId(groupId, cardId));
                 tab?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
             });
         }
@@ -617,7 +623,7 @@ export class MetricCardGroup {
         if (!nextCard) return;
         this.setActiveCard(group.id, nextCard.id, true);
         queueMicrotask(() => {
-            const tab = this.document.querySelector<HTMLElement>(`[data-testid="metric-card-tab-${group.id}-${nextCard.id}"]`);
+            const tab = this.document.getElementById(this.tabId(group.id, nextCard.id));
             tab?.focus();
         });
     }
