@@ -308,7 +308,8 @@ jobs:
     # ci-group: go-race
     needs: changes
     if: needs.changes.outputs.go_race_shards != '[]'
-    runs-on: ubuntu-latest
+    # Keep forks, scheduled checks and release jobs on GitHub runners.
+    runs-on: ${{ matrix.shard == 'database' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && 'blacksmith-4vcpu-ubuntu-2604' || 'ubuntu-latest' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -468,7 +469,8 @@ jobs:
     # ci-group: frontend-e2e
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
-    runs-on: ubuntu-latest
+    # Keep forks, scheduled checks and release jobs on GitHub runners.
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && 'blacksmith-4vcpu-ubuntu-2604' || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
