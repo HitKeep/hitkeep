@@ -54,13 +54,16 @@ func (s *Store) GetLiveSite(ctx context.Context, siteID legacyuuid.UUID) (api.Si
 	if err != nil {
 		return api.Site{}, legacyuuid.Nil, fmt.Errorf("resolve site ownership: %w", err)
 	}
+	if TeamSSOBlocked(ctx, teamID) {
+		return api.Site{}, legacyuuid.Nil, ErrSiteAccessDenied
+	}
 	return site, teamID, nil
 }
 
 // GetSiteRoleForTenant resolves current consent-team authority independently of
 // the dashboard selection and runtime caches.
 func (s *Store) GetSiteRoleForTenant(ctx context.Context, userID, siteID, tenantID uuid.UUID) (auth.SiteRole, error) {
-	if userID == uuid.Nil() || siteID == uuid.Nil() || tenantID == uuid.Nil() {
+	if userID == uuid.Nil() || siteID == uuid.Nil() || tenantID == uuid.Nil() || TeamSSOBlocked(ctx, legacyuuid.UUID(tenantID)) {
 		return "", ErrSiteAccessDenied
 	}
 	var explicit sql.NullString
@@ -86,7 +89,7 @@ type SiteBinding struct {
 // ListSiteBindings reads only the requested sites. The caller still applies its
 // protocol's scope and consent checks to each role.
 func (s *Store) ListSiteBindings(ctx context.Context, userID, tenantID uuid.UUID, siteIDs []uuid.UUID) ([]SiteBinding, error) {
-	if userID == uuid.Nil() || tenantID == uuid.Nil() || len(siteIDs) == 0 {
+	if userID == uuid.Nil() || tenantID == uuid.Nil() || len(siteIDs) == 0 || TeamSSOBlocked(ctx, legacyuuid.UUID(tenantID)) {
 		return nil, nil
 	}
 	ids := make([]duckdb.UUID, len(siteIDs))

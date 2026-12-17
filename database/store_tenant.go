@@ -108,6 +108,10 @@ func (s *Store) GetDefaultTenantID(ctx context.Context) (uuid.UUID, error) {
 // short-TTL cache with singleflight collapsing concurrent misses; writers of
 // the site↔tenant mapping must call invalidateSiteTenantID.
 func (s *Store) GetSiteTenantID(ctx context.Context, siteID uuid.UUID) (uuid.UUID, error) {
+	if HasSSORestrictions(ctx) && s.tenantID == uuid.Nil {
+		_, tenantID, err := s.GetLiveSite(ctx, siteID)
+		return tenantID, err
+	}
 	if tenantID, ok := s.getCachedSiteTenantID(siteID); ok {
 		return tenantID, nil
 	}
@@ -167,6 +171,9 @@ func (s *Store) querySiteTenantID(ctx context.Context, siteID uuid.UUID) (uuid.U
 }
 
 func (s *Store) IsTenantMember(ctx context.Context, tenantID, userID uuid.UUID) (bool, error) {
+	if TeamSSOBlocked(ctx, tenantID) {
+		return false, nil
+	}
 	var count int
 	if err := s.db.QueryRowContext(ctx,
 		`SELECT COUNT(*)
@@ -186,6 +193,9 @@ func (s *Store) GetTenantRole(ctx context.Context, tenantID, userID uuid.UUID) (
 }
 
 func getTenantRole(ctx context.Context, q tenantRowQueryer, tenantID, userID uuid.UUID) (string, error) {
+	if TeamSSOBlocked(ctx, tenantID) {
+		return "", ErrSSORequired
+	}
 	var role string
 	err := q.QueryRowContext(ctx,
 		`SELECT tm.role
@@ -272,6 +282,7 @@ func (s *Store) ListUserTeams(ctx context.Context, userID uuid.UUID) ([]api.Team
 		if err := rows.Scan(&team.ID, &team.Name, &team.LogoURL, &team.Role, &team.CreatedAt); err != nil {
 			return nil, uuid.Nil, fmt.Errorf("could not scan team: %w", err)
 		}
+		team.SSORequired = TeamSSOBlocked(ctx, team.ID)
 		teams = append(teams, team)
 	}
 	if err := rows.Err(); err != nil {

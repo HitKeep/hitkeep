@@ -153,6 +153,9 @@ func (h *handler) hydrateTeamSummaries(r *http.Request, teams []api.Team) []api.
 	limits := h.ctx.Limits()
 	isOperator := limits.BypassesCloudLimits(r.Context(), actorID)
 	for idx, team := range enriched {
+		if team.SSORequired {
+			continue
+		}
 		if isOperator && team.Role == database.TenantRoleOwner {
 			enriched[idx].Entitlements = operatorTeamEntitlements()
 			enriched[idx].Plan = operatorTeamPlan()
@@ -359,6 +362,9 @@ func (h *handler) handleSetActiveTeam() http.HandlerFunc {
 			return
 		}
 
+		if !shared.CheckAgentTeam(w, r, teamID) {
+			return
+		}
 		if err := h.ctx.Store.SetActiveTenantID(r.Context(), userID, teamID); err != nil {
 			if errors.Is(err, database.ErrTenantMembershipRequired) {
 				http.Error(w, "Access denied", http.StatusForbidden)

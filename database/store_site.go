@@ -296,7 +296,7 @@ func (s *Store) GetSitesByTeam(ctx context.Context, userID uuid.UUID) ([]api.Tea
 			return nil, err
 		}
 		idx, ok := indexByTeam[tenantID]
-		if !ok {
+		if !ok || TeamSSOBlocked(ctx, tenantID) {
 			continue
 		}
 		if !canManageByTeam[tenantID] && !hasDirectAccess {
@@ -363,6 +363,9 @@ func (s *Store) getSitesForTenant(ctx context.Context, userID, tenantID, default
 }
 
 func (s *Store) ListSitesForTenant(ctx context.Context, tenantID uuid.UUID) ([]api.Site, error) {
+	if TeamSSOBlocked(ctx, tenantID) {
+		return nil, ErrSSORequired
+	}
 	defaultTenantID, err := s.GetDefaultTenantID(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("could not resolve default tenant: %w", err)
@@ -591,8 +594,8 @@ func (s *Store) UpsertSiteMirror(ctx context.Context, site *api.Site) error {
 
 func (s *Store) ListAllSites(ctx context.Context) ([]api.Site, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT s.id, s.user_id, s.domain, s.created_at, COALESCE(u.email, '') AS owner_email
-		 FROM sites s
+		`SELECT s.id, s.user_id, s.domain, s.created_at, COALESCE(u.email, '') AS owner_email, t.id
+		 `+siteOwnership+`
 		 LEFT JOIN users u ON u.id = s.user_id
 		 ORDER BY s.created_at DESC`,
 	)
@@ -604,10 +607,13 @@ func (s *Store) ListAllSites(ctx context.Context) ([]api.Site, error) {
 	sites := []api.Site{}
 	for rows.Next() {
 		var site api.Site
-		if err := rows.Scan(&site.ID, &site.UserID, &site.Domain, &site.CreatedAt, &site.OwnerEmail); err != nil {
+		var teamID uuid.UUID
+		if err := rows.Scan(&site.ID, &site.UserID, &site.Domain, &site.CreatedAt, &site.OwnerEmail, &teamID); err != nil {
 			return nil, err
 		}
-		sites = append(sites, site)
+		if !TeamSSOBlocked(ctx, teamID) {
+			sites = append(sites, site)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("failed to read all site rows: %w", err)

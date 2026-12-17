@@ -151,6 +151,9 @@ func (s *Store) UpsertTeamSSOConfig(ctx context.Context, config TeamSSOConfig) e
 	if len(config.AllowedDomains) == 0 {
 		return errors.New("at least one SSO domain is required")
 	}
+	if err := s.checkSSOConfigMutable(ctx, config.TeamID); err != nil {
+		return err
+	}
 	now := time.Now().UTC()
 	err := s.Transact(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `
@@ -192,6 +195,9 @@ func (s *Store) UpsertTeamSSOConfig(ctx context.Context, config TeamSSOConfig) e
 func (s *Store) DeleteTeamSSOConfig(ctx context.Context, teamID uuid.UUID) error {
 	s.lifecycleMu.Lock()
 	defer s.lifecycleMu.Unlock()
+	if err := s.checkSSOConfigMutable(ctx, teamID); err != nil {
+		return err
+	}
 	// DuckDB checks the child reference against the transaction's original
 	// snapshot, so the child and parent deletes must be committed separately.
 	domains, err := s.listTeamSSODomains(ctx, teamID)

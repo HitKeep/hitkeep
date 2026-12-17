@@ -34,7 +34,7 @@ func (s *Store) ListPendingTeamInvitesByEmail(ctx context.Context, email string)
 			accepted_at,
 			revoked_at
 		FROM team_invites
-		WHERE lower(email) = lower(?) AND status = ?
+		WHERE lower(email) = lower(?) AND status = ? `+localInviteFilter+`
 		ORDER BY created_at ASC
 	`, email, TeamInviteStatusPending)
 	if err != nil {
@@ -96,10 +96,23 @@ func (s *Store) ListSoleOwnerTeams(ctx context.Context, userID uuid.UUID) ([]api
 }
 
 func (s *Store) ListTeamMembers(ctx context.Context, tenantID uuid.UUID) ([]api.TeamMember, error) {
+	if TeamSSOBlocked(ctx, tenantID) {
+		return nil, ErrSSORequired
+	}
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT tm.id, tm.user_id, u.email, tm.role, tm.added_at
+		SELECT tm.id, tm.user_id, u.email, tm.role, tm.added_at,
+		       CASE WHEN c.tenant_id IS NULL THEN ''
+		            WHEN ir.role = 'owner' THEN 'recovery'
+		            WHEN d.domain IS NULL THEN 'outside_domain'
+		            WHEN si.user_id IS NOT NULL THEN 'linked'
+		            ELSE 'pending' END
 		FROM tenant_members tm
 		JOIN users u ON u.id = tm.user_id
+		LEFT JOIN team_sso_configs c ON c.tenant_id = tm.tenant_id AND c.enabled
+		LEFT JOIN instance_roles ir ON ir.user_id = tm.user_id
+		LEFT JOIN team_sso_domains d ON d.tenant_id = c.tenant_id AND d.domain = split_part(lower(u.email), '@', 2)
+		LEFT JOIN sso_identities si ON si.user_id = u.id AND si.tenant_id = c.tenant_id AND si.issuer_url = c.issuer_url
+			AND lower(si.email) = lower(u.email) AND si.updated_at >= c.updated_at
 		WHERE tm.tenant_id = ?
 		ORDER BY
 			CASE tm.role
@@ -117,7 +130,7 @@ func (s *Store) ListTeamMembers(ctx context.Context, tenantID uuid.UUID) ([]api.
 	members := make([]api.TeamMember, 0)
 	for rows.Next() {
 		var member api.TeamMember
-		if err := rows.Scan(&member.ID, &member.UserID, &member.Email, &member.Role, &member.AddedAt); err != nil {
+		if err := rows.Scan(&member.ID, &member.UserID, &member.Email, &member.Role, &member.AddedAt, &member.SSOStatus); err != nil {
 			return nil, fmt.Errorf("could not scan team member: %w", err)
 		}
 		members = append(members, member)
@@ -243,6 +256,12 @@ func (s *Store) CreateTeamInvite(
 	}
 	if !IsValidTenantRole(role) {
 		return nil, fmt.Errorf("invalid tenant role")
+	}
+
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+	if err := s.CheckInviteSSODomain(ctx, tenantID, email); err != nil {
+		return nil, err
 	}
 
 	invite := &api.TeamInvite{
@@ -650,6 +669,13 @@ func restorePasswordResetToken(s *Store, token string, entry passwordResetEntry)
 	}
 }
 
+// The verified callback accepts one protected invitation through
+// AcceptTeamInviteForSSO. Other sign-in methods may still accept unrelated teams.
+const localInviteFilter = ` AND NOT EXISTS (
+	SELECT 1 FROM team_sso_configs c
+	WHERE c.tenant_id = team_invites.tenant_id AND c.required_from <= now()
+)`
+
 func hasPendingPasswordSetupInviteTx(ctx context.Context, tx *sql.Tx, email string) (bool, error) {
 	var count int
 	if err := tx.QueryRowContext(ctx, `
@@ -657,8 +683,8 @@ func hasPendingPasswordSetupInviteTx(ctx context.Context, tx *sql.Tx, email stri
 		FROM team_invites
 		WHERE lower(email) = lower(?)
 			AND status = ?
-			AND requires_password_setup = TRUE
-	`, email, TeamInviteStatusPending).Scan(&count); err != nil {
+			AND requires_password_setup = TRUE AND expires_at > now()
+	`+localInviteFilter, email, TeamInviteStatusPending).Scan(&count); err != nil {
 		return false, fmt.Errorf("could not query password setup invites: %w", err)
 	}
 	return count > 0, nil

@@ -1689,6 +1689,7 @@ type SiteMember struct {
 }
 
 type Team struct {
+	SSORequired bool `json:"sso_required,omitempty"`
 	ID           uuid.UUID         `json:"id"`
 	Name         string            `json:"name"`
 	LogoURL      string            `json:"logo_url"`
@@ -1725,6 +1726,8 @@ type TeamPlan struct {
 }
 
 type TeamSSOConfig struct {
+	RequiredFrom *time.Time `json:"required_from,omitempty"`
+	VerificationTXT string `json:"verification_txt,omitempty"`
 	ProviderType           string    `json:"provider_type"`
 	IssuerURL              string    `json:"issuer_url"`
 	ClientID               string    `json:"client_id"`
@@ -1781,6 +1784,7 @@ type CloudStatus struct {
 }
 
 type TeamMember struct {
+	SSOStatus string `json:"sso_status,omitempty"`
 	ID      uuid.UUID `json:"id"`
 	UserID  uuid.UUID `json:"user_id"`
 	Email   string    `json:"email"`

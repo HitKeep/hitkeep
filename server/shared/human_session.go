@@ -40,6 +40,11 @@ func (c *Context) IssueLoginSession(r *http.Request, w http.ResponseWriter, id u
 	if !available {
 		return "", "", errors.New("account unavailable")
 	}
+	if opts.SSO == nil && !opts.Reauthentication {
+		if err := c.Store.SelectLocalLoginTeam(r.Context(), id); err != nil {
+			return "", "", err
+		}
+	}
 	duration := c.Config.AuthSessionDuration()
 	token, _, err := auth.GenerateSessionToken(c.Config.JWTSecret, c.Config.PublicURL, id, duration, opts.SSO)
 	if err != nil {

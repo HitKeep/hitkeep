@@ -280,6 +280,10 @@ func (c *Context) RequireSiteOrInstancePermission(sitePerm, instancePerm auth.Pe
 
 // CheckAgentTeam binds browser-agent approval to the actual resource team; it grants no authority.
 func CheckAgentTeam(w http.ResponseWriter, r *http.Request, teamID uuid.UUID) bool {
+	if database.TeamSSOBlocked(r.Context(), teamID) {
+		WriteSSORequired(w, r)
+		return false
+	}
 	if len(r.Header.Values("X-Hitkeep-Agent")) == 0 {
 		return true
 	}
@@ -292,7 +296,7 @@ func CheckAgentTeam(w http.ResponseWriter, r *http.Request, teamID uuid.UUID) bo
 }
 
 func (c *Context) checkAgentSiteTeam(w http.ResponseWriter, r *http.Request) bool {
-	if len(r.Header.Values("X-Hitkeep-Agent")) == 0 {
+	if len(r.Header.Values("X-Hitkeep-Agent")) == 0 && !database.HasSSORestrictions(r.Context()) {
 		return true
 	}
 	id, err := siteIDFromRequest(r)
