@@ -107,6 +107,7 @@ export interface RefreshStatus extends RefreshIdentity {
     generation?: string;
     start_date?: string;
     end_date?: string;
+    scheduled?: boolean;
     completed_cells: number;
     total_cells: number;
     error_category?: string;

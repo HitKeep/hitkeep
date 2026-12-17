@@ -4520,7 +4520,7 @@
         },
         "explore": {
             "title": "Erkunden",
-            "intro": "Endgültige Google-Daten nach pazifischer Zeit. Jeder Bericht wird unabhängig vom Tab „Leistung“ aktualisiert.",
+            "intro": "Leistung und Web insgesamt nutzen dieselben endgültigen Google-Daten in pazifischer Zeit. Google KI wird separat aktualisiert.",
             "overall": "Web insgesamt",
             "generativeAi": "Google KI",
             "ai": "KI-Übersichten + KI-Modus · im Web enthalten",
@@ -4555,6 +4555,8 @@
             "anonymous": "Anonyme Suchanfragen können hier fehlen.",
             "refresh": "Von Google abrufen",
             "quota": "Alle gewählten Tage zählen zum Google-Kontingent. Nach einer Minute oder beim Verlassen pausiert der Abruf.",
+            "automatic": "Bei der automatischen Web-Synchronisierung bleibt der bisherige Bericht sichtbar, bis alle Tage vorliegen.",
+            "finishWeb": "Setze den Web-Abruf fort, damit automatische Importe weiterlaufen können.",
             "noDates": "Keine Tage zum Abrufen verfügbar.",
             "limits": "Verfügbarer Abrufzeitraum",
             "progress": "{{done}} von {{total}} Tagesdatensätzen gespeichert",

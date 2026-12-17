@@ -4520,7 +4520,7 @@
         },
         "explore": {
             "title": "Explore",
-            "intro": "Saved Google data is final and uses Pacific time. Each report refreshes separately from Performance.",
+            "intro": "Performance and Overall Web share final Google data in Pacific time. Refresh Google AI separately.",
             "overall": "Overall Web",
             "generativeAi": "Google AI",
             "ai": "AI Overviews + AI Mode · included in Web",
@@ -4555,6 +4555,8 @@
             "anonymous": "These results can omit anonymous queries.",
             "refresh": "Refresh from Google",
             "quota": "Uses Google quota for all selected dates. Pauses after a minute or when you leave.",
+            "automatic": "Automatic Web sync keeps the previous report until all dates are ready.",
+            "finishWeb": "Resume this Web refresh so automatic imports can continue.",
             "noDates": "No dates are available to refresh.",
             "limits": "Available refresh dates",
             "progress": "Saved {{done}} of {{total}} daily datasets",

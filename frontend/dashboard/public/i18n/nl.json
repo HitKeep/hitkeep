@@ -4520,7 +4520,7 @@
         },
         "explore": {
             "title": "Verkennen",
-            "intro": "Definitieve Google-gegevens per dag in Pacific-tijd. Elk rapport wordt los van Prestaties vernieuwd.",
+            "intro": "Prestaties en Hele web delen de definitieve Google-gegevens in Pacific-tijd. Vernieuw Google AI apart.",
             "overall": "Hele web",
             "generativeAi": "Google AI",
             "ai": "AI-overzichten en AI-modus · inbegrepen in Web",
@@ -4555,6 +4555,8 @@
             "anonymous": "Anonieme zoekopdrachten kunnen ontbreken.",
             "refresh": "Vernieuwen via Google",
             "quota": "Alle gekozen dagen gebruiken Google-quotum. Pauzeert na één minuut of als je weggaat.",
+            "automatic": "Bij automatische websynchronisatie blijft het vorige rapport zichtbaar totdat alle dagen klaar zijn.",
+            "finishWeb": "Hervat deze webvernieuwing zodat automatische imports kunnen doorgaan.",
             "noDates": "Er zijn geen datums beschikbaar om te vernieuwen.",
             "limits": "Beschikbare datums om te vernieuwen",
             "progress": "{{done}} van {{total}} dagelijkse gegevenssets opgeslagen",

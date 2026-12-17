@@ -66,7 +66,7 @@
             <summary><i class="pi pi-cloud-download" aria-hidden="true"></i>{{ 'searchConsole.controls.sync' | transloco }}<i class="pi pi-chevron-down" aria-hidden="true"></i></summary>
             <section class="sync-controls" [attr.aria-label]="'searchConsole.explore.refresh' | transloco">
                 @if (sync.status(); as status) {
-                <p class="text-muted-color">{{ 'searchConsole.explore.quota' | transloco }}</p>
+                <p class="text-muted-color">{{ (status.scheduled ? 'searchConsole.explore.automatic' : 'searchConsole.explore.quota') | transloco }}</p>
                 @if (status.min_date && status.min_date > status.max_date) {
                 <p>{{ 'searchConsole.explore.noDates' | transloco }}</p>
                 } @else if (!sync.inBounds()) {
@@ -74,19 +74,21 @@
                 } @if (sync.pending(); as pending) { @if (pending.start_date && pending.end_date) {
                 <div class="flex flex-wrap items-center gap-x-3">
                     <span role="status">{{ 'searchConsole.explore.progress' | transloco: { done: pending.completed_cells, total: pending.total_cells } }} · {{ date(pending.start_date) }} – {{ date(pending.end_date) }}</span>
-                    @if (!sync.resume()) {
+                    @if (!status.scheduled && !sync.resume()) {
                     <button type="button" pButton [text]="true" (click)="sync.usePending()">{{ 'searchConsole.explore.useRange' | transloco }}</button>
                     <span>{{ 'searchConsole.explore.replace' | transloco }}</span>
                     }
                 </div>
-                } } @if (sync.failure(); as failure) {
+                @if (target.scope === 'overall' && !status.scheduled && !sync.running()) {
+                <p>{{ 'searchConsole.explore.finishWeb' | transloco }}</p>
+                } } } @if (sync.failure(); as failure) {
                 <p role="alert" class="font-medium">
                     {{ failure | transloco }} @if (sync.waiting() && status.next_retry_at) { · {{ 'integration.googleSearchConsole.labels.nextRetry' | transloco }} {{ timestamp(status.next_retry_at) }} } @else { {{ 'searchConsole.explore.recovery' |
                     transloco }} }
                 </p>
                 } @if (sync.running()) {
                 <button type="button" pButton severity="secondary" [outlined]="true" (click)="sync.pause()"><i class="pi pi-pause" aria-hidden="true"></i>{{ 'searchConsole.explore.pause' | transloco }}</button>
-                } @else {
+                } @else if (!status.scheduled) {
                 <button type="button" pButton class="max-w-full whitespace-normal" [disabled]="!view.valid() || !sync.inBounds() || sync.checking() || sync.waiting()" (click)="sync.start()">
                     <i class="pi pi-cloud-download" aria-hidden="true"></i>
                     {{ (sync.resume() ? 'searchConsole.explore.resume' : 'searchConsole.explore.refresh') | transloco }} · {{ 'searchConsole.explore.' + target.scope | transloco }}
@@ -96,7 +98,7 @@
                     @if (sync.checking()) { {{ 'integration.googleSearchConsole.status.loading' | transloco }} } @else if (sync.running()) { {{ 'integration.googleSearchConsole.actions.syncRunning' | transloco }} } @else if (sync.notice(); as notice)
                     { {{ notice | transloco }} @if (sync.status(); as latest) { @if (latest.state === 'succeeded' && latest.start_date && latest.end_date) { · {{ date(latest.start_date) }} – {{ date(latest.end_date) }} } } }
                 </div>
-                @if (!sync.checking() && !sync.running() && (!sync.status() || sync.notice() || sync.failure())) {
+                @if (!sync.checking() && !sync.running() && (!sync.status() || sync.status()?.scheduled || sync.notice() || sync.failure())) {
                 <button type="button" pButton severity="secondary" [text]="true" (click)="sync.check()">{{ 'searchConsole.explore.check' | transloco }}</button>
                 }
             </section>

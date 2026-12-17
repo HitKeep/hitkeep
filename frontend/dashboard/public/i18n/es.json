@@ -4520,7 +4520,7 @@
         },
         "explore": {
             "title": "Explorar",
-            "intro": "Datos finales de Google en hora del Pacífico. Cada informe se actualiza por separado de Rendimiento.",
+            "intro": "Rendimiento y Web en general comparten los datos definitivos de Google en hora del Pacífico. Actualiza IA de Google por separado.",
             "overall": "Web en general",
             "generativeAi": "IA de Google",
             "ai": "Vistas creadas con IA + Modo IA · incluidas en la Web",
@@ -4555,6 +4555,8 @@
             "anonymous": "Pueden faltar consultas anónimas.",
             "refresh": "Actualizar desde Google",
             "quota": "Consume cuota de Google para todas las fechas. Se pausa al minuto o al salir.",
+            "automatic": "La sincronización automática de la Web conserva el informe anterior hasta que estén listas todas las fechas.",
+            "finishWeb": "Reanuda esta actualización web para que continúen las importaciones automáticas.",
             "noDates": "No hay fechas disponibles para actualizar.",
             "limits": "Fechas disponibles para actualizar",
             "progress": "Se guardaron {{done}} de {{total}} conjuntos de datos diarios",

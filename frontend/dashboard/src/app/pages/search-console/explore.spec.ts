@@ -549,6 +549,14 @@ describe('Explore', () => {
         expect(refresh).not.toHaveBeenCalled();
     });
 
+    it('shows scheduled Web progress without taking over the worker generation', () => {
+        status.mockReturnValue(of({ ...pending, scheduled: true }));
+        const { sync } = open(true);
+        expect(sync.pending()?.completed_cells).toBe(8);
+        sync.start();
+        expect(refresh).not.toHaveBeenCalled();
+    });
+
     it('only continues a user-started generation, keeps the prior result and reloads after publication', () => {
         const { view, sync } = open(true);
         expect(status).toHaveBeenCalledTimes(1);

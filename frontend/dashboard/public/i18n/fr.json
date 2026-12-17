@@ -4520,7 +4520,7 @@
         },
         "explore": {
             "title": "Explorer",
-            "intro": "Données définitives de Google à l’heure du Pacifique. Chaque rapport s’actualise indépendamment de Performances.",
+            "intro": "Performances et Web global utilisent les mêmes données définitives de Google à l’heure du Pacifique. Actualisez IA de Google séparément.",
             "overall": "Web global",
             "generativeAi": "IA de Google",
             "ai": "Aperçus IA et Mode IA · inclus dans le Web",
@@ -4555,6 +4555,8 @@
             "anonymous": "Certaines requêtes anonymes peuvent être absentes.",
             "refresh": "Actualiser depuis Google",
             "quota": "Toutes les dates utilisent le quota Google. Pause après une minute ou à la fermeture.",
+            "automatic": "La synchronisation automatique du Web conserve le rapport précédent jusqu’à ce que toutes les dates soient prêtes.",
+            "finishWeb": "Reprenez cette actualisation Web pour permettre la reprise des imports automatiques.",
             "noDates": "Aucune date disponible pour l’actualisation.",
             "limits": "Dates disponibles pour l’actualisation",
             "progress": "{{done}} jeux de données quotidiens enregistrés sur {{total}}",
