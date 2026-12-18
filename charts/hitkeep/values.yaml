@@ -78,6 +78,9 @@ persistence:
   annotations: {}
 
 env:
+  # Only trust ingress peers that set X-Forwarded-For and sanitize forwarded host and scheme.
+  # No pod CIDR is trusted by default.
+  HITKEEP_TRUSTED_PROXIES: ""
   HITKEEP_HTTP_ADDR: ":8080"
   HITKEEP_PUBLIC_URL: "http://localhost:8080"
 

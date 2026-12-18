@@ -30,7 +30,7 @@ in
       type = types.listOf types.nonEmptyStr;
       default = [ ];
       example = [ "127.0.0.1/32" ];
-      description = "Proxy CIDRs allowed to supply the client IP. By default no proxy is trusted.";
+      description = "Proxy CIDRs trusted when reading X-Forwarded-For from right to left. By default no proxy is trusted.";
     };
     jwtSecretFile = mkOption {
       type = types.externalPath;
@@ -79,7 +79,7 @@ in
           exit 78
         fi
         export HITKEEP_JWT_SECRET="''${key%$'\n'}"
-        # Empty environment values fall back to trusting all proxies.
+        # An explicit empty flag also clears any trusted proxies set in YAML.
         exec ${lib.getExe cfg.package} ${lib.escapeShellArg "--trusted-proxies=${lib.concatStringsSep "," cfg.trustedProxies}"}
       '';
     };

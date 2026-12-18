@@ -617,6 +617,51 @@ func TestHandleIngestLeaderDropsCrossTeamCustomTrackingHost(t *testing.T) {
 	if got := h.ctx.SystemCounters.Rejections.Load(); got != 1 {
 		t.Fatalf("expected rejection counter 1, got %d", got)
 	}
+
+	leaderConf, err := config.LoadArgs(nil, []string{"--trusted-proxies=127.0.0.1/32"}, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.ctx.Config = leaderConf
+	if _, err := h.ctx.Store.CreateInstanceCountryExclusion(t.Context(), "US", "United States", uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	h.ctx.IPFilter = blocking.NewIPFilter(h.ctx.Store, testServerIngestLogger())
+	if err := h.ctx.IPFilter.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	limiter := shared.NewIPRateLimiter(0, 1)
+	defer limiter.Stop()
+	leader := httptest.NewServer(h.ctx.WithRateLimit(limiter, h.handleIngestLeader))
+	defer leader.Close()
+	addr := leader.Listener.Addr().String()
+	conf, err := config.LoadArgs(nil, []string{"--trusted-proxies=10.0.0.1/32", "--http-addr=" + addr}, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	follower := &handler{ctx: &shared.Context{Config: conf, Cluster: testClusterState{leaderAddr: addr}}}
+	for _, tc := range []struct {
+		ip, host     string
+		status, hits int
+	}{
+		{"198.51.100.1", "track.example.net:443", 202, 0},
+		{"8.8.8.8", "app.example.net", 202, 0},
+		{"8.8.8.8", "app.example.net", 429, 0},
+		{"198.51.100.2", "app.example.net,track.example.net", 400, 0},
+		{"198.51.100.2", "app.example.net", 202, 1},
+	} {
+		r := newIngestRequest(t, "https://example.com", "10.0.0.1:80", map[string]any{"path": "/docs", "session_id": uuid.New(), "page_id": uuid.New()})
+		r.Host = "internal"
+		r.Header.Set("X-Forwarded-Host", tc.host)
+		r.Header.Set("X-Forwarded-For", "192.0.2.1, "+tc.ip)
+		r.Header.Set("CF-Connecting-IP", "192.0.2.2")
+		r.Header.Set("Cf-Ipcountry", "DE")
+		out := httptest.NewRecorder()
+		follower.handleIngestFollower(out, r)
+		if out.Code != tc.status || producer.messageCount("hits") != tc.hits {
+			t.Fatalf("%+v: got %d, %d hits: %s", tc, out.Code, producer.messageCount("hits"), out.Body)
+		}
+	}
 }
 
 func TestHandleIngestLeaderAllowsAnyActiveTeamCustomTrackingHost(t *testing.T) {
@@ -980,6 +1025,17 @@ func TestHandleIngestWebVitalsFollowerForwardsToLeader(t *testing.T) {
 		if got := r.Header.Get("Origin"); got != "https://example.com" {
 			t.Fatalf("expected forwarded origin, got %q", got)
 		}
+		if r.Header.Get("Authorization") != "Bearer test" || r.Header.Get("X-HitKeep-Visitor-IP") != "8.8.8.8" {
+			t.Error("lost authorized visitor headers")
+		}
+		if xff := r.Header.Values("X-Forwarded-For"); len(xff) != 1 || xff[0] != "192.0.2.1" {
+			t.Errorf("unexpected forwarded chain: %v", xff)
+		}
+		for _, name := range []string{"Forwarded", "X-Forwarded-Proto", "X-Real-IP", "CF-Connecting-IP", "Fastly-Client-IP", "CloudFront-Viewer-Address"} {
+			if r.Header.Get(name) != "" {
+				t.Errorf("forwarded %s", name)
+			}
+		}
 		w.WriteHeader(http.StatusAccepted)
 	}))
 	defer leader.Close()
@@ -1001,6 +1057,12 @@ func TestHandleIngestWebVitalsFollowerForwardsToLeader(t *testing.T) {
 		"pid": uuid.New(),
 	})
 	req := httptest.NewRequest(http.MethodPost, "/ingest/web-vitals", bytes.NewReader(payload))
+	req.RemoteAddr = "192.0.2.1:443"
+	req.Header.Set("Authorization", "Bearer test")
+	req.Header.Set("X-HitKeep-Visitor-IP", "8.8.8.8")
+	for _, name := range []string{"X-Forwarded-For", "Forwarded", "X-Forwarded-Proto", "X-Real-IP", "CF-Connecting-IP", "Fastly-Client-IP", "CloudFront-Viewer-Address"} {
+		req.Header.Set(name, "1.1.1.1")
+	}
 	req.Header.Set("Origin", "https://example.com")
 	req.Header.Set("Content-Type", "application/json")
 
@@ -1430,7 +1492,7 @@ func TestHandleServerPageviewIngestUsesVisitorIPForExclusionsBeforePublish(t *te
 	body := map[string]any{
 		"url":        "https://example.com/blocked",
 		"timestamp":  "2026-04-03T12:30:45Z",
-		"visitor_ip": "198.51.100.22",
+		"visitor_ip": "::ffff:198.51.100.22",
 		"user_agent": "Mozilla/5.0",
 	}
 	payload, _ := json.Marshal(body)

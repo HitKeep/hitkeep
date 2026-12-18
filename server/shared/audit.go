@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"net/netip"
 	"strings"
 
 	"github.com/google/uuid"
@@ -120,15 +119,13 @@ func (c *Context) BuildAuditEntryParams(ctx context.Context, r *http.Request, ev
 }
 
 func (c *Context) withAuditRequestMetadata(r *http.Request, event AuditEvent) AuditEvent {
-	var trustedProxies []netip.Prefix
-	if c.Config != nil {
-		trustedProxies = c.Config.GetTrustedProxyNetworks()
-	}
-	if strings.TrimSpace(event.IPAddress) == "" {
-		event.IPAddress = GetRealIP(r, trustedProxies)
-	}
-	if strings.TrimSpace(event.IPCountryCode) == "" {
-		event.IPCountryCode = CountryCodeFromRequest(r, trustedProxies)
+	if addr, ok := ClientIP(r, c.Config.GetTrustedProxyNetworks()); ok {
+		if strings.TrimSpace(event.IPAddress) == "" {
+			event.IPAddress = addr.String()
+		}
+		if strings.TrimSpace(event.IPCountryCode) == "" {
+			event.IPCountryCode = CountryCodeFromAddr(addr)
+		}
 	}
 	if strings.TrimSpace(event.UserAgent) == "" {
 		event.UserAgent = r.UserAgent()

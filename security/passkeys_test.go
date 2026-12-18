@@ -92,3 +92,38 @@ func TestWebAuthnRejectsInvalidAndroidConfiguration(t *testing.T) {
 		t.Fatal("invalid Android trust configuration must not construct WebAuthn")
 	}
 }
+
+func TestPasskeyOriginFallback(t *testing.T) {
+	for _, tc := range []struct {
+		public, trust, target string
+		proto                 []string
+		want                  string
+	}{
+		{"https://public.example/path", "127.0.0.1/32", "http://local.example", []string{"http"}, "https://public.example"},
+		{"ftp://public.example", "", "http://local.example", []string{"https"}, "http://local.example"},
+		{"https://a@b", "*", "https://local.example", []string{"http"}, "https://local.example"},
+		{"https://a:99999", "127.0.0.1/32,::/0", "http://local.example:80", []string{"HTTPS"}, "https://local.example:80"},
+		{"", "127.0.0.1/32,0.0.0.0/0", "http://local.example", []string{"https"}, "http://local.example"},
+		{"", "127.0.0.1/32", "https://local.example", []string{"http", "http"}, "https://local.example"},
+		{"", "127.0.0.1/32", "http://local.example", []string{"https,http"}, "http://local.example"},
+		{"", "127.0.0.1/32", "http://local.example", []string{"ftp"}, "http://local.example"},
+	} {
+		conf, err := config.LoadArgs(nil, []string{"--trusted-proxies=" + tc.trust}, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		conf.PublicURL = tc.public
+		r := httptest.NewRequest(http.MethodGet, tc.target, nil)
+		r.RemoteAddr = "127.0.0.1:1234"
+		r.Header["X-Forwarded-Proto"] = tc.proto
+		wa, err := security.NewWebAuthn(conf, r)
+		if err != nil || wa.Config.RPOrigins[0] != tc.want {
+			t.Errorf("origin for %+v: %v, %v", tc, wa, err)
+		}
+	}
+	r := httptest.NewRequest(http.MethodGet, "/", nil)
+	r.Host = "attacker.example/path"
+	if _, err := security.NewWebAuthn(&config.Config{}, r); err == nil {
+		t.Fatal("malformed fallback host accepted")
+	}
+}

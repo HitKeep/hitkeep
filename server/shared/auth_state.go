@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -119,6 +120,25 @@ type SocialCompletion struct {
 	ExpiresAt                   time.Time
 }
 
+const (
+	maxMFAFailures = 5
+	mfaCooldown    = 30 * time.Second
+)
+
+type loginChallenge struct {
+	database.LoginChallenge
+	failedAttempts int
+	inFlight       bool
+	emailTokens    []uuid.UUID
+}
+
+type mfaThrottle struct {
+	active    uuid.UUID
+	failures  int
+	retryAt   time.Time
+	nextEmail time.Time
+}
+
 type AuthStateStore struct {
 	nativeMu                sync.Mutex
 	accountDeletionAttempts map[[32]byte]accountDeletionAttempt
@@ -144,7 +164,8 @@ type AuthStateStore struct {
 
 	mfaResumes              map[uuid.UUID]mfaResume
 	loginChallengesMu       sync.Mutex
-	loginChallenges         *ttlcache.Cache[uuid.UUID, database.LoginChallenge]
+	loginChallenges         *ttlcache.Cache[uuid.UUID, *loginChallenge]
+	mfaThrottles            *ttlcache.Cache[uuid.UUID, mfaThrottle]
 	loginChallengeIDsByUser *ttlcache.Cache[uuid.UUID, map[uuid.UUID]struct{}]
 }
 
@@ -165,7 +186,8 @@ func NewAuthStateStore() *AuthStateStore {
 		socialOAuth:             ttlcache.New[uuid.UUID, SocialOAuthState](authStateCacheSize, socialOAuthStateTTL),
 		socialCompletions:       ttlcache.New[uuid.UUID, SocialCompletion](authStateCacheSize, socialCompletionTTL),
 		socialPOSTReceipts:      ttlcache.New[uuid.UUID, SocialPOSTReceipt](authStateCacheSize, 90*time.Second),
-		loginChallenges:         ttlcache.New[uuid.UUID, database.LoginChallenge](authStateCacheSize, passkeyLoginChallengeTTL),
+		loginChallenges:         ttlcache.New[uuid.UUID, *loginChallenge](authStateCacheSize, passkeyLoginChallengeTTL),
+		mfaThrottles:            ttlcache.New[uuid.UUID, mfaThrottle](authStateCacheSize, passkeyLoginChallengeTTL),
 		loginChallengeIDsByUser: ttlcache.New[uuid.UUID, map[uuid.UUID]struct{}](
 			authStateCacheSize,
 			passkeyLoginChallengeTTL,
@@ -290,48 +312,6 @@ func (s *AuthStateStore) ConsumeSSOOAuthState(rawState string) (SSOOAuthState, b
 	return entry, true
 }
 
-func cloneChallengeIDSet(input map[uuid.UUID]struct{}) map[uuid.UUID]struct{} {
-	if len(input) == 0 {
-		return map[uuid.UUID]struct{}{}
-	}
-
-	cloned := make(map[uuid.UUID]struct{}, len(input))
-	for id := range input {
-		cloned[id] = struct{}{}
-	}
-	return cloned
-}
-
-func (s *AuthStateStore) addLoginChallengeUserIndex(userID uuid.UUID, challengeID uuid.UUID) {
-	if s == nil || userID == uuid.Nil || challengeID == uuid.Nil {
-		return
-	}
-
-	challengeIDs, _ := s.loginChallengeIDsByUser.Peek(userID)
-	cloned := cloneChallengeIDSet(challengeIDs)
-	cloned[challengeID] = struct{}{}
-	s.loginChallengeIDsByUser.Add(userID, cloned)
-}
-
-func (s *AuthStateStore) removeLoginChallengeUserIndex(userID uuid.UUID, challengeID uuid.UUID) {
-	if s == nil || userID == uuid.Nil || challengeID == uuid.Nil {
-		return
-	}
-
-	challengeIDs, ok := s.loginChallengeIDsByUser.Peek(userID)
-	if !ok {
-		return
-	}
-
-	cloned := cloneChallengeIDSet(challengeIDs)
-	delete(cloned, challengeID)
-	if len(cloned) == 0 {
-		s.loginChallengeIDsByUser.Remove(userID)
-		return
-	}
-	s.loginChallengeIDsByUser.Add(userID, cloned)
-}
-
 func (s *AuthStateStore) CreatePendingTOTPSetup(userID uuid.UUID, secret string, expiresAt time.Time) {
 	if s == nil {
 		return
@@ -407,36 +387,47 @@ func (s *AuthStateStore) DeletePasskeyChallenge(userID uuid.UUID) {
 	s.passkeyRegistrations.Remove(userID)
 }
 
-func (s *AuthStateStore) CreateMFAEmailLink(challengeID uuid.UUID, returnPath string, expiresAt time.Time) uuid.UUID {
-	tokenID := uuid.New()
-	if s == nil {
-		return tokenID
+func (s *AuthStateStore) CreateMFAEmailLink(challengeID uuid.UUID, returnPath string) (uuid.UUID, int) {
+	s.loginChallengesMu.Lock()
+	defer s.loginChallengesMu.Unlock()
+	entry := s.loginChallengeLocked(challengeID)
+	if entry == nil || entry.Flow != "mfa" || !entry.HasUserID || entry.inFlight {
+		return uuid.Nil, http.StatusConflict
 	}
-
+	throttle, _ := s.mfaThrottles.Get(entry.UserID)
+	now := time.Now()
+	if now.Before(throttle.nextEmail) || now.Before(throttle.retryAt) {
+		return uuid.Nil, http.StatusTooManyRequests
+	}
+	throttle.nextEmail = now.Add(mfaCooldown)
+	s.mfaThrottles.Add(entry.UserID, throttle)
+	tokenID := uuid.New()
+	entry.emailTokens = append(entry.emailTokens, tokenID)
 	s.mfaEmailLinks.Add(tokenID, MFAEmailLink{
 		ChallengeID: challengeID,
 		ReturnPath:  strings.TrimSpace(returnPath),
-		ExpiresAt:   expiresAt.UTC(),
+		ExpiresAt:   entry.ExpiresAt,
 	})
-	return tokenID
+	return tokenID, http.StatusOK
 }
 
-func (s *AuthStateStore) ConsumeMFAEmailLink(tokenID uuid.UUID) (MFAEmailLink, bool) {
-	if s == nil || tokenID == uuid.Nil {
-		return MFAEmailLink{}, false
+func (s *AuthStateStore) ConsumeMFAEmailLink(tokenID uuid.UUID) (MFAEmailLink, database.LoginChallenge, int) {
+	s.loginChallengesMu.Lock()
+	defer s.loginChallengesMu.Unlock()
+	link, ok := s.mfaEmailLinks.Get(tokenID)
+	if !ok || isExpired(link.ExpiresAt) {
+		return MFAEmailLink{}, database.LoginChallenge{}, http.StatusGone
 	}
-
-	entry, ok := s.mfaEmailLinks.Get(tokenID)
-	if !ok {
-		return MFAEmailLink{}, false
-	}
-	if isExpired(entry.ExpiresAt) {
+	entry := s.loginChallengeLocked(link.ChallengeID)
+	if entry == nil {
 		s.mfaEmailLinks.Remove(tokenID)
-		return MFAEmailLink{}, false
+		return MFAEmailLink{}, database.LoginChallenge{}, http.StatusGone
 	}
-
-	s.mfaEmailLinks.Remove(tokenID)
-	return entry, true
+	if status := s.beginLoginChallengeLocked(entry); status != http.StatusOK {
+		return MFAEmailLink{}, database.LoginChallenge{}, status
+	}
+	s.completeLoginChallengeLocked(entry)
+	return link, entry.LoginChallenge, http.StatusOK
 }
 
 func (s *AuthStateStore) CreateGoogleSearchConsoleOAuthState(userID, teamID uuid.UUID, returnPath string, expiresAt time.Time) string {
@@ -503,50 +494,156 @@ func (s *AuthStateStore) CreatePasskeyLoginChallenge(challenge string, input dat
 	s.loginChallengesMu.Lock()
 	defer s.loginChallengesMu.Unlock()
 
-	s.loginChallenges.Add(challengeID, entry)
+	s.loginChallenges.Add(challengeID, &loginChallenge{LoginChallenge: entry})
 	if entry.HasUserID {
-		s.addLoginChallengeUserIndex(entry.UserID, challengeID)
+		ids, _ := s.loginChallengeIDsByUser.Peek(entry.UserID)
+		if ids == nil {
+			ids = make(map[uuid.UUID]struct{})
+		}
+		for id := range ids {
+			if _, ok := s.loginChallenges.Peek(id); !ok {
+				delete(ids, id)
+			}
+		}
+		ids[challengeID] = struct{}{}
+		s.loginChallengeIDsByUser.Add(entry.UserID, ids)
 	}
 	return challengeID
 }
 
-func (s *AuthStateStore) GetPasskeyLoginChallenge(challengeID uuid.UUID) (database.LoginChallenge, bool) {
+func (s *AuthStateStore) loginChallengeLocked(id uuid.UUID) *loginChallenge {
+	// Keep eviction in creation order so a challenge cannot outlive its user index.
+	entry, ok := s.loginChallenges.Peek(id)
+	if !ok {
+		return nil
+	}
+	if entry.Challenge == "" || !time.Now().Before(entry.ExpiresAt) {
+		s.deleteLoginChallengeLocked(entry)
+		return nil
+	}
+	return entry
+}
+
+func (s *AuthStateStore) GetPasskeyLoginChallenge(id uuid.UUID) (database.LoginChallenge, bool) {
 	if s == nil {
 		return database.LoginChallenge{}, false
 	}
-
 	s.loginChallengesMu.Lock()
 	defer s.loginChallengesMu.Unlock()
-
-	entry, ok := s.loginChallenges.Get(challengeID)
-	if !ok || strings.TrimSpace(entry.Challenge) == "" {
+	entry := s.loginChallengeLocked(id)
+	if entry == nil {
 		return database.LoginChallenge{}, false
 	}
-	if isExpired(entry.ExpiresAt) {
-		s.loginChallenges.Remove(challengeID)
-		delete(s.mfaResumes, challengeID)
-		if entry.HasUserID {
-			s.removeLoginChallengeUserIndex(entry.UserID, challengeID)
-		}
-		return database.LoginChallenge{}, false
-	}
-
-	return entry, true
+	return entry.LoginChallenge, true
 }
 
-func (s *AuthStateStore) DeletePasskeyLoginChallenge(challengeID uuid.UUID) {
+func (s *AuthStateStore) BeginLoginChallengeVerification(id uuid.UUID) (database.LoginChallenge, int) {
+	s.loginChallengesMu.Lock()
+	defer s.loginChallengesMu.Unlock()
+	entry := s.loginChallengeLocked(id)
+	if entry == nil {
+		return database.LoginChallenge{}, http.StatusConflict
+	}
+	if status := s.beginLoginChallengeLocked(entry); status != http.StatusOK {
+		return database.LoginChallenge{}, status
+	}
+	return entry.LoginChallenge, http.StatusOK
+}
+
+func (s *AuthStateStore) beginLoginChallengeLocked(entry *loginChallenge) int {
+	if entry.inFlight {
+		return http.StatusConflict
+	}
+	switch entry.Flow {
+	case "mfa":
+		if !entry.HasUserID {
+			return http.StatusForbidden
+		}
+		throttle, _ := s.mfaThrottles.Get(entry.UserID)
+		if time.Now().Before(throttle.retryAt) {
+			return http.StatusTooManyRequests
+		}
+		// A fresh password login must not bypass the limit with parallel guesses.
+		if active, ok := s.loginChallenges.Peek(throttle.active); ok && active.inFlight && !isExpired(active.ExpiresAt) {
+			return http.StatusConflict
+		}
+		throttle.active = entry.ID
+		s.mfaThrottles.Add(entry.UserID, throttle)
+	case "passwordless":
+	default:
+		return http.StatusForbidden
+	}
+	entry.inFlight = true
+	return http.StatusOK
+}
+
+func (s *AuthStateStore) FinishLoginChallengeAttempt(id uuid.UUID, invalidCode bool) (invalidated bool) {
+	s.loginChallengesMu.Lock()
+	defer s.loginChallengesMu.Unlock()
+	entry := s.loginChallengeLocked(id)
+	if entry == nil || !entry.inFlight {
+		return entry == nil
+	}
+	entry.inFlight = false
+	if !invalidCode || entry.Flow != "mfa" {
+		return false
+	}
+	throttle, _ := s.mfaThrottles.Get(entry.UserID)
+	throttle.failures++
+	if throttle.failures >= maxMFAFailures {
+		throttle.retryAt = time.Now().Add(mfaCooldown)
+		throttle.failures = 0
+	}
+	s.mfaThrottles.Add(entry.UserID, throttle)
+	entry.failedAttempts++
+	if entry.failedAttempts < maxMFAFailures {
+		return false
+	}
+	s.deleteLoginChallengeLocked(entry)
+	return true
+}
+
+func (s *AuthStateStore) CompleteLoginChallenge(id uuid.UUID) bool {
+	s.loginChallengesMu.Lock()
+	defer s.loginChallengesMu.Unlock()
+	entry := s.loginChallengeLocked(id)
+	if entry == nil || !entry.inFlight {
+		return false
+	}
+	s.completeLoginChallengeLocked(entry)
+	return true
+}
+
+func (s *AuthStateStore) completeLoginChallengeLocked(entry *loginChallenge) {
+	if entry.Flow == "mfa" {
+		throttle, _ := s.mfaThrottles.Get(entry.UserID)
+		s.mfaThrottles.Add(entry.UserID, mfaThrottle{nextEmail: throttle.nextEmail})
+	}
+	s.deleteLoginChallengeLocked(entry)
+}
+
+func (s *AuthStateStore) DeletePasskeyLoginChallenge(id uuid.UUID) {
 	if s == nil {
 		return
 	}
-
 	s.loginChallengesMu.Lock()
 	defer s.loginChallengesMu.Unlock()
+	if entry, ok := s.loginChallenges.Peek(id); ok {
+		s.deleteLoginChallengeLocked(entry)
+	}
+}
 
-	entry, ok := s.loginChallenges.Peek(challengeID)
-	s.loginChallenges.Remove(challengeID)
-	delete(s.mfaResumes, challengeID)
-	if ok && entry.HasUserID {
-		s.removeLoginChallengeUserIndex(entry.UserID, challengeID)
+func (s *AuthStateStore) deleteLoginChallengeLocked(entry *loginChallenge) {
+	s.loginChallenges.Remove(entry.ID)
+	delete(s.mfaResumes, entry.ID)
+	for _, token := range entry.emailTokens {
+		s.mfaEmailLinks.Remove(token)
+	}
+	if ids, ok := s.loginChallengeIDsByUser.Peek(entry.UserID); ok {
+		delete(ids, entry.ID)
+		if len(ids) == 0 {
+			s.loginChallengeIDsByUser.Remove(entry.UserID)
+		}
 	}
 }
 
@@ -610,13 +707,12 @@ func (s *AuthStateStore) ClearUser(userID uuid.UUID) {
 	s.loginChallengesMu.Lock()
 	defer s.loginChallengesMu.Unlock()
 
-	challengeIDs, ok := s.loginChallengeIDsByUser.Peek(userID)
-	if !ok {
-		return
-	}
-	for challengeID := range challengeIDs {
-		s.loginChallenges.Remove(challengeID)
-		delete(s.mfaResumes, challengeID)
+	s.mfaThrottles.Remove(userID)
+	challengeIDs, _ := s.loginChallengeIDsByUser.Peek(userID)
+	for id := range challengeIDs {
+		if entry, ok := s.loginChallenges.Peek(id); ok {
+			s.deleteLoginChallengeLocked(entry)
+		}
 	}
 	s.loginChallengeIDsByUser.Remove(userID)
 }

@@ -378,3 +378,16 @@ func mapEnv(values map[string]string) func(string, string) string {
 		return fallback
 	}
 }
+
+func TestEmptyProxyEnvironmentPreservesYAMLWildcard(t *testing.T) {
+	const file = `trusted-proxies: "*"`
+	env := map[string]string{"HITKEEP_TRUSTED_PROXIES": ""}
+	conf, _ := loadForTest(t, nil, env, file)
+	if conf.TrustedProxies != "*" {
+		t.Fatal("empty environment changed config file")
+	}
+	conf, _ = loadForTest(t, []string{"--trusted-proxies="}, env, file)
+	if len(conf.GetTrustedProxyNetworks()) != 0 {
+		t.Fatal("explicit empty flag did not clear wildcard")
+	}
+}

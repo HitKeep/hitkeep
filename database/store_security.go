@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -227,7 +228,13 @@ func (s *Store) CountActiveRecoveryCodes(ctx context.Context, userID uuid.UUID) 
 	return status.Remaining, nil
 }
 
+var ErrRecoveryCodeCommitAborted = errors.New("recovery code commit aborted")
+
 func (s *Store) ConsumeRecoveryCode(ctx context.Context, userID uuid.UUID, code string) (int, bool, error) {
+	return s.ConsumeRecoveryCodeIf(ctx, userID, code, nil)
+}
+
+func (s *Store) ConsumeRecoveryCodeIf(ctx context.Context, userID uuid.UUID, code string, beforeCommit func() bool) (int, bool, error) {
 	var remaining int
 	err := s.Transact(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx,
@@ -286,6 +293,9 @@ func (s *Store) ConsumeRecoveryCode(ctx context.Context, userID uuid.UUID, code 
 			userID,
 		).Scan(&remaining); err != nil {
 			return fmt.Errorf("could not count remaining recovery codes: %w", err)
+		}
+		if beforeCommit != nil && !beforeCommit() {
+			return ErrRecoveryCodeCommitAborted
 		}
 		return nil
 	})

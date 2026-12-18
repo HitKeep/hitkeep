@@ -69,6 +69,17 @@ func TestLookupKeepsDB1CountryWhenCityOverlayDiffers(t *testing.T) {
 	}
 }
 
+func TestLookupCountryFallsBackToCity(t *testing.T) {
+	asset, ranges := countryLookupAsset, embeddedCountryRanges
+	t.Cleanup(func() { countryLookupAsset, embeddedCountryRanges = asset, ranges })
+	countryLookupAsset = newFramedAsset(nil, "HKC2", framedCountryAsset, framedCountryCacheBytes)
+	embeddedCountryRanges = nil
+	ip := netip.MustParseAddr("8.8.8.8")
+	if got := LookupCountry(ip); got == "" || got != Lookup(ip).CountryCode {
+		t.Fatalf("city country mismatch: %q", got)
+	}
+}
+
 func TestLookupPackedIPv6CountryMetadata(t *testing.T) {
 	originalCountryZSTDData := embeddedCountryZSTDData
 	originalCountryRanges := embeddedCountryRanges

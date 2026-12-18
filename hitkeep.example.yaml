@@ -248,8 +248,8 @@ webhook-burst: 60
 webhook-rate-limit: 30
 
 # trusted-proxies settings
-# Trusted proxy CIDRs (comma-separated) or '*' to trust all (type: string; default: "*")
-trusted-proxies: "*"
+# Trusted proxy CIDRs for X-Forwarded-For (comma-separated, empty trusts none, * trusts all) (type: string; default: "")
+trusted-proxies: ""
 
 # internals settings
 # Internal NSQ HTTP (type: string; default: "127.0.0.1:4151")

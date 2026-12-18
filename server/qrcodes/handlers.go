@@ -854,23 +854,16 @@ func (h *handler) recordOpenBestEffort(ctx context.Context, r *http.Request, qr 
 }
 
 func (h *handler) qrOpenRequestContext(r *http.Request) (string, string, ipmeta.Metadata) {
-	trusted := []netip.Prefix(nil)
-	if h.ctx.Config != nil {
-		trusted = h.ctx.Config.GetTrustedProxyNetworks()
+	addr, ok := shared.ClientIP(r, h.ctx.Config.GetTrustedProxyNetworks())
+	if !ok {
+		return "", "", ipmeta.Metadata{}
 	}
-	userIP := shared.GetRealIP(r, trusted)
-	metadata := ipmeta.Metadata{}
-	if parsedIP, ok := shared.ParseAddr(userIP); ok {
-		lookup := h.lookupIPMetadata
-		if lookup == nil {
-			lookup = ipmeta.Lookup
-		}
-		metadata = lookup(parsedIP)
+	lookup := h.lookupIPMetadata
+	if lookup == nil {
+		lookup = ipmeta.Lookup
 	}
-	countryCode := shared.CountryCodeFromRequestWithResolver(r, trusted, func(netip.Addr) string {
-		return metadata.CountryCode
-	})
-	return userIP, countryCode, metadata
+	metadata := lookup(addr)
+	return addr.String(), shared.NormalizeCountryCode(metadata.CountryCode), metadata
 }
 
 func (h *handler) shouldSuppressQROpen(qr *api.QRCode, userIP, countryCode, userAgent string, referrer *string) bool {

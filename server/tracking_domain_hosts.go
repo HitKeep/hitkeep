@@ -3,7 +3,6 @@ package server
 import (
 	"crypto/subtle"
 	"io/fs"
-	"net"
 	"net/http"
 	"regexp"
 	"strings"
@@ -48,7 +47,20 @@ func (s *Server) customTrackingDomainForRequest(r *http.Request) (*api.CustomTra
 	if s == nil || s.store == nil || r == nil {
 		return nil, false, nil
 	}
-	hostname := requestHostname(r.Host)
+	hostname := shared.TrackingHostname(r, s.conf.GetTrustedProxyNetworks())
+	if hostname == "" {
+		return nil, true, nil
+	}
+	directHostname := shared.TrackingHostname(r, nil)
+	if directHostname != "" && directHostname != hostname && isValidServerCustomTrackingHostname(directHostname) {
+		directDomain, err := s.store.FindCustomTrackingDomainByHostname(r.Context(), directHostname)
+		if err != nil {
+			return nil, true, err
+		}
+		if directDomain != nil {
+			return nil, true, nil
+		}
+	}
 	if !isValidServerCustomTrackingHostname(hostname) {
 		return nil, false, nil
 	}
@@ -57,18 +69,6 @@ func (s *Server) customTrackingDomainForRequest(r *http.Request) (*api.CustomTra
 		return nil, true, err
 	}
 	return domain, domain != nil, nil
-}
-
-func requestHostname(host string) string {
-	host = strings.TrimSpace(host)
-	if host == "" {
-		return ""
-	}
-	if parsedHost, _, err := net.SplitHostPort(host); err == nil {
-		host = parsedHost
-	}
-	host = strings.Trim(host, "[]")
-	return database.NormalizeCustomTrackingHostname(host)
 }
 
 func isValidServerCustomTrackingHostname(hostname string) bool {

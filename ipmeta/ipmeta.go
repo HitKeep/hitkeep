@@ -87,13 +87,15 @@ func lookup(ip netip.Addr, countryCode string, countryResolved bool) Metadata {
 	return meta
 }
 
-// LookupCountry resolves only the country code for a public IP address without
-// loading city or network metadata.
+// LookupCountry consults city metadata only when country data is missing.
 func LookupCountry(ip netip.Addr) string {
 	if !ip.IsValid() || isPrivateMetadataIP(ip) {
 		return ""
 	}
-	return lookupCountryMetadata(ip).CountryCode
+	if country := lookupCountryMetadata(ip).CountryCode; country != "" {
+		return country
+	}
+	return lookupCityMetadata(ip).CountryCode
 }
 
 func isPrivateMetadataIP(ip netip.Addr) bool {

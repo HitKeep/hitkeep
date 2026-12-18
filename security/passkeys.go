@@ -3,8 +3,8 @@ package security
 import (
 	"encoding/base64"
 	"fmt"
-	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"hitkeep/api"
+	"hitkeep/appurl"
 	"hitkeep/config"
 )
 
@@ -37,7 +38,7 @@ func NewWebAuthn(conf *config.Config, r *http.Request) (*webauthnlib.WebAuthn, e
 	if err != nil {
 		return nil, err
 	}
-	rpID, origin := passkeyRelyingParty(conf.PublicURL, r)
+	rpID, origin := passkeyRelyingParty(conf, r)
 	if rpID == "" || origin == "" {
 		return nil, fmt.Errorf("could not determine passkey relying party")
 	}
@@ -160,38 +161,34 @@ func displayNameFromEmail(email string) string {
 	return name
 }
 
-func passkeyRelyingParty(publicURL string, r *http.Request) (rpID string, origin string) {
-	if parsed, err := url.Parse(strings.TrimSpace(publicURL)); err == nil && parsed.Scheme != "" && parsed.Host != "" {
-		return parsed.Hostname(), parsed.Scheme + "://" + parsed.Host
-	}
-
-	scheme := "http"
-	if r != nil && r.TLS != nil {
-		scheme = "https"
-	}
-	if r != nil {
-		if forwardedProto := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0]); forwardedProto != "" {
-			scheme = forwardedProto
+func passkeyRelyingParty(conf *config.Config, r *http.Request) (rpID string, origin string) {
+	public, err := url.Parse(strings.TrimSpace(conf.PublicURL))
+	if err == nil && public.User == nil && (public.Scheme == "http" || public.Scheme == "https") {
+		if host := appurl.AuthorityHostname(public.Host); host != "" {
+			return host, public.Scheme + "://" + public.Host
 		}
 	}
-
-	host := ""
-	if r != nil {
-		host = strings.TrimSpace(r.Host)
+	if r == nil {
+		return "", ""
 	}
+	host := appurl.AuthorityHostname(r.Host)
 	if host == "" {
-		host = "localhost:8080"
+		return "", ""
 	}
-
-	return hostNameOnly(host), scheme + "://" + host
-}
-
-func hostNameOnly(host string) string {
-	if parsed, err := url.Parse("http://" + host); err == nil && parsed.Hostname() != "" {
-		return parsed.Hostname()
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
 	}
-	if name, _, err := net.SplitHostPort(host); err == nil && name != "" {
-		return name
+	if values := r.Header.Values("X-Forwarded-Proto"); len(values) == 1 {
+		peer, err := netip.ParseAddrPort(r.RemoteAddr)
+		ip := peer.Addr()
+		if err != nil {
+			ip, _ = netip.ParseAddr(r.RemoteAddr)
+		}
+		proto := strings.ToLower(values[0])
+		if (proto == "http" || proto == "https") && ip.Zone() == "" && conf.IsExplicitTrustedProxy(ip) {
+			scheme = proto
+		}
 	}
-	return host
+	return host, scheme + "://" + r.Host
 }

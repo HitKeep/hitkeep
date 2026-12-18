@@ -89,7 +89,17 @@ For NixOS, add `inputs.hitkeep.url = "github:HitKeep/hitkeep";` to your flake. I
 
 Provide a persistent key generated with `openssl rand -hex 32` through your secret manager. Keep it outside the Nix store. The service listens on `127.0.0.1:8080` and stores data in `/var/lib/hitkeep`. It unpacks the [bundled DuckDB extensions](duckdbextensions/README.md) into a private tmpfs on each start, so the data filesystem can stay mounted `noexec`.
 
-Set `services.hitkeep.port` to change the port. The example assumes a local HTTPS reverse proxy that sets the client IP header. Omit `trustedProxies` to trust no forwarding headers. See the [NixOS installation guide](https://hitkeep.com/guides/installation/#nix-and-nixos).
+Set `services.hitkeep.port` to change the port. The example assumes a local HTTPS reverse proxy that sets `X-Forwarded-For`. Omit `trustedProxies` to trust no forwarding headers. See the [NixOS installation guide](https://hitkeep.com/guides/installation/#nix-and-nixos).
+
+### Reverse proxies and upgrades
+
+HitKeep trusts no forwarding headers by default. Set `HITKEEP_TRUSTED_PROXIES` to the comma-separated CIDRs of your proxies, for example `127.0.0.1/32` for a local IPv4 proxy. Bare IPs are ignored. Without this setting, visitors behind a proxy share its rate limits and may share sessions. IP exclusions, location and audit records also use the proxy address.
+
+At the edge, overwrite `X-Forwarded-For` with the verified client address or append the connecting peer. HitKeep reads it from right to left, skipping trusted proxies until it reaches an untrusted address. A missing or malformed boundary or a chain of trusted addresses falls back to the direct peer. Vendor IP and country headers are ignored. Country comes from local IP metadata. In a cluster, trust the ingress on each follower and the follower CIDRs on the leader.
+
+Preserve `Host` and strip or overwrite `X-Forwarded-Host` and `X-Forwarded-Proto`. For explicitly trusted peers, one valid forwarded host takes precedence for custom tracking and MCP. Multiple or invalid values are rejected. The standard `Forwarded` header is ignored. Set `HITKEEP_PUBLIC_URL` to the public URL for passkeys.
+
+**Upgrading with YAML?** Replace `trusted-proxies: "*"` with specific CIDRs or `trusted-proxies: ""`. An empty environment variable leaves the YAML value in place. The flag `--trusted-proxies=""` clears it. A wildcard (`*` or a family’s `/0`) logs a warning and lets any peer in that family supply a client IP. The rightmost address covered by a wildcard ends the walk. Wildcard peers cannot override the host or scheme.
 
 ## Connect a site
 

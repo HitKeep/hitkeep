@@ -1,7 +1,9 @@
 package shared
 
 import (
+	"net/http"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
@@ -194,5 +196,92 @@ func TestSSOOAuthStateHasOneConcurrentConsumer(t *testing.T) {
 	}
 	if winners != 1 {
 		t.Fatalf("SSO state consumers=%d", winners)
+	}
+}
+
+func TestMFAAttemptLimitsAndCleanup(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		state := NewAuthStateStore()
+		user := uuid.New()
+		create := func() uuid.UUID {
+			return state.CreatePasskeyLoginChallenge("challenge", database.CreateLoginChallengeInput{Flow: "mfa", UserID: &user}, time.Now().Add(time.Minute), nil)
+		}
+		begin := func(id uuid.UUID, want int) {
+			t.Helper()
+			if _, status := state.BeginLoginChallengeVerification(id); status != want {
+				t.Fatalf("begin %s: got %d, want %d", id, status, want)
+			}
+		}
+		id := create()
+		token, status := state.CreateMFAEmailLink(id, "/")
+		if status != http.StatusOK || !state.BindMFAResume(id, "browser", nil, nil) {
+			t.Fatal("failed to prepare challenge")
+		}
+		for range 6 {
+			begin(id, http.StatusOK)
+			state.FinishLoginChallengeAttempt(id, false)
+		}
+		for attempt := 1; attempt <= 5; attempt++ {
+			begin(id, http.StatusOK)
+			begin(id, http.StatusConflict)
+			if _, _, status := state.ConsumeMFAEmailLink(token); status != http.StatusConflict {
+				t.Fatalf("concurrent email returned %d", status)
+			}
+			if state.FinishLoginChallengeAttempt(id, true) != (attempt == 5) {
+				t.Fatalf("wrong invalidation on attempt %d", attempt)
+			}
+		}
+		if state.loginChallenges.Len() != 0 || len(state.mfaResumes) != 0 || state.loginChallengeIDsByUser.Len() != 0 || state.mfaEmailLinks.Len() != 0 {
+			t.Fatal("fifth failure left challenge state")
+		}
+		first, other := create(), create()
+		begin(first, http.StatusTooManyRequests)
+		time.Sleep(mfaCooldown)
+		for i := range 5 {
+			id := []uuid.UUID{first, other}[i%2]
+			begin(id, http.StatusOK)
+			state.FinishLoginChallengeAttempt(id, true)
+		}
+		begin(create(), http.StatusTooManyRequests)
+		time.Sleep(mfaCooldown)
+		begin(first, http.StatusConflict)
+		id = create()
+		if _, status := state.CreateMFAEmailLink(id, "/"); status != http.StatusOK {
+			t.Fatal(status)
+		}
+		if _, status := state.CreateMFAEmailLink(create(), "/"); status != http.StatusTooManyRequests {
+			t.Fatal("fresh challenge bypassed email throttle")
+		}
+		begin(id, http.StatusOK)
+		state.ClearUser(user)
+		if state.CompleteLoginChallenge(id) || state.mfaEmailLinks.Len() != 0 {
+			t.Fatal("cleared challenge still active")
+		}
+		id = create()
+		begin(id, http.StatusOK)
+		time.Sleep(time.Minute)
+		if state.CompleteLoginChallenge(id) {
+			t.Fatal("expired challenge completed")
+		}
+	})
+}
+
+func TestLoginChallengeCannotOutliveUserIndex(t *testing.T) {
+	state := NewAuthStateStore()
+	create := func(user uuid.UUID) uuid.UUID {
+		return state.CreatePasskeyLoginChallenge("challenge", database.CreateLoginChallengeInput{Flow: "mfa", UserID: &user}, time.Now().Add(time.Minute), nil)
+	}
+	user := uuid.New()
+	id := create(user)
+	for range authStateCacheSize - 1 {
+		create(uuid.New())
+	}
+	if _, ok := state.GetPasskeyLoginChallenge(id); !ok {
+		t.Fatal("challenge missing before eviction")
+	}
+	create(uuid.New())
+	state.ClearUser(user)
+	if _, ok := state.GetPasskeyLoginChallenge(id); ok {
+		t.Fatal("challenge survived user index eviction and ClearUser")
 	}
 }

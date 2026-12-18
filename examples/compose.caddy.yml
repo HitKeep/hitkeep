@@ -34,8 +34,8 @@ services:
       HITKEEP_PUBLIC_URL: ${HITKEEP_PUBLIC_URL:?set HITKEEP_PUBLIC_URL in .env}
       # Required for stable sessions. Generate with: openssl rand -hex 32
       HITKEEP_JWT_SECRET: ${HITKEEP_JWT_SECRET:?set HITKEEP_JWT_SECRET in .env}
-      # Must be the Caddy network CIDR. This controls real visitor IP, geo/network metadata,
-      # country exclusions, rate limiting, and spam checks.
+      # HitKeep skips trusted proxy CIDRs from right to left in X-Forwarded-For.
+      # The proxy must strip or overwrite X-Forwarded-Host and X-Forwarded-Proto.
       HITKEEP_TRUSTED_PROXIES: ${HITKEEP_TRUSTED_PROXIES:?set to your caddy network CIDR}
       # Keep live data, retention archives, and backup snapshots on persistent volumes.
       HITKEEP_DB_PATH: /var/lib/hitkeep/data/hitkeep.db
