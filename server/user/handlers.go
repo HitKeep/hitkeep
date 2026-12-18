@@ -496,26 +496,14 @@ func (h *handler) handleGetCurrentIP() http.HandlerFunc {
 	}
 
 	return func(w http.ResponseWriter, r *http.Request) {
-		ipValue := strings.TrimSpace(shared.GetRealIP(r, h.ctx.Config.GetTrustedProxyNetworks()))
-		if _, err := netip.ParseAddr(ipValue); err != nil {
-			ipValue = strings.TrimSpace(shared.RemoteIPFromAddr(ipValue))
-		}
-
-		parsedIP, err := netip.ParseAddr(ipValue)
-		if err != nil {
+		parsedIP, ok := shared.ClientIP(r, h.ctx.Config.GetTrustedProxyNetworks())
+		if !ok {
 			http.Error(w, "Unable to resolve client IP", http.StatusBadRequest)
 			return
 		}
-		parsedIP = parsedIP.Unmap()
-
-		cidrSuffix := "/128"
-		if parsedIP.Is4() {
-			cidrSuffix = "/32"
-		}
-
 		resp := response{
 			IP:   parsedIP.String(),
-			CIDR: parsedIP.String() + cidrSuffix,
+			CIDR: netip.PrefixFrom(parsedIP, parsedIP.BitLen()).String(),
 		}
 
 		shared.WriteJSON(r.Context(), w, http.StatusOK, resp)

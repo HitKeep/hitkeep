@@ -41,7 +41,7 @@ type Config struct {
 	LogLevel       string `env:"HITKEEP_LOG_LEVEL"          default:"info"           desc:"Log level (debug/info/warn/error)"`
 	JWTSecret      string `env:"HITKEEP_JWT_SECRET"         default:""               docdefault:"randomly generated" desc:"Secret key for JWT"                                                     sensitive:"redact"`
 	Healthcheck    bool   `flag:"healthcheck"               default:"false"          desc:"Run as healthcheck client"`
-	TrustedProxies string `env:"HITKEEP_TRUSTED_PROXIES"    default:"*"              desc:"Trusted proxy CIDRs (comma-separated) or '*' to trust all"`
+	TrustedProxies string `env:"HITKEEP_TRUSTED_PROXIES"    default:""               desc:"Trusted proxy CIDRs for X-Forwarded-For (comma-separated, empty trusts none, * trusts all)"`
 
 	NSQTCPAddress  string `env:"HITKEEP_NSQ_TCP_ADDRESS"  default:"127.0.0.1:4150" desc:"Internal NSQ TCP"`
 	NSQHTTPAddress string `env:"HITKEEP_NSQ_HTTP_ADDRESS" default:"127.0.0.1:4151" desc:"Internal NSQ HTTP"`
@@ -204,10 +204,36 @@ func (c *Config) PersistentJWTSecret() string {
 	return strings.TrimSpace(c.JWTSecret)
 }
 
-func (c *Config) GetTrustedProxyNetworks() []netip.Prefix { return c.trustedProxyNets }
+func (c *Config) GetTrustedProxyNetworks() []netip.Prefix {
+	if c == nil {
+		return nil
+	}
+	return c.trustedProxyNets
+}
+
+// ProxyTrust reports whether a CIDR trusts this peer and whether a wildcard
+// applies to its address family, regardless of prefix order.
+func ProxyTrust(ip netip.Addr, networks []netip.Prefix) (trusted, wildcard bool) {
+	ip = ip.Unmap()
+	for _, network := range networks {
+		if network.Contains(ip) {
+			if network.Bits() == 0 {
+				return true, true
+			}
+			trusted = true
+		}
+	}
+	return trusted, false
+}
 
 func (c *Config) IsTrustedProxy(ip netip.Addr) bool {
-	return slices.ContainsFunc(c.trustedProxyNets, func(network netip.Prefix) bool { return network.Contains(ip.Unmap()) })
+	trusted, _ := ProxyTrust(ip, c.GetTrustedProxyNetworks())
+	return trusted
+}
+
+func (c *Config) IsExplicitTrustedProxy(ip netip.Addr) bool {
+	trusted, wildcard := ProxyTrust(ip, c.GetTrustedProxyNetworks())
+	return trusted && !wildcard
 }
 
 func (c *Config) AuthSessionDuration() time.Duration {
@@ -379,7 +405,8 @@ func parseTrustedProxies(cidrs string, logger *slog.Logger) []netip.Prefix {
 			continue
 		}
 		if cidr == "*" {
-			return []netip.Prefix{netip.PrefixFrom(netip.IPv4Unspecified(), 0), netip.PrefixFrom(netip.IPv6Unspecified(), 0)}
+			networks = []netip.Prefix{netip.PrefixFrom(netip.IPv4Unspecified(), 0), netip.PrefixFrom(netip.IPv6Unspecified(), 0)}
+			break
 		}
 		network, err := netip.ParsePrefix(cidr)
 		if err != nil {
@@ -387,6 +414,9 @@ func parseTrustedProxies(cidrs string, logger *slog.Logger) []netip.Prefix {
 			continue
 		}
 		networks = append(networks, network.Masked())
+	}
+	if slices.ContainsFunc(networks, func(p netip.Prefix) bool { return p.Bits() == 0 }) {
+		logger.Warn("Wildcard trusted proxy CIDR allows any peer in that address family to supply X-Forwarded-For")
 	}
 	return networks
 }

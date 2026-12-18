@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -177,6 +178,17 @@ func TestRecoveryCodeLifecycle(t *testing.T) {
 	hashes[0] = validHash
 	if err := store.ReplaceUserRecoveryCodes(ctx, userID, hashes); err != nil {
 		t.Fatalf("restore valid recovery codes: %v", err)
+	}
+
+	if _, consumed, err := store.ConsumeRecoveryCodeIf(ctx, userID, codes[0], func() bool { return false }); !errors.Is(err, ErrRecoveryCodeCommitAborted) || consumed {
+		t.Fatalf("expected aborted commit to roll back recovery code, consumed=%t err=%v", consumed, err)
+	}
+	status, err = store.GetRecoveryCodeStatus(ctx, userID)
+	if err != nil {
+		t.Fatalf("get recovery code status after aborted commit: %v", err)
+	}
+	if status.Remaining != len(codes) {
+		t.Fatalf("expected %d remaining codes after aborted commit, got %d", len(codes), status.Remaining)
 	}
 
 	remaining, consumed, err := store.ConsumeRecoveryCode(ctx, userID, codes[0])

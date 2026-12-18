@@ -34,6 +34,8 @@ services:
       HITKEEP_NODE_NAME: leader
       HITKEEP_PUBLIC_URL: https://${HITKEEP_HOSTNAME:?set HITKEEP_HOSTNAME in .env}
       HITKEEP_JWT_SECRET: ${HITKEEP_JWT_SECRET:?set HITKEEP_JWT_SECRET in .env}
+      # HitKeep skips trusted proxy CIDRs from right to left in X-Forwarded-For.
+      # The proxy must strip or overwrite X-Forwarded-Host and X-Forwarded-Proto.
       HITKEEP_TRUSTED_PROXIES: ${HITKEEP_TRUSTED_PROXIES:?set to your caddy network CIDR}
       HITKEEP_DB_PATH: /var/lib/hitkeep/data/hitkeep.db
       HITKEEP_DATA_PATH: /var/lib/hitkeep/data

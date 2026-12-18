@@ -11,9 +11,13 @@ import (
 )
 
 func TestQROpenRequestContextLooksUpMetadataOnce(t *testing.T) {
+	conf, err := config.LoadArgs(nil, []string{"--trusted-proxies=10.0.0.1/32"}, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	lookups := 0
 	h := &handler{
-		ctx: &shared.Context{Config: &config.Config{}},
+		ctx: &shared.Context{Config: conf},
 		lookupIPMetadata: func(ip netip.Addr) ipmeta.Metadata {
 			lookups++
 			if got := ip.String(); got != "8.8.8.8" {
@@ -30,7 +34,10 @@ func TestQROpenRequestContextLooksUpMetadataOnce(t *testing.T) {
 		},
 	}
 	req := httptest.NewRequest("GET", "/", nil)
-	req.RemoteAddr = "8.8.8.8:443"
+	req.RemoteAddr = "10.0.0.1:443"
+	req.Header.Set("X-Forwarded-For", "8.8.8.8")
+	req.Header.Set("Cf-Ipcountry", "DE")
+	req.Header.Set("CF-Connecting-IP", "1.1.1.1")
 
 	userIP, countryCode, metadata := h.qrOpenRequestContext(req)
 

@@ -291,19 +291,25 @@ func TestLoadAIConfigFromEnv(t *testing.T) {
 	}
 }
 
-func TestTrustedProxiesDefaultIsWildcard(t *testing.T) {
-	conf := mustLoadConfig(t, []string{}, func(key, fallback string) string {
-		return fallback
-	})
+func TestTrustedProxiesDefaultDeny(t *testing.T) {
+	conf, _ := loadForTest(t, nil, nil, "")
+	if conf.TrustedProxies != "" || len(conf.GetTrustedProxyNetworks()) != 0 || conf.IsTrustedProxy(netip.MustParseAddr("127.0.0.1")) {
+		t.Fatal("unexpected default trust")
+	}
+	if len(parseTrustedProxies("127.0.0.1,::1", slog.Default())) != 0 {
+		t.Fatal("bare IPs must not enable trust")
+	}
+}
 
-	if conf.TrustedProxies != "*" {
-		t.Fatalf("expected default trusted proxies to be '*', got %q", conf.TrustedProxies)
-	}
-	if len(conf.GetTrustedProxyNetworks()) == 0 {
-		t.Fatalf("expected trust-all proxy networks to be loaded by default")
-	}
-	if !conf.IsTrustedProxy(netip.MustParseAddr("203.0.113.10")) {
-		t.Fatalf("expected default trusted proxies to trust public ipv4")
+func TestWildcardTrustByFamily(t *testing.T) {
+	for _, cidrs := range []string{"*", "0.0.0.0/0,::/0", "127.0.0.1/32,0.0.0.0/0,::1/128"} {
+		conf, log := loadForTest(t, []string{"--trusted-proxies=" + cidrs}, nil, "")
+		if strings.Count(log, "Wildcard trusted proxy") != 1 {
+			t.Errorf("expected a single warning for %s", cidrs)
+		}
+		if conf.IsExplicitTrustedProxy(netip.MustParseAddr("::ffff:127.0.0.1")) || conf.IsExplicitTrustedProxy(netip.MustParseAddr("::1")) != strings.Contains(cidrs, "::1/128") {
+			t.Errorf("unexpected explicit trust for %s", cidrs)
+		}
 	}
 }
 

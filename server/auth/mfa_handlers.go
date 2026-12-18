@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -54,12 +55,6 @@ func (h *handler) loadMFAChallenge(w http.ResponseWriter, r *http.Request, chall
 		return database.LoginChallenge{}, false
 	}
 
-	if time.Now().UTC().After(challenge.ExpiresAt.UTC()) {
-		h.ctx.AuthState.DeletePasskeyLoginChallenge(challengeID)
-		http.Error(w, "MFA challenge expired", http.StatusGone)
-		return database.LoginChallenge{}, false
-	}
-
 	if !h.deletionAuthRequest(w, r, challenge.NativeReturnPath) {
 		return database.LoginChallenge{}, false
 	}
@@ -67,93 +62,78 @@ func (h *handler) loadMFAChallenge(w http.ResponseWriter, r *http.Request, chall
 }
 
 func (h *handler) handleMFATOTPVerify() http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		var req mfaTotpVerifyRequest
-		if !decodeAuthJSON(w, r, &req, false) {
-			return
-		}
-
-		challenge, ok := h.loadMFAChallenge(w, r, req.ChallengeToken)
-		if !ok {
-			return
-		}
-
-		secret, enabled, err := h.ctx.Store.GetUserTOTPSecret(r.Context(), challenge.UserID)
-		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to load user totp secret for mfa verify", "error", err, "user_id", challenge.UserID)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
-			return
-		}
-		if !enabled {
-			http.Error(w, "TOTP is not enabled", http.StatusConflict)
-			return
-		}
-		if !security.ValidateTOTPCodeStrict(secret, req.Code, time.Now().UTC()) {
-			http.Error(w, "Invalid TOTP code", http.StatusUnauthorized)
-			return
-		}
-
-		challengeID, err := uuid.Parse(strings.TrimSpace(req.ChallengeToken))
-		if err != nil {
-			http.Error(w, "Invalid challenge token", http.StatusBadRequest)
-			return
-		}
-		h.ctx.AuthState.DeletePasskeyLoginChallenge(challengeID)
-
-		if !h.bindNativeLogin(r, w, challenge.NativeReturnPath, challenge.UserID) {
-			return
-		}
-		if err := h.issueVerifiedLoginSession(r, w, challenge.UserID, challenge.RememberMe, challenge.NativeReturnPath); err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to issue login session after mfa totp verification", "error", err, "user_id", challenge.UserID)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
-			return
-		}
-		h.appendAuthAuditForUserTeams(r, challenge.UserID, "auth.mfa_succeeded", "success", mfaAuditDetails(challenge, "totp_succeeded"), true)
-		h.appendAuthAuditForUserTeams(r, challenge.UserID, "auth.login_succeeded", "success", mfaAuditDetails(challenge, "mfa_succeeded"), true)
-
-		shared.WriteJSON(r.Context(), w, http.StatusOK, loginResponse{Status: "ok"})
-	}
+	return h.handleMFACodeVerify(false)
 }
 
 func (h *handler) handleMFARecoveryCodeVerify() http.HandlerFunc {
+	return h.handleMFACodeVerify(true)
+}
+
+func (h *handler) handleMFACodeVerify(recovery bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req mfaTotpVerifyRequest
 		if !decodeAuthJSON(w, r, &req, false) {
 			return
 		}
-
 		challenge, ok := h.loadMFAChallenge(w, r, req.ChallengeToken)
 		if !ok {
 			return
 		}
-
-		_, consumed, err := h.ctx.Store.ConsumeRecoveryCode(r.Context(), challenge.UserID, req.Code)
-		if err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to consume recovery code for mfa verify", "error", err, "user_id", challenge.UserID)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+		state := h.ctx.AuthState
+		if _, status := state.BeginLoginChallengeVerification(challenge.ID); status != http.StatusOK {
+			http.Error(w, http.StatusText(status), status)
 			return
 		}
-		if !consumed {
-			http.Error(w, "Invalid recovery code", http.StatusUnauthorized)
-			return
-		}
+		invalidCode := false
+		defer func() { state.FinishLoginChallengeAttempt(challenge.ID, invalidCode) }()
 
-		challengeID, err := uuid.Parse(strings.TrimSpace(req.ChallengeToken))
-		if err != nil {
-			http.Error(w, "Invalid challenge token", http.StatusBadRequest)
-			return
+		reason := "totp_succeeded"
+		if recovery {
+			_, consumed, err := h.ctx.Store.ConsumeRecoveryCodeIf(r.Context(), challenge.UserID, req.Code, func() bool {
+				return state.CompleteLoginChallenge(challenge.ID)
+			})
+			if errors.Is(err, database.ErrRecoveryCodeCommitAborted) {
+				http.Error(w, "MFA challenge not found", http.StatusConflict)
+				return
+			}
+			if err != nil {
+				shared.InternalError(w, r, "consume_recovery_code", err)
+				return
+			}
+			if !consumed {
+				invalidCode = true
+				http.Error(w, "Invalid recovery code", http.StatusUnauthorized)
+				return
+			}
+			reason = "recovery_code_succeeded"
+		} else {
+			secret, enabled, err := h.ctx.Store.GetUserTOTPSecret(r.Context(), challenge.UserID)
+			if err != nil {
+				shared.InternalError(w, r, "load_totp_secret", err)
+				return
+			}
+			if !enabled {
+				http.Error(w, "TOTP is not enabled", http.StatusConflict)
+				return
+			}
+			if !security.ValidateTOTPCodeStrict(secret, req.Code, time.Now().UTC()) {
+				invalidCode = true
+				http.Error(w, "Invalid TOTP code", http.StatusUnauthorized)
+				return
+			}
+			if !state.CompleteLoginChallenge(challenge.ID) {
+				http.Error(w, "MFA challenge not found", http.StatusConflict)
+				return
+			}
 		}
-		h.ctx.AuthState.DeletePasskeyLoginChallenge(challengeID)
-
 		if !h.bindNativeLogin(r, w, challenge.NativeReturnPath, challenge.UserID) {
 			return
 		}
 		if err := h.issueVerifiedLoginSession(r, w, challenge.UserID, challenge.RememberMe, challenge.NativeReturnPath); err != nil {
-			shared.LoggerFromContext(r.Context()).Error("Failed to issue login session after recovery code verification", "error", err, "user_id", challenge.UserID)
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			shared.InternalError(w, r, "issue_mfa_session", err)
 			return
 		}
-		h.appendAuthAuditForUserTeams(r, challenge.UserID, "auth.mfa_succeeded", "success", mfaAuditDetails(challenge, "recovery_code_succeeded"), true)
+		h.appendAuthAuditForUserTeams(r, challenge.UserID, "auth.mfa_succeeded", "success", mfaAuditDetails(challenge, reason), true)
 		h.appendAuthAuditForUserTeams(r, challenge.UserID, "auth.login_succeeded", "success", mfaAuditDetails(challenge, "mfa_succeeded"), true)
 
 		shared.WriteJSON(r.Context(), w, http.StatusOK, loginResponse{Status: "ok"})
@@ -176,12 +156,6 @@ func (h *handler) handleMFAEmailLinkRequest() http.HandlerFunc {
 		if !ok {
 			return
 		}
-		challengeID, err := uuid.Parse(strings.TrimSpace(req.ChallengeToken))
-		if err != nil {
-			http.Error(w, "Invalid challenge token", http.StatusBadRequest)
-			return
-		}
-
 		user, err := h.ctx.Store.GetUserByID(r.Context(), challenge.UserID)
 		if err != nil {
 			shared.LoggerFromContext(r.Context()).Error("Failed to load user for mfa email link", "error", err, "user_id", challenge.UserID)
@@ -197,7 +171,11 @@ func (h *handler) handleMFAEmailLinkRequest() http.HandlerFunc {
 		if challenge.NativeReturnPath != "" {
 			returnPath = challenge.NativeReturnPath
 		}
-		tokenID := h.ctx.AuthState.CreateMFAEmailLink(challengeID, returnPath, challenge.ExpiresAt)
+		tokenID, status := h.ctx.AuthState.CreateMFAEmailLink(challenge.ID, returnPath)
+		if status != http.StatusOK {
+			http.Error(w, http.StatusText(status), status)
+			return
+		}
 		verifyURL := appurl.Path(h.ctx.Config.PublicURL, "/api/auth/mfa/email-link/verify?token="+tokenID.String())
 		locale := h.preferredMailLocale(r, user.ID)
 
@@ -238,20 +216,13 @@ func (h *handler) handleMFAEmailLinkVerify() http.HandlerFunc {
 			return
 		}
 
-		link, ok := h.ctx.AuthState.ConsumeMFAEmailLink(tokenID)
-		if !ok {
+		link, challenge, status := h.ctx.AuthState.ConsumeMFAEmailLink(tokenID)
+		if status == http.StatusGone {
 			http.Redirect(w, r, h.loginErrorRedirectURL("mfa_link_invalid"), http.StatusSeeOther)
 			return
 		}
-
-		challenge, ok := h.ctx.AuthState.GetPasskeyLoginChallenge(link.ChallengeID)
-		if !ok || strings.TrimSpace(challenge.Flow) != "mfa" || !challenge.HasUserID {
-			http.Redirect(w, r, h.loginErrorRedirectURL("mfa_link_invalid"), http.StatusSeeOther)
-			return
-		}
-		if time.Now().UTC().After(challenge.ExpiresAt.UTC()) {
-			h.ctx.AuthState.DeletePasskeyLoginChallenge(link.ChallengeID)
-			http.Redirect(w, r, h.loginErrorRedirectURL("mfa_link_invalid"), http.StatusSeeOther)
+		if status != http.StatusOK {
+			http.Error(w, http.StatusText(status), status)
 			return
 		}
 
@@ -266,7 +237,6 @@ func (h *handler) handleMFAEmailLinkVerify() http.HandlerFunc {
 		h.appendAuthAuditForUserTeams(r, challenge.UserID, "auth.mfa_succeeded", "success", mfaAuditDetails(challenge, "email_link_succeeded"), true)
 		h.appendAuthAuditForUserTeams(r, challenge.UserID, "auth.login_succeeded", "success", mfaAuditDetails(challenge, "mfa_succeeded"), true)
 
-		h.ctx.AuthState.DeletePasskeyLoginChallenge(link.ChallengeID)
 		http.Redirect(w, r, h.publicRedirectURL(link.ReturnPath), http.StatusSeeOther)
 	}
 }

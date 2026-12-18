@@ -342,15 +342,15 @@ func TestMCPRequestHostIgnoresForwardedHostFromUntrustedProxy(t *testing.T) {
 	}
 }
 
-func TestMCPRequestHostParsesStandardForwardedHost(t *testing.T) {
+func TestMCPRequestHostIgnoresStandardForwardedHost(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8080/mcp", nil)
 	req.Host = "127.0.0.1:8080"
 	req.RemoteAddr = "10.0.0.5:44321"
 	req.Header.Set("Forwarded", `for=203.0.113.10;proto=https;host="analytics.example.com:443"`)
 
 	host, allowLoopbackHost := mcpRequestHost(req, []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")})
-	if host != "analytics.example.com:443" {
-		t.Fatalf("expected standard Forwarded host, got %q", host)
+	if host != req.Host {
+		t.Fatalf("expected original host, got %q", host)
 	}
 	if allowLoopbackHost {
 		t.Fatal("expected trusted proxy forwarded host to disable loopback host allowance")
@@ -2408,4 +2408,14 @@ func TestMCPOverviewKPISelectionPreservesStructuredAndTextValues(t *testing.T) {
 		t.Fatal("KPI selection did not reduce both structured and compatibility text bytes")
 	}
 	t.Logf("MCP overview calls=1 baseline_structured_bytes=%d kpi_structured_bytes=%d baseline_text_bytes=%d kpi_text_bytes=%d", len(allRaw), len(kpiRaw), textSize(all), textSize(kpis))
+}
+
+func TestMCPRejectsAmbiguousForwardedHost(t *testing.T) {
+	r := httptest.NewRequest("POST", "http://localhost/mcp", nil)
+	r.RemoteAddr = "127.0.0.1:80"
+	r.Header.Add("X-Forwarded-Host", "allowed.example")
+	r.Header.Add("X-Forwarded-Host", "other.example")
+	if host, loopback := mcpRequestHost(r, []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}); host != "" || loopback {
+		t.Fatalf("ambiguous host allowed: %q %v", host, loopback)
+	}
 }

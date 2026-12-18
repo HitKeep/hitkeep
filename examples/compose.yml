@@ -17,8 +17,8 @@ services:
       HITKEEP_PUBLIC_URL: ${HITKEEP_PUBLIC_URL:-http://localhost:8080}
       # Required for stable sessions. Generate with: openssl rand -hex 32
       HITKEEP_JWT_SECRET: ${HITKEEP_JWT_SECRET:?set HITKEEP_JWT_SECRET in .env}
-      # Behind a reverse proxy, set to the proxy network CIDR so real client IPs are used.
-      HITKEEP_TRUSTED_PROXIES: ${HITKEEP_TRUSTED_PROXIES:-} # config-default-override: do not trust forwarded headers without an explicit proxy
+      # Trust only proxy CIDRs that append or overwrite X-Forwarded-For.
+      HITKEEP_TRUSTED_PROXIES: ${HITKEEP_TRUSTED_PROXIES:-}
       # Keep live data, retention archives, and backup snapshots on persistent volumes.
       HITKEEP_DB_PATH: /var/lib/hitkeep/data/hitkeep.db
       HITKEEP_DATA_PATH: /var/lib/hitkeep/data

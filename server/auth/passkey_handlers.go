@@ -117,17 +117,13 @@ func (h *handler) handlePasskeyLoginFinish() http.HandlerFunc {
 			http.Error(w, "Service not available on this node", http.StatusServiceUnavailable)
 			return
 		}
-		challenge, found := h.ctx.AuthState.GetPasskeyLoginChallenge(challengeID)
-		if !found {
-			http.Error(w, "Passkey login challenge not found", http.StatusConflict)
+		challenge, status := h.ctx.AuthState.BeginLoginChallengeVerification(challengeID)
+		if status != http.StatusOK {
+			http.Error(w, http.StatusText(status), status)
 			return
 		}
+		defer h.ctx.AuthState.FinishLoginChallengeAttempt(challengeID, false)
 		if !h.deletionAuthRequest(w, r, challenge.NativeReturnPath) {
-			return
-		}
-		h.ctx.AuthState.DeletePasskeyLoginChallenge(challengeID)
-		if time.Now().UTC().After(challenge.ExpiresAt.UTC()) {
-			http.Error(w, "Passkey login challenge expired", http.StatusGone)
 			return
 		}
 		if challenge.Session == nil {
@@ -223,6 +219,10 @@ func (h *handler) handlePasskeyLoginFinish() http.HandlerFunc {
 		}
 		if flow == "mfa" {
 			returnPath = challenge.NativeReturnPath
+		}
+		if !h.ctx.AuthState.CompleteLoginChallenge(challengeID) {
+			http.Error(w, "Passkey login challenge not found", http.StatusConflict)
+			return
 		}
 		if !h.bindNativeLogin(r, w, returnPath, userID) {
 			return

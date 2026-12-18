@@ -1,3 +1,5 @@
+# Preserve Host and overwrite X-Forwarded-Host and X-Forwarded-Proto.
+# Caddy supplies X-Forwarded-For. Trust only the Caddy peer CIDR in HitKeep.
 {
 	email {$CADDY_EMAIL}
 	on_demand_tls {

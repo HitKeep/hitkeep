@@ -388,6 +388,11 @@ func TestHandleCreateAIFetchDropsCountryExclusion(t *testing.T) {
 		t.Fatalf("Refresh ip filter: %v", err)
 	}
 	ctx.IPFilter = ipFilter
+	conf, err := config.LoadArgs(nil, []string{"--trusted-proxies=10.0.0.1/32"}, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx.Config = conf
 
 	mux := http.NewServeMux()
 	Register(mux, ctx)
@@ -401,7 +406,10 @@ func TestHandleCreateAIFetchDropsCountryExclusion(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/sites/"+siteID.String()+"/ingest/ai-fetch", bytes.NewReader(payload))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-API-Key", token)
-	req.RemoteAddr = "8.8.8.8:1234"
+	req.RemoteAddr = "10.0.0.1:1234"
+	req.Header.Set("X-Forwarded-For", "8.8.8.8")
+	req.Header.Set("X-Real-IP", "10.0.0.1")
+	req.Header.Set("Cf-Ipcountry", "DE")
 
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)

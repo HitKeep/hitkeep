@@ -39,6 +39,7 @@ extraEnv:
 - `customTrackingDomains.enabled`: configures HitKeep custom tracking domain runtime settings
 - `customTrackingDomains.ingress.enabled`: creates a tracking-only Ingress for static custom tracker hosts
 - `env.HITKEEP_PUBLIC_URL`: set to the browser-visible URL, including any path prefix
+- `env.HITKEEP_TRUSTED_PROXIES` accepts comma-separated ingress proxy CIDRs. No pod CIDR is trusted by default. Restrict access to those proxies, have them set `X-Forwarded-For` and strip or overwrite `X-Forwarded-Host` and `X-Forwarded-Proto`. HitKeep skips trusted hops from right to left.
 - `extraEnv`: use this for secret-backed values such as `HITKEEP_JWT_SECRET`
 - `persistence.*`: PVC settings for `/var/lib/hitkeep/data`
 - Probes: liveness uses `/healthz`; readiness uses `/readyz` and returns `503` with a stable reason while a shared or open tenant database is recovering or needs operator attention

@@ -333,7 +333,7 @@ func (h *handler) handleServerEventIngestLeader() http.HandlerFunc {
 			return
 		}
 
-		countryCode := countryCodeFromVisitorAddr(ingestCtx.visitorAddr)
+		countryCode := shared.CountryCodeFromAddr(ingestCtx.visitorAddr)
 		if h.ctx.IPFilter != nil && h.ctx.IPFilter.EvaluateTraffic(ingestCtx.site.ID, blocking.TrafficExclusionContext{
 			IP:          ingestCtx.visitorIP,
 			CountryCode: countryCode,
@@ -469,12 +469,13 @@ func (h *handler) resolveServerIngestContext(w http.ResponseWriter, r *http.Requ
 	var visitorAddr netip.Addr
 	if !anonymous {
 		parsedIP, err := netip.ParseAddr(visitorIP)
-		if err != nil || !parsedIP.IsValid() {
+		if err != nil || parsedIP.Zone() != "" {
 			h.recordRejection()
 			http.Error(w, "visitor_ip must be a valid IP address", http.StatusBadRequest)
 			return serverIngestContext{}, false
 		}
 		visitorAddr = parsedIP.Unmap()
+		visitorIP = visitorAddr.String()
 	}
 
 	if !anonymous && userAgent == "" {
@@ -545,13 +546,6 @@ func (h *handler) publishJSON(topic string, value any) error {
 	return nil
 }
 
-func countryCodeFromVisitorAddr(addr netip.Addr) string {
-	if !addr.IsValid() {
-		return ""
-	}
-	return shared.NormalizeCountryCode(ipmeta.LookupCountry(addr))
-}
-
 func geoNetworkFromVisitorAddr(addr netip.Addr, lookup func(netip.Addr) ipmeta.Metadata) (*string, ipmeta.Metadata) {
 	if !addr.IsValid() {
 		return nil, ipmeta.Metadata{}
@@ -616,15 +610,16 @@ type browserVisitor struct {
 }
 
 func (h *handler) browserVisitor(r *http.Request, siteID uuid.UUID) browserVisitor {
-	proxies := h.ctx.Config.GetTrustedProxyNetworks()
-	ip := shared.GetRealIP(r, proxies)
-	addr, _ := shared.ParseAddr(ip)
+	addr, _ := shared.ClientIP(r, h.ctx.Config.GetTrustedProxyNetworks())
 	if token := shared.BearerToken(r); token != "" {
 		if forwarded, ok := shared.ParseForwardedVisitorIP(r); ok && h.canForwardVisitorIP(r.Context(), token, siteID) {
-			return browserVisitor{ip: forwarded.String(), country: countryCodeFromVisitorAddr(forwarded), addr: forwarded}
+			addr = forwarded
 		}
 	}
-	return browserVisitor{ip: ip, country: shared.CountryCodeFromRequestWithIP(r, proxies, ip), addr: addr}
+	if !addr.IsValid() {
+		return browserVisitor{}
+	}
+	return browserVisitor{ip: addr.String(), country: shared.CountryCodeFromAddr(addr), addr: addr}
 }
 
 func (h *handler) canForwardVisitorIP(ctx context.Context, token string, siteID uuid.UUID) bool {
@@ -843,18 +838,27 @@ func (h *handler) forwardToLeader(w http.ResponseWriter, r *http.Request, target
 		return
 	}
 
+	trusted := h.ctx.Config.GetTrustedProxyNetworks()
+	host := shared.RequestHost(r, trusted)
+	if host == "" {
+		http.Error(w, "Invalid request host", http.StatusBadRequest)
+		return
+	}
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(proxyReq *httputil.ProxyRequest) {
 			proxyReq.SetURL(forwardURL)
 			proxyReq.Out.URL.Path = targetPath
 			proxyReq.Out.URL.RawPath = ""
 			proxyReq.Out.Header.Set("Content-Type", "application/json")
-			if forwardedFor, ok := proxyReq.In.Header["X-Forwarded-For"]; ok {
-				proxyReq.Out.Header["X-Forwarded-For"] = append([]string(nil), forwardedFor...)
+			// Rewrite strips Forwarded and X-Forwarded-* before this callback.
+			for _, name := range []string{"X-Real-IP", "CF-Connecting-IP", "Fastly-Client-IP", "CloudFront-Viewer-Address"} {
+				proxyReq.Out.Header.Del(name)
 			}
-			proxyReq.SetXForwarded()
-			proxyReq.Out.Host = proxyReq.In.Host
-			proxyReq.Out.Header.Set("X-Forwarded-Host", proxyReq.In.Host)
+			if ip, ok := shared.ClientIP(proxyReq.In, trusted); ok {
+				proxyReq.Out.Header.Set("X-Forwarded-For", ip.String())
+			}
+			proxyReq.Out.Host = host
+			proxyReq.Out.Header.Set("X-Forwarded-Host", host)
 		},
 		ModifyResponse: func(response *http.Response) error {
 			// The follower already handled CORS before forwarding the POST.
@@ -1145,6 +1149,10 @@ func (h *handler) allowCustomTrackingHostForSite(r *http.Request, siteID uuid.UU
 	if h.ctx.Store == nil {
 		return true
 	}
+	hostname := shared.TrackingHostname(r, h.ctx.Config.GetTrustedProxyNetworks())
+	if hostname == "" {
+		return false
+	}
 	hasDomains, err := h.ctx.Store.HasCustomTrackingDomains(r.Context())
 	if err != nil {
 		shared.LoggerFromContext(r.Context()).Error("Failed to check custom tracking domains", "error", err)
@@ -1153,15 +1161,6 @@ func (h *handler) allowCustomTrackingHostForSite(r *http.Request, siteID uuid.UU
 	if !hasDomains {
 		return true
 	}
-	trustedProxyNets := []netip.Prefix(nil)
-	if h.ctx.Config != nil {
-		trustedProxyNets = h.ctx.Config.GetTrustedProxyNetworks()
-	}
-	hostname := trackingRequestHostname(r, trustedProxyNets)
-	if hostname == "" {
-		return true
-	}
-
 	domain, err := h.ctx.Store.FindCustomTrackingDomainByHostname(r.Context(), hostname)
 	if err != nil {
 		shared.LoggerFromContext(r.Context()).Error("Failed to resolve custom tracking ingest host", "error", err, "hostname", hostname, "site_id", siteID)
@@ -1185,83 +1184,6 @@ func (h *handler) allowCustomTrackingHostForSite(r *http.Request, siteID uuid.UU
 		return false
 	}
 	return true
-}
-
-func trackingRequestHostname(r *http.Request, trustedProxies []netip.Prefix) string {
-	if r == nil {
-		return ""
-	}
-	if isTrustedTrackingProxyRequest(r, trustedProxies) && !trustsAllTrackingProxies(trustedProxies) {
-		if host := forwardedTrackingHost(r.Header); host != "" {
-			return normalizeTrackingRequestHost(host)
-		}
-	}
-	return normalizeTrackingRequestHost(r.Host)
-}
-
-func normalizeTrackingRequestHost(host string) string {
-	host = strings.TrimSpace(host)
-	if host == "" {
-		return ""
-	}
-	if parsedHost, _, err := net.SplitHostPort(host); err == nil {
-		host = parsedHost
-	}
-	host = strings.Trim(host, "[]")
-	return database.NormalizeCustomTrackingHostname(host)
-}
-
-func isTrustedTrackingProxyRequest(r *http.Request, trustedProxies []netip.Prefix) bool {
-	directIP := shared.RemoteIPFromAddr(r.RemoteAddr)
-	parsedDirectIP, ok := shared.ParseAddr(directIP)
-	return ok && shared.IsTrustedProxy(parsedDirectIP, trustedProxies)
-}
-
-func trustsAllTrackingProxies(trustedProxies []netip.Prefix) bool {
-	for _, prefix := range trustedProxies {
-		if prefix.Bits() == 0 {
-			return true
-		}
-	}
-	return false
-}
-
-func forwardedTrackingHost(header http.Header) string {
-	if host := firstTrackingHeaderToken(header.Values("X-Forwarded-Host")); host != "" {
-		return host
-	}
-
-	for _, entry := range trackingHeaderTokens(header.Values("Forwarded")) {
-		for part := range strings.SplitSeq(entry, ";") {
-			key, value, ok := strings.Cut(part, "=")
-			if !ok || !strings.EqualFold(strings.TrimSpace(key), "host") {
-				continue
-			}
-			return strings.Trim(strings.TrimSpace(value), `"`)
-		}
-	}
-	return ""
-}
-
-func firstTrackingHeaderToken(values []string) string {
-	tokens := trackingHeaderTokens(values)
-	if len(tokens) == 0 {
-		return ""
-	}
-	return tokens[0]
-}
-
-func trackingHeaderTokens(values []string) []string {
-	tokens := make([]string, 0, len(values))
-	for _, value := range values {
-		for token := range strings.SplitSeq(value, ",") {
-			token = strings.TrimSpace(token)
-			if token != "" {
-				tokens = append(tokens, token)
-			}
-		}
-	}
-	return tokens
 }
 
 func normalizeOriginHostname(host string) string {

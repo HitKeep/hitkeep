@@ -842,3 +842,37 @@ func createRouteableCustomTrackingDomain(t *testing.T, store *database.Store, ho
 	}
 	return verified
 }
+
+func TestCustomTrackingProxyHost(t *testing.T) {
+	conf, err := config.LoadArgs(nil, []string{"--trusted-proxies=10.0.0.1/32"}, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := testServerStore(t)
+	defer store.Close()
+	createRouteableCustomTrackingDomain(t, store, "track.example.net")
+	srv := &Server{store: store, conf: conf}
+	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	handler := srv.customTrackingHostMiddleware(testPublicFS(), next, next)
+	for _, tc := range []struct {
+		directHost string
+		path       string
+		fwdHost    string
+		status     int
+	}{
+		{"internal", "/hk.js", "track.example.net:443", http.StatusOK},
+		{"internal", "/hk.js", "track.example.net,unknown.example", http.StatusNotFound},
+		{"internal", "/hk.js", "track.example.net:bad", http.StatusNotFound},
+		{"internal", "/hk.js", "app.example.net", http.StatusNoContent},
+		{"track.example.net", "/api/status", "app.example.net", http.StatusNotFound},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "http://"+tc.directHost+tc.path, nil)
+		req.RemoteAddr = "10.0.0.1:8080"
+		req.Header.Set("X-Forwarded-Host", tc.fwdHost)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != tc.status {
+			t.Errorf("host=%q xfh=%q: got %d, want %d", tc.directHost, tc.fwdHost, rec.Code, tc.status)
+		}
+	}
+}

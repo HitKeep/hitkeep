@@ -16,6 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"hitkeep/analyticstools"
+	"hitkeep/appurl"
 	"hitkeep/config"
 	"hitkeep/database"
 	"hitkeep/oauth"
@@ -246,72 +247,11 @@ func (s *service) authMiddleware(next http.Handler) http.Handler {
 }
 
 func mcpRequestHost(r *http.Request, trustedProxies []netip.Prefix) (string, bool) {
-	if isTrustedMCPProxyRequest(r, trustedProxies) && !trustsAllMCPProxies(trustedProxies) {
-		if host := forwardedMCPHost(r.Header); host != "" {
-			return host, false
-		}
-		return r.Host, false
+	if shared.IsExplicitTrustedProxyRequest(r, trustedProxies) {
+		return shared.RequestHost(r, trustedProxies), false
 	}
-	return r.Host, isLoopbackMCPRemote(r.RemoteAddr)
-}
-
-func isTrustedMCPProxyRequest(r *http.Request, trustedProxies []netip.Prefix) bool {
-	directIP := shared.RemoteIPFromAddr(r.RemoteAddr)
-	parsedDirectIP, ok := shared.ParseAddr(directIP)
-	return ok && shared.IsTrustedProxy(parsedDirectIP, trustedProxies)
-}
-
-func trustsAllMCPProxies(trustedProxies []netip.Prefix) bool {
-	for _, prefix := range trustedProxies {
-		if prefix.Bits() == 0 {
-			return true
-		}
-	}
-	return false
-}
-
-func isLoopbackMCPRemote(remoteAddr string) bool {
-	directIP := shared.RemoteIPFromAddr(remoteAddr)
-	parsedDirectIP, ok := shared.ParseAddr(directIP)
-	return ok && parsedDirectIP.IsLoopback()
-}
-
-func forwardedMCPHost(header http.Header) string {
-	if host := firstMCPHeaderToken(header.Values("X-Forwarded-Host")); host != "" {
-		return host
-	}
-
-	for _, entry := range mcpHeaderTokens(header.Values("Forwarded")) {
-		for part := range strings.SplitSeq(entry, ";") {
-			key, value, ok := strings.Cut(part, "=")
-			if !ok || !strings.EqualFold(strings.TrimSpace(key), "host") {
-				continue
-			}
-			return strings.Trim(strings.TrimSpace(value), `"`)
-		}
-	}
-	return ""
-}
-
-func firstMCPHeaderToken(values []string) string {
-	tokens := mcpHeaderTokens(values)
-	if len(tokens) == 0 {
-		return ""
-	}
-	return tokens[0]
-}
-
-func mcpHeaderTokens(values []string) []string {
-	var tokens []string
-	for _, value := range values {
-		for part := range strings.SplitSeq(value, ",") {
-			token := strings.TrimSpace(part)
-			if token != "" {
-				tokens = append(tokens, token)
-			}
-		}
-	}
-	return tokens
+	peer, ok := shared.ParseAddr(r.RemoteAddr)
+	return r.Host, ok && peer.IsLoopback()
 }
 
 type mcpHost struct {
@@ -339,19 +279,8 @@ func isAllowedMCPHost(requestHost, publicURL string, allowLoopbackHost bool) boo
 }
 
 func parseMCPHost(raw string) (mcpHost, bool) {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return mcpHost{}, false
-	}
-	parsed, err := url.Parse("//" + trimmed)
-	if err != nil || parsed.Host == "" || parsed.User != nil {
-		return mcpHost{}, false
-	}
-	host := normalizeMCPHost(parsed.Hostname())
-	if host == "" {
-		return mcpHost{}, false
-	}
-	return mcpHost{name: host, port: parsed.Port()}, true
+	host := normalizeMCPHost(appurl.AuthorityHostname(raw))
+	return mcpHost{name: host, port: (&url.URL{Host: raw}).Port()}, host != ""
 }
 
 func publicMCPHost(publicURL string) (mcpHost, string, bool) {

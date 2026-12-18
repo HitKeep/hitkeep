@@ -20,6 +20,8 @@ func TestGetCurrentIP(t *testing.T) {
 	} {
 		req := httptest.NewRequest(http.MethodGet, "/api/user/current-ip", nil)
 		req.RemoteAddr = tc.remote
+		req.Header.Set("X-Forwarded-For", "8.8.8.8")
+		req.Header.Set("CF-Connecting-IP", "8.8.8.8")
 		w := httptest.NewRecorder()
 		h.handleGetCurrentIP().ServeHTTP(w, req)
 		if w.Code != http.StatusOK {

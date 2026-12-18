@@ -17,7 +17,6 @@ import (
 	"hitkeep/blocking"
 	"hitkeep/database"
 	"hitkeep/exportfmt"
-	"hitkeep/ipmeta"
 	json "hitkeep/jsonapi"
 	"hitkeep/oauth"
 	"hitkeep/realtime"
@@ -155,17 +154,19 @@ func (h *handler) handleCreateAIFetch() http.HandlerFunc {
 			return
 		}
 
-		trustedProxyNets := h.ctx.Config.GetTrustedProxyNetworks()
-		userIP := shared.GetRealIP(r, trustedProxyNets)
-		countryCode := shared.CountryCodeFromRequestWithIP(r, trustedProxyNets, userIP)
+		addr, _ := shared.ClientIP(r, h.ctx.Config.GetTrustedProxyNetworks())
 		if shared.BearerToken(r) != "" {
 			client, _ := r.Context().Value(shared.APIClientAuthKey).(*database.APIClientAuth)
 			grant, _ := r.Context().Value(shared.OAuthGrantKey).(*authcore.OAuthGrant)
-			if addr, ok := shared.ParseForwardedVisitorIP(r); ok && (client.CanIngest(site.ID) || grant != nil) {
-				userIP = addr.String()
-				countryCode = shared.NormalizeCountryCode(ipmeta.LookupCountry(addr))
+			if forwarded, ok := shared.ParseForwardedVisitorIP(r); ok && (client.CanIngest(site.ID) || grant != nil) {
+				addr = forwarded
 			}
 		}
+		userIP := ""
+		if addr.IsValid() {
+			userIP = addr.String()
+		}
+		countryCode := shared.CountryCodeFromAddr(addr)
 		if h.ctx.IPFilter != nil && h.ctx.IPFilter.Evaluate(site.ID, userIP, countryCode).Blocked {
 			h.recordRejection()
 			w.WriteHeader(http.StatusAccepted)

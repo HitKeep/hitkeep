@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1027,6 +1028,11 @@ func TestHandleMFAEmailLinkRequestAndVerify(t *testing.T) {
 	if requestW.Code != http.StatusOK {
 		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, requestW.Code, requestW.Body.String())
 	}
+	resend := httptest.NewRecorder()
+	h.handleMFAEmailLinkRequest()(resend, httptest.NewRequest(http.MethodPost, requestReq.URL.String(), bytes.NewReader(requestBody)))
+	if resend.Code != http.StatusTooManyRequests {
+		t.Fatalf("resend status %d", resend.Code)
+	}
 	if !strings.Contains(drv.subject, "Schließe deine HitKeep-Anmeldung ab") {
 		t.Fatalf("expected localized German subject, got %q", drv.subject)
 	}
@@ -1666,12 +1672,13 @@ func TestHandleMFATOTPVerifyKeepsChallengeAfterInvalidCode(t *testing.T) {
 		"challenge_token": loginResp.ChallengeToken,
 		"code":            invalidCode,
 	})
-	firstVerifyReq := httptest.NewRequest(http.MethodPost, "/api/auth/mfa/totp/verify", bytes.NewReader(firstVerifyBody))
-	firstVerifyW := httptest.NewRecorder()
-	h.handleMFATOTPVerify().ServeHTTP(firstVerifyW, firstVerifyReq)
-
-	if firstVerifyW.Code != http.StatusUnauthorized {
-		t.Fatalf("expected status %d for invalid totp, got %d", http.StatusUnauthorized, firstVerifyW.Code)
+	for i := range 4 {
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/mfa/totp/verify", bytes.NewReader(firstVerifyBody))
+		out := httptest.NewRecorder()
+		h.handleMFATOTPVerify()(out, req)
+		if out.Code != http.StatusUnauthorized {
+			t.Fatalf("invalid attempt %d returned %d", i+1, out.Code)
+		}
 	}
 
 	validCode, err := security.GenerateCurrentTOTPCode(totpSecret, time.Now().UTC())
@@ -1784,6 +1791,93 @@ func TestHandleMFAPasskeyLoginFinish(t *testing.T) {
 	}
 	if !foundRemember {
 		t.Fatalf("expected remember me cookie to follow login challenge in mfa flow")
+	}
+}
+
+func TestMixedMFAOnlyIssuesOneSession(t *testing.T) {
+	h, store := setupAuthTestEnv(t)
+	defer store.Close()
+	userID, err := store.CreateUser(t.Context(), "mixed@example.com", "hashed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const secret = "JBSWY3DPEHPK3PXP"
+	if err := store.EnableUserTOTP(t.Context(), userID, secret); err != nil {
+		t.Fatal(err)
+	}
+	codes, err := security.GenerateRecoveryCodes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash, err := security.HashRecoveryCode(codes[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ReplaceUserRecoveryCodes(t.Context(), userID, []string{hash}); err != nil {
+		t.Fatal(err)
+	}
+	fixture, err := testutil.NewPasskeyFixture()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateUserPasskeyCredential(t.Context(), userID, "Passkey", fixture.Credential()); err != nil {
+		t.Fatal(err)
+	}
+	login, err := h.beginUserLogin(httptest.NewRequest("POST", "/api/login", nil), httptest.NewRecorder(), userID, false, "password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.MustParse(login.ChallengeToken)
+	token, status := h.ctx.AuthState.CreateMFAEmailLink(id, "/")
+	if status != http.StatusOK {
+		t.Fatal(status)
+	}
+	credential, err := fixture.AssertionResponse(login.Passkey.Challenge, "http://localhost:8080", "localhost", userID[:], 1, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	totp, err := security.GenerateCurrentTOTPCode(secret, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := func(field string, value any) *http.Request {
+		body, err := json.Marshal(map[string]any{"challenge_token": login.ChallengeToken, field: value})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return httptest.NewRequest("POST", "/", bytes.NewReader(body))
+	}
+	attempts := []struct {
+		verify http.HandlerFunc
+		req    *http.Request
+	}{
+		{h.handleMFATOTPVerify(), post("code", totp)},
+		{h.handleMFARecoveryCodeVerify(), post("code", codes[0])},
+		{h.handlePasskeyLoginFinish(), post("credential", credential)},
+		{h.handleMFAEmailLinkVerify(), httptest.NewRequest("GET", "/?token="+token.String(), nil)},
+	}
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	results := make([]*httptest.ResponseRecorder, len(attempts))
+	for i, attempt := range attempts {
+		results[i] = httptest.NewRecorder()
+		wg.Go(func() {
+			<-start
+			attempt.verify(results[i], attempt.req)
+		})
+	}
+	close(start)
+	wg.Wait()
+	winners := 0
+	for _, result := range results {
+		for _, cookie := range result.Result().Cookies() {
+			if cookie.Name == auth.CookieName {
+				winners++
+			}
+		}
+	}
+	if winners != 1 {
+		t.Fatalf("mixed verification issued %d sessions", winners)
 	}
 }
 
