@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.22.1 (2026-12-18)
+
+## What's Changed
+* fix(search-console): sync Google AI reports automatically by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/548
+* fix(security): harden proxy IP, host, country, and MFA verification by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/550
+
+
+**Full Changelog**: https://github.com/HitKeep/hitkeep/compare/v2.22.0...v2.22.1
+
 ## 2.22.0 (2026-12-17)
 
 ### Highlights
