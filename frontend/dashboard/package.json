@@ -42,7 +42,7 @@
         "@tailwindcss/postcss": "^4.3.5",
         "circle-flags": "^2.8.3",
         "echarts": "^6.1.0",
-        "markdown-it": "15.1.0",
+        "markdown-it": "15.1.1",
         "ng-number-flow": "0.2.0",
         "ngx-echarts": "^22.0.0",
         "number-flow": "0.6.2",
