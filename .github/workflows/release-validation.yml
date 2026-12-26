@@ -243,15 +243,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Configure Homebrew
+      - name: Make preinstalled Homebrew writable
         if: runner.os == 'Linux'
         run: |
           set -euo pipefail
-          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          printf '%s\n' "$HOMEBREW_PREFIX/bin" >> "$GITHUB_PATH"
-          printf 'HOMEBREW_PREFIX=%s\n' "$HOMEBREW_PREFIX" >> "$GITHUB_ENV"
-          printf 'HOMEBREW_CELLAR=%s\n' "$HOMEBREW_CELLAR" >> "$GITHUB_ENV"
-          printf 'HOMEBREW_REPOSITORY=%s\n' "$HOMEBREW_REPOSITORY" >> "$GITHUB_ENV"
+          prefix=/home/linuxbrew/.linuxbrew
+          if [[ -d "$prefix" ]]; then
+            sudo chown -Rh "$(id -u):$(id -g)" "$prefix"
+          fi
+      - name: Set up Homebrew on Linux
+        if: runner.os == 'Linux'
+        uses: Homebrew/actions/setup-homebrew@8cb84bb24421587dec8b6428eaff69339e71b29c
+        with:
+          brew-gh-api-token: ''
       - name: Install current stable formula
         run: |
           set -euo pipefail
