@@ -140,7 +140,7 @@ test("a verified passkey signs in directly and remembers only the opted-in sessi
     await client.detach();
 });
 
-test("existing user invite links use login and return to invite acceptance", async ({ page }) => {
+test("a keyboard account switch preserves an existing user's invitation through login", async ({ page }) => {
     const smtp = await startSmtpCapture();
     try {
         await login(page, "/dashboard");
@@ -152,10 +152,16 @@ test("existing user invite links use login and return to invite acceptance", asy
         const link = inviteLinkFromMessage(message);
         const url = new URL(link);
         expect(url.pathname).toBe("/login");
-        expect(url.searchParams.get("returnUrl")).toMatch(/^\/accept-invite\?token=/);
+        const invitation = url.searchParams.get("returnUrl");
+        expect(invitation?.startsWith("/accept-invite?token=")).toBe(true);
 
-        await logoutViaApi(page);
-        await page.goto(link, { waitUntil: "domcontentloaded" });
+        await page.goto(invitation, { waitUntil: "domcontentloaded" });
+        await expect(page.getByRole("button", { name: "Sign out to switch accounts" })).toBeFocused();
+        await expect(page.locator("main")).not.toContainText(email);
+        expect((await page.request.get("/api/auth/session")).ok()).toBe(true);
+        await page.keyboard.press("Enter");
+        await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeFocused();
+        await page.keyboard.press("Enter");
         await expectAuthPage(page, "Sign in");
 
         await page.locator('input[type="email"], input[name="email"]').first().fill(email);
@@ -199,7 +205,7 @@ async function inviteTeamMember(page, teamId, email, role) {
         data: { email, role }
     });
     const responseBody = await response.text();
-    expect(response.ok(), `invite ${email} to team ${teamId} failed with ${response.status()}: ${responseBody}`).toBeTruthy();
+    expect(response.ok(), `team invitation failed with ${response.status()}`).toBeTruthy();
     const body = JSON.parse(responseBody);
     expect(body.is_invite).toBe(true);
     return body.invite;
