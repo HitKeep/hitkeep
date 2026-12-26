@@ -140,9 +140,6 @@ describe('Import manager', () => {
             const notice = () => page.querySelector('[data-testid="import-retention"]');
             expect(notice()?.textContent).toContain('Jan 31, 2026');
             expect(notice()?.textContent).toContain('UTC');
-            sites.activeSite.set({ ...site, data_retention_days: 0 });
-            await fixture.whenStable();
-            expect(notice()).toBeNull();
         } finally {
             vi.useRealTimers();
         }
@@ -163,6 +160,7 @@ describe('Import manager', () => {
         const input = page.querySelector<HTMLInputElement>('input[type=file]')!;
         expect(input.multiple).toBe(false);
         expect(input.accept).toBe('.json');
+        expect(page.querySelector('[data-testid="import-retention"]')).toBeNull();
         expect(page.querySelector('[data-testid="ga4-oauth-connect"]')).not.toBeNull();
         expect(page.querySelector('[data-testid="ga4-copy-agent-prompt"]')).not.toBeNull();
         expect(page.textContent).toContain('hitkeep import ga4-preview');
