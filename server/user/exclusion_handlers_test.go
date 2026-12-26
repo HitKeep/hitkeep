@@ -38,8 +38,9 @@ func TestExclusionPathPreview(t *testing.T) {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, req)
 		if test.want == "" {
-			if w.Code != http.StatusBadRequest {
-				t.Fatalf("invalid preview %s returned %d", test.body, w.Code)
+			var response map[string]string
+			if w.Code != http.StatusBadRequest || json.UnmarshalRead(w.Body, &response) != nil || response["message"] == "" {
+				t.Fatalf("invalid preview %s returned %d %v", test.body, w.Code, response)
 			}
 			continue
 		}

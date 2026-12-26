@@ -20,12 +20,12 @@ func handleExclusionPathPreview(w http.ResponseWriter, r *http.Request) {
 		Path string `json:"path"`
 	}
 	if err := json.UnmarshalReadStrict(http.MaxBytesReader(w, r.Body, 16<<10), &req); err != nil {
-		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		shared.WriteJSON(r.Context(), w, http.StatusBadRequest, map[string]string{"message": "Invalid request body"})
 		return
 	}
 	path, ok := blocking.NormalizeExclusionPath(req.Path)
 	if !ok {
-		http.Error(w, "Invalid exclusion path", http.StatusBadRequest)
+		shared.WriteJSON(r.Context(), w, http.StatusBadRequest, map[string]string{"message": "Invalid exclusion path"})
 		return
 	}
 	shared.WriteJSON(r.Context(), w, http.StatusOK, map[string]string{"path": path})

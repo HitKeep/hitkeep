@@ -438,7 +438,7 @@ func openAPIV1CorePaths() map[string]any {
 						"required":   []string{"path"},
 					}),
 					"400": errResp("Invalid request or path"),
-					"401": errResp("Unauthorized"),
+					"401": desc("Unauthorized"),
 				}),
 		},
 		"/api/user/preferences": map[string]any{
