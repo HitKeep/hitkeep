@@ -3,6 +3,23 @@ package system
 import "hitkeep/exportfmt"
 
 func openAPIV1AccountSchemas() map[string]any {
+	onboardingIntent := map[string]any{"type": "string", "enum": []string{"", "referrals", "conversions", "portfolio", "plausible_migration"}}
+	cardOrders := map[string]any{
+		"type": "object",
+		"additionalProperties": map[string]any{
+			"type": "array", "maxItems": 20, "uniqueItems": true,
+			"items": map[string]any{"type": "string", "pattern": "^[a-z0-9-]{1,40}$"},
+		},
+	}
+	cardSpans := func(widths ...int) map[string]any {
+		return map[string]any{
+			"type": "object",
+			"additionalProperties": map[string]any{
+				"type": "object", "maxProperties": 20, "propertyNames": map[string]any{"pattern": "^[a-z0-9-]{1,40}$"},
+				"additionalProperties": map[string]any{"type": "integer", "enum": widths},
+			},
+		}
+	}
 	return map[string]any{
 		"SiteMember": map[string]any{
 			"type": "object",
@@ -245,18 +262,23 @@ func openAPIV1AccountSchemas() map[string]any {
 		},
 		"TeamInvite": map[string]any{
 			"type": "object",
+			"required": []string{
+				"id", "team_id", "email", "role", "status",
+				"requires_password_setup", "created_at", "expires_at",
+			},
 			"properties": map[string]any{
-				"id":              map[string]any{"type": "string", "format": "uuid"},
-				"team_id":         map[string]any{"type": "string", "format": "uuid"},
-				"email":           map[string]any{"type": "string", "format": "email"},
-				"role":            map[string]any{"type": "string"},
-				"invited_user_id": map[string]any{"type": "string", "format": "uuid"},
-				"status":          map[string]any{"type": "string"},
-				"created_by":      map[string]any{"type": "string", "format": "uuid"},
-				"created_at":      map[string]any{"type": "string", "format": "date-time"},
-				"expires_at":      map[string]any{"type": "string", "format": "date-time"},
-				"accepted_at":     map[string]any{"type": "string", "format": "date-time"},
-				"revoked_at":      map[string]any{"type": "string", "format": "date-time"},
+				"id":                      map[string]any{"type": "string", "format": "uuid"},
+				"team_id":                 map[string]any{"type": "string", "format": "uuid"},
+				"email":                   map[string]any{"type": "string", "format": "email"},
+				"role":                    map[string]any{"type": "string"},
+				"invited_user_id":         map[string]any{"type": "string", "format": "uuid"},
+				"requires_password_setup": map[string]any{"type": "boolean"},
+				"status":                  map[string]any{"type": "string"},
+				"created_by":              map[string]any{"type": "string", "format": "uuid"},
+				"created_at":              map[string]any{"type": "string", "format": "date-time"},
+				"expires_at":              map[string]any{"type": "string", "format": "date-time"},
+				"accepted_at":             map[string]any{"type": "string", "format": "date-time"},
+				"revoked_at":              map[string]any{"type": "string", "format": "date-time"},
 			},
 		},
 		"TeamAuditEntry": map[string]any{
@@ -724,11 +746,25 @@ func openAPIV1AccountSchemas() map[string]any {
 			},
 		},
 		"UserPreferences": map[string]any{
-			"type": "object",
+			"type":     "object",
+			"required": []string{"default_locale"},
 			"properties": map[string]any{
 				"default_locale":          map[string]any{"type": "string"},
-				"onboarding_intent":       map[string]any{"type": "string", "enum": []string{"", "referrals", "conversions", "portfolio", "plausible_migration"}},
+				"onboarding_intent":       onboardingIntent,
+				"metric_card_orders":      cardOrders,
+				"metric_card_spans":       cardSpans(2, 3, 4, 6),
 				"dismissed_onboarding_at": map[string]any{"type": "string", "format": "date-time"},
+			},
+		},
+		"UpdateUserPreferencesRequest": map[string]any{
+			"type":                 "object",
+			"minProperties":        1,
+			"additionalProperties": false,
+			"properties": map[string]any{
+				"default_locale":     map[string]any{"type": "string"},
+				"onboarding_intent":  onboardingIntent,
+				"metric_card_orders": cardOrders,
+				"metric_card_spans":  cardSpans(0, 2, 3, 4, 6),
 			},
 		},
 		"SystemStatus": map[string]any{
@@ -1171,11 +1207,17 @@ func openAPIV1AccountSchemas() map[string]any {
 			}, "required": []string{"report_name", "team_name", "preset", "schedule", "sites", "expires_at"},
 		},
 		"ReportRun": map[string]any{
-			"type": "object", "properties": map[string]any{
+			"type": "object",
+			"required": []string{
+				"id", "report_id", "scheduled_for", "period_start", "period_end",
+				"status", "deliveries",
+			}, "properties": map[string]any{
 				"id": map[string]any{"type": "string", "format": "uuid"}, "report_id": map[string]any{"type": "string", "format": "uuid"},
 				"scheduled_for": map[string]any{"type": "string", "format": "date-time"}, "period_start": map[string]any{"type": "string", "format": "date-time"}, "period_end": map[string]any{"type": "string", "format": "date-time"},
 				"status": map[string]any{"type": "string"}, "safe_error_code": map[string]any{"type": "string"},
-				"deliveries": map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/ReportDelivery"}},
+				"started_at":   map[string]any{"type": "string", "format": "date-time"},
+				"completed_at": map[string]any{"type": "string", "format": "date-time"},
+				"deliveries":   map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/ReportDelivery"}},
 			},
 		},
 		"ReportTestSendResponse": map[string]any{

@@ -443,8 +443,8 @@ func openAPIV1CorePaths() map[string]any {
 		},
 		"/api/user/preferences": map[string]any{
 			"get": op([]string{"User"}, "Get user preferences", "Returns authenticated user preferences.", secCookie(), nil, nil, map[string]any{"200": jsonRefResp("Preferences", "#/components/schemas/UserPreferences")}),
-			"put": op([]string{"User"}, "Update user preferences", "Updates authenticated user preferences.", secCookie(), nil,
-				jsonBody(map[string]any{"$ref": "#/components/schemas/UserPreferences"}),
+			"put": op([]string{"User"}, "Update user preferences", "Updates only supplied preferences. Each layout key replaces its saved order or widths. Send an empty array to reset an order or an empty object to reset widths for that layout. Zero removes a width override. Omitted layouts keep their settings.", secCookie(), nil,
+				jsonBody(map[string]any{"$ref": "#/components/schemas/UpdateUserPreferencesRequest"}),
 				map[string]any{"200": jsonRefResp("Preferences", "#/components/schemas/UserPreferences")}),
 		},
 		"/api/user/onboarding": map[string]any{

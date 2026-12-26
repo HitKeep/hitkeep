@@ -909,6 +909,16 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 		}},
 		"SiteStats": map[string]any{
 			"type": "object",
+			"required": []string{
+				"live_visitors", "total_pageviews", "unique_sessions", "bounce_rate", "avg_session_duration",
+				"pages_per_session", "chart_data", "top_pages", "top_landing_pages", "top_exit_pages",
+				"top_referrers", "top_devices", "top_countries", "top_cities", "top_providers",
+				"top_asns", "top_browsers", "top_ai_bots", "top_ai_bot_categories", "top_ai_sources",
+				"top_languages", "top_utm_campaigns", "top_utm_contents", "top_utm_mediums", "top_utm_sources",
+				"top_utm_terms", "ai_bot_hits", "ai_source_visits", "utm_campaign_hits", "utm_content_hits",
+				"utm_medium_hits", "utm_source_hits", "utm_term_hits", "goals", "funnels",
+				"paid_signal_sessions", "paid_signal_measured_sessions",
+			},
 			"properties": map[string]any{
 				"live_visitors":           map[string]any{"type": "integer"},
 				"total_pageviews":         map[string]any{"type": "integer"},
@@ -923,6 +933,7 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 				"top_landing_pages":       map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/MetricStat"}},
 				"top_exit_pages":          map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/MetricStat"}},
 				"top_referrers":           map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/MetricStat"}},
+				"top_browsers":            map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/MetricStat"}},
 				"top_devices":             map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/MetricStat"}},
 				"top_countries":           map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/MetricStat"}},
 				"top_cities":              map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/MetricStat"}},
