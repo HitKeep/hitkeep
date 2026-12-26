@@ -165,6 +165,10 @@ archive_data_volume "$legacy_archive"
 write_override "$image" primary
 compose up -d --force-recreate
 await_healthy
+# Exercise both disposable mounts as the service user before the first scheduled backup.
+for mount in archive backups; do
+  compose exec -T hitkeep hitkeep config init --output "/var/lib/hitkeep/$mount/.write-probe.yaml"
+done
 fixture --verify --manifest "$fixture_manifest" --previous-image "$previous_image" --platform "$platform" --url "$(service_url)"
 stop_and_down
 verify_stopped_storage verify-storage
