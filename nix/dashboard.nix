@@ -32,7 +32,7 @@ let
     # Invalidate the fixed-output cache for dependency changes only.
     name = "hitkeep-npm-deps-${builtins.hashString "sha256" index}";
     src = writeTextDir "package-lock.json" index;
-    hash = "sha256-n0JofkO91EuNtSm6usdG2/6kUGVUcC7rMqxjqde3ckY=";
+    hash = "sha256-udN08a0xn6tOE07uYiiVPiOk/Eu2YnQk9iC0L04HqiQ=";
   };
 in
 assert lock.lockfileVersion == 4;

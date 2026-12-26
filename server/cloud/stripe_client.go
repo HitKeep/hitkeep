@@ -196,7 +196,7 @@ func (stripeWebhookSDK) ConstructEvent(payload []byte, header string, secret str
 	}
 	version := strings.TrimSpace(event.APIVersion)
 	switch version {
-	case stripeAPIVersion, "2026-10-28.endive", "2026-09-30.endive":
+	case stripeAPIVersion, "2026-11-18.endive", "2026-10-28.endive", "2026-09-30.endive":
 		// Existing destinations can continue to send these compatible Endive versions.
 		return event, nil
 	default:

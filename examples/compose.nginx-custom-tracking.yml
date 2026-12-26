@@ -1,6 +1,6 @@
 services:
   nginx:
-    image: nginx:1.30.8-alpine
+    image: nginx:1.30.9-alpine
     container_name: hitkeep-nginx
     restart: unless-stopped
     depends_on:
