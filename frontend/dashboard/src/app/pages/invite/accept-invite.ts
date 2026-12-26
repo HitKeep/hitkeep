@@ -45,7 +45,7 @@ export class AcceptInvite implements OnInit {
     protected readonly switching = this.authService.signingOut;
     protected readonly switchFailed = signal(false);
     protected readonly switched = signal(false);
-    private readonly nextStep = viewChild<ElementRef<HTMLElement>>('nextStep', { read: ElementRef });
+    private readonly nextStep = viewChild<unknown, ElementRef<HTMLElement>>('nextStep', { read: ElementRef });
     protected readonly authMethods = computed<readonly AuthMethodOption[]>(() => {
         const disabled = this.isLoading() || this.isSSOLoading() || this.socialLoading() !== null;
         const methods: AuthMethodOption[] = (this.ssoRequired() ? [] : this.socialProviders()).map((provider) => ({
@@ -198,7 +198,9 @@ export class AcceptInvite implements OnInit {
     protected goToLogin(): void {
         if (!this.token) return;
         void this.router.navigate(['/login'], {
-            queryParams: { returnUrl: `/accept-invite?token=${encodeURIComponent(this.token)}${nativeAuthReturnPath(this.route.snapshot.queryParamMap.get('returnUrl')) ? '&returnUrl=' + encodeURIComponent(this.route.snapshot.queryParamMap.get('returnUrl')!) : ''}` }
+            queryParams: {
+                returnUrl: `/accept-invite?token=${encodeURIComponent(this.token)}${nativeAuthReturnPath(this.route.snapshot.queryParamMap.get('returnUrl')) ? '&returnUrl=' + encodeURIComponent(this.route.snapshot.queryParamMap.get('returnUrl')!) : ''}`
+            }
         });
     }
 

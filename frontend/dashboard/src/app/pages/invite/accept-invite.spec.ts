@@ -230,10 +230,13 @@ describe('AcceptInvite', () => {
             token: 'existing-user-token',
             password: 'password123'
         });
-        request.flush({ code: 'invite_login_required' }, {
-            status: 401,
-            statusText: 'Unauthorized'
-        });
+        request.flush(
+            { code: 'invite_login_required' },
+            {
+                status: 401,
+                statusText: 'Unauthorized'
+            }
+        );
         fixture.detectChanges();
 
         expect(fixture.nativeElement.textContent).toContain('Sign in with the email address that received this invite to accept it.');
@@ -254,10 +257,13 @@ describe('AcceptInvite', () => {
         enterPasswordAndSubmit(fixture, 'password123');
 
         const request = TestBed.inject(HttpTestingController).expectOne('/api/auth/accept-invite');
-        request.flush({ code: 'invite_invalid_or_expired' }, {
-            status: 400,
-            statusText: 'Bad Request'
-        });
+        request.flush(
+            { code: 'invite_invalid_or_expired' },
+            {
+                status: 400,
+                statusText: 'Bad Request'
+            }
+        );
         fixture.detectChanges();
 
         expect(fixture.nativeElement.textContent).toContain('This invitation link has expired or is invalid.');
@@ -330,10 +336,13 @@ describe('AcceptInvite', () => {
         enterPasswordAndSubmit(fixture, 'password123');
 
         const request = TestBed.inject(HttpTestingController).expectOne('/api/auth/accept-invite');
-        request.flush({ code: 'team_membership_limit' }, {
-            status: 403,
-            statusText: 'Forbidden'
-        });
+        request.flush(
+            { code: 'team_membership_limit' },
+            {
+                status: 403,
+                statusText: 'Forbidden'
+            }
+        );
         fixture.detectChanges();
 
         expect(fixture.nativeElement.textContent).toContain(en.invite.accept.errors.teamLimit);
