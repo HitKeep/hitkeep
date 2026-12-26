@@ -10,12 +10,12 @@ if [[ "${3:-}" == "--recreate" && -z "$previous_image" ]]; then
 fi
 expected_variant="${2:?usage: docker-smoke.sh IMAGE EXPECTED_VARIANT [--cloud|--recreate]}"
 mode="${3:-}"
-container="hitkeep-smoke-$$"
 volume=""
 rollback_volume=""
 rollback_archive=""
 platform=""
 temp_dir="$(mktemp -d "${TMPDIR:-/tmp}/hitkeep-smoke.XXXXXX")"
+container="hitkeep-smoke-${temp_dir##*.}"
 fixture_manifest="tests/fixtures/release-fixtures.json"
 rollback_helper_image="busybox@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5"
 
@@ -29,7 +29,8 @@ fixture() {
 }
 
 cleanup() {
-  docker rm -f "$container" >/dev/null 2>&1 || true
+  # The image declares a data volume. Only recreation tests supply a named one.
+  docker rm -f --volumes "$container" >/dev/null 2>&1 || true
   if [[ -n "$volume" ]]; then
     docker volume rm -f "$volume" >/dev/null 2>&1 || true
   fi
@@ -61,7 +62,7 @@ if [[ "$mode" == "--cloud" ]]; then
     -e HITKEEP_CLOUD_REGION=eu-central-1
   )
 elif [[ "$mode" == "--recreate" ]]; then
-  volume="hitkeep-smoke-data-$$"
+  volume="$container-data"
   docker volume create "$volume" >/dev/null
   case "$(docker image inspect "$image" --format '{{.Architecture}}')" in
     amd64|arm64) platform="linux/$(docker image inspect "$image" --format '{{.Architecture}}')" ;;
@@ -96,7 +97,7 @@ snapshot_volume() {
 }
 
 restore_snapshot() {
-  rollback_volume="hitkeep-smoke-rollback-data-$$"
+  rollback_volume="$container-rollback-data"
   docker volume create "$rollback_volume" >/dev/null
   docker run --rm --platform "$platform" \
     --mount "type=volume,src=$rollback_volume,dst=/target" \
