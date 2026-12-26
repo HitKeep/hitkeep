@@ -55,12 +55,12 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 FROM --platform=$BUILDPLATFORM busybox@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5 AS data-dir
 
-RUN mkdir -p /var/lib/hitkeep/data
+RUN mkdir -p /var/lib/hitkeep/data /var/lib/hitkeep/archive /var/lib/hitkeep/backups
 
 FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd AS runtime
 
-# Distroless nonroot is UID/GID 65532; numeric IDs keep --link layers base-independent.
-COPY --link --from=data-dir --chown=65532:65532 /var/lib/hitkeep/data /var/lib/hitkeep/data
+# Empty Compose volumes inherit the mount directories' ownership from the image.
+COPY --link --from=data-dir --chown=65532:65532 /var/lib/hitkeep/ /var/lib/hitkeep/
 COPY --link duckdbextensions/LICENSE.* /usr/share/licenses/hitkeep/
 
 WORKDIR /app
