@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.22.1 (2026-12-26)
+
+## What's Changed
+* fix(search-console): sync Google AI reports automatically by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/548
+* fix(security): harden proxy IP, host, country, and MFA verification by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/550
+* chore(deps): update application dependencies, contributor skills and CI runners by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/551
+* ci: prepare Homebrew on Blacksmith Linux runners by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/552
+* fix(docker): make fresh archive and backup volumes writable by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/553
+
+
+**Full Changelog**: https://github.com/HitKeep/hitkeep/compare/v2.22.0...v2.22.1
+
 ## 2.22.0 (2026-12-17)
 
 ### Highlights
