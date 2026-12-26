@@ -37,7 +37,7 @@ env:
 jobs:
   verify:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success') }}
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       actions: read
       contents: read
@@ -104,6 +104,7 @@ jobs:
   npm:
     needs: verify
     if: ${{ needs.verify.outputs.ready == 'true' && (github.event_name == 'workflow_run' || inputs.channel == 'all' || inputs.channel == 'npm') }}
+    # npm trusted publishing requires GitHub-hosted runners.
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -212,7 +213,7 @@ jobs:
           TAG: ${{ needs.verify.outputs.tag }}
           SOURCE_SHA: ${{ needs.verify.outputs.source_sha }}
         run: python3 scripts/release/candidate.py public --tag "$TAG" --source-sha "$SOURCE_SHA" --directory public-candidate
-      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: dispatch-token
         with:
           app-id: ${{ vars.HITKEEP_RELEASE_APP_ID }}
@@ -276,7 +277,7 @@ jobs:
           TAG: ${{ needs.verify.outputs.tag }}
           SOURCE_SHA: ${{ needs.verify.outputs.source_sha }}
         run: python3 scripts/release/candidate.py public --tag "$TAG" --source-sha "$SOURCE_SHA" --directory public-candidate
-      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: dispatch-token
         with:
           app-id: ${{ vars.HITKEEP_RELEASE_APP_ID }}
@@ -341,7 +342,7 @@ jobs:
           TAG: ${{ needs.verify.outputs.tag }}
           SOURCE_SHA: ${{ needs.verify.outputs.source_sha }}
         run: python3 scripts/release/candidate.py public --tag "$TAG" --source-sha "$SOURCE_SHA" --directory public-candidate
-      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: dispatch-token
         with:
           app-id: ${{ vars.HITKEEP_RELEASE_APP_ID }}
@@ -382,7 +383,7 @@ jobs:
   summary:
     if: ${{ always() }}
     needs: [verify, github, npm, images, helm, docs, cloud, homebrew]
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions: {}
     steps:
       - name: Report independent destination results

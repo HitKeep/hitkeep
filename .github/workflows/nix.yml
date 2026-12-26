@@ -28,8 +28,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.runner }}
+        include:
+          - runner: ubuntu-24.04
+            blacksmith: blacksmith-4vcpu-ubuntu-2404
+          - runner: ubuntu-24.04-arm
+            blacksmith: blacksmith-4vcpu-ubuntu-2404-arm
+    runs-on: ${{ github.repository == 'HitKeep/hitkeep' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && matrix.blacksmith || matrix.runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

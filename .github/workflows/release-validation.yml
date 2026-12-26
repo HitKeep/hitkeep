@@ -13,7 +13,7 @@ permissions: {}
 jobs:
   select:
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: &small ${{ github.repository == 'HitKeep/hitkeep' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest' }}
     permissions:
       pull-requests: read
     outputs:
@@ -141,7 +141,7 @@ jobs:
       - homebrew-candidate
       - cross-cgo
       - helm-lifecycle
-    runs-on: ubuntu-latest
+    runs-on: *small
     permissions: {}
     steps:
       - name: Enforce selected validation
@@ -190,7 +190,7 @@ jobs:
     needs: select
     if: >-
       always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.select.outputs.run_homebrew == 'true'))
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
     outputs:
@@ -231,9 +231,9 @@ jobs:
       fail-fast: false
       matrix:
         runner:
-          - macos-15
-          - ubuntu-24.04
-          - ubuntu-24.04-arm
+          - blacksmith-6vcpu-macos-15
+          - blacksmith-4vcpu-ubuntu-2404
+          - blacksmith-4vcpu-ubuntu-2404-arm
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -315,7 +315,7 @@ jobs:
     needs: select
     if: >-
       always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.select.outputs.run_cross_cgo == 'true'))
-    runs-on: ubuntu-22.04
+    runs-on: blacksmith-4vcpu-ubuntu-2204
     permissions:
       contents: read
     steps:
@@ -399,7 +399,7 @@ jobs:
     needs: select
     if: >-
       always() && (github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && needs.select.outputs.run_helm == 'true'))
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: read
       packages: read
@@ -469,7 +469,7 @@ jobs:
 
           docker run --detach --restart=always \
             --publish "127.0.0.1:${registry_port}:5000" \
-            --name "$registry" registry:3.1.2@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c
+            --name "$registry" registry:3.1.5@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586
           cat > "$chart_dir/kind.yaml" <<EOF
           kind: Cluster
           apiVersion: kind.x-k8s.io/v1alpha4

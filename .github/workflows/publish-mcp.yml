@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     permissions:
       contents: read
     outputs:
@@ -88,8 +88,8 @@ jobs:
         run: |
           set -euo pipefail
           publisher_archive="mcp-publisher_linux_amd64.tar.gz"
-          publisher_url="https://github.com/modelcontextprotocol/registry/releases/download/v1.8.16/$publisher_archive"
-          publisher_sha256="6e2f799550cf843c6fd3350498d56cc49be3dc0af1e6237eb0e6435c7a9d5c05"
+          publisher_url="https://github.com/modelcontextprotocol/registry/releases/download/v1.8.42/$publisher_archive"
+          publisher_sha256="f4d61a0bff64fb829bb9be5baaa09e9d1fa3f63ada3f25d2017ce3a4109ba694"
           curl --fail --silent --show-error --location "$publisher_url" --output "$publisher_archive"
           printf '%s  %s\n' "$publisher_sha256" "$publisher_archive" | sha256sum --check --status
           tar -xzf "$publisher_archive" mcp-publisher

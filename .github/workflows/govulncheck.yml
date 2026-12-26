@@ -19,7 +19,7 @@ jobs:
   govulncheck:
     name: Run govulncheck
     # ci-group: govulncheck
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.repository == 'HitKeep/hitkeep' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-latest' }}
     permissions:
       contents: read
       pull-requests: read
