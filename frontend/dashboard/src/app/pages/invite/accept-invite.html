@@ -4,17 +4,26 @@
             <header class="hk-auth-header">
                 <app-brand size="large" />
                 <h1 id="accept-invite-title" class="hk-auth-title">{{ "invite.accept.title" | transloco }}</h1>
+                @if (token && !blocked() && !loginRequired()) {
                 <p class="hk-auth-subtitle">{{ (ssoRequired() ? 'login.sessionEnded.ssoRequired' : 'invite.accept.description') | transloco }}</p>
+                }
             </header>
 
             @if (errorMessage()) {
             <p-message severity="error" role="alert" aria-live="assertive">{{ errorMessage()! | transloco }}</p-message>
-            } @if (loginRequired()) {
+            } @if (accountMismatch()) {
+            @if (switchFailed()) {
+            <p-message severity="error" role="alert">{{ 'invite.accept.errors.switchFailed' | transloco }}</p-message>
+            }
+            <p-button #nextStep [label]="'invite.accept.switchAccount' | transloco" type="button" [fluid]="true" [disabled]="switching()" [loading]="switching()" (onClick)="switchAccount()" />
+            } @if (loginRequired() || (switched() && !blocked())) {
+            @if (loginRequired()) {
             <p-message severity="info" role="status" aria-live="polite">{{ "invite.accept.loginRequired" | transloco }}</p-message>
-            <p-button [label]="'invite.accept.signIn' | transloco" type="button" [fluid]="true" (onClick)="goToLogin()" />
+            }
+            <p-button #nextStep [label]="'invite.accept.signIn' | transloco" type="button" [fluid]="true" (onClick)="goToLogin()" />
             } @if (isCheckingSession() || isAutoAccepting()) {
             <p-message severity="secondary" icon="pi pi-spin pi-spinner" role="status" aria-live="polite">{{ "invite.accept.checkingSession" | transloco }}</p-message>
-            } @if (token && !loginRequired() && !isCheckingSession() && !isAutoAccepting()) { @if (authMethods().length > 0) {
+            } @if (token && !blocked() && !loginRequired() && !isCheckingSession() && !isAutoAccepting()) { @if (authMethods().length > 0) {
             <div class="hk-auth-actions-stack">
                 <app-auth-methods [methods]="authMethods()" (methodSelected)="selectAuthMethod($event)" />
                 @if (!ssoRequired()) {

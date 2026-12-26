@@ -1,5 +1,5 @@
 import { nativeAuthReturnPath } from '@core/utils/native-auth';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OnInit, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { compatForm } from '@angular/forms/signals/compat';
@@ -40,6 +40,12 @@ export class AcceptInvite implements OnInit {
     protected readonly isAutoAccepting = signal(false);
     protected readonly errorMessage = signal<string | null>(null);
     protected readonly loginRequired = signal(false);
+    protected readonly accountMismatch = computed(() => this.errorMessage() === 'invite.accept.errors.accountMismatch');
+    protected readonly blocked = computed(() => this.accountMismatch() || this.errorMessage() === 'invite.accept.errors.teamLimit' || this.errorMessage() === 'invite.accept.errors.expiredOrInvalid');
+    protected readonly switching = this.authService.signingOut;
+    protected readonly switchFailed = signal(false);
+    protected readonly switched = signal(false);
+    private readonly nextStep = viewChild<ElementRef<HTMLElement>>('nextStep', { read: ElementRef });
     protected readonly authMethods = computed<readonly AuthMethodOption[]>(() => {
         const disabled = this.isLoading() || this.isSSOLoading() || this.socialLoading() !== null;
         const methods: AuthMethodOption[] = (this.ssoRequired() ? [] : this.socialProviders()).map((provider) => ({
@@ -70,6 +76,12 @@ export class AcceptInvite implements OnInit {
         })
     });
     protected readonly form = compatForm(this.formModel);
+
+    constructor() {
+        afterRenderEffect(() => {
+            if (!this.switching()) this.nextStep()?.nativeElement.querySelector('button')?.focus();
+        });
+    }
 
     ngOnInit(): void {
         this.token = this.route.snapshot.queryParamMap.get('token');
@@ -149,7 +161,7 @@ export class AcceptInvite implements OnInit {
 
     protected onSubmit(event?: Event): void {
         event?.preventDefault();
-        if (!this.token || this.ssoRequired() || this.isCheckingSession()) return;
+        if (!this.token || this.ssoRequired() || this.isCheckingSession() || this.blocked() || this.loginRequired()) return;
         if (this.form().invalid()) {
             this.form.password().markAsTouched();
             return;
@@ -170,10 +182,23 @@ export class AcceptInvite implements OnInit {
             });
     }
 
+    protected switchAccount(): void {
+        if (!this.token || !this.accountMismatch() || this.switching()) return;
+        this.switchFailed.set(false);
+        this.authService.logout('invite').subscribe({
+            next: () => {
+                this.form.password().control().reset();
+                this.errorMessage.set(null);
+                this.switched.set(true);
+            },
+            error: () => this.switchFailed.set(true)
+        });
+    }
+
     protected goToLogin(): void {
         if (!this.token) return;
         void this.router.navigate(['/login'], {
-            queryParams: { returnUrl: `/accept-invite?token=${this.token}${nativeAuthReturnPath(this.route.snapshot.queryParamMap.get('returnUrl')) ? '&returnUrl=' + encodeURIComponent(this.route.snapshot.queryParamMap.get('returnUrl')!) : ''}` }
+            queryParams: { returnUrl: `/accept-invite?token=${encodeURIComponent(this.token)}${nativeAuthReturnPath(this.route.snapshot.queryParamMap.get('returnUrl')) ? '&returnUrl=' + encodeURIComponent(this.route.snapshot.queryParamMap.get('returnUrl')!) : ''}` }
         });
     }
 
@@ -248,7 +273,7 @@ export class AcceptInvite implements OnInit {
     }
 
     private handleAcceptError(error: unknown): void {
-        if (error instanceof HttpErrorResponse && error.status === 400) {
+        if (error instanceof HttpErrorResponse && error.status === 400 && error.error?.code !== 'invite_invalid_request') {
             this.errorMessage.set('invite.accept.errors.expiredOrInvalid');
             return;
         }
@@ -256,7 +281,11 @@ export class AcceptInvite implements OnInit {
             this.loginRequired.set(true);
             return;
         }
-        if (error instanceof HttpErrorResponse && error.status === 403) {
+        if (error instanceof HttpErrorResponse && error.status === 403 && error.error?.code === 'invite_email_mismatch') {
+            this.errorMessage.set('invite.accept.errors.accountMismatch');
+            return;
+        }
+        if (error instanceof HttpErrorResponse && error.status === 403 && error.error?.code === 'team_membership_limit') {
             this.errorMessage.set('invite.accept.errors.teamLimit');
             return;
         }

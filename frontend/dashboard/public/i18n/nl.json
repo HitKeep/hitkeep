@@ -2309,11 +2309,14 @@
             "submit": "Uitnodiging accepteren",
             "checkingSession": "Uitnodiging controleren...",
             "loginRequired": "Log in met het e-mailadres dat deze uitnodiging heeft ontvangen om deze te accepteren.",
+            "switchAccount": "Uitloggen en van account wisselen",
             "signIn": "Inloggen",
             "errors": {
                 "tokenMissing": "Ongeldige uitnodigingslink. Het token ontbreekt.",
                 "expiredOrInvalid": "Deze uitnodigingslink is verlopen of ongeldig.",
-                "teamLimit": "Deze uitnodiging kan niet worden geaccepteerd omdat het account al aan een ander team is gekoppeld.",
+                "accountMismatch": "Deze uitnodiging is voor een ander account. Je bent nog ingelogd. Ga verder met het account dat de uitnodiging heeft ontvangen.",
+                "switchFailed": "Uitloggen is mislukt. Probeer het opnieuw.",
+                "teamLimit": "Dit account heeft de limiet voor teams in de Cloud bereikt. Neem contact op met je teambeheerder voordat je het opnieuw probeert.",
                 "acceptFailed": "We konden deze uitnodiging niet accepteren. Probeer het opnieuw.",
                 "ssoFailed": "Inloggen via SSO voor deze uitnodiging is mislukt. Probeer het opnieuw."
             }

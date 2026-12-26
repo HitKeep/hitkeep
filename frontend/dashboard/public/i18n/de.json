@@ -2309,11 +2309,14 @@
             "submit": "Einladung annehmen",
             "checkingSession": "Einladung wird geprüft...",
             "loginRequired": "Melde dich mit der E-Mail-Adresse an, die diese Einladung erhalten hat, um sie anzunehmen.",
+            "switchAccount": "Abmelden und Konto wechseln",
             "signIn": "Anmelden",
             "errors": {
                 "tokenMissing": "Ungültiger Einladungslink. Das Token fehlt.",
                 "expiredOrInvalid": "Dieser Einladungslink ist abgelaufen oder ungültig.",
-                "teamLimit": "Diese Einladung kann nicht angenommen werden, weil das Konto bereits mit einem anderen Team verknüpft ist.",
+                "accountMismatch": "Diese Einladung ist für ein anderes Konto. Du bist noch angemeldet. Wechsle zu dem Konto, das die Einladung erhalten hat.",
+                "switchFailed": "Die Abmeldung ist fehlgeschlagen. Versuche es erneut.",
+                "teamLimit": "Dieses Konto hat die maximale Anzahl an Teams in der Cloud erreicht. Wende dich an die Teamverwaltung, bevor du es erneut versuchst.",
                 "acceptFailed": "Einladung konnte nicht angenommen werden. Bitte versuche es erneut.",
                 "ssoFailed": "Die SSO-Anmeldung für diese Einladung ist fehlgeschlagen. Versuche es erneut."
             }

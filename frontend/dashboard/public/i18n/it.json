@@ -2309,11 +2309,14 @@
             "submit": "Accetta invito",
             "checkingSession": "Verifica dell'invito...",
             "loginRequired": "Accedi con l'indirizzo e-mail che ha ricevuto questo invito per accettarlo.",
+            "switchAccount": "Esci per cambiare account",
             "signIn": "Accedi",
             "errors": {
                 "tokenMissing": "Link di invito non valido. Token mancante.",
                 "expiredOrInvalid": "Questo link di invito è scaduto o non valido.",
-                "teamLimit": "Questo invito non può essere accettato perché l'account è già collegato a un altro team.",
+                "accountMismatch": "Questo invito è per un altro account. La sessione è ancora attiva. Per continuare, passa all’account che ha ricevuto l’invito.",
+                "switchFailed": "Impossibile uscire. Riprova.",
+                "teamLimit": "Questo account ha raggiunto il limite di team in Cloud. Contatta chi amministra il tuo team prima di riprovare.",
                 "acceptFailed": "Non è stato possibile accettare questo invito. Riprova.",
                 "ssoFailed": "Impossibile completare l’accesso SSO per questo invito. Riprova."
             }

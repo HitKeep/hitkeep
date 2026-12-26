@@ -2309,11 +2309,14 @@
             "submit": "Aceptar invitación",
             "checkingSession": "Comprobando invitación...",
             "loginRequired": "Inicia sesión con la dirección de correo que recibió esta invitación para aceptarla.",
+            "switchAccount": "Cerrar sesión y cambiar de cuenta",
             "signIn": "Iniciar sesión",
             "errors": {
                 "tokenMissing": "Enlace de invitación inválido. Falta el token.",
                 "expiredOrInvalid": "Este enlace de invitación ha expirado o no es válido.",
-                "teamLimit": "No se puede aceptar esta invitación porque la cuenta ya está vinculada a otro equipo.",
+                "accountMismatch": "Esta invitación es para otra cuenta. Tu sesión sigue abierta. Para continuar, cambia a la cuenta que recibió la invitación.",
+                "switchFailed": "No se ha podido cerrar la sesión. Inténtalo de nuevo.",
+                "teamLimit": "Esta cuenta ha alcanzado el límite de equipos en Cloud. Contacta con la administración de tu equipo antes de volver a intentarlo.",
                 "acceptFailed": "No se pudo aceptar esta invitación. Inténtalo de nuevo.",
                 "ssoFailed": "No se pudo completar el SSO de esta invitación. Inténtalo de nuevo."
             }

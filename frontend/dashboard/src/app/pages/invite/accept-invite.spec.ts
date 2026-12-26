@@ -2,10 +2,12 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
-import { TranslocoTestingModule } from '@jsverse/transloco';
+import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { vi } from 'vitest';
 
 import { AuthService } from '@services/auth.service';
+import de from '../../../../public/i18n/de.json';
+import en from '../../../../public/i18n/en.json';
 
 import { AcceptInvite } from './accept-invite';
 
@@ -20,31 +22,9 @@ describe('AcceptInvite', () => {
             imports: [
                 AcceptInvite,
                 TranslocoTestingModule.forRoot({
-                    langs: {
-                        en: {
-                            invite: {
-                                accept: {
-                                    title: 'Accept invitation',
-                                    description: 'Set a password for the email address that received this invite. You will be taken to your dashboard after accepting.',
-                                    passwordLabel: 'Password',
-                                    minimumLength: 'Must be at least 8 characters.',
-                                    submit: 'Accept invitation',
-                                    checkingSession: 'Checking invitation...',
-                                    loginRequired: 'Sign in with the email address that received this invite to accept it.',
-                                    signIn: 'Sign in',
-                                    errors: {
-                                        tokenMissing: 'Invalid invitation link. The token is missing.',
-                                        expiredOrInvalid: 'This invitation link has expired or is invalid.',
-                                        teamLimit: 'This invite cannot be accepted because the account is already linked to another team.',
-                                        acceptFailed: 'We could not accept this invitation. Please try again.',
-                                        ssoFailed: 'We could not complete SSO for this invitation. Try again.'
-                                    }
-                                }
-                            }
-                        }
-                    },
+                    langs: { en, de },
                     translocoConfig: {
-                        availableLangs: ['en'],
+                        availableLangs: ['en', 'de'],
                         defaultLang: 'en'
                     },
                     preloadLangs: true
@@ -250,7 +230,7 @@ describe('AcceptInvite', () => {
             token: 'existing-user-token',
             password: 'password123'
         });
-        request.flush('Sign in to accept this invitation', {
+        request.flush({ code: 'invite_login_required' }, {
             status: 401,
             statusText: 'Unauthorized'
         });
@@ -274,13 +254,71 @@ describe('AcceptInvite', () => {
         enterPasswordAndSubmit(fixture, 'password123');
 
         const request = TestBed.inject(HttpTestingController).expectOne('/api/auth/accept-invite');
-        request.flush('Invalid or expired link', {
+        request.flush({ code: 'invite_invalid_or_expired' }, {
             status: 400,
             statusText: 'Bad Request'
         });
         fixture.detectChanges();
 
         expect(fixture.nativeElement.textContent).toContain('This invitation link has expired or is invalid.');
+        expect(fixture.nativeElement.querySelector('form,button')).toBeNull();
+    });
+
+    it('keeps the current session until a deliberate switch succeeds and preserves the invite for sign-in or password setup', async () => {
+        TestBed.inject(TranslocoService).setActiveLang('de');
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        const auth = TestBed.inject(AuthService);
+        const http = TestBed.inject(HttpTestingController);
+        auth.markAuthenticated();
+        queryParams = { token: 'pending-invite' };
+        fixture = TestBed.createComponent(AcceptInvite);
+        fixture.detectChanges();
+        flushSocialProviders();
+        http.expectOne('/api/auth/sso/invite').flush({ enabled: false });
+        http.expectOne('/api/auth/accept-invite').flush({ code: 'invite_email_mismatch' }, { status: 403, statusText: 'Forbidden' });
+        await fixture.whenStable();
+
+        expect(auth.isAuthenticated()).toBe(true);
+        http.expectNone('/api/logout');
+        expect(fixture.nativeElement.textContent).toContain(de.invite.accept.errors.accountMismatch);
+        expect(fixture.nativeElement.textContent).not.toContain(de.invite.accept.errors.teamLimit);
+        expect(fixture.nativeElement.querySelector('form')).toBeNull();
+        const switchButton = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+        expect(switchButton.textContent).toContain(de.invite.accept.switchAccount);
+        expect(document.activeElement).toBe(switchButton);
+        switchButton.click();
+        fixture.detectChanges();
+        expect(switchButton.disabled).toBe(true);
+        http.expectOne('/api/logout').flush(null, { status: 503, statusText: 'Unavailable' });
+        await fixture.whenStable();
+        expect(auth.isAuthenticated()).toBe(true);
+        expect(fixture.nativeElement.textContent).toContain(de.invite.accept.errors.switchFailed);
+        expect(navigate).not.toHaveBeenCalled();
+
+        switchButton.click();
+        http.expectOne('/api/logout').flush(null);
+        await fixture.whenStable();
+        expect(auth.isAuthenticated()).toBe(false);
+        expect(navigate).not.toHaveBeenCalled();
+        expect(fixture.nativeElement.querySelector('form')).toBeTruthy();
+        const login = fixture.nativeElement.querySelector('button') as HTMLButtonElement;
+        expect(login.textContent).toContain(de.invite.accept.signIn);
+        expect(document.activeElement).toBe(login);
+        login.click();
+        expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { returnUrl: '/accept-invite?token=pending-invite' } });
+    });
+
+    it('does not infer a team limit or offer a switch from an unrecognized forbidden response', () => {
+        queryParams = { token: 'pending-invite' };
+        fixture = TestBed.createComponent(AcceptInvite);
+        fixture.detectChanges();
+        flushUnauthenticatedSession(fixture);
+        enterPasswordAndSubmit(fixture, 'password123');
+        TestBed.inject(HttpTestingController).expectOne('/api/auth/accept-invite').flush('Invite does not match signed-in user', { status: 403, statusText: 'Forbidden' });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain(en.invite.accept.errors.acceptFailed);
+        expect(fixture.nativeElement.textContent).not.toContain(en.invite.accept.switchAccount);
+        expect(fixture.nativeElement.textContent).not.toContain(en.invite.accept.errors.teamLimit);
     });
 
     it('shows cloud team-limit guidance when the invite cannot be accepted', () => {
@@ -292,13 +330,15 @@ describe('AcceptInvite', () => {
         enterPasswordAndSubmit(fixture, 'password123');
 
         const request = TestBed.inject(HttpTestingController).expectOne('/api/auth/accept-invite');
-        request.flush('Managed cloud accounts are limited to one team', {
+        request.flush({ code: 'team_membership_limit' }, {
             status: 403,
             statusText: 'Forbidden'
         });
         fixture.detectChanges();
 
-        expect(fixture.nativeElement.textContent).toContain('This invite cannot be accepted because the account is already linked to another team.');
+        expect(fixture.nativeElement.textContent).toContain(en.invite.accept.errors.teamLimit);
+        expect(fixture.nativeElement.querySelector('form,button')).toBeNull();
+        TestBed.inject(HttpTestingController).expectNone('/api/logout');
     });
 
     it('shows a generic invitation error for unexpected failures', () => {

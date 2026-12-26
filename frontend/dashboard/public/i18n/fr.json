@@ -2309,11 +2309,14 @@
             "submit": "Accepter l'invitation",
             "checkingSession": "Vérification de l'invitation...",
             "loginRequired": "Connectez-vous avec l'adresse e-mail qui a reçu cette invitation pour l'accepter.",
+            "switchAccount": "Se déconnecter pour changer de compte",
             "signIn": "Se connecter",
             "errors": {
                 "tokenMissing": "Lien d'invitation invalide. Le jeton est manquant.",
                 "expiredOrInvalid": "Ce lien d'invitation a expiré ou est invalide.",
-                "teamLimit": "Cette invitation ne peut pas être acceptée, car le compte est déjà lié à une autre équipe.",
+                "accountMismatch": "Cette invitation est destinée à un autre compte. Votre session est toujours ouverte. Pour continuer, utilisez le compte qui a reçu l’invitation.",
+                "switchFailed": "Échec de la déconnexion. Veuillez réessayer.",
+                "teamLimit": "Ce compte a atteint la limite d’équipes dans le Cloud. Contactez la personne qui administre votre équipe avant de réessayer.",
                 "acceptFailed": "Impossible d'accepter cette invitation. Veuillez réessayer.",
                 "ssoFailed": "La connexion SSO pour cette invitation a échoué. Réessayez."
             }

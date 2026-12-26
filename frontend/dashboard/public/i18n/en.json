@@ -2309,11 +2309,14 @@
             "submit": "Accept invitation",
             "checkingSession": "Checking invitation...",
             "loginRequired": "Sign in with the email address that received this invite to accept it.",
+            "switchAccount": "Sign out to switch accounts",
             "signIn": "Sign in",
             "errors": {
                 "tokenMissing": "Invalid invitation link. The token is missing.",
                 "expiredOrInvalid": "This invitation link has expired or is invalid.",
-                "teamLimit": "This invitation cannot be accepted because the account is already linked to another team.",
+                "accountMismatch": "This invitation is for another account. You’re still signed in. To continue, switch to the account that received the invitation.",
+                "switchFailed": "Could not sign out. Please try again.",
+                "teamLimit": "This account has reached its Cloud team limit. Contact your team administrator before trying again.",
                 "acceptFailed": "We could not accept this invitation. Please try again.",
                 "ssoFailed": "We could not complete SSO for this invitation. Try again."
             }

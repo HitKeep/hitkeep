@@ -21,6 +21,14 @@ func openAPIV1AccountSchemas() map[string]any {
 		}
 	}
 	return map[string]any{
+		"InviteAcceptanceError": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"code":    map[string]any{"type": "string", "enum": []string{"invite_invalid_request", "invite_invalid_or_expired", "invite_login_required", "invite_email_mismatch", "team_membership_limit"}},
+				"message": map[string]any{"type": "string"},
+			},
+			"required": []string{"code", "message"},
+		},
 		"SiteMember": map[string]any{
 			"type": "object",
 			"properties": map[string]any{

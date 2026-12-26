@@ -175,7 +175,12 @@ func openAPIV1CorePaths() map[string]any {
 		"/api/auth/accept-invite": map[string]any{
 			"post": op([]string{"Auth"}, "Accept invite", "Accepts a team invite. New invite-created users provide a password and receive a session cookie; existing users must sign in first and can accept with the token only.", nil, nil,
 				jsonBody(map[string]any{"type": "object", "properties": map[string]any{"token": map[string]any{"type": "string"}, "password": map[string]any{"type": "string", "minLength": 8}, "return_url": map[string]any{"type": "string"}}, "required": []string{"token"}}),
-				map[string]any{"200": jsonRefResp("Login response", "#/components/schemas/LoginResponse"), "400": errResp("Invalid or expired link"), "401": errResp("Sign in to accept this invitation"), "403": errResp("Invite cannot be accepted")}),
+				map[string]any{
+					"200": jsonRefResp("Login response", "#/components/schemas/LoginResponse"),
+					"400": jsonRefResp("Invalid request (invite_invalid_request) or invalid or expired link (invite_invalid_or_expired)", "#/components/schemas/InviteAcceptanceError"),
+					"401": jsonRefResp("Sign in to accept this invitation (invite_login_required)", "#/components/schemas/InviteAcceptanceError"),
+					"403": jsonRefResp("The signed-in account differs from the invited account (invite_email_mismatch) or the team membership limit was reached (team_membership_limit). The invitation remains usable.", "#/components/schemas/InviteAcceptanceError"),
+				}),
 		},
 		"/api/auth/passkey/login/start": map[string]any{
 			"post": op([]string{"Auth"}, "Start passkey login", "Creates passkey login challenge. A deletion continuation must be frozen here before signing the assertion.", nil, nil, jsonBody(map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{"return_url": map[string]any{"type": "string", "description": "Optional bounded server-owned native or account-deletion continuation."}}}),

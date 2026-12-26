@@ -2309,11 +2309,14 @@
             "submit": "Aceitar convite",
             "checkingSession": "Verificando convite...",
             "loginRequired": "Entre com o endereço de e-mail que recebeu este convite para aceitá-lo.",
+            "switchAccount": "Sair para trocar de conta",
             "signIn": "Entrar",
             "errors": {
                 "tokenMissing": "Link de convite inválido. O token está ausente.",
                 "expiredOrInvalid": "Este link de convite expirou ou é inválido.",
-                "teamLimit": "Este convite não pode ser aceito porque a conta já está vinculada a outra equipe.",
+                "accountMismatch": "Este convite é para outra conta. Sua sessão continua ativa. Para continuar, use a conta que recebeu o convite.",
+                "switchFailed": "Não foi possível sair. Tente novamente.",
+                "teamLimit": "Esta conta atingiu o limite de equipes na Cloud. Fale com a administração da sua equipe antes de tentar novamente.",
                 "acceptFailed": "Não foi possível aceitar este convite. Tente novamente.",
                 "ssoFailed": "Não foi possível concluir o SSO deste convite. Tente novamente."
             }

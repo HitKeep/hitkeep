@@ -1881,6 +1881,39 @@ func TestMixedMFAOnlyIssuesOneSession(t *testing.T) {
 	}
 }
 
+func assertInviteRejection(t *testing.T, w *httptest.ResponseRecorder, code string) {
+	t.Helper()
+	var body map[string]string
+	if err := json.UnmarshalRead(w.Body, &body); err != nil || len(body) != 2 || body["code"] != code || body["message"] == "" || strings.Contains(body["message"], "@") {
+		t.Fatalf("expected a structured invitation rejection %s without recipient details", code)
+	}
+}
+
+func TestHandleAcceptInviteRejectsInvalidOrExpiredLink(t *testing.T) {
+	t.Parallel()
+	h, store := setupAuthTestEnv(t)
+	defer store.Close()
+
+	for _, input := range []struct{ body, code string }{
+		{"{", "invite_invalid_request"},
+		{`{"token":"unknown-invitation"}`, "invite_invalid_or_expired"},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/accept-invite", strings.NewReader(input.body))
+		w := httptest.NewRecorder()
+		h.handleAcceptInvite().ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest || strings.Contains(w.Body.String(), "unknown-invitation") {
+			t.Fatalf("expected a redacted client error, got status %d", w.Code)
+		}
+		assertInviteRejection(t, w, input.code)
+	}
+	w := httptest.NewRecorder()
+	h.writeInviteAcceptanceError(t.Context(), w, database.ErrPasswordResetExpired, uuid.Nil)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected a client error for expired invitations, got %d", w.Code)
+	}
+	assertInviteRejection(t, w, "invite_invalid_or_expired")
+}
+
 func TestHandleAcceptInviteActivatesPendingTeamInvite(t *testing.T) {
 	t.Parallel()
 	h, store := setupAuthTestEnv(t)
@@ -1940,6 +1973,7 @@ func TestHandleAcceptInviteActivatesPendingTeamInvite(t *testing.T) {
 	if mismatch.Code != http.StatusForbidden || len(mismatch.Result().Cookies()) != 0 {
 		t.Fatalf("expected an unchanged session and a rejected mismatched invite, got %d", mismatch.Code)
 	}
+	assertInviteRejection(t, mismatch, "invite_email_mismatch")
 	if got, err := store.ValidateRememberMeToken(t.Context(), old); err != nil || got != ownerID {
 		t.Fatalf("invite rejection changed the remembered account: %v", err)
 	}
@@ -2147,8 +2181,9 @@ func TestHandleAcceptInviteRequiresLoginForExistingUserInvite(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.handleAcceptInvite().ServeHTTP(w, req)
 	if w.Code != http.StatusUnauthorized {
-		t.Fatalf("expected status %d, got %d: %s", http.StatusUnauthorized, w.Code, w.Body.String())
+		t.Fatalf("expected status %d, got %d", http.StatusUnauthorized, w.Code)
 	}
+	assertInviteRejection(t, w, "invite_login_required")
 
 	user, err := store.GetUserByID(context.Background(), existingID)
 	if err != nil {
@@ -2234,8 +2269,9 @@ func TestHandleAcceptInviteRejectsAuthenticatedEmailMismatch(t *testing.T) {
 	w := httptest.NewRecorder()
 	h.handleAcceptInvite().ServeHTTP(w, req)
 	if w.Code != http.StatusForbidden {
-		t.Fatalf("expected status %d, got %d: %s", http.StatusForbidden, w.Code, w.Body.String())
+		t.Fatalf("expected status %d, got %d", http.StatusForbidden, w.Code)
 	}
+	assertInviteRejection(t, w, "invite_email_mismatch")
 
 	correctToken, err := auth.GenerateToken(h.ctx.Config.JWTSecret, h.ctx.Config.PublicURL, inviteeID)
 	if err != nil {
