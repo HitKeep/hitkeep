@@ -423,6 +423,24 @@ func openAPIV1CorePaths() map[string]any {
 				}),
 			}),
 		},
+		"/api/user/exclusions/path-preview": map[string]any{
+			"post": op([]string{"User"}, "Preview an exclusion path", "Normalizes a path or URL without saving a rule. A result of / matches every path in the chosen scope.", secCookie(), nil,
+				jsonBody(map[string]any{
+					"type":                 "object",
+					"additionalProperties": false,
+					"properties":           map[string]any{"path": map[string]any{"type": "string"}},
+					"required":             []string{"path"},
+				}),
+				map[string]any{
+					"200": jsonSchemaResp("Normalized path", map[string]any{
+						"type":       "object",
+						"properties": map[string]any{"path": map[string]any{"type": "string"}},
+						"required":   []string{"path"},
+					}),
+					"400": errResp("Invalid request or path"),
+					"401": errResp("Unauthorized"),
+				}),
+		},
 		"/api/user/preferences": map[string]any{
 			"get": op([]string{"User"}, "Get user preferences", "Returns authenticated user preferences.", secCookie(), nil, nil, map[string]any{"200": jsonRefResp("Preferences", "#/components/schemas/UserPreferences")}),
 			"put": op([]string{"User"}, "Update user preferences", "Updates authenticated user preferences.", secCookie(), nil,

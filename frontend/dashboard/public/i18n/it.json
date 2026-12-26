@@ -619,6 +619,16 @@
             "empty": "Nessuna voce da mostrare"
         }
     },
+    "exclusionPath": {
+        "preview": "Verifica percorso",
+        "site": "Questa regola si applica a {{name}}.",
+        "team": "Questa regola si applica a tutti i siti del team {{name}}.",
+        "instance": "Questa regola si applica a tutti i siti di questa istanza.",
+        "descendants": "HitKeep escluderà questo percorso e tutti i suoi sottopercorsi.",
+        "warning": "Il percorso radice (/) comprende tutte le pagine. HitKeep smetterà di registrare le nuove visualizzazioni di pagina sui siti interessati.",
+        "confirm": "Escludi tutte le pagine interessate",
+        "failed": "Impossibile verificare il percorso. Controlla il percorso o l’URL e riprova."
+    },
     "importExport": {
         "title": "Importazione ed esportazione",
         "tabs": {

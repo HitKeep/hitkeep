@@ -8,9 +8,28 @@ import (
 
 	"github.com/google/uuid"
 
+	"hitkeep/blocking"
 	"hitkeep/database"
+	json "hitkeep/jsonapi"
 	"hitkeep/server/shared"
 )
+
+func handleExclusionPathPreview(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	var req struct {
+		Path string `json:"path"`
+	}
+	if err := json.UnmarshalReadStrict(http.MaxBytesReader(w, r.Body, 16<<10), &req); err != nil {
+		http.Error(w, "Invalid request body", http.StatusBadRequest)
+		return
+	}
+	path, ok := blocking.NormalizeExclusionPath(req.Path)
+	if !ok {
+		http.Error(w, "Invalid exclusion path", http.StatusBadRequest)
+		return
+	}
+	shared.WriteJSON(r.Context(), w, http.StatusOK, map[string]string{"path": path})
+}
 
 func (h *handler) handleListTeamExclusions() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

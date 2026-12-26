@@ -982,6 +982,7 @@ func TestOpenAPISpecV1DocumentsScopedTrafficExclusions(t *testing.T) {
 
 	for _, path := range []string{
 		"/api/admin/exclusions",
+		"/api/user/exclusions/path-preview",
 		"/api/user/teams/{id}/exclusions",
 		"/api/user/teams/{id}/exclusions/{ruleID}",
 		"/api/sites/{id}/exclusions",

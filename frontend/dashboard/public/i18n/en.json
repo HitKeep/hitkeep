@@ -619,6 +619,16 @@
             "empty": "No entries to show"
         }
     },
+    "exclusionPath": {
+        "preview": "Preview path",
+        "site": "This rule applies to {{name}}.",
+        "team": "This rule applies to every site in the {{name}} team.",
+        "instance": "This rule applies to every site on this instance.",
+        "descendants": "HitKeep will exclude this path and all paths below it.",
+        "warning": "The root path (/) matches every page. HitKeep will stop recording new page views for the affected sites.",
+        "confirm": "Exclude every page in this scope",
+        "failed": "Could not preview this path. Check the path or URL and try again."
+    },
     "importExport": {
         "title": "Import & Export",
         "tabs": {

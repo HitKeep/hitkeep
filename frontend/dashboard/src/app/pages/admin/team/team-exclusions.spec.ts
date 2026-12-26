@@ -25,6 +25,7 @@ describe('TeamExclusionsPage', () => {
         created_at: '2026-05-02T00:00:00Z'
     };
     const exclusionsService = {
+        previewPath: vi.fn(() => of({ path: '/admin/users' })),
         getCurrentIP: vi.fn(() => of({ ip: '203.0.113.10', cidr: '203.0.113.10/32' })),
         listTeamExclusions: vi.fn((teamID: string, effective: boolean) => {
             void teamID;
@@ -156,6 +157,9 @@ describe('TeamExclusionsPage', () => {
         form.controls.type.setValue('path');
         form.controls.path.setValue('/admin//users/');
         editor['addRule']();
+        expect(exclusionsService.previewPath).toHaveBeenCalledWith('/admin//users/');
+        expect(exclusionsService.createTeamExclusion).toHaveBeenCalledTimes(1);
+        editor['addRule']();
         expect(exclusionsService.createTeamExclusion.mock.calls.at(-1)).toEqual([
             'team-1',
             {
@@ -163,7 +167,7 @@ describe('TeamExclusionsPage', () => {
                 cidr: undefined,
                 country_code: undefined,
                 user_agent: undefined,
-                path: '/admin//users/',
+                path: '/admin/users',
                 description: ''
             }
         ]);

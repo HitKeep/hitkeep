@@ -619,6 +619,16 @@
             "empty": "Nenhum registro para exibir"
         }
     },
+    "exclusionPath": {
+        "preview": "Verificar caminho",
+        "site": "Esta regra se aplica a {{name}}.",
+        "team": "Esta regra se aplica a todos os sites da equipe {{name}}.",
+        "instance": "Esta regra se aplica a todos os sites desta instância.",
+        "descendants": "O HitKeep excluirá este caminho e todos os seus subcaminhos.",
+        "warning": "O caminho raiz (/) inclui todas as páginas. O HitKeep deixará de registrar novas visualizações de página nos sites afetados.",
+        "confirm": "Excluir todas as páginas desse escopo",
+        "failed": "Não foi possível verificar o caminho. Confira o caminho ou a URL e tente novamente."
+    },
     "importExport": {
         "title": "Importar e Exportar",
         "tabs": {

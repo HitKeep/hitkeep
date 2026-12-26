@@ -619,6 +619,16 @@
             "empty": "Geen vermeldingen om te tonen"
         }
     },
+    "exclusionPath": {
+        "preview": "Pad controleren",
+        "site": "Deze regel geldt voor {{name}}.",
+        "team": "Deze regel geldt voor alle sites van team {{name}}.",
+        "instance": "Deze regel geldt voor alle sites op deze instantie.",
+        "descendants": "HitKeep sluit dit pad en alle onderliggende paden uit.",
+        "warning": "Het hoofdpad (/) omvat alle pagina’s. HitKeep registreert geen nieuwe paginaweergaven meer voor de betrokken sites.",
+        "confirm": "Alle pagina’s binnen dit bereik uitsluiten",
+        "failed": "Dit pad kon niet worden gecontroleerd. Controleer het pad of de URL en probeer het opnieuw."
+    },
     "importExport": {
         "title": "Importeren en exporteren",
         "tabs": {

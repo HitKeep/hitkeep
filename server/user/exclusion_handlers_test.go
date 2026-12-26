@@ -13,6 +13,45 @@ import (
 	json "hitkeep/jsonapi"
 )
 
+func TestExclusionPathPreview(t *testing.T) {
+	t.Parallel()
+	h, store, userID := setupUserSecurityTestEnv(t)
+	defer store.Close()
+	mux := http.NewServeMux()
+	Register(mux, h.ctx)
+	const route = "/api/user/exclusions/path-preview"
+	unauthenticated := httptest.NewRecorder()
+	mux.ServeHTTP(unauthenticated, httptest.NewRequest(http.MethodPost, route, nil))
+	if unauthenticated.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous preview returned %d", unauthenticated.Code)
+	}
+	for _, test := range []struct{ body, want string }{
+		{`{"path":"/"}`, "/"},
+		{`{"path":"https://example.test?ref=sample"}`, "/"},
+		{`{"path":"/admin/.."}`, "/"},
+		{`{"path":" /admin//users/../ "}`, "/admin"},
+		{`{"path":"/admin/%2e%2e"}`, "/admin/%2e%2e"},
+		{`{"path":"?q=test"}`, ""},
+		{`{"path":"/","unknown":1}`, ""},
+	} {
+		req := withTestUser(httptest.NewRequest(http.MethodPost, route, strings.NewReader(test.body)), userID)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if test.want == "" {
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("invalid preview %s returned %d", test.body, w.Code)
+			}
+			continue
+		}
+		var result struct {
+			Path string `json:"path"`
+		}
+		if w.Code != http.StatusOK || json.UnmarshalRead(w.Body, &result) != nil || result.Path != test.want {
+			t.Fatalf("preview %s returned %d %q, want %q", test.body, w.Code, result.Path, test.want)
+		}
+	}
+}
+
 func TestRegisteredTeamExclusionRoutesEnforceSettingsCapabilityAndEffectiveMetadata(t *testing.T) {
 	t.Parallel()
 	h, store, ownerID := setupUserSecurityTestEnv(t)

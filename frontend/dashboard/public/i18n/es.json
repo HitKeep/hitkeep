@@ -619,6 +619,16 @@
             "empty": "No hay entradas para mostrar"
         }
     },
+    "exclusionPath": {
+        "preview": "Verificar ruta",
+        "site": "Esta regla se aplica a {{name}}.",
+        "team": "Esta regla se aplica a todos los sitios del equipo {{name}}.",
+        "instance": "Esta regla se aplica a todos los sitios de esta instancia.",
+        "descendants": "HitKeep excluirá esta ruta y todas sus subrutas.",
+        "warning": "La ruta raíz (/) abarca todas las páginas. HitKeep dejará de registrar las nuevas visitas a las páginas de los sitios afectados.",
+        "confirm": "Excluir todas las páginas de este ámbito",
+        "failed": "No se pudo verificar la ruta. Comprueba la ruta o la URL y vuelve a intentarlo."
+    },
     "importExport": {
         "title": "Importación y exportación",
         "tabs": {

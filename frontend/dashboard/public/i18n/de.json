@@ -619,6 +619,16 @@
             "empty": "Keine Einträge anzuzeigen"
         }
     },
+    "exclusionPath": {
+        "preview": "Pfad prüfen",
+        "site": "Diese Regel gilt für {{name}}.",
+        "team": "Diese Regel gilt für alle Websites des Teams {{name}}.",
+        "instance": "Diese Regel gilt für alle Websites dieser Instanz.",
+        "descendants": "HitKeep schließt diesen Pfad und alle Unterpfade aus.",
+        "warning": "Der Stammpfad (/) umfasst alle Seiten. HitKeep erfasst auf den betroffenen Websites keine neuen Seitenaufrufe mehr.",
+        "confirm": "Alle Seiten in diesem Bereich ausschließen",
+        "failed": "Der Pfad konnte nicht geprüft werden. Prüfe den Pfad oder die URL und versuche es erneut."
+    },
     "importExport": {
         "title": "Import & Export",
         "tabs": {
