@@ -24,7 +24,7 @@ Reserve direct `./hk` use for MCP bootstrap or repair, an explicitly approved fa
 
 Use the typed MCP surface rather than translating an action into shell yourself:
 
-- Read bounded workspace, catalog, configuration, handoff, and runtime/cache views with `hk_context`; diagnose prerequisites with `hk_doctor`.
+- Read bounded workspace, catalog, handoff, and runtime views with `hk_context`. Check for the requested settings before relying on a configuration response. Diagnose prerequisites with `hk_doctor`.
 - Start, inspect with bounded cursor-addressed events, or stop an exact observed development generation with `hk_dev_start`, `hk_dev_status`, and `hk_dev_stop`.
 - Capture local visual-QA routes with `hk_screenshot`; batch related routes so they share one browser session, and use returned resource links rather than copying images into the repository.
 - Start setup, QA, deterministic builds, and image smokes asynchronously with `hk_run_start`.
@@ -51,7 +51,7 @@ Start operations return accepted or reused state immediately. Poll `hk_dev_statu
 
 1. Read `AGENTS.md`; inspect workspace status, the development session, and active finite runs before doing setup or starting services.
 2. Diagnose prerequisites. Development is container-only. Run setup only when diagnostics or missing container dependencies require it; warm worktrees should reuse images and caches.
-3. Read the variant resource/catalog once per task before development, build, or smoke work. Refresh it after pulling or rebuilding `hk`.
+3. Read the `catalog` view of `hk_context` for variants before development, build, or smoke work. Refresh it after pulling or rebuilding `hk`.
 4. Start development only when the task needs services. Use the catalog-provided variant and returned URLs; never infer tags, defaults, or ports.
 5. Treat development as a workspace session with cursor-addressed events. Treat screenshot capture as a bounded synchronous operation against that active local session. Treat setup, QA, build, and smoke results as finite run handles. Preserve the workspace ID and the appropriate cursor or run ID, and read bounded logs only when progress or failure requires it.
 6. Build and smoke through typed actions. Cloud images are local-only; never add or invoke publication behavior.

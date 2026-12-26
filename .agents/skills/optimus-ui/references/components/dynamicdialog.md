@@ -59,6 +59,12 @@ export class DynamicdialogExampleDemo {
     private dialogService = inject(DialogService);
     private messageService = inject(MessageService);
 
+    ngOnDestroy() {
+        if (this.ref) {
+            this.ref.close();
+        }
+    }
+
     show() {
         this.ref = this.dialogService.open(ProductListDemo, {
             header: 'Product List',

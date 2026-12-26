@@ -1330,7 +1330,7 @@ CascadeSelect is a form component to select a value from a nested structure of o
 | `optionGroupChildren` | `string \| string[] \| null \| undefined` | - | Property name or getter function to retrieve the items of a group. |
 | `optionGroupLabel` | `string \| undefined` | - | Property name or getter function to use as the label of an option group. |
 | `optionLabel` | `string \| undefined` | - | Property name or getter function to use as the label of an option. |
-| `options` | `string \| string[] \| undefined` | - | An array of selectitems to display as the available options. |
+| `options` | `readonly unknown[] \| null \| undefined` | - | The available options, including primitive values and nested option objects. |
 | `optionValue` | `string \| undefined` | - | Property name or getter function to use as the value of an option, defaults to the option itself when not defined. |
 | `overlayOptions` | `OverlayOptions \| undefined` | - | Whether to use overlay API feature. The properties of overlay API can be used like an object in it. |
 | `panelStyle` | `{ [klass: string]: any; } \| null \| undefined` | - | Inline style of the overlay panel. |
@@ -1348,7 +1348,7 @@ CascadeSelect is a form component to select a value from a nested structure of o
 | `styleClass` | `string \| undefined` | - | Style class of the component. **Deprecated**: since v20.0.0, use `class` instead. |
 | `tabindex` | `number \| undefined` | `0` | Index of the element in tabbing order. |
 | `unstyled` | `boolean \| undefined` | - | Indicates whether the component should be rendered without styles. |
-| `value` | `string \| null \| undefined` | - | Selected value of the component. |
+| `value` | `unknown` | - | The selected option or its configured option value. |
 | `variant` | `"filled" \| "outlined"` | - | Specifies the input variant of the component. |
 
 #### Outputs
@@ -1431,7 +1431,7 @@ Selector: `ul[pCascadeSelectSub]` · Component, standalone
 | `listContainer` | `PassThroughOption<HTMLDivElement, I>` | Used to pass attributes to the list container's DOM element. |
 | `list` | `PassThroughOption<HTMLUListElement, I>` | Used to pass attributes to the list's DOM element. |
 | `optionList` | `PassThroughOption<HTMLUListElement, I>` | Used to pass attributes to the option list's DOM element. |
-| `option` | `PassThroughOption<HTMLLIElement, I>` | Used to pass attributes to the option's DOM element. |
+| `option` | `PassThroughOption<HTMLLIElement, I>` | Used to pass attributes to the option's DOM element. The selected option and its ancestor groups have  `data-p-selected-path="true"` , including in unstyled mode. |
 | `optionContent` | `PassThroughOption<HTMLDivElement, I>` | Used to pass attributes to the option content's DOM element. |
 | `optionText` | `PassThroughOption<HTMLSpanElement, I>` | Used to pass attributes to the option text's DOM element. |
 | `groupIcon` | `PassThroughOption<HTMLElement, I>` | Used to pass attributes to the group icon's DOM element. |

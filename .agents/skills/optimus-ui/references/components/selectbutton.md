@@ -305,7 +305,7 @@ SelectButton is used to choose single or multiple items from a list using button
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `allowEmpty` | `boolean` | `true` | Whether selection can not be cleared. |
+| `allowEmpty` | `boolean` | `true` | Whether selection can be cleared. |
 | `ariaLabelledBy` | `string \| undefined` | - | Establishes relationships between the component and label(s) where its value should be one or more element IDs. |
 | `autofocus` | `boolean \| undefined` | - | When present, it specifies that the component should automatically get focus on load. |
 | `dataKey` | `string \| undefined` | - | A property to uniquely identify a value in options. |
@@ -325,7 +325,7 @@ SelectButton is used to choose single or multiple items from a list using button
 | `size` | `"large" \| "small"` | - | Specifies the size of the component. |
 | `styleClass` | `string \| undefined` | - | Style class of the component. |
 | `tabindex` | `number` | `0` | Index of the element in tabbing order. |
-| `unselectable` | `boolean` | - | Whether selection can be cleared. |
+| `unselectable` | `boolean` | - | Whether selection can not be cleared. |
 | `unstyled` | `boolean \| undefined` | - | Indicates whether the component should be rendered without styles. |
 
 #### Outputs

@@ -165,6 +165,22 @@ export class DataviewPaginationDemo implements OnInit {
             this.products.set(data);
         });
     }
+
+    getSeverity(product: Product) {
+        switch (product.inventoryStatus) {
+            case 'INSTOCK':
+                return 'success';
+        
+            case 'LOWSTOCK':
+                return 'warn';
+        
+            case 'OUTOFSTOCK':
+                return 'danger';
+        
+            default:
+                return null;
+        }
+    }
 }
 ```
 
@@ -248,6 +264,18 @@ export class DataviewSortingDemo implements OnInit {
             { label: 'Price High to Low', value: '!price' },
             { label: 'Price Low to High', value: 'price' }
         ];
+    }
+
+    onSortChange(event: any) {
+        let value = event.value;
+        
+        if (value.indexOf('!') === 0) {
+            this.sortOrder = -1;
+            this.sortField = value.substring(1, value.length);
+        } else {
+            this.sortOrder = 1;
+            this.sortField = value;
+        }
     }
 
     getSeverity(product: Product) {
@@ -378,6 +406,22 @@ export class DataviewLayoutDemo implements OnInit {
             this.products.set([...data.slice(0, 12)]);
         });
     }
+
+    getSeverity(product: Product) {
+        switch (product.inventoryStatus) {
+            case 'INSTOCK':
+                return 'success';
+        
+            case 'LOWSTOCK':
+                return 'warn';
+        
+            case 'OUTOFSTOCK':
+                return 'danger';
+        
+            default:
+                return null;
+        }
+    }
 }
 ```
 
@@ -465,6 +509,22 @@ export class DataviewLoadingDemo implements OnInit {
 
     ngOnInit() {
         this.productService.getProducts().then((data) => this.products.set([...data.slice(0, 12)]));
+    }
+
+    getSeverity(product: Product) {
+        switch (product.inventoryStatus) {
+            case 'INSTOCK':
+                return 'success';
+        
+            case 'LOWSTOCK':
+                return 'warning';
+        
+            case 'OUTOFSTOCK':
+                return 'danger';
+        
+            default:
+                return null;
+        }
     }
 
     counterArray(n: number): any[] {

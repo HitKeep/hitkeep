@@ -38,6 +38,10 @@ interface UploadEvent {
 })
 export class FileuploadBasicDemo {
     private messageService = inject(MessageService);
+
+    onUpload(event: UploadEvent) {
+        this.messageService.add({ severity: 'info', summary: 'Success', detail: 'File Uploaded with Basic Mode' });
+    }
 }
 ```
 
@@ -69,6 +73,10 @@ interface UploadEvent {
 })
 export class FileuploadAutoDemo {
     private messageService = inject(MessageService);
+
+    onBasicUploadAuto(event: UploadEvent) {
+        this.messageService.add({ severity: 'info', summary: 'Success', detail: 'File Uploaded with Auto Mode' });
+    }
 }
 ```
 
@@ -105,6 +113,14 @@ interface UploadEvent {
 export class FileuploadAdvancedDemo {
     private messageService = inject(MessageService);
     uploadedFiles: any[] = [];
+
+    onUpload(event: UploadEvent) {
+        for (let file of event.files) {
+            this.uploadedFiles.push(file);
+        }
+        
+        this.messageService.add({ severity: 'info', summary: 'File Uploaded', detail: '' });
+    }
 }
 ```
 
@@ -196,6 +212,10 @@ export class FileuploadTemplateDemo {
     totalSize: number = 0;
     totalSizePercent: number = 0;
 
+    choose(event, callback) {
+        callback();
+    }
+
     onRemoveTemplatingFile(event, file, removeFileCallback, index) {
         removeFileCallback(event, index);
         this.totalSize -= parseInt(this.formatSize(file.size));
@@ -267,6 +287,20 @@ import { MessageService } from '@openng/optimus-ui/api';
 })
 export class FileuploadCustomDemo {
     private messageService = inject(MessageService);
+
+    async customUploader(event) {
+        const file = event.files[0];
+        const reader = new FileReader();
+        let blob = await fetch(file.objectURL).then((r) => r.blob()); //blob:url
+        
+        reader.readAsDataURL(blob);
+        
+        reader.onloadend = function () {
+            const base64data = reader.result;
+        };
+        
+        this.messageService.add({ severity: 'info', summary: 'Success', detail: 'File Uploaded with Basic Mode' });
+    }
 }
 ```
 

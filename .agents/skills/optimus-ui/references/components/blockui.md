@@ -61,6 +61,14 @@ import { ButtonModule } from '@openng/optimus-ui/button';
 })
 export class BlockuiDocumentDemo {
     blockedDocument: boolean = false;
+
+    blockDocument() {
+        this.blockedDocument = true;
+        setTimeout(() => {
+            this.blockedDocument = false;
+            this.cd.markForCheck();
+        }, 3000);
+    }
 }
 ```
 

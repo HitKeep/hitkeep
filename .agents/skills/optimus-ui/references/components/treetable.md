@@ -1861,7 +1861,7 @@ interface Column {
             </ng-template>
             <ng-template pTemplate="body" let-rowNode let-rowData="rowData" let-columns="columns">
                 <tr [ttRow]="rowNode">
-                    <td *ngFor="let col of columns; let i = index" ttEditableColumn [ttEditableColumnDisabled]="i == 0" [ngClass]="{ 'p-toggler-column': i === 0 }">
+                    <td *ngFor="let col of columns; let i = index" ttEditableColumn [ttEditableColumnDisabled]="i === 0" [ngClass]="{ 'p-toggler-column': i === 0 }">
                         <p-treeTableToggler [rowNode]="rowNode" *ngIf="i === 0" />
                         <p-treetableCellEditor>
                             <ng-template pTemplate="input">
@@ -2543,7 +2543,7 @@ export class TreetableSortremovableDemo implements OnInit {
         event.data.sort((data1, data2) => {
             let value1 = data1.data[event.field];
             let value2 = data2.data[event.field];
-            let result = null;
+            let result;
             if (value1 == null && value2 != null) result = -1;
             else if (value1 != null && value2 == null) result = 1;
             else if (value1 == null && value2 == null) result = 0;
@@ -2668,6 +2668,33 @@ TreeTable is used to display hierarchical data in tabular format.
 | `scrollToVirtualIndex` | `index: number` | `void` | Scrolls to given index when using virtual scroll. |
 | `scrollTo` | `options: ScrollToOptions` | `void` | Scrolls to given index. |
 | `reset` | - | `void` | Clears the sort and paginator state. |
+
+### TreeTableCellEditor
+
+Selector: `p-treeTableCellEditor, p-treetablecelleditor, p-treetable-cell-editor` · Component
+
+#### Inputs
+
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `dt` | `Object \| undefined` | - | Defines scoped design tokens of the component. |
+| `pt` | `any` | - | Used to pass attributes to DOM elements inside the component. |
+| `ptOptions` | `PassThroughOptions \| undefined` | - | Used to configure passthrough(pt) options of the component. |
+| `unstyled` | `boolean \| undefined` | - | Indicates whether the component should be rendered without styles. |
+
+### TreeTableToggler
+
+Selector: `p-treeTableToggler, p-treetabletoggler, p-treetable-toggler` · Component
+
+#### Inputs
+
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `dt` | `Object \| undefined` | - | Defines scoped design tokens of the component. |
+| `pt` | `any` | - | Used to pass attributes to DOM elements inside the component. |
+| `ptOptions` | `PassThroughOptions \| undefined` | - | Used to configure passthrough(pt) options of the component. |
+| `rowNode` | `any` | - | - |
+| `unstyled` | `boolean \| undefined` | - | Indicates whether the component should be rendered without styles. |
 
 ### TTBody
 
@@ -2834,22 +2861,6 @@ Selector: `[ttSelectableRowDblClick]` · Directive
 | `ttSelectableRowDisabled` | `boolean \| undefined` | - | - |
 | `unstyled` | `boolean \| undefined` | - | Indicates whether the component should be rendered without styles. |
 
-### TTSortIcon
-
-Selector: `p-treeTableSortIcon, p-treetable-sort-icon, p-tree-table-sort-icon` · Component
-
-#### Inputs
-
-| Name | Type | Default | Description |
-|---|---|---|---|
-| `ariaLabelAsc` | `string \| undefined` | - | - |
-| `ariaLabelDesc` | `string \| undefined` | - | - |
-| `dt` | `Object \| undefined` | - | Defines scoped design tokens of the component. |
-| `field` | `string \| undefined` | - | - |
-| `pt` | `any` | - | Used to pass attributes to DOM elements inside the component. |
-| `ptOptions` | `PassThroughOptions \| undefined` | - | Used to configure passthrough(pt) options of the component. |
-| `unstyled` | `boolean \| undefined` | - | Indicates whether the component should be rendered without styles. |
-
 ### TTSortableColumn
 
 Selector: `[ttSortableColumn]` · Directive
@@ -2865,31 +2876,20 @@ Selector: `[ttSortableColumn]` · Directive
 | `ttSortableColumnDisabled` | `boolean \| undefined` | - | - |
 | `unstyled` | `boolean \| undefined` | - | Indicates whether the component should be rendered without styles. |
 
-### TreeTableCellEditor
+### TTSortIcon
 
-Selector: `p-treeTableCellEditor, p-treetablecelleditor, p-treetable-cell-editor` · Component
-
-#### Inputs
-
-| Name | Type | Default | Description |
-|---|---|---|---|
-| `dt` | `Object \| undefined` | - | Defines scoped design tokens of the component. |
-| `pt` | `any` | - | Used to pass attributes to DOM elements inside the component. |
-| `ptOptions` | `PassThroughOptions \| undefined` | - | Used to configure passthrough(pt) options of the component. |
-| `unstyled` | `boolean \| undefined` | - | Indicates whether the component should be rendered without styles. |
-
-### TreeTableToggler
-
-Selector: `p-treeTableToggler, p-treetabletoggler, p-treetable-toggler` · Component
+Selector: `p-treeTableSortIcon, p-treetable-sort-icon, p-tree-table-sort-icon` · Component
 
 #### Inputs
 
 | Name | Type | Default | Description |
 |---|---|---|---|
+| `ariaLabelAsc` | `string \| undefined` | - | - |
+| `ariaLabelDesc` | `string \| undefined` | - | - |
 | `dt` | `Object \| undefined` | - | Defines scoped design tokens of the component. |
+| `field` | `string \| undefined` | - | - |
 | `pt` | `any` | - | Used to pass attributes to DOM elements inside the component. |
 | `ptOptions` | `PassThroughOptions \| undefined` | - | Used to configure passthrough(pt) options of the component. |
-| `rowNode` | `any` | - | - |
 | `unstyled` | `boolean \| undefined` | - | Indicates whether the component should be rendered without styles. |
 
 ### TreeTableNode
