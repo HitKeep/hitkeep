@@ -16,6 +16,7 @@ permissions:
   contents: read
 
 jobs:
+  # External pull requests and independent forks use GitHub-hosted runners.
   required-ci:
     name: Required CI
     if: always()
@@ -29,7 +30,7 @@ jobs:
       - dashboard-checks
       - e2e-dashboard
       - email-review
-    runs-on: ubuntu-latest
+    runs-on: &small ${{ github.repository == 'HitKeep/hitkeep' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'blacksmith-2vcpu-ubuntu-2404' || 'ubuntu-latest' }}
     permissions: {}
     steps:
       - name: Enforce CI results
@@ -91,7 +92,7 @@ jobs:
 
   changes:
     name: Classify changed paths
-    runs-on: ubuntu-latest
+    runs-on: *small
     timeout-minutes: 5
     permissions:
       contents: read
@@ -131,7 +132,7 @@ jobs:
     # ci-group: go-checks
     needs: changes
     if: needs.changes.outputs.go_lint == 'true'
-    runs-on: ubuntu-latest
+    runs-on: &standard ${{ github.repository == 'HitKeep/hitkeep' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'blacksmith-4vcpu-ubuntu-2404' || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -167,7 +168,7 @@ jobs:
             echo "golangci_version=v$(jq -er '.tools.golangci_lint' devtool/catalog.json)"
           } >> "$GITHUB_OUTPUT"
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: ${{ steps.contract.outputs.golangci_version }}
           install-mode: binary
@@ -203,7 +204,7 @@ jobs:
       needs.changes.outputs.delivery_helm == 'true' ||
       needs.changes.outputs.delivery_goreleaser == 'true' ||
       needs.changes.outputs.developer_docs == 'true'
-    runs-on: ubuntu-latest
+    runs-on: *small
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -270,7 +271,7 @@ jobs:
     # ci-group: email-checks
     needs: changes
     if: needs.changes.outputs.email == 'true'
-    runs-on: ubuntu-latest
+    runs-on: *standard
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -308,8 +309,7 @@ jobs:
     # ci-group: go-race
     needs: changes
     if: needs.changes.outputs.go_race_shards != '[]'
-    # Keep forks, scheduled checks and release jobs on GitHub runners.
-    runs-on: ${{ matrix.shard == 'database' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && 'blacksmith-4vcpu-ubuntu-2604' || 'ubuntu-latest' }}
+    runs-on: &ubuntu26 ${{ github.repository == 'HitKeep/hitkeep' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'blacksmith-4vcpu-ubuntu-2604' || 'ubuntu-latest' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -374,7 +374,7 @@ jobs:
     # ci-group: production-mcp
     needs: changes
     if: needs.changes.outputs.mcp_schema == 'true' || needs.changes.outputs.mcp_audit == 'true'
-    runs-on: ubuntu-latest
+    runs-on: *standard
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -421,7 +421,7 @@ jobs:
     # ci-group: frontend-unit
     needs: changes
     if: needs.changes.outputs.dashboard == 'true' || needs.changes.outputs.tracker_only == 'true'
-    runs-on: ubuntu-latest
+    runs-on: *standard
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -469,8 +469,7 @@ jobs:
     # ci-group: frontend-e2e
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
-    # Keep forks, scheduled checks and release jobs on GitHub runners.
-    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && 'blacksmith-4vcpu-ubuntu-2604' || 'ubuntu-latest' }}
+    runs-on: *ubuntu26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -537,7 +536,7 @@ jobs:
     name: Email visual review
     needs: changes
     if: github.event_name == 'pull_request' && needs.changes.outputs.email_review == 'true'
-    runs-on: ubuntu-latest
+    runs-on: *small
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

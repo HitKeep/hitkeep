@@ -24,25 +24,25 @@
     },
     "private": true,
     "dependencies": {
-        "@angular/cdk": "~22.3.3",
-        "@angular/common": "^22.3.3",
-        "@angular/compiler": "^22.3.3",
-        "@angular/core": "^22.3.3",
-        "@angular/forms": "^22.3.3",
-        "@angular/platform-browser": "^22.3.3",
-        "@angular/router": "^22.3.3",
+        "@angular/cdk": "~22.3.4",
+        "@angular/common": "^22.3.4",
+        "@angular/compiler": "^22.3.4",
+        "@angular/core": "^22.3.4",
+        "@angular/forms": "^22.3.4",
+        "@angular/platform-browser": "^22.3.4",
+        "@angular/router": "^22.3.4",
         "@fontsource-variable/lexend": "^5.3.1",
-        "@jsverse/transloco-locale": "^8.4.0",
+        "@jsverse/transloco-locale": "^8.4.1",
         "@openng/icons": "^1.0.0",
-        "@openng/optimus-ui": "^2.2.1",
-        "@openng/optimus-ui-locale": "^2.2.1",
-        "@openng/optimus-ui-tailwindcss": "^2.2.1",
-        "@openng/optimus-ui-themes": "^2.2.1",
-        "@scalar/api-reference": "^1.88.0",
+        "@openng/optimus-ui": "^2.2.3",
+        "@openng/optimus-ui-locale": "^2.2.3",
+        "@openng/optimus-ui-tailwindcss": "^2.2.3",
+        "@openng/optimus-ui-themes": "^2.2.3",
+        "@scalar/api-reference": "^1.89.0",
         "@tailwindcss/postcss": "^4.3.5",
         "circle-flags": "^2.8.3",
         "echarts": "^6.1.0",
-        "markdown-it": "15.0.3",
+        "markdown-it": "15.1.0",
         "ng-number-flow": "0.2.0",
         "ngx-echarts": "^22.0.0",
         "number-flow": "0.6.2",
@@ -53,28 +53,28 @@
         "web-vitals": "^6.2.3"
     },
     "devDependencies": {
-        "@angular-devkit/schematics": "^22.3.1",
+        "@angular-devkit/schematics": "^22.3.2",
         "@angular-eslint/builder": "^22.8.0",
-        "@angular/build": "^22.3.1",
-        "@angular/cli": "^22.3.1",
-        "@angular/compiler-cli": "^22.3.3",
+        "@angular/build": "^22.3.2",
+        "@angular/cli": "^22.3.2",
+        "@angular/compiler-cli": "^22.3.4",
         "@eslint/js": "^10.0.1",
-        "@jsverse/transloco": "^8.4.0",
-        "@jsverse/transloco-optimize": "^8.4.0",
-        "@playwright/test": "^1.65.2",
+        "@jsverse/transloco": "^8.4.1",
+        "@jsverse/transloco-optimize": "^8.4.1",
+        "@playwright/test": "^1.66.1",
         "@types/markdown-it": "14.2.0",
         "@vitest/browser-playwright": "^5.1.2",
         "@vitest/coverage-v8": "^5.1.2",
         "angular-eslint": "22.8.0",
-        "baseline-browser-mapping": "^2.11.43",
+        "baseline-browser-mapping": "^2.11.45",
         "esbuild": "0.28.2",
-        "eslint": "^10.16.0",
-        "jsdom": "^31.1.0",
-        "oxfmt": "^0.82.0",
-        "playwright": "^1.65.2",
-        "postcss": "^8.5.34",
+        "eslint": "^10.17.0",
+        "jsdom": "^31.3.0",
+        "oxfmt": "^0.83.0",
+        "playwright": "^1.66.1",
+        "postcss": "^8.5.35",
         "typescript": "~6.0.3",
-        "typescript-eslint": "8.75.0",
+        "typescript-eslint": "8.76.0",
         "vitest": "^5.1.2"
     },
     "engines": {
@@ -94,17 +94,14 @@
         }
     },
     "overrides": {
-        "vite": "8.3.8",
+        "vite": "8.4.4",
         "@jsverse/transloco-optimize": {
-            "glob": "^15.0.3"
-        },
-        "@scalar/json-magic": {
-            "undici": "^8.14.1"
+            "glob": "^15.0.8"
         },
         "zod": "4.6.7"
     },
     "packageExtensions": {
-        "@jsverse/transloco-locale@8.4.0": {
+        "@jsverse/transloco-locale@8.4.1": {
             "dependencies": {
                 "@jsverse/utils": "1.0.0-beta.5"
             }
@@ -112,7 +109,6 @@
     },
     "allowScripts": {
         "@parcel/watcher@2.6.0": true,
-        "fsevents@2.3.2": true,
         "fsevents@2.3.3": true,
         "lmdb@3.5.9": true,
         "vue-demi@0.14.10": true,
@@ -120,6 +116,6 @@
         "msgpackr-extract@3.0.7": true
     },
     "patchedDependencies": {
-        "@openng/optimus-ui@2.2.1": "patches/@openng/optimus-ui@2.2.1.patch"
+        "@openng/optimus-ui@2.2.3": "patches/@openng/optimus-ui@2.2.3.patch"
     }
 }

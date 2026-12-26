@@ -10,7 +10,7 @@ import { InputNumberModule, InputNumber } from '@openng/optimus-ui/inputnumber';
 
 ## Numerals
 
-InputNumber is used as a controlled input with ngModel property.
+InputNumber is used as a controlled input with ngModel property. The decimal separator can only be typed when maxFractionDigits is greater than 0. Without it, InputNumber accepts integers only, even with mode="decimal" . Use minFractionDigits to pad the displayed value with trailing zeros.
 
 ```typescript
 import { Component } from '@angular/core';
@@ -34,7 +34,7 @@ import { InputNumberModule } from '@openng/optimus-ui/inputnumber';
             </div>
             <div class="flex-auto">
                 <label class="mb-2 font-bold block" for="minmax">Min-Max Boundaries</label>
-                <p-inputnumber [(ngModel)]="value4" inputId="minmax" mode="decimal" [min]="0" [max]="100" />
+                <p-inputnumber [(ngModel)]="value4" inputId="minmax" mode="decimal" [min]="0" [max]="100" [maxFractionDigits]="2" />
             </div>
         </p-fluid>
     `,
@@ -190,7 +190,7 @@ import { InputNumberModule } from '@openng/optimus-ui/inputnumber';
             </div>
             <div class="flex-auto">
                 <label class="mb-2 block font-bold" for="minmax-buttons">Min-Max Boundaries</label>
-                <p-inputnumber [(ngModel)]="value2" mode="decimal" [showButtons]="true" inputId="minmax-buttons" [min]="0" [max]="100" />
+                <p-inputnumber [(ngModel)]="value2" mode="decimal" [showButtons]="true" inputId="minmax-buttons" [min]="0" [max]="100" [maxFractionDigits]="2" />
             </div>
             <div class="flex-auto">
                 <label class="mb-2 block font-bold" for="horizontal">Horizontal with Step</label>
@@ -595,7 +595,7 @@ InputNumber is an input component to provide numerical input.
 | `locale` | `string \| undefined` | - | Locale to be used in formatting. |
 | `localeMatcher` | `any` | - | The locale matching algorithm to use. Possible values are "lookup" and "best fit"; the default is "best fit". See Locale Negotiation for details. |
 | `max` | `number \| null \| undefined` | - | The value must be less than or equal to the value. |
-| `maxFractionDigits` | `number \| undefined` | - | The maximum number of fraction digits to use. Possible values are from 0 to 20; the default for plain number formatting is the larger of minimumFractionDigits and 3; the default for currency formatting is the larger of minimumFractionDigits and the number of minor unit digits provided by the ISO 4217 currency code list (2 if the list doesn't provide that information). |
+| `maxFractionDigits` | `number \| undefined` | - | The maximum number of fraction digits to use. Possible values are from 0 to 20; the default for plain number formatting is the larger of minimumFractionDigits and 3; the default for currency formatting is the larger of minimumFractionDigits and the number of minor unit digits provided by the ISO 4217 currency code list (2 if the list doesn't provide that information). The decimal separator key is only accepted when this is set to a value greater than 0; without it, typing is limited to integers. |
 | `maxlength` | `number \| null \| undefined` | - | The number of characters (code points) must not exceed the value of the attribute. |
 | `min` | `number \| null \| undefined` | - | The value must be greater than or equal to the value. |
 | `minFractionDigits` | `number \| undefined` | - | The minimum number of fraction digits to use. Possible values are from 0 to 20; the default for plain number and percent formatting is 0; the default for currency formatting is the number of minor unit digits provided by the ISO 4217 currency code list (2 if the list doesn't provide that information). |

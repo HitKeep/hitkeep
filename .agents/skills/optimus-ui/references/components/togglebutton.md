@@ -268,7 +268,7 @@ ToggleButton is used to select a boolean value using a button.
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `allowEmpty` | `boolean \| undefined` | - | Whether selection can not be cleared. |
+| `allowEmpty` | `boolean \| undefined` | - | Whether selection can be cleared. |
 | `ariaLabel` | `string \| undefined` | - | Defines a string that labels the input for accessibility. |
 | `ariaLabelledBy` | `string \| undefined` | - | Establishes relationships between the component and label(s) where its value should be one or more element IDs. |
 | `autofocus` | `boolean \| undefined` | - | When present, it specifies that the component should automatically get focus on load. |

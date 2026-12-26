@@ -3,7 +3,7 @@
   "tools": {
     "actionlint": "1.7.12",
     "golangci_lint": "2.16.0",
-    "goreleaser": "2.20.6",
+    "goreleaser": "2.20.7",
     "govulncheck": "1.11.0",
     "helm": "4.3.3",
     "kind": "0.33.0",
@@ -25,13 +25,13 @@
     },
     "goreleaser": {
       "linux_amd64": {
-        "url": "https://github.com/goreleaser/goreleaser/releases/download/v2.20.6/goreleaser_Linux_x86_64.tar.gz",
-        "sha256": "73322553fcadde34cb79b8f889d97f08065d9eb33d54aa99a14500fd3c3def02",
+        "url": "https://github.com/goreleaser/goreleaser/releases/download/v2.20.7/goreleaser_Linux_x86_64.tar.gz",
+        "sha256": "64e922d54505a8ac65e01b8d494833092c28310c49f4601a41a9d5bc7cda8553",
         "archive_member": "goreleaser"
       },
       "linux_arm64": {
-        "url": "https://github.com/goreleaser/goreleaser/releases/download/v2.20.6/goreleaser_Linux_arm64.tar.gz",
-        "sha256": "c2186d626995175f51927d895e2a596dd2cf9da3be076349a39a20e7e0562b1b",
+        "url": "https://github.com/goreleaser/goreleaser/releases/download/v2.20.7/goreleaser_Linux_arm64.tar.gz",
+        "sha256": "afd3adc9721a82a754d79bb0f5e9c985dd763e76b08fa055fcca4e3630585672",
         "archive_member": "goreleaser"
       }
     },

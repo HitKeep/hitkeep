@@ -5,7 +5,7 @@ description: Local, offline copy of the official Optimus UI (@openng/optimus-ui)
 
 # Optimus UI docs (local copy)
 
-Optimus UI is a community-maintained, MIT-licensed continuation of PrimeNG: 80+ accessible Angular components, targeting Angular v21+. This skill bundles the documentation published at <https://optimus.openng.org/llms/llms.txt> (generated from Optimus UI v2.2.1), so you can read it from disk instead of fetching `https://optimus.openng.org/llms/components/<name>.md` each time.
+Optimus UI is a community-maintained, MIT-licensed continuation of PrimeNG: 80+ accessible Angular components, targeting Angular v21+. This skill bundles the documentation published at <https://optimus.openng.org/llms/llms.txt> (generated from Optimus UI v2.2.3), so you can read it from disk instead of fetching `https://optimus.openng.org/llms/components/<name>.md` each time.
 
 All paths below are relative to this skill's directory (the folder containing this SKILL.md).
 
@@ -38,7 +38,7 @@ Check the guides when in doubt; these are here so simple tasks don't need a look
 
 ## Keeping the docs up to date
 
-These docs are a snapshot of v2.2.1. If the project uses a newer Optimus UI release, or the docs contradict the installed package, offer to update it by running `npx skills update optimus-ui`, or `npx skills add https://optimus.openng.org` (add `-g` for a user-level install) if it was installed another way. Any single page can also be fetched live from `https://optimus.openng.org/llms/components/<name>.md` or `https://optimus.openng.org/llms/pages/<name>.md`, and the whole API as JSON from `https://optimus.openng.org/llms/manifest.json`. For live lookups inside the agent, the `@openng/optimus-ui-mcp` MCP server serves the same data.
+These docs are a snapshot of v2.2.3. If the project uses a newer Optimus UI release, or the docs contradict the installed package, offer to update it by running `npx skills update optimus-ui`, or `npx skills add https://optimus.openng.org` (add `-g` for a user-level install) if it was installed another way. Any single page can also be fetched live from `https://optimus.openng.org/llms/components/<name>.md` or `https://optimus.openng.org/llms/pages/<name>.md`, and the whole API as JSON from `https://optimus.openng.org/llms/manifest.json`. For live lookups inside the agent, the `@openng/optimus-ui-mcp` MCP server serves the same data.
 
 ## Index
 
@@ -142,7 +142,7 @@ These docs are a snapshot of v2.2.1. If the project uses a newer Optimus UI rele
 - `references/components/splitter.md` — **Splitter** (`p-splitter`): Splitter is utilized to separate and resize panels.
 - `references/components/stepper.md` — **Stepper** (`p-step`, `p-step-item`, `p-step-list`, `p-step-panel`, `p-step-panels`, `p-stepper`, `p-stepper-separator`): The Stepper component displays a wizard-like workflow by guiding users through the multi-step progression.
 - `references/components/styleclass.md` — **StyleClass** (`[pStyleClass]`): StyleClass manages css classes declaratively to during enter/leave animations or just to toggle classes on an element.
-- `references/components/table.md` — **Table** (`[pCancelEditableRow]`, `p-cellEditor`, `p-columnFilter`, `p-columnFilterFormElement`, `[pContextMenuRow]`, `[pEditableColumn]`, `[pEditableRow]`, `[pFrozenColumn]`, `[pInitEditableRow]`, `[pReorderableColumn]`, `[pReorderableRow]`, `[pReorderableRowHandle]`, `[pResizableColumn]`, `[pRowGroupHeader]`, `[pRowToggler]`, `[pSaveEditableRow]`, `[pSelectableRow]`, `[pSelectableRowDblClick]`, `p-sortIcon`, `[pSortableColumn]`, `p-table`, `[pTableBody]`, `p-tableCheckbox`, `p-tableHeaderCheckbox`, `p-tableRadioButton`): Table displays data in tabular format.
+- `references/components/table.md` — **Table** (`[pCancelEditableRow]`, `p-cellEditor`, `p-columnFilter`, `p-columnFilterFormElement`, `[pContextMenuRow]`, `[pEditableColumn]`, `[pEditableRow]`, `[pFrozenColumn]`, `[pInitEditableRow]`, `[pReorderableColumn]`, `[pReorderableRow]`, `[pReorderableRowHandle]`, `[pResizableColumn]`, `[pRowGroupHeader]`, `[pRowToggler]`, `[pSaveEditableRow]`, `[pSelectableRow]`, `[pSelectableRowDblClick]`, `[pSortableColumn]`, `p-sortIcon`, `p-table`, `[pTableBody]`, `p-tableCheckbox`, `p-tableHeaderCheckbox`, `p-tableRadioButton`): Table displays data in tabular format.
 - `references/components/tabs.md` — **Tabs** (`p-tab`, `p-tablist`, `p-tabpanel`, `p-tabpanels`, `p-tabs`): Tabs is a container component to group content with tabs.
 - `references/components/tag.md` — **Tag** (`p-tag`): Tag component is used to categorize content.
 - `references/components/terminal.md` — **Terminal** (`p-terminal`): -
@@ -156,4 +156,4 @@ These docs are a snapshot of v2.2.1. If the project uses a newer Optimus UI rele
 - `references/components/tooltip.md` — **Tooltip** (`[pTooltip]`): Tooltip directive provides advisory information for a component. Tooltip is integrated within various Optimus UI components.
 - `references/components/tree.md` — **Tree** (`p-tree`, `p-treeNode`): Tree is used to display hierarchical data.
 - `references/components/treeselect.md` — **TreeSelect** (`p-treeSelect`): TreeSelect is a form component to choose from hierarchical data.
-- `references/components/treetable.md` — **TreeTable** (`[pTreeTableBody]`, `p-treeTableCheckbox`, `[ttContextMenuRow]`, `[ttEditableColumn]`, `p-treeTableHeaderCheckbox`, `[ttReorderableColumn]`, `[ttResizableColumn]`, `[ttRow]`, `[ttScrollableView]`, `[ttSelectableRow]`, `[ttSelectableRowDblClick]`, `p-treeTableSortIcon`, `[ttSortableColumn]`, `p-treeTable`, `p-treeTableCellEditor`, `p-treeTableToggler`): TreeTable is used to display hierarchical data in tabular format.
+- `references/components/treetable.md` — **TreeTable** (`p-treeTable`, `p-treeTableCellEditor`, `p-treeTableToggler`, `[pTreeTableBody]`, `p-treeTableCheckbox`, `[ttContextMenuRow]`, `[ttEditableColumn]`, `p-treeTableHeaderCheckbox`, `[ttReorderableColumn]`, `[ttResizableColumn]`, `[ttRow]`, `[ttScrollableView]`, `[ttSelectableRow]`, `[ttSelectableRowDblClick]`, `[ttSortableColumn]`, `p-treeTableSortIcon`): TreeTable is used to display hierarchical data in tabular format.

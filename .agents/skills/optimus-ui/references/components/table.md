@@ -867,6 +867,25 @@ export class TableStatefulDemo implements OnInit {
             this.customers = data;
         });
     }
+
+    getSeverity(status: string) {
+        switch (status) {
+            case 'unqualified':
+                return 'danger';
+        
+            case 'qualified':
+                return 'success';
+        
+            case 'new':
+                return 'info';
+        
+            case 'negotiation':
+                return 'warn';
+        
+            case 'renewal':
+                return null;
+        }
+    }
 }
 ```
 
@@ -1349,6 +1368,10 @@ export class TableProductsDemo implements OnInit {
         this.exportColumns = this.cols.map((col) => ({ title: col.header, dataKey: col.field }));
     }
 
+    exportCSV() {
+        this.dt.exportCSV();
+    }
+
     openNew() {
         this.product = {};
         this.submitted = false;
@@ -1433,8 +1456,8 @@ export class TableProductsDemo implements OnInit {
 
     createId(): string {
         let id = '';
-        var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-        for (var i = 0; i < 5; i++) {
+        let chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+        for (let i = 0; i < 5; i++) {
             id += chars.charAt(Math.floor(Math.random() * chars.length));
         }
         return id;
@@ -1756,6 +1779,15 @@ export class TableColumngroupDemo implements OnInit {
         ];
         this.calculateLastYearTotal();
         this.calculateThisYearTotal();
+    }
+
+    calculateLastYearTotal() {
+        let total = 0;
+        for (let sale of this.sales) {
+            total += sale.lastYearProfit;
+        }
+        
+        this.lastYearTotal = total;
     }
 
     calculateThisYearTotal() {
@@ -2645,9 +2677,7 @@ export class TableFrozenrowsDemo implements OnInit {
             this.lockedCustomers.push(data);
         }
         
-        this.unlockedCustomers.sort((val1, val2) => {
-            return val1.id < val2.id ? -1 : 1;
-        });
+        this.unlockedCustomers.sort((val1, val2) => (val1.id < val2.id ? -1 : 1));
     }
 }
 ```
@@ -3308,7 +3338,7 @@ export class TableRemovablesortDemo implements OnInit {
         event.data.sort((data1, data2) => {
             let value1 = data1[event.field];
             let value2 = data2[event.field];
-            let result = null;
+            let result;
             if (value1 == null && value2 != null) result = -1;
             else if (value1 != null && value2 == null) result = 1;
             else if (value1 == null && value2 == null) result = 0;
@@ -3603,7 +3633,10 @@ export class TableRowexpansionDemo implements OnInit {
     }
 
     expandAll() {
-        this.expandedRows = this.products.reduce((acc, p) => (acc[p.id] = true) && acc, {});
+        this.expandedRows = this.products.reduce((acc, p) => {
+            acc[p.id] = true;
+            return acc;
+        }, {});
     }
 
     collapseAll() {
@@ -4807,20 +4840,6 @@ Selector: `[pSelectableRowDblClick]` · Directive
 | `ptOptions` | `PassThroughOptions \| undefined` | - | Used to configure passthrough(pt) options of the component. |
 | `unstyled` | `boolean \| undefined` | - | Indicates whether the component should be rendered without styles. |
 
-### SortIcon
-
-Selector: `p-sortIcon` · Component
-
-#### Inputs
-
-| Name | Type | Default | Description |
-|---|---|---|---|
-| `dt` | `Object \| undefined` | - | Defines scoped design tokens of the component. |
-| `field` | `string \| undefined` | - | - |
-| `pt` | `any` | - | Used to pass attributes to DOM elements inside the component. |
-| `ptOptions` | `PassThroughOptions \| undefined` | - | Used to configure passthrough(pt) options of the component. |
-| `unstyled` | `boolean \| undefined` | - | Indicates whether the component should be rendered without styles. |
-
 ### SortableColumn
 
 Selector: `[pSortableColumn]` · Directive
@@ -4832,6 +4851,20 @@ Selector: `[pSortableColumn]` · Directive
 | `dt` | `Object \| undefined` | - | Defines scoped design tokens of the component. |
 | `pSortableColumn` | `string \| undefined` | - | - |
 | `pSortableColumnDisabled` | `boolean \| undefined` | - | - |
+| `pt` | `any` | - | Used to pass attributes to DOM elements inside the component. |
+| `ptOptions` | `PassThroughOptions \| undefined` | - | Used to configure passthrough(pt) options of the component. |
+| `unstyled` | `boolean \| undefined` | - | Indicates whether the component should be rendered without styles. |
+
+### SortIcon
+
+Selector: `p-sortIcon` · Component
+
+#### Inputs
+
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `dt` | `Object \| undefined` | - | Defines scoped design tokens of the component. |
+| `field` | `string \| undefined` | - | - |
 | `pt` | `any` | - | Used to pass attributes to DOM elements inside the component. |
 | `ptOptions` | `PassThroughOptions \| undefined` | - | Used to configure passthrough(pt) options of the component. |
 | `unstyled` | `boolean \| undefined` | - | Indicates whether the component should be rendered without styles. |

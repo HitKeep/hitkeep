@@ -1,6 +1,6 @@
 services:
   traefik:
-    image: traefik:v3.8.1
+    image: traefik:v3.8.3
     container_name: hitkeep-traefik
     restart: unless-stopped
     command:

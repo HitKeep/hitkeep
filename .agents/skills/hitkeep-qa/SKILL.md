@@ -9,7 +9,7 @@ Treat `AGENTS.md` as repository policy and the live `hk` QA catalog as workflow 
 
 ## Select
 
-Use `hk_qa_plan` whenever it is callable. If it is absent or fails, report whether registration, startup, workspace routing, or task reload is blocking MCP and obtain explicit user approval before using an equivalent CLI action. After approval, discover the planning command through `./hk qa --help` and request `--output json`.
+Use `hk_qa_plan` whenever it is callable. If it is absent or fails, report whether registration, startup, workspace routing, or task reload is blocking MCP and obtain explicit user approval before using an equivalent CLI action. Follow the structured fallback procedure in `$hitkeep-development`.
 
 - Pass the profile explicitly. For localized changes, choose `changed` and select the gates relevant to the edit. Include a focused behavior check for a bug fix. Check that the selected gates actually exercise the changed code.
 - Use `complete` for cross-cutting changes or when focused checks leave a material risk uncovered. Name the risk when expanding coverage.
@@ -18,7 +18,7 @@ Use `hk_qa_plan` whenever it is callable. If it is absent or fails, report wheth
 
 Choose one plan. Skip separate preflight runs and repeated checks on unchanged code. For parallel work, have one owner verify the combined change. Workers check their own changes locally. Read-only investigation needs no run.
 
-Honor planner escalation. Query `hitkeep-dev://catalog/qa` or the structured CLI catalog for current profiles and gate definitions rather than guessing or copying commands.
+Honor planner escalation. Read current profiles and gate definitions from the `catalog` view of `hk_context`.
 
 Use `hk_run_status` to observe the returned run and request bounded cursor-addressed run or gate logs. Use `hk_run_cancel` only for the intended exact observed active run.
 

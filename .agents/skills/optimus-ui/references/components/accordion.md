@@ -356,10 +356,10 @@ Accordion groups a collection of contents in tabs.
 | `dt` | `Object \| undefined` | - | Defines scoped design tokens of the component. |
 | `expandIcon` | `string \| undefined` | - | Icon of a collapsed tab. |
 | `motionOptions` | `MotionOptions \| undefined` | - | The motion options. |
-| `multiple` | `any` | `false` | When enabled, multiple tabs can be activated at the same time. |
+| `multiple` | `boolean` | `false` | When enabled, multiple tabs can be activated at the same time. |
 | `pt` | `AccordionPassThrough` | - | Used to pass attributes to DOM elements inside the component. |
 | `ptOptions` | `PassThroughOptions \| undefined` | - | Used to configure passthrough(pt) options of the component. |
-| `selectOnFocus` | `any` | `false` | When enabled, the focused tab is activated. |
+| `selectOnFocus` | `boolean` | `false` | When enabled, the focused tab is activated. |
 | `styleClass` | `string \| undefined` | - | Class of the element. **Deprecated**: since v20.0.0, use `class` instead. |
 | `transitionOptions` | `string` | `'400ms cubic-bezier(0.86, 0, 0.07, 1)'` | Transition options of the animation. **Deprecated**: since v21.0.0, use `motionOptions` instead. |
 | `unstyled` | `boolean \| undefined` | - | Indicates whether the component should be rendered without styles. |
