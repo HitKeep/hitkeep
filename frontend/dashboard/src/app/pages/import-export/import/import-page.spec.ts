@@ -131,6 +131,23 @@ describe('Import manager', () => {
         await fixture.whenStable();
     }
 
+    it('shows the first retained UTC date before an import, only for sites with a cutoff', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            vi.setSystemTime(new Date('2026-04-01T23:59:00Z'));
+            sites.activeSite.set({ ...site, data_retention_days: 60 });
+            await selectGa4();
+            const notice = () => page.querySelector('[data-testid="import-retention"]');
+            expect(notice()?.textContent).toContain('Jan 31, 2026');
+            expect(notice()?.textContent).toContain('UTC');
+            sites.activeSite.set({ ...site, data_retention_days: 0 });
+            await fixture.whenStable();
+            expect(notice()).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('offers the offline flow only for the advertised GA4 capability', async () => {
         TestBed.tick();
         http.expectOne(base + '/importers').flush([{ ...ga4, capabilities: [] }]);

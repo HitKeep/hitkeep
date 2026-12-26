@@ -760,6 +760,7 @@
             "guideAria": "Open {{provider}} import guide",
             "empty": "No importers are available for this site."
         },
+        "retention": "Keep a copy of your source data. With this site’s retention period, a cleanup today would remove imported dates before {{date}} (UTC).",
         "ga4": {
             "oauth": {
                 "providerSubtitle": "Google OAuth · or ga4-views-v1.json",
@@ -786,7 +787,7 @@
             },
             "separate": "GA4 web views stay in this history. HitKeep reports, visitors, sessions and bounce rate stay unchanged.",
             "prepare": "Create a snapshot with the HitKeep CLI",
-            "agentPrompt": "Help me import historical Google Analytics 4 web views for {{ domain }} into HitKeep following {{ docsUrl }}. HitKeep does not use browser Google OAuth for GA4 so Google Analytics credentials and API quota stay off the HitKeep server, and GA4 web views remain in isolated history separate from HitKeep reports. Guide me to create or locate a local Google Cloud Viewer service account JSON key with the Google Analytics Data API enabled, set {{ variable }} to its path, run `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` (1–31 inclusive days ending at least eight days ago), re-run with `--export-dir <PRIVATE_DIR>` to write {{ file }}, and upload only {{ file }} in HitKeep Import (never upload the Google key file).",
+            "agentPrompt": "Help me import historical Google Analytics 4 web views for {{ domain }} into HitKeep following {{ docsUrl }}. Use the CLI snapshot to keep daily views separate from site reports. Check the destination site’s retention period before choosing dates. Guide me to create or locate a local Google Cloud Viewer service account JSON key with the Google Analytics Data API enabled, set {{ variable }} to its path, run `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` (1–31 inclusive days ending at least eight days ago), re-run with `--export-dir <PRIVATE_DIR>` to write {{ file }}, and upload only {{ file }} in HitKeep Import (never upload the Google key file).",
             "preview": "On your computer, set {{variable}} to the path of your service account key. Replace the example property and web stream IDs, exact hostname, property time zone and dates. Choose 1–31 days ending at least eight days ago.",
             "export": "Check the preview, then run again with {{flag}} pointing to an existing private directory. Both runs use Google API quota.",
             "choose": "Check site retention before importing. Upload only {{file}}. Never upload your Google key file.",

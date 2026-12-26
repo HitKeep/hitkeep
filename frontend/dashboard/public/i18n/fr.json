@@ -760,6 +760,7 @@
             "guideAria": "Ouvrir le guide d’import {{provider}}",
             "empty": "Aucun importateur n’est disponible pour ce site."
         },
+        "retention": "Conservez une copie des données sources. Avec la durée de conservation de ce site, un nettoyage aujourd’hui supprimerait les données importées antérieures au {{date}} (UTC).",
         "ga4": {
             "oauth": {
                 "providerSubtitle": "Google OAuth · ou ga4-views-v1.json",
@@ -786,7 +787,7 @@
             },
             "separate": "Les vues web GA4 restent dans cet historique. Les rapports, les visiteurs, les sessions et le taux de rebond de HitKeep restent inchangés.",
             "prepare": "Créer un instantané avec la CLI HitKeep",
-            "agentPrompt": "Aide-moi à importer l’historique des vues web Google Analytics 4 pour {{ domain }} dans HitKeep en suivant {{ docsUrl }}. HitKeep n’utilise pas Google OAuth dans le navigateur pour GA4 afin que les identifiants Google Analytics et le quota API restent hors du serveur HitKeep, et que les vues web GA4 restent dans un historique isolé séparé des rapports HitKeep. Guide-moi pour créer ou localiser une clé JSON locale de compte de service Google Cloud avec le rôle Lecteur et l’API Google Analytics Data activée, définir {{ variable }} sur son chemin, exécuter `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` (1 à 31 jours inclus se terminant il y a au moins huit jours), relancer avec `--export-dir <PRIVATE_DIR>` pour écrire {{ file }}, puis importer uniquement {{ file }} dans HitKeep (ne jamais envoyer le fichier de clé Google).",
+            "agentPrompt": "Aide-moi à importer l’historique des vues web Google Analytics 4 pour {{ domain }} dans HitKeep en suivant {{ docsUrl }}. Utilise l’instantané de la CLI pour garder les vues quotidiennes séparées des rapports du site. Vérifie la durée de conservation du site de destination avant de choisir les dates. Guide-moi pour créer ou localiser une clé JSON locale de compte de service Google Cloud avec le rôle Lecteur et l’API Google Analytics Data activée, définir {{ variable }} sur son chemin, exécuter `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` (1 à 31 jours inclus se terminant il y a au moins huit jours), relancer avec `--export-dir <PRIVATE_DIR>` pour écrire {{ file }}, puis importer uniquement {{ file }} dans HitKeep (ne jamais envoyer le fichier de clé Google).",
             "preview": "Sur votre ordinateur, définissez {{variable}} sur le chemin de la clé du compte de service. Remplacez les identifiants de propriété et de flux web, le nom d’hôte exact, le fuseau horaire de la propriété et les dates de l’exemple. Choisissez de 1 à 31 jours se terminant il y a au moins huit jours.",
             "export": "Vérifiez l’aperçu, puis relancez la commande avec {{flag}} en indiquant un dossier privé existant. Les deux exécutions consomment du quota de l’API Google.",
             "choose": "Vérifie la durée de conservation du site. Envoie uniquement {{file}}. N’envoie jamais ta clé Google.",

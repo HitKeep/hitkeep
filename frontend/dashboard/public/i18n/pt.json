@@ -760,6 +760,7 @@
             "guideAria": "Abrir guia de importação do {{provider}}",
             "empty": "Não há importadores disponíveis para este site."
         },
+        "retention": "Guarde uma cópia dos dados de origem. Com o período de retenção deste site, uma limpeza hoje removeria os dados importados anteriores a {{date}} (UTC).",
         "ga4": {
             "oauth": {
                 "providerSubtitle": "Google OAuth · ou ga4-views-v1.json",
@@ -786,7 +787,7 @@
             },
             "separate": "As visualizações da Web do GA4 ficam neste histórico. Os relatórios, os visitantes, as sessões e a taxa de rejeição do HitKeep permanecem iguais.",
             "prepare": "Criar um snapshot com a CLI do HitKeep",
-            "agentPrompt": "Ajude-me a importar visualizações da Web históricas do Google Analytics 4 de {{ domain }} para o HitKeep seguindo {{ docsUrl }}. O HitKeep não usa Google OAuth no navegador para o GA4 para que as credenciais do Google Analytics e a cota da API fiquem fora do servidor do HitKeep, mantendo as visualizações da Web do GA4 em um histórico isolado dos relatórios do HitKeep. Guie-me para criar ou localizar uma chave JSON local de conta de serviço do Google Cloud com permissão de Leitor e a Google Analytics Data API ativada, definir {{ variable }} com o caminho dela, executar `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` (1 a 31 dias inclusos terminando há pelo menos oito dias), executar novamente com `--export-dir <PRIVATE_DIR>` para gerar {{ file }} e enviar apenas {{ file }} no HitKeep Import (nunca envie o arquivo de chave do Google).",
+            "agentPrompt": "Ajude-me a importar visualizações da Web históricas do Google Analytics 4 de {{ domain }} para o HitKeep seguindo {{ docsUrl }}. Use o snapshot da CLI para manter as visualizações diárias separadas dos relatórios do site. Verifique o período de retenção do site de destino antes de escolher as datas. Guie-me para criar ou localizar uma chave JSON local de conta de serviço do Google Cloud com permissão de Leitor e a Google Analytics Data API ativada, definir {{ variable }} com o caminho dela, executar `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` (1 a 31 dias inclusos terminando há pelo menos oito dias), executar novamente com `--export-dir <PRIVATE_DIR>` para gerar {{ file }} e enviar apenas {{ file }} no HitKeep Import (nunca envie o arquivo de chave do Google).",
             "preview": "No seu computador, defina {{variable}} como o caminho da chave da conta de serviço. Substitua os IDs da propriedade e do fluxo da Web, o nome exato do host, o fuso horário da propriedade e as datas do exemplo. Escolha de 1 a 31 dias com término há pelo menos oito dias.",
             "export": "Confira a prévia e repita o comando com {{flag}} indicando um diretório privado existente. As duas execuções consomem cota da API do Google.",
             "choose": "Verifique o período de retenção do site. Envie apenas {{file}}. Nunca envie sua chave do Google.",

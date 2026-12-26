@@ -760,6 +760,7 @@
             "guideAria": "{{provider}}-Importanleitung öffnen",
             "empty": "Für diese Site sind keine Importer verfügbar."
         },
+        "retention": "Bewahre eine Kopie der Quelldaten auf. Bei der Aufbewahrungsfrist dieser Website würde eine heutige Bereinigung importierte Daten vor dem {{date}} (UTC) entfernen.",
         "ga4": {
             "oauth": {
                 "providerSubtitle": "Google OAuth · oder ga4-views-v1.json",
@@ -786,7 +787,7 @@
             },
             "separate": "GA4-Webaufrufe bleiben in diesem Verlauf. HitKeep-Berichte, Besucher, Sitzungen und Absprungrate bleiben unverändert.",
             "prepare": "Snapshot mit der HitKeep-CLI erstellen",
-            "agentPrompt": "Hilf mir, historische Google-Analytics-4-Webaufrufe für {{ domain }} gemäß {{ docsUrl }} in HitKeep zu importieren. HitKeep nutzt für GA4 kein Google-OAuth im Browser, damit Google-Analytics-Zugangsdaten und API-Kontingente nicht auf dem HitKeep-Server landen und GA4-Webaufrufe getrennt von HitKeep-Berichten in einem eigenen Verlauf bleiben. Leite mich an, einen lokalen Google-Cloud-Dienstkontoschlüssel (Rolle Betrachter) mit aktivierter Google Analytics Data API zu erstellen oder zu finden, {{ variable }} auf dessen Pfad zu setzen, `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` auszuführen (1–31 Tage einschließlich, die mindestens acht Tage zurückliegen), den Befehl mit `--export-dir <PRIVATE_DIR>` erneut zum Schreiben von {{ file }} auszuführen und im HitKeep-Import nur {{ file }} hochzuladen (niemals die Google-Schlüsseldatei).",
+            "agentPrompt": "Hilf mir, historische Google-Analytics-4-Webaufrufe für {{ domain }} gemäß {{ docsUrl }} in HitKeep zu importieren. Verwende den CLI-Snapshot, damit die täglichen Aufrufe getrennt von den Website-Berichten bleiben. Prüfe vor der Datumswahl die Aufbewahrungsfrist der Zielwebsite. Leite mich an, einen lokalen Google-Cloud-Dienstkontoschlüssel (Rolle Betrachter) mit aktivierter Google Analytics Data API zu erstellen oder zu finden, {{ variable }} auf dessen Pfad zu setzen, `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` auszuführen (1–31 Tage einschließlich, die mindestens acht Tage zurückliegen), den Befehl mit `--export-dir <PRIVATE_DIR>` erneut zum Schreiben von {{ file }} auszuführen und im HitKeep-Import nur {{ file }} hochzuladen (niemals die Google-Schlüsseldatei).",
             "preview": "Setze {{variable}} lokal auf den Pfad zum Schlüssel deines Dienstkontos. Ersetze im Beispiel die Property- und Webstream-IDs, den genauen Hostnamen, die Property-Zeitzone und die Daten. Wähle 1–31 Tage, die mindestens acht Tage zurückliegen.",
             "export": "Prüfe die Vorschau und führe den Befehl mit {{flag}} erneut aus. Gib ein vorhandenes privates Verzeichnis an. Beide Aufrufe verbrauchen Google-API-Kontingent.",
             "choose": "Prüfe die Aufbewahrungsfrist der Website. Lade nur {{file}} hoch. Dein Google-Schlüssel bleibt auf deinem Rechner.",

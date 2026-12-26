@@ -29,6 +29,8 @@
                     <p-button [label]="'imports.ga4.title' | transloco" [text]="true" size="small" icon="pi pi-chart-bar" (onClick)="openHistory(match, $event)" />
                     }
                 </p-message>
+                } @if (importCutoff(); as date) {
+                <p-message severity="warn" styleClass="w-full" data-testid="import-retention">{{ "imports.retention" | transloco: { date } }}</p-message>
                 } @if (step() === 'driver') {
                 <section class="space-y-3" aria-labelledby="imports-provider-title">
                     <h3 id="imports-provider-title" class="m-0 text-base font-semibold">{{ "imports.providers.title" | transloco }}</h3>

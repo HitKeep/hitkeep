@@ -259,6 +259,14 @@ export class ImportPage {
     private pollRequest?: Subscription;
     private dialogOrigin?: { scope: ImportScope; jobId: string; trigger: HTMLButtonElement };
 
+    protected readonly importCutoff = computed(() => {
+        const days = this.activeSite()?.data_retention_days;
+        if (!days || days < 1 || (this.step() !== 'files' && this.step() !== 'review')) return null;
+        const cutoff = new Date();
+        cutoff.setUTCDate(cutoff.getUTCDate() - days);
+        return new Intl.DateTimeFormat(localeForLanguage(this.activeLanguage()), { dateStyle: 'medium', timeZone: 'UTC' }).format(cutoff);
+    });
+
     protected readonly step = computed<ImportStep>(() => {
         const job = this.currentJob();
         if (!this.selectedProvider()) return 'driver';

@@ -760,6 +760,7 @@
             "guideAria": "Open de {{provider}}-importgids",
             "empty": "Er zijn geen importeurs beschikbaar voor deze site."
         },
+        "retention": "Bewaar een kopie van de brongegevens. Met de bewaartermijn van deze site zou een opschoning vandaag geïmporteerde gegevens van vóór {{date}} (UTC) verwijderen.",
         "ga4": {
             "oauth": {
                 "providerSubtitle": "Google OAuth · of ga4-views-v1.json",
@@ -786,7 +787,7 @@
             },
             "separate": "GA4-webweergaven blijven in deze geschiedenis. De rapporten, bezoekers, sessies en het bouncepercentage van HitKeep blijven ongewijzigd.",
             "prepare": "Maak een momentopname met de HitKeep-CLI",
-            "agentPrompt": "Help mij historische Google Analytics 4-webweergaven voor {{ domain }} in HitKeep te importeren volgens {{ docsUrl }}. HitKeep gebruikt geen browser-Google-OAuth voor GA4 zodat Google Analytics-inloggegevens en API-quotum buiten de HitKeep-server blijven en GA4-webweergaven in een aparte geschiedenis buiten HitKeep-rapporten blijven. Begeleid mij bij het maken of vinden van een lokale JSON-sleutel voor een Google Cloud Viewer-serviceaccount met de Google Analytics Data API ingeschakeld, stel {{ variable }} in op dat pad, voer `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` uit (1–31 dagen inclusief met een einddatum van minstens acht dagen geleden), voer opnieuw uit met `--export-dir <PRIVATE_DIR>` om {{ file }} te schrijven en upload alleen {{ file }} in HitKeep Import (upload nooit het Google-sleutelbestand).",
+            "agentPrompt": "Help mij historische Google Analytics 4-webweergaven voor {{ domain }} in HitKeep te importeren volgens {{ docsUrl }}. Gebruik de CLI-snapshot om dagelijkse weergaven gescheiden te houden van de siterapporten. Controleer de bewaartermijn van de doelsite voordat je datums kiest. Begeleid mij bij het maken of vinden van een lokale JSON-sleutel voor een Google Cloud Viewer-serviceaccount met de Google Analytics Data API ingeschakeld, stel {{ variable }} in op dat pad, voer `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` uit (1–31 dagen inclusief met een einddatum van minstens acht dagen geleden), voer opnieuw uit met `--export-dir <PRIVATE_DIR>` om {{ file }} te schrijven en upload alleen {{ file }} in HitKeep Import (upload nooit het Google-sleutelbestand).",
             "preview": "Stel op je computer {{variable}} in op het pad naar de sleutel van je serviceaccount. Vervang de property-ID en webstream-ID, de exacte hostnaam, de tijdzone van de property en de datums in het voorbeeld. Kies 1–31 dagen met een einddatum van minstens acht dagen geleden.",
             "export": "Controleer de voorvertoning en voer de opdracht opnieuw uit met {{flag}} voor een bestaande privémap. Beide opdrachten gebruiken Google API-quotum.",
             "choose": "Controleer de bewaartermijn van de website. Upload alleen {{file}}. Upload nooit je Google-sleutel.",
