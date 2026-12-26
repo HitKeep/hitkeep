@@ -109,9 +109,7 @@
             </div>
             }
         </div>
-        }
-
-        @if (createError(); as errorKey) {
+        } @if (createError(); as errorKey) {
         <p-message severity="error">{{ errorKey | transloco }}</p-message>
         }
     </form>
