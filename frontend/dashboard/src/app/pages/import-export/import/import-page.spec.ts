@@ -1,19 +1,28 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TranslocoTestingModule } from '@jsverse/transloco';
+import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
+import { DASHBOARD_LANGUAGE_CODES, DASHBOARD_LOCALE_MAPPING } from '@core/i18n/supported-locales';
 import { SiteService } from '@features/sites/services/site.service';
 import { PermissionService } from '@services/permission.service';
 import { TeamService } from '@services/team.service';
+import de from '../../../../../public/i18n/de.json';
 import en from '../../../../../public/i18n/en.json';
+import es from '../../../../../public/i18n/es.json';
+import fr from '../../../../../public/i18n/fr.json';
+import italian from '../../../../../public/i18n/it.json';
+import nl from '../../../../../public/i18n/nl.json';
+import pt from '../../../../../public/i18n/pt.json';
 import { GA4_FILENAME } from './ga4-snapshot';
 import { ImportPage } from './import';
 
 const site = { id: 'a', domain: 'example.org', user_id: 'user', created_at: '2026-01-01T00:00:00Z' };
 const base = '/api/sites/a';
+const oauth = base + '/imports/ga4/oauth';
+const langs = { de, en, es, fr, it: italian, nl, pt };
 
 const ga4 = { key: 'ga4', name: 'Google Analytics 4', accepted_extensions: ['.json'], capabilities: ['ga4_web_views'] };
 const snapshot = {
@@ -44,12 +53,12 @@ describe('Import manager', () => {
             imports: [
                 ImportPage,
                 TranslocoTestingModule.forRoot({
-                    langs: { en },
-                    translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
+                    langs,
+                    translocoConfig: { availableLangs: DASHBOARD_LANGUAGE_CODES, defaultLang: 'en', reRenderOnLangChange: true },
                     preloadLangs: true
                 })
             ],
-            providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), provideTranslocoLocale({ langToLocaleMapping: { en: 'en-US' } })]
+            providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), provideTranslocoLocale({ langToLocaleMapping: DASHBOARD_LOCALE_MAPPING })]
         }).compileComponents();
         http = TestBed.inject(HttpTestingController);
         sites = TestBed.inject(SiteService);
@@ -111,14 +120,14 @@ describe('Import manager', () => {
         expect(page.textContent).not.toContain(GA4_FILENAME);
     });
 
-    async function selectGa4(oauth = { configured: true, connected: false }) {
+    async function selectGa4(status = { configured: true, connected: false }) {
         TestBed.tick();
         http.expectOne(base + '/importers').flush([ga4]);
         http.expectOne(base + '/imports').flush({ imports: [] });
         await fixture.whenStable();
         page.querySelector<HTMLButtonElement>('.imports-provider-option')!.click();
         await fixture.whenStable();
-        http.expectOne(base + '/imports/ga4/oauth/status').flush(oauth);
+        http.expectOne(oauth + '/status').flush(status);
         await fixture.whenStable();
     }
 
@@ -147,31 +156,145 @@ describe('Import manager', () => {
         expect(page.querySelector('a')?.closest('details')).toBeNull();
     });
 
-    it('loads GA4 properties and runs a direct OAuth import when Google is connected', async () => {
+    const main = { stream_id: '123456', display_name: 'Main', default_uri: 'https://example.org', host: 'example.org' };
+    const shop = { stream_id: '654321', display_name: 'Shop', default_uri: 'https://shop.example.org', host: 'shop.example.org' };
+    const details = { property_id: '987654', display_name: 'Acme Web', time_zone: 'UTC', streams: [shop, main] };
+    const start = () => page.querySelector<HTMLButtonElement>('[data-testid="ga4-oauth-import"] button')!;
+    const host = () => page.querySelector<HTMLElement>('#ga4-oauth-host[role="combobox"]')!;
+    const review = () => page.querySelector<HTMLElement>('[data-testid="ga4-oauth-review"]')!.textContent;
+
+    async function discoverHosts() {
         await selectGa4({ configured: true, connected: true });
-        http.expectOne(base + '/imports/ga4/oauth/properties').flush({
-            properties: [{ property_id: '987654', display_name: 'Acme Web', account_name: 'Acme' }]
+        http.expectOne(oauth + '/properties').flush({
+            properties: [
+                { property_id: '987654', display_name: 'Acme Web', account_name: 'Acme' },
+                { property_id: '999999', display_name: 'Shop', account_name: 'Acme' }
+            ]
         });
         await fixture.whenStable();
         fixture.componentInstance['onGa4PropertySelected']('987654');
-        http.expectOne(base + '/imports/ga4/oauth/properties/987654/streams').flush({
-            property_id: '987654',
-            display_name: 'Acme Web',
-            time_zone: 'UTC',
-            streams: [{ stream_id: '123456', display_name: 'Main', default_uri: 'https://example.org', host: 'example.org' }]
-        });
+        return http.expectOne(oauth + '/properties/987654/streams');
+    }
+
+    async function expectBlocked() {
         await fixture.whenStable();
+        expect(start().disabled).toBe(true);
+        const pending = fixture.componentInstance['runGa4OAuthImport']();
+        http.expectNone(oauth + '/import');
+        await pending;
+    }
+
+    async function chooseHost(position: 'Home' | 'End') {
+        host().focus();
+        for (const key of [position, 'Enter']) {
+            host().dispatchEvent(new KeyboardEvent('keydown', { key, code: key, bubbles: true }));
+            await fixture.whenStable();
+        }
+    }
+
+    it('blocks a pending or failed lookup and reviews the matched host from a successful retry', async () => {
+        const request = await discoverHosts();
+        await expectBlocked();
+        expect(host().getAttribute('aria-disabled')).toBe('true');
+        expect(review()).toContain(en.imports.ga4.oauth.hostsLoading);
+        request.flush('untrusted details', { status: 503, statusText: 'Unavailable' });
+        await expectBlocked();
+        expect(page.textContent).toContain(en.imports.ga4.oauth.hostsFailed);
+        expect(page.textContent).not.toContain('untrusted details');
+        Array.from(page.querySelectorAll('button'))
+            .find((button) => button.textContent?.trim() === en.common.actions.retry)!
+            .click();
+        const retry = http.expectOne(oauth + '/properties/987654/streams');
+        await expectBlocked();
+        fixture.componentInstance['ga4From'].set('2026-04-01');
+        fixture.componentInstance['ga4To'].set('2026-04-05');
+        retry.flush(details);
+        await fixture.whenStable();
+        expect(start().disabled).toBe(false);
         expect(fixture.componentInstance['ga4SelectedHost']()).toBe('example.org');
+        const range = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).formatRange(new Date('2026-04-01'), new Date('2026-04-05'));
+        expect(review()).toContain(range);
+        expect(review()).toContain(site.domain);
 
         const pending = fixture.componentInstance['runGa4OAuthImport']();
-        const post = http.expectOne({ method: 'POST', url: base + '/imports/ga4/oauth/import' });
-        expect(post.request.body).toMatchObject({ property_id: '987654', host: 'example.org' });
+        const post = http.expectOne({ method: 'POST', url: oauth + '/import' });
+        expect(post.request.body).toEqual({ property_id: '987654', host: 'example.org', from: '2026-04-01', to: '2026-04-05' });
         const completedJob = { ...job, status: 'completed', rows_imported: 14, manifest: { ...job.manifest, overlap: { policy: 'skip_native_day', native_traffic_days: 0 } } };
         post.flush(completedJob);
         await pending;
         http.expectOne(base + '/imports').flush({ imports: [completedJob] });
         await fixture.whenStable();
         expect(fixture.componentInstance['currentJob']()?.status).toBe('completed');
+    });
+
+    it('cancels stale lookups and rejects another property’s streams or a host outside the current list', async () => {
+        const first = await discoverHosts();
+        const component = fixture.componentInstance;
+        component['onGa4PropertySelected']('999999');
+        expect(first.cancelled).toBe(true);
+        http.expectOne(oauth + '/properties/999999/streams').flush(details);
+        await expectBlocked();
+        expect(page.textContent).toContain(en.imports.ga4.oauth.hostsFailed);
+        component['onGa4PropertySelected']('987654');
+        http.expectOne(oauth + '/properties/987654/streams').flush(details);
+        await fixture.whenStable();
+        expect(start().disabled).toBe(false);
+        component['onGa4PropertySelected']('999999');
+        const next = http.expectOne(oauth + '/properties/999999/streams');
+        await expectBlocked();
+        next.flush({ ...details, property_id: '999999', streams: [shop] });
+        await expectBlocked();
+        expect(host().textContent).toContain(en.imports.ga4.oauth.hostPlaceholder);
+        component['ga4SelectedHost'].set(main.host);
+        await expectBlocked();
+        await chooseHost('Home');
+        expect(review()).toContain(site.domain);
+        expect(review()).toContain(shop.host);
+        start().click();
+        const post = http.expectOne({ method: 'POST', url: oauth + '/import' });
+        expect(post.request.body).toMatchObject({ property_id: '999999', host: shop.host });
+        post.flush({}, { status: 401, statusText: 'Expired' });
+        await fixture.whenStable();
+        expect(page.querySelector('[data-testid="ga4-oauth-connect"]')).not.toBeNull();
+    });
+
+    it.each(DASHBOARD_LANGUAGE_CODES)('requires an explicit keyboard choice for all hosts in %s', async (language) => {
+        const request = await discoverHosts();
+        request.flush({ ...details, streams: [shop, { ...main, host: 'localhost' }] });
+        const transloco = TestBed.inject(TranslocoService);
+        transloco.setActiveLang(language);
+        await expectBlocked();
+        const messages = langs[language].imports.ga4.oauth;
+        expect(host().textContent).toContain(messages.hostPlaceholder);
+        expect(review()).toContain(messages.hostMismatch.replace('{{domain}}', site.domain));
+        await chooseHost('End');
+        expect(host().textContent).toContain(messages.allHosts);
+        expect(review()).toContain(messages.allHosts);
+        expect(start().disabled).toBe(false);
+        transloco.setActiveLang('en');
+        await fixture.whenStable();
+        expect(review()).toContain(en.imports.ga4.oauth.allHosts);
+        start().click();
+        const post = http.expectOne({ method: 'POST', url: oauth + '/import' });
+        expect(post.request.body).toMatchObject({ property_id: '987654', host: '' });
+        post.flush({}, { status: 503, statusText: 'Unavailable' });
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.errors.generic);
+    });
+
+    it('never infers all hosts from an empty stream list or reuses that choice on another site', async () => {
+        const request = await discoverHosts();
+        request.flush({ ...details, streams: [] });
+        await expectBlocked();
+        await chooseHost('End');
+        expect(start().disabled).toBe(false);
+        sites.activeSite.set({ ...site, id: 'b' });
+        await fixture.componentInstance['runGa4OAuthImport']();
+        TestBed.tick();
+        http.expectOne('/api/sites/b/importers').flush([ga4]);
+        http.expectOne('/api/sites/b/imports').flush({ imports: [] });
+        await fixture.whenStable();
+        expect(page.querySelector('[data-testid="ga4-oauth-import"]')).toBeNull();
     });
 
     it('refuses renamed keys, extra fields, wrong reports and invalid selections before any upload request', async () => {

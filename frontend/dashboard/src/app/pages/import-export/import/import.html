@@ -114,10 +114,12 @@
                             </div>
                             } @else {
                             <div class="grid gap-4 sm:grid-cols-2">
-                                <div class="grid gap-1.5">
-                                    <label for="ga4-oauth-property" class="font-medium">{{ "imports.ga4.oauth.property" | transloco }}</label>
+                                <div class="grid min-w-0 gap-1.5">
+                                    <label id="ga4-oauth-property-label" for="ga4-oauth-property" class="font-medium">{{ "imports.ga4.oauth.property" | transloco }}</label>
                                     <p-select
                                         inputId="ga4-oauth-property"
+                                        ariaLabelledBy="ga4-oauth-property-label"
+                                        [ariaFilterLabel]="'imports.ga4.oauth.propertyPlaceholder' | transloco"
                                         data-testid="ga4-oauth-property"
                                         [options]="ga4PropertyOptions()"
                                         [ngModel]="ga4SelectedPropertyId()"
@@ -127,24 +129,27 @@
                                         [filter]="true"
                                         filterBy="label"
                                         [loading]="ga4PropertiesLoading()"
-                                        [disabled]="ga4Importing() || ga4PropertiesLoading()"
+                                        [disabled]="isBusy() || ga4OAuthLoading() || ga4PropertiesLoading()"
                                         [placeholder]="'imports.ga4.oauth.propertyPlaceholder' | transloco"
                                         appendTo="body"
                                         class="w-full"
                                     />
                                 </div>
-                                <div class="grid gap-1.5">
-                                    <label for="ga4-oauth-host" class="font-medium">{{ "imports.ga4.oauth.host" | transloco }}</label>
+                                <div class="grid min-w-0 gap-1.5">
+                                    <label id="ga4-oauth-host-label" for="ga4-oauth-host" class="font-medium">{{ "imports.ga4.oauth.host" | transloco }}</label>
                                     <p-select
                                         inputId="ga4-oauth-host"
+                                        ariaLabelledBy="ga4-oauth-host-label"
                                         data-testid="ga4-oauth-host"
                                         [options]="ga4HostOptions()"
                                         [ngModel]="ga4SelectedHost()"
-                                        (ngModelChange)="ga4SelectedHost.set($event ?? '')"
+                                        (ngModelChange)="ga4SelectedHost.set($event)"
                                         optionLabel="label"
                                         optionValue="value"
+                                        [required]="true"
+                                        [placeholder]="'imports.ga4.oauth.hostPlaceholder' | transloco"
                                         [loading]="ga4DetailsLoading()"
-                                        [disabled]="ga4Importing() || !ga4SelectedPropertyId() || ga4DetailsLoading()"
+                                        [disabled]="isBusy() || ga4OAuthLoading() || !ga4PropertyDetails()"
                                         appendTo="body"
                                         class="w-full"
                                     />
@@ -158,6 +163,42 @@
                                     <input pInputText id="ga4-oauth-to" type="date" class="min-h-11 w-full" [ngModel]="ga4To()" (ngModelChange)="ga4To.set($event)" [disabled]="ga4Importing()" />
                                 </div>
                             </div>
+                            @if (ga4SelectedPropertyId() && !ga4DetailsLoading() && !ga4PropertyDetails()) {
+                            <p-message severity="error" styleClass="w-full">
+                                {{ "imports.ga4.oauth.hostsFailed" | transloco }}
+                                <p-button
+                                    [label]="'common.actions.retry' | transloco"
+                                    severity="secondary"
+                                    icon="pi pi-refresh"
+                                    size="small"
+                                    [outlined]="true"
+                                    [disabled]="isBusy() || ga4OAuthLoading()"
+                                    (onClick)="onGa4PropertySelected(ga4SelectedPropertyId())"
+                                />
+                            </p-message>
+                            }
+                            <div role="status" aria-atomic="true" data-testid="ga4-oauth-review">
+                                @if (ga4DetailsLoading()) {
+                                <span class="text-muted-color">{{ "imports.ga4.oauth.hostsLoading" | transloco }}</span>
+                                } @else if (ga4PropertyDetails() && !ga4SelectedHost()) {
+                                <span>{{ "imports.ga4.oauth.hostMismatch" | transloco: { domain: activeSite()?.domain } }}</span>
+                                } @else if (ga4Review(); as review) {
+                                <dl class="m-0 grid gap-3 border-t border-surface pt-3 sm:grid-cols-3">
+                                    <div>
+                                        <dt class="text-xs text-muted-color">{{ "importExport.import.destination" | transloco }}</dt>
+                                        <dd class="m-0 font-medium">{{ activeSite()?.domain }}</dd>
+                                    </div>
+                                    <div>
+                                        <dt class="text-xs text-muted-color">{{ "imports.metrics.range" | transloco }}</dt>
+                                        <dd class="m-0 font-medium">{{ review.range }}</dd>
+                                    </div>
+                                    <div>
+                                        <dt class="text-xs text-muted-color">{{ "imports.ga4.oauth.host" | transloco }}</dt>
+                                        <dd class="m-0 font-medium">{{ review.scope }}</dd>
+                                    </div>
+                                </dl>
+                                }
+                            </div>
                             <p class="m-0 text-xs text-muted-color">{{ "imports.ga4.oauth.overlapNote" | transloco }}</p>
                             <div class="flex flex-wrap items-center justify-between gap-2">
                                 <p-button
@@ -169,14 +210,7 @@
                                     [disabled]="ga4Importing() || ga4OAuthLoading()"
                                     (onClick)="disconnectGa4OAuth()"
                                 />
-                                <p-button
-                                    [label]="'imports.ga4.oauth.start' | transloco"
-                                    icon="pi pi-download"
-                                    [loading]="ga4Importing()"
-                                    [disabled]="!ga4SelectedPropertyId() || !ga4From() || !ga4To() || ga4Importing()"
-                                    data-testid="ga4-oauth-import"
-                                    (onClick)="runGa4OAuthImport()"
-                                />
+                                <p-button [label]="'imports.ga4.oauth.start' | transloco" icon="pi pi-download" [loading]="ga4Importing()" [disabled]="!ga4Review() || isBusy()" data-testid="ga4-oauth-import" (onClick)="runGa4OAuthImport()" />
                             </div>
                             }
                         </div>
