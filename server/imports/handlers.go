@@ -706,6 +706,9 @@ func (h *handler) runImportContext(ctx context.Context, siteID, importID uuid.UU
 		shared.LoggerFromContext(ctx).Error("Failed to mark import running", "error", err, "import_id", importID)
 		return
 	}
+	if job.Status == database.ImportStatusRunning {
+		h.appendImportAudit(ctx, nil, siteID, importID, actorID, job.Provider, "import.requeued", "success", "Interrupted import requeued")
+	}
 	h.appendImportAudit(ctx, nil, siteID, importID, actorID, job.Provider, "import.started", "success", fmt.Sprintf("%s import started", job.Provider))
 	if job.SourceHash == "" {
 		markFailed("import must be validated before it can start")

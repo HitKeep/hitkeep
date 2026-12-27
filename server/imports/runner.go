@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"hitkeep/api"
 	"hitkeep/database"
 	"hitkeep/importables"
 	"hitkeep/server/shared"
@@ -172,6 +173,10 @@ func (r *importRunner) recoverRunnable(ctx context.Context) {
 		shared.LoggerFromContext(ctx).Error("Failed to recover import jobs", "error", err)
 		return
 	}
+	r.recoverJobs(ctx, jobs)
+}
+
+func (r *importRunner) recoverJobs(ctx context.Context, jobs []api.ImportJob) {
 	for _, job := range jobs {
 		if ctx.Err() != nil {
 			return
@@ -184,21 +189,8 @@ func (r *importRunner) recoverRunnable(ctx context.Context) {
 			r.h.recoverGA4OAuthImport(ctx, job.SiteID, job.ID)
 			continue
 		}
-		if _, ok := r.h.registry.Provider(job.Provider); !ok {
-			r.h.failImport(ctx, &job, "unknown importer")
-			continue
-		}
-		if _, err := r.h.sourceSet(ctx, job.SiteID, job.ID, false); err != nil {
-			r.h.failImport(ctx, &job, importSourceMessage(err))
-			continue
-		}
-		if job.Status == database.ImportStatusRunning {
-			if err := r.h.ctx.Store.MarkImportQueued(ctx, job.SiteID, job.ID); err != nil {
-				shared.LoggerFromContext(ctx).Error("Failed to requeue interrupted import", "error", err, "site_id", job.SiteID, "import_id", job.ID)
-				continue
-			}
-			r.h.appendImportAudit(ctx, nil, job.SiteID, job.ID, importActorID(&job), job.Provider, "import.requeued", "success", "Interrupted import requeued")
-		}
+		// The startup scan can outlive a complete import and its staged files.
+		// Only the serial worker may validate or change the current file job.
 		if err := r.Enqueue(ctx, job.SiteID, job.ID); err != nil {
 			if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 				shared.LoggerFromContext(ctx).Error("Failed to enqueue recovered import", "error", err, "site_id", job.SiteID, "import_id", job.ID)
