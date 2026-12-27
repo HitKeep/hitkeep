@@ -76,6 +76,8 @@ type Store struct {
 	maintenanceMu     sync.Mutex
 	maintenanceCancel context.CancelFunc
 
+	// Hit and event flushers update the same per-site summary and hourly rows.
+	activityWriteGate *connectionGate
 	activityPruneMu   sync.Mutex
 	lastActivityPrune time.Time
 	excludedCrawlers  excludedCrawlerWriter
@@ -232,6 +234,7 @@ func NewStore(path string, opts ...StoreOption) *Store {
 		checkpointInterval: defaultMaintenanceCheckpointInterval,
 		checkpointGate:     &sync.Mutex{},
 		connectionGate:     newConnectionGate(16),
+		activityWriteGate:  newConnectionGate(1),
 		excludedCrawlers:   excludedCrawlerWriter{gate: newConnectionGate(1)},
 		runtime:            newRuntimeCache(),
 		fatalErrors:        make(chan error, 1),
