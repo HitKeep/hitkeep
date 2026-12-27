@@ -32,7 +32,7 @@ func TestDefaultDetectorCatalogSuppressesTrackingSetupOpportunityWithoutEvidence
 	}
 }
 
-func TestDefaultDetectorCatalogGeneratesCheckoutOpportunityFromOrderedSessions(t *testing.T) {
+func TestDefaultDetectorCatalogGeneratesCheckoutOpportunityFromDropoff(t *testing.T) {
 	siteID := uuid.New()
 	teamID := uuid.New()
 	generatedAt := time.Date(2026, 5, 9, 12, 0, 0, 0, time.UTC)
@@ -42,19 +42,14 @@ func TestDefaultDetectorCatalogGeneratesCheckoutOpportunityFromOrderedSessions(t
 		SiteID:      siteID,
 		GeneratedAt: generatedAt,
 		Ecommerce: &api.EcommerceSummary{
-			CheckoutStarts:            120,
-			Orders:                    28,
-			AverageOrderValue:         95,
-			CheckoutConversionRate:    23.3,
-			CheckoutSessions:          120,
-			CompletedCheckoutSessions: 28,
-			CheckoutCompletionRate:    new(23.3),
-			LinkedOrders:              28,
-			OrderLinkageRate:          new(100.0),
-			Currency:                  "EUR",
-			TopCities:                 []api.MetricStat{{Name: "Berlin", Value: 64}},
-			TopProviders:              []api.MetricStat{{Name: "Hetzner Online GmbH", Value: 58}},
-			TopASNs:                   []api.MetricStat{{Name: "AS24940 Hetzner Online GmbH", Value: 55}},
+			CheckoutStarts:         120,
+			Orders:                 28,
+			AverageOrderValue:      95,
+			CheckoutConversionRate: 23.3,
+			Currency:               "EUR",
+			TopCities:              []api.MetricStat{{Name: "Berlin", Value: 64}},
+			TopProviders:           []api.MetricStat{{Name: "Hetzner Online GmbH", Value: 58}},
+			TopASNs:                []api.MetricStat{{Name: "AS24940 Hetzner Online GmbH", Value: 55}},
 		},
 	}
 	assertCatalogFixture(t, input, "conversion", "opportunities.types.checkout_conversion", "conversion_rate", "conversion_rate", DetectorCategoryConversion)
@@ -69,11 +64,6 @@ func TestDefaultDetectorCatalogGeneratesCheckoutOpportunityFromOrderedSessions(t
 	}
 	if checkout.ScoreBreakdown.Total != checkout.Score || checkout.ScoreBreakdown.EvidenceFit == 0 {
 		t.Fatalf("expected persisted checkout score breakdown, got %#v", checkout.ScoreBreakdown)
-	}
-	for _, id := range []string{"checkout_completion_rate", "order_linkage_rate", "conversion_rate"} {
-		if !hasEvidenceID(checkout.Evidence, id) || !slices.Contains(checkout.CitedEvidenceIDs, id) {
-			t.Fatalf("missing checkout evidence %s", id)
-		}
 	}
 	for _, evidenceID := range []string{"top_city", "top_provider", "top_asn"} {
 		if !hasEvidenceID(checkout.Evidence, evidenceID) {

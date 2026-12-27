@@ -13,7 +13,15 @@ import (
 )
 
 func detectCheckoutOpportunity(input DetectorInput, definition OpportunityDefinition) (*database.OpportunityInput, bool) {
-	score, ok := scoreCheckoutOpportunity(input.Ecommerce)
+	if input.Ecommerce == nil || input.Ecommerce.CheckoutStarts <= 0 || input.Ecommerce.CheckoutConversionRate >= 55 {
+		return nil, false
+	}
+	score, ok := scoreCheckoutOpportunity(checkoutScoringInput{
+		CheckoutStarts:         input.Ecommerce.CheckoutStarts,
+		Orders:                 input.Ecommerce.Orders,
+		CheckoutConversionRate: input.Ecommerce.CheckoutConversionRate,
+		AverageOrderValue:      input.Ecommerce.AverageOrderValue,
+	})
 	if !ok {
 		return nil, false
 	}
@@ -120,13 +128,11 @@ func checkoutOpportunity(definition OpportunityDefinition, input DetectorInput, 
 		"conversion_rate": fmt.Sprintf("%.1f%%", ecommerce.CheckoutConversionRate),
 	}
 	evidence := []api.OpportunityEvidence{
-		{ID: "checkout_completion_rate", LabelKey: "opportunities.evidence.checkout_completion_rate", Value: fmt.Sprintf("%.1f%% (%d/%d)", *ecommerce.CheckoutCompletionRate, ecommerce.CompletedCheckoutSessions, ecommerce.CheckoutSessions)},
-		{ID: "order_linkage_rate", LabelKey: "opportunities.evidence.order_linkage_rate", Value: fmt.Sprintf("%.1f%% (%d/%d)", *ecommerce.OrderLinkageRate, ecommerce.LinkedOrders, ecommerce.Orders)},
 		{ID: "checkout_starts", LabelKey: "opportunities.evidence.checkout_starts", Value: fmt.Sprintf("%d", ecommerce.CheckoutStarts)},
 		{ID: "orders", LabelKey: "opportunities.evidence.orders", Value: fmt.Sprintf("%d", ecommerce.Orders)},
 		{ID: "conversion_rate", LabelKey: "opportunities.evidence.checkout_conversion_rate", Value: fmt.Sprintf("%.1f%%", ecommerce.CheckoutConversionRate)},
 	}
-	citedEvidenceIDs := []string{"checkout_completion_rate", "order_linkage_rate", "checkout_starts", "orders", "conversion_rate"}
+	citedEvidenceIDs := []string{"checkout_starts", "orders", "conversion_rate"}
 	appendGeoEvidence := func(id, labelKey, value string) {
 		value = strings.TrimSpace(value)
 		if value == "" || value == "(Unknown)" {

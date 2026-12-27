@@ -27,6 +27,13 @@ type opportunityScoreBreakdown struct {
 	Total         int
 }
 
+type checkoutScoringInput struct {
+	CheckoutStarts         int
+	Orders                 int
+	CheckoutConversionRate float64
+	AverageOrderValue      float64
+}
+
 type searchVisibilityScoringInput struct {
 	Impressions     int
 	Clicks          int
@@ -135,18 +142,17 @@ func scoreAIVisibilityOpportunity(input aiVisibilityScoringInput) opportunitySco
 	}
 }
 
-func scoreCheckoutOpportunity(input *api.EcommerceSummary) (opportunityScoreBreakdown, bool) {
-	// The event ratio can compare entirely unrelated sessions. Require
-	// observed orders and complete order linkage before suggesting a review.
-	if input == nil || input.CheckoutSessions < minCheckoutScoringSample || input.CheckoutCompletionRate == nil || *input.CheckoutCompletionRate >= 55 ||
-		input.Orders <= 0 || input.LinkedOrders != input.Orders || input.OrderLinkageRate == nil || *input.OrderLinkageRate != 100 {
+func scoreCheckoutOpportunity(input checkoutScoringInput) (opportunityScoreBreakdown, bool) {
+	if input.CheckoutStarts < minCheckoutScoringSample {
 		return opportunityScoreBreakdown{}, false
 	}
-	sample := clampScore((input.CheckoutSessions * 100) / 120)
-	// Rank by observed sessions without a later order in this window.
-	// We cannot infer lost revenue or why a purchase was not observed.
-	impact := clampScore(input.CheckoutSessions - input.CompletedCheckoutSessions)
-	urgency := clampScore(int((55 - *input.CheckoutCompletionRate) * 2))
+	leakedOrders := math.Max(0, float64(input.CheckoutStarts-input.Orders))
+	if leakedOrders < 1 {
+		return opportunityScoreBreakdown{}, false
+	}
+	sample := clampScore((input.CheckoutStarts * 100) / 120)
+	impact := clampScore(int(math.Min(leakedOrders*math.Max(input.AverageOrderValue, 80)/100, 100)))
+	urgency := clampScore(int(math.Max(0, 55-input.CheckoutConversionRate) * 2))
 	total := clampScore((sample * 25 / 100) + (impact * 35 / 100) + (urgency * 40 / 100))
 	return opportunityScoreBreakdown{
 		Sample:        sample,
