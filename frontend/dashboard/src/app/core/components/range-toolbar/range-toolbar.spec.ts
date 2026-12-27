@@ -568,6 +568,31 @@ describe('RangeToolbar', () => {
         expect(document.activeElement).toBe(trigger);
     });
 
+    it.each(['cancel', 'zoom'])('applies the exact dates shown after restoring a custom range (%s)', (action) => {
+        const dates = [new Date('2026-06-02T10:12:33.456Z'), new Date('2026-06-04T15:59:59.999Z')];
+        const draft = [new Date(2026, 5, 6), new Date(2026, 5, 7)];
+        const change = vi.fn();
+        component.rangeChange.subscribe(change);
+        fixture.componentRef.setInput('showComparison', true);
+        fixture.componentRef.setInput('selectedRange', { value: 'custom' });
+        fixture.componentRef.setInput('customRangeDates', action === 'cancel' ? dates : [new Date(2026, 5, 1), new Date(2026, 5, 8)]);
+        fixture.detectChanges();
+
+        const popover = fixture.debugElement.query((el) => 'customPopover' in el.references).componentInstance as Popover;
+        const { customStart, customEnd } = component['rangeForm'];
+        customStart().control().setValue(draft[0]);
+        customEnd().control().setValue(draft[1]);
+        expect(component['customRangeSelection']()).toEqual(draft);
+
+        if (action === 'cancel') component['cancelCustomRange'](popover);
+        else fixture.componentRef.setInput('customRangeDates', dates);
+        fixture.detectChanges();
+        expect(change).not.toHaveBeenCalled();
+        expect([customStart().control().value, customEnd().control().value]).toEqual(dates);
+        component['applyCustomRange'](popover);
+        expect(change).toHaveBeenCalledExactlyOnceWith({ value: expect.objectContaining({ value: 'custom' }), customRange: dates });
+    });
+
     it('allows a single calendar date only in date-only mode and omits clock times', () => {
         const date = new Date(2026, 10, 1);
         component['rangeForm'].customStart().control().setValue(date);
