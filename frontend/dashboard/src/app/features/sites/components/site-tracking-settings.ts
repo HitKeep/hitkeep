@@ -1,12 +1,12 @@
-import { agentSetupPrompt } from '@components/agent-setup-pill/agent-setup-pill';
+import { agentSetupUrl } from '@components/agent-setup-pill/agent-setup-pill';
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { compatForm } from '@angular/forms/signals/compat';
-import { Site, SiteTrackingDomainOptions } from '@models/analytics.types';
+import { Site } from '@models/analytics.types';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { TranslocoDatePipe } from '@jsverse/transloco-locale';
 import { ButtonModule } from '@openng/optimus-ui/button';
@@ -38,7 +38,7 @@ interface TrackingDomainSelectOption {
 const INSTALL_METHODS = ['script', 'npm', 'cloudflare-worker', 'wordpress', 'server'] as const;
 const STATUS_POLL_INTERVAL = 3000;
 const STATUS_POLL_WINDOW = 120000;
-const STATUS_REQUEST_TIMEOUT = 15000;
+const TRACKING_REQUEST_TIMEOUT = 15000;
 
 // OAuth needs an unescaped HTTPS issuer. Only copy shell-safe origins and path characters.
 export function workerInitCommand(instanceURL: string): string | null {
@@ -140,8 +140,17 @@ export class SiteTrackingSettings {
         ];
     });
     protected isLoadingStatus = signal(false);
-    protected trackingDomainOptions = signal<SiteTrackingDomainOptions | null>(null);
-    protected isLoadingTrackingDomains = signal(false);
+    protected readonly trackingDomains = rxResource({
+        params: this.siteId,
+        stream: ({ params }) =>
+            this.siteService.getTrackingDomainOptions(params).pipe(
+                timeout({ first: TRACKING_REQUEST_TIMEOUT }),
+                map((options) => {
+                    if (options?.site_id !== params) throw new Error('Tracking domains do not match the selected site');
+                    return (options.domains ?? []).filter((domain) => domain.active);
+                })
+            )
+    });
     /** The instance's own tracker URL. Derived from `<base href>`, which never changes. */
     private readonly defaultTrackerURL = browserAbsoluteAppUrl(this.document, '/hk.js');
     protected readonly trackingDomainControl = new FormControl<string | null>(null);
@@ -170,7 +179,7 @@ export class SiteTrackingSettings {
     protected readonly canMarkChange = computed(() => this.annotations.canWrite() && this.annotations.siteId() === this.site()?.id);
 
     protected statusLabelKey = computed(() => `sites.tracking.verifier.status.${this.trackingStatus()?.status ?? 'waiting'}`);
-    protected activeTrackingDomains = computed(() => (this.trackingDomainOptions()?.domains ?? []).filter((domain) => domain.active));
+    protected readonly activeTrackingDomains = computed(() => (this.trackingDomains.hasValue() ? this.trackingDomains.value() : []));
     protected selectedSnippetTrackingDomain = computed(() => {
         const selectedID = this.selectedTrackingDomainID();
         return selectedID ? (this.activeTrackingDomains().find((domain) => domain.id === selectedID) ?? null) : null;
@@ -185,7 +194,7 @@ export class SiteTrackingSettings {
         if (selectedDomain) {
             return this.transloco.translate('sites.tracking.domains.selectedHint', { hostname: selectedDomain.hostname });
         }
-        return this.trackingDomainOptions()?.default_url || this.defaultTrackerURL;
+        return this.defaultTrackerURL;
     });
     protected statusSeverity = computed<'info' | 'warn' | 'secondary' | 'danger'>(() => {
         switch (this.trackingStatus()?.status) {
@@ -322,9 +331,9 @@ export const onRequest: PagesFunction<Env> = (context) =>
     /** How many snippet options differ from their defaults, shown on the collapsed fieldset. */
     protected readonly changedOptionCount = computed(() => this.npmOptions().length + (this.selectedSnippetTrackingDomain() ? 1 : 0));
 
-    protected readonly assistantPrompt = computed(() => {
+    protected readonly assistantSetupUrl = computed(() => {
         const site = this.site();
-        return site ? agentSetupPrompt(this.document, site.domain, this.installMethod() === 'cloudflare-worker' ? 'cloudflare-worker' : undefined) : '';
+        return site ? agentSetupUrl(this.document, site.domain, this.installMethod()) : '';
     });
 
     constructor() {
@@ -335,28 +344,14 @@ export const onRequest: PagesFunction<Env> = (context) =>
                 this.verifierExpanded.set(false);
                 for (const control of Object.values(this.trackingFormModel())) control.reset();
                 this.trackingDomainControl.reset();
-                this.trackingDomainOptions.set(null);
                 this.statusResult.set(null);
                 this.checkedAt.set(null);
                 this.comparison.set(null);
             });
             if (!siteId) return;
 
-            this.isLoadingTrackingDomains.set(true);
-            const domains = this.siteService
-                .getTrackingDomainOptions(siteId)
-                .pipe(finalize(() => this.isLoadingTrackingDomains.set(false)))
-                .subscribe({
-                    next: (options) => {
-                        if (this.siteId() === siteId && options.site_id === siteId) this.trackingDomainOptions.set(options);
-                    },
-                    error: () => this.trackingDomainOptions.set(null)
-                });
             const statusChecks = this.watchStatus(siteId);
-            onCleanup(() => {
-                domains.unsubscribe();
-                statusChecks.unsubscribe();
-            });
+            onCleanup(() => statusChecks.unsubscribe());
         });
     }
 
@@ -375,7 +370,7 @@ export const onRequest: PagesFunction<Env> = (context) =>
                 exhaustMap((trigger) => {
                     this.isLoadingStatus.set(true);
                     return this.siteService.getTrackingStatus(siteId).pipe(
-                        timeout({ first: STATUS_REQUEST_TIMEOUT }),
+                        timeout({ first: TRACKING_REQUEST_TIMEOUT }),
                         catchError(() => of(null)),
                         map((status) => ({ status, manual: trigger === 'manual' })),
                         finalize(() => this.isLoadingStatus.set(false))

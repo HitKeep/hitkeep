@@ -1367,6 +1367,9 @@
             "createSite": "Create site"
         },
         "onboarding": {
+            "loadFailed": "Couldn’t load the setup checklist.",
+            "chooseSite": "Choose a site",
+            "dismissFailed": "Couldn’t dismiss the checklist. Your setup is unchanged.",
             "intents": {
                 "prompt": "What’s your main goal?",
                 "referrals": "Referrals",
@@ -1397,7 +1400,8 @@
             "showChecklist": "Show all steps",
             "hideChecklist": "Hide steps",
             "agentSetup": {
-                "pillLabel": "Onboard your agent to HitKeep"
+                "pillLabel": "Onboard your agent to HitKeep",
+                "prompt": "Use this HitKeep setup guide and verify one fresh pageview. {{url}}"
             }
         },
         "journeys": {
@@ -2592,6 +2596,7 @@
                 "label": "Tracker host",
                 "description": "Choose which available host to use in the generated browser tracker snippet.",
                 "defaultOption": "HitKeep instance URL",
+                "loadFailed": "Couldn’t load custom tracker hosts. This setup uses {{ url }}.",
                 "selectedHint": "Tracker URL: https://{{ hostname }}/hk.js"
             },
             "verifier": {
@@ -2644,8 +2649,8 @@
                 "markChange": "Mark tracking change"
             },
             "assistantBanner": {
-                "title": "Let your AI assistant handle setup",
-                "description": "Connect your coding assistant via MCP so it can install tracking, verify hits, and configure goals directly.",
+                "title": "Check tracking with an assistant",
+                "description": "A coding assistant needs project access to install tracking. MCP gives it read-only access to the analytics you select. Configure goals in the dashboard.",
                 "action": "Connect assistant"
             },
             "telClicksLabel": "Telephone link clicks",

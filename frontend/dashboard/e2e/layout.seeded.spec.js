@@ -343,6 +343,64 @@ test("Focus keeps long German team and site names beside a visible Ask AI action
     await screenshot(page, info, "focus-mobile-german-long-context");
 });
 
+test("German onboarding preserves keyboard focus through a failed preference save and retry", async ({ page }) => {
+    const de = require("../public/i18n/de.json");
+    const labels = de.dashboard.onboarding.intents;
+    await overrideBootstrap(page, (data) => (data.preferences.default_locale = "de"));
+    const release = Promise.withResolvers();
+    const writes = [];
+    let intent = "referrals";
+    await page.route("**/api/user/onboarding", (route) =>
+        route.fulfill({
+            json: {
+                intent,
+                dismissed: false,
+                complete: false,
+                steps: [
+                    { key: "create_site", complete: true },
+                    { key: "verify_tracking", complete: false }
+                ]
+            }
+        })
+    );
+    await page.route("**/api/user/preferences", async (route) => {
+        const request = route.request();
+        if (request.method() === "GET") return route.continue();
+        if (request.method() !== "PUT" || !request.postDataJSON()?.onboarding_intent) return route.abort();
+        writes.push(request.postDataJSON());
+        if (writes.length === 1) {
+            await release.promise;
+            return route.fulfill({ status: 400, json: {} });
+        }
+        intent = writes.at(-1).onboarding_intent;
+        return route.fulfill({ json: {} });
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await login(page, "/dashboard");
+    await expect(page.locator("html")).toHaveAttribute("lang", "de");
+    const checklist = page.locator('section[aria-labelledby="dashboard-onboarding-title"]');
+    await checklist.locator("button[aria-controls=dashboard-onboarding-checklist]").press("Enter");
+    const choice = checklist.getByRole("button", { name: labels.portfolio, exact: true });
+    try {
+        await choice.press("Enter");
+        await expect.poll(() => writes.length).toBe(1);
+        await expect(choice).toBeDisabled();
+        await expect(choice).toBeFocused();
+        await page.keyboard.press("Enter");
+    } finally {
+        release.resolve();
+    }
+    const error = checklist.locator('p-message[role="alert"]');
+    await expect(error).toContainText(labels.failed);
+    await expect(choice).toBeFocused();
+    await expect(choice).toHaveAttribute("aria-pressed", "false");
+    await error.getByRole("button", { name: de.common.actions.retry, exact: true }).press("Enter");
+    await expect(error).toHaveCount(0);
+    await expect(choice).toHaveAttribute("aria-pressed", "true");
+    await expect(choice).toBeFocused();
+    expect(writes).toEqual([{ onboarding_intent: "portfolio" }, { onboarding_intent: "portfolio" }]);
+});
+
 test("Focus offers contextual Add site when the team has no sites", async ({ page }) => {
     await overrideBootstrap(page, (data) => {
         data.sites = [];

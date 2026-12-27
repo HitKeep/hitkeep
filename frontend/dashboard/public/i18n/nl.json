@@ -1367,6 +1367,9 @@
             "createSite": "Maak een site"
         },
         "onboarding": {
+            "loadFailed": "De checklist voor het instellen kon niet worden geladen.",
+            "chooseSite": "Kies een site",
+            "dismissFailed": "De checklist kon niet worden verborgen. Je instellingen zijn ongewijzigd.",
             "intents": {
                 "prompt": "Wat is je belangrijkste doel?",
                 "referrals": "Verwijzingen",
@@ -1397,7 +1400,8 @@
             "showChecklist": "Alle stappen tonen",
             "hideChecklist": "Stappen verbergen",
             "agentSetup": {
-                "pillLabel": "Verbind je agent met HitKeep"
+                "pillLabel": "Verbind je agent met HitKeep",
+                "prompt": "Volg deze HitKeep-handleiding en controleer één nieuwe paginaweergave. {{url}}"
             }
         },
         "journeys": {
@@ -2592,6 +2596,7 @@
                 "label": "Trackerhost",
                 "description": "Kies welke beschikbare host wordt gebruikt in het gegenereerde browsertrackersnippet.",
                 "defaultOption": "HitKeep-instantie-URL",
+                "loadFailed": "De aangepaste trackerhosts konden niet worden geladen. Deze configuratie gebruikt {{ url }}.",
                 "selectedHint": "Tracker-URL: https://{{ hostname }}/hk.js"
             },
             "verifier": {
@@ -2644,8 +2649,8 @@
                 "markChange": "Wijziging markeren"
             },
             "assistantBanner": {
-                "title": "Laat je AI-assistent de installatie regelen",
-                "description": "Verbind je codeassistent via MCP zodat deze tracking kan installeren, hits kan verifiëren en doelen direct kan instellen.",
+                "title": "Controleer de tracking met een assistent",
+                "description": "Een programmeerassistent heeft toegang tot het project nodig om tracking te installeren. Via MCP kan hij alleen de geselecteerde analysegegevens lezen. Stel doelen in op het dashboard.",
                 "action": "Assistent verbinden"
             },
             "telClicksLabel": "Klikken op telefoonlinks",

@@ -1367,6 +1367,9 @@
             "createSite": "Crear sitio"
         },
         "onboarding": {
+            "loadFailed": "No se pudo cargar la lista de configuración.",
+            "chooseSite": "Elige un sitio",
+            "dismissFailed": "No se pudo ocultar la lista de tareas. La configuración sigue igual.",
             "intents": {
                 "prompt": "¿Cuál es tu objetivo principal?",
                 "referrals": "Referencias",
@@ -1397,7 +1400,8 @@
             "showChecklist": "Mostrar todos los pasos",
             "hideChecklist": "Ocultar pasos",
             "agentSetup": {
-                "pillLabel": "Conecta tu agente a HitKeep"
+                "pillLabel": "Conecta tu agente a HitKeep",
+                "prompt": "Usa esta guía de HitKeep y verifica una nueva vista de página. {{url}}"
             }
         },
         "journeys": {
@@ -2592,6 +2596,7 @@
                 "label": "Host del tracker",
                 "description": "Elige qué host disponible se usará en el snippet generado del tracker del navegador.",
                 "defaultOption": "URL de la instancia de HitKeep",
+                "loadFailed": "No se pudieron cargar los hosts personalizados del tracker. Esta configuración usa {{ url }}.",
                 "selectedHint": "URL del tracker: https://{{ hostname }}/hk.js"
             },
             "verifier": {
@@ -2644,8 +2649,8 @@
                 "markChange": "Marcar cambio"
             },
             "assistantBanner": {
-                "title": "Deja que tu asistente de IA configure el sitio",
-                "description": "Conecta tu asistente de código por MCP para instalar el tracking, verificar hits y configurar objetivos directamente.",
+                "title": "Verifica el seguimiento con un asistente",
+                "description": "El asistente necesita acceso al proyecto para instalar el seguimiento. MCP solo le permite leer los datos de análisis que elijas. Configura los objetivos en el panel.",
                 "action": "Conectar asistente"
             },
             "telClicksLabel": "Clics en enlaces telefónicos",

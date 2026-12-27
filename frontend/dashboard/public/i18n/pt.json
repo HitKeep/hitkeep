@@ -1367,6 +1367,9 @@
             "createSite": "Criar site"
         },
         "onboarding": {
+            "loadFailed": "Não foi possível carregar a lista de configuração.",
+            "chooseSite": "Escolha um site",
+            "dismissFailed": "Não foi possível ocultar a lista. Suas configurações continuam iguais.",
             "intents": {
                 "prompt": "Qual é o seu objetivo principal?",
                 "referrals": "Referências",
@@ -1397,7 +1400,8 @@
             "showChecklist": "Mostrar todas as etapas",
             "hideChecklist": "Ocultar etapas",
             "agentSetup": {
-                "pillLabel": "Conecte seu agente ao HitKeep"
+                "pillLabel": "Conecte seu agente ao HitKeep",
+                "prompt": "Use este guia de configuração do HitKeep e verifique uma nova visualização de página. {{url}}"
             }
         },
         "journeys": {
@@ -2592,6 +2596,7 @@
                 "label": "Host do tracker",
                 "description": "Escolha qual host disponível será usado no snippet gerado do tracker do navegador.",
                 "defaultOption": "URL da instância do HitKeep",
+                "loadFailed": "Não foi possível carregar os hosts personalizados do tracker. Esta configuração usa {{ url }}.",
                 "selectedHint": "URL do tracker: https://{{ hostname }}/hk.js"
             },
             "verifier": {
@@ -2644,8 +2649,8 @@
                 "markChange": "Marcar alteração"
             },
             "assistantBanner": {
-                "title": "Deixe seu assistente de IA cuidar da configuração",
-                "description": "Conecte seu assistente de código via MCP para instalar o rastreamento, verificar acessos e configurar metas diretamente.",
+                "title": "Verifique o rastreamento com um assistente",
+                "description": "O assistente precisa de acesso ao projeto para instalar o rastreamento. O MCP permite apenas a leitura dos dados de análise que você escolher. Configure as metas no painel.",
                 "action": "Conectar assistente"
             },
             "telClicksLabel": "Cliques em links telefônicos",

@@ -53,6 +53,7 @@ describe('Dashboard', () => {
             counts: { hits: 1 }
         });
         await vi.advanceTimersByTimeAsync(600);
+        fixture.detectChanges();
     };
 
     const emptyStats = () => emptySiteStats();
@@ -446,6 +447,8 @@ describe('Dashboard', () => {
     it('expands the checklist and opens tracking while connecting an assistant is still the current step', () => {
         const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
         startTrackingSite();
+        const sites = TestBed.inject(SiteService);
+        sites.sites.set([sites.activeSite()!]);
         TestBed.inject(OnboardingService).onboarding.set({
             dismissed: false,
             complete: false,
@@ -503,6 +506,7 @@ describe('Dashboard', () => {
     });
 
     it('routes the teammate onboarding action to the team invitation flow', () => {
+        TestBed.inject(PermissionService).permissions.set({ instance_role: 'user', permissions: {}, active_team_id: 'team-1', active_team_role: 'admin' });
         const onboardingService = TestBed.inject(OnboardingService);
         const router = TestBed.inject(Router);
         const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
@@ -524,6 +528,106 @@ describe('Dashboard', () => {
         action?.click();
 
         expect(navigate).toHaveBeenCalledWith(['/admin/team/members/invite']);
+    });
+
+    it('offers only eligible sites, requires a deliberate switch and ignores a stale choice', async () => {
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        const sites = TestBed.inject(SiteService);
+        const first = { id: 'site-1', user_id: 'user-1', domain: 'first.example', created_at: '2026-01-01T00:00:00Z' };
+        const second = { ...first, id: 'site-2', domain: 'second.example' };
+        sites.applySites([first, second]);
+        TestBed.inject(PermissionService).permissions.set({
+            instance_role: 'user',
+            permissions: { 'site-1': 'viewer', 'site-2': 'editor' },
+            active_team_id: 'team-1',
+            active_team_role: 'member'
+        });
+        initialOnboarding.flush({
+            dismissed: false,
+            complete: false,
+            steps: [
+                { key: 'verify_tracking', complete: true, site_id: 'site-2' },
+                { key: 'invite_teammate', complete: false },
+                { key: 'import_plausible', complete: false },
+                { key: 'create_goal', complete: false, site_id: 'site-1' },
+                { key: 'automatic_events', complete: false }
+            ]
+        });
+        fixture.detectChanges();
+        expect(component['currentOnboardingStep']()?.key).toBe('create_goal');
+        component['selectOnboardingStep']('invite_teammate');
+        component['selectOnboardingStep']('import_plausible');
+        expect(navigate).not.toHaveBeenCalled();
+        component['selectOnboardingStep']('automatic_events');
+        await fixture.whenStable();
+        const choices = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-testid="onboarding-sites"] button'));
+        expect(choices().map((button) => button.textContent?.trim())).toEqual(['first.example', 'second.example']);
+        const pending = component['siteActionStep']()!;
+        TestBed.inject(TeamService).isSwitching.set(true);
+        component['runOnboardingAction'](pending, second.id);
+        fixture.detectChanges();
+        TestBed.inject(TeamService).isSwitching.set(false);
+        expect(sites.activeSite()?.id).toBe(first.id);
+        expect(navigate).not.toHaveBeenCalled();
+        component['selectOnboardingStep']('create_goal');
+        await fixture.whenStable();
+        expect(choices().map((button) => button.textContent?.trim())).toEqual(['second.example']);
+        expect(sites.activeSite()?.id).toBe(first.id);
+        choices()[0].click();
+        expect(sites.activeSite()?.id).toBe(second.id);
+        expect(navigate).toHaveBeenCalledWith(['/goals']);
+    });
+
+    it('offers a read retry after the first checklist fails without waiting for a pageview', () => {
+        const error = () => fixture.nativeElement.querySelector('[data-testid="onboarding-load-error"][role="alert"]') as HTMLElement | null;
+        const unavailable = { status: 503, statusText: 'Unavailable' };
+        initialOnboarding.flush(null, unavailable);
+        fixture.detectChanges();
+        expect(error()?.textContent).toContain('dashboard.onboarding.loadFailed');
+        const retry = error()!.querySelector('button')!;
+        retry.focus();
+        retry.click();
+        retry.click();
+        fixture.detectChanges();
+        expect(document.activeElement).toBe(fixture.nativeElement.firstElementChild);
+        expect(error()).toBeNull();
+        http.expectOne(onboardingRequest).flush(null, unavailable);
+        fixture.detectChanges();
+        error()!.querySelector('button')!.click();
+        http.expectOne(onboardingRequest).flush({ dismissed: false, complete: false, steps: [{ key: 'create_site', complete: false }] });
+        fixture.detectChanges();
+        expect(error()).toBeNull();
+        onboardingSection()!.querySelector<HTMLButtonElement>('[data-testid="onboarding-primary-action"] button')!.click();
+        expect(component['isAddSiteVisible']()).toBe(true);
+    });
+
+    it('ignores an old team’s failed checklist read after the new team loads', () => {
+        TestBed.inject(TeamService).activeTeamId.set('team-2');
+        fixture.detectChanges();
+        http.expectOne(onboardingRequest).flush({ dismissed: false, complete: true, steps: [] });
+        initialOnboarding.flush(null, { status: 503, statusText: 'Unavailable' });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="onboarding-load-error"]')).toBeNull();
+    });
+
+    it('announces a rejected dismissal, prevents duplicates and keeps the checklist available for retry', () => {
+        initialOnboarding.flush({ dismissed: false, complete: false, steps: [{ key: 'create_site', complete: false }] });
+        fixture.detectChanges();
+        const dismiss = onboardingSection()!.querySelector<HTMLButtonElement>('[data-testid="onboarding-dismiss"] button')!;
+        dismiss.focus();
+        dismiss.click();
+        dismiss.click();
+        const request = { method: 'POST', url: '/api/user/onboarding/dismiss' };
+        http.expectOne(request).flush(null, { status: 503, statusText: 'Unavailable' });
+        fixture.detectChanges();
+        expect(document.activeElement).toBe(dismiss);
+        const error = onboardingSection()!.querySelector('[data-testid="onboarding-dismiss-error"][role="alert"]')!;
+        expect(error.textContent).toContain('dashboard.onboarding.dismissFailed');
+        error.querySelector('button')!.click();
+        http.expectOne(request).flush(null);
+        fixture.detectChanges();
+        expect(onboardingSection()).toBeNull();
+        expect(document.activeElement).toBe(fixture.nativeElement.firstElementChild);
     });
 
     it('routes the connect_agent onboarding action to the assistants setup page', () => {
@@ -620,6 +724,7 @@ describe('Dashboard', () => {
             component.refreshAll();
             const previousTeam = http.expectOne(onboardingRequest);
             TestBed.inject(TeamService).activeTeamId.set('team-2');
+            TestBed.inject(PermissionService).permissions.set({ instance_role: 'user', permissions: {}, active_team_id: 'team-2', active_team_role: 'admin' });
             const incomplete = { dismissed: false, complete: false, steps: [{ key: 'invite_teammate', complete: false }] };
             previousTeam.flush(incomplete);
             fixture.detectChanges();

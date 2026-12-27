@@ -7,6 +7,7 @@ export interface WorkflowProgressStep {
     id: string;
     label: string;
     state: WorkflowProgressStepState;
+    disabled?: boolean;
 }
 
 @Component({

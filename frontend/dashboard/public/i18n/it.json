@@ -1367,6 +1367,9 @@
             "createSite": "Crea sito"
         },
         "onboarding": {
+            "loadFailed": "Impossibile caricare la lista di configurazione.",
+            "chooseSite": "Scegli un sito",
+            "dismissFailed": "Impossibile nascondere la lista. La configurazione non è cambiata.",
             "intents": {
                 "prompt": "Qual è il tuo obiettivo principale?",
                 "referrals": "Siti di provenienza",
@@ -1397,7 +1400,8 @@
             "showChecklist": "Mostra tutti i passaggi",
             "hideChecklist": "Nascondi passaggi",
             "agentSetup": {
-                "pillLabel": "Collega il tuo agente a HitKeep"
+                "pillLabel": "Collega il tuo agente a HitKeep",
+                "prompt": "Segui questa guida di HitKeep e verifica una nuova visualizzazione di pagina. {{url}}"
             }
         },
         "journeys": {
@@ -2592,6 +2596,7 @@
                 "label": "Host del tracker",
                 "description": "Scegli l’host disponibile da usare nello snippet generato per il tracker del browser.",
                 "defaultOption": "URL dell’istanza HitKeep",
+                "loadFailed": "Impossibile caricare gli host personalizzati del tracker. Questa configurazione usa {{ url }}.",
                 "selectedHint": "URL del tracker: https://{{ hostname }}/hk.js"
             },
             "verifier": {
@@ -2644,8 +2649,8 @@
                 "markChange": "Segna la modifica"
             },
             "assistantBanner": {
-                "title": "Lascia che il tuo assistente IA completi la configurazione",
-                "description": "Collega il tuo assistente di codice via MCP per installare il tracking, verificare gli hit e configurare obiettivi direttamente.",
+                "title": "Verifica il tracciamento con un assistente",
+                "description": "Per installare il tracciamento, l’assistente deve accedere al progetto. Con MCP può solo leggere i dati di analisi che selezioni. Configura gli obiettivi nella dashboard.",
                 "action": "Collega assistente"
             },
             "telClicksLabel": "Clic sui link telefonici",

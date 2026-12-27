@@ -118,3 +118,31 @@ func TestPublicCloudflareWorkerSetup(t *testing.T) {
 		t.Fatalf("invalid site returned %d", rec.Code)
 	}
 }
+
+func TestSetupMatchesSelectedMethod(t *testing.T) {
+	const path = "/agent-setup/prompt.md?site=shop.example&integration="
+	s := newDiscoveryServer()
+	s.conf.PublicURL = "https://self.example"
+	enableWorkerSetupOAuth(t, s)
+	for method, want := range map[string]string{
+		"script":            `src="https://self.example/hk.js"`,
+		"npm":               "@hitkeep/tracker",
+		"server":            "https://self.example/api/ingest/server/pageview",
+		"wordpress":         "WordPress Settings → HitKeep",
+		"cloudflare-worker": "node node_modules/@hitkeep/cloudflare-worker/dist/cli.js init --url https://self.example",
+	} {
+		rec := discoveryRequest(s, "GET", path+method+"&password=private-marker")
+		body := rec.Body.String()
+		for _, check := range []string{want, "shop.example", "one pageview request", "newer Last pageview", "path and time", "HTTP 202", "verification pending"} {
+			if rec.Code != http.StatusOK || !strings.Contains(body, check) {
+				t.Errorf("%s: status %d, expected %q", method, rec.Code, check)
+			}
+		}
+		if strings.Contains(body, "private-marker") || (method != "script" && strings.Contains(body, "<script async")) {
+			t.Errorf("%s: included private data or a second integration", method)
+		}
+	}
+	if rec := discoveryRequest(s, "GET", path+"other"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown installation returned %d", rec.Code)
+	}
+}

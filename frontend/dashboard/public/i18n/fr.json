@@ -1367,6 +1367,9 @@
             "createSite": "Créer un site"
         },
         "onboarding": {
+            "loadFailed": "Impossible de charger la liste des étapes de configuration.",
+            "chooseSite": "Choisir un site",
+            "dismissFailed": "Impossible de masquer la liste. Votre configuration reste inchangée.",
             "intents": {
                 "prompt": "Quel est votre objectif principal ?",
                 "referrals": "Sites référents",
@@ -1397,7 +1400,8 @@
             "showChecklist": "Afficher toutes les étapes",
             "hideChecklist": "Masquer les étapes",
             "agentSetup": {
-                "pillLabel": "Connecter votre agent à HitKeep"
+                "pillLabel": "Connecter votre agent à HitKeep",
+                "prompt": "Suis ce guide de configuration de HitKeep et vérifie une nouvelle page vue. {{url}}"
             }
         },
         "journeys": {
@@ -2592,6 +2596,7 @@
                 "label": "Hôte du tracker",
                 "description": "Choisissez l’hôte disponible à utiliser dans le snippet de tracker navigateur généré.",
                 "defaultOption": "URL de l’instance HitKeep",
+                "loadFailed": "Impossible de charger les hôtes personnalisés du tracker. Cette configuration utilise {{ url }}.",
                 "selectedHint": "URL du tracker : https://{{ hostname }}/hk.js"
             },
             "verifier": {
@@ -2644,8 +2649,8 @@
                 "markChange": "Marquer le changement"
             },
             "assistantBanner": {
-                "title": "Laissez votre assistant IA gérer la configuration",
-                "description": "Connectez votre assistant de code via MCP pour installer le suivi, vérifier les hits et configurer vos objectifs directement.",
+                "title": "Vérifier le suivi avec un assistant",
+                "description": "Pour installer le suivi, l’assistant doit avoir accès au projet. MCP lui donne un accès en lecture seule aux données d’analyse de votre choix. Configurez les objectifs dans le tableau de bord.",
                 "action": "Connecter un assistant"
             },
             "telClicksLabel": "Clics sur les liens téléphoniques",

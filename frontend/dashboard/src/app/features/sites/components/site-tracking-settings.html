@@ -176,8 +176,22 @@
             </p-selectbutton>
         </div>
 
-        <div settings-card-body class="tracking-install">
-            @switch (method) { @case ("script") {
+        <div #install settings-card-body class="tracking-install" role="group" [attr.aria-label]="installTitle()" tabindex="-1">
+            @if (trackingDomains.error() && method !== "server" && method !== "cloudflare-worker") {
+            <div class="flex flex-wrap items-center gap-2" data-testid="tracking-domain-error">
+                <p-message severity="warn" class="min-w-0 flex-[1_1_16rem] wrap-anywhere">{{ "sites.tracking.domains.loadFailed" | transloco: { url: trackerHostURL() } }}</p-message>
+                <p-button
+                    type="button"
+                    severity="secondary"
+                    size="small"
+                    [outlined]="true"
+                    [label]="'common.actions.retry' | transloco"
+                    [loading]="trackingDomains.isLoading()"
+                    [disabled]="trackingDomains.isLoading()"
+                    (onClick)="install.focus({ preventScroll: true }); trackingDomains.reload()"
+                />
+            </div>
+            } @switch (method) { @case ("script") {
             <p class="tracking-install__description">{{ "sites.tracking.install.script.description" | transloco }}</p>
             <app-code-block [code]="snippetCode()" [wrap]="true" data-testid="tracking-snippet" />
             } @case ("npm") {
@@ -250,7 +264,7 @@
                                     optionLabel="label"
                                     optionValue="value"
                                     [formControl]="trackingDomainControl"
-                                    [loading]="isLoadingTrackingDomains()"
+                                    [loading]="trackingDomains.isLoading()"
                                     appendTo="body"
                                 />
                                 <span class="site-settings-field-hint">{{ selectedTrackingDomainHint() }}</span>
@@ -356,9 +370,9 @@
         </div>
 
         <div settings-card-footer class="tracking-install__actions">
-            @if (assistantPrompt(); as prompt) {
+            @if (assistantSetupUrl(); as url) {
             <app-copy-control
-                [value]="prompt"
+                [value]="'dashboard.onboarding.agentSetup.prompt' | transloco: { url }"
                 labelKey="sites.tracking.install.assistant.copyAction"
                 ariaLabelKey="sites.tracking.install.assistant.copyAction"
                 [outlined]="true"
