@@ -2508,11 +2508,11 @@
                     "server": "Serverzijde"
                 },
                 "cloudflareWorker": {
-                    "description": "Voor OAuth moet automatische detectie zijn ingeschakeld. Meld je aan bij Wrangler. Voeg --worker of --pages --project YOUR_PROJECT toe aan de opdracht init. Zodra je de site goedkeurt, wordt er ook met --dry-run een token gemaakt.",
+                    "description": "Meld je aan bij Wrangler. Voeg --worker of --pages --project YOUR_PROJECT toe aan init. Na je toestemming wordt er ook met --dry-run een echt sitetoken aangemaakt. Als OAuth-detectie mislukt, volg je de stappen voor handmatige installatie in de handleiding.",
                     "script": "Trackingscript op je eigen domein",
                     "guide": "Handleiding voor Cloudflare Worker",
-                    "manual": "Automatische installatie vereist een HTTPS-adres zonder pad. Volg de handmatige installatie in de Worker-handleiding en sla HITKEEP_TOKEN op als Wrangler-secret.",
-                    "handlers": "Gebruik de wrapper voor je bestaande Worker-handler (./app). Gebruik voor Pages het onderstaande voorbeeld in plaats van de code die beta.5 genereert. Behoud je overige middleware."
+                    "manual": "Voor de OAuth-installatie heb je HTTPS en een URL-pad zonder procentcodering nodig. Volg de stappen voor handmatige installatie in de Worker-handleiding en sla HITKEEP_TOKEN op als Wrangler-geheim.",
+                    "handlers": "Plaats een wrapper om je bestaande Worker-handler (./app). Voor Pages maakt init alleen functions/_middleware.ts aan als zowel dit bestand als functions/_middleware.js ontbreekt. Heb je al een van beide bestanden, voeg HitKeep dan toe aan de bestaande middlewareketen."
                 },
                 "script": {
                     "description": "Kopieer en plak de onderstaande code in de HTML van je website. Automatische tracking is standaard ingeschakeld voor uitgaande klikken, downloads en formulierinzendingen.",

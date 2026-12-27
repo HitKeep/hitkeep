@@ -2508,11 +2508,11 @@
                     "server": "Côté serveur"
                 },
                 "cloudflareWorker": {
-                    "description": "La configuration OAuth nécessite la découverte des services. Connectez-vous à Wrangler. Ajoutez --worker ou --pages --project YOUR_PROJECT à la commande init. L’approbation du site crée un jeton même avec --dry-run.",
+                    "description": "Connecte-toi à Wrangler. Ajoute --worker ou --pages --project YOUR_PROJECT à init. Ton autorisation crée un véritable jeton pour le site, même avec --dry-run. Si la découverte OAuth échoue, suis les étapes de configuration manuelle du guide.",
                     "script": "Script de suivi sur votre domaine",
                     "guide": "Guide Cloudflare Worker",
-                    "manual": "La configuration automatique exige une adresse HTTPS sans chemin. Suivez la procédure manuelle du guide du Worker et enregistrez HITKEEP_TOKEN comme secret Wrangler.",
-                    "handlers": "Encapsulez le gestionnaire actuel du Worker (./app). Pour Pages, utilisez l’extrait suivant à la place du code généré par beta.5. Conservez vos autres middlewares."
+                    "manual": "La configuration OAuth nécessite HTTPS et un chemin d’URL sans encodage en pourcentage. Suis les étapes de configuration manuelle du guide Worker et enregistre HITKEEP_TOKEN comme secret Wrangler.",
+                    "handlers": "Encapsule le gestionnaire de ton Worker (./app). Pour Pages, init crée functions/_middleware.ts uniquement si ni ce fichier ni functions/_middleware.js n’existent. Si l’un des deux existe, ajoute HitKeep à la chaîne de middlewares existante."
                 },
                 "script": {
                     "description": "Copiez et collez le code ci-dessous dans le HTML de votre site. Le suivi automatique des clics sortants, téléchargements et soumissions de formulaires est activé par défaut.",

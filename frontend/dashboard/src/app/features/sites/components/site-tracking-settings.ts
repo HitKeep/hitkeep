@@ -40,6 +40,15 @@ const STATUS_POLL_INTERVAL = 3000;
 const STATUS_POLL_WINDOW = 120000;
 const STATUS_REQUEST_TIMEOUT = 15000;
 
+// OAuth needs an unescaped HTTPS issuer. Only copy shell-safe origins and path characters.
+export function workerInitCommand(instanceURL: string): string | null {
+    const match = /^https:\/\/[\w.:[\]-]+((?:\/[\w.~$&+,=:@-]+)*\/?)$/.exec(instanceURL);
+    if (!match || !URL.canParse(instanceURL)) return null;
+    const url = new URL(instanceURL);
+    if (url.port === '0' || url.pathname !== (match[1] || '/')) return null;
+    return `node node_modules/@hitkeep/cloudflare-worker/dist/cli.js init --url '${instanceURL}'`;
+}
+
 function newerPageview(current?: string, previous?: string): boolean {
     if (!current || !previous) return !!current;
     const elapsed = Date.parse(current) - Date.parse(previous);
@@ -242,9 +251,8 @@ export class SiteTrackingSettings {
     });
 
     private readonly instanceURL = this.defaultTrackerURL.slice(0, -'/hk.js'.length);
-    protected readonly workerCommand = 'npm install @hitkeep/cloudflare-worker@0.1.0-beta.5';
-    // The published CLI only discovers HTTPS issuers at the origin root.
-    protected readonly workerInit = this.instanceURL.startsWith('https://') && new URL(this.instanceURL).pathname === '/' ? `node node_modules/@hitkeep/cloudflare-worker/dist/cli.js init --url '${this.instanceURL}'` : null;
+    protected readonly workerCommand = 'npm install @hitkeep/cloudflare-worker@0.1.0-beta.6';
+    protected readonly workerInit = workerInitCommand(this.instanceURL);
     protected readonly workerScript = '<script defer src="/hk/hk.js?v=20261211"></script>';
     protected readonly workerSnippets = computed(() => {
         const site = this.site();
@@ -266,10 +274,8 @@ interface Env { HITKEEP_TOKEN: string }
 
 const hitkeep = createHitKeepMiddleware<Env>(${options});
 
-export const onRequest: PagesFunction<Env> = (context) => {
-  const tasks = { waitUntil: (task: Promise<unknown>) => context.waitUntil(task) };
-  return hitkeep(context.request, context.env, tasks as ExecutionContext, () => context.next());
-};`
+export const onRequest: PagesFunction<Env> = (context) =>
+  hitkeep(context.request, context.env, context, () => context.next());`
         };
     });
 

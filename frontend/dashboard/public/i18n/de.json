@@ -2508,11 +2508,11 @@
                     "server": "Serverseitig"
                 },
                 "cloudflareWorker": {
-                    "description": "Für die OAuth-Einrichtung muss die Diensterkennung aktiviert sein. Melde dich bei Wrangler an. Ergänze den init-Befehl um --worker oder --pages --project YOUR_PROJECT. Wenn du die Website bestätigst, entsteht auch mit --dry-run ein Token.",
+                    "description": "Melde dich bei Wrangler an. Ergänze init um --worker oder --pages --project YOUR_PROJECT. Mit deiner Zustimmung wird auch bei --dry-run ein echtes Website-Token erstellt. Falls die OAuth-Erkennung fehlschlägt, folge der Anleitung zur manuellen Einrichtung.",
                     "script": "Tracking-Skript unter eigener Domain",
                     "guide": "Anleitung für Cloudflare Worker",
-                    "manual": "Die automatische Einrichtung erfordert eine HTTPS-Adresse ohne Pfad. Folge der manuellen Einrichtung im Worker-Leitfaden und speichere HITKEEP_TOKEN als Wrangler-Secret.",
-                    "handlers": "Binde deinen bestehenden Worker-Handler (./app) ein. Verwende für Pages das folgende Beispiel anstelle des von beta.5 erzeugten Codes. Behalte deine übrige Middleware bei."
+                    "manual": "Die OAuth-Einrichtung erfordert HTTPS und einen URL-Pfad ohne Prozentkodierung. Folge der manuellen Einrichtung im Worker-Leitfaden und speichere HITKEEP_TOKEN als Wrangler-Secret.",
+                    "handlers": "Binde deinen vorhandenen Worker-Handler (./app) ein. Bei Pages erstellt init die Datei functions/_middleware.ts nur, wenn weder diese Datei noch functions/_middleware.js vorhanden ist. Falls eine davon existiert, füge HitKeep der bestehenden Middleware-Kette hinzu."
                 },
                 "script": {
                     "description": "Kopiere den folgenden Code und füge ihn in das HTML deiner Website ein. Automatisches Tracking für ausgehende Klicks, Downloads und Formularübermittlungen ist standardmäßig aktiviert.",
