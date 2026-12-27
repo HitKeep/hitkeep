@@ -262,6 +262,31 @@ func TestRunDefaultTenantSplitMovesDefaultScopedAnalytics(t *testing.T) {
 		t.Fatalf("close shared before split: %v", err)
 	}
 
+	// Restoring an older, pre-split control into a reused data directory
+	// must not detach a previous tenant file from its WAL or pending repair.
+	target := filepath.Join(strayDir, "hitkeep.db")
+	custom := filepath.Join(root, "split-recovery")
+	if err := os.MkdirAll(custom, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	repair := NewStore(target, WithAutomaticRecovery(false, custom)).recovery
+	for _, path := range []string{target + ".wal", target + preCompactBackupSuffix, repair.markerPath(), repair.migrationGuardPath()} {
+		if err := os.WriteFile(path, []byte("pending"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := RunDefaultTenantSplitWithRecoveryRoot(ctx, sharedPath, dataPath, custom); err == nil {
+			t.Fatalf("split accepted unresolved state at %s", path)
+		}
+		for file, want := range map[string]string{target: "untrusted", path: "pending", target + ".split-work": "stale"} {
+			if b, err := os.ReadFile(file); err != nil || string(b) != want {
+				t.Fatalf("split changed %s before resolving prior state: %v", file, err)
+			}
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	if err := RunDefaultTenantSplit(ctx, sharedPath, dataPath); err != nil {
 		t.Fatalf("run split: %v", err)
 	}
@@ -431,6 +456,11 @@ func TestDefaultTenantSplitRestoresPreCompactBackupWhenTenantFileMissing(t *test
 		_ = shared.Close()
 		t.Fatalf("create hit: %v", err)
 	}
+	publishedID, err := shared.GetDefaultTenantID(ctx)
+	if err != nil {
+		_ = shared.Close()
+		t.Fatal(err)
+	}
 	if err := shared.Close(); err != nil {
 		t.Fatalf("close shared before split: %v", err)
 	}
@@ -451,6 +481,28 @@ func TestDefaultTenantSplitRestoresPreCompactBackupWhenTenantFileMissing(t *test
 		t.Fatalf("expected pre-compaction backup after aborted split: %v", err)
 	}
 
+	// Only the first split marker exists. Check the pending repair before
+	// the next control rewrite can discard the sole pre-split backup.
+	custom := filepath.Join(root, "split-recovery")
+	target := filepath.Join(dataPath, "tenants", publishedID.String(), "hitkeep.db")
+	option := WithAutomaticRecovery(false, custom)
+	guard := NewStore(target, option).recovery.migrationGuardPath()
+	if err := os.MkdirAll(custom, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(guard, []byte("pending"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunDefaultTenantSplitWithBudgets(ctx, sharedPath, dataPath, nil, []StoreOption{option}); err == nil || !strings.Contains(err.Error(), "pending recovery state") {
+		t.Fatalf("split missed the tenant migration guard: %v", err)
+	}
+	if _, err := os.Stat(sharedPath + preCompactBackupSuffix); err != nil {
+		t.Fatalf("split discarded the fallback before resolving the guard: %v", err)
+	}
+	if err := os.Remove(guard); err != nil {
+		t.Fatal(err)
+	}
+
 	// Simulate a tenant data directory that was not on persistent storage,
 	// e.g. a recreated Docker container whose HITKEEP_DATA_PATH was off-volume.
 	if err := os.RemoveAll(dataPath); err != nil {
@@ -463,7 +515,28 @@ func TestDefaultTenantSplitRestoresPreCompactBackupWhenTenantFileMissing(t *test
 	if err != nil {
 		t.Fatalf("open control after interrupted split: %v", err)
 	}
+	missingID, err := probe.GetDefaultTenantID(ctx)
+	if err != nil {
+		_ = probe.Close()
+		t.Fatal(err)
+	}
 	if err := probe.Close(); err != nil {
+		t.Fatal(err)
+	}
+	wal := filepath.Join(dataPath, "tenants", missingID.String(), "hitkeep.db.wal")
+	if err := os.MkdirAll(filepath.Dir(wal), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(wal, []byte("pending"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunDefaultTenantSplit(ctx, sharedPath, dataPath); err == nil || !strings.Contains(err.Error(), "pending default tenant WAL") {
+		t.Fatalf("split did not stop before rewinding control: %v", err)
+	}
+	if _, err := os.Stat(sharedPath + preCompactBackupSuffix); err != nil {
+		t.Fatalf("split consumed its fallback before resolving the WAL: %v", err)
+	}
+	if err := os.Remove(wal); err != nil {
 		t.Fatal(err)
 	}
 	if err := RunDefaultTenantSplit(ctx, sharedPath, dataPath); err != nil {

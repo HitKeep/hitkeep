@@ -40,6 +40,12 @@ func RunDefaultTenantSplit(ctx context.Context, sharedPath, dataPath string, opt
 	return runDefaultTenantSplitWithOptions(ctx, sharedPath, dataPath, opts, opts)
 }
 
+// RunDefaultTenantSplitWithRecoveryRoot checks the server recovery directory
+// before splitting. Maintenance stores keep their own recovery options.
+func RunDefaultTenantSplitWithRecoveryRoot(ctx context.Context, sharedPath, dataPath, recoveryRoot string, opts ...StoreOption) error {
+	return runDefaultTenantSplitWithFaults(ctx, sharedPath, dataPath, opts, opts, nil, recoveryRoot)
+}
+
 // RunDefaultTenantSplitWithBudgets separates the temporary control-source
 // budget from the tenant writer budget. It is primarily used by release
 // acceptance harnesses that enforce both limits independently.
@@ -57,7 +63,7 @@ func runDefaultTenantSplitWithOptions(ctx context.Context, sharedPath, dataPath 
 	return runDefaultTenantSplitWithFaults(ctx, sharedPath, dataPath, controlOpts, dataOpts, nil)
 }
 
-func runDefaultTenantSplitWithFaults(ctx context.Context, sharedPath, dataPath string, controlOpts, dataOpts []StoreOption, fault defaultTenantSplitFaultHook) error {
+func runDefaultTenantSplitWithFaults(ctx context.Context, sharedPath, dataPath string, controlOpts, dataOpts []StoreOption, fault defaultTenantSplitFaultHook, recoveryRoots ...string) error {
 	ctx = hklog.WithLoggerIfAbsent(ctx, storeLoggerFromOptions(controlOpts, dataOpts))
 	if strings.TrimSpace(sharedPath) == "" || strings.TrimSpace(dataPath) == "" {
 		return errors.New("default tenant split requires shared and data paths")
@@ -82,10 +88,26 @@ func runDefaultTenantSplitWithFaults(ctx context.Context, sharedPath, dataPath s
 	tenantDir := filepath.Join(dataPath, "tenants", defaultID.String())
 	finalPath := filepath.Join(tenantDir, "hitkeep.db")
 	workPath := finalPath + ".split-work"
+	_, targetErr := os.Stat(finalPath)
+	replacing := !splitApplied || errors.Is(targetErr, os.ErrNotExist)
+	if replacing || !compacted {
+		// An incomplete split can still remove the control fallback before
+		// opening the published tenant. Check for pending repairs first.
+		roots := []string{filepath.Join(dataPath, "recovery"), NewStore(finalPath, dataOpts...).recoveryOptions.root}
+		roots = append(roots, recoveryRoots...)
+		if err := CheckRestoreTarget(finalPath, roots...); err != nil {
+			return err
+		}
+	}
+	if replacing {
+		if _, err := os.Lstat(finalPath + ".wal"); !errors.Is(err, os.ErrNotExist) {
+			return errors.New("cannot rule out a pending default tenant WAL before splitting. Keep HitKeep stopped and restore to a separate clean destination")
+		}
+	}
 	if splitApplied {
-		if _, err := os.Stat(finalPath); err != nil {
-			if !errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("stat default tenant file %s: %w", finalPath, err)
+		if targetErr != nil {
+			if !errors.Is(targetErr, os.ErrNotExist) {
+				return fmt.Errorf("stat default tenant file %s: %w", finalPath, targetErr)
 			}
 			restored, restoreErr := restoreSplitControlBackupForMissingTenantFile(ctx, sharedPath, finalPath)
 			if restoreErr != nil {
@@ -97,7 +119,7 @@ func runDefaultTenantSplitWithFaults(ctx context.Context, sharedPath, dataPath s
 			// The restored control predates the split, so run the whole split
 			// again from the top. The restore consumed the backup, so a second
 			// pass through this branch fails instead of looping.
-			return runDefaultTenantSplitWithFaults(ctx, sharedPath, dataPath, controlOpts, dataOpts, fault)
+			return runDefaultTenantSplitWithFaults(ctx, sharedPath, dataPath, controlOpts, dataOpts, fault, recoveryRoots...)
 		}
 	} else {
 		if err := prepareDefaultTenantFile(ctx, sharedPath, finalPath, workPath, defaultID, controlOpts, dataOpts, fault); err != nil {
