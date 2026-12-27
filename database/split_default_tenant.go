@@ -93,7 +93,8 @@ func runDefaultTenantSplitWithFaults(ctx context.Context, sharedPath, dataPath s
 	if replacing || !compacted {
 		// An incomplete split can still remove the control fallback before
 		// opening the published tenant. Check for pending repairs first.
-		roots := []string{filepath.Join(dataPath, "recovery"), NewStore(finalPath, dataOpts...).recoveryOptions.root}
+		roots := make([]string, 0, 2+len(recoveryRoots))
+		roots = append(roots, filepath.Join(dataPath, "recovery"), NewStore(finalPath, dataOpts...).recoveryOptions.root)
 		roots = append(roots, recoveryRoots...)
 		if err := CheckRestoreTarget(finalPath, roots...); err != nil {
 			return err
