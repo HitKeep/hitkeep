@@ -724,6 +724,29 @@ func (r *databaseRecovery) markerPath() string {
 	return filepath.Join(r.root(), r.databaseID()+".recovery.json")
 }
 
+// CheckRestoreTarget keeps pending repairs and swap backups with their original
+// database. Offline and server opens may use different recovery directories.
+func CheckRestoreTarget(path string, recoveryRoots ...string) error {
+	r := databaseRecovery{store: &Store{path: path}}
+	entries := make([]string, 1, 1+2*(1+len(recoveryRoots)))
+	entries[0] = path + preCompactBackupSuffix
+	for _, root := range append([]string{""}, recoveryRoots...) {
+		r.opts.root = root
+		entries = append(entries, r.markerPath(), r.migrationGuardPath())
+	}
+	for _, entry := range entries {
+		_, err := os.Lstat(entry)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("cannot check recovery state for %q: %w", path, err)
+		}
+		return fmt.Errorf("target %q has pending recovery state at %q. Keep HitKeep stopped and restore to a separate clean destination", path, entry)
+	}
+	return nil
+}
+
 func (r *databaseRecovery) loadMarker() (*recoveryMarker, error) {
 	data, err := os.ReadFile(r.markerPath())
 	if os.IsNotExist(err) {

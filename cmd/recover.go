@@ -325,11 +325,12 @@ func (r recoveryCommand) recoverRestoreDatabaseBundle(args []string) error {
 		fs.Usage()
 		return recoveryExit(1)
 	}
+	// An explicit target still uses the configured recovery directory.
+	conf, err := config.LoadArgs(r.fs, nil, r.configFile, r.logger)
+	if err != nil {
+		return fmt.Errorf("load recovery configuration: %w", err)
+	}
 	if strings.TrimSpace(*dbPath) == "" {
-		conf, err := config.LoadArgs(r.fs, nil, r.configFile, r.logger)
-		if err != nil {
-			return fmt.Errorf("load recovery configuration: %w", err)
-		}
 		*dbPath = conf.DBPath
 	}
 
@@ -352,7 +353,7 @@ func (r recoveryCommand) recoverRestoreDatabaseBundle(args []string) error {
 		}
 	}
 
-	if err := restoreDatabaseRecoveryBundle(*from, *dbPath, manifest); err != nil {
+	if err := restoreDatabaseRecoveryBundle(*from, *dbPath, manifest, conf.DBRecoveryPath); err != nil {
 		fmt.Fprintf(r.errOut, "Error restoring database recovery bundle: %v\n", err)
 		return recoveryExit(1)
 	}
@@ -394,7 +395,10 @@ func readDatabaseRecoveryBundle(bundleDir string) (databaseRecoveryBundleManifes
 	return manifest, nil
 }
 
-func restoreDatabaseRecoveryBundle(bundleDir, targetPath string, manifest databaseRecoveryBundleManifest) error {
+func restoreDatabaseRecoveryBundle(bundleDir, targetPath string, manifest databaseRecoveryBundleManifest, recoveryRoots ...string) error {
+	if err := database.CheckRestoreTarget(targetPath, recoveryRoots...); err != nil {
+		return err
+	}
 	targetDir := filepath.Dir(targetPath)
 	if err := os.MkdirAll(targetDir, 0o755); err != nil {
 		return fmt.Errorf("create target directory: %w", err)
@@ -639,7 +643,13 @@ func (r recoveryCommand) recoverRestoreBackup(args []string) error {
 		})
 	}
 
-	if err := r.restoreSnapshot(*dbPath, *dataPath, *from, snapshotName, s3Conf); err != nil {
+	// A data directory override can move the default recovery directory
+	// while the control file still belongs to the original installation.
+	recoveryRoots := []string{conf.DBRecoveryPath}
+	if *dataPath != conf.DataPath && conf.DBRecoveryPath == filepath.Join(conf.DataPath, "recovery") {
+		recoveryRoots = append(recoveryRoots, filepath.Join(*dataPath, "recovery"))
+	}
+	if err := r.restoreSnapshot(*dbPath, *dataPath, *from, snapshotName, s3Conf, recoveryRoots...); err != nil {
 		fmt.Fprintf(r.errOut, "Error %v\n", err)
 		return recoveryExit(1)
 	}
@@ -653,7 +663,10 @@ type stagedDatabase struct {
 
 // Import the entire set before touching any original database or WAL. Stage
 // each file next to its target so activation is a same-filesystem rename.
-func (r recoveryCommand) restoreSnapshot(dbPath, dataPath, root, snapshot string, s3 *worker.S3Config) error {
+func (r recoveryCommand) restoreSnapshot(dbPath, dataPath, root, snapshot string, s3 *worker.S3Config, recoveryRoots ...string) error {
+	if len(recoveryRoots) == 0 {
+		recoveryRoots = []string{filepath.Join(dataPath, "recovery")}
+	}
 	var staged []stagedDatabase
 	defer func() {
 		for _, db := range staged {
@@ -664,6 +677,9 @@ func (r recoveryCommand) restoreSnapshot(dbPath, dataPath, root, snapshot string
 	var tenantIDs []string
 	stage := func(target, source string, control bool) error {
 		if err := r.ctx.Err(); err != nil {
+			return err
+		}
+		if err := database.CheckRestoreTarget(target, recoveryRoots...); err != nil {
 			return err
 		}
 		dir := filepath.Dir(target)
