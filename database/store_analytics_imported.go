@@ -200,10 +200,10 @@ func (s *Store) queryImportedEventGoalSeries(ctx context.Context, params api.Ana
 	rows, err := s.queryAnalyticsRows(ctx, "imported_goal_series", `
 		SELECT date_trunc(?, date)::TIMESTAMPTZ AS bucket, SUM(visitors)
 		FROM imported_event_daily
+		JOIN UNNEST(?::VARCHAR[]) AS selected(target) ON event_name = selected.target
 		WHERE site_id = ? AND date >= CAST(? AS DATE) AND date <= CAST(? AS DATE)
-			AND event_name = ANY(?::VARCHAR[])
 		GROUP BY bucket
-	`, truncUnit, params.SiteID, start, end, eventNames)
+	`, truncUnit, eventNames, params.SiteID, start, end)
 	if err != nil {
 		return nil, fmt.Errorf("query imported event goal series: %w", err)
 	}

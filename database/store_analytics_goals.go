@@ -54,6 +54,8 @@ func (s *Store) GetGoalTimeseries(ctx context.Context, params api.AnalyticsParam
 		}
 	}
 
+	// DuckDB groups in UTC. Use the same clock for rollup edges and bucket keys.
+	params.Start, params.End = params.Start.UTC(), params.End.UTC()
 	truncUnit := truncUnitForRange(params.Start, params.End)
 	rollupKind := rollupKindFromTruncUnit(truncUnit)
 	window := buildRollupWindow(params.Start, params.End, truncUnit)
