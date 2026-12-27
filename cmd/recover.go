@@ -1000,6 +1000,7 @@ func (r recoveryCommand) recoverRebuildDefaultTenant(args []string) error {
 
 	tenantPath, err := database.RebuildDefaultTenantFile(r.ctx, *dbPath, *dataPath,
 		database.WithLogger(r.logger),
+		database.WithAutomaticRecovery(false, conf.DBRecoveryPath),
 		database.WithMemoryLimit(conf.DuckDBMemoryLimit),
 		database.WithThreads(conf.DuckDBThreads),
 	)

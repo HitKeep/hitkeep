@@ -152,3 +152,60 @@ func TestRebuildDefaultTenantFileRequiresSplitMarker(t *testing.T) {
 		t.Fatalf("expected split marker requirement, got %v", err)
 	}
 }
+
+func TestRebuildDefaultTenantRefusesUnfinishedRecovery(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	shared := filepath.Join(root, "hitkeep.db")
+	data := filepath.Join(root, "data")
+	_, _, tenant := buildSplitTenantFixture(t, ctx, shared, data)
+	custom := filepath.Join(root, "custom")
+	opts := []StoreOption{WithAutomaticRecovery(false, custom)}
+	for _, target := range []string{shared, tenant} {
+		backup := target + preCompactBackupSuffix
+		if err := os.Rename(target, backup); err != nil {
+			t.Fatal(err)
+		}
+		original, err := os.Stat(backup)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := RebuildDefaultTenantFile(ctx, shared, data, opts...); err == nil || !strings.Contains(err.Error(), "pending recovery") {
+			t.Fatalf("expected refusal before a new file could replace the swap source: %v", err)
+		}
+		if _, err := os.Lstat(target); !os.IsNotExist(err) {
+			t.Fatalf("created a replacement during pending swap: %v", err)
+		}
+		if current, err := os.Stat(backup); err != nil || !os.SameFile(original, current) || current.Size() != original.Size() {
+			t.Fatalf("swap source changed: %v", err)
+		}
+		if err := os.Rename(backup, target); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := os.Remove(tenant); err != nil {
+		t.Fatal(err)
+	}
+	probe := NewStore(tenant, opts...)
+	for _, guard := range []string{probe.recovery.markerPath(), tenant + ".wal"} {
+		if err := os.MkdirAll(filepath.Dir(guard), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(guard, []byte("pending"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := RebuildDefaultTenantFile(ctx, shared, data, opts...); err == nil {
+			t.Fatal("expected refusal with unresolved tenant state")
+		}
+		if _, err := os.Stat(tenant); !os.IsNotExist(err) {
+			t.Fatalf("created a replacement despite unresolved state: %v", err)
+		}
+		if got, err := os.ReadFile(guard); err != nil || string(got) != "pending" {
+			t.Fatalf("pending state changed: %v", err)
+		}
+		if err := os.Remove(guard); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

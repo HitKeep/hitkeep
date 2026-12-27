@@ -26,6 +26,15 @@ func RebuildDefaultTenantFile(ctx context.Context, sharedPath, dataPath string, 
 	if strings.TrimSpace(sharedPath) == "" || strings.TrimSpace(dataPath) == "" {
 		return "", errors.New("default tenant rebuild requires shared and data paths")
 	}
+	// A missing live file may be an interrupted swap. Never create an empty
+	// replacement that normal startup would prefer over its pending original.
+	roots := []string{filepath.Join(dataPath, "recovery"), NewStore(sharedPath, opts...).recoveryOptions.root}
+	if err := CheckRestoreTarget(sharedPath, roots...); err != nil {
+		return "", err
+	}
+	if _, err := os.Stat(sharedPath); err != nil {
+		return "", fmt.Errorf("check shared database before rebuild: %w", err)
+	}
 	shared, err := openSplitDatabase(sharedPath, opts...)
 	if err != nil {
 		return "", fmt.Errorf("open shared database for default tenant rebuild: %w", err)
@@ -43,6 +52,9 @@ func RebuildDefaultTenantFile(ctx context.Context, sharedPath, dataPath string, 
 	}
 
 	tenantPath := filepath.Join(dataPath, "tenants", defaultID.String(), "hitkeep.db")
+	if err := CheckRestoreTarget(tenantPath, roots...); err != nil {
+		return "", err
+	}
 	if err := setAsideUnreadableTenantFile(ctx, tenantPath, opts); err != nil {
 		return "", err
 	}
@@ -83,6 +95,9 @@ func RebuildDefaultTenantFile(ctx context.Context, sharedPath, dataPath string, 
 func setAsideUnreadableTenantFile(ctx context.Context, tenantPath string, opts []StoreOption) error {
 	if _, err := os.Stat(tenantPath); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
+			if _, walErr := os.Lstat(tenantPath + ".wal"); !errors.Is(walErr, os.ErrNotExist) {
+				return errors.New("cannot rule out a pending WAL for the missing tenant database. Inspect the original files before rebuilding")
+			}
 			return nil
 		}
 		return fmt.Errorf("stat default tenant file %s: %w", tenantPath, err)
