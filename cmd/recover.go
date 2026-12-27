@@ -860,12 +860,9 @@ func discoverTenantBackupsFromControl(ctx context.Context, control *database.Sto
 	if split {
 		tenantIDs, err = control.ListActiveTenantIDs(ctx)
 	} else {
-		tenantIDs, err = control.ListNonDefaultTenantIDs(ctx)
+		tenantIDs, err = preSplitBackupTenantIDs(ctx, control)
 	}
 	if err != nil {
-		if !split && isMissingTenantBackupSchema(err) {
-			return nil, nil
-		}
 		return nil, fmt.Errorf("list tenants in restored control database: %w", err)
 	}
 
@@ -876,13 +873,44 @@ func discoverTenantBackupsFromControl(ctx context.Context, control *database.Sto
 	return ids, nil
 }
 
-func isMissingTenantBackupSchema(err error) bool {
-	if err == nil {
-		return false
+// Before team archival, there was no tenant_archives table to join.
+// Distinguish that layout from a pre-tenancy database without suppressing
+// errors from malformed or unreadable tables.
+func preSplitBackupTenantIDs(ctx context.Context, control *database.Store) ([]uuid.UUID, error) {
+	var tenants, archives string
+	if err := control.DB().QueryRowContext(ctx, `
+		SELECT coalesce(max(table_type) FILTER (WHERE lower(table_name) = 'tenants'), ''),
+		       coalesce(max(table_type) FILTER (WHERE lower(table_name) = 'tenant_archives'), '')
+		FROM information_schema.tables
+		WHERE table_catalog = current_database() AND table_schema = 'main'
+	`).Scan(&tenants, &archives); err != nil {
+		return nil, err
 	}
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "tenants") &&
-		(strings.Contains(message, "does not exist") || strings.Contains(message, "not found"))
+	switch {
+	case tenants == "" && archives == "":
+		return nil, nil
+	case tenants != "BASE TABLE" || (archives != "" && archives != "BASE TABLE"):
+		return nil, errors.New("invalid tenant tables in control snapshot")
+	case archives != "":
+		return control.ListNonDefaultTenantIDs(ctx)
+	}
+
+	var ids []uuid.UUID
+	err := control.QueryList(ctx, "SELECT id, is_default FROM main.tenants ORDER BY created_at", func(rows *sql.Rows) error {
+		var id uuid.UUID
+		var isDefault bool
+		if err := rows.Scan(&id, &isDefault); err != nil {
+			return err
+		}
+		if id == uuid.Nil {
+			return errors.New("invalid tenant ID in control snapshot")
+		}
+		if !isDefault {
+			ids = append(ids, id)
+		}
+		return nil
+	})
+	return ids, err
 }
 
 func (r recoveryCommand) recoverRebuildDefaultTenant(args []string) error {
