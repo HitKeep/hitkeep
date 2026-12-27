@@ -68,7 +68,13 @@ func (s *Store) GetGoalTimeseries(ctx context.Context, params api.AnalyticsParam
 		if err := s.ensureGoalRollups(ctx, rollupKind, params.SiteID, window.FullStart, window.FullEnd); err != nil {
 			return nil, err
 		}
-		rollupCounts, err := s.queryGoalRollupCounts(ctx, rollupKind, params.SiteID, window.FullStart, window.FullEnd, goalIDs)
+		// Archived summaries can outlive a goal. Use the same current site
+		// definitions as the raw edges, even when the request selects all.
+		currentIDs := make([]uuid.UUID, len(goals))
+		for i := range goals {
+			currentIDs[i] = goals[i].ID
+		}
+		rollupCounts, err := s.queryGoalRollupCounts(ctx, rollupKind, params.SiteID, window.FullStart, window.FullEnd, currentIDs)
 		if err != nil {
 			return nil, err
 		}
