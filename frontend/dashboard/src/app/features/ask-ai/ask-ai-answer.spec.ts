@@ -45,6 +45,58 @@ describe('AskAIAnswer charts', () => {
         page = fixture.nativeElement;
     });
 
+    it('ties each chart and keyboard values view to its own source when report dates and titles coincide', () => {
+        const tool = 'hitkeep_get_breakdown';
+        const read = { tool_name: tool, label: 'Breakdown', tool_call_id: tool, from: '2026-07-01T00:00:00Z', to: '2026-07-31T23:59:59Z' };
+        const second = { ...read, tool_call_id: tool + ':2' };
+        const result: AskAIResponse = {
+            run_id: 'example',
+            answer_markdown: '',
+            actions: [],
+            citations: [read, second],
+            failed_reads: [{ ...read, tool_call_id: tool + ':3' }],
+            charts: [
+                { type: 'bar', title: 'Traffic', source_id: second.tool_call_id, x_key: 'name', series: [{ key: 'pageviews', label: 'Views' }], rows: [{ name: 'Mobile', pageviews: 30 }] },
+                { type: 'table', title: 'Traffic', source_id: tool, rows: [{ name: 'Search', pageviews: 12 }] }
+            ]
+        };
+        fixture.componentRef.setInput('answer', result);
+        fixture.detectChanges();
+        page.querySelector<HTMLButtonElement>('app-chart-toolbar button')!.click();
+        fixture.detectChanges();
+        const texts = (selector: string) => Array.from(page.querySelectorAll(selector), (element) => element.textContent?.trim());
+        const verify = (label: string) => {
+            const sources = texts('.ai-citation');
+            expect(sources[0]).toContain(label);
+            expect(sources[1]).toContain(label);
+            expect(sources[0]).not.toBe(sources[1]);
+            expect(texts('.ai-chart-source')).toEqual([sources[1], sources[0]]);
+            expect(texts('.ai-read-failures span')).toHaveLength(1);
+            expect(page.textContent).not.toContain(tool);
+            for (const chart of page.querySelectorAll('.ai-chart')) {
+                const source = chart.querySelector('.ai-chart-source')!;
+                expect(source.id).toBeTruthy();
+                for (const element of chart.querySelectorAll('[role="region"], [role="img"]')) {
+                    const id = element.getAttribute('aria-describedby');
+                    expect(id && document.getElementById(id)).toBe(source);
+                }
+            }
+        };
+        verify(en.askAi.tools.breakdown);
+        TestBed.inject(TranslocoService).setActiveLang('de');
+        fixture.detectChanges();
+        verify(de.askAi.tools.breakdown);
+    });
+
+    it('never describes a chart with a failed read', () => {
+        const chart = { ...traffic('bar'), source_id: 'failed' };
+        fixture.componentRef.setInput('answer', { run_id: 'example', answer_markdown: '', actions: [], charts: [chart], citations: [], failed_reads: [{ tool_call_id: 'failed', label: 'Unavailable' }] });
+        fixture.detectChanges();
+        expect(page.querySelector('.ai-read-failures')?.textContent).toContain('Unavailable');
+        expect(page.querySelector('.ai-chart-source')).toBeNull();
+        expect(page.querySelector('.ai-canvas')?.hasAttribute('aria-describedby')).toBe(false);
+    });
+
     it('uses the actual metric in the legend and values view even if the suggested unit is wrong', () => {
         const chart: AskAIChart = { type: 'bar', title: 'Traffic', x_key: 'path', series: [{ key: 'pageviews', label: 'Seconds' }], rows: [{ path: '/blog', pageviews: 10 }] };
         render(chart);

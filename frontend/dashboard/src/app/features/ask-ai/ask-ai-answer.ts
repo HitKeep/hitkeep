@@ -183,8 +183,19 @@ export class AskAIAnswer {
             const dates = previous ? `${current} ${this.transloco.translate('comparison.vsLabel')} ${previous}` : current;
             labels.set(read.tool_call_id, dates ? `${name} · ${dates}` : name);
         }
+        // Distinct reads can share the same report and dates. Link them by position in Sources.
+        const sources = result.citations.map((read) => labels.get(read.tool_call_id)!);
+        sources.forEach((label, index) => {
+            if (sources.indexOf(label) !== sources.lastIndexOf(label)) {
+                labels.set(result.citations[index].tool_call_id, `[${this.numberFormat().format(index + 1)}] ${label}`);
+            }
+        });
         return labels;
     });
+
+    protected chartSource(id?: string): string | undefined {
+        return id && this.answer()?.citations.some((read) => read.tool_call_id === id) ? this.readLabels().get(id) : undefined;
+    }
 
     private renderMarkdown(markdown: string, citations: AskAIResponse['citations']): string {
         if (!markdown.trim()) return '';

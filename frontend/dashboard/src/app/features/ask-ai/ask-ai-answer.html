@@ -10,14 +10,16 @@
         } @if (result.charts.length) {
         <section class="ai-visuals" [attr.aria-label]="'askAi.charts' | transloco">
             @for (chart of result.charts; track chart) {
+            @let source = chartSource(chart.source_id);
+            @let sourceId = source ? 'ask-ai-chart-source-' + result.run_id + '-' + $index : null;
             <div class="ai-chart" role="group" [attr.aria-label]="chart.title">
                 <h4>{{ chart.title }}</h4>
-                @if (chart.source_id && readLabels().get(chart.source_id); as source) {
-                <p class="ai-chart-source">{{ source }}</p>
+                @if (source) {
+                <p class="ai-chart-source" [attr.id]="sourceId">{{ source }}</p>
                 }
                 <ng-template #dataTable>
                     @let columns = tableColumns().get(chart);
-                    <div class="ai-table" role="region" tabindex="0" [attr.aria-label]="chart.title">
+                    <div class="ai-table" role="region" tabindex="0" [attr.aria-label]="chart.title" [attr.aria-describedby]="sourceId">
                         <table [attr.aria-label]="chart.title">
                             <thead>
                                 <tr>
@@ -44,7 +46,7 @@
                 <ng-container [ngTemplateOutlet]="dataTable" />
                 } @else if (chartOptionCache().get(chart); as plot) {
                 <app-chart-legend #legend [series]="plot.series" [hidden]="plot.hidden()" (hiddenChange)="plot.hidden.set($event)" />
-                <div class="ai-canvas" role="img" [attr.aria-label]="chart.title">
+                <div class="ai-canvas" role="img" [attr.aria-label]="chart.title" [attr.aria-describedby]="sourceId">
                     <div
                         echarts
                         aria-hidden="true"
