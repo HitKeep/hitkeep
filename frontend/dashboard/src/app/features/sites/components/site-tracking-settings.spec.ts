@@ -458,7 +458,7 @@ describe('SiteTrackingSettings', () => {
         selectCustomDomain();
         internals.selectInstallMethod('cloudflare-worker');
         await fixture.whenStable();
-        expect(testId('tracking-worker-command')?.querySelector('pre')?.textContent).toBe('npm install @hitkeep/cloudflare-worker@0.1.0-beta.7');
+        expect(testId('tracking-worker-command')?.querySelector('pre')?.textContent).toBe('npm install @hitkeep/cloudflare-worker@0.1.0-beta.8');
         const https = window.location.protocol === 'https:';
         const message = https ? 'sites.tracking.install.cloudflareWorker.description' : 'sites.tracking.install.cloudflareWorker.manual';
         const init = https ? `node node_modules/@hitkeep/cloudflare-worker/dist/cli.js init --url '${window.location.origin}/hitkeep'` : null;

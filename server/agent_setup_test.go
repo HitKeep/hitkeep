@@ -81,7 +81,7 @@ func TestCloudflareWorkerSetupUsesConfiguredIssuer(t *testing.T) {
 		enableWorkerSetupOAuth(t, s)
 		rec := discoveryRequest(s, "GET", path)
 		body := rec.Body.String()
-		for _, want := range []string{"npm install @hitkeep/cloudflare-worker@0.1.0-beta.7", "node node_modules/@hitkeep/cloudflare-worker/dist/cli.js --help", "node node_modules/@hitkeep/cloudflare-worker/dist/cli.js init --url " + tc.argument + "\n", "--dry-run", "real token", "--pages --project", "onRequest"} {
+		for _, want := range []string{"npm install @hitkeep/cloudflare-worker@0.1.0-beta.8", "node node_modules/@hitkeep/cloudflare-worker/dist/cli.js --help", "node node_modules/@hitkeep/cloudflare-worker/dist/cli.js init --url " + tc.argument + "\n", "--dry-run", "real token", "--pages --project", "onRequest"} {
 			if rec.Code != http.StatusOK || !strings.Contains(body, want) {
 				t.Errorf("status %d, missing %q", rec.Code, want)
 			}
@@ -106,7 +106,7 @@ func TestPublicCloudflareWorkerSetup(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
-	for _, want := range []string{"shop.example", "npm install @hitkeep/cloudflare-worker@0.1.0-beta.7", "manual guide", "as https://self.example/tenant", "HITKEEP_TOKEN", "createHitKeepMiddleware", "onRequest", "functions/_middleware.ts", "functions/_middleware.js", "withHitKeep", "'hybrid'", `<script defer src="/hk/hk.js?v=20261211"></script>`, "cached HTML", "/hk/ingest/visible-time"} {
+	for _, want := range []string{"shop.example", "npm install @hitkeep/cloudflare-worker@0.1.0-beta.8", "manual guide", "as https://self.example/tenant", "HITKEEP_TOKEN", "createHitKeepMiddleware", "onRequest", "functions/_middleware.ts", "functions/_middleware.js", "withHitKeep", "'hybrid'", `<script defer src="/hk/hk.js?v=20261211"></script>`, "cached HTML", "/hk/ingest/visible-time"} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("missing %q", want)
 		}
