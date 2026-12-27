@@ -58,10 +58,10 @@ elif endpoint.endswith('/dispatches'):
 elif endpoint.endswith('/actions/runs/42'):
     if os.environ['RECEIVER_REPO'] in ('hitkeep-docs', 'hitkeep-infra'):
         print('PRIVATE_API_STDERR', file=sys.stderr)
-    run = {'id': 42, 'repository': {'full_name': repo}, 'head_repository': {'full_name': repo},
+    run = {'id': 42, 'run_attempt': 1, 'repository': {'full_name': repo}, 'head_repository': {'full_name': repo},
            'path': '.github/workflows/' + workflow, 'event': 'workflow_dispatch',
            'head_branch': 'main', 'head_sha': 'a' * 40, 'status': 'queued', 'conclusion': None}
-    if fault in ('head_sha', 'event', 'head_branch', 'path'): run[fault] = 'wrong'
+    if fault in ('head_sha', 'event', 'head_branch', 'path', 'run_attempt'): run[fault] = 'wrong'
     if fault in ('repository', 'head_repository'): run[fault] = {'full_name': 'attacker/repo'}
     if fault == 'run_id': run['id'] = 43
     print(json.dumps(run))
@@ -93,11 +93,23 @@ else:
                 dispatch = [call for call in calls if any(arg.endswith('/dispatches') for arg in call)]
                 self.assertEqual(len(dispatch), 1)
                 self.assertIn(f'repos/HitKeep/{repo}/actions/workflows/{workflow}/dispatches', dispatch[0])
+                expected = {
+                    'docs': dict(release_tag='v2.10.0', configuration_sha256='d' * 64, manifest_sha256='e' * 64),
+                    'cloud': dict(stack='both', mode='deploy', release_version='v2.10.0', artifact_sha256='f' * 64,
+                                  artifact_url='https://github.com/HitKeep/hitkeep/releases/download/v2.10.0/hitkeep-cloud-linux-arm64'),
+                    'homebrew': dict(release_tag='v2.10.0', archive_sha256='2' * 64),
+                }[target]
+                expected['source_sha'] = 'c' * 40
+                self.assertCountEqual([arg for arg in dispatch[0] if arg.startswith('inputs[')],
+                                      [f'inputs[{key}]={value}' for key, value in expected.items()])
                 self.assertFalse(any('correlation' in arg for arg in dispatch[0]))
                 self.assertFalse(any(call[:2] == ['run', 'watch'] for call in calls))
                 self.assertEqual(sum(f'repos/HitKeep/{repo}/actions/runs/42' in call for call in calls), 1)
                 output = (self.root / 'output').read_text()
                 self.assertIn('dispatched=true', output)
+                self.assertIn('run_attempt=1', output)
+                self.assertRegex(output, r'revision_digest=[0-9a-f]{64}')
+                self.assertNotIn('a' * 40, output)
                 self.assertIn(f'run_url=https://github.com/HitKeep/{repo}/actions/runs/42', output)
 
     def test_private_dispatch_never_exposes_api_stderr(self):
@@ -109,7 +121,7 @@ else:
                     self.assertNotIn('PRIVATE_API_STDERR', result.stdout + result.stderr)
 
     def test_unknown_dispatch_and_wrong_identity_fail_without_another_destination(self):
-        for fault in ('empty', 'lost', 'id', 'run_id', 'repository', 'head_repository', 'path', 'event', 'head_branch', 'head_sha'):
+        for fault in ('empty', 'lost', 'id', 'run_id', 'run_attempt', 'repository', 'head_repository', 'path', 'event', 'head_branch', 'head_sha'):
             with self.subTest(fault=fault):
                 for name in ('calls.jsonl', 'output'):
                     (self.root / name).unlink(missing_ok=True)
@@ -176,6 +188,25 @@ else:
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual((tracker / 'verified-tracker.tgz').read_bytes(), b'verified payload')
+
+    def test_receiver_checkouts_leave_time_for_verification_before_dispatch(self):
+        source = WORKFLOW.read_text()
+        for target in DESTINATIONS:
+            with self.subTest(target=target):
+                job = re.split(r'\n  [a-z][a-z-]*:\n', source.split(f'\n  {target}:\n', 1)[1], maxsplit=1)[0]
+                budget = int(re.search(r'^    timeout-minutes: (\d+)$', job, re.M).group(1))
+                checkout = job.split('      - uses: actions/checkout@', 1)[1].split('\n      - ', 1)[0]
+                match = re.search(r'^        timeout-minutes: (\d+)$', checkout, re.M)
+                self.assertIsNotNone(match, 'receiver checkout needs an explicit deadline')
+                limit = int(match.group(1))
+                self.assertGreaterEqual(budget - limit, 3)
+                self.assertLessEqual(budget, 10)
+                self.assertIn('ref: ${{ github.sha }}', checkout)
+                self.assertIn('persist-credentials: false', checkout)
+                self.assertIn('sparse-checkout: scripts/release', checkout)
+                self.assertNotIn('continue-on-error', job)
+                self.assertLess(job.index('candidate.py public'), job.index('actions/create-github-app-token@'))
+                self.assertEqual(job.count('gh api --method POST '), 1)
 
     def test_manual_candidate_jobs_check_their_direct_prerequisites(self):
         source = WORKFLOW.with_name('release.yml').read_text()

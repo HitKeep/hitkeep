@@ -34,9 +34,8 @@ type DeveloperMCPManifest struct {
 }
 
 // MCPManifest returns a one-time central registration anchored to this
-// checkout's portable launcher. The launcher builds hk locally for the host,
-// while the server routes the configured fallback or explicit workspace to
-// that worktree's own MCP process using the server's workspace catalog and without protocol sessions.
+// checkout's portable launcher. The server handles requests in process using
+// the configured fallback or an explicit workspace from its cached catalog.
 func (a *App) MCPManifest() (DeveloperMCPManifest, error) {
 	launcher := filepath.Join(a.workspace.Root, "hk")
 	info, err := os.Lstat(launcher)

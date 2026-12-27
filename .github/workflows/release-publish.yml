@@ -46,6 +46,7 @@ jobs:
       ready: ${{ steps.verify.outputs.ready }}
       tag: ${{ steps.verify.outputs.tag }}
       source_sha: ${{ steps.verify.outputs.source_sha }}
+      candidate_sha256: ${{ steps.verify.outputs.candidate_sha256 }}
     steps:
       - name: Check whether producer run certified a candidate
         id: preflight
@@ -192,7 +193,7 @@ jobs:
     needs: [verify, github]
     if: ${{ needs.github.result == 'success' && (github.event_name == 'workflow_run' || inputs.channel == 'all') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       actions: read
       contents: read
@@ -200,17 +201,22 @@ jobs:
     outputs:
       run_url: ${{ steps.dispatch.outputs.run_url }}
       dispatched: ${{ steps.dispatch.outputs.dispatched }}
+      run_attempt: ${{ steps.dispatch.outputs.run_attempt }}
+      revision_digest: ${{ steps.dispatch.outputs.revision_digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
+          sparse-checkout: scripts/release
+        timeout-minutes: 6
       - name: Verify public candidate before dispatch credentials
         id: public
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.verify.outputs.tag }}
           SOURCE_SHA: ${{ needs.verify.outputs.source_sha }}
+          EXPECTED_CANDIDATE_SHA256: ${{ needs.verify.outputs.candidate_sha256 }}
         run: python3 scripts/release/candidate.py public --tag "$TAG" --source-sha "$SOURCE_SHA" --directory public-candidate
       - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: dispatch-token
@@ -250,13 +256,16 @@ jobs:
           gh api "repos/$repo/actions/runs/$run_id" > receiver.json 2>"$error"
           jq -e --arg repo "$repo" --arg workflow ".github/workflows/$workflow" --arg head "$head" --argjson id "$run_id" \
             '.id == $id and .repository.full_name == $repo and .head_repository.full_name == $repo and .path == $workflow and .event == "workflow_dispatch" and .head_branch == "main" and .head_sha == $head' receiver.json >/dev/null
+          attempt="$(jq -er '.run_attempt | select(type == "number" and . > 0 and floor == .)' receiver.json)"
+          # Bind the private readback revision without publishing the commit.
+          printf 'run_attempt=%s\nrevision_digest=%s\n' "$attempt" "$(printf %s "$head" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo 'dispatched=true' >> "$GITHUB_OUTPUT"
 
   cloud:
     needs: [verify, github, npm, images, helm]
     if: ${{ needs.github.result == 'success' && needs.npm.result == 'success' && needs.images.result == 'success' && needs.helm.result == 'success' && (github.event_name == 'workflow_run' || inputs.channel == 'all') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       actions: read
       contents: read
@@ -264,17 +273,22 @@ jobs:
     outputs:
       run_url: ${{ steps.dispatch.outputs.run_url }}
       dispatched: ${{ steps.dispatch.outputs.dispatched }}
+      run_attempt: ${{ steps.dispatch.outputs.run_attempt }}
+      revision_digest: ${{ steps.dispatch.outputs.revision_digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
+          sparse-checkout: scripts/release
+        timeout-minutes: 6
       - name: Verify public candidate before dispatch credentials
         id: public
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.verify.outputs.tag }}
           SOURCE_SHA: ${{ needs.verify.outputs.source_sha }}
+          EXPECTED_CANDIDATE_SHA256: ${{ needs.verify.outputs.candidate_sha256 }}
         run: python3 scripts/release/candidate.py public --tag "$TAG" --source-sha "$SOURCE_SHA" --directory public-candidate
       - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: dispatch-token
@@ -315,13 +329,16 @@ jobs:
           gh api "repos/$repo/actions/runs/$run_id" > receiver.json 2>"$error"
           jq -e --arg repo "$repo" --arg workflow ".github/workflows/$workflow" --arg head "$head" --argjson id "$run_id" \
             '.id == $id and .repository.full_name == $repo and .head_repository.full_name == $repo and .path == $workflow and .event == "workflow_dispatch" and .head_branch == "main" and .head_sha == $head' receiver.json >/dev/null
+          attempt="$(jq -er '.run_attempt | select(type == "number" and . > 0 and floor == .)' receiver.json)"
+          # Bind the private readback revision without publishing the commit.
+          printf 'run_attempt=%s\nrevision_digest=%s\n' "$attempt" "$(printf %s "$head" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo 'dispatched=true' >> "$GITHUB_OUTPUT"
 
   homebrew:
     needs: [verify, github]
     if: ${{ needs.github.result == 'success' && (github.event_name == 'workflow_run' || inputs.channel == 'all') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       actions: read
       contents: read
@@ -329,17 +346,22 @@ jobs:
     outputs:
       run_url: ${{ steps.dispatch.outputs.run_url }}
       dispatched: ${{ steps.dispatch.outputs.dispatched }}
+      run_attempt: ${{ steps.dispatch.outputs.run_attempt }}
+      revision_digest: ${{ steps.dispatch.outputs.revision_digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
+          sparse-checkout: scripts/release
+        timeout-minutes: 6
       - name: Verify public candidate before dispatch credentials
         id: public
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.verify.outputs.tag }}
           SOURCE_SHA: ${{ needs.verify.outputs.source_sha }}
+          EXPECTED_CANDIDATE_SHA256: ${{ needs.verify.outputs.candidate_sha256 }}
         run: python3 scripts/release/candidate.py public --tag "$TAG" --source-sha "$SOURCE_SHA" --directory public-candidate
       - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: dispatch-token
@@ -377,6 +399,9 @@ jobs:
           gh api "repos/$repo/actions/runs/$run_id" > receiver.json 2>"$error"
           jq -e --arg repo "$repo" --arg workflow ".github/workflows/$workflow" --arg head "$head" --argjson id "$run_id" \
             '.id == $id and .repository.full_name == $repo and .head_repository.full_name == $repo and .path == $workflow and .event == "workflow_dispatch" and .head_branch == "main" and .head_sha == $head' receiver.json >/dev/null
+          attempt="$(jq -er '.run_attempt | select(type == "number" and . > 0 and floor == .)' receiver.json)"
+          # Bind the private readback revision without publishing the commit.
+          printf 'run_attempt=%s\nrevision_digest=%s\n' "$attempt" "$(printf %s "$head" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo 'dispatched=true' >> "$GITHUB_OUTPUT"
 
   summary:
@@ -391,13 +416,36 @@ jobs:
         run: |
           python3 - <<'PYTHON'
           import json, os
+          results = json.loads(os.environ['RESULTS'])
+          verified = results.get('verify', {}).get('outputs', {})
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
-              for name, value in json.loads(os.environ['RESULTS']).items():
+              for name, value in results.items():
                   status = {'success': 'published or already matching', 'skipped': 'not attempted'}.get(value['result'], value['result'])
                   outputs = value.get('outputs', {})
                   if value['result'] == 'success' and name in ('docs', 'cloud', 'homebrew'):
-                      status = 'dispatched asynchronously' if outputs.get('dispatched') == 'true' else 'dispatch unverified'
+                      status = 'dispatched asynchronously (pending)' if outputs.get('dispatched') == 'true' else 'dispatch unverified'
                   if name == 'verify' and value['result'] == 'success':
                       status = 'candidate verified' if outputs.get('ready') == 'true' else 'no candidate'
                   summary.write(f"- {name}: {status} {outputs.get('run_url', '')}\n")
+              if verified.get('ready') == 'true' and results['verify']['result'] == 'success':
+                  receipt = dict(repository=os.environ['GITHUB_REPOSITORY'], revision=os.environ['GITHUB_SHA'],
+                                 run_id=int(os.environ['GITHUB_RUN_ID']), attempt=int(os.environ['GITHUB_RUN_ATTEMPT']),
+                                 producer_run_id=int(os.environ['SOURCE_RUN_ID']), producer_run_attempt=int(os.environ['SOURCE_RUN_ATTEMPT']),
+                                 tag=verified['tag'], source_commit=verified['source_sha'], candidate_sha256=verified['candidate_sha256'],
+                                 results={name: value['result'] for name, value in results.items() if name != 'verify'},
+                                 receivers={})
+                  for name in ('docs', 'cloud', 'homebrew'):
+                      outputs = results[name]['outputs']
+                      if outputs.get('dispatched') == 'true':
+                          receipt['receivers'][name] = {key: outputs[key] for key in ('run_url', 'run_attempt', 'revision_digest')}
+                  with open('publication.json', 'w') as evidence:
+                      json.dump(receipt, evidence, sort_keys=True)
+                  summary.write("\nCompare publication receipts and receiver results using [the read-only checklist](https://github.com/HitKeep/hitkeep/blob/main/scripts/release/README.md#release-reconciliation).\n")
           PYTHON
+      - name: Retain this publication attempt for read-only reconciliation
+        if: needs.verify.outputs.ready == 'true' && needs.verify.result == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-publication-${{ github.run_id }}-${{ github.run_attempt }}
+          path: publication.json
+          if-no-files-found: error
