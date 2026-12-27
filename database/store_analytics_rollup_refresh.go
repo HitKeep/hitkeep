@@ -281,20 +281,29 @@ func (s *Store) BackfillRollups(ctx context.Context, siteID uuid.UUID) error {
 	return nil
 }
 
-const monthlyHitRollupSQL = `
+const monthlyHitInsert = `
 		INSERT INTO hit_rollups_monthly (site_id, bucket, pageviews, visitors)
-		SELECT
-			site_id,
-			date_trunc('month', timestamp)::DATE as bucket,
-			COUNT(*) as pageviews,
-			COUNT(DISTINCT session_id) as visitors
-		FROM hits h
-		%s
-		GROUP BY site_id, bucket
+`
+const monthlyHitUpdate = `
 		ON CONFLICT (site_id, bucket) DO UPDATE SET
 			pageviews = EXCLUDED.pageviews,
 			visitors = EXCLUDED.visitors
-	`
+`
+
+const monthlyHitRollupSQL = monthlyHitInsert + `
+		SELECT site_id, date_trunc('month', timestamp)::DATE as bucket, COUNT(*), COUNT(DISTINCT session_id)
+		FROM hits h
+		%s
+		GROUP BY site_id, bucket
+` + monthlyHitUpdate
+
+// HAVING keeps the grouped query's no-op when the source month has no hits.
+const singleMonthHitRollupSQL = monthlyHitInsert + `
+		SELECT $1::UUID, $2::TIMESTAMPTZ::DATE, COUNT(*), COUNT(DISTINCT session_id)
+		FROM hits
+		WHERE site_id = $1 AND timestamp >= $2 AND timestamp < $3
+		HAVING COUNT(*) > 0
+` + monthlyHitUpdate
 
 func (s *Store) insertMonthlyRollups(ctx context.Context, siteID uuid.UUID, start time.Time, end time.Time) error {
 	if end.Before(start) {
@@ -302,7 +311,10 @@ func (s *Store) insertMonthlyRollups(ctx context.Context, siteID uuid.UUID, star
 	}
 	endExclusive := end.AddDate(0, 1, 0)
 
-	query := fmt.Sprintf(monthlyHitRollupSQL, "WHERE site_id = ? AND timestamp >= ? AND timestamp < ?")
+	query := singleMonthHitRollupSQL
+	if !start.Equal(end) {
+		query = fmt.Sprintf(monthlyHitRollupSQL, "WHERE site_id = ? AND timestamp >= ? AND timestamp < ?")
+	}
 	_, err := s.db.ExecContext(ctx, query, siteID, start, endExclusive)
 	if err != nil {
 		return fmt.Errorf("failed to insert monthly rollups: %w", err)

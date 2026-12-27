@@ -110,41 +110,23 @@ func (s *Store) queryHitRollupCounts(ctx context.Context, kind rollupKind, siteI
 }
 
 func (s *Store) queryHitSeriesCounts(ctx context.Context, params api.AnalyticsParams, truncUnit string) (map[time.Time]api.ChartDataPoint, error) {
-	if !canUseRollupsForTruncUnit(truncUnit) {
+	// A partial edge generally occupies one known UTC bucket. Avoid grouping every row by timestamp.
+	bucket := truncToUnit(params.Start.UTC(), truncUnit)
+	if !canUseRollupsForTruncUnit(truncUnit) || !bucket.Equal(truncToUnit(params.End.UTC(), truncUnit)) {
 		return s.queryRawHitSeriesCounts(ctx, params, truncUnit)
 	}
-
 	stmts, err := s.ensureAnalyticsStatements(ctx)
 	if err != nil {
 		return nil, err
 	}
-	stmt := stmts.hitSeriesStmt(truncUnit) //nolint:sqlclosecheck // cached statement is closed by analyticsStatements.close.
-	rows, err := stmt.QueryContext(ctx, params.SiteID, params.Start, params.End)
-	if err != nil {
-		return nil, err
+	point := api.ChartDataPoint{Time: bucket}
+	if err := stmts.hitBucketCounts.QueryRowContext(ctx, params.SiteID, params.Start, params.End).Scan(&point.Pageviews, &point.Visitors); err != nil {
+		return nil, fmt.Errorf("read partial hit bucket: %w", err)
 	}
-	defer rows.Close()
-
-	result := make(map[time.Time]api.ChartDataPoint)
-	for rows.Next() {
-		var bucket time.Time
-		var pageviews int
-		var visitors int
-		if err := rows.Scan(&bucket, &pageviews, &visitors); err != nil {
-			return nil, err
-		}
-		normalized := truncToUnit(bucket, truncUnit)
-		result[normalized] = api.ChartDataPoint{
-			Time:      normalized,
-			Pageviews: pageviews,
-			Visitors:  visitors,
-		}
+	if point.Pageviews == 0 {
+		return nil, nil
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to read hit series count rows: %w", err)
-	}
-
-	return result, nil
+	return map[time.Time]api.ChartDataPoint{bucket: point}, nil
 }
 
 func (s *Store) queryRawHitSeriesCounts(ctx context.Context, params api.AnalyticsParams, truncUnit string) (map[time.Time]api.ChartDataPoint, error) {

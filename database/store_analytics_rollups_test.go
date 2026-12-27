@@ -617,3 +617,68 @@ func TestClearDirtyRollupBucketRangePreservesNewerMarkers(t *testing.T) {
 		t.Fatalf("expected newer dirty bucket %s to remain, got %s", newBucket.Format(time.RFC3339), remaining[0].Format(time.RFC3339))
 	}
 }
+
+func TestPartialChartEdgesMatchRawHits(t *testing.T) {
+	store, owner := setupComparisonStore(t)
+	ctx := t.Context()
+	site, err := store.CreateSite(ctx, owner, "edges.example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	session := uuid.New()
+	hit := func(siteID, sessionID uuid.UUID, offset time.Duration) {
+		t.Helper()
+		if err := store.CreateHit(ctx, &api.Hit{SiteID: siteID, SessionID: sessionID, PageID: uuid.New(), Timestamp: start.Add(offset), Path: "/"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, at := range []time.Duration{-time.Microsecond, 0, time.Microsecond, time.Minute, time.Hour, 24 * time.Hour, 31 * 24 * time.Hour} {
+		hit(site.ID, session, at)
+	}
+	hit(site.ID, uuid.New(), time.Second)
+	for _, unit := range []string{"hour", "day", "month"} {
+		for _, span := range [][2]time.Duration{
+			{time.Microsecond, time.Minute},     // Both endpoints are inclusive.
+			{-time.Minute, time.Second},         // Two partial buckets.
+			{-time.Minute, 31 * 24 * time.Hour}, // Complete interior and both edges.
+			{2 * time.Minute, 3 * time.Minute},  // Empty edge.
+		} {
+			params := api.AnalyticsParams{SiteID: site.ID, Start: start.Add(span[0]), End: start.Add(span[1])}
+			points, err := store.queryHybridChartData(ctx, params, unit, rollupKindFromTruncUnit(unit))
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := store.queryRawHitSeriesCounts(ctx, params, unit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(points) == 0 {
+				t.Fatal("missing chart")
+			}
+			for _, p := range points {
+				want := raw[p.Time]
+				if p.Visitors != want.Visitors || p.Pageviews != want.Pageviews {
+					t.Fatalf("%s %v: got %+v, want %+v", unit, span, p, want)
+				}
+				delete(raw, p.Time)
+			}
+			if len(raw) > 0 {
+				t.Fatalf("%s missing buckets %v", unit, raw)
+			}
+		}
+	}
+
+	// An empty replacement must not erase an archived count.
+	empty := start.AddDate(0, 3, 0)
+	if err := store.Exec(ctx, "INSERT INTO hit_rollups_monthly (site_id,bucket,pageviews,visitors) VALUES (?, ?, 7, 3)", site.ID, empty); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ensureMonthlyRollups(ctx, site.ID, empty, empty); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.queryHitRollupCounts(ctx, rollupMonthly, site.ID, empty, empty)
+	if err != nil || got[empty].Pageviews != 7 || got[empty].Visitors != 3 {
+		t.Fatalf("archived month changed: %v %v", got, err)
+	}
+}
