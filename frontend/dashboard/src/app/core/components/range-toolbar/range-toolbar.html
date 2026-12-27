@@ -170,11 +170,12 @@
                     }
                 </div>
 
-                <div class="range-toolbar__date-fields grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div class="range-toolbar__date-fields grid grid-cols-1 gap-3 md:grid-cols-2" [style.--range-calendar-height.px]="calendarSpace()">
                     <div class="flex flex-col gap-2">
                         <label for="range-custom-start" class="text-sm font-medium text-[var(--p-text-color)]">{{ "common.timeRanges.customStart" | transloco }}</label>
                         <p-datepicker
                             inputId="range-custom-start"
+                            (onFocus)="measureCalendarSpace($event)"
                             [formControl]="rangeForm.customStart().control()"
                             [showTime]="!dateOnly()"
                             [hourFormat]="datePickerHourFormat()"
@@ -190,6 +191,7 @@
                         <label for="range-custom-end" class="text-sm font-medium text-[var(--p-text-color)]">{{ "common.timeRanges.customEnd" | transloco }}</label>
                         <p-datepicker
                             inputId="range-custom-end"
+                            (onFocus)="measureCalendarSpace($event)"
                             [formControl]="rangeForm.customEnd().control()"
                             [showTime]="!dateOnly()"
                             [hourFormat]="datePickerHourFormat()"

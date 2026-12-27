@@ -557,6 +557,24 @@ describe('RangeToolbar', () => {
         expect(document.activeElement).toBe(focus === 'inside' ? trigger : outside);
     });
 
+    it.each(['start', 'end'])('reserves the larger side of the %s field for its calendar', async (field) => {
+        const popover = fixture.debugElement.query(By.directive(Popover)).componentInstance as Popover;
+        const shown = firstValueFrom(popover.onShow);
+        fixture.nativeElement.querySelector('button.range-toolbar__custom-button').click();
+        fixture.detectChanges();
+        await shown;
+
+        const input = document.getElementById('range-custom-' + field)!;
+        const top = field === 'start' ? 16 : window.innerHeight - 96;
+        vi.spyOn(input, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 180, 40));
+        input.focus();
+        fixture.detectChanges();
+
+        const fields = input.closest<HTMLElement>('.range-toolbar__date-fields')!;
+        const expected = field === 'start' ? window.innerHeight - 56 : top;
+        expect(fields.style.getPropertyValue('--range-calendar-height')).toBe(expected + 'px');
+    });
+
     it('leaves the custom editor open when Escape dismisses its calendar', async () => {
         const popover = fixture.debugElement.query(By.directive(Popover)).componentInstance as Popover;
         const shown = firstValueFrom(popover.onShow);

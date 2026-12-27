@@ -126,6 +126,7 @@ export class RangeToolbar {
     refresh = output<void>();
 
     private customRangeTrigger?: HTMLElement;
+    protected readonly calendarSpace = signal<number | null>(null);
     private readonly rangeModel = signal({
         customStart: new FormControl<Date | null>(null),
         customEnd: new FormControl<Date | null>(null)
@@ -269,6 +270,13 @@ export class RangeToolbar {
         const target: HTMLElement | undefined = popover.target;
         this.customRangeTrigger = target?.querySelector<HTMLElement>('[role="combobox"]') ?? target;
         title.focus();
+    }
+
+    protected measureCalendarSpace(event: Event): void {
+        if (!(event.target instanceof HTMLInputElement)) return;
+        // Optimus places the panel above or below the field. It overlaps the field if neither side fits.
+        const { top, bottom } = event.target.getBoundingClientRect();
+        this.calendarSpace.set(Math.max(top, window.innerHeight - bottom));
     }
 
     protected onCustomRangeHide(editor: HTMLElement): void {
