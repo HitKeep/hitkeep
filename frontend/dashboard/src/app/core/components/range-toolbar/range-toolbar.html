@@ -149,8 +149,20 @@
         </div>
         }
 
-        <p-popover #customPopover [focusOnShow]="false" [ariaLabel]="'common.selectDateRange' | transloco" (onShow)="customRangeTitle.focus()">
-            <div tabindex="-1" (keydown.escape)="$event.stopPropagation(); !$event.defaultPrevented && cancelCustomRange(customPopover)" class="range-toolbar__popover flex w-[min(34rem,calc(100vw-3rem))] flex-col gap-4">
+        <p-popover
+            #customPopover
+            styleClass="range-toolbar__date-popover"
+            [focusOnShow]="false"
+            [ariaLabel]="'common.selectDateRange' | transloco"
+            (onShow)="focusCustomRange(customPopover, customRangeTitle)"
+            (onHide)="onCustomRangeHide(customRangeEditor)"
+        >
+            <div
+                #customRangeEditor
+                tabindex="-1"
+                (keydown.escape)="$event.stopPropagation(); !$event.defaultPrevented && cancelCustomRange(customPopover)"
+                class="range-toolbar__popover range-toolbar__date-editor flex w-[min(34rem,calc(100vw-3rem))] flex-col gap-4"
+            >
                 <div class="flex flex-col gap-0.5">
                     <h3 #customRangeTitle tabindex="-1" class="m-0 text-base font-semibold text-[var(--p-text-color)]">{{ "common.selectDateRange" | transloco }}</h3>
                     @if (!dateOnly() || calendarHint()) {
@@ -158,7 +170,7 @@
                     }
                 </div>
 
-                <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div class="range-toolbar__date-fields grid grid-cols-1 gap-3 md:grid-cols-2">
                     <div class="flex flex-col gap-2">
                         <label for="range-custom-start" class="text-sm font-medium text-[var(--p-text-color)]">{{ "common.timeRanges.customStart" | transloco }}</label>
                         <p-datepicker
@@ -169,6 +181,7 @@
                             [hideOnDateTimeSelect]="false"
                             [showIcon]="true"
                             iconDisplay="input"
+                            panelStyleClass="range-toolbar__date-panel"
                             appendTo="self"
                         />
                     </div>
@@ -183,12 +196,13 @@
                             [hideOnDateTimeSelect]="false"
                             [showIcon]="true"
                             iconDisplay="input"
+                            panelStyleClass="range-toolbar__date-panel"
                             appendTo="self"
                         />
                     </div>
                 </div>
 
-                <div class="flex justify-end gap-2 border-t border-[var(--p-content-border-color)] pt-3">
+                <div class="range-toolbar__date-actions flex justify-end gap-2 border-t border-[var(--p-content-border-color)] pt-3">
                     <p-button [label]="'common.actions.cancel' | transloco" severity="secondary" [outlined]="true" styleClass="cursor-pointer" size="small" (onClick)="cancelCustomRange(customPopover)" />
                     <p-button [label]="'common.actions.apply' | transloco" styleClass="cursor-pointer" size="small" [disabled]="!customRangeSelection()" (onClick)="applyCustomRange(customPopover)" />
                 </div>

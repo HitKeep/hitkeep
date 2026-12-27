@@ -133,6 +133,51 @@
     width: 100%;
 }
 
+/* The popover is attached to body. Scroll the calendar itself so Optimus
+   keeps it open, with room outside the panel to dismiss it. */
+::ng-deep .range-toolbar__date-panel {
+    max-block-size: calc(100dvh - 4rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+@media (max-width: 22rem) {
+    ::ng-deep .range-toolbar__date-panel {
+        --p-datepicker-date-padding: 0.125rem;
+    }
+}
+
+@media (max-height: 22rem) {
+    ::ng-deep .p-popover.range-toolbar__date-popover {
+        margin-block: 0;
+    }
+
+    ::ng-deep .range-toolbar__date-popover::before,
+    ::ng-deep .range-toolbar__date-popover::after {
+        display: none;
+    }
+
+    .range-toolbar__date-editor,
+    .range-toolbar__date-fields {
+        gap: 0.5rem;
+    }
+
+    .range-toolbar__date-editor h3 {
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+    }
+
+    .range-toolbar__date-fields > div {
+        display: grid;
+        grid-template-columns: 3rem minmax(0, 1fr);
+        align-items: center;
+    }
+
+    .range-toolbar__date-actions {
+        padding-block-start: 0.5rem;
+    }
+}
+
 @media (max-width: 640px) {
     .range-toolbar__controls {
         display: flex;

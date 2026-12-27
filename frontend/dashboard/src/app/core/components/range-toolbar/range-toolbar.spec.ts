@@ -536,6 +536,27 @@ describe('RangeToolbar', () => {
         expect(change).not.toHaveBeenCalled();
     });
 
+    it.each(['inside', 'outside'])('preserves keyboard position when scrolling dismisses the range editor with focus %s', async (focus) => {
+        const host = fixture.nativeElement as HTMLElement;
+        host.style.overflow = 'auto';
+        const trigger = host.querySelector<HTMLButtonElement>('button.range-toolbar__custom-button')!;
+        const outside = host.querySelector<HTMLElement>('[role="combobox"]')!;
+        const popover = fixture.debugElement.query(By.directive(Popover)).componentInstance as Popover;
+        const shown = firstValueFrom(popover.onShow);
+        trigger.focus();
+        trigger.click();
+        fixture.detectChanges();
+        await shown;
+        if (focus === 'outside') outside.focus();
+
+        const hidden = firstValueFrom(popover.onHide);
+        host.dispatchEvent(new Event('scroll'));
+        fixture.detectChanges();
+        await hidden;
+        await fixture.whenStable();
+        expect(document.activeElement).toBe(focus === 'inside' ? trigger : outside);
+    });
+
     it('leaves the custom editor open when Escape dismisses its calendar', async () => {
         const popover = fixture.debugElement.query(By.directive(Popover)).componentInstance as Popover;
         const shown = firstValueFrom(popover.onShow);
