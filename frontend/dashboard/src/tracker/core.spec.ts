@@ -355,7 +355,7 @@ describe('tracker core', () => {
         expect(await recordedEvents(harness)).toEqual([expect.objectContaining({ n: 'named_click', p: {}, path: '/prerender' })]);
     });
 
-    it('drops a queued declarative retry after opt-out while preserving manual delivery', async () => {
+    it('drops a queued declarative retry and pauses manual events until tracking is enabled again', async () => {
         const fetchMock = fetchMockOk();
         fetchMock.mockRejectedValueOnce(new Error('offline'));
         vi.stubGlobal('fetch', fetchMock);
@@ -374,6 +374,78 @@ describe('tracker core', () => {
             expect(fetchMock).toHaveBeenCalledTimes(1);
 
             handle?.track('manual_event');
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            setTrackingOptOut(harness.win, false);
+            handle?.track('new_event');
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+        } finally {
+            handle?.cleanup();
+        }
+    });
+
+    it('stops public events, automatic clicks and Web Vitals on a live opt-out without extending the session', async () => {
+        const harness = trackerHarness('/cart');
+        const handle = createTracker(harness.win, runtimeConfig({ enableWebVitals: true }));
+        const hk = harness.win.hk!;
+        const link = document.createElement('a');
+        link.href = 'https://outside.example/';
+        harness.sessionStorage.setItem.mockClear();
+
+        setTrackingOptOut(harness.win, true);
+        hk.event!('add_to_cart');
+        dispatchInteraction(harness, link, new MouseEvent('click', { cancelable: true }));
+        hk._webVitals!.emit({ n: 'LCP', v: 100, p: '/cart', sid: 'session', pid: 'page', tsrc: 'hk.js', tv: 'test' });
+        expect(harness.sessionStorage.setItem).not.toHaveBeenCalled();
+        expect(harness.sendBeacon).toHaveBeenCalledTimes(1);
+
+        setTrackingOptOut(harness.win, false);
+        hk.event!('checkout');
+        expect(await recordedEvents(harness)).toEqual([expect.objectContaining({ n: 'checkout' })]);
+        handle?.cleanup();
+    });
+
+    it.each(['capture', 'activation'])('drops prerender events and Web Vitals when opted out at %s', (stage) => {
+        const harness = trackerHarness();
+        harness.setPrerendering(true);
+        const handle = createTracker(harness.win, runtimeConfig({ enableWebVitals: true, capturePageviews: false }));
+        setTrackingOptOut(harness.win, stage === 'capture');
+        handle?.track('queued_event');
+        harness.win.hk!._webVitals!.emit({ n: 'LCP', v: 100, p: '/', sid: 'session', pid: 'page', tsrc: 'hk.js', tv: 'test' });
+        setTrackingOptOut(harness.win, stage === 'activation');
+        harness.setPrerendering(false);
+        harness.documentListeners['prerenderingchange']?.[0]?.(new Event('prerenderingchange'));
+        expect(harness.sendBeacon).not.toHaveBeenCalled();
+        handle?.cleanup();
+    });
+
+    it('does not buffer opt-out activity behind a session handshake', async () => {
+        const harness = trackerHarness();
+        harness.win.BroadcastChannel = BroadcastChannel;
+        const handle = createTracker(harness.win, runtimeConfig({ capturePageviews: false }));
+        try {
+            setTrackingOptOut(harness.win, true);
+            handle?.track('blocked');
+            setTrackingOptOut(harness.win, false);
+            handle?.track('allowed');
+            pageLifecycle(harness, 'pagehide', false, 50);
+            expect(await recordedEvents(harness)).toEqual([expect.objectContaining({ n: 'allowed' })]);
+        } finally {
+            handle?.cleanup();
+        }
+    });
+
+    it.each(['failure', 'flush'])('drops ordinary view and event retries when opted out at %s', async (stage) => {
+        const fetchMock = fetchMockOk().mockRejectedValue(new Error('offline'));
+        vi.stubGlobal('fetch', fetchMock);
+        const harness = trackerHarness();
+        const handle = createTracker(harness.win, runtimeConfig({ disableBeacon: true }));
+        try {
+            handle?.track('add_to_cart');
+            expect(fetchMock).toHaveBeenCalledTimes(2);
+            if (stage === 'failure') setTrackingOptOut(harness.win, true);
+            await flushPromises();
+            setTrackingOptOut(harness.win, stage === 'flush');
+            pageLifecycle(harness, 'pagehide', false, 50);
             expect(fetchMock).toHaveBeenCalledTimes(2);
         } finally {
             handle?.cleanup();

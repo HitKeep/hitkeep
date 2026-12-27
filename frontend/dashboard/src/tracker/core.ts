@@ -3,12 +3,9 @@ export type EventProperties = Record<string, unknown>;
 interface HitKeepEvent {
     name: string;
     properties: EventProperties;
-    respectOptOut?: true;
 }
 
 type EventSender = (name: string, properties?: EventProperties) => void;
-
-type InteractionEventSender = (name: string, properties?: EventProperties, respectOptOut?: true) => void;
 
 type HistoryMethod = 'pushState' | 'replaceState';
 
@@ -53,7 +50,6 @@ export interface TrackerHandle {
 interface PendingRequest {
     endpoint: string;
     body: string;
-    respectOptOut?: boolean;
 }
 
 interface VisibleTimeView {
@@ -74,7 +70,7 @@ interface EventPayload {
     tv: string;
 }
 
-type PendingActivationRequest = { kind: 'event'; endpoint: string; payload: EventPayload; respectOptOut?: boolean } | { kind: 'web-vital'; endpoint: string; payload: WebVitalsPayload };
+type PendingActivationRequest = { kind: 'event'; endpoint: string; payload: EventPayload } | { kind: 'web-vital'; endpoint: string; payload: WebVitalsPayload };
 
 /** Registers a listener and records its matching teardown on the owning tracker. */
 type ListenerRegistrar = (target: EventTarget, type: string, listener: EventListener, options?: boolean | AddEventListenerOptions) => void;
@@ -250,7 +246,7 @@ export function classifyLinkEvent(link: HTMLAnchorElement | HTMLAreaElement, cur
     }
 
     if ((options?.telClicks && link.protocol === 'tel:') || (options?.mailtoClicks && link.protocol === 'mailto:')) {
-        return { name: link.protocol.slice(0, -1) + '_click', properties: {}, respectOptOut: true };
+        return { name: link.protocol.slice(0, -1) + '_click', properties: {} };
     }
 
     const href = link.getAttribute('href');
@@ -510,7 +506,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
     };
 
     const sendRequest = (request: PendingRequest, fromQueue = false) => {
-        if (!active || (request.respectOptOut && !canMeasure())) {
+        if (!active || !canMeasure()) {
             return;
         }
         const headers = { 'Content-Type': 'application/json' };
@@ -536,6 +532,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
                 }
             })
             .catch(() => {
+                if (!active || !canMeasure()) return;
                 if (!fromQueue) {
                     queueRequest(request);
                 } else {
@@ -557,7 +554,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
             const payload = JSON.parse(request.body);
             payload['session_id' in payload ? 'session_id' : 'sid'] = sessionId;
             request.body = JSON.stringify(payload);
-            if (!isTrackingOptedOut(win)) sendRequest(request);
+            sendRequest(request);
         }
     };
     try {
@@ -569,7 +566,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
             });
             const validId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value);
             channel.onmessage = ({ data }) => {
-                if (isTrackingOptedOut(win) || awaitingActivation) return;
+                if (!canMeasure() || awaitingActivation) return;
                 if (validId(data?.request) && Date.now() - lastActive < SESSION_EXPIRY) {
                     // Simultaneous opens agree on a candidate while established tabs take precedence.
                     if (handshake !== undefined && data.request < sessionId) {
@@ -595,8 +592,8 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
     } catch {
         finishHandshake();
     }
-    const sendJson = (endpoint: string, payload: object, respectOptOut?: boolean) => {
-        const request = { endpoint, body: JSON.stringify(payload), respectOptOut };
+    const sendJson = (endpoint: string, payload: object) => {
+        const request = { endpoint, body: JSON.stringify(payload) };
         if (handshake !== undefined) {
             openingRequests.push(request);
             if (openingRequests.length >= MAX_PENDING_REQUESTS) finishHandshake();
@@ -612,7 +609,8 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
         return initialReferrer || null;
     };
 
-    const emitEvent = (name: string, properties: EventProperties = {}, respectOptOut?: boolean) => {
+    const emitEvent = (name: string, properties: EventProperties = {}) => {
+        if (!active || !canMeasure()) return;
         refreshSessionId();
         const payload: EventPayload = {
             n: name,
@@ -625,18 +623,16 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
             tv: config.trackerVersion
         };
         if (awaitingActivation) {
-            if (respectOptOut && isTrackingOptedOut(win)) {
-                return;
-            }
-            queueActivationRequest({ kind: 'event', endpoint: config.eventEndpoint, payload: JSON.parse(JSON.stringify(payload)) as EventPayload, respectOptOut });
+            queueActivationRequest({ kind: 'event', endpoint: config.eventEndpoint, payload: JSON.parse(JSON.stringify(payload)) as EventPayload });
             return;
         }
-        sendJson(config.eventEndpoint, payload, respectOptOut);
+        sendJson(config.eventEndpoint, payload);
     };
 
     if (config.webVitalsBundleUrl) {
         const context: WebVitalsTrackerContext = {
             emit: (payload) => {
+                if (!active || !canMeasure()) return;
                 if (awaitingActivation) {
                     queueActivationRequest({ kind: 'web-vital', endpoint: config.webVitalsEndpoint, payload: { ...payload } });
                     return;
@@ -702,7 +698,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
             tv: config.trackerVersion
         };
         documentPath = undefined;
-        sendJson(config.pageEndpoint, payload, config.enablePaidSignals || !!payload.sc);
+        sendJson(config.pageEndpoint, payload);
         if (visibleTimeEndpoint) {
             visibleTimeView = { startedAt: null, elapsedMs: 0, sentMs: -1, checkpoints: 0 };
             resumeVisibleTime();
@@ -719,7 +715,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
         }
         if (documentPath !== location.pathname) documentPath = undefined;
         if (awaitingActivation) {
-            pendingPageview = true;
+            pendingPageview = canMeasure();
             return;
         }
         sendPageViewNow();
@@ -730,6 +726,11 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
             return;
         }
         awaitingActivation = false;
+        if (!canMeasure()) {
+            pendingPageview = false;
+            pendingActivationRequests.length = 0;
+            return;
+        }
         initialAttribution = readAttribution();
         lastPath = location.pathname;
         if (pendingPageview) {
@@ -739,15 +740,11 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
         const requests = pendingActivationRequests.splice(0, pendingActivationRequests.length);
         for (const request of requests) {
             if (request.kind === 'event') {
-                sendJson(
-                    request.endpoint,
-                    {
-                        ...request.payload,
-                        r: currentReferrer(),
-                        path: location.pathname || '/'
-                    },
-                    request.respectOptOut
-                );
+                sendJson(request.endpoint, {
+                    ...request.payload,
+                    r: currentReferrer(),
+                    path: location.pathname || '/'
+                });
                 continue;
             }
             sendJson(request.endpoint, {
@@ -832,14 +829,14 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
     }
 
     // Flush a pending BroadcastChannel handshake before user interactions that may navigate immediately.
-    const emitInteraction: InteractionEventSender = (name, properties, respectOptOut) => {
+    const emitInteraction: EventSender = (name, properties) => {
         if (handshake !== undefined) finishHandshake();
-        emitEvent(name, properties, respectOptOut);
+        emitEvent(name, properties);
     };
     bindAutoTracking(document, () => new URL(location.href), config, emitInteraction, on);
 
     const track: EventSender = (name, properties) => emitEvent(name, properties ?? {});
-    const currentSessionId = () => (active && !awaitingActivation && !isTrackingOptedOut(win) ? sessionId : undefined);
+    const currentSessionId = () => (active && !awaitingActivation && canMeasure() ? sessionId : undefined);
     return bindHandle(track, sendPageView, currentSessionId, () => {
         visibleTimeView = null;
         pendingPageview = false;
@@ -881,10 +878,10 @@ function resolveTrackerScript(document: Document): HTMLScriptElement | null {
     return script instanceof HTMLScriptElement ? script : null;
 }
 
-function emitMarkedEvent(marker: Element, emit: InteractionEventSender): void {
+function emitMarkedEvent(marker: Element, emit: EventSender): void {
     const name = marker.getAttribute('data-hk-event') ?? marker.getAttribute('data-hitkeep-event');
     if (name && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(name)) {
-        emit(name, undefined, true);
+        emit(name);
     }
 }
 
@@ -909,7 +906,7 @@ function shouldDeferNamedClick(target: Element): boolean {
     return label !== null && control !== null && !control.matches(':disabled') && findClickMarker(control) !== null;
 }
 
-function bindAutoTracking(document: Document, getCurrentUrl: () => URL, options: TrackerOptions, emitEvent: InteractionEventSender, on: ListenerRegistrar): void {
+function bindAutoTracking(document: Document, getCurrentUrl: () => URL, options: TrackerOptions, emitEvent: EventSender, on: ListenerRegistrar): void {
     const { enableDeclarativeEvents, disableFormTracking } = options;
     const trackLinks = !options.disableOutboundTracking || !options.disableDownloadTracking || options.telClicks || options.mailtoClicks;
     if (trackLinks || enableDeclarativeEvents) {
@@ -954,7 +951,7 @@ function bindAutoTracking(document: Document, getCurrentUrl: () => URL, options:
                 return;
             }
 
-            emitEvent(trackedEvent.name, trackedEvent.properties, trackedEvent.respectOptOut);
+            emitEvent(trackedEvent.name, trackedEvent.properties);
         };
 
         on(document, 'click', handleLinkInteraction as EventListener, true);
