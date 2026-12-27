@@ -11,6 +11,7 @@ import { DatePicker } from '@openng/optimus-ui/datepicker';
 import { Popover } from '@openng/optimus-ui/popover';
 import { Select } from '@openng/optimus-ui/select';
 import { firstValueFrom } from 'rxjs';
+import { userEvent } from 'vitest/browser';
 
 import { formatCompactComparisonPeriod } from '@core/analytics/comparison-period';
 import { DEFAULT_RANGE_OPTIONS, RangeOption, RangeToolbar } from './range-toolbar';
@@ -700,6 +701,39 @@ describe('RangeToolbar', () => {
         fixture.detectChanges();
         await expect.poll(() => document.activeElement?.id).toBe('compare-mode-same_weekday');
         document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(document.activeElement).toBe(trigger);
+    });
+
+    it('keeps comparison actions outside the scrolling calendar and restores focus on Apply', async () => {
+        const dates = [new Date(2026, 5, 2), new Date(2026, 5, 4)];
+        const change = vi.fn();
+        component.comparisonChange.subscribe(change);
+        fixture.componentRef.setInput('showComparison', true);
+        fixture.componentRef.setInput('comparison', { mode: 'custom', customCompareDates: dates });
+        fixture.detectChanges();
+        const trigger = fixture.nativeElement.querySelector('button.range-toolbar__compare-button');
+        trigger.click();
+        fixture.detectChanges();
+        await expect.poll(() => document.activeElement?.id).toBe('compare-mode-custom');
+
+        const calendar = document.querySelector('.range-toolbar__compare-calendar')!;
+        const scroll = calendar.closest('.overflow-y-auto');
+        const buttons = calendar.closest('.range-toolbar__popover')!.querySelectorAll('button');
+        const apply = buttons[buttons.length - 1];
+        await expect.poll(() => calendar.querySelector<HTMLElement>('.p-datepicker-day-selected')?.tabIndex).toBe(0);
+        expect(calendar.querySelectorAll('.p-datepicker-day[tabindex="0"]')).toHaveLength(1);
+        const weeks = calendar.querySelectorAll('tbody tr');
+        const last = weeks[1].querySelector<HTMLElement>('td:last-child .p-datepicker-day')!;
+        const first = weeks[2].querySelector<HTMLElement>('td:first-child .p-datepicker-day')!;
+        last.focus();
+        await userEvent.keyboard('{ArrowRight}');
+        expect(document.activeElement).toBe(first);
+        await userEvent.keyboard('{ArrowLeft}');
+        expect(document.activeElement).toBe(last);
+        expect(scroll).not.toBeNull();
+        expect(scroll!.contains(apply)).toBe(false);
+        apply.click();
+        expect(change).toHaveBeenCalledExactlyOnceWith({ mode: 'custom', customCompareDates: dates });
         expect(document.activeElement).toBe(trigger);
     });
 

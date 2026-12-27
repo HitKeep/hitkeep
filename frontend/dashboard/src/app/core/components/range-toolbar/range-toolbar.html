@@ -69,52 +69,54 @@
                 [class.range-toolbar__compare-button--active]="comparison().mode !== 'previous'"
                 (onClick)="editComparison($event, comparePopover)"
             />
-            <p-popover #comparePopover appendTo="body" ariaLabelledBy="compare-popover-title">
-                <div tabindex="-1" (keydown.escape)="cancelComparison(comparePopover)" class="range-toolbar__popover flex w-[min(23rem,calc(100vw-3rem))] flex-col gap-3.5">
-                    <div class="flex flex-col gap-0.5">
-                        <h3 id="compare-popover-title" class="m-0 text-base font-semibold text-[var(--p-text-color)]">{{ 'comparison.compare' | transloco }}</h3>
-                        @if (currentPeriodPreview(); as currentPreview) {
-                        <p class="m-0 text-xs tabular-nums text-[var(--p-text-muted-color)]">{{ 'comparison.currentPeriod' | transloco }} · {{ currentPreview }}</p>
+            <p-popover #comparePopover styleClass="range-toolbar__compare-popover" appendTo="body" ariaLabelledBy="compare-popover-title">
+                <div tabindex="-1" (keydown.escape)="cancelComparison(comparePopover)" class="range-toolbar__popover flex max-h-[calc(100dvh-3rem)] w-[min(23rem,calc(100vw-3rem))] flex-col gap-3.5">
+                    <div class="flex min-h-0 flex-col gap-3.5 overflow-y-auto overscroll-contain">
+                        <div class="flex flex-col gap-0.5">
+                            <h3 id="compare-popover-title" class="m-0 text-base font-semibold text-[var(--p-text-color)]">{{ 'comparison.compare' | transloco }}</h3>
+                            @if (currentPeriodPreview(); as currentPreview) {
+                            <p class="m-0 text-xs tabular-nums text-[var(--p-text-muted-color)]">{{ 'comparison.currentPeriod' | transloco }} · {{ currentPreview }}</p>
+                            }
+                        </div>
+
+                        <div class="flex flex-col gap-2" role="radiogroup" aria-labelledby="compare-popover-title">
+                            @for (option of comparisonModeOptions(); track option.mode) {
+                            <label
+                                [for]="'compare-mode-' + option.mode"
+                                class="flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors"
+                                [class]="
+                                    draftMode() === option.mode
+                                        ? 'border-[var(--p-primary-color)] bg-[color-mix(in_srgb,var(--p-primary-color)_8%,transparent)] text-[var(--p-text-color)]'
+                                        : 'border-[var(--p-content-border-color)] bg-[var(--p-content-background)] text-[var(--p-text-color)] hover:bg-[var(--p-content-hover-background)]'
+                                "
+                            >
+                                <p-radiobutton
+                                    class="mt-0.5 shrink-0"
+                                    [inputId]="'compare-mode-' + option.mode"
+                                    name="comparison-mode"
+                                    [autofocus]="option.mode === draftMode()"
+                                    [value]="option.mode"
+                                    [ngModel]="draftMode()"
+                                    (ngModelChange)="draftMode.set($event)"
+                                />
+                                <span class="flex min-w-0 flex-col gap-0.5">
+                                    <span class="font-medium leading-snug">{{ option.labelKey | transloco }}</span>
+                                    @if (option.preview) {
+                                    <span class="text-xs tabular-nums text-[var(--p-text-muted-color)]">{{ option.preview }}</span>
+                                    }
+                                </span>
+                            </label>
+                            }
+                        </div>
+
+                        @if (draftMode() === 'custom') {
+                        <div class="shrink-0 overflow-hidden rounded-lg border border-[var(--p-content-border-color)] bg-[var(--p-content-background)]">
+                            <p-datepicker selectionMode="range" [inline]="true" styleClass="range-toolbar__compare-calendar w-full" [ngModel]="draftDates()" (ngModelChange)="draftDates.set($event)" />
+                        </div>
                         }
                     </div>
 
-                    <div class="flex flex-col gap-2" role="radiogroup" aria-labelledby="compare-popover-title">
-                        @for (option of comparisonModeOptions(); track option.mode) {
-                        <label
-                            [for]="'compare-mode-' + option.mode"
-                            class="flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition-colors"
-                            [class]="
-                                draftMode() === option.mode
-                                    ? 'border-[var(--p-primary-color)] bg-[color-mix(in_srgb,var(--p-primary-color)_8%,transparent)] text-[var(--p-text-color)]'
-                                    : 'border-[var(--p-content-border-color)] bg-[var(--p-content-background)] text-[var(--p-text-color)] hover:bg-[var(--p-content-hover-background)]'
-                            "
-                        >
-                            <p-radiobutton
-                                class="mt-0.5 shrink-0"
-                                [inputId]="'compare-mode-' + option.mode"
-                                name="comparison-mode"
-                                [autofocus]="option.mode === draftMode()"
-                                [value]="option.mode"
-                                [ngModel]="draftMode()"
-                                (ngModelChange)="draftMode.set($event)"
-                            />
-                            <span class="flex min-w-0 flex-col gap-0.5">
-                                <span class="font-medium leading-snug">{{ option.labelKey | transloco }}</span>
-                                @if (option.preview) {
-                                <span class="text-xs tabular-nums text-[var(--p-text-muted-color)]">{{ option.preview }}</span>
-                                }
-                            </span>
-                        </label>
-                        }
-                    </div>
-
-                    @if (draftMode() === 'custom') {
-                    <div class="overflow-hidden rounded-lg border border-[var(--p-content-border-color)] bg-[var(--p-content-background)]">
-                        <p-datepicker selectionMode="range" [inline]="true" styleClass="range-toolbar__compare-calendar w-full" [ngModel]="draftDates()" (ngModelChange)="draftDates.set($event)" />
-                    </div>
-                    }
-
-                    <div class="flex items-center justify-between gap-2 border-t border-[var(--p-content-border-color)] pt-3">
+                    <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--p-content-border-color)] pt-3">
                         <p-button [label]="'comparison.reset' | transloco" severity="secondary" [text]="true" styleClass="cursor-pointer" size="small" (onClick)="applyComparison(comparePopover, 'previous')" />
                         <div class="flex items-center gap-2">
                             <p-button [label]="'common.actions.cancel' | transloco" severity="secondary" [outlined]="true" styleClass="cursor-pointer" size="small" (onClick)="cancelComparison(comparePopover)" />

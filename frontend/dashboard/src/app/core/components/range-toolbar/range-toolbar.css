@@ -121,15 +121,28 @@
     padding-inline: 0;
 }
 
-:host ::ng-deep .range-toolbar__compare-calendar .p-datepicker-panel {
+/* The inline calendar grows after Optimus has positioned the popover. */
+::ng-deep .p-popover.range-toolbar__compare-popover:has(.range-toolbar__compare-calendar) {
+    position: fixed !important;
+    inset-block: 0 !important;
+    block-size: fit-content;
+    margin-block: auto;
+}
+
+::ng-deep .range-toolbar__compare-popover:has(.range-toolbar__compare-calendar)::before,
+::ng-deep .range-toolbar__compare-popover:has(.range-toolbar__compare-calendar)::after {
+    display: none;
+}
+
+::ng-deep .range-toolbar__compare-calendar .p-datepicker-panel {
     width: 100%;
     border: 0;
     box-shadow: none;
     padding: 0.5rem;
 }
 
-:host ::ng-deep .range-toolbar__compare-calendar .p-datepicker-calendar-container,
-:host ::ng-deep .range-toolbar__compare-calendar .p-datepicker-calendar {
+::ng-deep .range-toolbar__compare-calendar .p-datepicker-calendar-container,
+::ng-deep .range-toolbar__compare-calendar .p-datepicker-calendar {
     width: 100%;
 }
 
@@ -160,8 +173,24 @@
 }
 
 @media (max-width: 22rem) {
+    ::ng-deep .range-toolbar__compare-calendar .p-datepicker-panel {
+        padding-inline: 0.25rem;
+    }
+
+    ::ng-deep .range-toolbar__compare-calendar,
     ::ng-deep .range-toolbar__date-panel {
         --p-datepicker-date-padding: 0.125rem;
+    }
+}
+
+@media (max-height: 26rem) {
+    ::ng-deep .p-popover.range-toolbar__compare-popover {
+        margin-block: 0;
+    }
+
+    ::ng-deep .range-toolbar__compare-popover::before,
+    ::ng-deep .range-toolbar__compare-popover::after {
+        display: none;
     }
 }
 

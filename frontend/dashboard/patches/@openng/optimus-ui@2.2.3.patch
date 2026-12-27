@@ -15,3 +15,46 @@
          if (this.columnResizeMode === 'expand' && this.tableViewChild) {
              state.tableWidth = DomHandler.getOuterWidth(this.tableViewChild.nativeElement);
          }
+--- a/fesm2022/openng-optimus-ui-datepicker.mjs
++++ b/fesm2022/openng-optimus-ui-datepicker.mjs
+@@ -1012,6 +1012,12 @@
+         }
+     }
+     onAfterViewChecked() {
++        // Inline calendars have no overlay entry hook to restore the day tab stop.
++        if (this.inline && this.contentViewChild && this.currentView === 'date' && this.inlineMonths !== this.months) {
++            this.inlineMonths = this.months;
++            this.preventFocus = !this.navigationState;
++            this.updateFocus();
++        }
+         this.bindDirectiveInstance.setAttrs(this.ptms(['host', 'root']));
+     }
+     templates;
+@@ -1879,6 +1885,9 @@
+             case 37: {
+                 cellContent.tabIndex = '-1';
+                 let prevCell = cell.previousElementSibling;
++                if (!prevCell || hasClass(prevCell, 'p-datepicker-weeknumber')) {
++                    prevCell = cell.parentElement.previousElementSibling?.lastElementChild;
++                }
+                 if (prevCell) {
+                     let focusCell = prevCell.children[0];
+                     if (hasClass(focusCell, 'p-disabled') || hasClass(focusCell.parentElement, 'p-datepicker-weeknumber')) {
+@@ -1898,7 +1907,7 @@
+             //right arrow
+             case 39: {
+                 cellContent.tabIndex = '-1';
+-                let nextCell = cell.nextElementSibling;
++                const nextCell = cell.nextElementSibling ?? cell.parentElement.nextElementSibling?.children[this.showWeek ? 1 : 0];
+                 if (nextCell) {
+                     let focusCell = nextCell.children[0];
+                     if (hasClass(focusCell, 'p-disabled')) {
+@@ -2246,7 +2255,7 @@
+             }
+         }
+         else {
+-            cell = findSingle(contentEl, 'span.p-highlight');
++            cell = findSingle(contentEl, 'span.p-highlight, span.p-datepicker-day-selected:not(.p-disabled)');
+             if (!cell) {
+                 let todayCell = findSingle(contentEl, 'td.p-datepicker-today span:not(.p-disabled):not(.p-ink)');
+                 if (todayCell)
