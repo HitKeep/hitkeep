@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -71,52 +72,86 @@ func (h *handler) handleGetSitesOverviewStats() http.HandlerFunc {
 			Teams: teams,
 		}
 
-		const maxOverviewWorkers = 4
-		workers := min(len(sites), maxOverviewWorkers)
-		if workers <= 1 {
-			for i, site := range sites {
-				if r.Context().Err() != nil {
-					return
-				}
-				response.Sites[i] = h.fetchSiteOverviewStats(r.Context(), userID, site.ID, start, end)
-			}
-		} else {
-			jobs := make(chan int, len(sites))
-			for i := range sites {
-				jobs <- i
-			}
-			close(jobs)
-
-			var wg sync.WaitGroup
-			for range workers {
-				wg.Go(func() {
-					for idx := range jobs {
-						if r.Context().Err() != nil {
-							return
-						}
-						response.Sites[idx] = h.fetchSiteOverviewStats(r.Context(), userID, sites[idx].ID, start, end)
-					}
-				})
-			}
-			wg.Wait()
-			if r.Context().Err() != nil {
-				return
-			}
+		if !h.fillOverview(r.Context(), userID, sites, response.Sites, start, end) {
+			return
 		}
-
 		shared.WriteJSON(r.Context(), w, http.StatusOK, response)
 	}
 }
 
-func (h *handler) fetchSiteOverviewStats(ctx context.Context, userID, siteID uuid.UUID, start, end time.Time) api.SiteOverviewStats {
-	analyticsStore, err := h.ctx.AnalyticsStore(ctx, siteID)
-	if err != nil {
-		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
-			shared.LoggerFromContext(ctx).Error("Failed to resolve overview analytics store", "error", err, "site_id", siteID)
+// Resolve each authorized site through the same ownership check as other
+// analytics requests. A worker handles one tenant at a time, in bounded chunks.
+func (h *handler) fillOverview(ctx context.Context, userID uuid.UUID, sites []api.Site, output []api.SiteOverviewStats, start, end time.Time) bool {
+	groups := make(map[*database.Store][]int)
+	for i, site := range sites {
+		if ctx.Err() != nil {
+			return false
 		}
-		return overviewStatsError(siteID)
+		store, err := h.ctx.AnalyticsStore(ctx, site.ID)
+		if err != nil {
+			output[i] = overviewStatsError(site.ID)
+			if ctx.Err() == nil {
+				shared.LoggerFromContext(ctx).Error("Failed to resolve overview analytics store", "error", err, "site_id", site.ID)
+			}
+			continue
+		}
+		groups[store] = append(groups[store], i)
 	}
+	// RFC 3339 offsets identify the requested instants. Use UTC bucket
+	// keys for both the grouped reads and the individual fallback.
+	start, end = start.UTC(), end.UTC()
+	read := func(store *database.Store) {
+		for indexes := range slices.Chunk(groups[store], database.OverviewBatchSize) {
+			if ctx.Err() != nil {
+				return
+			}
+			if len(indexes) > 1 {
+				ids := make([]uuid.UUID, len(indexes))
+				for i, idx := range indexes {
+					ids[i] = sites[idx].ID
+				}
+				batch, err := store.GetSitesOverviewStats(ctx, ids, start, end)
+				if err == nil {
+					for i, idx := range indexes {
+						output[idx] = *batch[ids[i]]
+					}
+					continue
+				}
+			}
+			// Isolate one unavailable site without dropping a tenant's other rows.
+			for _, idx := range indexes {
+				if ctx.Err() != nil {
+					return
+				}
+				output[idx] = fetchSiteOverviewStats(ctx, store, userID, sites[idx].ID, start, end)
+			}
+		}
+	}
+	if len(groups) < 2 {
+		for store := range groups {
+			read(store)
+		}
+		return ctx.Err() == nil
+	}
+	const maxOverviewWorkers = 4
+	jobs := make(chan *database.Store, len(groups))
+	for store := range groups {
+		jobs <- store
+	}
+	close(jobs)
+	var wg sync.WaitGroup
+	for range min(len(groups), maxOverviewWorkers) {
+		wg.Go(func() {
+			for store := range jobs {
+				read(store)
+			}
+		})
+	}
+	wg.Wait()
+	return ctx.Err() == nil
+}
 
+func fetchSiteOverviewStats(ctx context.Context, analyticsStore *database.Store, userID, siteID uuid.UUID, start, end time.Time) api.SiteOverviewStats {
 	stats, err := analyticsStore.GetSiteOverviewStats(ctx, api.AnalyticsParams{
 		SiteID: siteID,
 		UserID: userID,

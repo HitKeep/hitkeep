@@ -5,7 +5,18 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+
+	"github.com/duckdb/duckdb-go/v2"
+	"github.com/google/uuid"
 )
+
+func duckDBUUIDs(ids []uuid.UUID) []duckdb.UUID {
+	values := make([]duckdb.UUID, len(ids))
+	for i, id := range ids {
+		values[i] = duckdb.UUID(id)
+	}
+	return values
+}
 
 type sqlExecContext interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
