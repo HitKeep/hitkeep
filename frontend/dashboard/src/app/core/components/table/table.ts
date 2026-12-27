@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, Directive, OnInit, TemplateRef, computed, contentChildren, inject, input, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Directive, ElementRef, OnInit, TemplateRef, afterRenderEffect, computed, contentChildren, inject, input, output, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
@@ -40,7 +40,7 @@ export type AppTableSlotName = 'toolbar' | 'actions' | 'expanded' | 'mobileRow';
 @Directive({ selector: 'ng-template[appTableSlot]' })
 export class AppTableSlot {
     readonly name = input.required<AppTableSlotName>({ alias: 'appTableSlot' });
-    readonly template = inject<TemplateRef<{ $implicit: unknown }>>(TemplateRef);
+    readonly template = inject<TemplateRef<{ $implicit: unknown; actionLabel?: string }>>(TemplateRef);
 }
 
 const STORAGE_PREFIX = 'hitkeep.table.v1.';
@@ -84,13 +84,15 @@ type Row = Record<string, unknown>;
 export class AppTable<T = Row> implements OnInit {
     private readonly transloco = inject(TranslocoService);
     private readonly embed = inject(EmbedService);
+    private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
     readonly value = input.required<readonly T[]>();
     readonly columns = input.required<readonly AppTableColumn<T>[]>();
     readonly stateKey = input.required<string>();
     readonly dataKey = input('id');
     readonly loading = input(false);
-    readonly ariaLabelKey = input<string>();
+    readonly ariaLabelKey = input.required<string>();
+    readonly ariaLabelParams = input<Record<string, string>>({});
     readonly defaultSort = input<SortMeta>();
     readonly defaultGroupBy = input<string | null>(null);
     readonly rowActions = input<(row: T) => readonly TableRowActionItem[]>();
@@ -145,6 +147,67 @@ export class AppTable<T = Row> implements OnInit {
     private readonly collapsedGroups = signal<ReadonlySet<string>>(new Set());
     private readonly filterTick = signal(0);
     private readonly translation = toSignal(this.transloco.selectTranslation());
+    protected readonly tableLabel = computed(() => {
+        this.translation();
+        return this.transloco.translate<string>(this.ariaLabelKey(), this.ariaLabelParams());
+    });
+
+    protected rowActionLabel(row: T, index: number): string {
+        const primary = this.columns()[0];
+        const name = primary && this.resolve(row, primary.field);
+        const label = typeof name === 'string' && name.trim() ? name : this.transloco.translate('table.rowNumber', { number: index + 1 });
+        return this.transloco.translate('table.rowActions', { row: label, table: this.tableLabel() });
+    }
+
+    private focusedAction?: { button: HTMLButtonElement; index: number; selector: string };
+
+    protected rememberAction(event: FocusEvent): void {
+        const target = event.target;
+        if (!(target instanceof HTMLButtonElement) || !target.closest('app-table-row-actions')) {
+            this.focusedAction = undefined;
+            return;
+        }
+        const selector = target.closest('.app-table__card') ? '.app-table__card app-table-row-actions button' : '.app-table__actions app-table-row-actions button';
+        const buttons = this.host.nativeElement.querySelectorAll<HTMLButtonElement>(selector);
+        this.focusedAction = { button: target, index: Array.from(buttons).indexOf(target), selector };
+    }
+
+    // Deleting the active row leaves focus on the document. Preserve the
+    // rendered sort/filter order and never pull focus out of another control.
+    private readonly restoreDeletedAction = afterRenderEffect((onCleanup) => {
+        this.value();
+        if (this.loading()) return;
+        const action = this.focusedAction;
+        if (!action || action.button.isConnected) return;
+        const host = this.host.nativeElement;
+        const doc = host.ownerDocument;
+        const restore = () => {
+            if (this.focusedAction !== action) return;
+            this.focusedAction = undefined;
+            if (doc.activeElement !== doc.body) return;
+            const buttons = Array.from(host.querySelectorAll<HTMLButtonElement>(action.selector));
+            const next =
+                buttons.slice(action.index).find((button) => !button.disabled) ??
+                buttons
+                    .slice(0, action.index)
+                    .reverse()
+                    .find((button) => !button.disabled) ??
+                host.querySelector<HTMLElement>('.app-table__search input, [data-testid="table-reset"] button');
+            next?.focus();
+        };
+
+        // A fast delete can finish while the confirmation still owns focus.
+        // Wait for its actual removal, including when the whole mask is removed.
+        const dialog = doc.activeElement?.closest('[role="alertdialog"]');
+        if (!dialog) return restore();
+        const observer = new MutationObserver(() => {
+            if (dialog.isConnected) return;
+            observer.disconnect();
+            restore();
+        });
+        observer.observe(doc.body, { childList: true, subtree: true });
+        onCleanup(() => observer.disconnect());
+    });
 
     /** Placeholder rows render as skeletons until the first load completes. */
     protected readonly skeleton = computed(() => this.loading() && this.value().length === 0);
@@ -467,7 +530,7 @@ export class AppTable<T = Row> implements OnInit {
         return localeForLanguage(this.transloco.getActiveLang());
     }
 
-    private slot(name: AppTableSlotName): TemplateRef<{ $implicit: unknown }> | null {
+    private slot(name: AppTableSlotName): AppTableSlot['template'] | null {
         return this.slots().find((slot) => slot.name() === name)?.template ?? null;
     }
 

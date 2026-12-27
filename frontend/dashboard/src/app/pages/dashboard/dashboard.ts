@@ -293,7 +293,8 @@ export class Dashboard {
         const siteDomain = this.siteDomain();
         const preset = this.reportRange.selectedRange().value;
         const period = this.liveMonitor() ? this.seriesRange() : preset === 'custom' ? this.reportRange.currentDateRange() : { range: preset };
-        const detailParams = { ...period, filter: this.activeFilters().map(encodeFilter) };
+        const launch = this.embed.isEmbedMode() ? this.route.snapshot.queryParamMap.get('launch') : null;
+        const detailParams = { ...period, filter: this.activeFilters().map(encodeFilter), launch };
         const groups: MetricCardGroupTab<DashboardMetricAction>[] = this.statsFailed()
             ? []
             : [
@@ -494,7 +495,7 @@ export class Dashboard {
                                       name: goal.name,
                                       value: goal.conversions,
                                       shareLabel: `${this.localeService.localizeNumber(goal.conversion_rate, 'decimal', undefined, { maximumFractionDigits: 1 })}%`,
-                                      detailsHref: this.router.serializeUrl(this.router.createUrlTree(['/goals'], { queryParams: { goal: goal.goal_id, ...detailParams } })),
+                                      detailsHref: this.router.serializeUrl(this.router.createUrlTree(['goals'], { relativeTo: this.route.parent, queryParams: { goal: goal.goal_id, ...detailParams } })),
                                       detailsAriaLabel: this.transloco.translate('goals.list.detailsAria', { name: goal.name })
                                   })) ?? [],
                               linkMode: 'details',
@@ -514,7 +515,7 @@ export class Dashboard {
                                       name: funnel.name,
                                       value: funnel.steps.length,
                                       valueLabel: this.transloco.translate('funnels.list.stepsCount', { count: funnel.steps.length }),
-                                      detailsHref: this.router.serializeUrl(this.router.createUrlTree(['/funnels'], { queryParams: { funnel: funnel.id, ...detailParams } })),
+                                      detailsHref: this.router.serializeUrl(this.router.createUrlTree(['funnels'], { relativeTo: this.route.parent, queryParams: { funnel: funnel.id, ...detailParams } })),
                                       detailsAriaLabel: this.transloco.translate('funnels.list.detailsAria', { name: funnel.name })
                                   })) ?? [],
                               linkMode: 'details',

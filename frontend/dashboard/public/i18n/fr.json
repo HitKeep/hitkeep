@@ -5198,6 +5198,13 @@
         }
     },
     "table": {
+        "searchLabel": "Rechercher dans « {{table}} »",
+        "rowActions": "Autres actions pour {{row}} dans « {{table}} »",
+        "rowNumber": "Ligne {{number}}",
+        "metricDetails": "Détails de {{metric}}",
+        "shareLinks": "Liens de partage du tableau de bord",
+        "siteMembers": "Membres du site",
+        "auditLog": "Journal d’audit",
         "pageReport": "{first}–{last} sur {totalRecords}",
         "searchChip": "Recherche : {{value}}",
         "groupBy": "Grouper par",

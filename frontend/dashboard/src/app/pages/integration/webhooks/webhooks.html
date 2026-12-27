@@ -129,6 +129,8 @@
         [value]="deliveries()"
         [columns]="deliveryColumns"
         stateKey="webhook-deliveries"
+        ariaLabelKey="integration.webhooks.deliveries.title"
+        [ariaLabelParams]="{ name: selected.name }"
         [loading]="deliveryLoading()"
         [defaultSort]="{ field: 'created_at', order: -1 }"
         emptyTextKey="integration.webhooks.deliveries.empty"

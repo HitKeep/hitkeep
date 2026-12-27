@@ -153,6 +153,7 @@ describe('SettingsAPIClients', () => {
                                 editor: 'Editor',
                                 viewer: 'Viewer'
                             },
+                            table: { rowActions: 'More actions for {{row}} in {{table}}' },
                             common: {
                                 copyLink: 'Copy',
                                 copyControl: {
@@ -507,8 +508,9 @@ describe('SettingsAPIClients', () => {
         component['clients'].set([defaultClient]);
         fixture.detectChanges();
 
-        const triggers = fixture.nativeElement.querySelectorAll('button[aria-label="More actions"]');
+        const triggers = fixture.nativeElement.querySelectorAll('app-table-row-actions button');
         expect(triggers.length).toBe(1);
+        expect(triggers[0].getAttribute('aria-label')).toContain(defaultClient.name);
 
         triggers[0].click();
         fixture.detectChanges();

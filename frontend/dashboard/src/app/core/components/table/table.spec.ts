@@ -41,7 +41,7 @@ const COLUMNS: AppTableColumn<Hook>[] = [
 @Component({
     imports: [AppTable, AppTableCell],
     template: `
-        <app-table [value]="rows()" [columns]="columns" stateKey="spec" [rowActions]="actions" [defaultSort]="{ field: 'name', order: 1 }" [loading]="loading()">
+        <app-table [value]="rows()" [columns]="columns" stateKey="spec" ariaLabelKey="hooks" [rowActions]="actions" [rowActionsLoading]="actionLoading" [defaultSort]="{ field: 'name', order: 1 }" [loading]="loading()">
             <ng-template appTableCell="events" let-row>
                 <span class="events-cell">{{ row.events.length }}</span>
             </ng-template>
@@ -52,6 +52,8 @@ class Host {
     readonly rows = signal<Hook[]>(ROWS.map((row) => ({ ...row })));
     readonly loading = signal(false);
     readonly columns = COLUMNS;
+    readonly busyID = signal('');
+    readonly actionLoading = (row: Hook) => this.busyID() === row.id;
     readonly actions = () => [{ label: 'Edit' }];
 }
 
@@ -71,7 +73,17 @@ describe('AppTable', () => {
                             cols: { name: 'Name', status: 'Status', attempts: 'Attempts', events: 'Events' },
                             status: { active: 'Active', paused: 'Paused', hit: 'Hit' },
                             common: { searchPlaceholder: 'Search', columns: { actions: 'Actions' }, actions: { exportCsv: 'Export CSV', more: 'More' } },
-                            table: { total: 'Total', searchChip: 'Search: {{value}}', groupCount: '{{count}} rows', noResults: 'No matches', empty: 'Nothing yet', clearFilters: 'Clear filters' }
+                            hooks: 'Webhooks',
+                            table: {
+                                searchLabel: 'Search {{table}}',
+                                rowActions: 'More actions for {{row}} in {{table}}',
+                                total: 'Total',
+                                searchChip: 'Search: {{value}}',
+                                groupCount: '{{count}} rows',
+                                noResults: 'No matches',
+                                empty: 'Nothing yet',
+                                clearFilters: 'Clear filters'
+                            }
                         }
                     },
                     translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
@@ -140,6 +152,63 @@ describe('AppTable', () => {
         await settle();
         expect(names()).toEqual(['Beta']);
         expect(JSON.parse(localStorage.getItem('hitkeep.table.v1.spec.view')!).groupBy).toBe('status');
+    });
+
+    it('returns focus to the next visible row after deletion and the search field when empty', async () => {
+        const root = fixture.nativeElement as HTMLElement;
+        const menu = (id: string) => root.querySelector<HTMLButtonElement>(`[data-row-key="${id}"] app-table-row-actions button`)!;
+        expect(root.querySelector('[role="region"]')?.getAttribute('aria-label')).toBe('Webhooks');
+        expect(menu('1').getAttribute('aria-label')).toBe('More actions for Alpha in Webhooks');
+        menu('1').focus();
+        fixture.componentInstance.rows.update((rows) => rows.filter((row) => row.id !== '1'));
+        await settle();
+        expect(document.activeElement).toBe(menu('2'));
+        fixture.componentInstance.rows.set([]);
+        await settle();
+        expect(document.activeElement).toBe(root.querySelector('[aria-label="Search Webhooks"]'));
+    });
+
+    it('focuses the next row after deleting a row below a busy action', async () => {
+        const root = fixture.nativeElement as HTMLElement;
+        const menu = (id: string) => root.querySelector<HTMLButtonElement>(`[data-row-key="${id}"] app-table-row-actions button`)!;
+        const host = fixture.componentInstance;
+        host.busyID.set('3');
+        host.rows.update((rows) => [...rows, { ...rows[0], id: '4', name: 'Charlie' }]);
+        await settle();
+        expect(names()).toEqual(['=Gamma', 'Alpha', 'Beta', 'Charlie']);
+        expect(menu('3').disabled).toBe(true);
+        menu('1').focus();
+        host.rows.update((rows) => rows.filter((row) => row.id !== '1'));
+        await settle();
+
+        expect(document.activeElement).toBe(menu('2'));
+    });
+
+    it.each([false, true])('waits for the confirmation to close after a fast delete (focus moved away: %s)', async (movedAway) => {
+        const root = fixture.nativeElement as HTMLElement;
+        const menu = (id: string) => root.querySelector<HTMLButtonElement>(`[data-row-key="${id}"] app-table-row-actions button`)!;
+        const mask = document.createElement('div');
+        const dialog = document.createElement('div');
+        dialog.setAttribute('role', 'alertdialog');
+        const confirm = document.createElement('button');
+        const outside = document.createElement('button');
+        dialog.append(confirm);
+        mask.append(dialog);
+        document.body.append(mask, outside);
+        try {
+            menu('1').focus();
+            confirm.focus();
+            fixture.componentInstance.rows.update((rows) => rows.filter((row) => row.id !== '1'));
+            await settle();
+            expect(document.activeElement).toBe(confirm);
+            if (movedAway) outside.focus();
+            mask.remove();
+            await settle();
+            expect(document.activeElement).toBe(movedAway ? outside : menu('2'));
+        } finally {
+            mask.remove();
+            outside.remove();
+        }
     });
 
     it('keeps rendered rows when callers rebuild row objects with the same keys', async () => {

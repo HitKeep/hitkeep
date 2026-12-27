@@ -14,7 +14,8 @@ describe('TrafficRecordsCard', () => {
             imports: [
                 TrafficRecordsCard,
                 TranslocoTestingModule.forRoot({
-                    langs: { en: {} },
+                    langs: { en: { table: { searchLabel: 'Search {{table}}' }, dashboard: { rawHitsTitle: 'Latest hits' }, goals: { traffic: { title: 'Goal traffic' } } } },
+                    preloadLangs: true,
                     translocoConfig: { availableLangs: ['en'], defaultLang: 'en' }
                 })
             ],
@@ -202,7 +203,11 @@ describe('TrafficRecordsCard', () => {
         fixture.componentRef.setInput('enabled', true);
         fixture.detectChanges();
 
-        expect((fixture.nativeElement as HTMLElement).querySelector('input')?.getAttribute('aria-label')).toBe('common.searchPlaceholder');
+        const searchName = () => (fixture.nativeElement as HTMLElement).querySelector('input')?.getAttribute('aria-label');
+        expect(searchName()).toBe('Search Latest hits');
+        fixture.componentRef.setInput('titleKey', 'goals.traffic.title');
+        fixture.detectChanges();
+        expect(searchName()).toBe('Search Goal traffic');
     });
 
     it('keeps public-share exports on the share endpoint with the funnel union', () => {

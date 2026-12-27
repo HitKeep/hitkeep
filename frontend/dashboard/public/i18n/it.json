@@ -5198,6 +5198,13 @@
         }
     },
     "table": {
+        "searchLabel": "Cerca in {{table}}",
+        "rowActions": "Altre azioni per {{row}} in {{table}}",
+        "rowNumber": "Riga {{number}}",
+        "metricDetails": "Dettagli di {{metric}}",
+        "shareLinks": "Link di condivisione della dashboard",
+        "siteMembers": "Membri del sito",
+        "auditLog": "Registro di controllo",
         "pageReport": "{first}–{last} di {totalRecords}",
         "searchChip": "Ricerca: {{value}}",
         "groupBy": "Raggruppa per",

@@ -5198,6 +5198,13 @@
         }
     },
     "table": {
+        "searchLabel": "Zoeken in {{table}}",
+        "rowActions": "Meer acties voor {{row}} in {{table}}",
+        "rowNumber": "Rij {{number}}",
+        "metricDetails": "Details voor {{metric}}",
+        "shareLinks": "Deellinks voor het dashboard",
+        "siteMembers": "Siteleden",
+        "auditLog": "Auditlogboek",
         "pageReport": "{first}–{last} van {totalRecords}",
         "searchChip": "Zoeken: {{value}}",
         "groupBy": "Groeperen op",

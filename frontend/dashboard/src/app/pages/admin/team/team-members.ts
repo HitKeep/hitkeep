@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { booleanAttribute, ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { booleanAttribute, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -22,7 +22,7 @@ import { InputTextModule } from '@openng/optimus-ui/inputtext';
 import { MessageModule } from '@openng/optimus-ui/message';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { TagModule } from '@openng/optimus-ui/tag';
-import { finalize, forkJoin } from 'rxjs';
+import { catchError, EMPTY, filter, finalize, forkJoin, Observable, of, Subscription, throwError } from 'rxjs';
 
 interface TeamRoleOption {
     label: string;
@@ -85,6 +85,9 @@ export class TeamMembersPage {
         }));
     });
 
+    private readonly destroyRef = inject(DestroyRef);
+    private teamRead?: Subscription;
+    private memberTeam?: { id: string };
     private readonly roleControls = new Map<string, FormControl<TeamRole>>();
     private readonly inviteFormModel = signal({
         email: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.email, Validators.maxLength(320)] }),
@@ -93,14 +96,24 @@ export class TeamMembersPage {
     protected readonly inviteForm = compatForm(this.inviteFormModel);
 
     constructor() {
-        effect(() => {
+        effect((onCleanup) => {
+            onCleanup(() => this.teamRead?.unsubscribe());
             const team = this.team();
-            if (!team?.id) {
+            if (this.memberTeam?.id !== team?.id) {
+                if (this.memberTeam) this.resetInviteForm();
+                this.memberTeam = team ? { id: team.id } : undefined;
                 this.members.set([]);
                 this.pendingInvites.set([]);
-                return;
+                this.roleControls.clear();
+                this.successKey.set(null);
+                this.errorKey.set(null);
+                this.updatingUserIDs.set({});
+                this.inviteActionIDs.set({});
+                this.removingUserID.set(null);
+                this.transferringUserID.set(null);
+                this.isInviting.set(false);
             }
-            this.loadTeamState(team.id);
+            if (team?.id) this.loadTeamState(team.id);
         });
 
         effect(() => {
@@ -159,7 +172,7 @@ export class TeamMembersPage {
 
         this.teamService
             .upsertTeamMember(teamID, { email, role })
-            .pipe(finalize(() => this.isInviting.set(false)))
+            .pipe(this.forCurrentTeam(() => this.isInviting.set(false)))
             .subscribe({
                 next: (response) => {
                     this.closeInviteDialog();
@@ -219,6 +232,7 @@ export class TeamMembersPage {
         if (!this.canRemoveMember(member)) return;
 
         this.confirmationService.confirm({
+            header: this.transloco.translate('teams.management.removeAction'),
             message: this.transloco.translate('teams.management.confirmRemove', { email: member.email }),
             icon: 'pi pi-exclamation-triangle',
             rejectButtonProps: dialogCancelButton(this.transloco.translate('common.actions.cancel')),
@@ -279,7 +293,7 @@ export class TeamMembersPage {
 
         this.teamService
             .upsertTeamMember(teamID, { email: member.email, role })
-            .pipe(finalize(() => this.setRoleUpdateState(member.user_id, false)))
+            .pipe(this.forCurrentTeam(() => this.setRoleUpdateState(member.user_id, false)))
             .subscribe({
                 next: () => {
                     this.successKey.set('teams.management.status.roleUpdated');
@@ -334,6 +348,7 @@ export class TeamMembersPage {
 
     protected confirmResendInvite(invite: TeamInvite) {
         this.confirmationService.confirm({
+            header: this.transloco.translate('teams.management.resendAction'),
             message: this.transloco.translate('teams.management.confirmResendInvite', { email: invite.email }),
             icon: 'pi pi-envelope',
             rejectButtonProps: dialogCancelButton(this.transloco.translate('common.actions.cancel')),
@@ -344,6 +359,7 @@ export class TeamMembersPage {
 
     protected confirmRevokeInvite(invite: TeamInvite) {
         this.confirmationService.confirm({
+            header: this.transloco.translate('teams.management.revokeInviteAction'),
             message: this.transloco.translate('teams.management.confirmRevokeInvite', { email: invite.email }),
             icon: 'pi pi-exclamation-triangle',
             rejectButtonProps: dialogCancelButton(this.transloco.translate('common.actions.cancel')),
@@ -355,6 +371,7 @@ export class TeamMembersPage {
     protected confirmTransferOwnership(member: TeamMember) {
         if (!this.canTransferMember(member)) return;
         this.confirmationService.confirm({
+            header: this.transloco.translate('teams.management.transferOwnershipAction'),
             message: this.transloco.translate('teams.management.confirmTransferOwnership', { email: member.email }),
             icon: 'pi pi-shield',
             rejectButtonProps: dialogCancelButton(this.transloco.translate('common.actions.cancel')),
@@ -371,35 +388,36 @@ export class TeamMembersPage {
         return this.roleLabel(role);
     }
 
+    // Let a submitted write finish, but keep its result and cleanup on the team that started it.
+    private forCurrentTeam(finish: () => void) {
+        const team = this.memberTeam;
+        const current = () => !this.destroyRef.destroyed && !!team && team === this.memberTeam && team.id === this.team()?.id;
+        return <T>(action: Observable<T>) =>
+            action.pipe(
+                filter(current),
+                catchError((error: unknown) => (current() ? throwError(() => error) : EMPTY)),
+                finalize(() => {
+                    if (current()) finish();
+                })
+            );
+    }
+
     private loadTeamState(teamID: string) {
+        if (this.destroyRef.destroyed || this.team()?.id !== teamID) return;
+        this.teamRead?.unsubscribe();
         this.errorKey.set(null);
         this.isLoading.set(true);
-        if (this.canManageMembers()) {
-            forkJoin({
-                members: this.teamService.listTeamMembers(teamID),
-                invites: this.teamService.listTeamInvites(teamID)
-            })
-                .pipe(finalize(() => this.isLoading.set(false)))
-                .subscribe({
-                    next: ({ members, invites }) => {
-                        this.members.set(members);
-                        this.pendingInvites.set(invites);
-                        this.syncRoleControls(members);
-                    },
-                    error: (error: unknown) => {
-                        this.errorKey.set(this.resolveErrorKey(error, 'teams.management.errors.loadFailed'));
-                    }
-                });
-            return;
-        }
-
-        this.teamService
-            .listTeamMembers(teamID)
+        const manage = this.canManageMembers();
+        if (!manage) this.pendingInvites.set([]);
+        this.teamRead = forkJoin({
+            members: this.teamService.listTeamMembers(teamID),
+            invites: manage ? this.teamService.listTeamInvites(teamID) : of([])
+        })
             .pipe(finalize(() => this.isLoading.set(false)))
             .subscribe({
-                next: (members) => {
+                next: ({ members, invites }) => {
                     this.members.set(members);
-                    this.pendingInvites.set([]);
+                    this.pendingInvites.set(invites);
                     this.syncRoleControls(members);
                 },
                 error: (error: unknown) => {
@@ -419,7 +437,7 @@ export class TeamMembersPage {
         this.teamService
             .removeTeamMember(teamID, member.user_id)
             .pipe(
-                finalize(() => {
+                this.forCurrentTeam(() => {
                     this.removingUserID.set(null);
                     this.setRoleControlDisabled(member.user_id, false);
                 })
@@ -429,6 +447,7 @@ export class TeamMembersPage {
                     this.members.update((current) => current.filter((entry) => entry.user_id !== member.user_id));
                     this.roleControls.delete(member.user_id);
                     this.successKey.set('teams.management.status.memberRemoved');
+                    if (this.teamRead && !this.teamRead.closed) this.loadTeamState(teamID);
                 },
                 error: (error: unknown) => {
                     this.errorKey.set(this.resolveErrorKey(error, 'teams.management.errors.removeFailed'));
@@ -452,7 +471,7 @@ export class TeamMembersPage {
         this.successKey.set(null);
         this.teamService
             .resendTeamInvite(teamID, invite.id)
-            .pipe(finalize(() => this.setInviteActionState(invite.id, false)))
+            .pipe(this.forCurrentTeam(() => this.setInviteActionState(invite.id, false)))
             .subscribe({
                 next: () => {
                     this.successKey.set('teams.management.status.inviteResent');
@@ -473,11 +492,12 @@ export class TeamMembersPage {
         this.successKey.set(null);
         this.teamService
             .revokeTeamInvite(teamID, invite.id)
-            .pipe(finalize(() => this.setInviteActionState(invite.id, false)))
+            .pipe(this.forCurrentTeam(() => this.setInviteActionState(invite.id, false)))
             .subscribe({
                 next: () => {
                     this.pendingInvites.update((current) => current.filter((entry) => entry.id !== invite.id));
                     this.successKey.set('teams.management.status.inviteRevoked');
+                    if (this.teamRead && !this.teamRead.closed) this.loadTeamState(teamID);
                 },
                 error: (error: unknown) => {
                     this.errorKey.set(this.resolveErrorKey(error, 'teams.management.errors.inviteRevokeFailed'));
@@ -494,7 +514,7 @@ export class TeamMembersPage {
         this.successKey.set(null);
         this.teamService
             .transferTeamOwnership(teamID, member.user_id)
-            .pipe(finalize(() => this.transferringUserID.set(null)))
+            .pipe(this.forCurrentTeam(() => this.transferringUserID.set(null)))
             .subscribe({
                 next: () => {
                     this.successKey.set('teams.management.status.ownershipTransferred');

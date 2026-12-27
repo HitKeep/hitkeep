@@ -42,7 +42,7 @@
         [title]="confirmTitleKey() | transloco"
         [visible]="confirmDialogVisible()"
         [busy]="isBusy()"
-        role="alertdialog"
+        [role]="'alertdialog'"
         [secondaryLabel]="'common.actions.cancel' | transloco"
         [primaryLabel]="confirmActionKey() | transloco"
         primarySeverity="danger"

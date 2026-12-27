@@ -4,6 +4,7 @@ import { FetchBackend, HttpBackend, HttpResponse, provideHttpClient, withInterce
 import { HttpTestingController, provideHttpClientTesting, type TestRequest } from '@angular/common/http/testing';
 import { inject } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { EMPTY, ReplaySubject, Subject, of, throwError } from 'rxjs';
@@ -17,6 +18,8 @@ import { formatCompactComparisonPeriod } from '@core/analytics/comparison-period
 import { HitService } from '@features/hits/services/hit.service';
 import { TrafficRecordsCard } from '@features/hits/components/traffic-records-card';
 import { PermissionService } from '@services/permission.service';
+import { EmbedService } from '@services/embed.service';
+import { ShareService } from '@services/share.service';
 import { TeamService } from '@services/team.service';
 import { OnboardingService } from '@services/onboarding.service';
 import { RealtimeEvent, RealtimeService } from '@services/realtime.service';
@@ -237,6 +240,35 @@ describe('Dashboard', () => {
         expect(links()).toEqual([
             { goal: 'goal-1', filter: 'path:/offers', range: '7d' },
             { funnel: 'funnel-1', filter: 'path:/offers', range: '7d' }
+        ]);
+    });
+
+    it.each(['share', 'embed'])('keeps the conversion links in the read-only %s dashboard', async (mode) => {
+        fixture.destroy();
+        const router = TestBed.inject(Router);
+        const embedded = mode === 'embed';
+        const prefix = embedded ? '/embed/site-1' : '/share/public-example';
+        router.resetConfig([{ path: embedded ? 'embed/:siteId' : 'share/:token', children: [{ path: 'dashboard', component: Dashboard }] }]);
+        if (embedded) vi.spyOn(TestBed.inject(EmbedService), 'isEmbedMode').mockReturnValue(true);
+        else TestBed.inject(ShareService).setToken('public-example');
+        vi.spyOn(TestBed.inject(HitService), 'loadHits').mockImplementation(() => undefined);
+        const stats = emptySiteStats({
+            goals: [{ goal_id: 'goal-1', name: 'Signup', conversions: 4, conversion_rate: 20 }],
+            funnels: [{ id: 'funnel-1', site_id: 'site-1', name: 'Checkout', steps: [], created_at: '2026-01-01T00:00:00Z' }]
+        });
+        vi.mocked(TestBed.inject(StatsService).fetchStats).mockReturnValue(of(stats));
+        TestBed.inject(SiteService).activeSite.set({ id: 'site-1', user_id: 'user-1', domain: 'example.com', created_at: '2026-01-01T00:00:00Z' });
+        const harness = await RouterTestingHarness.create();
+        const page = await harness.navigateByUrl(`${prefix}/dashboard?range=7d&filter=path:%2Foffers&launch=example&unused=drop`, Dashboard);
+        const zoom = { from: '2026-10-25T00:30:00.123Z', to: '2026-10-25T01:30:00.123Z' };
+        page['reportRange'].zoom(zoom);
+        await harness.fixture.whenStable();
+        const cards = page['metricCardTabs']().find((tab) => tab.id === 'conversions')!.cards;
+        const params = { ...zoom, filter: 'path:/offers', ...(embedded ? { launch: 'example' } : {}) };
+        expect(cards.map((card) => card.actionId)).toEqual([undefined, undefined]);
+        expect(cards.map((card) => router.parseUrl(card.data![0].detailsHref!).toString())).toEqual([
+            router.createUrlTree([`${prefix}/goals`], { queryParams: { goal: 'goal-1', ...params } }).toString(),
+            router.createUrlTree([`${prefix}/funnels`], { queryParams: { funnel: 'funnel-1', ...params } }).toString()
         ]);
     });
 

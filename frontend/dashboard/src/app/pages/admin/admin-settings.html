@@ -34,6 +34,7 @@
                             [value]="users()"
                             [columns]="userColumns()"
                             stateKey="admin-users"
+                            ariaLabelKey="admin.users.title"
                             [loading]="isLoading()"
                             [defaultSort]="{ field: 'created_at', order: -1 }"
                             [rowActions]="userActions"
@@ -79,6 +80,7 @@
                             [value]="siteRows()"
                             [columns]="siteColumns"
                             stateKey="admin-sites"
+                            ariaLabelKey="admin.sites.title"
                             [loading]="isLoadingSites()"
                             [defaultSort]="{ field: 'created_at', order: -1 }"
                             [rowActions]="siteActions"
@@ -102,6 +104,7 @@
                             [value]="teamRows()"
                             [columns]="teamColumns"
                             stateKey="admin-teams"
+                            ariaLabelKey="admin.teams.title"
                             [loading]="isLoadingTeams()"
                             [defaultSort]="{ field: 'created_at', order: -1 }"
                             [rowActions]="teamActions"
@@ -546,7 +549,7 @@
                             } @if (isLoadingCaches() && !systemCaches()) {
                             <div class="admin-loading"><i class="pi pi-spin pi-spinner" aria-hidden="true"></i>{{ "common.loading" | transloco }}</div>
                             } @else {
-                            <app-table [value]="cacheRows()" [columns]="cacheColumns" stateKey="admin-caches" dataKey="name" exportFilename="caches" data-testid="admin-caches-table">
+                            <app-table ariaLabelKey="admin.system.caches.title" [value]="cacheRows()" [columns]="cacheColumns" stateKey="admin-caches" dataKey="name" exportFilename="caches" data-testid="admin-caches-table">
                                 <ng-template appTableCell="pressure" let-row>{{ row.pressure }}%</ng-template>
                             </app-table>
                             }
@@ -986,6 +989,7 @@
                             [value]="activationRows()"
                             [columns]="activationColumns"
                             stateKey="admin-tracking-health"
+                            ariaLabelKey="admin.system.activation.title"
                             dataKey="site_id"
                             [loading]="isLoadingActivation()"
                             [defaultSort]="{ field: 'hits_last_7d', order: -1 }"

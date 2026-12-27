@@ -157,6 +157,7 @@
             [value]="exclusionRows()"
             [columns]="exclusionColumns()"
             [stateKey]="tableKey()"
+            [ariaLabelKey]="scope().kind === 'site' ? 'sites.settings.tabs.filtering' : prefix() + '.title'"
             [searchFields]="['scope_label', 'country_name', 'search_value']"
             [defaultSort]="{ field: 'created_at', order: -1 }"
             defaultGroupBy="type_label"
@@ -181,11 +182,11 @@
                 <code class="break-all">{{ rule.value_label }}</code>
                 }
             </ng-template>
-            <ng-template appTableSlot="actions" let-rule>
+            <ng-template appTableSlot="actions" let-rule let-actionLabel="actionLabel">
                 @if (rule.inherited) {
                 <span class="text-xs text-[var(--p-text-muted-color)]">{{ prefix() + '.inheritedReadOnly' | transloco }}</span>
                 } @else {
-                <app-table-row-actions [items]="ruleActions(rule)" [loading]="deletingRuleID() === rule.id" />
+                <app-table-row-actions [ariaLabel]="actionLabel" [items]="ruleActions(rule)" [loading]="deletingRuleID() === rule.id" />
                 }
             </ng-template>
         </app-table>
