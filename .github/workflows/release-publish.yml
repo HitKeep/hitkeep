@@ -57,8 +57,10 @@ jobs:
           set -euo pipefail
           [[ "$SOURCE_RUN_ID" =~ ^[1-9][0-9]*$ && "$SOURCE_RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
           if [[ "$AUTOMATIC" == true ]]; then
-            if ! gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100" \
-              --jq 'any(.artifacts[]; .name | startswith("release-candidate-"))' | grep -qx true; then
+            present="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100" \
+              --jq 'any(.artifacts[]; .name | startswith("release-candidate-"))')"
+            [[ "$present" == true || "$present" == false ]] || { echo 'Unexpected candidate lookup result.' >&2; exit 1; }
+            if [[ "$present" == false ]]; then
               echo "release-please-only run: no candidate"
               echo "has_candidate=false" >> "$GITHUB_OUTPUT"
               exit 0
@@ -75,13 +77,10 @@ jobs:
         id: verify
         env:
           GH_TOKEN: ${{ github.token }}
-          AUTOMATIC: ${{ github.event_name == 'workflow_run' }}
         shell: bash
         run: |
           set -euo pipefail
-          flags=(--manifest-only)
-          if [[ "$AUTOMATIC" == true ]]; then flags+=(--automatic); fi
-          python3 scripts/release/candidate.py verify --run-id "$SOURCE_RUN_ID" --attempt "$SOURCE_RUN_ATTEMPT" --directory verified "${flags[@]}"
+          python3 scripts/release/candidate.py verify --manifest-only --run-id "$SOURCE_RUN_ID" --attempt "$SOURCE_RUN_ATTEMPT" --directory verified
 
   github:
     needs: verify
