@@ -234,6 +234,48 @@ func TestBackupDisabledWhenPathEmpty(t *testing.T) {
 	w.Start(t.Context())
 }
 
+func TestBackupRefusesToPublishBehindLatestControl(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	shared := filepath.Join(root, "shared")
+	const future = "9999-01-01T000000Z"
+	for _, stamp := range []string{"2001-01-01T000000Z", future, "notes"} {
+		if err := os.MkdirAll(filepath.Join(shared, stamp), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	status := &database.BackupStatusTracker{}
+	status.SetConfig(true, root, 60, 1)
+	w := NewBackupWorker(newTestTenantMgr(t, newTestStore(t)), t.TempDir(), root, 60, 1, nil, status)
+	if err := w.Run(ctx); err == nil {
+		t.Fatal("reported success for a backup that would be pruned immediately")
+	}
+	got := status.Status()
+	if got.LastBackup != nil || got.LastFailedAt == nil || !strings.Contains(got.LastError, "backup_time_not_newer") {
+		t.Fatalf("unexpected backup status: %+v", got)
+	}
+	entries, err := os.ReadDir(shared)
+	if err != nil || len(entries) != 3 || entries[0].Name() != "2001-01-01T000000Z" || entries[1].Name() != future || entries[2].Name() != "notes" {
+		t.Fatalf("existing snapshots changed: %v, %v", entries, err)
+	}
+
+	// Repeat against a normal local timeline. Unrelated directories do not block backups.
+	if err := os.Rename(filepath.Join(shared, future), filepath.Join(shared, "2002-01-01T000000Z")); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	entries, err = os.ReadDir(shared)
+	if err != nil || len(entries) != 2 || !backupStamp(entries[0].Name()) || entries[1].Name() != "notes" {
+		t.Fatalf("expected a fresh backup and notes: %v, %v", entries, err)
+	}
+	if got := status.Status(); got.LastBackup == nil || got.LastError != "" {
+		t.Fatalf("backup did not recover: %+v", got)
+	}
+}
+
 func TestBackupPrunesOldLocalSnapshots(t *testing.T) {
 	root := t.TempDir()
 	dirs := []string{"shared", "tenants/" + uuid.NewString()}
