@@ -69,7 +69,7 @@ describe('SiteSelector', () => {
         expect(document.activeElement).toBe(combo);
         await userEvent.keyboard('{Enter}');
         await expect.poll(() => host.querySelector('[role="option"][aria-label="test.com"]')).toBeTruthy();
-        expect((search.element() as HTMLInputElement).value).toBe('');
+        await expect.element(search).toHaveValue('');
         expect(combo.textContent).toContain('test.com');
     });
 

@@ -705,7 +705,7 @@ describe('RangeToolbar', () => {
     });
 
     it('keeps comparison actions outside the scrolling calendar and restores focus on Apply', async () => {
-        const dates = [new Date(2026, 5, 2), new Date(2026, 5, 4)];
+        const dates = [new Date(2026, 5, 13), new Date(2026, 5, 15)];
         const change = vi.fn();
         component.comparisonChange.subscribe(change);
         fixture.componentRef.setInput('showComparison', true);
@@ -722,10 +722,10 @@ describe('RangeToolbar', () => {
         const apply = buttons[buttons.length - 1];
         await expect.poll(() => calendar.querySelector<HTMLElement>('.p-datepicker-day-selected')?.tabIndex).toBe(0);
         expect(calendar.querySelectorAll('.p-datepicker-day[tabindex="0"]')).toHaveLength(1);
-        const weeks = calendar.querySelectorAll('tbody tr');
-        const last = weeks[1].querySelector<HTMLElement>('td:last-child .p-datepicker-day')!;
-        const first = weeks[2].querySelector<HTMLElement>('td:first-child .p-datepicker-day')!;
+        const last = calendar.querySelector<HTMLElement>('td:last-child .p-datepicker-day[tabindex="0"]')!;
+        const first = last.closest('tr')!.nextElementSibling!.querySelector<HTMLElement>('td:first-child .p-datepicker-day')!;
         last.focus();
+        expect(document.activeElement).toBe(last);
         await userEvent.keyboard('{ArrowRight}');
         expect(document.activeElement).toBe(first);
         await userEvent.keyboard('{ArrowLeft}');
