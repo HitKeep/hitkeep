@@ -831,7 +831,7 @@ func openAPIV1AccountSchemas() map[string]any {
 			"type": "object",
 			"properties": map[string]any{
 				"label":        map[string]any{"type": "string"},
-				"tool_call_id": map[string]any{"type": "string", "description": "Session-local read identifier."},
+				"tool_call_id": map[string]any{"type": "string", "description": "Read identifier for one answer. Use it with run_id to distinguish reads across answers."},
 				"tool_name":    map[string]any{"type": "string"},
 				"from":         map[string]any{"type": "string"},
 				"to":           map[string]any{"type": "string"},
@@ -852,7 +852,7 @@ func openAPIV1AccountSchemas() map[string]any {
 			"type": "object",
 			"properties": map[string]any{
 				"type":      map[string]any{"type": "string", "enum": []string{"line", "bar", "table"}},
-				"source_id": map[string]any{"type": "string", "description": "The successful citation that supplied this chart."},
+				"source_id": map[string]any{"type": "string", "description": "The tool_call_id of the successful citation that supplied this chart in the same response."},
 				"title":     map[string]any{"type": "string"},
 				"x_key":     map[string]any{"type": "string"},
 				"series":    map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/AskAIChartSeries"}},
@@ -894,7 +894,7 @@ func openAPIV1AccountSchemas() map[string]any {
 				"type":           map[string]any{"type": "string", "enum": []string{"progress", "delta", "final", "error"}},
 				"status":         map[string]any{"type": "string", "description": "Read progress is tool_call_start followed by tool_call_finish or tool_call_failed."},
 				"message_key":    map[string]any{"type": "string", "description": "Dashboard i18n key for safe progress or error copy."},
-				"tool_call_id":   map[string]any{"type": "string", "description": "Session-local read identifier shared by start, finish or failure and the corresponding final result."},
+				"tool_call_id":   map[string]any{"type": "string", "description": "Read identifier shared by progress events and the final response for one question. Other questions can reuse it."},
 				"tool_name":      map[string]any{"type": "string", "description": "Safe HitKeep analytics tool identifier for progress events."},
 				"delta_markdown": map[string]any{"type": "string", "description": "Session-only markdown answer delta. Final charts, actions, and citations are returned only on final events."},
 				"response":       map[string]any{"$ref": "#/components/schemas/AskAIResponse"},
