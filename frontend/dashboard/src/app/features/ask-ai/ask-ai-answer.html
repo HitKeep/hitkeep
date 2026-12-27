@@ -10,6 +10,9 @@
             @for (chart of result.charts; track chart) {
             <div class="ai-chart" role="group" [attr.aria-label]="chart.title">
                 <h4>{{ chart.title }}</h4>
+                @if (chart.source_id && readLabels().get(chart.source_id); as source) {
+                <p class="ai-chart-source">{{ source }}</p>
+                }
                 <ng-template #dataTable>
                     @let columns = tableColumns().get(chart);
                     <div class="ai-table" role="region" tabindex="0" [attr.aria-label]="chart.title">
@@ -25,9 +28,9 @@
                                 @for (row of chart.rows; track $index) {
                                 <tr>
                                     @for (column of columns; track column.key) { @if (column.key === chart.x_key && !isTable(chart)) {
-                                    <th scope="row">{{ formatCell(row[column.key]) }}</th>
+                                    <th scope="row">{{ formatCell(row[column.key], column.key) }}</th>
                                     } @else {
-                                    <td>{{ formatCell(row[column.key]) }}</td>
+                                    <td>{{ formatCell(row[column.key], column.key) }}</td>
                                     } }
                                 </tr>
                                 }
@@ -44,7 +47,7 @@
                         echarts
                         aria-hidden="true"
                         class="ai-echarts"
-                        [options]="plot.options"
+                        [options]="legend.instance() ? plot.options : plot.initialOptions"
                         (chartInit)="legend.instance.set($event)"
                         (chartLegendSelectChanged)="legend.syncSelection($event.selected)"
                         [initOpts]="chartInitOptions"
@@ -59,11 +62,18 @@
             }
         </section>
         } @if (result.citations.length) {
-        <div class="ai-evidence" [attr.aria-label]="'askAi.citations' | transloco">
+        <div class="ai-evidence" role="group" [attr.aria-label]="'askAi.citations' | transloco">
             <i class="pi pi-link" aria-hidden="true"></i>
             <span class="ai-evidence-label">{{ 'askAi.citations' | transloco }}</span>
-            @for (citation of result.citations; track citation.tool_call_id + citation.label) {
-            <span class="ai-citation" [title]="citation.tool_call_id">{{ citationLabel(citation) }}</span>
+            @for (citation of result.citations; track citation.tool_call_id) {
+            <span class="ai-citation">{{ readLabels().get(citation.tool_call_id) }}</span>
+            }
+        </div>
+        } @if (result.failed_reads?.length) {
+        <div class="ai-read-failures" role="status">
+            <strong>{{ 'askAi.progress.readFailed' | transloco }}</strong>
+            @for (read of result.failed_reads; track read.tool_call_id) {
+            <span>{{ readLabels().get(read.tool_call_id) }}</span>
             }
         </div>
         } @if (result.actions.length) {

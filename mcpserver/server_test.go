@@ -2392,18 +2392,19 @@ func TestMCPEventInspectionSiteJourney(t *testing.T) {
 func TestBreakdownMoverCoverageAcrossMCPAndGoAI(t *testing.T) {
 	store, site, token := setupMCPStore(t)
 	// 497 common values, two tied movers, and two values trading places
-	// across the scan boundary. The last day has exactly 500 values.
+	// across the scan boundary. The last two days have exactly 500 values.
 	if err := store.Exec(t.Context(), `
 		INSERT INTO hits (site_id, session_id, page_id, timestamp, path)
 		SELECT ?, uuid(), uuid(), DATE '2025-03-01' + day_offset::INT, path
 		FROM (
 			SELECT day_offset, '/common-' || i AS path, 4 AS views
-			FROM range(497) r(i), range(3) d(day_offset)
+			FROM range(497) r(i), range(4) d(day_offset)
 			UNION ALL
 			SELECT * FROM (VALUES
 				(0, '/a', 4), (0, '/b', 5), (0, '/stable', 2), (0, '/rising', 1),
 				(1, '/a', 5), (1, '/b', 4), (1, '/stable', 2), (1, '/rising', 3),
-				(2, '/a', 4), (2, '/b', 5), (2, '/other', 1)
+				(2, '/a', 4), (2, '/b', 5), (2, '/other', 1),
+				(3, '/a', 4), (3, '/b', 6), (3, '/other', 1)
 			)
 		) pages, range(views)
 	`, site.ID); err != nil {
@@ -2420,10 +2421,12 @@ func TestBreakdownMoverCoverageAcrossMCPAndGoAI(t *testing.T) {
 	for _, tc := range []struct {
 		current, previous, first string
 		unknown, net             int
+		share                    float64
 	}{
-		{"02", "01", "/a", 2, 0},
-		{"03", "01", "/stable", 1, -2},
-		{"01", "03", "/stable", 1, 2},
+		{"02", "01", "/a", 2, 0, 0},
+		{"03", "01", "/stable", 1, -2, 1},
+		{"01", "03", "/stable", 1, 2, 1},
+		{"01", "04", "/stable", 1, 1, 2}, // +2 over +1 before the display limit.
 	} {
 		args := map[string]any{
 			"dimension": "page", "limit": 1,
@@ -2457,7 +2460,7 @@ func TestBreakdownMoverCoverageAcrossMCPAndGoAI(t *testing.T) {
 				t.Fatalf("expected %+v, got %s", tc, body)
 			}
 			share := out.Rows[0].ShareOfChange
-			if (tc.net == 0 && share != nil) || (tc.net != 0 && (share == nil || *share != 1)) {
+			if (tc.net == 0 && share != nil) || (tc.net != 0 && (share == nil || *share != tc.share)) {
 				t.Fatalf("unexpected share for %+v: %s", tc, body)
 			}
 		}

@@ -8,6 +8,8 @@ import { ChartToolbar } from '@core/charts/chart-toolbar';
 import { ChartLegend } from '@core/charts/chart-legend';
 import { buildHitkeepChartOptions, HITKEEP_CHART_PALETTE, hitkeepChartTheme, resolveChartColor, type HitkeepChartDesign, type HitkeepChartSeries } from '@core/charts/hitkeep-chart-options';
 import { provideHitkeepEcharts } from '@core/charts/hitkeep-echarts.provider';
+import { formatCompactComparisonPeriod } from '@core/analytics/comparison-period';
+import { localeForLanguage } from '@core/i18n/duration-format';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { browserAppUrl } from '@core/interceptors/base-path.interceptor';
 import type { AskAIAction, AskAIChart, AskAIChartSeries, AskAIResponse } from '@models/analytics.types';
@@ -15,6 +17,19 @@ import { PreferencesService } from '@services/preferences.service';
 import { ThemeManagerService } from '@services/theme-manager.service';
 import MarkdownIt from 'markdown-it';
 import { askAIToolLabelKey } from './ask-ai-session';
+
+// Verified keys determine the metric in both chart and table. A model can
+// suggest a different unit even when it supplied the right numbers.
+const metricLabels = new Map([
+    ['pageviews', 'overview.metrics.pageviews'],
+    ['visitors', 'overview.metrics.visitors'],
+    ['sessions', 'dashboard.journeys.sessions'],
+    ['unique_sessions', 'dashboard.kpis.uniqueSessions'],
+    ['bounce_rate', 'dashboard.kpis.bounceRate'],
+    ['pages_per_session', 'dashboard.kpis.pagesPerSession'],
+    ['orders', 'ecommerce.chart.orders'],
+    ['revenue', 'ecommerce.chart.revenue']
+]);
 
 const markdownConverter = new MarkdownIt({ html: false, linkify: false, typographer: false });
 
@@ -70,6 +85,11 @@ export class AskAIAnswer {
             .map((key) => ({ key, label: labels.get(key) ?? this.formatColumnHeader(key) }));
     }
     private formatColumnHeader(key: string): string {
+        const translation = metricLabels.get(key);
+        if (translation) {
+            this.activeLanguage();
+            return this.transloco.translate(translation);
+        }
         const value = key.trim();
         if (!value) return '—';
         return value
@@ -90,14 +110,14 @@ export class AskAIAnswer {
         const design = signal(initialDesign);
         const hidden = signal<ReadonlySet<string>>(new Set());
         const rows = chart.rows ?? [];
-        return computed(() => {
+        const frame = computed(() => {
             this.activeLanguage();
             this.themeManager.version();
             const series = this.chartSeries(chart, rows);
             const options = buildHitkeepChartOptions({
                 ariaLabel: chart.title,
                 design: design(),
-                labels: rows.map((row) => this.formatCell(row[chart.x_key ?? ''])),
+                labels: rows.map((row) => this.formatCell(row[chart.x_key ?? ''], chart.x_key)),
                 locale: this.transloco.getActiveLang(),
                 series,
                 theme: hitkeepChartTheme(this.prefs.isDarkMode()),
@@ -109,23 +129,28 @@ export class AskAIAnswer {
             const selected = Object.fromEntries(series.map(({ id, label }) => [label, !excluded.has(id)]));
             return { chart, design, hidden, series, options: { ...options, legend: { ...options.legend, selected } } };
         });
+        // A new options object before chartInit starts another ngx-echarts initialization.
+        // Keep the first frame stable without tying plot controls to design or locale changes.
+        const initialOptions = untracked(frame).options;
+        return computed(() => ({ ...frame(), initialOptions }));
     }
     private readonly numberFormat = computed(() => new Intl.NumberFormat(this.activeLanguage()));
     private readonly dateFormat = computed(() => new Intl.DateTimeFormat(this.activeLanguage(), { dateStyle: 'medium', timeZone: 'UTC' }));
 
-    protected formatCell(value: string | number | boolean | null | undefined): string {
+    protected formatCell(value: string | number | boolean | null | undefined, key?: string): string {
         if (value === null || value === undefined || value === '') return '—';
         if (typeof value === 'number') return this.numberFormat().format(value);
-        if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        if ((key === 'date' || key === 'day' || key === 'time') && typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
             const date = new Date(`${value}T00:00:00Z`);
-            if (!Number.isNaN(date.getTime())) return this.dateFormat().format(date);
+            if (!Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value) return this.dateFormat().format(date);
         }
         return String(value);
     }
     // ECharts selects by display name, so repeated labels need the source
     // column to remain independently selectable in the shared legend.
     private seriesLabel(chart: AskAIChart, item: AskAIChartSeries): string {
-        return chart.series?.some((other) => other.label === item.label && other.key !== item.key) ? `${item.label} (${item.key})` : item.label;
+        const label = this.formatColumnHeader(item.key);
+        return chart.series?.some((other) => other.key !== item.key && this.formatColumnHeader(other.key) === label) ? `${label} (${item.key})` : label;
     }
 
     private chartSeries(chart: AskAIChart, rows: AskAIChart['rows']): HitkeepChartSeries[] {
@@ -140,12 +165,26 @@ export class AskAIAnswer {
         const numberValue = Number(value);
         return Number.isFinite(numberValue) ? numberValue : null;
     }
-    /** Labels a source by its tool in the active language; unknown tools keep the server's label. */
-    protected citationLabel(citation: AskAIResponse['citations'][number]): string {
-        this.activeLanguage();
-        const key = askAIToolLabelKey(citation.tool_call_id);
-        return key ? this.transloco.translate(key) : citation.label;
-    }
+    protected readonly readLabels = computed(() => {
+        const locale = localeForLanguage(this.activeLanguage());
+        const result = this.answer();
+        const labels = new Map<string, string>();
+        if (!result) return labels;
+        const period = (from?: string, to?: string) => {
+            if (!from || !to || !(Date.parse(from) <= Date.parse(to))) return '';
+            if (from.length === 10 && to.length === 10) return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' }).formatRange(new Date(from), new Date(to));
+            return formatCompactComparisonPeriod({ from, to }, locale, 'UTC') + ' UTC';
+        };
+        for (const read of [...result.citations, ...(result.failed_reads ?? [])]) {
+            const key = askAIToolLabelKey(read.tool_name ?? read.tool_call_id);
+            const name = key ? this.transloco.translate(key) : read.label;
+            const current = period(read.from, read.to);
+            const previous = period(read.compare_from, read.compare_to);
+            const dates = previous ? `${current} ${this.transloco.translate('comparison.vsLabel')} ${previous}` : current;
+            labels.set(read.tool_call_id, dates ? `${name} · ${dates}` : name);
+        }
+        return labels;
+    });
 
     private renderMarkdown(markdown: string, citations: AskAIResponse['citations']): string {
         if (!markdown.trim()) return '';

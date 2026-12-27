@@ -53,21 +53,20 @@ type AskAIMessage struct {
 type AskAIOutput struct {
 	AnswerMarkdown string          `json:"answer_markdown"`
 	Citations      []AskAICitation `json:"citations"`
+	FailedReads    []AskAICitation `json:"failed_reads,omitempty"`
 	Charts         []AskAIChart    `json:"charts"`
 	Actions        []AskAIAction   `json:"actions"`
 }
 
-type AskAICitation struct {
-	Label      string `json:"label"`
-	ToolCallID string `json:"tool_call_id"`
-}
+type AskAICitation = api.AskAICitation
 
 type AskAIChart struct {
-	Type   string             `json:"type"`
-	Title  string             `json:"title"`
-	XKey   string             `json:"x_key,omitempty"`
-	Series []AskAIChartSeries `json:"series,omitempty"`
-	Rows   []map[string]any   `json:"rows"`
+	SourceID string             `json:"source_id,omitempty"`
+	Type     string             `json:"type"`
+	Title    string             `json:"title"`
+	XKey     string             `json:"x_key,omitempty"`
+	Series   []AskAIChartSeries `json:"series,omitempty"`
+	Rows     []map[string]any   `json:"rows"`
 }
 
 type AskAIChartSeries struct {
@@ -247,6 +246,7 @@ type askAIRun struct {
 	usage     Usage
 	lifecycle []LifecycleEvent
 	evidence  map[string]bool
+	reads     []askAIRead
 	charts    []AskAIChart
 	actions   []AskAIAction
 	sinkErr   error
@@ -273,7 +273,7 @@ func (r *askAIRun) readSnapshot(ctx context.Context) string {
 		r.onToolCallStart(goaisdk.ToolCallStartInfo{ToolCallID: callID, ToolName: name})
 		started := time.Now()
 		out, err := r.req.Tools[i].Execute(ctx, json.RawMessage(r.req.Snapshot[name]))
-		r.onToolCall(goaisdk.ToolCallInfo{ToolCallID: callID, ToolName: name, Duration: time.Since(started), Error: err})
+		r.onToolCall(goaisdk.ToolCallInfo{ToolCallID: callID, ToolName: name, Input: []byte(r.req.Snapshot[name]), Output: out, Duration: time.Since(started), Error: err})
 		if err == nil {
 			snapshot.WriteString(out)
 			snapshot.WriteString("\n")
@@ -303,15 +303,22 @@ func (r *askAIRun) answer(steps []goaisdk.StepResult) string {
 func (r *askAIRun) outputTools() []goaisdk.Tool {
 	return []goaisdk.Tool{
 		goaisdk.NewTool("show_chart",
-			"Show a chart below the answer, with values copied from tool results. type is line, bar, or table. columns names each value in a row; line and bar charts also need x_key (one of the columns) and series (the columns to plot). At most 3 charts, 120 rows, and 12 columns.",
+			"Show a chart below the answer, by copying rows from one successful analytics array. Use exact field names, labels, dates and numbers. For stats.top_pages, path and pageviews mean name and value. The optional pageviews_per_visitor column divides pageviews by visitors to two decimal places. Use dataset (e.g. stats.chart_data, rows) and source_from (exact result start) to disambiguate. type is line, bar, or table. columns names each value in a row; line and bar charts also need x_key (one of the columns) and series (numeric fields to plot). Use a table for counts returned as strings. At most 3 charts, 120 rows, and 12 columns.",
 			func(_ context.Context, in askAIChartInput) (string, error) {
 				chart, err := in.chart()
 				if err != nil {
 					return "", err
 				}
-				return "The chart is shown below the answer.", r.collect(func() bool {
-					return appendCapped(&r.charts, chart, askAIMaxCharts)
-				})
+				r.mu.Lock()
+				defer r.mu.Unlock()
+				chart.SourceID, err = r.chartSource(in, chart)
+				if err != nil {
+					return "", err
+				}
+				if !appendCapped(&r.charts, chart, askAIMaxCharts) {
+					return "", errors.New("limit reached; answer without it")
+				}
+				return "The chart is shown below the answer.", nil
 			}),
 		goaisdk.NewTool("suggest_action",
 			"Offer up to 3 buttons. Use navigate for dashboard pages including /events, /ecommerce, /broken-links, /ai-agents, /ai-chatbots and /import-export/{import,export,migration,activity} (choose one tab). For filtered reports, point to the report's own export controls. For DuckDB or site migrations, open the export or migration tab. Only offer download_export for the whole site's ordinary takeout. It ignores dates and filters and excludes GA4 views. Supported formats are "+strings.Join(exportfmt.SupportedFormats(), ", ")+".",
@@ -330,12 +337,14 @@ func (r *askAIRun) outputTools() []goaisdk.Tool {
 // askAIChartInput keeps rows as plain string cells: nested free-form objects
 // are rejected by some providers' tool schemas, such as Gemini's.
 type askAIChartInput struct {
-	Type    string             `json:"type"`
-	Title   string             `json:"title"`
-	XKey    string             `json:"x_key,omitempty"`
-	Series  []AskAIChartSeries `json:"series,omitempty"`
-	Columns []string           `json:"columns"`
-	Rows    [][]string         `json:"rows"`
+	Dataset    string             `json:"dataset,omitempty"`
+	SourceFrom string             `json:"source_from,omitempty"`
+	Type       string             `json:"type"`
+	Title      string             `json:"title"`
+	XKey       string             `json:"x_key,omitempty"`
+	Series     []AskAIChartSeries `json:"series,omitempty"`
+	Columns    []string           `json:"columns"`
+	Rows       [][]string         `json:"rows"`
 }
 
 func (in askAIChartInput) chart() (AskAIChart, error) {
@@ -377,7 +386,7 @@ func (in askAIChartInput) chart() (AskAIChart, error) {
 			row[key] = cell
 			// Preserve categories, leading zeros and exact decimal counts that
 			// cannot round-trip through a JavaScript number.
-			if key == chart.XKey || cell == "" {
+			if key == chart.XKey || (cell == "" && !seriesKeys[key]) {
 				continue
 			}
 			n, err := strconv.ParseFloat(cell, 64)
@@ -471,7 +480,7 @@ func (r *askAIRun) onResponse(info goaisdk.ResponseInfo) {
 func (r *askAIRun) onToolCallStart(info goaisdk.ToolCallStartInfo) {
 	r.record(LifecycleEvent{Type: "tool_call_start", ToolName: info.ToolName, Step: info.Step, Status: "started"})
 	if r.analytics[info.ToolName] {
-		r.emitProgress(AskAIStreamDelta{Type: AskAIStreamDeltaProgress, Status: "tool_call_start", MessageKey: "askAi.progress.readingAnalytics", ToolCallID: info.ToolCallID, ToolName: info.ToolName})
+		r.emitProgress(AskAIStreamDelta{Type: AskAIStreamDeltaProgress, Status: "tool_call_start", MessageKey: "askAi.progress.readingAnalytics", ToolCallID: r.startRead(info.ToolName, info.ToolCallID), ToolName: info.ToolName})
 	}
 }
 
@@ -481,13 +490,25 @@ func (r *askAIRun) onToolCall(info goaisdk.ToolCallInfo) {
 	r.usage.ToolCallCount++
 	if info.Error != nil {
 		status, category = "failure", ClassifyError(info.Error)
-	} else if r.analytics[info.ToolName] {
-		r.evidence[info.ToolName] = true
+	}
+	var id string
+	if r.analytics[info.ToolName] {
+		var failed bool
+		id, failed = r.finishRead(info)
+		if failed {
+			status, category = "failure", cmp.Or(category, ClassifyError(ErrInvalidOutput))
+		} else {
+			r.evidence[info.ToolName] = true
+		}
 	}
 	r.mu.Unlock()
 	r.record(LifecycleEvent{Type: "tool_call_finish", ToolName: info.ToolName, Step: info.Step, Status: status, ErrorCategory: category, LatencyMS: info.Duration.Milliseconds()})
-	if r.analytics[info.ToolName] {
-		r.emitProgress(AskAIStreamDelta{Type: AskAIStreamDeltaProgress, Status: "tool_call_finish", MessageKey: "askAi.progress.composing", ToolCallID: info.ToolCallID, ToolName: info.ToolName})
+	if id != "" {
+		progress, key := "tool_call_finish", "askAi.progress.composing"
+		if status == "failure" {
+			progress, key = "tool_call_failed", "askAi.progress.readFailed"
+		}
+		r.emitProgress(AskAIStreamDelta{Type: AskAIStreamDeltaProgress, Status: progress, MessageKey: key, ToolCallID: id, ToolName: info.ToolName})
 	}
 }
 
@@ -515,15 +536,21 @@ func (r *askAIRun) finish(answer string, fallback provider.Usage) askAIGeneratio
 		generation.Err = fmt.Errorf("%w: the model returned no answer", ErrInvalidOutput)
 		return generation
 	}
-	citations := make([]AskAICitation, 0, len(evidence))
-	for _, id := range evidence {
-		citations = append(citations, AskAICitation{Label: cmp.Or(r.req.ToolTitles[id], id), ToolCallID: id})
-	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	citations := make([]AskAICitation, 0, len(r.reads))
+	var failures []AskAICitation
+	for _, read := range r.reads {
+		if read.done && !read.failed {
+			citations = append(citations, read.citation)
+		} else {
+			failures = append(failures, read.citation)
+		}
+	}
 	generation.Output = AskAIOutput{
 		AnswerMarkdown: answer,
 		Citations:      citations,
+		FailedReads:    failures,
 		Charts:         append([]AskAIChart{}, r.charts...),
 		Actions:        append([]AskAIAction{}, r.actions...),
 	}
@@ -754,10 +781,18 @@ func askAIOutputSummary(output *AskAIOutput) map[string]any {
 
 func askAICitationSummary(citations []AskAICitation) []map[string]any {
 	out := make([]map[string]any, 0, len(citations))
+	// Repeated reads need distinct IDs in the response only. Keep the
+	// recorded summary at one citation per successful tool.
+	seen := make(map[string]bool)
 	for _, citation := range citations {
+		id := strings.TrimSpace(cmp.Or(citation.ToolName, citation.ToolCallID))
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
 		label := strings.TrimSpace(citation.Label)
 		out = append(out, map[string]any{
-			"tool_call_id": strings.TrimSpace(citation.ToolCallID),
+			"tool_call_id": id,
 			"label_sha256": HashString(label),
 			"label_chars":  len(label),
 		})

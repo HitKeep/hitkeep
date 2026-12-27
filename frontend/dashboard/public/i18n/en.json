@@ -355,7 +355,9 @@
             "generating": "Checking site analytics...",
             "readingAnalytics": "Reading analytics...",
             "composing": "Writing answer...",
-            "complete": "Ready."
+            "complete": "Ready.",
+            "readDone": "Read complete",
+            "readFailed": "Could not read this data"
         },
         "tools": {
             "searchPerformance": "Search performance",
@@ -429,6 +431,7 @@
         },
         "errors": {
             "request": "Ask AI could not answer right now.",
+            "queryTooLong": "Shorten this question ({{used}} / {{limit}} bytes).",
             "notConfigured": "Ask AI is not configured.",
             "budget": "AI budget exhausted.",
             "action": "Action could not be opened.",

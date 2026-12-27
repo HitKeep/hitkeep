@@ -30,7 +30,7 @@ var (
 	ExcludedCrawlers = Define(ToolExcludedCrawlers, "Excluded crawler requests",
 		"Read observed browser requests excluded before visitor counting by product and UTC date, up to 90 days. These are requests, not visits, verified identities or log fetches. Missing dates and periods before collection are unknown.", excludedCrawlers)
 	VisibleTime = Define(ToolVisibleTime, "Visible time",
-		"Read median visible milliseconds across measured views plus the ten busiest tracked paths with sample counts. Null means unmeasured. Check measured_views against tracked_views before comparing pages.", visibleTime)
+		"Read the site, effective period, median visible milliseconds across measured views and the ten busiest tracked paths with sample counts. Null means unmeasured. Check measured_views against tracked_views before comparing pages.", visibleTime)
 	GA4Views = Define(ToolGA4Views, "Imported GA4 views",
 		"Read retained daily views from completed GA4 imports with import management permission. Use property date labels and report time zones. Counts are exact decimal strings. Missing days are unknown. Keep imported views separate from native sessions and totals.", ga4Views)
 )
@@ -176,6 +176,9 @@ func (in nativeReportInput) params(call Call) (api.AnalyticsParams, error) {
 }
 
 type visibleTimeSummary struct {
+	SiteID          string                `json:"site_id"`
+	From            string                `json:"from"`
+	To              string                `json:"to"`
 	MedianVisibleMS *float64              `json:"median_visible_ms"`
 	Pages           []api.VisibleTimePage `json:"pages"`
 }
@@ -186,7 +189,10 @@ func visibleTime(ctx context.Context, call Call, in nativeReportInput) (visibleT
 		return visibleTimeSummary{}, err
 	}
 	pages, median, err := call.Analytics.VisibleTimeCoverage(ctx, params)
-	return checkedReport(ctx, call, visibleTimeSummary{MedianVisibleMS: median, Pages: pages}, err)
+	return checkedReport(ctx, call, visibleTimeSummary{
+		SiteID: call.ID.String(), From: formatTime(call.From), To: formatTime(call.To),
+		MedianVisibleMS: median, Pages: pages,
+	}, err)
 }
 
 type aiActivityInput struct {

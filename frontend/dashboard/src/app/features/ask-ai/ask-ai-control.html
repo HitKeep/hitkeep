@@ -68,11 +68,17 @@
                 <article class="ai-message ai-message--user" [attr.aria-label]="'askAi.questionLabel' | transloco">
                     <div class="ai-bubble ai-bubble--user"><p>{{ question }}</p></div>
                 </article>
-                } @if (toolProgress().length) {
-                <div class="ai-tool-stack" aria-live="polite">
+                } @if (toolProgress().length && !response()) {
+                <div class="ai-tool-stack" role="status" aria-live="polite" aria-relevant="additions text">
                     @for (progress of toolProgress(); track toolProgressTrack(progress)) {
                     <div class="ai-tool ai-tool-row" [class.ai-tool--done]="progress.state === 'done'" [class.ai-tool--failed]="progress.state === 'failed'">
-                        <i [class]="toolProgressIcon(progress)" aria-hidden="true"></i><span>{{ progress.labelKey | transloco }}</span>
+                        <i [class]="toolProgressIcon(progress)" aria-hidden="true"></i>
+                        <span
+                            >{{ progress.labelKey | transloco }}
+                            <span [class.sr-only]="progress.state !== 'failed'"
+                                >{{ (progress.state === 'running' ? 'askAi.progress.readingAnalytics' : progress.state === 'failed' ? 'askAi.progress.readFailed' : 'askAi.progress.readDone') | transloco }}</span
+                            ></span
+                        >
                     </div>
                     }
                 </div>
@@ -125,6 +131,8 @@
                     [autoResize]="true"
                     rows="1"
                     [attr.aria-label]="'askAi.promptAria' | transloco"
+                    [attr.aria-invalid]="oversizedQuestion() ? 'true' : null"
+                    [attr.aria-describedby]="oversizedQuestion() ? 'ask-ai-question-limit' : null"
                     [placeholder]="promptPlaceholderKey() | transloco"
                     [disabled]="isLoading() || !status()?.available"
                     [value]="query()"
@@ -135,7 +143,9 @@
                 ></textarea>
                 <p-button type="submit" icon="pi pi-arrow-up" styleClass="ai-send" [rounded]="true" [loading]="isLoading()" [disabled]="!canSubmit()" [ariaLabel]="'askAi.submitAria' | transloco" />
             </form>
-            @if (quotaRemaining(); as quota) {
+            @if (oversizedQuestion(); as size) {
+            <p class="ai-quota" id="ask-ai-question-limit" role="status">{{ 'askAi.errors.queryTooLong' | transloco: size }}</p>
+            } @if (quotaRemaining(); as quota) {
             <p class="ai-quota" aria-live="polite">{{ 'askAi.quota.remaining' | transloco: quota }}</p>
             } @if (cloudQuotaExhausted()) { @if (quotaReset(); as reset) {
             <p class="ai-quota">{{ 'askAi.quota.resets' | transloco: { reset: reset } }}</p>

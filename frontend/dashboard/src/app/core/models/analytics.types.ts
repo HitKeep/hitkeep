@@ -866,6 +866,7 @@ export interface AskAIResponse {
     run_id: string;
     answer_markdown: string;
     citations: AskAICitation[];
+    failed_reads?: AskAICitation[];
     charts: AskAIChart[];
     actions: AskAIAction[];
 }
@@ -882,11 +883,17 @@ export interface AskAIStreamEvent {
 }
 
 export interface AskAICitation {
+    tool_name?: string;
+    from?: string;
+    to?: string;
+    compare_from?: string;
+    compare_to?: string;
     label: string;
     tool_call_id: string;
 }
 
 export interface AskAIChart {
+    source_id?: string;
     type: 'line' | 'bar' | 'table';
     title: string;
     x_key?: string;

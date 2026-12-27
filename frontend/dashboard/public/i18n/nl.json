@@ -355,7 +355,9 @@
             "generating": "Site-analytics controleren...",
             "readingAnalytics": "Analytics lezen...",
             "composing": "Antwoord schrijven...",
-            "complete": "Klaar."
+            "complete": "Klaar.",
+            "readDone": "Gegevens opgehaald",
+            "readFailed": "Deze gegevens konden niet worden opgehaald"
         },
         "tools": {
             "searchPerformance": "Zoekprestaties",
@@ -429,6 +431,7 @@
         },
         "errors": {
             "request": "Ask AI kan nu niet antwoorden.",
+            "queryTooLong": "Maak je vraag korter ({{used}} / {{limit}} bytes).",
             "notConfigured": "Ask AI is niet geconfigureerd.",
             "budget": "AI-budget opgebruikt.",
             "action": "Actie kon niet worden geopend.",

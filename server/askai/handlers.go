@@ -912,7 +912,7 @@ func trimAPIAskAIHistory(history []api.AskAIMessage, limit int) []api.AskAIMessa
 			continue
 		}
 		if len(content) > 1200 {
-			content = content[:1200]
+			content = strings.ToValidUTF8(content[:1200], "")
 		}
 		out = append(out, api.AskAIMessage{Role: role, Content: content})
 	}
@@ -932,25 +932,18 @@ func apiAskAIResponse(result hitai.AskAIResult) api.AskAIResponse {
 	return api.AskAIResponse{
 		RunID:          result.RunID.String(),
 		AnswerMarkdown: output.AnswerMarkdown,
-		Citations:      apiAskAICitations(output.Citations),
+		Citations:      append([]api.AskAICitation{}, output.Citations...),
+		FailedReads:    output.FailedReads,
 		Charts:         apiAskAICharts(output.Charts),
 		Actions:        apiAskAIActions(output.Actions),
 	}
-}
-
-func apiAskAICitations(citations []hitai.AskAICitation) []api.AskAICitation {
-	out := make([]api.AskAICitation, 0, len(citations))
-	for _, citation := range citations {
-		out = append(out, api.AskAICitation{Label: citation.Label, ToolCallID: citation.ToolCallID})
-	}
-	return out
 }
 
 func apiAskAICharts(charts []hitai.AskAIChart) []api.AskAIChart {
 	out := make([]api.AskAIChart, 0, len(charts))
 	for _, chart := range charts {
 		out = append(out, api.AskAIChart{
-			Type: chart.Type, Title: chart.Title, XKey: chart.XKey, Series: apiAskAIChartSeries(chart.Series), Rows: chart.Rows,
+			SourceID: chart.SourceID, Type: chart.Type, Title: chart.Title, XKey: chart.XKey, Series: apiAskAIChartSeries(chart.Series), Rows: chart.Rows,
 		})
 	}
 	return out

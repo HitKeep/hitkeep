@@ -185,7 +185,15 @@ export class AskAIControl {
         this.shouldRender();
         return false;
     });
-    protected readonly canSubmit = computed(() => this.shouldRender() && !!this.status()?.available && this.query().trim().length > 0 && !this.isLoading());
+    protected readonly oversizedQuestion = computed(() => {
+        // Match the server's trimmed UTF-8 byte limit, including dictated text.
+        const limit = 2000;
+        const used = new TextEncoder().encode(this.query().trim()).byteLength;
+        if (used <= limit) return null;
+        const numbers = new Intl.NumberFormat(this.activeLanguage());
+        return { used: numbers.format(used), limit: numbers.format(limit) };
+    });
+    protected readonly canSubmit = computed(() => this.shouldRender() && !!this.status()?.available && this.query().trim().length > 0 && !this.oversizedQuestion() && !this.isLoading());
     protected readonly statusLabelKey = computed(() => {
         const status = this.status();
         if (status?.available) return 'askAi.status.ready';
