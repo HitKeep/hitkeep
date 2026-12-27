@@ -188,7 +188,7 @@ export class ImportPage {
     protected readonly ga4OAuthConnected = computed(() => this.ga4OAuthStatus()?.connected ?? false);
     protected readonly ga4OAuthLoading = signal(false);
     protected readonly ga4OAuthError = signal('');
-    protected readonly ga4Properties = signal<Ga4PropertySummary[]>([]);
+    protected readonly ga4Properties = signal<Ga4PropertySummary[] | null>(null);
     protected readonly ga4PropertiesLoading = signal(false);
     protected readonly ga4SelectedPropertyId = signal('');
     protected readonly ga4PropertyDetails = signal<(Ga4PropertyDetails & { scope: ImportScope }) | null>(null);
@@ -196,9 +196,15 @@ export class ImportPage {
     protected readonly ga4SelectedHost = signal<string | null>(null);
     protected readonly ga4From = signal(defaultGa4From());
     protected readonly ga4To = signal(defaultGa4To());
+    protected readonly ga4RangeValid = computed(() => {
+        // Match ga4.ImportParams.Validate. Date inputs parse as UTC midnight.
+        const from = Date.parse(this.ga4From());
+        const to = Date.parse(this.ga4To());
+        return from >= Date.UTC(2015, 0, 1) && to >= from && to <= Date.now() && to - from <= 1830 * 86_400_000;
+    });
     protected readonly ga4Importing = signal(false);
     protected readonly ga4PropertyOptions = computed(() =>
-        this.ga4Properties().map((p) => ({
+        (this.ga4Properties() ?? []).map((p) => ({
             value: p.property_id,
             label: p.account_name ? `${p.display_name} (${p.account_name} · ${p.property_id})` : `${p.display_name} (${p.property_id})`
         }))
@@ -224,7 +230,7 @@ export class ImportPage {
         const selection = this.ga4HostOptions().find((option) => option.value === this.ga4SelectedHost());
         const from = this.ga4From();
         const to = this.ga4To();
-        if (!selection || !(Date.parse(from) <= Date.parse(to))) return null;
+        if (!selection || !this.ga4RangeValid()) return null;
         const dates = new Intl.DateTimeFormat(localeForLanguage(this.activeLanguage()), { dateStyle: 'medium', timeZone: 'UTC' });
         const host = selection.value === ALL_GA4_HOSTS ? '' : selection.value;
         return {
@@ -431,7 +437,7 @@ export class ImportPage {
         this.ga4Notice.set(null);
         this.ga4OAuthStatus.set(null);
         this.ga4OAuthLoading.set(false);
-        this.ga4Properties.set([]);
+        this.ga4Properties.set(null);
         this.ga4PropertiesLoading.set(false);
         this.onGa4PropertySelected('');
         this.ga4Importing.set(false);
@@ -440,7 +446,7 @@ export class ImportPage {
 
     protected loadGa4OAuthStatus(): void {
         const scope = this.scope();
-        if (!scope) return;
+        if (!scope || this.ga4OAuthLoading() || this.isBusy() || !this.isGa4() || this.currentJob()) return;
         this.ga4OAuthRequest?.unsubscribe();
         this.ga4OAuthLoading.set(true);
         this.ga4OAuthError.set('');
@@ -451,15 +457,15 @@ export class ImportPage {
                 next: (status) => {
                     if (!this.isCurrent(scope)) return;
                     this.ga4OAuthLoading.set(false);
-                    this.ga4OAuthStatus.set(status);
-                    if (status.connected) {
-                        this.loadGa4Properties(scope);
+                    this.ga4OAuthStatus.set(typeof status?.configured === 'boolean' && typeof status?.connected === 'boolean' ? status : null);
+                    if (this.ga4OAuthConnected()) {
+                        this.loadGa4Properties();
                     }
                 },
                 error: () => {
                     if (!this.isCurrent(scope)) return;
                     this.ga4OAuthLoading.set(false);
-                    this.ga4OAuthStatus.set({ configured: false, connected: false });
+                    this.ga4OAuthStatus.set(null);
                 }
             });
     }
@@ -489,7 +495,7 @@ export class ImportPage {
             await firstValueFrom(this.imports.ga4OAuthDisconnect(scope.siteId));
             if (!this.isCurrent(scope)) return;
             this.ga4OAuthStatus.set({ configured: this.ga4OAuthConfigured(), connected: false });
-            this.ga4Properties.set([]);
+            this.ga4Properties.set(null);
             this.onGa4PropertySelected('');
         } catch (error) {
             if (!this.isCurrent(scope)) return;
@@ -499,7 +505,9 @@ export class ImportPage {
         }
     }
 
-    private loadGa4Properties(scope: ImportScope): void {
+    protected loadGa4Properties(): void {
+        const scope = this.scope();
+        if (!scope || !this.ga4OAuthConnected() || this.ga4OAuthLoading() || this.ga4PropertiesLoading() || this.ga4PropertyOptions().length) return;
         this.ga4OAuthRequest?.unsubscribe();
         this.ga4PropertiesLoading.set(true);
         this.ga4OAuthError.set('');
@@ -507,18 +515,18 @@ export class ImportPage {
             .ga4OAuthProperties(scope.siteId)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
-                next: ({ properties }) => {
+                next: (response) => {
                     if (!this.isCurrent(scope)) return;
                     this.ga4PropertiesLoading.set(false);
-                    this.ga4Properties.set(properties);
+                    this.ga4Properties.set(Array.isArray(response?.properties) ? response.properties : null);
                 },
                 error: (error) => {
                     if (!this.isCurrent(scope)) return;
                     this.ga4PropertiesLoading.set(false);
+                    this.ga4Properties.set(null);
                     if (error instanceof HttpErrorResponse && error.status === 401) {
                         this.ga4OAuthStatus.set({ configured: this.ga4OAuthConfigured(), connected: false });
                     }
-                    this.ga4OAuthError.set(this.describeError(error));
                 }
             });
     }

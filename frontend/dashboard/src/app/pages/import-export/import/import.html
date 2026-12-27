@@ -98,6 +98,11 @@
                                 <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
                                 <span>{{ "common.loading" | transloco }}</span>
                             </div>
+                            } @else if (!ga4OAuthStatus()) {
+                            <p-message severity="error" styleClass="w-full">
+                                {{ "applicationError.client.title" | transloco }}
+                                <p-button [label]="'common.actions.retry' | transloco" severity="secondary" icon="pi pi-refresh" size="small" [outlined]="true" [disabled]="isBusy()" data-testid="ga4-oauth-retry" (onClick)="loadGa4OAuthStatus()" />
+                            </p-message>
                             } @else if (!ga4OAuthConfigured()) {
                             <p-message severity="info" styleClass="w-full">{{ "imports.ga4.oauth.notConfigured" | transloco }}</p-message>
                             } @else if (!ga4OAuthConnected()) {
@@ -114,7 +119,21 @@
                                     <i pButtonIcon class="pi pi-external-link" aria-hidden="true"></i>
                                 </a>
                             </div>
-                            } @else {
+                            } @else { @if (!ga4PropertiesLoading() && !ga4PropertyOptions().length) { @let failed = ga4Properties() === null;
+                            <p-message [severity]="failed ? 'error' : 'info'" styleClass="w-full">
+                                {{ (failed ? "applicationError.client.title" : "imports.ga4.oauth.noProperties") | transloco }}
+                                <p-button
+                                    [label]="(failed ? 'common.actions.retry' : 'common.actions.refresh') | transloco"
+                                    severity="secondary"
+                                    icon="pi pi-refresh"
+                                    size="small"
+                                    [outlined]="true"
+                                    [disabled]="isBusy() || ga4OAuthLoading()"
+                                    data-testid="ga4-oauth-reload-properties"
+                                    (onClick)="loadGa4Properties()"
+                                />
+                            </p-message>
+                            }
                             <div class="grid gap-4 sm:grid-cols-2">
                                 <div class="grid min-w-0 gap-1.5">
                                     <label id="ga4-oauth-property-label" for="ga4-oauth-property" class="font-medium">{{ "imports.ga4.oauth.property" | transloco }}</label>
@@ -131,7 +150,7 @@
                                         [filter]="true"
                                         filterBy="label"
                                         [loading]="ga4PropertiesLoading()"
-                                        [disabled]="isBusy() || ga4OAuthLoading() || ga4PropertiesLoading()"
+                                        [disabled]="isBusy() || ga4OAuthLoading() || ga4PropertiesLoading() || !ga4PropertyOptions().length"
                                         [placeholder]="'imports.ga4.oauth.propertyPlaceholder' | transloco"
                                         appendTo="body"
                                         class="w-full"
@@ -158,14 +177,38 @@
                                 </div>
                                 <div class="grid gap-1.5">
                                     <label for="ga4-oauth-from" class="font-medium">{{ "imports.ga4.oauth.from" | transloco }}</label>
-                                    <input pInputText id="ga4-oauth-from" type="date" class="min-h-11 w-full" [ngModel]="ga4From()" (ngModelChange)="ga4From.set($event)" [disabled]="ga4Importing()" />
+                                    <input
+                                        pInputText
+                                        id="ga4-oauth-from"
+                                        type="date"
+                                        min="2015-01-01"
+                                        class="min-h-11 w-full"
+                                        [ngModel]="ga4From()"
+                                        (ngModelChange)="ga4From.set($event)"
+                                        [disabled]="ga4Importing()"
+                                        [attr.aria-invalid]="ga4RangeValid() ? null : 'true'"
+                                        [attr.aria-describedby]="ga4RangeValid() ? null : 'ga4-oauth-range-error'"
+                                    />
                                 </div>
                                 <div class="grid gap-1.5">
                                     <label for="ga4-oauth-to" class="font-medium">{{ "imports.ga4.oauth.to" | transloco }}</label>
-                                    <input pInputText id="ga4-oauth-to" type="date" class="min-h-11 w-full" [ngModel]="ga4To()" (ngModelChange)="ga4To.set($event)" [disabled]="ga4Importing()" />
+                                    <input
+                                        pInputText
+                                        id="ga4-oauth-to"
+                                        type="date"
+                                        min="2015-01-01"
+                                        class="min-h-11 w-full"
+                                        [ngModel]="ga4To()"
+                                        (ngModelChange)="ga4To.set($event)"
+                                        [disabled]="ga4Importing()"
+                                        [attr.aria-invalid]="ga4RangeValid() ? null : 'true'"
+                                        [attr.aria-describedby]="ga4RangeValid() ? null : 'ga4-oauth-range-error'"
+                                    />
                                 </div>
                             </div>
-                            @if (ga4SelectedPropertyId() && !ga4DetailsLoading() && !ga4PropertyDetails()) {
+                            @if (!ga4RangeValid()) {
+                            <p-message id="ga4-oauth-range-error" severity="error" role="status" aria-live="polite">{{ "imports.ga4.oauth.invalidRange" | transloco }}</p-message>
+                            } @if (ga4SelectedPropertyId() && !ga4DetailsLoading() && !ga4PropertyDetails()) {
                             <p-message severity="error" styleClass="w-full">
                                 {{ "imports.ga4.oauth.hostsFailed" | transloco }}
                                 <p-button

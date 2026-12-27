@@ -120,16 +120,68 @@ describe('Import manager', () => {
         expect(page.textContent).not.toContain(GA4_FILENAME);
     });
 
-    async function selectGa4(status = { configured: true, connected: false }) {
+    async function openGa4() {
         TestBed.tick();
         http.expectOne(base + '/importers').flush([ga4]);
         http.expectOne(base + '/imports').flush({ imports: [] });
         await fixture.whenStable();
         page.querySelector<HTMLButtonElement>('.imports-provider-option')!.click();
         await fixture.whenStable();
-        http.expectOne(oauth + '/status').flush(status);
+        return http.expectOne({ method: 'GET', url: oauth + '/status' });
+    }
+
+    async function selectGa4(status = { configured: true, connected: false }) {
+        (await openGa4()).flush(status);
         await fixture.whenStable();
     }
+
+    const retryStatus = () => page.querySelector<HTMLButtonElement>('[data-testid="ga4-oauth-retry"] button');
+
+    it('allows a localized status retry without suggesting a configuration change or blocking snapshots', async () => {
+        (await openGa4()).flush('untrusted response', { status: 503, statusText: 'Unavailable' });
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.applicationError.client.title);
+        expect(page.textContent).not.toContain('untrusted response');
+        expect(page.textContent).not.toContain(en.imports.ga4.oauth.notConfigured);
+        expect(page.querySelector('[data-testid="ga4-oauth-connect"]')).toBeNull();
+        expect(page.querySelector('[data-testid="ga4-copy-agent-prompt"]')!.closest('details')?.open).toBe(true);
+        expect(page.querySelector<HTMLButtonElement>('.imports-upload-empty')?.disabled).toBe(false);
+        TestBed.inject(TranslocoService).setActiveLang('de');
+        await fixture.whenStable();
+        expect(page.textContent).toContain(de.applicationError.client.title);
+        expect(retryStatus()?.textContent).toContain(de.common.actions.retry);
+        retryStatus()!.click();
+        await fixture.whenStable();
+        expect(retryStatus()).toBeNull();
+        expect(page.textContent).toContain(de.common.loading);
+        http.expectOne({ method: 'GET', url: oauth + '/status' }).flush({ configured: true, connected: false });
+        await fixture.whenStable();
+        expect(page.textContent).not.toContain(de.applicationError.client.title);
+        expect(page.querySelector('[data-testid="ga4-oauth-connect"]')).not.toBeNull();
+        http.expectNone(() => true);
+    });
+
+    it('only suggests configuration after a confirmed response and cancels the previous site’s retry', async () => {
+        (await openGa4()).flush({});
+        await fixture.whenStable();
+        expect(page.textContent).not.toContain(en.imports.ga4.oauth.notConfigured);
+        retryStatus()!.click();
+        const pending = http.expectOne({ method: 'GET', url: oauth + '/status' });
+        sites.activeSite.set({ ...site, id: 'b', domain: 'other.example.org' });
+        TestBed.tick();
+        expect(pending.cancelled).toBe(true);
+        http.expectOne('/api/sites/b/importers').flush([ga4]);
+        http.expectOne('/api/sites/b/imports').flush({ imports: [] });
+        await fixture.whenStable();
+        page.querySelector<HTMLButtonElement>('.imports-provider-option')!.click();
+        await fixture.whenStable();
+        http.expectOne('/api/sites/b/imports/ga4/oauth/status').flush({ configured: false, connected: false });
+        await fixture.whenStable();
+        expect(retryStatus()).toBeNull();
+        expect(page.textContent).toContain(en.imports.ga4.oauth.notConfigured);
+        expect(page.querySelector('[data-testid="ga4-oauth-connect"]')).toBeNull();
+        http.expectNone(() => true);
+    });
 
     it('shows the first retained UTC date before an import, only for sites with a cutoff', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
@@ -206,6 +258,119 @@ describe('Import manager', () => {
             await fixture.whenStable();
         }
     }
+
+    const reloadProperties = () => page.querySelector<HTMLButtonElement>('[data-testid="ga4-oauth-reload-properties"] button');
+
+    it('distinguishes no accessible properties from a failed lookup and recovers without reconnecting', async () => {
+        const transloco = TestBed.inject(TranslocoService);
+        const empty = () => transloco.translate('imports.ga4.oauth.noProperties');
+        await selectGa4({ configured: true, connected: true });
+        expect(reloadProperties()).toBeNull();
+        http.expectOne(oauth + '/properties').flush({ properties: [] });
+        await expectBlocked();
+        expect(page.textContent).toContain(empty());
+        expect(page.textContent).toContain(en.imports.ga4.oauth.disconnect);
+        expect(reloadProperties()?.textContent).toContain(en.common.actions.refresh);
+        transloco.setActiveLang('de');
+        await fixture.whenStable();
+        expect(page.textContent).toContain(empty());
+        reloadProperties()!.click();
+        await fixture.whenStable();
+        expect(reloadProperties()).toBeNull();
+        expect(page.textContent).not.toContain(empty());
+        http.expectOne(oauth + '/properties').flush('untrusted response', { status: 503, statusText: 'Unavailable' });
+        await expectBlocked();
+        expect(page.textContent).not.toContain('untrusted response');
+        expect(page.textContent).not.toContain(de.imports.errors.generic);
+        expect(page.textContent).not.toContain(empty());
+        expect(page.textContent).toContain(de.applicationError.client.title);
+        expect(reloadProperties()?.textContent).toContain(de.common.actions.retry);
+        reloadProperties()!.click();
+        http.expectOne(oauth + '/properties').flush({ properties: [{ property_id: '987654', display_name: 'Shop' }] });
+        await expectBlocked();
+        expect(reloadProperties()).toBeNull();
+        expect(page.textContent).not.toContain(de.applicationError.client.title);
+        fixture.componentInstance['onGa4PropertySelected']('987654');
+        http.expectOne(oauth + '/properties/987654/streams').flush(details);
+        await fixture.whenStable();
+        expect(start().disabled).toBe(false);
+        expect(review()).toContain(site.domain);
+    });
+
+    it('offers reconnect on expired property access and cancels a refresh on site change', async () => {
+        await selectGa4({ configured: true, connected: true });
+        http.expectOne(oauth + '/properties').flush({}, { status: 401, statusText: 'Expired' });
+        await fixture.whenStable();
+        expect(page.querySelector('[data-testid="ga4-oauth-connect"]')).not.toBeNull();
+        expect(reloadProperties()).toBeNull();
+        fixture.componentInstance['changeProvider']();
+        await fixture.whenStable();
+        page.querySelector<HTMLButtonElement>('.imports-provider-option')!.click();
+        http.expectOne(oauth + '/status').flush({ configured: true, connected: true });
+        http.expectOne(oauth + '/properties').flush({ properties: [] });
+        await fixture.whenStable();
+        reloadProperties()!.click();
+        const pending = http.expectOne(oauth + '/properties');
+        sites.activeSite.set({ ...site, id: 'b' });
+        TestBed.tick();
+        expect(pending.cancelled).toBe(true);
+        http.expectOne('/api/sites/b/importers').flush([ga4]);
+        http.expectOne('/api/sites/b/imports').flush({ imports: [] });
+        await fixture.whenStable();
+        expect(page.querySelector('[data-testid="ga4-oauth-panel"]')).toBeNull();
+    });
+
+    it('keeps invalid Google date ranges local and accepts the inclusive UTC boundaries', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            vi.setSystemTime(new Date('2026-12-27T23:58:00Z'));
+            const request = await discoverHosts();
+            request.flush(details);
+            await fixture.whenStable();
+            const from = page.querySelector<HTMLInputElement>('#ga4-oauth-from')!;
+            const to = page.querySelector<HTMLInputElement>('#ga4-oauth-to')!;
+            const transloco = TestBed.inject(TranslocoService);
+            const error = () => page.querySelector('#ga4-oauth-range-error')?.textContent;
+            const change = (field: HTMLInputElement, value: string) => {
+                field.value = value;
+                field.dispatchEvent(new Event('input', { bubbles: true }));
+            };
+            for (const [first, last] of [
+                ['2014-12-31', '2015-01-01'],
+                ['2026-12-24', '2026-12-28'],
+                ['2020-01-01', '2025-01-05'],
+                ['2026-12-02', '2026-12-01'],
+                ['', '2025-01-01']
+            ] as const) {
+                change(from, first);
+                change(to, last);
+                await expectBlocked();
+                expect(error()).toContain(transloco.translate('imports.ga4.oauth.invalidRange'));
+                expect(from.getAttribute('aria-describedby')).toBe('ga4-oauth-range-error');
+                expect(to.getAttribute('aria-invalid')).toBe('true');
+            }
+            const english = error();
+            transloco.setActiveLang('de');
+            await fixture.whenStable();
+            expect(error()).toContain(transloco.translate('imports.ga4.oauth.invalidRange'));
+            expect(error()).not.toBe(english);
+            for (const [first, last] of [
+                ['2015-01-01', '2015-01-01'],
+                ['2020-01-01', '2025-01-04'],
+                ['2026-12-27', '2026-12-27']
+            ] as const) {
+                change(from, first);
+                change(to, last);
+                await fixture.whenStable();
+                expect(start().disabled).toBe(false);
+                expect(page.querySelector('#ga4-oauth-range-error')).toBeNull();
+                expect(from.hasAttribute('aria-invalid')).toBe(false);
+                expect(review()).toContain(site.domain);
+            }
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 
     it('blocks a pending or failed lookup and reviews the matched host from a successful retry', async () => {
         const request = await discoverHosts();
