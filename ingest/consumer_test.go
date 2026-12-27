@@ -675,6 +675,9 @@ func TestQueuedHitFollowsTransferWithoutUsingRetryBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(broker.Exit)
+	// Include the writer in NSQ's initial scan. Its channel refresh interval
+	// is as long as the test's delivery deadline.
+	broker.GetTopic("hits").GetChannel("db-writer")
 	go func() {
 		if err := broker.Main(); err != nil {
 			t.Errorf("serve NSQ: %v", err)
