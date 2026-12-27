@@ -72,6 +72,14 @@ python3 scripts/release/reconcile.py \
   evidence/original/publication.json evidence/npm-retry/publication.json
 ```
 
+For a receiver rerun, keep its original dispatch receipt intact. Save a complete
+sibling directory with the same destination and run ID and the new attempt
+number. The highest supplied attempt for that run must pass on its own, with
+the same workflow, branch and revision. A partial retry missing a job or region
+cannot establish full delivery. A separate run is a new dispatch. Do not rename
+it or mix its evidence with the original run. Confirm the current attempt and
+rerun authorization at the receiver before relying on a local export.
+
 The report preserves prior results for skipped jobs. Receiver dispatch is
 pending until the exact run completes. A metadata no-op still needs a successful
 documentation deployment. Both Cloud regions must report healthy installed and

@@ -46,6 +46,18 @@ def receiver_identity(name, dispatch):
     return repo, workflow, int(url[len(base):]), int(attempt)
 
 
+def receiver_attempt(name, dispatch, folder):
+    # A receiver rerun retains the original run and head. Never combine two
+    # attempts or fall back to a prior success when newer evidence is incomplete.
+    _, _, run_id, attempt = receiver_identity(name, dispatch)
+    prefix = f'{name}-{run_id}-'
+    for path in folder.glob(prefix + '*'):
+        suffix = path.name.removeprefix(prefix)
+        if re.fullmatch(r'[1-9][0-9]*', suffix) and path.is_dir():
+            attempt = max(attempt, int(suffix))
+    return dict(dispatch, run_attempt=str(attempt))
+
+
 def read_receiver(name, dispatch, folder, docs, tap, manifest):
     repo, workflow, run_id, attempt = receiver_identity(name, dispatch)
     root = folder / f'{name}-{run_id}-{attempt}'
@@ -75,9 +87,13 @@ def read_receiver(name, dispatch, folder, docs, tap, manifest):
         metadata = 'Commit verified public release metadata'
         deploy = 'Deploy exact public release documentation / Publish verified site artifact'
         if not (passed('Authenticate and validate public release') and passed(metadata, allow_skip=True)
-                and passed('Build exact synchronized documentation') and passed(deploy)):
+                and passed('Build exact synchronized documentation') and passed(deploy)
+                and passed('Record independent docs delivery result')):
             return 'failed', 'inspect docs validation, metadata, build and deployment'
-        delivery = dict(line.split(': ', 1) for line in (root / 'delivery.txt').read_text().splitlines())
+        lines = (root / 'delivery.txt').read_text().splitlines()
+        delivery = dict(line.split(': ', 1) for line in lines)
+        if len(lines) != 4 or len(delivery) != 4:
+            raise ValueError('ambiguous deployment summary')
         revision = delivery['Docs revision']
         if (not candidate.SHA.fullmatch(revision) or delivery['Release'] != manifest['tag']
                 or delivery['Metadata'] != jobs[metadata]['conclusion'] or delivery['Deployment'] != 'success'):
@@ -155,6 +171,15 @@ def check_notes(release, manifest, sha256, docs):
     # Only match links already public in the release. Never echo the body or a draft.
     warnings = '[!WARNING]' in body or '[!CAUTION]' in body
     markers = re.findall(r'<a name="([^"]+)"></a>', body) if warnings else []
+    # A patch can point back to the exact warning in an earlier release.
+    # Keep local markers mandatory whenever this release publishes them.
+    targets = {release['html_url'] + '#user-content-' + marker for marker in markers}
+    if warnings:
+        for quote in re.findall(r'^> \[!(?:WARNING|CAUTION)\].*(?:\n>.*)*', body, re.M):
+            for version, anchor in re.findall(
+                    r'\]\(' + re.escape(PUBLIC) + r'/releases/tag/v(\d+\.\d+\.\d+)#(user-content-[\w-]+)\)', quote):
+                if tuple(map(int, version.split('.'))) < tuple(map(int, tag[1:].split('.'))):
+                    targets.add(f'{PUBLIC}/releases/tag/v{version}#{anchor}')
     credits = {line for line in body.splitlines() if '/security/advisories/GHSA-' in line}
     links = {url for line in credits for url in re.findall(r'\]\((https://github\.com/[^)]+)\)', line)}
     for post in sorted(posts):
@@ -166,8 +191,8 @@ def check_notes(release, manifest, sha256, docs):
                 return 'failed', f'missing article or release link ({locale or "en"})'
             article = path.read_text()
             if warnings and (not re.search(r'<Aside type="(?:danger|caution)"', article)
-                             or release['html_url'] not in article
-                             or any(release['html_url'] + '#user-content-' + marker not in article for marker in markers)):
+                             or (not targets and release['html_url'] not in article)
+                             or any(f']({target})' not in article for target in targets)):
                 return 'failed', f'check public warning ({locale or "en"})'
             if any(f']({link})' not in article for link in links):
                 return 'failed', f'check public advisory and credit ({locale or "en"})'
@@ -214,10 +239,11 @@ def reconcile(raw, receipts, evidence, docs=None, tap=None):
             elif not dispatch:
                 state, detail = 'pending', 'inspect unknown dispatch before retrying'
             else:
-                receiver_identity(name, dispatch)
+                selected = receiver_attempt(name, dispatch, evidence)
                 link = f"{dispatch['run_url']}/attempts/{dispatch['run_attempt']}"
                 print(f"  {name}: dispatched {link} revision SHA-256 {dispatch['revision_digest']}")
-                state, detail = check(read_receiver, name, dispatch, evidence, docs, tap, manifest)
+                link = f"{selected['run_url']}/attempts/{selected['run_attempt']}"
+                state, detail = check(read_receiver, name, selected, evidence, docs, tap, manifest)
                 effective[name] = (state, detail, link)
                 continue
             print(f'  {name}: {state}')

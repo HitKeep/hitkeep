@@ -193,7 +193,7 @@ jobs:
     needs: [verify, github]
     if: ${{ needs.github.result == 'success' && (github.event_name == 'workflow_run' || inputs.channel == 'all') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       actions: read
       contents: read
@@ -208,6 +208,8 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
+          sparse-checkout: scripts/release
+        timeout-minutes: 6
       - name: Verify public candidate before dispatch credentials
         id: public
         env:
@@ -263,7 +265,7 @@ jobs:
     needs: [verify, github, npm, images, helm]
     if: ${{ needs.github.result == 'success' && needs.npm.result == 'success' && needs.images.result == 'success' && needs.helm.result == 'success' && (github.event_name == 'workflow_run' || inputs.channel == 'all') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       actions: read
       contents: read
@@ -278,6 +280,8 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
+          sparse-checkout: scripts/release
+        timeout-minutes: 6
       - name: Verify public candidate before dispatch credentials
         id: public
         env:
@@ -334,7 +338,7 @@ jobs:
     needs: [verify, github]
     if: ${{ needs.github.result == 'success' && (github.event_name == 'workflow_run' || inputs.channel == 'all') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       actions: read
       contents: read
@@ -349,6 +353,8 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
+          sparse-checkout: scripts/release
+        timeout-minutes: 6
       - name: Verify public candidate before dispatch credentials
         id: public
         env:

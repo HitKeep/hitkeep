@@ -189,6 +189,25 @@ else:
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual((tracker / 'verified-tracker.tgz').read_bytes(), b'verified payload')
 
+    def test_receiver_checkouts_leave_time_for_verification_before_dispatch(self):
+        source = WORKFLOW.read_text()
+        for target in DESTINATIONS:
+            with self.subTest(target=target):
+                job = re.split(r'\n  [a-z][a-z-]*:\n', source.split(f'\n  {target}:\n', 1)[1], maxsplit=1)[0]
+                budget = int(re.search(r'^    timeout-minutes: (\d+)$', job, re.M).group(1))
+                checkout = job.split('      - uses: actions/checkout@', 1)[1].split('\n      - ', 1)[0]
+                match = re.search(r'^        timeout-minutes: (\d+)$', checkout, re.M)
+                self.assertIsNotNone(match, 'receiver checkout needs an explicit deadline')
+                limit = int(match.group(1))
+                self.assertGreaterEqual(budget - limit, 3)
+                self.assertLessEqual(budget, 10)
+                self.assertIn('ref: ${{ github.sha }}', checkout)
+                self.assertIn('persist-credentials: false', checkout)
+                self.assertIn('sparse-checkout: scripts/release', checkout)
+                self.assertNotIn('continue-on-error', job)
+                self.assertLess(job.index('candidate.py public'), job.index('actions/create-github-app-token@'))
+                self.assertEqual(job.count('gh api --method POST '), 1)
+
     def test_manual_candidate_jobs_check_their_direct_prerequisites(self):
         source = WORKFLOW.with_name('release.yml').read_text()
         for name, dependencies in (('build-release', ('resolve-candidate',)),

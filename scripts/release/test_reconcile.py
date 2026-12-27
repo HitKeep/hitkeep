@@ -80,7 +80,8 @@ class ReconciliationTests(unittest.TestCase):
         names = {
             'docs': ['Authenticate and validate public release', 'Commit verified public release metadata',
                      'Build exact synchronized documentation',
-                     'Deploy exact public release documentation / Publish verified site artifact'],
+                     'Deploy exact public release documentation / Publish verified site artifact',
+                     'Record independent docs delivery result'],
             'cloud': ['validate', 'prod-eu', 'prod-us'],
             'homebrew': ['verify', 'publish'],
         }[name]
@@ -101,6 +102,71 @@ class ReconciliationTests(unittest.TestCase):
         with contextlib.redirect_stdout(output):
             complete = reconcile.reconcile(self.raw, receipts, self.root, self.root, self.tap)
         return complete, output.getvalue().split('Effective results and recovery links')[-1]
+
+    def test_retry_stays_with_one_receiver_run_revision_and_attempt(self):
+        receipt = self.publication(61)
+        original = copy.deepcopy(receipt)
+        self.receiver('docs')
+        self.receiver('homebrew')
+        initial = self.receiver('cloud', 'failure')
+        self.assertIn('cloud: failed', self.report([receipt])[1])
+        retry = self.root / 'cloud-42-2'
+        retry.mkdir()
+        run = dict(json.loads((initial / 'run.json').read_text()), run_attempt=2, conclusion='success')
+        jobs = json.loads((initial / 'jobs.json').read_text())
+        for job in jobs['jobs']:
+            job['run_attempt'] = 2
+        (retry / 'run.json').write_text(json.dumps(run))
+        (retry / 'jobs.json').write_text(json.dumps(jobs))
+        self.assertIn('cloud: pending', self.report([receipt])[1])
+        summary = (initial / 'delivery.txt').read_text()
+        (retry / 'delivery.txt').write_text(summary.splitlines()[0] + '\n')
+        self.assertIn('cloud: pending', self.report([receipt])[1])
+        (retry / 'delivery.txt').write_text(summary)
+        complete, text = self.report([receipt])
+        self.assertTrue(complete, text)
+        self.assertIn('/actions/runs/42/attempts/2', text)
+        self.assertEqual(receipt, original)
+        (retry / 'run.json').write_text(json.dumps(dict(run, head_sha='a' * 40)))
+        self.assertIn('cloud: failed', self.report([receipt])[1])
+        (retry / 'run.json').write_text(json.dumps(run))
+        jobs['jobs'][1]['run_attempt'] = 1
+        (retry / 'jobs.json').write_text(json.dumps(jobs))
+        self.assertIn('cloud: failed', self.report([receipt])[1])
+
+    def test_docs_require_final_result_and_an_unambiguous_summary(self):
+        receipt = self.publication(61)
+        root = self.receiver('docs')
+        jobs = json.loads((root / 'jobs.json').read_text())
+        jobs['jobs'][-1]['conclusion'] = 'skipped'
+        (root / 'jobs.json').write_text(json.dumps(jobs))
+        self.assertIn('docs: failed', self.report([receipt])[1])
+        self.receiver('docs')
+        summary = root / 'delivery.txt'
+        summary.write_text('Deployment: failure\n' + summary.read_text())
+        self.assertIn('docs: failed', self.report([receipt])[1])
+
+    def test_patch_notes_can_refer_to_the_original_upgrade_warning(self):
+        post = 'hitkeep-2-10-0'
+        warning = reconcile.PUBLIC + '/releases/tag/v2.10.0#user-content-breaking-change'
+        article = f'<Aside type="danger">[Upgrade]({warning})</Aside>'
+        body = ['> [!WARNING]', f'> [Original upgrade notice]({warning})']
+        for locale in ('', 'de', 'es', 'fr', 'it', 'nl', 'pt'):
+            source = self.root / 'src/content'
+            prefix = locale + '/' if locale else ''
+            body.append(f'[Read](https://hitkeep.com/{prefix}blog/{post}/)')
+            page = (source / 'docs' / locale if locale else source) / 'blog' / (post + '.mdx')
+            page.write_text(article)
+        self.release['body'] = '\n'.join(body)
+        def state():
+            return reconcile.check_notes(self.release, self.manifest, self.sha, self.root)[0]
+        self.assertEqual(state(), 'verified')
+        self.release['body'] = self.release['body'].replace('> [Original', '\n> [!NOTE]\n> [Original')
+        self.assertEqual(state(), 'failed')
+        self.release['body'] = '\n'.join(body)
+        for broken in ('danger', 'v2.10.0', '#user-content-breaking-change'):
+            page.write_text(article.replace(broken, 'other'))
+            self.assertEqual(state(), 'failed')
 
     def test_receiver_preflight_rejects_different_public_candidate_bytes(self):
         (self.root / 'release-candidate.json').write_bytes(self.raw + b'\n')
