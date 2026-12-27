@@ -874,7 +874,7 @@ func discoverTenantBackupsFromControl(ctx context.Context, control *database.Sto
 	}
 	var tenantIDs []uuid.UUID
 	if split {
-		tenantIDs, err = control.ListActiveTenantIDs(ctx)
+		tenantIDs, err = database.RequiredBackupTenantIDs(ctx, control.DB())
 	} else {
 		tenantIDs, err = preSplitBackupTenantIDs(ctx, control)
 	}

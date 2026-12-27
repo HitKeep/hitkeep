@@ -304,6 +304,41 @@ func TestRecoverBackupStagesAllTenantsBeforeReplacingFiles(t *testing.T) {
 	}
 }
 
+func TestRecoverBackupRequiresArchivedSplitRoot(t *testing.T) {
+	const stamp = "2026-08-10T000000Z"
+	source, target := t.TempDir(), t.TempDir()
+	root, active, archived := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	exportRestoreTestSnapshot(t, filepath.Join(source, "shared", stamp), `
+		CREATE TABLE tenants(id UUID, is_default BOOLEAN, created_at INTEGER);
+		INSERT INTO tenants VALUES ('`+root+`', true, 1), ('`+active+`', false, 2), ('`+archived+`', false, 3);
+		CREATE TABLE tenant_archives(tenant_id UUID);
+		INSERT INTO tenant_archives VALUES ('`+root+`'), ('`+archived+`');
+		CREATE TABLE data_migrations(name VARCHAR);
+		INSERT INTO data_migrations VALUES ('default_tenant_split_v1')`)
+	exportRestoreTestSnapshot(t, filepath.Join(source, "tenants", active, stamp), "CREATE TABLE probe AS SELECT 42 AS value")
+	path := filepath.Join(target, "hitkeep.db")
+	if err := os.WriteFile(path, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	restore := func() error {
+		stderr.Reset()
+		return Recover(t.Context(), afero.NewMemMapFs(), []string{
+			"restore-backup", "-from", source, "-db", path, "-data-path", target, "-yes",
+		}, strings.NewReader(""), io.Discard, &stderr, slog.New(slog.DiscardHandler), "")
+	}
+	if err := restore(); err == nil || !strings.Contains(stderr.String(), root) {
+		t.Fatalf("accepted a split snapshot without its archived root: %v, %s", err, stderr.String())
+	}
+	assertRestoreTestFile(t, path, "original")
+	exportRestoreTestSnapshot(t, filepath.Join(source, "tenants", root, stamp), "CREATE TABLE probe AS SELECT 43 AS value")
+	if err := restore(); err != nil {
+		t.Fatalf("restore with structural root: %v, %s", err, stderr.String())
+	}
+	assertRestoredTenantProbe(t, filepath.Join(target, "tenants", root, "hitkeep.db"), 43)
+	assertRestoredTenantProbe(t, filepath.Join(target, "tenants", active, "hitkeep.db"), 42)
+}
+
 func assertRestoredTenantProbe(t *testing.T, path string, want int) {
 	t.Helper()
 	db := database.NewStore(path)

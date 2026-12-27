@@ -512,6 +512,49 @@ func TestBackupExportsSplitDefaultAndAttachedTenantCatalogs(t *testing.T) {
 	}
 }
 
+func TestBackupRetainsArchivedDefaultAsSplitRoot(t *testing.T) {
+	ctx := t.Context()
+	dataPath, backupDir := t.TempDir(), t.TempDir()
+	mgr, other := newSplitBackupFixture(t, dataPath)
+	root, err := mgr.DefaultTenantID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Closing the default Cloud account leaves its catalog as the attachment root.
+	store, err := mgr.ForTenant(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Exec(ctx, "DELETE FROM hits"); err != nil {
+		t.Fatal(err)
+	}
+	retired := uuid.New()
+	if err := mgr.Control().Exec(ctx, "INSERT INTO tenants (id, name, is_default, created_at) VALUES (?, 'Retired', FALSE, now())", retired); err != nil {
+		t.Fatal(err)
+	}
+	if err := mgr.Control().Exec(ctx, "INSERT INTO tenant_archives (tenant_id, archived_at) VALUES (?, now()), (?, now())", root, retired); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewBackupWorker(mgr, dataPath, backupDir, 60, 24, nil, nil).Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := mgr.Control().ListActiveTenantIDs(ctx)
+	if err != nil || len(ids) != 1 || ids[0] != other {
+		t.Fatalf("archived team became active: %v, %v", ids, err)
+	}
+	inventory, err := InspectLocalBackups(ctx, backupDir)
+	if err != nil || inventory != (LocalBackupInventory{Controls: 1, Required: 2}) {
+		t.Fatalf("the attached team still requires its root: %+v, %v", inventory, err)
+	}
+	assertBackupContainsOnlyHitPath(t, ctx, latestTenantSnapshot(t, backupDir, other), "/attached-backup")
+	if err := os.RemoveAll(latestTenantSnapshot(t, backupDir, root)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InspectLocalBackups(ctx, backupDir); !errors.Is(err, errAmbiguousBackup) {
+		t.Fatalf("missing root classified as a complete backup: %v", err)
+	}
+}
+
 func latestTenantSnapshot(t *testing.T, backupDir string, tenantID uuid.UUID) string {
 	t.Helper()
 	dir := filepath.Join(backupDir, "tenants", tenantID.String())

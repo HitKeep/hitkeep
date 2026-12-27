@@ -143,7 +143,7 @@ func (w *BackupWorker) Run(ctx context.Context) (err error) {
 				return fmt.Errorf("open tenant %s: %w", id, &backupStageError{"tenant_open", err})
 			}
 			if store == control {
-				continue // Pre-split default tenant is already in the control database.
+				return &backupStageError{"tenant_open", errors.New("split tenant resolved to the control database")}
 			}
 			dir := "tenants/" + id.String()
 			if err := w.exportDatabase(ctx, store, JoinArchivePath(root, dir, timestamp), nil); err != nil {
@@ -204,7 +204,7 @@ func (w *BackupWorker) exportDatabase(ctx context.Context, store *database.Store
 		}
 		defer func() { _ = tx.Rollback() }()
 		if exportTenants != nil {
-			ids, err := database.ListActiveTenantIDsTx(ctx, tx)
+			ids, err := database.RequiredBackupTenantIDs(ctx, tx)
 			if err != nil {
 				return &backupStageError{"tenant_discovery", err}
 			}

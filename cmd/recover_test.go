@@ -374,6 +374,44 @@ func TestDiscoverTenantBackupsFromRestoredControl(t *testing.T) {
 	}
 }
 
+func TestSplitBackupRejectsAmbiguousRoots(t *testing.T) {
+	ctx := t.Context()
+	store := database.NewStore(":memory:")
+	if err := store.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.Exec(ctx, `
+		CREATE TABLE tenants(id UUID, is_default BOOLEAN, created_at INTEGER);
+		CREATE TABLE tenant_archives(tenant_id UUID);
+		CREATE TABLE data_migrations(name VARCHAR);
+		INSERT INTO data_migrations VALUES ('default_tenant_split_v1');
+		INSERT INTO tenants VALUES (uuid(), false, 1), (uuid(), false, 2)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := discoverTenantBackupsFromControl(ctx, store); err == nil {
+		t.Error("accepted a split catalog with no default tenant")
+	}
+	if err := store.Exec(ctx, "UPDATE tenants SET is_default=true"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := discoverTenantBackupsFromControl(ctx, store); err == nil {
+		t.Error("accepted a split catalog with multiple default tenants")
+	}
+	if err := store.Exec(ctx, "UPDATE tenants SET is_default = (created_at = 1), id = '00000000-0000-0000-0000-000000000000'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := discoverTenantBackupsFromControl(ctx, store); err == nil {
+		t.Error("accepted an empty tenant ID as a backup destination")
+	}
+	if err := store.Exec(ctx, "UPDATE tenants SET id = '11111111-1111-4111-8111-111111111111'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := discoverTenantBackupsFromControl(ctx, store); err == nil {
+		t.Error("accepted a reused tenant ID in a split catalog")
+	}
+}
+
 func TestDiscoverTenantBackupsSupportsPreTenantControlSnapshot(t *testing.T) {
 	t.Parallel()
 
