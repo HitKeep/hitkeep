@@ -458,28 +458,20 @@ func (h *handler) handleGetIngestStats() http.HandlerFunc {
 		ctx := r.Context()
 		stats := api.SystemIngestStats{}
 
-		since := time.Now().UTC().Add(-24 * time.Hour)
-
-		if h.ctx.TenantStores != nil {
-			counts, err := h.ctx.TenantStores.GetRecentIngestCounts(ctx, since)
-			if err == nil {
-				stats.RecentHits = counts.Hits
-				stats.RecentEvents = counts.Events
-			} else {
-				shared.LoggerFromContext(ctx).Warn("Failed to read tenant ingest counts", "error", err)
-			}
+		const window = 24 * time.Hour
+		counts, err := h.ctx.TenantStores.GetRecentIngestCounts(ctx, time.Now().UTC().Add(-window))
+		if err == nil {
+			stats.CountsAvailable = true
+			stats.RecentHits = counts.Hits
+			stats.RecentEvents = counts.Events
+			stats.HitsPerSecond = float64(counts.Hits) / window.Seconds()
 		} else {
-			shared.LoggerFromContext(ctx).Warn("Tenant analytics data plane is unavailable; ingest counts omitted")
+			shared.LoggerFromContext(ctx).Warn("Failed to read tenant ingest counts", "error", err)
 		}
 
 		if h.ctx.SystemCounters != nil {
 			stats.RecentRejections = int(h.ctx.SystemCounters.Rejections.Load())
 			stats.RecentSpam = int(h.ctx.SystemCounters.Spam.Load())
-		}
-
-		secs := time.Since(since).Seconds()
-		if secs > 0 {
-			stats.HitsPerSecond = float64(stats.RecentHits) / secs
 		}
 
 		shared.WriteJSON(r.Context(), w, http.StatusOK, stats)
@@ -488,7 +480,7 @@ func (h *handler) handleGetIngestStats() http.HandlerFunc {
 
 func (h *handler) handleGetBackups() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		status := api.SystemBackupStatus{}
+		status := api.SystemBackupStatus{Freshness: "unknown"}
 		if h.ctx.BackupStatus != nil {
 			status = h.ctx.BackupStatus.Status()
 		}

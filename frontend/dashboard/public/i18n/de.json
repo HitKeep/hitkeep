@@ -3362,8 +3362,9 @@
                 "title": "Erfassung",
                 "hits": "Hits (24 h)",
                 "events": "Events (24 h)",
-                "rejections": "Ablehnungen",
-                "spam": "Spam blockiert",
+                "rejections": "Ablehnungen seit dem Start",
+                "spam": "Blockierter Spam seit dem Start",
+                "unavailable": "Nicht verfügbar",
                 "hitsPerSecond": "Hits/s"
             },
             "database": {
@@ -3395,7 +3396,14 @@
                 "nextBackup": "Nächstes Backup",
                 "lastFailed": "Letzter Fehler",
                 "lastError": "Fehlermeldung",
-                "recentFailures": "Aktuelle Fehler",
+                "recentFailures": "Fehler seit dem Start",
+                "freshness": {
+                    "disabled": "Deaktiviert",
+                    "unknown": "Nicht verfügbar",
+                    "pending": "Erste Sicherung steht aus",
+                    "current": "Aktuell",
+                    "overdue": "Sicherung überfällig"
+                },
                 "actions": {
                     "backupNow": "Jetzt sichern",
                     "backupNowConfirm": "Jetzt ein Backup starten?"

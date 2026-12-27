@@ -136,7 +136,9 @@
                 </div>
                 <div class="grid min-w-0 content-center gap-1 p-4">
                     <span class="text-sm text-[var(--p-text-muted-color)]">{{ "admin.system.ingest.hits" | transloco }}</span>
-                    <strong class="truncate text-base font-semibold text-[var(--p-text-color)]"> @if (systemIngest()) { {{ recentHits() | number }} } @else { - } </strong>
+                    <strong class="truncate text-base font-semibold text-[var(--p-text-color)]">
+                        @if (recentHits() !== null) { {{ recentHits() | number }} } @else if (isLoadingIngest()) { - } @else { {{ "admin.system.ingest.unavailable" | transloco }} }
+                    </strong>
                 </div>
                 <div class="grid min-w-0 content-center gap-2 p-4">
                     <div class="flex min-w-0 items-center justify-between gap-3">
@@ -514,11 +516,11 @@
                             <div class="admin-metric-grid">
                                 <div class="admin-metric">
                                     <span>{{ "admin.system.ingest.hits" | transloco }}</span>
-                                    <strong>{{ ingest.recent_hits | number }}</strong>
+                                    <strong>{{ ingest.counts_available ? (ingest.recent_hits | number) : ("admin.system.ingest.unavailable" | transloco) }}</strong>
                                 </div>
                                 <div class="admin-metric">
                                     <span>{{ "admin.system.ingest.events" | transloco }}</span>
-                                    <strong>{{ ingest.recent_events | number }}</strong>
+                                    <strong>{{ ingest.counts_available ? (ingest.recent_events | number) : ("admin.system.ingest.unavailable" | transloco) }}</strong>
                                 </div>
                                 <div class="admin-metric">
                                     <span>{{ "admin.system.ingest.rejections" | transloco }}</span>
@@ -697,6 +699,7 @@
                             (refreshClicked)="loadSystemBackups()"
                         >
                             @if (systemBackups(); as backups) {
+                            <p-tag system-status-card-status [value]="'admin.system.backups.freshness.' + backups.freshness | transloco" [severity]="statusSeverity(backups.freshness)" />
                             <dl class="admin-definition-list">
                                 <div>
                                     <dt>{{ "admin.system.backups.enabled" | transloco }}</dt>
@@ -724,13 +727,15 @@
                                 </div>
                                 <div>
                                     <dt>{{ "admin.system.backups.recentFailures" | transloco }}</dt>
-                                    <dd>{{ backups.recent_failures }}</dd>
+                                    <dd>{{ backups.recent_failures | number }}</dd>
                                 </div>
                             </dl>
                             @if (backups.last_error) {
                             <p-message severity="error" styleClass="w-full mt-3" [text]="backups.last_error" />
                             } } @else if (isLoadingBackups()) {
                             <div class="admin-loading"><i class="pi pi-spin pi-spinner" aria-hidden="true"></i>{{ "common.loading" | transloco }}</div>
+                            } @else {
+                            <p-message severity="error" [text]="'admin.system.console.loadFailed' | transloco" styleClass="w-full" />
                             }
                         </app-system-status-card>
 

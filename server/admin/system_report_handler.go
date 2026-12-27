@@ -9,8 +9,6 @@ import (
 	"runtime/debug"
 	"strings"
 	"time"
-
-	"hitkeep/database"
 )
 
 // handleGetSystemReport renders the operator-facing system report: a single
@@ -90,20 +88,29 @@ func (h *handler) handleGetSystemReport() http.HandlerFunc {
 		writeLine("## Ingest (24h)")
 		writeLine("")
 		since := time.Now().UTC().Add(-24 * time.Hour)
-		var counts database.RecentIngestCounts
-		var err error
-		if h.ctx.TenantStores == nil {
-			err = fmt.Errorf("tenant analytics data plane is unavailable")
-		} else {
-			counts, err = h.ctx.TenantStores.GetRecentIngestCounts(ctx, since)
-		}
-		if err == nil {
+		if counts, err := h.ctx.TenantStores.GetRecentIngestCounts(ctx, since); err == nil {
 			writeLine("- Hits: %d", counts.Hits)
 			writeLine("- Events: %d", counts.Events)
+		} else {
+			writeLine("- Hits and events unavailable")
 		}
 		if h.ctx.SystemCounters != nil {
+			writeLine("")
+			writeLine("## Ingest since process start")
+			writeLine("")
 			writeLine("- Rejections: %d", h.ctx.SystemCounters.Rejections.Load())
 			writeLine("- Spam drops: %d", h.ctx.SystemCounters.Spam.Load())
+		}
+		if h.ctx.BackupStatus != nil {
+			backup := h.ctx.BackupStatus.Status()
+			writeLine("")
+			writeLine("## Backups")
+			writeLine("")
+			writeLine("- Snapshot freshness: %s", backup.Freshness)
+			if backup.LastBackup != nil {
+				writeLine("- Last completed backup: %s", backup.LastBackup.UTC().Format(time.RFC3339))
+			}
+			writeLine("- Failed attempts since process start: %d", backup.RecentFailures)
 		}
 		writeLine("")
 		writeLine("## Features")

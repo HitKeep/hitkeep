@@ -87,6 +87,7 @@ export interface SystemStorage {
 }
 
 export interface SystemIngestStats {
+    counts_available: boolean;
     recent_hits: number;
     recent_events: number;
     recent_rejections: number;
@@ -96,6 +97,7 @@ export interface SystemIngestStats {
 
 export interface SystemBackupStatus {
     enabled: boolean;
+    freshness: 'disabled' | 'unknown' | 'pending' | 'current' | 'overdue';
     config_path: string;
     interval_min: number;
     retention: number;

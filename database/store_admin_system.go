@@ -28,6 +28,8 @@ type RecentIngestCounts struct {
 // BackupStatusTracker holds the current state of the backup worker.
 type BackupStatusTracker struct {
 	mu             sync.Mutex
+	statePath      string
+	overdueAt      int64
 	LastBackup     *time.Time
 	NextBackup     *time.Time
 	LastFailedAt   *time.Time
@@ -54,11 +56,12 @@ type ImportStageCleanupStatusTracker struct {
 	LastMarkedFailed   int
 }
 
-func (b *BackupStatusTracker) SetLastBackup(t time.Time) {
+func (b *BackupStatusTracker) SetLastBackup(t time.Time) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.LastBackup = &t
 	b.LastError = ""
+	return b.saveBackupState(t)
 }
 
 func (b *BackupStatusTracker) SetFailed(at time.Time, errStr string) {
@@ -89,6 +92,7 @@ func (b *BackupStatusTracker) Status() api.SystemBackupStatus {
 	defer b.mu.Unlock()
 	return api.SystemBackupStatus{
 		Enabled:        b.Enabled,
+		Freshness:      b.freshness(time.Now()),
 		ConfigPath:     b.ConfigPath,
 		IntervalMin:    b.IntervalMin,
 		Retention:      b.Retention,

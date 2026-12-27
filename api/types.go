@@ -2139,6 +2139,7 @@ type DuckDBMemoryStat struct {
 }
 
 type SystemIngestStats struct {
+	CountsAvailable  bool    `json:"counts_available"`
 	RecentHits       int     `json:"recent_hits"`
 	RecentEvents     int     `json:"recent_events"`
 	RecentRejections int     `json:"recent_rejections"`
@@ -2179,6 +2180,7 @@ type SystemActivationResponse struct {
 
 type SystemBackupStatus struct {
 	Enabled        bool       `json:"enabled"`
+	Freshness      string     `json:"freshness"`
 	ConfigPath     string     `json:"config_path"`
 	IntervalMin    int        `json:"interval_min"`
 	Retention      int        `json:"retention"`

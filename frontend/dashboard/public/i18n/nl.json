@@ -3362,8 +3362,9 @@
                 "title": "Innemen",
                 "hits": "Hits (24u)",
                 "events": "Events (24u)",
-                "rejections": "Afwijzingen",
-                "spam": "Spam geblokkeerd",
+                "rejections": "Afwijzingen sinds de start",
+                "spam": "Spam geblokkeerd sinds de start",
+                "unavailable": "Niet beschikbaar",
                 "hitsPerSecond": "Hits/sec"
             },
             "database": {
@@ -3395,7 +3396,14 @@
                 "nextBackup": "Volgende back-up",
                 "lastFailed": "Laatste mislukking",
                 "lastError": "Laatste fout",
-                "recentFailures": "Recente mislukkingen",
+                "recentFailures": "Fouten sinds de start",
+                "freshness": {
+                    "disabled": "Gehandicapt",
+                    "unknown": "Niet beschikbaar",
+                    "pending": "Wachten op de eerste back-up",
+                    "current": "Actueel",
+                    "overdue": "Back-up te laat"
+                },
                 "actions": {
                     "backupNow": "Maak nu een back-up",
                     "backupNowConfirm": "Nu een back-up starten?"

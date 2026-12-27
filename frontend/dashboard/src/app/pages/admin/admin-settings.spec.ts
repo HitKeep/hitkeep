@@ -65,6 +65,9 @@ interface AdminSettingsTestAccess {
     duckdbMemoryRows(): { tag: string; percent: number; share: string; bytes: number }[];
     duckdbMemoryTotalBytes(): number;
     loadSystemDatabase(): void;
+    loadSystemIngest(): void;
+    recentHits(): number | null;
+    statusSeverity(status: string): string;
     loadSystemDatabaseOverview(): void;
     checkpointDatabase(): void;
     databaseActionStatus(): {
@@ -460,6 +463,17 @@ describe('AdminSettings', () => {
         expect(component.spamActionStatusMessage()).toBe('Spam filter refreshed.');
     });
 
+    it('distinguishes measured zero traffic, unavailable counts and an overdue backup', () => {
+        component.loadSystemIngest();
+        httpMock.expectOne('/api/admin/system/ingest').flush({ counts_available: true, recent_hits: 0 });
+        expect(component.recentHits()).toBe(0);
+        component.loadSystemIngest();
+        httpMock.expectOne('/api/admin/system/ingest').flush({ counts_available: false, recent_hits: 0 });
+        expect(component.recentHits()).toBeNull();
+        expect(component.statusSeverity('overdue')).toBe('danger');
+        expect(component.statusSeverity('current')).toBe('success');
+    });
+
     it('keeps tiny memory categories proportional and groups the smallest allocations', () => {
         component.loadSystemDatabaseOverview();
         httpMock.expectOne('/api/admin/system/database').flush({});
@@ -842,6 +856,7 @@ describe('AdminSettings rendered system status', () => {
             disk_total_bytes: 2048
         });
         httpMock.expectOne('/api/admin/system/ingest').flush({
+            counts_available: true,
             recent_hits: 0,
             recent_events: 0,
             recent_rejections: 0,

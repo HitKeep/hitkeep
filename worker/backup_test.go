@@ -141,7 +141,11 @@ func TestBackupUpdatesStatusTracker(t *testing.T) {
 	seedSite(t, ctx, store, 365)
 
 	mgr := newTestTenantMgr(t, store)
-	w := NewBackupWorker(mgr, t.TempDir(), backupDir, 15, 24, nil, status)
+	dataPath := t.TempDir()
+	if err := status.StartMonitoring(dataPath, time.Now().UTC().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	w := NewBackupWorker(mgr, dataPath, backupDir, 15, 24, nil, status)
 	if err := w.Run(ctx); err != nil {
 		t.Fatalf("backup run: %v", err)
 	}
@@ -158,6 +162,14 @@ func TestBackupUpdatesStatusTracker(t *testing.T) {
 	}
 	if got.RecentFailures != 0 {
 		t.Fatalf("expected no recent failures, got %d", got.RecentFailures)
+	}
+	restarted := &database.BackupStatusTracker{}
+	restarted.SetConfig(true, backupDir, 15, 24)
+	if err := restarted.StartMonitoring(dataPath, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	if recovered := restarted.Status(); recovered.Freshness != "current" || recovered.LastBackup == nil || recovered.LastBackup.Unix() != got.LastBackup.Unix() {
+		t.Fatalf("completed snapshot lost across restart: %+v", recovered)
 	}
 }
 
@@ -548,10 +560,18 @@ func TestBackupFailsWhenTenantSnapshotFails(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(backupDir, "shared", prior), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	w := NewBackupWorker(mgr, dataPath, backupDir, 60, 1, nil, nil)
+	status := &database.BackupStatusTracker{}
+	status.SetConfig(true, backupDir, 60, 1)
+	if err := status.StartMonitoring(dataPath, time.Now().UTC().Add(-3*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	w := NewBackupWorker(mgr, dataPath, backupDir, 60, 1, nil, status)
 	err = w.Run(ctx)
 	if err == nil || !strings.Contains(err.Error(), customTenantID.String()) {
 		t.Fatalf("expected tenant-specific backup failure, got %v", err)
+	}
+	if got := status.Status(); got.Freshness != "overdue" || got.LastBackup != nil {
+		t.Fatalf("failed tenant export advanced the snapshot: %+v", got)
 	}
 
 	if entries, err := os.ReadDir(filepath.Join(backupDir, "shared")); err != nil || len(entries) != 1 || entries[0].Name() != prior {

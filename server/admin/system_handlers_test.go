@@ -669,7 +669,7 @@ func TestHandleGetStorage(t *testing.T) {
 
 func TestHandleGetIngestStats(t *testing.T) {
 	t.Parallel()
-	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
+	h, store, tenants, ownerID, _, _ := setupSystemTestEnv(t)
 
 	req := withAdminTestUser(httptest.NewRequest(http.MethodGet, "/api/admin/system/ingest", nil), ownerID)
 	w := httptest.NewRecorder()
@@ -682,9 +682,30 @@ func TestHandleGetIngestStats(t *testing.T) {
 	if err := json.UnmarshalRead(w.Body, &stats); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	// Should have zero values but not error
-	if stats.RecentHits < 0 {
-		t.Fatalf("unexpected negative hits: %d", stats.RecentHits)
+	if !stats.CountsAvailable || stats.RecentHits != 0 || stats.RecentEvents != 0 {
+		t.Fatalf("expected a measured zero: %+v", stats)
+	}
+	id, err := store.GetDefaultTenantID(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tenant, err := tenants.ForTenant(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tenant.Close(); err != nil {
+		t.Fatal(err)
+	}
+	h.ctx.SystemCounters.Rejections.Store(4)
+	w = httptest.NewRecorder()
+	h.handleGetIngestStats().ServeHTTP(w, req)
+	if err := json.UnmarshalRead(w.Body, &stats); err != nil || stats.CountsAvailable || stats.RecentRejections != 4 {
+		t.Fatalf("failed tenant read: %+v, err=%v", stats, err)
+	}
+	w = httptest.NewRecorder()
+	h.handleGetSystemReport().ServeHTTP(w, req)
+	if !strings.Contains(w.Body.String(), "Hits and events unavailable") || strings.Contains(w.Body.String(), id.String()) {
+		t.Fatalf("unexpected unavailable report: %s", w.Body)
 	}
 }
 
@@ -742,7 +763,7 @@ func TestHandleGetIngestStatsAggregatesTenantStores(t *testing.T) {
 	if err := json.UnmarshalRead(w.Body, &stats); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if stats.RecentHits < 1 {
+	if !stats.CountsAvailable || stats.RecentHits < 1 {
 		t.Fatalf("expected tenant hit to be counted, got %d", stats.RecentHits)
 	}
 	if stats.RecentEvents < 1 {
@@ -766,7 +787,7 @@ func TestHandleGetBackups(t *testing.T) {
 		t.Fatalf("decode: %v", err)
 	}
 	// Backups disabled by default
-	if status.Enabled {
+	if status.Enabled || status.Freshness != "disabled" {
 		t.Fatal("expected backups disabled by default")
 	}
 }

@@ -341,7 +341,10 @@ export class AdminSettings implements OnInit {
         const used = Math.max(storage.disk_total_bytes - storage.disk_available_bytes, 0);
         return Math.round((used / storage.disk_total_bytes) * 100);
     });
-    protected readonly recentHits = computed(() => this.systemIngest()?.recent_hits ?? 0);
+    protected readonly recentHits = computed(() => {
+        const ingest = this.systemIngest();
+        return ingest?.counts_available ? ingest.recent_hits : null;
+    });
     protected readonly tenantDatabaseItems = computed<readonly AdminItemListEntry[]>(() => {
         this.activeLanguage();
         const sizeLabel = this.transloco.translate('admin.system.storage.columns.size');
@@ -732,7 +735,8 @@ export class AdminSettings implements OnInit {
             .getIngestStats()
             .pipe(finalize(() => this.isLoadingIngest.set(false)))
             .subscribe({
-                next: (s) => this.systemIngest.set(s)
+                next: (s) => this.systemIngest.set(s),
+                error: () => this.systemIngest.set(null)
             });
     }
 
@@ -742,7 +746,8 @@ export class AdminSettings implements OnInit {
             .getBackups()
             .pipe(finalize(() => this.isLoadingBackups.set(false)))
             .subscribe({
-                next: (b) => this.systemBackups.set(b)
+                next: (b) => this.systemBackups.set(b),
+                error: () => this.systemBackups.set(null)
             });
     }
 
@@ -1211,6 +1216,7 @@ export class AdminSettings implements OnInit {
     protected statusSeverity(status: string | null | undefined): 'success' | 'danger' | 'warn' | 'secondary' | 'info' | 'contrast' {
         switch ((status ?? '').toLowerCase()) {
             case 'healthy':
+            case 'current':
             case 'ok':
             case 'success':
             case 'active':
@@ -1218,6 +1224,7 @@ export class AdminSettings implements OnInit {
             case 'enabled':
                 return 'success';
             case 'failed':
+            case 'overdue':
             case 'failure':
             case 'error':
             case 'unhealthy':

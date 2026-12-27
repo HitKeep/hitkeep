@@ -3362,8 +3362,9 @@
                 "title": "Ingest",
                 "hits": "Hits (24h)",
                 "events": "Events (24h)",
-                "rejections": "Rejections",
-                "spam": "Spam blocked",
+                "rejections": "Rejections since startup",
+                "spam": "Spam blocked since startup",
+                "unavailable": "Unavailable",
                 "hitsPerSecond": "Hits/sec"
             },
             "database": {
@@ -3395,7 +3396,14 @@
                 "nextBackup": "Next backup",
                 "lastFailed": "Last failure",
                 "lastError": "Last error",
-                "recentFailures": "Recent failures",
+                "recentFailures": "Failures since startup",
+                "freshness": {
+                    "disabled": "Disabled",
+                    "unknown": "Unavailable",
+                    "pending": "Waiting for first backup",
+                    "current": "Up to date",
+                    "overdue": "Backup overdue"
+                },
                 "actions": {
                     "backupNow": "Backup now",
                     "backupNowConfirm": "Start a backup now?"
