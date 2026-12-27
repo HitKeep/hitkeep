@@ -75,6 +75,8 @@ const DEFAULT_TRACKER_SOURCE = '@hitkeep/tracker';
 let activeHandle: TrackerHandle | null = null;
 /** True once {@link init} has run, whether or not a tracker started. Reset by {@link cleanup}. */
 let initialized = false;
+// An injected preference window may differ from the ambient one before init.
+let preInitWindow: Window | undefined;
 const preInitEvents: { name: string; properties?: EventProperties }[] = [];
 
 function debugLog(message: string): void {
@@ -139,6 +141,7 @@ export function init(config: TrackerConfig, win?: HitKeepWindow): TrackerHandle 
     // Validate before claiming the init slot, so a rejected config can be corrected and retried.
     const runtimeConfig = resolveRuntimeConfig(config);
     initialized = true;
+    preInitWindow = undefined;
 
     // Events buffered before init can only ever be delivered by this call, so the
     // queue is drained on every outcome rather than leaking into a later init.
@@ -172,6 +175,11 @@ export function track(name: string, properties?: EventProperties): void {
         return;
     }
 
+    if (typeof window === 'undefined' || !isTrackingEnabled(preInitWindow)) {
+        preInitEvents.length = 0;
+        return;
+    }
+
     preInitEvents.push({ name, properties });
     if (preInitEvents.length > MAX_PRE_INIT_EVENTS) {
         preInitEvents.shift();
@@ -186,9 +194,13 @@ export function cleanup(): void {
     activeHandle?.cleanup();
     activeHandle = null;
     initialized = false;
+    preInitWindow = undefined;
+    preInitEvents.length = 0;
 }
 
 export function blockTrackingForMe(win?: Window): void {
+    preInitEvents.length = 0;
+    if (!initialized) preInitWindow = win;
     const targetWindow = resolveWindow(win);
     if (targetWindow) {
         setTrackingOptOut(targetWindow, true);
@@ -198,6 +210,8 @@ export function blockTrackingForMe(win?: Window): void {
 export function enableTrackingForMe(win?: Window): void {
     const targetWindow = resolveWindow(win);
     if (targetWindow) {
+        if (isTrackingOptedOut(targetWindow)) preInitEvents.length = 0;
+        if (preInitWindow === targetWindow) preInitWindow = undefined;
         setTrackingOptOut(targetWindow, false);
     }
 }

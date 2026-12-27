@@ -418,11 +418,28 @@ describe('tracker core', () => {
         handle?.cleanup();
     });
 
+    it('discards a prerendered page and events across opt-out before activation', async () => {
+        const harness = trackerHarness();
+        harness.setPrerendering(true);
+        const handle = createTracker(harness.win, runtimeConfig());
+        handle?.track('before');
+        setTrackingOptOut(harness.win, true);
+        setTrackingOptOut(harness.win, false);
+        handle?.track('resumed');
+        harness.setPrerendering(false);
+        harness.documentListeners['prerenderingchange']?.[0]?.(new Event('prerenderingchange'));
+
+        expect(harness.sendBeacon).toHaveBeenCalledTimes(1);
+        expect(await recordedEvents(harness)).toEqual([expect.objectContaining({ n: 'resumed' })]);
+        handle?.cleanup();
+    });
+
     it('does not buffer opt-out activity behind a session handshake', async () => {
         const harness = trackerHarness();
         harness.win.BroadcastChannel = BroadcastChannel;
         const handle = createTracker(harness.win, runtimeConfig({ capturePageviews: false }));
         try {
+            handle?.track('before');
             setTrackingOptOut(harness.win, true);
             handle?.track('blocked');
             setTrackingOptOut(harness.win, false);
@@ -1163,6 +1180,16 @@ describe('tracker core', () => {
         pageLifecycle(harness, 'pagehide', false, 86403000);
 
         expect(visibleSamples(harness).map(({ ms }) => ms)).toEqual([20, 86400000]);
+    });
+
+    it('does not report visible time spanning an opt-out and opt-in between checkpoints', () => {
+        const harness = trackerHarness('/signup');
+        const handle = createTracker(harness.win, runtimeConfig({ visibleTimeEndpoint: 'https://stats.example.com/ingest/visible-time' }));
+        setTrackingOptOut(harness.win, true);
+        setTrackingOptOut(harness.win, false);
+        visibility(harness, 'hidden', 50);
+        expect(visibleSamples(harness)).toEqual([]);
+        handle?.cleanup();
     });
 
     it('checks opt-out at emission and clears timing listeners on cleanup', () => {

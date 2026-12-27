@@ -81,6 +81,7 @@ export type HitKeepWindow = Window &
             event?: EventSender;
             getSessionId?: () => string | undefined;
             _bootstrapped?: boolean;
+            _discardPending?: () => void;
             _webVitals?: WebVitalsTrackerContext;
             _webVitalsLoaded?: boolean;
         };
@@ -166,6 +167,7 @@ export function isTrackingOptedOut(win: Window): boolean {
 }
 
 export function setTrackingOptOut(win: Window, optedOut: boolean): void {
+    const discard = optedOut || isTrackingOptedOut(win);
     try {
         if (optedOut) {
             win.localStorage.setItem(OPT_OUT_KEY, 'true');
@@ -175,6 +177,8 @@ export function setTrackingOptOut(win: Window, optedOut: boolean): void {
     } catch {
         // Storage or transport can be unavailable.
     }
+    // The active tracker may belong to a separately loaded hk.js snippet.
+    if (discard) (win as HitKeepWindow).hk?._discardPending?.();
 }
 
 export function sanitizeTrackedUrl(rawUrl: string, baseUrl: string | URL): URL | null {
@@ -401,6 +405,8 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
     let initialAttribution = awaitingActivation ? null : readAttribution();
     const pendingRequests: PendingRequest[] = [];
     const pendingActivationRequests: PendingActivationRequest[] = [];
+    const openingRequests: PendingRequest[] = [];
+    let generation = 0;
     const removers: (() => void)[] = [];
     const on = (target: EventTarget, type: string, listener: EventListener, options?: boolean | AddEventListenerOptions) => {
         target.addEventListener(type, listener, options);
@@ -422,7 +428,25 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
     let visibleTimeView: VisibleTimeView | null = null;
     let pageFrozen = false;
 
-    const canMeasure = () => !isTrackingOptedOut(win) && (config.collectDnt || navigator.doNotTrack !== '1');
+    const discardPending = () => {
+        generation++;
+        openingRequests.length = 0;
+        visibleTimeView = null;
+        pendingPageview = false;
+        pendingActivationRequests.length = 0;
+        pendingRequests.length = 0;
+        if (retryTimer !== null) {
+            clearTimeout(retryTimer);
+            retryTimer = null;
+        }
+    };
+    hk._discardPending = discardPending;
+
+    const canMeasure = () => {
+        if (!isTrackingOptedOut(win) && (config.collectDnt || navigator.doNotTrack !== '1')) return true;
+        discardPending();
+        return false;
+    };
 
     // Beacon cannot prevent the browser from putting the current query in Referer.
     const canSendBeacon = () => typeof navigator.sendBeacon === 'function' && !config.disableBeacon && !location.search;
@@ -438,10 +462,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
         if (!view || !visibleTimeEndpoint) {
             return;
         }
-        if (!canMeasure()) {
-            visibleTimeView = null;
-            return;
-        }
+        if (!canMeasure()) return;
         if (view.startedAt !== null) {
             view.elapsedMs += win.performance.now() - view.startedAt;
             view.startedAt = null;
@@ -509,6 +530,8 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
         if (!active || !canMeasure()) {
             return;
         }
+        // A fetch may fail after the visitor has blocked and re-enabled tracking.
+        const sentGeneration = generation;
         const headers = { 'Content-Type': 'application/json' };
 
         if (canSendBeacon()) {
@@ -532,7 +555,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
                 }
             })
             .catch(() => {
-                if (!active || !canMeasure()) return;
+                if (!active || sentGeneration !== generation || !canMeasure()) return;
                 if (!fromQueue) {
                     queueRequest(request);
                 } else {
@@ -545,7 +568,6 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
             });
     };
 
-    const openingRequests: PendingRequest[] = [];
     let handshake: ReturnType<typeof setTimeout> | undefined;
     const finishHandshake = () => {
         clearTimeout(handshake);
@@ -726,11 +748,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
             return;
         }
         awaitingActivation = false;
-        if (!canMeasure()) {
-            pendingPageview = false;
-            pendingActivationRequests.length = 0;
-            return;
-        }
+        if (!canMeasure()) return;
         initialAttribution = readAttribution();
         lastPath = location.pathname;
         if (pendingPageview) {
@@ -838,13 +856,8 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
     const track: EventSender = (name, properties) => emitEvent(name, properties ?? {});
     const currentSessionId = () => (active && !awaitingActivation && canMeasure() ? sessionId : undefined);
     return bindHandle(track, sendPageView, currentSessionId, () => {
-        visibleTimeView = null;
-        pendingPageview = false;
-        pendingActivationRequests.length = 0;
-        if (retryTimer !== null) {
-            clearTimeout(retryTimer);
-            retryTimer = null;
-        }
+        discardPending();
+        if (hk._discardPending === discardPending) delete hk._discardPending;
         for (const remove of removers.splice(0, removers.length)) {
             remove();
         }

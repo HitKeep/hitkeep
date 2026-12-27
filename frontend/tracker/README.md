@@ -97,9 +97,9 @@ Full walkthroughs for each framework, including Next.js App Router and Astro vie
 | Export | Purpose |
 | :--- | :--- |
 | `init(config)` | Start the tracker and return a handle. Idempotent. |
-| `track(name, properties?)` | Record a custom event. Calls before `init` are queued. |
+| `track(name, properties?)` | Record a custom event. In a browser, keep up to 32 eligible events before `init`. Calls during server rendering are discarded. |
 | `trackPageview()` | Send a manual pageview. |
-| `cleanup()` | Stop the active tracker and allow another call to `init()`, even if the initial tracker was blocked. |
+| `cleanup()` | Stop the tracker, discard pending events and allow another call to `init()`, even if the initial tracker was blocked. |
 | `blockTrackingForMe()` / `enableTrackingForMe()` / `isTrackingEnabled()` | Visitor opt-out controls. |
 | `trackViewItem` / `trackAddToCart` / `trackBeginCheckout` / `trackPurchase` | Typed [e-commerce events](https://hitkeep.com/guides/analytics/ecommerce/). |
 
@@ -250,17 +250,19 @@ trackPurchase({
 
 ### Visitor opt-out
 
-This package bundles the tracker into your application, so content blockers do not filter it. Offer visitors an explicit opt-out:
+If your site requires consent, wait for consent before calling `init()` or sending events. Give visitors a way to change their choice. Content blockers can still prevent delivery.
 
 ```ts
 import { blockTrackingForMe, enableTrackingForMe, isTrackingEnabled } from '@hitkeep/tracker';
 ```
 
-The opt-out persists in `localStorage` under `hk_ignore` and is honored by both this package and the `hk.js` snippet.
+Call `blockTrackingForMe()` when a visitor opts out. It discards queued events and pending retries. It cannot recall requests already sent. Stop calling the tracker and use `cleanup()` when consent is withdrawn. If the visitor opts back in, call `enableTrackingForMe()`, then `init()` again after cleanup. If the previous initialization was blocked, call `cleanup()` before restarting.
+
+Both the package and `hk.js` read `hk_ignore` from the site's local storage. Update both if you use them together so the package can cancel pending work in the snippet. The preference may be lost if storage is unavailable. `isTrackingEnabled()` only checks the saved opt-out. It cannot confirm consent or delivery.
 
 ## What you need to run it
 
-The package sends data to a HitKeep instance. You can [self-host HitKeep](https://hitkeep.com/guides/installation/) as a single binary, Docker image, or Helm chart, or use [HitKeep Cloud](https://cloud.hitkeep.eu/signup?plan=free&billing=monthly&utm_source=npm&utm_medium=referral&utm_campaign=tracker_package). HitKeep is open source under the MIT license — the source for this package lives in [PascaleBeier/hitkeep](https://github.com/HitKeep/hitkeep).
+The package sends data to a HitKeep instance. You can [self-host HitKeep](https://hitkeep.com/guides/installation/) as a single binary, Docker image, or Helm chart, or use [HitKeep Cloud](https://cloud.hitkeep.eu/signup?plan=free&billing=monthly&utm_source=npm&utm_medium=referral&utm_campaign=tracker_package). HitKeep is open source under the MIT license — the source for this package lives in [HitKeep/hitkeep](https://github.com/HitKeep/hitkeep).
 
 ## Documentation
 
