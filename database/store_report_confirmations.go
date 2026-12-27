@@ -206,6 +206,7 @@ func (s *Store) GetReportRecipientConfirmation(ctx context.Context, token string
 		FROM report_recipients rr
 		JOIN report_definitions rd ON rd.id = rr.report_id
 		WHERE rr.confirmation_token_hash = ? AND rr.external_email IS NOT NULL
+		  AND (rr.opted_out_at IS NULL OR rr.confirmation_sent_at > rr.opted_out_at)
 	`, reporting.ConfirmationTokenHash(token)).Scan(&reportID, &expiresAt, &recipientConsentVersion, &reportConsentVersion)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrReportConfirmationInvalid
@@ -248,6 +249,7 @@ func (s *Store) ConfirmReportRecipient(ctx context.Context, token string, now ti
 		WHERE confirmation_token_hash = ?
 		  AND confirmation_expires_at > ?
 		  AND external_email IS NOT NULL
+		  AND (opted_out_at IS NULL OR confirmation_sent_at > opted_out_at)
 		  AND consent_version = (
 		      SELECT rd.consent_version FROM report_definitions rd
 		      WHERE rd.id = report_recipients.report_id
