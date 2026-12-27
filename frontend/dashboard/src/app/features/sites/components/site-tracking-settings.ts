@@ -276,7 +276,10 @@ export class SiteTrackingSettings {
             worker: `import { withHitKeep } from '@hitkeep/cloudflare-worker';
 import app from './app';
 
-export default withHitKeep(app, ${options});`,
+type AppEnv = typeof app extends ExportedHandler<infer Bindings> ? Bindings : unknown;
+interface Env { HITKEEP_TOKEN: string }
+
+export default withHitKeep<AppEnv & Env>(app, ${options});`,
             pages: `import { createHitKeepMiddleware } from '@hitkeep/cloudflare-worker';
 
 interface Env { HITKEEP_TOKEN: string }

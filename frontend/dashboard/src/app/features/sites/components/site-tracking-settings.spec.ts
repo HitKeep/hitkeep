@@ -454,7 +454,7 @@ describe('SiteTrackingSettings', () => {
         expect(workerInitCommand(issuer)).toBeNull();
     });
 
-    it('renders the hybrid Pages setup for the selected site using the instance URL', async () => {
+    it('preserves Worker bindings and renders both hybrid setups for the selected site using the instance URL', async () => {
         selectCustomDomain();
         internals.selectInstallMethod('cloudflare-worker');
         await fixture.whenStable();
@@ -465,7 +465,12 @@ describe('SiteTrackingSettings', () => {
         expect(testId('tracking-worker-init')?.querySelector('pre')?.textContent ?? null).toBe(init);
         expect(fixture.nativeElement.textContent).toContain(TestBed.inject(TranslocoService).translate(message));
         expect(testId('tracking-cloudflare-worker-docs-link')?.getAttribute('href')).toBe('https://hitkeep.com/guides/integrations/cloudflare-worker/');
-        expect(testId('tracking-worker-wrapper')?.textContent).toContain('export default withHitKeep(app,');
+        const wrapper = testId('tracking-worker-wrapper')?.textContent;
+        expect(wrapper).toContain('type AppEnv = typeof app extends ExportedHandler<infer Bindings> ? Bindings : unknown;');
+        expect(wrapper).toContain('HITKEEP_TOKEN: string');
+        expect(wrapper).toContain('export default withHitKeep<AppEnv & Env>(app,');
+        expect(wrapper).toContain('siteId: "' + site.id + '"');
+        expect(wrapper).toContain('endpoint: "' + window.location.origin + '/hitkeep"');
         const middleware = testId('tracking-worker-middleware')?.textContent;
         expect(middleware).toContain('siteId: "' + site.id + '"');
         expect(middleware).toContain("mode: 'hybrid'");
