@@ -150,7 +150,7 @@ export class MetricCardDetailsDialog {
     protected readonly columns = computed<AppTableColumn<BreakdownRow>[]>(() => {
         const cols: AppTableColumn<BreakdownRow>[] = [{ field: 'name', headerKey: 'common.columns.name', filterable: false, frozen: true }];
         if (this.shareTotal() > 0) {
-            cols.push({ field: 'share', headerKey: 'dashboard.journeys.rate', type: 'number', align: 'end', filterable: false });
+            cols.push({ field: 'share', headerKey: 'dashboard.journeys.rate', type: 'number', align: 'end', filterable: false, exportValue: (row) => String(this.sharePercent(row)) });
         }
         if (!this.sessionPages()) {
             cols.push({ field: 'pageviews', headerKey: 'dashboard.kpis.pageviews', type: 'number', align: 'end', filterable: false });

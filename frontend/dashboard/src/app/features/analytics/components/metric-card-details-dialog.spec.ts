@@ -8,13 +8,27 @@ import { MetricCardDetailsDialog } from './metric-card-details-dialog';
 describe('MetricCardDetailsDialog', () => {
     beforeEach(() => {
         localStorage.clear();
-    });
-
-    it('uses the shared dialog shell and table, keeps rows visible while searching, and returns to page one', async () => {
         TestBed.configureTestingModule({
             imports: [MetricCardDetailsDialog, TranslocoTestingModule.forRoot({ langs: { en: {} }, translocoConfig: { availableLangs: ['en'], defaultLang: 'en' } })],
             providers: [provideHttpClient(), provideHttpClientTesting(), provideTranslocoLocale({ defaultLocale: 'en-US', langToLocaleMapping: { en: 'en-US' } })]
         });
+    });
+
+    it('exports the same share of all pageviews or sessions that the table displays', () => {
+        const fixture = TestBed.createComponent(MetricCardDetailsDialog);
+        fixture.componentRef.setInput('request', { siteId: 's', from: 'from', to: 'to' });
+        const share = () => fixture.componentInstance['columns']().find((column) => column.field === 'share');
+        const row = { name: '/home', pageviews: 5, visitors: 3 };
+
+        fixture.componentRef.setInput('card', { id: 'pages', dimension: 'page', title: 'Pages', breakdownTotal: 40, data: [] });
+        expect(share()?.exportValue?.(row)).toBe('12.5');
+        fixture.componentRef.setInput('card', { id: 'landing', dimension: 'landing', title: 'Landing pages', breakdownTotal: 8, data: [] });
+        expect(share()?.exportValue?.(row)).toBe('37.5');
+        fixture.componentRef.setInput('card', { id: 'pages', dimension: 'page', title: 'Pages', breakdownTotal: 0, data: [] });
+        expect(share()).toBeUndefined();
+    });
+
+    it('uses the shared dialog shell and table, keeps rows visible while searching, and returns to page one', async () => {
         const fixture = TestBed.createComponent(MetricCardDetailsDialog);
         const removeDevice = vi.fn();
         fixture.componentRef.setInput('request', { siteId: 's', from: 'from', to: 'to', filters: [{ type: 'device', value: 'Mobile' }], goalIds: ['g'] });
