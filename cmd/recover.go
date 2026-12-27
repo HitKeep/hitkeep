@@ -43,6 +43,20 @@ func recoveryFlagExit(err error) error {
 	return recoveryExit(2)
 }
 
+// A positional argument stops flag parsing. Never silently use configured
+// paths when the intended destination or tenant was left unparsed.
+func parseRecoveryFileFlags(fs *flag.FlagSet, args []string) error {
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		err := errors.New("unexpected positional argument. Use -help for flags and -yes without a separate value")
+		fmt.Fprintln(fs.Output(), err)
+		return err
+	}
+	return nil
+}
+
 // confirm reads the operator's answer and reports whether it was "yes".
 func (r recoveryCommand) confirm(prompt string) bool {
 	fmt.Fprint(r.out, prompt)
@@ -317,7 +331,7 @@ func (r recoveryCommand) recoverRestoreDatabaseBundle(args []string) error {
 	from := fs.String("from", "", "Recovery bundle directory containing manifest.json (required)")
 	dbPath := fs.String("db", "", "Target hitkeep.db path (defaults to server config value)")
 	yes := fs.Bool("yes", false, "Skip confirmation prompt")
-	if err := fs.Parse(args); err != nil {
+	if err := parseRecoveryFileFlags(fs, args); err != nil {
 		return recoveryFlagExit(err)
 	}
 	if strings.TrimSpace(*from) == "" {
@@ -564,7 +578,7 @@ func (r recoveryCommand) recoverRestoreBackup(args []string) error {
 	s3URLStyle := fs.String("s3-url-style", "", "S3 URL style: path or vhost")
 	s3UseSSL := fs.Bool("s3-use-ssl", true, "S3 use SSL")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseRecoveryFileFlags(fs, args); err != nil {
 		return recoveryFlagExit(err)
 	}
 	s3UseSSLSet := false
@@ -935,7 +949,7 @@ func (r recoveryCommand) recoverRebuildDefaultTenant(args []string) error {
 	dbPath := fs.String("db", "", "Path to hitkeep.db (defaults to server config value)")
 	dataPath := fs.String("data-path", "", "Tenant data directory (defaults to server config value)")
 	yes := fs.Bool("yes", false, "Skip confirmation prompt")
-	if err := fs.Parse(args); err != nil {
+	if err := parseRecoveryFileFlags(fs, args); err != nil {
 		return recoveryFlagExit(err)
 	}
 	conf, err := config.LoadArgs(r.fs, nil, r.configFile, r.logger)
@@ -988,7 +1002,7 @@ func (r recoveryCommand) recoverImportArchives(args []string) error {
 	archivePath := fs.String("archive-path", "", "Local archive root containing tenants/ (defaults to server config value)")
 	tenantFlag := fs.String("tenant", "", "Tenant ID to import into (defaults to the default tenant)")
 	yes := fs.Bool("yes", false, "Skip confirmation prompt")
-	if err := fs.Parse(args); err != nil {
+	if err := parseRecoveryFileFlags(fs, args); err != nil {
 		return recoveryFlagExit(err)
 	}
 	conf, err := config.LoadArgs(r.fs, nil, r.configFile, r.logger)

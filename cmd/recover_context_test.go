@@ -352,3 +352,28 @@ func assertRestoredTenantProbe(t *testing.T, path string, want int) {
 		t.Fatalf("restored probe = %d, want %d: %v", got, want, err)
 	}
 }
+
+func TestRecoveryRejectsUnparsedTargetArgumentsBeforeConfiguration(t *testing.T) {
+	for _, args := range [][]string{
+		{"restore-backup", "-from", "snapshot", "-yes", "true", "-db", "ignored.db"},
+		{"restore-database-bundle", "-from", "bundle", "-yes", "extra", "-db", "ignored.db"},
+		{"rebuild-default-tenant", "-yes", "--", "-data-path", "ignored"},
+		{"import-archives", "-archive-path", "archives", "-yes", "false", "-tenant", "ignored"},
+	} {
+		t.Run(args[0], func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			root := NewRootCommand(slog.New(slog.DiscardHandler))
+			root.SetIn(strings.NewReader(""))
+			root.SetOut(&stdout)
+			root.SetErr(&stderr)
+			prefix := []string{"--config", filepath.Join(t.TempDir(), "missing.yaml"), "recover"}
+			err := ExecuteRoot(t.Context(), root, append(prefix, args...))
+			if recoveryExitCode(err) != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "unexpected positional argument") {
+				t.Fatalf("expected a usage error before loading configuration, got %v, %s", err, stderr.String())
+			}
+			if strings.Contains(stderr.String(), "ignored") {
+				t.Fatal("unexpected argument values must not be echoed")
+			}
+		})
+	}
+}
