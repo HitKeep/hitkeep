@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { ButtonModule } from '@openng/optimus-ui/button';
-import { DialogModule } from '@openng/optimus-ui/dialog';
+import { type Dialog, DialogModule } from '@openng/optimus-ui/dialog';
+import { DomHandler } from '@openng/optimus-ui/dom';
 import type { ButtonSeverity } from '@openng/optimus-ui/types/button';
 
 @Component({
@@ -41,6 +42,19 @@ export class DialogShell {
         width: this.width(),
         maxWidth: '96vw'
     });
+
+    protected focusOnOpen(dialog: Dialog): void {
+        // Preserve OptimusUI's focus order without its delayed focus stealing an in-progress edit.
+        const sections = [dialog.contentViewChild, dialog.footerViewChild];
+        if (!this.visible() || sections.some((section) => section?.nativeElement.contains(dialog.container()?.ownerDocument.activeElement))) return;
+        for (const section of [...sections, dialog.headerViewChild]) {
+            const target = section && DomHandler.getFirstFocusableElement(section.nativeElement);
+            if (target instanceof HTMLElement) {
+                target.focus();
+                return;
+            }
+        }
+    }
 
     protected onVisibleChange(visible: boolean): void {
         if (!visible && this.busy()) {

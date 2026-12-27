@@ -2,7 +2,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { page } from 'vitest/browser';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { TranslocoTestingModule } from '@jsverse/transloco';
+import { Dialog } from '@openng/optimus-ui/dialog';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { GoalManager } from './goal-manager';
@@ -64,6 +66,28 @@ describe('GoalManager', () => {
         expect(document.body.textContent).toContain('Edit goal');
         expect((document.body.querySelector('#goal-name') as HTMLInputElement).value).toBe('Signup');
         expect(document.body.querySelectorAll('.p-dialog').length).toBe(1);
+    });
+
+    it('keeps the path lookup when typing starts before the dialog finishes opening', async () => {
+        const http = TestBed.inject(HttpTestingController);
+        const dialog = fixture.debugElement.query(By.directive(Dialog)).componentInstance as Dialog;
+        await expect.poll(() => document.activeElement?.id).toBe('goal-name');
+        const path = document.getElementById('goal-value') as HTMLInputElement;
+        vi.useFakeTimers();
+        try {
+            path.focus();
+            path.value = '/de';
+            path.dispatchEvent(new Event('input', { bubbles: true }));
+            // Replay the dialog's enter callback while the autocomplete is debouncing.
+            dialog.onAfterEnter();
+            vi.runOnlyPendingTimers();
+            fixture.detectChanges();
+            expect(document.activeElement).toBe(path);
+            http.expectOne((req) => req.url === '/api/sites/site-1/breakdown' && req.params.get('search') === '/de').flush({ total: 0, items: [] });
+            http.verify();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('saves a path selected from the site breakdown', async () => {

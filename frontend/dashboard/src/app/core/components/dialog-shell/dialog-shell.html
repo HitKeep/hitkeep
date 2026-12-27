@@ -1,6 +1,9 @@
 <p-dialog
+    #dialog
     [header]="title()"
     [visible]="visible()"
+    [focusOnShow]="false"
+    (onShow)="focusOnOpen(dialog)"
     (visibleChange)="onVisibleChange($event)"
     (onHide)="closed.emit()"
     [modal]="true"
