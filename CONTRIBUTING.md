@@ -236,7 +236,7 @@ Development information has one owner:
 4. `AGENTS.md` defines repository policy and invariants.
 5. This guide provides the human onboarding narrative.
 
-Do not copy build tags, cloud defaults, port assignments, tool versions, or QA matrices into new documentation. Query `hk` instead. `./hk skills check` verifies both canonical skill packs and the product/contributor boundary.
+Do not copy build tags, cloud defaults, port assignments, tool versions, or QA matrices into new documentation. Query `hk` instead. `./hk skills check` validates the contributor pack and rejects a duplicate `skills/` directory. Verify product analytics skills in [HitKeep/skills](https://github.com/HitKeep/skills).
 
 ## Release Recovery
 

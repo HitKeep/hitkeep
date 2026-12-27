@@ -6,6 +6,7 @@
 .claude
 .codex
 .codegraph
+.tgrep
 .cursor
 .playwright-cli
 .playwright-mcp
