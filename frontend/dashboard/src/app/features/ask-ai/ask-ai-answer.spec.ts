@@ -58,6 +58,28 @@ describe('AskAIAnswer charts', () => {
         expect(page.querySelector('thead th:last-child')?.textContent?.trim()).toBe(de.overview.metrics.pageviews);
     });
 
+    it('shows a localized status when only source markers remain in the answer', () => {
+        const id = 'hitkeep_get_site_overview';
+        const marker = `[Source: ${id}]`;
+        const result: AskAIResponse = { run_id: '1', answer_markdown: marker, actions: [], citations: [{ tool_call_id: id, label: 'Overview' }], charts: [] };
+        fixture.componentRef.setInput('answer', result);
+        fixture.detectChanges();
+        expect(page.textContent).toContain(en.askAi.errors.request);
+        expect(page.textContent).toContain(en.askAi.tools.siteOverview);
+
+        TestBed.inject(TranslocoService).setActiveLang('de');
+        fixture.detectChanges();
+        expect(page.textContent).toContain(de.askAi.errors.request);
+
+        fixture.componentRef.setInput('answer', { ...result, answer_markdown: `30 ${marker}` });
+        fixture.detectChanges();
+        expect(page.textContent).toContain('30');
+        expect(page.textContent).not.toContain(de.askAi.errors.request);
+
+        render(traffic('bar'));
+        expect(page.textContent).not.toContain(de.askAi.errors.request);
+    });
+
     it('labels a site download independently of the suggested action label', () => {
         fixture.componentRef.setInput('answer', {
             run_id: '1',

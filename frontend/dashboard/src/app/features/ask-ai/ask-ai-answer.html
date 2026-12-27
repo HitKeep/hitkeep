@@ -5,7 +5,9 @@
             <div class="ai-markdown" [innerHTML]="renderedMarkdown()"></div>
             @if (loading()) { <span class="ai-caret" aria-hidden="true"></span> }
         </div>
-        @if (answer(); as result) { @if (result.charts.length) {
+        @if (answer(); as result) { @if (!renderedMarkdown().trim() && !result.charts.length && !result.actions.length) {
+        <p role="status">{{ 'askAi.errors.request' | transloco }}</p>
+        } @if (result.charts.length) {
         <section class="ai-visuals" [attr.aria-label]="'askAi.charts' | transloco">
             @for (chart of result.charts; track chart) {
             <div class="ai-chart" role="group" [attr.aria-label]="chart.title">
