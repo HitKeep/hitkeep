@@ -9,9 +9,7 @@
         <p role="status">{{ 'askAi.errors.request' | transloco }}</p>
         } @if (result.charts.length) {
         <section class="ai-visuals" [attr.aria-label]="'askAi.charts' | transloco">
-            @for (chart of result.charts; track chart) {
-            @let source = chartSource(chart.source_id);
-            @let sourceId = source ? 'ask-ai-chart-source-' + result.run_id + '-' + $index : null;
+            @for (chart of result.charts; track chart) { @let source = chartSource(chart.source_id); @let sourceId = source ? 'ask-ai-chart-source-' + result.run_id + '-' + $index : null;
             <div class="ai-chart" role="group" [attr.aria-label]="chart.title">
                 <h4>{{ chart.title }}</h4>
                 @if (source) {
