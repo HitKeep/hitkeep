@@ -6,6 +6,7 @@ import { catchError, map, of, switchMap, timeout } from 'rxjs';
 import { SKIP_AUTH_REDIRECT } from '@core/interceptors/auth.interceptor';
 import { getBaseLanguage } from '@core/i18n/locale-utils';
 import { DASHBOARD_LANGUAGE_CODES } from '@core/i18n/supported-locales';
+import { cloudBillingReviewUrl, cloudPurchaseIntent } from '@core/utils/cloud-purchase-intent';
 import { AnalyticsService } from '@services/analytics.service';
 import { ApplicationErrorNavigationService, ROUTE_CRITICAL_REQUEST_TIMEOUT_MS } from '@services/application-error-navigation.service';
 import { AuthService } from '@services/auth.service';
@@ -22,11 +23,18 @@ export const cloudSignupGuard: CanActivateFn = (route, state) => {
     return startup.status.pipe(
         switchMap((status) => {
             if (status.cloud?.hosted && status.cloud.signup_enabled) {
-                if (route.routeConfig?.path === 'signup') startup.social.subscribe();
+                const signup = route.routeConfig?.path === 'signup';
+                if (signup) startup.social.subscribe();
                 return http.get('/api/user/profile', { context }).pipe(
                     timeout({ first: ROUTE_CRITICAL_REQUEST_TIMEOUT_MS }),
                     map(() => {
                         auth.markAuthenticated();
+                        const query = route.queryParamMap;
+                        if (signup && query.get('oauth') !== '1' && !query.has('returnUrl')) {
+                            const region = query.get('region')?.trim().toUpperCase();
+                            const intent = cloudPurchaseIntent(query.get('plan'), query.get('billing'));
+                            if (intent.plan !== 'free' && (!region || region === status.cloud?.jurisdiction?.toUpperCase())) return router.parseUrl(cloudBillingReviewUrl(intent));
+                        }
                         return router.createUrlTree(['/dashboard']);
                     }),
                     catchError((error: unknown) => {
