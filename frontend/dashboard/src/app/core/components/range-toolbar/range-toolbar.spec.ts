@@ -9,6 +9,7 @@ import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { Optimus } from '@openng/optimus-ui/config';
 import { Popover } from '@openng/optimus-ui/popover';
 import { Select } from '@openng/optimus-ui/select';
+import { firstValueFrom } from 'rxjs';
 
 import { formatCompactComparisonPeriod } from '@core/analytics/comparison-period';
 import { DEFAULT_RANGE_OPTIONS, RangeOption, RangeToolbar } from './range-toolbar';
@@ -458,10 +459,56 @@ describe('RangeToolbar', () => {
 
             expect(popover.overlayVisible).toBe(true);
             expect(component.customRangeDates()).toEqual(dates);
+            expect(component['customRangeSelection']()).toEqual(dates);
             expect(change).not.toHaveBeenCalled();
+            if (attempt === 0) {
+                component['rangeForm']
+                    .customStart()
+                    .control()
+                    .setValue(new Date(2026, 6, 2));
+            }
             popover.hide();
             await fixture.whenStable();
         }
+    });
+
+    it.each(['Escape', 'an outside click', 'the calendar toggle'])('restores the applied dates when reopening after %s', async (dismissal) => {
+        const dates = [new Date('2026-07-01T13:12:23.456Z'), new Date('2026-07-03T23:59:59.999Z')];
+        fixture.componentRef.setInput('selectedRange', { value: 'custom' });
+        fixture.componentRef.setInput('customRangeDates', dates);
+        await fixture.whenStable();
+        const changed = vi.fn();
+        component.rangeChange.subscribe(changed);
+        component.customRangeDatesChange.subscribe(changed);
+        component.selectedRangeChange.subscribe(changed);
+        const trigger = fixture.nativeElement.querySelector('button.range-toolbar__custom-button') as HTMLButtonElement;
+        const popover = fixture.debugElement.query(By.directive(Popover)).componentInstance as Popover;
+        const shown = firstValueFrom(popover.onShow);
+        trigger.click();
+        await fixture.whenStable();
+        await shown;
+
+        const { customStart, customEnd } = component['rangeForm'];
+        const draft = [new Date(2026, 6, 10), new Date(2026, 6, 11)];
+        customStart().control().setValue(draft[0]);
+        customEnd().control().setValue(draft[1]);
+        fixture.detectChanges();
+        expect(component['customRangeSelection']()).toEqual(draft);
+
+        const hidden = firstValueFrom(popover.onHide);
+        if (dismissal === 'Escape') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        else if (dismissal === 'an outside click') document.body.click();
+        else trigger.click();
+        expect(popover.overlayVisible).toBe(false);
+        await fixture.whenStable();
+        await hidden;
+        trigger.click();
+        await fixture.whenStable();
+
+        expect(popover.overlayVisible).toBe(true);
+        expect(changed).not.toHaveBeenCalled();
+        expect([customStart().control().value, customEnd().control().value]).toEqual(dates);
+        expect(component['customRangeSelection']()).toEqual(dates);
     });
 
     it('labels the refresh button for assistive technology', () => {

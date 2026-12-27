@@ -236,6 +236,7 @@ export class RangeToolbar {
     protected selectDropdownRange(value: RangeValue, event: Event | undefined, model: NgModel, popover: Popover, anchor: HTMLElement) {
         if (value === 'custom' && this.customOption()) {
             model.control.setValue(this.dropdownPreset());
+            this.restoreCustomRange();
             popover.show(event, anchor);
             return;
         }
@@ -243,6 +244,7 @@ export class RangeToolbar {
     }
 
     protected toggleCustomRange(event: Event, popover: Popover) {
+        this.restoreCustomRange();
         popover.toggle(event);
     }
 
