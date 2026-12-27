@@ -427,6 +427,12 @@ func TestHandleGetShareEventPropertyKeys(t *testing.T) {
 func TestHandleGetShareEventPropertyBreakdown(t *testing.T) {
 	h, store, token, siteID := setupShareEventsTestEnv(t)
 	t.Cleanup(func() { _ = store.Close() })
+	if err := store.Exec(t.Context(), `
+		INSERT INTO imported_event_properties_daily (site_id, import_id, date, event_name, property_key, property_value, visitors, events, source_file)
+		VALUES (?, ?, CURRENT_DATE, 'newsletter_signup', 'source', 'footer', 2, 10, 'fixture.csv')
+	`, siteID, uuid.New()); err != nil {
+		t.Fatal(err)
+	}
 
 	t.Run("valid", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/share/"+token+"/sites/"+siteID.String()+"/events/breakdown?event_name=newsletter_signup&property_key=source", nil)
@@ -440,8 +446,9 @@ func TestHandleGetShareEventPropertyBreakdown(t *testing.T) {
 			t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
 		}
 
-		if w.Body.Len() == 0 {
-			t.Fatal("expected non-empty response body")
+		var values []api.MetricStat
+		if err := json.UnmarshalRead(w.Body, &values); err != nil || len(values) != 1 || values[0].Name != "footer" || values[0].Value != 1 {
+			t.Fatalf("shared property sessions = %+v, err=%v", values, err)
 		}
 	})
 

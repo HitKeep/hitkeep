@@ -169,6 +169,13 @@ func TestMCPPublishedSurfaceAudit(t *testing.T) {
 	}
 
 	eventTool := findTool(tools.Tools, analyticstools.ToolEventBreakdown)
+	breakdownOutput, err := json.Marshal(findTool(tools.Tools, analyticstools.ToolBreakdown).OutputSchema)
+	if err != nil || !strings.Contains(string(breakdownOutput), "unknown_counterparts") || !strings.Contains(string(breakdownOutput), "share_denominator") {
+		t.Fatalf("missing breakdown coverage in MCP schema: %s, %v", breakdownOutput, err)
+	}
+	if !strings.Contains(eventTool.Description, "distinct sessions") || !strings.Contains(eventTool.Description, "imported") {
+		t.Fatalf("event tool does not explain session coverage: %s", eventTool.Description)
+	}
 	var mcpInput, goaiInput struct {
 		Required   []string `json:"required"`
 		Properties map[string]struct {

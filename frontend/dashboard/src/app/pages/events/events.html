@@ -182,6 +182,8 @@
     </p-message>
     } @if (selectedPropertyKey() && audienceDimFilters().length) {
     <p-message severity="info">{{ 'common.filters.unsupportedProperties' | transloco }}</p-message>
+    } @else if (selectedPropertyKey()) {
+    <p class="m-0 text-sm text-muted-color">{{ 'events.breakdown.coverage' | transloco }}</p>
     }
     <app-metric-card-group
         class="mt-6 block"

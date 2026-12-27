@@ -159,7 +159,7 @@ type breakdownInput struct {
 const moverScan = 500
 
 var Breakdown = Define(ToolBreakdown, "Get HitKeep Breakdown",
-	"Break pageviews and visitors down by one dimension. Channel groups native sessions by their earliest retained hit. With compare_from/compare_to, ranks largest movers and change share across each period's top 500 tracked values (excludes imports; check comparison_basis).",
+	"Break down tracked pageviews and visitors. Channel uses the earliest retained session hit. Comparisons scan up to 500 values per period, excluding imports. Check comparison_basis for omitted unknown counterparts. Shares use net change across comparable values before the row limit.",
 	func(ctx context.Context, call Call, in breakdownInput) (BreakdownOutput, error) {
 		dimension := strings.ToLower(strings.TrimSpace(in.Dimension))
 		if !slices.Contains(database.BreakdownDimensions(), dimension) {
@@ -179,60 +179,74 @@ var Breakdown = Define(ToolBreakdown, "Get HitKeep Breakdown",
 		if err != nil {
 			return BreakdownOutput{}, err
 		}
-		current, err := call.Analytics.GetDimensionBreakdown(ctx, params, dimension, moverScan)
+		current, err := call.Analytics.GetDimensionBreakdownPage(ctx, params, dimension, "", "", "", moverScan, 0)
 		if err != nil {
 			return BreakdownOutput{}, err
 		}
 		params.Start, params.End = compareStart, compareEnd
-		previous, err := call.Analytics.GetDimensionBreakdown(ctx, params, dimension, moverScan)
+		previous, err := call.Analytics.GetDimensionBreakdownPage(ctx, params, dimension, "", "", "", moverScan, 0)
 		if err != nil {
 			return BreakdownOutput{}, err
 		}
 		out.CompareFrom, out.CompareTo = formatTime(compareStart), formatTime(compareEnd)
-		out.Rows, out.PageviewChange = movers(current, previous)
 		out.ComparisonBasis = &breakdownComparisonBasis{
 			Population: "tracked_hits", ValuesPerPeriodLimit: moverScan,
-			CurrentValues: len(current), PreviousValues: len(previous),
-			CurrentLimitReached: len(current) == moverScan, PreviousLimitReached: len(previous) == moverScan,
+			CurrentValues: len(current.Items), PreviousValues: len(previous.Items),
+			CurrentLimitReached: len(current.Items) == moverScan, PreviousLimitReached: len(previous.Items) == moverScan,
 			ShareDenominator: "scanned_pageview_change",
+		}
+		out.Rows, out.PageviewChange, out.ComparisonBasis.UnknownCounterparts = movers(current, previous)
+		if out.ComparisonBasis.UnknownCounterparts > 0 {
+			out.ComparisonBasis.ShareDenominator = "comparable_pageview_change"
 		}
 		out.Rows = out.Rows[:min(len(out.Rows), limit)]
 		return out, nil
 	})
 
-// movers pairs both periods' values and ranks them by the size of their
-// pageview change, with each value's share of the scanned tracked change.
-func movers(current, previous []api.DimensionStat) ([]breakdownRow, *int) {
-	rows := map[string]*breakdownRow{}
-	row := func(name string) *breakdownRow {
-		if rows[name] == nil {
-			rows[name] = &breakdownRow{Name: name, PreviousPageviews: new(0)}
+// An absent value means zero only when the opposite scan was complete.
+func movers(current, previous api.DimensionBreakdownPage) ([]breakdownRow, *int, int) {
+	before := make(map[string]int, len(previous.Items))
+	for _, stat := range previous.Items {
+		before[stat.Name] = stat.Pageviews
+	}
+	out := make([]breakdownRow, 0, len(current.Items)+len(previous.Items))
+	total, unknown := 0, 0
+	add := func(stat api.DimensionStat, old int) {
+		change := stat.Pageviews - old
+		total += change
+		out = append(out, breakdownRow{
+			Name: stat.Name, Pageviews: stat.Pageviews, Visitors: stat.Visitors,
+			PreviousPageviews: &old, PageviewChange: &change,
+		})
+	}
+	for _, stat := range current.Items {
+		old, found := before[stat.Name]
+		if !found && previous.Total > len(previous.Items) {
+			unknown++
+			continue
 		}
-		return rows[name]
+		add(stat, old)
+		delete(before, stat.Name)
 	}
-	total := 0
-	for _, stat := range current {
-		r := row(stat.Name)
-		r.Pageviews, r.Visitors = stat.Pageviews, stat.Visitors
-		total += stat.Pageviews
-	}
-	for _, stat := range previous {
-		*row(stat.Name).PreviousPageviews = stat.Pageviews
-		total -= stat.Pageviews
-	}
-	out := make([]breakdownRow, 0, len(rows))
-	for _, r := range rows {
-		change := r.Pageviews - *r.PreviousPageviews
-		r.PageviewChange = &change
-		if total != 0 {
-			r.ShareOfChange = new(math.Round(float64(change)/float64(total)*1000) / 1000)
+	if current.Total > len(current.Items) {
+		unknown += len(before)
+	} else {
+		for name, old := range before {
+			add(api.DimensionStat{Name: name}, old)
 		}
-		out = append(out, *r)
+	}
+	if len(out) == 0 && unknown > 0 {
+		return out, nil, unknown
+	}
+	if total != 0 {
+		for i := range out {
+			out[i].ShareOfChange = new(math.Round(float64(*out[i].PageviewChange)/float64(total)*1000) / 1000)
+		}
 	}
 	slices.SortFunc(out, func(a, b breakdownRow) int {
 		return cmp.Or(cmp.Compare(abs(*b.PageviewChange), abs(*a.PageviewChange)), cmp.Compare(a.Name, b.Name))
 	})
-	return out, &total
+	return out, &total, unknown
 }
 
 func abs(n int) int { return max(n, -n) }
@@ -255,7 +269,7 @@ type eventBreakdownInput struct {
 }
 
 var EventBreakdown = Define(ToolEventBreakdown, "Get HitKeep Event Breakdown",
-	"Inspect one custom event: omit property_key to discover ordered keys, or pass a nonblank property_key to count its values.",
+	"Omit property_key to discover event keys, including imported keys. Supply a key to count distinct sessions per value (top 20). Imported totals lack session IDs and are excluded.",
 	func(ctx context.Context, call Call, in eventBreakdownInput) (EventBreakdownOutput, error) {
 		eventName := strings.TrimSpace(in.EventName)
 		if eventName == "" {

@@ -325,6 +325,8 @@
     },
     "askAi": {
         "viewChartData": "Grafiekgegevens bekijken",
+        "questionPeriod": "Periode voor deze vraag · {{period}}",
+        "siteHistory": "Beschikbare sitegeschiedenis binnen de serverlimieten",
         "triggerPlaceholder": "Ask AI",
         "triggerAria": "Vraag Ask AI over deze site",
         "submitAria": "Ask AI-vraag verzenden",
@@ -3965,8 +3967,9 @@
             "emptySelectedDescription": "Er zijn geen overeenkomende events in de geselecteerde periode."
         },
         "breakdown": {
-            "title": "Uitsplitsing van eigendommen",
-            "selectPropertyFirst": "Selecteer een woning om de specificatie te bekijken."
+            "coverage": "In de uitsplitsing telt elke HitKeep-sessie één keer per eigenschapswaarde. Geïmporteerde gebeurtenistotalen tellen niet mee.",
+            "title": "Uitsplitsing per eigenschap",
+            "selectPropertyFirst": "Selecteer een eigenschap om de uitsplitsing te bekijken."
         },
         "kpis": {
             "totalEvents": "Totaal events"
@@ -4089,7 +4092,7 @@
             "unfiltered": "Toont al het chatbotverkeer",
             "provider": "Aanbieder",
             "botId": "Bot",
-            "surface": "Oppervlak",
+            "surface": "Interface",
             "model": "Model"
         },
         "kpis": {
@@ -4109,9 +4112,10 @@
             "unavailable": "De chatbotactiviteit kon niet worden geladen."
         },
         "breakdowns": {
-            "intents": "Top bedoelingen",
+            "coverage": "Bij intenties, aanbieders en interfaces telt elke HitKeep-sessie één keer per waarde. Geïmporteerde gebeurtenistotalen tellen niet mee.",
+            "intents": "Meest voorkomende intenties",
             "providers": "Topaanbieders",
-            "surfaces": "Bovenoppervlakken",
+            "surfaces": "Meest gebruikte interfaces",
             "unavailable": "Sommige uitsplitsingen zijn niet beschikbaar."
         },
         "exportStatus": {

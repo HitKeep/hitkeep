@@ -325,6 +325,8 @@
     },
     "askAi": {
         "viewChartData": "Diagrammdaten anzeigen",
+        "questionPeriod": "Zeitraum für die Frage · {{period}}",
+        "siteHistory": "Verfügbarer Websiteverlauf im Rahmen der Serverlimits",
         "triggerPlaceholder": "Ask AI",
         "triggerAria": "Ask AI zu dieser Site fragen",
         "submitAria": "Ask-AI-Frage senden",
@@ -3965,6 +3967,7 @@
             "emptySelectedDescription": "Im ausgewählten Zeitraum gibt es keine passenden Events."
         },
         "breakdown": {
+            "coverage": "Die Aufschlüsselung zählt jede HitKeep-Sitzung pro Eigenschaftswert einmal. Importierte Ereigniszahlen bleiben unberücksichtigt.",
             "title": "Eigenschaftsaufschlüsselung",
             "selectPropertyFirst": "Wähle eine Eigenschaft aus, um die Aufschlüsselung anzuzeigen."
         },
@@ -4109,6 +4112,7 @@
             "unavailable": "Chatbot-Aktivität konnte nicht geladen werden."
         },
         "breakdowns": {
+            "coverage": "Bei Intents, Anbietern und Oberflächen zählt jede HitKeep-Sitzung pro Wert einmal. Importierte Ereigniszahlen bleiben unberücksichtigt.",
             "intents": "Top-Intents",
             "providers": "Top-Anbieter",
             "surfaces": "Top-Oberflächen",

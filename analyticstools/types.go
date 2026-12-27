@@ -121,7 +121,7 @@ type BreakdownOutput struct {
 	CompareFrom string `json:"compare_from,omitempty"`
 	CompareTo   string `json:"compare_to,omitempty"`
 	Dimension   string `json:"dimension"`
-	// PageviewChange is the change across each period's top 500 tracked values.
+	// PageviewChange is the net change across comparable tracked values.
 	PageviewChange  *int                      `json:"pageview_change,omitempty"`
 	Rows            []breakdownRow            `json:"rows"`
 	ComparisonBasis *breakdownComparisonBasis `json:"comparison_basis,omitempty"`
@@ -136,6 +136,7 @@ type breakdownComparisonBasis struct {
 	PreviousValues          int    `json:"previous_values"`
 	CurrentLimitReached     bool   `json:"current_limit_reached"`
 	PreviousLimitReached    bool   `json:"previous_limit_reached"`
+	UnknownCounterparts     int    `json:"unknown_counterparts,omitempty"`
 	ShareDenominator        string `json:"share_denominator"`
 }
 
@@ -145,7 +146,7 @@ type breakdownRow struct {
 	Visitors          int    `json:"visitors"`
 	PreviousPageviews *int   `json:"previous_pageviews,omitempty"`
 	PageviewChange    *int   `json:"pageview_change,omitempty"`
-	// ShareOfChange is this value's part of the scanned tracked pageview change.
+	// ShareOfChange is this value's part of the net change before the row limit.
 	// It is absent when that denominator is zero, and is not sitewide attribution.
 	ShareOfChange *float64 `json:"share_of_change,omitempty"`
 }

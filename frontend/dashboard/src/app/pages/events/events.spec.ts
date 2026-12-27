@@ -92,6 +92,7 @@ describe('Events', () => {
                                 },
                                 breakdown: {
                                     title: 'Property breakdown',
+                                    coverage: 'Each session counts once per value. Imported totals are excluded.',
                                     selectEventFirst: 'Select an event to view a property breakdown.',
                                     selectPropertyFirst: 'Select a property to view the breakdown.'
                                 },
@@ -376,11 +377,13 @@ describe('Events', () => {
 
         await select('event-name-select', 'outbound_click');
         await select('property-key-select', 'target_host');
+        expect(fixture.nativeElement.textContent).toContain('Each session counts once per value. Imported totals are excluded.');
         events['togglePropertyValueFilter']('external.example.com');
         fixture.detectChanges();
         expect(bar.textContent).toContain('target_host: external.example.com');
 
         await select('event-name-select', 'newsletter_signup');
+        expect(fixture.nativeElement.textContent).not.toContain('Each session counts once per value. Imported totals are excluded.');
         expect(events['selectedPropertyKey']()).toBeNull();
         expect(events['selectedPropertyValue']()).toBeNull();
         expect(bar.querySelector('#event-name-select')?.textContent).toContain('newsletter_signup');

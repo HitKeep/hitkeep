@@ -28,7 +28,7 @@
         [columns]="columns()"
         stateKey="entry-journeys"
         dataKey="id"
-        [loading]="report.isLoading()"
+        [loading]="report.isLoading() && !report.hasValue()"
         [defaultSort]="{ field: 'sessions', order: -1 }"
         [selectable]="true"
         [rowSelected]="isRowSelected"

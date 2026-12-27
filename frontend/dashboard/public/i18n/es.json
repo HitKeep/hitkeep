@@ -325,6 +325,8 @@
     },
     "askAi": {
         "viewChartData": "Ver datos del gráfico",
+        "questionPeriod": "Período de la consulta · {{period}}",
+        "siteHistory": "Historial disponible del sitio dentro de los límites del servidor",
         "triggerPlaceholder": "Ask AI",
         "triggerAria": "Preguntar a Ask AI sobre este sitio",
         "submitAria": "Enviar pregunta a Ask AI",
@@ -3965,6 +3967,7 @@
             "emptySelectedDescription": "No hay eventos coincidentes en el periodo seleccionado."
         },
         "breakdown": {
+            "coverage": "El desglose cuenta cada sesión de HitKeep una vez por valor de propiedad. Se excluyen los totales de eventos importados.",
             "title": "Desglose de propiedades",
             "selectPropertyFirst": "Selecciona una propiedad para ver el desglose."
         },
@@ -4109,6 +4112,7 @@
             "unavailable": "No se pudo cargar la actividad del chatbot."
         },
         "breakdowns": {
+            "coverage": "Las intenciones, los proveedores y las superficies cuentan cada sesión de HitKeep una vez por valor. Se excluyen los totales de eventos importados.",
             "intents": "Intenciones principales",
             "providers": "Proveedores principales",
             "surfaces": "Superficies principales",

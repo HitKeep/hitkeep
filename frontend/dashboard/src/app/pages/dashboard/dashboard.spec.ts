@@ -210,6 +210,36 @@ describe('Dashboard', () => {
         await vi.waitFor(() => expect(component['activeFilters']()).toEqual([]));
     });
 
+    it('carries report filters and the exact zoom or reset preset into both conversion links', async () => {
+        const router = TestBed.inject(Router);
+        const ranges = TestBed.inject(ReportRangePreferencesService);
+        const stats = emptySiteStats({
+            goals: [{ goal_id: 'goal-1', name: 'Signup', conversions: 4, conversion_rate: 20 }],
+            funnels: [{ id: 'funnel-1', site_id: 'site-1', name: 'Checkout', steps: [], created_at: '2026-01-01T00:00:00Z' }]
+        });
+        vi.mocked(TestBed.inject(StatsService).fetchStats).mockReturnValue(of(stats));
+        await router.navigate([], { queryParams: { range: '7d', filter: 'path:/offers' } });
+        startTrackingSite();
+        await fixture.whenStable();
+        const links = () =>
+            component['metricCardTabs']()
+                .find((tab) => tab.id === 'conversions')!
+                .cards.map((card) => router.parseUrl(card.data![0].detailsHref!).queryParams);
+        const zoom = { from: '2026-10-25T00:30:00.123Z', to: '2026-10-25T01:30:00.123Z' };
+        ranges.zoom(zoom);
+        await fixture.whenStable();
+        expect(links()).toEqual([
+            { goal: 'goal-1', filter: 'path:/offers', ...zoom },
+            { funnel: 'funnel-1', filter: 'path:/offers', ...zoom }
+        ]);
+        ranges.resetZoom();
+        await fixture.whenStable();
+        expect(links()).toEqual([
+            { goal: 'goal-1', filter: 'path:/offers', range: '7d' },
+            { funnel: 'funnel-1', filter: 'path:/offers', range: '7d' }
+        ]);
+    });
+
     it('shows a selected same-weekday overlay even when this week has the same automatic baseline', async () => {
         const ranges = TestBed.inject(ReportRangePreferencesService);
         ranges.selectRange({ value: { value: 'thisWeek' } });
@@ -884,6 +914,43 @@ describe('Dashboard', () => {
             expect(exported.searchParams.getAll('filter')).toEqual(['path:/first']);
             expect([exported.searchParams.get('from'), exported.searchParams.get('to')]).toEqual([expected.from, expected.to]);
             hits.flush(page);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('refreshes only affected reads and still resyncs all families after missed events', async () => {
+        vi.useFakeTimers();
+        try {
+            initialOnboarding.flush({ complete: true, steps: [] });
+            startTrackingSite();
+            const stats = vi.mocked(TestBed.inject(StatsService).fetchStats);
+            const channels = vi.mocked(TestBed.inject(StatsService).fetchBreakdown);
+            const ai = vi.mocked(TestBed.inject(AnalyticsService).getAIActivity);
+            const counts = () => [stats.mock.calls.length, channels.mock.calls.length, ai.mock.calls.length, component['trafficRefreshKey']()];
+            const emit = (kinds: RealtimeEvent['kinds'], type: RealtimeEvent['type'] = 'analytics.changed') => {
+                realtimeEvents.next({ type, site_id: 'site-1', kinds, changed_at: new Date().toISOString(), bucket_start: '2000-01-01T00:00:00Z', counts: {} });
+            };
+            for (let second = 0; second < 4; second++) {
+                emit(['web_vitals']);
+                await vi.advanceTimersByTimeAsync(1000);
+            }
+            emit(['opportunities']);
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(counts()).toEqual([1, 1, 1, 0]);
+            emit(['ai_fetch']);
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(counts()).toEqual([1, 1, 2, 0]);
+            emit(['events', 'ecommerce']);
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(counts()).toEqual([2, 1, 2, 0]);
+            emit(['goals']);
+            emit(['hits']);
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(counts()).toEqual([3, 2, 3, 1]);
+            emit([], 'analytics.resync');
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(counts()).toEqual([4, 3, 4, 2]);
         } finally {
             vi.useRealTimers();
         }

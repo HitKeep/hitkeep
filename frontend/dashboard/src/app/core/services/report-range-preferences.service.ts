@@ -78,7 +78,7 @@ export class ReportRangePreferencesService {
 
     initialize(fallback: RangeOption = this.defaultRange, linkedValue?: string | null, from?: string | null, to?: string | null): void {
         this.preZoom.set(null);
-        const dates = decodeDates(from, to);
+        const dates = decodeReportDates(from, to);
         const preset = findLinkedPreset(DEFAULT_RANGE_OPTIONS, linkedValue);
         if (dates) this.applySelection({ range: { value: 'custom' }, customRangeDates: dates });
         else if (preset) this.applySelection({ range: preset, customRangeDates: null });
@@ -193,7 +193,7 @@ export function injectReportRange(fallback?: RangeOption): ReportRangePreference
 }
 
 // Date.parse accepts impossible calendar dates and local times without an offset.
-function decodeDates(from?: string | null, to?: string | null): Date[] | null {
+export function decodeReportDates(from?: string | null, to?: string | null): Date[] | null {
     if (!from || !to) return null;
     const legacy = /^\d{4}-\d{2}-\d{2}$/;
     const instant = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i;

@@ -223,7 +223,7 @@
 </ng-template>
 <ng-template #entryJourneysTemplate>
     @if (reportRequest(); as scope) {
-    <app-entry-journeys-card [framed]="false" [scope]="scope" [goals]="stats()?.goals ?? []" [refreshKey]="trafficRefreshKey()" (filter)="filterDimension($event.type, $event.value)" />
+    <app-entry-journeys-card [framed]="false" [scope]="scope" [goals]="stats()?.goals ?? []" [refreshKey]="trafficRefreshKey()" [goalRefreshKey]="journeyGoalRefreshKey()" (filter)="filterDimension($event.type, $event.value)" />
     }
 </ng-template>
 <ng-template #searchConsoleTemplate>

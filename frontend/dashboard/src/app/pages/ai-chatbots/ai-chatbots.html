@@ -101,6 +101,8 @@
 
     @if (audienceDimFilters().length) {
     <p-message severity="info">{{ 'common.filters.unsupportedProperties' | transloco }}</p-message>
+    } @else if (!detailsFailed() && !seriesFailed()) {
+    <p class="mb-3 text-sm text-muted-color">{{ 'aiChatbots.breakdowns.coverage' | transloco }}</p>
     } @if (!detailsFailed() && !seriesFailed()) {
     <app-metric-card-group layoutKey="ai-chatbots" [tabs]="metricCardTabs()" (rowClicked)="onMetricCardClick($event)" />
     } }

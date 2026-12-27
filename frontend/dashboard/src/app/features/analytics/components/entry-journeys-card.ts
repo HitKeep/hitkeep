@@ -15,6 +15,7 @@ import { injectActiveLang } from '@core/i18n/active-lang';
 import { formatCompactDuration, localeForLanguage } from '@core/i18n/duration-format';
 import { type ReportWindow, reportWindowBounds } from '@components/range-toolbar/range-options';
 import type { GoalStats } from '@models/analytics.types';
+import { refreshWhenIdle } from '@services/realtime-refresh-coordinator.service';
 
 interface JourneyScope {
     siteId: string;
@@ -49,6 +50,7 @@ export class EntryJourneysCard {
     readonly framed = input(true);
     readonly filter = output<{ type: 'entry_source' | 'path'; value: string }>();
     readonly refreshKey = input(0);
+    readonly goalRefreshKey = input(0);
 
     protected readonly goal = linkedSignal({ source: () => this.scope().siteId, computation: () => '' });
     private readonly http = inject(HttpClient);
@@ -107,7 +109,7 @@ export class EntryJourneysCard {
     });
 
     protected readonly report = rxResource({
-        params: () => ({ scope: this.scope(), goal: this.goal(), refresh: this.refreshKey() }),
+        params: () => ({ scope: this.scope(), goal: this.goal() }),
         stream: ({ params: { scope, goal } }) =>
             this.http.get<{ rows: Journey[] }>(`/api/sites/${scope.siteId}/entry-journeys`, {
                 params: reportFilterParams(scope.filters).appendAll({
@@ -117,6 +119,20 @@ export class EntryJourneysCard {
                 })
             })
     });
+
+    constructor() {
+        let lastTraffic = 0;
+        const changes = computed(() => this.refreshKey() + this.goalRefreshKey());
+        refreshWhenIdle(
+            changes,
+            () => this.report.isLoading(),
+            () => {
+                const traffic = this.refreshKey();
+                if (traffic !== lastTraffic || this.goal()) this.report.reload();
+                lastTraffic = traffic;
+            }
+        );
+    }
 
     protected readonly rows = computed<JourneyRow[]>(() => {
         if (!this.report.hasValue()) return [];

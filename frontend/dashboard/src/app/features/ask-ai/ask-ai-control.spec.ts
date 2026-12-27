@@ -69,6 +69,8 @@ describe('AskAIControl charts', () => {
                                 conversation: 'Conversation',
                                 triggerAria: 'Ask AI about this site',
                                 triggerPlaceholder: 'Ask AI',
+                                questionPeriod: 'Question period · {{period}}',
+                                siteHistory: 'Available site history within server limits',
                                 promptAria: 'Ask AI prompt',
                                 promptPlaceholder: 'Ask about this site',
                                 askAction: 'Ask',
@@ -133,6 +135,50 @@ describe('AskAIControl charts', () => {
 
     afterEach(() => {
         fixture.destroy();
+    });
+
+    it('shows and sends the two instants of a repeated clock hour, then clears them with a preset', async () => {
+        const stream = vi.spyOn(TestBed.inject(AskAIService), 'askStream');
+        const router = TestBed.inject(Router);
+        const label = () => document.querySelector('[data-testid="ask-ai-period"]')?.textContent;
+        await router.navigate([], { queryParams: { from: '2026-10-25T02:30:00.123+02:00', to: '2026-10-25T02:30:00.123+01:00', filter: 'path:/offers' } });
+        await fixture.whenStable();
+        expect(label()).toContain('30:00.123');
+        expect(label()).toContain('GMT');
+        component.query.set('What changed during this hour?');
+        component.submit();
+        expect(stream.mock.lastCall?.[1]).toMatchObject({
+            from: '2026-10-25T00:30:00.123Z',
+            to: '2026-10-25T01:30:00.123Z',
+            filters: [expect.objectContaining({ value: '/offers' })]
+        });
+
+        await router.navigate([], { queryParams: { range: '7d' } });
+        await fixture.whenStable();
+        expect(label()).toContain('Available site history');
+        component.query.set('What changed?');
+        component.submit();
+        expect(stream).toHaveBeenCalledTimes(2);
+        expect(stream.mock.lastCall?.[1].from).toBeUndefined();
+        expect(stream.mock.lastCall?.[1].to).toBeUndefined();
+    });
+
+    it('preserves inclusive date-only aliases and ignores mixed or impossible ranges', async () => {
+        const stream = vi.spyOn(TestBed.inject(AskAIService), 'askStream');
+        const router = TestBed.inject(Router);
+        await router.navigate([], { queryParams: { date_from: '2026-10-24', date_to: '2026-10-25' } });
+        await fixture.whenStable();
+        expect(document.querySelector('[data-testid="ask-ai-period"]')?.textContent).toContain('UTC');
+        component.query.set('Compare the two days');
+        component.submit();
+        expect(stream.mock.lastCall?.[1]).toMatchObject({ from: '2026-10-24', to: '2026-10-25' });
+        for (const to of ['2026-10-25T01:00:00Z', '2026-10-32']) {
+            await router.navigate([], { queryParams: { from: '2026-10-24', to } });
+            component.query.set('Describe traffic');
+            component.submit();
+            expect(stream.mock.lastCall?.[1].from).toBeUndefined();
+            expect(stream.mock.lastCall?.[1].to).toBeUndefined();
+        }
     });
 
     it('shows Cloud Free quota and the existing plan comparison to a team manager', async () => {

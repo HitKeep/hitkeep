@@ -325,6 +325,8 @@
     },
     "askAi": {
         "viewChartData": "View chart data",
+        "questionPeriod": "Question period · {{period}}",
+        "siteHistory": "Available site history within server limits",
         "triggerPlaceholder": "Ask AI",
         "triggerAria": "Ask AI about this site",
         "submitAria": "Send Ask AI question",
@@ -3965,6 +3967,7 @@
             "emptySelectedDescription": "There are no matching events in the selected period."
         },
         "breakdown": {
+            "coverage": "Property breakdowns count each HitKeep session once per value. Imported event totals are excluded.",
             "title": "Property breakdown",
             "selectPropertyFirst": "Select a property to view the breakdown."
         },
@@ -4109,6 +4112,7 @@
             "unavailable": "Could not load chatbot activity."
         },
         "breakdowns": {
+            "coverage": "Intents, providers and surfaces count each HitKeep session once per value. Imported event totals are excluded.",
             "intents": "Top intents",
             "providers": "Top providers",
             "surfaces": "Top surfaces",

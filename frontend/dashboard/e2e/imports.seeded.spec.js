@@ -105,8 +105,12 @@ async function runPlausibleImportFlow(page, files, mode, testInfo) {
         const propertyKeys = await eventPropertyKeysForImportRange(page, siteId, "outbound_click");
         expect(propertyKeys).toContain("url");
 
-        const propertyBreakdown = await eventPropertyBreakdownForImportRange(page, siteId, "outbound_click", "url");
-        expect(propertyBreakdown).toEqual(expect.arrayContaining([expect.objectContaining({ name: FIXTURE_OUTBOUND_URL, value: FIXTURE_OUTBOUND_TOTAL })]));
+        // Plausible supplies occurrences per URL but no session IDs for the breakdown.
+        const matchingUrl = await eventTimeseriesTotalForImportRange(page, siteId, "outbound_click", { property_key: "url", property_value: FIXTURE_OUTBOUND_URL });
+        const missingUrl = await eventTimeseriesTotalForImportRange(page, siteId, "outbound_click", { property_key: "url", property_value: `${FIXTURE_OUTBOUND_URL}/missing` });
+        expect(matchingUrl).toBe(FIXTURE_OUTBOUND_TOTAL);
+        expect(missingUrl).toBe(0);
+        expect(await eventPropertyBreakdownForImportRange(page, siteId, "outbound_click", "url")).toEqual([]);
 
         if (mode === "zip") {
             await openImportedEventReport(page, targetSite.domain);
@@ -263,8 +267,9 @@ async function eventPropertyKeysForImportRange(page, siteId, eventName) {
     return apiJSON(page, `/api/sites/${siteId}/events/properties?from=${encodeURIComponent(IMPORT_RANGE_FROM)}&to=${encodeURIComponent(IMPORT_RANGE_TO)}&event_name=${encodeURIComponent(eventName)}`);
 }
 
-async function eventTimeseriesTotalForImportRange(page, siteId, eventName) {
-    const series = await apiJSON(page, `/api/sites/${siteId}/events/timeseries?from=${encodeURIComponent(IMPORT_RANGE_FROM)}&to=${encodeURIComponent(IMPORT_RANGE_TO)}&event_name=${encodeURIComponent(eventName)}`);
+async function eventTimeseriesTotalForImportRange(page, siteId, eventName, propertyFilter = {}) {
+    const query = new URLSearchParams({ from: IMPORT_RANGE_FROM, to: IMPORT_RANGE_TO, event_name: eventName, ...propertyFilter });
+    const series = await apiJSON(page, `/api/sites/${siteId}/events/timeseries?${query}`);
     return series.reduce((sum, point) => sum + point.count, 0);
 }
 

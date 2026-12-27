@@ -24,7 +24,7 @@ import { formatStatsPeriods, injectStatsQuery, type StatsQueryMode } from '@feat
 import { injectAIActivityQuery, type AIActivityQueryMode } from '@features/analytics/services/ai-activity-query';
 import { TrafficRecordsCard } from '@features/hits/components/traffic-records-card';
 import { RealtimeRefreshCoordinator, refreshWhenIdle } from '@services/realtime-refresh-coordinator.service';
-import { REALTIME_ALL_ANALYTICS_KINDS } from '@services/realtime.service';
+import { REALTIME_DASHBOARD_KINDS, REALTIME_KINDS, type RealtimeKind } from '@services/realtime.service';
 import { TrafficChart } from '@features/analytics/components/traffic-chart';
 import { StatsService } from '@features/analytics/services/stats.service';
 import { MetricList } from '@features/analytics/components/metric-list';
@@ -151,10 +151,6 @@ export class Dashboard {
         source: () => this.siteService.activeSite()?.id ?? null,
         computation: () => false
     });
-    protected readonly channels = rxResource({
-        params: this.breakdownRequest,
-        stream: ({ params }) => this.statsService.fetchBreakdown(params, 'channel', '', 0, 11, 'visitors', 'desc')
-    });
     protected readonly channelRows = computed(() => {
         this.activeLanguage();
         return this.channels.hasValue() ? this.channels.value().items.map(({ name, visitors }) => ({ key: name, name: this.transloco.translate(`common.channels.${name}`), value: visitors })) : [];
@@ -212,7 +208,10 @@ export class Dashboard {
     protected readonly canViewSearchConsole = computed(() => !this.isShareMode() && this.access.canActiveSite(SITE_CAPABILITIES.view));
     protected readonly supportsSearchConsole = computed(() => !this.invalidFilters().length && supportsSearchConsoleFilters(this.activeFilters()) && !this.requestedConversion());
     protected trafficRefreshKey = signal(0);
-    private readonly realtimeRefreshKey = signal(0);
+    protected readonly journeyGoalRefreshKey = signal(0);
+    private readonly statsRefreshKey = signal(0);
+    private readonly aiRefreshKey = signal(0);
+    private readonly onboardingRefreshKey = signal(0);
     protected trafficGoalIds = computed(() => {
         const subject = this.requestedConversion();
         return subject?.kind === 'goal' ? [subject.id] : [];
@@ -235,6 +234,10 @@ export class Dashboard {
         },
         { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) }
     );
+    protected readonly channels = rxResource({
+        params: () => this.reportRequest() ?? undefined,
+        stream: ({ params }) => this.statsService.fetchBreakdown(this.analyticsParams(params), 'channel', '', 0, 11, 'visitors', 'desc')
+    });
     protected hasFilters = computed(() => this.activeFilters().length > 0 || this.selectedConversion() !== null);
     protected canManageConversions = computed(() => {
         const site = this.siteService.activeSite();
@@ -288,6 +291,9 @@ export class Dashboard {
         const stats = this.stats();
         const loading = this.isStatsLoading();
         const siteDomain = this.siteDomain();
+        const preset = this.reportRange.selectedRange().value;
+        const period = this.liveMonitor() ? this.seriesRange() : preset === 'custom' ? this.reportRange.currentDateRange() : { range: preset };
+        const detailParams = { ...period, filter: this.activeFilters().map(encodeFilter) };
         const groups: MetricCardGroupTab<DashboardMetricAction>[] = this.statsFailed()
             ? []
             : [
@@ -488,7 +494,7 @@ export class Dashboard {
                                       name: goal.name,
                                       value: goal.conversions,
                                       shareLabel: `${this.localeService.localizeNumber(goal.conversion_rate, 'decimal', undefined, { maximumFractionDigits: 1 })}%`,
-                                      detailsHref: this.router.serializeUrl(this.router.createUrlTree(['/goals'], { queryParams: { goal: goal.goal_id, filter: this.activeFilters().map(encodeFilter) } })),
+                                      detailsHref: this.router.serializeUrl(this.router.createUrlTree(['/goals'], { queryParams: { goal: goal.goal_id, ...detailParams } })),
                                       detailsAriaLabel: this.transloco.translate('goals.list.detailsAria', { name: goal.name })
                                   })) ?? [],
                               linkMode: 'details',
@@ -508,7 +514,7 @@ export class Dashboard {
                                       name: funnel.name,
                                       value: funnel.steps.length,
                                       valueLabel: this.transloco.translate('funnels.list.stepsCount', { count: funnel.steps.length }),
-                                      detailsHref: this.router.serializeUrl(this.router.createUrlTree(['/funnels'], { queryParams: { funnel: funnel.id, filter: this.activeFilters().map(encodeFilter) } })),
+                                      detailsHref: this.router.serializeUrl(this.router.createUrlTree(['/funnels'], { queryParams: { funnel: funnel.id, ...detailParams } })),
                                       detailsAriaLabel: this.transloco.translate('funnels.list.detailsAria', { name: funnel.name })
                                   })) ?? [],
                               linkMode: 'details',
@@ -853,20 +859,24 @@ export class Dashboard {
         });
 
         refreshWhenIdle(
-            this.realtimeRefreshKey,
+            this.statsRefreshKey,
             () => this.statsQuery.isLoading() || this.statsQuery.isBackgroundRefreshing(),
             () => this.loadStatsForCurrentRange('background')
         );
         refreshWhenIdle(
-            this.realtimeRefreshKey,
+            this.aiRefreshKey,
             () => this.aiActivityQuery.isFetching(),
             () => this.loadAIActivityForCurrentRange('background')
         );
+        refreshWhenIdle(this.trafficRefreshKey, () => this.channels.isLoading(), () => this.channels.reload());
+        refreshWhenIdle(this.onboardingRefreshKey, () => this.onboarding.isLoading(), () => {
+            if (!this.liveMonitor() && (this.onboarding.onboarding() === null || this.showOnboarding())) this.refreshOnboarding();
+        });
         this.realtimeRefresh.registerUntilDestroyed(this.destroyRef, {
             siteId: () => this.siteService.activeSite()?.id ?? null,
-            kinds: REALTIME_ALL_ANALYTICS_KINDS,
+            kinds: REALTIME_DASHBOARD_KINDS,
             enabled: () => !!this.siteService.activeSite() && !!this.getCurrentDateRange(),
-            refresh: () => this.refreshRealtimeData(),
+            refresh: (kinds) => this.refreshRealtimeData(kinds),
             refreshDuringBursts: true,
             debounceMs: 600
         });
@@ -1052,12 +1062,18 @@ export class Dashboard {
         }
     }
 
-    private refreshRealtimeData() {
-        this.realtimeRefreshKey.update((key) => key + 1);
-        this.trafficRefreshKey.update((key) => key + 1);
-        if (!this.liveMonitor() && (this.onboarding.onboarding() === null || this.showOnboarding())) {
-            this.refreshOnboarding();
-        }
+    private refreshRealtimeData(kinds?: ReadonlySet<RealtimeKind>) {
+        // A batch can contain both late and current records. Its first bucket cannot exclude the selected period.
+        const changed = (kind: RealtimeKind) => !kinds || kinds.has(kind);
+        const { hits, events, ecommerce, goals, funnels, aiFetch, imports } = REALTIME_KINDS;
+        const eventChanged = changed(events) || changed(ecommerce);
+        const cohort = this.requestedConversion();
+        const trafficChanged = changed(hits) || (cohort && (eventChanged || changed(cohort.kind === 'goal' ? goals : funnels)));
+        if (changed(hits) || eventChanged || changed(goals) || changed(funnels)) this.statsRefreshKey.update((key) => key + 1);
+        if (trafficChanged || changed(aiFetch)) this.aiRefreshKey.update((key) => key + 1);
+        if (trafficChanged) this.trafficRefreshKey.update((key) => key + 1);
+        else if (eventChanged || changed(goals)) this.journeyGoalRefreshKey.update((key) => key + 1);
+        if (changed(hits) || eventChanged || changed(goals) || changed(imports)) this.onboardingRefreshKey.update((key) => key + 1);
     }
 
     private loadStatsForCurrentRange(mode: StatsQueryMode = 'blocking') {
@@ -1098,16 +1114,17 @@ export class Dashboard {
 
     private loadAIActivity(request: DashboardReportRequest, mode: AIActivityQueryMode = 'blocking') {
         const effectiveMode: AIActivityQueryMode = mode === 'background' && this.aiActivity() && !this.isAIActivityLoading() ? 'background' : 'blocking';
-        this.aiActivityQuery.load(
-            {
-                siteId: request.siteId,
-                ...reportWindowBounds(request.window),
-                filters: request.filters,
-                goalIds: request.subject?.kind === 'goal' ? [request.subject.id] : [],
-                funnelIds: request.subject?.kind === 'funnel' ? [request.subject.id] : []
-            },
-            effectiveMode
-        );
+        this.aiActivityQuery.load(this.analyticsParams(request), effectiveMode);
+    }
+
+    private analyticsParams(request: DashboardReportRequest) {
+        return {
+            siteId: request.siteId,
+            ...reportWindowBounds(request.window),
+            filters: request.filters,
+            goalIds: request.subject?.kind === 'goal' ? [request.subject.id] : [],
+            funnelIds: request.subject?.kind === 'funnel' ? [request.subject.id] : []
+        };
     }
 
     protected getCurrentDateRange() {

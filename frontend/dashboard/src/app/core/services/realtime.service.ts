@@ -26,17 +26,7 @@ export const REALTIME_EVENT_KINDS = [REALTIME_KINDS.events, REALTIME_KINDS.ecomm
 export const REALTIME_GOAL_KINDS = [REALTIME_KINDS.hits, REALTIME_KINDS.events, REALTIME_KINDS.goals] as const;
 export const REALTIME_FUNNEL_KINDS = [REALTIME_KINDS.hits, REALTIME_KINDS.events, REALTIME_KINDS.funnels] as const;
 export const REALTIME_OPPORTUNITY_KINDS = [REALTIME_KINDS.opportunities, REALTIME_KINDS.hits, REALTIME_KINDS.events, REALTIME_KINDS.ecommerce, REALTIME_KINDS.webVitals, REALTIME_KINDS.aiFetch] as const;
-export const REALTIME_ALL_ANALYTICS_KINDS = [
-    REALTIME_KINDS.hits,
-    REALTIME_KINDS.events,
-    REALTIME_KINDS.ecommerce,
-    REALTIME_KINDS.webVitals,
-    REALTIME_KINDS.aiFetch,
-    REALTIME_KINDS.imports,
-    REALTIME_KINDS.goals,
-    REALTIME_KINDS.funnels,
-    REALTIME_KINDS.opportunities
-] as const;
+export const REALTIME_DASHBOARD_KINDS = [REALTIME_KINDS.hits, REALTIME_KINDS.events, REALTIME_KINDS.ecommerce, REALTIME_KINDS.aiFetch, REALTIME_KINDS.imports, REALTIME_KINDS.goals, REALTIME_KINDS.funnels] as const;
 
 export interface RealtimeEvent {
     type: 'analytics.changed' | 'analytics.resync';

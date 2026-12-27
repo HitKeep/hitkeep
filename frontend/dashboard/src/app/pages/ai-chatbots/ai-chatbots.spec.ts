@@ -121,6 +121,7 @@ describe('AIChatbots', () => {
                                     citationCtr: 'Citation CTR'
                                 },
                                 breakdowns: {
+                                    coverage: 'Each session counts once per value. Imported totals are excluded.',
                                     unavailable: 'Breakdowns unavailable.',
                                     intents: 'Intents',
                                     providers: 'Chatbot providers',
@@ -220,6 +221,7 @@ describe('AIChatbots', () => {
 
         const error = fixture.nativeElement.querySelector('[data-testid="chatbots-load-error"]');
         expect(error.textContent).toContain('Breakdowns unavailable.');
+        expect(fixture.nativeElement.textContent).not.toContain('Each session counts once per value. Imported totals are excluded.');
         expect(component['totalStarted']()).toBe(4);
         expect(fixture.nativeElement.querySelector('app-metric-card-group')).toBeNull();
         error.querySelector('button').click();
@@ -227,6 +229,7 @@ describe('AIChatbots', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="chatbots-load-error"]')).toBeNull();
         expect(fixture.debugElement.query(By.directive(SeriesChart)).componentInstance).toBe(chart);
         expect(fixture.nativeElement.querySelector('app-metric-card-group')).not.toBeNull();
+        expect(fixture.nativeElement.textContent).toContain('Each session counts once per value. Imported totals are excluded.');
     });
 
     it('holds new breakdowns until the plotted window matches their dates', () => {

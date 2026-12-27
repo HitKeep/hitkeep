@@ -86,6 +86,44 @@ describe('RealtimeRefreshCoordinator', () => {
         expect(refresh).not.toHaveBeenCalled();
     });
 
+    it('retains every affected family across bursts and restores a hidden tab once', () => {
+        const refresh = vi.fn();
+        const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+        try {
+            TestBed.inject(RealtimeRefreshCoordinator).register({
+                siteId: activeSiteId,
+                kinds: ['hits', 'events', 'ai_fetch'],
+                refresh,
+                refreshDuringBursts: true
+            });
+            events.next(changeEvent({ kinds: ['hits'] }));
+            events.next(changeEvent({ kinds: ['ai_fetch'] }));
+            vi.advanceTimersByTime(500);
+            expect(refresh).toHaveBeenLastCalledWith(new Set(['hits', 'ai_fetch']));
+            events.next(changeEvent({ kinds: ['events'] }));
+            visible.mockReturnValue('hidden');
+            vi.advanceTimersByTime(500);
+            events.next(changeEvent({ kinds: ['hits'] }));
+            events.next(changeEvent({ kinds: ['hits'] }));
+            vi.advanceTimersByTime(2000);
+            expect(refresh).toHaveBeenCalledTimes(1);
+            visible.mockReturnValue('visible');
+            document.dispatchEvent(new Event('visibilitychange'));
+            document.dispatchEvent(new Event('visibilitychange'));
+            expect(refresh).toHaveBeenCalledTimes(2);
+            expect(refresh).toHaveBeenLastCalledWith(new Set(['events', 'hits']));
+            events.next(changeEvent({ type: 'analytics.resync', kinds: [] }));
+            vi.advanceTimersByTime(500);
+            expect(refresh).toHaveBeenLastCalledWith(new Set(['hits', 'events', 'ai_fetch']));
+            events.next(changeEvent({ kinds: ['events'] }));
+            activeSiteId.set('site-2');
+            vi.advanceTimersByTime(500);
+            expect(refresh).toHaveBeenCalledTimes(3);
+        } finally {
+            visible.mockRestore();
+        }
+    });
+
     it('falls back to centralized polling only when the realtime stream is unavailable', () => {
         const coordinator = TestBed.inject(RealtimeRefreshCoordinator);
         const refresh = vi.fn();

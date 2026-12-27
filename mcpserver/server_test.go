@@ -2263,6 +2263,12 @@ func TestMCPEventInspectionSiteJourney(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := store.Exec(t.Context(), `
+		INSERT INTO imported_event_properties_daily (site_id, import_id, date, event_name, property_key, property_value, visitors, events, source_file)
+		VALUES (?, ?, ?, 'signup', 'plan', ?, 2, 10, 'fixture.csv')
+	`, second.ID, uuid.New(), from, second.Domain); err != nil {
+		t.Fatal(err)
+	}
 	conf := testMCPConfig(t, "")
 	server := httptest.NewServer(NewHandler(conf, store, nil, nil, testMCPLogger()))
 	defer server.Close()
@@ -2380,6 +2386,81 @@ func TestMCPEventInspectionSiteJourney(t *testing.T) {
 			t.Fatal(err)
 		}
 		validate(string(envelope.Data))
+	}
+}
+
+func TestBreakdownMoverCoverageAcrossMCPAndGoAI(t *testing.T) {
+	store, site, token := setupMCPStore(t)
+	// 497 common values, two tied movers, and two values trading places
+	// across the scan boundary. The last day has exactly 500 values.
+	if err := store.Exec(t.Context(), `
+		INSERT INTO hits (site_id, session_id, page_id, timestamp, path)
+		SELECT ?, uuid(), uuid(), DATE '2025-03-01' + day_offset::INT, path
+		FROM (
+			SELECT day_offset, '/common-' || i AS path, 4 AS views
+			FROM range(497) r(i), range(3) d(day_offset)
+			UNION ALL
+			SELECT * FROM (VALUES
+				(0, '/a', 4), (0, '/b', 5), (0, '/stable', 2), (0, '/rising', 1),
+				(1, '/a', 5), (1, '/b', 4), (1, '/stable', 2), (1, '/rising', 3),
+				(2, '/a', 4), (2, '/b', 5), (2, '/other', 1)
+			)
+		) pages, range(views)
+	`, site.ID); err != nil {
+		t.Fatal(err)
+	}
+	conf := testMCPConfig(t, "")
+	server := httptest.NewServer(NewHandler(conf, store, nil, nil, testMCPLogger()))
+	defer server.Close()
+	session := connectMCPClient(t, server.URL+conf.MCPPath, token)
+	defer session.Close()
+	tool := analyticstools.GoAI(analyticstools.Scope{SiteID: site.ID, Resolve: func(_ context.Context, id uuid.UUID) (analyticstools.Site, error) {
+		return analyticstools.Site{ID: id, Control: store, Analytics: store}, nil
+	}}, analyticstools.Breakdown)[0]
+	for _, tc := range []struct {
+		current, previous, first string
+		unknown, net             int
+	}{
+		{"02", "01", "/a", 2, 0},
+		{"03", "01", "/stable", 1, -2},
+		{"01", "03", "/stable", 1, 2},
+	} {
+		args := map[string]any{
+			"dimension": "page", "limit": 1,
+			"from": "2025-03-" + tc.current + "T00:00:00Z", "to": "2025-03-" + tc.current + "T23:59:59Z",
+			"compare_from": "2025-03-" + tc.previous + "T00:00:00Z", "compare_to": "2025-03-" + tc.previous + "T23:59:59Z",
+		}
+		input, err := json.Marshal(args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := tool.Execute(t.Context(), input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var envelope struct {
+			Data json.RawMessage `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(raw), &envelope); err != nil {
+			t.Fatal(err)
+		}
+		args["site_id"] = site.ID.String()
+		result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: analyticstools.ToolBreakdown, Arguments: args})
+		requireSuccessfulMCPTool(t, result, err)
+		for _, body := range []string{string(envelope.Data), marshalMCPStructuredContent(t, result)} {
+			var out analyticstools.BreakdownOutput
+			if err := json.Unmarshal([]byte(body), &out); err != nil {
+				t.Fatal(err)
+			}
+			if out.ComparisonBasis == nil || out.ComparisonBasis.UnknownCounterparts != tc.unknown || out.ComparisonBasis.ShareDenominator != "comparable_pageview_change" ||
+				out.PageviewChange == nil || *out.PageviewChange != tc.net || len(out.Rows) != 1 || out.Rows[0].Name != tc.first {
+				t.Fatalf("expected %+v, got %s", tc, body)
+			}
+			share := out.Rows[0].ShareOfChange
+			if (tc.net == 0 && share != nil) || (tc.net != 0 && (share == nil || *share != 1)) {
+				t.Fatalf("unexpected share for %+v: %s", tc, body)
+			}
+		}
 	}
 }
 

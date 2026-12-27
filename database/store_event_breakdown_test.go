@@ -92,13 +92,13 @@ func TestEventQueriesIncludeImportedAggregates(t *testing.T) {
 	if _, err := store.DB().ExecContext(ctx, `
 		INSERT INTO imported_event_daily (site_id, import_id, date, event_name, path, link_url, visitors, events, source_file)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, site.ID, importID, day, "outbound_click", "", "https://example.com", 1, 3, "imported_custom_events.csv"); err != nil {
+	`, site.ID, importID, day, "outbound_click", "", "https://example.com", 2, 10, "imported_custom_events.csv"); err != nil {
 		t.Fatalf("insert imported event: %v", err)
 	}
 	if _, err := store.DB().ExecContext(ctx, `
 		INSERT INTO imported_event_properties_daily (site_id, import_id, date, event_name, property_key, property_value, visitors, events, source_file)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, site.ID, importID, day, "outbound_click", "url", "https://example.com", 1, 3, "imported_custom_events.csv"); err != nil {
+	`, site.ID, importID, day, "outbound_click", "url", "https://example.com", 2, 10, "imported_custom_events.csv"); err != nil {
 		t.Fatalf("insert imported event property: %v", err)
 	}
 
@@ -139,8 +139,59 @@ func TestEventQueriesIncludeImportedAggregates(t *testing.T) {
 	for _, point := range series {
 		total += point.Count
 	}
-	if total != 3 {
-		t.Fatalf("expected imported event count 3, got %d (%#v)", total, series)
+	if total != 10 {
+		t.Fatalf("expected imported event count 10, got %d (%#v)", total, series)
+	}
+
+	session := uuid.New()
+	native := day.Add(25 * time.Hour)
+	for i := range 3 {
+		if err := store.CreateEvent(ctx, &api.Event{
+			SiteID: site.ID, SessionID: session, Timestamp: native.Add(time.Duration(i) * time.Minute),
+			Name: "outbound_click", Properties: map[string]any{"url": "https://example.com"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	east := time.FixedZone("UTC+2", 2*60*60)
+	for _, tc := range []struct {
+		name       string
+		start, end time.Time
+		sessions   int
+	}{
+		{"imported hour", day, day.Add(time.Hour), 0},
+		{"imported day", day, day.Add(24*time.Hour - time.Millisecond), 0},
+		{"both days", day, day.Add(48 * time.Hour), 1},
+		{"native hour", native, native.Add(time.Hour), 1},
+		{"before native event", day.In(east), native.Add(-time.Second).In(east), 0},
+		{"inclusive offset boundary", day.In(east), native.In(east), 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			values, err := store.GetEventPropertyBreakdown(t.Context(), api.EventBreakdownParams{
+				SiteID: site.ID, Start: tc.start, End: tc.end, EventName: "outbound_click", PropertyKey: "url",
+			})
+			if err != nil || values == nil || len(values) != tc.sessions || (tc.sessions == 1 && (values[0].Name != "https://example.com" || values[0].Value != 1)) {
+				t.Fatalf("breakdown = %+v, err=%v, want %d sessions", values, err, tc.sessions)
+			}
+		})
+	}
+	filter := api.EventTimeseriesParams{
+		SiteID: site.ID, Start: day, End: day.Add(48 * time.Hour), EventName: "outbound_click",
+		PropertyKey: "url", PropertyValue: "https://example.com",
+	}
+	series, err = store.GetEventTimeseries(ctx, filter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	total = 0
+	for _, point := range series {
+		total += point.Count
+	}
+	if total != 13 {
+		t.Fatalf("filtered occurrence count = %d, want 10 imported + 3 tracked", total)
+	}
+	if records, err := store.CountEventRecords(ctx, filter); err != nil || records != 3 {
+		t.Fatalf("native records = %d, err=%v", records, err)
 	}
 }
 
