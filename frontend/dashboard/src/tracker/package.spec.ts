@@ -127,6 +127,102 @@ describe('@hitkeep/tracker package entry', () => {
         expect((second['p'] as Record<string, unknown>)['transaction_id']).toBe('tx-1');
     });
 
+    it('discards pre-init events at opt-out and starts a fresh queue on re-enable for an injected window', async () => {
+        const harness = packageHarness();
+        track('before');
+        blockTrackingForMe(harness.win);
+        trackPurchase({ transaction_id: 'ignored', value: 10, currency: 'EUR' });
+        enableTrackingForMe(harness.win);
+        track('resumed');
+        enableTrackingForMe(harness.win);
+        init({ host: 'https://stats.example.com', autoCapturePageviews: false }, harness.win);
+
+        expect(harness.sendBeacon).toHaveBeenCalledTimes(1);
+        expect(await beaconPayload(harness.sendBeacon, 0)).toMatchObject({ n: 'resumed' });
+    });
+
+    it('checks the injected preference window before buffering even if the stored flag is cleared outside the SDK', () => {
+        const harness = packageHarness();
+        blockTrackingForMe(harness.win);
+        track('blocked');
+        harness.win.localStorage.removeItem('hk_ignore');
+        init({ host: 'https://stats.example.com', autoCapturePageviews: false }, harness.win);
+
+        expect(harness.sendBeacon).not.toHaveBeenCalled();
+    });
+
+    it('drops pre-init events on observing a stored opt-out even if the flag is cleared before init', () => {
+        const harness = packageHarness();
+        vi.stubGlobal('localStorage', harness.win.localStorage);
+        track('before');
+        harness.win.localStorage.setItem('hk_ignore', 'true');
+        track('blocked');
+        harness.win.localStorage.removeItem('hk_ignore');
+        init({ host: 'https://stats.example.com', autoCapturePageviews: false }, harness.win);
+
+        expect(harness.sendBeacon).not.toHaveBeenCalled();
+    });
+
+    it('discards a pre-init queue on cleanup and accepts subsequent events', async () => {
+        const harness = packageHarness();
+        track('before');
+        cleanup();
+        track('after');
+        init({ host: 'https://stats.example.com', autoCapturePageviews: false }, harness.win);
+
+        expect(harness.sendBeacon).toHaveBeenCalledTimes(1);
+        expect(await beaconPayload(harness.sendBeacon, 0)).toMatchObject({ n: 'after' });
+    });
+
+    it.each([true, false])('applies respectDoNotTrack=%s at init to eligible early events', (respectDoNotTrack) => {
+        const harness = packageHarness();
+        Object.defineProperty(harness.win.navigator, 'doNotTrack', { value: '1' });
+        track('early');
+        init({ host: 'https://stats.example.com', autoCapturePageviews: false, respectDoNotTrack }, harness.win);
+
+        expect(harness.sendBeacon).toHaveBeenCalledTimes(respectDoNotTrack ? 0 : 1);
+    });
+
+    it.each(['queued', 'in flight', 'cleanup', 'observed storage change'])('drops earlier retries after opt-out and re-enable (%s)', async (stage) => {
+        vi.useFakeTimers();
+        const harness = packageHarness();
+        const config = { host: 'https://stats.example.com', autoCapturePageviews: false, useBeacon: false, bindToWindow: false };
+        const fetch = vi
+            .fn<(url: string, init: RequestInit) => Promise<Response>>()
+            .mockRejectedValueOnce(new Error('offline'))
+            .mockResolvedValue(new Response(null, { status: 202 }));
+        vi.stubGlobal('fetch', fetch);
+        try {
+            init(config, harness.win);
+            track('before');
+            if (stage !== 'in flight') await vi.advanceTimersByTimeAsync(0);
+            if (stage === 'observed storage change') {
+                harness.win.localStorage.setItem('hk_ignore', 'true');
+                track('blocked');
+                harness.win.localStorage.removeItem('hk_ignore');
+            } else {
+                blockTrackingForMe(harness.win);
+                if (stage === 'cleanup') {
+                    cleanup();
+                    track('blocked');
+                }
+                enableTrackingForMe(harness.win);
+            }
+            if (stage === 'cleanup') init(config, harness.win);
+            await vi.advanceTimersByTimeAsync(2000);
+            expect(fetch).toHaveBeenCalledTimes(1);
+
+            fetch.mockRejectedValueOnce(new Error('offline'));
+            track('resumed');
+            enableTrackingForMe(harness.win);
+            await vi.advanceTimersByTimeAsync(2000);
+            expect(fetch.mock.calls.map(([, request]) => JSON.parse(String(request.body)).n)).toEqual(['before', 'resumed', 'resumed']);
+        } finally {
+            cleanup();
+            vi.useRealTimers();
+        }
+    });
+
     it('replays pre-init, ecommerce, and live events only after prerender activation', () => {
         const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>().mockResolvedValue(new Response(null, { status: 204 }));
         vi.stubGlobal('fetch', fetchMock);

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { TranslocoService } from '@jsverse/transloco';
 import { TranslocoLocaleService } from '@jsverse/transloco-locale';
@@ -45,13 +45,13 @@ export class RelativeDateTime {
     private readonly activeLocale = toSignal(this.localeService.localeChanges$, {
         initialValue: this.localeService.getLocale()
     });
-    private readonly now = signal(Date.now());
 
     readonly value = input<string | number | Date | null | undefined>(null);
     readonly kind = input<RelativeDateKind>('datetime');
     readonly emptyText = input('-');
     readonly refreshIntervalMs = input(DEFAULT_REFRESH_INTERVAL_MS);
 
+    private readonly now = linkedSignal({ source: this.value, computation: () => Date.now() });
     protected readonly parsedDate = computed(() => this.parseDate(this.value()));
     protected readonly isoDateTime = computed(() => this.parsedDate()?.toISOString() ?? null);
     protected readonly locale = computed(() => {

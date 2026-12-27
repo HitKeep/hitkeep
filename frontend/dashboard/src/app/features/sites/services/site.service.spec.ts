@@ -75,6 +75,27 @@ describe('SiteService', () => {
         expect(service.activeSite()?.domain).toBe('beta.example.com');
     });
 
+    it('keeps the saved retention in the site list and updates only the matching selection', () => {
+        const a = { ...site('a', 'a.example.com'), data_retention_days: 180, retention_synced_from_plan: true };
+        const b = { ...site('b', 'b.example.com'), data_retention_days: 60 };
+        service.applySites([a, b]);
+        service.updateSiteRetention(a.id, 90).subscribe();
+        const request = httpMock.expectOne('/api/sites/a/retention');
+        expect(request.request.method).toBe('PUT');
+        expect(request.request.body).toEqual({ days: 90 });
+        expect(service.activeSite()).toEqual(a);
+        request.flush(null);
+        const saved = { ...a, data_retention_days: 90, retention_synced_from_plan: false };
+        expect(service.activeSite()).toEqual(saved);
+        expect(service.sites()).toEqual([saved, b]);
+
+        service.updateSiteRetention(a.id, 80).subscribe();
+        service.selectSite(b);
+        httpMock.expectOne('/api/sites/a/retention').flush(null);
+        expect(service.activeSite()).toEqual(b);
+        expect(service.sites()).toEqual([{ ...saved, data_retention_days: 80 }, b]);
+    });
+
     it('posts reset confirmation to the site stats reset endpoint', () => {
         service.resetSiteStats('site-1', 'example.com').subscribe((response) => {
             expect(response).toEqual({

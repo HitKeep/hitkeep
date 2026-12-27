@@ -33,6 +33,7 @@ describe('DialogShell', () => {
         expect(buttons.map((button) => button.textContent?.trim())).toEqual(['Cancel', 'Save changes']);
         expect(buttons[0].className).toContain('p-button-secondary');
         expect(buttons[0].className).toContain('p-button-outlined');
+        await expect.poll(() => document.activeElement).toBe(buttons[0]);
     });
 
     it('emits secondary, primary, and visible-change events from the shell', async () => {
@@ -90,6 +91,9 @@ describe('DialogShell', () => {
         expect(dialog?.getAttribute('role')).toBe('alertdialog');
         expect(document.body.querySelector('.dialog-shell-footer')).toBeNull();
 
+        const close = dialog?.querySelector<HTMLButtonElement>('button');
+        expect(close).toBeTruthy();
+        await expect.poll(() => document.activeElement).toBe(close);
         footerlessFixture.destroy();
     });
 });

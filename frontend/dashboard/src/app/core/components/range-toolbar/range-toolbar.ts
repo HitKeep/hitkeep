@@ -213,17 +213,15 @@ export class RangeToolbar {
     });
 
     constructor() {
-        effect(() => {
-            const dates = this.customRangeDates();
-            this.rangeForm
-                .customStart()
-                .control()
-                .setValue(dates?.[0] ?? null, { emitEvent: false });
-            this.rangeForm
-                .customEnd()
-                .control()
-                .setValue(dates?.[1] ?? null, { emitEvent: false });
-        });
+        effect(() => this.restoreCustomRange());
+    }
+
+    private restoreCustomRange(): void {
+        const dates = this.customRangeDates();
+        const { customStart, customEnd } = this.rangeModel();
+        // compatForm tracks valueChanges to keep Apply in sync with the date pickers.
+        customStart.setValue(dates?.[0] ?? null);
+        customEnd.setValue(dates?.[1] ?? null);
     }
 
     protected selectPresetValue(value: RangeValue) {
@@ -238,6 +236,7 @@ export class RangeToolbar {
     protected selectDropdownRange(value: RangeValue, event: Event | undefined, model: NgModel, popover: Popover, anchor: HTMLElement) {
         if (value === 'custom' && this.customOption()) {
             model.control.setValue(this.dropdownPreset());
+            this.restoreCustomRange();
             popover.show(event, anchor);
             return;
         }
@@ -245,6 +244,7 @@ export class RangeToolbar {
     }
 
     protected toggleCustomRange(event: Event, popover: Popover) {
+        this.restoreCustomRange();
         popover.toggle(event);
     }
 
@@ -259,15 +259,7 @@ export class RangeToolbar {
     }
 
     protected cancelCustomRange(popover: Popover) {
-        const dates = this.customRangeDates();
-        this.rangeForm
-            .customStart()
-            .control()
-            .setValue(dates?.[0] ?? null, { emitEvent: false });
-        this.rangeForm
-            .customEnd()
-            .control()
-            .setValue(dates?.[1] ?? null, { emitEvent: false });
+        this.restoreCustomRange();
         popover.hide();
     }
 

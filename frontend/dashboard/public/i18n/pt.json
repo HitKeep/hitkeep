@@ -2508,9 +2508,11 @@
                     "server": "No servidor"
                 },
                 "cloudflareWorker": {
-                    "description": "Execute o comando no projeto Cloudflare e autorize o site. Instale @hitkeep/cloudflare-worker@beta e integre o manipulador do Worker (aqui ./app) ou use o middleware do Pages.",
+                    "description": "Entre no Wrangler. Adicione --worker ou --pages --project YOUR_PROJECT a init. A autorização cria um token real para o site, mesmo com --dry-run. Se a descoberta do OAuth falhar, siga as etapas de configuração manual do guia.",
                     "script": "Script de rastreamento no seu domínio",
-                    "guide": "Guia do Cloudflare Worker"
+                    "guide": "Guia do Cloudflare Worker",
+                    "manual": "A configuração do OAuth exige HTTPS e um caminho de URL sem codificação percentual. Siga as etapas de configuração manual do guia do Worker e salve HITKEEP_TOKEN como segredo do Wrangler.",
+                    "handlers": "Envolva o manipulador atual do Worker (./app) em um wrapper. No Pages, init só cria functions/_middleware.ts se nem esse arquivo nem functions/_middleware.js existirem. Se você já tiver um deles, adicione o HitKeep à cadeia de middleware existente."
                 },
                 "script": {
                     "description": "Copie e cole o código abaixo no HTML do seu site. O rastreamento automático é ativado por padrão para cliques de saída, downloads e envios de formulários.",

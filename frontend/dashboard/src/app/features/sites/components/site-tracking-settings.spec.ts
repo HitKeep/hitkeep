@@ -18,7 +18,7 @@ import { SiteAnnotationsService } from '@features/annotations/site-annotations.s
 import { SiteService, SiteTrackingStatus } from '@features/sites/services/site.service';
 import de from '../../../../../public/i18n/de.json';
 import en from '../../../../../public/i18n/en.json';
-import { InstallMethod, SiteTrackingSettings } from './site-tracking-settings';
+import { InstallMethod, SiteTrackingSettings, workerInitCommand } from './site-tracking-settings';
 
 interface Toggle {
     control: () => { setValue: (value: boolean) => void };
@@ -365,18 +365,40 @@ describe('SiteTrackingSettings', () => {
         expect(testId('tracking-snippet')).toBeTruthy();
     });
 
+    it.each(['https://self.example', 'https://[::1]:8181/site', 'https://self.example:8443/team/hitkeep', 'https://self.example/team$ops&sales'])('quotes the HTTPS Worker issuer %s', (issuer) => {
+        expect(workerInitCommand(issuer)).toBe(`node node_modules/@hitkeep/cloudflare-worker/dist/cli.js init --url '${issuer}'`);
+    });
+
+    it.each(['http://localhost:8181/hitkeep', 'https://self.example/a%20b', 'https://self.example/a//b', 'https://self.example/a/../b', 'https://self.example:99999', "https://self.example/team's"])('keeps manual setup for %s', (issuer) => {
+        expect(workerInitCommand(issuer)).toBeNull();
+    });
+
     it('renders the hybrid Pages setup for the selected site using the instance URL', async () => {
         selectCustomDomain();
         internals.selectInstallMethod('cloudflare-worker');
         await fixture.whenStable();
-        expect(testId('tracking-worker-command')?.textContent).toContain('npx @hitkeep/cloudflare-worker@beta init --url ' + window.location.origin + '/hitkeep');
+        expect(testId('tracking-worker-command')?.querySelector('pre')?.textContent).toBe('npm install @hitkeep/cloudflare-worker@0.1.0-beta.6');
+        const https = window.location.protocol === 'https:';
+        const message = https ? 'sites.tracking.install.cloudflareWorker.description' : 'sites.tracking.install.cloudflareWorker.manual';
+        const init = https ? `node node_modules/@hitkeep/cloudflare-worker/dist/cli.js init --url '${window.location.origin}/hitkeep'` : null;
+        expect(testId('tracking-worker-init')?.querySelector('pre')?.textContent ?? null).toBe(init);
+        expect(fixture.nativeElement.textContent).toContain(TestBed.inject(TranslocoService).translate(message));
+        expect(testId('tracking-cloudflare-worker-docs-link')?.getAttribute('href')).toBe('https://hitkeep.com/guides/integrations/cloudflare-worker/');
         expect(testId('tracking-worker-wrapper')?.textContent).toContain('export default withHitKeep(app,');
         const middleware = testId('tracking-worker-middleware')?.textContent;
         expect(middleware).toContain('siteId: "' + site.id + '"');
         expect(middleware).toContain("mode: 'hybrid'");
         expect(middleware).toContain('token: env.HITKEEP_TOKEN');
+        expect(middleware).toContain('endpoint: "' + window.location.origin + '/hitkeep"');
+        expect(middleware).toContain('HITKEEP_TOKEN: string');
+        expect(middleware).toContain('hitkeep(context.request, context.env, context, () => context.next())');
+        expect(middleware).not.toContain('as ExecutionContext');
         expect(middleware).not.toContain('analytics.example.com');
         expect(testId('tracking-worker-script')?.textContent).toContain('<script defer src="/hk/hk.js?v=20261211"></script>');
+        TestBed.inject(TranslocoService).setActiveLang('de');
+        await fixture.whenStable();
+        expect(testId('tracking-cloudflare-worker-docs-link')?.getAttribute('href')).toBe('https://hitkeep.com/de/guides/integrations/cloudflare-worker/');
+        expect(fixture.nativeElement.textContent).toContain(TestBed.inject(TranslocoService).translate(message));
     });
 
     it.each(['script', 'npm', 'cloudflare-worker', 'wordpress', 'server'] as const)('copies the %s setup prompt from the footer alongside its guide', async (method) => {

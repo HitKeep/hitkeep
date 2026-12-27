@@ -67,11 +67,12 @@ type ecommerceDataset struct {
 }
 
 type ecommerceProductAccumulator struct {
-	itemID   string
-	itemName string
-	revenue  float64
-	orders   int
-	quantity int
+	itemID       string
+	itemName     string
+	revenue      float64
+	orders       int
+	quantity     int
+	lastPurchase int
 }
 
 type ecommerceSourceAccumulator struct {
@@ -192,7 +193,7 @@ func (s *Store) GetEcommerceTopProducts(ctx context.Context, params api.Ecommerc
 	}
 
 	accumulators := map[string]*ecommerceProductAccumulator{}
-	for _, purchase := range dataset.purchases {
+	for index, purchase := range dataset.purchases {
 		if len(purchase.items) == 0 {
 			continue
 		}
@@ -201,14 +202,18 @@ func (s *Store) GetEcommerceTopProducts(ctx context.Context, params api.Ecommerc
 			acc, ok := accumulators[key]
 			if !ok {
 				acc = &ecommerceProductAccumulator{
-					itemID:   item.itemID,
-					itemName: item.itemName,
+					itemID:       item.itemID,
+					itemName:     item.itemName,
+					lastPurchase: -1,
 				}
 				accumulators[key] = acc
 			}
 			acc.quantity += item.quantity
-			if !purchase.refund {
+			// All lines contribute their own quantities and prices, but a
+			// purchase contributes at most one order to each product.
+			if !purchase.refund && acc.lastPurchase != index {
 				acc.orders++
+				acc.lastPurchase = index
 			}
 			acc.revenue += float64(item.quantity) * item.price
 		}

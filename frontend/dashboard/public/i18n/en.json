@@ -2508,9 +2508,11 @@
                     "server": "Server-side"
                 },
                 "cloudflareWorker": {
-                    "description": "In your Cloudflare project, run the setup command and approve the site. Install @hitkeep/cloudflare-worker@beta, then wrap your Worker’s existing handler (shown as ./app) or use the Pages middleware.",
+                    "description": "Sign in to Wrangler. Add --worker or --pages --project YOUR_PROJECT to init. Approval creates a real site token even with --dry-run. If OAuth discovery fails, use the manual setup in the guide.",
                     "script": "First-party tracking script",
-                    "guide": "Cloudflare Worker guide"
+                    "guide": "Cloudflare Worker guide",
+                    "manual": "OAuth setup requires HTTPS and an unescaped URL path. Follow the manual setup in the Worker guide and store HITKEEP_TOKEN as a Wrangler secret.",
+                    "handlers": "Wrap your existing Worker handler (./app). For Pages, init creates functions/_middleware.ts only if neither that file nor functions/_middleware.js exists. If you have either file, add HitKeep to the existing middleware chain."
                 },
                 "script": {
                     "description": "Copy and paste the code below into your website's HTML. Automatic tracking is enabled by default for outbound clicks, downloads, and form submissions.",

@@ -44,7 +44,7 @@ export class SiteGeneralSettings {
         effect(() => {
             const site = this.site();
             if (site) {
-                this.domainForm.domain().control().setValue(site.domain, { emitEvent: false });
+                this.domainForm.domain().control().reset(site.domain);
                 this.renameError.set(null);
             }
         });
@@ -64,7 +64,7 @@ export class SiteGeneralSettings {
 
     protected saveDomain() {
         const site = this.site();
-        if (!site || this.domainForm().invalid() || !this.hasDomainChanged()) return;
+        if (!site || this.renaming() || !this.canRenameDomain() || this.domainForm().invalid() || !this.hasDomainChanged()) return;
 
         this.renaming.set(true);
         this.renameError.set(null);
@@ -72,6 +72,7 @@ export class SiteGeneralSettings {
             next: () => this.renaming.set(false),
             error: (error: HttpErrorResponse) => {
                 this.renaming.set(false);
+                if (this.site()?.id !== site.id) return;
                 this.renameError.set(error.status === 409 ? 'sites.settings.general.renameErrors.domainTaken' : 'sites.settings.general.renameErrors.renameFailed');
             }
         });

@@ -128,6 +128,16 @@ export class SiteService {
         );
     }
 
+    updateSiteRetention(siteId: string, days: number) {
+        return this.http.put<void>(`/api/sites/${siteId}/retention`, { days }).pipe(
+            tap(() => {
+                const policy = { data_retention_days: days, retention_synced_from_plan: false };
+                this.sites.update((list) => list.map((site) => (site.id === siteId ? { ...site, ...policy } : site)));
+                this.activeSite.update((site) => (site?.id === siteId ? { ...site, ...policy } : site));
+            })
+        );
+    }
+
     resetSiteStats(siteId: string, confirmDomain: string) {
         return this.http.post<SiteStatsResetResponse>(`/api/sites/${siteId}/stats/reset`, { confirm_domain: confirmDomain });
     }

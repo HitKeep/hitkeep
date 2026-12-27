@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { JSDOM } from "jsdom";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const dashboardDir = resolve(__dirname, "..");
@@ -34,6 +35,22 @@ const require = createRequire(import.meta.url);
 const cjsModule = require(resolve(distDir, "index.cjs"));
 for (const name of expectedApi) {
     check(name in cjsModule, `CJS bundle is missing export ${name}`);
+}
+
+// Calls during server rendering must not enter the next visitor's queue.
+for (const tracker of [esmModule, cjsModule]) {
+    const { window } = new JSDOM("", { url: "https://shop.example.com/", pretendToBeVisual: true });
+    const sent = [];
+    window.navigator.sendBeacon = (_, body) => {
+        sent.push(body);
+        return true;
+    };
+    tracker.track("server");
+    tracker.init({ host: "https://stats.example.com", autoCapturePageviews: false }, window);
+    tracker.track("client");
+    check(sent.length === 1 && JSON.parse(await sent[0].text()).n === "client", "Expected only the browser event after server rendering");
+    tracker.cleanup();
+    window.close();
 }
 
 const declarations = readFileSync(resolve(distDir, "package.d.ts"), "utf8");

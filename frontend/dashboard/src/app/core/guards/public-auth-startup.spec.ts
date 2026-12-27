@@ -39,7 +39,7 @@ describe('public authentication startup', () => {
 
     afterEach(() => http.verify());
 
-    function navigate(path: 'login' | 'signup', query: Record<string, string> = {}) {
+    function navigate(path: 'login' | 'signup' | 'signup/social/complete', query: Record<string, string> = {}) {
         route.snapshot = { routeConfig: { path }, queryParamMap: convertToParamMap(query), fragment: null } as ActivatedRouteSnapshot;
         const guard = path === 'login' ? setupGuard : cloudSignupGuard;
         return firstValueFrom(TestBed.runInInjectionContext(() => guard(route.snapshot, { url: '/' + path } as RouterStateSnapshot)) as Observable<GuardResult>);
@@ -93,6 +93,36 @@ describe('public authentication startup', () => {
         http.expectOne('/api/cloud/plans').flush([]);
         social.flush({ providers, signup_enabled: false });
         expect(signup['socialMethods']()).toEqual([]);
+    });
+
+    for (const [label, path, query, destination] of [
+        ['annual pricing link', 'signup', { plan: 'Business', billing: 'Annual', region: 'eu', email: 'user@example.com', utm_source: 'pricing' }, '/admin/team?purchase=review&plan=business&billing=annual'],
+        ['default billing interval', 'signup', { plan: 'pro' }, '/admin/team?purchase=review&plan=pro&billing=monthly'],
+        ['Free plan', 'signup', { plan: 'free', billing: 'annual' }, '/dashboard'],
+        ['unknown plan', 'signup', { plan: 'unknown' }, '/dashboard'],
+        ['different region', 'signup', { plan: 'pro', region: 'US' }, '/dashboard'],
+        ['OAuth signup', 'signup', { plan: 'pro', oauth: '1' }, '/dashboard'],
+        ['return destination', 'signup', { plan: 'pro', returnUrl: '/dashboard' }, '/dashboard'],
+        ['social completion', 'signup/social/complete', { plan: 'pro' }, '/dashboard']
+    ] as const) {
+        it(`routes signed-in visitors from a signup link with ${label}`, async () => {
+            const result = navigate(path, query);
+            http.expectOne('/api/status').flush(hosted);
+            if (path === 'signup') http.expectOne('/api/auth/social/providers').flush({ providers, signup_enabled: true });
+            http.expectOne('/api/user/profile').flush({ id: 'user' });
+            expect(String(await result)).toBe(destination);
+        });
+    }
+
+    it.each([
+        ['us', '/admin/team?purchase=review&plan=pro&billing=annual'],
+        ['us-east-1', '/dashboard']
+    ])('checks signup region %s against the US jurisdiction independently of the hosting region', async (region, destination) => {
+        const result = navigate('signup', { plan: 'pro', billing: 'annual', region });
+        http.expectOne('/api/status').flush({ ...hosted, cloud: { ...hosted.cloud, jurisdiction: 'US', region: 'us-east-1' } });
+        http.expectOne('/api/auth/social/providers').flush({ providers, signup_enabled: true });
+        http.expectOne('/api/user/profile').flush({ id: 'user' });
+        expect(String(await result)).toBe(destination);
     });
 
     it('redirects disabled signup with only the supported language and skips discovery', async () => {

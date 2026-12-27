@@ -59,6 +59,46 @@ func TestPublicAgentSetup(t *testing.T) {
 	}
 }
 
+func enableWorkerSetupOAuth(t *testing.T, s *Server) {
+	t.Helper()
+	s.conf.JWTSecret = strings.Repeat("k", 32)
+	provider, err := newOAuthProvider(s.conf, s.ctx.Store, func() bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.ctx.OAuthProvider = provider
+}
+
+func TestCloudflareWorkerSetupUsesConfiguredIssuer(t *testing.T) {
+	const path = "/agent-setup/prompt.md?site=shop.example&integration=cloudflare-worker"
+	for _, tc := range []struct{ base, argument string }{
+		{"https://self.example:8443/", "https://self.example:8443"},
+		{"https://SELF.example:443/team/analytics/", "https://self.example:443/team/analytics"},
+		{"https://self.example/team$ops&sales", "'https://self.example/team$ops&sales'"},
+	} {
+		s := newDiscoveryServer()
+		s.conf.PublicURL = tc.base
+		enableWorkerSetupOAuth(t, s)
+		rec := discoveryRequest(s, "GET", path)
+		body := rec.Body.String()
+		for _, want := range []string{"npm install @hitkeep/cloudflare-worker@0.1.0-beta.6", "node node_modules/@hitkeep/cloudflare-worker/dist/cli.js --help", "node node_modules/@hitkeep/cloudflare-worker/dist/cli.js init --url " + tc.argument + "\n", "--dry-run", "real token", "--pages --project", "onRequest"} {
+			if rec.Code != http.StatusOK || !strings.Contains(body, want) {
+				t.Errorf("status %d, missing %q", rec.Code, want)
+			}
+		}
+	}
+
+	for _, endpoint := range []string{"http://localhost:8181", "https://self.example/team%20name"} {
+		s := newDiscoveryServer()
+		s.conf.PublicURL = endpoint
+		rec := discoveryRequest(s, "GET", path)
+		body := rec.Body.String()
+		if rec.Code != http.StatusOK || strings.Contains(body, " init --url") || !strings.Contains(body, "manual guide") || !strings.Contains(body, "as "+endpoint) {
+			t.Errorf("manual setup must retain %q, status %d", endpoint, rec.Code)
+		}
+	}
+}
+
 func TestPublicCloudflareWorkerSetup(t *testing.T) {
 	s := newDiscoveryServer()
 	s.conf.PublicURL = "https://self.example/tenant"
@@ -66,10 +106,13 @@ func TestPublicCloudflareWorkerSetup(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
-	for _, want := range []string{"shop.example", "npm install @hitkeep/cloudflare-worker@beta", "npx @hitkeep/cloudflare-worker@beta init --url https://self.example/tenant", "createHitKeepMiddleware", "withHitKeep", "'hybrid'", `<script defer src="/hk/hk.js?v=20261211"></script>`, "cached HTML", "/hk/ingest/visible-time"} {
+	for _, want := range []string{"shop.example", "npm install @hitkeep/cloudflare-worker@0.1.0-beta.6", "manual guide", "as https://self.example/tenant", "HITKEEP_TOKEN", "createHitKeepMiddleware", "onRequest", "functions/_middleware.ts", "functions/_middleware.js", "withHitKeep", "'hybrid'", `<script defer src="/hk/hk.js?v=20261211"></script>`, "cached HTML", "/hk/ingest/visible-time"} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("missing %q", want)
 		}
+	}
+	if strings.Contains(rec.Body.String(), " init --url") {
+		t.Fatal("must not offer init when OAuth discovery is unavailable")
 	}
 	if rec := discoveryRequest(s, "GET", "/agent-setup/prompt.md?site=bad%2Fpath&integration=cloudflare-worker"); rec.Code != http.StatusBadRequest {
 		t.Fatalf("invalid site returned %d", rec.Code)

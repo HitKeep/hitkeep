@@ -279,6 +279,62 @@ func TestGetEcommerceSummaryAndBreakdowns(t *testing.T) {
 	}
 }
 
+func TestEcommerceProductCountsOrderOnceAcrossLines(t *testing.T) {
+	t.Parallel()
+	store := newSharedTestFixtureStore(t)
+	ctx := t.Context()
+	user, err := store.CreateUser(ctx, "cart-lines@test.dev", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, err := store.CreateSite(ctx, user, "cart-lines.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 10, 20, 10, 0, 0, 0, time.UTC)
+	session := uuid.New()
+	events := []*api.Event{
+		{
+			ID: uuid.New(), SiteID: site.ID, SessionID: session, Name: "purchase", Timestamp: start,
+			Properties: map[string]any{
+				"transaction_id": "order1", "currency": "EUR", "value": 45,
+				"items": []map[string]any{
+					{"item_id": "77", "quantity": 2, "price": 10},
+					{"item_id": "77", "quantity": 1, "price": 25},
+				},
+			},
+		},
+		{
+			ID: uuid.New(), SiteID: site.ID, SessionID: session, Name: "refund", Timestamp: start.Add(time.Hour),
+			Properties: map[string]any{
+				"transaction_id": "order1", "refund_id": "202", "currency": "EUR", "value": 10,
+				"items": []map[string]any{{"item_id": "77", "quantity": 1, "price": 10}},
+			},
+		},
+	}
+	for _, want := range []int{2, 0} {
+		inserted, err := store.CreateEventsBulkIdempotent(ctx, events)
+		if err != nil || len(inserted) != want {
+			t.Fatalf("ingest inserted %d events, want %d: %v", len(inserted), want, err)
+		}
+	}
+	params := api.EcommerceParams{SiteID: site.ID, Start: start, End: start.Add(2 * time.Hour)}
+	summary, err := store.GetEcommerceSummary(ctx, params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.Orders != 1 || summary.Revenue != 35 || summary.Currency != "EUR" {
+		t.Fatalf("partially refunded order: %+v", summary)
+	}
+	products, err := store.GetEcommerceTopProducts(ctx, params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(products) != 1 || products[0].ItemID != "77" || products[0].Orders != 1 || products[0].Quantity != 2 || products[0].Revenue != 35 {
+		t.Fatalf("partially refunded product: %+v", products)
+	}
+}
+
 func TestGetEcommerceSummaryWithoutPurchasesLeavesCurrencyEmpty(t *testing.T) {
 	t.Parallel()
 

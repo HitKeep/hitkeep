@@ -1268,6 +1268,16 @@ func TestHandleStripeEventIgnoresOtherJurisdictions(t *testing.T) {
 	if _, err := store.GetCloudBillingEvent(context.Background(), event.ID); !errors.Is(err, database.ErrCloudBillingEventNotFound) {
 		t.Fatalf("expected foreign-jurisdiction event to be ignored, got %v", err)
 	}
+
+	// A signup label is not interchangeable with a deployment's Stripe metadata.
+	h.ctx.Config.CloudJurisdiction = "us-east-1"
+	event.ID = "evt_us_label_only"
+	if err := h.handleStripeEvent(t.Context(), event); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.GetCloudBillingEvent(t.Context(), event.ID); !errors.Is(err, database.ErrCloudBillingEventNotFound) {
+		t.Fatalf("expected US event to be ignored for us-east-1, got %v", err)
+	}
 }
 
 func TestHandleStripeEventMarksPaymentFailuresPastDue(t *testing.T) {
