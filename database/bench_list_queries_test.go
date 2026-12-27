@@ -25,6 +25,31 @@ func listQueryTestStore(b testing.TB) *Store {
 	return s
 }
 
+// measureQueryLog returns DuckDB query IDs, including prepare and execution.
+// Run on an isolated store so unrelated work cannot enter the sample.
+func measureQueryLog(t *testing.T, store *Store, read func()) (int, time.Duration) {
+	t.Helper()
+	if err := store.Exec(t.Context(), "CALL truncate_duckdb_logs()"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Exec(t.Context(), "CALL enable_logging('QueryLog')"); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	read()
+	elapsed := time.Since(start)
+	if err := store.Exec(t.Context(), "CALL disable_logging()"); err != nil {
+		t.Fatal(err)
+	}
+	var entries int
+	if err := store.DB().QueryRowContext(t.Context(), `
+		SELECT COUNT(DISTINCT query_id) FROM duckdb_logs
+		WHERE type = 'QueryLog' AND message NOT LIKE '%disable_logging%'`).Scan(&entries); err != nil {
+		t.Fatal(err)
+	}
+	return entries, elapsed
+}
+
 func listBenchmarkExec(b *testing.B, store *Store, query string, args ...any) {
 	b.Helper()
 	if _, err := store.db.ExecContext(b.Context(), query, args...); err != nil {
