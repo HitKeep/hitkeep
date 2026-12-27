@@ -35,6 +35,27 @@ func TestRecoverUsesCommandArgumentsAndStreams(t *testing.T) {
 	}
 }
 
+func TestInspectBackupsRejectsRestoreArguments(t *testing.T) {
+	dir := t.TempDir()
+	for _, args := range [][]string{
+		{"-from", dir, "-yes"}, {"-from", dir, "-db", "unexpected.db"},
+		{"-from", dir, "restore-backup"}, {"-from", dir, "-data-path", dir},
+		{"-from", dir, "-from", dir}, {"-from", "s3://example.invalid/backups"}, {},
+	} {
+		root := NewRootCommand(slog.New(slog.NewTextHandler(io.Discard, nil)))
+		var stdout, stderr bytes.Buffer
+		root.SetOut(&stdout)
+		root.SetErr(&stderr)
+		root.SetArgs(append([]string{"recover", "inspect-backups"}, args...))
+		if err := root.ExecuteContext(t.Context()); err == nil || stdout.Len() != 0 || stderr.Len() == 0 {
+			t.Fatal("invalid inventory arguments should return an error without classifying snapshots")
+		}
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatal("inspection must never stage a database")
+	}
+}
+
 func TestRecoverUnknownSubcommandProcessParity(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "hitkeep")
 	build := exec.Command("go", "build", "-o", binary, ".")
@@ -63,7 +84,7 @@ func TestRecoverUnknownSubcommandProcessParity(t *testing.T) {
 
 func TestRecoverCommandHelpAndNoSubcommand(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	for _, subcommand := range []string{"disable-2fa", "restore-backup", "restore-database-bundle", "rebuild-default-tenant", "import-archives"} {
+	for _, subcommand := range []string{"disable-2fa", "inspect-backups", "restore-backup", "restore-database-bundle", "rebuild-default-tenant", "import-archives"} {
 		t.Run(subcommand, func(t *testing.T) {
 			root := NewRootCommand(logger)
 			var stdout, stderr bytes.Buffer

@@ -23,6 +23,68 @@ var (
 
 const MaxExternalReportRecipients = 25
 
+// On rollback the report worker and old editor cannot honor the newer opt-out
+// ledger. Even an empty ledger can acquire entries while this process runs.
+func reportStorageUpgraded(ctx context.Context, q tenantRowQueryer) (bool, error) {
+	var upgraded bool
+	err := q.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM migrations WHERE migration = '2026_12_27_000000_preserve_report_opt_outs.sql') OR EXISTS (
+			SELECT 1 FROM information_schema.tables
+			WHERE table_catalog = current_database() AND table_schema = current_schema()
+			  AND table_name = 'removed_report_opt_outs'
+		)
+	`).Scan(&upgraded)
+	return upgraded, err
+}
+
+// ReportChangesPaused fails closed for report writes and delivery only.
+// Unsubscription and declining a pending invitation remain available.
+func (s *Store) ReportChangesPaused(ctx context.Context) bool {
+	upgraded, err := reportStorageUpgraded(ctx, s.db)
+	return err != nil || upgraded
+}
+
+// Keep a report-specific digest and consent timestamps, without the address or its tokens.
+const preserveRemovedReportOptOuts = `
+	INSERT OR REPLACE INTO removed_report_opt_outs (report_id, tenant_id, address_digest, opted_out_at, confirmation_sent_at)
+	SELECT rr.report_id, rr.tenant_id, sha256(rr.report_id::VARCHAR || ':' || lower(trim(COALESCE(rr.external_email, ?, u.email)))),
+	       rr.opted_out_at, rr.confirmation_sent_at
+	FROM report_recipients rr LEFT JOIN users u ON rr.user_id = u.id
+	WHERE rr.tenant_id IS NOT NULL AND rr.opted_out_at IS NOT NULL`
+
+// Keep the old address suppressed and honor the new address's own choice.
+// Run after restoring the member ID, in the email change transaction.
+func moveReportRecipientEmail(ctx context.Context, tx *sql.Tx, userID uuid.UUID, previous, email string) error {
+	if _, err := tx.ExecContext(ctx, preserveRemovedReportOptOuts+` AND rr.user_id = ?`, previous, userID); err != nil {
+		return err
+	}
+	// An existing external invitation owns its consent, links and history.
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM report_recipients
+		WHERE user_id = ? AND report_id IN (
+			SELECT report_id FROM report_recipients WHERE external_email = lower(?)
+		)
+	`, userID, email); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE report_recipients AS rr
+		SET opted_out_at = COALESCE(rr.opted_out_at, o.opted_out_at),
+		    confirmation_sent_at = o.confirmation_sent_at
+		FROM removed_report_opt_outs o
+		WHERE rr.user_id = ? AND rr.report_id = o.report_id
+		  AND o.address_digest = sha256(o.report_id::VARCHAR || ':' || lower(?))
+	`, userID, email); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `
+		DELETE FROM removed_report_opt_outs
+		WHERE address_digest = sha256(report_id::VARCHAR || ':' || lower(?))
+		  AND report_id IN (SELECT report_id FROM report_recipients WHERE user_id = ?)
+	`, email, userID)
+	return err
+}
+
 type reportScanner interface {
 	Scan(dest ...any) error
 }

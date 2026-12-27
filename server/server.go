@@ -161,7 +161,7 @@ func New(conf *config.Config, publicFS fs.FS, store *database.Store, tenantStore
 	systemCounters := &database.SystemCounter{}
 	backupStatus := &database.BackupStatusTracker{}
 	backupStatus.SetConfig(
-		conf.BackupPath != "",
+		strings.TrimSpace(conf.BackupPath) != "",
 		conf.BackupPath,
 		conf.BackupIntervalMinutes,
 		conf.BackupRetentionCount,

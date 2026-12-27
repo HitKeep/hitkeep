@@ -3362,8 +3362,9 @@
                 "title": "Ingestion",
                 "hits": "Hits (24 h)",
                 "events": "Événements (24 h)",
-                "rejections": "Rejets",
-                "spam": "Spam bloqué",
+                "rejections": "Rejets depuis le démarrage",
+                "spam": "Spam bloqué depuis le démarrage",
+                "unavailable": "Indisponible",
                 "hitsPerSecond": "Hits/s"
             },
             "database": {
@@ -3395,7 +3396,14 @@
                 "nextBackup": "Prochaine sauvegarde",
                 "lastFailed": "Dernier échec",
                 "lastError": "Dernière erreur",
-                "recentFailures": "Échecs récents",
+                "recentFailures": "Échecs depuis le démarrage",
+                "freshness": {
+                    "disabled": "Désactivé",
+                    "unknown": "Indisponible",
+                    "pending": "En attente de la première sauvegarde",
+                    "current": "À jour",
+                    "overdue": "Sauvegarde en retard"
+                },
                 "actions": {
                     "backupNow": "Sauvegarder maintenant",
                     "backupNowConfirm": "Démarrer une sauvegarde maintenant ?"

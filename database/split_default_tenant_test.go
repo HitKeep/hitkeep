@@ -457,6 +457,15 @@ func TestDefaultTenantSplitRestoresPreCompactBackupWhenTenantFileMissing(t *test
 		t.Fatalf("remove tenant data directory: %v", err)
 	}
 
+	// The leader opens the published control before checking the split.
+	// Its migration probe must leave the pre-split fallback available.
+	probe, err := OpenDefaultSplitControlStore(ctx, sharedPath)
+	if err != nil {
+		t.Fatalf("open control after interrupted split: %v", err)
+	}
+	if err := probe.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if err := RunDefaultTenantSplit(ctx, sharedPath, dataPath); err != nil {
 		t.Fatalf("expected split to recover from pre-compaction backup: %v", err)
 	}
@@ -845,6 +854,14 @@ func TestTenantStoreManagerUsesOneAttachedDataPlane(t *testing.T) {
 	}
 	if got := querySetting(t, otherStore, "TimeZone"); got != "UTC" {
 		t.Fatalf("attached time zone = %q", got)
+	}
+	for _, db := range []*Store{defaultStore, otherStore} {
+		for _, extension := range duckDBCoreExtensions {
+			var loaded bool
+			if err := db.DB().QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM duckdb_extensions() WHERE extension_name = ? AND loaded)", extension).Scan(&loaded); err != nil || !loaded {
+				t.Fatalf("live tenant lost its bundled %s extension: %v", extension, err)
+			}
+		}
 	}
 	otherSite := *defaultSite
 	otherSite.ID = uuid.New()

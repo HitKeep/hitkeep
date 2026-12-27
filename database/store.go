@@ -51,6 +51,7 @@ type Store struct {
 	recoveredOnConnect              bool
 	preserveMigrationGuardOnConnect bool
 	skipCheckpointOnClose           bool
+	localMaintenance                bool
 	closeMu                         sync.Mutex
 	closed                          bool
 	analyticsMu                     sync.Mutex
@@ -75,6 +76,8 @@ type Store struct {
 	maintenanceMu     sync.Mutex
 	maintenanceCancel context.CancelFunc
 
+	// Hit and event flushers update the same per-site summary and hourly rows.
+	activityWriteGate *connectionGate
 	activityPruneMu   sync.Mutex
 	lastActivityPrune time.Time
 	excludedCrawlers  excludedCrawlerWriter
@@ -231,6 +234,7 @@ func NewStore(path string, opts ...StoreOption) *Store {
 		checkpointInterval: defaultMaintenanceCheckpointInterval,
 		checkpointGate:     &sync.Mutex{},
 		connectionGate:     newConnectionGate(16),
+		activityWriteGate:  newConnectionGate(1),
 		excludedCrawlers:   excludedCrawlerWriter{gate: newConnectionGate(1)},
 		runtime:            newRuntimeCache(),
 		fatalErrors:        make(chan error, 1),
@@ -493,6 +497,9 @@ func (s *Store) initInstance(execer driver.ExecerContext) error {
 		if _, err := execer.ExecContext(context.Background(), fmt.Sprintf("SET threads=%d;", s.threads), nil); err != nil {
 			return fmt.Errorf("set database threads %d: %w", s.threads, err)
 		}
+	}
+	if s.localMaintenance {
+		return restrictExtensionLoading(context.Background(), execer)
 	}
 	return initializeCoreExtensions(context.Background(), execer)
 }

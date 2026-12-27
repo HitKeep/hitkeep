@@ -1196,6 +1196,9 @@ func openSplitDatabase(path string, opts ...StoreOption) (*sql.DB, error) {
 		return openDuckDBFile(path)
 	}
 	store := NewStore(path, opts...)
+	// Each table gets a fresh instance. Local split work needs only built-in
+	// Parquet, so avoid loading the remote and spreadsheet drivers every time.
+	store.localMaintenance = true
 	if err := store.Connect(); err != nil {
 		return nil, err
 	}

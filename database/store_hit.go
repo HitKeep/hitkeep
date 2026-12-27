@@ -236,6 +236,12 @@ func (s *Store) createHitsBulk(ctx context.Context, hits []*api.Hit, skipDirtyBu
 		return s.withAppenderColumns(ctx, "hits", appenderColumns, appendHits)
 	}
 
+	if activity != nil {
+		if err := s.activityWriteGate.acquire(ctx); err != nil {
+			return err
+		}
+		defer s.activityWriteGate.release()
+	}
 	return s.withAppenderTransaction(ctx, "hits", appenderColumns, appendHits, func(tx *sql.Tx) error {
 		if err := markDirtyRollupBucketsExec(ctx, tx, dirtyBuckets); err != nil {
 			return err

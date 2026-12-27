@@ -22,9 +22,16 @@ func coreExtensionQuery(name string) (string, error) {
 	return "LOAD '" + escapeSQLString(path) + "';", nil
 }
 
-func initializeCoreExtensions(ctx context.Context, exec driver.ExecerContext) error {
+func restrictExtensionLoading(ctx context.Context, exec driver.ExecerContext) error {
 	if _, err := exec.ExecContext(ctx, "SET autoinstall_known_extensions=false; SET autoload_known_extensions=false; SET allow_community_extensions=false;", nil); err != nil {
 		return fmt.Errorf("disable implicit extension fetching: %w", err)
+	}
+	return nil
+}
+
+func initializeCoreExtensions(ctx context.Context, exec driver.ExecerContext) error {
+	if err := restrictExtensionLoading(ctx, exec); err != nil {
+		return err
 	}
 	for _, name := range duckDBCoreExtensions {
 		query, err := coreExtensionQuery(name)

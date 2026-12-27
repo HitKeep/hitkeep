@@ -43,6 +43,20 @@ func recoveryFlagExit(err error) error {
 	return recoveryExit(2)
 }
 
+// A positional argument stops flag parsing. Never silently use configured
+// paths when the intended destination or tenant was left unparsed.
+func parseRecoveryFileFlags(fs *flag.FlagSet, args []string) error {
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		err := errors.New("unexpected positional argument. Use -help for flags and -yes without a separate value")
+		fmt.Fprintln(fs.Output(), err)
+		return err
+	}
+	return nil
+}
+
 // confirm reads the operator's answer and reports whether it was "yes".
 func (r recoveryCommand) confirm(prompt string) bool {
 	fmt.Fprint(r.out, prompt)
@@ -78,6 +92,8 @@ func Recover(ctx context.Context, fs afero.Fs, args []string, in io.Reader, out,
 	switch args[0] {
 	case "disable-2fa":
 		return r.recoverDisable2FA(args[1:])
+	case "inspect-backups":
+		return r.inspectBackups(args[1:])
 	case "restore-backup":
 		return r.recoverRestoreBackup(args[1:])
 	case "restore-database-bundle":
@@ -98,6 +114,7 @@ const recoverUsage = `Usage: hitkeep recover <subcommand> [flags]
 Subcommands:
   disable-2fa      Remove all 2FA methods (TOTP + passkeys) for a user.
                    Allows the user to log in with email/password again.
+  inspect-backups  Count local snapshot dependencies without changing files.
   restore-backup   Restore databases from a backup snapshot.
   restore-database-bundle
                    Restore the exact database and WAL files retained before
@@ -114,6 +131,9 @@ Flags for disable-2fa:
   -email string   User email address (required)
   -db    string   Path to hitkeep.db (default: same as server config)
   -yes            Skip interactive confirmation prompt
+
+Flags for inspect-backups:
+  -from string   Local backup root (required)
 
 Flags for restore-backup:
   -from      string   Backup source path (required) — local dir or s3://
@@ -141,8 +161,8 @@ Flags for import-archives:
   -tenant       string   Tenant ID to import into (default: the default tenant)
   -yes                   Skip interactive confirmation prompt
 
-NOTE: HitKeep must be stopped before running recovery commands.
-      DuckDB does not allow concurrent write access.`
+NOTE: Stop HitKeep before recovery commands that write to a database.
+      Run inspect-backups between local backup cycles.`
 
 type databaseRecoveryBundleManifest struct {
 	Version   int                              `json:"version"`
@@ -311,7 +331,7 @@ func (r recoveryCommand) recoverRestoreDatabaseBundle(args []string) error {
 	from := fs.String("from", "", "Recovery bundle directory containing manifest.json (required)")
 	dbPath := fs.String("db", "", "Target hitkeep.db path (defaults to server config value)")
 	yes := fs.Bool("yes", false, "Skip confirmation prompt")
-	if err := fs.Parse(args); err != nil {
+	if err := parseRecoveryFileFlags(fs, args); err != nil {
 		return recoveryFlagExit(err)
 	}
 	if strings.TrimSpace(*from) == "" {
@@ -319,11 +339,12 @@ func (r recoveryCommand) recoverRestoreDatabaseBundle(args []string) error {
 		fs.Usage()
 		return recoveryExit(1)
 	}
+	// An explicit target still uses the configured recovery directory.
+	conf, err := config.LoadArgs(r.fs, nil, r.configFile, r.logger)
+	if err != nil {
+		return fmt.Errorf("load recovery configuration: %w", err)
+	}
 	if strings.TrimSpace(*dbPath) == "" {
-		conf, err := config.LoadArgs(r.fs, nil, r.configFile, r.logger)
-		if err != nil {
-			return fmt.Errorf("load recovery configuration: %w", err)
-		}
 		*dbPath = conf.DBPath
 	}
 
@@ -346,7 +367,7 @@ func (r recoveryCommand) recoverRestoreDatabaseBundle(args []string) error {
 		}
 	}
 
-	if err := restoreDatabaseRecoveryBundle(*from, *dbPath, manifest); err != nil {
+	if err := restoreDatabaseRecoveryBundle(*from, *dbPath, manifest, conf.DBRecoveryPath); err != nil {
 		fmt.Fprintf(r.errOut, "Error restoring database recovery bundle: %v\n", err)
 		return recoveryExit(1)
 	}
@@ -388,7 +409,10 @@ func readDatabaseRecoveryBundle(bundleDir string) (databaseRecoveryBundleManifes
 	return manifest, nil
 }
 
-func restoreDatabaseRecoveryBundle(bundleDir, targetPath string, manifest databaseRecoveryBundleManifest) error {
+func restoreDatabaseRecoveryBundle(bundleDir, targetPath string, manifest databaseRecoveryBundleManifest, recoveryRoots ...string) error {
+	if err := database.CheckRestoreTarget(targetPath, recoveryRoots...); err != nil {
+		return err
+	}
 	targetDir := filepath.Dir(targetPath)
 	if err := os.MkdirAll(targetDir, 0o755); err != nil {
 		return fmt.Errorf("create target directory: %w", err)
@@ -508,6 +532,35 @@ func fileExistsForRestore(path string) bool {
 	return err == nil
 }
 
+func (r recoveryCommand) inspectBackups(args []string) error {
+	fs := flag.NewFlagSet("inspect-backups", flag.ContinueOnError)
+	fs.SetOutput(r.errOut)
+	var from string
+	fs.Func("from", "Local backup root (required)", func(value string) error {
+		if from != "" || strings.TrimSpace(value) == "" {
+			return errors.New("supply one local backup root")
+		}
+		from = value
+		return nil
+	})
+	if err := fs.Parse(args); err != nil {
+		return recoveryFlagExit(err)
+	}
+	if fs.NArg() != 0 || from == "" {
+		fmt.Fprintln(r.errOut, "Supply only -from with a local backup root.")
+		return recoveryExit(2)
+	}
+	inventory, err := worker.InspectLocalBackups(r.ctx, from)
+	if err != nil {
+		fmt.Fprintf(r.errOut, "Inventory incomplete because %v. No files changed.\n", err)
+		return recoveryExit(1)
+	}
+	fmt.Fprintf(r.out, "Control snapshots %d\nRequired tenant snapshots %d\nUnreferenced tenant snapshots %d (%d bytes)\n",
+		inventory.Controls, inventory.Required, inventory.Unreferenced, inventory.UnreferencedBytes)
+	fmt.Fprintln(r.out, "Read-only inventory. Review unreferenced snapshots separately. No files changed.")
+	return nil
+}
+
 func (r recoveryCommand) recoverRestoreBackup(args []string) error {
 	fs := flag.NewFlagSet("restore-backup", flag.ContinueOnError)
 	fs.SetOutput(r.errOut)
@@ -525,7 +578,7 @@ func (r recoveryCommand) recoverRestoreBackup(args []string) error {
 	s3URLStyle := fs.String("s3-url-style", "", "S3 URL style: path or vhost")
 	s3UseSSL := fs.Bool("s3-use-ssl", true, "S3 use SSL")
 
-	if err := fs.Parse(args); err != nil {
+	if err := parseRecoveryFileFlags(fs, args); err != nil {
 		return recoveryFlagExit(err)
 	}
 	s3UseSSLSet := false
@@ -604,7 +657,13 @@ func (r recoveryCommand) recoverRestoreBackup(args []string) error {
 		})
 	}
 
-	if err := r.restoreSnapshot(*dbPath, *dataPath, *from, snapshotName, s3Conf); err != nil {
+	// A data directory override can move the default recovery directory
+	// while the control file still belongs to the original installation.
+	recoveryRoots := []string{conf.DBRecoveryPath}
+	if *dataPath != conf.DataPath && conf.DBRecoveryPath == filepath.Join(conf.DataPath, "recovery") {
+		recoveryRoots = append(recoveryRoots, filepath.Join(*dataPath, "recovery"))
+	}
+	if err := r.restoreSnapshot(*dbPath, *dataPath, *from, snapshotName, s3Conf, recoveryRoots...); err != nil {
 		fmt.Fprintf(r.errOut, "Error %v\n", err)
 		return recoveryExit(1)
 	}
@@ -618,7 +677,10 @@ type stagedDatabase struct {
 
 // Import the entire set before touching any original database or WAL. Stage
 // each file next to its target so activation is a same-filesystem rename.
-func (r recoveryCommand) restoreSnapshot(dbPath, dataPath, root, snapshot string, s3 *worker.S3Config) error {
+func (r recoveryCommand) restoreSnapshot(dbPath, dataPath, root, snapshot string, s3 *worker.S3Config, recoveryRoots ...string) error {
+	if len(recoveryRoots) == 0 {
+		recoveryRoots = []string{filepath.Join(dataPath, "recovery")}
+	}
 	var staged []stagedDatabase
 	defer func() {
 		for _, db := range staged {
@@ -629,6 +691,9 @@ func (r recoveryCommand) restoreSnapshot(dbPath, dataPath, root, snapshot string
 	var tenantIDs []string
 	stage := func(target, source string, control bool) error {
 		if err := r.ctx.Err(); err != nil {
+			return err
+		}
+		if err := database.CheckRestoreTarget(target, recoveryRoots...); err != nil {
 			return err
 		}
 		dir := filepath.Dir(target)
@@ -667,9 +732,6 @@ func (r recoveryCommand) restoreSnapshot(dbPath, dataPath, root, snapshot string
 	}
 	for _, id := range tenantIDs {
 		target := filepath.Join(dataPath, "tenants", id, "hitkeep.db")
-		if filepath.Clean(dbPath) == target {
-			return fmt.Errorf("shared and tenant database targets overlap: %s", target)
-		}
 		if err := stage(target, worker.JoinArchivePath(root, "tenants", id, snapshot), false); err != nil {
 			return fmt.Errorf("restoring tenant %s: %w", id, err)
 		}
@@ -677,7 +739,7 @@ func (r recoveryCommand) restoreSnapshot(dbPath, dataPath, root, snapshot string
 	if err := r.ctx.Err(); err != nil {
 		return err
 	}
-	if err := activateSnapshot(staged); err != nil {
+	if err := activateSnapshot(staged, recoveryRoots...); err != nil {
 		return err
 	}
 	for _, db := range staged {
@@ -689,7 +751,29 @@ func (r recoveryCommand) restoreSnapshot(dbPath, dataPath, root, snapshot string
 	return nil
 }
 
-func activateSnapshot(staged []stagedDatabase) error {
+func activateSnapshot(staged []stagedDatabase, recoveryRoots ...string) error {
+	// Staging has created every parent directory. Resolve relative paths and
+	// directory aliases before moving any original database or WAL aside.
+	seen := make(map[string]bool, 2*len(staged))
+	for _, db := range staged {
+		if err := database.CheckRestoreTarget(db.target, recoveryRoots...); err != nil {
+			return err
+		}
+		path, err := filepath.Abs(db.target)
+		if err != nil {
+			return fmt.Errorf("resolve restore target: %w", err)
+		}
+		parent, err := filepath.EvalSymlinks(filepath.Dir(path))
+		if err != nil {
+			return fmt.Errorf("resolve restore directory: %w", err)
+		}
+		name := filepath.Join(parent, filepath.Base(path))
+		if seen[name] || seen[name+".wal"] {
+			return fmt.Errorf("database restore targets overlap: %s", db.target)
+		}
+		seen[name], seen[name+".wal"] = true, true
+	}
+
 	for i, db := range staged {
 		previous, err := moveExistingDatabaseAside(db.target)
 		if err == nil {
@@ -823,14 +907,11 @@ func discoverTenantBackupsFromControl(ctx context.Context, control *database.Sto
 	}
 	var tenantIDs []uuid.UUID
 	if split {
-		tenantIDs, err = control.ListActiveTenantIDs(ctx)
+		tenantIDs, err = database.RequiredBackupTenantIDs(ctx, control.DB())
 	} else {
-		tenantIDs, err = control.ListNonDefaultTenantIDs(ctx)
+		tenantIDs, err = preSplitBackupTenantIDs(ctx, control)
 	}
 	if err != nil {
-		if !split && isMissingTenantBackupSchema(err) {
-			return nil, nil
-		}
 		return nil, fmt.Errorf("list tenants in restored control database: %w", err)
 	}
 
@@ -841,13 +922,44 @@ func discoverTenantBackupsFromControl(ctx context.Context, control *database.Sto
 	return ids, nil
 }
 
-func isMissingTenantBackupSchema(err error) bool {
-	if err == nil {
-		return false
+// Before team archival, there was no tenant_archives table to join.
+// Distinguish that layout from a pre-tenancy database without suppressing
+// errors from malformed or unreadable tables.
+func preSplitBackupTenantIDs(ctx context.Context, control *database.Store) ([]uuid.UUID, error) {
+	var tenants, archives string
+	if err := control.DB().QueryRowContext(ctx, `
+		SELECT coalesce(max(table_type) FILTER (WHERE lower(table_name) = 'tenants'), ''),
+		       coalesce(max(table_type) FILTER (WHERE lower(table_name) = 'tenant_archives'), '')
+		FROM information_schema.tables
+		WHERE table_catalog = current_database() AND table_schema = 'main'
+	`).Scan(&tenants, &archives); err != nil {
+		return nil, err
 	}
-	message := strings.ToLower(err.Error())
-	return strings.Contains(message, "tenants") &&
-		(strings.Contains(message, "does not exist") || strings.Contains(message, "not found"))
+	switch {
+	case tenants == "" && archives == "":
+		return nil, nil
+	case tenants != "BASE TABLE" || (archives != "" && archives != "BASE TABLE"):
+		return nil, errors.New("invalid tenant tables in control snapshot")
+	case archives != "":
+		return control.ListNonDefaultTenantIDs(ctx)
+	}
+
+	var ids []uuid.UUID
+	err := control.QueryList(ctx, "SELECT id, is_default FROM main.tenants ORDER BY created_at", func(rows *sql.Rows) error {
+		var id uuid.UUID
+		var isDefault bool
+		if err := rows.Scan(&id, &isDefault); err != nil {
+			return err
+		}
+		if id == uuid.Nil {
+			return errors.New("invalid tenant ID in control snapshot")
+		}
+		if !isDefault {
+			ids = append(ids, id)
+		}
+		return nil
+	})
+	return ids, err
 }
 
 func (r recoveryCommand) recoverRebuildDefaultTenant(args []string) error {
@@ -856,7 +968,7 @@ func (r recoveryCommand) recoverRebuildDefaultTenant(args []string) error {
 	dbPath := fs.String("db", "", "Path to hitkeep.db (defaults to server config value)")
 	dataPath := fs.String("data-path", "", "Tenant data directory (defaults to server config value)")
 	yes := fs.Bool("yes", false, "Skip confirmation prompt")
-	if err := fs.Parse(args); err != nil {
+	if err := parseRecoveryFileFlags(fs, args); err != nil {
 		return recoveryFlagExit(err)
 	}
 	conf, err := config.LoadArgs(r.fs, nil, r.configFile, r.logger)
@@ -888,6 +1000,7 @@ func (r recoveryCommand) recoverRebuildDefaultTenant(args []string) error {
 
 	tenantPath, err := database.RebuildDefaultTenantFile(r.ctx, *dbPath, *dataPath,
 		database.WithLogger(r.logger),
+		database.WithAutomaticRecovery(false, conf.DBRecoveryPath),
 		database.WithMemoryLimit(conf.DuckDBMemoryLimit),
 		database.WithThreads(conf.DuckDBThreads),
 	)
@@ -909,7 +1022,7 @@ func (r recoveryCommand) recoverImportArchives(args []string) error {
 	archivePath := fs.String("archive-path", "", "Local archive root containing tenants/ (defaults to server config value)")
 	tenantFlag := fs.String("tenant", "", "Tenant ID to import into (defaults to the default tenant)")
 	yes := fs.Bool("yes", false, "Skip confirmation prompt")
-	if err := fs.Parse(args); err != nil {
+	if err := parseRecoveryFileFlags(fs, args); err != nil {
 		return recoveryFlagExit(err)
 	}
 	conf, err := config.LoadArgs(r.fs, nil, r.configFile, r.logger)
@@ -931,6 +1044,17 @@ func (r recoveryCommand) recoverImportArchives(args []string) error {
 	}
 
 	ctx := r.ctx
+	// Opening a missing database would create and migrate a new control
+	// before the prompt, resolving a fresh default tenant instead of ours.
+	roots := []string{conf.DBRecoveryPath, filepath.Join(*dataPath, "recovery")}
+	if err := database.CheckRestoreTarget(*dbPath, roots...); err != nil {
+		fmt.Fprintf(r.errOut, "Error: %v\n", err)
+		return recoveryExit(1)
+	}
+	if _, err := os.Stat(*dbPath); err != nil {
+		fmt.Fprintf(r.errOut, "Error: import-archives requires an existing control database: %v\n", err)
+		return recoveryExit(1)
+	}
 	control, err := database.OpenMigratedStore(ctx, *dbPath)
 	if err != nil {
 		fmt.Fprintf(r.errOut, "Error: could not open database: %v\n", err)
@@ -964,6 +1088,10 @@ func (r recoveryCommand) recoverImportArchives(args []string) error {
 		return nil
 	}
 	tenantPath := filepath.Join(*dataPath, "tenants", tenantID.String(), "hitkeep.db")
+	if err := database.CheckRestoreTarget(tenantPath, roots...); err != nil {
+		fmt.Fprintf(r.errOut, "Error: %v\n", err)
+		return recoveryExit(1)
+	}
 
 	fmt.Fprintf(r.out, "HitKeep Recovery — Import Retention Archives\n")
 	fmt.Fprintf(r.out, "=============================================\n")

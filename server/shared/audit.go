@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -30,7 +31,29 @@ type AuditEvent struct {
 	MetadataJSON  string
 }
 
+// A disconnect must not erase an already determined outcome. Retain request
+// values and any earlier deadline. Background jobs keep their own cancellation.
+func bestEffortAuditContext(ctx context.Context, r *http.Request) (context.Context, context.CancelFunc) {
+	if r == nil {
+		return ctx, func() {}
+	}
+	if ctx == nil {
+		ctx = r.Context()
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	if earlier, ok := ctx.Deadline(); ok && earlier.Before(deadline) {
+		deadline = earlier
+	}
+	return context.WithDeadline(context.WithoutCancel(ctx), deadline)
+}
+
 func (c *Context) AppendAuditEvent(ctx context.Context, r *http.Request, event AuditEvent) {
+	ctx, cancel := bestEffortAuditContext(ctx, r)
+	defer cancel()
+	c.appendAuditEvent(ctx, r, event)
+}
+
+func (c *Context) appendAuditEvent(ctx context.Context, r *http.Request, event AuditEvent) {
 	if err := c.AppendAuditEventChecked(ctx, r, event); err != nil {
 		LoggerFromContext(ctx).Error("Failed to append audit entry", "error", err, "action", event.Action)
 	}
@@ -48,23 +71,30 @@ func (c *Context) AppendAuditEventForUserTeams(ctx context.Context, r *http.Requ
 	if c == nil || c.Store == nil {
 		return
 	}
+	// One budget covers team discovery, actor snapshots and every insert.
+	ctx, cancel := bestEffortAuditContext(ctx, r)
+	defer cancel()
 	if userID == uuid.Nil {
-		c.AppendAuditEvent(ctx, r, event)
+		c.appendAuditEvent(ctx, r, event)
 		return
 	}
 
 	teams, _, err := c.Store.ListUserTeams(ctx, userID)
 	if err != nil {
 		LoggerFromContext(ctx).Error("Failed to list user teams for audit", "error", err, "user_id", userID, "action", event.Action)
-		c.AppendAuditEvent(ctx, r, event)
+		c.appendAuditEvent(ctx, r, event)
 		return
 	}
 	if len(teams) == 0 {
-		c.AppendAuditEvent(ctx, r, event)
+		c.appendAuditEvent(ctx, r, event)
 		return
 	}
 
 	for _, team := range teams {
+		if err := ctx.Err(); err != nil {
+			LoggerFromContext(ctx).Error("Failed to finish team audit", "error", err, "action", event.Action)
+			return
+		}
 		teamEvent := event
 		if teamEvent.TargetUserID == uuid.Nil {
 			teamEvent.TargetUserID = userID
@@ -73,7 +103,7 @@ func (c *Context) AppendAuditEventForUserTeams(ctx context.Context, r *http.Requ
 		if strings.TrimSpace(teamEvent.ActorRole) == "" {
 			teamEvent.ActorRole = team.Role
 		}
-		c.AppendAuditEvent(ctx, r, teamEvent)
+		c.appendAuditEvent(ctx, r, teamEvent)
 	}
 }
 

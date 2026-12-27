@@ -104,3 +104,41 @@ func TestBundledExtensionsLoadOffline(t *testing.T) {
 		t.Fatalf("XLSX round trip: got %d", value)
 	}
 }
+
+func TestLocalSplitWorkersUseBuiltInParquet(t *testing.T) {
+	for _, configured := range []bool{false, true} {
+		var opts []StoreOption
+		if configured {
+			opts = []StoreOption{WithThreads(1), WithMemoryLimit("128MB")}
+		}
+		root := t.TempDir()
+		ctx := t.Context()
+		db, err := openSplitDatabase(filepath.Join(root, "split.db"), opts...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = db.Close() })
+		file := escapeSQLString(filepath.Join(root, "probe.parquet"))
+		if _, err := db.ExecContext(ctx, "COPY (SELECT 42 AS n) TO '"+file+"' (FORMAT PARQUET, COMPRESSION ZSTD)"); err != nil {
+			t.Fatal(err)
+		}
+		var value int
+		if err := db.QueryRowContext(ctx, "SELECT n FROM read_parquet('"+file+"')").Scan(&value); err != nil || value != 42 {
+			t.Fatalf("local parquet read: %d, %v", value, err)
+		}
+		var restricted bool
+		if err := db.QueryRowContext(ctx, `
+			SELECT NOT current_setting('autoinstall_known_extensions')
+				AND NOT current_setting('autoload_known_extensions')
+				AND NOT current_setting('allow_community_extensions')
+		`).Scan(&restricted); err != nil || !restricted {
+			t.Fatalf("implicit extensions on split connection: %v", err)
+		}
+		for _, name := range duckDBCoreExtensions {
+			var loaded bool
+			if err := db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM duckdb_extensions() WHERE extension_name = ? AND loaded)", name).Scan(&loaded); err != nil || loaded {
+				t.Errorf("split worker configured=%v loaded %s: %v, err=%v", configured, name, loaded, err)
+			}
+		}
+	}
+}

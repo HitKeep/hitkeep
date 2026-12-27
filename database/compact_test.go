@@ -184,6 +184,67 @@ func TestMaybeCompactDatabaseRemovesStaleArtifacts(t *testing.T) {
 	}
 }
 
+func TestOpenDefaultSplitControlStoreRecoversControlSwap(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		missing    bool
+		markers    []string
+		keepBackup bool
+	}{
+		{name: "interrupted before publication", missing: true},
+		{name: "ordinary compaction published"},
+		{name: "split published before cleanup", markers: []string{defaultTenantSplitMarker}, keepBackup: true},
+		{name: "completed split", markers: []string{defaultTenantSplitMarker, defaultTenantCompactionMark}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			path := filepath.Join(t.TempDir(), "hitkeep.db")
+			backup := path + preCompactBackupSuffix
+			seed := newSharedTestFixtureStoreAt(t, path)
+			defer seed.Close()
+			user, err := seed.CreateUser(ctx, "control-swap@example.test", "hash")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, marker := range tc.markers {
+				if err := seed.Exec(ctx, "INSERT INTO data_migrations (name, applied_at) VALUES (?, now())", marker); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := seed.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if tc.missing {
+				if err := os.Rename(path, backup); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path+".compacting", []byte("unpublished"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.WriteFile(backup, []byte("previous"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			store, err := OpenDefaultSplitControlStore(ctx, path, WithThreads(1))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer store.Close()
+			var users int
+			if err := store.DB().QueryRowContext(ctx, "SELECT count(*) FROM users WHERE id = ?", user).Scan(&users); err != nil || users != 1 {
+				t.Fatalf("lost authoritative control database: users=%d err=%v", users, err)
+			}
+			if tc.keepBackup {
+				if data, err := os.ReadFile(backup); err != nil || string(data) != "previous" {
+					t.Fatalf("lost the fallback before checking the split tenant: %v", err)
+				}
+			} else if _, err := os.Stat(backup); !os.IsNotExist(err) {
+				t.Fatalf("unexpected pre-compaction backup: %v", err)
+			}
+		})
+	}
+}
+
 func TestRecoverCompactionSwapRestoresMissingLiveFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "shared.db")

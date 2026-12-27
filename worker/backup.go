@@ -32,7 +32,7 @@ type BackupWorker struct {
 	status         *database.BackupStatusTracker
 }
 
-// NewBackupWorker creates a BackupWorker. If backupPath is empty, Start is a no-op.
+// NewBackupWorker creates a BackupWorker. An empty path disables exports.
 func NewBackupWorker(
 	tenantMgr *database.TenantStoreManager,
 	dataPath string,
@@ -56,14 +56,23 @@ func NewBackupWorker(
 // Start runs the backup worker on a ticker loop. It returns immediately if
 // backupPath is empty (backups disabled).
 func (w *BackupWorker) Start(ctx context.Context) {
+	if w.status != nil {
+		if err := w.status.StartMonitoring(w.dataPath, time.Now().UTC()); err != nil {
+			hklog.LoggerFromContext(ctx).Error("Backup monitoring unavailable", "error_kind", backupErrorKind(err))
+		}
+	}
 	if w.backupPath == "" {
+		return
+	}
+	if w.intervalMin <= 0 || int64(w.intervalMin) > (1<<63-1)/int64(2*time.Minute) {
+		hklog.LoggerFromContext(ctx).Error("Invalid backup interval")
 		return
 	}
 
 	if IsS3ArchivePath(w.backupPath) {
-		hklog.LoggerFromContext(ctx).Info("S3 backup enabled", "path", w.backupPath, "interval_min", w.intervalMin, "retention", w.retentionCount)
+		hklog.LoggerFromContext(ctx).Info("S3 backup enabled", "interval_min", w.intervalMin, "retention", w.retentionCount)
 	} else {
-		hklog.LoggerFromContext(ctx).Info("Local backup enabled", "path", w.backupPath, "interval_min", w.intervalMin, "retention", w.retentionCount)
+		hklog.LoggerFromContext(ctx).Info("Local backup enabled", "interval_min", w.intervalMin, "retention", w.retentionCount)
 	}
 	if w.status != nil {
 		w.status.SetNextBackup(time.Now().UTC().Add(30 * time.Second))
@@ -99,8 +108,8 @@ func (w *BackupWorker) Run(ctx context.Context) (err error) {
 			at := time.Now().UTC()
 			if err != nil {
 				w.status.SetFailed(at, err.Error())
-			} else {
-				w.status.SetLastBackup(at)
+			} else if saveErr := w.status.SetLastBackup(at); saveErr != nil {
+				hklog.LoggerFromContext(ctx).Error("Could not record backup completion", "error_kind", backupErrorKind(saveErr))
 			}
 			if w.intervalMin > 0 {
 				w.status.SetNextBackup(at.Add(time.Duration(w.intervalMin) * time.Minute))
@@ -134,7 +143,7 @@ func (w *BackupWorker) Run(ctx context.Context) (err error) {
 				return fmt.Errorf("open tenant %s: %w", id, &backupStageError{"tenant_open", err})
 			}
 			if store == control {
-				continue // Pre-split default tenant is already in the control database.
+				return &backupStageError{"tenant_open", errors.New("split tenant resolved to the control database")}
 			}
 			dir := "tenants/" + id.String()
 			if err := w.exportDatabase(ctx, store, JoinArchivePath(root, dir, timestamp), nil); err != nil {
@@ -195,7 +204,7 @@ func (w *BackupWorker) exportDatabase(ctx context.Context, store *database.Store
 		}
 		defer func() { _ = tx.Rollback() }()
 		if exportTenants != nil {
-			ids, err := database.ListActiveTenantIDsTx(ctx, tx)
+			ids, err := database.RequiredBackupTenantIDs(ctx, tx)
 			if err != nil {
 				return &backupStageError{"tenant_discovery", err}
 			}

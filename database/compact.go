@@ -494,7 +494,7 @@ func listCatalogFKEdges(ctx context.Context, db *sql.DB, catalog string) ([]fkEd
 
 func openDuckDBFile(path string) (*sql.DB, error) {
 	connector, err := newDuckDBConnector(path, func(exec driver.ExecerContext) error {
-		return initializeCoreExtensions(context.Background(), exec)
+		return restrictExtensionLoading(context.Background(), exec)
 	})
 	if err != nil {
 		return nil, err

@@ -70,6 +70,9 @@ func (w *ReportWorker) RunAt(ctx context.Context, now time.Time) {
 		return
 	}
 	shared := w.tenantMgr.Shared()
+	if shared.ReportChangesPaused(ctx) {
+		return
+	}
 	if err := shared.RecoverStaleReportDeliveries(ctx, now); err != nil {
 		hklog.LoggerFromContext(ctx).Error("ReportWorker: failed to recover interrupted deliveries", "error_code", "delivery_recovery_failed")
 		return

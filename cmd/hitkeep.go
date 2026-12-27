@@ -167,7 +167,7 @@ func run(ctx context.Context, fs afero.Fs, logger *slog.Logger, args []string, c
 		importCleanupWorker := worker.NewImportStageCleanupWorker(store, conf.DataPath, conf.ImportStageRetentionDays, httpServer.ImportStageCleanupStatus())
 		go importCleanupWorker.Start(gCtx)
 	}
-	if tenantMgr != nil && conf.BackupPath != "" {
+	if tenantMgr != nil {
 		var backupS3 *worker.S3Config
 		if worker.IsS3ArchivePath(conf.BackupPath) {
 			backupS3 = s3Config(conf)

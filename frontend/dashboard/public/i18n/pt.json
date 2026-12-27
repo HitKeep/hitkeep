@@ -3362,8 +3362,9 @@
                 "title": "Ingestão",
                 "hits": "Hits (24h)",
                 "events": "Eventos (24h)",
-                "rejections": "Rejeições",
-                "spam": "Spam bloqueado",
+                "rejections": "Rejeições desde a inicialização",
+                "spam": "Spam bloqueado desde a inicialização",
+                "unavailable": "Indisponível",
                 "hitsPerSecond": "Hits/seg"
             },
             "database": {
@@ -3395,7 +3396,14 @@
                 "nextBackup": "Próximo backup",
                 "lastFailed": "Última falha",
                 "lastError": "Último erro",
-                "recentFailures": "Falhas recentes",
+                "recentFailures": "Falhas desde a inicialização",
+                "freshness": {
+                    "disabled": "Desativado",
+                    "unknown": "Indisponível",
+                    "pending": "Aguardando o primeiro backup",
+                    "current": "Em dia",
+                    "overdue": "Backup atrasado"
+                },
                 "actions": {
                     "backupNow": "Fazer backup agora",
                     "backupNowConfirm": "Iniciar um backup agora?"

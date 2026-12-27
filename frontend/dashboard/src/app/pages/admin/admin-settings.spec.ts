@@ -65,6 +65,11 @@ interface AdminSettingsTestAccess {
     duckdbMemoryRows(): { tag: string; percent: number; share: string; bytes: number }[];
     duckdbMemoryTotalBytes(): number;
     loadSystemDatabase(): void;
+    loadSystemIngest(): void;
+    loadSystemBackups(): void;
+    backupBadge(): { key: string; status: string } | null;
+    recentHits(): number | null;
+    statusSeverity(status: string): string;
     loadSystemDatabaseOverview(): void;
     checkpointDatabase(): void;
     databaseActionStatus(): {
@@ -460,6 +465,41 @@ describe('AdminSettings', () => {
         expect(component.spamActionStatusMessage()).toBe('Spam filter refreshed.');
     });
 
+    it('distinguishes measured zero traffic, unavailable counts and an overdue backup', () => {
+        component.loadSystemIngest();
+        httpMock.expectOne('/api/admin/system/ingest').flush({ counts_available: true, recent_hits: 0 });
+        expect(component.recentHits()).toBe(0);
+        component.loadSystemIngest();
+        httpMock.expectOne('/api/admin/system/ingest').flush({ counts_available: false, recent_hits: 0 });
+        expect(component.recentHits()).toBeNull();
+        expect(component.statusSeverity('overdue')).toBe('danger');
+        expect(component.statusSeverity('current')).toBe('success');
+    });
+
+    it('flags the latest failed backup separately from snapshot age and previous failures', () => {
+        const refresh = (status: Record<string, unknown>) => {
+            component.loadSystemBackups();
+            httpMock.expectOne('/api/admin/system/backups').flush({ enabled: true, interval_min: 15, retention: 4, recent_failures: 0, ...status });
+            return component.backupBadge();
+        };
+        const success = { freshness: 'current', last_backup: '2026-05-03T12:00:00.000001Z' };
+        const failure = { last_failed_at: '2026-05-03T12:00:00.000002Z', recent_failures: 1, last_error: 'export: network' };
+        const failed = { key: 'admin.system.backups.backupFailed', status: 'failed' };
+        expect(refresh(success)?.status).toBe('current');
+        expect(refresh({ ...success, ...failure })).toEqual(failed);
+        expect(refresh({ freshness: 'pending', ...failure })).toEqual(failed);
+        expect(refresh({ ...success, ...failure, freshness: 'overdue' })?.status).toBe('overdue');
+        expect(refresh({ ...success, freshness: 'unknown' })?.status).toBe('unknown');
+        expect(refresh({ ...success, last_backup: '2026-05-03T12:00:00.000003Z', last_failed_at: failure.last_failed_at, recent_failures: 1 })?.status).toBe('current');
+        expect(refresh({ freshness: 'pending' })?.status).toBe('pending');
+        expect(refresh({ enabled: false, freshness: 'disabled' })?.status).toBe('disabled');
+        expect(refresh({})?.key).toBe('admin.system.backups.freshness.unknown');
+
+        component.loadSystemBackups();
+        httpMock.expectOne('/api/admin/system/backups').flush(null, { status: 503, statusText: 'Unavailable' });
+        expect(component.backupBadge()).toBeNull();
+    });
+
     it('keeps tiny memory categories proportional and groups the smallest allocations', () => {
         component.loadSystemDatabaseOverview();
         httpMock.expectOne('/api/admin/system/database').flush({});
@@ -796,7 +836,7 @@ describe('AdminSettings rendered system status', () => {
             runtime_mode: 'local',
             uptime: '1m',
             public_url: 'https://example.com',
-            enabled_features: [],
+            enabled_features: [{ key: 'automatic_backups', enabled: false }],
             config_flags: {}
         });
         httpMock.expectOne('/api/admin/system/health').flush({
@@ -842,6 +882,7 @@ describe('AdminSettings rendered system status', () => {
             disk_total_bytes: 2048
         });
         httpMock.expectOne('/api/admin/system/ingest').flush({
+            counts_available: true,
             recent_hits: 0,
             recent_events: 0,
             recent_rejections: 0,
@@ -851,7 +892,7 @@ describe('AdminSettings rendered system status', () => {
         httpMock.expectOne('/api/admin/system/report').flush('# HitKeep System Report');
     }
 
-    it('labels both queued and running Search Console syncs in the Dutch operator total', () => {
+    it('labels disabled backups and queued or running Search Console syncs in Dutch', () => {
         const fixture = TestBed.createComponent(AdminSettings);
         fixture.detectChanges();
         flushRuntimeStatusRequests();
@@ -861,10 +902,13 @@ describe('AdminSettings rendered system status', () => {
             const field = Array.from(card.querySelectorAll('dt, .admin-metric span')).find((item) => item.textContent?.trim() === label);
             return field?.nextElementSibling?.textContent?.trim();
         };
+        const backupStatus = () => fixture.nativeElement.querySelector('[aria-labelledby="runtime-features-title"] .admin-feature p-tag')?.textContent?.trim();
+        expect(backupStatus()).toBe('Disabled');
         expect(valueFor('Queued or running')).toBe('5');
 
         TestBed.inject(TranslocoService).setActiveLang('nl');
         fixture.detectChanges();
+        expect(backupStatus()).toBe('Uitgeschakeld');
         expect(valueFor('In de wachtrij of bezig')).toBe('5');
         expect(valueFor('Gekoppelde sites')).toBe('7');
         expect(valueFor('Achtergrondproces')).toBe('Uitgeschakeld');

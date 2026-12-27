@@ -40,7 +40,7 @@ type devSessionRecord struct {
 type devEventSink struct {
 	app          *App
 	record       devSessionRecord
-	file         *os.File
+	file         io.WriteCloser
 	observer     func(DevEvent)
 	segmentBytes int64
 	segmentCount int
@@ -559,6 +559,10 @@ func (sink *devEventSink) Close() {
 func (sink *devEventSink) Event(eventType, component, level, phase, message string) {
 	sink.mu.Lock()
 	defer sink.mu.Unlock()
+	sink.eventLocked(eventType, component, level, phase, message)
+}
+
+func (sink *devEventSink) eventLocked(eventType, component, level, phase, message string) {
 	event := DevEvent{
 		Cursor:    sink.record.NextEventCursor,
 		Timestamp: time.Now().UTC(),
@@ -568,27 +572,33 @@ func (sink *devEventSink) Event(eventType, component, level, phase, message stri
 		Phase:     phase,
 		Message:   redactError(strings.TrimSpace(message)),
 	}
+	appended := sink.appendEventLocked(event)
+	// StopDev can release the workspace as soon as it sees the terminal state.
+	if eventType == "phase" {
+		_ = sink.app.writeDevRecord(sink.record)
+	}
+	if appended && sink.observer != nil {
+		sink.observer(event)
+	}
+}
+
+func (sink *devEventSink) appendEventLocked(event DevEvent) bool {
 	raw, err := json.Marshal(event)
 	if err != nil {
-		return
+		return false
 	}
 	if err := sink.rotateIfNeeded(len(raw) + 1); err != nil {
-		return
+		return false
 	}
 	written, err := sink.file.Write(append(raw, '\n'))
 	if err != nil {
-		return
+		return false
 	}
 	sink.segmentBytes += int64(written)
 	sink.segmentCount++
 	sink.record.NextEventCursor++
 	sink.record.UpdatedAt = event.Timestamp
-	if eventType == "phase" {
-		_ = sink.app.writeDevRecord(sink.record)
-	}
-	if sink.observer != nil {
-		sink.observer(event)
-	}
+	return true
 }
 
 func (sink *devEventSink) Services(services []DevService) {
@@ -601,6 +611,7 @@ func (sink *devEventSink) Services(services []DevService) {
 
 func (sink *devEventSink) Transition(state DevState, phase, message string) {
 	sink.mu.Lock()
+	defer sink.mu.Unlock()
 	now := time.Now().UTC()
 	sink.record.State = state
 	sink.record.UpdatedAt = now
@@ -617,22 +628,19 @@ func (sink *devEventSink) Transition(state DevState, phase, message string) {
 		sink.record.SupervisorPID = 0
 	case DevStateStarting, DevStateDegraded, DevStateFailed:
 	}
-	_ = sink.app.writeDevRecord(sink.record)
-	sink.mu.Unlock()
-	sink.Event("phase", "supervisor", "info", phase, message)
+	sink.eventLocked("phase", "supervisor", "info", phase, message)
 }
 
 func (sink *devEventSink) Fail(err error) error {
 	sink.mu.Lock()
+	defer sink.mu.Unlock()
 	now := time.Now().UTC()
 	sink.record.State = DevStateFailed
 	sink.record.UpdatedAt = now
 	sink.record.StoppedAt = &now
 	sink.record.SupervisorPID = 0
 	sink.record.Error = redactError(err.Error())
-	_ = sink.app.writeDevRecord(sink.record)
-	sink.mu.Unlock()
-	sink.Event("phase", "supervisor", "error", "failed", err.Error())
+	sink.eventLocked("phase", "supervisor", "error", "failed", err.Error())
 	return err
 }
 

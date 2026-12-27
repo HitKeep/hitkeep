@@ -3362,8 +3362,9 @@
                 "title": "Ingesta",
                 "hits": "Hits (24 h)",
                 "events": "Eventos (24 h)",
-                "rejections": "Rechazos",
-                "spam": "Spam bloqueado",
+                "rejections": "Rechazos desde el inicio",
+                "spam": "Spam bloqueado desde el inicio",
+                "unavailable": "No disponible",
                 "hitsPerSecond": "Hits/s"
             },
             "database": {
@@ -3395,7 +3396,14 @@
                 "nextBackup": "Próxima copia de seguridad",
                 "lastFailed": "Último fallo",
                 "lastError": "Último error",
-                "recentFailures": "Fallos recientes",
+                "recentFailures": "Fallos desde el inicio",
+                "freshness": {
+                    "disabled": "Desactivado",
+                    "unknown": "No disponible",
+                    "pending": "Esperando la primera copia",
+                    "current": "Al día",
+                    "overdue": "Copia atrasada"
+                },
                 "actions": {
                     "backupNow": "Crear copia de seguridad",
                     "backupNowConfirm": "¿Crear una copia de seguridad ahora?"

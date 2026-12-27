@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
@@ -230,5 +231,57 @@ func TestIngestBatchRollsBackRowsAndActivityTogether(t *testing.T) {
 	var hits, events int
 	if err := store.db.QueryRowContext(ctx, "SELECT hits, events FROM site_activity_hourly_counts WHERE site_id = ?", site.ID).Scan(&hits, &events); err != nil || hits != 1 || events != 1 {
 		t.Fatalf("activity after redelivery = %d hits, %d events, want 1 each: %v", hits, events, err)
+	}
+}
+
+func TestIngestHitWaitsForEventActivityBeforeOpeningTransaction(t *testing.T) {
+	store, _, site := setupAppenderStore(t)
+	defer store.Close()
+	ctx := t.Context()
+	now := time.Now().UTC().Truncate(time.Second)
+	session := uuid.New()
+	first := &api.Event{ID: uuid.New(), SiteID: site.ID, SessionID: session, Timestamp: now, Name: "start"}
+	if _, err := store.CreateEventsBulkIngest(ctx, []*api.Event{first}, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	events := []*api.Event{{ID: uuid.New(), SiteID: site.ID, SessionID: session, Timestamp: now, Name: "purchase"}}
+	hits := []*api.Hit{{ID: uuid.New(), SiteID: site.ID, SessionID: session, PageID: uuid.New(), Timestamp: now, Path: "/"}}
+	write, err := store.prepareEventActivity(ctx, events)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Hold a real summary update through the hit deadline. A competing
+	// transaction would exhaust its conflict retry while the event is open.
+	err = store.createEventsBulk(ctx, events, func(tx *sql.Tx) error {
+		if err := write(tx); err != nil {
+			return err
+		}
+		wait, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+		defer cancel()
+		if _, err := store.CreateHitsBulkIngest(wait, hits, nil, true); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("hit submitted during event update: got %v, want deadline exceeded", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows int
+	if err := store.db.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM hits) + (SELECT count(*) FROM rollup_dirty_buckets)").Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("timed out hit wrote %d rows: %v", rows, err)
+	}
+	for _, want := range []int{1, 0} {
+		if created, err := store.CreateHitsBulkIngest(ctx, nil, hits, true); err != nil || len(created) != want {
+			t.Fatalf("hit redelivery created %d rows, want %d: %v", len(created), want, err)
+		}
+	}
+	if created, err := store.CreateEventsBulkIngest(ctx, nil, events, true); err != nil || len(created) != 0 {
+		t.Fatalf("event redelivery created %d rows: %v", len(created), err)
+	}
+	var hitRows, eventRows, hitCount, eventCount int
+	err = store.db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM hits), (SELECT count(*) FROM events), hits, events
+		FROM site_activity_hourly_counts WHERE site_id = ?`, site.ID).Scan(&hitRows, &eventRows, &hitCount, &eventCount)
+	if err != nil || hitRows != 1 || eventRows != 2 || hitCount != 1 || eventCount != 2 {
+		t.Fatalf("rows %d/%d activity %d/%d: %v", hitRows, eventRows, hitCount, eventCount, err)
 	}
 }

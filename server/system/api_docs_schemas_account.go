@@ -519,10 +519,11 @@ func openAPIV1AccountSchemas() map[string]any {
 		"SystemIngestStats": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
+				"counts_available":  map[string]any{"type": "boolean", "description": "If false, the 24-hour hit and event counts and hit rate are unavailable. Ignore their numeric values."},
 				"recent_hits":       map[string]any{"type": "integer"},
 				"recent_events":     map[string]any{"type": "integer"},
-				"recent_rejections": map[string]any{"type": "integer"},
-				"recent_spam":       map[string]any{"type": "integer"},
+				"recent_rejections": map[string]any{"type": "integer", "description": "Rejections since process start."},
+				"recent_spam":       map[string]any{"type": "integer", "description": "Spam drops since process start."},
 				"hits_per_second":   map[string]any{"type": "number", "format": "double"},
 			},
 		},
@@ -530,6 +531,7 @@ func openAPIV1AccountSchemas() map[string]any {
 			"type": "object",
 			"properties": map[string]any{
 				"enabled":         map[string]any{"type": "boolean"},
+				"freshness":       map[string]any{"type": "string", "enum": []string{"disabled", "unknown", "pending", "current", "overdue"}, "description": "Overdue after two configured intervals without a complete snapshot. Independent of worker queue health."},
 				"config_path":     map[string]any{"type": "string"},
 				"interval_min":    map[string]any{"type": "integer"},
 				"retention":       map[string]any{"type": "integer"},
@@ -537,7 +539,7 @@ func openAPIV1AccountSchemas() map[string]any {
 				"next_backup":     map[string]any{"type": "string", "format": "date-time"},
 				"last_failed_at":  map[string]any{"type": "string", "format": "date-time"},
 				"last_error":      map[string]any{"type": "string"},
-				"recent_failures": map[string]any{"type": "integer"},
+				"recent_failures": map[string]any{"type": "integer", "description": "Failed backup attempts since process start."},
 			},
 		},
 		"SystemDatabaseStatus": map[string]any{

@@ -44,6 +44,23 @@ func TestBackupErrorKindUsesStableCategories(t *testing.T) {
 	}
 }
 
+func TestBackupStartupLogOmitsPrivateURLFields(t *testing.T) {
+	t.Parallel()
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	ctx, cancel := context.WithCancel(hklog.WithLogger(t.Context(), logger))
+	cancel()
+	target := "s3://hidden-user:hidden-value@example.invalid/recovery?hidden=query#hidden-fragment"
+	w := NewBackupWorker(nil, t.TempDir(), target, 15, 4, nil, nil)
+	w.Start(ctx)
+	if !strings.Contains(logs.String(), "S3 backup enabled") || strings.Contains(logs.String(), "hidden") {
+		t.Fatal("expected a safe backup startup message")
+	}
+	if w.backupPath != target {
+		t.Fatal("logging changed the configured backup destination")
+	}
+}
+
 func TestBackupFailureLogDoesNotIncludeRawError(t *testing.T) {
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
@@ -141,7 +158,11 @@ func TestBackupUpdatesStatusTracker(t *testing.T) {
 	seedSite(t, ctx, store, 365)
 
 	mgr := newTestTenantMgr(t, store)
-	w := NewBackupWorker(mgr, t.TempDir(), backupDir, 15, 24, nil, status)
+	dataPath := t.TempDir()
+	if err := status.StartMonitoring(dataPath, time.Now().UTC().Add(-time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	w := NewBackupWorker(mgr, dataPath, backupDir, 15, 24, nil, status)
 	if err := w.Run(ctx); err != nil {
 		t.Fatalf("backup run: %v", err)
 	}
@@ -158,6 +179,14 @@ func TestBackupUpdatesStatusTracker(t *testing.T) {
 	}
 	if got.RecentFailures != 0 {
 		t.Fatalf("expected no recent failures, got %d", got.RecentFailures)
+	}
+	restarted := &database.BackupStatusTracker{}
+	restarted.SetConfig(true, backupDir, 15, 24)
+	if err := restarted.StartMonitoring(dataPath, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	if recovered := restarted.Status(); recovered.Freshness != "current" || recovered.LastBackup == nil || recovered.LastBackup.Unix() != got.LastBackup.Unix() {
+		t.Fatalf("completed snapshot lost across restart: %+v", recovered)
 	}
 }
 
@@ -396,6 +425,10 @@ func TestBackupHandlesMultipleTenants(t *testing.T) {
 	if len(files) == 0 {
 		t.Fatal("expected parquet files in tenant backup snapshot")
 	}
+	inventory, err := InspectLocalBackups(ctx, backupDir)
+	if err != nil || inventory != (LocalBackupInventory{Controls: 1, Required: 1}) {
+		t.Fatalf("pre-split control should require only its separate tenant: %+v, err=%v", inventory, err)
+	}
 }
 
 func newSplitBackupFixture(t *testing.T, dataPath string) (*database.TenantStoreManager, uuid.UUID) {
@@ -473,6 +506,53 @@ func TestBackupExportsSplitDefaultAndAttachedTenantCatalogs(t *testing.T) {
 
 	assertBackupContainsOnlyHitPath(t, ctx, latestTenantSnapshot(t, backupDir, defaultID), "/default-backup")
 	assertBackupContainsOnlyHitPath(t, ctx, latestTenantSnapshot(t, backupDir, otherTenantID), "/attached-backup")
+	inventory, err := InspectLocalBackups(ctx, backupDir)
+	if err != nil || inventory != (LocalBackupInventory{Controls: 1, Required: 2}) {
+		t.Fatalf("split control should require both tenants: %+v, err=%v", inventory, err)
+	}
+}
+
+func TestBackupRetainsArchivedDefaultAsSplitRoot(t *testing.T) {
+	ctx := t.Context()
+	dataPath, backupDir := t.TempDir(), t.TempDir()
+	mgr, other := newSplitBackupFixture(t, dataPath)
+	root, err := mgr.DefaultTenantID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Closing the default Cloud account leaves its catalog as the attachment root.
+	store, err := mgr.ForTenant(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Exec(ctx, "DELETE FROM hits"); err != nil {
+		t.Fatal(err)
+	}
+	retired := uuid.New()
+	if err := mgr.Control().Exec(ctx, "INSERT INTO tenants (id, name, is_default, created_at) VALUES (?, 'Retired', FALSE, now())", retired); err != nil {
+		t.Fatal(err)
+	}
+	if err := mgr.Control().Exec(ctx, "INSERT INTO tenant_archives (tenant_id, archived_at) VALUES (?, now()), (?, now())", root, retired); err != nil {
+		t.Fatal(err)
+	}
+	if err := NewBackupWorker(mgr, dataPath, backupDir, 60, 24, nil, nil).Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := mgr.Control().ListActiveTenantIDs(ctx)
+	if err != nil || len(ids) != 1 || ids[0] != other {
+		t.Fatalf("archived team became active: %v, %v", ids, err)
+	}
+	inventory, err := InspectLocalBackups(ctx, backupDir)
+	if err != nil || inventory != (LocalBackupInventory{Controls: 1, Required: 2}) {
+		t.Fatalf("the attached team still requires its root: %+v, %v", inventory, err)
+	}
+	assertBackupContainsOnlyHitPath(t, ctx, latestTenantSnapshot(t, backupDir, other), "/attached-backup")
+	if err := os.RemoveAll(latestTenantSnapshot(t, backupDir, root)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InspectLocalBackups(ctx, backupDir); !errors.Is(err, errAmbiguousBackup) {
+		t.Fatalf("missing root classified as a complete backup: %v", err)
+	}
 }
 
 func latestTenantSnapshot(t *testing.T, backupDir string, tenantID uuid.UUID) string {
@@ -548,10 +628,18 @@ func TestBackupFailsWhenTenantSnapshotFails(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(backupDir, "shared", prior), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	w := NewBackupWorker(mgr, dataPath, backupDir, 60, 1, nil, nil)
+	status := &database.BackupStatusTracker{}
+	status.SetConfig(true, backupDir, 60, 1)
+	if err := status.StartMonitoring(dataPath, time.Now().UTC().Add(-3*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	w := NewBackupWorker(mgr, dataPath, backupDir, 60, 1, nil, status)
 	err = w.Run(ctx)
 	if err == nil || !strings.Contains(err.Error(), customTenantID.String()) {
 		t.Fatalf("expected tenant-specific backup failure, got %v", err)
+	}
+	if got := status.Status(); got.Freshness != "overdue" || got.LastBackup != nil {
+		t.Fatalf("failed tenant export advanced the snapshot: %+v", got)
 	}
 
 	if entries, err := os.ReadDir(filepath.Join(backupDir, "shared")); err != nil || len(entries) != 1 || entries[0].Name() != prior {

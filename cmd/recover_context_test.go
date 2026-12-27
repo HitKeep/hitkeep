@@ -139,6 +139,106 @@ func TestRecoverRestoreBackupHonorsCanceledContext(t *testing.T) {
 	}
 }
 
+func exportRestoreTestSnapshot(t *testing.T, dir, schema string) {
+	t.Helper()
+	store := database.NewStore(filepath.Join(t.TempDir(), "source.db"))
+	if err := store.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.Exec(t.Context(), schema); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Exec(t.Context(), "EXPORT DATABASE '"+strings.ReplaceAll(dir, "'", "''")+"' (FORMAT PARQUET)"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRecoverBackupBeforeTeamArchival(t *testing.T) {
+	ctx := t.Context()
+	source := t.TempDir()
+	var stdout, stderr bytes.Buffer
+	restore := func(snapshot, root string) error {
+		stdout.Reset()
+		stderr.Reset()
+		return Recover(ctx, afero.NewMemMapFs(), []string{
+			"restore-backup", "-from", source, "-snapshot", snapshot, "-db", filepath.Join(root, "hitkeep.db"), "-data-path", root,
+		}, strings.NewReader("yes\n"), &stdout, &stderr, slog.New(slog.DiscardHandler), "")
+	}
+
+	// A control snapshot from before teams existed needs no tenant files.
+	const completed = "Restore completed successfully."
+	const preTenant = "2026-02-28T000000Z"
+	exportRestoreTestSnapshot(t, filepath.Join(source, "shared", preTenant), "CREATE TABLE legacy_control(id INTEGER)")
+	if err := restore(preTenant, t.TempDir()); err != nil || !strings.Contains(stdout.String(), completed) {
+		t.Fatalf("pre-tenant restore: %v, %s", err, stderr.String())
+	}
+
+	// Between the tenants and tenant_archives migrations, only the default
+	// tenant lived in the control database. Omit the other tenant's export.
+	const stamp = "2026-03-03T000000Z"
+	other := uuid.NewString()
+	exportRestoreTestSnapshot(t, filepath.Join(source, "shared", stamp), `
+		CREATE TABLE tenants(id UUID PRIMARY KEY, name VARCHAR NOT NULL, is_default BOOLEAN DEFAULT FALSE, created_at TIMESTAMPTZ DEFAULT now());
+		INSERT INTO tenants (id, name, is_default) VALUES (uuidv7(), 'Default', true), ('`+other+`', 'Other', false)`)
+	root := t.TempDir()
+	target := filepath.Join(root, "hitkeep.db")
+	tenant := filepath.Join(root, "tenants", other, "hitkeep.db")
+	if err := os.MkdirAll(filepath.Dir(tenant), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	originals := []string{target, target + ".wal", tenant, tenant + ".wal"}
+	for _, name := range originals {
+		if err := os.WriteFile(name, []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := restore(stamp, root)
+	if recoveryExitCode(err) != 1 || !strings.Contains(stderr.String(), "restoring tenant "+other) {
+		t.Errorf("expected missing non-default tenant to stop the restore: %v, %s", err, stderr.String())
+	}
+	if strings.Contains(stdout.String(), completed) {
+		t.Error("reported completion for an incomplete backup")
+	}
+	for _, name := range originals {
+		if data, err := os.ReadFile(name); err != nil || string(data) != name {
+			t.Errorf("changed %s before staging all required files: %v", name, err)
+		}
+	}
+
+	exportRestoreTestSnapshot(t, filepath.Join(source, "tenants", other, stamp), "CREATE TABLE probe AS SELECT 42 AS value")
+	if err := restore(stamp, root); err != nil || !strings.Contains(stdout.String(), completed) {
+		t.Fatalf("complete pre-archive restore: %v, %s", err, stderr.String())
+	}
+	assertRestoredTenantProbe(t, tenant, 42)
+}
+
+func TestDiscoverTenantBackupsRejectsInvalidLegacyTables(t *testing.T) {
+	for _, schema := range []string{
+		"CREATE TABLE tenants(id UUID)",
+		"CREATE VIEW tenants AS SELECT uuidv7() AS id, false AS is_default, 1 AS created_at",
+		"CREATE TABLE tenant_archives(tenant_id UUID)",
+		"CREATE TABLE tenants(id UUID, is_default BOOLEAN, created_at INTEGER); CREATE TABLE tenant_archives(id UUID)",
+	} {
+		control := database.NewStore(":memory:")
+		if err := control.Connect(); err != nil {
+			t.Fatal(err)
+		}
+		if err := control.Exec(t.Context(), schema); err != nil {
+			_ = control.Close()
+			t.Fatal(err)
+		}
+		_, err := discoverTenantBackupsFromControl(t.Context(), control)
+		_ = control.Close()
+		if err == nil {
+			t.Errorf("invalid control schema treated as a pre-tenant snapshot: %s", schema)
+		}
+	}
+}
+
 func TestRecoverBackupStagesAllTenantsBeforeReplacingFiles(t *testing.T) {
 	ctx := t.Context()
 	root := t.TempDir()
@@ -146,28 +246,11 @@ func TestRecoverBackupStagesAllTenantsBeforeReplacingFiles(t *testing.T) {
 	target := filepath.Join(root, "hitkeep.db")
 	const stamp = "2026-03-01T010000Z"
 	first, second := uuid.NewString(), uuid.NewString()
-	export := func(dir, schema string) {
-		t.Helper()
-		store := database.NewStore(filepath.Join(t.TempDir(), "source.db"))
-		if err := store.Connect(); err != nil {
-			t.Fatal(err)
-		}
-		defer store.Close()
-		if err := store.Exec(ctx, schema); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := store.Exec(ctx, "EXPORT DATABASE '"+strings.ReplaceAll(dir, "'", "''")+"' (FORMAT PARQUET)"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	export(filepath.Join(source, "shared", stamp), `
+	exportRestoreTestSnapshot(t, filepath.Join(source, "shared", stamp), `
 		CREATE TABLE tenants(id UUID, is_default BOOLEAN, created_at INTEGER);
 		INSERT INTO tenants VALUES ('`+first+`', false, 1), ('`+second+`', false, 2);
 		CREATE TABLE tenant_archives(tenant_id UUID)`)
-	export(filepath.Join(source, "tenants", first, stamp), "CREATE TABLE probe AS SELECT 42 AS value")
+	exportRestoreTestSnapshot(t, filepath.Join(source, "tenants", first, stamp), "CREATE TABLE probe AS SELECT 42 AS value")
 	tenant := filepath.Join(root, "tenants", first, "hitkeep.db")
 	if err := os.MkdirAll(filepath.Dir(tenant), 0o700); err != nil {
 		t.Fatal(err)
@@ -193,7 +276,7 @@ func TestRecoverBackupStagesAllTenantsBeforeReplacingFiles(t *testing.T) {
 		}
 	}
 	secondDir := filepath.Join(source, "tenants", second, stamp)
-	export(secondDir, "CREATE TABLE probe AS SELECT 43 AS value")
+	exportRestoreTestSnapshot(t, secondDir, "CREATE TABLE probe AS SELECT 43 AS value")
 	// Rehearse recovery of an older Parquet-only export on an isolated copy.
 	// Matching scripts must load the destination's data, not the donor's.
 	for _, script := range []string{"schema.sql", "load.sql"} {
@@ -217,15 +300,80 @@ func TestRecoverBackupStagesAllTenantsBeforeReplacingFiles(t *testing.T) {
 		t.Fatalf("restore complete backup: %v, %s", err, stderr.String())
 	}
 	for id, want := range map[string]int{first: 42, second: 43} {
-		db := database.NewStore(filepath.Join(root, "tenants", id, "hitkeep.db"))
-		if err := db.Connect(); err != nil {
-			t.Fatal(err)
-		}
-		var got int
-		err := db.DB().QueryRowContext(ctx, "SELECT value FROM probe").Scan(&got)
-		_ = db.Close()
-		if err != nil || got != want {
-			t.Fatalf("restored probe = %d, want %d: %v", got, want, err)
-		}
+		assertRestoredTenantProbe(t, filepath.Join(root, "tenants", id, "hitkeep.db"), want)
+	}
+}
+
+func TestRecoverBackupRequiresArchivedSplitRoot(t *testing.T) {
+	const stamp = "2026-08-10T000000Z"
+	source, target := t.TempDir(), t.TempDir()
+	root, active, archived := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	exportRestoreTestSnapshot(t, filepath.Join(source, "shared", stamp), `
+		CREATE TABLE tenants(id UUID, is_default BOOLEAN, created_at INTEGER);
+		INSERT INTO tenants VALUES ('`+root+`', true, 1), ('`+active+`', false, 2), ('`+archived+`', false, 3);
+		CREATE TABLE tenant_archives(tenant_id UUID);
+		INSERT INTO tenant_archives VALUES ('`+root+`'), ('`+archived+`');
+		CREATE TABLE data_migrations(name VARCHAR);
+		INSERT INTO data_migrations VALUES ('default_tenant_split_v1')`)
+	exportRestoreTestSnapshot(t, filepath.Join(source, "tenants", active, stamp), "CREATE TABLE probe AS SELECT 42 AS value")
+	path := filepath.Join(target, "hitkeep.db")
+	if err := os.WriteFile(path, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	restore := func() error {
+		stderr.Reset()
+		return Recover(t.Context(), afero.NewMemMapFs(), []string{
+			"restore-backup", "-from", source, "-db", path, "-data-path", target, "-yes",
+		}, strings.NewReader(""), io.Discard, &stderr, slog.New(slog.DiscardHandler), "")
+	}
+	if err := restore(); err == nil || !strings.Contains(stderr.String(), root) {
+		t.Fatalf("accepted a split snapshot without its archived root: %v, %s", err, stderr.String())
+	}
+	assertRestoreTestFile(t, path, "original")
+	exportRestoreTestSnapshot(t, filepath.Join(source, "tenants", root, stamp), "CREATE TABLE probe AS SELECT 43 AS value")
+	if err := restore(); err != nil {
+		t.Fatalf("restore with structural root: %v, %s", err, stderr.String())
+	}
+	assertRestoredTenantProbe(t, filepath.Join(target, "tenants", root, "hitkeep.db"), 43)
+	assertRestoredTenantProbe(t, filepath.Join(target, "tenants", active, "hitkeep.db"), 42)
+}
+
+func assertRestoredTenantProbe(t *testing.T, path string, want int) {
+	t.Helper()
+	db := database.NewStore(path)
+	if err := db.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	var got int
+	err := db.DB().QueryRowContext(t.Context(), "SELECT value FROM probe").Scan(&got)
+	_ = db.Close()
+	if err != nil || got != want {
+		t.Fatalf("restored probe = %d, want %d: %v", got, want, err)
+	}
+}
+
+func TestRecoveryRejectsUnparsedTargetArgumentsBeforeConfiguration(t *testing.T) {
+	for _, args := range [][]string{
+		{"restore-backup", "-from", "snapshot", "-yes", "true", "-db", "ignored.db"},
+		{"restore-database-bundle", "-from", "bundle", "-yes", "extra", "-db", "ignored.db"},
+		{"rebuild-default-tenant", "-yes", "--", "-data-path", "ignored"},
+		{"import-archives", "-archive-path", "archives", "-yes", "false", "-tenant", "ignored"},
+	} {
+		t.Run(args[0], func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			root := NewRootCommand(slog.New(slog.DiscardHandler))
+			root.SetIn(strings.NewReader(""))
+			root.SetOut(&stdout)
+			root.SetErr(&stderr)
+			prefix := []string{"--config", filepath.Join(t.TempDir(), "missing.yaml"), "recover"}
+			err := ExecuteRoot(t.Context(), root, append(prefix, args...))
+			if recoveryExitCode(err) != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "unexpected positional argument") {
+				t.Fatalf("expected a usage error before loading configuration, got %v, %s", err, stderr.String())
+			}
+			if strings.Contains(stderr.String(), "ignored") {
+				t.Fatal("unexpected argument values must not be echoed")
+			}
+		})
 	}
 }

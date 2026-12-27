@@ -57,5 +57,9 @@ func (s *Store) createEventsBulk(ctx context.Context, events []*api.Event, activ
 	if activity == nil {
 		return s.withAppender(ctx, "events", appendEvents)
 	}
+	if err := s.activityWriteGate.acquire(ctx); err != nil {
+		return err
+	}
+	defer s.activityWriteGate.release()
 	return s.withAppenderTransaction(ctx, "events", nil, appendEvents, activity)
 }

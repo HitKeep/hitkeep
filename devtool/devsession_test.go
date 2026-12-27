@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -166,6 +167,43 @@ func TestForegroundDevStopsEverythingOnCancellation(t *testing.T) {
 	}
 	if strings.Join(phases, ",") != "starting,ready,stopping,stopped" {
 		t.Fatalf("unexpected lifecycle phases: %v", phases)
+	}
+}
+
+type devPhaseWriter func([]byte) (int, error)
+
+func (w devPhaseWriter) Write(p []byte) (int, error) { return w(p) }
+func (w devPhaseWriter) Close() error                { return nil }
+
+func TestDevTerminalStateFollowsFinalEvent(t *testing.T) {
+	app := newDevTestApp(t)
+	for _, state := range []DevState{DevStateStopped, DevStateFailed} {
+		record := devSessionRecord{State: DevStateStopping, GenerationID: "generation-final", SupervisorPID: os.Getpid()}
+		if err := app.writeDevRecord(record); err != nil {
+			t.Fatal(err)
+		}
+		sink := &devEventSink{app: app, record: record}
+		sink.file = devPhaseWriter(func(p []byte) (int, error) {
+			current, err := app.readDevRecord()
+			if err != nil || current.State != DevStateStopping {
+				t.Fatalf("published %s before its final event: %+v, %v", state, current, err)
+			}
+			if state == DevStateFailed {
+				return 0, io.ErrClosedPipe
+			}
+			return len(p), nil
+		})
+		wantCursor := int64(1)
+		if state == DevStateFailed {
+			wantCursor = 0
+			_ = sink.Fail(errors.New("stop failed"))
+		} else {
+			sink.Transition(state, "stopped", "development stopped")
+		}
+		current, err := app.readDevRecord()
+		if err != nil || current.State != state || current.NextEventCursor != wantCursor || current.SupervisorPID != 0 || current.StoppedAt == nil {
+			t.Fatalf("final %s record: %+v, %v", state, current, err)
+		}
 	}
 }
 
