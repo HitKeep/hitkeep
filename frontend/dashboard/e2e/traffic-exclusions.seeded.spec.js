@@ -32,8 +32,19 @@ test("team path exclusions suppress traffic and appear as inherited at the site"
         const dialog = page.getByRole("dialog", { name: "Add team filter" });
         await dialog.getByRole("combobox", { name: "IP/CIDR" }).click();
         await page.getByRole("option", { name: "Path", exact: true }).click();
-        await dialog.getByRole("textbox", { name: "Path" }).fill(rulePath);
+        const path = dialog.getByRole("textbox", { name: "Path" });
+        await path.fill("/admin/..");
+        await dialog.getByRole("button", { name: "Preview path" }).click();
+        const confirm = dialog.getByRole("checkbox");
+        await expect(confirm).toBeFocused();
+        await expect(dialog.getByRole("button", { name: /Add team filter/ })).toBeDisabled();
+        await confirm.press("Space");
+        await expect(dialog.getByRole("button", { name: /Add team filter/ })).toBeEnabled();
+        await path.fill(`${rulePath}/nested/..`);
+        await expect(confirm).toHaveCount(0);
         await dialog.getByRole("textbox", { name: "Description" }).fill(description);
+        await dialog.getByRole("button", { name: "Preview path" }).click();
+        await expect(dialog.getByRole("status")).toContainText(rulePath);
         await dialog.getByRole("button", { name: /Add team filter/ }).click();
         await expect(page.getByRole("cell", { name: description })).toBeVisible();
 

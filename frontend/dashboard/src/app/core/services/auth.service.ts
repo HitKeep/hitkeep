@@ -218,14 +218,17 @@ export class AuthService {
         return response;
     }
 
-    logout(): Observable<void> {
+    logout(destination: 'login' | 'invite' = 'login'): Observable<void> {
         return defer(() => {
             if (this.signingOut()) return EMPTY;
             this.signingOut.set(true);
             this.sessionChanged.next();
             return this.http.post<void>('/api/logout', {}).pipe(
                 timeout({ first: ROUTE_CRITICAL_REQUEST_TIMEOUT_MS }),
-                tap({ next: () => this.endSession('signed-out'), error: () => this.signOutFailed.set(true) }),
+                tap({
+                    next: () => (destination === 'invite' ? this.markUnauthenticated() : this.endSession('signed-out')),
+                    error: () => this.signOutFailed.set(true)
+                }),
                 finalize(() => {
                     this.signingOut.set(false);
                 })

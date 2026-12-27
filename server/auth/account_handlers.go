@@ -160,19 +160,19 @@ func (h *handler) handleAcceptInvite() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req request
 		if err := json.UnmarshalRead(r.Body, &req); err != nil {
-			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			writeInviteRejection(r.Context(), w, http.StatusBadRequest, "invite_invalid_request", "Invalid request body")
 			return
 		}
 
 		if strings.TrimSpace(req.Token) == "" {
-			http.Error(w, "Invalid token", http.StatusBadRequest)
+			h.writeInviteAcceptanceError(r.Context(), w, database.ErrPasswordResetInvalid, uuid.Nil)
 			return
 		}
 
 		email, err := h.ctx.Store.ResolvePasswordResetEmail(r.Context(), req.Token)
 		if err != nil {
 			if errors.Is(err, database.ErrPasswordResetInvalid) || errors.Is(err, database.ErrPasswordResetExpired) {
-				http.Error(w, "Invalid or expired link", http.StatusBadRequest)
+				h.writeInviteAcceptanceError(r.Context(), w, err, uuid.Nil)
 				return
 			}
 			shared.LoggerFromContext(r.Context()).Error("Failed to resolve invite token", "error", err)
@@ -187,7 +187,7 @@ func (h *handler) handleAcceptInvite() http.HandlerFunc {
 			return
 		}
 		if user == nil {
-			http.Error(w, "Invalid or expired link", http.StatusBadRequest)
+			h.writeInviteAcceptanceError(r.Context(), w, database.ErrTeamInviteNotFound, uuid.Nil)
 			return
 		}
 
@@ -198,7 +198,7 @@ func (h *handler) handleAcceptInvite() http.HandlerFunc {
 			return
 		}
 		if len(pendingInvites) == 0 {
-			http.Error(w, "Invalid or expired link", http.StatusBadRequest)
+			h.writeInviteAcceptanceError(r.Context(), w, database.ErrTeamInviteNotFound, uuid.Nil)
 			return
 		}
 
@@ -211,11 +211,11 @@ func (h *handler) handleAcceptInvite() http.HandlerFunc {
 				return
 			}
 			if authenticatedUser == nil {
-				http.Error(w, "Unauthorized", http.StatusUnauthorized)
+				h.writeInviteAcceptanceError(r.Context(), w, database.ErrTeamInviteLoginRequired, authenticatedUserID)
 				return
 			}
 			if !strings.EqualFold(authenticatedUser.Email, email) {
-				http.Error(w, "Invite does not match signed-in user", http.StatusForbidden)
+				h.writeInviteAcceptanceError(r.Context(), w, database.ErrTeamInviteEmailMismatch, authenticatedUserID)
 				return
 			}
 
@@ -247,12 +247,12 @@ func (h *handler) handleAcceptInvite() http.HandlerFunc {
 			}
 		}
 		if !requiresPasswordSetup {
-			http.Error(w, "Sign in to accept this invitation", http.StatusUnauthorized)
+			h.writeInviteAcceptanceError(r.Context(), w, database.ErrTeamInviteLoginRequired, user.ID)
 			return
 		}
 
 		if len(req.Password) < 8 {
-			http.Error(w, "Invalid token or password too short", http.StatusBadRequest)
+			writeInviteRejection(r.Context(), w, http.StatusBadRequest, "invite_invalid_request", "Invalid token or password too short")
 			return
 		}
 
@@ -313,16 +313,20 @@ func (h *handler) validateCloudInviteAcceptance(ctx context.Context, email strin
 	return h.ctx.Limits().RequireTeamMembershipCapacity(ctx, userID, len(targetTeams))
 }
 
+func writeInviteRejection(ctx context.Context, w http.ResponseWriter, status int, code, message string) {
+	shared.WriteJSON(ctx, w, status, map[string]string{"code": code, "message": message})
+}
+
 func (h *handler) writeInviteAcceptanceError(ctx context.Context, w http.ResponseWriter, err error, userID uuid.UUID) {
 	switch {
 	case errors.Is(err, database.ErrPasswordResetInvalid), errors.Is(err, database.ErrPasswordResetExpired), errors.Is(err, database.ErrTeamInviteNotFound):
-		http.Error(w, "Invalid or expired link", http.StatusBadRequest)
+		writeInviteRejection(ctx, w, http.StatusBadRequest, "invite_invalid_or_expired", "Invalid or expired link")
 	case errors.Is(err, database.ErrTeamInviteLoginRequired):
-		http.Error(w, "Sign in to accept this invitation", http.StatusUnauthorized)
+		writeInviteRejection(ctx, w, http.StatusUnauthorized, "invite_login_required", "Sign in to accept this invitation")
 	case errors.Is(err, database.ErrTeamInviteEmailMismatch):
-		http.Error(w, "Invite does not match signed-in user", http.StatusForbidden)
+		writeInviteRejection(ctx, w, http.StatusForbidden, "invite_email_mismatch", "Invite does not match signed-in user")
 	case errors.Is(err, entitlements.ErrTeamMembershipLimitReached):
-		http.Error(w, "Managed cloud accounts are limited to one team", http.StatusForbidden)
+		writeInviteRejection(ctx, w, http.StatusForbidden, "team_membership_limit", "The account has reached its team membership limit")
 	default:
 		shared.LoggerFromContext(ctx).Error("Failed to accept invite", "error", err, "user_id", userID)
 		http.Error(w, "Internal server error", http.StatusInternalServerError)

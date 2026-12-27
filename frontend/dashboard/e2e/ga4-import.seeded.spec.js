@@ -1,5 +1,6 @@
 const { createHash, randomUUID } = require("node:crypto");
 const { test: base, expect } = require("playwright/test");
+const { DASHBOARD_LANG_LOCALES } = require("../src/app/core/i18n/supported-locales");
 const { login } = require("./support/auth");
 const example = require("../../../tests/fixtures/imports/ga4/ga4-views-v1.json");
 
@@ -55,6 +56,80 @@ const test = base.extend({
         }
     }
 });
+
+for (const [lang, locale] of Object.entries(DASHBOARD_LANG_LOCALES)) {
+    test(`GA4 preflight shows the 60-day cutoff and requires a keyboard host choice on mobile in ${locale}`, async ({ page }) => {
+        const { imports } = require(`../public/i18n/${lang}.json`);
+        const labels = imports.ga4.oauth;
+        const today = Date.now();
+        const daysAgo = (n) => new Date(today - n * 86400000).toISOString().slice(0, 10);
+        const dates = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
+        const sites = new Map();
+        const writes = [];
+        const discovery = Promise.withResolvers();
+        const property = { property_id: "987654", display_name: "Fixture", time_zone: "UTC" };
+        let destination;
+        await page.route("**/api/user/bootstrap", async (route) => {
+            const response = await route.fetch();
+            const bootstrap = await response.json();
+            bootstrap.preferences.default_locale = lang;
+            for (const site of bootstrap.sites) {
+                site.data_retention_days = 60;
+                sites.set(site.id, site.domain);
+            }
+            await route.fulfill({ response, json: bootstrap });
+        });
+        // No Google connection, shared site changes or import jobs.
+        await page.route("**/api/sites/*/imports/ga4/oauth/**", async (route) => {
+            const request = route.request();
+            const path = new URL(request.url()).pathname;
+            if (request.method() !== "GET") {
+                writes.push({ path, body: request.postDataJSON() });
+                return route.fulfill({ status: 400, json: {} });
+            }
+            if (path.endsWith("/status")) return route.fulfill({ json: { configured: true, connected: true } });
+            if (path.endsWith("/properties")) return route.fulfill({ json: { properties: [property] } });
+            if (!path.endsWith("/properties/987654/streams")) return route.abort();
+            destination = path.split("/")[3];
+            await discovery.promise;
+            return route.fulfill({ json: { ...property, streams: [{ stream_id: "123456", host: "other.example.test", display_name: "Store" }] } });
+        });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await login(page, manager);
+        await expect(page.locator("html")).toHaveAttribute("lang", lang);
+        await page.getByRole("button", { name: /Google Analytics 4/ }).press("Enter");
+        await expect(page.getByTestId("import-retention")).toContainText(imports.retention.replace("{{date}}", dates.format(new Date(daysAgo(60)))));
+        const review = page.getByTestId("ga4-oauth-review");
+        const start = page.getByTestId("ga4-oauth-import").getByRole("button");
+        try {
+            const select = page.getByRole("combobox", { name: labels.property, exact: true });
+            await expect(select).toBeEnabled();
+            await select.press("Home");
+            await expect(page.getByRole("option", { name: /Fixture/ })).toBeVisible();
+            await page.keyboard.press("Enter");
+            await expect(review).toContainText(labels.hostsLoading);
+            await expect(start).toBeDisabled();
+        } finally {
+            discovery.resolve();
+        }
+        const domain = sites.get(destination);
+        expect(domain).toBeTruthy();
+        await expect(review).toContainText(labels.hostMismatch.replace("{{domain}}", domain));
+        await page.locator("#ga4-oauth-from").fill(daysAgo(90));
+        await page.locator("#ga4-oauth-to").fill(daysAgo(1));
+        await expect(start).toBeDisabled();
+        expect(writes).toEqual([]);
+        await page.getByRole("combobox", { name: labels.host, exact: true }).press("End");
+        await page.keyboard.press("Enter");
+        await expect(review).toContainText(domain);
+        await expect(review).toContainText(dates.formatRange(new Date(daysAgo(90)), new Date(daysAgo(1))));
+        await expect(review).toContainText(labels.allHosts);
+        await expect(page.getByText(labels.overlapNote, { exact: true })).toBeVisible();
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+        await start.press("Enter");
+        await expect.poll(() => writes).toEqual([{ path: `/api/sites/${destination}/imports/ga4/oauth/import`, body: { property_id: "987654", from: daysAgo(90), to: daysAgo(1), host: "" } }]);
+    });
+}
 
 test("rejects a renamed Google key locally, imports GA4 web views and confirms deletion of the whole range", async ({ page, request, importSite }) => {
     test.setTimeout(120_000);

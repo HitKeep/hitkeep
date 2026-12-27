@@ -619,6 +619,16 @@
             "empty": "Nessuna voce da mostrare"
         }
     },
+    "exclusionPath": {
+        "preview": "Verifica percorso",
+        "site": "Questa regola si applica a {{name}}.",
+        "team": "Questa regola si applica a tutti i siti del team {{name}}.",
+        "instance": "Questa regola si applica a tutti i siti di questa istanza.",
+        "descendants": "HitKeep escluderà questo percorso e tutti i suoi sottopercorsi.",
+        "warning": "Il percorso radice (/) comprende tutte le pagine. HitKeep smetterà di registrare le nuove visualizzazioni di pagina sui siti interessati.",
+        "confirm": "Escludi tutte le pagine interessate",
+        "failed": "Impossibile verificare il percorso. Controlla il percorso o l’URL e riprova."
+    },
     "importExport": {
         "title": "Importazione ed esportazione",
         "tabs": {
@@ -760,6 +770,7 @@
             "guideAria": "Apri la guida all’importazione {{provider}}",
             "empty": "Nessun importatore disponibile per questo sito."
         },
+        "retention": "Conserva una copia dei dati originali. Con il periodo di conservazione di questo sito, una pulizia oggi eliminerebbe i dati importati precedenti al {{date}} (UTC).",
         "ga4": {
             "oauth": {
                 "providerSubtitle": "Google OAuth · o ga4-views-v1.json",
@@ -770,11 +781,17 @@
                 "connect": "Continua con Google",
                 "disconnect": "Disconnetti Google",
                 "property": "Proprietà GA4",
+                "noProperties": "Nessuna proprietà GA4 disponibile. Verifica le autorizzazioni o disconnetti Google per usare un altro account.",
                 "propertyPlaceholder": "Seleziona una proprietà GA4",
-                "host": "Filtro hostname (opzionale)",
+                "host": "Hostname da importare",
+                "hostPlaceholder": "Seleziona gli hostname",
+                "hostsLoading": "Caricamento degli hostname da GA4…",
+                "hostsFailed": "Impossibile caricare gli hostname di questa proprietà GA4.",
+                "hostMismatch": "Nessun hostname corrisponde a {{domain}}. Scegli un hostname o seleziona tutti gli hostname di questa proprietà.",
                 "allHosts": "Tutti gli hostname della proprietà",
                 "from": "Data di inizio",
                 "to": "Data di fine",
+                "invalidRange": "Scegli date dal 2015 a oggi (UTC). La data di fine deve coincidere con quella di inizio o seguirla di massimo 1.830 giorni.",
                 "overlapNote": "I giorni in cui HitKeep ha già traffico live vengono saltati automaticamente per evitare doppi conteggi. Il token temporaneo di Google resta solo in memoria.",
                 "start": "Importa da GA4",
                 "offlineFallback": "Oppure carica un’istantanea CLI offline ({{file}})",
@@ -782,7 +799,7 @@
             },
             "separate": "Le visualizzazioni web di GA4 restano in questa cronologia. I report, i visitatori, le sessioni e la frequenza di rimbalzo di HitKeep restano invariati.",
             "prepare": "Crea un’istantanea con la CLI di HitKeep",
-            "agentPrompt": "Aiutami a importare in HitKeep le visualizzazioni web storiche di Google Analytics 4 per {{ domain }} seguendo {{ docsUrl }}. HitKeep non usa Google OAuth nel browser per GA4 affinché le credenziali di Google Analytics e la quota API restino fuori dal server HitKeep e le visualizzazioni web GA4 restino in una cronologia separata dai report di HitKeep. Guidami a creare o trovare una chiave JSON locale di account di servizio Google Cloud con ruolo Visualizzatore e Google Analytics Data API abilitata, impostare {{ variable }} sul suo percorso, eseguire `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` (da 1 a 31 giorni inclusi terminati almeno otto giorni fa), ripetere il comando con `--export-dir <PRIVATE_DIR>` per creare {{ file }} e caricare solo {{ file }} in HitKeep Import (non caricare mai la chiave Google).",
+            "agentPrompt": "Aiutami a importare in HitKeep le visualizzazioni web storiche di Google Analytics 4 per {{ domain }} seguendo {{ docsUrl }}. Usa lo snapshot della CLI per tenere separate le visualizzazioni giornaliere dai report del sito. Controlla il periodo di conservazione del sito di destinazione prima di scegliere le date. Guidami a creare o trovare una chiave JSON locale di account di servizio Google Cloud con ruolo Visualizzatore e Google Analytics Data API abilitata, impostare {{ variable }} sul suo percorso, eseguire `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` (da 1 a 31 giorni inclusi terminati almeno otto giorni fa), ripetere il comando con `--export-dir <PRIVATE_DIR>` per creare {{ file }} e caricare solo {{ file }} in HitKeep Import (non caricare mai la chiave Google).",
             "preview": "Sul tuo computer, imposta {{variable}} sul percorso della chiave dell’account di servizio. Sostituisci gli ID della proprietà e dello stream web, il nome host esatto, il fuso orario della proprietà e le date di esempio. Scegli da 1 a 31 giorni con fine almeno otto giorni fa.",
             "export": "Controlla l’anteprima, poi ripeti il comando con {{flag}} indicando una cartella privata esistente. Entrambe le esecuzioni consumano la quota dell’API Google.",
             "choose": "Verifica la conservazione dei dati del sito. Carica solo {{file}}. Non caricare mai la chiave Google.",
@@ -2294,11 +2311,14 @@
             "submit": "Accetta invito",
             "checkingSession": "Verifica dell'invito...",
             "loginRequired": "Accedi con l'indirizzo e-mail che ha ricevuto questo invito per accettarlo.",
+            "switchAccount": "Esci per cambiare account",
             "signIn": "Accedi",
             "errors": {
                 "tokenMissing": "Link di invito non valido. Token mancante.",
                 "expiredOrInvalid": "Questo link di invito è scaduto o non valido.",
-                "teamLimit": "Questo invito non può essere accettato perché l'account è già collegato a un altro team.",
+                "accountMismatch": "Questo invito è per un altro account. La sessione è ancora attiva. Per continuare, passa all’account che ha ricevuto l’invito.",
+                "switchFailed": "Impossibile uscire. Riprova.",
+                "teamLimit": "Questo account ha raggiunto il limite di team in Cloud. Contatta chi amministra il tuo team prima di riprovare.",
                 "acceptFailed": "Non è stato possibile accettare questo invito. Riprova.",
                 "ssoFailed": "Impossibile completare l’accesso SSO per questo invito. Riprova."
             }

@@ -1,11 +1,12 @@
 import { NgOptimizedImage } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, OnChanges, signal } from '@angular/core';
+import { afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, OnChanges, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { finalize, Subject, takeUntil } from 'rxjs';
+import { finalize, merge, Subject, takeUntil } from 'rxjs';
 import { ConfirmationService } from '@openng/optimus-ui/api';
 import { ButtonModule } from '@openng/optimus-ui/button';
+import { Checkbox } from '@openng/optimus-ui/checkbox';
 import { ConfirmDialogModule } from '@openng/optimus-ui/confirmdialog';
 import { InputTextModule } from '@openng/optimus-ui/inputtext';
 import { MessageModule } from '@openng/optimus-ui/message';
@@ -47,6 +48,7 @@ type ExclusionRow = IPExclusion & {
         ReactiveFormsModule,
         NgOptimizedImage,
         ButtonModule,
+        Checkbox,
         ConfirmDialogModule,
         InputTextModule,
         MessageModule,
@@ -107,6 +109,9 @@ export class ExclusionEditor implements OnChanges {
     protected readonly exclusions = signal<IPExclusion[]>([]);
     protected readonly isLoading = signal(false);
     protected readonly isSaving = signal(false);
+    protected readonly previewing = signal(false);
+    protected readonly pathPreview = signal('');
+    private readonly confirmation = viewChild(Checkbox);
     protected readonly error = signal<string | null>(null);
     protected readonly createError = signal<string | null>(null);
     protected readonly actionStatus = signal<ActionStatus | null>(null);
@@ -155,11 +160,19 @@ export class ExclusionEditor implements OnChanges {
         countryCode: new FormControl('', { nonNullable: true }),
         userAgent: new FormControl('', { nonNullable: true }),
         path: new FormControl('', { nonNullable: true }),
+        confirmAllPaths: new FormControl(false, { nonNullable: true }),
         description: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(255)] })
     });
+    private readonly pathChanged = merge(this.form.controls.type.valueChanges, this.form.controls.path.valueChanges);
 
     constructor() {
         this.loadCurrentIP();
+        this.pathChanged.pipe(takeUntilDestroyed()).subscribe(() => {
+            this.pathPreview.set('');
+            this.form.controls.confirmAllPaths.reset();
+            this.createError.set(null);
+        });
+        afterRenderEffect(() => this.confirmation()?.focus());
     }
 
     ngOnChanges(): void {
@@ -171,7 +184,7 @@ export class ExclusionEditor implements OnChanges {
     }
 
     protected addRule(): void {
-        if (this.isSaving() || this.isLoading() || this.deletingRuleID()) {
+        if (this.isSaving() || this.previewing() || this.isLoading() || this.deletingRuleID()) {
             return;
         }
         if (!this.validateRuleForm()) {
@@ -181,14 +194,21 @@ export class ExclusionEditor implements OnChanges {
 
         this.createError.set(null);
         this.actionStatus.set(null);
-        this.isSaving.set(true);
         const type = this.form.controls.type.value;
+        if (type === 'path') {
+            if (!this.pathPreview()) {
+                this.previewPath();
+                return;
+            }
+            if (this.pathPreview() === '/' && !this.form.controls.confirmAllPaths.value) return;
+        }
+        this.isSaving.set(true);
         const payload: CreateExclusionPayload = {
             type,
             cidr: type === 'cidr' ? this.form.controls.cidr.value.trim() : undefined,
             country_code: type === 'country' ? this.form.controls.countryCode.value.trim() : undefined,
             user_agent: type === 'user_agent' ? this.form.controls.userAgent.value.trim() : undefined,
-            path: type === 'path' ? this.form.controls.path.value.trim() : undefined,
+            path: type === 'path' ? this.pathPreview() : undefined,
             description: this.form.controls.description.value.trim()
         };
         this.requests()
@@ -209,6 +229,25 @@ export class ExclusionEditor implements OnChanges {
                     this.closeAddDialog();
                 },
                 error: () => this.createError.set(`${this.prefix()}.errors.createFailed`)
+            });
+    }
+
+    private previewPath(): void {
+        this.previewing.set(true);
+        this.exclusionsService
+            .previewPath(this.form.controls.path.value.trim())
+            .pipe(
+                takeUntil(this.pathChanged),
+                takeUntil(this.scopeChanged),
+                takeUntilDestroyed(this.destroyRef),
+                finalize(() => this.previewing.set(false))
+            )
+            .subscribe({
+                next: ({ path }) => {
+                    if (path?.startsWith('/')) this.pathPreview.set(path);
+                    else this.createError.set('exclusionPath.failed');
+                },
+                error: () => this.createError.set('exclusionPath.failed')
             });
     }
 

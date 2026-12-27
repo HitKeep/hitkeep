@@ -52,6 +52,10 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 		RequireAuth: true,
 		RateLimiter: ctx.ApiLimiter,
 	}, h.handleGetCurrentIP()))
+	mux.HandleFunc("POST /api/user/exclusions/path-preview", ctx.Handler(shared.HandlerConfig{
+		RequireAuth: true,
+		RateLimiter: ctx.ApiLimiter,
+	}, handleExclusionPathPreview))
 	mux.HandleFunc("GET /api/user/preferences", ctx.Handler(shared.HandlerConfig{
 		RequireAuth: true,
 		RateLimiter: ctx.ApiLimiter,

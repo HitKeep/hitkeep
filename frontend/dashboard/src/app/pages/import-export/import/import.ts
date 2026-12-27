@@ -38,6 +38,14 @@ interface ImportScope {
 
 type ImportStep = 'driver' | 'files' | 'review' | 'import' | 'complete';
 
+const ALL_GA4_HOSTS = '*';
+
+// Match the GA4 importer's hostname rules, including www subdomains.
+function validGa4Host(host: string): boolean {
+    if (!host || host.length > 253 || !host.includes('.') || /\.\d+$/.test(host)) return false;
+    return host.split('.').every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label));
+}
+
 const importGuides = new Map<string, keyof typeof DOCS_LINKS>([
     ['ga4', 'importGa4'],
     ['plausible', 'importPlausible'],
@@ -180,33 +188,56 @@ export class ImportPage {
     protected readonly ga4OAuthConnected = computed(() => this.ga4OAuthStatus()?.connected ?? false);
     protected readonly ga4OAuthLoading = signal(false);
     protected readonly ga4OAuthError = signal('');
-    protected readonly ga4Properties = signal<Ga4PropertySummary[]>([]);
+    protected readonly ga4Properties = signal<Ga4PropertySummary[] | null>(null);
     protected readonly ga4PropertiesLoading = signal(false);
     protected readonly ga4SelectedPropertyId = signal('');
-    protected readonly ga4PropertyDetails = signal<Ga4PropertyDetails | null>(null);
+    protected readonly ga4PropertyDetails = signal<(Ga4PropertyDetails & { scope: ImportScope }) | null>(null);
     protected readonly ga4DetailsLoading = signal(false);
-    protected readonly ga4SelectedHost = signal('');
+    protected readonly ga4SelectedHost = signal<string | null>(null);
     protected readonly ga4From = signal(defaultGa4From());
     protected readonly ga4To = signal(defaultGa4To());
+    protected readonly ga4RangeValid = computed(() => {
+        // Match ga4.ImportParams.Validate. Date inputs parse as UTC midnight.
+        const from = Date.parse(this.ga4From());
+        const to = Date.parse(this.ga4To());
+        return from >= Date.UTC(2015, 0, 1) && to >= from && to <= Date.now() && to - from <= 1830 * 86_400_000;
+    });
     protected readonly ga4Importing = signal(false);
     protected readonly ga4PropertyOptions = computed(() =>
-        this.ga4Properties().map((p) => ({
+        (this.ga4Properties() ?? []).map((p) => ({
             value: p.property_id,
             label: p.account_name ? `${p.display_name} (${p.account_name} · ${p.property_id})` : `${p.display_name} (${p.property_id})`
         }))
     );
     protected readonly ga4HostOptions = computed(() => {
-        const allLabel = this.transloco.translate('imports.ga4.oauth.allHosts');
+        const details = this.ga4PropertyDetails();
+        if (!details || details.scope !== this.scope() || details.property_id !== this.ga4SelectedPropertyId()) return [];
         this.activeLanguage();
-        const opts: { value: string; label: string }[] = [{ value: '', label: allLabel }];
+        const opts: { value: string; label: string }[] = [];
         const seen = new Set<string>();
-        for (const stream of this.ga4PropertyDetails()?.streams ?? []) {
-            if (stream.host && !seen.has(stream.host)) {
-                seen.add(stream.host);
-                opts.push({ value: stream.host, label: `${stream.host} (${stream.display_name})` });
+        for (const stream of details.streams) {
+            const host = stream.host?.toLowerCase();
+            if (validGa4Host(host) && !seen.has(host)) {
+                seen.add(host);
+                opts.push({ value: host, label: `${host} (${stream.display_name})` });
             }
         }
+        opts.push({ value: ALL_GA4_HOSTS, label: this.transloco.translate('imports.ga4.oauth.allHosts') });
         return opts;
+    });
+    protected readonly ga4Review = computed(() => {
+        if (!this.isGa4() || !this.ga4OAuthConnected() || this.ga4OAuthLoading() || this.ga4DetailsLoading() || this.currentJob()) return null;
+        const selection = this.ga4HostOptions().find((option) => option.value === this.ga4SelectedHost());
+        const from = this.ga4From();
+        const to = this.ga4To();
+        if (!selection || !this.ga4RangeValid()) return null;
+        const dates = new Intl.DateTimeFormat(localeForLanguage(this.activeLanguage()), { dateStyle: 'medium', timeZone: 'UTC' });
+        const host = selection.value === ALL_GA4_HOSTS ? '' : selection.value;
+        return {
+            request: { property_id: this.ga4SelectedPropertyId(), host, from, to },
+            scope: host || selection.label,
+            range: dates.formatRange(new Date(from), new Date(to))
+        };
     });
     private ga4OAuthRequest?: Subscription;
     protected readonly selectedFiles = signal<File[]>([]);
@@ -233,6 +264,14 @@ export class ImportPage {
     private historyRequest?: Subscription;
     private pollRequest?: Subscription;
     private dialogOrigin?: { scope: ImportScope; jobId: string; trigger: HTMLButtonElement };
+
+    protected readonly importCutoff = computed(() => {
+        const days = this.activeSite()?.data_retention_days;
+        if (!days || days < 1 || (this.step() !== 'files' && this.step() !== 'review')) return null;
+        const cutoff = new Date();
+        cutoff.setUTCDate(cutoff.getUTCDate() - days);
+        return new Intl.DateTimeFormat(localeForLanguage(this.activeLanguage()), { dateStyle: 'medium', timeZone: 'UTC' }).format(cutoff);
+    });
 
     protected readonly step = computed<ImportStep>(() => {
         const job = this.currentJob();
@@ -357,12 +396,7 @@ export class ImportPage {
 
     protected changeProvider() {
         if (this.isBusy() || this.currentJob()) return;
-        this.selectedProvider.set('');
-        this.selectedFiles.set([]);
-        this.errorMessage.set('');
-        this.ga4Notice.set(null);
-        this.uploadProgress.set(0);
-        this.fileUpload()?.clear();
+        this.resetFlow();
     }
 
     protected onFilesSelected(event: FileSelectEvent) {
@@ -394,7 +428,6 @@ export class ImportPage {
 
     protected resetFlow() {
         this.pollRequest?.unsubscribe();
-        this.ga4OAuthRequest?.unsubscribe();
         this.pollFailed.set(false);
         this.currentJob.set(null);
         this.selectedProvider.set('');
@@ -403,18 +436,17 @@ export class ImportPage {
         this.errorMessage.set('');
         this.ga4Notice.set(null);
         this.ga4OAuthStatus.set(null);
-        this.ga4OAuthError.set('');
-        this.ga4Properties.set([]);
-        this.ga4SelectedPropertyId.set('');
-        this.ga4PropertyDetails.set(null);
-        this.ga4SelectedHost.set('');
+        this.ga4OAuthLoading.set(false);
+        this.ga4Properties.set(null);
+        this.ga4PropertiesLoading.set(false);
+        this.onGa4PropertySelected('');
         this.ga4Importing.set(false);
         this.fileUpload()?.clear();
     }
 
     protected loadGa4OAuthStatus(): void {
         const scope = this.scope();
-        if (!scope) return;
+        if (!scope || this.ga4OAuthLoading() || this.isBusy() || !this.isGa4() || this.currentJob()) return;
         this.ga4OAuthRequest?.unsubscribe();
         this.ga4OAuthLoading.set(true);
         this.ga4OAuthError.set('');
@@ -425,15 +457,15 @@ export class ImportPage {
                 next: (status) => {
                     if (!this.isCurrent(scope)) return;
                     this.ga4OAuthLoading.set(false);
-                    this.ga4OAuthStatus.set(status);
-                    if (status.connected) {
-                        this.loadGa4Properties(scope);
+                    this.ga4OAuthStatus.set(typeof status?.configured === 'boolean' && typeof status?.connected === 'boolean' ? status : null);
+                    if (this.ga4OAuthConnected()) {
+                        this.loadGa4Properties();
                     }
                 },
                 error: () => {
                     if (!this.isCurrent(scope)) return;
                     this.ga4OAuthLoading.set(false);
-                    this.ga4OAuthStatus.set({ configured: false, connected: false });
+                    this.ga4OAuthStatus.set(null);
                 }
             });
     }
@@ -463,10 +495,8 @@ export class ImportPage {
             await firstValueFrom(this.imports.ga4OAuthDisconnect(scope.siteId));
             if (!this.isCurrent(scope)) return;
             this.ga4OAuthStatus.set({ configured: this.ga4OAuthConfigured(), connected: false });
-            this.ga4Properties.set([]);
-            this.ga4SelectedPropertyId.set('');
-            this.ga4PropertyDetails.set(null);
-            this.ga4SelectedHost.set('');
+            this.ga4Properties.set(null);
+            this.onGa4PropertySelected('');
         } catch (error) {
             if (!this.isCurrent(scope)) return;
             this.ga4OAuthError.set(this.describeError(error));
@@ -475,7 +505,9 @@ export class ImportPage {
         }
     }
 
-    private loadGa4Properties(scope: ImportScope): void {
+    protected loadGa4Properties(): void {
+        const scope = this.scope();
+        if (!scope || !this.ga4OAuthConnected() || this.ga4OAuthLoading() || this.ga4PropertiesLoading() || this.ga4PropertyOptions().length) return;
         this.ga4OAuthRequest?.unsubscribe();
         this.ga4PropertiesLoading.set(true);
         this.ga4OAuthError.set('');
@@ -483,18 +515,18 @@ export class ImportPage {
             .ga4OAuthProperties(scope.siteId)
             .pipe(takeUntilDestroyed(this.destroyRef))
             .subscribe({
-                next: ({ properties }) => {
+                next: (response) => {
                     if (!this.isCurrent(scope)) return;
                     this.ga4PropertiesLoading.set(false);
-                    this.ga4Properties.set(properties);
+                    this.ga4Properties.set(Array.isArray(response?.properties) ? response.properties : null);
                 },
                 error: (error) => {
                     if (!this.isCurrent(scope)) return;
                     this.ga4PropertiesLoading.set(false);
+                    this.ga4Properties.set(null);
                     if (error instanceof HttpErrorResponse && error.status === 401) {
                         this.ga4OAuthStatus.set({ configured: this.ga4OAuthConfigured(), connected: false });
                     }
-                    this.ga4OAuthError.set(this.describeError(error));
                 }
             });
     }
@@ -504,11 +536,11 @@ export class ImportPage {
         this.ga4OAuthRequest?.unsubscribe();
         this.ga4SelectedPropertyId.set(propertyId ?? '');
         this.ga4PropertyDetails.set(null);
-        this.ga4SelectedHost.set('');
+        this.ga4SelectedHost.set(null);
+        this.ga4OAuthError.set('');
         this.ga4DetailsLoading.set(false);
         if (!scope || !propertyId) return;
         this.ga4DetailsLoading.set(true);
-        this.ga4OAuthError.set('');
         this.ga4OAuthRequest = this.imports
             .ga4OAuthPropertyDetails(scope.siteId, propertyId)
             .pipe(takeUntilDestroyed(this.destroyRef))
@@ -516,35 +548,30 @@ export class ImportPage {
                 next: (details) => {
                     if (!this.isCurrent(scope) || this.ga4SelectedPropertyId() !== propertyId) return;
                     this.ga4DetailsLoading.set(false);
-                    this.ga4PropertyDetails.set(details);
+                    if (details?.property_id !== propertyId || !Array.isArray(details.streams)) return;
+                    this.ga4PropertyDetails.set({ ...details, scope });
                     const domain = this.activeSite()?.domain?.toLowerCase();
-                    const match = domain ? details.streams.find((stream) => stream.host.toLowerCase() === domain) : undefined;
-                    if (match) this.ga4SelectedHost.set(match.host);
+                    if (domain && this.ga4HostOptions().some((option) => option.value === domain)) this.ga4SelectedHost.set(domain);
                 },
                 error: (error) => {
-                    if (!this.isCurrent(scope)) return;
+                    if (!this.isCurrent(scope) || this.ga4SelectedPropertyId() !== propertyId) return;
                     this.ga4DetailsLoading.set(false);
-                    this.ga4OAuthError.set(this.describeError(error));
+                    if (error instanceof HttpErrorResponse && error.status === 401) {
+                        this.ga4OAuthStatus.set({ configured: this.ga4OAuthConfigured(), connected: false });
+                    }
                 }
             });
     }
 
     protected async runGa4OAuthImport(): Promise<void> {
         const scope = this.scope();
-        const propertyId = this.ga4SelectedPropertyId();
-        if (!scope || !propertyId || this.ga4Importing() || this.isBusy()) return;
+        const review = this.ga4Review();
+        if (!scope || !review || this.isBusy()) return;
         this.ga4Importing.set(true);
         this.isBusy.set(true);
         this.ga4OAuthError.set('');
         try {
-            const job = await firstValueFrom(
-                this.imports.ga4OAuthImport(scope.siteId, {
-                    property_id: propertyId,
-                    host: this.ga4SelectedHost(),
-                    from: this.ga4From(),
-                    to: this.ga4To()
-                })
-            );
+            const job = await firstValueFrom(this.imports.ga4OAuthImport(scope.siteId, review.request));
             if (!this.isCurrent(scope)) return;
             this.currentJob.set(job);
             this.refreshHistory();

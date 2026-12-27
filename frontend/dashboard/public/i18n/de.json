@@ -619,6 +619,16 @@
             "empty": "Keine Einträge anzuzeigen"
         }
     },
+    "exclusionPath": {
+        "preview": "Pfad prüfen",
+        "site": "Diese Regel gilt für {{name}}.",
+        "team": "Diese Regel gilt für alle Websites des Teams {{name}}.",
+        "instance": "Diese Regel gilt für alle Websites dieser Instanz.",
+        "descendants": "HitKeep schließt diesen Pfad und alle Unterpfade aus.",
+        "warning": "Der Stammpfad (/) umfasst alle Seiten. HitKeep erfasst auf den betroffenen Websites keine neuen Seitenaufrufe mehr.",
+        "confirm": "Alle Seiten in diesem Bereich ausschließen",
+        "failed": "Der Pfad konnte nicht geprüft werden. Prüfe den Pfad oder die URL und versuche es erneut."
+    },
     "importExport": {
         "title": "Import & Export",
         "tabs": {
@@ -760,6 +770,7 @@
             "guideAria": "{{provider}}-Importanleitung öffnen",
             "empty": "Für diese Site sind keine Importer verfügbar."
         },
+        "retention": "Bewahre eine Kopie der Quelldaten auf. Bei der Aufbewahrungsfrist dieser Website würde eine heutige Bereinigung importierte Daten vor dem {{date}} (UTC) entfernen.",
         "ga4": {
             "oauth": {
                 "providerSubtitle": "Google OAuth · oder ga4-views-v1.json",
@@ -770,11 +781,17 @@
                 "connect": "Mit Google fortfahren",
                 "disconnect": "Google trennen",
                 "property": "GA4-Property",
+                "noProperties": "Keine GA4-Properties verfügbar. Prüfe deine Zugriffsrechte oder trenne die Verbindung, um ein anderes Google-Konto zu verwenden.",
                 "propertyPlaceholder": "GA4-Property auswählen",
-                "host": "Hostname-Filter (optional)",
+                "host": "Zu importierende Hostnamen",
+                "hostPlaceholder": "Hostnamen auswählen",
+                "hostsLoading": "Hostnamen werden aus GA4 geladen…",
+                "hostsFailed": "Die Hostnamen für diese GA4-Property konnten nicht geladen werden.",
+                "hostMismatch": "Kein Hostname stimmt mit {{domain}} überein. Wähle einen Hostnamen oder ausdrücklich alle Hostnamen dieser Property aus.",
                 "allHosts": "Alle Hostnamen der Property",
                 "from": "Startdatum",
                 "to": "Enddatum",
+                "invalidRange": "Wähle Daten zwischen 2015 und heute (UTC). Das Enddatum muss auf das Startdatum oder bis zu 1.830 Tage danach fallen.",
                 "overlapNote": "Tage mit bereits vorhandenem HitKeep-Traffic werden automatisch übersprungen, damit nichts doppelt gezählt wird. Dein temporäres Google-Token bleibt nur im Arbeitsspeicher.",
                 "start": "Aus GA4 importieren",
                 "offlineFallback": "Oder Offline-CLI-Snapshot hochladen ({{file}})",
@@ -782,7 +799,7 @@
             },
             "separate": "GA4-Webaufrufe bleiben in diesem Verlauf. HitKeep-Berichte, Besucher, Sitzungen und Absprungrate bleiben unverändert.",
             "prepare": "Snapshot mit der HitKeep-CLI erstellen",
-            "agentPrompt": "Hilf mir, historische Google-Analytics-4-Webaufrufe für {{ domain }} gemäß {{ docsUrl }} in HitKeep zu importieren. HitKeep nutzt für GA4 kein Google-OAuth im Browser, damit Google-Analytics-Zugangsdaten und API-Kontingente nicht auf dem HitKeep-Server landen und GA4-Webaufrufe getrennt von HitKeep-Berichten in einem eigenen Verlauf bleiben. Leite mich an, einen lokalen Google-Cloud-Dienstkontoschlüssel (Rolle Betrachter) mit aktivierter Google Analytics Data API zu erstellen oder zu finden, {{ variable }} auf dessen Pfad zu setzen, `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` auszuführen (1–31 Tage einschließlich, die mindestens acht Tage zurückliegen), den Befehl mit `--export-dir <PRIVATE_DIR>` erneut zum Schreiben von {{ file }} auszuführen und im HitKeep-Import nur {{ file }} hochzuladen (niemals die Google-Schlüsseldatei).",
+            "agentPrompt": "Hilf mir, historische Google-Analytics-4-Webaufrufe für {{ domain }} gemäß {{ docsUrl }} in HitKeep zu importieren. Verwende den CLI-Snapshot, damit die täglichen Aufrufe getrennt von den Website-Berichten bleiben. Prüfe vor der Datumswahl die Aufbewahrungsfrist der Zielwebsite. Leite mich an, einen lokalen Google-Cloud-Dienstkontoschlüssel (Rolle Betrachter) mit aktivierter Google Analytics Data API zu erstellen oder zu finden, {{ variable }} auf dessen Pfad zu setzen, `hitkeep import ga4-preview --property <PROPERTY_ID> --stream <STREAM_ID> --host {{ domain }} --time-zone <IANA_ZONE> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` auszuführen (1–31 Tage einschließlich, die mindestens acht Tage zurückliegen), den Befehl mit `--export-dir <PRIVATE_DIR>` erneut zum Schreiben von {{ file }} auszuführen und im HitKeep-Import nur {{ file }} hochzuladen (niemals die Google-Schlüsseldatei).",
             "preview": "Setze {{variable}} lokal auf den Pfad zum Schlüssel deines Dienstkontos. Ersetze im Beispiel die Property- und Webstream-IDs, den genauen Hostnamen, die Property-Zeitzone und die Daten. Wähle 1–31 Tage, die mindestens acht Tage zurückliegen.",
             "export": "Prüfe die Vorschau und führe den Befehl mit {{flag}} erneut aus. Gib ein vorhandenes privates Verzeichnis an. Beide Aufrufe verbrauchen Google-API-Kontingent.",
             "choose": "Prüfe die Aufbewahrungsfrist der Website. Lade nur {{file}} hoch. Dein Google-Schlüssel bleibt auf deinem Rechner.",
@@ -2294,11 +2311,14 @@
             "submit": "Einladung annehmen",
             "checkingSession": "Einladung wird geprüft...",
             "loginRequired": "Melde dich mit der E-Mail-Adresse an, die diese Einladung erhalten hat, um sie anzunehmen.",
+            "switchAccount": "Abmelden und Konto wechseln",
             "signIn": "Anmelden",
             "errors": {
                 "tokenMissing": "Ungültiger Einladungslink. Das Token fehlt.",
                 "expiredOrInvalid": "Dieser Einladungslink ist abgelaufen oder ungültig.",
-                "teamLimit": "Diese Einladung kann nicht angenommen werden, weil das Konto bereits mit einem anderen Team verknüpft ist.",
+                "accountMismatch": "Diese Einladung ist für ein anderes Konto. Du bist noch angemeldet. Wechsle zu dem Konto, das die Einladung erhalten hat.",
+                "switchFailed": "Die Abmeldung ist fehlgeschlagen. Versuche es erneut.",
+                "teamLimit": "Dieses Konto hat die maximale Anzahl an Teams in der Cloud erreicht. Wende dich an die Teamverwaltung, bevor du es erneut versuchst.",
                 "acceptFailed": "Einladung konnte nicht angenommen werden. Bitte versuche es erneut.",
                 "ssoFailed": "Die SSO-Anmeldung für diese Einladung ist fehlgeschlagen. Versuche es erneut."
             }

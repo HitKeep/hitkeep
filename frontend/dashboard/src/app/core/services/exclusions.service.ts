@@ -16,6 +16,10 @@ export interface CreateExclusionPayload {
 export class ExclusionsService {
     private http = inject(HttpClient);
 
+    previewPath(path: string) {
+        return this.http.post<{ path: string }>('/api/user/exclusions/path-preview', { path });
+    }
+
     listSiteExclusions(siteID: string, effective = false) {
         return this.http.get<IPExclusion[]>(`/api/sites/${siteID}/exclusions`, { params: effective ? { effective: true } : {} });
     }

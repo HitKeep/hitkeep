@@ -87,8 +87,9 @@ func TestHandleAcceptInviteRejectsSecondHostedCloudTeam(t *testing.T) {
 	h.handleAcceptInvite().ServeHTTP(w, req)
 
 	if w.Code != http.StatusForbidden {
-		t.Fatalf("expected status %d, got %d: %s", http.StatusForbidden, w.Code, w.Body.String())
+		t.Fatalf("expected status %d, got %d", http.StatusForbidden, w.Code)
 	}
+	assertInviteRejection(t, w, "team_membership_limit")
 
 	isMember, err := store.IsTenantMember(context.Background(), targetTeamID, inviteeID)
 	if err != nil {

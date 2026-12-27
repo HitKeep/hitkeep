@@ -9,7 +9,8 @@
     [title]="(prefix() + '.addAction' | transloco) + (scope().kind === 'site' ? ' · ' + contextName() : '')"
     [visible]="isAddDialogVisible()"
     (visibleChange)="onAddDialogVisibleChange($event)"
-    [submitLabel]="prefix() + '.addAction' | transloco"
+    [submitLabel]="(previewing() ? 'common.loading' : form.controls.type.value === 'path' && !pathPreview() ? 'exclusionPath.preview' : prefix() + '.addAction') | transloco"
+    [submitDisabled]="previewing() || (pathPreview() === '/' && !form.controls.confirmAllPaths.value)"
     [cancelLabel]="'common.actions.cancel' | transloco"
     [saving]="isSaving()"
     (submitted)="addRule()"
@@ -91,7 +92,24 @@
             </div>
         </div>
 
-        @if (createError(); as errorKey) {
+        @if (pathPreview(); as path) {
+        <div class="grid gap-2">
+            <div role="status" class="grid gap-1">
+                <strong>{{ "exclusionPath." + scope().kind | transloco: { name: contextName() } }}</strong>
+                <code class="break-all">{{ path }}</code>
+                @if (path !== '/') {
+                <span>{{ "exclusionPath.descendants" | transloco }}</span>
+                }
+            </div>
+            @if (path === '/') {
+            <p-message severity="warn">{{ "exclusionPath.warning" | transloco }}</p-message>
+            <div class="flex items-center gap-2">
+                <p-checkbox inputId="{{ scope().kind }}-confirm-all-paths" formControlName="confirmAllPaths" [binary]="true" />
+                <label for="{{ scope().kind }}-confirm-all-paths">{{ "exclusionPath.confirm" | transloco }}</label>
+            </div>
+            }
+        </div>
+        } @if (createError(); as errorKey) {
         <p-message severity="error">{{ errorKey | transloco }}</p-message>
         }
     </form>

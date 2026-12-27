@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
+import { getInstanceByDom } from 'echarts/core';
 import { SeriesChart, snapChartRange } from '@features/analytics/components/series-chart';
 import { ChartDesignPreferencesService } from '@services/chart-design-preferences.service';
 import { ReportSubjectService } from '@services/report-subject.service';
@@ -576,6 +577,42 @@ describe('SeriesChart', () => {
         await fixture.whenStable();
 
         expect(setOption).not.toHaveBeenCalled();
+    });
+
+    it('does not register a detached chart when its design changes before startup', async () => {
+        fixture.componentRef.setInput('series', [{ key: 'count', label: 'Events', color: '#2563eb' }]);
+        fixture.componentRef.setInput('data', [{ time: '2026-07-01', count: 5 }]);
+        fixture.detectChanges();
+        const host = fixture.nativeElement.querySelector('[echarts]') as HTMLElement;
+        fixture.componentRef.setInput('design', 'bar');
+        fixture.detectChanges();
+        fixture.componentRef.setInput('data', []);
+        fixture.detectChanges();
+        expect(host.isConnected).toBe(false);
+
+        // Let any queued ECharts initialization finish before checking its registry.
+        await new Promise<void>((resolve) => queueMicrotask(resolve));
+        const orphan = getInstanceByDom(host);
+        orphan?.dispose();
+        expect(orphan).toBeUndefined();
+    });
+
+    it('applies the latest design and data on startup and releases the chart when it disappears', async () => {
+        fixture.componentRef.setInput('series', [{ key: 'count', label: 'Events', color: '#2563eb' }]);
+        fixture.componentRef.setInput('data', [{ time: '2026-07-01', count: 5 }]);
+        fixture.detectChanges();
+        fixture.componentRef.setInput('design', 'bar');
+        fixture.componentRef.setInput('data', [{ time: '2026-07-02', count: 9 }]);
+        fixture.detectChanges();
+        await expect.poll(() => component['chartInstance']()).toBeTruthy();
+        fixture.detectChanges();
+        const chart = component['chartInstance']()!;
+        expect(chart.getOption()).toMatchObject({ series: [{ type: 'bar', data: [9] }] });
+
+        fixture.componentRef.setInput('data', []);
+        fixture.detectChanges();
+        expect(chart.isDisposed()).toBe(true);
+        expect(component['chartInstance']()).toBeNull();
     });
 
     it('keeps the rendered chart through a reload of the same subject', async () => {
