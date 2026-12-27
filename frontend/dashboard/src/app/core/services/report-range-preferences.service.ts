@@ -125,6 +125,11 @@ export class ReportRangePreferencesService {
         return resolveDateRange(this.defaultRange, null)!;
     }
 
+    linkParams() {
+        const range = this.selectedRange().value;
+        return range === 'custom' ? this.currentDateRange() : { range };
+    }
+
     currentDateRange(): DateRange | null {
         const window = this.window();
         return window && reportWindowBounds(window);

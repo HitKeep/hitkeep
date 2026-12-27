@@ -101,8 +101,9 @@ export class Funnels {
     protected siteService = inject(SiteService);
     private analytics = inject(AnalyticsService);
     private access = inject(AccessService);
-    protected breakdownFilters(type: string, value: string) {
-        return [...new Set([...this.routeFilters.rules().map(encodeFilter), encodeFilter({ type, value })])];
+    protected breakdownParams(type: string, value: string) {
+        const filter = [...new Set([...this.routeFilters.rules().map(encodeFilter), encodeFilter({ type, value })])];
+        return { funnel: this.selectedFunnelId(), filter, ...this.reportRange.linkParams() };
     }
     protected readonly routeFilters = injectRouteFilters();
     private route = inject(ActivatedRoute);

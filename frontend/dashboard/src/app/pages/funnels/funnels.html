@@ -182,9 +182,7 @@
                             } @else if (segmentFaviconDomain(activeDimension, row.value); as domain) {
                             <app-site-favicon compact [site]="{ domain }" />
                             } @if (canOpenSegment()) {
-                            <a class="font-medium text-primary hover:underline focus-visible:underline" routerLink="/dashboard" [queryParams]="{ funnel: selectedFunnelId(), filter: breakdownFilters(activeDimension, row.value) }"
-                                >{{ segmentLabel(row) }}</a
-                            >
+                            <a class="font-medium text-primary hover:underline focus-visible:underline" routerLink="/dashboard" [queryParams]="breakdownParams(activeDimension, row.value)">{{ segmentLabel(row) }}</a>
                             } @else { <span>{{ segmentLabel(row) }}</span> }
                         </span>
                         }

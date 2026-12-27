@@ -291,8 +291,7 @@ export class Dashboard {
         const stats = this.stats();
         const loading = this.isStatsLoading();
         const siteDomain = this.siteDomain();
-        const preset = this.reportRange.selectedRange().value;
-        const period = this.liveMonitor() ? this.seriesRange() : preset === 'custom' ? this.reportRange.currentDateRange() : { range: preset };
+        const period = this.liveMonitor() ? this.seriesRange() : this.reportRange.linkParams();
         const launch = this.embed.isEmbedMode() ? this.route.snapshot.queryParamMap.get('launch') : null;
         const detailParams = { ...period, filter: this.activeFilters().map(encodeFilter), launch };
         const groups: MetricCardGroupTab<DashboardMetricAction>[] = this.statsFailed()
