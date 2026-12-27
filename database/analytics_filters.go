@@ -84,7 +84,7 @@ func buildHitFilter(filter api.Filter, alias string, literalUTM bool) (string, [
 		return fmt.Sprintf(` AND (%[1]ssite_id, %[1]ssession_id) IN (
 			SELECT site_id, session_id FROM hits GROUP BY site_id, session_id
 			HAVING %[2]s
-		)`, prefix, filterPredicate("COALESCE(NULLIF(TRIM(arg_min(path, (timestamp, page_id, id))), ''), '(Unknown)')", op)), []any{operand(normalizeUnknown(filterValue))}
+		)`, prefix, filterPredicate("COALESCE(NULLIF(TRIM(arg_min(path, (timestamp, page_id, id, rowid))), ''), '(Unknown)')", op)), []any{operand(normalizeUnknown(filterValue))}
 	case "entry_source":
 		// The dashboard drill-down includes every hit from sessions acquired through this source.
 		// Wrap nullable columns in a struct so arg_min preserves NULLs on the earliest hit
@@ -94,7 +94,7 @@ func buildHitFilter(filter api.Filter, alias string, literalUTM bool) (string, [
 				SELECT site_id, session_id, first_hit.referrer AS referrer, first_hit.utm_source AS utm_source
 				FROM (
 					SELECT site_id, session_id,
-						arg_min({'referrer': referrer, 'utm_source': utm_source}, (timestamp, page_id, id)) AS first_hit
+						arg_min({'referrer': referrer, 'utm_source': utm_source}, (timestamp, page_id, id, rowid)) AS first_hit
 					FROM hits
 					GROUP BY site_id, session_id
 				)

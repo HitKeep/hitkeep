@@ -542,11 +542,12 @@ func (s *Store) querySiteDimensionLists(ctx context.Context, params api.Analytic
 	return nil
 }
 
+// Use the same tie-breakers as channel attribution and entry journeys.
 const sessionEndpointsCTE = `WITH session_endpoints AS (
 			SELECT
 				h.session_id,
-				arg_min(h.path, (h.timestamp, h.path, COALESCE(h.page_id, '00000000-0000-0000-0000-000000000000'::UUID))) AS landing_path,
-				arg_max(h.path, (h.timestamp, h.path, COALESCE(h.page_id, '00000000-0000-0000-0000-000000000000'::UUID))) AS exit_path
+				arg_min(h.path, (h.timestamp, h.page_id, h.id, h.rowid)) AS landing_path,
+				arg_max(h.path, (h.timestamp, h.page_id, h.id, h.rowid)) AS exit_path
 			FROM hits h
 			SEMI JOIN (
 				SELECT h.session_id
