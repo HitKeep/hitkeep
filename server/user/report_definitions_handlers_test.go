@@ -305,6 +305,64 @@ func TestExternalReportRecipientsRequirePaidCloudPlan(t *testing.T) {
 	}
 }
 
+func TestReportRecipientConfirmationRequiresExplicitDecision(t *testing.T) {
+	t.Parallel()
+	h, store, managerID := setupUserSecurityTestEnv(t)
+	defer store.Close()
+	ctx := t.Context()
+	tenantID, err := store.GetDefaultTenantID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, err := store.CreateSite(ctx, managerID, "confirmation-handler.example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := store.CreateReportDefinition(ctx, managerID, api.CreateReportRequest{
+		Name: "Consent handler", Scope: api.ReportScopeTeam, TenantID: &tenantID, Preset: api.ReportPresetSiteSummary,
+		SiteMode: api.ReportSiteModeSelected, SiteIDs: []uuid.UUID{site.ID}, RecipientUserIDs: []uuid.UUID{managerID}, ExternalRecipientEmails: []string{"client@example.test"},
+		Schedule: api.ReportSchedule{Frequency: api.ReportFrequencyDaily, Timezone: "UTC", LocalTime: "08:00"}, Status: api.ReportStatusDraft,
+	}, h.ctx.Config.JWTSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	external := report.Recipients[0]
+	if external.Kind != api.ReportRecipientKindExternal {
+		external = report.Recipients[1]
+	}
+	prepared, err := store.PrepareReportRecipientConfirmation(ctx, report.ID, external.ID, "en", time.Now().UTC(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	post := func(body string, streamed bool) int {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodPost, "/api/report-recipient-confirmations/test", strings.NewReader(body))
+		request.SetPathValue("opaque_token", prepared.Token)
+		if streamed {
+			request.ContentLength = -1
+		}
+		response := httptest.NewRecorder()
+		h.handleConfirmReportRecipient().ServeHTTP(response, request)
+		return response.Code
+	}
+	for _, body := range []string{"", "null", "{}", `{"action":""}`, `{"action":null}`, `{"action":"later"}`, `{"action":`} {
+		if post(body, false) != http.StatusBadRequest || post(body, true) != http.StatusBadRequest {
+			t.Fatal("a missing or invalid decision must leave the invitation pending")
+		}
+	}
+	if got := post(`{"action":"decline"}`, true); got != http.StatusNoContent {
+		t.Fatalf("streamed decline status = %d", got)
+	}
+	after, err := store.GetReportDefinition(ctx, report.ID)
+	if err != nil || externalRecipientStatusForHandler(after) != api.ReportRecipientStatusOptedOut {
+		t.Fatalf("streamed decline did not opt out: %v", err)
+	}
+	if got := post(`{"action":"confirm"}`, false); got != http.StatusBadRequest {
+		t.Fatalf("declined invitation was reusable, status = %d", got)
+	}
+}
+
 func TestReportRecipientConfirmationGETDoesNotMutateAndPOSTIsSingleUse(t *testing.T) {
 	t.Parallel()
 	h, store, managerID := setupUserSecurityTestEnv(t)

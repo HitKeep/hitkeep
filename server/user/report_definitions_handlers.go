@@ -534,17 +534,15 @@ func (h *handler) handleConfirmReportRecipient() http.HandlerFunc {
 		token := r.PathValue("opaque_token")
 		auditTarget, _ := h.ctx.Store.GetReportConfirmationAuditTarget(r.Context(), token)
 		var req api.ReportRecipientConfirmationRequest
-		if r.ContentLength > 0 {
-			if err := decodeReportJSON(w, r, &req); err != nil {
-				writeReportError(r.Context(), w, http.StatusBadRequest, "invalid_request", "Invalid confirmation action")
-				return
-			}
+		if err := decodeReportJSON(w, r, &req); err != nil {
+			writeReportError(r.Context(), w, http.StatusBadRequest, "invalid_request", "Invalid confirmation action")
+			return
 		}
 		var err error
 		switch req.Action {
 		case "decline":
 			err = h.ctx.Store.DeclineReportRecipient(r.Context(), token, time.Now().UTC())
-		case "", "confirm":
+		case "confirm":
 			err = h.ctx.Store.ConfirmReportRecipient(r.Context(), token, time.Now().UTC())
 		default:
 			writeReportError(r.Context(), w, http.StatusBadRequest, "invalid_request", "Invalid confirmation action")
