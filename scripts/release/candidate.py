@@ -193,12 +193,10 @@ def channel_artifact_plan(channel, run_id, attempt, artifacts):
     raise ValueError('unknown artifact channel: ' + channel)
 
 
-def verify(run_id, attempt, root, automatic=False, scope='all'):
+def verify(run_id, attempt, root, scope='all'):
     run = json_api(f'actions/runs/{run_id}/attempts/{attempt}')
     validate_run(run, run_id, attempt)
     artifacts = json_api(f'actions/runs/{run_id}/artifacts?per_page=100')['artifacts']
-    if automatic and not any(item['name'].startswith('release-candidate-') for item in artifacts):
-        return None
     artifact_names, only_names = channel_artifact_plan(scope, run_id, attempt, artifacts)
     for index, artifact_name in enumerate(artifact_names):
         artifact = select_named_artifact(artifacts, run, artifact_name)
@@ -428,7 +426,6 @@ def main():
     parser.add_argument('--directory', type=Path, required=True)
     parser.add_argument('--run-id', type=int)
     parser.add_argument('--attempt', type=int)
-    parser.add_argument('--automatic', action='store_true')
     parser.add_argument('--manifest-only', action='store_true')
     parser.add_argument('--tag')
     parser.add_argument('--source-sha')
@@ -457,10 +454,7 @@ def main():
     scope = 'manifest' if args.manifest_only else (args.channel if args.action == 'publish' else 'all')
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp) / 'candidate'
-        m = verify(args.run_id, args.attempt, root, args.automatic, scope=scope)
-        if m is None:
-            print('release-please-only run: no candidate')
-            return
+        m = verify(args.run_id, args.attempt, root, scope=scope)
         if args.action == 'publish':
             publish_selected(args.channel, m, root)
         else:

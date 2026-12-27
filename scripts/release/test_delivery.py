@@ -131,6 +131,27 @@ else:
                     self.assertNotIn(other, needs)
         self.assertFalse((WORKFLOW.parents[2] / 'scripts/release/delivery.py').exists())
 
+    def test_only_explicit_candidate_absence_skips_automatic_publication(self):
+        probe = step_script('verify', 'Check whether producer run certified a candidate')
+        script = 'gh() { echo "$REPLY"; return "$STATUS"; }\n' + probe
+        output = self.root / 'output'
+        for automatic, reply, status, expected in (
+                ('true', 'false', 0, 'false'), ('true', 'true', 0, 'true'),
+                ('true', '', 1, None), ('true', 'false', 1, None),
+                ('true', '', 0, None), ('true', 'unexpected', 0, None),
+                ('false', '', 1, 'true')):
+            with self.subTest(automatic=automatic, reply=reply, status=status):
+                output.write_text('')
+                env = dict(os.environ, AUTOMATIC=automatic, REPLY=reply, STATUS=str(status),
+                           GITHUB_REPOSITORY='HitKeep/hitkeep', SOURCE_RUN_ID='12',
+                           SOURCE_RUN_ATTEMPT='2', GITHUB_OUTPUT=str(output))
+                result = subprocess.run(['bash', '-c', script], cwd=self.root, env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode == 0, expected is not None, result.stderr)
+                self.assertEqual(output.read_text(), '' if expected is None else f'has_candidate={expected}\n')
+        verify = step_script('verify', 'Verify attested candidate manifest before publication')
+        self.assertIn('--manifest-only', verify)
+        self.assertNotIn('--automatic', verify, 'a discovered candidate disappearing must fail verification')
+
     def test_draft_candidate_resolver_has_push_access(self):
         release = WORKFLOW.with_name('release.yml').read_text()
         resolver = release.split('\n  resolve-candidate:\n', 1)[1].split('\n  build-release:\n', 1)[0]
