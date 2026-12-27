@@ -231,6 +231,6 @@ export class AskAIAnswer {
         for (const paragraph of Array.from(template.content.querySelectorAll('p'))) {
             if (!paragraph.textContent?.trim()) paragraph.remove();
         }
-        return template.innerHTML;
+        return template.content.textContent?.trim() ? template.innerHTML : '';
     }
 }

@@ -114,16 +114,18 @@ describe('AskAIAnswer charts', () => {
         const id = 'hitkeep_get_site_overview';
         const marker = `[Source: ${id}]`;
         const result: AskAIResponse = { run_id: '1', answer_markdown: marker, actions: [], citations: [{ tool_call_id: id, label: 'Overview' }], charts: [] };
-        fixture.componentRef.setInput('answer', result);
-        fixture.detectChanges();
-        expect(page.textContent).toContain(en.askAi.errors.request);
-        expect(page.textContent).toContain(en.askAi.tools.siteOverview);
+        for (const markdown of [marker, `- ${marker}`, `> ${marker}`, `## ${marker}`]) {
+            fixture.componentRef.setInput('answer', { ...result, answer_markdown: markdown });
+            fixture.detectChanges();
+            expect(page.querySelector('p[role="status"]')?.textContent).toContain(en.askAi.errors.request);
+            expect(page.textContent).toContain(en.askAi.tools.siteOverview);
+        }
 
         TestBed.inject(TranslocoService).setActiveLang('de');
         fixture.detectChanges();
         expect(page.textContent).toContain(de.askAi.errors.request);
 
-        fixture.componentRef.setInput('answer', { ...result, answer_markdown: `30 ${marker}` });
+        fixture.componentRef.setInput('answer', { ...result, answer_markdown: `- 30 ${marker}` });
         fixture.detectChanges();
         expect(page.textContent).toContain('30');
         expect(page.textContent).not.toContain(de.askAi.errors.request);
