@@ -771,6 +771,42 @@ func TestHandleGetIngestStatsAggregatesTenantStores(t *testing.T) {
 	}
 }
 
+func TestBackupTargetsForAdministration(t *testing.T) {
+	t.Parallel()
+	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)
+	for _, tc := range []struct{ raw, display string }{
+		{"s3://example.invalid/recovery", "s3://example.invalid/recovery"},
+		{"s3://hidden-user:hidden-value@example.invalid/recovery?hidden=query#hidden-fragment", "s3://example.invalid/recovery"},
+		{"s3://example.invalid/%zz?hidden=query", "[redacted]"},
+		{"/srv/backups/daily archives", "/srv/backups/daily archives"},
+	} {
+		h.ctx.Config.BackupPath = tc.raw
+		h.ctx.BackupStatus.SetConfig(true, tc.raw, 15, 4)
+		for _, endpoint := range []struct {
+			path    string
+			handler http.HandlerFunc
+			field   string
+		}{
+			{"/api/admin/system/storage", h.handleGetStorage(), "backup_path"},
+			{"/api/admin/system/backups", h.handleGetBackups(), "config_path"},
+		} {
+			req := withAdminTestUser(httptest.NewRequest(http.MethodGet, endpoint.path, nil), ownerID)
+			w := httptest.NewRecorder()
+			endpoint.handler.ServeHTTP(w, req)
+			if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "hidden") {
+				t.Fatalf("%s returned an unexpected status or exposed private URL fields", endpoint.path)
+			}
+			var result map[string]any
+			if err := json.UnmarshalRead(w.Body, &result); err != nil || result[endpoint.field] != tc.display {
+				t.Fatalf("%s did not preserve the safe destination", endpoint.path)
+			}
+		}
+		if h.ctx.Config.BackupPath != tc.raw || h.ctx.BackupStatus.Status().ConfigPath != tc.raw {
+			t.Fatal("display redaction changed the configured backup destination")
+		}
+	}
+}
+
 func TestHandleGetBackups(t *testing.T) {
 	t.Parallel()
 	h, _, _, ownerID, _, _ := setupSystemTestEnv(t)

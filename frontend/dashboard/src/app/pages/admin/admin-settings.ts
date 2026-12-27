@@ -183,6 +183,16 @@ export class AdminSettings implements OnInit {
     protected systemStorage = signal<SystemStorage | null>(null);
     protected systemIngest = signal<SystemIngestStats | null>(null);
     protected systemBackups = signal<SystemBackupStatus | null>(null);
+    protected readonly backupBadge = computed(() => {
+        const backup = this.systemBackups();
+        if (!backup) return null;
+        const freshness = backup.freshness ?? 'unknown';
+        // A later failure leaves the previous snapshot current. A successful retry clears last_error but retains the failure counter.
+        if (backup.enabled && backup.last_error && (freshness === 'current' || freshness === 'pending')) {
+            return { key: 'admin.system.backups.backupFailed', status: 'failed' };
+        }
+        return { key: 'admin.system.backups.freshness.' + freshness, status: freshness };
+    });
     protected systemDatabase = signal<SystemDatabaseStatus | null>(null);
     protected systemSpam = signal<SystemSpamStatus | null>(null);
     protected systemImportCleanup = signal<SystemImportStageCleanupStatus | null>(null);

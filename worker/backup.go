@@ -70,9 +70,9 @@ func (w *BackupWorker) Start(ctx context.Context) {
 	}
 
 	if IsS3ArchivePath(w.backupPath) {
-		hklog.LoggerFromContext(ctx).Info("S3 backup enabled", "path", w.backupPath, "interval_min", w.intervalMin, "retention", w.retentionCount)
+		hklog.LoggerFromContext(ctx).Info("S3 backup enabled", "interval_min", w.intervalMin, "retention", w.retentionCount)
 	} else {
-		hklog.LoggerFromContext(ctx).Info("Local backup enabled", "path", w.backupPath, "interval_min", w.intervalMin, "retention", w.retentionCount)
+		hklog.LoggerFromContext(ctx).Info("Local backup enabled", "interval_min", w.intervalMin, "retention", w.retentionCount)
 	}
 	if w.status != nil {
 		w.status.SetNextBackup(time.Now().UTC().Add(30 * time.Second))

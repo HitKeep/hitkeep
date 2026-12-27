@@ -407,7 +407,7 @@ func (h *handler) handleGetStorage() http.HandlerFunc {
 		storage := api.SystemStorage{
 			SharedDBPath: cfg.DBPath,
 			DataPath:     cfg.DataPath,
-			BackupPath:   cfg.BackupPath,
+			BackupPath:   config.BackupPathForDisplay(cfg.BackupPath),
 		}
 
 		if fi, err := os.Stat(cfg.DBPath); err == nil {
@@ -483,6 +483,7 @@ func (h *handler) handleGetBackups() http.HandlerFunc {
 		status := api.SystemBackupStatus{Freshness: "unknown"}
 		if h.ctx.BackupStatus != nil {
 			status = h.ctx.BackupStatus.Status()
+			status.ConfigPath = config.BackupPathForDisplay(status.ConfigPath)
 		}
 
 		shared.WriteJSON(r.Context(), w, http.StatusOK, status)

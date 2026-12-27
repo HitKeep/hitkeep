@@ -110,6 +110,14 @@ func (h *handler) handleGetSystemReport() http.HandlerFunc {
 			if backup.LastBackup != nil {
 				writeLine("- Last completed backup: %s", backup.LastBackup.UTC().Format(time.RFC3339))
 			}
+			if backup.LastFailedAt != nil {
+				writeLine("- Last failed backup attempt: %s", backup.LastFailedAt.UTC().Format(time.RFC3339))
+				if backup.LastError != "" {
+					writeLine("- Latest backup attempt: failed")
+				} else if backup.LastBackup != nil {
+					writeLine("- Latest backup attempt: completed")
+				}
+			}
 			writeLine("- Failed attempts since process start: %d", backup.RecentFailures)
 		}
 		writeLine("")

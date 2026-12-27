@@ -698,8 +698,9 @@
                             [refreshLabel]="'admin.system.console.refreshCard' | transloco"
                             (refreshClicked)="loadSystemBackups()"
                         >
-                            @if (systemBackups(); as backups) {
-                            <p-tag system-status-card-status [value]="'admin.system.backups.freshness.' + backups.freshness | transloco" [severity]="statusSeverity(backups.freshness)" />
+                            @if (backupBadge(); as badge) {
+                            <p-tag system-status-card-status class="min-w-0 max-w-full wrap-anywhere" [value]="badge.key | transloco" [severity]="statusSeverity(badge.status)" />
+                            } @if (systemBackups(); as backups) {
                             <dl class="admin-definition-list">
                                 <div>
                                     <dt>{{ "admin.system.backups.enabled" | transloco }}</dt>
@@ -725,13 +726,19 @@
                                         } @else { - }
                                     </dd>
                                 </div>
+                                @if (backups.last_failed_at) {
+                                <div>
+                                    <dt>{{ "admin.system.backups.lastFailed" | transloco }}</dt>
+                                    <dd><app-relative-date-time [value]="backups.last_failed_at" /></dd>
+                                </div>
+                                }
                                 <div>
                                     <dt>{{ "admin.system.backups.recentFailures" | transloco }}</dt>
                                     <dd>{{ backups.recent_failures | number }}</dd>
                                 </div>
                             </dl>
                             @if (backups.last_error) {
-                            <p-message severity="error" styleClass="w-full mt-3" [text]="backups.last_error" />
+                            <p-message severity="error" styleClass="w-full mt-3"><span class="min-w-0 wrap-anywhere">{{ backups.last_error }}</span></p-message>
                             } } @else if (isLoadingBackups()) {
                             <div class="admin-loading"><i class="pi pi-spin pi-spinner" aria-hidden="true"></i>{{ "common.loading" | transloco }}</div>
                             } @else {

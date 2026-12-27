@@ -468,6 +468,14 @@ func (c *Config) LogValue() slog.Value {
 	return slog.GroupValue(attrs...)
 }
 
+// BackupPathForDisplay removes private URL fields without escaping local paths.
+func BackupPathForDisplay(value string) string {
+	if !strings.Contains(value, "://") {
+		return value
+	}
+	return redactURLForLog(strings.TrimSpace(value))
+}
+
 func redactURLForLog(value string) string {
 	if strings.TrimSpace(value) == "" {
 		return ""

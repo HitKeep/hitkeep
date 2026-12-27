@@ -3389,7 +3389,7 @@
                 "title": "Back-ups",
                 "configPath": "Pad / doel",
                 "enabled": "Ingeschakeld",
-                "disabled": "Gehandicapt",
+                "disabled": "Uitgeschakeld",
                 "interval": "Interval",
                 "retention": "Behoud",
                 "lastBackup": "Laatste back-up",
@@ -3398,7 +3398,7 @@
                 "lastError": "Laatste fout",
                 "recentFailures": "Fouten sinds de start",
                 "freshness": {
-                    "disabled": "Gehandicapt",
+                    "disabled": "Uitgeschakeld",
                     "unknown": "Niet beschikbaar",
                     "pending": "Wachten op de eerste back-up",
                     "current": "Actueel",

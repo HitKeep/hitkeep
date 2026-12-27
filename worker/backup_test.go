@@ -44,6 +44,23 @@ func TestBackupErrorKindUsesStableCategories(t *testing.T) {
 	}
 }
 
+func TestBackupStartupLogOmitsPrivateURLFields(t *testing.T) {
+	t.Parallel()
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	ctx, cancel := context.WithCancel(hklog.WithLogger(t.Context(), logger))
+	cancel()
+	target := "s3://hidden-user:hidden-value@example.invalid/recovery?hidden=query#hidden-fragment"
+	w := NewBackupWorker(nil, t.TempDir(), target, 15, 4, nil, nil)
+	w.Start(ctx)
+	if !strings.Contains(logs.String(), "S3 backup enabled") || strings.Contains(logs.String(), "hidden") {
+		t.Fatal("expected a safe backup startup message")
+	}
+	if w.backupPath != target {
+		t.Fatal("logging changed the configured backup destination")
+	}
+}
+
 func TestBackupFailureLogDoesNotIncludeRawError(t *testing.T) {
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
