@@ -36,7 +36,15 @@
     </ng-template>
 
     <ng-template pTemplate="content">
-        <div #transcriptScroll class="ai-scroll" [attr.aria-busy]="isLoading()" (scroll)="onTranscriptScroll($event)">
+        <div
+            #transcriptScroll
+            class="ai-scroll"
+            [attr.role]="hasTranscript() ? 'region' : null"
+            [attr.aria-label]="hasTranscript() ? ('askAi.conversation' | transloco) : null"
+            [attr.tabindex]="hasTranscript() ? 0 : null"
+            [attr.aria-busy]="isLoading()"
+            (scroll)="onTranscriptScroll($event)"
+        >
             @if (selfHostedBudgetExhausted()) {
             <section class="ai-budget-help" [attr.aria-label]="'askAi.budget.title' | transloco">
                 <div class="ai-budget-help-title">
@@ -58,7 +66,7 @@
                 </div>
             </section>
             } @else if (!status()?.available) { <p-message severity="warn" styleClass="w-full" [text]="statusLabelKey() | transloco" /> } @if (hasTranscript()) {
-            <section class="ai-thread" [attr.aria-label]="'askAi.conversation' | transloco">
+            <div class="ai-thread">
                 @for (turn of previousTurns(); track turnTrack(turn)) {
                 <article class="ai-message ai-message--user" [attr.aria-label]="'askAi.questionLabel' | transloco">
                     <div class="ai-bubble ai-bubble--user"><p>{{ turn.user }}</p></div>
@@ -87,7 +95,7 @@
                 } @if (response() || partialAnswer().trim()) {
                 <app-ask-ai-answer [answer]="response()" [partialMarkdown]="partialAnswer()" [loading]="isLoading()" [runningActionKey]="runningActionKey()" (actionRequested)="runAction($event)" />
                 }
-            </section>
+            </div>
             } @else if (status()?.available) {
             <div class="ai-empty">
                 <span class="ai-mark ai-mark--empty" aria-hidden="true"><i class="pi pi-sparkles"></i></span>

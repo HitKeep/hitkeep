@@ -211,6 +211,17 @@ describe('AskAIControl charts', () => {
         expect(navigate).toHaveBeenCalledWith('/admin/team/overview');
     });
 
+    it('keeps a long follow-up scrollable after the composer reaches its height limit', async () => {
+        await fixture.whenStable();
+        const prompt = document.querySelector<HTMLTextAreaElement>('textarea[name="ask-ai-panel-query"]')!;
+        prompt.value = 'Line\n'.repeat(32);
+        prompt.dispatchEvent(new Event('input', { bubbles: true }));
+        fixture.detectChanges();
+
+        expect(prompt.scrollHeight).toBeGreaterThan(prompt.clientHeight);
+        expect(getComputedStyle(prompt).overflowY).toBe('auto');
+    });
+
     it('keeps an oversized question editable and submits the corrected UTF-8 boundary only once', async () => {
         const stream = vi.spyOn(TestBed.inject(AskAIService), 'askStream');
         await fixture.whenStable();
@@ -332,6 +343,23 @@ describe('AskAIControl charts', () => {
         takeout.download.complete();
 
         expect(component.runningActionKey()).toBe('');
+    });
+
+    it('lets keyboard users focus the conversation scroller without adding a stop to the empty drawer', async () => {
+        await fixture.whenStable();
+        const scroller = document.querySelector<HTMLElement>('.ask-ai-drawer .ai-scroll')!;
+        expect(scroller.getAttribute('role')).toBe('region');
+        expect(scroller.getAttribute('aria-label')).toBe('Conversation');
+        expect(scroller.tabIndex).toBe(0);
+        scroller.focus();
+        expect(document.activeElement).toBe(scroller);
+
+        component.response.set(null);
+        fixture.detectChanges();
+        expect(scroller.querySelector('.ai-empty')).toBeTruthy();
+        expect(scroller.hasAttribute('tabindex')).toBe(false);
+        expect(scroller.hasAttribute('aria-label')).toBe(false);
+        expect(scroller.hasAttribute('role')).toBe(false);
     });
 
     it('keeps a failed read separate from the dated source for the chart', async () => {

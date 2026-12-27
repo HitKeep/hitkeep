@@ -189,11 +189,16 @@
 }
 
 .ai-caret {
-    animation: ai-caret-blink 1s step-end infinite;
     background: currentColor;
     display: inline-block;
     height: 1em;
     width: 0.1rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .ai-caret {
+        animation: ai-caret-blink 1s step-end infinite;
+    }
 }
 
 @keyframes ai-caret-blink {

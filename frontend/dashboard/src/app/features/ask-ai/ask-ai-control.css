@@ -131,6 +131,11 @@
     padding: 1.25rem max(1rem, calc((100% - 42rem) / 2)) 1.5rem;
 }
 
+.ai-scroll:focus-visible {
+    outline: 2px solid var(--p-primary-color);
+    outline-offset: -2px;
+}
+
 .ai-thread {
     display: grid;
     gap: 0.55rem;
@@ -318,7 +323,8 @@
     max-height: 9rem;
     min-height: 2.25rem;
     min-width: 0;
-    overflow: auto;
+    /* pTextarea sets inline overflow to hidden even when CSS caps the height. */
+    overflow-y: auto !important;
     padding: 0.45rem 0.35rem;
     resize: none;
 }
