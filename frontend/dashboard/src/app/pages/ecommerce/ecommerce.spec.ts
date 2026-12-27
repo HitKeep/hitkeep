@@ -9,6 +9,7 @@ import { provideRouter } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { TRANSLOCO_LOCALE_CONFIG, TRANSLOCO_LOCALE_LANG_MAPPING, TranslocoLocaleService } from '@jsverse/transloco-locale';
 import { EcommercePage } from './ecommerce';
+import { formatCompactComparisonPeriod } from '@core/analytics/comparison-period';
 import { SiteService } from '@features/sites/services/site.service';
 import { AnalyticsService } from '@core/services/analytics.service';
 import { SeriesChart } from '@features/analytics/components/series-chart';
@@ -143,6 +144,8 @@ describe('EcommercePage', () => {
                         en: {
                             nav: { ecommerce: 'Ecommerce' },
                             common: {
+                                report: en.common.report,
+                                seriesLoadFailed: en.common.seriesLoadFailed,
                                 loadingSiteData: 'Loading site data...',
                                 noSiteSelected: 'No site selected',
                                 filters: { dimensions: { utm_source: 'UTM source' }, operators: { eq: 'is' }, ruleLabel: '{{dimension}} {{operator}} {{value}}' },
@@ -150,6 +153,7 @@ describe('EcommercePage', () => {
                                 selectDateRange: 'Select date range',
                                 searchPlaceholder: 'Search...',
                                 actions: {
+                                    retry: en.common.actions.retry,
                                     apply: 'Apply',
                                     cancel: 'Cancel',
                                     clearAll: 'Clear all',
@@ -351,6 +355,34 @@ describe('EcommercePage', () => {
 
     it('skips the setup-state lookup while the selected range has revenue', () => {
         httpMock.expectNone('/api/sites/site-1/setup-state');
+    });
+
+    it('labels retained results on refresh failure and retries a failed site switch without showing zero sales', () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const page = fixture.nativeElement as HTMLElement;
+        const period = formatCompactComparisonPeriod(fixture.componentInstance['loadedPeriod']()!, 'en-US');
+        const failure = throwError(() => new HttpErrorResponse({ status: 503 }));
+        analyticsServiceMock.getEcommerceSummary.mockReturnValueOnce(failure).mockReturnValueOnce(failure);
+        realtimeRefresh?.();
+        fixture.detectChanges();
+        expect(page.querySelector('app-chart-load-error')?.textContent).toContain(period);
+        expect(page.querySelector('app-kpi-card')).not.toBeNull();
+
+        flushAnnotations(httpMock);
+        const sites = TestBed.inject(SiteService);
+        sites.activeSite.set({ ...sites.activeSite()!, id: 'site-2', domain: 'second.test' });
+        fixture.detectChanges();
+        log.mockRestore();
+        const error = page.querySelector('app-chart-load-error')!;
+        expect(error.textContent).toContain(en.common.seriesLoadFailed);
+        expect(page.querySelector('app-kpi-card, app-series-chart, app-table, app-setup-callout')).toBeNull();
+        expect(page.querySelector('app-report-filter-toolbar')).not.toBeNull();
+
+        error.querySelector('button')!.click();
+        fixture.detectChanges();
+        expect(analyticsServiceMock.getEcommerceSummary).toHaveBeenLastCalledWith('site-2', expect.any(String), expect.any(String), [], undefined, undefined);
+        expect(page.querySelector('app-chart-load-error')).toBeNull();
+        expect(page.querySelector('app-kpi-card')).not.toBeNull();
     });
 
     it('renders revenue-focused ecommerce analytics', () => {

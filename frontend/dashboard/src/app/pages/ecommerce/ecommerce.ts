@@ -1,4 +1,6 @@
-import { isIntradayPeriod } from '@core/analytics/comparison-period';
+import { formatCompactComparisonPeriod, isIntradayPeriod } from '@core/analytics/comparison-period';
+import { localeForLanguage } from '@core/i18n/duration-format';
+import { ChartLoadError } from '@features/analytics/components/chart-load-error';
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
 import { injectRouteFilters } from '@core/analytics/route-filters';
 import type { FilterRule } from '@core/analytics/filter-rules';
@@ -62,6 +64,7 @@ type DataLoadMode = 'blocking' | 'background';
         CardModule,
         MessageModule,
         ChartToggle,
+        ChartLoadError,
         AppTable,
         AppTableCell,
         TabsModule,
@@ -112,7 +115,11 @@ export class EcommercePage {
     protected readonly sourceRowActive = (source: EcommerceSourceStat) => this.isSourceFilterActive(source);
     protected readonly filterStats = signal<SiteStats | null>(null);
     protected readonly isLoading = signal(false);
-    protected readonly mixedCurrency = signal(false);
+    protected readonly reportError = signal<'mixedCurrency' | 'load' | null>(null);
+    protected readonly retainedPeriod = computed(() => {
+        const period = this.loadedPeriod();
+        return period && formatCompactComparisonPeriod(period, localeForLanguage(this.activeLanguage()));
+    });
     protected readonly kpiUpdateKey = signal(0);
     private requestSequence = 0;
 
@@ -349,7 +356,7 @@ export class EcommercePage {
             if (!ready || previousSiteId !== site?.id) {
                 previousSiteId = site?.id;
                 this.loadedPeriod.set(null);
-                this.mixedCurrency.set(false);
+                this.reportError.set(null);
                 this.summary.set(null);
                 this.series.set([]);
                 this.products.set([]);
@@ -490,7 +497,7 @@ export class EcommercePage {
     protected readonly transactionFormats = ['csv', 'tsv', 'csv.gz'] as const;
     protected readonly exporting = signal(false);
     protected readonly exportState = signal<ExportStatusState>('idle');
-    protected readonly canExportTransactions = computed(() => !this.share.isShareMode() && !this.embed.isEmbedMode() && !!this.summary() && !this.mixedCurrency());
+    protected readonly canExportTransactions = computed(() => !this.share.isShareMode() && !this.embed.isEmbedMode() && !!this.summary() && this.reportError() !== 'mixedCurrency');
 
     protected exportTransactions(format: TakeoutExportFormat): void {
         const site = this.siteService.activeSite();
@@ -531,7 +538,7 @@ export class EcommercePage {
             .subscribe({
                 next: ({ summary, series, products, sources, stats }) => {
                     if (sequence !== this.requestSequence) return;
-                    this.mixedCurrency.set(false);
+                    this.reportError.set(null);
                     this.loadedPeriod.set({ from, to });
                     this.summary.set(summary);
                     this.series.set(series);
@@ -551,9 +558,10 @@ export class EcommercePage {
                         this.filterStats.set(null);
                     }
                     if (error instanceof HttpErrorResponse && error.status === 422) {
-                        this.mixedCurrency.set(true);
+                        this.reportError.set('mixedCurrency');
                         return;
                     }
+                    this.reportError.set('load');
                     console.error(error);
                 }
             });

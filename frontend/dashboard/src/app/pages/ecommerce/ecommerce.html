@@ -22,9 +22,7 @@
         <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
         <span>{{ "common.loadingSiteData" | transloco }}</span>
     </div>
-    } @else if (mixedCurrency()) {
-    <p-message severity="warn" role="alert" data-testid="ecommerce-mixed-currency">{{ 'ecommerce.mixedCurrency' | transloco }}</p-message>
-    } @else if (needsSetup()) {
+    } @else if (!reportError() && needsSetup()) {
     <app-setup-callout
         testId="ecommerce-setup-callout"
         icon="pi pi-shopping-bag"
@@ -34,7 +32,11 @@
         [docsUrl]="ecommerceDocsUrl"
         [agentPrompt]="siteService.activeSite()?.domain ? ('ecommerce.setup.agentPrompt' | transloco: { domain: siteService.activeSite()!.domain, docsUrl: ecommerceDocsUrl }) : null"
     />
-    } @else if (siteService.activeSite()) {
+    } @else if (siteService.activeSite()) { @if (reportError() === 'mixedCurrency') {
+    <p-message severity="warn" role="alert" data-testid="ecommerce-mixed-currency">{{ 'ecommerce.mixedCurrency' | transloco }}</p-message>
+    } @else if (reportError()) {
+    <app-chart-load-error [retainedPeriod]="retainedPeriod()" [loading]="isLoading()" (retry)="refreshData()" />
+    } @if (!reportError() || summary()) {
     <div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-3">
         @for (card of kpiCards(); track card.label) {
         <app-kpi-card [label]="card.label" [description]="card.description ?? ''" [value]="card.value" [loading]="card.loading" [updateKey]="card.updateKey ?? 0" [valueClass]="card.valueClass ?? ''" [format]="card.format" [suffix]="card.suffix" />
@@ -71,9 +73,11 @@
             />
         </p-card>
     </div>
+    }
 
     <app-report-filter-toolbar [filters]="routeFilters" [window]="reportRange.window()" class="hk-report-filter-bar mb-6" [chips]="filterChips()" (clearAll)="clearAllFilters()" />
 
+    @if (!reportError() || summary()) {
     <app-metric-card-group class="mb-6" layoutKey="ecommerce" [tabs]="metricCardTabs()" (rowClicked)="onMetricCardClick($event)" />
 
     <div>
@@ -176,7 +180,7 @@
             </p-tabs>
         </p-card>
     </div>
-    } @else {
+    } } @else {
     <app-no-site-selected icon="pi pi-shopping-bag" descriptionKey="ecommerce.noSiteDescription" />
     }
 </div>
