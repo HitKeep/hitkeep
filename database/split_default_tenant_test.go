@@ -846,6 +846,14 @@ func TestTenantStoreManagerUsesOneAttachedDataPlane(t *testing.T) {
 	if got := querySetting(t, otherStore, "TimeZone"); got != "UTC" {
 		t.Fatalf("attached time zone = %q", got)
 	}
+	for _, db := range []*Store{defaultStore, otherStore} {
+		for _, extension := range duckDBCoreExtensions {
+			var loaded bool
+			if err := db.DB().QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM duckdb_extensions() WHERE extension_name = ? AND loaded)", extension).Scan(&loaded); err != nil || !loaded {
+				t.Fatalf("live tenant lost its bundled %s extension: %v", extension, err)
+			}
+		}
+	}
 	otherSite := *defaultSite
 	otherSite.ID = uuid.New()
 	otherSite.Domain = "attached-other.test"

@@ -51,6 +51,7 @@ type Store struct {
 	recoveredOnConnect              bool
 	preserveMigrationGuardOnConnect bool
 	skipCheckpointOnClose           bool
+	localMaintenance                bool
 	closeMu                         sync.Mutex
 	closed                          bool
 	analyticsMu                     sync.Mutex
@@ -493,6 +494,9 @@ func (s *Store) initInstance(execer driver.ExecerContext) error {
 		if _, err := execer.ExecContext(context.Background(), fmt.Sprintf("SET threads=%d;", s.threads), nil); err != nil {
 			return fmt.Errorf("set database threads %d: %w", s.threads, err)
 		}
+	}
+	if s.localMaintenance {
+		return restrictExtensionLoading(context.Background(), execer)
 	}
 	return initializeCoreExtensions(context.Background(), execer)
 }

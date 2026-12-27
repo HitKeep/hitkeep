@@ -786,6 +786,9 @@ func (m *TenantStoreManager) openTenantStore(ctx context.Context, tenantID uuid.
 			return nil, err
 		}
 		standalone := NewStore(dbPath, storeOptions...)
+		// This connection only migrates the local file. The attached store
+		// uses the signed extensions already loaded by the shared root.
+		standalone.localMaintenance = true
 		if err := standalone.Connect(); err != nil {
 			return nil, fmt.Errorf("could not connect to tenant database %s: %w", dbPath, err)
 		}
