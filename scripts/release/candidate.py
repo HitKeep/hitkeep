@@ -436,6 +436,9 @@ def main():
             parser.error('public requires --tag and --source-sha')
         args.directory.mkdir(parents=True, exist_ok=True)
         manifest = public_candidate(args.tag, args.source_sha, args.directory)
+        if 'EXPECTED_CANDIDATE_SHA256' in os.environ:
+            require_matching(hashlib.sha256((args.directory / 'release-candidate.json').read_bytes()).hexdigest(),
+                             os.environ['EXPECTED_CANDIDATE_SHA256'], 'original release candidate')
         digests = {item['name']: item['sha256'] for item in manifest['artifacts']}
         fields = {'tag': manifest['tag'], 'source_sha': manifest['source_commit'],
                   'configuration_sha256': digests['hitkeep-configuration.json'],
@@ -464,6 +467,7 @@ def main():
             if os.environ.get('GITHUB_OUTPUT'):
                 with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
                     output.write(f"ready=true\ntag={m['tag']}\nsource_sha={m['source_commit']}\n")
+                    output.write(f"candidate_sha256={hashlib.sha256((root / 'release-candidate.json').read_bytes()).hexdigest()}\n")
 
 
 if __name__ == '__main__':
