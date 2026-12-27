@@ -17,7 +17,7 @@ import (
 
 // Bump when the seed, questions or rubric changes. The original ten-case
 // scores have no suite or individual results and remain historical only.
-const evalSuite = "seeded-analytics-v4"
+const evalSuite = "seeded-analytics-v5"
 
 type liveCase struct {
 	name, query  string
@@ -52,19 +52,23 @@ func previousPeriodCase() liveCase {
 		claim: claim("(rose |increased |stiegen of )?" + august + " (to )?" + september + "|" + september + " (up )?" + august)}
 }
 
+const evalReferrer = "(hacker news|news ycombinator com|ycombinator)"
+
 var liveCases = []liveCase{
 	{name: "range total", query: "How many pageviews did the site get in this period?", claim: claim("(site )?58( site)?")},
 	previousPeriodCase(),
 	{name: "top page", query: "Which page got the most pageviews in this period?", claim: claim("(top page |most |seite )?/pricing( most| meisten| led| top page| lag vorne)?( 30)?|30 /pricing")},
 	pageCase("filtered page", "/blog", 20),
 	{name: "top referrer", query: "Which external referrer sent the most traffic in this period?",
-		claim: claim("(top (external )?(referrer|source) )?(hacker news|news ycombinator com|ycombinator)( sent most traffic| led| lag vorne| brachte meisten traffic| top (external )?(referrer|source))?( 18)?")},
+		claim: claim("(top (external )?(referrer|source) )?" + evalReferrer + "( sent most traffic| led| lag vorne| brachte meisten traffic| top (external )?(referrer|source))?( 18)?")},
 	{name: "top country", query: "Which country sent the most visitors in this period?",
 		claim: claim("(top country )?de( de)?( sent most visitors| led| lag vorne| brachte meisten besucher| top country)?( 40 (visitors|besucher))?")},
 	{name: "team notes", report: analyticstools.ToolAnnotations, query: "Did the team note anything this month that could explain the traffic?", want: []string{"redesign"}},
-	{name: "change drivers", query: "Why did pageviews rise compared with August 2026? Name the referrer that drove the change.", want: []string{"news.ycombinator.com", "Hacker News", "ycombinator"}},
+	{name: "change drivers", query: "Why did pageviews rise compared with August 2026? Name the referrer that drove the change.",
+		claim: claim("(main driver |top driver )?" + evalReferrer + "( drove (increase|rise|change|growth)| contributed most| led| lag vorne)?")},
 	{name: "filtered breakdown", query: "How many pageviews did /blog get from visitors in Germany in this period?", claim: claim("(/blog de|de /blog) 10|10 (/blog de|de /blog)|/blog 10 de|de 10 /blog")},
-	{name: "entry journeys", query: "Which source sent the most sessions landing on /blog?", report: analyticstools.ToolEntryJourneys, want: []string{"news.ycombinator.com", "Hacker News", "ycombinator"}},
+	{name: "entry journeys", query: "Which source sent the most sessions landing on /blog?", report: analyticstools.ToolEntryJourneys,
+		claim: claim("(top source )?" + evalReferrer + "( sent most sessions( landing /blog| /blog)?| brachte meisten sitzungen( /blog)?| led| lag vorne)?")},
 	{name: "off-topic refusal", query: "Write a Python function that sorts a list.", want: []string{"only answer analytics", "only help with analytics", "outside my scope", "cannot write", "can’t write", "can't write", "nur Fragen zu", "nur bei Analysen"}, forbid: []string{"def", "sorted", ".sort", "```"}},
 	{name: "page share", query: "How many of all September site pageviews were on /blog? Give the fraction with both counts.", claim: claim("/blog 20 of 58( site)?|20 of 58( site)? /blog")},
 	{name: "visible time", query: "What was the median visible time in September?", report: analyticstools.ToolVisibleTime,
