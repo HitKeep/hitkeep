@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.22.2 (2026-12-27)
+
+## What's Changed
+* fix: honor tracker opt-outs, preserve dashboard edits and count orders correctly by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/554
+* ci: surface failed release candidate lookup and verification by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/556
+
+
+**Full Changelog**: https://github.com/HitKeep/hitkeep/compare/v2.22.1...v2.22.2
+
 ## 2.22.1 (2026-12-26)
 
 ## What's Changed
