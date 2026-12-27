@@ -14,6 +14,15 @@ async function login(page, returnPath = "/dashboard") {
     await page.waitForURL((url) => !url.pathname.includes("/login"), { timeout: 15_000 });
 }
 
+async function overrideBootstrap(page, update) {
+    await page.route("**/api/user/bootstrap", async (route) => {
+        const response = await route.fetch();
+        const data = await response.json();
+        update(data);
+        await route.fulfill({ response, json: data });
+    });
+}
+
 async function expectAuthPage(page, title) {
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
 }
@@ -23,5 +32,6 @@ module.exports = {
     E2E_PASSWORD,
     E2E_SHARE_TOKEN,
     expectAuthPage,
-    login
+    login,
+    overrideBootstrap
 };

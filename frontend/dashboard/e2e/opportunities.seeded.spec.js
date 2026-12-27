@@ -1,5 +1,5 @@
 const { test, expect } = require("playwright/test");
-const { login } = require("./support/auth");
+const { login, overrideBootstrap } = require("./support/auth");
 
 const PRIMARY_SEEDED_SITE_DOMAIN = "acme-analytics.io";
 
@@ -233,19 +233,12 @@ test("opportunities inbox supports localized read and manage workflow", async ({
 
 test("opportunities inbox renders the same keyed recommendation in German", async ({ page }) => {
     await stubOpportunitiesApis(page);
+    await overrideBootstrap(page, (data) => (data.preferences.default_locale = "de"));
     await login(page, "/opportunities");
-    const originalLocale = await currentLocale(page);
 
-    try {
-        await setLocale(page, "de");
-        await page.goto("/opportunities", { waitUntil: "domcontentloaded" });
-
-        await expect(page.getByLabel("Opportunity-Inbox").getByRole("button", { name: "Checkout-Erfassung prüfen" })).toBeVisible();
-        await expect(page.getByLabel("Opportunity-Inbox").getByText("Das Verhältnis von Bestellungen zu Starts liegt bei 42%")).toBeVisible();
-        await expect(page.getByText("API should not render me")).toHaveCount(0);
-    } finally {
-        await setLocale(page, originalLocale);
-    }
+    await expect(page.getByLabel("Opportunity-Inbox").getByRole("button", { name: "Checkout-Erfassung prüfen" })).toBeVisible();
+    await expect(page.getByLabel("Opportunity-Inbox").getByText("Das Verhältnis von Bestellungen zu Starts liegt bei 42%")).toBeVisible();
+    await expect(page.getByText("API should not render me")).toHaveCount(0);
 });
 
 test("opportunities inbox renders checkout geo and network evidence", async ({ page }) => {
@@ -334,24 +327,4 @@ async function stubOpportunitiesApis(page, { initial = baseOpportunity, generate
         }
         await route.fallback();
     });
-}
-
-async function setLocale(page, locale) {
-    const response = await page.request.put("/api/user/preferences", {
-        headers: originHeaders(page),
-        data: { default_locale: locale }
-    });
-    const body = await response.text();
-    expect(response.ok(), `set locale returned ${response.status()}: ${body}`).toBeTruthy();
-}
-
-async function currentLocale(page) {
-    const response = await page.request.get("/api/user/preferences");
-    const body = await response.text();
-    expect(response.ok(), `get locale returned ${response.status()}: ${body}`).toBeTruthy();
-    return JSON.parse(body).default_locale || "en";
-}
-
-function originHeaders(page) {
-    return { Origin: new URL(page.url()).origin };
 }

@@ -1,6 +1,7 @@
 <p-dialog
     #dialog
     [header]="title()"
+    [footerTemplate]="hasFooter() ? actions : undefined"
     [visible]="visible()"
     [focusOnShow]="false"
     (onShow)="focusOnOpen(dialog)"
@@ -20,8 +21,7 @@
         <ng-content />
     </div>
 
-    @if (hasFooter()) {
-    <ng-template pTemplate="footer">
+    <ng-template #actions>
         <div class="dialog-shell-footer">
             @if (showSecondary() && secondaryLabel()) {
             <p-button [label]="secondaryLabel()" [outlined]="true" severity="secondary" [type]="'button'" [disabled]="busy()" (onClick)="onSecondaryAction()" />
@@ -30,5 +30,4 @@
             }
         </div>
     </ng-template>
-    }
 </p-dialog>
