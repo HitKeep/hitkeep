@@ -59,6 +59,29 @@ func TestPublicAgentSetup(t *testing.T) {
 	}
 }
 
+func TestCloudflareWorkerSetupUsesInstalledCLIOnlyOnHTTPSOrigins(t *testing.T) {
+	const path = "/agent-setup/prompt.md?site=shop.example&integration=cloudflare-worker"
+	s := newDiscoveryServer()
+	s.conf.PublicURL = "https://self.example:8443/"
+	rec := discoveryRequest(s, "GET", path)
+	body := rec.Body.String()
+	for _, want := range []string{"npm install @hitkeep/cloudflare-worker@0.1.0-beta.5", "node node_modules/@hitkeep/cloudflare-worker/dist/cli.js init --url https://self.example:8443\n", "--dry-run", "--pages --project", "waitUntil"} {
+		if rec.Code != http.StatusOK || !strings.Contains(body, want) {
+			t.Errorf("status %d, missing %q", rec.Code, want)
+		}
+	}
+	if strings.Contains(body, "npx @hitkeep/cloudflare-worker") {
+		t.Fatal("the installed beta.5 CLI can exit silently through a symlink")
+	}
+
+	s.conf.PublicURL = "http://localhost:8181"
+	rec = discoveryRequest(s, "GET", path)
+	body = rec.Body.String()
+	if rec.Code != http.StatusOK || strings.Contains(body, " init --url") || !strings.Contains(body, "manual guide") || !strings.Contains(body, "as http://localhost:8181") {
+		t.Errorf("HTTP setup must keep the endpoint and require manual configuration, status %d", rec.Code)
+	}
+}
+
 func TestPublicCloudflareWorkerSetup(t *testing.T) {
 	s := newDiscoveryServer()
 	s.conf.PublicURL = "https://self.example/tenant"
@@ -66,10 +89,13 @@ func TestPublicCloudflareWorkerSetup(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
-	for _, want := range []string{"shop.example", "npm install @hitkeep/cloudflare-worker@beta", "npx @hitkeep/cloudflare-worker@beta init --url https://self.example/tenant", "createHitKeepMiddleware", "withHitKeep", "'hybrid'", `<script defer src="/hk/hk.js?v=20261211"></script>`, "cached HTML", "/hk/ingest/visible-time"} {
+	for _, want := range []string{"shop.example", "npm install @hitkeep/cloudflare-worker@0.1.0-beta.5", "manual guide", "as https://self.example/tenant", "HITKEEP_TOKEN", "createHitKeepMiddleware", "waitUntil", "withHitKeep", "'hybrid'", `<script defer src="/hk/hk.js?v=20261211"></script>`, "cached HTML", "/hk/ingest/visible-time"} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("missing %q", want)
 		}
+	}
+	if strings.Contains(rec.Body.String(), " init --url") {
+		t.Fatal("beta.5 cannot discover a prefixed issuer")
 	}
 	if rec := discoveryRequest(s, "GET", "/agent-setup/prompt.md?site=bad%2Fpath&integration=cloudflare-worker"); rec.Code != http.StatusBadRequest {
 		t.Fatalf("invalid site returned %d", rec.Code)

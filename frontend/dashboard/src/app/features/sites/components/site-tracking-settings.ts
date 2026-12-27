@@ -23,7 +23,7 @@ import { CopyControl } from '@components/copy-control/copy-control';
 import { DocsLink, DocsLinkVariant } from '@components/docs-link/docs-link';
 import { RelativeDateTime } from '@components/relative-date-time/relative-date-time';
 import { SettingsCard } from '@features/settings/components/settings-card';
-import { DOCS_LINKS, NPM_PACKAGE_NAME, NPM_PACKAGE_URL, WORDPRESS_PLUGIN_URL } from '@core/config/docs-links';
+import { DOCS_LINKS, localizedDocsUrl, NPM_PACKAGE_NAME, NPM_PACKAGE_URL, WORDPRESS_PLUGIN_URL } from '@core/config/docs-links';
 import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { DISCLOSURE_FIELDSET_DESIGN_TOKENS } from '@core/theme/hitkeep-preset';
@@ -61,13 +61,13 @@ interface InstallLink {
 }
 
 /** Each method's guides, primary first. Rendered as one row below the method body. */
-const INSTALL_LINKS: Record<InstallMethod, readonly InstallLink[]> = {
+const installLinks = (language: string): Record<InstallMethod, readonly InstallLink[]> => ({
     script: [{ href: DOCS_LINKS.trackerArchitecture, labelKey: 'sites.tracking.install.script.docsAction', testId: 'tracking-script-docs-link', variant: 'outlined' }],
     npm: [
         { href: DOCS_LINKS.npmPackage, labelKey: 'sites.tracking.install.npm.docsAction', testId: 'tracking-npm-docs-link', variant: 'outlined' },
         { href: NPM_PACKAGE_URL, labelKey: 'sites.tracking.install.npm.registryAction', testId: 'tracking-npm-registry-link', variant: 'text' }
     ],
-    'cloudflare-worker': [{ href: 'https://github.com/HitKeep/hitkeep-cloudflare-worker#readme', labelKey: 'sites.tracking.install.cloudflareWorker.guide', testId: 'tracking-cloudflare-worker-docs-link', variant: 'outlined' }],
+    'cloudflare-worker': [{ href: localizedDocsUrl('cloudflareWorker', language), labelKey: 'sites.tracking.install.cloudflareWorker.guide', testId: 'tracking-cloudflare-worker-docs-link', variant: 'outlined' }],
     wordpress: [
         { href: WORDPRESS_PLUGIN_URL, labelKey: 'sites.tracking.install.wordpress.directoryAction', testId: 'tracking-wordpress-directory-link', variant: 'outlined' },
         { href: DOCS_LINKS.wordpress, labelKey: 'sites.tracking.install.wordpress.docsAction', testId: 'tracking-wordpress-docs-link', variant: 'text' }
@@ -76,7 +76,7 @@ const INSTALL_LINKS: Record<InstallMethod, readonly InstallLink[]> = {
         { href: DOCS_LINKS.serverSideTracking, labelKey: 'sites.tracking.install.server.docsAction', testId: 'tracking-server-docs-link', variant: 'outlined' },
         { href: DOCS_LINKS.apiClients, labelKey: 'sites.tracking.install.server.tokenAction', testId: 'tracking-server-token-link', variant: 'text' }
     ]
-};
+});
 
 @Component({
     selector: 'app-site-tracking-settings',
@@ -153,7 +153,7 @@ export class SiteTrackingSettings {
     });
     protected readonly trackingForm = compatForm(this.trackingFormModel);
 
-    protected readonly installLinks = INSTALL_LINKS;
+    protected readonly installLinks = computed(() => installLinks(this.activeLanguage()));
     protected readonly fieldsetDesignTokens = DISCLOSURE_FIELDSET_DESIGN_TOKENS;
 
     protected readonly installMethod = signal<InstallMethod>('script');
@@ -242,7 +242,9 @@ export class SiteTrackingSettings {
     });
 
     private readonly instanceURL = this.defaultTrackerURL.slice(0, -'/hk.js'.length);
-    protected readonly workerCommand = `npx @hitkeep/cloudflare-worker@beta init --url ${/^[a-zA-Z0-9:/%._-]+$/.test(this.instanceURL) ? this.instanceURL : "'" + this.instanceURL.replaceAll("'", "'\"'\"'") + "'"}`;
+    protected readonly workerCommand = 'npm install @hitkeep/cloudflare-worker@0.1.0-beta.5';
+    // The published CLI only discovers HTTPS issuers at the origin root.
+    protected readonly workerInit = this.instanceURL.startsWith('https://') && new URL(this.instanceURL).pathname === '/' ? `node node_modules/@hitkeep/cloudflare-worker/dist/cli.js init --url '${this.instanceURL}'` : null;
     protected readonly workerScript = '<script defer src="/hk/hk.js?v=20261211"></script>';
     protected readonly workerSnippets = computed(() => {
         const site = this.site();
@@ -264,8 +266,10 @@ interface Env { HITKEEP_TOKEN: string }
 
 const hitkeep = createHitKeepMiddleware<Env>(${options});
 
-export const onRequest: PagesFunction<Env> = (context) =>
-  hitkeep(context.request, context.env, context, () => context.next());`
+export const onRequest: PagesFunction<Env> = (context) => {
+  const tasks = { waitUntil: (task: Promise<unknown>) => context.waitUntil(task) };
+  return hitkeep(context.request, context.env, tasks as ExecutionContext, () => context.next());
+};`
         };
     });
 

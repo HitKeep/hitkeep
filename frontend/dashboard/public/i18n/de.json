@@ -2508,9 +2508,11 @@
                     "server": "Serverseitig"
                 },
                 "cloudflareWorker": {
-                    "description": "Führe den Einrichtungsbefehl in deinem Cloudflare-Projekt aus und bestätige die Website. Installiere @hitkeep/cloudflare-worker@beta und binde den vorhandenen Worker-Handler (hier ./app) oder die Pages-Middleware ein.",
+                    "description": "Für die OAuth-Einrichtung muss die Diensterkennung aktiviert sein. Melde dich bei Wrangler an. Ergänze den init-Befehl um --worker oder --pages --project YOUR_PROJECT. Wenn du die Website bestätigst, entsteht auch mit --dry-run ein Token.",
                     "script": "Tracking-Skript unter eigener Domain",
-                    "guide": "Anleitung für Cloudflare Worker"
+                    "guide": "Anleitung für Cloudflare Worker",
+                    "manual": "Die automatische Einrichtung erfordert eine HTTPS-Adresse ohne Pfad. Folge der manuellen Einrichtung im Worker-Leitfaden und speichere HITKEEP_TOKEN als Wrangler-Secret.",
+                    "handlers": "Binde deinen bestehenden Worker-Handler (./app) ein. Verwende für Pages das folgende Beispiel anstelle des von beta.5 erzeugten Codes. Behalte deine übrige Middleware bei."
                 },
                 "script": {
                     "description": "Kopiere den folgenden Code und füge ihn in das HTML deiner Website ein. Automatisches Tracking für ausgehende Klicks, Downloads und Formularübermittlungen ist standardmäßig aktiviert.",

@@ -2508,9 +2508,11 @@
                     "server": "Serverzijde"
                 },
                 "cloudflareWorker": {
-                    "description": "Voer de opdracht uit in je Cloudflare-project en geef toestemming voor de site. Installeer @hitkeep/cloudflare-worker@beta en koppel de bestaande handler van je Worker (hier ./app) of gebruik de Pages-middleware.",
+                    "description": "Voor OAuth moet automatische detectie zijn ingeschakeld. Meld je aan bij Wrangler. Voeg --worker of --pages --project YOUR_PROJECT toe aan de opdracht init. Zodra je de site goedkeurt, wordt er ook met --dry-run een token gemaakt.",
                     "script": "Trackingscript op je eigen domein",
-                    "guide": "Handleiding voor Cloudflare Worker"
+                    "guide": "Handleiding voor Cloudflare Worker",
+                    "manual": "Automatische installatie vereist een HTTPS-adres zonder pad. Volg de handmatige installatie in de Worker-handleiding en sla HITKEEP_TOKEN op als Wrangler-secret.",
+                    "handlers": "Gebruik de wrapper voor je bestaande Worker-handler (./app). Gebruik voor Pages het onderstaande voorbeeld in plaats van de code die beta.5 genereert. Behoud je overige middleware."
                 },
                 "script": {
                     "description": "Kopieer en plak de onderstaande code in de HTML van je website. Automatische tracking is standaard ingeschakeld voor uitgaande klikken, downloads en formulierinzendingen.",

@@ -2508,9 +2508,11 @@
                     "server": "Lato server"
                 },
                 "cloudflareWorker": {
-                    "description": "Esegui il comando nel progetto Cloudflare e autorizza il sito. Installa @hitkeep/cloudflare-worker@beta e integra il gestore del Worker (qui ./app) oppure usa il middleware di Pages.",
+                    "description": "La configurazione OAuth richiede il rilevamento dei servizi. Accedi a Wrangler. Aggiungi --worker o --pages --project YOUR_PROJECT al comando init. L’approvazione del sito crea un token anche con --dry-run.",
                     "script": "Script di tracciamento sul tuo dominio",
-                    "guide": "Guida a Cloudflare Worker"
+                    "guide": "Guida a Cloudflare Worker",
+                    "manual": "La configurazione automatica richiede un indirizzo HTTPS senza percorso. Segui la procedura manuale nella guida del Worker e salva HITKEEP_TOKEN come segreto di Wrangler.",
+                    "handlers": "Avvolgi il gestore del Worker esistente (./app). Per Pages usa l’esempio seguente al posto del codice generato da beta.5. Mantieni gli altri middleware."
                 },
                 "script": {
                     "description": "Copia e incolla il codice qui sotto nell'HTML del tuo sito. Il tracciamento automatico di clic in uscita, download e invii di moduli è attivo per impostazione predefinita.",

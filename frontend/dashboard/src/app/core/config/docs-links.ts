@@ -17,6 +17,7 @@ export const DOCS_LINKS = {
     trackerArchitecture: `${DOCS_BASE}/guides/tracking/tracker-architecture/`,
     npmPackage: `${DOCS_BASE}/guides/tracking/npm-package/`,
     serverSideTracking: `${DOCS_BASE}/guides/tracking/server-side-tracking/`,
+    cloudflareWorker: `${DOCS_BASE}/guides/integrations/cloudflare-worker/`,
     wordpress: `${DOCS_BASE}/guides/integrations/wordpress/`,
     apiClients: `${DOCS_BASE}/guides/security/api-clients/`,
     mcp: `${DOCS_BASE}/guides/integrations/mcp/`,

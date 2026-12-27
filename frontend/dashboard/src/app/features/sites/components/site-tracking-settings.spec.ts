@@ -369,14 +369,25 @@ describe('SiteTrackingSettings', () => {
         selectCustomDomain();
         internals.selectInstallMethod('cloudflare-worker');
         await fixture.whenStable();
-        expect(testId('tracking-worker-command')?.textContent).toContain('npx @hitkeep/cloudflare-worker@beta init --url ' + window.location.origin + '/hitkeep');
+        expect(testId('tracking-worker-command')?.querySelector('pre')?.textContent).toBe('npm install @hitkeep/cloudflare-worker@0.1.0-beta.5');
+        expect(testId('tracking-worker-init')).toBeNull();
+        expect(fixture.nativeElement.textContent).toContain(TestBed.inject(TranslocoService).translate('sites.tracking.install.cloudflareWorker.manual'));
+        expect(testId('tracking-cloudflare-worker-docs-link')?.getAttribute('href')).toBe('https://hitkeep.com/guides/integrations/cloudflare-worker/');
         expect(testId('tracking-worker-wrapper')?.textContent).toContain('export default withHitKeep(app,');
         const middleware = testId('tracking-worker-middleware')?.textContent;
         expect(middleware).toContain('siteId: "' + site.id + '"');
         expect(middleware).toContain("mode: 'hybrid'");
         expect(middleware).toContain('token: env.HITKEEP_TOKEN');
+        expect(middleware).toContain('endpoint: "' + window.location.origin + '/hitkeep"');
+        expect(middleware).toContain('HITKEEP_TOKEN: string');
+        expect(middleware).toContain('waitUntil: (task: Promise<unknown>) => context.waitUntil(task)');
+        expect(middleware).toContain('hitkeep(context.request, context.env, tasks as ExecutionContext, () => context.next())');
         expect(middleware).not.toContain('analytics.example.com');
         expect(testId('tracking-worker-script')?.textContent).toContain('<script defer src="/hk/hk.js?v=20261211"></script>');
+        TestBed.inject(TranslocoService).setActiveLang('de');
+        await fixture.whenStable();
+        expect(testId('tracking-cloudflare-worker-docs-link')?.getAttribute('href')).toBe('https://hitkeep.com/de/guides/integrations/cloudflare-worker/');
+        expect(fixture.nativeElement.textContent).toContain(TestBed.inject(TranslocoService).translate('sites.tracking.install.cloudflareWorker.manual'));
     });
 
     it.each(['script', 'npm', 'cloudflare-worker', 'wordpress', 'server'] as const)('copies the %s setup prompt from the footer alongside its guide', async (method) => {
