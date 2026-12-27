@@ -425,6 +425,10 @@ func TestBackupHandlesMultipleTenants(t *testing.T) {
 	if len(files) == 0 {
 		t.Fatal("expected parquet files in tenant backup snapshot")
 	}
+	inventory, err := InspectLocalBackups(ctx, backupDir)
+	if err != nil || inventory != (LocalBackupInventory{Controls: 1, Required: 1}) {
+		t.Fatalf("pre-split control should require only its separate tenant: %+v, err=%v", inventory, err)
+	}
 }
 
 func newSplitBackupFixture(t *testing.T, dataPath string) (*database.TenantStoreManager, uuid.UUID) {
@@ -502,6 +506,10 @@ func TestBackupExportsSplitDefaultAndAttachedTenantCatalogs(t *testing.T) {
 
 	assertBackupContainsOnlyHitPath(t, ctx, latestTenantSnapshot(t, backupDir, defaultID), "/default-backup")
 	assertBackupContainsOnlyHitPath(t, ctx, latestTenantSnapshot(t, backupDir, otherTenantID), "/attached-backup")
+	inventory, err := InspectLocalBackups(ctx, backupDir)
+	if err != nil || inventory != (LocalBackupInventory{Controls: 1, Required: 2}) {
+		t.Fatalf("split control should require both tenants: %+v, err=%v", inventory, err)
+	}
 }
 
 func latestTenantSnapshot(t *testing.T, backupDir string, tenantID uuid.UUID) string {

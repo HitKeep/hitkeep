@@ -78,6 +78,8 @@ func Recover(ctx context.Context, fs afero.Fs, args []string, in io.Reader, out,
 	switch args[0] {
 	case "disable-2fa":
 		return r.recoverDisable2FA(args[1:])
+	case "inspect-backups":
+		return r.inspectBackups(args[1:])
 	case "restore-backup":
 		return r.recoverRestoreBackup(args[1:])
 	case "restore-database-bundle":
@@ -98,6 +100,7 @@ const recoverUsage = `Usage: hitkeep recover <subcommand> [flags]
 Subcommands:
   disable-2fa      Remove all 2FA methods (TOTP + passkeys) for a user.
                    Allows the user to log in with email/password again.
+  inspect-backups  Count local snapshot dependencies without changing files.
   restore-backup   Restore databases from a backup snapshot.
   restore-database-bundle
                    Restore the exact database and WAL files retained before
@@ -114,6 +117,9 @@ Flags for disable-2fa:
   -email string   User email address (required)
   -db    string   Path to hitkeep.db (default: same as server config)
   -yes            Skip interactive confirmation prompt
+
+Flags for inspect-backups:
+  -from string   Local backup root (required)
 
 Flags for restore-backup:
   -from      string   Backup source path (required) — local dir or s3://
@@ -141,8 +147,8 @@ Flags for import-archives:
   -tenant       string   Tenant ID to import into (default: the default tenant)
   -yes                   Skip interactive confirmation prompt
 
-NOTE: HitKeep must be stopped before running recovery commands.
-      DuckDB does not allow concurrent write access.`
+NOTE: Stop HitKeep before recovery commands that write to a database.
+      Run inspect-backups between local backup cycles.`
 
 type databaseRecoveryBundleManifest struct {
 	Version   int                              `json:"version"`
@@ -506,6 +512,35 @@ func activateRestoredDatabase(tempDatabasePath, tempWALPath, targetPath, backupP
 func fileExistsForRestore(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
+}
+
+func (r recoveryCommand) inspectBackups(args []string) error {
+	fs := flag.NewFlagSet("inspect-backups", flag.ContinueOnError)
+	fs.SetOutput(r.errOut)
+	var from string
+	fs.Func("from", "Local backup root (required)", func(value string) error {
+		if from != "" || strings.TrimSpace(value) == "" {
+			return errors.New("supply one local backup root")
+		}
+		from = value
+		return nil
+	})
+	if err := fs.Parse(args); err != nil {
+		return recoveryFlagExit(err)
+	}
+	if fs.NArg() != 0 || from == "" {
+		fmt.Fprintln(r.errOut, "Supply only -from with a local backup root.")
+		return recoveryExit(2)
+	}
+	inventory, err := worker.InspectLocalBackups(r.ctx, from)
+	if err != nil {
+		fmt.Fprintf(r.errOut, "Inventory incomplete because %v. No files changed.\n", err)
+		return recoveryExit(1)
+	}
+	fmt.Fprintf(r.out, "Control snapshots %d\nRequired tenant snapshots %d\nUnreferenced tenant snapshots %d (%d bytes)\n",
+		inventory.Controls, inventory.Required, inventory.Unreferenced, inventory.UnreferencedBytes)
+	fmt.Fprintln(r.out, "Read-only inventory. Review unreferenced snapshots separately. No files changed.")
+	return nil
 }
 
 func (r recoveryCommand) recoverRestoreBackup(args []string) error {
