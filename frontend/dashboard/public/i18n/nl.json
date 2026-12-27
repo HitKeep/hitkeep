@@ -1036,7 +1036,7 @@
         "previous": "Vorig",
         "next": "Volgende",
         "enabled": "Ingeschakeld",
-        "disabled": "Gehandicapt",
+        "disabled": "Uitgeschakeld",
         "unknown": "Onbekend",
         "saved": "Opgeslagen",
         "saveFailed": "Opslaan mislukt. Probeer het opnieuw.",

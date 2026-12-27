@@ -836,7 +836,7 @@ describe('AdminSettings rendered system status', () => {
             runtime_mode: 'local',
             uptime: '1m',
             public_url: 'https://example.com',
-            enabled_features: [],
+            enabled_features: [{ key: 'automatic_backups', enabled: false }],
             config_flags: {}
         });
         httpMock.expectOne('/api/admin/system/health').flush({
@@ -892,7 +892,7 @@ describe('AdminSettings rendered system status', () => {
         httpMock.expectOne('/api/admin/system/report').flush('# HitKeep System Report');
     }
 
-    it('labels both queued and running Search Console syncs in the Dutch operator total', () => {
+    it('labels disabled backups and queued or running Search Console syncs in Dutch', () => {
         const fixture = TestBed.createComponent(AdminSettings);
         fixture.detectChanges();
         flushRuntimeStatusRequests();
@@ -902,10 +902,13 @@ describe('AdminSettings rendered system status', () => {
             const field = Array.from(card.querySelectorAll('dt, .admin-metric span')).find((item) => item.textContent?.trim() === label);
             return field?.nextElementSibling?.textContent?.trim();
         };
+        const backupStatus = () => fixture.nativeElement.querySelector('[aria-labelledby="runtime-features-title"] .admin-feature p-tag')?.textContent?.trim();
+        expect(backupStatus()).toBe('Disabled');
         expect(valueFor('Queued or running')).toBe('5');
 
         TestBed.inject(TranslocoService).setActiveLang('nl');
         fixture.detectChanges();
+        expect(backupStatus()).toBe('Uitgeschakeld');
         expect(valueFor('In de wachtrij of bezig')).toBe('5');
         expect(valueFor('Gekoppelde sites')).toBe('7');
         expect(valueFor('Achtergrondproces')).toBe('Uitgeschakeld');
