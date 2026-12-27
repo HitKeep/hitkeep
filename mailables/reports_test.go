@@ -43,7 +43,7 @@ func TestSelfContainedReportTemplatesRetainContentWithoutAuthenticatedLinks(t *t
 		{
 			name:  "opportunity brief",
 			email: NewOpportunityDigestWithSubjectLabel("en", "client.example", "July 12–18, 2026", "Weekly", "weekly", "", "", preview),
-			want:  []string{"client.example", "42%", "Checkout conversion rate"},
+			want:  []string{"client.example", "42%", "Orders per checkout start"},
 		},
 	}
 	for _, tt := range tests {
@@ -183,9 +183,11 @@ func TestOpportunityDigestMailableUsesSafeLocalizedOpportunityData(t *testing.T)
 				Confidence:  "high",
 				Score:       91,
 				Evidence: []api.OpportunityEvidence{
+					{ID: "checkout_completion_rate", LabelKey: "opportunities.evidence.checkout_completion_rate", Value: "50.0% (21/42)"},
+					{ID: "order_linkage_rate", LabelKey: "opportunities.evidence.order_linkage_rate", Value: "100.0% (21/21)"},
 					{ID: "conversion_rate", LabelKey: "opportunities.evidence.checkout_conversion_rate", Value: "42%"},
 				},
-				CitedEvidenceIDs: []string{"conversion_rate"},
+				CitedEvidenceIDs: []string{"checkout_completion_rate", "order_linkage_rate", "conversion_rate"},
 			},
 		},
 	}
@@ -212,7 +214,7 @@ func TestOpportunityDigestMailableUsesSafeLocalizedOpportunityData(t *testing.T)
 		t.Fatalf("expected one opportunity digest item, got %#v", items)
 	}
 	item := items[0]
-	if item.Title != "Review checkout drop-off" || item.Digest != "Checkout conversion is 42%." || item.Action == "" {
+	if item.Title != "Review checkout tracking" || item.Digest != "The order-to-start ratio is 42%." || item.Action == "" {
 		t.Fatalf("expected localized opportunity copy, got %#v", item)
 	}
 	renderedItem := fmt.Sprintf("%#v", item)
@@ -221,7 +223,7 @@ func TestOpportunityDigestMailableUsesSafeLocalizedOpportunityData(t *testing.T)
 			t.Fatalf("opportunity digest item leaked raw/internal field %q: %s", forbidden, renderedItem)
 		}
 	}
-	if len(item.Facts) != 3 || item.Facts[0].Label != "Checkout conversion rate" || item.Facts[0].Value != "42%" {
+	if len(item.Facts) != 5 || item.Facts[0].Label != "Checkout session completion" || item.Facts[1].Label != "Order linkage" || item.Facts[2].Label != "Orders per checkout start" || item.Facts[2].Value != "42%" {
 		t.Fatalf("expected localized evidence snippet, got %#v", item.Facts)
 	}
 }

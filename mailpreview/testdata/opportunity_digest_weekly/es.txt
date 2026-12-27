@@ -2,16 +2,16 @@ Subject: 1 oportunidad semanal para shop.example - 22-28 sep 2026
 
 shop.example · Resumen semanal de oportunidades
 
-Revisa el abandono del checkout
+Revisar el seguimiento de compras
 
-La conversión del checkout es 42%.
+La proporción de pedidos por inicio de compra es del 42%.
 
 
-Tasa de conversión del checkout: 42%
+Pedidos por inicio de compra: 42%
 Confianza: Alta
 Puntuación de prioridad: 91
 
-Inspecciona la fricción del checkout antes de añadir más tráfico.
+Comprueba las sesiones completadas y la vinculación de los pedidos antes de sacar conclusiones.
 
 
 Revisar oportunidades

@@ -4634,7 +4634,14 @@
             "revenue": "Revenue",
             "orders": "Orders",
             "averageOrderValue": "Avg. order value",
-            "checkoutConversion": "Checkout conversion"
+            "checkoutConversion": "Orders per checkout start",
+            "checkoutCompletion": "Checkout session completion",
+            "orderLinkage": "Order linkage",
+            "checkoutConversionDetail": "{{count}} / {{total}} · All order and start events",
+            "checkoutCompletionDetail": "{{count}} / {{total}} · Sessions with a later purchase",
+            "orderLinkageDetail": "{{count}} / {{total}} · Orders with an earlier start",
+            "unavailable": "Insufficient data",
+            "checkoutScope": "Both steps must match the same session, period and filters. Each session counts once for completion. Missing links alone cannot establish abandonment."
         },
         "chart": {
             "title": "Revenue over time",
@@ -4776,7 +4783,9 @@
             "share_pct": "Share of pageviews",
             "checkout_starts": "Checkout starts",
             "orders": "Orders",
-            "checkout_conversion_rate": "Checkout conversion",
+            "checkout_conversion_rate": "Orders per checkout start",
+            "checkout_completion_rate": "Checkout session completion",
+            "order_linkage_rate": "Order linkage",
             "ai_requests": "AI crawler requests",
             "ai_paths": "Unique crawled paths",
             "top_ai_path": "Top AI path",
@@ -4811,10 +4820,10 @@
         },
         "catalog": {
             "checkout_conversion": {
-                "title": "Review checkout drop-off",
-                "summary": "Checkout starts are converting at {{conversion_rate}} across {{checkout_starts}} starts.",
-                "action": "Inspect checkout friction before adding more traffic.",
-                "digest": "Checkout conversion is {{conversion_rate}}."
+                "title": "Review checkout tracking",
+                "summary": "The order-to-start ratio is {{conversion_rate}} across {{checkout_starts}} checkout starts.",
+                "action": "Check session completion and order linkage before drawing conclusions.",
+                "digest": "The order-to-start ratio is {{conversion_rate}}."
             },
             "ai_visibility": {
                 "title": "Review AI crawler attention",

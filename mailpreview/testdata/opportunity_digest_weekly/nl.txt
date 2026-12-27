@@ -2,16 +2,16 @@ Subject: 1 wekelijkse kans voor shop.example - 22-28 sep 2026
 
 shop.example · Wekelijks kansenoverzicht
 
-Bekijk checkout-uitval
+Controleer de checkoutmeting
 
-De checkout-conversie is 42%.
+De verhouding tussen bestellingen en gestarte checkouts is 42%.
 
 
-Checkout-conversieratio: 42%
+Bestellingen per gestarte checkout: 42%
 Vertrouwen: Hoog
 Prioriteitsscore: 91
 
-Onderzoek checkoutfrictie voordat je meer verkeer toevoegt.
+Controleer de afgeronde sessies en gekoppelde bestellingen voordat je conclusies trekt.
 
 
 Kansen bekijken

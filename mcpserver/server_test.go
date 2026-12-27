@@ -712,6 +712,14 @@ func TestMCPEcommerceReturnsGeoNetworkAggregatesOnly(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("CreateEvent: %v", err)
 	}
+	for _, id := range []uuid.UUID{sessionID, uuid.New()} {
+		if err := store.CreateEvent(ctx, &api.Event{
+			SiteID: site.ID, SessionID: id, Name: "purchase", Timestamp: eventTime.Add(10 * time.Minute),
+			Properties: map[string]any{"currency": "EUR", "value": 120},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	conf := testMCPConfig(t, "")
 	handler := NewHandler(conf, store, nil, nil, testMCPLogger())
@@ -749,6 +757,10 @@ func TestMCPEcommerceReturnsGeoNetworkAggregatesOnly(t *testing.T) {
 		t.Fatalf("expected ecommerce summary, got %+v", output)
 	}
 	requireMCPEcommerceGeoNetworkSummary(t, output.Summary)
+	if s := output.Summary; s.CheckoutConversionRate != 200 || s.CompletedCheckoutSessions != 1 || s.LinkedOrders != 1 ||
+		s.CheckoutCompletionRate == nil || *s.CheckoutCompletionRate != 100 || s.OrderLinkageRate == nil || *s.OrderLinkageRate != 50 {
+		t.Fatalf("missing distinct checkout measures: %+v", s)
+	}
 	if strings.Contains(raw, "RawBot/1.0") || strings.Contains(raw, "session_id") || strings.Contains(raw, "page_id") {
 		t.Fatalf("expected MCP ecommerce output to omit raw visitor fields, got %s", raw)
 	}
@@ -1912,7 +1924,7 @@ func requireSuccessfulMCPTool(t *testing.T, res *mcp.CallToolResult, err error) 
 func requireMCPEcommerceToolDescribesGeoNetworkAggregates(t *testing.T, tool *mcp.Tool) {
 	t.Helper()
 	description := tool.Description
-	for _, want := range []string{"city", "provider", "ASN"} {
+	for _, want := range []string{"city", "provider", "ASN", "checkout_conversion_rate", "checkout_completion_rate", "order_linkage_rate", "abandonment"} {
 		if !strings.Contains(description, want) {
 			t.Fatalf("expected ecommerce tool description to mention %q, got %q", want, description)
 		}

@@ -133,7 +133,7 @@ export class EcommercePage {
     protected readonly summaryCurrency = computed(() => this.resolveCurrency(this.summary()?.currency));
     protected readonly selectedChartMetric = signal<EcommerceChartMetric>('revenue');
 
-    protected readonly kpiCards = computed<KpiCardModel[]>(() => {
+    protected readonly kpiCards = computed<(KpiCardModel & { description?: string })[]>(() => {
         this.activeLanguage();
         const summary = this.summary();
         const loading = this.isLoading();
@@ -146,6 +146,18 @@ export class EcommercePage {
                   maximumFractionDigits: 2
               }
             : KPI_MONEY_FALLBACK_FORMAT;
+
+        const checkoutCard = (key: string, value: number | null | undefined, count: number | undefined, total: number | undefined) => ({
+            label: this.transloco.translate(`ecommerce.kpis.${key}`),
+            value: value ?? '—',
+            format: KPI_PERCENT_FORMAT,
+            suffix: '%',
+            loading,
+            updateKey,
+            valueClass: 'text-2xl xl:text-3xl font-bold',
+            description:
+                value == null || count == null || total == null ? this.transloco.translate('ecommerce.kpis.unavailable') : this.transloco.translate(`ecommerce.kpis.${key}Detail`, { count: this.formatNumber(count), total: this.formatNumber(total) })
+        });
 
         return [
             {
@@ -171,15 +183,9 @@ export class EcommercePage {
                 updateKey,
                 valueClass: 'text-2xl xl:text-3xl font-bold'
             },
-            {
-                label: this.transloco.translate('ecommerce.kpis.checkoutConversion'),
-                value: summary?.checkout_conversion_rate ?? 0,
-                format: KPI_PERCENT_FORMAT,
-                suffix: '%',
-                loading,
-                updateKey,
-                valueClass: 'text-2xl xl:text-3xl font-bold'
-            }
+            checkoutCard('checkoutConversion', summary?.checkout_starts ? summary.checkout_conversion_rate : null, summary?.orders, summary?.checkout_starts),
+            checkoutCard('checkoutCompletion', summary?.checkout_completion_rate, summary?.completed_checkout_sessions, summary?.checkout_sessions),
+            checkoutCard('orderLinkage', summary?.order_linkage_rate, summary?.linked_orders, summary?.orders)
         ];
     });
     protected readonly chartData = computed<SeriesChartPoint[]>(() => {

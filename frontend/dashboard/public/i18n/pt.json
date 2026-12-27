@@ -4634,7 +4634,14 @@
             "revenue": "Receita",
             "orders": "Pedidos",
             "averageOrderValue": "Ticket médio",
-            "checkoutConversion": "Conversão do checkout"
+            "checkoutConversion": "Pedidos por início de checkout",
+            "checkoutCompletion": "Sessões de checkout concluídas",
+            "orderLinkage": "Pedidos vinculados",
+            "checkoutConversionDetail": "{{count}} / {{total}} · Todos os pedidos e inícios",
+            "checkoutCompletionDetail": "{{count}} / {{total}} · Sessões com compra posterior",
+            "orderLinkageDetail": "{{count}} / {{total}} · Pedidos com início anterior",
+            "unavailable": "Sem base de cálculo",
+            "checkoutScope": "As duas etapas devem corresponder à mesma sessão, período e filtros. Cada sessão conta uma vez para a conclusão. A falta de vínculo, por si só, não comprova abandono."
         },
         "chart": {
             "title": "Receita ao longo do tempo",
@@ -4776,7 +4783,9 @@
             "share_pct": "Percentagem de visualizações",
             "checkout_starts": "Inícios de checkout",
             "orders": "Pedidos",
-            "checkout_conversion_rate": "Conversão do checkout",
+            "checkout_conversion_rate": "Pedidos por início de checkout",
+            "checkout_completion_rate": "Sessões de checkout concluídas",
+            "order_linkage_rate": "Pedidos vinculados",
             "ai_requests": "Requisições de rastreadores de IA",
             "ai_paths": "Caminhos rastreados únicos",
             "top_ai_path": "Principal caminho de IA",
@@ -4811,10 +4820,10 @@
         },
         "catalog": {
             "checkout_conversion": {
-                "title": "Revisar evasão no checkout",
-                "summary": "Os inícios de checkout estão convertendo em {{conversion_rate}} em um total de {{checkout_starts}} inícios.",
-                "action": "Inspecione a fricção no checkout antes de enviar mais tráfego.",
-                "digest": "A conversão do checkout é de {{conversion_rate}}."
+                "title": "Verificar o rastreamento do checkout",
+                "summary": "A proporção de pedidos por início é de {{conversion_rate}} para {{checkout_starts}} inícios de checkout.",
+                "action": "Verifique as sessões concluídas e os vínculos dos pedidos antes de tirar conclusões.",
+                "digest": "A proporção de pedidos por início de checkout é de {{conversion_rate}}."
             },
             "ai_visibility": {
                 "title": "Revisar a atenção dos rastreadores de IA",

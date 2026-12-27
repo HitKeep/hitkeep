@@ -206,8 +206,8 @@ test("opportunities inbox supports localized read and manage workflow", async ({
 
     await expect(page.getByRole("heading", { name: "Opportunity inbox" })).toBeVisible();
     const inbox = page.getByLabel("Opportunity inbox");
-    await expect(inbox.getByRole("button", { name: "Review checkout drop-off" })).toBeVisible();
-    await expect(inbox.getByText("Checkout starts are converting at 42%")).toBeVisible();
+    await expect(inbox.getByRole("button", { name: "Review checkout tracking" })).toBeVisible();
+    await expect(inbox.getByText("The order-to-start ratio is 42%")).toBeVisible();
     await expect(page.getByText("API should not render me")).toHaveCount(0);
     await expect(page.getByText("Self-hosted AI: openai gpt-test")).toBeVisible();
 
@@ -240,8 +240,8 @@ test("opportunities inbox renders the same keyed recommendation in German", asyn
         await setLocale(page, "de");
         await page.goto("/opportunities", { waitUntil: "domcontentloaded" });
 
-        await expect(page.getByLabel("Opportunity-Inbox").getByRole("button", { name: "Checkout-Abbruch prüfen" })).toBeVisible();
-        await expect(page.getByLabel("Opportunity-Inbox").getByText("Checkout-Starts konvertieren mit 42%")).toBeVisible();
+        await expect(page.getByLabel("Opportunity-Inbox").getByRole("button", { name: "Checkout-Erfassung prüfen" })).toBeVisible();
+        await expect(page.getByLabel("Opportunity-Inbox").getByText("Das Verhältnis von Bestellungen zu Starts liegt bei 42%")).toBeVisible();
         await expect(page.getByText("API should not render me")).toHaveCount(0);
     } finally {
         await setLocale(page, originalLocale);
@@ -253,7 +253,7 @@ test("opportunities inbox renders checkout geo and network evidence", async ({ p
     await login(page, "/opportunities");
 
     const inbox = page.getByLabel("Opportunity inbox");
-    await inbox.getByRole("button", { name: "Review checkout drop-off" }).click();
+    await inbox.getByRole("button", { name: "Review checkout tracking" }).click();
     await expect(page.getByText("Top city: Berlin").first()).toBeVisible();
     await expect(page.getByText("Top provider: Hetzner Online GmbH").first()).toBeVisible();
     await expect(page.getByText("Top ASN: AS24940 Hetzner Online GmbH").first()).toBeVisible();

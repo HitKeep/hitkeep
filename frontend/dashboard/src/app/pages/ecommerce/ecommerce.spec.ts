@@ -16,6 +16,7 @@ import { RealtimeRefreshCoordinator } from '@services/realtime-refresh-coordinat
 import type { SiteSetupState } from '@services/setup-state.service';
 import { flushAnnotations } from '@testing/annotations';
 import { flushSetupState } from '@testing/setup-state';
+import en from '../../../../public/i18n/en.json';
 
 type EcommercePageTestAccess = EcommercePage & {
     activeFilters(): { type: string; value: string }[];
@@ -51,6 +52,11 @@ describe('EcommercePage', () => {
                     average_order_value: 90,
                     checkout_starts: 3,
                     checkout_conversion_rate: 66.7,
+                    checkout_sessions: 2,
+                    completed_checkout_sessions: 1,
+                    linked_orders: 1,
+                    checkout_completion_rate: 50,
+                    order_linkage_rate: 50,
                     currency: 'USD',
                     top_cities: [{ name: 'Berlin', value: 2 }],
                     top_providers: [{ name: 'Hetzner Online GmbH', value: 2 }],
@@ -171,10 +177,10 @@ describe('EcommercePage', () => {
                             ecommerce: {
                                 mixedCurrency: 'This report contains more than one currency. Use one reporting currency per site; HitKeep does not convert currencies.',
                                 kpis: {
+                                    ...en.ecommerce.kpis,
                                     revenue: 'Revenue',
                                     orders: 'Orders',
-                                    averageOrderValue: 'Avg. order value',
-                                    checkoutConversion: 'Checkout conversion'
+                                    averageOrderValue: 'Avg. order value'
                                 },
                                 chart: {
                                     title: 'Revenue over time',
@@ -422,7 +428,7 @@ describe('EcommercePage', () => {
         expect(fixture.nativeElement.querySelector('app-kpi-card')).not.toBeNull();
     });
 
-    it('keeps currency and conversion KPIs numeric with locale-aware formatting metadata', () => {
+    it('separates the event ratio, ordered completion and linkage coverage with locale-aware formatting', () => {
         const cards = (
             fixture.componentInstance as unknown as {
                 kpiCards: () => {
@@ -433,7 +439,11 @@ describe('EcommercePage', () => {
             }
         ).kpiCards();
 
-        expect(cards.map((card) => card.value)).toEqual([180, 2, 90, 66.7]);
+        expect(cards.map((card) => card.value)).toEqual([180, 2, 90, 66.7, 50, 50]);
+        for (const label of [en.ecommerce.kpis.checkoutConversion, en.ecommerce.kpis.checkoutCompletion, en.ecommerce.kpis.orderLinkage, en.ecommerce.kpis.checkoutScope]) {
+            expect(fixture.nativeElement.textContent).toContain(label);
+        }
+        expect(fixture.nativeElement.textContent).toContain('1 / 2');
         expect(cards[0]?.format).toEqual({
             style: 'currency',
             currency: 'USD',
@@ -477,7 +487,7 @@ describe('EcommercePage', () => {
         const cards = component.kpiCards();
 
         expect(component.isLoading()).toBe(false);
-        expect(cards.map((card) => card.value)).toEqual([450, 5, 90, 83.3]);
+        expect(cards.map((card) => card.value)).toEqual([450, 5, 90, 83.3, '—', '—']);
         expect(cards.every((card) => card.updateKey === 1)).toBe(true);
         expect(fixture.nativeElement.querySelectorAll('app-kpi-card p-skeleton').length).toBe(0);
     });
@@ -597,6 +607,7 @@ describe('EcommercePage', () => {
             }
         ).kpiCards();
         expect(cards[0]?.value).toBe(0);
+        expect(cards.slice(3).map((card) => card.value)).toEqual(['—', '—', '—']);
         expect(cards[0]?.format).toEqual({
             minimumFractionDigits: 2,
             maximumFractionDigits: 2

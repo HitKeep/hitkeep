@@ -4634,7 +4634,14 @@
             "revenue": "Umsatz",
             "orders": "Bestellungen",
             "averageOrderValue": "Durchschn. Bestellwert",
-            "checkoutConversion": "Checkout-Konversion"
+            "checkoutConversion": "Bestellungen pro Checkout-Start",
+            "checkoutCompletion": "Abgeschlossene Checkout-Sitzungen",
+            "orderLinkage": "Zugeordnete Bestellungen",
+            "checkoutConversionDetail": "{{count}} / {{total}} · Alle Bestellungen und Starts",
+            "checkoutCompletionDetail": "{{count}} / {{total}} · Sitzungen mit späterem Kauf",
+            "orderLinkageDetail": "{{count}} / {{total}} · Bestellungen mit vorherigem Start",
+            "unavailable": "Zu wenige Daten",
+            "checkoutScope": "Beide Schritte müssen zur selben Sitzung, zum selben Zeitraum und zu denselben Filtern passen. Jede Sitzung zählt für den Abschluss nur einmal. Fehlende Zuordnungen belegen keinen Abbruch."
         },
         "chart": {
             "title": "Umsatz im Zeitverlauf",
@@ -4776,7 +4783,9 @@
             "share_pct": "Anteil der Seitenaufrufe",
             "checkout_starts": "Checkout-Starts",
             "orders": "Bestellungen",
-            "checkout_conversion_rate": "Checkout-Conversion",
+            "checkout_conversion_rate": "Bestellungen pro Checkout-Start",
+            "checkout_completion_rate": "Abgeschlossene Checkout-Sitzungen",
+            "order_linkage_rate": "Zugeordnete Bestellungen",
             "ai_requests": "KI-Crawler-Anfragen",
             "ai_paths": "Einzigartige gecrawlte Pfade",
             "top_ai_path": "Wichtigster KI-Pfad",
@@ -4811,10 +4820,10 @@
         },
         "catalog": {
             "checkout_conversion": {
-                "title": "Checkout-Abbruch prüfen",
-                "summary": "Checkout-Starts konvertieren mit {{conversion_rate}} bei {{checkout_starts}} Starts.",
-                "action": "Prüfe Checkout-Reibung, bevor du mehr Traffic hinzufügst.",
-                "digest": "Checkout-Conversion liegt bei {{conversion_rate}}."
+                "title": "Checkout-Erfassung prüfen",
+                "summary": "Das Verhältnis von Bestellungen zu Starts liegt bei {{conversion_rate}} für {{checkout_starts}} Checkout-Starts.",
+                "action": "Prüfe die abgeschlossenen Sitzungen und die Zuordnung der Bestellungen.",
+                "digest": "Das Verhältnis von Bestellungen zu Checkout-Starts liegt bei {{conversion_rate}}."
             },
             "ai_visibility": {
                 "title": "KI-Crawler-Aufmerksamkeit prüfen",

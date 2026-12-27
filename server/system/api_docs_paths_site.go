@@ -553,7 +553,7 @@ func openAPIV1AdminSitePaths() map[string]any {
 				map[string]any{"200": jsonRefResp("Event audience", "#/components/schemas/EventAudience")}),
 		},
 		"/api/sites/{id}/ecommerce": map[string]any{
-			"get": op([]string{"Sites"}, "Get ecommerce summary", "Returns revenue, orders, average order value, checkout starts, checkout conversion, and aggregate city, provider, and ASN breakdowns for a site.", secAnyAuth(), []any{
+			"get": op([]string{"Sites"}, "Get ecommerce summary", "Returns revenue, orders, average order value, checkout starts, orders per start, ordered session completion, order linkage coverage, and aggregate city, provider, and ASN breakdowns for a site.", secAnyAuth(), []any{
 				paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"),
 				paramRef("#/components/parameters/filter"), paramRef("#/components/parameters/filterType"), paramRef("#/components/parameters/filterValue"),
 				paramRef("#/components/parameters/itemID"), paramRef("#/components/parameters/itemName"),

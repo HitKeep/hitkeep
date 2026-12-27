@@ -2,16 +2,16 @@ Subject: 1 wöchentliche Chance für shop.example - 22.-28. September 2026
 
 shop.example · Wöchentliche Chancen-Übersicht
 
-Checkout-Abbruch prüfen
+Checkout-Erfassung prüfen
 
-Die Checkout-Conversion liegt bei 42%.
+Das Verhältnis von Bestellungen zu Checkout-Starts liegt bei 42%.
 
 
-Checkout-Conversion-Rate: 42%
+Bestellungen pro Checkout-Start: 42%
 Sicherheit: Hoch
 Prioritätswert: 91
 
-Prüfe Checkout-Reibung, bevor du mehr Traffic hinzufügst.
+Prüfe die abgeschlossenen Sitzungen und die Zuordnung der Bestellungen.
 
 
 Chancen prüfen

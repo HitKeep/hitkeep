@@ -35,11 +35,12 @@
         [agentPrompt]="siteService.activeSite()?.domain ? ('ecommerce.setup.agentPrompt' | transloco: { domain: siteService.activeSite()!.domain, docsUrl: ecommerceDocsUrl }) : null"
     />
     } @else if (siteService.activeSite()) {
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+    <div class="grid grid-cols-2 md:grid-cols-3 gap-4 mb-3">
         @for (card of kpiCards(); track card.label) {
-        <app-kpi-card [label]="card.label" [value]="card.value" [loading]="card.loading" [updateKey]="card.updateKey ?? 0" [valueClass]="card.valueClass ?? ''" [format]="card.format" [suffix]="card.suffix" />
+        <app-kpi-card [label]="card.label" [description]="card.description ?? ''" [value]="card.value" [loading]="card.loading" [updateKey]="card.updateKey ?? 0" [valueClass]="card.valueClass ?? ''" [format]="card.format" [suffix]="card.suffix" />
         }
     </div>
+    <p class="text-sm text-muted-color mb-6">{{ 'ecommerce.kpis.checkoutScope' | transloco }}</p>
 
     <div class="mb-6">
         <p-card styleClass="hk-card">

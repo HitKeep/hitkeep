@@ -4634,7 +4634,14 @@
             "revenue": "Winst",
             "orders": "Bestellingen",
             "averageOrderValue": "Gem. bestelwaarde",
-            "checkoutConversion": "Conversie bij het afrekenen"
+            "checkoutConversion": "Bestellingen per gestarte checkout",
+            "checkoutCompletion": "Afgeronde checkoutsessies",
+            "orderLinkage": "Gekoppelde bestellingen",
+            "checkoutConversionDetail": "{{count}} / {{total}} · Alle bestellingen en gestarte checkouts",
+            "checkoutCompletionDetail": "{{count}} / {{total}} · Sessies met een latere aankoop",
+            "orderLinkageDetail": "{{count}} / {{total}} · Bestellingen met een eerdere start",
+            "unavailable": "Geen basis voor de berekening",
+            "checkoutScope": "Beide stappen moeten binnen dezelfde sessie, periode en filters vallen. Elke sessie telt één keer mee voor de voltooiing. Een ontbrekende koppeling bewijst geen uitval."
         },
         "chart": {
             "title": "Inkomsten in de loop van de tijd",
@@ -4776,7 +4783,9 @@
             "share_pct": "Aandeel paginaweergaven",
             "checkout_starts": "Checkout-starts",
             "orders": "Bestellingen",
-            "checkout_conversion_rate": "Checkoutconversie",
+            "checkout_conversion_rate": "Bestellingen per gestarte checkout",
+            "checkout_completion_rate": "Afgeronde checkoutsessies",
+            "order_linkage_rate": "Gekoppelde bestellingen",
             "ai_requests": "AI-crawlerverzoeken",
             "ai_paths": "Unieke gecrawlde paden",
             "top_ai_path": "Belangrijkste AI-pad",
@@ -4811,10 +4820,10 @@
         },
         "catalog": {
             "checkout_conversion": {
-                "title": "Bekijk checkout-uitval",
-                "summary": "Checkout-starts converteren met {{conversion_rate}} over {{checkout_starts}} starts.",
-                "action": "Onderzoek checkoutfrictie voordat je meer verkeer toevoegt.",
-                "digest": "Checkoutconversie is {{conversion_rate}}."
+                "title": "Controleer de checkoutmeting",
+                "summary": "De verhouding tussen bestellingen en gestarte checkouts is {{conversion_rate}} bij {{checkout_starts}} gestarte checkouts.",
+                "action": "Controleer de afgeronde sessies en gekoppelde bestellingen voordat je conclusies trekt.",
+                "digest": "De verhouding tussen bestellingen en gestarte checkouts is {{conversion_rate}}."
             },
             "ai_visibility": {
                 "title": "Bekijk aandacht van AI-crawlers",

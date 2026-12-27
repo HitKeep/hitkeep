@@ -298,7 +298,7 @@ type ecommerceInput struct {
 }
 
 var Ecommerce = Define(ToolEcommerce, "Get HitKeep Ecommerce Analytics",
-	"Read revenue, orders, AOV, conversion summary (with aggregate city/provider/ASN), top products, and revenue by source. Timeseries is opt-in.",
+	"Read revenue, orders, AOV, checkout, aggregate city/provider/ASN, products and sources. Timeseries is opt-in. checkout_conversion_rate is orders per start event (%) and may exceed 100. Report checkout_completion_rate (distinct checkout sessions with a strictly later purchase) alongside order_linkage_rate (orders with an earlier start in the same session). Both are percentages within the selected range and filters, null without a denominator. Missing links do not establish abandonment.",
 	func(ctx context.Context, call Call, in ecommerceInput) (EcommerceOutput, error) {
 		params := api.EcommerceParams{
 			SiteID: call.ID, Start: call.From, End: call.To, Filters: call.Filters,

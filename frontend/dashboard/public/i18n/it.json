@@ -4634,7 +4634,14 @@
             "revenue": "Ricavi",
             "orders": "Ordini",
             "averageOrderValue": "Valore medio ordine",
-            "checkoutConversion": "Conversione checkout"
+            "checkoutConversion": "Ordini per avvio del checkout",
+            "checkoutCompletion": "Sessioni di checkout completate",
+            "orderLinkage": "Ordini collegati",
+            "checkoutConversionDetail": "{{count}} / {{total}} · Tutti gli ordini e gli avvii",
+            "checkoutCompletionDetail": "{{count}} / {{total}} · Sessioni con un acquisto successivo",
+            "orderLinkageDetail": "{{count}} / {{total}} · Ordini con un avvio precedente",
+            "unavailable": "Nessuna base di calcolo",
+            "checkoutScope": "Entrambi i passaggi devono corrispondere alla stessa sessione, allo stesso periodo e agli stessi filtri. Ogni sessione conta una volta per il completamento. Un collegamento mancante non dimostra un abbandono."
         },
         "chart": {
             "title": "Ricavi nel tempo",
@@ -4776,7 +4783,9 @@
             "share_pct": "Quota di visualizzazioni",
             "checkout_starts": "Avvii checkout",
             "orders": "Ordini",
-            "checkout_conversion_rate": "Conversione checkout",
+            "checkout_conversion_rate": "Ordini per avvio del checkout",
+            "checkout_completion_rate": "Sessioni di checkout completate",
+            "order_linkage_rate": "Ordini collegati",
             "ai_requests": "Richieste crawler AI",
             "ai_paths": "Percorsi scansionati unici",
             "top_ai_path": "Percorso AI principale",
@@ -4811,10 +4820,10 @@
         },
         "catalog": {
             "checkout_conversion": {
-                "title": "Rivedi l’abbandono del checkout",
-                "summary": "Gli avvii checkout convertono al {{conversion_rate}} su {{checkout_starts}} avvii.",
-                "action": "Ispeziona la frizione nel checkout prima di aggiungere altro traffico.",
-                "digest": "La conversione checkout è {{conversion_rate}}."
+                "title": "Verifica il monitoraggio del checkout",
+                "summary": "Il rapporto tra ordini e avvii è del {{conversion_rate}} su {{checkout_starts}} avvii del checkout.",
+                "action": "Verifica le sessioni completate e i collegamenti degli ordini prima di trarre conclusioni.",
+                "digest": "Il rapporto tra ordini e avvii del checkout è del {{conversion_rate}}."
             },
             "ai_visibility": {
                 "title": "Rivedi l’attenzione dei crawler AI",
