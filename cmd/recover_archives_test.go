@@ -198,3 +198,49 @@ func TestRecoverArchivesUsesCurrentGA4Jobs(t *testing.T) {
 		}
 	}
 }
+
+func TestRecoverArchivesRequiresAnExistingControlAndNoPendingRecovery(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	controlPath := filepath.Join(root, "control.db")
+	data := filepath.Join(root, "data")
+	custom := filepath.Join(root, "custom")
+	t.Setenv("HITKEEP_DB_RECOVERY_PATH", custom)
+	run := func(want string) {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		err := Recover(ctx, afero.NewOsFs(), []string{
+			"import-archives", "-db", controlPath, "-data-path", data, "-archive-path", root,
+		}, strings.NewReader("no"), &stdout, &stderr, slog.New(slog.DiscardHandler), "")
+		if recoveryExitCode(err) != 1 || !strings.Contains(stderr.String(), want) || stdout.Len() != 0 {
+			t.Fatalf("expected refusal before confirmation: err=%v stdout=%q stderr=%q", err, stdout.String(), stderr.String())
+		}
+	}
+
+	run("existing control database")
+	if _, err := os.Lstat(controlPath); !os.IsNotExist(err) {
+		t.Fatalf("opened a missing control database: %v", err)
+	}
+
+	control := testdb.SharedAt(t, controlPath)
+	team, err := control.GetDefaultTenantID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := control.Close(); err != nil {
+		t.Fatal(err)
+	}
+	tenantPath := filepath.Join(data, "tenants", team.String(), "hitkeep.db")
+	writeRestoreTestFile(t, tenantPath, "untouched")
+	writeRestoreTestFile(t, filepath.Join(root, "site_sample.parquet"), "discovery only")
+	for _, target := range []string{controlPath, tenantPath} {
+		marker := filepath.Join(custom, restoreTestDatabaseID(t, target)+".recovery.json")
+		writeRestoreTestFile(t, marker, "pending")
+		run("pending recovery")
+		assertRestoreTestFile(t, marker, "pending")
+		assertRestoreTestFile(t, tenantPath, "untouched")
+		if err := os.Remove(marker); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

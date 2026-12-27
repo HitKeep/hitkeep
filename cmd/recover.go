@@ -1044,6 +1044,17 @@ func (r recoveryCommand) recoverImportArchives(args []string) error {
 	}
 
 	ctx := r.ctx
+	// Opening a missing database would create and migrate a new control
+	// before the prompt, resolving a fresh default tenant instead of ours.
+	roots := []string{conf.DBRecoveryPath, filepath.Join(*dataPath, "recovery")}
+	if err := database.CheckRestoreTarget(*dbPath, roots...); err != nil {
+		fmt.Fprintf(r.errOut, "Error: %v\n", err)
+		return recoveryExit(1)
+	}
+	if _, err := os.Stat(*dbPath); err != nil {
+		fmt.Fprintf(r.errOut, "Error: import-archives requires an existing control database: %v\n", err)
+		return recoveryExit(1)
+	}
 	control, err := database.OpenMigratedStore(ctx, *dbPath)
 	if err != nil {
 		fmt.Fprintf(r.errOut, "Error: could not open database: %v\n", err)
@@ -1077,6 +1088,10 @@ func (r recoveryCommand) recoverImportArchives(args []string) error {
 		return nil
 	}
 	tenantPath := filepath.Join(*dataPath, "tenants", tenantID.String(), "hitkeep.db")
+	if err := database.CheckRestoreTarget(tenantPath, roots...); err != nil {
+		fmt.Fprintf(r.errOut, "Error: %v\n", err)
+		return recoveryExit(1)
+	}
 
 	fmt.Fprintf(r.out, "HitKeep Recovery — Import Retention Archives\n")
 	fmt.Fprintf(r.out, "=============================================\n")
