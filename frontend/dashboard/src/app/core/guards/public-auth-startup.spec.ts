@@ -114,6 +114,17 @@ describe('public authentication startup', () => {
         });
     }
 
+    it.each([
+        ['us', '/admin/team?purchase=review&plan=pro&billing=annual'],
+        ['us-east-1', '/dashboard']
+    ])('checks signup region %s against the US jurisdiction independently of the hosting region', async (region, destination) => {
+        const result = navigate('signup', { plan: 'pro', billing: 'annual', region });
+        http.expectOne('/api/status').flush({ ...hosted, cloud: { ...hosted.cloud, jurisdiction: 'US', region: 'us-east-1' } });
+        http.expectOne('/api/auth/social/providers').flush({ providers, signup_enabled: true });
+        http.expectOne('/api/user/profile').flush({ id: 'user' });
+        expect(String(await result)).toBe(destination);
+    });
+
     it('redirects disabled signup with only the supported language and skips discovery', async () => {
         const allowed = navigate('signup', { lang: 'de-DE', email: 'user@example.com' });
         http.expectOne('/api/status').flush({ needs_setup: false });
