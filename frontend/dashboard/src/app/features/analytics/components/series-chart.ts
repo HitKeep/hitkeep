@@ -106,7 +106,7 @@ interface InspectedPeriod {
                     <span class="sr-only">{{ 'common.loading' | transloco }}</span>
                 </div>
             } @else if (hasData()) {
-                <div echarts aria-hidden="true" class="h-full w-full" [options]="chartFrameOptions()" [initOpts]="chartInitOptions" [autoResize]="true" (chartInit)="onChartInit($event)"></div>
+                <div echarts aria-hidden="true" class="h-full w-full" [options]="renderedFrame()" [initOpts]="chartInitOptions" [autoResize]="true" (chartInit)="onChartInit($event)"></div>
                 @if (preview(); as selection) {
                     <span
                         class="zoom-preview z-2 max-w-[calc(100%-0.5rem)] truncate rounded-full border border-[var(--p-content-border-color)] bg-[var(--p-content-background)] px-2.5 py-1 text-xs font-medium tabular-nums text-[var(--p-text-color)] shadow-sm"
@@ -273,7 +273,7 @@ export class SeriesChart {
     }
 
     protected readonly chartInitOptions: EChartsInitOpts = { renderer: 'canvas' };
-    protected readonly chartInstance = signal<ECharts | null>(null);
+    protected readonly chartInstance = linkedSignal({ source: () => this.hasData() && !this.showSkeleton(), computation: (): ECharts | null => null });
     private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly document = inject(DOCUMENT);
     protected pointerFocusing = false;
@@ -419,6 +419,10 @@ export class SeriesChart {
             tooltip: { ...frame.tooltip, formatter: this.formatPointTooltip, triggerOn: 'mousemove|click' }
         };
     });
+
+    // Changing options before chartInit starts a second, uncancellable ngx-echarts
+    // initialization. Keep the first frame stable, then pick up the latest options.
+    protected readonly renderedFrame = computed(() => (this.chartInstance() ? this.chartFrameOptions() : untracked(this.chartFrameOptions)));
 
     protected chartMergeOptions = computed((): EChartsCoreOption => {
         this.activeLanguage();
