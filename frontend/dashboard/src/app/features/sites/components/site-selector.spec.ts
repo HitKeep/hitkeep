@@ -1,10 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { SiteSelector } from '@features/sites/components/site-selector';
-import { By } from '@angular/platform-browser';
 import { provideHttpClient } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { TranslocoTestingModule } from '@jsverse/transloco';
+import en from '../../../../../public/i18n/en.json';
 
 describe('SiteSelector', () => {
     let fixture: ComponentFixture<SiteSelector>;
@@ -14,7 +14,7 @@ describe('SiteSelector', () => {
             imports: [
                 SiteSelector,
                 TranslocoTestingModule.forRoot({
-                    langs: { en: {} },
+                    langs: { en },
                     translocoConfig: {
                         availableLangs: ['en'],
                         defaultLang: 'en'
@@ -53,10 +53,24 @@ describe('SiteSelector', () => {
         await expect.poll(() => fixture.nativeElement.querySelector('.p-select-overlay')).toBeNull();
     });
 
-    it('A11Y: should expose an accessible label on the dropdown', () => {
-        const select = fixture.debugElement.query(By.css('p-select'));
-        expect(select.attributes['inputId']).toBe('site-dropdown');
-        expect(select.attributes['aria-label']).toBeTruthy();
+    it('labels the focusable selector and clears an abandoned search on Escape', async () => {
+        const host = fixture.nativeElement as HTMLElement;
+        const combo = host.querySelector<HTMLElement>('#site-dropdown[role="combobox"]')!;
+        expect(combo.getAttribute('aria-label')).toBe(en.sites.selector.selectSiteAria);
+        combo.focus();
+        await userEvent.keyboard('{Enter}');
+        const search = page.getByRole('searchbox', { name: en.overview.searchLabel });
+        await search.fill('missing');
+        expect(search.element().getAttribute('placeholder')).toBe(en.overview.searchPlaceholder);
+        await expect.poll(() => host.querySelector('[role="option"][aria-label="test.com"]')).toBeNull();
+
+        await userEvent.keyboard('{Escape}');
+        await expect.poll(() => host.querySelector('.p-select-overlay')).toBeNull();
+        expect(document.activeElement).toBe(combo);
+        await userEvent.keyboard('{Enter}');
+        await expect.poll(() => host.querySelector('[role="option"][aria-label="test.com"]')).toBeTruthy();
+        expect((search.element() as HTMLInputElement).value).toBe('');
+        expect(combo.textContent).toContain('test.com');
     });
 
     it('keeps long selected domains and options constrained to the selector width', async () => {

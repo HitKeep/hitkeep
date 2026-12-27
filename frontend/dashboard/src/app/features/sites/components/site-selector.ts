@@ -26,6 +26,9 @@ import { SiteSelectOption } from '@features/sites/components/site-select-option'
                     [options]="sites()"
                     [formControl]="siteForm.selectedSite().control()"
                     [filter]="true"
+                    [filterPlaceholder]="'overview.searchPlaceholder' | transloco"
+                    [ariaFilterLabel]="'overview.searchLabel' | transloco"
+                    [resetFilterOnHide]="true"
                     [autofocusFilter]="finePointer.matches"
                     filterBy="domain"
                     dataKey="id"
@@ -33,7 +36,7 @@ import { SiteSelectOption } from '@features/sites/components/site-select-option'
                     optionLabel="domain"
                     [placeholder]="'sites.selector.selectPlaceholder' | transloco"
                     class="site-selector__select w-full text-sm"
-                    [attr.aria-label]="'sites.selector.selectSiteAria' | transloco"
+                    [ariaLabel]="'sites.selector.selectSiteAria' | transloco"
                 >
                     <ng-template pTemplate="selectedItem" let-selected>
                         <app-site-select-option [site]="selected" [selected]="true" />
