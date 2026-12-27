@@ -162,7 +162,7 @@ func TestVisibleTimeSiteQuota(t *testing.T) {
 func TestVisibleTimeFollowerPreservesBodyAndCORS(t *testing.T) {
 	origin := "https://example.com"
 	body := `{"pid":"` + uuid.NewString() + `","ms":23}`
-	leader := httptest.NewServer(newIngestCORS().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	leader := httptest.NewServer(WithBrowserCORS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, err := io.ReadAll(r.Body)
 		if err != nil || string(raw) != body || r.URL.Path != visibleTimePath || r.Header.Get("Origin") != origin || r.Host != "tracker.example.com" {
 			t.Errorf("incorrect forwarded request: path=%q host=%q origin=%q body=%q err=%v", r.URL.Path, r.Host, r.Header.Get("Origin"), raw, err)
@@ -180,6 +180,9 @@ func TestVisibleTimeFollowerPreservesBodyAndCORS(t *testing.T) {
 	req.Header.Set("Origin", origin)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
+	if exposed := rec.Header().Values("Access-Control-Expose-Headers"); len(exposed) != 1 || exposed[0] != "Retry-After" {
+		t.Fatalf("expected one exposed Retry-After header via follower, got %v", exposed)
+	}
 	origins := rec.Header().Values("Access-Control-Allow-Origin")
 	if rec.Code != http.StatusAccepted || len(origins) != 1 || origins[0] != origin {
 		t.Fatalf("follower response: status=%d origins=%v body=%s", rec.Code, origins, rec.Body.String())

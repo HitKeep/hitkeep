@@ -102,7 +102,7 @@ func TestMetadataFromVisitorIPWithCountryReusesResolvedCountry(t *testing.T) {
 }
 
 func TestIngestCORSPreflightAddsCachingHeaders(t *testing.T) {
-	handler := newIngestCORS().Handler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := WithBrowserCORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 
@@ -132,7 +132,7 @@ func TestIngestCORSPreflightAddsCachingHeaders(t *testing.T) {
 }
 
 func TestIngestCORSActualRequestEchoesOrigin(t *testing.T) {
-	handler := newIngestCORS().Handler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := WithBrowserCORS(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 	}))
 

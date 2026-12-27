@@ -15,6 +15,7 @@ import {
     setTrackingOptOut
 } from './core';
 import type { HitKeepWindow, TrackerRuntimeConfig } from './core';
+import { TRACKER_VERSION } from './version';
 
 import { trackerHarness } from '../../testing/tracker';
 
@@ -517,7 +518,7 @@ describe('tracker core', () => {
             enableWebVitals: true,
             enableVisibleTime: false,
             trackerSource: 'hk.js',
-            trackerVersion: ''
+            trackerVersion: TRACKER_VERSION
         });
     });
 
@@ -532,6 +533,27 @@ describe('tracker core', () => {
         expect(resolveWebVitalsBundleUrl(new URL('https://analytics.example.com/hk.js'), 'hk-vitals.js')).toBe('https://analytics.example.com/hk-vitals.js');
         expect(resolveWebVitalsBundleUrl(new URL('https://analytics.example.com/assets/hk.js'), 'hk-vitals.js')).toBe('https://analytics.example.com/assets/hk-vitals.js');
         expect(resolveWebVitalsBundleUrl(new URL('https://www.example.net/hitkeep/hk.js'), 'hk-vitals.js')).toBe('https://www.example.net/hitkeep/hk-vitals.js');
+    });
+
+    it('reports the running snippet version on pageviews, events and the Web Vitals context', async () => {
+        const harness = trackerHarness('/signup', 'https://stats.example.com/hitkeep/hk.js?v=cache-key');
+        harness.script.setAttribute('data-enable-web-vitals', 'true');
+        bootstrapTracker(harness.win);
+        harness.win.hk?.event?.('signup');
+        expect(harness.sendBeacon).toHaveBeenCalledTimes(2);
+        for (const [, body] of harness.sendBeacon.mock.calls) {
+            expect(JSON.parse(await (body as Blob).text())).toMatchObject({ tsrc: 'hk.js', tv: TRACKER_VERSION });
+        }
+        expect(harness.win.hk?._webVitals?.trackerVersion).toBe(TRACKER_VERSION);
+    });
+
+    it('does not claim the snippet version for an integration or override an explicit blank', () => {
+        const script = document.createElement('script');
+        script.setAttribute('data-hitkeep-source', 'wordpress');
+        expect(readTrackerOptions(script).trackerVersion).toBe('');
+        script.removeAttribute('data-hitkeep-source');
+        script.setAttribute('data-hitkeep-version', '');
+        expect(readTrackerOptions(script).trackerVersion).toBe('');
     });
 
     it('reads tracker source and version metadata from the snippet element', () => {
@@ -705,6 +727,85 @@ describe('tracker core', () => {
         }
     });
 
+    it.each([400, 401, 403, 404, 413, 422, 408, 429, 500, 503])('bounds retries for HTTP %i', async (status) => {
+        vi.useFakeTimers();
+        const request = fetchMockOk().mockResolvedValue(new Response(null, { status }));
+        vi.stubGlobal('fetch', request);
+        const harness = trackerHarness('/?private=query');
+        const handle = createTracker(harness.win, runtimeConfig({ capturePageviews: false }));
+        try {
+            for (let i = 0; i < 10; i++) handle?.track('synthetic', { i });
+            await flushPromises();
+            await vi.advanceTimersByTimeAsync(60000);
+            const attempts = status === 408 || status === 429 || status >= 500 ? 4 : 1;
+            expect(request).toHaveBeenCalledTimes(10 * attempts);
+            expect(harness.sendBeacon).not.toHaveBeenCalled();
+            expect(request.mock.calls.every(([, options]) => options?.referrerPolicy === 'no-referrer' && options.credentials === 'omit')).toBe(true);
+            expect(new Set(request.mock.calls.map(([, options]) => options?.body)).size).toBe(10);
+            await vi.advanceTimersByTimeAsync(60000);
+            expect(request).toHaveBeenCalledTimes(10 * attempts);
+        } finally {
+            handle?.cleanup();
+            vi.useRealTimers();
+        }
+    });
+
+    it('honors Retry-After across lifecycle events without delaying unrelated requests', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+        const request = fetchMockOk();
+        for (const after of ['12', 'Thu, 01 Jan 2026 00:00:15 GMT', '120']) {
+            request.mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': after } }));
+        }
+        request.mockRejectedValueOnce(new Error('offline'));
+        vi.stubGlobal('fetch', request);
+        const harness = trackerHarness();
+        const handle = createTracker(harness.win, runtimeConfig({ disableBeacon: true, capturePageviews: false }));
+        try {
+            for (let i = 0; i < 4; i++) handle?.track('synthetic', { i });
+            await flushPromises();
+            harness.windowListeners['online']?.[0]?.(new Event('online'));
+            harness.windowListeners['pagehide']?.[0]?.(new Event('pagehide'));
+            await vi.advanceTimersByTimeAsync(11999);
+            expect(request).toHaveBeenCalledTimes(5);
+            expect(request.mock.calls[4][1]?.body).toBe(request.mock.calls[3][1]?.body);
+            await vi.advanceTimersByTimeAsync(1);
+            expect(request).toHaveBeenCalledTimes(6);
+            await vi.advanceTimersByTimeAsync(3000);
+            expect(request).toHaveBeenCalledTimes(7);
+            await vi.advanceTimersByTimeAsync(120000);
+            expect(request).toHaveBeenCalledTimes(7);
+        } finally {
+            handle?.cleanup();
+            vi.useRealTimers();
+        }
+    });
+
+    it('expires suspended retries and checks permission again after a lost response', async () => {
+        vi.useFakeTimers();
+        const request = fetchMockOk().mockRejectedValue(new Error('lost reply'));
+        vi.stubGlobal('fetch', request);
+        const harness = trackerHarness();
+        const handle = createTracker(harness.win, runtimeConfig({ disableBeacon: true, capturePageviews: false }));
+        try {
+            handle?.track('synthetic');
+            await flushPromises();
+            vi.setSystemTime(Date.now() + 61000);
+            harness.windowListeners['online']?.[0]?.(new Event('online'));
+            expect(request).toHaveBeenCalledTimes(1);
+            handle?.track('second');
+            await vi.advanceTimersByTimeAsync(2000);
+            expect(request).toHaveBeenCalledTimes(3);
+            expect(request.mock.calls[1][1]?.body).toBe(request.mock.calls[2][1]?.body);
+            setTrackingOptOut(harness.win, true);
+            await vi.advanceTimersByTimeAsync(60000);
+            expect(request).toHaveBeenCalledTimes(3);
+        } finally {
+            handle?.cleanup();
+            vi.useRealTimers();
+        }
+    });
+
     it('queues failed requests in memory and flushes them on pagehide', async () => {
         const fetchMock = fetchMockOk();
         fetchMock.mockRejectedValueOnce(new Error('offline'));
@@ -765,6 +866,53 @@ describe('tracker core', () => {
         await flushPromises();
 
         expect(fetchMock).toHaveBeenCalledTimes(23);
+    });
+
+    it('ignores history state bookkeeping after a long dwell while counting real navigations', async () => {
+        vi.useFakeTimers();
+        const harness = trackerHarness('/first');
+        const handle = createTracker(harness.win, runtimeConfig());
+        try {
+            vi.advanceTimersByTime(3000);
+            harness.history.replaceState({ scroll: 150 }, '');
+            harness.history.replaceState({}, '', '/first');
+            harness.history.pushState({}, '', '/second');
+            expect(harness.sendBeacon).toHaveBeenCalledTimes(2);
+            const paths = await Promise.all(harness.sendBeacon.mock.calls.map(async ([, body]) => JSON.parse(await (body as Blob).text()).path));
+            expect(paths).toEqual(['/first', '/second']);
+        } finally {
+            handle?.cleanup();
+            vi.useRealTimers();
+        }
+    });
+
+    it('ignores traversals between same-URL history states but counts a route change and explicit pageviews', async () => {
+        vi.useFakeTimers();
+        const harness = trackerHarness('/first');
+        const navigate = harness.win.history.replaceState.bind(harness.win.history);
+        const handle = createTracker(harness.win, runtimeConfig());
+        const pop = () => harness.windowListeners['popstate']?.[0]?.(new Event('popstate'));
+        try {
+            harness.history.pushState({ scroll: 150 }, '', '/first');
+            vi.advanceTimersByTime(3000);
+            pop();
+            expect(harness.sendBeacon).toHaveBeenCalledTimes(1);
+
+            harness.history.pushState({}, '', '/second');
+            vi.advanceTimersByTime(3000);
+            navigate({}, '', '/first');
+            pop();
+            vi.advanceTimersByTime(3000);
+            pop();
+            expect(harness.sendBeacon).toHaveBeenCalledTimes(3);
+
+            handle?.trackPageview();
+            const paths = await Promise.all(harness.sendBeacon.mock.calls.map(async ([, body]) => JSON.parse(await (body as Blob).text()).path));
+            expect(paths).toEqual(['/first', '/second', '/first', '/first']);
+        } finally {
+            handle?.cleanup();
+            vi.useRealTimers();
+        }
     });
 
     it('suppresses duplicate pageviews for the same path in a short window', () => {
