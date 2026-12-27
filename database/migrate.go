@@ -59,6 +59,11 @@ func OpenMigratedStore(ctx context.Context, path string, opts ...StoreOption) (*
 // rebuilds in-place on a legacy indexed control file. The mandatory split
 // rewrites that file out of place before the store can be published.
 func OpenDefaultSplitControlStore(ctx context.Context, path string, opts ...StoreOption) (*Store, error) {
+	// Opening a missing path creates an empty database. Recover the original
+	// first, without discarding a fallback beside a published split target.
+	if err := recoverInterruptedSplitControlSwap(path); err != nil {
+		return nil, err
+	}
 	store := NewStore(path, opts...)
 	if err := store.Connect(); err != nil {
 		return nil, err
@@ -76,6 +81,19 @@ func OpenDefaultSplitControlStore(ctx context.Context, path string, opts ...Stor
 	if err != nil {
 		_ = store.Close()
 		return nil, err
+	}
+	if splitApplied && fileExists(path+preCompactBackupSuffix) {
+		complete, err := store.DefaultTenantSplitComplete(ctx)
+		if err != nil {
+			_ = store.Close()
+			return nil, err
+		}
+		if !complete {
+			// The split migrated this target before publishing it. Let the
+			// split check the tenant before OpenMigratedStore cleans up the
+			// only fallback. Startup reopens the control after the split.
+			return store, nil
+		}
 	}
 	legacyIndexedControl := applied["2026_07_08_000000_drop_analytics_art_indexes.sql"] &&
 		!applied["2026_07_08_000001_drop_events_art_indexes.sql"] &&

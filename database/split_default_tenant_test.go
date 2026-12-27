@@ -457,6 +457,15 @@ func TestDefaultTenantSplitRestoresPreCompactBackupWhenTenantFileMissing(t *test
 		t.Fatalf("remove tenant data directory: %v", err)
 	}
 
+	// The leader opens the published control before checking the split.
+	// Its migration probe must leave the pre-split fallback available.
+	probe, err := OpenDefaultSplitControlStore(ctx, sharedPath)
+	if err != nil {
+		t.Fatalf("open control after interrupted split: %v", err)
+	}
+	if err := probe.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if err := RunDefaultTenantSplit(ctx, sharedPath, dataPath); err != nil {
 		t.Fatalf("expected split to recover from pre-compaction backup: %v", err)
 	}
