@@ -257,6 +257,22 @@ func TestReportContentBuilderSuppressesAnEmptyOpportunityBrief(t *testing.T) {
 	}
 }
 
+func TestReportWorkerPausesBeforeClaimOnNewerSchema(t *testing.T) {
+	store := setupReportContentStore(t)
+	report, now := setupDueReportWorkerFixture(t, store, "paused@example.test")
+	if err := store.Exec(t.Context(), "INSERT INTO migrations (migration, applied_at) VALUES ('2026_12_27_000000_preserve_report_opt_outs.sql', now())"); err != nil {
+		t.Fatal(err)
+	}
+	driver := &scheduledReportDriver{}
+	worker := NewReportWorker(newTestTenantMgr(t, store), mailer.NewWithDriver(driver, nil), "https://hitkeep.example")
+	worker.RunAt(t.Context(), now)
+	worker.RunAt(t.Context(), now.Add(time.Minute))
+	runs, err := store.ListReportRuns(t.Context(), report.ID, 10)
+	if err != nil || len(runs) != 0 || len(driver.messages) != 0 {
+		t.Fatalf("report rollback claimed %d runs, %d mail attempts: %v", len(runs), len(driver.messages), err)
+	}
+}
+
 func TestReportWorkerDeliversDueReportOnceWithStableDeliveryIdentity(t *testing.T) {
 	store := setupReportContentStore(t)
 	report, now := setupDueReportWorkerFixture(t, store, "scheduled-report@example.test")

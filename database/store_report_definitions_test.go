@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -12,6 +13,108 @@ import (
 	"hitkeep/auth"
 	"hitkeep/reporting"
 )
+
+const upgradedReportFixture = `CREATE TABLE removed_report_opt_outs (
+    report_id UUID NOT NULL,
+    tenant_id UUID NOT NULL,
+    address_digest VARCHAR NOT NULL,
+    opted_out_at TIMESTAMPTZ NOT NULL,
+    confirmation_sent_at TIMESTAMPTZ,
+    PRIMARY KEY (report_id, address_digest)
+);`
+
+func TestReportRollbackReopensUpgradedStoreWithoutInitializingSchedules(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "control.db")
+	old := newSharedTestFixtureStoreAt(t, path)
+	defer old.Close()
+	if err := old.Exec(ctx, upgradedReportFixture); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Exec(ctx, "INSERT INTO migrations (migration, applied_at) VALUES ('2026_12_27_000000_preserve_report_opt_outs.sql', now())"); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Exec(ctx, `
+		INSERT INTO report_definitions (id, tenant_id, name, scope, preset, frequency, timezone, local_time, status, created_at, updated_at)
+		SELECT uuidv7(), id, 'Due later', 'team', 'site_summary', 'daily', 'UTC', '08:00', 'active', now(), now() FROM tenants LIMIT 1
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err := OpenMigratedStore(ctx, path, WithThreads(1), WithCheckpointInterval(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	var uninitialized bool
+	if err := store.DB().QueryRowContext(ctx, "SELECT next_run_at IS NULL FROM report_definitions").Scan(&uninitialized); err != nil || !uninitialized {
+		t.Fatalf("older startup initialized newer schedules: %v", err)
+	}
+	if _, err := store.GetDefaultTenantID(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReportRollbackRetainsDeclinesDuringAccountChanges(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := setupTenantStore(t)
+	if err := store.Exec(ctx, upgradedReportFixture); err != nil {
+		t.Fatal(err)
+	}
+	owner, err := store.CreateUser(ctx, "rollback-owner@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := store.CreateTenant(ctx, owner, "Rollback team", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := uuid.New()
+	if err := store.Exec(ctx, `
+		INSERT INTO report_definitions (id, tenant_id, name, scope, preset, frequency, timezone, local_time, status, created_at, updated_at)
+		VALUES (?, ?, 'Rollback', 'team', 'site_summary', 'daily', 'UTC', '08:00', 'active', now(), now())
+	`, report, team.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []string{"leave", "delete", "rename"} {
+		address := change + "@example.test"
+		member, err := store.CreateUser(ctx, address, "hash")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.AddTeamMember(ctx, team.ID, member, TenantRoleMember, owner); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Exec(ctx, `
+			INSERT INTO report_recipients (report_id, tenant_id, user_id, opted_out_at, created_at, updated_at)
+			VALUES (?, ?, ?, now(), now(), now())
+		`, report, team.ID, member); err != nil {
+			t.Fatal(err)
+		}
+		switch change {
+		case "leave":
+			err = store.RemoveTeamMember(ctx, team.ID, member)
+		case "delete":
+			err = store.DeleteUser(ctx, member)
+		case "rename":
+			err = store.UpdateUserProfile(ctx, member, "new@example.test", "", "")
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", change, err)
+		}
+		var count int
+		if err := store.DB().QueryRowContext(ctx, `
+			SELECT count(*) FROM removed_report_opt_outs
+			WHERE report_id = ? AND tenant_id = ? AND address_digest = sha256(report_id::VARCHAR || ':' || ?)
+		`, report, team.ID, address).Scan(&count); err != nil || count != 1 {
+			t.Fatalf("%s lost the prior opt-out: count=%d err=%v", change, count, err)
+		}
+	}
+}
 
 func TestReportDefinitionMigrationPreservesLegacyUTC0800Subscriptions(t *testing.T) {
 	t.Parallel()

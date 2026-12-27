@@ -33,6 +33,14 @@ func writeReportError(ctx context.Context, w http.ResponseWriter, status int, co
 	shared.WriteJSON(ctx, w, status, map[string]string{"code": code, "message": message})
 }
 
+func (h *handler) reportChangesPaused(w http.ResponseWriter, r *http.Request) bool {
+	if !h.ctx.Store.ReportChangesPaused(r.Context()) {
+		return false
+	}
+	writeReportError(r.Context(), w, http.StatusServiceUnavailable, "report_changes_paused", "Report changes and delivery are temporarily paused")
+	return true
+}
+
 func (h *handler) handleReportGetAction() http.HandlerFunc {
 	runs := h.ctx.Handler(shared.HandlerConfig{RequireAuth: true, RateLimiter: h.ctx.ApiLimiter}, h.handleListReportRuns())
 	unsubscribe := h.ctx.Handler(shared.HandlerConfig{RateLimiter: h.ctx.ApiLimiter}, h.handleUnsubscribeReport())
@@ -92,6 +100,9 @@ func (h *handler) handleListReports() http.HandlerFunc {
 
 func (h *handler) handleCreateReport() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if h.reportChangesPaused(w, r) {
+			return
+		}
 		userID := shared.GetUserIDFromContext(r)
 		var req api.CreateReportRequest
 		if err := decodeReportJSON(w, r, &req); err != nil {
@@ -155,6 +166,9 @@ func (h *handler) handleGetReport() http.HandlerFunc {
 
 func (h *handler) handleUpdateReport() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if h.reportChangesPaused(w, r) {
+			return
+		}
 		reportID, ok := reportIDFromPath(w, r)
 		if !ok {
 			return
@@ -224,6 +238,9 @@ func (h *handler) handleUpdateReport() http.HandlerFunc {
 
 func (h *handler) handleDeleteReport() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if h.reportChangesPaused(w, r) {
+			return
+		}
 		reportID, ok := reportIDFromPath(w, r)
 		if !ok {
 			return
@@ -362,6 +379,9 @@ func (h *handler) handlePreviewReport() http.HandlerFunc {
 
 func (h *handler) handleTestSendReport() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if h.reportChangesPaused(w, r) {
+			return
+		}
 		if h.ctx.Mailer == nil {
 			writeReportError(r.Context(), w, http.StatusConflict, "mail_unavailable", "Mail delivery is unavailable")
 			return
@@ -463,6 +483,9 @@ func (h *handler) handleListReportRuns() http.HandlerFunc {
 
 func (h *handler) handleRetryReportRun() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if h.reportChangesPaused(w, r) {
+			return
+		}
 		runID, ok := shared.PathUUID(w, r, "run_id", "Invalid run ID")
 		if !ok {
 			return
@@ -543,6 +566,9 @@ func (h *handler) handleConfirmReportRecipient() http.HandlerFunc {
 		case "decline":
 			err = h.ctx.Store.DeclineReportRecipient(r.Context(), token, time.Now().UTC())
 		case "confirm":
+			if h.reportChangesPaused(w, r) {
+				return
+			}
 			err = h.ctx.Store.ConfirmReportRecipient(r.Context(), token, time.Now().UTC())
 		default:
 			writeReportError(r.Context(), w, http.StatusBadRequest, "invalid_request", "Invalid confirmation action")
@@ -569,6 +595,9 @@ func (h *handler) handleConfirmReportRecipient() http.HandlerFunc {
 
 func (h *handler) handleResendReportRecipientConfirmation() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if h.reportChangesPaused(w, r) {
+			return
+		}
 		if h.ctx.Mailer == nil {
 			writeReportError(r.Context(), w, http.StatusConflict, "mail_unavailable", "Mail delivery is unavailable")
 			return
@@ -662,6 +691,9 @@ func (h *handler) sendPreparedReportConfirmation(r *http.Request, prepared *data
 
 func (h *handler) handleResubscribeReport() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if h.reportChangesPaused(w, r) {
+			return
+		}
 		reportID, ok := reportIDFromPath(w, r)
 		if !ok {
 			return

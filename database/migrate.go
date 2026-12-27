@@ -372,6 +372,10 @@ func (s *Store) afterSchemaCurrent(ctx context.Context) error {
 	if err := validateCleanupPlans(ctx, s.db, siteDeleteSpec, tenantPurgeSpec); err != nil {
 		return err
 	}
+	if s.ReportChangesPaused(ctx) {
+		hklog.LoggerFromContextOr(ctx, s.logger).Warn("Report changes and delivery paused: cannot verify compatible report storage")
+		return nil
+	}
 	if err := s.EnsureReportNextRuns(ctx, time.Now().UTC()); err != nil {
 		return fmt.Errorf("initialize report schedules: %w", err)
 	}
