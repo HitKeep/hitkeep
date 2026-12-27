@@ -12,6 +12,7 @@ import { EcommercePage } from './ecommerce';
 import { SiteService } from '@features/sites/services/site.service';
 import { AnalyticsService } from '@core/services/analytics.service';
 import { SeriesChart } from '@features/analytics/components/series-chart';
+import { TakeoutDownloadService } from '@services/takeout-download.service';
 import { RealtimeRefreshCoordinator } from '@services/realtime-refresh-coordinator.service';
 import type { SiteSetupState } from '@services/setup-state.service';
 import { flushAnnotations } from '@testing/annotations';
@@ -492,6 +493,25 @@ describe('EcommercePage', () => {
         expect(fixture.nativeElement.querySelectorAll('app-kpi-card p-skeleton').length).toBe(0);
     });
 
+    it('keeps per-product order counts without adding the same order twice in the footer', () => {
+        // One checkout bought both Pro and Starter. The two product rows each count this order.
+        analyticsServiceMock.getEcommerceSummary.mockReturnValue(of({ revenue: 180, orders: 1, average_order_value: 180, checkout_starts: 1, checkout_conversion_rate: 100, currency: 'USD' }));
+        realtimeRefresh?.();
+        fixture.detectChanges();
+
+        const table = fixture.nativeElement.querySelector('[data-testid="ecommerce-products-table"]') as HTMLElement;
+        const rows = Array.from(table.querySelectorAll<HTMLTableRowElement>('tr.app-table__row--selectable'));
+        expect(rows.map((row) => row.cells[2].textContent?.trim())).toEqual(['1', '1']);
+        const footer = table.querySelector<HTMLTableRowElement>('tr.app-table__total')!;
+        expect(footer.cells[1].textContent?.trim()).toBe('3');
+        expect(footer.cells[2].textContent?.trim()).toBe('');
+        expect(footer.cells[3].textContent).toContain('180');
+
+        clickTab('Revenue sources');
+        const sourceFooter = fixture.nativeElement.querySelector('[data-testid="ecommerce-sources-table"] tr.app-table__total') as HTMLTableRowElement;
+        expect(sourceFooter.cells[3].textContent?.trim()).toBe('1');
+    });
+
     it('keeps revenue tables searchable, sortable, and paginated', () => {
         const searches = Array.from<HTMLInputElement>(fixture.nativeElement.querySelectorAll('input[placeholder="Search..."]'));
         const tables = fixture.debugElement.queryAll(By.css('p-table'));
@@ -544,6 +564,52 @@ describe('EcommercePage', () => {
         fixture.detectChanges();
 
         expect(component.selectedProduct()).toBeNull();
+    });
+
+    it('clears the product on a site change before loading the new shop or exporting its transactions', () => {
+        const sites = TestBed.inject(SiteService);
+        const download = vi.spyOn(TestBed.inject(TakeoutDownloadService), 'downloadFromUrl').mockReturnValue(of('transactions.csv'));
+        const row = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('tr.app-table__row--selectable')).find((entry) => entry.textContent?.includes('Pro'));
+        expect(row).toBeTruthy();
+        row!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('Product: Pro');
+
+        const shop = sites.activeSite()!;
+        sites.activeSite.set({ ...shop, domain: 'renamed.test' });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('Product: Pro');
+        const previous = new Subject<unknown>();
+        analyticsServiceMock.getEcommerceSummary.mockReturnValueOnce(previous);
+        realtimeRefresh?.();
+        expect(analyticsServiceMock.getEcommerceSummary).toHaveBeenLastCalledWith(shop.id, expect.any(String), expect.any(String), [], 'pro', 'Pro');
+
+        flushAnnotations(httpMock);
+        const next = new Subject<unknown>();
+        analyticsServiceMock.getEcommerceSummary.mockReturnValueOnce(next);
+        sites.activeSite.set({ ...shop, id: 'site-2', domain: 'second.test' });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).not.toContain('Product: Pro');
+        expect(fixture.nativeElement.querySelector('[data-testid="ecommerce-products-table"] tr.app-table__row--selectable')).toBeNull();
+        expect(fixture.nativeElement.querySelector('[data-testid="ecommerce-sources-table"] tr.app-table__row--selectable')).toBeNull();
+        next.next({ revenue: 90, orders: 1, average_order_value: 90, checkout_starts: 1, checkout_conversion_rate: 100, currency: 'USD' });
+        next.complete();
+        previous.error(new HttpErrorResponse({ status: 422 }));
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).not.toContain('Product: Pro');
+        expect(fixture.nativeElement.querySelector('[data-testid="ecommerce-mixed-currency"]')).toBeNull();
+        for (const read of [analyticsServiceMock.getEcommerceSummary, analyticsServiceMock.getEcommerceTimeseries, analyticsServiceMock.getEcommerceProducts, analyticsServiceMock.getEcommerceSources]) {
+            const calls = read.mock.calls.filter(([id]) => id === 'site-2');
+            expect(calls).toHaveLength(1);
+            expect(calls[0].slice(4)).toEqual([undefined, undefined]);
+        }
+
+        (fixture.componentInstance as unknown as { exportTransactions(format: 'csv'): void }).exportTransactions('csv');
+        expect(download).toHaveBeenCalledOnce();
+        const url = new URL(download.mock.calls[0][0], 'https://second.test');
+        expect(url.pathname).toBe('/api/sites/site-2/ecommerce/transactions/export');
+        expect(url.searchParams.has('item_id')).toBe(false);
+        expect(url.searchParams.has('item_name')).toBe(false);
     });
 
     it('toggles revenue source filters from table rows like metric cards', async () => {

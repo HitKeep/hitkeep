@@ -2,7 +2,7 @@ import { isIntradayPeriod } from '@core/analytics/comparison-period';
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
 import { injectRouteFilters } from '@core/analytics/route-filters';
 import type { FilterRule } from '@core/analytics/filter-rules';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, linkedSignal, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { finalize, forkJoin } from 'rxjs';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
@@ -97,7 +97,8 @@ export class EcommercePage {
     protected readonly productColumns: AppTableColumn<EcommerceProductStat>[] = [
         { field: 'item_name', headerKey: 'ecommerce.columns.product', frozen: true, exportValue: (row) => [row.item_name, row.item_id].filter(Boolean).join(' · ') },
         { field: 'quantity', headerKey: 'ecommerce.columns.quantity', type: 'number', align: 'end', total: true },
-        { field: 'orders', headerKey: 'ecommerce.columns.orders', type: 'number', align: 'end', total: true },
+        // One order can contain several products, so these counts are not additive.
+        { field: 'orders', headerKey: 'ecommerce.columns.orders', type: 'number', align: 'end' },
         { field: 'revenue', headerKey: 'ecommerce.columns.revenue', type: 'number', align: 'end', total: true }
     ];
     protected readonly sourceColumns: AppTableColumn<EcommerceSourceStat>[] = [
@@ -129,7 +130,10 @@ export class EcommercePage {
 
     protected readonly routeFilters = injectRouteFilters();
     protected readonly activeFilters = this.routeFilters.rules;
-    protected readonly selectedProduct = signal<ProductFilter | null>(null);
+    protected readonly selectedProduct = linkedSignal<string | undefined, ProductFilter | null>({
+        source: computed(() => this.siteService.activeSite()?.id),
+        computation: () => null
+    });
     protected readonly summaryCurrency = computed(() => this.resolveCurrency(this.summary()?.currency));
     protected readonly selectedChartMetric = signal<EcommerceChartMetric>('revenue');
 
@@ -335,19 +339,26 @@ export class EcommercePage {
     });
 
     constructor() {
+        let previousSiteId: string | undefined;
         effect(() => {
             const site = this.siteService.activeSite();
             const dates = this.getCurrentDateRange();
             const filters = this.activeFilters();
             const product = this.selectedProduct();
-            if (!site || !dates || this.routeFilters.invalid().length) {
-                this.requestSequence++;
+            const ready = !!site && !!dates && !this.routeFilters.invalid().length;
+            if (!ready || previousSiteId !== site?.id) {
+                previousSiteId = site?.id;
+                this.loadedPeriod.set(null);
                 this.mixedCurrency.set(false);
                 this.summary.set(null);
                 this.series.set([]);
                 this.products.set([]);
                 this.sources.set([]);
                 this.filterStats.set(null);
+            }
+            if (!ready) {
+                this.requestSequence++;
+                this.isLoading.set(false);
                 return;
             }
             this.loadData(site.id, dates.from, dates.to, filters, product);

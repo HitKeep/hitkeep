@@ -869,10 +869,18 @@ export class Dashboard {
             () => this.aiActivityQuery.isFetching(),
             () => this.loadAIActivityForCurrentRange('background')
         );
-        refreshWhenIdle(this.trafficRefreshKey, () => this.channels.isLoading(), () => this.channels.reload());
-        refreshWhenIdle(this.onboardingRefreshKey, () => this.onboarding.isLoading(), () => {
-            if (!this.liveMonitor() && (this.onboarding.onboarding() === null || this.showOnboarding())) this.refreshOnboarding();
-        });
+        refreshWhenIdle(
+            this.trafficRefreshKey,
+            () => this.channels.isLoading(),
+            () => this.channels.reload()
+        );
+        refreshWhenIdle(
+            this.onboardingRefreshKey,
+            () => this.onboarding.isLoading(),
+            () => {
+                if (!this.liveMonitor() && (this.onboarding.onboarding() === null || this.showOnboarding())) this.refreshOnboarding();
+            }
+        );
         this.realtimeRefresh.registerUntilDestroyed(this.destroyRef, {
             siteId: () => this.siteService.activeSite()?.id ?? null,
             kinds: REALTIME_DASHBOARD_KINDS,
