@@ -195,10 +195,6 @@ export class AnalyticsService {
         return this.http.post<Site>('/api/sites', { domain });
     }
 
-    updateSiteRetention(siteId: string, days: number): Observable<void> {
-        return this.http.put<void>(`/api/sites/${siteId}/retention`, { days });
-    }
-
     /**
      * Fetches aggregated statistics and chart data.
      */
