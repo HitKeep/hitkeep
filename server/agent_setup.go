@@ -79,7 +79,7 @@ or mailto_click in Events. Keep phone numbers and email addresses out of event d
 
 const cloudflareWorkerSetupMarkdown = `In the Worker or Pages project, install the package.
 
-    npm install @hitkeep/cloudflare-worker@0.1.0-beta.6
+    npm install @hitkeep/cloudflare-worker@0.1.0-beta.7
     node node_modules/@hitkeep/cloudflare-worker/dist/cli.js --help
 
 %s

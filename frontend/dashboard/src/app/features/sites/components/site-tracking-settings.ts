@@ -260,7 +260,7 @@ export class SiteTrackingSettings {
     });
 
     private readonly instanceURL = this.defaultTrackerURL.slice(0, -'/hk.js'.length);
-    protected readonly workerCommand = 'npm install @hitkeep/cloudflare-worker@0.1.0-beta.6';
+    protected readonly workerCommand = 'npm install @hitkeep/cloudflare-worker@0.1.0-beta.7';
     protected readonly workerInit = workerInitCommand(this.instanceURL);
     protected readonly workerScript = '<script defer src="/hk/hk.js?v=20261211"></script>';
     protected readonly workerSnippets = computed(() => {
