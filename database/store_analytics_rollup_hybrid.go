@@ -11,6 +11,8 @@ import (
 )
 
 func (s *Store) queryHybridChartData(ctx context.Context, params api.AnalyticsParams, truncUnit string, rollupKind rollupKind) ([]api.ChartDataPoint, error) {
+	// DuckDB buckets use UTC. Go map keys also compare each timestamp's location.
+	params.Start, params.End = params.Start.UTC(), params.End.UTC()
 	window := buildRollupWindow(params.Start, params.End, truncUnit)
 	counts := make(map[time.Time]api.ChartDataPoint)
 

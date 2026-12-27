@@ -25,8 +25,8 @@ func (s *Store) GetSiteOverviewStats(ctx context.Context, params api.AnalyticsPa
 
 	truncUnit := truncUnitForRange(params.Start, params.End)
 	rollupKind := rollupKindFromTruncUnit(truncUnit)
-	gridStart := truncToUnit(params.Start, truncUnit)
-	gridEnd := truncToUnit(params.End, truncUnit)
+	gridStart := truncToUnit(params.Start.UTC(), truncUnit)
+	gridEnd := truncToUnit(params.End.UTC(), truncUnit)
 	useRollups := len(params.Filters) == 0 && canUseRollupsForTruncUnit(truncUnit)
 	if sessionSQL != "" {
 		useRollups = false

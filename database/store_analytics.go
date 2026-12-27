@@ -123,8 +123,8 @@ func (s *Store) querySiteStatsWindow(ctx context.Context, params api.AnalyticsPa
 	truncUnit := truncUnitForRange(params.Start, params.End)
 	chartUnit := chartTruncUnit(params)
 	rollupKind := rollupKindFromTruncUnit(chartUnit)
-	gridStart := truncToUnit(params.Start, chartUnit)
-	gridEnd := truncToUnit(params.End, chartUnit)
+	gridStart := truncToUnit(params.Start.UTC(), chartUnit)
+	gridEnd := truncToUnit(params.End.UTC(), chartUnit)
 	useRollups := len(params.Filters) == 0 && canUseRollupsForTruncUnit(chartUnit)
 	if sessionSQL != "" {
 		useRollups = false
