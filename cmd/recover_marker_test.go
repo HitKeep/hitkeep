@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/spf13/afero"
 
+	"hitkeep/database"
 	json "hitkeep/jsonapi"
 )
 
@@ -170,4 +171,40 @@ func TestRecoverBundleChecksExplicitTargetAndAllowsSeparateRestore(t *testing.T)
 	assertRestoreTestFile(t, clean, "restored")
 	assertRestoreTestFile(t, clean+".wal", "restored WAL")
 	assertRestoreTestFile(t, guard, "incomplete guard")
+}
+
+func TestActivateSnapshotRejectsAliasedDatabaseAndWALPaths(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	target := filepath.Join(root, "tenants", "team", "hitkeep.db")
+	relative := filepath.Join("tenants", "team", "hitkeep.db")
+	writeRestoreTestFile(t, target, "original")
+	writeRestoreTestFile(t, target+".wal", "journal")
+	for _, first := range []string{target, target + ".wal"} {
+		staged := []stagedDatabase{
+			{target: first, temp: filepath.Join(root, "shared-stage")},
+			{target: relative, temp: filepath.Join(root, "tenant-stage")},
+		}
+		writeRestoreTestFile(t, staged[0].temp, "control")
+		writeRestoreTestFile(t, staged[1].temp, "tenant")
+		if err := activateSnapshot(staged); err == nil || !strings.Contains(err.Error(), "overlap") {
+			t.Fatalf("expected an overlap error before activation, got %v", err)
+		}
+		assertRestoreTestFile(t, target, "original")
+		assertRestoreTestFile(t, target+".wal", "journal")
+		assertRestoreTestFile(t, staged[0].temp, "control")
+		assertRestoreTestFile(t, staged[1].temp, "tenant")
+	}
+}
+
+func TestRestoreRejectsDirectoryInsteadOfDatabaseOrWAL(t *testing.T) {
+	for _, suffix := range []string{"", ".wal"} {
+		target := filepath.Join(t.TempDir(), "hitkeep.db")
+		child := filepath.Join(target+suffix, "existing")
+		writeRestoreTestFile(t, child, "untouched")
+		if err := database.CheckRestoreTarget(target); err == nil {
+			t.Fatal("expected non-file destination to block restore")
+		}
+		assertRestoreTestFile(t, child, "untouched")
+	}
 }

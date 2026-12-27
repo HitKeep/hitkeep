@@ -727,6 +727,19 @@ func (r *databaseRecovery) markerPath() string {
 // CheckRestoreTarget keeps pending repairs and swap backups with their original
 // database. Offline and server opens may use different recovery directories.
 func CheckRestoreTarget(path string, recoveryRoots ...string) error {
+	for _, target := range []string{path, path + ".wal"} {
+		info, err := os.Lstat(target)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("cannot check restore target %q: %w", target, err)
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("restore target %q must be a regular file or absent", target)
+		}
+	}
+
 	r := databaseRecovery{store: &Store{path: path}}
 	entries := make([]string, 1, 1+2*(1+len(recoveryRoots)))
 	entries[0] = path + preCompactBackupSuffix

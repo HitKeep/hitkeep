@@ -732,9 +732,6 @@ func (r recoveryCommand) restoreSnapshot(dbPath, dataPath, root, snapshot string
 	}
 	for _, id := range tenantIDs {
 		target := filepath.Join(dataPath, "tenants", id, "hitkeep.db")
-		if filepath.Clean(dbPath) == target {
-			return fmt.Errorf("shared and tenant database targets overlap: %s", target)
-		}
 		if err := stage(target, worker.JoinArchivePath(root, "tenants", id, snapshot), false); err != nil {
 			return fmt.Errorf("restoring tenant %s: %w", id, err)
 		}
@@ -742,7 +739,7 @@ func (r recoveryCommand) restoreSnapshot(dbPath, dataPath, root, snapshot string
 	if err := r.ctx.Err(); err != nil {
 		return err
 	}
-	if err := activateSnapshot(staged); err != nil {
+	if err := activateSnapshot(staged, recoveryRoots...); err != nil {
 		return err
 	}
 	for _, db := range staged {
@@ -754,7 +751,29 @@ func (r recoveryCommand) restoreSnapshot(dbPath, dataPath, root, snapshot string
 	return nil
 }
 
-func activateSnapshot(staged []stagedDatabase) error {
+func activateSnapshot(staged []stagedDatabase, recoveryRoots ...string) error {
+	// Staging has created every parent directory. Resolve relative paths and
+	// directory aliases before moving any original database or WAL aside.
+	seen := make(map[string]bool, 2*len(staged))
+	for _, db := range staged {
+		if err := database.CheckRestoreTarget(db.target, recoveryRoots...); err != nil {
+			return err
+		}
+		path, err := filepath.Abs(db.target)
+		if err != nil {
+			return fmt.Errorf("resolve restore target: %w", err)
+		}
+		parent, err := filepath.EvalSymlinks(filepath.Dir(path))
+		if err != nil {
+			return fmt.Errorf("resolve restore directory: %w", err)
+		}
+		name := filepath.Join(parent, filepath.Base(path))
+		if seen[name] || seen[name+".wal"] {
+			return fmt.Errorf("database restore targets overlap: %s", db.target)
+		}
+		seen[name], seen[name+".wal"] = true, true
+	}
+
 	for i, db := range staged {
 		previous, err := moveExistingDatabaseAside(db.target)
 		if err == nil {
