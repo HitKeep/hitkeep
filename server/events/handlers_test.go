@@ -232,6 +232,23 @@ func TestHandleExportAIChatbotsRejectsInvalidScopeKey(t *testing.T) {
 	}
 }
 
+func TestEventPropertyBreakdownExcludesImportedSessions(t *testing.T) {
+	store, ctx, _, siteID, _ := setupEventHandlerTestEnv(t)
+	if err := store.Exec(t.Context(), `
+		INSERT INTO imported_event_properties_daily (site_id, import_id, date, event_name, property_key, property_value, visitors, events, source_file)
+		VALUES (?, ?, '2026-04-08', 'signup', 'plan', 'pro', 2, 10, 'fixture.csv')
+	`, siteID, uuid.New()); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/sites/"+siteID.String()+"/events/breakdown?from=2026-04-08T00:00:00Z&to=2026-04-08T01:00:00Z&event_name=signup&property_key=plan", nil)
+	req.SetPathValue("id", siteID.String())
+	rec := httptest.NewRecorder()
+	(&handler{ctx: ctx}).handleGetEventPropertyBreakdown().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
+		t.Fatalf("imported-only breakdown = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestHandleGetEventTimeseriesAcceptsMultipleFilters(t *testing.T) {
 	store, ctx, _, siteID, _ := setupEventHandlerTestEnv(t)
 

@@ -15,7 +15,7 @@ import (
 
 const agentSetupMarkdown = `# Set up HitKeep
 
-## Connect an analytics client
+## Connect an analytics client if requested
 
 Use the Streamable HTTP endpoint %s when MCP is enabled. Replace URL in the command
 for your client with that endpoint.
@@ -32,26 +32,43 @@ In Grok or another client that supports remote MCP, add the endpoint as a Stream
 HTTP server. Follow its OAuth discovery challenge, sign in, and approve only the intended
 sites and read scopes (sites:read and analytics:read). Alternatively, configure a scoped
 API-client token as an Authorization: Bearer header in the client's secret settings.
-List the sites available to the connection to verify access.
+List the sites available to the connection to verify access. MCP reads authorized
+aggregates only. A code change needs project access. Set goals in the dashboard.
 
-## Install the official analytics skills
+## Install the official analytics skills if requested
 
 From the intended project, run the following command and select your client:
 
     npx skills add HitKeep/skills
 
-## Install and verify tracking
+`
 
-For %s, check the existing integration first. For a browser installation, add this
-snippet once in the shared page head, including error pages:
+const trackingSetupMarkdown = `## Set up tracking for %s
+
+Check the published site for an existing tracker first. Use one integration per
+pageview. Keep the selected tracking host, deployment prefix, consent rules and
+privacy settings. Ask the owner for the selected non-secret settings if needed.
+
+%s
+
+## Verify one fresh pageview
+
+1. In Site settings → Tracking, note Last pageview before the test.
+2. Visit one permitted page on the registered host. Check for one pageview request
+   in the browser or the server integration. Keep personal data out of the test.
+3. Wait for a newer Last pageview and match the test path and time in Live or
+   tracking diagnostics. A script load, HTTP 202, event or unrelated visit alone
+   cannot verify setup. If the result is ambiguous, report verification pending.
+   Ask the owner to check the host and path before making another change.
+`
+
+const scriptSetupMarkdown = `For a script installation, use the snippet in Site settings → Tracking once in
+the shared page head, including error pages. Here is the default script.
 
     <script async src="%s" referrerpolicy="no-referrer"></script>
 
-For a custom tracking domain, npm, WordPress, or server-side tracking, use the site's
-selected installation method and options in Settings → Tracking.
-
-Visit a page and confirm its first hit in the tracking verifier. Visit a known error page
-and check Broken links for its path and 4xx or 5xx status. Modern browsers report the
+For an optional error-page test, visit a known error page and check Broken links
+for its path and 4xx or 5xx status. Modern browsers report the
 navigation responseStatus automatically. For SPA errors or browsers without that field,
 set data-hk-status on the html element before tracking the pageview.
 
@@ -60,11 +77,9 @@ data-enable-mailto-clicks="true" on the script. Click a test link and verify tel
 or mailto_click in Events. Keep phone numbers and email addresses out of event data.
 `
 
-const cloudflareWorkerSetupMarkdown = `# Install HitKeep on Cloudflare
+const cloudflareWorkerSetupMarkdown = `In the Worker or Pages project, install the package.
 
-In the Worker or Pages project for %s, install the package.
-
-    npm install @hitkeep/cloudflare-worker@0.1.0-beta.6
+    npm install @hitkeep/cloudflare-worker@0.1.0-beta.7
     node node_modules/@hitkeep/cloudflare-worker/dist/cli.js --help
 
 %s
@@ -87,8 +102,6 @@ cached HTML. Old immutable scripts can remain in browser and edge caches.
 Preserve the original User-Agent when forwarding browser requests.
 
 After deploying, check the versioned script in the browser’s Network panel.
-Confirm one new pageview in Site settings → Tracking. Match the path and time
-in Live. A script response or HTTP 202 alone cannot verify collection.
 With visible time enabled, switch tabs after a few seconds and check for POST
 /hk/ingest/visible-time. Confirm measurements in HitKeep before marking a gap resolved.
 When retiring the Worker, revoke its credential in Settings → API Clients.
@@ -140,8 +153,23 @@ func (s *Server) agentSetupPrompt(w http.ResponseWriter, r *http.Request) {
 		}
 		target = "`" + site + "`"
 	}
-	if r.URL.Query().Get("integration") == "cloudflare-worker" {
-		origin := strings.TrimRight(base.String(), "/")
+	origin := strings.TrimRight(base.String(), "/")
+	method := r.URL.Query().Get("integration")
+	var intro, instructions string
+	switch method {
+	case "", "script":
+		if method == "" {
+			intro = fmt.Sprintf(agentSetupMarkdown, appurl.Path(origin, cmp.Or(s.conf.MCPPath, "/mcp")))
+			instructions = "Confirm the installation method first. For npm, WordPress, Cloudflare or server-side tracking, use that method in Site settings → Tracking and skip the script below.\n\n"
+		}
+		instructions += fmt.Sprintf(scriptSetupMarkdown, appurl.Path(origin, "/hk.js"))
+	case "npm":
+		instructions = "Install @hitkeep/tracker. Use the init call from Site settings → Tracking once in the browser entry point. The default host is " + origin + ". Do not also install the script tag."
+	case "wordpress":
+		instructions = "Enable the HitKeep Analytics plugin. Have the administrator paste the URL from Site settings → Tracking into WordPress Settings → HitKeep (default " + origin + "). Check the published page without adding a second tag to the theme."
+	case "server":
+		instructions = "Send one authorized POST per pageview from the server to " + appurl.Path(origin, "/api/ingest/server/pageview") + ". Ask the operator to configure the site-scoped token in server secrets. Never paste credentials into chat, browser code or logs."
+	case "cloudflare-worker":
 		setup := "OAuth setup is unavailable. Have the owner store the site credential as the HITKEEP_TOKEN Wrangler secret using the manual guide at https://hitkeep.com/guides/integrations/cloudflare-worker/."
 		if base.Scheme == "https" && s.ctx != nil && s.ctx.OAuthProvider != nil && !strings.Contains(origin, "%") {
 			argument := s.ctx.OAuthProvider.Issuer()
@@ -156,12 +184,11 @@ a real token after approval. Normal setup stores it in the HITKEEP_TOKEN secret.
 
     node node_modules/@hitkeep/cloudflare-worker/dist/cli.js init --url ` + argument
 		}
-		text := fmt.Sprintf(cloudflareWorkerSetupMarkdown, target, setup, origin)
-		s.writeDiscovery(w, r, "text/markdown; charset=utf-8", []byte(text))
+		instructions = fmt.Sprintf(cloudflareWorkerSetupMarkdown, setup, origin)
+	default:
+		http.Error(w, "Unknown installation method", http.StatusBadRequest)
 		return
 	}
-	endpoint := appurl.Path(base.String(), cmp.Or(s.conf.MCPPath, "/mcp"))
-	tracker := appurl.Path(base.String(), "/hk.js")
-	text := fmt.Sprintf(agentSetupMarkdown, endpoint, target, tracker)
+	text := intro + fmt.Sprintf(trackingSetupMarkdown, target, instructions)
 	s.writeDiscovery(w, r, "text/markdown; charset=utf-8", []byte(text))
 }

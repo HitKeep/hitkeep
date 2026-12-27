@@ -32,17 +32,26 @@ export class OnboardingService {
         computation: () => null
     });
     readonly isLoading = signal(false);
+    readonly loadFailed = linkedSignal<string, boolean>({
+        source: this.teams.activeTeamId,
+        computation: () => false
+    });
 
     load() {
         return defer(() => {
             const requestID = ++this.loadRequestID;
             const teamID = this.teams.activeTeamId();
+            const isCurrent = () => requestID === this.loadRequestID && teamID === this.teams.activeTeamId();
+            this.loadFailed.set(false);
             this.pendingLoads += 1;
             this.isLoading.set(true);
             return this.http.get<UserOnboarding>('/api/user/onboarding').pipe(
-                tap((onboarding) => {
-                    if (requestID === this.loadRequestID && teamID === this.teams.activeTeamId()) {
-                        this.onboarding.set(this.dismissedLocally ? { ...onboarding, dismissed: true } : onboarding);
+                tap({
+                    next: (onboarding) => {
+                        if (isCurrent()) this.onboarding.set(this.dismissedLocally ? { ...onboarding, dismissed: true } : onboarding);
+                    },
+                    error: () => {
+                        if (isCurrent() && !this.dismissedLocally && !this.onboarding()) this.loadFailed.set(true);
                     }
                 }),
                 finalize(() => {

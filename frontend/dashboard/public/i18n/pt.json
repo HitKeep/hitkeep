@@ -325,6 +325,8 @@
     },
     "askAi": {
         "viewChartData": "Ver dados do gráfico",
+        "questionPeriod": "Período da pergunta · {{period}}",
+        "siteHistory": "Histórico disponível do site dentro dos limites do servidor",
         "triggerPlaceholder": "Ask AI",
         "triggerAria": "Perguntar ao Ask AI sobre este site",
         "submitAria": "Enviar pergunta ao Ask AI",
@@ -1367,6 +1369,9 @@
             "createSite": "Criar site"
         },
         "onboarding": {
+            "loadFailed": "Não foi possível carregar a lista de configuração.",
+            "chooseSite": "Escolha um site",
+            "dismissFailed": "Não foi possível ocultar a lista. Suas configurações continuam iguais.",
             "intents": {
                 "prompt": "Qual é o seu objetivo principal?",
                 "referrals": "Referências",
@@ -1397,7 +1402,8 @@
             "showChecklist": "Mostrar todas as etapas",
             "hideChecklist": "Ocultar etapas",
             "agentSetup": {
-                "pillLabel": "Conecte seu agente ao HitKeep"
+                "pillLabel": "Conecte seu agente ao HitKeep",
+                "prompt": "Use este guia de configuração do HitKeep e verifique uma nova visualização de página. {{url}}"
             }
         },
         "journeys": {
@@ -2592,6 +2598,7 @@
                 "label": "Host do tracker",
                 "description": "Escolha qual host disponível será usado no snippet gerado do tracker do navegador.",
                 "defaultOption": "URL da instância do HitKeep",
+                "loadFailed": "Não foi possível carregar os hosts personalizados do tracker. Esta configuração usa {{ url }}.",
                 "selectedHint": "URL do tracker: https://{{ hostname }}/hk.js"
             },
             "verifier": {
@@ -2644,8 +2651,8 @@
                 "markChange": "Marcar alteração"
             },
             "assistantBanner": {
-                "title": "Deixe seu assistente de IA cuidar da configuração",
-                "description": "Conecte seu assistente de código via MCP para instalar o rastreamento, verificar acessos e configurar metas diretamente.",
+                "title": "Verifique o rastreamento com um assistente",
+                "description": "O assistente precisa de acesso ao projeto para instalar o rastreamento. O MCP permite apenas a leitura dos dados de análise que você escolher. Configure as metas no painel.",
                 "action": "Conectar assistente"
             },
             "telClicksLabel": "Cliques em links telefônicos",
@@ -3960,6 +3967,7 @@
             "emptySelectedDescription": "Não há eventos correspondentes no período selecionado."
         },
         "breakdown": {
+            "coverage": "O detalhamento conta cada sessão do HitKeep uma vez por valor da propriedade. Os totais de eventos importados ficam de fora.",
             "title": "Detalhamento de propriedade",
             "selectPropertyFirst": "Selecione uma propriedade para visualizar o detalhamento."
         },
@@ -4104,6 +4112,7 @@
             "unavailable": "Não foi possível carregar a atividade do chatbot."
         },
         "breakdowns": {
+            "coverage": "Para intenções, provedores e superfícies, cada sessão do HitKeep conta uma vez por valor. Os totais de eventos importados ficam de fora.",
             "intents": "Principais intenções",
             "providers": "Principais provedores",
             "surfaces": "Principais superfícies",
@@ -4629,7 +4638,14 @@
             "revenue": "Receita",
             "orders": "Pedidos",
             "averageOrderValue": "Ticket médio",
-            "checkoutConversion": "Conversão do checkout"
+            "checkoutConversion": "Pedidos por início de checkout",
+            "checkoutCompletion": "Sessões de checkout concluídas",
+            "orderLinkage": "Pedidos vinculados",
+            "checkoutConversionDetail": "{{count}} / {{total}} · Todos os pedidos e inícios",
+            "checkoutCompletionDetail": "{{count}} / {{total}} · Sessões com compra posterior",
+            "orderLinkageDetail": "{{count}} / {{total}} · Pedidos com início anterior",
+            "unavailable": "Sem base de cálculo",
+            "checkoutScope": "As duas etapas devem corresponder à mesma sessão, período e filtros. Cada sessão conta uma vez para a conclusão. A falta de vínculo, por si só, não comprova abandono."
         },
         "chart": {
             "title": "Receita ao longo do tempo",
@@ -4771,7 +4787,9 @@
             "share_pct": "Percentagem de visualizações",
             "checkout_starts": "Inícios de checkout",
             "orders": "Pedidos",
-            "checkout_conversion_rate": "Conversão do checkout",
+            "checkout_conversion_rate": "Pedidos por início de checkout",
+            "checkout_completion_rate": "Sessões de checkout concluídas",
+            "order_linkage_rate": "Pedidos vinculados",
             "ai_requests": "Requisições de rastreadores de IA",
             "ai_paths": "Caminhos rastreados únicos",
             "top_ai_path": "Principal caminho de IA",
@@ -4806,10 +4824,10 @@
         },
         "catalog": {
             "checkout_conversion": {
-                "title": "Revisar evasão no checkout",
-                "summary": "Os inícios de checkout estão convertendo em {{conversion_rate}} em um total de {{checkout_starts}} inícios.",
-                "action": "Inspecione a fricção no checkout antes de enviar mais tráfego.",
-                "digest": "A conversão do checkout é de {{conversion_rate}}."
+                "title": "Verificar o rastreamento do checkout",
+                "summary": "A proporção de pedidos por início é de {{conversion_rate}} para {{checkout_starts}} inícios de checkout.",
+                "action": "Verifique as sessões concluídas e os vínculos dos pedidos antes de tirar conclusões.",
+                "digest": "A proporção de pedidos por início de checkout é de {{conversion_rate}}."
             },
             "ai_visibility": {
                 "title": "Revisar a atenção dos rastreadores de IA",
@@ -5180,6 +5198,13 @@
         }
     },
     "table": {
+        "searchLabel": "Pesquisar em {{table}}",
+        "rowActions": "Mais ações para {{row}} em {{table}}",
+        "rowNumber": "Linha {{number}}",
+        "metricDetails": "Detalhes de {{metric}}",
+        "shareLinks": "Links de compartilhamento do painel",
+        "siteMembers": "Membros do site",
+        "auditLog": "Registro de auditoria",
         "pageReport": "{first}–{last} de {totalRecords}",
         "searchChip": "Pesquisa: {{value}}",
         "groupBy": "Agrupar por",

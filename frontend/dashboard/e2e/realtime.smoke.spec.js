@@ -6,13 +6,13 @@ const REFRESH_TIMEOUT_MS = 10_000;
 const STREAM_TIMEOUT_MS = 15_000;
 
 test.describe("realtime smoke", () => {
-    test("opens the seeded site stream and refreshes dashboard analytics after a live definition change", async ({ page }) => {
+    test("refreshes goal stats live and reloads hits only for a selected goal cohort", async ({ page }) => {
         const realtimeStreams = collectRealtimeStreams(page);
-        const analyticsResponses = collectAnalyticsResponses(page);
+        const analytics = collectAnalyticsRequests(page);
 
         await login(page, "/dashboard");
         const site = await getSeededSite(page);
-        analyticsResponses.setSiteID(site.id);
+        const expectRead = (kind, goalID = null) => expect.poll(() => analytics.statuses(site.id, kind, goalID), { timeout: REFRESH_TIMEOUT_MS, message: `Expected a successful ${kind} read for ${goalID ?? "all traffic"}` }).toContain(200);
 
         await selectSeededSite(page, site.domain);
         await expect(page.getByText("Latest Hits")).toBeVisible();
@@ -20,26 +20,46 @@ test.describe("realtime smoke", () => {
         // The server flushes the stream headers after subscription. A request alone can race the goal change.
         await expect.poll(() => realtimeStreams.some((path) => path.endsWith(`/api/sites/${site.id}/realtime`)), { timeout: STREAM_TIMEOUT_MS }).toBeTruthy();
 
-        const goalName = `Realtime smoke ${Date.now()}`;
+        await Promise.all([expectRead("stats"), expectRead("hits")]);
+        const suffix = Date.now();
+        const goalName = `Realtime smoke ${suffix}`;
+        const goal = page.getByRole("button", { name: goalName, exact: true });
+        let selectedGoalID;
 
         try {
-            const triggerStartedAt = Date.now();
+            analytics.reset();
             const createResponse = await page.request.post(`/api/sites/${site.id}/goals`, {
                 headers: originHeaders(page),
                 data: {
                     name: goalName,
                     type: "event",
-                    value: `realtime_smoke_${triggerStartedAt}`
+                    value: `realtime_smoke_${suffix}`
                 }
             });
             const createBody = await createResponse.text();
             expect(createResponse.status(), `create goal returned ${createResponse.status()}: ${createBody}`).toBe(201);
 
-            await expect.poll(() => analyticsResponses.hasSuccessfulResponse("stats", triggerStartedAt), { timeout: REFRESH_TIMEOUT_MS }).toBeTruthy();
-            await expect.poll(() => analyticsResponses.hasSuccessfulResponse("hits", triggerStartedAt), { timeout: REFRESH_TIMEOUT_MS }).toBeTruthy();
+            // A definition change updates the goal list but cannot change unfiltered hits.
+            await expectRead("stats");
+            await expect(goal).toBeVisible();
+            expect(analytics.statuses(site.id, "hits")).toEqual([]);
+
+            // Settle the selection's own reads before deleting the temporary goal.
+            await page.getByRole("button", { name: "Newsletter Signup", exact: true }).click();
+            await expect(page).toHaveURL(/goal=[0-9a-f-]+/);
+            selectedGoalID = new URL(page.url()).searchParams.get("goal");
+            await Promise.all([expectRead("stats", selectedGoalID), expectRead("hits", selectedGoalID)]);
+            await expect(goal).toBeVisible();
+            expect(analytics.statuses(site.id, "hits", null)).toEqual([]);
         } finally {
+            analytics.reset();
             await deleteGoalByName(page, site.id, goalName);
         }
+
+        // The same live invalidation now affects the selected goal cohort.
+        await Promise.all([expectRead("stats", selectedGoalID), expectRead("hits", selectedGoalID)]);
+        await expect(goal).toHaveCount(0);
+        await expect(page.getByText("Goal: Newsletter Signup", { exact: true })).toBeVisible();
     });
 });
 
@@ -97,55 +117,28 @@ function collectRealtimeStreams(page) {
     return streams;
 }
 
-function collectAnalyticsResponses(page) {
-    let siteID = "";
-    const requestStartedAt = new WeakMap();
-    const responses = [];
-
+function collectAnalyticsRequests(page) {
+    const requests = new Map();
     page.on("request", (request) => {
-        const kind = analyticsKind(request.url(), siteID);
-        if (request.method() === "GET" && kind) {
-            requestStartedAt.set(request, Date.now());
+        const url = new URL(request.url());
+        if (request.method() === "GET" && /\/(stats|hits)$/.test(url.pathname)) {
+            requests.set(request, { url, status: null });
         }
     });
-
     page.on("response", (response) => {
-        const kind = analyticsKind(response.url(), siteID);
-        const startedAt = requestStartedAt.get(response.request());
-        if (!kind || startedAt === undefined) {
-            return;
-        }
-
-        responses.push({
-            kind,
-            startedAt,
-            status: response.status()
-        });
+        const entry = requests.get(response.request());
+        if (entry) entry.status = response.status();
     });
 
     return {
-        setSiteID(nextSiteID) {
-            siteID = nextSiteID;
+        // A response to a request started before reset cannot satisfy the next phase.
+        reset() {
+            requests.clear();
         },
-        hasSuccessfulResponse(kind, since) {
-            return responses.some((response) => response.kind === kind && response.startedAt >= since && response.status < 400);
+        statuses(siteID, kind, goalID) {
+            return [...requests.values()].filter(({ url }) => url.pathname === `/api/sites/${siteID}/${kind}` && (goalID === undefined || url.searchParams.get("goal_id") === goalID)).map(({ status }) => status);
         }
     };
-}
-
-function analyticsKind(rawURL, siteID) {
-    if (!siteID) {
-        return "";
-    }
-
-    const pathname = new URL(rawURL).pathname;
-    if (pathname.includes(`/api/sites/${siteID}/stats`)) {
-        return "stats";
-    }
-    if (pathname.includes(`/api/sites/${siteID}/hits`)) {
-        return "hits";
-    }
-    return "";
 }
 
 function originHeaders(page) {

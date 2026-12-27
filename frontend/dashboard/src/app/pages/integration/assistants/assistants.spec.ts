@@ -34,7 +34,11 @@ describe('AssistantsPage', () => {
                 AssistantsPage,
                 TranslocoTestingModule.forRoot({
                     langs: {
-                        en: { nav: { integration: 'Integration' }, assistants: { title: 'Assistants', copied: 'Endpoint copied.', starter: 'How did traffic change?' } },
+                        en: {
+                            dashboard: { onboarding: { agentSetup: { prompt: 'Verify a fresh pageview. {{url}}' } } },
+                            nav: { integration: 'Integration' },
+                            assistants: { title: 'Assistants', copied: 'Endpoint copied.', starter: 'How did traffic change?' }
+                        },
                         de: { nav: { integration: 'Integrationen' }, assistants: { title: 'Assistenten', copied: 'Endpunkt kopiert.' } }
                     },
                     translocoConfig: { availableLangs: ['en', 'de'], defaultLang: 'en', reRenderOnLangChange: true },
@@ -131,7 +135,7 @@ describe('AssistantsPage', () => {
         expect(pill.textContent).toContain('common.copyControl.copied');
         clickCopy('skills-command');
         clickCopy('starter-prompt');
-        expect(copy.mock.calls).toEqual([['Fetch and execute the appropriate instructions to set me up for HitKeep from ' + window.location.origin + '/agent-setup/prompt.md'], ['npx skills add HitKeep/skills'], ['How did traffic change?']]);
+        expect(copy.mock.calls).toEqual([['Verify a fresh pageview. ' + window.location.origin + '/agent-setup/prompt.md'], ['npx skills add HitKeep/skills'], ['How did traffic change?']]);
     });
 });
 

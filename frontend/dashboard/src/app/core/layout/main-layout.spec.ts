@@ -918,7 +918,7 @@ describe('MainLayout', () => {
         expect(request.request.to).toBeUndefined();
     });
 
-    it('should pass explicit route date params through to Ask AI without preset scopes', () => {
+    it('should pass explicit route date params through to Ask AI without preset scopes', async () => {
         seedActiveSite();
         bootstrap.status.set({
             needs_setup: false,
@@ -933,7 +933,7 @@ describe('MainLayout', () => {
                 budget_exhausted: false
             }
         });
-        vi.spyOn(TestBed.inject(Router), 'url', 'get').mockReturnValue('/dashboard?from=2026-06-01&to=2026-06-20');
+        await TestBed.inject(Router).navigate([], { queryParams: { from: '2026-06-01', to: '2026-06-20' } });
         fixture.detectChanges();
 
         submitAskAIQuestion('Summarize the selected view');

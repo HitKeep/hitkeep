@@ -325,6 +325,8 @@
     },
     "askAi": {
         "viewChartData": "Afficher les données du graphique",
+        "questionPeriod": "Période de la question · {{period}}",
+        "siteHistory": "Historique du site disponible dans les limites du serveur",
         "triggerPlaceholder": "Ask AI",
         "triggerAria": "Interroger Ask AI sur ce site",
         "submitAria": "Envoyer la question Ask AI",
@@ -1367,6 +1369,9 @@
             "createSite": "Créer un site"
         },
         "onboarding": {
+            "loadFailed": "Impossible de charger la liste des étapes de configuration.",
+            "chooseSite": "Choisir un site",
+            "dismissFailed": "Impossible de masquer la liste. Votre configuration reste inchangée.",
             "intents": {
                 "prompt": "Quel est votre objectif principal ?",
                 "referrals": "Sites référents",
@@ -1397,7 +1402,8 @@
             "showChecklist": "Afficher toutes les étapes",
             "hideChecklist": "Masquer les étapes",
             "agentSetup": {
-                "pillLabel": "Connecter votre agent à HitKeep"
+                "pillLabel": "Connecter votre agent à HitKeep",
+                "prompt": "Suis ce guide de configuration de HitKeep et vérifie une nouvelle page vue. {{url}}"
             }
         },
         "journeys": {
@@ -2592,6 +2598,7 @@
                 "label": "Hôte du tracker",
                 "description": "Choisissez l’hôte disponible à utiliser dans le snippet de tracker navigateur généré.",
                 "defaultOption": "URL de l’instance HitKeep",
+                "loadFailed": "Impossible de charger les hôtes personnalisés du tracker. Cette configuration utilise {{ url }}.",
                 "selectedHint": "URL du tracker : https://{{ hostname }}/hk.js"
             },
             "verifier": {
@@ -2644,8 +2651,8 @@
                 "markChange": "Marquer le changement"
             },
             "assistantBanner": {
-                "title": "Laissez votre assistant IA gérer la configuration",
-                "description": "Connectez votre assistant de code via MCP pour installer le suivi, vérifier les hits et configurer vos objectifs directement.",
+                "title": "Vérifier le suivi avec un assistant",
+                "description": "Pour installer le suivi, l’assistant doit avoir accès au projet. MCP lui donne un accès en lecture seule aux données d’analyse de votre choix. Configurez les objectifs dans le tableau de bord.",
                 "action": "Connecter un assistant"
             },
             "telClicksLabel": "Clics sur les liens téléphoniques",
@@ -3960,6 +3967,7 @@
             "emptySelectedDescription": "Aucun événement correspondant sur la période sélectionnée."
         },
         "breakdown": {
+            "coverage": "La ventilation compte chaque session HitKeep une fois par valeur de propriété. Les totaux des événements importés sont exclus.",
             "title": "Ventilation des propriétés",
             "selectPropertyFirst": "Sélectionnez une propriété pour afficher la ventilation."
         },
@@ -4104,6 +4112,7 @@
             "unavailable": "Impossible de charger l’activité du chatbot."
         },
         "breakdowns": {
+            "coverage": "Pour les intentions, les fournisseurs et les surfaces, chaque session HitKeep compte une fois par valeur. Les totaux des événements importés sont exclus.",
             "intents": "Principales intentions",
             "providers": "Principaux fournisseurs",
             "surfaces": "Principales surfaces",
@@ -4629,7 +4638,14 @@
             "revenue": "Chiffre d’affaires",
             "orders": "Commandes",
             "averageOrderValue": "Panier moyen",
-            "checkoutConversion": "Conversion du paiement"
+            "checkoutConversion": "Commandes par début de paiement",
+            "checkoutCompletion": "Sessions de paiement abouties",
+            "orderLinkage": "Commandes associées",
+            "checkoutConversionDetail": "{{count}} / {{total}} · Toutes les commandes et tous les débuts de paiement",
+            "checkoutCompletionDetail": "{{count}} / {{total}} · Sessions avec achat ultérieur",
+            "orderLinkageDetail": "{{count}} / {{total}} · Commandes avec début de paiement antérieur",
+            "unavailable": "Aucune base de calcul",
+            "checkoutScope": "Les deux étapes doivent correspondre à la même session, à la même période et aux mêmes filtres. Chaque session compte une fois pour le taux de finalisation. Une association manquante ne prouve pas un abandon."
         },
         "chart": {
             "title": "Chiffre d’affaires dans le temps",
@@ -4771,7 +4787,9 @@
             "share_pct": "Part des pages vues",
             "checkout_starts": "Débuts de checkout",
             "orders": "Commandes",
-            "checkout_conversion_rate": "Conversion checkout",
+            "checkout_conversion_rate": "Commandes par début de paiement",
+            "checkout_completion_rate": "Sessions de paiement abouties",
+            "order_linkage_rate": "Commandes associées",
             "ai_requests": "Requêtes de crawlers IA",
             "ai_paths": "Chemins crawlés uniques",
             "top_ai_path": "Chemin IA principal",
@@ -4806,10 +4824,10 @@
         },
         "catalog": {
             "checkout_conversion": {
-                "title": "Examiner l’abandon du checkout",
-                "summary": "Les débuts de checkout convertissent à {{conversion_rate}} sur {{checkout_starts}} débuts.",
-                "action": "Inspectez la friction du checkout avant d’ajouter plus de trafic.",
-                "digest": "La conversion checkout est de {{conversion_rate}}."
+                "title": "Vérifier le suivi du paiement",
+                "summary": "Le rapport entre commandes et débuts de paiement est de {{conversion_rate}} pour {{checkout_starts}} débuts de paiement.",
+                "action": "Vérifiez les sessions abouties et les commandes associées avant de tirer des conclusions.",
+                "digest": "Le rapport entre commandes et débuts de paiement est de {{conversion_rate}}."
             },
             "ai_visibility": {
                 "title": "Examiner l’attention des crawlers IA",
@@ -5180,6 +5198,13 @@
         }
     },
     "table": {
+        "searchLabel": "Rechercher dans « {{table}} »",
+        "rowActions": "Autres actions pour {{row}} dans « {{table}} »",
+        "rowNumber": "Ligne {{number}}",
+        "metricDetails": "Détails de {{metric}}",
+        "shareLinks": "Liens de partage du tableau de bord",
+        "siteMembers": "Membres du site",
+        "auditLog": "Journal d’audit",
         "pageReport": "{first}–{last} sur {totalRecords}",
         "searchChip": "Recherche : {{value}}",
         "groupBy": "Grouper par",

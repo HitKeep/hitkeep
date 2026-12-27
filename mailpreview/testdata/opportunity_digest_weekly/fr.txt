@@ -2,16 +2,16 @@ Subject: 1 opportunité hebdomadaire pour shop.example - 22-28 sept. 2026
 
 shop.example · Résumé hebdomadaire des opportunités
 
-Examiner l’abandon du checkout
+Vérifier le suivi du paiement
 
-La conversion du paiement est de 42%.
+Le rapport entre commandes et débuts de paiement est de 42%.
 
 
-Taux de conversion du paiement: 42%
+Commandes par début de paiement: 42%
 Confiance: Élevée
 Score de priorité: 91
 
-Inspectez la friction du paiement avant d’ajouter plus de trafic.
+Vérifiez les sessions abouties et les commandes associées avant de tirer des conclusions.
 
 
 Examiner les opportunités

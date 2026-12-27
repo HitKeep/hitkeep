@@ -39,6 +39,9 @@ func TestEcommerceRefundsAdjustRevenueWithoutCreatingOrders(t *testing.T) {
 	if err := store.CreateHit(ctx, &api.Hit{SiteID: site.ID, SessionID: session, PageID: uuid.New(), Path: "/product", Timestamp: start, UTMSource: new("newsletter")}); err != nil {
 		t.Fatal(err)
 	}
+	if err := store.CreateEvent(ctx, &api.Event{SiteID: site.ID, SessionID: session, Name: "begin_checkout", Timestamp: start.Add(-time.Minute), Properties: map[string]any{}}); err != nil {
+		t.Fatal(err)
+	}
 	for _, row := range []struct {
 		name     string
 		value    float64
@@ -60,7 +63,7 @@ func TestEcommerceRefundsAdjustRevenueWithoutCreatingOrders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if summary.Orders != 1 || summary.Revenue != 0 || summary.Currency != "EUR" {
+	if summary.Orders != 1 || summary.Revenue != 0 || summary.Currency != "EUR" || summary.LinkedOrders != 1 || summary.CompletedCheckoutSessions != 1 || summary.OrderLinkageRate == nil || *summary.OrderLinkageRate != 100 {
 		t.Fatalf("refunded order: %+v", summary)
 	}
 	series, err := store.GetEcommerceTimeSeries(ctx, params)
@@ -95,7 +98,7 @@ func TestEcommerceRefundsAdjustRevenueWithoutCreatingOrders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if summary.Orders != 0 || summary.Revenue != -100 {
+	if summary.Orders != 0 || summary.Revenue != -100 || summary.OrderLinkageRate != nil || summary.CheckoutCompletionRate != nil {
 		t.Fatalf("refund-only window: %+v", summary)
 	}
 	params.Filters = []api.Filter{{Type: "utm_source", Value: "newsletter"}}

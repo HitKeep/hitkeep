@@ -183,13 +183,15 @@ for (const connected of [false, true]) {
 }
 
 async function expectFits(settings) {
-    const clipped = await settings.locator("article, header, h2, p, button, input, label, fieldset, a, p-message, li, p-tag").evaluateAll((nodes) =>
-        nodes
-            .filter((node) => {
-                const box = node.getBoundingClientRect();
-                return box.left < -1 || box.right > innerWidth + 1 || node.scrollWidth > node.clientWidth + 1 || (node.matches("button, input:not([type=radio])") && box.height < 40);
-            })
-            .map((node) => node.tagName)
-    );
-    expect(clipped).toEqual([]);
+    const clipped = () =>
+        settings.locator("article, header, h2, p, button, input, label, fieldset, a, p-message, li, p-tag").evaluateAll((nodes) =>
+            nodes
+                .filter((node) => {
+                    const box = node.getBoundingClientRect();
+                    return box.left < -1 || box.right > innerWidth + 1 || node.scrollWidth > node.clientWidth + 1 || (node.matches("button, input:not([type=radio])") && box.height < 40);
+                })
+                .map((node) => ({ tag: node.tagName, width: node.clientWidth, content: node.scrollWidth, height: node.getBoundingClientRect().height }))
+        );
+    // Wait for the closing market panel and button transitions to settle.
+    await expect.poll(clipped).toEqual([]);
 }

@@ -50,15 +50,8 @@
             <ul class="metric-list__rows metric-list__rows--compact">
                 @for (item of data(); track (item.key ?? item.name) + ':' + $index) {
                 <!-- Both branches below resolve provenance once per row. -->
-                @let provenance = provenanceHint(item); @let badge = provenanceBadge(item);
-                <li
-                    [class]="rowClass(item)"
-                    [attr.role]="isRowClickable() ? 'button' : null"
-                    [attr.aria-pressed]="isRowClickable() ? isActive(item) : null"
-                    [attr.tabindex]="isRowClickable() ? 0 : -1"
-                    (click)="onRowClick(item)"
-                    (keydown)="onRowKeydown($event, item)"
-                >
+                @let provenance = provenanceHint(item); @let badge = provenanceBadge(item); @let info = linkInfo(item); @let rowButton = isRowClickable() && !info;
+                <li [class]="rowClass(item)" [attr.role]="rowButton ? 'button' : null" [attr.aria-pressed]="rowButton ? isActive(item) : null" [attr.tabindex]="rowButton ? 0 : null" (click)="onRowClick(item)" (keydown)="onRowKeydown($event, item)">
                     <div class="metric-list__row-fill" [style.width.%]="barWidth(item)"></div>
                     <div class="metric-list__row-content">
                         <div class="metric-list__row-main">
@@ -70,11 +63,13 @@
                             <img [ngSrc]="flagUrl" class="metric-list__flag" [width]="16" [height]="16" alt="" />
                             } @else if (aiIconDomain(item); as domain) {
                             <app-site-favicon compact [site]="{ domain }" />
-                            } @if (linkInfo(item); as info) { @if (info.faviconDomain; as domain) {
+                            } @if (info) { @if (info.faviconDomain; as domain) {
                             <app-site-favicon compact [site]="{ domain }" />
-                            }
+                            } @if (isRowClickable()) {
+                            <button type="button" class="metric-list__label metric-list__filter" [attr.aria-pressed]="isActive(item)" [title]="titleForItem(item, provenance)">{{ displayLabel(item) }}</button>
+                            } @else {
                             <span class="metric-list__label" [title]="titleForItem(item, provenance)">{{ displayLabel(item) }}</span>
-                            @if (badge) {
+                            } @if (badge) {
                             <span class="metric-list__provenance" [title]="provenance ?? ''">{{ badge }}</span>
                             } @if (info.routerLink) {
                             <a class="metric-list__link" [routerLink]="info.routerLink" (click)="$event.stopPropagation()" [attr.aria-label]="info.ariaLabel">

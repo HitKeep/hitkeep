@@ -1,4 +1,4 @@
-<section class="app-table" [class.app-table--cards]="mobileRowTemplate() && mobile() === 'cards'" role="region" [attr.aria-label]="ariaLabelKey() ? (ariaLabelKey()! | transloco) : null">
+<section class="app-table" [class.app-table--cards]="mobileRowTemplate() && mobile() === 'cards'" role="region" [attr.aria-label]="tableLabel()" (focusin)="rememberAction($event)">
     <div class="app-table__toolbar">
         @if (searchable()) {
         <p-iconfield class="app-table__search">
@@ -8,7 +8,7 @@
                 type="search"
                 [value]="search()"
                 [placeholder]="'common.searchPlaceholder' | transloco"
-                [attr.aria-label]="'common.searchPlaceholder' | transloco"
+                [attr.aria-label]="'table.searchLabel' | transloco: { table: tableLabel() }"
                 (input)="applySearch($any($event.target).value)"
                 data-testid="table-search"
             />
@@ -236,9 +236,9 @@
                 } @if (hasActions()) {
                 <td class="app-table__actions" pFrozenColumn [frozen]="true" alignFrozen="right" (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
                     @if (actionsTemplate(); as actions) {
-                    <ng-container [ngTemplateOutlet]="actions" [ngTemplateOutletContext]="{ $implicit: row }" />
+                    <ng-container [ngTemplateOutlet]="actions" [ngTemplateOutletContext]="{ $implicit: row, actionLabel: rowActionLabel(row, rowIndex) }" />
                     } @else {
-                    <app-table-row-actions [items]="rowActions()!(row)" [disabled]="actionsDisabled()" [loading]="rowActionsLoading()(row)" />
+                    <app-table-row-actions [items]="rowActions()!(row)" [ariaLabel]="rowActionLabel(row, rowIndex)" [disabled]="actionsDisabled()" [loading]="rowActionsLoading()(row)" />
                     }
                 </td>
                 }
@@ -246,7 +246,7 @@
             @if (mobileRowTemplate(); as card) {
             <tr class="app-table__card">
                 <td [attr.colspan]="colspan()">
-                    <ng-container [ngTemplateOutlet]="card" [ngTemplateOutletContext]="{ $implicit: row }" />
+                    <ng-container [ngTemplateOutlet]="card" [ngTemplateOutletContext]="{ $implicit: row, actionLabel: rowActionLabel(row, rowIndex) }" />
                 </td>
             </tr>
             } } }

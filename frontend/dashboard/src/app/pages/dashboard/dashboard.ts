@@ -3,7 +3,7 @@ import { AgentSetupPill } from '@components/agent-setup-pill/agent-setup-pill';
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
 import { injectRouteFilters } from '@core/analytics/route-filters';
 import { encodeFilter, type FilterDimension, type FilterRule } from '@core/analytics/filter-rules';
-import { Component, DOCUMENT, effect, inject, linkedSignal, signal, computed, ChangeDetectionStrategy, DestroyRef, TemplateRef, viewChild, untracked } from '@angular/core';
+import { Component, DOCUMENT, effect, inject, linkedSignal, signal, computed, ChangeDetectionStrategy, DestroyRef, ElementRef, TemplateRef, viewChild, untracked } from '@angular/core';
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toggleDimensionFilter } from '@core/analytics/filter-utils';
@@ -14,6 +14,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { TranslocoLocaleService } from '@jsverse/transloco-locale';
 // OptimusUI
 import { CardModule } from '@openng/optimus-ui/card';
+import { DialogShell } from '@components/dialog-shell/dialog-shell';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { MessageModule } from '@openng/optimus-ui/message';
 import { TooltipModule } from '@openng/optimus-ui/tooltip';
@@ -23,7 +24,7 @@ import { formatStatsPeriods, injectStatsQuery, type StatsQueryMode } from '@feat
 import { injectAIActivityQuery, type AIActivityQueryMode } from '@features/analytics/services/ai-activity-query';
 import { TrafficRecordsCard } from '@features/hits/components/traffic-records-card';
 import { RealtimeRefreshCoordinator, refreshWhenIdle } from '@services/realtime-refresh-coordinator.service';
-import { REALTIME_ALL_ANALYTICS_KINDS } from '@services/realtime.service';
+import { REALTIME_DASHBOARD_KINDS, REALTIME_KINDS, type RealtimeKind } from '@services/realtime.service';
 import { TrafficChart } from '@features/analytics/components/traffic-chart';
 import { StatsService } from '@features/analytics/services/stats.service';
 import { MetricList } from '@features/analytics/components/metric-list';
@@ -57,7 +58,7 @@ import { injectReportRange } from '@services/report-range-preferences.service';
 import { translateRangeLabel } from '@components/range-toolbar/range-labels';
 import { type ReportWindow, reportWindowBounds } from '@components/range-toolbar/range-options';
 import { AccessService } from '@services/access.service';
-import { SITE_CAPABILITIES } from '@core/access/capabilities';
+import { SITE_CAPABILITIES, TEAM_CAPABILITIES } from '@core/access/capabilities';
 import { NavigationNoticeService } from '@services/navigation-notice.service';
 
 import { EntryJourneysCard } from '@features/analytics/components/entry-journeys-card';
@@ -85,6 +86,7 @@ interface KpiCardData extends KpiComparisonCard {
         InvalidFilterNotice,
         TranslocoPipe,
         CardModule,
+        DialogShell,
         ButtonModule,
         MessageModule,
         TooltipModule,
@@ -149,10 +151,6 @@ export class Dashboard {
         source: () => this.siteService.activeSite()?.id ?? null,
         computation: () => false
     });
-    protected readonly channels = rxResource({
-        params: this.breakdownRequest,
-        stream: ({ params }) => this.statsService.fetchBreakdown(params, 'channel', '', 0, 11, 'visitors', 'desc')
-    });
     protected readonly channelRows = computed(() => {
         this.activeLanguage();
         return this.channels.hasValue() ? this.channels.value().items.map(({ name, visitors }) => ({ key: name, name: this.transloco.translate(`common.channels.${name}`), value: visitors })) : [];
@@ -210,7 +208,10 @@ export class Dashboard {
     protected readonly canViewSearchConsole = computed(() => !this.isShareMode() && this.access.canActiveSite(SITE_CAPABILITIES.view));
     protected readonly supportsSearchConsole = computed(() => !this.invalidFilters().length && supportsSearchConsoleFilters(this.activeFilters()) && !this.requestedConversion());
     protected trafficRefreshKey = signal(0);
-    private readonly realtimeRefreshKey = signal(0);
+    protected readonly journeyGoalRefreshKey = signal(0);
+    private readonly statsRefreshKey = signal(0);
+    private readonly aiRefreshKey = signal(0);
+    private readonly onboardingRefreshKey = signal(0);
     protected trafficGoalIds = computed(() => {
         const subject = this.requestedConversion();
         return subject?.kind === 'goal' ? [subject.id] : [];
@@ -233,6 +234,10 @@ export class Dashboard {
         },
         { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) }
     );
+    protected readonly channels = rxResource({
+        params: () => this.reportRequest() ?? undefined,
+        stream: ({ params }) => this.statsService.fetchBreakdown(this.analyticsParams(params), 'channel', '', 0, 11, 'visitors', 'desc')
+    });
     protected hasFilters = computed(() => this.activeFilters().length > 0 || this.selectedConversion() !== null);
     protected canManageConversions = computed(() => {
         const site = this.siteService.activeSite();
@@ -286,6 +291,10 @@ export class Dashboard {
         const stats = this.stats();
         const loading = this.isStatsLoading();
         const siteDomain = this.siteDomain();
+        const preset = this.reportRange.selectedRange().value;
+        const period = this.liveMonitor() ? this.seriesRange() : preset === 'custom' ? this.reportRange.currentDateRange() : { range: preset };
+        const launch = this.embed.isEmbedMode() ? this.route.snapshot.queryParamMap.get('launch') : null;
+        const detailParams = { ...period, filter: this.activeFilters().map(encodeFilter), launch };
         const groups: MetricCardGroupTab<DashboardMetricAction>[] = this.statsFailed()
             ? []
             : [
@@ -486,7 +495,7 @@ export class Dashboard {
                                       name: goal.name,
                                       value: goal.conversions,
                                       shareLabel: `${this.localeService.localizeNumber(goal.conversion_rate, 'decimal', undefined, { maximumFractionDigits: 1 })}%`,
-                                      detailsHref: this.router.serializeUrl(this.router.createUrlTree(['/goals'], { queryParams: { goal: goal.goal_id, filter: this.activeFilters().map(encodeFilter) } })),
+                                      detailsHref: this.router.serializeUrl(this.router.createUrlTree(['goals'], { relativeTo: this.route.parent, queryParams: { goal: goal.goal_id, ...detailParams } })),
                                       detailsAriaLabel: this.transloco.translate('goals.list.detailsAria', { name: goal.name })
                                   })) ?? [],
                               linkMode: 'details',
@@ -506,7 +515,7 @@ export class Dashboard {
                                       name: funnel.name,
                                       value: funnel.steps.length,
                                       valueLabel: this.transloco.translate('funnels.list.stepsCount', { count: funnel.steps.length }),
-                                      detailsHref: this.router.serializeUrl(this.router.createUrlTree(['/funnels'], { queryParams: { funnel: funnel.id, filter: this.activeFilters().map(encodeFilter) } })),
+                                      detailsHref: this.router.serializeUrl(this.router.createUrlTree(['funnels'], { relativeTo: this.route.parent, queryParams: { funnel: funnel.id, ...detailParams } })),
                                       detailsAriaLabel: this.transloco.translate('funnels.list.detailsAria', { name: funnel.name })
                                   })) ?? [],
                               linkMode: 'details',
@@ -596,21 +605,30 @@ export class Dashboard {
         return !this.isShareMode() && !!onboarding && !onboarding.dismissed && !onboarding.complete;
     });
     protected readonly checklistExpanded = signal(false);
+    private readonly dashboardContent = viewChild.required<ElementRef<HTMLElement>>('dashboardContent');
+    protected readonly dismissing = signal(false);
+    protected readonly dismissFailed = signal(false);
+    protected readonly siteAction = linkedSignal<string, OnboardingStep['key'] | null>({
+        source: () => JSON.stringify([this.teamService.activeTeamId(), this.teamService.isSwitching(), this.siteService.activeSite()?.id]),
+        computation: () => null
+    });
+    protected readonly siteActionStep = computed(() => this.onboardingSteps().find((step) => step.key === this.siteAction() && !step.complete && this.canRunStep(step)) ?? null);
     protected readonly onboardingSteps = computed(() => this.onboarding.onboarding()?.steps ?? []);
     protected readonly onboardingRailSteps = computed<WorkflowProgressStep[]>(() => {
         this.activeLanguage();
         const steps = this.onboardingSteps();
-        const activeIndex = steps.findIndex((step) => !step.complete);
+        const activeIndex = steps.findIndex((step) => step === this.currentOnboardingStep());
         return steps.map((step, index) => {
             const state: WorkflowProgressStep['state'] = step.complete ? 'complete' : index === activeIndex ? 'current' : 'pending';
             return {
                 id: step.key,
                 label: this.onboardingStepLabel(step),
-                state
+                state,
+                disabled: !step.complete && !this.canRunStep(step)
             };
         });
     });
-    protected readonly currentOnboardingStep = computed(() => this.onboardingSteps().find((step) => !step.complete) ?? null);
+    protected readonly currentOnboardingStep = computed(() => this.onboardingSteps().find((step) => !step.complete && this.canRunStep(step)) ?? null);
     protected readonly onboardingProgress = computed(() => {
         const steps = this.onboardingSteps();
         return {
@@ -737,6 +755,8 @@ export class Dashboard {
 
         effect(() => {
             this.teamService.activeTeamId();
+            this.dismissFailed.set(false);
+            this.failedIntent.set(null);
             if (!this.isShareMode()) untracked(() => this.refreshOnboarding());
         });
 
@@ -840,20 +860,32 @@ export class Dashboard {
         });
 
         refreshWhenIdle(
-            this.realtimeRefreshKey,
+            this.statsRefreshKey,
             () => this.statsQuery.isLoading() || this.statsQuery.isBackgroundRefreshing(),
             () => this.loadStatsForCurrentRange('background')
         );
         refreshWhenIdle(
-            this.realtimeRefreshKey,
+            this.aiRefreshKey,
             () => this.aiActivityQuery.isFetching(),
             () => this.loadAIActivityForCurrentRange('background')
         );
+        refreshWhenIdle(
+            this.trafficRefreshKey,
+            () => this.channels.isLoading(),
+            () => this.channels.reload()
+        );
+        refreshWhenIdle(
+            this.onboardingRefreshKey,
+            () => this.onboarding.isLoading(),
+            () => {
+                if (!this.liveMonitor() && (this.onboarding.onboarding() === null || this.showOnboarding())) this.refreshOnboarding();
+            }
+        );
         this.realtimeRefresh.registerUntilDestroyed(this.destroyRef, {
             siteId: () => this.siteService.activeSite()?.id ?? null,
-            kinds: REALTIME_ALL_ANALYTICS_KINDS,
+            kinds: REALTIME_DASHBOARD_KINDS,
             enabled: () => !!this.siteService.activeSite() && !!this.getCurrentDateRange(),
-            refresh: () => this.refreshRealtimeData(),
+            refresh: (kinds) => this.refreshRealtimeData(kinds),
             refreshDuringBursts: true,
             debounceMs: 600
         });
@@ -877,11 +909,32 @@ export class Dashboard {
             .subscribe({ error: () => undefined });
     }
 
+    protected retryOnboarding() {
+        if (!this.onboarding.loadFailed()) return;
+        this.dashboardContent().nativeElement.focus({ preventScroll: true });
+        this.refreshOnboarding();
+    }
+
     protected dismissOnboarding() {
+        if (this.dismissing()) return;
+        const teamID = this.teamService.activeTeamId();
+        this.dismissing.set(true);
         this.onboarding
             .dismiss()
-            .pipe(takeUntilDestroyed(this.destroyRef))
-            .subscribe({ error: () => undefined });
+            .pipe(
+                takeUntilDestroyed(this.destroyRef),
+                finalize(() => this.dismissing.set(false))
+            )
+            .subscribe({
+                next: () => {
+                    if (this.teamService.activeTeamId() !== teamID) return;
+                    this.dismissFailed.set(false);
+                    this.dashboardContent().nativeElement.focus({ preventScroll: true });
+                },
+                error: () => {
+                    if (this.teamService.activeTeamId() === teamID) this.dismissFailed.set(true);
+                }
+            });
     }
 
     protected onboardingStepLabel(step: OnboardingStep): string {
@@ -897,7 +950,10 @@ export class Dashboard {
 
     protected readonly intents = ['referrals', 'conversions', 'portfolio', 'plausible_migration'];
     protected readonly savingIntent = signal(false);
+    protected readonly failedIntent = signal<string | null>(null);
     protected chooseIntent(intent: string) {
+        if (this.savingIntent()) return;
+        const teamID = this.teamService.activeTeamId();
         this.savingIntent.set(true);
         this.onboarding
             .chooseIntent(this.onboarding.onboarding()?.intent === intent ? '' : intent)
@@ -905,17 +961,54 @@ export class Dashboard {
                 takeUntilDestroyed(this.destroyRef),
                 finalize(() => this.savingIntent.set(false))
             )
-            .subscribe({ next: () => this.refreshOnboarding(), error: () => this.intentFailed.set(true) });
-        this.intentFailed.set(false);
+            .subscribe({
+                next: () => {
+                    if (this.teamService.activeTeamId() !== teamID) return;
+                    if (this.document.activeElement?.closest('#dashboard-intent-error')) {
+                        const choice = this.document.getElementById('dashboard-intent-' + intent);
+                        (choice ?? this.document.querySelector<HTMLButtonElement>('[aria-controls="dashboard-onboarding-checklist"]'))?.focus();
+                    }
+                    this.failedIntent.set(null);
+                    this.refreshOnboarding();
+                },
+                error: () => {
+                    if (this.teamService.activeTeamId() === teamID) this.failedIntent.set(intent);
+                }
+            });
     }
-    protected readonly intentFailed = signal(false);
 
     protected selectOnboardingStep(id: string) {
         const step = this.onboardingSteps().find((candidate) => candidate.key === id && !candidate.complete);
         if (step) this.runOnboardingAction(step);
     }
 
-    protected runOnboardingAction(step: OnboardingStep) {
+    protected eligibleSites(step: OnboardingStep) {
+        const sites = this.siteService.sites();
+        if (step.key === 'create_goal') return sites.filter((site) => this.access.canSite(site.id, SITE_CAPABILITIES.manageGoals));
+        if (step.key === 'import_plausible') return sites.filter((site) => this.access.canManageImports(site.id));
+        return sites;
+    }
+
+    private canRunStep(step: OnboardingStep): boolean {
+        const teamID = this.access.context()?.active_team_id;
+        if (this.teamService.isSwitching() || (teamID && teamID !== this.teamService.activeTeamId())) return false;
+        switch (step.key) {
+            case 'invite_teammate':
+                return this.access.canActiveTeam(TEAM_CAPABILITIES.manageMembers);
+            case 'create_goal':
+            case 'import_plausible':
+                return !this.siteService.isLoading() && this.eligibleSites(step).length > 0;
+            case 'verify_tracking':
+            case 'automatic_events':
+                return !this.siteService.isLoading();
+            default:
+                return true;
+        }
+    }
+
+    protected runOnboardingAction(step: OnboardingStep, selectedID?: string) {
+        if (step.complete || !this.canRunStep(step)) return;
+        if (selectedID && this.siteActionStep()?.key !== step.key) return;
         switch (step.key) {
             case 'create_site':
                 this.isAddSiteVisible.set(true);
@@ -924,22 +1017,25 @@ export class Dashboard {
                 void this.router.navigate(['/integration/assistants']);
                 break;
             case 'verify_tracking':
-            case 'automatic_events': {
-                const site = this.siteService.sites().find((candidate) => candidate.id === step.site_id);
-                if (site) this.siteService.selectSite(site);
-                const siteID = step.site_id ?? this.siteService.activeSite()?.id;
-                if (siteID) {
-                    void this.router.navigate(['/sites', siteID, 'settings', 'tracking']);
-                } else {
-                    this.isAddSiteVisible.set(true);
-                }
-                break;
-            }
+            case 'automatic_events':
             case 'import_plausible':
             case 'create_goal': {
-                const site = this.siteService.sites().find((item) => item.id === step.site_id);
-                if (site) this.siteService.selectSite(site);
-                void this.router.navigate([step.key === 'create_goal' ? '/goals' : '/import-export/import']);
+                const sites = this.eligibleSites(step);
+                const activeID = this.siteService.activeSite()?.id;
+                if (!sites.length) {
+                    if (!activeID && !selectedID) this.isAddSiteVisible.set(true);
+                    return;
+                }
+                if (!selectedID && (sites.length > 1 || sites[0].id !== activeID)) {
+                    this.siteAction.set(step.key);
+                    return;
+                }
+                const target = sites.find((site) => site.id === (selectedID ?? activeID));
+                if (!target) return;
+                this.siteAction.set(null);
+                if (target.id !== activeID) this.siteService.selectSite(target);
+                if (step.key === 'verify_tracking' || step.key === 'automatic_events') void this.router.navigate(['/sites', target.id, 'settings', 'tracking']);
+                else void this.router.navigate([step.key === 'create_goal' ? '/goals' : '/import-export/import']);
                 break;
             }
             case 'invite_teammate':
@@ -975,12 +1071,18 @@ export class Dashboard {
         }
     }
 
-    private refreshRealtimeData() {
-        this.realtimeRefreshKey.update((key) => key + 1);
-        this.trafficRefreshKey.update((key) => key + 1);
-        if (!this.liveMonitor() && (this.onboarding.onboarding() === null || this.showOnboarding())) {
-            this.refreshOnboarding();
-        }
+    private refreshRealtimeData(kinds?: ReadonlySet<RealtimeKind>) {
+        // A batch can contain both late and current records. Its first bucket cannot exclude the selected period.
+        const changed = (kind: RealtimeKind) => !kinds || kinds.has(kind);
+        const { hits, events, ecommerce, goals, funnels, aiFetch, imports } = REALTIME_KINDS;
+        const eventChanged = changed(events) || changed(ecommerce);
+        const cohort = this.requestedConversion();
+        const trafficChanged = changed(hits) || (cohort && (eventChanged || changed(cohort.kind === 'goal' ? goals : funnels)));
+        if (changed(hits) || eventChanged || changed(goals) || changed(funnels)) this.statsRefreshKey.update((key) => key + 1);
+        if (trafficChanged || changed(aiFetch)) this.aiRefreshKey.update((key) => key + 1);
+        if (trafficChanged) this.trafficRefreshKey.update((key) => key + 1);
+        else if (eventChanged || changed(goals)) this.journeyGoalRefreshKey.update((key) => key + 1);
+        if (changed(hits) || eventChanged || changed(goals) || changed(imports)) this.onboardingRefreshKey.update((key) => key + 1);
     }
 
     private loadStatsForCurrentRange(mode: StatsQueryMode = 'blocking') {
@@ -1021,16 +1123,17 @@ export class Dashboard {
 
     private loadAIActivity(request: DashboardReportRequest, mode: AIActivityQueryMode = 'blocking') {
         const effectiveMode: AIActivityQueryMode = mode === 'background' && this.aiActivity() && !this.isAIActivityLoading() ? 'background' : 'blocking';
-        this.aiActivityQuery.load(
-            {
-                siteId: request.siteId,
-                ...reportWindowBounds(request.window),
-                filters: request.filters,
-                goalIds: request.subject?.kind === 'goal' ? [request.subject.id] : [],
-                funnelIds: request.subject?.kind === 'funnel' ? [request.subject.id] : []
-            },
-            effectiveMode
-        );
+        this.aiActivityQuery.load(this.analyticsParams(request), effectiveMode);
+    }
+
+    private analyticsParams(request: DashboardReportRequest) {
+        return {
+            siteId: request.siteId,
+            ...reportWindowBounds(request.window),
+            filters: request.filters,
+            goalIds: request.subject?.kind === 'goal' ? [request.subject.id] : [],
+            funnelIds: request.subject?.kind === 'funnel' ? [request.subject.id] : []
+        };
     }
 
     protected getCurrentDateRange() {

@@ -4,6 +4,7 @@ import { FetchBackend, HttpBackend, HttpResponse, provideHttpClient, withInterce
 import { HttpTestingController, provideHttpClientTesting, type TestRequest } from '@angular/common/http/testing';
 import { inject } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { EMPTY, ReplaySubject, Subject, of, throwError } from 'rxjs';
@@ -17,6 +18,8 @@ import { formatCompactComparisonPeriod } from '@core/analytics/comparison-period
 import { HitService } from '@features/hits/services/hit.service';
 import { TrafficRecordsCard } from '@features/hits/components/traffic-records-card';
 import { PermissionService } from '@services/permission.service';
+import { EmbedService } from '@services/embed.service';
+import { ShareService } from '@services/share.service';
 import { TeamService } from '@services/team.service';
 import { OnboardingService } from '@services/onboarding.service';
 import { RealtimeEvent, RealtimeService } from '@services/realtime.service';
@@ -53,6 +56,7 @@ describe('Dashboard', () => {
             counts: { hits: 1 }
         });
         await vi.advanceTimersByTimeAsync(600);
+        fixture.detectChanges();
     };
 
     const emptyStats = () => emptySiteStats();
@@ -207,6 +211,65 @@ describe('Dashboard', () => {
         await vi.waitFor(() => expect(component['filterChips']()[0]?.label).toContain('Organic search'));
         component['filterChips']()[0].remove();
         await vi.waitFor(() => expect(component['activeFilters']()).toEqual([]));
+    });
+
+    it('carries report filters and the exact zoom or reset preset into both conversion links', async () => {
+        const router = TestBed.inject(Router);
+        const ranges = TestBed.inject(ReportRangePreferencesService);
+        const stats = emptySiteStats({
+            goals: [{ goal_id: 'goal-1', name: 'Signup', conversions: 4, conversion_rate: 20 }],
+            funnels: [{ id: 'funnel-1', site_id: 'site-1', name: 'Checkout', steps: [], created_at: '2026-01-01T00:00:00Z' }]
+        });
+        vi.mocked(TestBed.inject(StatsService).fetchStats).mockReturnValue(of(stats));
+        await router.navigate([], { queryParams: { range: '7d', filter: 'path:/offers' } });
+        startTrackingSite();
+        await fixture.whenStable();
+        const links = () =>
+            component['metricCardTabs']()
+                .find((tab) => tab.id === 'conversions')!
+                .cards.map((card) => router.parseUrl(card.data![0].detailsHref!).queryParams);
+        const zoom = { from: '2026-10-25T00:30:00.123Z', to: '2026-10-25T01:30:00.123Z' };
+        ranges.zoom(zoom);
+        await fixture.whenStable();
+        expect(links()).toEqual([
+            { goal: 'goal-1', filter: 'path:/offers', ...zoom },
+            { funnel: 'funnel-1', filter: 'path:/offers', ...zoom }
+        ]);
+        ranges.resetZoom();
+        await fixture.whenStable();
+        expect(links()).toEqual([
+            { goal: 'goal-1', filter: 'path:/offers', range: '7d' },
+            { funnel: 'funnel-1', filter: 'path:/offers', range: '7d' }
+        ]);
+    });
+
+    it.each(['share', 'embed'])('keeps the conversion links in the read-only %s dashboard', async (mode) => {
+        fixture.destroy();
+        const router = TestBed.inject(Router);
+        const embedded = mode === 'embed';
+        const prefix = embedded ? '/embed/site-1' : '/share/public-example';
+        router.resetConfig([{ path: embedded ? 'embed/:siteId' : 'share/:token', children: [{ path: 'dashboard', component: Dashboard }] }]);
+        if (embedded) vi.spyOn(TestBed.inject(EmbedService), 'isEmbedMode').mockReturnValue(true);
+        else TestBed.inject(ShareService).setToken('public-example');
+        vi.spyOn(TestBed.inject(HitService), 'loadHits').mockImplementation(() => undefined);
+        const stats = emptySiteStats({
+            goals: [{ goal_id: 'goal-1', name: 'Signup', conversions: 4, conversion_rate: 20 }],
+            funnels: [{ id: 'funnel-1', site_id: 'site-1', name: 'Checkout', steps: [], created_at: '2026-01-01T00:00:00Z' }]
+        });
+        vi.mocked(TestBed.inject(StatsService).fetchStats).mockReturnValue(of(stats));
+        TestBed.inject(SiteService).activeSite.set({ id: 'site-1', user_id: 'user-1', domain: 'example.com', created_at: '2026-01-01T00:00:00Z' });
+        const harness = await RouterTestingHarness.create();
+        const page = await harness.navigateByUrl(`${prefix}/dashboard?range=7d&filter=path:%2Foffers&launch=example&unused=drop`, Dashboard);
+        const zoom = { from: '2026-10-25T00:30:00.123Z', to: '2026-10-25T01:30:00.123Z' };
+        page['reportRange'].zoom(zoom);
+        await harness.fixture.whenStable();
+        const cards = page['metricCardTabs']().find((tab) => tab.id === 'conversions')!.cards;
+        const params = { ...zoom, filter: 'path:/offers', ...(embedded ? { launch: 'example' } : {}) };
+        expect(cards.map((card) => card.actionId)).toEqual([undefined, undefined]);
+        expect(cards.map((card) => router.parseUrl(card.data![0].detailsHref!).toString())).toEqual([
+            router.createUrlTree([`${prefix}/goals`], { queryParams: { goal: 'goal-1', ...params } }).toString(),
+            router.createUrlTree([`${prefix}/funnels`], { queryParams: { funnel: 'funnel-1', ...params } }).toString()
+        ]);
     });
 
     it('shows a selected same-weekday overlay even when this week has the same automatic baseline', async () => {
@@ -446,6 +509,8 @@ describe('Dashboard', () => {
     it('expands the checklist and opens tracking while connecting an assistant is still the current step', () => {
         const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
         startTrackingSite();
+        const sites = TestBed.inject(SiteService);
+        sites.sites.set([sites.activeSite()!]);
         TestBed.inject(OnboardingService).onboarding.set({
             dismissed: false,
             complete: false,
@@ -503,6 +568,7 @@ describe('Dashboard', () => {
     });
 
     it('routes the teammate onboarding action to the team invitation flow', () => {
+        TestBed.inject(PermissionService).permissions.set({ instance_role: 'user', permissions: {}, active_team_id: 'team-1', active_team_role: 'admin' });
         const onboardingService = TestBed.inject(OnboardingService);
         const router = TestBed.inject(Router);
         const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
@@ -524,6 +590,106 @@ describe('Dashboard', () => {
         action?.click();
 
         expect(navigate).toHaveBeenCalledWith(['/admin/team/members/invite']);
+    });
+
+    it('offers only eligible sites, requires a deliberate switch and ignores a stale choice', async () => {
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        const sites = TestBed.inject(SiteService);
+        const first = { id: 'site-1', user_id: 'user-1', domain: 'first.example', created_at: '2026-01-01T00:00:00Z' };
+        const second = { ...first, id: 'site-2', domain: 'second.example' };
+        sites.applySites([first, second]);
+        TestBed.inject(PermissionService).permissions.set({
+            instance_role: 'user',
+            permissions: { 'site-1': 'viewer', 'site-2': 'editor' },
+            active_team_id: 'team-1',
+            active_team_role: 'member'
+        });
+        initialOnboarding.flush({
+            dismissed: false,
+            complete: false,
+            steps: [
+                { key: 'verify_tracking', complete: true, site_id: 'site-2' },
+                { key: 'invite_teammate', complete: false },
+                { key: 'import_plausible', complete: false },
+                { key: 'create_goal', complete: false, site_id: 'site-1' },
+                { key: 'automatic_events', complete: false }
+            ]
+        });
+        fixture.detectChanges();
+        expect(component['currentOnboardingStep']()?.key).toBe('create_goal');
+        component['selectOnboardingStep']('invite_teammate');
+        component['selectOnboardingStep']('import_plausible');
+        expect(navigate).not.toHaveBeenCalled();
+        component['selectOnboardingStep']('automatic_events');
+        await fixture.whenStable();
+        const choices = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-testid="onboarding-sites"] button'));
+        expect(choices().map((button) => button.textContent?.trim())).toEqual(['first.example', 'second.example']);
+        const pending = component['siteActionStep']()!;
+        TestBed.inject(TeamService).isSwitching.set(true);
+        component['runOnboardingAction'](pending, second.id);
+        fixture.detectChanges();
+        TestBed.inject(TeamService).isSwitching.set(false);
+        expect(sites.activeSite()?.id).toBe(first.id);
+        expect(navigate).not.toHaveBeenCalled();
+        component['selectOnboardingStep']('create_goal');
+        await fixture.whenStable();
+        expect(choices().map((button) => button.textContent?.trim())).toEqual(['second.example']);
+        expect(sites.activeSite()?.id).toBe(first.id);
+        choices()[0].click();
+        expect(sites.activeSite()?.id).toBe(second.id);
+        expect(navigate).toHaveBeenCalledWith(['/goals']);
+    });
+
+    it('offers a read retry after the first checklist fails without waiting for a pageview', () => {
+        const error = () => fixture.nativeElement.querySelector('[data-testid="onboarding-load-error"][role="alert"]') as HTMLElement | null;
+        const unavailable = { status: 503, statusText: 'Unavailable' };
+        initialOnboarding.flush(null, unavailable);
+        fixture.detectChanges();
+        expect(error()?.textContent).toContain('dashboard.onboarding.loadFailed');
+        const retry = error()!.querySelector('button')!;
+        retry.focus();
+        retry.click();
+        retry.click();
+        fixture.detectChanges();
+        expect(document.activeElement).toBe(fixture.nativeElement.firstElementChild);
+        expect(error()).toBeNull();
+        http.expectOne(onboardingRequest).flush(null, unavailable);
+        fixture.detectChanges();
+        error()!.querySelector('button')!.click();
+        http.expectOne(onboardingRequest).flush({ dismissed: false, complete: false, steps: [{ key: 'create_site', complete: false }] });
+        fixture.detectChanges();
+        expect(error()).toBeNull();
+        onboardingSection()!.querySelector<HTMLButtonElement>('[data-testid="onboarding-primary-action"] button')!.click();
+        expect(component['isAddSiteVisible']()).toBe(true);
+    });
+
+    it('ignores an old team’s failed checklist read after the new team loads', () => {
+        TestBed.inject(TeamService).activeTeamId.set('team-2');
+        fixture.detectChanges();
+        http.expectOne(onboardingRequest).flush({ dismissed: false, complete: true, steps: [] });
+        initialOnboarding.flush(null, { status: 503, statusText: 'Unavailable' });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.querySelector('[data-testid="onboarding-load-error"]')).toBeNull();
+    });
+
+    it('announces a rejected dismissal, prevents duplicates and keeps the checklist available for retry', () => {
+        initialOnboarding.flush({ dismissed: false, complete: false, steps: [{ key: 'create_site', complete: false }] });
+        fixture.detectChanges();
+        const dismiss = onboardingSection()!.querySelector<HTMLButtonElement>('[data-testid="onboarding-dismiss"] button')!;
+        dismiss.focus();
+        dismiss.click();
+        dismiss.click();
+        const request = { method: 'POST', url: '/api/user/onboarding/dismiss' };
+        http.expectOne(request).flush(null, { status: 503, statusText: 'Unavailable' });
+        fixture.detectChanges();
+        expect(document.activeElement).toBe(dismiss);
+        const error = onboardingSection()!.querySelector('[data-testid="onboarding-dismiss-error"][role="alert"]')!;
+        expect(error.textContent).toContain('dashboard.onboarding.dismissFailed');
+        error.querySelector('button')!.click();
+        http.expectOne(request).flush(null);
+        fixture.detectChanges();
+        expect(onboardingSection()).toBeNull();
+        expect(document.activeElement).toBe(fixture.nativeElement.firstElementChild);
     });
 
     it('routes the connect_agent onboarding action to the assistants setup page', () => {
@@ -620,6 +786,7 @@ describe('Dashboard', () => {
             component.refreshAll();
             const previousTeam = http.expectOne(onboardingRequest);
             TestBed.inject(TeamService).activeTeamId.set('team-2');
+            TestBed.inject(PermissionService).permissions.set({ instance_role: 'user', permissions: {}, active_team_id: 'team-2', active_team_role: 'admin' });
             const incomplete = { dismissed: false, complete: false, steps: [{ key: 'invite_teammate', complete: false }] };
             previousTeam.flush(incomplete);
             fixture.detectChanges();
@@ -779,6 +946,43 @@ describe('Dashboard', () => {
             expect(exported.searchParams.getAll('filter')).toEqual(['path:/first']);
             expect([exported.searchParams.get('from'), exported.searchParams.get('to')]).toEqual([expected.from, expected.to]);
             hits.flush(page);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('refreshes only affected reads and still resyncs all families after missed events', async () => {
+        vi.useFakeTimers();
+        try {
+            initialOnboarding.flush({ complete: true, steps: [] });
+            startTrackingSite();
+            const stats = vi.mocked(TestBed.inject(StatsService).fetchStats);
+            const channels = vi.mocked(TestBed.inject(StatsService).fetchBreakdown);
+            const ai = vi.mocked(TestBed.inject(AnalyticsService).getAIActivity);
+            const counts = () => [stats.mock.calls.length, channels.mock.calls.length, ai.mock.calls.length, component['trafficRefreshKey']()];
+            const emit = (kinds: RealtimeEvent['kinds'], type: RealtimeEvent['type'] = 'analytics.changed') => {
+                realtimeEvents.next({ type, site_id: 'site-1', kinds, changed_at: new Date().toISOString(), bucket_start: '2000-01-01T00:00:00Z', counts: {} });
+            };
+            for (let second = 0; second < 4; second++) {
+                emit(['web_vitals']);
+                await vi.advanceTimersByTimeAsync(1000);
+            }
+            emit(['opportunities']);
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(counts()).toEqual([1, 1, 1, 0]);
+            emit(['ai_fetch']);
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(counts()).toEqual([1, 1, 2, 0]);
+            emit(['events', 'ecommerce']);
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(counts()).toEqual([2, 1, 2, 0]);
+            emit(['goals']);
+            emit(['hits']);
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(counts()).toEqual([3, 2, 3, 1]);
+            emit([], 'analytics.resync');
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(counts()).toEqual([4, 3, 4, 2]);
         } finally {
             vi.useRealTimers();
         }

@@ -323,7 +323,15 @@ func TestRunImportIgnoresCompletedDuplicateQueueItem(t *testing.T) {
 		t.Fatalf("validate status = %d, body = %s", validateW.Code, validateW.Body.String())
 	}
 
-	h.runImportContext(context.Background(), site.ID, upload.ImportID)
+	ctx := t.Context()
+	if err := store.MarkImportQueued(ctx, site.ID, upload.ImportID); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := store.ListRecoverableImports(ctx)
+	if err != nil || len(pending) != 1 || pending[0].ID != upload.ImportID {
+		t.Fatalf("expected one recoverable job: count=%d err=%v", len(pending), err)
+	}
+	h.runImportContext(ctx, site.ID, upload.ImportID)
 	completed, err := store.GetSiteImport(context.Background(), site.ID, upload.ImportID)
 	if err != nil {
 		t.Fatalf("get completed import: %v", err)
@@ -332,13 +340,17 @@ func TestRunImportIgnoresCompletedDuplicateQueueItem(t *testing.T) {
 		t.Fatalf("expected first run to complete import, got %+v", completed)
 	}
 
-	h.runImportContext(context.Background(), site.ID, upload.ImportID)
+	// The worker completed and removed the staged files after the startup scan.
+	runner := newImportRunner(h)
+	runner.ctx = ctx
+	runner.recoverJobs(ctx, pending)
+	h.runImportContext(ctx, site.ID, upload.ImportID)
 	stillCompleted, err := store.GetSiteImport(context.Background(), site.ID, upload.ImportID)
 	if err != nil {
 		t.Fatalf("get duplicate import status: %v", err)
 	}
-	if stillCompleted == nil || stillCompleted.Status != database.ImportStatusCompleted || stillCompleted.Error != "" {
-		t.Fatalf("duplicate run should leave completed import alone, got %+v", stillCompleted)
+	if stillCompleted == nil || stillCompleted.Status != database.ImportStatusCompleted || stillCompleted.Error != "" || stillCompleted.RowsImported != completed.RowsImported || !stillCompleted.UpdatedAt.Equal(completed.UpdatedAt) {
+		t.Fatalf("stale recovery and duplicate queue entry changed a completed import: %+v", stillCompleted)
 	}
 }
 

@@ -325,6 +325,8 @@
     },
     "askAi": {
         "viewChartData": "View chart data",
+        "questionPeriod": "Question period · {{period}}",
+        "siteHistory": "Available site history within server limits",
         "triggerPlaceholder": "Ask AI",
         "triggerAria": "Ask AI about this site",
         "submitAria": "Send Ask AI question",
@@ -1367,6 +1369,9 @@
             "createSite": "Create site"
         },
         "onboarding": {
+            "loadFailed": "Couldn’t load the setup checklist.",
+            "chooseSite": "Choose a site",
+            "dismissFailed": "Couldn’t dismiss the checklist. Your setup is unchanged.",
             "intents": {
                 "prompt": "What’s your main goal?",
                 "referrals": "Referrals",
@@ -1397,7 +1402,8 @@
             "showChecklist": "Show all steps",
             "hideChecklist": "Hide steps",
             "agentSetup": {
-                "pillLabel": "Onboard your agent to HitKeep"
+                "pillLabel": "Onboard your agent to HitKeep",
+                "prompt": "Use this HitKeep setup guide and verify one fresh pageview. {{url}}"
             }
         },
         "journeys": {
@@ -2592,6 +2598,7 @@
                 "label": "Tracker host",
                 "description": "Choose which available host to use in the generated browser tracker snippet.",
                 "defaultOption": "HitKeep instance URL",
+                "loadFailed": "Couldn’t load custom tracker hosts. This setup uses {{ url }}.",
                 "selectedHint": "Tracker URL: https://{{ hostname }}/hk.js"
             },
             "verifier": {
@@ -2644,8 +2651,8 @@
                 "markChange": "Mark tracking change"
             },
             "assistantBanner": {
-                "title": "Let your AI assistant handle setup",
-                "description": "Connect your coding assistant via MCP so it can install tracking, verify hits, and configure goals directly.",
+                "title": "Check tracking with an assistant",
+                "description": "A coding assistant needs project access to install tracking. MCP gives it read-only access to the analytics you select. Configure goals in the dashboard.",
                 "action": "Connect assistant"
             },
             "telClicksLabel": "Telephone link clicks",
@@ -3960,6 +3967,7 @@
             "emptySelectedDescription": "There are no matching events in the selected period."
         },
         "breakdown": {
+            "coverage": "Property breakdowns count each HitKeep session once per value. Imported event totals are excluded.",
             "title": "Property breakdown",
             "selectPropertyFirst": "Select a property to view the breakdown."
         },
@@ -4104,6 +4112,7 @@
             "unavailable": "Could not load chatbot activity."
         },
         "breakdowns": {
+            "coverage": "Intents, providers and surfaces count each HitKeep session once per value. Imported event totals are excluded.",
             "intents": "Top intents",
             "providers": "Top providers",
             "surfaces": "Top surfaces",
@@ -4629,7 +4638,14 @@
             "revenue": "Revenue",
             "orders": "Orders",
             "averageOrderValue": "Avg. order value",
-            "checkoutConversion": "Checkout conversion"
+            "checkoutConversion": "Orders per checkout start",
+            "checkoutCompletion": "Checkout session completion",
+            "orderLinkage": "Order linkage",
+            "checkoutConversionDetail": "{{count}} / {{total}} · All order and start events",
+            "checkoutCompletionDetail": "{{count}} / {{total}} · Sessions with a later purchase",
+            "orderLinkageDetail": "{{count}} / {{total}} · Orders with an earlier start",
+            "unavailable": "Insufficient data",
+            "checkoutScope": "Both steps must match the same session, period and filters. Each session counts once for completion. Missing links alone cannot establish abandonment."
         },
         "chart": {
             "title": "Revenue over time",
@@ -4771,7 +4787,9 @@
             "share_pct": "Share of pageviews",
             "checkout_starts": "Checkout starts",
             "orders": "Orders",
-            "checkout_conversion_rate": "Checkout conversion",
+            "checkout_conversion_rate": "Orders per checkout start",
+            "checkout_completion_rate": "Checkout session completion",
+            "order_linkage_rate": "Order linkage",
             "ai_requests": "AI crawler requests",
             "ai_paths": "Unique crawled paths",
             "top_ai_path": "Top AI path",
@@ -4806,10 +4824,10 @@
         },
         "catalog": {
             "checkout_conversion": {
-                "title": "Review checkout drop-off",
-                "summary": "Checkout starts are converting at {{conversion_rate}} across {{checkout_starts}} starts.",
-                "action": "Inspect checkout friction before adding more traffic.",
-                "digest": "Checkout conversion is {{conversion_rate}}."
+                "title": "Review checkout tracking",
+                "summary": "The order-to-start ratio is {{conversion_rate}} across {{checkout_starts}} checkout starts.",
+                "action": "Check session completion and order linkage before drawing conclusions.",
+                "digest": "The order-to-start ratio is {{conversion_rate}}."
             },
             "ai_visibility": {
                 "title": "Review AI crawler attention",
@@ -5180,6 +5198,13 @@
         }
     },
     "table": {
+        "searchLabel": "Search {{table}}",
+        "rowActions": "More actions for {{row}} in {{table}}",
+        "rowNumber": "Row {{number}}",
+        "metricDetails": "Details for {{metric}}",
+        "shareLinks": "Dashboard share links",
+        "siteMembers": "Site members",
+        "auditLog": "Audit log",
         "pageReport": "{first}–{last} of {totalRecords}",
         "searchChip": "Search: {{value}}",
         "groupBy": "Group by",

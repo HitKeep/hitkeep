@@ -28,6 +28,7 @@
             [value]="reportTableRows()"
             [columns]="reportColumns"
             stateKey="reports"
+            ariaLabelKey="nav.emailReports"
             dataKey="report.id"
             [loading]="isLoading()"
             [defaultSort]="{ field: 'name', order: 1 }"
@@ -93,14 +94,14 @@
                     [attr.title]="(row.report.last_outcome ? 'settings.reports.runStatus.' + row.report.last_outcome.status : 'settings.reports.notAvailable') | transloco"
                 ></i>
             </ng-template>
-            <ng-template appTableSlot="mobileRow" let-row>
+            <ng-template appTableSlot="mobileRow" let-row let-actionLabel="actionLabel">
                 <article class="report-mobile-row" data-testid="report-mobile-row" [attr.data-report-id]="row.report.id" [class.report-row--focused]="focusedReportID() === row.report.id">
                     <header>
                         <div class="report-name-cell">
                             <strong>{{ row.report.name }}</strong>
                             <span>{{ presetLabel(row.report.preset) }}</span>
                         </div>
-                        <app-table-row-actions [items]="reportActions(row.report)" [loading]="reportActionID() === row.report.id" />
+                        <app-table-row-actions [ariaLabel]="actionLabel" [items]="reportActions(row.report)" [loading]="reportActionID() === row.report.id" />
                     </header>
                     <dl>
                         <div>

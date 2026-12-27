@@ -47,8 +47,8 @@ If server/discover advertises io.modelcontextprotocol/skills, use skills/list to
 - Timestamp ranges use RFC3339 and default to the last 30 days. For date-only reports follow the tool's calendar and inclusive dates. Tracking status needs only site_id.
 - Request sections ["kpis"] for just overview totals and comparisons. Omitting sections returns the full overview. Request goals for funnel IDs.
 - Discover saved segments with hitkeep_list_saved_segments. The current segment rules combine with explicit filters. Only pass segment_name where supported. Use city, provider, and ASN as aggregate context.
-- Compare matched periods and check annotations before explaining changes. Breakdown comparison_basis covers the top 500 tracked values per period and excludes imported history. Shares cannot establish cause.
-- Omit property_key to discover event keys. Supply a returned key to break down its values.
+- Compare matched periods and check annotations before explaining changes. Breakdown comparison_basis covers up to 500 tracked values per period and excludes imported history. unknown_counterparts counts omitted values missing from a truncated scan. Shares use net change across all comparable values before the row limit and disappear when it is zero. They cannot establish cause.
+- Omit property_key to discover event keys, including imported keys. Supply a key to count distinct sessions per value. Imported totals lack session IDs, so an imported key alone yields no values.
 - Check step timing alongside funnel drop-off. Entry journeys group sessions by first source and landing page. Missing timing is unknown.
 - Opportunities include localization keys, interpolation parameters and cited evidence. Raw model traffic stays private.
 - For imported Search Console data, check mapping and sync status before interpreting empty results. Compare overall and generativeAi separately on matching Pacific dates. Never add them. Reuse mapping_revision for site context or all-source landing outcomes.

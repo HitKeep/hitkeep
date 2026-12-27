@@ -5,7 +5,7 @@
             <span class="hk-workflow-progress__marker" aria-hidden="true">@if (step.state === 'complete') { <i class="pi pi-check"></i> } @else { {{ index + 1 }} }</span>
             <span class="hk-workflow-progress__label">{{ step.label }} @if (step.state === 'complete') { <span class="sr-only">{{ completedLabel() }}</span> }</span>
         </ng-template>
-        @if (interactive() && step.state !== 'complete') {
+        @if (interactive() && step.state !== 'complete' && !step.disabled) {
         <button type="button" class="hk-workflow-progress__step cursor-pointer rounded-border hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" (click)="stepSelected.emit(step.id)">
             <ng-container [ngTemplateOutlet]="stepContent" />
         </button>

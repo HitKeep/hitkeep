@@ -1,5 +1,10 @@
-<div class="flex flex-col min-h-full w-full bg-[var(--p-surface-ground)] transition-colors duration-200">
-    @if (showOnboarding()) { @let progress = onboardingProgress();
+<div #dashboardContent tabindex="-1" class="flex flex-col min-h-full w-full bg-[var(--p-surface-ground)] transition-colors duration-200">
+    @if (!isShareMode() && onboarding.loadFailed()) {
+    <p-message class="mb-4" severity="error" role="alert" data-testid="onboarding-load-error">
+        {{ 'dashboard.onboarding.loadFailed' | transloco }}
+        <p-button [label]="'common.actions.retry' | transloco" size="small" [text]="true" (onClick)="retryOnboarding()" />
+    </p-message>
+    } @if (showOnboarding()) { @let progress = onboardingProgress();
     <section class="mb-4 rounded-lg border border-surface bg-[var(--p-content-background)] px-4 py-2 shadow-[var(--p-card-shadow)]" aria-labelledby="dashboard-onboarding-title">
         <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <h2 id="dashboard-onboarding-title" class="min-w-0">
@@ -27,6 +32,7 @@
                     icon="pi pi-times"
                     [ariaLabel]="'dashboard.onboarding.dismiss' | transloco"
                     [attr.title]="'dashboard.onboarding.dismiss' | transloco"
+                    [attr.aria-busy]="dismissing()"
                     (onClick)="dismissOnboarding()"
                 />
             </div>
@@ -39,8 +45,9 @@
                     @for (intent of intents; track intent) {
                     <button
                         type="button"
-                        class="inline-flex items-center gap-2 cursor-pointer min-h-11 rounded-border border border-surface px-3 py-1.5 text-sm font-medium text-color transition-colors hover:border-primary hover:bg-emphasis focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-contrast disabled:cursor-wait"
-                        [disabled]="savingIntent()"
+                        class="inline-flex items-center gap-2 cursor-pointer min-h-11 rounded-border border border-surface px-3 py-1.5 text-sm font-medium text-color transition-colors hover:border-primary hover:bg-emphasis focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-contrast aria-disabled:cursor-wait"
+                        [id]="'dashboard-intent-' + intent"
+                        [attr.aria-disabled]="savingIntent()"
                         [attr.aria-pressed]="onboarding.onboarding()?.intent === intent"
                         (click)="chooseIntent(intent)"
                     >
@@ -64,8 +71,27 @@
             </div>
             }
         </div>
-        @if (intentFailed()) {
-        <p-message severity="error">{{ 'dashboard.onboarding.intents.failed' | transloco }}</p-message>
+        @if (failedIntent(); as intent) {
+        <p-message id="dashboard-intent-error" severity="error" role="alert">
+            {{ 'dashboard.onboarding.intents.failed' | transloco }}
+            <p-button [label]="'common.actions.retry' | transloco" size="small" [text]="true" [attr.aria-busy]="savingIntent()" (onClick)="chooseIntent(intent)" />
+        </p-message>
+        } @if (dismissFailed()) {
+        <p-message severity="error" role="alert" data-testid="onboarding-dismiss-error">
+            {{ 'dashboard.onboarding.dismissFailed' | transloco }}
+            <p-button [label]="'common.actions.retry' | transloco" size="small" [text]="true" (onClick)="dismissOnboarding()" />
+        </p-message>
+        } @if (siteActionStep(); as step) {
+        <app-dialog-shell [title]="'dashboard.onboarding.chooseSite' | transloco" [visible]="true" [secondaryLabel]="'common.actions.cancel' | transloco" [showPrimary]="false" (visibleChange)="siteAction.set(null)">
+            <p class="mb-3 text-sm text-muted-color">{{ onboardingStepAction(step) }}</p>
+            <div class="flex flex-col gap-2" data-testid="onboarding-sites">
+                @for (site of eligibleSites(step); track site.id) {
+                <button type="button" class="min-h-11 cursor-pointer rounded-border border border-surface px-3 text-start break-all hover:bg-emphasis focus-visible:outline-2 focus-visible:outline-primary" (click)="runOnboardingAction(step, site.id)">
+                    {{ site.domain }}
+                </button>
+                }
+            </div>
+        </app-dialog-shell>
         }
     </section>
     } @if (siteService.activeSite()) { @if (liveMonitor()) {
@@ -197,7 +223,7 @@
 </ng-template>
 <ng-template #entryJourneysTemplate>
     @if (reportRequest(); as scope) {
-    <app-entry-journeys-card [framed]="false" [scope]="scope" [goals]="stats()?.goals ?? []" [refreshKey]="trafficRefreshKey()" (filter)="filterDimension($event.type, $event.value)" />
+    <app-entry-journeys-card [framed]="false" [scope]="scope" [goals]="stats()?.goals ?? []" [refreshKey]="trafficRefreshKey()" [goalRefreshKey]="journeyGoalRefreshKey()" (filter)="filterDimension($event.type, $event.value)" />
     }
 </ng-template>
 <ng-template #searchConsoleTemplate>

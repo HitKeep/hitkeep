@@ -1438,15 +1438,20 @@ type EcommerceParams struct {
 }
 
 type EcommerceSummary struct {
-	Revenue                float64      `json:"revenue"`
-	Orders                 int          `json:"orders"`
-	AverageOrderValue      float64      `json:"average_order_value"`
-	CheckoutStarts         int          `json:"checkout_starts"`
-	CheckoutConversionRate float64      `json:"checkout_conversion_rate"`
-	Currency               string       `json:"currency"`
-	TopCities              []MetricStat `json:"top_cities"`
-	TopProviders           []MetricStat `json:"top_providers"`
-	TopASNs                []MetricStat `json:"top_asns"`
+	Revenue                   float64      `json:"revenue"`
+	Orders                    int          `json:"orders"`
+	AverageOrderValue         float64      `json:"average_order_value"`
+	CheckoutStarts            int          `json:"checkout_starts"`
+	CheckoutConversionRate    float64      `json:"checkout_conversion_rate"` // Legacy order-event/start-event percentage, possibly over 100.
+	CheckoutSessions          int          `json:"checkout_sessions"`
+	CompletedCheckoutSessions int          `json:"completed_checkout_sessions"`
+	LinkedOrders              int          `json:"linked_orders"`
+	CheckoutCompletionRate    *float64     `json:"checkout_completion_rate"`
+	OrderLinkageRate          *float64     `json:"order_linkage_rate"`
+	Currency                  string       `json:"currency"`
+	TopCities                 []MetricStat `json:"top_cities"`
+	TopProviders              []MetricStat `json:"top_providers"`
+	TopASNs                   []MetricStat `json:"top_asns"`
 }
 
 type EcommerceSeriesPoint struct {

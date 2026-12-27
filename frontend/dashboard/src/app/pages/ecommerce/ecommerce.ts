@@ -2,7 +2,7 @@ import { isIntradayPeriod } from '@core/analytics/comparison-period';
 import { InvalidFilterNotice } from '@components/filter-chip-row/invalid-filter-notice';
 import { injectRouteFilters } from '@core/analytics/route-filters';
 import type { FilterRule } from '@core/analytics/filter-rules';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, linkedSignal, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { finalize, forkJoin } from 'rxjs';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
@@ -97,7 +97,8 @@ export class EcommercePage {
     protected readonly productColumns: AppTableColumn<EcommerceProductStat>[] = [
         { field: 'item_name', headerKey: 'ecommerce.columns.product', frozen: true, exportValue: (row) => [row.item_name, row.item_id].filter(Boolean).join(' · ') },
         { field: 'quantity', headerKey: 'ecommerce.columns.quantity', type: 'number', align: 'end', total: true },
-        { field: 'orders', headerKey: 'ecommerce.columns.orders', type: 'number', align: 'end', total: true },
+        // One order can contain several products, so these counts are not additive.
+        { field: 'orders', headerKey: 'ecommerce.columns.orders', type: 'number', align: 'end' },
         { field: 'revenue', headerKey: 'ecommerce.columns.revenue', type: 'number', align: 'end', total: true }
     ];
     protected readonly sourceColumns: AppTableColumn<EcommerceSourceStat>[] = [
@@ -129,11 +130,14 @@ export class EcommercePage {
 
     protected readonly routeFilters = injectRouteFilters();
     protected readonly activeFilters = this.routeFilters.rules;
-    protected readonly selectedProduct = signal<ProductFilter | null>(null);
+    protected readonly selectedProduct = linkedSignal<string | undefined, ProductFilter | null>({
+        source: computed(() => this.siteService.activeSite()?.id),
+        computation: () => null
+    });
     protected readonly summaryCurrency = computed(() => this.resolveCurrency(this.summary()?.currency));
     protected readonly selectedChartMetric = signal<EcommerceChartMetric>('revenue');
 
-    protected readonly kpiCards = computed<KpiCardModel[]>(() => {
+    protected readonly kpiCards = computed<(KpiCardModel & { description?: string })[]>(() => {
         this.activeLanguage();
         const summary = this.summary();
         const loading = this.isLoading();
@@ -146,6 +150,18 @@ export class EcommercePage {
                   maximumFractionDigits: 2
               }
             : KPI_MONEY_FALLBACK_FORMAT;
+
+        const checkoutCard = (key: string, value: number | null | undefined, count: number | undefined, total: number | undefined) => ({
+            label: this.transloco.translate(`ecommerce.kpis.${key}`),
+            value: value ?? '—',
+            format: KPI_PERCENT_FORMAT,
+            suffix: '%',
+            loading,
+            updateKey,
+            valueClass: 'text-2xl xl:text-3xl font-bold',
+            description:
+                value == null || count == null || total == null ? this.transloco.translate('ecommerce.kpis.unavailable') : this.transloco.translate(`ecommerce.kpis.${key}Detail`, { count: this.formatNumber(count), total: this.formatNumber(total) })
+        });
 
         return [
             {
@@ -171,15 +187,9 @@ export class EcommercePage {
                 updateKey,
                 valueClass: 'text-2xl xl:text-3xl font-bold'
             },
-            {
-                label: this.transloco.translate('ecommerce.kpis.checkoutConversion'),
-                value: summary?.checkout_conversion_rate ?? 0,
-                format: KPI_PERCENT_FORMAT,
-                suffix: '%',
-                loading,
-                updateKey,
-                valueClass: 'text-2xl xl:text-3xl font-bold'
-            }
+            checkoutCard('checkoutConversion', summary?.checkout_starts ? summary.checkout_conversion_rate : null, summary?.orders, summary?.checkout_starts),
+            checkoutCard('checkoutCompletion', summary?.checkout_completion_rate, summary?.completed_checkout_sessions, summary?.checkout_sessions),
+            checkoutCard('orderLinkage', summary?.order_linkage_rate, summary?.linked_orders, summary?.orders)
         ];
     });
     protected readonly chartData = computed<SeriesChartPoint[]>(() => {
@@ -329,19 +339,26 @@ export class EcommercePage {
     });
 
     constructor() {
+        let previousSiteId: string | undefined;
         effect(() => {
             const site = this.siteService.activeSite();
             const dates = this.getCurrentDateRange();
             const filters = this.activeFilters();
             const product = this.selectedProduct();
-            if (!site || !dates || this.routeFilters.invalid().length) {
-                this.requestSequence++;
+            const ready = !!site && !!dates && !this.routeFilters.invalid().length;
+            if (!ready || previousSiteId !== site?.id) {
+                previousSiteId = site?.id;
+                this.loadedPeriod.set(null);
                 this.mixedCurrency.set(false);
                 this.summary.set(null);
                 this.series.set([]);
                 this.products.set([]);
                 this.sources.set([]);
                 this.filterStats.set(null);
+            }
+            if (!ready) {
+                this.requestSequence++;
+                this.isLoading.set(false);
                 return;
             }
             this.loadData(site.id, dates.from, dates.to, filters, product);

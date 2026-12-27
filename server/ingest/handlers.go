@@ -69,7 +69,7 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 		RateLimiter: ctx.IngestLimiter,
 	}, h.handleVisibleTime(newVisibleTimeQuota()))))
 
-	corsHandler := newIngestCORS().Handler(ingestRoutes)
+	corsHandler := WithBrowserCORS(ingestRoutes)
 	mux.Handle("/ingest", corsHandler)
 	mux.Handle("/ingest/event", corsHandler)
 	mux.Handle("/ingest/web-vitals", corsHandler)
@@ -98,16 +98,20 @@ func hasSpeculativePurpose(value string) bool {
 	return false
 }
 
-func newIngestCORS() *cors.Cors {
-	return cors.New(cors.Options{
-		AllowOriginVaryRequestFunc: func(_ *http.Request, origin string) (bool, []string) {
-			return strings.TrimSpace(origin) != "", nil
-		},
-		AllowedMethods:   []string{http.MethodPost, http.MethodOptions},
-		AllowedHeaders:   []string{"Content-Type"},
-		AllowCredentials: true,
-		MaxAge:           86400,
-	})
+var browserCORS = cors.New(cors.Options{
+	AllowOriginVaryRequestFunc: func(_ *http.Request, origin string) (bool, []string) {
+		return strings.TrimSpace(origin) != "", nil
+	},
+	AllowedMethods:   []string{http.MethodPost, http.MethodOptions},
+	AllowedHeaders:   []string{"Content-Type"},
+	ExposedHeaders:   []string{"Retry-After"},
+	AllowCredentials: true,
+	MaxAge:           86400,
+})
+
+// WithBrowserCORS applies the public tracker policy to ingest and its recovery response.
+func WithBrowserCORS(next http.Handler) http.Handler {
+	return browserCORS.Handler(next)
 }
 
 type serverIngestContext struct {
@@ -862,7 +866,7 @@ func (h *handler) forwardToLeader(w http.ResponseWriter, r *http.Request, target
 		},
 		ModifyResponse: func(response *http.Response) error {
 			// The follower already handled CORS before forwarding the POST.
-			for _, name := range []string{"Access-Control-Allow-Origin", "Access-Control-Allow-Credentials"} {
+			for _, name := range []string{"Access-Control-Allow-Origin", "Access-Control-Allow-Credentials", "Access-Control-Expose-Headers"} {
 				if w.Header().Get(name) != "" {
 					response.Header.Del(name)
 				}

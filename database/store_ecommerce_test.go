@@ -32,6 +32,89 @@ func TestEcommerceNumericHelpersUseCapabilities(t *testing.T) {
 	}
 }
 
+func TestCheckoutCompletionDistinguishesEqualEventRatios(t *testing.T) {
+	t.Parallel()
+	store := newSharedTestFixtureStore(t)
+	ctx := t.Context()
+	owner, err := store.CreateUser(ctx, "checkout@test.dev", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, err := store.CreateSite(ctx, owner, "checkout.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	var events []*api.Event
+	add := func(session uuid.UUID, name string, at time.Time) {
+		events = append(events, &api.Event{
+			SiteID: site.ID, SessionID: session, Name: name, Timestamp: at,
+			Properties: map[string]any{"currency": "EUR", "value": 10, "transaction_id": "same-id"},
+		})
+	}
+	for cohort := range 2 {
+		start := day.AddDate(0, 0, cohort)
+		for index := range 40 {
+			id := uuid.New()
+			add(id, "begin_checkout", start)
+			if index < 10 {
+				if cohort == 1 {
+					id = uuid.New()
+				}
+				add(id, "purchase", start.Add(time.Minute))
+			}
+		}
+	}
+	start := day.AddDate(0, 0, 2)
+	id := uuid.New()
+	add(id, "begin_checkout", start)
+	add(id, "checkout_started", start.Add(2*time.Minute))
+	add(id, "purchase", start.Add(time.Minute))
+	add(id, "order_completed", start.Add(3*time.Minute))
+	add(id, "purchase", start) // Simultaneous events have no known order.
+	add(uuid.Nil, "begin_checkout", start)
+	add(uuid.Nil, "purchase", start.Add(time.Minute))
+	add(uuid.New(), "purchase", start.Add(time.Minute)) // Anonymous order.
+	other := uuid.New()
+	add(other, "purchase", start)
+	add(other, "begin_checkout", start.Add(time.Minute))
+	add(other, "purchase", start.Add(2*time.Hour))
+	earlier := uuid.New()
+	add(earlier, "begin_checkout", start.Add(-time.Minute))
+	add(earlier, "purchase", start.Add(time.Minute))
+	if err := store.CreateEventsBulk(ctx, events); err != nil {
+		t.Fatal(err)
+	}
+	summary := func(from time.Time) *api.EcommerceSummary {
+		t.Helper()
+		s, err := store.GetEcommerceSummary(ctx, api.EcommerceParams{SiteID: site.ID, Start: from, End: from.Add(time.Hour)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	for cohort, want := range []int{10, 0} {
+		s := summary(day.AddDate(0, 0, cohort))
+		if s.CheckoutStarts != 40 || s.Orders != 10 || s.CheckoutConversionRate != 25 || s.CheckoutSessions != 40 || s.CompletedCheckoutSessions != want || s.LinkedOrders != want ||
+			s.CheckoutCompletionRate == nil || *s.CheckoutCompletionRate != float64(want)*2.5 || s.OrderLinkageRate == nil || *s.OrderLinkageRate != float64(want)*10 {
+			t.Fatalf("cohort %d: %+v", cohort, s)
+		}
+	}
+	s := summary(start)
+	if s.CheckoutStarts != 4 || s.CheckoutSessions != 2 || s.CompletedCheckoutSessions != 1 || s.Orders != 7 || s.LinkedOrders != 2 || s.CheckoutConversionRate != 175 ||
+		s.CheckoutCompletionRate == nil || *s.CheckoutCompletionRate != 50 || s.OrderLinkageRate == nil || *s.OrderLinkageRate != 200.0/7 {
+		t.Fatalf("duplicates, reversed steps, missing IDs or cross-window orders: %+v", s)
+	}
+	s = summary(start.Add(2 * time.Hour))
+	if s.CheckoutCompletionRate != nil || s.CheckoutConversionRate != 0 || s.OrderLinkageRate == nil || *s.OrderLinkageRate != 0 {
+		t.Fatalf("orders without starts: %+v", s)
+	}
+	s = summary(start.Add(4 * time.Hour))
+	if s.CheckoutCompletionRate != nil || s.OrderLinkageRate != nil {
+		t.Fatalf("no observations: %+v", s)
+	}
+}
+
 func TestGetEcommerceSummaryAndBreakdowns(t *testing.T) {
 	t.Parallel()
 	store := newSharedTestFixtureStore(t)
@@ -202,7 +285,7 @@ func TestGetEcommerceSummaryAndBreakdowns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get filtered summary: %v", err)
 	}
-	if googleSummary.Orders != 1 || googleSummary.Revenue != 120 {
+	if googleSummary.Orders != 1 || googleSummary.Revenue != 120 || googleSummary.CheckoutSessions != 1 || googleSummary.LinkedOrders != 1 {
 		t.Fatalf("expected google filtered summary to be 1 order / 120 revenue, got %+v", googleSummary)
 	}
 
@@ -223,7 +306,7 @@ func TestGetEcommerceSummaryAndBreakdowns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get item filtered summary: %v", err)
 	}
-	if itemSummary.Orders != 1 || itemSummary.Revenue != 60 {
+	if itemSummary.Orders != 1 || itemSummary.Revenue != 60 || itemSummary.CompletedCheckoutSessions != 1 || itemSummary.LinkedOrders != 1 {
 		t.Fatalf("expected starter-plan summary to be 1 order / 60 revenue, got %+v", itemSummary)
 	}
 

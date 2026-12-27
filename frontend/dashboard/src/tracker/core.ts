@@ -1,3 +1,5 @@
+import { TRACKER_VERSION } from './version';
+
 export type EventProperties = Record<string, unknown>;
 
 interface HitKeepEvent {
@@ -119,6 +121,8 @@ const SESSION_EXPIRY = 30 * 60 * 1000;
 const MAX_PENDING_REQUESTS = 10;
 const MAX_PENDING_ACTIVATION_REQUESTS = 32;
 const RETRY_DELAY_MS = 2000;
+const MAX_RETRIES = 3;
+const RETRY_LIFETIME_MS = 60000;
 const DUPLICATE_PAGEVIEW_WINDOW_MS = 1500;
 const MAX_VISIBLE_TIME_MS = 24 * 60 * 60 * 1000;
 const OPT_OUT_KEY = 'hk_ignore';
@@ -132,7 +136,7 @@ const TRACKER_SOURCE = 'hk.js';
 export function readTrackerOptions(scriptEl: Element): TrackerOptions {
     const flag = (name: string) => scriptEl.getAttribute('data-' + name) === 'true';
     const source = scriptEl.getAttribute('data-hitkeep-source')?.trim().slice(0, 64) || TRACKER_SOURCE;
-    const version = (scriptEl.getAttribute('data-hitkeep-version') || '').trim().slice(0, 64);
+    const version = (scriptEl.getAttribute('data-hitkeep-version') ?? (source === TRACKER_SOURCE ? TRACKER_VERSION : '')).trim().slice(0, 64);
     return {
         collectDnt: flag('collect-dnt'),
         disableBeacon: flag('disable-beacon'),
@@ -403,7 +407,7 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
         };
     };
     let initialAttribution = awaitingActivation ? null : readAttribution();
-    const pendingRequests: PendingRequest[] = [];
+    const pendingRequests: { request: PendingRequest; attempt: number; expires: number; due: number; network: boolean }[] = [];
     const pendingActivationRequests: PendingActivationRequest[] = [];
     const openingRequests: PendingRequest[] = [];
     let generation = 0;
@@ -492,41 +496,26 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
         }
     };
 
-    const queueRequest = (request: PendingRequest) => {
-        pendingRequests.push(request);
-        if (pendingRequests.length > MAX_PENDING_REQUESTS) {
-            pendingRequests.splice(0, pendingRequests.length - MAX_PENDING_REQUESTS);
+    const scheduleFlush = () => {
+        if (retryTimer !== null) clearTimeout(retryTimer);
+        retryTimer = pendingRequests.length ? setTimeout(flushQueue, Math.max(0, Math.min(...pendingRequests.map((item) => item.due)) - Date.now())) : null;
+    };
+
+    const flushQueue = (event?: Event) => {
+        const now = Date.now();
+        for (const item of pendingRequests.splice(0)) {
+            if (now >= item.expires || !canMeasure()) continue;
+            // Lifecycle events can expedite the first network retry, never a server backoff.
+            if (now < item.due && !(event && item.network && item.attempt === 1)) {
+                pendingRequests.push(item);
+            } else {
+                sendRequest(item.request, item.attempt, item.expires);
+            }
         }
         scheduleFlush();
     };
 
-    const flushQueue = () => {
-        if (pendingRequests.length === 0) {
-            return;
-        }
-        if (retryTimer !== null) {
-            clearTimeout(retryTimer);
-            retryTimer = null;
-        }
-
-        const requests = pendingRequests.splice(0, pendingRequests.length);
-        for (const request of requests) {
-            sendRequest(request, true);
-        }
-    };
-
-    const scheduleFlush = () => {
-        if (retryTimer !== null || pendingRequests.length === 0) {
-            return;
-        }
-
-        retryTimer = setTimeout(() => {
-            retryTimer = null;
-            flushQueue();
-        }, RETRY_DELAY_MS);
-    };
-
-    const sendRequest = (request: PendingRequest, fromQueue = false) => {
+    const sendRequest = (request: PendingRequest, attempt = 0, expires = Date.now() + RETRY_LIFETIME_MS) => {
         if (!active || !canMeasure()) {
             return;
         }
@@ -541,6 +530,21 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
             }
         }
 
+        const retry = (response?: Response) => {
+            if (!active || sentGeneration !== generation || attempt >= MAX_RETRIES || !canMeasure()) return;
+            const now = Date.now();
+            let due = now + RETRY_DELAY_MS * 2 ** attempt;
+            const after = response?.headers.get('Retry-After');
+            if (after) {
+                const until = /^\d+$/.test(after) ? now + Number(after) * 1000 : Date.parse(after);
+                if (until > due) due = until;
+            }
+            if (due >= expires) return;
+            if (pendingRequests.length >= MAX_PENDING_REQUESTS) pendingRequests.shift();
+            pendingRequests.push({ request, attempt: attempt + 1, expires, due, network: !response });
+            scheduleFlush();
+        };
+
         fetch(request.endpoint, {
             method: 'POST',
             body: request.body,
@@ -548,24 +552,12 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
             keepalive: true,
             credentials: 'omit',
             referrerPolicy: 'no-referrer'
-        })
-            .then((response) => {
-                if (!response.ok) {
-                    throw new Error(`tracker_request_failed_${response.status}`);
-                }
-            })
-            .catch(() => {
-                if (!active || sentGeneration !== generation || !canMeasure()) return;
-                if (!fromQueue) {
-                    queueRequest(request);
-                } else {
-                    pendingRequests.unshift(request);
-                    if (pendingRequests.length > MAX_PENDING_REQUESTS) {
-                        pendingRequests.length = MAX_PENDING_REQUESTS;
-                    }
-                    scheduleFlush();
-                }
-            });
+        }).then(
+            (response) => {
+                if (response.status === 408 || response.status === 429 || response.status >= 500) retry(response);
+            },
+            () => retry()
+        );
     };
 
     let handshake: ReturnType<typeof setTimeout> | undefined;
@@ -791,11 +783,18 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
         on(document, 'visibilitychange', handleLegacyPrerenderActivation);
     }
 
+    let historyUrl = location.href;
+    const onNavigation = () => {
+        if (location.href === historyUrl) return;
+        historyUrl = location.href;
+        sendPageView();
+    };
+
     const patchHistoryMethod = (method: HistoryMethod) => {
         const original = history[method];
         const patched = function patchedHistory(this: History, ...args: Parameters<History[HistoryMethod]>) {
             original.apply(this, args);
-            sendPageView();
+            onNavigation();
         };
         history[method] = patched;
         removers.push(() => {
@@ -809,13 +808,13 @@ export function createTracker(win: HitKeepWindow, config: TrackerRuntimeConfig):
         patchHistoryMethod('pushState');
         patchHistoryMethod('replaceState');
 
-        on(win, 'popstate', sendPageView);
-        on(win, 'hashchange', sendPageView);
+        on(win, 'popstate', onNavigation);
+        on(win, 'hashchange', onNavigation);
     }
 
-    const handleVisibilityFlush = () => {
+    const handleVisibilityFlush = (event: Event) => {
         if (document.visibilityState === 'hidden') {
-            flushQueue();
+            flushQueue(event);
         }
     };
     on(win, 'online', flushQueue);

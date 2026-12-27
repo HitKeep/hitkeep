@@ -81,7 +81,7 @@ func TestCloudflareWorkerSetupUsesConfiguredIssuer(t *testing.T) {
 		enableWorkerSetupOAuth(t, s)
 		rec := discoveryRequest(s, "GET", path)
 		body := rec.Body.String()
-		for _, want := range []string{"npm install @hitkeep/cloudflare-worker@0.1.0-beta.6", "node node_modules/@hitkeep/cloudflare-worker/dist/cli.js --help", "node node_modules/@hitkeep/cloudflare-worker/dist/cli.js init --url " + tc.argument + "\n", "--dry-run", "real token", "--pages --project", "onRequest"} {
+		for _, want := range []string{"npm install @hitkeep/cloudflare-worker@0.1.0-beta.7", "node node_modules/@hitkeep/cloudflare-worker/dist/cli.js --help", "node node_modules/@hitkeep/cloudflare-worker/dist/cli.js init --url " + tc.argument + "\n", "--dry-run", "real token", "--pages --project", "onRequest"} {
 			if rec.Code != http.StatusOK || !strings.Contains(body, want) {
 				t.Errorf("status %d, missing %q", rec.Code, want)
 			}
@@ -106,7 +106,7 @@ func TestPublicCloudflareWorkerSetup(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
-	for _, want := range []string{"shop.example", "npm install @hitkeep/cloudflare-worker@0.1.0-beta.6", "manual guide", "as https://self.example/tenant", "HITKEEP_TOKEN", "createHitKeepMiddleware", "onRequest", "functions/_middleware.ts", "functions/_middleware.js", "withHitKeep", "'hybrid'", `<script defer src="/hk/hk.js?v=20261211"></script>`, "cached HTML", "/hk/ingest/visible-time"} {
+	for _, want := range []string{"shop.example", "npm install @hitkeep/cloudflare-worker@0.1.0-beta.7", "manual guide", "as https://self.example/tenant", "HITKEEP_TOKEN", "createHitKeepMiddleware", "onRequest", "functions/_middleware.ts", "functions/_middleware.js", "withHitKeep", "'hybrid'", `<script defer src="/hk/hk.js?v=20261211"></script>`, "cached HTML", "/hk/ingest/visible-time"} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("missing %q", want)
 		}
@@ -116,5 +116,33 @@ func TestPublicCloudflareWorkerSetup(t *testing.T) {
 	}
 	if rec := discoveryRequest(s, "GET", "/agent-setup/prompt.md?site=bad%2Fpath&integration=cloudflare-worker"); rec.Code != http.StatusBadRequest {
 		t.Fatalf("invalid site returned %d", rec.Code)
+	}
+}
+
+func TestSetupMatchesSelectedMethod(t *testing.T) {
+	const path = "/agent-setup/prompt.md?site=shop.example&integration="
+	s := newDiscoveryServer()
+	s.conf.PublicURL = "https://self.example"
+	enableWorkerSetupOAuth(t, s)
+	for method, want := range map[string]string{
+		"script":            `src="https://self.example/hk.js"`,
+		"npm":               "@hitkeep/tracker",
+		"server":            "https://self.example/api/ingest/server/pageview",
+		"wordpress":         "WordPress Settings → HitKeep",
+		"cloudflare-worker": "node node_modules/@hitkeep/cloudflare-worker/dist/cli.js init --url https://self.example",
+	} {
+		rec := discoveryRequest(s, "GET", path+method+"&password=private-marker")
+		body := rec.Body.String()
+		for _, check := range []string{want, "shop.example", "one pageview request", "newer Last pageview", "path and time", "HTTP 202", "verification pending"} {
+			if rec.Code != http.StatusOK || !strings.Contains(body, check) {
+				t.Errorf("%s: status %d, expected %q", method, rec.Code, check)
+			}
+		}
+		if strings.Contains(body, "private-marker") || (method != "script" && strings.Contains(body, "<script async")) {
+			t.Errorf("%s: included private data or a second integration", method)
+		}
+	}
+	if rec := discoveryRequest(s, "GET", path+"other"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown installation returned %d", rec.Code)
 	}
 }

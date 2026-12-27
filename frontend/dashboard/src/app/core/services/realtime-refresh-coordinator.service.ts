@@ -3,20 +3,15 @@ import { DestroyRef, Signal, WritableSignal, effect, inject, Service, untracked 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RealtimeEvent, RealtimeKind, RealtimeService } from '@services/realtime.service';
 
-interface RealtimeRegistration {
-    siteId: () => string | null;
-    kinds: readonly RealtimeKind[];
-    refresh: () => void;
-    enabled: () => boolean;
-    debounceMs: number;
-    refreshDuringBursts: boolean;
+interface RealtimeRegistration extends Required<RealtimeRefreshOptions> {
     timer: ReturnType<typeof setTimeout> | null;
+    pending: { siteId: string; kinds: Set<RealtimeKind> } | null;
 }
 
 export interface RealtimeRefreshOptions {
     siteId: () => string | null;
     kinds: readonly RealtimeKind[];
-    refresh: () => void;
+    refresh: (kinds: ReadonlySet<RealtimeKind>) => void;
     enabled?: () => boolean;
     debounceMs?: number;
     /** Use a fixed window for consumers that coalesce invalidations while fetching. */
@@ -50,7 +45,15 @@ export class RealtimeRefreshCoordinator {
 
     constructor() {
         this.realtime.events$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => this.handleEvent(event));
+        const restore = () => {
+            if (!this.isDocumentVisible()) return;
+            for (const registration of this.registrations) {
+                if (registration.pending && registration.timer === null) this.flush(registration);
+            }
+        };
+        this.document.addEventListener('visibilitychange', restore);
         this.destroyRef.onDestroy(() => {
+            this.document.removeEventListener('visibilitychange', restore);
             clearInterval(this.fallbackTimer);
             for (const registration of this.registrations) {
                 this.clearRegistrationTimer(registration);
@@ -67,6 +70,7 @@ export class RealtimeRefreshCoordinator {
             enabled: options.enabled ?? (() => true),
             debounceMs: options.debounceMs ?? DEFAULT_DEBOUNCE_MS,
             refreshDuringBursts: options.refreshDuringBursts ?? false,
+            pending: null,
             timer: null
         };
         this.registrations.add(registration);
@@ -96,7 +100,7 @@ export class RealtimeRefreshCoordinator {
     private handleEvent(event: RealtimeEvent): void {
         for (const registration of this.registrations) {
             if (!this.shouldRefresh(registration, event)) continue;
-            this.scheduleRefresh(registration);
+            this.scheduleRefresh(registration, event.type === 'analytics.resync' ? registration.kinds : event.kinds);
         }
     }
 
@@ -107,24 +111,34 @@ export class RealtimeRefreshCoordinator {
         return registration.kinds.some((kind) => event.kinds.includes(kind));
     }
 
-    private scheduleRefresh(registration: RealtimeRegistration): void {
+    private scheduleRefresh(registration: RealtimeRegistration, kinds: readonly RealtimeKind[]): void {
+        const siteId = registration.siteId();
+        if (!siteId) return;
+        if (registration.pending?.siteId !== siteId) registration.pending = { siteId, kinds: new Set() };
+        for (const kind of kinds) registration.pending.kinds.add(kind);
+        if (!this.isDocumentVisible()) return;
         if (registration.refreshDuringBursts && registration.timer !== null) return;
         this.clearRegistrationTimer(registration);
         registration.timer = setTimeout(() => {
             registration.timer = null;
-            if (registration.enabled() && this.isDocumentVisible()) {
-                registration.refresh();
-            }
+            this.flush(registration);
         }, registration.debounceMs);
     }
 
+    private flush(registration: RealtimeRegistration): void {
+        if (!this.isDocumentVisible()) return;
+        const pending = registration.pending;
+        registration.pending = null;
+        if (pending && registration.enabled() && registration.siteId() === pending.siteId) registration.refresh(pending.kinds);
+    }
+
     private runFallbackRefresh(): void {
-        if (this.realtime.isOpen() || !this.isDocumentVisible()) return;
+        if (this.realtime.isOpen()) return;
         const activeSiteId = this.realtime.activeSiteId();
         if (!activeSiteId) return;
         for (const registration of this.registrations) {
             if (registration.enabled() && registration.siteId() === activeSiteId) {
-                this.scheduleRefresh(registration);
+                this.scheduleRefresh(registration, registration.kinds);
             }
         }
     }

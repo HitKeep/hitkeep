@@ -1,5 +1,6 @@
 const { test, expect } = require("playwright/test");
 const { E2E_SHARE_TOKEN, login } = require("./support/auth");
+const { enableAskAIForBootstrap } = require("./support/ask-ai");
 
 const PRIMARY_SEEDED_SITE_DOMAIN = "acme-analytics.io";
 const SEEDED_EVENT_NAME = "newsletter_signup";
@@ -366,6 +367,66 @@ test("chart zoom updates the report URL, resets the preset, and replays exact bo
     await page.goto(exact.href);
     await expect(canvas).toBeVisible();
     await expect(page.getByRole("button", { name: "Reset zoom" })).toHaveCount(0);
+});
+
+test("a copied one-hour zoom follows Ask AI and both conversion detail links", async ({ page }) => {
+    await enableAskAIForBootstrap(page);
+    await page.route("**/api/sites/*/ask-ai/events", (route) =>
+        route.fulfill({
+            status: 200,
+            contentType: "text/event-stream",
+            body: 'event: final\ndata: {"type":"final","status":"success","response":{"answer_markdown":"This hour only."}}\n\n'
+        })
+    );
+    await login(page, "/dashboard");
+    await selectSeededSite(page);
+    await selectRange(page, SEEDED_EVENT_RANGE);
+    const original = page.url();
+    const end = Date.now() - 3600000;
+    const bounds = { from: new Date(end - 3600000).toISOString(), to: new Date(end).toISOString() };
+    await page.goto("/dashboard?" + new URLSearchParams(bounds));
+    await page.getByRole("button", { name: "Ask AI about this site" }).click();
+    await expect(page.getByTestId("ask-ai-period")).toContainText("GMT");
+    const prompt = page.getByRole("textbox", { name: "Ask AI prompt" });
+    await prompt.fill("What changed in this hour?");
+    const submitted = page.waitForRequest("**/api/sites/*/ask-ai/events");
+    await prompt.press("Enter");
+    expect((await submitted).postDataJSON()).toMatchObject(bounds);
+    await expect(page.getByText("This hour only.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(prompt).toBeHidden();
+
+    const conversions = page.getByTestId("metric-card-group-conversions");
+    for (const [kind, tab] of [
+        ["goal", "Goals"],
+        ["funnel", "Funnels"]
+    ]) {
+        await conversions.getByRole("tab", { name: tab }).click();
+        const panel = conversions.getByRole("tabpanel", { name: tab });
+        const link = panel.getByRole("link", { name: /Open details for/ }).first();
+        await expect(link).toHaveAttribute("href", new RegExp(`[?&]${kind}=[^&]+`));
+        const filter = panel.locator("button.metric-list__filter").first();
+        await filter.focus();
+        await page.keyboard.press("Tab");
+        await expect(link).toBeFocused();
+        const detail = new URL(await link.getAttribute("href"), page.url());
+        const id = detail.searchParams.get(kind);
+        expect(id).toBeTruthy();
+        const opened = await page.context().newPage();
+        const series = opened.waitForRequest((request) => {
+            const url = new URL(request.url());
+            return url.pathname.endsWith("/" + kind + "s/timeseries") && url.searchParams.get("from") === bounds.from;
+        });
+        await opened.goto(detail.href);
+        const params = new URL((await series).url()).searchParams;
+        expect(params.get("to")).toBe(bounds.to);
+        expect(params.get(kind + "_id")).toBe(id);
+        await opened.close();
+    }
+    await page.goBack();
+    await expect(page).toHaveURL(original);
+    await page.getByRole("button", { name: "Ask AI about this site" }).click();
+    await expect(page.getByTestId("ask-ai-period")).toContainText("Available site history");
 });
 
 test("dashboard switches date ranges without tearing the KPIs and chart down", async ({ page }) => {

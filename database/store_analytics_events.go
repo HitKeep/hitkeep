@@ -132,8 +132,8 @@ func (s *Store) GetEventPropertyKeys(ctx context.Context, params api.EventNamesP
 	return keys, nil
 }
 
-// GetEventPropertyBreakdown returns a count breakdown of property values for a specific
-// event name and property key, ordered by count descending.
+// GetEventPropertyBreakdown counts distinct sessions per value. Imported
+// daily occurrences and visitor totals have no session IDs.
 func (s *Store) GetEventPropertyBreakdown(ctx context.Context, params api.EventBreakdownParams) ([]api.MetricStat, error) {
 	jsonPath := "$." + params.PropertyKey
 	rows, err := s.db.QueryContext(ctx, `
@@ -148,7 +148,7 @@ func (s *Store) GetEventPropertyBreakdown(ctx context.Context, params api.EventB
 		)
 		WHERE prop_value IS NOT NULL
 		GROUP BY prop_value
-		ORDER BY cnt DESC
+		ORDER BY cnt DESC, prop_value
 		LIMIT 20
 	`, jsonPath, params.SiteID, params.Start, params.End, params.EventName)
 	if err != nil {
@@ -156,7 +156,7 @@ func (s *Store) GetEventPropertyBreakdown(ctx context.Context, params api.EventB
 	}
 	defer rows.Close()
 
-	var results []api.MetricStat
+	results := []api.MetricStat{}
 	for rows.Next() {
 		var m api.MetricStat
 		if err := rows.Scan(&m.Name, &m.Value); err != nil {
@@ -168,43 +168,6 @@ func (s *Store) GetEventPropertyBreakdown(ctx context.Context, params api.EventB
 		return nil, fmt.Errorf("failed to read event property breakdown rows: %w", err)
 	}
 
-	if results == nil {
-		results = []api.MetricStat{}
-	}
-	imported, err := s.getImportedEventPropertyBreakdown(ctx, params)
-	if err != nil {
-		return nil, err
-	}
-	results = mergeMetricList(results, imported, 20)
-	return results, nil
-}
-
-func (s *Store) getImportedEventPropertyBreakdown(ctx context.Context, params api.EventBreakdownParams) ([]api.MetricStat, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT property_value, SUM(events) AS cnt
-		FROM imported_event_properties_daily
-		WHERE site_id = ? AND date >= CAST(? AS DATE) AND date <= CAST(? AS DATE)
-			AND event_name = ? AND property_key = ?
-		GROUP BY property_value
-		ORDER BY cnt DESC
-		LIMIT 20
-	`, params.SiteID, params.Start, params.End, params.EventName, params.PropertyKey)
-	if err != nil {
-		return nil, fmt.Errorf("query imported event property breakdown: %w", err)
-	}
-	defer rows.Close()
-
-	results := []api.MetricStat{}
-	for rows.Next() {
-		var m api.MetricStat
-		if err := rows.Scan(&m.Name, &m.Value); err != nil {
-			return nil, fmt.Errorf("scan imported event property breakdown: %w", err)
-		}
-		results = append(results, m)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read imported event property breakdown: %w", err)
-	}
 	return results, nil
 }
 

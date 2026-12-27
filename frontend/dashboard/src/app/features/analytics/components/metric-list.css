@@ -127,7 +127,8 @@
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--p-primary-color) 65%, transparent);
 }
 
-.metric-list__row:focus-visible {
+.metric-list__row:focus-visible,
+.metric-list__filter:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--p-primary-color) 48%, transparent);
     outline-offset: -2px;
 }
@@ -182,6 +183,14 @@
     font-weight: 500;
     color: var(--p-text-color);
     font-size: 0.8125rem;
+}
+
+.metric-list__filter {
+    background: none;
+    border: 0;
+    padding: 0;
+    text-align: start;
+    cursor: pointer;
 }
 
 .metric-list__provenance {
@@ -241,10 +250,18 @@
 }
 
 .group:hover .metric-list__link,
-.metric-list__link:focus-visible {
+.group:focus-within .metric-list__link {
     width: 0.75rem;
     margin-left: 0.15rem;
     opacity: 1;
+}
+
+@media (hover: none) {
+    .metric-list__link {
+        width: 0.75rem;
+        margin-left: 0.15rem;
+        opacity: 1;
+    }
 }
 
 .metric-list__link-icon {

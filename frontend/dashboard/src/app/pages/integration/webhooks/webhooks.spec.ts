@@ -56,9 +56,11 @@ describe('WebhooksPage', () => {
                     langs: {
                         en: {
                             nav: { integration: 'Integration', webhooks: 'Webhooks' },
+                            table: { rowActions: 'More actions for {{row}} in {{table}}' },
                             integration: {
                                 webhooks: {
                                     subtitle: 'Send signed operational events to your systems.',
+                                    listLabel: 'Configured webhooks',
                                     scopes: { label: 'Webhook scope', site: 'Site', instance: 'Instance' },
                                     agentPrompt: 'Configure webhooks for {{target}}.',
                                     actions: { create: 'Create webhook', refresh: 'Refresh', deliveries: 'Deliveries', test: 'Send test', edit: 'Edit', rotate: 'Rotate secret', delete: 'Delete' },
@@ -185,7 +187,7 @@ describe('WebhooksPage', () => {
         expect(row?.querySelector('.webhook-endpoint__resource')?.textContent).toBe('/hooks/orders');
         expect(row?.querySelector('.webhook-endpoint')?.getAttribute('title')).toBe(webhook.url);
         expect(row?.querySelector('app-table-row-actions')).not.toBeNull();
-        expect(row?.querySelector('button[aria-label="More actions"]')).not.toBeNull();
+        expect(row?.querySelector('button[aria-label="More actions for Order processor in Configured webhooks"]')).not.toBeNull();
     });
 
     it('uses the API-client scope pattern for one, many, and no subscribed events', async () => {

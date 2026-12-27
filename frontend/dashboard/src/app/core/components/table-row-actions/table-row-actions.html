@@ -7,6 +7,6 @@
     [type]="'button'"
     [loading]="loading()"
     [disabled]="disabled() || loading() || !hasItems()"
-    [ariaLabel]="ariaLabelKey() | transloco"
+    [ariaLabel]="ariaLabel() || (ariaLabelKey() | transloco)"
     (onClick)="toggleMenu($event, menu)"
 />

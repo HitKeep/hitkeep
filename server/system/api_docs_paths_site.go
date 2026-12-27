@@ -540,7 +540,7 @@ func openAPIV1AdminSitePaths() map[string]any {
 				map[string]any{"200": jsonSchemaResp("Event property keys", map[string]any{"type": "array", "items": map[string]any{"type": "string"}})}),
 		},
 		"/api/sites/{id}/events/breakdown": map[string]any{
-			"get": op([]string{"Sites"}, "Get event property breakdown", "Returns distinct property values for one event property key, ordered by session count.", secAnyAuth(), append(eventNameParams(paramRef("#/components/parameters/siteID")), paramRef("#/components/parameters/eventPropertyKeyRequired")), nil,
+			"get": op([]string{"Sites"}, "Get event property breakdown", "Returns up to 20 property values ranked by distinct sessions per value. Imported daily totals lack session IDs and are excluded.", secAnyAuth(), append(eventNameParams(paramRef("#/components/parameters/siteID")), paramRef("#/components/parameters/eventPropertyKeyRequired")), nil,
 				map[string]any{"200": jsonSchemaResp("Event property breakdown", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/MetricStat"}})}),
 		},
 		"/api/sites/{id}/events/export": eventExportOperations(),
@@ -553,7 +553,7 @@ func openAPIV1AdminSitePaths() map[string]any {
 				map[string]any{"200": jsonRefResp("Event audience", "#/components/schemas/EventAudience")}),
 		},
 		"/api/sites/{id}/ecommerce": map[string]any{
-			"get": op([]string{"Sites"}, "Get ecommerce summary", "Returns revenue, orders, average order value, checkout starts, checkout conversion, and aggregate city, provider, and ASN breakdowns for a site.", secAnyAuth(), []any{
+			"get": op([]string{"Sites"}, "Get ecommerce summary", "Returns revenue, orders, average order value, checkout starts, orders per start, ordered session completion, order linkage coverage, and aggregate city, provider, and ASN breakdowns for a site.", secAnyAuth(), []any{
 				paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"),
 				paramRef("#/components/parameters/filter"), paramRef("#/components/parameters/filterType"), paramRef("#/components/parameters/filterValue"),
 				paramRef("#/components/parameters/itemID"), paramRef("#/components/parameters/itemName"),
@@ -887,7 +887,7 @@ func openAPIV1AdminSitePaths() map[string]any {
 				map[string]any{"200": jsonSchemaResp("Event property keys", map[string]any{"type": "array", "items": map[string]any{"type": "string"}})}),
 		},
 		"/api/share/{token}/sites/{id}/events/breakdown": map[string]any{
-			"get": op([]string{"Share"}, "Shared event property breakdown", "Returns event property value breakdown through share token.", nil, append(eventNameParams(paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID")), paramRef("#/components/parameters/eventPropertyKeyRequired")), nil,
+			"get": op([]string{"Share"}, "Shared event property breakdown", "Returns up to 20 property values ranked by distinct sessions per value. Imported daily totals lack session IDs and are excluded.", nil, append(eventNameParams(paramRef("#/components/parameters/token"), paramRef("#/components/parameters/siteID")), paramRef("#/components/parameters/eventPropertyKeyRequired")), nil,
 				map[string]any{"200": jsonSchemaResp("Event property breakdown", map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/MetricStat"}})}),
 		},
 		"/api/share/{token}/sites/{id}/events/timeseries": map[string]any{

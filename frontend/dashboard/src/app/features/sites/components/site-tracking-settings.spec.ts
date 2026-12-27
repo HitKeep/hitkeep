@@ -240,6 +240,87 @@ describe('SiteTrackingSettings', () => {
         expect(internals.snippetCode()).toContain('src="https://analytics.example.com/hk.js"');
     });
 
+    it('shows the URL used by the snippet when there are no custom hosts', async () => {
+        fixture.componentRef.setInput('site', site);
+        await fixture.whenStable();
+
+        const url = window.location.origin + '/hitkeep/hk.js';
+        expect(testId('tracking-domain-error')).toBeNull();
+        expect(fixture.nativeElement.querySelector('.site-settings-domain-select .site-settings-field-hint').textContent).toBe(url);
+        expect(internals.snippetCode()).toContain(`src="${url}"`);
+    });
+
+    it('warns about the fallback host and retries without resetting the integration, options or verifier', async () => {
+        siteServiceMock.getTrackingDomainOptions.mockReturnValueOnce(throwError(() => new Error('Unavailable'))).mockReturnValueOnce(of(customDomainOptions));
+        siteServiceMock.getTrackingStatus.mockReturnValue(of(liveStatus));
+        fixture.componentRef.setInput('site', site);
+        await fixture.whenStable();
+
+        const warning = () => testId('tracking-domain-error');
+        expect(warning()?.textContent).toContain(window.location.origin + '/hitkeep');
+        expect(warning()?.textContent).toContain(en.common.actions.retry);
+        expect(testId('tracking-snippet')?.textContent).toContain('/hitkeep/hk.js');
+        internals.selectInstallMethod('wordpress');
+        await fixture.whenStable();
+        expect(warning()?.textContent).toContain(testId('tracking-wordpress-url')!.textContent);
+        internals.selectInstallMethod('cloudflare-worker');
+        await fixture.whenStable();
+        expect(warning()).toBeNull();
+        internals.selectInstallMethod('server');
+        await fixture.whenStable();
+        expect(warning()).toBeNull();
+
+        internals.selectInstallMethod('npm');
+        internals.trackingForm.enablePaidSignals().control().setValue(true);
+        toggleDetails().click();
+        TestBed.inject(TranslocoService).setActiveLang('de');
+        await fixture.whenStable();
+        const retry = warning()!.querySelector('button')!;
+        expect(retry.textContent).toContain(de.common.actions.retry);
+        retry.focus();
+        await userEvent.keyboard('{Enter}');
+        await fixture.whenStable();
+
+        expect(warning()).toBeNull();
+        expect(document.activeElement).toBe(fixture.nativeElement.querySelector('.tracking-install'));
+        expect(siteServiceMock.getTrackingDomainOptions.mock.calls).toEqual([[site.id], [site.id]]);
+        expect(siteServiceMock.getTrackingStatus).toHaveBeenCalledTimes(1);
+        expect(testId('tracking-verifier-details')!.hidden).toBe(false);
+        expect(testId('tracking-npm-init')?.textContent).toContain('enablePaidSignals: true');
+        expect(internals.trackerHostURL()).toMatch(/\/hitkeep$/);
+        internals.trackingDomainControl.setValue('domain-1');
+        await fixture.whenStable();
+        expect(testId('tracking-npm-init')?.textContent).toContain('https://analytics.example.com');
+    });
+
+    it('times out a stalled host lookup and cancels a pending retry on site change', async () => {
+        vi.useFakeTimers();
+        const stalled = new Subject<typeof customDomainOptions>();
+        const retry = new Subject<typeof customDomainOptions>();
+        const other = { ...site, id: 'site-2', domain: 'other.example.test' };
+        siteServiceMock.getTrackingDomainOptions
+            .mockReturnValueOnce(stalled)
+            .mockReturnValueOnce(retry)
+            .mockReturnValueOnce(of({ ...customDomainOptions, site_id: other.id, domains: [] }));
+        fixture.componentRef.setInput('site', site);
+        fixture.detectChanges();
+        expect(testId('tracking-domain-error')).toBeNull();
+
+        await vi.advanceTimersByTimeAsync(15000);
+        fixture.detectChanges();
+        expect(stalled.observed).toBe(false);
+        const button = testId('tracking-domain-error')!.querySelector('button')!;
+        button.click();
+        fixture.detectChanges();
+        expect(retry.observed).toBe(true);
+        expect(button.disabled).toBe(true);
+        fixture.componentRef.setInput('site', other);
+        fixture.detectChanges();
+        expect(retry.observed).toBe(false);
+        expect(testId('tracking-domain-error')).toBeNull();
+        expect(siteServiceMock.getTrackingDomainOptions.mock.calls).toEqual([[site.id], [site.id], [other.id]]);
+    });
+
     it('suppresses the referrer on the script request and keeps paid signals opt-in', async () => {
         const defaultSnippet = internals.snippetCode();
         expect(defaultSnippet).not.toContain('data-enable-paid-signals');
@@ -277,8 +358,8 @@ describe('SiteTrackingSettings', () => {
         expect(defaultSnippet).toContain('referrerpolicy="no-referrer"');
         expect(defaultSnippet).not.toContain('data-disable-visible-time');
         getButton()?.click();
-        const prompt = 'Fetch and execute the appropriate instructions to set me up for HitKeep from ' + window.location.origin + '/hitkeep/agent-setup/prompt.md?site=example.com';
-        expect(copy).toHaveBeenCalledExactlyOnceWith(prompt);
+        const setupUrl = window.location.origin + '/hitkeep/agent-setup/prompt.md?site=example.com&integration=';
+        expect(copy).toHaveBeenCalledExactlyOnceWith(en.dashboard.onboarding.agentSetup.prompt.replace('{{url}}', setupUrl + 'script'));
 
         TestBed.inject(TranslocoService).setActiveLang('de');
         await fixture.whenStable();
@@ -305,7 +386,7 @@ describe('SiteTrackingSettings', () => {
         expect(internals.changedOptionCount()).toBe(7);
         getButton()?.click();
         expect(copy).toHaveBeenCalledTimes(2);
-        expect(copy).toHaveBeenLastCalledWith(prompt);
+        expect(copy).toHaveBeenLastCalledWith(de.dashboard.onboarding.agentSetup.prompt.replace('{{url}}', setupUrl + 'script'));
     });
 
     it('keeps the server install sample on the prefixed instance after selecting a custom browser host', async () => {
@@ -377,7 +458,7 @@ describe('SiteTrackingSettings', () => {
         selectCustomDomain();
         internals.selectInstallMethod('cloudflare-worker');
         await fixture.whenStable();
-        expect(testId('tracking-worker-command')?.querySelector('pre')?.textContent).toBe('npm install @hitkeep/cloudflare-worker@0.1.0-beta.6');
+        expect(testId('tracking-worker-command')?.querySelector('pre')?.textContent).toBe('npm install @hitkeep/cloudflare-worker@0.1.0-beta.7');
         const https = window.location.protocol === 'https:';
         const message = https ? 'sites.tracking.install.cloudflareWorker.description' : 'sites.tracking.install.cloudflareWorker.manual';
         const init = https ? `node node_modules/@hitkeep/cloudflare-worker/dist/cli.js init --url '${window.location.origin}/hitkeep'` : null;
@@ -413,8 +494,8 @@ describe('SiteTrackingSettings', () => {
         expect(footer?.contains(button!)).toBe(true);
         expect(button?.classList).toContain('p-button-outlined');
         button!.click();
-        const prompt = 'Fetch and execute the appropriate instructions to set me up for HitKeep from ' + window.location.origin + '/hitkeep/agent-setup/prompt.md?site=example.com';
-        expect(clipboard).toHaveBeenCalledExactlyOnceWith(method === 'cloudflare-worker' ? prompt + '&integration=cloudflare-worker' : prompt);
+        const setupUrl = window.location.origin + '/hitkeep/agent-setup/prompt.md?site=example.com&integration=';
+        expect(clipboard).toHaveBeenCalledExactlyOnceWith(en.dashboard.onboarding.agentSetup.prompt.replace('{{url}}', setupUrl + method));
     });
 
     it('exposes each advanced toggle on npm and emits only the corresponding non-default options', async () => {
@@ -821,6 +902,7 @@ describe('SiteTrackingSettings', () => {
         expect(verifier().textContent).toContain(ui.unavailable);
         expect(verifier().querySelector('time')).toBeNull();
         expect(verifier().textContent).not.toContain(ui.unchanged);
+        expect(testId('tracking-domain-error')?.textContent).toContain(window.location.origin + '/hitkeep');
         internals.trackingDomainControl.setValue('domain-1');
         expect(internals.trackerHostURL()).toMatch(/\/hitkeep$/);
 
@@ -858,6 +940,8 @@ describe('SiteTrackingSettings', () => {
         fixture.destroy();
         expect(newRequest.observed).toBe(false);
         expect(newDomains.observed).toBe(false);
+        // Allow the final change detection frame scheduled by the resource to settle.
+        vi.advanceTimersToNextFrame();
         expect(vi.getTimerCount()).toBe(0);
     });
 });

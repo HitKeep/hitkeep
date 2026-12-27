@@ -46,8 +46,8 @@
         <div settings-card-header class="flex flex-wrap items-center gap-2">
             <p-tag [value]="roleLabel(t.role)" [severity]="roleSeverity(t.role)" [rounded]="true" />
             @if (canManageMembers()) {
-            <p-button [label]="'teams.management.invite.submitAction' | transloco" icon="pi pi-user-plus" [type]="'button'" (onClick)="openInviteDialog()" />
-            <p-button [label]="'common.actions.refresh' | transloco" icon="pi pi-refresh" [text]="true" [disabled]="isLoading()" [type]="'button'" (onClick)="refreshMembers()" />
+            <p-button [label]="'teams.management.invite.submitAction' | transloco" [ariaLabel]="'teams.management.invite.submitAction' | transloco" icon="pi pi-user-plus" [type]="'button'" (onClick)="openInviteDialog()" />
+            <p-button [label]="'common.actions.refresh' | transloco" [ariaLabel]="'common.actions.refresh' | transloco" icon="pi pi-refresh" [text]="true" [disabled]="isLoading()" [type]="'button'" (onClick)="refreshMembers()" />
             }
         </div>
 
@@ -64,6 +64,7 @@
                 [value]="members()"
                 [columns]="memberColumns"
                 stateKey="team-members"
+                ariaLabelKey="teams.management.title"
                 dataKey="user_id"
                 [loading]="isLoading()"
                 [defaultSort]="{ field: 'added_at', order: -1 }"
@@ -86,16 +87,16 @@
                         optionLabel="label"
                         optionValue="value"
                         appendTo="body"
-                        [ariaLabel]="'common.columns.role' | transloco"
+                        [ariaLabel]="('common.columns.role' | transloco) + ' · ' + member.email"
                         (onChange)="onRoleChange(member, $event.value)"
                     />
                     } @else {
                     <p-tag [value]="roleLabel(member.role)" [severity]="roleSeverity(member.role)" [rounded]="true" />
                     }
                 </ng-template>
-                <ng-template appTableSlot="actions" let-member>
+                <ng-template appTableSlot="actions" let-member let-actionLabel="actionLabel">
                     @if (memberActions(member).length > 0) {
-                    <app-table-row-actions [items]="memberActions(member)" [loading]="memberActionLoading(member)" />
+                    <app-table-row-actions [ariaLabel]="actionLabel" [items]="memberActions(member)" [loading]="memberActionLoading(member)" />
                     } @else {
                     <span class="text-xs text-muted-color">{{ "teams.management.notAllowed" | transloco }}</span>
                     }
@@ -111,6 +112,7 @@
                 [value]="pendingInvites()"
                 [columns]="inviteColumns"
                 stateKey="team-invites"
+                ariaLabelKey="teams.management.pendingTitle"
                 [loading]="isLoading()"
                 [defaultSort]="{ field: 'created_at', order: -1 }"
                 [rowActions]="inviteActions"

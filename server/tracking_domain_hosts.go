@@ -35,7 +35,7 @@ func (s *Server) customTrackingHostMiddleware(publicFS fs.FS, rootHandler, norma
 		switch {
 		case isCustomTrackingAssetRoute(r):
 			s.serveCustomTrackingAsset(publicFS, fileServer, w, r)
-		case isCustomTrackingIngestRoute(r):
+		case isBrowserIngestRoute(r):
 			rootHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
@@ -91,11 +91,11 @@ func isCustomTrackingAssetRoute(r *http.Request) bool {
 	return r.URL.Path == "/hk.js" || r.URL.Path == "/hk-vitals.js"
 }
 
-func isCustomTrackingIngestRoute(r *http.Request) bool {
-	if r.Method != http.MethodPost && r.Method != http.MethodOptions {
-		return false
-	}
-	switch r.URL.Path {
+func isBrowserIngestRoute(r *http.Request) bool {
+	return (r.Method == http.MethodPost || r.Method == http.MethodOptions) && isBrowserIngestPath(r.URL.Path)
+}
+func isBrowserIngestPath(path string) bool {
+	switch path {
 	case "/ingest", "/ingest/event", "/ingest/web-vitals", "/ingest/visible-time":
 		return true
 	default:

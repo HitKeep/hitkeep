@@ -523,6 +523,11 @@ export interface EcommerceSummary {
     average_order_value: number;
     checkout_starts: number;
     checkout_conversion_rate: number;
+    checkout_sessions: number;
+    completed_checkout_sessions: number;
+    linked_orders: number;
+    checkout_completion_rate: number | null;
+    order_linkage_rate: number | null;
     currency: string;
     top_cities?: MetricStat[];
     top_providers?: MetricStat[];

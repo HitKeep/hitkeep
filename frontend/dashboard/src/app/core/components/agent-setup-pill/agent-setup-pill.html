@@ -24,7 +24,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 -->
 <app-copy-control
-    [value]="prompt()"
+    [value]="'dashboard.onboarding.agentSetup.prompt' | transloco: { url: setupUrl() }"
     labelKey="dashboard.onboarding.agentSetup.pillLabel"
     ariaLabelKey="dashboard.onboarding.agentSetup.pillLabel"
     [rounded]="true"

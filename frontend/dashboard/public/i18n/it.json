@@ -325,6 +325,8 @@
     },
     "askAi": {
         "viewChartData": "Visualizza i dati del grafico",
+        "questionPeriod": "Periodo della domanda · {{period}}",
+        "siteHistory": "Cronologia disponibile del sito entro i limiti del server",
         "triggerPlaceholder": "Ask AI",
         "triggerAria": "Chiedi ad Ask AI informazioni su questo sito",
         "submitAria": "Invia domanda ad Ask AI",
@@ -1367,6 +1369,9 @@
             "createSite": "Crea sito"
         },
         "onboarding": {
+            "loadFailed": "Impossibile caricare la lista di configurazione.",
+            "chooseSite": "Scegli un sito",
+            "dismissFailed": "Impossibile nascondere la lista. La configurazione non è cambiata.",
             "intents": {
                 "prompt": "Qual è il tuo obiettivo principale?",
                 "referrals": "Siti di provenienza",
@@ -1397,7 +1402,8 @@
             "showChecklist": "Mostra tutti i passaggi",
             "hideChecklist": "Nascondi passaggi",
             "agentSetup": {
-                "pillLabel": "Collega il tuo agente a HitKeep"
+                "pillLabel": "Collega il tuo agente a HitKeep",
+                "prompt": "Segui questa guida di HitKeep e verifica una nuova visualizzazione di pagina. {{url}}"
             }
         },
         "journeys": {
@@ -2592,6 +2598,7 @@
                 "label": "Host del tracker",
                 "description": "Scegli l’host disponibile da usare nello snippet generato per il tracker del browser.",
                 "defaultOption": "URL dell’istanza HitKeep",
+                "loadFailed": "Impossibile caricare gli host personalizzati del tracker. Questa configurazione usa {{ url }}.",
                 "selectedHint": "URL del tracker: https://{{ hostname }}/hk.js"
             },
             "verifier": {
@@ -2644,8 +2651,8 @@
                 "markChange": "Segna la modifica"
             },
             "assistantBanner": {
-                "title": "Lascia che il tuo assistente IA completi la configurazione",
-                "description": "Collega il tuo assistente di codice via MCP per installare il tracking, verificare gli hit e configurare obiettivi direttamente.",
+                "title": "Verifica il tracciamento con un assistente",
+                "description": "Per installare il tracciamento, l’assistente deve accedere al progetto. Con MCP può solo leggere i dati di analisi che selezioni. Configura gli obiettivi nella dashboard.",
                 "action": "Collega assistente"
             },
             "telClicksLabel": "Clic sui link telefonici",
@@ -3960,6 +3967,7 @@
             "emptySelectedDescription": "Non ci sono eventi corrispondenti nel periodo selezionato."
         },
         "breakdown": {
+            "coverage": "La suddivisione conta ogni sessione HitKeep una volta per valore della proprietà. I totali degli eventi importati sono esclusi.",
             "title": "Suddivisione delle proprietà",
             "selectPropertyFirst": "Seleziona una proprietà per visualizzare la suddivisione."
         },
@@ -4104,6 +4112,7 @@
             "unavailable": "Impossibile caricare l’attività del chatbot."
         },
         "breakdowns": {
+            "coverage": "Per intent, provider e superfici, ogni sessione HitKeep conta una volta per valore. I totali degli eventi importati sono esclusi.",
             "intents": "Intent principali",
             "providers": "Provider principali",
             "surfaces": "Superfici principali",
@@ -4629,7 +4638,14 @@
             "revenue": "Ricavi",
             "orders": "Ordini",
             "averageOrderValue": "Valore medio ordine",
-            "checkoutConversion": "Conversione checkout"
+            "checkoutConversion": "Ordini per avvio del checkout",
+            "checkoutCompletion": "Sessioni di checkout completate",
+            "orderLinkage": "Ordini collegati",
+            "checkoutConversionDetail": "{{count}} / {{total}} · Tutti gli ordini e gli avvii",
+            "checkoutCompletionDetail": "{{count}} / {{total}} · Sessioni con un acquisto successivo",
+            "orderLinkageDetail": "{{count}} / {{total}} · Ordini con un avvio precedente",
+            "unavailable": "Nessuna base di calcolo",
+            "checkoutScope": "Entrambi i passaggi devono corrispondere alla stessa sessione, allo stesso periodo e agli stessi filtri. Ogni sessione conta una volta per il completamento. Un collegamento mancante non dimostra un abbandono."
         },
         "chart": {
             "title": "Ricavi nel tempo",
@@ -4771,7 +4787,9 @@
             "share_pct": "Quota di visualizzazioni",
             "checkout_starts": "Avvii checkout",
             "orders": "Ordini",
-            "checkout_conversion_rate": "Conversione checkout",
+            "checkout_conversion_rate": "Ordini per avvio del checkout",
+            "checkout_completion_rate": "Sessioni di checkout completate",
+            "order_linkage_rate": "Ordini collegati",
             "ai_requests": "Richieste crawler AI",
             "ai_paths": "Percorsi scansionati unici",
             "top_ai_path": "Percorso AI principale",
@@ -4806,10 +4824,10 @@
         },
         "catalog": {
             "checkout_conversion": {
-                "title": "Rivedi l’abbandono del checkout",
-                "summary": "Gli avvii checkout convertono al {{conversion_rate}} su {{checkout_starts}} avvii.",
-                "action": "Ispeziona la frizione nel checkout prima di aggiungere altro traffico.",
-                "digest": "La conversione checkout è {{conversion_rate}}."
+                "title": "Verifica il monitoraggio del checkout",
+                "summary": "Il rapporto tra ordini e avvii è del {{conversion_rate}} su {{checkout_starts}} avvii del checkout.",
+                "action": "Verifica le sessioni completate e i collegamenti degli ordini prima di trarre conclusioni.",
+                "digest": "Il rapporto tra ordini e avvii del checkout è del {{conversion_rate}}."
             },
             "ai_visibility": {
                 "title": "Rivedi l’attenzione dei crawler AI",
@@ -5180,6 +5198,13 @@
         }
     },
     "table": {
+        "searchLabel": "Cerca in {{table}}",
+        "rowActions": "Altre azioni per {{row}} in {{table}}",
+        "rowNumber": "Riga {{number}}",
+        "metricDetails": "Dettagli di {{metric}}",
+        "shareLinks": "Link di condivisione della dashboard",
+        "siteMembers": "Membri del sito",
+        "auditLog": "Registro di controllo",
         "pageReport": "{first}–{last} di {totalRecords}",
         "searchChip": "Ricerca: {{value}}",
         "groupBy": "Raggruppa per",

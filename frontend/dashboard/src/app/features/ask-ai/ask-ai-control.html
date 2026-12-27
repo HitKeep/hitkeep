@@ -101,6 +101,8 @@
                 <button type="button" class="ai-suggestion" (click)="useSuggestion(suggestion)"><i [class]="suggestion.icon" aria-hidden="true"></i><span>{{ suggestion.labelKey | transloco }}</span></button>
                 }
             </section>
+            } @if (status()?.available) {
+            <p class="ai-quota" aria-live="polite" data-testid="ask-ai-period">{{ 'askAi.questionPeriod' | transloco: { period: questionPeriod().label } }}</p>
             }
             <form class="ai-prompt" (submit)="submit($event)">
                 @if (supportsDictation()) {

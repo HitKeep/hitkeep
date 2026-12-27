@@ -78,6 +78,7 @@ describe('TableRowActions', () => {
         await clickEdit(menu);
 
         expect(editCommandCalls).toBe(1);
+        expect(document.activeElement).toBe(triggerButton());
     });
 
     it('executes the current menu command when an inert overlay precedes it in the document', async () => {

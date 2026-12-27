@@ -110,6 +110,7 @@ describe('MetricList', () => {
 
     it('renders details through the shared row-link pattern without opening a new tab', () => {
         fixture.componentRef.setInput('linkMode', 'details');
+        fixture.componentRef.setInput('isRowClickable', true);
         fixture.componentRef.setInput('data', [
             {
                 key: 'goal-1',
@@ -126,6 +127,20 @@ describe('MetricList', () => {
         expect(link.getAttribute('href')).toBe('/analytics/goals?goal=goal-1');
         expect(link.getAttribute('target')).toBeNull();
         expect(link.getAttribute('aria-label')).toBe('Open details for Signup');
+        expect(link.closest('[role="button"]')).toBeNull();
+        const clicked = vi.fn();
+        fixture.componentInstance.rowClicked.subscribe(clicked);
+        const filter = fixture.nativeElement.querySelector('button.metric-list__filter') as HTMLButtonElement;
+        filter.focus();
+        expect(document.activeElement).toBe(filter);
+        expect(filter.getAttribute('aria-pressed')).toBe('false');
+        filter.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+        filter.click();
+        expect(clicked).toHaveBeenCalledTimes(1);
+        link.focus();
+        expect(document.activeElement).toBe(link);
+        link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        expect(clicked).toHaveBeenCalledTimes(1);
     });
 
     it('leaves keyboard activation on the source link to the browser', () => {

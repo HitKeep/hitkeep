@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
-import { Router } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { Subscription, finalize } from 'rxjs';
 import { ButtonModule } from '@openng/optimus-ui/button';
@@ -9,11 +9,14 @@ import { DrawerModule } from '@openng/optimus-ui/drawer';
 import { TextareaModule } from '@openng/optimus-ui/textarea';
 import { MessageModule } from '@openng/optimus-ui/message';
 import { injectActiveLang } from '@core/i18n/active-lang';
+import { localeForLanguage } from '@core/i18n/duration-format';
+import { formatComparisonPeriod } from '@core/analytics/comparison-period';
 import { buildTakeoutExportFilename, DEFAULT_TAKEOUT_EXPORT_FORMAT, TAKEOUT_EXPORT_FORMATS } from '@core/export/export-formats';
-import { AskAIAction, AskAIRequest, AskAIStatus } from '@models/analytics.types';
+import { AskAIAction, AskAIStatus } from '@models/analytics.types';
 import { DOCS_LINKS } from '@core/config/docs-links';
 import { INSTANCE_CAPABILITIES, TEAM_CAPABILITIES } from '@core/access/capabilities';
 import { AskAIService } from '@services/ask-ai.service';
+import { decodeReportDates } from '@services/report-range-preferences.service';
 import { AskAIControlService } from './ask-ai-control.service';
 import { AskAISession, type AskAIConversationTurn, type ToolCallProgress } from './ask-ai-session';
 import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
@@ -99,6 +102,7 @@ export class AskAIControl {
     private readonly siteService = inject(SiteService);
     private readonly share = inject(ShareService);
     private readonly router = inject(Router);
+    private readonly queryParams = toSignal(inject(ActivatedRoute).queryParamMap, { requireSync: true });
     private readonly takeout = inject(TakeoutDownloadService);
     private readonly document = inject(DOCUMENT);
     private readonly transloco = inject(TranslocoService);
@@ -118,6 +122,22 @@ export class AskAIControl {
     protected readonly mcpGuideUrl = DOCS_LINKS.mcp;
     protected readonly aiConfigurationGuideUrl = DOCS_LINKS.aiModelConfiguration;
     protected readonly query = signal('');
+    protected readonly questionPeriod = computed(() => {
+        const params = this.queryParams();
+        const from = (params.get('from') || params.get('date_from') || params.get('start'))?.trim();
+        const to = (params.get('to') || params.get('date_to') || params.get('end'))?.trim();
+        const bounds = decodeReportDates(from, to);
+        const locale = localeForLanguage(this.activeLanguage());
+        if (!bounds || !from || !to) return { dates: {}, label: this.transloco.translate('askAi.siteHistory') };
+
+        // Ask AI treats date-only endpoints as inclusive UTC days.
+        if (from.length === 10) {
+            const formatter = new Intl.DateTimeFormat(locale, { timeZone: 'UTC', dateStyle: 'medium' });
+            return { dates: { from, to }, label: `${formatter.formatRange(new Date(from), new Date(to))} UTC` };
+        }
+        const dates = { from: bounds[0].toISOString(), to: bounds[1].toISOString() };
+        return { dates, label: formatComparisonPeriod(dates, locale, 'UTC') };
+    });
     protected readonly siteStatus = signal<AskAIStatus | null>(null);
     protected readonly isLoading = this.session.isLoading;
     protected readonly response = this.session.response;
@@ -243,7 +263,7 @@ export class AskAIControl {
             site.id,
             query,
             this.router.url,
-            this.explicitDateRangeFromRoute(),
+            this.questionPeriod().dates,
             () => this.refreshStatus(site.id),
             (status) => this.siteStatus.set(status)
         );
@@ -553,27 +573,6 @@ export class AskAIControl {
                     if (this.activeSiteId() === siteId) this.siteStatus.set(null);
                 }
             });
-    }
-
-    private explicitDateRangeFromRoute(): Pick<AskAIRequest, 'from' | 'to'> {
-        try {
-            const url = new URL(this.router.url, 'https://hitkeep.local');
-            const from = this.explicitDateParam(url.searchParams, ['from', 'date_from', 'start']);
-            const to = this.explicitDateParam(url.searchParams, ['to', 'date_to', 'end']);
-            return from && to ? { from, to } : {};
-        } catch {
-            return {};
-        }
-    }
-
-    private explicitDateParam(params: URLSearchParams, keys: string[]): string {
-        for (const key of keys) {
-            const value = params.get(key)?.trim() ?? '';
-            if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-                return value;
-            }
-        }
-        return '';
     }
 
     private exportFilename(action: AskAIAction): string {

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, signal } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { MenuItem } from '@openng/optimus-ui/api';
 import { ButtonModule } from '@openng/optimus-ui/button';
@@ -24,6 +24,8 @@ export class TableRowActions {
     readonly disabled = input(false);
     readonly loading = input(false);
     readonly ariaLabelKey = input('common.actions.more');
+    readonly ariaLabel = input<string>();
+    private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
     protected readonly hasItems = computed(() => this.items().length > 0);
     protected readonly openMenuItems = signal<MenuItem[]>([]);
@@ -71,6 +73,7 @@ export class TableRowActions {
             command: command
                 ? (event) => {
                       this.clearActiveMenu(menu);
+                      this.host.nativeElement.querySelector('button')?.focus({ preventScroll: true });
                       command(event);
                   }
                 : undefined,

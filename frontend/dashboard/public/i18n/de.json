@@ -325,6 +325,8 @@
     },
     "askAi": {
         "viewChartData": "Diagrammdaten anzeigen",
+        "questionPeriod": "Zeitraum für die Frage · {{period}}",
+        "siteHistory": "Verfügbarer Websiteverlauf im Rahmen der Serverlimits",
         "triggerPlaceholder": "Ask AI",
         "triggerAria": "Ask AI zu dieser Site fragen",
         "submitAria": "Ask-AI-Frage senden",
@@ -1367,6 +1369,9 @@
             "createSite": "Seite erstellen"
         },
         "onboarding": {
+            "loadFailed": "Die Checkliste zur Einrichtung konnte nicht geladen werden.",
+            "chooseSite": "Website auswählen",
+            "dismissFailed": "Die Checkliste konnte nicht ausgeblendet werden. Deine Einstellungen bleiben unverändert.",
             "intents": {
                 "prompt": "Was ist dein Hauptziel?",
                 "referrals": "Verweisquellen",
@@ -1397,7 +1402,8 @@
             "showChecklist": "Alle Schritte anzeigen",
             "hideChecklist": "Schritte ausblenden",
             "agentSetup": {
-                "pillLabel": "Deinen Agenten mit HitKeep verbinden"
+                "pillLabel": "Deinen Agenten mit HitKeep verbinden",
+                "prompt": "Nutze diese HitKeep-Anleitung und prüfe einen neuen Seitenaufruf. {{url}}"
             }
         },
         "journeys": {
@@ -2592,6 +2598,7 @@
                 "label": "Tracker-Host",
                 "description": "Wähle den verfügbaren Host, der im generierten Browser-Tracker-Snippet verwendet wird.",
                 "defaultOption": "HitKeep-Instanz-URL",
+                "loadFailed": "Eigene Tracker-Hosts konnten nicht geladen werden. Diese Einrichtung verwendet {{ url }}.",
                 "selectedHint": "Tracker-URL: https://{{ hostname }}/hk.js"
             },
             "verifier": {
@@ -2644,8 +2651,8 @@
                 "markChange": "Änderung markieren"
             },
             "assistantBanner": {
-                "title": "KI-Assistent für die Einrichtung nutzen",
-                "description": "Verbinde deinen Coding-Assistenten per MCP, damit er Tracking installiert, Hits prüft und Ziele direkt anlegt.",
+                "title": "Tracking mit einem Assistenten prüfen",
+                "description": "Für die Installation braucht dein Programmierassistent Zugriff auf das Projekt. Über MCP kann er die ausgewählten Analysedaten nur lesen. Ziele richtest du im Dashboard ein.",
                 "action": "Assistent verbinden"
             },
             "telClicksLabel": "Klicks auf Telefonlinks",
@@ -3960,6 +3967,7 @@
             "emptySelectedDescription": "Im ausgewählten Zeitraum gibt es keine passenden Events."
         },
         "breakdown": {
+            "coverage": "Die Aufschlüsselung zählt jede HitKeep-Sitzung pro Eigenschaftswert einmal. Importierte Ereigniszahlen bleiben unberücksichtigt.",
             "title": "Eigenschaftsaufschlüsselung",
             "selectPropertyFirst": "Wähle eine Eigenschaft aus, um die Aufschlüsselung anzuzeigen."
         },
@@ -4104,6 +4112,7 @@
             "unavailable": "Chatbot-Aktivität konnte nicht geladen werden."
         },
         "breakdowns": {
+            "coverage": "Bei Intents, Anbietern und Oberflächen zählt jede HitKeep-Sitzung pro Wert einmal. Importierte Ereigniszahlen bleiben unberücksichtigt.",
             "intents": "Top-Intents",
             "providers": "Top-Anbieter",
             "surfaces": "Top-Oberflächen",
@@ -4629,7 +4638,14 @@
             "revenue": "Umsatz",
             "orders": "Bestellungen",
             "averageOrderValue": "Durchschn. Bestellwert",
-            "checkoutConversion": "Checkout-Konversion"
+            "checkoutConversion": "Bestellungen pro Checkout-Start",
+            "checkoutCompletion": "Abgeschlossene Checkout-Sitzungen",
+            "orderLinkage": "Zugeordnete Bestellungen",
+            "checkoutConversionDetail": "{{count}} / {{total}} · Alle Bestellungen und Starts",
+            "checkoutCompletionDetail": "{{count}} / {{total}} · Sitzungen mit späterem Kauf",
+            "orderLinkageDetail": "{{count}} / {{total}} · Bestellungen mit vorherigem Start",
+            "unavailable": "Zu wenige Daten",
+            "checkoutScope": "Beide Schritte müssen zur selben Sitzung, zum selben Zeitraum und zu denselben Filtern passen. Jede Sitzung zählt für den Abschluss nur einmal. Fehlende Zuordnungen belegen keinen Abbruch."
         },
         "chart": {
             "title": "Umsatz im Zeitverlauf",
@@ -4771,7 +4787,9 @@
             "share_pct": "Anteil der Seitenaufrufe",
             "checkout_starts": "Checkout-Starts",
             "orders": "Bestellungen",
-            "checkout_conversion_rate": "Checkout-Conversion",
+            "checkout_conversion_rate": "Bestellungen pro Checkout-Start",
+            "checkout_completion_rate": "Abgeschlossene Checkout-Sitzungen",
+            "order_linkage_rate": "Zugeordnete Bestellungen",
             "ai_requests": "KI-Crawler-Anfragen",
             "ai_paths": "Einzigartige gecrawlte Pfade",
             "top_ai_path": "Wichtigster KI-Pfad",
@@ -4806,10 +4824,10 @@
         },
         "catalog": {
             "checkout_conversion": {
-                "title": "Checkout-Abbruch prüfen",
-                "summary": "Checkout-Starts konvertieren mit {{conversion_rate}} bei {{checkout_starts}} Starts.",
-                "action": "Prüfe Checkout-Reibung, bevor du mehr Traffic hinzufügst.",
-                "digest": "Checkout-Conversion liegt bei {{conversion_rate}}."
+                "title": "Checkout-Erfassung prüfen",
+                "summary": "Das Verhältnis von Bestellungen zu Starts liegt bei {{conversion_rate}} für {{checkout_starts}} Checkout-Starts.",
+                "action": "Prüfe die abgeschlossenen Sitzungen und die Zuordnung der Bestellungen.",
+                "digest": "Das Verhältnis von Bestellungen zu Checkout-Starts liegt bei {{conversion_rate}}."
             },
             "ai_visibility": {
                 "title": "KI-Crawler-Aufmerksamkeit prüfen",
@@ -5180,6 +5198,13 @@
         }
     },
     "table": {
+        "searchLabel": "{{table}} durchsuchen",
+        "rowActions": "Weitere Aktionen für {{row}} in „{{table}}“",
+        "rowNumber": "Zeile {{number}}",
+        "metricDetails": "Details zu {{metric}}",
+        "shareLinks": "Freigabelinks für das Dashboard",
+        "siteMembers": "Website-Mitglieder",
+        "auditLog": "Auditprotokoll",
         "pageReport": "{first}–{last} von {totalRecords}",
         "searchChip": "Suche: {{value}}",
         "groupBy": "Gruppieren nach",

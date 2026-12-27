@@ -325,6 +325,8 @@
     },
     "askAi": {
         "viewChartData": "Grafiekgegevens bekijken",
+        "questionPeriod": "Periode voor deze vraag · {{period}}",
+        "siteHistory": "Beschikbare sitegeschiedenis binnen de serverlimieten",
         "triggerPlaceholder": "Ask AI",
         "triggerAria": "Vraag Ask AI over deze site",
         "submitAria": "Ask AI-vraag verzenden",
@@ -1367,6 +1369,9 @@
             "createSite": "Maak een site"
         },
         "onboarding": {
+            "loadFailed": "De checklist voor het instellen kon niet worden geladen.",
+            "chooseSite": "Kies een site",
+            "dismissFailed": "De checklist kon niet worden verborgen. Je instellingen zijn ongewijzigd.",
             "intents": {
                 "prompt": "Wat is je belangrijkste doel?",
                 "referrals": "Verwijzingen",
@@ -1397,7 +1402,8 @@
             "showChecklist": "Alle stappen tonen",
             "hideChecklist": "Stappen verbergen",
             "agentSetup": {
-                "pillLabel": "Verbind je agent met HitKeep"
+                "pillLabel": "Verbind je agent met HitKeep",
+                "prompt": "Volg deze HitKeep-handleiding en controleer één nieuwe paginaweergave. {{url}}"
             }
         },
         "journeys": {
@@ -2592,6 +2598,7 @@
                 "label": "Trackerhost",
                 "description": "Kies welke beschikbare host wordt gebruikt in het gegenereerde browsertrackersnippet.",
                 "defaultOption": "HitKeep-instantie-URL",
+                "loadFailed": "De aangepaste trackerhosts konden niet worden geladen. Deze configuratie gebruikt {{ url }}.",
                 "selectedHint": "Tracker-URL: https://{{ hostname }}/hk.js"
             },
             "verifier": {
@@ -2644,8 +2651,8 @@
                 "markChange": "Wijziging markeren"
             },
             "assistantBanner": {
-                "title": "Laat je AI-assistent de installatie regelen",
-                "description": "Verbind je codeassistent via MCP zodat deze tracking kan installeren, hits kan verifiëren en doelen direct kan instellen.",
+                "title": "Controleer de tracking met een assistent",
+                "description": "Een programmeerassistent heeft toegang tot het project nodig om tracking te installeren. Via MCP kan hij alleen de geselecteerde analysegegevens lezen. Stel doelen in op het dashboard.",
                 "action": "Assistent verbinden"
             },
             "telClicksLabel": "Klikken op telefoonlinks",
@@ -3960,8 +3967,9 @@
             "emptySelectedDescription": "Er zijn geen overeenkomende events in de geselecteerde periode."
         },
         "breakdown": {
-            "title": "Uitsplitsing van eigendommen",
-            "selectPropertyFirst": "Selecteer een woning om de specificatie te bekijken."
+            "coverage": "In de uitsplitsing telt elke HitKeep-sessie één keer per eigenschapswaarde. Geïmporteerde gebeurtenistotalen tellen niet mee.",
+            "title": "Uitsplitsing per eigenschap",
+            "selectPropertyFirst": "Selecteer een eigenschap om de uitsplitsing te bekijken."
         },
         "kpis": {
             "totalEvents": "Totaal events"
@@ -4084,7 +4092,7 @@
             "unfiltered": "Toont al het chatbotverkeer",
             "provider": "Aanbieder",
             "botId": "Bot",
-            "surface": "Oppervlak",
+            "surface": "Interface",
             "model": "Model"
         },
         "kpis": {
@@ -4104,9 +4112,10 @@
             "unavailable": "De chatbotactiviteit kon niet worden geladen."
         },
         "breakdowns": {
-            "intents": "Top bedoelingen",
+            "coverage": "Bij intenties, aanbieders en interfaces telt elke HitKeep-sessie één keer per waarde. Geïmporteerde gebeurtenistotalen tellen niet mee.",
+            "intents": "Meest voorkomende intenties",
             "providers": "Topaanbieders",
-            "surfaces": "Bovenoppervlakken",
+            "surfaces": "Meest gebruikte interfaces",
             "unavailable": "Sommige uitsplitsingen zijn niet beschikbaar."
         },
         "exportStatus": {
@@ -4629,7 +4638,14 @@
             "revenue": "Winst",
             "orders": "Bestellingen",
             "averageOrderValue": "Gem. bestelwaarde",
-            "checkoutConversion": "Conversie bij het afrekenen"
+            "checkoutConversion": "Bestellingen per gestarte checkout",
+            "checkoutCompletion": "Afgeronde checkoutsessies",
+            "orderLinkage": "Gekoppelde bestellingen",
+            "checkoutConversionDetail": "{{count}} / {{total}} · Alle bestellingen en gestarte checkouts",
+            "checkoutCompletionDetail": "{{count}} / {{total}} · Sessies met een latere aankoop",
+            "orderLinkageDetail": "{{count}} / {{total}} · Bestellingen met een eerdere start",
+            "unavailable": "Geen basis voor de berekening",
+            "checkoutScope": "Beide stappen moeten binnen dezelfde sessie, periode en filters vallen. Elke sessie telt één keer mee voor de voltooiing. Een ontbrekende koppeling bewijst geen uitval."
         },
         "chart": {
             "title": "Inkomsten in de loop van de tijd",
@@ -4771,7 +4787,9 @@
             "share_pct": "Aandeel paginaweergaven",
             "checkout_starts": "Checkout-starts",
             "orders": "Bestellingen",
-            "checkout_conversion_rate": "Checkoutconversie",
+            "checkout_conversion_rate": "Bestellingen per gestarte checkout",
+            "checkout_completion_rate": "Afgeronde checkoutsessies",
+            "order_linkage_rate": "Gekoppelde bestellingen",
             "ai_requests": "AI-crawlerverzoeken",
             "ai_paths": "Unieke gecrawlde paden",
             "top_ai_path": "Belangrijkste AI-pad",
@@ -4806,10 +4824,10 @@
         },
         "catalog": {
             "checkout_conversion": {
-                "title": "Bekijk checkout-uitval",
-                "summary": "Checkout-starts converteren met {{conversion_rate}} over {{checkout_starts}} starts.",
-                "action": "Onderzoek checkoutfrictie voordat je meer verkeer toevoegt.",
-                "digest": "Checkoutconversie is {{conversion_rate}}."
+                "title": "Controleer de checkoutmeting",
+                "summary": "De verhouding tussen bestellingen en gestarte checkouts is {{conversion_rate}} bij {{checkout_starts}} gestarte checkouts.",
+                "action": "Controleer de afgeronde sessies en gekoppelde bestellingen voordat je conclusies trekt.",
+                "digest": "De verhouding tussen bestellingen en gestarte checkouts is {{conversion_rate}}."
             },
             "ai_visibility": {
                 "title": "Bekijk aandacht van AI-crawlers",
@@ -5180,6 +5198,13 @@
         }
     },
     "table": {
+        "searchLabel": "Zoeken in {{table}}",
+        "rowActions": "Meer acties voor {{row}} in {{table}}",
+        "rowNumber": "Rij {{number}}",
+        "metricDetails": "Details voor {{metric}}",
+        "shareLinks": "Deellinks voor het dashboard",
+        "siteMembers": "Siteleden",
+        "auditLog": "Auditlogboek",
         "pageReport": "{first}–{last} van {totalRecords}",
         "searchChip": "Zoeken: {{value}}",
         "groupBy": "Groeperen op",

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"hitkeep/database"
+	"hitkeep/server/ingest"
 	"hitkeep/server/shared"
 )
 
@@ -16,7 +17,7 @@ func (s *Server) databaseAvailabilityMiddleware(next http.Handler) http.Handler 
 			return
 		}
 		if status := s.databaseAvailabilityStatus(); status.State != database.DatabaseStateHealthy {
-			writeDatabaseUnavailable(r.Context(), w, status.State)
+			serveDatabaseUnavailable(w, r, status.State)
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -46,11 +47,18 @@ func databaseIndependentRoute(path string) bool {
 	if strings.HasPrefix(path, "/api/docs/") || path == "/api/docs/versions" {
 		return true
 	}
-	return !strings.HasPrefix(path, "/api/") &&
-		path != "/ingest" &&
-		path != "/ingest/event" &&
-		path != "/ingest/web-vitals" &&
-		path != "/ingest/visible-time"
+	return !strings.HasPrefix(path, "/api/") && !isBrowserIngestPath(path)
+}
+
+// Host authorization already ran, but recovery short-circuits the route's CORS handler.
+func serveDatabaseUnavailable(w http.ResponseWriter, r *http.Request, state string) {
+	if isBrowserIngestRoute(r) {
+		ingest.WithBrowserCORS(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			writeDatabaseUnavailable(r.Context(), w, state)
+		})).ServeHTTP(w, r)
+		return
+	}
+	writeDatabaseUnavailable(r.Context(), w, state)
 }
 
 func writeDatabaseUnavailable(ctx context.Context, w http.ResponseWriter, state string) {

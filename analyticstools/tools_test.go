@@ -227,11 +227,11 @@ func TestSiteStatsKeepsRequestedSections(t *testing.T) {
 }
 
 func TestMoversRankChangesWithShares(t *testing.T) {
-	rows, total := movers(
-		[]api.DimensionStat{{Name: "/blog", Pageviews: 20}, {Name: "/pricing", Pageviews: 30}, {Name: "/docs", Pageviews: 8}},
-		[]api.DimensionStat{{Name: "/pricing", Pageviews: 25}, {Name: "/blog", Pageviews: 12}, {Name: "/old", Pageviews: 3}},
+	rows, total, unknown := movers(
+		api.DimensionBreakdownPage{Total: 3, Items: []api.DimensionStat{{Name: "/blog", Pageviews: 20}, {Name: "/pricing", Pageviews: 30}, {Name: "/docs", Pageviews: 8}}},
+		api.DimensionBreakdownPage{Total: 3, Items: []api.DimensionStat{{Name: "/pricing", Pageviews: 25}, {Name: "/blog", Pageviews: 12}, {Name: "/old", Pageviews: 3}}},
 	)
-	if *total != 18 {
+	if unknown != 0 || *total != 18 {
 		t.Fatalf("total change = %d, want 18", *total)
 	}
 	got := make([]string, 0, len(rows))
@@ -310,14 +310,45 @@ func setupAnnotationsStore(t *testing.T) (*database.Store, uuid.UUID, uuid.UUID)
 }
 
 func TestMoversZeroDenominatorOmitsShare(t *testing.T) {
-	rows, total := movers([]api.DimensionStat{{Name: "/new", Pageviews: 3}}, []api.DimensionStat{{Name: "/old", Pageviews: 3}})
-	if *total != 0 || len(rows) != 2 {
+	rows, total, unknown := movers(
+		api.DimensionBreakdownPage{Total: 1, Items: []api.DimensionStat{{Name: "/new", Pageviews: 3}}},
+		api.DimensionBreakdownPage{Total: 1, Items: []api.DimensionStat{{Name: "/old", Pageviews: 3}}},
+	)
+	if unknown != 0 || *total != 0 || len(rows) != 2 {
 		t.Fatalf("movers = %v, total = %v", rows, total)
 	}
 	for _, row := range rows {
 		if row.ShareOfChange != nil {
 			t.Fatal("zero denominator produced a share")
 		}
+	}
+}
+
+func TestMoversDistinguishMissingCounterpartsFromZero(t *testing.T) {
+	current := api.DimensionBreakdownPage{Total: moverScan + 1}
+	previous := api.DimensionBreakdownPage{Total: moverScan + 1}
+	for i := range moverScan - 1 {
+		stat := api.DimensionStat{Name: fmt.Sprintf("/head-%03d", i), Pageviews: 100}
+		current.Items = append(current.Items, stat)
+		previous.Items = append(previous.Items, stat)
+	}
+	current.Items = append(current.Items, api.DimensionStat{Name: "/rising", Pageviews: 91})
+	previous.Items = append(previous.Items, api.DimensionStat{Name: "/stable", Pageviews: 90})
+	rows, total, unknown := movers(current, previous)
+	if unknown != 2 || len(rows) != moverScan-1 || total == nil || *total != 0 || *rows[0].PageviewChange != 0 || rows[0].ShareOfChange != nil {
+		t.Fatalf("clipped pair: rows=%d total=%v unknown=%d", len(rows), total, unknown)
+	}
+	current.Items = append(current.Items, api.DimensionStat{Name: "/stable", Pageviews: 90})
+	previous.Items = append(previous.Items, api.DimensionStat{Name: "/rising", Pageviews: 89})
+	rows, total, unknown = movers(current, previous)
+	if unknown != 0 || len(rows) != moverScan+1 || *total != 2 || rows[0].Name != "/rising" || *rows[0].PageviewChange != 2 || *rows[0].ShareOfChange != 1 {
+		t.Fatalf("complete pair: rows=%d total=%v unknown=%d", len(rows), total, unknown)
+	}
+
+	current.Items = current.Items[moverScan-1 : moverScan]
+	previous.Items = previous.Items[moverScan-1 : moverScan]
+	if rows, total, unknown := movers(current, previous); len(rows) != 0 || total != nil || unknown != 2 {
+		t.Fatalf("disjoint scans must not report zero: %+v, total=%v unknown=%d", rows, total, unknown)
 	}
 }
 
@@ -363,6 +394,10 @@ func TestEventInspectionDiscoveryAndExistingValues(t *testing.T) {
 	_, limited := decode(`{"event_name":"signup","limit":1}`)
 	if !slices.Equal(limited.PropertyKeys, []string{"imported_key"}) || !*limited.PropertyKeysTruncated {
 		t.Fatalf("limited = %+v", limited)
+	}
+	_, imported := decode(`{"event_name":"signup","property_key":"imported_key"}`)
+	if imported.Breakdown == nil || len(imported.Breakdown) != 0 {
+		t.Fatalf("imported occurrences counted as sessions: %+v", imported)
 	}
 	_, values := decode(`{"event_name":"signup","property_key":"plan"}`)
 	if values.PropertyKeys != nil || values.PropertyKeysTruncated != nil || len(values.Breakdown) != 1 || values.Breakdown[0].Name != "pro" || values.Breakdown[0].Value != 1 {

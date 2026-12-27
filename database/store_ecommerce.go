@@ -11,11 +11,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"hitkeep/api"
 	json "hitkeep/jsonapi"
 )
 
 type ecommerceEventRecord struct {
+	sessionID   uuid.UUID
 	name        string
 	timestamp   time.Time
 	properties  []byte
@@ -38,6 +41,7 @@ type ecommerceItem struct {
 }
 
 type ecommercePurchase struct {
+	sessionID   uuid.UUID
 	hasValue    bool
 	refundID    string
 	refund      bool
@@ -54,6 +58,7 @@ type ecommercePurchase struct {
 }
 
 type ecommerceCheckout struct {
+	sessionID uuid.UUID
 	timestamp time.Time
 	items     []ecommerceItem
 	city      string
@@ -117,26 +122,54 @@ func (s *Store) GetEcommerceSummary(ctx context.Context, params api.EcommercePar
 	cityCounts := map[string]int{}
 	providerCounts := map[string]int{}
 	asnCounts := map[string]int{}
+	// Both sides are scoped to this site's report window and filters. Anonymous
+	// server events receive independent session IDs. Never try to re-link them
+	// by transaction, source or visitor attributes.
+	type checkoutSession struct {
+		started   time.Time
+		completed bool
+	}
+	sessions := make(map[uuid.UUID]checkoutSession)
+	for _, checkout := range dataset.checkouts {
+		if !matchesEcommerceItemFilter(checkout.items, params.ItemID, params.ItemName) {
+			continue
+		}
+		summary.CheckoutStarts++
+		incrementMetricCount(cityCounts, checkout.city)
+		incrementMetricCount(providerCounts, checkout.provider)
+		incrementMetricCount(asnCounts, checkout.asn)
+		if checkout.sessionID != uuid.Nil {
+			if previous, ok := sessions[checkout.sessionID]; !ok || checkout.timestamp.Before(previous.started) {
+				sessions[checkout.sessionID] = checkoutSession{started: checkout.timestamp}
+			}
+		}
+	}
+	summary.CheckoutSessions = len(sessions)
 	for _, purchase := range dataset.purchases {
 		if !purchase.refund {
 			summary.Orders++
+			// Tied timestamps cannot establish order. Repeated purchases count
+			// towards linkage but complete a checkout session only once.
+			if session, ok := sessions[purchase.sessionID]; ok && purchase.timestamp.After(session.started) {
+				summary.LinkedOrders++
+				if !session.completed {
+					summary.CompletedCheckoutSessions++
+					session.completed = true
+					sessions[purchase.sessionID] = session
+				}
+			}
 		}
 		summary.Revenue += purchase.value
 		if purchase.currency != "" {
 			currencyCounts[purchase.currency]++
 		}
 	}
-	for _, checkout := range dataset.checkouts {
-		if matchesEcommerceItemFilter(checkout.items, params.ItemID, params.ItemName) {
-			summary.CheckoutStarts++
-			incrementMetricCount(cityCounts, checkout.city)
-			incrementMetricCount(providerCounts, checkout.provider)
-			incrementMetricCount(asnCounts, checkout.asn)
-		}
-	}
-
 	if summary.Orders > 0 {
 		summary.AverageOrderValue = summary.Revenue / float64(summary.Orders)
+		summary.OrderLinkageRate = new(100 * float64(summary.LinkedOrders) / float64(summary.Orders))
+	}
+	if summary.CheckoutSessions > 0 {
+		summary.CheckoutCompletionRate = new(100 * float64(summary.CompletedCheckoutSessions) / float64(summary.CheckoutSessions))
 	}
 	if summary.CheckoutStarts > 0 {
 		summary.CheckoutConversionRate = (float64(summary.Orders) / float64(summary.CheckoutStarts)) * 100
@@ -369,6 +402,7 @@ func (s *Store) loadEcommerceDataset(ctx context.Context, params api.EcommercePa
 			dataset.purchases = append(dataset.purchases, purchase)
 		case "begin_checkout":
 			checkout := ecommerceCheckout{
+				sessionID: record.sessionID,
 				timestamp: record.timestamp,
 				items:     normalizeEcommerceItems(props),
 				city:      record.city,
@@ -465,6 +499,7 @@ func (s *Store) listEcommerceEvents(ctx context.Context, params api.EcommercePar
 	query := fmt.Sprintf(`
 		WITH %s
 		SELECT
+			e.session_id,
 			e.name,
 			e.timestamp,
 			e.properties,
@@ -500,6 +535,7 @@ func (s *Store) listEcommerceEvents(ctx context.Context, params api.EcommercePar
 			city, provider, asn   sql.NullString
 		)
 		if err := rows.Scan(
+			&record.sessionID,
 			&record.name,
 			&record.timestamp,
 			&rawProps,
@@ -567,6 +603,7 @@ func normalizeEcommercePurchase(timestamp time.Time, record ecommerceEventRecord
 	coupon, _ := firstString(props["coupon"])
 
 	return ecommercePurchase{
+		sessionID:   record.sessionID,
 		hasValue:    ok,
 		timestamp:   timestamp,
 		transaction: transaction,

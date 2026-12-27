@@ -2,16 +2,16 @@ Subject: 1 Weekly opportunity for shop.example - Sep 22–28, 2026
 
 shop.example · Weekly Opportunities Digest
 
-Review checkout drop-off
+Review checkout tracking
 
-Checkout conversion is 42%.
+The order-to-start ratio is 42%.
 
 
-Checkout conversion rate: 42%
+Orders per checkout start: 42%
 Confidence: High
 Priority score: 91
 
-Inspect checkout friction before adding more traffic.
+Check session completion and order linkage before drawing conclusions.
 
 
 Review opportunities

@@ -101,7 +101,8 @@ func metricDefinitionsMarkdown() string {
 - **Goal conversions**: Count of goal matches in the selected range.
 - **Funnel step timing**: Wall-clock median elapsed seconds between matched steps (` + "`median_seconds_from_previous`" + `), overall first-to-last step median (` + "`overall_median_seconds`" + `), and triangulated median page dwell (` + "`median_dwell_seconds`" + `) on path steps. Omitted means insufficient timing evidence, not zero.
 - **Funnel breakdowns**: First-touch session grouping across supported dimensions (top N named segments ranked by step-1 entries; remaining sessions aggregate into ` + "`Other`" + `).
-- **Ecommerce revenue**: Sum of purchase revenue derived from ecommerce events.
+- **Ecommerce revenue**: Purchase revenue less recorded refunds in the selected range. Mixed currencies require separate reports.
+- **Checkout**: checkout_conversion_rate compares order events with checkout start events and can exceed 100%. checkout_completion_rate measures distinct checkout sessions with a strictly later purchase. order_linkage_rate measures orders with an earlier start in the same session. Both steps must match the report range and filters. Unlinked orders cannot establish abandonment.
 - **AI fetches**: Server-side crawler fetch records from known AI assistants.
 - **AI-referred visits**: Human visits with AI assistant referrers.
 `
