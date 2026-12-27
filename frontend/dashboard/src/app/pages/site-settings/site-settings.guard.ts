@@ -2,9 +2,10 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 
 import { INSTANCE_CAPABILITIES, SITE_CAPABILITIES } from '@core/access/capabilities';
-import type { SiteSettingsSection } from '@features/sites/site-settings-section';
+import { canManageSiteRetention, type SiteSettingsSection } from '@features/sites/site-settings-section';
 import { SiteService } from '@features/sites/services/site.service';
 import { AccessService } from '@services/access.service';
+import { UserProfileService } from '@services/user-profile.service';
 import { NavigationNoticeService } from '@services/navigation-notice.service';
 
 export const siteSettingsSiteGuard: CanActivateFn = (route) => {
@@ -41,8 +42,9 @@ export const siteSettingsSectionGuard: CanActivateFn = (route) => {
             case 'filtering':
                 return access.canSite(site.id, SITE_CAPABILITIES.manageData) || access.hasInstance(INSTANCE_CAPABILITIES.manageSiteExclusions);
             case 'alerts':
-            case 'retention':
                 return access.canSite(site.id, SITE_CAPABILITIES.manageData);
+            case 'retention':
+                return canManageSiteRetention(site, inject(UserProfileService).profile()?.id, access);
             case 'access':
             case 'share':
                 return access.canSite(site.id, SITE_CAPABILITIES.manageTeam);

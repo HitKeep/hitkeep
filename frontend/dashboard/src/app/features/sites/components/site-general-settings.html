@@ -5,7 +5,16 @@
                 @if (canRenameDomain()) {
                 <label for="siteDomain" class="site-settings-field-label">{{ "sites.settings.general.domainLabel" | transloco }}</label>
                 <div class="site-settings-inline-control">
-                    <input pInputText id="siteDomain" class="font-mono" [formControl]="domainForm.domain().control()" (blur)="sanitizeDomain()" [class.ng-invalid]="isDomainInvalid()" [class.ng-dirty]="domainForm.domain().dirty()" />
+                    <input
+                        pInputText
+                        id="siteDomain"
+                        class="font-mono"
+                        [readonly]="renaming()"
+                        [formControl]="domainForm.domain().control()"
+                        (blur)="sanitizeDomain()"
+                        [class.ng-invalid]="isDomainInvalid()"
+                        [class.ng-dirty]="domainForm.domain().dirty()"
+                    />
                     <p-button
                         styleClass="site-settings-action-btn"
                         [label]="'sites.settings.general.renameAction' | transloco"

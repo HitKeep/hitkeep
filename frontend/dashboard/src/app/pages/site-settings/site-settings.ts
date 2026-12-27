@@ -8,9 +8,10 @@ import { filter, map } from 'rxjs';
 import { PageFrame } from '@components/page-frame/page-frame';
 import { INSTANCE_CAPABILITIES, SITE_CAPABILITIES } from '@core/access/capabilities';
 import { injectActiveLang } from '@core/i18n/active-lang';
-import type { SiteSettingsSection } from '@features/sites/site-settings-section';
+import { canManageSiteRetention, type SiteSettingsSection } from '@features/sites/site-settings-section';
 import { SiteService } from '@features/sites/services/site.service';
 import { AccessService } from '@services/access.service';
+import { UserProfileService } from '@services/user-profile.service';
 
 interface SiteSettingsTab {
     label: string;
@@ -31,6 +32,7 @@ export class SiteSettingsPage {
     private readonly router = inject(Router);
     private readonly transloco = inject(TranslocoService);
     private readonly access = inject(AccessService);
+    private readonly profile = inject(UserProfileService).profile;
     private readonly activeLanguage = injectActiveLang();
     protected readonly site = inject(SiteService).activeSite;
 
@@ -56,7 +58,7 @@ export class SiteSettingsPage {
                 visible: this.access.canSite(site.id, SITE_CAPABILITIES.manageData) || this.access.hasInstance(INSTANCE_CAPABILITIES.manageSiteExclusions)
             },
             { label: this.transloco.translate('sites.settings.tabs.alerts'), route: 'alerts', icon: 'pi pi-bell', visible: this.access.canSite(site.id, SITE_CAPABILITIES.manageData) },
-            { label: this.transloco.translate('sites.settings.tabs.retention'), route: 'retention', icon: 'pi pi-history', visible: this.access.canSite(site.id, SITE_CAPABILITIES.manageData) },
+            { label: this.transloco.translate('sites.settings.tabs.retention'), route: 'retention', icon: 'pi pi-history', visible: canManageSiteRetention(site, this.profile()?.id, this.access) },
             { label: this.transloco.translate('sites.settings.tabs.access'), route: 'access', icon: 'pi pi-users', visible: this.access.canSite(site.id, SITE_CAPABILITIES.manageTeam) },
             { label: this.transloco.translate('sites.settings.tabs.share'), route: 'share', icon: 'pi pi-share-alt', visible: this.access.canSite(site.id, SITE_CAPABILITIES.manageTeam) },
             {
