@@ -825,3 +825,33 @@ func containsMetric(metrics []api.MetricStat, name string, value int) bool {
 	}
 	return false
 }
+
+func TestFilteredGoalSeriesKeepsUTCGrid(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, _, site := setupAppenderStore(t)
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	goal := api.Goal{SiteID: site.ID, Name: "Land", Type: "path", Value: "/start"}
+	if err := store.CreateGoal(ctx, &goal); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CreateHit(ctx, &api.Hit{
+		SiteID: site.ID, SessionID: uuid.New(), PageID: uuid.New(), Path: goal.Value,
+		Timestamp: start.Add(time.Minute), Provider: new("Example Network"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, offset := range []int{0, 5*3600 + 45*60, -7 * 3600} {
+		zone := time.FixedZone("client", offset)
+		for _, days := range []int{4, 366} {
+			p := api.AnalyticsParams{
+				SiteID: site.ID, Start: start.In(zone), End: start.AddDate(0, 0, days).In(zone),
+				Filters: []api.Filter{{Type: "provider", Value: "Example Network"}},
+			}
+			points, err := store.GetGoalTimeseries(ctx, p, []uuid.UUID{goal.ID})
+			if err != nil || len(points) == 0 || !points[0].Time.Equal(start) || points[0].Conversions != 1 {
+				t.Fatalf("offset %d over %d days: want 1 conversion at %s, got %+v, err=%v", offset, days, start, points, err)
+			}
+		}
+	}
+}

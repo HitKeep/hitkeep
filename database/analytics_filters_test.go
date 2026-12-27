@@ -304,3 +304,69 @@ func TestFilteredConversionSeriesUsesQualifyingSessionsAcrossBuckets(t *testing.
 		t.Fatalf("journeys=%+v err=%v", journeys, err)
 	}
 }
+
+func TestFilteredGoalBucketsCountEachSelectedDefinition(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, _, site := setupAppenderStore(t)
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	session := uuid.New()
+	for _, path := range []string{"/landing", "/pricing", "/pricing"} {
+		if err := store.CreateHit(ctx, &api.Hit{
+			SiteID: site.ID, SessionID: session, PageID: uuid.New(), Path: path,
+			Timestamp: start.Add(time.Minute), Provider: new("One %_Net"), UTMSource: new("google"),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"finish", "pay", "pay"} {
+		if err := store.CreateEvent(ctx, &api.Event{SiteID: site.ID, SessionID: session, Name: name, Timestamp: start.Add(2 * time.Minute)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	goals := []api.Goal{
+		{SiteID: site.ID, Name: "Finish", Type: "event", Value: "finish"},
+		{SiteID: site.ID, Name: "Pay", Type: "event", Value: "pay"},
+		{SiteID: site.ID, Name: "Also finish", Type: "event", Value: "finish"},
+		{SiteID: site.ID, Name: "Land", Type: "path", Value: "/landing"},
+		{SiteID: site.ID, Name: "Price", Type: "path", Value: "/pricing"},
+	}
+	for i := range goals {
+		if err := store.CreateGoal(ctx, &goals[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	params := api.AnalyticsParams{SiteID: site.ID, Start: start, End: start.AddDate(0, 0, 4)}
+	check := func(want int, ids ...uuid.UUID) {
+		t.Helper()
+		points, err := store.GetGoalTimeseries(ctx, params, ids)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var total int
+		for _, point := range points {
+			total += point.Conversions
+		}
+		if total != want {
+			t.Errorf("goals %v filters %v: got %d conversions, want %d", ids, params.Filters, total, want)
+		}
+	}
+	check(5) // A full day uses per-goal rollups.
+	params.Filters = []api.Filter{{Type: "channel", Value: "organic_search"}, {Type: "provider", Operator: api.FilterContains, Value: "%_nE"}}
+	check(5)
+	check(2, goals[0].ID, goals[1].ID)
+	check(2, goals[0].ID, goals[2].ID)
+	check(1, goals[1].ID, goals[1].ID)
+	params.Filters[1].Operator = api.FilterNotContains
+	check(0)
+	params.Filters = nil
+	params.End = start.Add(10 * time.Minute)
+	check(5) // A partial bucket uses raw hits and events.
+	if err := store.Exec(ctx, `INSERT INTO imported_event_daily(site_id, import_id, date, event_name, visitors, events, source_file)
+		VALUES (?, uuid(), ?, 'finish', 4, 8, 'events.csv')`, site.ID, start.AddDate(0, 0, 1)); err != nil {
+		t.Fatal(err)
+	}
+	params.End = start.AddDate(0, 0, 4)
+	check(13)
+	check(5, goals[0].ID)
+}

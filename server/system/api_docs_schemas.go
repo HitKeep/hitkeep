@@ -1053,7 +1053,7 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 			"type": "object",
 			"properties": map[string]any{
 				"time":        map[string]any{"type": "string", "format": "date-time"},
-				"conversions": map[string]any{"type": "integer"},
+				"conversions": map[string]any{"type": "integer", "description": "Sum of conversions across selected goals in this UTC bucket. Each tracked session counts once per goal per bucket. Eligible daily event imports contribute visitor totals per goal."},
 			},
 		},
 		"FunnelStep": map[string]any{

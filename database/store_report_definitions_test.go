@@ -441,8 +441,8 @@ func TestClaimDueReportRunsIsIdempotentAcrossConcurrentWorkers(t *testing.T) {
 	}
 }
 
-func TestExternalReportRecipientConsentLifecycleAndScopeVersion(t *testing.T) {
-	t.Parallel()
+func setupExternalReportConsent(t *testing.T) (*Store, uuid.UUID, *api.ReportDefinition, api.ReportRecipient) {
+	t.Helper()
 	store := setupTenantStore(t)
 	ctx := context.Background()
 	managerID, err := store.CreateUser(ctx, "external-report-manager@example.test", "hash")
@@ -478,6 +478,76 @@ func TestExternalReportRecipientConsentLifecycleAndScopeVersion(t *testing.T) {
 	if external.Email != "client@example.test" || external.Status != api.ReportRecipientStatusPending {
 		t.Fatalf("external recipient = %+v", external)
 	}
+	return store, managerID, report, external
+}
+
+func TestReportInvitationPredatingStoredOptOutCannotRestoreDelivery(t *testing.T) {
+	t.Parallel()
+	store, _, report, external := setupExternalReportConsent(t)
+	ctx := t.Context()
+	now := time.Now().UTC().Truncate(time.Second)
+	old, err := store.PrepareReportRecipientConfirmation(ctx, report.ID, external.ID, "en", now, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Prior versions recorded the unsubscribe but left the old token in place.
+	if err := store.Exec(ctx, "UPDATE report_recipients SET opted_out_at = ? WHERE id = ?", now.Add(time.Minute), external.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.GetReportRecipientConfirmation(ctx, old.Token, now.Add(2*time.Minute)); !errors.Is(err, ErrReportConfirmationInvalid) {
+		t.Fatalf("recipient was shown an obsolete invitation: %v", err)
+	}
+	if err := store.ConfirmReportRecipient(ctx, old.Token, now.Add(2*time.Minute)); !errors.Is(err, ErrReportConfirmationInvalid) {
+		t.Fatalf("obsolete invitation restored delivery: %v", err)
+	}
+	fresh, err := store.PrepareReportRecipientConfirmation(ctx, report.ID, external.ID, "en", now.Add(time.Hour), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ConfirmReportRecipient(ctx, fresh.Token, now.Add(time.Hour)); err != nil {
+		t.Fatalf("fresh invitation failed: %v", err)
+	}
+}
+
+func TestReportUnsubscribeRevokesOutstandingInvitation(t *testing.T) {
+	t.Parallel()
+	store, _, report, external := setupExternalReportConsent(t)
+	ctx := t.Context()
+	now := time.Now().UTC().Truncate(time.Second)
+	hash := reportingTokenForTest(report.ID, external.ID).hash
+	if err := store.SetReportRecipientTokenHash(ctx, external.ID, hash); err != nil {
+		t.Fatal(err)
+	}
+
+	// A link in an earlier digest still works during a new confirmation round.
+	for i := range 2 {
+		sent := now.Add(time.Duration(i) * ReportConfirmationCooldown)
+		invite, err := store.PrepareReportRecipientConfirmation(ctx, report.ID, external.ID, "en", sent, i != 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.OptOutReportRecipient(ctx, report.ID, external.ID, hash, sent.Add(time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.ConfirmReportRecipient(ctx, invite.Token, sent.Add(2*time.Second)); !errors.Is(err, ErrReportConfirmationInvalid) {
+			t.Fatalf("invitation survived unsubscribe: %v", err)
+		}
+		if _, err := store.PrepareReportRecipientConfirmation(ctx, report.ID, external.ID, "en", sent.Add(time.Minute), true); !errors.Is(err, ErrReportConfirmationCooldown) {
+			t.Fatalf("unsubscribe reset the cooldown: %v", err)
+		}
+	}
+	var unchanged bool
+	if err := store.DB().QueryRowContext(ctx, `SELECT opted_out_at = ? AND confirmation_token_hash IS NULL
+		AND confirmation_expires_at IS NULL AND confirmation_error_code IS NULL
+		FROM report_recipients WHERE id = ?`, now.Add(time.Second), external.ID).Scan(&unchanged); err != nil || !unchanged {
+		t.Fatalf("repeated unsubscribe changed the original preference or left an invitation: %v", err)
+	}
+}
+
+func TestExternalReportRecipientConsentLifecycleAndScopeVersion(t *testing.T) {
+	t.Parallel()
+	store, managerID, report, external := setupExternalReportConsent(t)
+	ctx := t.Context()
 
 	now := time.Date(2026, 7, 19, 8, 0, 0, 0, time.UTC)
 	prepared, err := store.PrepareReportRecipientConfirmation(ctx, report.ID, external.ID, "de", now, false)

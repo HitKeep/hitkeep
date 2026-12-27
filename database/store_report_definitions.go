@@ -824,7 +824,8 @@ func (s *Store) GetReportIDForRun(ctx context.Context, runID uuid.UUID) (uuid.UU
 func (s *Store) OptOutReportRecipient(ctx context.Context, reportID, recipientID uuid.UUID, tokenHash string, now time.Time) error {
 	result, err := s.db.ExecContext(ctx, `
 		UPDATE report_recipients
-		SET opted_out_at = COALESCE(opted_out_at, ?), updated_at = ?
+		SET opted_out_at = COALESCE(opted_out_at, ?), confirmation_token_hash = NULL,
+		    confirmation_expires_at = NULL, confirmation_error_code = NULL, updated_at = ?
 		WHERE id = ? AND report_id = ? AND unsubscribe_token_hash = ?
 	`, now.UTC(), now.UTC(), recipientID, reportID, tokenHash)
 	if err != nil {

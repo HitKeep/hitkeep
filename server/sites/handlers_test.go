@@ -892,6 +892,75 @@ func TestHandleGetSitesOverviewStats(t *testing.T) {
 	}
 }
 
+func TestOverviewKeepsTenantOrderAndPartialResults(t *testing.T) {
+	h, store, user := setupTestEnv(t)
+	ctx := t.Context()
+	newSite := func(domain string) api.Site {
+		t.Helper()
+		site, err := store.CreateSite(ctx, user, domain)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return *site
+	}
+	first := newSite("first.example")
+	second := newSite("second.example")
+	team, err := store.CreateTenant(ctx, user, "Separate team", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetActiveTenantID(ctx, user, team.ID); err != nil {
+		t.Fatal(err)
+	}
+	other := newSite("separate.example")
+	start := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	session := uuid.New()
+	for _, site := range []api.Site{first, other, first} {
+		data, err := h.ctx.AnalyticsStore(ctx, site.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := data.CreateHit(ctx, &api.Hit{SiteID: site.ID, SessionID: session, PageID: uuid.New(), Path: "/", Timestamp: start}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sites := []api.Site{other, {ID: uuid.New()}, second, first}
+	stats := make([]api.SiteOverviewStats, len(sites))
+	if !h.fillOverview(ctx, user, sites, stats, start, start.Add(24*time.Hour)) {
+		t.Fatal("unexpected cancellation")
+	}
+	for i, views := range []int{1, 0, 0, 2} {
+		status := api.SiteOverviewStatsReady
+		if i == 1 {
+			status = api.SiteOverviewStatsError
+		}
+		if stats[i].SiteID != sites[i].ID || stats[i].Status != status || stats[i].TotalPageviews != views {
+			t.Fatalf("row %d = %+v", i, stats[i])
+		}
+	}
+	// RFC 3339 offsets must preserve the same instants and UTC buckets.
+	for _, offset := range []int{0, 5*3600 + 45*60} {
+		from := start.In(time.FixedZone("client", offset))
+		for _, group := range [][]api.Site{{first, second}, {first}} {
+			rows := make([]api.SiteOverviewStats, len(group))
+			if !h.fillOverview(ctx, user, group, rows, from, from.Add(24*time.Hour)) {
+				t.Fatal("unexpected cancellation")
+			}
+			if len(rows[0].ChartData) == 0 || rows[0].TotalPageviews != 2 {
+				t.Fatalf("offset=%d sites=%d: missing overview totals or chart", offset, len(group))
+			}
+			if point := rows[0].ChartData[0]; !point.Time.Equal(start) || point.Pageviews != 2 || point.Visitors != 1 {
+				t.Errorf("offset=%d sites=%d: unexpected first hour %+v", offset, len(group), point)
+			}
+		}
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if h.fillOverview(canceled, user, sites, stats, start, start.Add(time.Hour)) {
+		t.Fatal("expected cancellation")
+	}
+}
+
 func findOverviewStats(rows []api.SiteOverviewStats, siteID uuid.UUID) *api.SiteOverviewStats {
 	for idx := range rows {
 		if rows[idx].SiteID == siteID {

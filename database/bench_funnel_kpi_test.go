@@ -64,6 +64,13 @@ func benchmarkFunnelTraffic(b *testing.B) (*Store, api.AnalyticsParams, api.Funn
 // statement is the metrics query. Buffer memory is the engine-wide peak.
 func reportDuckDBProfile(b *testing.B, store *Store, run func()) {
 	b.Helper()
+	cpu, peak := measureDuckDBProfile(b, store, run)
+	b.ReportMetric(cpu*1e9, "duckdb-cpu-ns/query")
+	b.ReportMetric(peak, "duckdb-peak-B")
+}
+
+func measureDuckDBProfile(b testing.TB, store *Store, run func()) (float64, float64) {
+	b.Helper()
 	path := filepath.Join(b.TempDir(), "profile.json")
 	if err := store.Exec(b.Context(), "SET enable_profiling = 'json'"); err != nil {
 		b.Fatal(err)
@@ -72,6 +79,9 @@ func reportDuckDBProfile(b *testing.B, store *Store, run func()) {
 		b.Fatal(err)
 	}
 	run()
+	if err := store.Exec(b.Context(), "PRAGMA disable_profiling"); err != nil {
+		b.Fatal(err)
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		b.Fatal(err)
@@ -87,8 +97,7 @@ func reportDuckDBProfile(b *testing.B, store *Store, run func()) {
 	if err := json.Unmarshal(data, &profile); err != nil || profile.Query.CPU <= 0 || profile.System.Peak <= 0 {
 		b.Fatalf("invalid DuckDB profile: %v %.1000s", err, data)
 	}
-	b.ReportMetric(profile.Query.CPU*1e9, "duckdb-cpu-ns/query")
-	b.ReportMetric(profile.System.Peak, "duckdb-peak-B")
+	return profile.Query.CPU, profile.System.Peak
 }
 
 func benchmarkFunnelStats(b *testing.B, dimension string) {

@@ -48,26 +48,10 @@ const (
 	goalRollupGroup         = " GROUP BY bucket ORDER BY bucket"
 	goalRollupFilteredGroup = " AND list_contains(?::UUID[], goal_id)" + goalRollupGroup
 
-	hitSeriesHourlyQuery = `
-		SELECT date_trunc('hour', timestamp) AS bucket, COUNT(*) AS pageviews, COUNT(DISTINCT session_id) AS visitors
+	hitBucketCountsQuery = `
+		SELECT COUNT(*), COUNT(DISTINCT session_id)
 		FROM hits
 		WHERE site_id = ? AND timestamp >= ? AND timestamp <= ?
-		GROUP BY bucket
-		ORDER BY bucket
-	`
-	hitSeriesDailyQuery = `
-		SELECT date_trunc('day', timestamp) AS bucket, COUNT(*) AS pageviews, COUNT(DISTINCT session_id) AS visitors
-		FROM hits
-		WHERE site_id = ? AND timestamp >= ? AND timestamp <= ?
-		GROUP BY bucket
-		ORDER BY bucket
-	`
-	hitSeriesMonthlyQuery = `
-		SELECT date_trunc('month', timestamp) AS bucket, COUNT(*) AS pageviews, COUNT(DISTINCT session_id) AS visitors
-		FROM hits
-		WHERE site_id = ? AND timestamp >= ? AND timestamp <= ?
-		GROUP BY bucket
-		ORDER BY bucket
 	`
 )
 
@@ -83,9 +67,7 @@ type analyticsStatements struct {
 	goalRollupsDailyFiltered   *sql.Stmt
 	goalRollupsMonthlyFiltered *sql.Stmt
 
-	hitSeriesHourly  *sql.Stmt
-	hitSeriesDaily   *sql.Stmt
-	hitSeriesMonthly *sql.Stmt
+	hitBucketCounts *sql.Stmt
 
 	named map[string]*sql.Stmt
 }
@@ -103,9 +85,7 @@ func (a *analyticsStatements) close() error {
 		a.goalRollupsMonthly,
 		a.goalRollupsMonthlyFiltered,
 
-		a.hitSeriesHourly,
-		a.hitSeriesDaily,
-		a.hitSeriesMonthly,
+		a.hitBucketCounts,
 	} {
 		if stmt == nil {
 			continue
@@ -149,17 +129,6 @@ func (a *analyticsStatements) goalRollupStmts(kind rollupKind) (all, filtered *s
 	return a.goalRollupsHourly, a.goalRollupsHourlyFiltered
 }
 
-func (a *analyticsStatements) hitSeriesStmt(truncUnit string) *sql.Stmt {
-	switch truncUnit {
-	case "hour":
-		return a.hitSeriesHourly
-	case "month":
-		return a.hitSeriesMonthly
-	default:
-		return a.hitSeriesDaily
-	}
-}
-
 func prepareAnalyticsStatements(ctx context.Context, db *sql.DB) (*analyticsStatements, error) {
 	stmts := &analyticsStatements{}
 	for _, spec := range []struct {
@@ -175,9 +144,7 @@ func prepareAnalyticsStatements(ctx context.Context, db *sql.DB) (*analyticsStat
 		{&stmts.goalRollupsDailyFiltered, goalRollupsDaily + goalRollupFilteredGroup},
 		{&stmts.goalRollupsMonthly, goalRollupsMonthly + goalRollupGroup},
 		{&stmts.goalRollupsMonthlyFiltered, goalRollupsMonthly + goalRollupFilteredGroup},
-		{&stmts.hitSeriesHourly, hitSeriesHourlyQuery},
-		{&stmts.hitSeriesDaily, hitSeriesDailyQuery},
-		{&stmts.hitSeriesMonthly, hitSeriesMonthlyQuery},
+		{&stmts.hitBucketCounts, hitBucketCountsQuery},
 	} {
 		stmt, err := db.PrepareContext(ctx, spec.query) //nolint:sqlclosecheck // closed by analyticsStatements.close.
 		if err != nil {

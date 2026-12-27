@@ -266,8 +266,8 @@ describe('Funnels', () => {
         expect(page['funnelSeries']()).toEqual([]);
     });
 
-    it('shows measured timings, the largest loss and a navigable segment comparison', async () => {
-        vi.spyOn(TestBed.inject(ActivatedRoute), 'queryParamMap', 'get').mockReturnValue(of(convertToParamMap({ funnel: funnel.id, breakdown: 'landing' })));
+    it.each([{ range: '7d' }, { from: '2026-10-25T00:30:00.123Z', to: '2026-10-25T01:30:00.123Z' }])('shows measured timings, the largest loss and a segment link with %o', async (period) => {
+        vi.spyOn(TestBed.inject(ActivatedRoute), 'queryParamMap', 'get').mockReturnValue(of(convertToParamMap({ funnel: funnel.id, breakdown: 'landing', filter: 'country:DE', ...period })));
         analyticsServiceStub.getFunnels.mockReturnValue(of([funnel]));
         const steps = [
             { step_index: 0, name: '/start', visitors: 20, dropoff: 0, conversion_rate: 100, median_seconds_from_previous: 999, median_dwell_seconds: 0 },
@@ -311,14 +311,13 @@ describe('Funnels', () => {
         expect(table.querySelectorAll('a')).toHaveLength(1);
         const url = new URL(link.href);
         expect(url.pathname).toBe('/dashboard');
-        expect(url.searchParams.get('filter')).toBe('landing:/x:y');
-        expect(url.searchParams.get('funnel')).toBe(funnel.id);
+        expect(TestBed.inject(Router).parseUrl(url.pathname + url.search).queryParams).toEqual({ funnel: funnel.id, filter: ['country:DE', 'landing:/x:y'], ...period });
         const rowKeys = Array.from(table.querySelectorAll('[data-row-key]')).map((el) => el.getAttribute('data-row-key'));
         expect(rowKeys).toEqual(['v:/x:y', '__other__']);
         expect(table.querySelector('[data-row-key="v:/x:y"]')?.textContent).toContain('42s');
         expect(table.textContent?.match(/-10.0 pp/g)).toHaveLength(1);
         expect(table.querySelector('[data-row-key="__other__"]')?.textContent).toContain('—');
-        expect(analyticsServiceStub.getFunnelStats).toHaveBeenCalledWith('site-1', funnel.id, expect.any(String), expect.any(String), { breakdown: 'landing' });
+        expect(analyticsServiceStub.getFunnelStats).toHaveBeenCalledWith('site-1', funnel.id, expect.any(String), expect.any(String), { breakdown: 'landing', filters: [{ type: 'country', value: 'DE' }] });
 
         TestBed.inject(ShareService).setToken('share');
         fixture.detectChanges();

@@ -129,9 +129,9 @@ func (s *Store) GetDimensionBreakdownPage(ctx context.Context, params api.Analyt
 		if dimension == "exit" {
 			agg = "arg_max"
 		}
-		value := agg + "(h.path, (h.timestamp, h.path, COALESCE(h.page_id, '00000000-0000-0000-0000-000000000000'::UUID)))"
+		value := agg + "(h.path, (h.timestamp, h.page_id, h.id, h.rowid))"
 		if dimension == "entry_source" {
-			value = "arg_min(" + entrySourceSQL + ", (h.timestamp, h.page_id, h.id))"
+			value = "arg_min(" + entrySourceSQL + ", (h.timestamp, h.page_id, h.id, h.rowid))"
 		}
 		//nolint:gosec // value and filters are allowlisted.
 		grouped = fmt.Sprintf(`WITH endpoints AS (

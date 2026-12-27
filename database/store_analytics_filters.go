@@ -394,12 +394,9 @@ func (s *Store) querySeriesCounts(ctx context.Context, table string, valueField 
 		return result, nil
 	}
 
-	placeholders := buildPlaceholders(len(values))
-	args := make([]any, 0, 3+len(values))
-	args = append(args, params.SiteID, params.Start, params.End)
-	for _, v := range values {
-		args = append(args, v)
-	}
+	// One target per selected goal, including definitions that share a value.
+	// Keep the goal ordinal in the distinct key to match per-goal rollups.
+	args := []any{values, params.SiteID, params.Start, params.End}
 
 	cohort := ""
 	if filterSQL, filterArgs := buildHitFilters(params.Filters, "h"); filterSQL != "" {
@@ -411,12 +408,13 @@ func (s *Store) querySeriesCounts(ctx context.Context, table string, valueField 
 
 	//nolint:gosec // table/valueField/bucketExpr are from fixed allowlists
 	query := fmt.Sprintf(`
-		SELECT %s AS bucket, COUNT(DISTINCT session_id) AS conversions
+		SELECT %s AS bucket, COUNT(DISTINCT (session_id, selected.goal_no)) AS conversions
 		FROM %s
-		WHERE site_id = ? AND timestamp >= ? AND timestamp <= ? AND %s IN (%s)%s
+		JOIN UNNEST(?::VARCHAR[]) WITH ORDINALITY AS selected(target, goal_no) ON %s = selected.target
+		WHERE site_id = ? AND timestamp >= ? AND timestamp <= ?%s
 		GROUP BY bucket
 		ORDER BY bucket
-	`, bucketExpr, table, valueField, placeholders, cohort)
+	`, bucketExpr, table, valueField, cohort)
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {

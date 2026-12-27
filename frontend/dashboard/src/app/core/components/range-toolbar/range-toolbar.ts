@@ -255,12 +255,19 @@ export class RangeToolbar {
         this.customRangeDatesChange.emit(customRange);
         this.selectedRangeChange.emit(selected);
         this.rangeChange.emit({ value: selected, customRange });
-        popover.hide();
+        this.closeCustomRange(popover);
     }
 
     protected cancelCustomRange(popover: Popover) {
         this.restoreCustomRange();
+        this.closeCustomRange(popover);
+    }
+
+    private closeCustomRange(popover: Popover): void {
+        // The calendar anchors to its button. The preset dropdown anchors to the whole range group.
+        const target: HTMLElement | undefined = popover.target;
         popover.hide();
+        (target?.querySelector<HTMLElement>('[role="combobox"]') ?? target)?.focus();
     }
 
     protected isPresetActive(value: string) {

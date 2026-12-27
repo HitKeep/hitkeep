@@ -7,6 +7,7 @@ import { provideRouter } from '@angular/router';
 import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { Optimus } from '@openng/optimus-ui/config';
+import { DatePicker } from '@openng/optimus-ui/datepicker';
 import { Popover } from '@openng/optimus-ui/popover';
 import { Select } from '@openng/optimus-ui/select';
 import { firstValueFrom } from 'rxjs';
@@ -76,6 +77,7 @@ describe('RangeToolbar', () => {
                                 actions: {
                                     refresh: 'Refresh'
                                 },
+                                selectDateRange: 'Select date range',
                                 timeRangeSelectorAria: 'Select range',
                                 refreshDataTooltip: 'Refresh'
                             },
@@ -509,6 +511,53 @@ describe('RangeToolbar', () => {
         expect(changed).not.toHaveBeenCalled();
         expect([customStart().control().value, customEnd().control().value]).toEqual(dates);
         expect(component['customRangeSelection']()).toEqual(dates);
+    });
+
+    it.each(['calendar', 'dropdown'])('focuses the custom range heading and returns to the %s on Escape', async (entry) => {
+        const trigger = fixture.nativeElement.querySelector(entry === 'calendar' ? 'button.range-toolbar__custom-button' : '[role="combobox"]') as HTMLElement;
+        const change = vi.fn();
+        component.rangeChange.subscribe(change);
+        const popover = fixture.debugElement.query(By.directive(Popover)).componentInstance as Popover;
+        const shown = firstValueFrom(popover.onShow);
+        trigger.focus();
+        trigger.click();
+        if (entry === 'dropdown') {
+            await fixture.whenStable();
+            document.querySelector<HTMLElement>('[role="option"][aria-label="Custom range"]')!.click();
+        }
+        await fixture.whenStable();
+
+        await shown;
+        const dialog = document.getElementById('range-custom-start')!.closest('[role="dialog"]')!;
+        expect(dialog.getAttribute('aria-label')).toBe('Select date range');
+        expect(document.activeElement).toBe(dialog.querySelector('h3'));
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(document.activeElement).toBe(trigger);
+        expect(change).not.toHaveBeenCalled();
+    });
+
+    it('leaves the custom editor open when Escape dismisses its calendar', async () => {
+        const popover = fixture.debugElement.query(By.directive(Popover)).componentInstance as Popover;
+        const shown = firstValueFrom(popover.onShow);
+        const trigger = fixture.nativeElement.querySelector('button.range-toolbar__custom-button') as HTMLButtonElement;
+        trigger.click();
+        fixture.detectChanges();
+        await shown;
+        const start = document.getElementById('range-custom-start')!;
+        const datePicker = fixture.debugElement.query(By.directive(DatePicker)).componentInstance as DatePicker;
+        const calendarShown = firstValueFrom(datePicker.onShow);
+        start.focus();
+        fixture.detectChanges();
+        const calendar = await calendarShown;
+
+        const cell = calendar.querySelector<HTMLElement>('.p-datepicker-calendar td span[tabindex="0"]')!;
+        cell.focus();
+        const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+        // Optimus reads the legacy key number when focus is on a day.
+        Object.defineProperty(escape, 'which', { value: 27 });
+        cell.dispatchEvent(escape);
+        expect(popover.overlayVisible).toBe(true);
+        expect(document.activeElement).toBe(start);
     });
 
     it('labels the refresh button for assistive technology', () => {
