@@ -191,3 +191,59 @@ func TestChannelFirstTouchReports(t *testing.T) {
 		}
 	}
 }
+
+func TestProviderPartitionsHitsButConversionCohortsCanOverlap(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, _, site := setupAppenderStore(t)
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	goal := api.Goal{SiteID: site.ID, Name: "Finish", Type: "event", Value: "finish"}
+	if err := store.CreateGoal(ctx, &goal); err != nil {
+		t.Fatal(err)
+	}
+	// A server-supplied session may have pageviews with different metadata.
+	mixed, prior, unknown := uuid.New(), uuid.New(), uuid.New()
+	for _, hit := range []api.Hit{
+		{SessionID: mixed, Timestamp: start, Path: "/first", Provider: new("One %_Net"), UTMSource: new("google")},
+		{SessionID: mixed, Timestamp: start.Add(time.Minute), Path: "/next", Provider: new("Another"), UTMMedium: new("email")},
+		{SessionID: prior, Timestamp: start.Add(-time.Minute), Path: "/older", UTMSource: new("google")},
+		{SessionID: prior, Timestamp: start.Add(time.Minute), Path: "/next", Provider: new("Another")},
+		{SessionID: unknown, Timestamp: start, Path: "/unknown", UTMSource: new("bing")},
+		{SessionID: uuid.New(), Timestamp: start, Path: "/ad", Provider: new("One %_Net"), UTMSource: new("google"), PaidClick: new(true)},
+	} {
+		hit.SiteID, hit.PageID = site.ID, uuid.New()
+		if err := store.CreateHit(ctx, &hit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []uuid.UUID{mixed, mixed, prior, unknown} {
+		if err := store.CreateEvent(ctx, &api.Event{SiteID: site.ID, SessionID: id, Timestamp: start.Add(2 * time.Minute), Name: goal.Value}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(filter api.Filter, views, converted, entries int) {
+		t.Helper()
+		p := api.AnalyticsParams{SiteID: site.ID, Start: start, End: start.Add(time.Hour), Filters: []api.Filter{{Type: "channel", Value: "organic_search"}}}
+		if filter.Type != "" {
+			p.Filters = append(p.Filters, filter)
+		}
+		stats, err := store.GetSiteStatsSections(ctx, p, SiteStatsSections{Goals: true})
+		if err != nil || stats.TotalPageviews != views || stats.UniqueSessions != converted || len(stats.Goals) != 1 || stats.Goals[0].Conversions != converted {
+			t.Fatalf("filter %+v: stats=%+v, err=%v", filter, stats, err)
+		}
+		journeys, err := store.GetEntryJourneys(ctx, p, &goal.ID, 10)
+		if err != nil || len(journeys.Rows) != entries {
+			t.Fatalf("filter %+v: journeys=%+v, err=%v", filter, journeys, err)
+		}
+		for _, row := range journeys.Rows {
+			if row.Sessions != 1 || row.Completions != 1 || row.LandingPath == "/older" {
+				t.Fatalf("filter %+v: unexpected entry %+v", filter, row)
+			}
+		}
+	}
+	check(api.Filter{}, 4, 3, 2)
+	check(api.Filter{Type: "provider", Value: "One %_Net"}, 1, 1, 1)
+	check(api.Filter{Type: "provider", Value: "One %_Net", Operator: api.FilterNotEqual}, 3, 3, 1)
+	check(api.Filter{Type: "provider", Value: "%_nE", Operator: api.FilterContains}, 1, 1, 1)
+	check(api.Filter{Type: "provider", Value: "%_nE", Operator: api.FilterNotContains}, 3, 3, 1)
+}
