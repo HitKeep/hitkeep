@@ -364,6 +364,10 @@ func TestReportRecipientConfirmationRequiresExplicitDecision(t *testing.T) {
 	if err != nil || externalRecipientStatusForHandler(after) != api.ReportRecipientStatusOptedOut {
 		t.Fatalf("streamed decline did not opt out: %v", err)
 	}
+	// End the simulated rollback before checking that the decline consumed the invitation.
+	if err := store.Exec(ctx, "DELETE FROM migrations WHERE migration = '2026_12_27_000000_preserve_report_opt_outs.sql'"); err != nil {
+		t.Fatal(err)
+	}
 	if got := post(`{"action":"confirm"}`, false); got != http.StatusBadRequest {
 		t.Fatalf("declined invitation was reusable, status = %d", got)
 	}
