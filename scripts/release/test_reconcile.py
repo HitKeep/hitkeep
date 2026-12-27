@@ -103,6 +103,82 @@ class ReconciliationTests(unittest.TestCase):
             complete = reconcile.reconcile(self.raw, receipts, self.root, self.root, self.tap)
         return complete, output.getvalue().split('Effective results and recovery links')[-1]
 
+    def publish_jobs(self, receipt, second, *names):
+        run, attempt = receipt['run_id'], receipt['attempt']
+        root = self.root / f'publisher-{run}-{attempt}'
+        root.mkdir(exist_ok=True)
+        rows = [dict(name=name, run_id=run, run_attempt=attempt, head_sha=receipt['revision'],
+                     started_at=f'2026-12-27T07:35:{second:02d}Z', conclusion=receipt['results'].get(name, 'success'))
+                for name in (*names, 'summary')]
+        (root / 'jobs.json').write_text(json.dumps(dict(jobs=rows, total_count=len(rows))))
+
+    def test_publisher_retries_follow_summary_times_across_manual_runs(self):
+        for name in reconcile.RECEIVERS:
+            self.receiver(name)
+        initial = self.publication(61)
+        manual = self.publication(62, **{name: 'skipped' for name in reconcile.CHANNELS if name != 'npm'})
+        late = dict(self.publication(61, npm='failure', cloud='skipped'), attempt=2)
+        self.publish_jobs(initial, 10, *reconcile.CHANNELS)
+        self.publish_jobs(manual, 20, 'npm')
+        self.publish_jobs(late, 30, 'npm')
+        with self.assertRaises(ValueError):
+            self.report([initial, late, manual])
+        complete, text = self.report([initial, manual, late])
+        self.assertFalse(complete)
+        self.assertIn('npm: failed (inspect publisher) ' + reconcile.PUBLIC + '/actions/runs/61/attempts/2', text)
+
+    def test_partial_publisher_rerun_does_not_recredit_inherited_jobs(self):
+        for name in reconcile.RECEIVERS:
+            self.receiver(name)
+        initial = self.publication(61, homebrew='cancelled')
+        retry = dict(self.publication(61), attempt=2)
+        self.publish_jobs(initial, 10, *reconcile.CHANNELS)
+        self.publish_jobs(retry, 20, 'homebrew')
+        complete, text = self.report([initial, retry])
+        self.assertTrue(complete, text)
+        self.assertIn('github: verified (published or matched) ' + reconcile.PUBLIC + '/actions/runs/61/attempts/1', text)
+        manual = self.publication(62, npm='failure',
+                                  **{name: 'skipped' for name in reconcile.CHANNELS if name != 'npm'})
+        self.publish_jobs(manual, 15, 'npm')
+        complete, text = self.report([initial, manual, retry])
+        self.assertFalse(complete)
+        self.assertIn('npm: failed', text)
+        self.assertIn('homebrew: verified', text)
+
+    def test_rerun_requires_consistent_publisher_and_job_evidence(self):
+        initial = self.publication(61, homebrew='cancelled')
+        retry = dict(self.publication(61), attempt=2)
+        self.publish_jobs(initial, 10, *reconcile.CHANNELS)
+        with self.assertRaises(ValueError):
+            self.report([initial, retry])
+        self.publish_jobs(retry, 20, 'homebrew')
+        for change in [dict(revision='9' * 40), dict(attempt=1),
+                       dict(results=dict(retry['results'], github='failure'))]:
+            with self.subTest(change=list(change)), self.assertRaises(ValueError):
+                self.report([initial, dict(retry, **change)])
+        with self.assertRaises(ValueError):
+            self.report([retry])
+        changed = copy.deepcopy(retry)
+        changed['receivers']['cloud']['run_url'] += '7'
+        with self.assertRaises(ValueError):
+            self.report([initial, changed])
+        self.publish_jobs(dict(retry, revision='9' * 40), 20, 'homebrew')
+        with self.assertRaises(ValueError):
+            self.report([initial, dict(retry, revision='9' * 40)])
+        self.publish_jobs(retry, 20, 'homebrew')
+        path = self.root / 'publisher-61-2/jobs.json'
+        page = json.loads(path.read_text())
+        for change in [dict(total_count=7), dict(jobs=page['jobs'][:-1], total_count=1)]:
+            path.write_text(json.dumps(dict(page, **change)))
+            with self.assertRaises(ValueError):
+                self.report([initial, retry])
+        for change in [dict(run_attempt=1), dict(run_id=60), dict(head_sha='8' * 40), dict(conclusion='failure')]:
+            edited = copy.deepcopy(page)
+            edited['jobs'][0].update(change)
+            path.write_text(json.dumps(edited))
+            with self.assertRaises(ValueError):
+                self.report([initial, retry])
+
     def test_retry_stays_with_one_receiver_run_revision_and_attempt(self):
         receipt = self.publication(61)
         original = copy.deepcopy(receipt)
