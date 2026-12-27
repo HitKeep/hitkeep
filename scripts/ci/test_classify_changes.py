@@ -1,6 +1,9 @@
 import importlib.util
+import io
+import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location('classify_changes', Path(__file__).with_name('classify-changes.py'))
 classifier = importlib.util.module_from_spec(SPEC)
@@ -80,6 +83,36 @@ class ClassifyChangesTests(unittest.TestCase):
         self.assertEqual(got['go_race_shards'], [])
         self.assertFalse(got['dashboard'])
         self.assertFalse(got['e2e'])
+
+    def test_release_python_runs_delivery_contracts(self):
+        paths = ['scripts/release/candidate.py', 'scripts/release/test_delivery.py']
+        got = classifier.classify(paths + ['.github/workflows/release-publish.yml'], 'pull_request')
+        self.assertTrue(got['delivery_actionlint'])
+        self.assertTrue(got['developer_docs'])
+        self.assertEqual(got['go_race_shards'], [])
+        for other in ('scripts/release/package-source.sh', 'scripts/release/tools/generate.py',
+                      'scripts/go-build-tags.sh', 'devtool/release_handoff_test.go', 'server/main.go'):
+            with self.subTest(path=other):
+                self.assertEqual(classifier.classify(paths + [other], 'pull_request'),
+                                 classifier.classify([other, 'README.md'], 'pull_request'))
+
+    def test_rename_preserves_original_checks_and_pagination(self):
+        renamed = {'status': 'renamed', 'filename': 'scripts/release/helper.py',
+                   'previous_filename': 'scripts/go-build-tags.sh'}
+        first = [renamed] + [{'filename': 'README.md'}] * 99
+        pages = [io.BytesIO(json.dumps(page).encode()) for page in (first, [{'filename': 'server/main.go'}])]
+        with patch.object(classifier.urllib.request, 'urlopen', side_effect=pages):
+            paths = classifier.fetch_pr_files('https://example.invalid', 'test/repo', '1', 101, '')
+        self.assertIn(renamed['previous_filename'], paths)
+        self.assertIn('server/main.go', paths)
+        self.assertEqual(classifier.classify(paths, 'pull_request')['go_race_shards'], ['server', 'rest'])
+
+    def test_pr_file_count_must_match(self):
+        for count in (0, 2):
+            with self.subTest(expected=count), patch.object(classifier.urllib.request, 'urlopen',
+                    return_value=io.BytesIO(b'[{"filename":"scripts/release/helper.py"}]')):
+                with self.assertRaises(RuntimeError):
+                    classifier.fetch_pr_files('https://example.invalid', 'test/repo', '1', count, '')
 
     def test_unknown_path_fails_closed(self):
         got = classifier.classify(['mystery/new-file.bin'], 'pull_request')

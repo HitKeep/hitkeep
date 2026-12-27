@@ -315,6 +315,11 @@ def classify(paths: list[str], event_name: str, head_ref: str = '') -> dict[str,
             result['e2e'] = True
             continue
 
+        # The delivery job exercises the release scripts and their Go contracts.
+        if path.startswith('scripts/release/') and path.count('/') == 2 and path.endswith('.py'):
+            result['developer_docs'] = True
+            continue
+
         if path.startswith('scripts/'):
             result['developer_docs'] = True
             shards.add('rest')
@@ -354,6 +359,7 @@ def fetch_pr_files(api_url: str, repo: str, pr_number: str, expected_count: int,
     if expected_count > 3000:
         raise RuntimeError(f'PR has {expected_count} changed files, exceeding API limit')
     paths: list[str] = []
+    observed = 0
     page = 1
     while True:
         if page > 100:
@@ -371,11 +377,18 @@ def fetch_pr_files(api_url: str, repo: str, pr_number: str, expected_count: int,
             items = json.loads(resp.read().decode('utf-8'))
         if not isinstance(items, list):
             raise RuntimeError('PR files response was not a JSON array')
-        paths.extend(item['filename'] for item in items)
-        if len(paths) >= expected_count:
+        for item in items:
+            paths.append(item['filename'])
+            if item.get('status') == 'renamed':
+                paths.append(item['previous_filename'])
+        # Each rename counts as one API record but both paths need checks.
+        observed += len(items)
+        if observed > expected_count:
+            raise RuntimeError('PR file list exceeds event count')
+        if observed == expected_count:
             break
         if len(items) < 100:
-            raise RuntimeError(f'PR file list ended early ({len(paths)} < {expected_count})')
+            raise RuntimeError(f'PR file list ended early ({observed} < {expected_count})')
         page += 1
     return paths
 
