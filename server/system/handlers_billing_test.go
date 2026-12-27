@@ -24,7 +24,7 @@ func TestHandleGetStatusIncludesCloudMetadata(t *testing.T) {
 				CloudHosted:        true,
 				AuthRememberMeDays: 7,
 				CloudSignupEnabled: true,
-				CloudJurisdiction:  "EU",
+				CloudJurisdiction:  "eu-central-1",
 				CloudRegion:        "eu-central-1",
 				CloudUpgradeURL:    "https://hitkeep.com/cloud/upgrade",
 				CloudSupportURL:    "https://hitkeep.com/cloud/support",
@@ -60,5 +60,34 @@ func TestHandleGetStatusIncludesCloudMetadata(t *testing.T) {
 	}
 	if got := (*resp.Cloud)["jurisdiction"]; got != "EU" {
 		t.Fatalf("expected jurisdiction EU, got %#v", got)
+	}
+	if got := (*resp.Cloud)["region"]; got != "eu-central-1" {
+		t.Fatalf("expected physical region eu-central-1, got %#v", got)
+	}
+}
+
+func TestCloudStatusPreservesConfiguredRoutingLabels(t *testing.T) {
+	for _, tc := range []struct{ configured, region, want string }{
+		{"eu-central-1", "eu-central-1", "EU"},
+		{"us-east-1", "us-east-1", "US"},
+		{" US-EAST-1 ", "us-east-1", "US"},
+		{"EU", "eu-central-1", "EU"},
+		{"US", "us-east-1", "US"},
+		{" EU-Custom ", "eu-central-1", "EU-Custom"},
+		{"us-west-2", "us-west-2", "us-west-2"},
+		{"", "us-east-1", ""},
+	} {
+		ctx := &shared.Context{Config: &config.Config{
+			CloudHosted:       true,
+			CloudJurisdiction: tc.configured,
+			CloudRegion:       tc.region,
+		}}
+		got := ctx.CloudStatus()
+		if got == nil || got.Jurisdiction != tc.want || got.Region != tc.region {
+			t.Errorf("configured %q: got %+v, want jurisdiction %q and region %q", tc.configured, got, tc.want, tc.region)
+		}
+		if ctx.Config.CloudJurisdiction != tc.configured || ctx.Config.CloudRegion != tc.region {
+			t.Fatalf("status changed the configured routing labels for %q", tc.configured)
+		}
 	}
 }
