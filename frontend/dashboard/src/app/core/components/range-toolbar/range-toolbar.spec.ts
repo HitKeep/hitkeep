@@ -737,6 +737,33 @@ describe('RangeToolbar', () => {
         expect(document.activeElement).toBe(trigger);
     });
 
+    it.each([
+        { lang: 'en', start: new Date(2026, 0, 31), key: '{PageDown}', february: '2026-1-28', march: '2026-2-7' },
+        { lang: 'de', start: new Date(2028, 2, 31), key: '{PageUp}', february: '2028-1-29', march: '2028-2-7' }
+    ])('keeps the focused day across shorter months and week boundaries in $lang', async ({ lang, start, key, february, march }) => {
+        transloco.setActiveLang(lang);
+        fixture.componentRef.setInput('showComparison', true);
+        fixture.componentRef.setInput('comparison', { mode: 'custom', customCompareDates: [start, start] });
+        fixture.detectChanges();
+        fixture.nativeElement.querySelector('button.range-toolbar__compare-button').click();
+        fixture.detectChanges();
+        await expect.poll(() => document.activeElement?.id).toBe('compare-mode-custom');
+
+        const calendar = document.querySelector('.range-toolbar__compare-calendar')!;
+        const activeDay = () => calendar.querySelector<HTMLElement>('.p-datepicker-day[tabindex="0"]');
+        await expect.poll(() => activeDay()?.tabIndex).toBe(0);
+        activeDay()!.focus();
+        const checkDay = async (press: string, date: string) => {
+            await userEvent.keyboard(press);
+            await expect.poll(() => document.activeElement?.getAttribute('data-date')).toBe(date);
+            expect(activeDay()).toBe(document.activeElement);
+            expect(calendar.querySelectorAll('.p-datepicker-day[tabindex="0"]')).toHaveLength(1);
+        };
+        await checkDay(key, february);
+        await checkDay('{ArrowDown}', march);
+        await checkDay('{ArrowUp}', february);
+    });
+
     it.each(['cancel', 'zoom'])('applies the exact dates shown after restoring a custom range (%s)', (action) => {
         const dates = [new Date('2026-06-02T10:12:33.456Z'), new Date('2026-06-04T15:59:59.999Z')];
         const draft = [new Date(2026, 5, 6), new Date(2026, 5, 7)];
