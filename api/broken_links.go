@@ -34,6 +34,15 @@ func ReportedPath(raw string) string {
 // ReportedReferrer accepts only absolute HTTP(S) sources. Keep origin-only
 // referrers distinct from referring pages and discard all user information.
 func ReportedReferrer(raw *string) *string {
+	return reportedReferrer(raw, true)
+}
+
+// ReportedReferrerOrigin applies the same validation but omits the referring page.
+func ReportedReferrerOrigin(raw *string) *string {
+	return reportedReferrer(raw, false)
+}
+
+func reportedReferrer(raw *string, includePath bool) *string {
 	if raw == nil {
 		return nil
 	}
@@ -69,6 +78,9 @@ func ReportedReferrer(raw *string) *string {
 	clean := u.Scheme + "://" + host + path
 	if len(clean) > MaxReportedPathBytes {
 		return nil
+	}
+	if !includePath {
+		clean = strings.TrimSuffix(clean, path)
 	}
 	return &clean
 }

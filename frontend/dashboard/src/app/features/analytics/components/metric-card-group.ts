@@ -39,6 +39,7 @@ export interface MetricCardConfig<TFilter extends string = string> {
     icon?: string;
     body?: TemplateRef<unknown>;
     data: MetricListItem[];
+    exportContext?: Record<string, ReportCell>;
     isLoading?: boolean;
     linkMode?: 'none' | 'path' | 'url' | 'details';
     siteDomain?: string | null;
@@ -645,7 +646,8 @@ export class MetricCardGroup {
     protected exportGroups(card: MetricCardConfig, format: ReportFileFormat): void {
         if (!this.exportable() || card.isLoading || card.body || !card.data.length) return;
         const request = this.breakdownRequest();
-        const context = request ? { from: request.from, to: request.to, ...this.exportContext() } : this.exportContext();
+        const fields = card.exportContext ?? this.exportContext();
+        const context = request ? { from: request.from, to: request.to, ...fields } : fields;
         const total = card.shareTotal ?? card.data.reduce((sum, item) => sum + item.value, 0);
         const shares = card.showShare !== false;
         downloadReport(card.id, format, [

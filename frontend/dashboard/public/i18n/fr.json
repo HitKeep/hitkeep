@@ -2574,7 +2574,7 @@
                     "registryAction": "Voir sur npm"
                 },
                 "wordpress": {
-                    "description": "Installez l'extension HitKeep Analytics depuis le répertoire d'extensions WordPress, puis collez cette URL d'instance dans Réglages → HitKeep. Sans modifier le thème ni utiliser un gestionnaire de balises.",
+                    "description": "Installez HitKeep Analytics dans WordPress. Dans Réglages → HitKeep, choisissez votre région Cloud ou collez cette URL en cas d’auto-hébergement. Après connexion, vous pouvez choisir un domaine de suivi personnalisé.",
                     "urlLabel": "URL de l'instance HitKeep",
                     "urlHint": "N'ajoutez pas /hk.js : l'extension l'ajoute automatiquement.",
                     "directoryAction": "Obtenir l'extension",

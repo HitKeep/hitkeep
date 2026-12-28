@@ -217,8 +217,8 @@
             <div class="site-settings-field">
                 <span class="tracking-install__label">{{ "sites.tracking.install.wordpress.urlLabel" | transloco }}</span>
                 <div class="tracking-install__value">
-                    <code class="tracking-install__inline-code" data-testid="tracking-wordpress-url">{{ trackerHostURL() }}</code>
-                    <app-copy-control [value]="trackerHostURL()" [text]="true" size="small" />
+                    <code class="tracking-install__inline-code" data-testid="tracking-wordpress-url">{{ instanceURL }}</code>
+                    <app-copy-control [value]="instanceURL" [text]="true" size="small" />
                 </div>
                 <span class="site-settings-field-hint">{{ "sites.tracking.install.wordpress.urlHint" | transloco }}</span>
             </div>

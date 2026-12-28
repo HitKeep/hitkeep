@@ -244,3 +244,72 @@ func TestRecoverArchivesRequiresAnExistingControlAndNoPendingRecovery(t *testing
 		}
 	}
 }
+
+func TestRecoverArchivesReportsCommittedFilesOnConflict(t *testing.T) {
+	ctx := t.Context()
+	controlPath := filepath.Join(t.TempDir(), "hitkeep.db")
+	control := testdb.SharedAt(t, controlPath)
+	user, err := control.CreateUser(ctx, "archive@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, err := control.CreateSite(ctx, user, "archive.example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, data := t.TempDir(), t.TempDir()
+	for _, views := range []int{1, 2} {
+		path := filepath.Join(root, fmt.Sprintf("site_test_%d.parquet", views))
+		// #nosec G201 -- typed fixtures and an escaped temporary path.
+		query := fmt.Sprintf(`COPY (SELECT 'hit_rollups_daily' AS _source, '%s'::UUID AS site_id,
+			DATE '2026-03-15' AS bucket, %d::BIGINT AS pageviews, 1::BIGINT AS visitors)
+			TO '%s' (FORMAT PARQUET)`, site.ID, views, strings.ReplaceAll(path, "'", "''"))
+		if err := control.Exec(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
+	team, err := control.GetDefaultTenantID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := control.Close(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(data, "tenants", team.String(), "hitkeep.db")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	dst := database.NewStore(path)
+	if err := dst.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	if err := dst.MigrateTenant(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := dst.UpsertSiteMirror(ctx, site); err != nil {
+		t.Fatal(err)
+	}
+	if err := dst.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	err = Recover(ctx, afero.NewOsFs(), []string{
+		"import-archives", "-db", controlPath, "-data-path", data, "-archive-path", root,
+	}, strings.NewReader("yes\n"), &stdout, &stderr, slog.New(slog.DiscardHandler), "")
+	if recoveryExitCode(err) != 1 || !strings.Contains(stdout.String(), "Files commit separately") ||
+		!strings.Contains(stdout.String(), "Monthly totals can change") || strings.Contains(stdout.String(), "✓ Imported") ||
+		!strings.Contains(stderr.String(), "Confirmed commits for 1 of 2 archive files") ||
+		!strings.Contains(stderr.String(), "fresh copy") || !strings.Contains(stderr.String(), "hit_rollups_daily") {
+		t.Fatalf("partial archive import: %v stdout=%q stderr=%q", err, stdout.String(), stderr.String())
+	}
+	saved := database.NewStore(path)
+	if err := saved.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	defer saved.Close()
+	var views int
+	if err := saved.DB().QueryRowContext(ctx, "SELECT pageviews FROM hit_rollups_daily WHERE site_id = ?", site.ID).Scan(&views); err != nil || views != 1 {
+		t.Fatalf("committed views = %d, want 1: %v", views, err)
+	}
+}

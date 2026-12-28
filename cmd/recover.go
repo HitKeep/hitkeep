@@ -139,7 +139,7 @@ Subcommands:
                    history is NOT restored.
   import-archives  Import local retention archive parquet exports back into
                    a tenant database, for example after rebuild-default-tenant.
-                   Idempotent; rows already present are not duplicated.
+                   Use a fresh copy. Files commit separately, even if a later file fails.
 
 Flags for disable-2fa:
   -email string   User email address (required)
@@ -1113,7 +1113,9 @@ func (r recoveryCommand) recoverImportArchives(args []string) error {
 	fmt.Fprintf(r.out, "=============================================\n")
 	fmt.Fprintf(r.out, "Tenant DB: %s\n", tenantPath)
 	fmt.Fprintf(r.out, "Archives:  %d parquet file(s) under %s\n\n", len(files), *archivePath)
-	fmt.Fprintln(r.out, "Existing rows are kept. Rows with missing parents are skipped.")
+	fmt.Fprintln(r.out, "Files commit separately. Rows with missing parents are skipped.")
+	fmt.Fprintln(r.out, "Monthly totals can change when HitKeep recalculates them from the available data.")
+	fmt.Fprintln(r.out, "Keep the original databases and any WAL files. Import into a fresh copy.")
 	fmt.Fprintln(r.out, "Recovery checks GA4 jobs and Search Console mappings against the")
 	fmt.Fprintln(r.out, "control database. Legacy Search Console Web days without a verified")
 	fmt.Fprintln(r.out, "checkpoint are skipped. HitKeep must be stopped.")
@@ -1132,6 +1134,10 @@ func (r recoveryCommand) recoverImportArchives(args []string) error {
 	)
 	if err != nil {
 		fmt.Fprintf(r.errOut, "Error: %v\n", err)
+		if summary.Files > 0 {
+			fmt.Fprintf(r.errOut, "Confirmed commits for %d of %d archive files. Keep this copy offline.\n", summary.Files, len(files))
+			fmt.Fprintln(r.errOut, "Resolve the error and retry the full selection on a fresh copy of the original databases.")
+		}
 		return recoveryExit(1)
 	}
 

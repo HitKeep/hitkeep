@@ -80,7 +80,7 @@ else:
                 commands = [json.loads(line) for line in (case / 'commands.jsonl').read_text().splitlines()]
                 self.assertFalse(any(args[:2] in (['release', 'upload'], ['release', 'edit']) for args in commands), commands)
 
-    def github_fixture(self, draft=False, final_fault=None, newer=False):
+    def github_fixture(self, draft=False, final_fault=None, newer=False, during_pagination=None):
         (self.root / 'release-candidate.json').write_text(json.dumps(self.manifest))
         names = list(candidate.required_files('2.10.0')) + ['release-candidate.json']
         assets = [{'name': name, 'id': index} for index, name in enumerate(names, 1)]
@@ -105,10 +105,14 @@ else:
                 self.assertEqual(args, ('gh', 'release', 'view', 'v2.10.0', '--repo', candidate.REPO, '--json', 'apiUrl'))
                 return json.dumps({'apiUrl': 'https://api.github.com/repos/HitKeep/hitkeep/releases/42'})
             if args[:3] == ('gh', 'api', '--paginate'):
+                if during_pagination:
+                    state.update(during_pagination)
                 return json.dumps([[{'tag_name': 'v3.0.0' if newer else 'v2.9.0', 'draft': False, 'prerelease': False}]])
             writes.append(args)
             if args[:3] == ('gh', 'release', 'edit'):
                 state['draft'] = False
+                if '--notes-file' in args:
+                    state['body'] = Path(args[args.index('--notes-file') + 1]).read_bytes().decode()
             return ''
         return state, writes, patch.multiple(candidate, api=api, json_api=json_api, command=command)
 
@@ -139,6 +143,44 @@ else:
             _, _, fake = self.github_fixture(draft=True, final_fault=fault)
             with self.subTest(fault=fault), fake, self.assertRaises(ValueError):
                 candidate.github(self.manifest, self.root)
+
+    def test_github_undraft_strips_only_the_generated_pr_footer(self):
+        config = Path(__file__).resolve().parents[2] / 'release-please-config.json'
+        footer = json.loads(config.read_text())['pull-request-footer']
+        suffix = f'\n\n---\n{footer}\n\n<!-- codesmith:footer -->'
+        notes = '## Changes\n\n---\n> [!WARNING]\n> Preserve this notice.\n\n**Full Changelog**: /compare/a...b'
+        state, writes, fake = self.github_fixture(draft=True, newer=True)
+        state['body'] = notes + suffix
+        with fake:
+            candidate.github(self.manifest, self.root)
+        self.assertEqual(state['body'], notes)
+        self.assertEqual(len(writes), 1)
+        self.assertIn('--draft=false', writes[0])
+        self.assertIn('--latest=false', writes[0])
+
+        for draft, body in ((False, notes + suffix), (True, notes + suffix + '\nMaintainer update'),
+                            (True, notes + suffix.replace(footer, 'Manual footer')), (True, suffix)):
+            state, writes, fake = self.github_fixture(draft=draft)
+            state['body'] = body
+            with self.subTest(draft=draft, body=body), fake:
+                candidate.github(self.manifest, self.root)
+                self.assertEqual(state['body'], body)
+                self.assertEqual(len(writes), int(draft))
+                if draft:
+                    self.assertNotIn('--notes-file', writes[0])
+
+        state, writes, fake = self.github_fixture(draft=True, during_pagination={'body': 'Maintainer correction'})
+        state['body'] = notes + suffix
+        with fake:
+            candidate.github(self.manifest, self.root)
+        self.assertEqual(state['body'], 'Maintainer correction')
+        self.assertNotIn('--notes-file', writes[0])
+
+        state, writes, fake = self.github_fixture(draft=True, during_pagination={'draft': False})
+        state['body'] = notes + suffix
+        with fake, self.assertRaises(ValueError):
+            candidate.github(self.manifest, self.root)
+        self.assertEqual(writes, [])
 
     def test_github_old_retry_cannot_become_latest(self):
         _, writes, fake = self.github_fixture(draft=True, newer=True)

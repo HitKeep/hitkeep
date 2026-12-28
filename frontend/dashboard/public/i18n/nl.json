@@ -2574,7 +2574,7 @@
                     "registryAction": "Bekijken op npm"
                 },
                 "wordpress": {
-                    "description": "Installeer de plug-in HitKeep Analytics uit de WordPress-plugindirectory en plak deze instantie-URL onder Instellingen → HitKeep. Zonder themabewerking of tagmanager.",
+                    "description": "Installeer HitKeep Analytics in WordPress. Kies onder Instellingen → HitKeep je cloudregio of plak bij zelfhosting deze URL. Na het verbinden kun je een eigen trackingdomein kiezen.",
                     "urlLabel": "URL van de HitKeep-instantie",
                     "urlHint": "Voeg geen /hk.js toe: de plug-in doet dat automatisch.",
                     "directoryAction": "Plug-in ophalen",
