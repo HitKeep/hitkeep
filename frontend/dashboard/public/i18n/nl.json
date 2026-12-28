@@ -844,7 +844,7 @@
         },
         "actions": {
             "removeFile": "Bestand verwijderen",
-            "clearFiles": "Duidelijk",
+            "clearFiles": "Selectie wissen",
             "uploadValidate": "Uploaden en valideren",
             "startImport": "Begin met importeren",
             "newImport": "Nieuwe import",
@@ -4660,7 +4660,7 @@
         },
         "docsAction": "E-commerce instellen",
         "kpis": {
-            "revenue": "Winst",
+            "revenue": "Omzet",
             "orders": "Bestellingen",
             "averageOrderValue": "Gem. bestelwaarde",
             "checkoutConversion": "Bestellingen per gestarte checkout",
@@ -4673,9 +4673,9 @@
             "checkoutScope": "Beide stappen moeten binnen dezelfde sessie, periode en filters vallen. Elke sessie telt één keer mee voor de voltooiing. Een ontbrekende koppeling bewijst geen uitval."
         },
         "chart": {
-            "title": "Inkomsten in de loop van de tijd",
+            "title": "Omzet in de loop van de tijd",
             "description": "Houd de omzet en voltooide aankopen bij voor de actieve periode.",
-            "revenue": "Winst",
+            "revenue": "Omzet",
             "orders": "Bestellingen"
         },
         "filters": {
@@ -4697,23 +4697,23 @@
             "empty": "Er zijn geen aankoopartikelen die overeenkomen met de huidige filters."
         },
         "sources": {
-            "title": "Inkomstenbronnen",
-            "empty": "Er zijn geen inkomstenbronnen die overeenkomen met de huidige filters."
+            "title": "Omzet per bron",
+            "empty": "Geen omzetbronnen gevonden met de huidige filters."
         },
         "columns": {
             "product": "Product",
             "quantity": "Hoeveelheid",
             "orders": "Bestellingen",
-            "revenue": "Winst",
+            "revenue": "Omzet",
             "source": "Bron",
             "campaign": "Campagne",
             "referrer": "Verwijzer"
         },
         "actions": {
             "filterProduct": "Filter",
-            "clearProductFilter": "Duidelijk",
+            "clearProductFilter": "Wissen",
             "filterSource": "Filter",
-            "clearSourceFilter": "Duidelijk"
+            "clearSourceFilter": "Wissen"
         },
         "empty": {
             "title": "Nog geen e-commercegegevens",
