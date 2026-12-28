@@ -532,10 +532,6 @@ func (r *askAIRun) finish(answer string, fallback provider.Usage) askAIGeneratio
 	}
 	generation := askAIGeneration{Usage: usage, EvidenceIDs: evidence, LifecycleEvents: lifecycle, Latency: time.Since(r.started)}
 	answer = truncateUTF8(strings.TrimSpace(answer), askAIMaxAnswerChars)
-	if answer == "" {
-		generation.Err = fmt.Errorf("%w: the model returned no answer", ErrInvalidOutput)
-		return generation
-	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	citations := make([]AskAICitation, 0, len(r.reads))
@@ -546,6 +542,10 @@ func (r *askAIRun) finish(answer string, fallback provider.Usage) askAIGeneratio
 		} else {
 			failures = append(failures, read.citation)
 		}
+	}
+	if answer == "" || (len(r.charts) == 0 && len(r.actions) == 0 && askAIEmptyMarkdown(answer, citations)) {
+		generation.Err = fmt.Errorf("%w: the model returned no answer", ErrInvalidOutput)
+		return generation
 	}
 	generation.Output = AskAIOutput{
 		AnswerMarkdown: answer,

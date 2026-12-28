@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	hitai "hitkeep/ai"
 	"hitkeep/api"
 	"hitkeep/entitlements"
 )
@@ -269,5 +271,41 @@ func TestAskAISelfHostedExcludesCloudDailyQuota(t *testing.T) {
 	}
 	if ai.calls != 2 {
 		t.Fatalf("provider calls: got %d, want 2", ai.calls)
+	}
+}
+
+func TestAskAICloudDailyQuotaIgnoresInvalidOutput(t *testing.T) {
+	for _, route := range []string{"/ask-ai", "/ask-ai/events"} {
+		t.Run(route, func(t *testing.T) {
+			cfg := askAITestConfig()
+			cfg.CloudHosted = true
+			mux, store, siteID, userID, ai := setupAskAIHandlerTestEnv(t, cfg, quotaTestProvider("free"))
+			cookie := askAISessionCookie(t, userID)
+			ai.err = hitai.ErrInvalidOutput
+			ai.runIDOnError = uuid.New()
+			req := newAskAIHTTPTestRequest(t, http.MethodPost, "/api/sites/"+siteID.String()+route, cookie, "")
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if route == "/ask-ai" {
+				if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "invalid response") {
+					t.Fatalf("direct failure: %d %s", rec.Code, rec.Body.String())
+				}
+			} else {
+				body := rec.Body.String()
+				if rec.Code != http.StatusOK || !strings.Contains(body, "event: error") || strings.Contains(body, "event: final") ||
+					!strings.Contains(body, `"status":"invalid_output"`) || !strings.Contains(body, `"message_key":"askAi.errors.request"`) {
+					t.Fatalf("stream failure: %d %s", rec.Code, body)
+				}
+			}
+			audit := requireInstanceAuditEntry(t, store, askAIAuditActionResponded)
+			if audit.Outcome != "failure" || !strings.Contains(audit.Details, "status=invalid_output") {
+				t.Fatalf("expected invalid response audit: %+v", audit)
+			}
+			assertAskAIAuditMetadataRunID(t, requireInstanceAuditMetadataJSON(t, store, askAIAuditActionResponded), ai.runIDOnError)
+			ai.err = nil
+			if got := requestAskAI(t, mux, siteID, cookie, "").Code; got != http.StatusOK {
+				t.Fatalf("invalid answer used the daily allowance: %d", got)
+			}
+		})
 	}
 }

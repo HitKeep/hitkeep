@@ -3,6 +3,7 @@ package ai
 import (
 	"cmp"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -254,4 +255,48 @@ func chartValue(path string, row map[string]json.RawMessage, key string, measure
 		return string(raw), true
 	}
 	return "", false
+}
+
+var (
+	askAISourceMarker = regexp.MustCompile(`(?i)[*_~]*\[source:[^\]\n]+\][*_~]*`)
+	askAIBlockPrefix  = regexp.MustCompile(`^(?:> ?|(?:#{1,6}|[-+*]|[0-9]{1,9}[.)])(?:[ \t]+|$))+`)
+	askAIDivider      = regexp.MustCompile(`^(?:-{3,}|\*{3,}|_{3,})$`)
+)
+
+// The drawer removes successful source markers, even in lists, headings
+// and quotes. Check for empty content without rewriting the answer.
+func askAIEmptyMarkdown(answer string, citations []AskAICitation) bool {
+	known := make(map[string]bool, len(citations))
+	for _, citation := range citations {
+		known[citation.ToolCallID] = true
+	}
+	for line := range strings.SplitSeq(answer, "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t") {
+			return false // Indented code retains markers.
+		}
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "#") && strings.HasSuffix(strings.TrimRight(line, "#"), " ") {
+			line = strings.TrimRight(line, "#")
+		}
+		line = askAIBlockPrefix.ReplaceAllString(line, "")
+		if askAIDivider.MatchString(line) {
+			continue
+		}
+		line = askAISourceMarker.ReplaceAllStringFunc(line, func(token string) string {
+			marker := strings.Trim(token, "*_~")
+			left, right, _ := strings.Cut(token, marker)
+			_, id, _ := strings.Cut(marker[:len(marker)-1], ":")
+			if left == right && known[strings.TrimSpace(id)] {
+				return ""
+			}
+			return token
+		})
+		if strings.TrimSpace(line) != "" {
+			return false
+		}
+	}
+	return true
 }

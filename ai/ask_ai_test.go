@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -415,5 +416,93 @@ func TestAskAIChartDoesNotGuessBetweenFilters(t *testing.T) {
 	out := run.finish("Pages", provider.Usage{}).Output
 	if len(out.Charts) != 1 || out.Charts[0].SourceID != out.Citations[1].ToolCallID {
 		t.Fatal("expected only the German report, even after an equivalent retry")
+	}
+}
+
+func TestAskAICitationOnlyAnswer(t *testing.T) {
+	const name = "hitkeep_get_breakdown"
+	const marker = "[Source: " + name + "]"
+	run := newAskAIRun(Config{}, AskAIRequest{SiteID: uuid.New(), Tools: []goaisdk.Tool{{Name: name}}}, nil, func() {})
+	addChartRead(run, name, "first", `[{"pageviews":0}]`, nil)
+	addChartRead(run, name, "second", `[{"pageviews":2}]`, nil)
+	addChartRead(run, name, "third", "", context.DeadlineExceeded)
+
+	for _, text := range []string{"", "   ", "---", "##", marker, "- " + marker, "> " + marker, "## " + marker,
+		"**" + marker + "**", "### " + marker + " ###", "1. " + marker + "\n2. [source:" + name + ":2 ]", marker + " " + marker} {
+		got := run.finish(text, provider.Usage{})
+		if !errors.Is(got.Err, ErrInvalidOutput) || got.Output.AnswerMarkdown != "" {
+			t.Errorf("accepted empty response %q", text)
+		}
+	}
+	for _, text := range []string{"0 " + marker, "`" + marker + "`", "```\n" + marker + "\n```",
+		"0", marker + "\n\n    " + marker, "[Source: unknown]", "[Source: " + name + ":3]", marker + "\n\n0 visits"} {
+		got := run.finish(text, provider.Usage{})
+		if got.Err != nil || got.Output.AnswerMarkdown != text {
+			t.Errorf("changed visible answer %q: %v", text, got.Err)
+		}
+	}
+
+	tools := run.outputTools()
+	chart, action := tools[0], tools[1]
+	if _, err := chart.Execute(t.Context(), []byte(`{"type":"table","title":"Views","columns":["pageviews"],"rows":[["0"]]}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := run.finish(marker, provider.Usage{}); got.Err != nil || len(got.Output.Charts) != 1 {
+		t.Fatal("lost a validated chart")
+	}
+	run.charts = nil
+	if _, err := action.Execute(t.Context(), []byte(`{"type":"navigate","label":"Events","target":"/events"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := run.finish(marker, provider.Usage{}); got.Err != nil || len(got.Output.Actions) != 1 {
+		t.Fatal("lost a validated action")
+	}
+	if !errors.Is(run.finish(" ", provider.Usage{}).Err, ErrInvalidOutput) {
+		t.Fatal("blank provider text must still fail")
+	}
+}
+
+func TestAskAICitationOnlyFailsBeforeRecordingSuccess(t *testing.T) {
+	const tool = "hitkeep_get_site_overview"
+	const marker = "[Source: " + tool + "]"
+	overview := goaisdk.NewTool(tool, "overview", func(context.Context, struct{}) (string, error) {
+		return `{"evidence_id":"hitkeep_get_site_overview","data":{}}`, nil
+	})
+	for _, mode := range []string{"direct", "stream"} {
+		t.Run(mode, func(t *testing.T) {
+			recorder := &recordingRecorder{}
+			service := &Service{
+				conf:     Config{Enabled: true, Provider: "openai", Model: "gpt-test", Timeout: 5 * time.Second},
+				recorder: recorder,
+				model: &fakeLanguageModel{id: "gpt-test", streamFn: func(context.Context, provider.GenerateParams) (*provider.StreamResult, error) {
+					return providerStreamFromChunks(
+						provider.StreamChunk{Type: provider.ChunkText, Text: "[Source: "},
+						provider.StreamChunk{Type: provider.ChunkText, Text: tool + "]"},
+						provider.StreamChunk{Type: provider.ChunkFinish, FinishReason: provider.FinishStop, Usage: provider.Usage{InputTokens: 6, OutputTokens: 4}},
+					), nil
+				}},
+			}
+			req := AskAIRequest{SiteID: uuid.New(), Query: "Visits?", Tools: []goaisdk.Tool{overview}, Snapshot: map[string]string{tool: "{}"}}
+			var result AskAIResult
+			var err error
+			if mode == "direct" {
+				result, err = service.GenerateAskAI(t.Context(), req)
+			} else {
+				var draft strings.Builder
+				result, err = service.StreamAskAI(t.Context(), req, func(delta AskAIStreamDelta) error {
+					draft.WriteString(delta.TextDelta)
+					return nil
+				})
+				if draft.String() != marker {
+					t.Fatalf("unexpected draft: %q", draft.String())
+				}
+			}
+			record := requireOneRecordedRun(t, recorder)
+			if !errors.Is(err, ErrInvalidOutput) || result.RunID == uuid.Nil || record.ID != result.RunID ||
+				record.Status != "failure" || record.ErrorCategory != "invalid_output" || record.OutputJSON != "{}" ||
+				result.Usage.TotalTokens != 10 || result.Output.AnswerMarkdown != "" {
+				t.Fatalf("expected invalid output, failure audit and retained usage, got %v, %q, %+v", err, record.Status, result.Usage)
+			}
+		})
 	}
 }
