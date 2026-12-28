@@ -48,6 +48,13 @@ func testQRCodeLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
 
+func newQRTestContext(t *testing.T, store *database.Store) *shared.Context {
+	t.Helper()
+	tenants := database.NewTenantStoreManager(store, t.TempDir(), database.WithTenantDataPlane(false))
+	t.Cleanup(func() { _ = tenants.Close() })
+	return &shared.Context{Store: store, TenantStores: tenants, Config: &config.Config{}}
+}
+
 func TestRecordOpenBestEffortDropsPathAndUserAgentExclusions(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -82,7 +89,9 @@ func TestRecordOpenBestEffortDropsPathAndUserAgentExclusions(t *testing.T) {
 			if err := filter.Refresh(ctx); err != nil {
 				t.Fatalf("refresh traffic exclusions: %v", err)
 			}
-			h := &handler{ctx: &shared.Context{Store: store, Config: &config.Config{}, IPFilter: filter}}
+			app := newQRTestContext(t, store)
+			app.IPFilter = filter
+			h := &handler{ctx: app}
 			req := httptest.NewRequest("GET", "/q/token", nil)
 			req.RemoteAddr = "198.51.100.22:1234"
 			req.Header.Set("User-Agent", test.userAgent)
@@ -94,6 +103,18 @@ func TestRecordOpenBestEffortDropsPathAndUserAgentExclusions(t *testing.T) {
 			}
 			if count != 0 {
 				t.Fatalf("expected exclusion to suppress QR open, got %d", count)
+			}
+
+			// Prove that the same store records an allowed destination.
+			qr.DestinationURL = "https://example.com/public"
+			req.Header.Set("User-Agent", "Mozilla/5.0")
+			req.Header.Set("Referer", "https://example.com/admin/users?view=profile#section")
+			h.recordOpenBestEffort(ctx, req, qr)
+			var source string
+			err = store.DB().QueryRowContext(ctx,
+				"SELECT referrer FROM qr_code_opens WHERE site_id = ? AND qr_code_id = ?", site.ID, qr.ID).Scan(&source)
+			if err != nil || source != "https://example.com" {
+				t.Fatalf("allowed open source = %q, err = %v", source, err)
 			}
 		})
 	}

@@ -14,8 +14,6 @@ import (
 
 	"hitkeep/api"
 	"hitkeep/auth"
-	"hitkeep/config"
-	"hitkeep/server/shared"
 	"hitkeep/takeout"
 	"hitkeep/testutil/testdb"
 )
@@ -39,7 +37,8 @@ func TestQRCodeTakeoutPrivateAndShared(t *testing.T) {
 		t.Fatal(err)
 	}
 	session := uuid.New()
-	if err := store.CreateHit(ctx, &api.Hit{SiteID: site.ID, SessionID: session, PageID: uuid.New(), QRCodeID: &qr.ID, Timestamp: time.Now(), Path: "/offer"}); err != nil {
+	const landingSource = "https://landing.example.test/page"
+	if err := store.CreateHit(ctx, &api.Hit{SiteID: site.ID, SessionID: session, PageID: uuid.New(), QRCodeID: &qr.ID, Timestamp: time.Now(), Path: "/offer", Referrer: new(landingSource)}); err != nil {
 		t.Fatal(err)
 	}
 	link, token, err := store.CreateQRCodeShareLink(ctx, site.ID, qr.ID, owner)
@@ -57,7 +56,40 @@ func TestQRCodeTakeoutPrivateAndShared(t *testing.T) {
 
 	dir := t.TempDir()
 	mux := http.NewServeMux()
-	Register(mux, &shared.Context{Store: store, Config: &config.Config{}, Takeout: takeout.NewTakeoutService(store, dir)})
+	app := newQRTestContext(t, store)
+	app.Takeout = takeout.NewTakeoutService(store, dir)
+	Register(mux, app)
+	for _, tc := range []struct{ referrer, optOut string }{
+		{"https://reader@Docs.Example.test:8443/source-detail?campaign=source-query#source-fragment", ""},
+		{"about:blank", ""},
+		{"https://example.test:80000/invalid", ""},
+		{"", ""},
+		{"https://example.test/", "DNT"},
+		{"https://example.test/", "Sec-GPC"},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/q/"+redirect, nil)
+		if tc.referrer != "" {
+			req.Header.Set("Referer", tc.referrer)
+		}
+		if tc.optOut != "" {
+			req.Header.Set(tc.optOut, "1")
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusFound || rec.Header().Get("Location") != qr.DestinationURL+"?hk_qr="+qr.ID.String() {
+			t.Fatal("unexpected QR redirect")
+		}
+	}
+	const origin = "https://docs.example.test:8443"
+	var opens, sources int
+	var source string
+	err = store.DB().QueryRowContext(ctx,
+		"SELECT count(*), count(referrer), min(referrer) FROM qr_code_opens WHERE site_id = ? AND qr_code_id = ?",
+		site.ID, qr.ID).Scan(&opens, &sources, &source)
+	if err != nil || opens != 4 || sources != 1 || source != origin {
+		t.Fatalf("QR opens = %d, sources = %d, source = %q, err = %v", opens, sources, source, err)
+	}
+
 	private := "/api/sites/" + site.ID.String() + "/qr-codes/" + qr.ID.String() + "/takeout"
 	sharedSite := "/api/share/" + siteToken + strings.TrimPrefix(private, "/api")
 	sharedQR := "/api/qr-share/" + token + "/qr-code/takeout"
@@ -98,10 +130,13 @@ func TestQRCodeTakeoutPrivateAndShared(t *testing.T) {
 		}
 		reader.Close()
 		csv := string(raw)
-		if !strings.Contains(csv, "'=campaign") || !strings.Contains(csv, "/offer") {
+		if !strings.Contains(csv, "'=campaign") || !strings.Contains(csv, "/offer") || !strings.Contains(csv, landingSource) {
 			t.Fatal("QR export missing protected campaign or hit")
 		}
-		forbidden := []string{"excluded", "token", "created_by", owner.String(), redirect, qr.TokenHint, token, link.TokenHint, siteToken}
+		if strings.Count(csv, "qr_code_open") != 4 || !strings.Contains(csv, origin) {
+			t.Fatalf("QR download %d missing opens or source origin", i)
+		}
+		forbidden := []string{"reader@", "source-detail", "source-query", "source-fragment", "excluded", "token", "created_by", owner.String(), redirect, qr.TokenHint, token, link.TokenHint, siteToken}
 		if path != private {
 			forbidden = append(forbidden, "qr_code_share_link", "session_id", "site_id", "qr_code_id", site.ID.String(), session.String(), qr.ID.String())
 		}

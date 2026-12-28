@@ -840,7 +840,7 @@ func (h *handler) recordOpenBestEffort(ctx context.Context, r *http.Request, qr 
 		SiteID:      qr.SiteID,
 		QRCodeID:    qr.ID,
 		Timestamp:   time.Now().UTC(),
-		Referrer:    referrer,
+		Referrer:    api.ReportedReferrerOrigin(referrer),
 		UserAgent:   stringPtrIfNotEmpty(r.UserAgent()),
 		CountryCode: stringPtrIfNotEmpty(countryCode),
 		Region:      stringPtrIfNotEmpty(metadata.Region),
