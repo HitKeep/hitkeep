@@ -61,17 +61,22 @@ func loadTrafficAlertSites(ctx context.Context, m *database.TenantStoreManager) 
 	return sites, nil
 }
 
-// Recheck the current creator, team membership and address immediately before mailing.
-func trafficAlertRecipient(ctx context.Context, control *database.Store, s trafficAlertSite) (email, locale string, err error) {
+// Recheck the rule and creator after webhook enqueue and immediately before mailing.
+func trafficAlertRecipient(ctx context.Context, control *database.Store, s trafficAlertSite, kind string) (email, locale string, err error) {
 	err = control.DB().QueryRowContext(ctx, `
 		SELECT u.email, coalesce(p.default_locale, 'en')
 		FROM sites s JOIN site_tenants st ON st.site_id=s.id
+		JOIN site_alert_rules r ON r.site_id=s.id
 		JOIN tenant_members tm ON tm.tenant_id=st.tenant_id AND tm.user_id=s.user_id
 		JOIN users u ON u.id=tm.user_id
 		LEFT JOIN user_preferences p ON p.user_id=u.id
 		WHERE s.id=? AND st.tenant_id=?
+		  AND r.enabled AND r.notify_email
+		  AND CASE ? WHEN 'spike' THEN r.spike_enabled
+		             WHEN 'drop' THEN r.drop_enabled
+		             WHEN 'outage' THEN r.outage_enabled ELSE false END
 		  AND NOT EXISTS (SELECT 1 FROM tenant_archives a WHERE a.tenant_id=st.tenant_id)
-	`, s.site, s.team).Scan(&email, &locale)
+	`, s.site, s.team, kind).Scan(&email, &locale)
 	return
 }
 
@@ -117,7 +122,9 @@ func sendTrafficAlert(ctx context.Context, m *database.TenantStoreManager, mail 
 	var id uuid.UUID
 	events := map[string]string{"spike": webhooks.EventTrafficSpike, "drop": webhooks.EventTrafficDrop, "outage": webhooks.EventTrackingOutage}
 	// On rollback this worker cannot retry just the missing channel.
-	// Project null outcomes on the original schema without upgrading it.
+	// Scan consecutive old attempts until a completed or channel-aware result.
+	// Before the new worker records anything, an interrupted email or mixed
+	// failure may already have reached SMTP. A prior job can belong to any attempt.
 	err = control.DB().QueryRowContext(ctx, `
 		WITH history AS (
 			SELECT * FROM site_alert_incidents WHERE site_id=$1 AND kind=$2
@@ -131,13 +138,21 @@ func sendTrafficAlert(ctx context.Context, m *database.TenantStoreManager, mail 
 				(kind='spike' AND resolved_at IS NULL AND notified_at IS NOT NULL)
 		) AND NOT EXISTS (
 			SELECT 1 FROM (
-				SELECT * FROM history WHERE resolved_at IS NULL ORDER BY created_at DESC LIMIT 1
+				SELECT * FROM history WHERE resolved_at IS NULL
+				WINDOW newest AS (ORDER BY created_at DESC)
+				QUALIFY row_number() OVER newest = 1 OR count(*) FILTER (
+					WHERE status NOT IN ('delivery_failed', 'pending') OR notified_at IS NOT NULL
+					   OR email_status IS NOT NULL OR webhook_status IS NOT NULL
+				) OVER newest = 0
 			) previous
 			WHERE notified_at IS NULL AND (
 				email_status IN ('accepted','pending') OR webhook_status IN ('queued','pending')
+				OR (email_status IS NULL AND webhook_status IS NULL AND NOT EXISTS (
+					SELECT 1 FROM site_alert_rules r
+					WHERE r.site_id=$1 AND r.updated_at<=previous.created_at
+					  AND (NOT r.notify_email OR (previous.status='delivery_failed' AND NOT r.notify_webhook))
+				))
 				OR (webhook_status IS NULL AND EXISTS (
-					SELECT 1 FROM migrations WHERE migration='2026_12_26_000000_add_traffic_alert_outcomes.sql'
-				) AND EXISTS (
 					SELECT 1 FROM webhook_deliveries d
 					WHERE d.event_id=previous.id AND d.site_id=$1 AND d.event_type=$8
 				))
@@ -168,7 +183,10 @@ func sendTrafficAlert(ctx context.Context, m *database.TenantStoreManager, mail 
 		if warning.Status == "spike" && mail != nil {
 			addSpikeContext(ctx, store, s.site, &alert)
 		}
-		email, locale, err := trafficAlertRecipient(ctx, control, s)
+		email, locale, err := trafficAlertRecipient(ctx, control, s, warning.Status)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if err != nil {
 			deliveryErr = errors.Join(deliveryErr, err)
 		} else if mail == nil {
