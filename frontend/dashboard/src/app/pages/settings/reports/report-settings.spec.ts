@@ -443,15 +443,15 @@ describe('ReportSettings', () => {
         const recipient = report.recipients[2]!;
         recipient.status = 'opted_out';
         recipient.opted_out_at = '2026-07-19T00:00:00Z';
-        const resend = () => component.reportActions(report).find((action) => action.icon === 'pi pi-refresh' && action.label?.includes(recipient.email));
-        expect(resend()?.label).toBe('Resend invitation · second@example.test (Opted out)');
+        const resend = () => component.reportActions(report).find((action) => action['icon'] === 'pi pi-refresh' && action['label']?.includes(recipient.email));
+        expect(resend()?.['label']).toBe('Resend invitation · second@example.test (Opted out)');
         mailStatus.set({ mail_delivery: { available: false } });
-        expect(resend()?.disabled).toBe(true);
+        expect(resend()?.['disabled']).toBe(true);
         component.resendConfirmation(report, recipient);
         expect(serviceMock.resendConfirmation).not.toHaveBeenCalled();
 
         mailStatus.set({ mail_delivery: { available: true } });
-        expect(resend()?.disabled).toBe(false);
+        expect(resend()?.['disabled']).toBe(false);
         serviceMock.load.mockClear();
         component.resendConfirmation(report, recipient);
         expect(serviceMock.resendConfirmation).toHaveBeenCalledExactlyOnceWith(report.id, recipient.id, report.updated_at);
