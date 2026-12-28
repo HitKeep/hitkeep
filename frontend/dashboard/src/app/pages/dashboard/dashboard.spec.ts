@@ -12,6 +12,7 @@ import { vi } from 'vitest';
 
 import { Dashboard } from '@pages/dashboard/dashboard';
 import { SiteService } from '@features/sites/services/site.service';
+import { MetricCardGroup } from '@features/analytics/components/metric-card-group';
 import { StatsService } from '@features/analytics/services/stats.service';
 import { AnalyticsService } from '@core/services/analytics.service';
 import { formatCompactComparisonPeriod } from '@core/analytics/comparison-period';
@@ -29,6 +30,7 @@ import { resolveDateRange } from '@components/range-toolbar/range-options';
 import { TakeoutDownloadService } from '@services/takeout-download.service';
 import { AccessService } from '@services/access.service';
 import type { SiteStats } from '@models/analytics.types';
+import { aiActivityStat, emptyAIActivityReport } from '@testing/empty-ai-activity-report';
 import { emptySiteStats } from '@testing/empty-site-stats';
 import en from '../../../../public/i18n/en.json';
 
@@ -1089,6 +1091,54 @@ describe('Dashboard', () => {
             expect(counts()).toEqual([4, 3, 4, 2]);
         } finally {
             vi.useRealTimers();
+        }
+    });
+
+    it('exports the loaded dates when AI and page cards refresh independently across midnight', async () => {
+        vi.useFakeTimers();
+        try {
+            const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:cards');
+            vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+            vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+            vi.setSystemTime(new Date(2026, 5, 30, 23, 59));
+            TestBed.inject(ReportRangePreferencesService).initialize(undefined, 'today');
+            initialOnboarding.flush({ complete: true, steps: [] });
+            const pending = new Subject<SiteStats>();
+            const stats = vi
+                .mocked(TestBed.inject(StatsService).fetchStats)
+                .mockReturnValueOnce(of(emptySiteStats({ total_pageviews: 5, top_pages: [{ name: '/before', value: 5 }] })))
+                .mockReturnValueOnce(pending);
+            const ai = vi.mocked(TestBed.inject(AnalyticsService).getAIActivity).mockReturnValue(of(emptyAIActivityReport({ top_sources: [aiActivityStat('Claude', 2, 0)] })));
+            startTrackingSite();
+            const group = fixture.debugElement.query(By.directive(MetricCardGroup)).injector.get(MetricCardGroup);
+            const row = async (tab: string, id: string) => {
+                const panel = group.tabs().find((item) => item.id === tab)!;
+                group['setActiveCard'](tab, id);
+                create.mockClear();
+                await group['exportCard'](group['activeCard'](panel)!, 'csv');
+                return (await (create.mock.calls.at(-1)![0] as Blob).text()).split('\r\n')[1];
+            };
+            const [, from, to] = stats.mock.calls[0];
+            vi.setSystemTime(new Date(2026, 6, 1, 0, 1));
+            realtimeEvents.next({ type: 'analytics.changed', site_id: 'site-1', kinds: ['ai_fetch'], changed_at: '', bucket_start: '', counts: {} });
+            await vi.advanceTimersByTimeAsync(1000);
+            fixture.detectChanges();
+            const [, aiFrom, aiTo] = ai.mock.lastCall!;
+            expect(aiFrom).not.toBe(from);
+            expect(stats).toHaveBeenCalledTimes(1);
+            expect(await row('ai', 'ai-sources')).toContain(`"${aiFrom}","${aiTo}","Claude"`);
+            realtimeEvents.next({ type: 'analytics.changed', site_id: 'site-1', kinds: ['events'], changed_at: '', bucket_start: '', counts: {} });
+            await vi.advanceTimersByTimeAsync(1000);
+            fixture.detectChanges();
+            expect(pending.observed).toBe(true);
+            expect(await row('content', 'top-pages')).toContain(`"${from}","${to}","/before"`);
+            pending.next(emptySiteStats());
+            pending.complete();
+            fixture.detectChanges();
+            expect(await row('ai', 'ai-sources')).toContain(`"${aiFrom}","${aiTo}","Claude"`);
+        } finally {
+            vi.useRealTimers();
+            vi.restoreAllMocks();
         }
     });
 

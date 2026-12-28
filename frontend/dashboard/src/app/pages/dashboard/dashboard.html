@@ -167,6 +167,7 @@
         class="mb-4"
         layoutKey="dashboard"
         [tabs]="metricCardTabs()"
+        [exportContext]="{ from: seriesRange()?.from, to: seriesRange()?.to }"
         [breakdownRequest]="breakdownRequest()"
         [filterChips]="filterChips()"
         [scopeChips]="scopeChips()"

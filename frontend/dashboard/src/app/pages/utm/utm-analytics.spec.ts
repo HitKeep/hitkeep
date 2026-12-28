@@ -9,6 +9,7 @@ import { of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { SeriesChart } from '@features/analytics/components/series-chart';
+import { MetricCardGroup } from '@features/analytics/components/metric-card-group';
 import { StatsService } from '@features/analytics/services/stats.service';
 import { RealtimeService, type RealtimeEvent } from '@services/realtime.service';
 import { SiteService } from '@features/sites/services/site.service';
@@ -173,6 +174,7 @@ describe('UtmAnalytics', () => {
         vi.useFakeTimers();
         try {
             const pending = new Subject<SiteStats>();
+            const loaded = fixture.componentInstance['seriesRange']();
             statsServiceStub.fetchStats.mockClear().mockReturnValueOnce(pending);
             for (let tick = 0; tick < 35; tick++) {
                 events.next({ type: 'analytics.changed', site_id: 'site-1', kinds: ['hits'], counts: { hits: 1 }, changed_at: '', bucket_start: '' });
@@ -181,6 +183,8 @@ describe('UtmAnalytics', () => {
             }
             expect(statsServiceStub.fetchStats).toHaveBeenCalledTimes(1);
             expect(pending.observed).toBe(true);
+            const group = fixture.debugElement.query(By.directive(MetricCardGroup)).injector.get(MetricCardGroup);
+            expect(group.exportContext()).toEqual(loaded);
             pending.next(stats);
             pending.complete();
             fixture.detectChanges();

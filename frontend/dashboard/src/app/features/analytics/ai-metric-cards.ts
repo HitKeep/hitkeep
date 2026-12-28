@@ -16,9 +16,11 @@ export function buildAIMetricCardTabs(
     activity: AIActivityReport | null,
     statsLoading: boolean,
     activityLoading: boolean,
-    activeValueFor: (type: AIMetricFilterType) => string | null
+    activeValueFor: (type: AIMetricFilterType) => string | null,
+    activityRange?: MetricCardConfig['exportContext']
 ): MetricCardGroupTab<AIMetricFilterType>[] {
-    const filterProps = (type: AIMetricFilterType): Pick<MetricCardConfig<AIMetricFilterType>, 'activeValue' | 'filterType' | 'dimension' | 'breakdownTotal'> => ({
+    const filterProps = (type: AIMetricFilterType): Pick<MetricCardConfig<AIMetricFilterType>, 'activeValue' | 'filterType' | 'dimension' | 'breakdownTotal' | 'exportContext'> => ({
+        exportContext: activity ? activityRange : undefined,
         breakdownTotal: stats?.total_pageviews,
         dimension: type,
         activeValue: activeValueFor(type),

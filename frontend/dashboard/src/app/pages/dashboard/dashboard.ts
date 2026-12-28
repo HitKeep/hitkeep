@@ -155,6 +155,7 @@ export class Dashboard {
         this.activeLanguage();
         return this.channels.hasValue() ? this.channels.value().items.map(({ name, visitors }) => ({ key: name, name: this.transloco.translate(`common.channels.${name}`), value: visitors })) : [];
     });
+    private readonly aiExportRange = signal<{ from: string; to: string } | undefined>(undefined);
     private aiActivityQuery = injectAIActivityQuery();
     private validationRequestKey: string | null = null;
     private validationAfterResultSequence = 0;
@@ -376,7 +377,7 @@ export class Dashboard {
                           }
                       ]
                   },
-                  ...buildAIMetricCardTabs(this.transloco, stats, this.aiActivity(), loading, this.isAIActivityLoading(), (type) => this.activeFilterValue(type)),
+                  ...buildAIMetricCardTabs(this.transloco, stats, this.aiActivity(), loading, this.isAIActivityLoading(), (type) => this.activeFilterValue(type), this.aiExportRange()),
                   {
                       id: 'audience',
                       label: this.transloco.translate('common.metricGroups.audience'),
@@ -1140,7 +1141,8 @@ export class Dashboard {
 
     private loadAIActivity(request: DashboardReportRequest, mode: AIActivityQueryMode = 'blocking') {
         const effectiveMode: AIActivityQueryMode = mode === 'background' && this.aiActivity() && !this.isAIActivityLoading() ? 'background' : 'blocking';
-        this.aiActivityQuery.load(this.analyticsParams(request), effectiveMode);
+        const params = this.analyticsParams(request);
+        this.aiActivityQuery.load({ ...params, onSuccess: () => this.aiExportRange.set({ from: params.from, to: params.to }) }, effectiveMode);
     }
 
     private analyticsParams(request: DashboardReportRequest) {
