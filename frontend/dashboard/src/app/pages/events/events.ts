@@ -116,6 +116,9 @@ export class Events {
     protected eventSeries = signal<EventSeriesPoint[]>([]);
     protected comparisonEventSeries = signal<EventSeriesPoint[]>([]);
     protected audience = signal<EventAudience | null>(null);
+    // The chart, audience and property breakdown can each finish for a different window.
+    protected readonly audienceExportContext = signal<Record<string, string>>({});
+    private readonly breakdownExportContext = signal<Record<string, string>>({});
     protected readonly routeFilters = injectRouteFilters();
     protected readonly audienceDimFilters = this.routeFilters.rules;
 
@@ -237,6 +240,7 @@ export class Events {
                 title: this.transloco.translate('events.breakdown.title'),
                 icon: 'pi-list',
                 data: this.breakdown(),
+                exportContext: this.breakdownExportContext(),
                 isLoading: this.isLoadingBreakdown(),
                 isRowClickable: true,
                 activeValue: this.selectedPropertyValue(),
@@ -562,7 +566,10 @@ export class Events {
                 catchError(() => EMPTY),
                 finalize(() => this.isLoadingBreakdown.set(false))
             )
-            .subscribe((data) => this.breakdown.set(data));
+            .subscribe((data) => {
+                this.breakdown.set(data);
+                this.breakdownExportContext.set({ event_name: eventName, from, to });
+            });
     }
 
     protected retryNames(): void {
@@ -618,7 +625,10 @@ export class Events {
             .getEventAudience(siteId, from, to, eventName, propertyKey, propertyValue, filters)
             .pipe(finalize(() => this.isLoadingAudience.set(false)))
             .subscribe({
-                next: (data) => this.audience.set(data),
+                next: (data) => {
+                    this.audience.set(data);
+                    this.audienceExportContext.set({ event_name: eventName, from, to });
+                },
                 error: () => this.audience.set(null)
             });
     }

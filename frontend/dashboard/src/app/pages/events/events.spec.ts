@@ -12,6 +12,7 @@ import { EMPTY, of, Subject, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { Events } from '@pages/events/events';
+import { MetricCardGroup } from '@features/analytics/components/metric-card-group';
 import { AnalyticsService } from '@core/services/analytics.service';
 import { ShareService } from '@services/share.service';
 import { SiteService } from '@features/sites/services/site.service';
@@ -504,6 +505,45 @@ describe('Events', () => {
         expect(fixture.nativeElement.querySelector('app-animated-number')).not.toBeNull();
         const flow = fixture.debugElement.query(By.directive(NumberFlowComponent)).componentInstance as NumberFlowComponent;
         expect(flow.value()).toBe(12);
+    });
+
+    it('exports each metric card with the dates that supplied its rows when the chart retains an earlier period', async () => {
+        const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:events');
+        vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+        const range = component['reportRange'];
+        range.initialize(undefined, null, '2026-05-01T00:00:00Z', '2026-05-01T23:59:59Z');
+        component['selectEvent']('newsletter_signup');
+        component['selectedPropertyKey'].set('target_host');
+        TestBed.tick();
+        const previous = component['seriesRange']()!;
+        const from = '2026-06-01T00:00:00.000Z';
+        const to = '2026-06-01T12:00:00.000Z';
+        vi.spyOn(analyticsServiceStub, 'getEventTimeseries').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
+        range.initialize(undefined, null, from, to);
+        TestBed.tick();
+        expect(previous.from).toBe('2026-05-01T00:00:00.000Z');
+        expect(component['seriesRange']()).toEqual(previous);
+        const group = fixture.debugElement.query(By.directive(MetricCardGroup)).injector.get(MetricCardGroup);
+        expect(group.fullExport()).toBeUndefined();
+        const row = async (id: string, format: 'csv' | 'tsv') => {
+            const card = group
+                .tabs()
+                .flatMap((tab) => tab.cards)
+                .find((item) => item.id === id)!;
+            await group['exportCard'](card, format);
+            const blob = create.mock.calls.at(-1)![0] as Blob;
+            return (await blob.text()).split('\r\n')[1];
+        };
+        expect(await row('top-pages', 'csv')).toContain(`"newsletter_signup","${from}","${to}","/pricing"`);
+
+        // A value filter refreshes the audience, not the property breakdown.
+        const later = '2026-06-01T12:05:00.000Z';
+        vi.spyOn(range, 'currentDateRange').mockReturnValue({ from, to: later });
+        component['togglePropertyValueFilter']('external.example.com');
+        TestBed.tick();
+        expect(await row('property-breakdown', 'tsv')).toContain(`"newsletter_signup"\t"${from}"\t"${to}"\t"external.example.com"`);
+        expect(await row('top-pages', 'csv')).toContain(`"newsletter_signup","${from}","${later}","/pricing"`);
     });
 
     it('uses the selected event, property, filters and exact time range for native exports only outside share mode', async () => {
