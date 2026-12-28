@@ -868,7 +868,7 @@
             "events": "Events"
         },
         "events": {
-            "title": "Evenementverslaggeving",
+            "title": "Eventdekking",
             "total": "Events",
             "names": "Namen",
             "properties": "Eigenschappen"
@@ -880,19 +880,19 @@
             "unattributedEvents": "Niet-toegeschreven gebeurtenissen"
         },
         "dimensions": {
-            "title": "Afmetingen van event",
+            "title": "Eventdimensies",
             "available": "Beschikbaar",
             "unavailable": "Niet beschikbaar"
         },
         "overlap": {
-            "title": "Native gegevens overlappen elkaar",
+            "title": "Overlap met bestaande HitKeep-gegevens",
             "description": "Geïmporteerde {{rows}}-rijen overlappen bestaande HitKeep-gegevens en worden overgeslagen."
         },
         "warnings": {
             "title": "Waarschuwingen"
         },
         "history": {
-            "title": "Geschiedenis importeren",
+            "title": "Importgeschiedenis",
             "empty": "Nog geen import.",
             "importer": "Importeur",
             "status": "Status",
@@ -905,7 +905,7 @@
             "validated": "Gevalideerd",
             "validation_failed": "Validatie mislukt",
             "queued": "In de wachtrij",
-            "running": "Rennen",
+            "running": "Bezig",
             "completed": "Voltooid",
             "failed": "Mislukt",
             "deleted": "Verwijderd"
@@ -1233,7 +1233,7 @@
             "lastMonthShort": "Vorige maand",
             "thisYear": "Dit jaar",
             "thisYearShort": "Dit jaar",
-            "lastYear": "Vorig jaar",
+            "lastYear": "Afgelopen 12 maanden",
             "lastYearShort": "1j",
             "allRanges": "Alle perioden",
             "searchRanges": "Perioden zoeken",
@@ -1356,7 +1356,7 @@
             "trendLine": "Bezoekerstrend"
         },
         "kpis": {
-            "liveVisitors": "Levende bezoekers",
+            "liveVisitors": "Live bezoekers",
             "pageviews": "Paginaweergaven",
             "uniqueSessions": "Unieke sessies",
             "bounceRate": "Bouncepercentage",
@@ -1570,11 +1570,11 @@
             "workspaceDescription": "Inzendingen en voltooiingen door de tijd voor het geselecteerde rapportonderwerp.",
             "addFilterPlaceholder": "Trechterfilter toevoegen",
             "emptyTitle": "Nog geen trechteractiviteit",
-            "emptyDescription": "Creëer een funnel en genereer verkeer om inzendingen en voltooiingen in de loop van de tijd te zien."
+            "emptyDescription": "Creëer een funnel en genereer verkeer om funnelstarts en voltooiingen in de loop van de tijd te zien."
         },
         "kpis": {
             "funnels": "Funnels",
-            "entries": "Inzendingen",
+            "entries": "Funnelstarts",
             "completions": "Voltooiingen",
             "completionRate": "Voltooiingspercentage"
         },
@@ -4059,9 +4059,9 @@
                 "correlatedPaths": "Gekoppelde paden",
                 "aiReferredVisits": "Gekoppelde bezoeken",
                 "uncorrelatedFetches": "Fetches zonder match",
-                "errorRate4xx": "4xx tarief",
-                "errorRate5xx": "5xx tarief",
-                "medianResponse": "Gemiddelde reactie",
+                "errorRate4xx": "Aandeel 4xx",
+                "errorRate5xx": "Aandeel 5xx",
+                "medianResponse": "Mediane responstijd",
                 "bytesServed": "Bytes geserveerd"
             },
             "tables": {
@@ -4111,7 +4111,7 @@
             "description": "Houd het begin van gesprekken, prompts, reacties, overdrachten en ondersteunde conversies bij via je chatbotinstrumentatie."
         },
         "filters": {
-            "groupBy": "Domein",
+            "groupBy": "Filteren op",
             "value": "Waarde",
             "allValues": "Alle waarden",
             "unfiltered": "Toont al het chatbotverkeer",
@@ -4514,7 +4514,7 @@
         "description": "Geaggregeerde Search Console-gegevens.",
         "kpis": {
             "clicks": "Klikken",
-            "impressions": "Indrukken",
+            "impressions": "Vertoningen",
             "ctr": "CTR",
             "position": "Gem. positie"
         },

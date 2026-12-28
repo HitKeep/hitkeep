@@ -68,7 +68,7 @@ describe('RangeToolbar', () => {
                                     lastMonthShort: 'Last month',
                                     thisYear: 'This year',
                                     thisYearShort: 'YTD',
-                                    lastYear: 'Last year',
+                                    lastYear: 'Last 12 months',
                                     lastYearShort: '1y',
                                     customRange: 'Custom range',
                                     customShort: 'Custom',
@@ -121,7 +121,7 @@ describe('RangeToolbar', () => {
                                     lastMonthShort: 'Letzter Monat',
                                     thisYear: 'Dieses Jahr',
                                     thisYearShort: 'Dieses Jahr',
-                                    lastYear: 'Letztes Jahr',
+                                    lastYear: 'Letzte 12 Monate',
                                     lastYearShort: '1J',
                                     customRange: 'Benutzerdefiniert',
                                     customShort: 'Eigener Zeitraum',
@@ -158,7 +158,7 @@ describe('RangeToolbar', () => {
                                     lastMonthShort: 'Mês passado',
                                     thisYear: 'Este ano',
                                     thisYearShort: 'Este ano',
-                                    lastYear: 'Último ano',
+                                    lastYear: 'Últimos 12 meses',
                                     lastYearShort: '1a',
                                     customRange: 'Intervalo personalizado',
                                     customShort: 'Personalizado',
@@ -345,7 +345,7 @@ describe('RangeToolbar', () => {
             'Last 60 days',
             'Last 90 days',
             'Last 180 days',
-            'Last year',
+            'Last 12 months',
             'Custom range'
         ]);
     });
@@ -375,7 +375,7 @@ describe('RangeToolbar', () => {
             'Letzte 60 Tage',
             'Letzte 90 Tage',
             'Letzte 180 Tage',
-            'Letztes Jahr',
+            'Letzte 12 Monate',
             'Benutzerdefiniert'
         ]);
     });

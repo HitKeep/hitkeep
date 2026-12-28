@@ -280,7 +280,7 @@ async function eventPropertyBreakdownForImportRange(page, siteId, eventName, pro
 async function openImportedEventReport(page, domain) {
     await page.goto("/events", { waitUntil: "domcontentloaded" });
     await selectSeededSite(page, domain);
-    await selectOverflowRange(page, "Last year");
+    await selectOverflowRange(page, "Last 12 months");
 
     await selectVisibleOptionMatching(page, "#event-name-select", /outbound_click/);
     await expect(page.locator("#event-name-select")).toContainText("outbound_click");
