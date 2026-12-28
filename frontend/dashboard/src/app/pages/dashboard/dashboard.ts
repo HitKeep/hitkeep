@@ -130,7 +130,6 @@ export class Dashboard {
     private readonly document = inject(DOCUMENT);
     protected readonly liveMonitor = signal(false);
     protected readonly dashboardWindow = computed<ReportWindow | null>(() => (this.liveMonitor() ? '5m' : this.reportRange.window()));
-    private reportLinkApplied = false;
     private readonly activeLanguage = injectActiveLang();
     private statsQuery = injectStatsQuery();
     protected readonly breakdownRequest = this.statsQuery.reportRequest;
@@ -743,7 +742,11 @@ export class Dashboard {
         return { name, value, valueLabel };
     }
     constructor() {
+        const reportSite = signal<string | null>(null);
+        // Consume a linked site once. Changing only dates or filters must not undo a manual switch.
+        const pendingReportSite = linkedSignal(reportSite);
         this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+            reportSite.set(params.get('site'));
             const goalId = params.get('goal');
             const funnelId = params.get('funnel');
             this.requestedConversion.set(goalId ? { kind: 'goal', id: goalId } : funnelId ? { kind: 'funnel', id: funnelId } : null);
@@ -780,16 +783,13 @@ export class Dashboard {
         });
 
         effect(() => {
-            if (this.reportLinkApplied) return;
-            const siteID = this.route.snapshot.queryParamMap.get('site');
+            const siteID = pendingReportSite();
+            if (!siteID || this.isShareMode()) return;
             const sites = this.siteService.sites();
-            if (siteID && sites.length > 0) {
-                const site = sites.find((candidate) => candidate.id === siteID);
-                if (site) this.siteService.selectSite(site);
-            }
-            if (!siteID || sites.length > 0) {
-                this.reportLinkApplied = true;
-            }
+            if (!sites.length) return;
+            pendingReportSite.set(null);
+            const site = sites.find((candidate) => candidate.id === siteID);
+            if (site && untracked(this.siteService.activeSite)?.id !== siteID) this.siteService.selectSite(site);
         });
 
         effect(() => {
@@ -798,11 +798,15 @@ export class Dashboard {
             this.reportRange.comparison();
             const siteId = site?.id ?? null;
             if (this.conversionSiteId && siteId !== this.conversionSiteId) {
-                const hadConversion = this.requestedConversion() !== null;
+                const linkedSite = this.isShareMode() ? null : this.route.snapshot.queryParamMap.get('site');
+                const fromLink = !!linkedSite && linkedSite === siteId;
+                const hadConversion = !fromLink && this.requestedConversion() !== null;
                 untracked(() => {
                     this.statsQuery.clear();
                     this.aiActivityQuery.clear();
-                    this.clearConversionSubject();
+                    // A history entry owns its conversion. A manual switch drops the previous site's conversion.
+                    if (fromLink) this.selectedConversion.set(null);
+                    else this.clearConversionSubject(false, linkedSite ? siteId : null);
                     // If there is no conversion chip to clear, no signal would
                     // cause this effect to run again for the new site. Start
                     // the activity and report requests here so a site switch
@@ -1168,10 +1172,11 @@ export class Dashboard {
         });
     }
 
-    protected clearConversionSubject(clearRouteFilters = false) {
+    protected clearConversionSubject(clearRouteFilters = false, linkedSite: string | null = null) {
         if (this.selectedConversion()) this.selectedConversion.set(null);
         if (this.requestedConversion()) this.requestedConversion.set(null);
-        const queryParams: Record<string, null> = { goal: null, funnel: null };
+        const queryParams: Record<string, string | null> = { goal: null, funnel: null };
+        if (linkedSite) queryParams['site'] = linkedSite;
         if (clearRouteFilters && this.route.snapshot.queryParamMap.has('filter')) queryParams['filter'] = null;
         void this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', replaceUrl: !clearRouteFilters });
     }

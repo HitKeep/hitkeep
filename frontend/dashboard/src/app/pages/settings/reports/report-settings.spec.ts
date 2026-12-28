@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Signal, WritableSignal, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { ConfirmationService } from '@openng/optimus-ui/api';
 import { Subject, of, throwError } from 'rxjs';
@@ -228,6 +228,30 @@ describe('ReportSettings', () => {
         expect(fixture.nativeElement.querySelector('article.report-card')).toBeNull();
         expect(fixture.nativeElement.querySelector('[data-testid="report-mobile-row"]')).not.toBeNull();
         expect(fixture.nativeElement.textContent).toContain('Morning growth report');
+    });
+
+    it.each(['data-row-key', 'data-report-id'])('centers the visible %s for a linked team report without editing it as a member', async (attribute) => {
+        fixture.destroy();
+        await TestBed.inject(Router).navigateByUrl('/?report=report-2');
+        TestBed.inject(TeamService).teams.set([{ ...freeTeam, role: 'member' }]);
+        const loaded = new Subject<ReportDefinition[]>();
+        serviceMock.load.mockReturnValueOnce(loaded);
+        fixture = TestBed.createComponent(ReportSettings);
+        reports.set([reportFixture(), reportFixture({ id: 'report-2', scope: 'team', tenant_id: teamID })]);
+        await fixture.whenStable();
+
+        // A cached list can show both rows while the server confirms the recipient's access.
+        const host = fixture.nativeElement as HTMLElement;
+        const target = host.querySelector<HTMLElement>(`[${attribute}="report-2"]`)!;
+        const scroll = vi.fn();
+        Object.assign(target, { getClientRects: () => [target.getBoundingClientRect()], scrollIntoView: scroll });
+        loaded.next(reports());
+        loaded.complete();
+        await fixture.whenStable();
+
+        expect(scroll).toHaveBeenCalledWith({ block: 'center' });
+        expect(target.matches('.app-table__row--selected, .report-row--focused')).toBe(true);
+        expect(document.querySelector('.p-dialog')).toBeNull();
     });
 
     it('reuses the shared site-scope summary for report sites', async () => {

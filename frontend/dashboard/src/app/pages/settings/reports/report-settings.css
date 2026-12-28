@@ -88,12 +88,9 @@
     text-align: center;
 }
 
-.report-row--focused > td {
-    background: color-mix(in srgb, var(--p-primary-color) 9%, var(--p-content-background));
-}
-
-.report-row--focused > td:first-child {
-    box-shadow: inset 3px 0 0 var(--p-primary-color);
+.report-mobile-row.report-row--focused {
+    background: var(--p-highlight-background);
+    color: var(--p-highlight-color);
 }
 
 .editor-flow {

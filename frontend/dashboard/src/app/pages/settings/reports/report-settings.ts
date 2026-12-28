@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -95,6 +95,7 @@ export class ReportSettings {
     private readonly activeLanguage = injectActiveLang();
     private readonly dates = computed(() => new Intl.DateTimeFormat(localeForLanguage(this.activeLanguage()), { dateStyle: 'medium', timeStyle: 'short' }));
     private readonly route = inject(ActivatedRoute);
+    private readonly injector = inject(Injector);
     private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly confirmationService = inject(ConfirmationService);
 
@@ -311,12 +312,16 @@ export class ReportSettings {
         if (this.historyVisible() || !report) return;
         this.historyReport.set(null);
         // Desktop and mobile rows coexist. Only the visible action button takes focus.
-        for (const row of this.elementRef.nativeElement.querySelectorAll<HTMLElement>('[data-row-key], [data-report-id]')) {
-            if ((row.dataset['rowKey'] ?? row.dataset['reportId']) !== report.id) continue;
+        for (const row of this.reportRows(report.id)) {
             const button = row.querySelector<HTMLButtonElement>('app-table-row-actions button');
             button?.focus();
             if (button?.matches(':focus')) return;
         }
+    }
+
+    private reportRows(reportID: string): HTMLElement[] {
+        const rows = this.elementRef.nativeElement.querySelectorAll<HTMLElement>('[data-row-key], [data-report-id]');
+        return Array.from(rows).filter((row) => (row.dataset['rowKey'] ?? row.dataset['reportId']) === reportID);
     }
 
     protected setField<K extends keyof ReportDefinitionInput>(key: K, value: ReportDefinitionInput[K]): void {
@@ -902,7 +907,13 @@ export class ReportSettings {
         const report = this.reports().find((candidate) => candidate.id === reportID);
         if (!report) return;
         this.focusedReportID.set(reportID);
-        queueMicrotask(() => this.elementRef.nativeElement.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(reportID)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+        afterNextRender(
+            () => {
+                const visible = this.reportRows(reportID).find((row) => row.getClientRects().length > 0);
+                visible?.scrollIntoView({ block: 'center' });
+            },
+            { injector: this.injector }
+        );
         if (this.canManage(report)) this.openEdit(report);
     }
 }
