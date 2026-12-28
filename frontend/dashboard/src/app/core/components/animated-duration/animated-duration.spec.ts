@@ -3,6 +3,7 @@ import { By } from '@angular/platform-browser';
 import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { NumberFlowComponent } from 'ng-number-flow';
 
+import nl from '../../../../../public/i18n/nl.json';
 import { AnimatedDuration } from './animated-duration';
 
 describe('AnimatedDuration', () => {
@@ -21,12 +22,7 @@ describe('AnimatedDuration', () => {
                                 durationSeconds: '{{seconds}}s'
                             }
                         },
-                        nl: {
-                            common: {
-                                durationMinutesSeconds: '{{minutes}} m {{seconds}} s',
-                                durationSeconds: "{{seconds}}'s"
-                            }
-                        }
+                        nl: { common: nl.common }
                     },
                     translocoConfig: {
                         availableLangs: ['en', 'nl'],
@@ -74,5 +70,9 @@ describe('AnimatedDuration', () => {
         expect(duration.getAttribute('role')).toBe('img');
         expect(duration.getAttribute('aria-label')).toBe('1 m 23 s');
         expect(duration.querySelector('.hk-animated-duration__visual').getAttribute('aria-hidden')).toBe('true');
+
+        fixture.componentRef.setInput('value', 9);
+        await fixture.whenStable();
+        expect(duration.getAttribute('aria-label')).toBe('9 s');
     });
 });

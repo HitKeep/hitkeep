@@ -1075,7 +1075,7 @@
         },
         "direct": "Direct",
         "durationMinutesSeconds": "{{minutes}} m {{seconds}} s",
-        "durationSeconds": "{{seconds}}'s",
+        "durationSeconds": "{{seconds}} s",
         "emailAddress": "E-mailadres",
         "emailPlaceholder": "jij@voorbeeld.com",
         "empty": {
