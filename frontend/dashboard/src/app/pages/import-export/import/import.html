@@ -483,7 +483,7 @@
                     <p-message severity="warn" styleClass="w-full">
                         <strong>{{ "imports.warnings.title" | transloco }}</strong>
                         @for (warning of manifest.warnings; track warning.code + warning.file + warning.message) {
-                        <span class="block">{{ warning.file ? warning.file + ": " : "" }}{{ warning.message }}</span>
+                        <span class="block">{{ warning.file ? warning.file + ": " : "" }}{{ job.provider === 'plausible' && warning.code === 'unsupported_schema' ? ("imports.warnings.plausibleSchema" | transloco) : warning.message }}</span>
                         }
                     </p-message>
                     } } @if (job.status === 'validated') {
@@ -502,7 +502,8 @@
                     } @else if (job.status === 'completed') {
                     <p-message severity="success" styleClass="w-full">{{ "imports.completed" | transloco }} {{ (isSeparateGa4History(job) ? "imports.ga4.days" : "imports.datasets.rows") | transloco }} · {{ job.rows_imported | number }}</p-message>
                     @if (!isSeparateGa4History(job)) { <a routerLink="/dashboard" class="font-medium text-primary underline">{{ "nav.dashboard" | transloco }}</a> } } @else if (job.status === 'failed' || job.status === 'validation_failed') {
-                    <p-message severity="error" styleClass="w-full">{{ job.provider === "ga4" ? ("imports.ga4.failed" | transloco) : job.error || ("imports.errors.generic" | transloco) }}</p-message>
+                    @let failure = failureKey(job);
+                    <p-message severity="error" styleClass="w-full">{{ failure ? (failure | transloco) : job.error || ("imports.errors.generic" | transloco) }}</p-message>
                     }
                 </section>
                 }
@@ -649,6 +650,9 @@
             }
             <code class="block text-sm text-muted-color">{{ job.id }}</code>
             <p>{{ (isSeparateGa4History(job) ? "imports.ga4.deleteWarning" : "importExport.import.removeWarning") | transloco }}</p>
+            @if (failureKey(job) === 'imports.errors.plausibleInterrupted') {
+            <p-message severity="warn">{{ "imports.errors.plausibleInterrupted" | transloco }}</p-message>
+            }
         </div>
         }
     </app-dialog-shell>

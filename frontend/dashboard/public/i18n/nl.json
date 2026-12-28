@@ -889,7 +889,8 @@
             "description": "Geïmporteerde {{rows}}-rijen overlappen bestaande HitKeep-gegevens en worden overgeslagen."
         },
         "warnings": {
-            "title": "Waarschuwingen"
+            "title": "Waarschuwingen",
+            "plausibleSchema": "Dit CSV-bestand is overgeslagen omdat de kopregel bij de validatie niet werd herkend."
         },
         "history": {
             "title": "Importgeschiedenis",
@@ -913,7 +914,9 @@
         "errors": {
             "generic": "Importeren is mislukt. Probeer het opnieuw.",
             "loadImporters": "Kan importeurs niet laden.",
-            "loadHistory": "Kan de importgeschiedenis niet laden."
+            "loadHistory": "Kan de importgeschiedenis niet laden.",
+            "plausiblePreview": "HitKeep kon de Plausible-bestanden niet vergelijken met het voorbeeld. Upload en valideer de export opnieuw.",
+            "plausibleInterrupted": "HitKeep kon de Plausible-bestanden niet vergelijken met het voorbeeld. Er kunnen nog rijen van de onderbroken import aanwezig zijn. Als je deze import verwijdert, verwijder je ook die rijen."
         }
     },
     "teams": {

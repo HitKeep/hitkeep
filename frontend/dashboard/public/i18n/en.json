@@ -889,7 +889,8 @@
             "description": "{{rows}} imported rows overlap existing HitKeep data and will be skipped."
         },
         "warnings": {
-            "title": "Warnings"
+            "title": "Warnings",
+            "plausibleSchema": "This CSV was skipped because its header was not recognized during validation."
         },
         "history": {
             "title": "Import history",
@@ -913,7 +914,9 @@
         "errors": {
             "generic": "Import failed. Please try again.",
             "loadImporters": "Failed to load importers.",
-            "loadHistory": "Failed to load import history."
+            "loadHistory": "Failed to load import history.",
+            "plausiblePreview": "The Plausible files could not be verified against the preview. Upload and validate the export again.",
+            "plausibleInterrupted": "The Plausible files could not be verified against the preview. Rows from the interrupted import may remain. Deleting this import removes those rows."
         }
     },
     "teams": {

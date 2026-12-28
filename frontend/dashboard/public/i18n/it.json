@@ -889,7 +889,8 @@
             "description": "{{rows}} righe importate si sovrappongono ai dati HitKeep esistenti e verranno saltate."
         },
         "warnings": {
-            "title": "Avvisi"
+            "title": "Avvisi",
+            "plausibleSchema": "Il file CSV è stato ignorato perché durante la convalida non è stata riconosciuta l’intestazione."
         },
         "history": {
             "title": "Cronologia importazioni",
@@ -913,7 +914,9 @@
         "errors": {
             "generic": "Importazione non riuscita. Riprova.",
             "loadImporters": "Impossibile caricare gli importatori.",
-            "loadHistory": "Impossibile caricare la cronologia importazioni."
+            "loadHistory": "Impossibile caricare la cronologia importazioni.",
+            "plausiblePreview": "Non è stato possibile verificare se i file di Plausible corrispondono all’anteprima. Carica e convalida di nuovo l’esportazione.",
+            "plausibleInterrupted": "Non è stato possibile verificare se i file di Plausible corrispondono all’anteprima. Potrebbero restare alcune righe dell’importazione interrotta. Se elimini questa importazione, verranno eliminate anche quelle righe."
         }
     },
     "teams": {
