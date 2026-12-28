@@ -275,6 +275,22 @@ def verify_github_asset(asset, expected_path, expected_sha256):
     require_matching(raw, expected_path.read_bytes(), asset['name'])
 
 
+def without_pr_footer(body):
+    """Return replacement notes only for release-please's exact generated trailer."""
+    marker = '<!-- codesmith:footer -->'
+    text = (body or '').rstrip('\r\n')
+    if not text.endswith(marker):
+        return None
+    config = Path(__file__).resolve().parents[2] / 'release-please-config.json'
+    footer = json.loads(config.read_text(encoding='utf-8')).get('pull-request-footer')
+    suffix = f'\n\n---\n{footer}\n\n{marker}'
+    if footer and text.endswith(suffix):
+        notes = text.removesuffix(suffix)
+        if notes.strip():
+            return notes
+    return None
+
+
 def github(m, root):
     url = json.loads(command('gh', 'release', 'view', m['tag'], '--repo', REPO, '--json', 'apiUrl'))['apiUrl']
     release_id = url.removeprefix(f'https://api.github.com/repos/{REPO}/releases/')
@@ -310,7 +326,19 @@ def github(m, root):
     if release['draft']:
         releases = json.loads(command('gh', 'api', '--paginate', '--slurp', f'repos/{REPO}/releases?per_page=100'))
         newer = any(not r['draft'] and not r['prerelease'] and version(r['tag_name']) > version(m['tag']) for page in releases for r in page if re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+', r['tag_name']))
-        command('gh', 'release', 'edit', m['tag'], '--repo', REPO, '--draft=false', '--latest=' + str(not newer).lower())
+        edit = ['gh', 'release', 'edit', m['tag'], '--repo', REPO, '--draft=false', '--latest=' + str(not newer).lower()]
+        # Asset verification and pagination can take time. Preserve intervening edits.
+        current = json_api(release_path)
+        if not current['draft'] or current['prerelease'] or current['tag_name'] != m['tag']:
+            raise ValueError('GitHub draft changed before publication')
+        notes = without_pr_footer(current.get('body'))
+        if notes is None:
+            command(*edit)
+        else:
+            with tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / 'notes.md'
+                path.write_text(notes, encoding='utf-8')
+                command(*edit, '--notes-file', str(path))
         published = json_api(release_path)
         if published['draft'] or published['prerelease'] or published['tag_name'] != m['tag']:
             raise ValueError('GitHub release publication was not verified')
