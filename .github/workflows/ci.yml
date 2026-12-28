@@ -266,6 +266,24 @@ jobs:
           python3 -B -m unittest discover -s scripts/ci -p 'test_*.py'
           python3 -B -m unittest discover -s scripts/release -p 'test_*.py'
 
+  image-checks:
+    name: Local container image checks
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'HitKeep/hitkeep'
+    runs-on: *standard
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build and smoke-test both variants without publishing
+        run: ./hk qa full --gate self-hosted-image --gate cloud-image
+
   email-checks:
     name: Email render and client checks
     # ci-group: email-checks
