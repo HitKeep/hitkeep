@@ -5,6 +5,7 @@ import { By } from '@angular/platform-browser';
 import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { getInstanceByDom } from 'echarts/core';
+import { formatCompactComparisonPeriod } from '@core/analytics/comparison-period';
 import { SeriesChart, snapChartRange } from '@features/analytics/components/series-chart';
 import { ChartDesignPreferencesService } from '@services/chart-design-preferences.service';
 import { ReportSubjectService } from '@services/report-subject.service';
@@ -264,11 +265,11 @@ describe('SeriesChart', () => {
         expect(document.activeElement).toBe(values);
     });
 
-    it('previews and cancels or applies a range from the keyboard without a mouse', () => {
+    it.each(['', 'T00:00:00Z'])('previews and applies a keyboard range for 2026-07-01%s', (suffix) => {
         pointer.next({ matches: false });
         fixture.componentRef.setInput(
             'data',
-            ['2026-07-01', '2026-07-02', '2026-07-03', '2026-07-04'].map((time) => ({ time, count: 1 }))
+            ['2026-07-01', '2026-07-02', '2026-07-03', '2026-07-04'].map((time) => ({ time: time + suffix, count: 1 }))
         );
         fixture.componentRef.setInput('series', [{ key: 'count', label: 'Events', color: '#2563eb' }]);
         fixture.componentRef.setInput('zoomEnabled', true);
@@ -282,7 +283,9 @@ describe('SeriesChart', () => {
         press('Home');
         press('ArrowRight', true);
         fixture.detectChanges();
-        expect(component['keyboardLabel']()).toBeTruthy();
+        const label = formatCompactComparisonPeriod({ from: '2026-07-01T00:00:00.000Z', to: '2026-07-02T23:59:59.999Z' }, 'en-US', suffix ? undefined : 'UTC');
+        expect(component['keyboardLabel']()).toBe(label);
+        expect(fixture.nativeElement.querySelector('span[role="status"]').textContent).toContain(label);
         press('Escape');
         press('Enter');
         expect(zoom).not.toHaveBeenCalled();
@@ -293,7 +296,7 @@ describe('SeriesChart', () => {
     });
 
     it('zooms on a primary mouse drag, cancels on Escape or touch and follows pointer availability', async () => {
-        const points = ['2026-07-01', '2026-07-02', '2026-07-03'].map((time) => ({ time, count: 1 }));
+        const points = ['2026-07-01T00:00:00Z', '2026-07-02T00:00:00Z', '2026-07-03T00:00:00Z'].map((time) => ({ time, count: 1 }));
         fixture.componentRef.setInput('data', points);
         fixture.componentRef.setInput('series', [{ key: 'count', label: 'Events', color: '#2563eb' }]);
         fixture.componentRef.setInput('zoomEnabled', true);
@@ -312,7 +315,8 @@ describe('SeriesChart', () => {
         expect(tooltipFormatter()([{ dataIndex: 0, seriesId: 'count' }]).textContent).toBe('');
         chart.handlers.get('brush')?.({ areas: [{ coordRange: [1, 0], range: [75, 5] }] });
         fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('[data-testid="chart-zoom-preview"]').textContent).toMatch(/Jul.*1.*2/);
+        const label = formatCompactComparisonPeriod({ from: points[0].time, to: '2026-07-02T23:59:59.999Z' }, 'en-US');
+        expect(fixture.nativeElement.querySelector('[data-testid="chart-zoom-preview"]').textContent).toBe(label);
         chart.containPixel.mockReturnValueOnce(false);
         document.dispatchEvent(new PointerEvent('pointerup'));
         finish();
