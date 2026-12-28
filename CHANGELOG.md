@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.23.1 (2026-12-28)
+
+## What's Changed
+* fix: retain report opt-outs across recipient edits and recheck scheduled delivery by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/564
+* fix: make empty charts actionable and keep report and import totals accurate by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/566
+* ci: bound release archive checkout on Blacksmith by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/567
+
+
+**Full Changelog**: https://github.com/HitKeep/hitkeep/compare/v2.23.0...v2.23.1
+
 ## 2.23.0 (2026-12-28)
 
 ## What's Changed
