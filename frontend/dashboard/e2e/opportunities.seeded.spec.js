@@ -219,7 +219,16 @@ test("opportunities inbox supports localized read and manage workflow", async ({
     await generatedCard.getByRole("button", { name: /save/i }).click();
     await expect(generatedCard.getByText("Saved", { exact: true })).toBeVisible();
 
-    await generatedCard.getByRole("button", { name: /inspect/i }).click();
+    const inspect = generatedCard.getByRole("button", { name: /inspect/i });
+    await inspect.press("Enter");
+    const detail = page.getByRole("dialog", { name: "Pageviews from google / cpc" });
+    await expect(detail).toHaveAttribute("aria-modal", "true");
+    await expect(detail.getByRole("heading", { name: "Pageviews from google / cpc" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(detail).toBeHidden();
+    await expect(inspect).toBeFocused();
+
+    await inspect.click();
     await expect(page.getByText("See where visitors from google / cpc land.")).toBeVisible();
     await expect(page.getByText("Top city: Berlin").first()).toBeVisible();
     await expect(page.getByText("Top provider: Hetzner Online GmbH").first()).toBeVisible();

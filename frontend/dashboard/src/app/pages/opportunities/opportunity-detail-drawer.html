@@ -1,4 +1,13 @@
-<p-drawer [visible]="visible()" (visibleChange)="visibleChange.emit($event)" position="right" appendTo="body" [style]="{ width: 'min(44rem, 100vw)' }">
+<p-drawer
+    [pt]="{ root: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'opportunity-detail-title' } }"
+    [visible]="visible()"
+    (visibleChange)="visibleChange.emit($event)"
+    (onShow)="focusDetail()"
+    (onHide)="restoreFocus()"
+    position="right"
+    appendTo="body"
+    [style]="{ width: 'min(44rem, 100vw)' }"
+>
     @if (opportunity(); as item) {
     <div class="opportunity-detail">
         <header>
@@ -7,7 +16,7 @@
                 <span>{{ item.confidenceLabel }}</span>
                 <span>{{ item.statusLabel }}</span>
             </div>
-            <h2>{{ item.title }}</h2>
+            <h2 id="opportunity-detail-title" tabindex="-1">{{ item.title }}</h2>
             @if (item.observation) {
             <small class="text-muted-color">{{ item.observation }}</small>
             }

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DOCUMENT, inject, input, output } from '@angular/core';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { DrawerModule } from '@openng/optimus-ui/drawer';
 import { MessageModule } from '@openng/optimus-ui/message';
@@ -13,6 +13,9 @@ import { OpportunityView } from './opportunity-view';
     changeDetection: ChangeDetectionStrategy.OnPush
 })
 export class OpportunityDetailDrawer {
+    private readonly document = inject(DOCUMENT);
+    private trigger: HTMLElement | null = null;
+
     visible = input(false);
     opportunity = input<OpportunityView | null>(null);
     canManage = input(false);
@@ -31,4 +34,15 @@ export class OpportunityDetailDrawer {
     markDoneClicked = output<OpportunityView>();
     saveClicked = output<OpportunityView>();
     dismissClicked = output<OpportunityView>();
+
+    protected focusDetail(): void {
+        const active = this.document.activeElement;
+        this.trigger = active instanceof HTMLElement ? active : null;
+        this.document.getElementById('opportunity-detail-title')?.focus({ preventScroll: true });
+    }
+
+    protected restoreFocus(): void {
+        this.trigger?.focus({ preventScroll: true });
+        this.trigger = null;
+    }
 }
