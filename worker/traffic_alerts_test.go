@@ -155,3 +155,59 @@ func TestTrafficAlertRecipientRequiresCurrentTeamMembership(t *testing.T) {
 		t.Fatalf("former team member remained eligible: %v", err)
 	}
 }
+
+func TestTrafficAlertRollbackKeepsPartialDelivery(t *testing.T) {
+	ctx := t.Context()
+	control := newTestStore(t)
+	site := seedSite(t, ctx, control, 90)
+	mgr := newTestTenantMgr(t, control)
+	data, team, err := mgr.ResolveSiteStore(ctx, site)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := time.Date(2026, 12, 14, 1, 0, 0, 0, time.UTC)
+	for i := range 4 {
+		count := 10
+		for h := 1; h <= 3; h++ {
+			if i == 0 && h == 1 {
+				count = 1680
+			} else if i == 0 {
+				count = 60
+			}
+			if err := data.Exec(ctx, `INSERT INTO site_activity_hourly_counts(site_id,tenant_id,bucket,hits) VALUES(?,?,?,?)`, site, team, end.AddDate(0, 0, -7*i).Add(-time.Duration(h)*time.Hour), count); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := control.SetTrafficAlertRule(ctx, site, database.TrafficAlertRule{Enabled: true, Email: true, Webhook: true, Spike: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := control.Exec(ctx, `
+		ALTER TABLE site_alert_incidents ADD COLUMN email_status VARCHAR;
+		ALTER TABLE site_alert_incidents ADD COLUMN webhook_status VARCHAR;`); err != nil {
+		t.Fatal(err)
+	}
+	if err := control.Exec(ctx, `
+		INSERT INTO site_alert_incidents(site_id,kind,window_start,observed,expected,status,created_at,email_status,webhook_status)
+		VALUES (?, 'spike', ?, 1800, 30, 'delivery_failed', ?, 'failed', 'queued')`,
+		site, end.Add(-10*time.Hour), end.Add(-7*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	var events trafficWebhookRecorder
+	var messages trafficMailRecorder
+	mail := mailer.NewWithDriver(&messages, &config.Config{})
+	scan := func(want int) {
+		t.Helper()
+		if err := scanTrafficAlerts(ctx, mgr, mail, &events, entitlements.NewService(control, nil, nil), end); err != nil {
+			t.Fatal(err)
+		}
+		if len(events) != want || len(messages) != want {
+			t.Fatalf("got %d webhooks and %d messages, want %d each", len(events), len(messages), want)
+		}
+	}
+	scan(0)
+	if err := control.Exec(ctx, "UPDATE site_alert_incidents SET resolved_at=?,status='resolved' WHERE site_id=?", end.Add(-time.Hour), site); err != nil {
+		t.Fatal(err)
+	}
+	scan(1)
+}
