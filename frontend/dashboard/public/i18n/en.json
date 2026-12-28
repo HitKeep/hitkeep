@@ -651,6 +651,7 @@
             "guidance": "Review dates, coverage and overlap before adding history.",
             "stay": "Keep this page open until the upload finishes.",
             "estimate": "Import about {{count}} rows",
+            "estimateOne": "Import about {{count}} row",
             "remove": "Delete this import?",
             "removeWarning": "This permanently removes this import. Other imports and native traffic remain intact."
         },

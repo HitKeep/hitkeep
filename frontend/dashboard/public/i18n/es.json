@@ -651,6 +651,7 @@
             "guidance": "Revisa las fechas, la cobertura y las coincidencias antes de importar.",
             "stay": "Mantén esta página abierta hasta que termine la carga.",
             "estimate": "Importar unas {{count}} filas",
+            "estimateOne": "Importar aprox. {{count}} fila",
             "remove": "¿Eliminar esta importación?",
             "removeWarning": "Se borrará esta importación de forma permanente. Se conservarán las demás importaciones y el tráfico nativo."
         },

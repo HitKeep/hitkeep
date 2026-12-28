@@ -399,7 +399,10 @@
                         </div>
                         <div class="imports-metric rounded-lg border border-surface bg-[var(--p-tile-background)] p-3">
                             <span>{{ "imports.metrics.range" | transloco }}</span>
-                            <strong> @if (manifest.date_start && manifest.date_end) { {{ manifest.date_start | date: "mediumDate" }} - {{ manifest.date_end | date: "mediumDate" }} } @else { {{ "common.unknown" | transloco }} } </strong>
+                            <strong>
+                                @if (manifest.date_start && manifest.date_end) { {{ manifest.date_start | translocoDate: { dateStyle: 'medium', timeZone: 'UTC' } }} - {{ manifest.date_end | translocoDate: { dateStyle: 'medium', timeZone: 'UTC' } }} }
+                                @else { {{ "common.unknown" | transloco }} }
+                            </strong>
                         </div>
                     </div>
 
@@ -494,7 +497,7 @@
                     </p-message>
                     } } @if (job.status === 'validated') {
                     <div class="flex justify-end border-t border-surface pt-5">
-                        @let startLabel = job.provider === 'ga4' ? ('imports.actions.startImport' | transloco) : ('importExport.import.estimate' | transloco: { count: additions() | number });
+                        @let startLabel = job.provider === 'ga4' ? ('imports.actions.startImport' | transloco) : importEstimate();
                         <p-button [label]="startLabel" [ariaLabel]="startLabel" icon="pi pi-play" [loading]="isBusy()" [disabled]="deletingId() === job.id" (onClick)="startImport()" />
                     </div>
                     } @else if (pollFailed()) {

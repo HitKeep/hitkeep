@@ -594,6 +594,43 @@ describe('Import manager', () => {
         http.expectNone((request) => request.method === 'DELETE');
     });
 
+    it.each([
+        { provider: 'plausible', accepted: 1, skipped: 0, lang: 'en', label: 'Import about 1 row' },
+        { provider: 'simpleanalytics', accepted: 2, skipped: 1, lang: 'es', label: 'Importar aprox. 1 fila' },
+        { provider: 'plausible', accepted: 1, skipped: 1, lang: 'en', label: 'Import about 0 rows' },
+        { provider: 'simpleanalytics', accepted: 1, skipped: 1, lang: 'fr', label: 'Importer environ 0 ligne' },
+        { provider: 'plausible', accepted: 12346, skipped: 1, lang: 'de', label: 'Etwa 12.345 Zeilen importieren' }
+    ])('labels the $provider start action in $lang as "$label"', async ({ provider, accepted, skipped, lang, label }) => {
+        const manifest = { provider, rows_accepted: accepted, overlap: { estimated_skipped_rows: skipped } };
+        fixture.componentInstance['requestedJob'] = job.id;
+        TestBed.tick();
+        http.expectOne(base + '/importers').flush([{ key: provider, name: provider, accepted_extensions: ['.csv'], capabilities: [] }]);
+        http.expectOne(base + '/imports').flush({ imports: [{ ...job, provider, manifest }] });
+        await fixture.whenStable();
+        TestBed.inject(TranslocoService).setActiveLang(lang);
+        await fixture.whenStable();
+        const button = page.querySelector('p-button[icon="pi pi-play"] button')!;
+        expect(button.textContent?.trim()).toBe(label);
+        expect(button.getAttribute('aria-label')).toBe(label);
+    });
+
+    it('keeps the reviewed Plausible source days when switching languages', async () => {
+        const provider = 'plausible';
+        const datasets = [visitors, { ...visitors, key: 'pages', name: 'Pages' }];
+        const manifest = { provider, datasets, files: ['visitors.csv', 'pages.csv'], rows_accepted: 2, warnings: [], date_start: '2026-04-01T00:00:00Z', date_end: '2026-04-02T00:00:00Z' };
+        fixture.componentInstance['requestedJob'] = job.id;
+        TestBed.tick();
+        http.expectOne(base + '/importers').flush([{ key: provider, name: 'Plausible', accepted_extensions: ['.csv'], capabilities: [] }]);
+        http.expectOne(base + '/imports').flush({ imports: [{ ...job, provider, manifest }] });
+        const transloco = TestBed.inject(TranslocoService);
+        for (const language of DASHBOARD_LANGUAGE_CODES) {
+            transloco.setActiveLang(language);
+            await fixture.whenStable();
+            const dates = new Intl.DateTimeFormat(DASHBOARD_LOCALE_MAPPING[language], { dateStyle: 'medium', timeZone: 'UTC' });
+            expect(page.textContent).toContain(dates.format(Date.UTC(2026, 3, 1)) + ' - ' + dates.format(Date.UTC(2026, 3, 2)));
+        }
+    });
+
     async function sendChunk() {
         const text = JSON.stringify(snapshot);
         const pending = fixture.componentInstance['uploadAndValidate']({ files: [file(text)] });

@@ -651,6 +651,7 @@
             "guidance": "Controleer de datums, dekking en overlap voordat je importeert.",
             "stay": "Houd deze pagina open tot de upload klaar is.",
             "estimate": "Ongeveer {{count}} rijen importeren",
+            "estimateOne": "Ongeveer {{count}} rij importeren",
             "remove": "Deze import verwijderen?",
             "removeWarning": "Deze import wordt definitief verwijderd. Andere imports en rechtstreeks gemeten verkeer blijven behouden."
         },

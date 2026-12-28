@@ -651,6 +651,7 @@
             "guidance": "Controlla date, copertura e sovrapposizioni prima di importare.",
             "stay": "Tieni aperta questa pagina fino al termine del caricamento.",
             "estimate": "Importa circa {{count}} righe",
+            "estimateOne": "Importa circa {{count}} riga",
             "remove": "Eliminare questa importazione?",
             "removeWarning": "L’importazione verrà eliminata definitivamente. Le altre importazioni e il traffico nativo resteranno invariati."
         },

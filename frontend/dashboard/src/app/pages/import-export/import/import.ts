@@ -1,12 +1,13 @@
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { formatBytes } from '@pages/ai-agents/ai-agents-page.utils';
 import { localeForLanguage } from '@core/i18n/duration-format';
-import { DOCUMENT, DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import { TranslocoDatePipe } from '@jsverse/transloco-locale';
 import { Subscription, exhaustMap, firstValueFrom, takeWhile, timer } from 'rxjs';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
@@ -126,10 +127,10 @@ function defaultGa4From(): string {
     imports: [
         RouterLink,
         FormsModule,
-        DatePipe,
         DecimalPipe,
         NgTemplateOutlet,
         TranslocoPipe,
+        TranslocoDatePipe,
         ButtonModule,
         CardModule,
         FileUploadModule,
@@ -302,7 +303,13 @@ export class ImportPage {
 
     protected readonly selectedFileBytes = computed(() => this.selectedFiles().reduce((sum, file) => sum + file.size, 0));
     protected readonly manifest = computed(() => this.currentJob()?.manifest ?? null);
-    protected readonly additions = computed(() => Math.max(0, (this.manifest()?.rows_accepted ?? 0) - (this.manifest()?.overlap?.estimated_skipped_rows ?? 0)));
+    protected readonly importEstimate = computed(() => {
+        const manifest = this.manifest();
+        const count = Math.max(0, (manifest?.rows_accepted ?? 0) - (manifest?.overlap?.estimated_skipped_rows ?? 0));
+        const locale = localeForLanguage(this.activeLanguage());
+        const key = new Intl.PluralRules(locale).select(count) === 'one' ? 'importExport.import.estimateOne' : 'importExport.import.estimate';
+        return this.transloco.translate(key, { count: new Intl.NumberFormat(locale).format(count) });
+    });
     protected readonly manifestDatasets = computed(() => safeList(this.manifest()?.datasets));
     protected readonly eventNamesPreview = computed(() => previewList(this.manifest()?.event_coverage?.event_names, 8));
     protected readonly eventPropertyKeysPreview = computed(() => previewList(this.manifest()?.event_property_coverage?.attributed_property_keys, 8));
