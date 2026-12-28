@@ -507,7 +507,8 @@ func opportunityTakeoutSelect(whereClause string) string {
 			ai_run_id,
 			generated_at,
 			created_at,
-			updated_at
+			updated_at,
+			observation_json
 		FROM opportunities
 		WHERE %s
 	`, whereClause)
