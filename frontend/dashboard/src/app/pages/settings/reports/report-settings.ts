@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
+import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
@@ -125,6 +125,7 @@ export class ReportSettings {
     protected readonly preview = signal<ReportPreview | null>(null);
     protected readonly runs = signal<ReportRun[]>([]);
     protected readonly historyReport = signal<ReportDefinition | null>(null);
+    private listRequest?: Subscription;
     private historyRequest?: Subscription;
     protected readonly saveState = signal<'idle' | 'saving'>('idle');
     protected readonly reportActionID = signal<string | null>(null);
@@ -179,7 +180,14 @@ export class ReportSettings {
     });
     protected readonly externalEmailInput = signal('');
     protected readonly externalEmailError = signal('');
-    protected readonly focusedReportID = signal<string | null>(null);
+    private readonly query = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
+    private readonly reportsLoaded = signal(false);
+    protected readonly focusedReportID = computed(() => (this.reportsLoaded() ? this.query().get('report') : null));
+    protected readonly linkedMemberReport = computed(() => {
+        const id = this.focusedReportID();
+        const row = id && this.reportTableRows().find((candidate) => candidate.report.id === id);
+        return row && !this.canManage(row.report) ? row : null;
+    });
 
     // Keep the email preview live: re-render shortly after the draft settles.
     private readonly autoPreview = effect((onCleanup) => {
@@ -243,15 +251,21 @@ export class ReportSettings {
 
     constructor() {
         inject(DestroyRef).onDestroy(() => {
+            this.listRequest?.unsubscribe();
             this.historyRequest?.unsubscribe();
             this.memberRequest?.unsubscribe();
         });
-        this.loadReports(true);
+        effect(() => {
+            const id = this.focusedReportID();
+            // Changing the list or closing the editor must not reopen the same link.
+            if (id) untracked(() => this.openDeepLinkedReport(id));
+        });
+        this.loadReports();
     }
 
     protected refresh(): void {
         if (this.isLoading()) return;
-        this.loadReports(false);
+        this.loadReports();
     }
 
     protected openCreate(): void {
@@ -528,7 +542,7 @@ export class ReportSettings {
             .pipe(finalize(() => this.reportActionID.set(null)))
             .subscribe({
                 next: () => {
-                    this.loadReports(false);
+                    this.loadReports();
                     this.listFeedback.set({ key: 'settings.reports.resubscribed', severity: 'success' });
                 },
                 error: () => this.listFeedback.set({ key: 'settings.reports.errors.action', severity: 'error' })
@@ -585,14 +599,14 @@ export class ReportSettings {
             .pipe(finalize(() => this.reportActionID.set(null)))
             .subscribe({
                 next: () => {
-                    this.loadReports(false);
+                    this.loadReports();
                     this.listFeedback.set({ key: 'settings.reports.recipients.resent', severity: 'success' });
                 },
                 error: (error: unknown) => {
                     if (error instanceof HttpErrorResponse && error.status === 502 && error.error?.code === 'smtp_send_failed') {
                         // The server can record a failed invitation. Invalidate an older list read or refresh now.
                         if (this.isLoading()) this.reports.update((reports) => [...reports]);
-                        else this.loadReports(false);
+                        else this.loadReports();
                     }
                     this.listFeedback.set(this.updateError(error, 'settings.reports.recipients.resendFailed'));
                 }
@@ -784,14 +798,14 @@ export class ReportSettings {
         return actions;
     }
 
-    private loadReports(openDeepLink: boolean): void {
+    private loadReports(): void {
         if (this.isLoading()) return;
         this.listFeedback.set(null);
         this.initialLoadError.set(false);
-        this.service.load().subscribe({
+        this.listRequest = this.service.load().subscribe({
             next: () => {
                 this.initialLoadError.set(false);
-                if (openDeepLink) this.openDeepLinkedReport();
+                this.reportsLoaded.set(true);
             },
             error: () => {
                 if (this.reports().length === 0) this.initialLoadError.set(true);
@@ -901,16 +915,20 @@ export class ReportSettings {
         return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
     }
 
-    private openDeepLinkedReport(): void {
-        const reportID = this.route.snapshot.queryParamMap.get('report');
-        if (!reportID) return;
+    private openDeepLinkedReport(reportID: string): void {
         const report = this.reports().find((candidate) => candidate.id === reportID);
-        if (!report) return;
-        this.focusedReportID.set(reportID);
+        if (!report || this.editorVisible() || this.historyVisible()) return;
         afterNextRender(
             () => {
+                if (this.focusedReportID() !== reportID) return;
                 const visible = this.reportRows(reportID).find((row) => row.getClientRects().length > 0);
-                visible?.scrollIntoView({ block: 'center' });
+                if (!visible) return;
+                if (!this.editorVisible() && !this.historyVisible()) {
+                    const doc = visible.ownerDocument;
+                    if (doc.activeElement !== doc.body && !doc.activeElement?.closest('app-report-settings app-table-row-actions')) return;
+                    visible.querySelector<HTMLButtonElement>('app-table-row-actions button')?.focus({ preventScroll: true });
+                }
+                visible.scrollIntoView({ block: 'center' });
             },
             { injector: this.injector }
         );

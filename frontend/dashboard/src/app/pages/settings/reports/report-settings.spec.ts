@@ -250,8 +250,49 @@ describe('ReportSettings', () => {
         await fixture.whenStable();
 
         expect(scroll).toHaveBeenCalledWith({ block: 'center' });
+        expect(document.activeElement).toBe(target.querySelector('app-table-row-actions button'));
         expect(target.matches('.app-table__row--selected, .report-row--focused')).toBe(true);
         expect(document.querySelector('.p-dialog')).toBeNull();
+    });
+
+    it.each(['filter', 'page'])('keeps linked member actions reachable outside the saved %s and follows the current URL', async (mode) => {
+        const key = 'hitkeep.table.v1.scheduled-reports';
+        const filters = mode === 'filter' ? { global: { value: 'Alpha', matchMode: 'contains' } } : undefined;
+        localStorage.setItem(key, JSON.stringify({ first: 0, rows: 10, filters }));
+        TestBed.inject(TeamService).teams.set([{ ...freeTeam, role: 'member' }]);
+        const report = (id: string, name: string) => reportFixture({ id, name, scope: 'team', tenant_id: teamID });
+        const count = mode === 'filter' ? 1 : 10;
+        reports.set([...Array.from({ length: count }, (_, i) => report(`row-${i}`, `Alpha ${i}`)), report('target', 'Zulu')]);
+        await fixture.whenStable();
+
+        const host = fixture.nativeElement as HTMLElement;
+        const router = TestBed.inject(Router);
+        await router.navigateByUrl('/?report=target');
+        await fixture.whenStable();
+        expect(host.querySelector('article[data-report-id="target"]')).toBeNull();
+        const linked = host.querySelector('.linked-report') as HTMLElement;
+        expect(linked.textContent).toContain('Zulu');
+        expect(linked.querySelector('app-table-row-actions button')).not.toBeNull();
+        expect(host.querySelectorAll('tr.app-table__row')).toHaveLength(count);
+        expect(document.querySelector('.p-dialog')).toBeNull();
+
+        await router.navigateByUrl('/?report=row-0');
+        await fixture.whenStable();
+        expect(host.querySelector('article.report-row--focused')?.textContent).toContain('Alpha 0');
+        await router.navigateByUrl('/');
+        await fixture.whenStable();
+        expect(host.querySelector('.linked-report, .report-row--focused')).toBeNull();
+        expect((host.querySelector('[data-testid="table-search"]') as HTMLInputElement).value).toBe(mode === 'filter' ? 'Alpha' : '');
+    });
+
+    it('cancels the pending report list when leaving so Back can load its linked report', () => {
+        fixture.destroy();
+        const pending = new Subject<ReportDefinition[]>();
+        serviceMock.load.mockReturnValueOnce(pending);
+        fixture = TestBed.createComponent(ReportSettings);
+        expect(pending.observed).toBe(true);
+        fixture.destroy();
+        expect(pending.observed).toBe(false);
     });
 
     it('reuses the shared site-scope summary for report sites', async () => {

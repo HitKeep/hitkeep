@@ -24,6 +24,21 @@
         } @else if (reports().length === 0) {
         <app-page-state titleKey="settings.reports.empty.title" messageKey="settings.reports.empty.description" icon="pi pi-send" actionLabelKey="settings.reports.empty.action" actionIcon="pi pi-plus" (actionClicked)="openCreate()" />
         } @else {
+        @if (linkedMemberReport(); as row) {
+        <section class="linked-report" [attr.data-report-id]="row.report.id" [attr.aria-label]="row.name">
+            <div class="grid min-w-0 gap-1 wrap-anywhere">
+                <strong>{{ row.name }}</strong>
+                <span>{{ row.preset }} · {{ row.status }}</span>
+                <app-site-scope-summary [items]="siteScopeSummaryItems(row.report)" [countLabel]="siteScopeCountLabel(row.report)" [popoverTitle]="'settings.reports.sites.label' | transloco" />
+                <span>{{ row.schedule }}</span>
+            </div>
+            <app-table-row-actions
+                [ariaLabel]="'table.rowActions' | transloco: { row: row.name, table: ('nav.emailReports' | transloco) }"
+                [items]="reportActions(row.report)"
+                [loading]="reportActionID() === row.report.id"
+            />
+        </section>
+        }
         <app-table
             [value]="reportTableRows()"
             [columns]="reportColumns"

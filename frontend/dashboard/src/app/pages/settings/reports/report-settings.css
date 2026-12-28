@@ -88,6 +88,21 @@
     text-align: center;
 }
 
+/* The mobile card is rendered alongside every desktop row, even on wide screens. */
+.reporting-content:has(.report-mobile-row.report-row--focused) .linked-report {
+    display: none;
+}
+
+.linked-report {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.linked-report,
 .report-mobile-row.report-row--focused {
     background: var(--p-highlight-background);
     color: var(--p-highlight-color);
