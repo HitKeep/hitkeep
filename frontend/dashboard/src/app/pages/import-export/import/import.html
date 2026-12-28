@@ -501,8 +501,8 @@
                     </div>
                     } @else if (job.status === 'completed') {
                     <p-message severity="success" styleClass="w-full">{{ "imports.completed" | transloco }} {{ (isSeparateGa4History(job) ? "imports.ga4.days" : "imports.datasets.rows") | transloco }} · {{ job.rows_imported | number }}</p-message>
-                    @if (!isSeparateGa4History(job)) { <a routerLink="/dashboard" class="font-medium text-primary underline">{{ "nav.dashboard" | transloco }}</a> } } @else if (job.status === 'failed' || job.status === 'validation_failed') {
-                    @let failure = failureKey(job);
+                    @if (!isSeparateGa4History(job)) { <a routerLink="/dashboard" class="font-medium text-primary underline">{{ "nav.dashboard" | transloco }}</a> } } @else if (job.status === 'failed' || job.status === 'validation_failed') { @let
+                    failure = failureKey(job);
                     <p-message severity="error" styleClass="w-full">{{ failure ? (failure | transloco) : job.error || ("imports.errors.generic" | transloco) }}</p-message>
                     }
                 </section>
