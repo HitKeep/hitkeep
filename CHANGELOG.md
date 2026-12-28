@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.24.0 (2026-12-28)
+
+## What's Changed
+* feat: distinguish current opportunity evidence from incomplete measurements by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/568
+* fix: limit stored referrer details and correct report exports and setup by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/570
+* fix: preserve import checks, report scope and alert delivery choices by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/571
+
+
+**Full Changelog**: https://github.com/HitKeep/hitkeep/compare/v2.23.1...v2.24.0
+
 ## 2.23.1 (2026-12-28)
 
 ## What's Changed
