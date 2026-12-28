@@ -4,7 +4,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { TranslocoTestingModule } from '@jsverse/transloco';
+import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { of } from 'rxjs';
 import { Team, TeamAuditListResponse, TeamInvite, TeamMember } from '@models/analytics.types';
@@ -132,6 +132,17 @@ describe('TeamAdminPage', () => {
         fixture = TestBed.createComponent(TeamAdminPage);
         component = fixture.componentInstance;
         fixture.detectChanges();
+    });
+
+    it('refreshes the visible tab labels when the active translation catalog arrives late', () => {
+        const overview = fixture.nativeElement.querySelector('p-tab') as HTMLElement;
+        TestBed.inject(TranslocoService).setTranslation({ 'admin.team.tabs.overview': 'Overview', 'admin.team.tabs.members': 'Members' }, 'en');
+        fixture.detectChanges();
+
+        expect(fixture.nativeElement.querySelector('p-tab')).toBe(overview);
+        expect(overview.textContent).toContain('Overview');
+        expect(fixture.nativeElement.textContent).toContain('Members');
+        expect(fixture.nativeElement.textContent).not.toContain('admin.team.tabs.members');
     });
 
     it('should show the activity tab for team admins and owners', () => {
