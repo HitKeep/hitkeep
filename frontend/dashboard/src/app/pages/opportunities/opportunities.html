@@ -20,13 +20,13 @@
         <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
         <span>{{ "common.loadingSiteData" | transloco }}</span>
     </div>
-    } @else if (siteService.activeSite()) { @if (errorState() !== 'idle' && !detailStatusError()) {
-    <p-message severity="error" [text]="('opportunities.errors.' + errorState()) | transloco">
-        @if (errorState() === 'load') {
+    } @else if (siteService.activeSite()) { @if (loadFailed() && !isLoading() && !isGenerating()) {
+    <p-message severity="error" [text]="'opportunities.errors.load' | transloco">
         <p-button [label]="'common.actions.retry' | transloco" icon="pi pi-refresh" size="small" severity="secondary" [outlined]="true" (onClick)="retryInbox()" />
-        }
     </p-message>
-    } @if (errorState() !== 'load' || opportunities().length) {
+    } @if (errorState() !== 'idle' && !detailStatusError()) {
+    <p-message severity="error" [text]="('opportunities.errors.' + errorState()) | transloco" />
+    } @if (!loadFailed() || opportunities().length) {
     <div class="opportunities-shell">
         <app-opportunity-filter-rail
             [ariaLabel]="'opportunities.filters.ariaLabel' | transloco"
@@ -41,7 +41,7 @@
         <main class="opportunities-inbox" [attr.aria-label]="'opportunities.inbox.ariaLabel' | transloco">
             <div class="opportunities-inbox__header">
                 <h2 id="opportunities-inbox-title" tabindex="-1">{{ "opportunities.inbox.title" | transloco }} <span class="text-sm font-normal text-muted-color">{{ visibleOpportunityViews().length }}</span></h2>
-                @if (visibleOpportunityViews().length && !isLoading() && !isGenerating() && errorState() === 'idle') {
+                @if (visibleOpportunityViews().length && inboxReady()) {
                 <app-report-export [compact]="true" [label]="'common.reportExport.filtered' | transloco" (local)="exportOpportunities($event)" />
                 } @if (aiStatus(); as status) { @if (!status.enabled) {
                 <details class="min-w-0 max-w-md text-sm text-muted-color">
@@ -68,7 +68,7 @@
                 />
                 }
             </div>
-            } @else if (errorState() === 'idle' && !isGenerating()) {
+            } @else if (inboxReady()) {
             <app-page-state icon="pi pi-inbox" titleKey="opportunities.empty.title" [messageKey]="typeCounts().get('all') ? 'opportunities.empty.body' : ''" />
             }
         </main>
