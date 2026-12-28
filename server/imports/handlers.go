@@ -724,6 +724,23 @@ func (h *handler) runImportContext(ctx context.Context, siteID, importID uuid.UU
 		markFailed("staged files changed after validation")
 		return
 	}
+	// Recovery may have committed earlier batches. Retain them if the new
+	// parser would load files outside the reviewed dates and overlap plan.
+	if job.Provider == importables.ProviderPlausible {
+		sourceSet, ok = importables.ReviewedPlausibleSources(ctx, sourceSet, job.Manifest)
+		if ctx.Err() != nil {
+			// Shutdown during the header check leaves the running job for recovery.
+			return
+		}
+		if !ok {
+			if job.Status == database.ImportStatusRunning {
+				markFailed("Plausible files could not be matched to the preview. Rows from the interrupted import may remain. Deleting this import removes those rows.")
+			} else {
+				markFailed("Plausible files could not be matched to the preview. Upload and validate the export again.")
+			}
+			return
+		}
+	}
 	duplicate, err := h.ctx.Store.CompletedImportExistsForSourceHash(ctx, siteID, job.Provider, sourceSet.SourceHash, importID)
 	if err != nil {
 		markFailed("could not check duplicate imports")

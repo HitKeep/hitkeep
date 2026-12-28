@@ -222,6 +222,42 @@ describe('Funnels', () => {
         expect(analyticsServiceStub.getFunnelStats).toHaveBeenCalledWith('site-1', funnel.id, expect.any(String), expect.any(String), { breakdown: '', filters });
     });
 
+    it('exports the dates of the loaded steps and renews Today on refresh', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:steps');
+            vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+            vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+            vi.setSystemTime(new Date(2026, 5, 30, 23, 59));
+            vi.spyOn(TestBed.inject(ActivatedRoute), 'queryParamMap', 'get').mockReturnValue(of(convertToParamMap({ funnel: funnel.id, range: 'today' })));
+            analyticsServiceStub.getFunnels.mockReturnValue(of([funnel]));
+            analyticsServiceStub.getFunnelStats.mockReturnValue(
+                of({
+                    funnel_id: funnel.id,
+                    name: funnel.name,
+                    steps: [{ step_index: 0, name: '/start', visitors: 5, dropoff: 0, conversion_rate: 100 }],
+                    total_entries: 5,
+                    total_completions: 5,
+                    overall_conversion_rate: 100
+                })
+            );
+            const page = TestBed.runInInjectionContext(() => new Funnels());
+            const app = TestBed.inject(ApplicationRef);
+            await app.whenStable();
+            const [, , from, to] = analyticsServiceStub.getFunnelStats.mock.lastCall!;
+            vi.setSystemTime(new Date(2026, 6, 1, 0, 1));
+            page['exportSteps']('tsv');
+            const blob = create.mock.calls.at(-1)![0] as Blob;
+            expect(await blob.text()).toContain(`"Signup"\t"${from}"\t"${to}"\t"1"\t"/start"`);
+            page['refresh']();
+            await app.whenStable();
+            expect(analyticsServiceStub.getFunnelStats.mock.lastCall!.slice(2, 4)).toEqual([new Date(2026, 6, 1).toISOString(), new Date().toISOString()]);
+        } finally {
+            vi.useRealTimers();
+            vi.restoreAllMocks();
+        }
+    });
+
     it('keeps step details available on failure and retries just the current and previous funnel timeseries', async () => {
         vi.spyOn(TestBed.inject(ActivatedRoute), 'queryParamMap', 'get').mockReturnValue(of(convertToParamMap({ funnel: funnel.id })));
         analyticsServiceStub.getFunnels.mockReturnValueOnce(of([funnel]));

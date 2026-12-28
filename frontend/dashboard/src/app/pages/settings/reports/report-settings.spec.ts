@@ -132,6 +132,9 @@ describe('ReportSettings', () => {
                                     emptyFiltered: 'No reports match your search.',
                                     notAvailable: 'Not available',
                                     nextRun: 'Next run',
+                                    scopeSites: 'Scope and sites',
+                                    scope: { team: 'Team', personal: 'Personal' },
+                                    allAccessibleSites: 'All accessible sites',
                                     siteCount: '{{count}} sites',
                                     sites: { label: 'Sites' },
                                     status: { draft: 'Draft', active: 'Active', paused: 'Paused' },
@@ -315,6 +318,24 @@ describe('ReportSettings', () => {
         expect(summaries.length).toBeGreaterThan(0);
         expect(summaries[0].textContent).toContain('2 sites');
         expect(summaries[0].querySelector('.pi-sitemap')).not.toBeNull();
+    });
+
+    it('keeps the report sites with their scope in the downloaded table', async () => {
+        const portfolio = { ...reportFixture({ id: 'portfolio', preset: 'portfolio_digest', site_mode: 'all_accessible' }), sites: [] };
+        reports.set([externalReport(), portfolio]);
+        await fixture.whenStable();
+
+        onTestFinished(() => {
+            vi.restoreAllMocks();
+        });
+        const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:reports');
+        vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+        vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+        fixture.nativeElement.querySelector('[data-testid="table-export"] button').click();
+        const csv = await (create.mock.calls.at(-1)![0] as Blob).text();
+        expect(csv).toContain('"Scope and sites"');
+        expect(csv).toContain('"Team · example.test, docs.example.test"');
+        expect(csv).toContain('"Personal · All accessible sites"');
     });
 
     it('uses the established compact status and outcome indicators in the desktop table', async () => {

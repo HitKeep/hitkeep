@@ -889,7 +889,8 @@
             "description": "{{rows}} importierte Zeilen überschneiden sich mit vorhandenen HitKeep-Daten und werden übersprungen."
         },
         "warnings": {
-            "title": "Warnungen"
+            "title": "Warnungen",
+            "plausibleSchema": "Diese CSV-Datei wurde übersprungen, weil ihre Kopfzeile bei der Prüfung des Exports nicht unterstützt wurde."
         },
         "history": {
             "title": "Importverlauf",
@@ -913,7 +914,9 @@
         "errors": {
             "generic": "Import fehlgeschlagen. Bitte versuche es erneut.",
             "loadImporters": "Importer konnten nicht geladen werden.",
-            "loadHistory": "Importverlauf konnte nicht geladen werden."
+            "loadHistory": "Importverlauf konnte nicht geladen werden.",
+            "plausiblePreview": "Der Abgleich der Plausible-Dateien mit der Vorschau ist fehlgeschlagen. Lade den Export noch einmal hoch und validiere ihn erneut.",
+            "plausibleInterrupted": "Der Abgleich der Plausible-Dateien mit der Vorschau ist fehlgeschlagen. Möglicherweise sind noch Zeilen aus dem unterbrochenen Import vorhanden. Wenn du diesen Import löschst, werden auch diese Zeilen gelöscht."
         }
     },
     "teams": {

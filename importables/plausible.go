@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -42,6 +43,40 @@ func (p *PlausibleProvider) Validate(ctx context.Context, sources SourceSet) (*a
 	return builder.build(), nil
 }
 
+// ReviewedPlausibleSources selects the CSV schemas used for the saved preview.
+// A deployment can change the reader while a job waits or resumes. Check both
+// file lists, preserving duplicate basenames from different ZIP directories.
+func ReviewedPlausibleSources(ctx context.Context, sources SourceSet, preview *api.ImportManifest) (SourceSet, bool) {
+	if preview == nil || preview.Provider != ProviderPlausible || len(preview.Files) == 0 ||
+		preview.SourceHash == "" || preview.SourceHash != sources.SourceHash {
+		return SourceSet{}, false
+	}
+	sources.plausibleSixColumnPages = new(true)
+	builder := newPlausibleManifestBuilder(sources.SourceHash)
+	builder.headersOnly = true
+	if err := (&PlausibleProvider{}).scan(ctx, sources, builder, nil); err != nil {
+		return SourceSet{}, false
+	}
+	current := builder.build()
+	if slices.Equal(current.Files, preview.Files) && slices.Equal(current.IgnoredFiles, preview.IgnoredFiles) {
+		return sources, true
+	}
+	// The only difference in the earlier format was that every six-column
+	// Pages file was ignored. Require that exact difference in both directions.
+	if len(builder.sixColumnFiles) == 0 {
+		return SourceSet{}, false
+	}
+	accepted := slices.Concat(preview.Files, builder.sixColumnFiles)
+	ignored := slices.Concat(current.IgnoredFiles, builder.sixColumnFiles)
+	slices.Sort(accepted)
+	slices.Sort(ignored)
+	if !slices.Equal(accepted, current.Files) || !slices.Equal(ignored, preview.IgnoredFiles) {
+		return SourceSet{}, false
+	}
+	sources.plausibleSixColumnPages = new(false)
+	return sources, true
+}
+
 func (p *PlausibleProvider) Import(ctx context.Context, sources SourceSet, sink Sink) (*api.ImportManifest, error) {
 	if sink == nil {
 		return nil, errors.New("import sink is required")
@@ -57,6 +92,8 @@ func (p *PlausibleProvider) Import(ctx context.Context, sources SourceSet, sink 
 }
 
 func (p *PlausibleProvider) scan(ctx context.Context, sources SourceSet, builder *plausibleManifestBuilder, sink Sink) error {
+	// Keep new previews on the old schema until the fallback reader is deployed.
+	builder.sixColumnPages = sources.plausibleSixColumnPages != nil && *sources.plausibleSixColumnPages
 	if len(sources.Files) == 0 {
 		return errors.New("at least one Plausible ZIP or CSV file is required")
 	}
@@ -155,13 +192,20 @@ func (p *PlausibleProvider) scanCSV(ctx context.Context, filename string, input 
 		return fmt.Errorf("read header from %s: %w", filename, err)
 	}
 	dataset, headerIndex, ok := plausibleDatasetForHeader(header)
-	if !ok {
+	six := ok && dataset.key == "pages" && len(header) == 6
+	if !ok || (six && !builder.sixColumnPages) {
 		builder.addIgnored(filename)
 		builder.warn("unsupported_schema", "CSV header does not match a supported Plausible export schema.", filename)
 		return nil
 	}
 
 	builder.addAcceptedFile(filename, dataset)
+	if builder.headersOnly {
+		if six {
+			builder.sixColumnFiles = append(builder.sixColumnFiles, filename)
+		}
+		return nil
+	}
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -285,6 +329,7 @@ var plausibleHeaders = map[string][][]string{
 	"pages": {
 		{"date", "hostname", "page", "visits", "visitors", "pageviews", "total_scroll_depth", "total_scroll_depth_visits", "total_time_on_page", "total_time_on_page_visits"},
 		{"date", "hostname", "page", "visits", "visitors", "pageviews", "total_scroll_depth", "total_scroll_depth_visits"},
+		{"date", "hostname", "page", "visits", "visitors", "pageviews"},
 	},
 	"entry_pages":       headerVariants("date", "entry_page", "visitors", "entrances", "visit_duration", "bounces", "pageviews"),
 	"exit_pages":        headerVariants("date", "exit_page", "visitors", "visit_duration", "exits", "bounces", "pageviews"),
@@ -655,14 +700,17 @@ func eventOverlapKey(date time.Time, eventName string) string {
 }
 
 type plausibleManifestBuilder struct {
-	manifest      *api.ImportManifest
-	datasets      map[string]*api.ImportDatasetSummary
-	seenDatasets  map[string]bool
-	acceptedFiles int
-	eventNames    *limitedStringSet
-	propKeys      *limitedStringSet
-	unattrKeys    *limitedStringSet
-	warnings      map[string]bool
+	manifest       *api.ImportManifest
+	datasets       map[string]*api.ImportDatasetSummary
+	seenDatasets   map[string]bool
+	acceptedFiles  int
+	headersOnly    bool
+	sixColumnPages bool
+	sixColumnFiles []string
+	eventNames     *limitedStringSet
+	propKeys       *limitedStringSet
+	unattrKeys     *limitedStringSet
+	warnings       map[string]bool
 }
 
 var plausibleEventDimensionsAvailable = []string{"date", "event_name", "url", "path"}

@@ -900,6 +900,34 @@ describe('OpportunitiesPage', () => {
         expect(root.querySelector('app-report-export')).not.toBeNull();
     });
 
+    it.each(['saved', 'failed'])('keeps inbox retry and blocks stale exports when a cached card is updated (%s)', (result) => {
+        renderDashboard({ opportunities: [buildOpportunity(), buildOpportunity({ id: 'other' })] });
+        const root = fixture.nativeElement as HTMLElement;
+        const button = (label: string) => Array.from(root.querySelectorAll('button')).find((item) => item.textContent?.trim() === label)!;
+        button('Refresh opportunities').click();
+        httpMock.expectOne((request) => request.method === 'POST' && request.url === '/api/sites/site-1/opportunities/generate').flush({ opportunities: [], ai_status: 'no_opportunities' });
+        httpMock.expectOne('/api/sites/site-1/opportunities').flush(null, { status: 503, statusText: 'Unavailable' });
+        fixture.detectChanges();
+
+        button('Save').click();
+        const save = httpMock.expectOne('/api/sites/site-1/opportunities/op-default');
+        fixture.detectChanges();
+        expect(root.querySelector('app-report-export')).toBeNull();
+        if (result === 'saved') save.flush(buildOpportunity({ status: 'saved' }));
+        else save.flush(null, { status: 503, statusText: 'Unavailable' });
+        fixture.detectChanges();
+        expect(root.textContent).toContain('Could not load opportunities.');
+        if (result === 'saved') expect(root.querySelector('.opportunity-card')?.textContent).toContain('Saved');
+        else expect(root.textContent).toContain('Could not update opportunity.');
+        expect(root.querySelector('app-report-export')).toBeNull();
+
+        button('Retry').click();
+        flushList([buildOpportunity({ id: 'other', impact_value: '740' })]);
+        fixture.detectChanges();
+        expect(root.textContent).toContain('740');
+        expect(root.querySelector('app-report-export')).not.toBeNull();
+    });
+
     it('clears an earlier failed read when the ongoing refresh returns the updated inbox', () => {
         renderDashboard();
         const site = TestBed.inject(SiteService).activeSite;

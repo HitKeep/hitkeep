@@ -53,7 +53,9 @@ export class OpportunitiesPage {
     protected readonly isDetailOpen = signal(false);
     protected readonly isLoading = signal(false);
     protected readonly isGenerating = signal(false);
-    protected readonly errorState = signal<'idle' | 'load' | 'generate' | 'status'>('idle');
+    protected readonly loadFailed = signal(false);
+    protected readonly errorState = signal<'idle' | 'generate' | 'status'>('idle');
+    protected readonly inboxReady = computed(() => !this.isLoading() && !this.isGenerating() && !this.loadFailed() && this.errorState() === 'idle');
     protected readonly aiStatus = signal<SystemAIStatus | null>(null);
     protected readonly pendingStatusId = signal<string | null>(null);
     private readonly failedStatusId = signal<string | null>(null);
@@ -217,6 +219,7 @@ export class OpportunitiesPage {
         effect((onCleanup) => {
             this.inbox();
             this.opportunities.set([]);
+            this.loadFailed.set(false);
             this.selectedOpportunityId.set(null);
             this.isDetailOpen.set(false);
             this.errorState.set('idle');
@@ -250,7 +253,7 @@ export class OpportunitiesPage {
 
     protected exportOpportunities(format: ReportFileFormat): void {
         const site = this.siteService.activeSite();
-        if (!site || this.isLoading() || this.isGenerating() || this.errorState() !== 'idle') return;
+        if (!site || !this.inboxReady()) return;
         const rows = this.visibleOpportunityViews().filter((row) => row.source.site_id === site.id);
         if (!rows.length) return;
         downloadReport('opportunities', format, [
@@ -459,6 +462,8 @@ export class OpportunitiesPage {
     }
 
     private replaceInbox(items: Opportunity[]): void {
+        // Saving one cached card cannot confirm that the rest of the inbox is current.
+        this.loadFailed.set(false);
         this.opportunities.set(items);
         const visible = this.visibleOpportunities();
         if (this.isDetailOpen() && visible.some((item) => item.id === this.selectedOpportunityId())) return;
@@ -476,7 +481,7 @@ export class OpportunitiesPage {
             takeUntil(this.nextList),
             catchError(() => {
                 // A failed read after generation must not invite another generation.
-                this.errorState.set('load');
+                this.loadFailed.set(true);
                 return EMPTY;
             }),
             finalize(() => this.isLoading.set(false))

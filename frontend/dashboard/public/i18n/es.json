@@ -889,7 +889,8 @@
             "description": "{{rows}} filas importadas se solapan con datos existentes de HitKeep y se omitirán."
         },
         "warnings": {
-            "title": "Advertencias"
+            "title": "Advertencias",
+            "plausibleSchema": "Se omitió este CSV porque su cabecera no era compatible cuando validaste la exportación."
         },
         "history": {
             "title": "Historial de importaciones",
@@ -913,7 +914,9 @@
         "errors": {
             "generic": "La importación falló. Inténtalo de nuevo.",
             "loadImporters": "No se pudieron cargar los importadores.",
-            "loadHistory": "No se pudo cargar el historial de importaciones."
+            "loadHistory": "No se pudo cargar el historial de importaciones.",
+            "plausiblePreview": "No se ha podido comprobar si los archivos de Plausible coinciden con la vista previa. Vuelve a subir y validar la exportación.",
+            "plausibleInterrupted": "No se ha podido comprobar si los archivos de Plausible coinciden con la vista previa. Puede que queden filas de la importación interrumpida. Si eliminas esta importación, también se eliminarán esas filas."
         }
     },
     "teams": {

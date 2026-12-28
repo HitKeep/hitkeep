@@ -562,6 +562,38 @@ describe('Import manager', () => {
         expect(Array.from(table.querySelectorAll('.app-table__total td'), (cell) => cell.textContent?.trim())).toEqual([en.table.total, ...totals]);
     });
 
+    it.each([
+        { error: 'Plausible files could not be matched to the preview. Upload and validate the export again.', key: 'plausiblePreview' },
+        { error: 'Plausible files could not be matched to the preview. Rows from the interrupted import may remain. Deleting this import removes those rows.', key: 'plausibleInterrupted' },
+        { error: 'Another provider diagnostic', key: null }
+    ] as const)('localizes Plausible preview failures on language change and preserves unknown errors: $key', async ({ error, key }) => {
+        const provider = 'plausible';
+        const warning = { code: 'unsupported_schema', file: 'pages.csv', message: 'CSV header does not match a supported Plausible export schema.' };
+        const warnings = [warning, { code: 'other', message: 'Separate warning' }];
+        const manifest = { provider, datasets: [visitors], rows_accepted: 1, rows_skipped: 0, files: [], warnings, overlap: { policy: 'skip_native_day' } };
+        fixture.componentInstance['requestedJob'] = job.id;
+        TestBed.tick();
+        http.expectOne(base + '/importers').flush([{ key: provider, name: provider, accepted_extensions: ['.csv'], capabilities: [] }]);
+        http.expectOne(base + '/imports').flush({ imports: [{ ...job, provider, status: 'failed', error, manifest }] });
+        const transloco = TestBed.inject(TranslocoService);
+        for (const language of DASHBOARD_LANGUAGE_CODES) {
+            transloco.setActiveLang(language);
+            await fixture.whenStable();
+            const messages = langs[language].imports;
+            expect(page.textContent).toContain(key ? messages.errors[key] : error);
+            expect(page.textContent).toContain('pages.csv: ' + messages.warnings.plausibleSchema);
+            expect(page.textContent).toContain('Separate warning');
+        }
+        transloco.setActiveLang('de');
+        const target = fixture.componentInstance['history']()[0];
+        fixture.componentInstance['requestDelete'](target);
+        await fixture.whenStable();
+        const dialog = document.body.querySelector<HTMLElement>('[role="alertdialog"]')!;
+        const retained = de.imports.errors.plausibleInterrupted;
+        expect(dialog.textContent?.includes(retained)).toBe(key === 'plausibleInterrupted');
+        http.expectNone((request) => request.method === 'DELETE');
+    });
+
     async function sendChunk() {
         const text = JSON.stringify(snapshot);
         const pending = fixture.componentInstance['uploadAndValidate']({ files: [file(text)] });

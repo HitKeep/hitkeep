@@ -889,7 +889,8 @@
             "description": "{{rows}} linhas importadas se sobrepõem a dados existentes no HitKeep e serão ignoradas."
         },
         "warnings": {
-            "title": "Avisos"
+            "title": "Avisos",
+            "plausibleSchema": "Este CSV foi ignorado porque o cabeçalho não era suportado quando validaste a exportação."
         },
         "history": {
             "title": "Histórico de importação",
@@ -913,7 +914,9 @@
         "errors": {
             "generic": "A importação falhou. Tente novamente.",
             "loadImporters": "Falha ao carregar importadores.",
-            "loadHistory": "Falha ao carregar histórico de importações."
+            "loadHistory": "Falha ao carregar histórico de importações.",
+            "plausiblePreview": "Não foi possível verificar se os arquivos do Plausible correspondem à prévia. Envie e valide a exportação novamente.",
+            "plausibleInterrupted": "Não foi possível verificar se os arquivos do Plausible correspondem à prévia. Ainda pode haver linhas da importação interrompida. Se você excluir esta importação, essas linhas também serão excluídas."
         }
     },
     "teams": {

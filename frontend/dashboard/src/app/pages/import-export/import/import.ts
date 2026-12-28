@@ -901,6 +901,20 @@ export class ImportPage {
             });
     }
 
+    // File import jobs carry a message, not a code. Only map the two exact server diagnostics.
+    protected failureKey(job: ImportJob): string | null {
+        if (job.provider === 'ga4') return 'imports.ga4.failed';
+        if (job.provider !== 'plausible' || job.status !== 'failed') return null;
+        switch (job.error) {
+            case 'Plausible files could not be matched to the preview. Upload and validate the export again.':
+                return 'imports.errors.plausiblePreview';
+            case 'Plausible files could not be matched to the preview. Rows from the interrupted import may remain. Deleting this import removes those rows.':
+                return 'imports.errors.plausibleInterrupted';
+            default:
+                return null;
+        }
+    }
+
     private describeError(error: unknown): string {
         if (error instanceof HttpErrorResponse && error.status === 409) return this.transloco.translate('imports.ga4.retry');
         if (this.isGa4()) return this.transloco.translate('imports.errors.generic');

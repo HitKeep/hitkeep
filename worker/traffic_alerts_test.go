@@ -144,14 +144,20 @@ func TestTrafficAlertRecipientRequiresCurrentTeamMembership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := control.SetTrafficAlertRule(ctx, site, database.TrafficAlertRule{Enabled: true, Email: true, Spike: true}); err != nil {
+		t.Fatal(err)
+	}
 	target := trafficAlertSite{site: site, team: team}
-	if email, _, err := trafficAlertRecipient(ctx, control, target); err != nil || email == "" {
+	if email, _, err := trafficAlertRecipient(ctx, control, target, "spike"); err != nil || email == "" {
 		t.Fatalf("expected current creator email, got %q, %v", email, err)
+	}
+	if _, _, err := trafficAlertRecipient(ctx, control, target, "drop"); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("disabled detector remained eligible: %v", err)
 	}
 	if err := control.Exec(ctx, "DELETE FROM tenant_members WHERE tenant_id=? AND user_id=(SELECT user_id FROM sites WHERE id=?)", team, site); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := trafficAlertRecipient(ctx, control, target); !errors.Is(err, sql.ErrNoRows) {
+	if _, _, err := trafficAlertRecipient(ctx, control, target, "spike"); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("former team member remained eligible: %v", err)
 	}
 }
@@ -206,6 +212,15 @@ func TestTrafficAlertRollbackKeepsPartialDelivery(t *testing.T) {
 		}
 	}
 	scan(0)
+	// Rollback can happen before the new worker sees an old incident.
+	// An earlier process may have handed off mail without recording it.
+	for _, status := range []string{"pending", "delivery_failed"} {
+		if err := control.Exec(ctx, `UPDATE site_alert_incidents
+			SET status=?, email_status=NULL, webhook_status=NULL WHERE site_id=?`, status, site); err != nil {
+			t.Fatal(err)
+		}
+		scan(0)
+	}
 	if err := control.Exec(ctx, "UPDATE site_alert_incidents SET resolved_at=?,status='resolved' WHERE site_id=?", end.Add(-time.Hour), site); err != nil {
 		t.Fatal(err)
 	}

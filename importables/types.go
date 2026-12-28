@@ -29,6 +29,9 @@ type SourceSet struct {
 	Files      []SourceFile
 	SourceHash string
 	SiteDomain string
+
+	// Only set on the local copy passed to a previously reviewed Plausible job.
+	plausibleSixColumnPages *bool
 }
 
 type TrafficRow struct {

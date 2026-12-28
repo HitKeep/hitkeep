@@ -5,7 +5,9 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 
 	"hitkeep/api"
 )
@@ -97,6 +99,98 @@ func TestPlausibleImportPagesWithoutTimeOnPageColumns(t *testing.T) {
 	}
 }
 
+func TestPlausibleImportSixColumnPages(t *testing.T) {
+	path := writePlausibleZip(t, map[string]string{
+		"visitors.csv":   "date,visitors,pageviews,bounces,visits,visit_duration\n2026-04-01,2,8,1,3,42\n",
+		"site/pages.csv": "date,hostname,page,visits,visitors,pageviews\n2026-04-01,example.org,/pricing,3,2,8\n",
+		"misc/pages.csv": "date,page,pageviews\n2026-04-01,/pricing,8\n",
+	})
+	sources := SourceSet{plausibleSixColumnPages: new(true), Files: []SourceFile{{Name: filepath.Base(path), Path: path, SizeBytes: fileSize(t, path)}}}
+	provider := NewPlausibleProvider()
+	preview, err := provider.Validate(t.Context(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requirePlausibleRowsAccepted(t, preview, 2)
+	requireIgnoredFile(t, preview, "pages.csv")
+	requireWarningCode(t, preview, "unsupported_schema")
+
+	sink := &captureSink{}
+	result, err := provider.Import(t.Context(), sources, sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requirePlausibleRowsAccepted(t, result, 2)
+	got := sink.lastPage
+	if sink.traffic != 1 || sink.dimensions != 1 || got.Dimension != "page" || got.Name != "/pricing" ||
+		got.Detail != "example.org" || got.Visits != 3 || got.Visitors != 2 || got.Pageviews != 8 ||
+		got.Date.Format(time.DateOnly) != "2026-04-01" || got.SourceFile != "pages.csv" {
+		t.Fatalf("unexpected site or page rows: %+v", sink)
+	}
+}
+
+func TestPlausibleSixColumnDefault(t *testing.T) {
+	path := writePlausibleZip(t, map[string]string{
+		"visitors.csv": "date,visitors,pageviews,bounces,visits,visit_duration\n2026-04-01,2,8,1,3,42\n",
+		"pages.csv":    "date,hostname,page,visits,visitors,pageviews\n2026-04-02,example.org,/pricing,3,2,8\n",
+	})
+	sources := SourceSet{SourceHash: "batch", Files: []SourceFile{{Name: filepath.Base(path), Path: path}}}
+	provider := NewPlausibleProvider()
+	preview, err := provider.Validate(t.Context(), sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sink := &captureSink{}
+	if _, err := provider.Import(t.Context(), sources, sink); err != nil {
+		t.Fatal(err)
+	}
+	if preview.RowsAccepted != 1 || len(preview.IgnoredFiles) != 1 || sink.traffic != 1 || sink.dimensions != 0 {
+		t.Fatalf("unexpected default: %+v, %+v", preview, sink)
+	}
+}
+
+func TestPlausibleReviewedHeadersAcrossVersions(t *testing.T) {
+	path := writePlausibleZip(t, map[string]string{
+		"a/pages.csv": "date,hostname,page,visits,visitors,pageviews,total_scroll_depth,total_scroll_depth_visits\n2026-04-01,example.org,/old,3,2,8,20,1\n",
+		"b/pages.csv": "date,hostname,page,visits,visitors,pageviews\n2026-04-02,example.org,/new,3,2,8\n",
+		"c/pages.csv": "date,notes\n2026-04-03,sample\n",
+	})
+	source := SourceSet{SourceHash: "batch", Files: []SourceFile{{Name: filepath.Base(path), Path: path}}}
+	provider := NewPlausibleProvider()
+	for _, six := range []bool{false, true} {
+		original := source
+		original.plausibleSixColumnPages = new(six)
+		preview, err := provider.Validate(t.Context(), original)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resumed, ok := ReviewedPlausibleSources(t.Context(), source, preview)
+		if !ok || source.plausibleSixColumnPages != nil {
+			t.Fatalf("failed to select reviewed coverage for six=%v", six)
+		}
+		sink := &captureSink{}
+		result, err := provider.Import(t.Context(), resumed, sink)
+		if err != nil || !slices.Equal(result.Files, preview.Files) || !slices.Equal(result.IgnoredFiles, preview.IgnoredFiles) ||
+			sink.dimensions != len(preview.Files) || !result.DateEnd.Equal(*preview.DateEnd) {
+			t.Fatalf("six=%v: changed coverage: %+v, %v", six, result, err)
+		}
+		canceled, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, ok := ReviewedPlausibleSources(canceled, source, preview); ok {
+			t.Fatal("accepted canceled header check")
+		}
+		preview.IgnoredFiles = nil
+		if _, ok := ReviewedPlausibleSources(t.Context(), source, preview); ok {
+			t.Fatal("accepted inconsistent ignored files")
+		}
+	}
+	for _, preview := range []*api.ImportManifest{nil, {}, {Provider: ProviderPlausible, SourceHash: "other", Files: []string{"pages.csv"}}} {
+		if _, ok := ReviewedPlausibleSources(t.Context(), source, preview); ok {
+			t.Fatal("accepted missing or mismatched preview")
+		}
+	}
+}
+
 func TestPlausibleValidateIgnoresUnsupportedSchemas(t *testing.T) {
 	dir := t.TempDir()
 	validPath := filepath.Join(dir, "traffic.csv")
@@ -158,6 +252,7 @@ func TestNormalizePlausibleEventName(t *testing.T) {
 type captureSink struct {
 	traffic    int
 	dimensions int
+	lastPage   DimensionRow
 	events     int
 	properties int
 }
@@ -166,7 +261,8 @@ func (s *captureSink) PutTraffic(context.Context, TrafficRow) error {
 	s.traffic++
 	return nil
 }
-func (s *captureSink) PutDimension(context.Context, DimensionRow) error {
+func (s *captureSink) PutDimension(_ context.Context, row DimensionRow) error {
+	s.lastPage = row
 	s.dimensions++
 	return nil
 }

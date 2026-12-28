@@ -889,7 +889,8 @@
             "description": "{{rows}} lignes importées chevauchent des données HitKeep existantes et seront ignorées."
         },
         "warnings": {
-            "title": "Avertissements"
+            "title": "Avertissements",
+            "plausibleSchema": "Ce fichier CSV a été ignoré car son en-tête n’était pas pris en charge lors de la validation de l’export."
         },
         "history": {
             "title": "Historique des imports",
@@ -913,7 +914,9 @@
         "errors": {
             "generic": "L’import a échoué. Veuillez réessayer.",
             "loadImporters": "Impossible de charger les importateurs.",
-            "loadHistory": "Impossible de charger l’historique des imports."
+            "loadHistory": "Impossible de charger l’historique des imports.",
+            "plausiblePreview": "Impossible de vérifier si les fichiers Plausible correspondent à l’aperçu. Téléversez de nouveau le fichier d’export et validez-le.",
+            "plausibleInterrupted": "Impossible de vérifier si les fichiers Plausible correspondent à l’aperçu. Des lignes de l’import interrompu peuvent subsister. Si vous supprimez cet import, ces lignes seront aussi supprimées."
         }
     },
     "teams": {
