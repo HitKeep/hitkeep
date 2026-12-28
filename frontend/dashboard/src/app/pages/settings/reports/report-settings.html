@@ -282,6 +282,7 @@
                 <p-multiselect
                     inputId="report-recipients"
                     class="w-full"
+                    [pt]="{ label: { class: 'whitespace-normal! wrap-anywhere' }, option: { class: 'whitespace-normal! wrap-anywhere' }, overlay: { class: 'max-w-[calc(100vw-1rem)]' } }"
                     [options]="memberOptions()"
                     optionLabel="label"
                     optionValue="value"
@@ -330,11 +331,11 @@
                 <div class="external-recipient-chips">
                     @for (email of draft().external_recipient_emails; track email) {
                     <p-chip
-                        class="external-recipient-chip"
-                        [label]="email"
+                        class="external-recipient-chip h-auto min-w-0 max-w-full wrap-anywhere"
+                        [label]="recipientOptionLabel(email)"
                         icon="pi pi-envelope"
                         [removable]="true"
-                        [pt]="{ removeIcon: { 'aria-label': ('settings.reports.recipients.removeEmail' | transloco: { email }) } }"
+                        [pt]="{ removeIcon: { class: 'shrink-0 max-md:size-11! max-md:p-3.5', 'aria-label': ('settings.reports.recipients.removeEmail' | transloco: { email }) } }"
                         (onRemove)="removeExternalDraft(email)"
                     />
                     }

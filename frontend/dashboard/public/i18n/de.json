@@ -1228,7 +1228,7 @@
             "lastMonthShort": "Letzter Monat",
             "thisYear": "Dieses Jahr",
             "thisYearShort": "Dieses Jahr",
-            "lastYear": "Letztes Jahr",
+            "lastYear": "Letzte 12 Monate",
             "lastYearShort": "1J",
             "allRanges": "Zeiträume",
             "searchRanges": "Zeiträume suchen",
@@ -1364,8 +1364,9 @@
             "pagesPerSession": "Seiten / Sitzung"
         },
         "empty": {
-            "noTrafficTitle": "Noch kein Traffic erfasst",
-            "noTrafficDescription": "Installiere das Tracking-Snippet auf deiner Website, um Analytics-Daten zu sammeln.",
+            "noTrafficTitle": "Keine Seitenaufrufe",
+            "noTrafficDescription": "Wähle einen anderen Zeitraum oder prüfe das Tracking dieser Website.",
+            "filteredDescription": "Wähle einen anderen Zeitraum oder setze die Filter zurück.",
             "teamTitle": "Noch keine Seiten in {{team}}",
             "teamDescription": "Erstelle die erste Seite in {{team}}, um Analytics-Daten für dieses Team zu sammeln.",
             "getTrackingCode": "Tracking-Code anzeigen",
@@ -1419,7 +1420,10 @@
             "completions": "Abschlüsse",
             "next": "Nächste Seite",
             "rate": "Anteil",
-            "exit": "Sitzung beendet",
+            "sessionShare": "Sitzungsanteil",
+            "exit": "Keine erfasst",
+            "goalFilter": "Es zählen nur Sitzungen, die das im Dashboard ausgewählte Ziel erreicht haben.",
+            "funnelFilter": "Es zählen nur Sitzungen, die Schritt 1 des im Dashboard ausgewählten Funnels erreicht haben.",
             "medianTime": "Mediane Dauer"
         },
         "alerts": {

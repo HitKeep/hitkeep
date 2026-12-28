@@ -106,15 +106,19 @@ export class ReportSettings {
     protected readonly canCreateTeamReport = computed(() => ['owner', 'admin'].includes(this.teamService.activeTeam()?.role ?? ''));
     protected readonly externalRecipientsLocked = computed(() => this.externalRecipientsLockedForTeam(this.draft().scope === 'team' ? this.draft().tenant_id : undefined));
     protected readonly members = signal<TeamMember[]>([]);
+    // Match both kinds by address, even while the member directory is loading.
+    private readonly optedOutEmails = computed(() => {
+        const recipients = this.editingReport()?.recipients ?? [];
+        return new Set(recipients.filter((recipient) => recipient.opted_out_at).map((recipient) => recipient.email.trim().toLocaleLowerCase('en-US')));
+    });
     protected readonly memberOptions = computed(() => {
-        this.activeLanguage();
         const unsubscribed = new Set(
             this.editingReport()
                 ?.recipients.filter((recipient) => recipient.opted_out_at)
                 .map((recipient) => recipient.user_id)
         );
         return this.members().map((member) => ({
-            label: unsubscribed.has(member.user_id) ? member.email + ' (' + this.transloco.translate('settings.reports.recipientStatus.opted_out') + ')' : member.email,
+            label: this.recipientOptionLabel(member.email, unsubscribed.has(member.user_id)),
             value: member.user_id
         }));
     });
@@ -700,6 +704,12 @@ export class ReportSettings {
 
     protected siteScopeCountLabel(report: ReportDefinition): string {
         return this.transloco.translate('settings.reports.siteCount', { count: report.sites.length });
+    }
+
+    protected recipientOptionLabel(email: string, memberOptedOut = false): string {
+        if (!memberOptedOut && !this.optedOutEmails().has(email.trim().toLocaleLowerCase('en-US'))) return email;
+        this.activeLanguage();
+        return email + ' (' + this.transloco.translate('settings.reports.recipientStatus.opted_out') + ')';
     }
 
     protected recipientLabel(report: ReportDefinition): string {

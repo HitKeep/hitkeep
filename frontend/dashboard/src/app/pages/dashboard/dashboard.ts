@@ -5,7 +5,7 @@ import { injectRouteFilters } from '@core/analytics/route-filters';
 import { encodeFilter, type FilterDimension, type FilterRule } from '@core/analytics/filter-rules';
 import { Component, DOCUMENT, effect, inject, linkedSignal, signal, computed, ChangeDetectionStrategy, DestroyRef, ElementRef, TemplateRef, viewChild, untracked } from '@angular/core';
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toggleDimensionFilter } from '@core/analytics/filter-utils';
 import { injectActiveLang } from '@core/i18n/active-lang';
 import { finalize, first } from 'rxjs';
@@ -84,6 +84,7 @@ interface KpiCardData extends KpiComparisonCard {
         ChartLoadError,
         AgentSetupPill,
         InvalidFilterNotice,
+        RouterLink,
         TranslocoPipe,
         CardModule,
         DialogShell,
@@ -601,6 +602,19 @@ export class Dashboard {
     protected readonly showOnboarding = computed(() => {
         const onboarding = this.onboarding.onboarding();
         return !this.isShareMode() && !!onboarding && !onboarding.dismissed && !onboarding.complete;
+    });
+    protected readonly emptyTraffic = computed(() => {
+        const request = this.reportRequest();
+        if (!request || request.siteId !== this.breakdownRequest()?.siteId || this.stats()?.total_pageviews !== 0 || this.isStatsLoading() || this.statsFailed()) return null;
+        if (this.liveMonitor() || this.isShareMode() || this.siteService.isLoading() || this.teamService.isSwitching()) return null;
+        const teamId = this.access.context()?.active_team_id;
+        if (teamId && teamId !== this.teamService.activeTeamId()) return null;
+        if (!this.access.canSite(request.siteId, SITE_CAPABILITIES.view) || !this.siteService.sites().some((site) => site.id === request.siteId)) return null;
+
+        const filtered = request.filters.length > 0 || !!request.subject;
+        if (!filtered && this.onboarding.isLoading() && !this.onboarding.onboarding()) return null;
+        if (!filtered && this.showOnboarding() && this.currentOnboardingStep()?.key === 'verify_tracking') return null;
+        return { siteId: request.siteId, filtered };
     });
     protected readonly checklistExpanded = signal(false);
     private readonly dashboardContent = viewChild.required<ElementRef<HTMLElement>>('dashboardContent');

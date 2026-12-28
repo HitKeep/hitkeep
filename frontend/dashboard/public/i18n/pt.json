@@ -1233,7 +1233,7 @@
             "lastMonthShort": "Mês passado",
             "thisYear": "Este ano",
             "thisYearShort": "Este ano",
-            "lastYear": "Último ano",
+            "lastYear": "Últimos 12 meses",
             "lastYearShort": "1a",
             "allRanges": "Todos os períodos",
             "searchRanges": "Pesquisar períodos",
@@ -1364,8 +1364,9 @@
             "pagesPerSession": "Páginas / sessão"
         },
         "empty": {
-            "noTrafficTitle": "Nenhum tráfego registrado ainda",
-            "noTrafficDescription": "Instale o trecho de código de rastreamento em seu site para começar a coletar dados analíticos.",
+            "noTrafficTitle": "Nenhuma visualização",
+            "noTrafficDescription": "Tente outro período ou verifique o rastreamento deste site.",
+            "filteredDescription": "Tente outro período ou limpe os filtros.",
             "teamTitle": "Ainda não há sites em {{team}}",
             "teamDescription": "Crie o primeiro site em {{team}} para começar a coletar dados analíticos para esta equipe.",
             "getTrackingCode": "Obter código de rastreamento",
@@ -1419,7 +1420,10 @@
             "completions": "Conclusões",
             "next": "Próxima página",
             "rate": "Taxa",
-            "exit": "Fim da sessão",
+            "sessionShare": "% das sessões",
+            "exit": "Nenhuma registrada",
+            "goalFilter": "Só entram no cálculo as sessões que atingiram a meta selecionada no painel.",
+            "funnelFilter": "Só entram no cálculo as sessões que chegaram à etapa 1 do funil selecionado no painel.",
             "medianTime": "Duração mediana"
         },
         "alerts": {

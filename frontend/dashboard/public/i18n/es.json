@@ -1228,7 +1228,7 @@
             "lastMonthShort": "Mes pasado",
             "thisYear": "Este año",
             "thisYearShort": "Este año",
-            "lastYear": "Último año",
+            "lastYear": "Últimos 12 meses",
             "lastYearShort": "1a",
             "allRanges": "Todos los rangos",
             "searchRanges": "Buscar rangos",
@@ -1364,8 +1364,9 @@
             "pagesPerSession": "Páginas / sesión"
         },
         "empty": {
-            "noTrafficTitle": "Aún no hay tráfico registrado",
-            "noTrafficDescription": "Instala el snippet de seguimiento en tu sitio web para empezar a recopilar datos de analítica.",
+            "noTrafficTitle": "Sin páginas vistas",
+            "noTrafficDescription": "Prueba con otro período o comprueba el seguimiento de este sitio.",
+            "filteredDescription": "Prueba con otro período o borra los filtros.",
             "teamTitle": "Todavía no hay sitios en {{team}}",
             "teamDescription": "Crea el primer sitio en {{team}} para empezar a recopilar datos de analítica para este equipo.",
             "getTrackingCode": "Obtener código de seguimiento",
@@ -1419,7 +1420,10 @@
             "completions": "Conversiones",
             "next": "Página siguiente",
             "rate": "Tasa",
-            "exit": "Fin de la sesión",
+            "sessionShare": "% de sesiones",
+            "exit": "Ninguna registrada",
+            "goalFilter": "Solo se incluyen las sesiones que alcanzaron el objetivo seleccionado en el panel.",
+            "funnelFilter": "Solo se incluyen las sesiones que llegaron al paso 1 del embudo seleccionado en el panel.",
             "medianTime": "Duración mediana"
         },
         "alerts": {

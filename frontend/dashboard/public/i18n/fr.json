@@ -1228,7 +1228,7 @@
             "lastMonthShort": "Mois dernier",
             "thisYear": "Cette année",
             "thisYearShort": "Cette année",
-            "lastYear": "Dernière année",
+            "lastYear": "12 derniers mois",
             "lastYearShort": "1a",
             "allRanges": "Toutes les périodes",
             "searchRanges": "Rechercher des plages",
@@ -1364,8 +1364,9 @@
             "pagesPerSession": "Pages / session"
         },
         "empty": {
-            "noTrafficTitle": "Aucun trafic enregistré pour le moment",
-            "noTrafficDescription": "Installez le snippet de suivi sur votre site pour commencer à collecter des données analytiques.",
+            "noTrafficTitle": "Aucune page vue",
+            "noTrafficDescription": "Essayez une autre période ou vérifiez le suivi de ce site.",
+            "filteredDescription": "Essayez une autre période ou effacez les filtres.",
             "teamTitle": "Aucun site dans {{team}} pour le moment",
             "teamDescription": "Créez le premier site dans {{team}} pour commencer à collecter des données analytiques pour cette équipe.",
             "getTrackingCode": "Obtenir le code de suivi",
@@ -1419,7 +1420,10 @@
             "completions": "Conversions",
             "next": "Page suivante",
             "rate": "Taux",
-            "exit": "Fin de session",
+            "sessionShare": "Part des sessions",
+            "exit": "Aucune enregistrée",
+            "goalFilter": "Seules les sessions qui ont atteint l’objectif choisi dans le tableau de bord sont incluses.",
+            "funnelFilter": "Seules les sessions qui ont atteint la première étape de l’entonnoir choisi dans le tableau de bord sont incluses.",
             "medianTime": "Durée médiane"
         },
         "alerts": {

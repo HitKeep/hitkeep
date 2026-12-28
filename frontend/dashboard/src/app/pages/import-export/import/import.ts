@@ -307,11 +307,18 @@ export class ImportPage {
     protected readonly availableEventDimensionsPreview = computed(() => previewList(this.manifest()?.event_dimension_coverage?.available, 10));
     protected readonly unavailableEventDimensionsPreview = computed(() => previewList(this.manifest()?.event_dimension_coverage?.unavailable, 10));
     protected readonly showDatasetEventsColumn = computed(() => importManifestHasDatasetEvents(this.manifest()));
+
+    private canTotalDatasetMetric(metric: 'pageviews' | 'events'): boolean {
+        // Breakdowns can repeat the same activity. Property counts alone do not represent events.
+        const sources = this.manifestDatasets().filter((dataset) => (dataset[metric] ?? 0) > 0);
+        return sources.length === 1 && (metric === 'pageviews' || sources[0]?.key === 'custom_events');
+    }
+
     protected readonly datasetColumns = computed<AppTableColumn[]>(() => [
         { field: 'name', headerKey: 'imports.datasets.dataset', frozen: true },
         { field: 'rows_accepted', headerKey: 'imports.datasets.rows', type: 'number', align: 'end', total: true },
-        { field: 'pageviews', headerKey: 'imports.datasets.pageviews', type: 'number', align: 'end', total: true },
-        ...(this.showDatasetEventsColumn() ? [{ field: 'events', headerKey: 'imports.datasets.events', type: 'number', align: 'end', total: true } satisfies AppTableColumn] : [])
+        { field: 'pageviews', headerKey: 'imports.datasets.pageviews', type: 'number', align: 'end', total: this.canTotalDatasetMetric('pageviews') },
+        ...(this.showDatasetEventsColumn() ? [{ field: 'events', headerKey: 'imports.datasets.events', type: 'number', align: 'end', total: this.canTotalDatasetMetric('events') } satisfies AppTableColumn] : [])
     ]);
     protected readonly historyColumns: AppTableColumn<ImportJob>[] = [
         { field: 'provider', headerKey: 'imports.history.importer', frozen: true },

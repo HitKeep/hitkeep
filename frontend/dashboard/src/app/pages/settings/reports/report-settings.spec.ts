@@ -708,6 +708,54 @@ describe('ReportSettings', () => {
         expect(first.observed).toBe(false);
     });
 
+    it('shows the saved opt-out when an invited address joins the team and moves into the member picker', async () => {
+        (TestBed.inject(DashboardBootstrapService).cloudHosted as WritableSignal<boolean>).set(false);
+        const component = fixture.componentInstance as TestAccess;
+        const report = externalReport();
+        const recipient = report.recipients[2]!;
+        recipient.status = 'opted_out';
+        recipient.opted_out_at = '2026-07-19T00:00:00Z';
+        recipient.invitation_state = 'sent';
+        const joined = { user_id: 'joined', email: 'Second@example.test' };
+        listTeamMembers.mockReturnValueOnce(of([joined]));
+        serviceMock.preview.mockReturnValue(of());
+        component.openEdit(report);
+        await fixture.whenStable();
+
+        const labels = Array.from(document.body.querySelectorAll('.external-recipient-chip .p-chip-label'), (chip) => chip.textContent?.trim());
+        expect(labels).toEqual(['client@example.test', 'second@example.test (Opted out)']);
+        component.externalEmailInput.set(joined.email);
+        component.addExternalRecipient();
+        expect(component.draft().recipient_user_ids).toContain(joined.user_id);
+        expect(component.draft().external_recipient_emails).toEqual(['client@example.test']);
+        expect(component.memberOptions()).toEqual([{ label: 'Second@example.test (Opted out)', value: joined.user_id }]);
+        expect(serviceMock.resendConfirmation).not.toHaveBeenCalled();
+
+        listTeamMembers.mockReturnValueOnce(of([joined]));
+        component.duplicate(report);
+        expect(component.memberOptions()).toEqual([{ label: joined.email, value: joined.user_id }]);
+    });
+
+    it('marks an opted-out member address typed while the member list is loading', async () => {
+        (TestBed.inject(DashboardBootstrapService).cloudHosted as WritableSignal<boolean>).set(false);
+        const component = fixture.componentInstance as TestAccess;
+        const report = reportFixture({ scope: 'team', tenant_id: teamID });
+        report.recipients[0] = { ...report.recipients[0]!, status: 'opted_out', opted_out_at: '2026-07-19T00:00:00Z' };
+        const members = new Subject<{ user_id: string; email: string }[]>();
+        listTeamMembers.mockReturnValueOnce(members);
+        serviceMock.preview.mockReturnValue(of());
+        component.openEdit(report);
+        component.externalEmailInput.set('Owner@example.test');
+        component.addExternalRecipient();
+        await fixture.whenStable();
+
+        expect(document.body.querySelector('.external-recipient-chip .p-chip-label')?.textContent?.trim()).toBe('owner@example.test (Opted out)');
+        members.next([{ user_id: userID, email: 'owner@example.test' }]);
+        members.complete();
+        expect(component.memberOptions()[0]?.label).toBe('owner@example.test (Opted out)');
+        expect(serviceMock.resendConfirmation).not.toHaveBeenCalled();
+    });
+
     it('retains declined recipients when editing and omits them from a new team report', () => {
         const component = fixture.componentInstance as TestAccess;
         const report = reportFixture({ scope: 'team', tenant_id: teamID });

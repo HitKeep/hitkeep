@@ -23,6 +23,9 @@
 </p-card>
 }
 <ng-template #journeysTable>
+    @if (scope().subject; as subject) {
+    <p class="mb-2 text-sm text-muted-color">{{ (subject.kind === 'goal' ? 'dashboard.journeys.goalFilter' : 'dashboard.journeys.funnelFilter') | transloco }}</p>
+    }
     <app-table
         [value]="rows()"
         [columns]="columns()"
