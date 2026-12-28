@@ -634,6 +634,57 @@ describe('Import manager', () => {
         return http.expectOne(base + '/imports');
     }
 
+    it('keeps an Activity link when history fails before importers load', async () => {
+        fixture.componentInstance['requestedJob'] = job.id;
+        TestBed.tick();
+        http.expectOne(base + '/imports').flush(null, { status: 503, statusText: 'Unavailable' });
+        http.expectOne(base + '/importers').flush([ga4]);
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.errors.loadHistory);
+        refreshHistory().flush({ imports: [job] });
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.actions.startImport);
+        http.expectNone(() => true);
+    });
+
+    const retryImporters = () => page.querySelector<HTMLButtonElement>('[data-testid="imports-retry-providers"] button');
+
+    it('retries only the failed importer lookup and restores the authorized Activity review', async () => {
+        fixture.componentInstance['requestedJob'] = job.id;
+        TestBed.tick();
+        http.expectOne(base + '/importers').flush(null, { status: 503, statusText: 'Unavailable' });
+        http.expectOne(base + '/imports').flush({ imports: [job] });
+        TestBed.inject(TranslocoService).setActiveLang('de');
+        await fixture.whenStable();
+        expect(page.textContent).toContain(de.imports.errors.loadImporters);
+        expect(page.textContent).not.toContain(de.imports.providers.empty);
+        expect(retryImporters()?.textContent).toContain(de.common.actions.retry);
+        retryImporters()!.click();
+        http.expectOne({ method: 'GET', url: base + '/importers' }).flush([ga4]);
+        await fixture.whenStable();
+        expect(page.textContent).toContain(de.imports.actions.startImport);
+        expect(retryImporters()).toBeNull();
+        http.expectNone(() => true);
+    });
+
+    it('cancels a provider retry on site change and distinguishes a successful empty result', async () => {
+        TestBed.tick();
+        http.expectOne(base + '/imports').flush({ imports: [] });
+        http.expectOne(base + '/importers').flush(null, { status: 503, statusText: 'Unavailable' });
+        await fixture.whenStable();
+        retryImporters()!.click();
+        const pending = http.expectOne(base + '/importers');
+        sites.activeSite.set({ ...site, id: 'b' });
+        TestBed.tick();
+        expect(pending.cancelled).toBe(true);
+        http.expectOne('/api/sites/b/importers').flush([]);
+        http.expectOne('/api/sites/b/imports').flush({ imports: [] });
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.providers.empty);
+        expect(page.textContent).not.toContain(en.imports.errors.loadImporters);
+        expect(retryImporters()).toBeNull();
+    });
+
     it('reconciles an expired validation on Refresh and offers a new upload', async () => {
         await reviewGa4();
         refreshHistory().flush({ imports: [{ ...job, status: 'failed', error: 'private details' }] });
@@ -690,6 +741,25 @@ describe('Import manager', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it('clears a lost start error when history confirms the file import completed', async () => {
+        fixture.componentInstance['requestedJob'] = job.id;
+        TestBed.tick();
+        const reviewed = { ...job, provider: 'plausible', manifest: { provider: 'plausible', rows_accepted: 1, datasets: [visitors], files: [], warnings: [] } };
+        http.expectOne(base + '/importers').flush([{ key: 'plausible', name: 'Plausible', accepted_extensions: ['.csv'], capabilities: [] }]);
+        http.expectOne(base + '/imports').flush({ imports: [reviewed] });
+        const pending = fixture.componentInstance['startImport']();
+        http.expectOne(base + '/imports/batch/start').flush(null, { status: 503, statusText: 'Unavailable' });
+        await pending;
+        http.expectOne(base + '/imports').flush({ imports: [reviewed] });
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.errors.generic);
+        refreshHistory().flush({ imports: [{ ...reviewed, status: 'completed', rows_imported: 1 }] });
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.completed);
+        expect(page.textContent).not.toContain(en.imports.errors.generic);
+        http.expectNone(() => true);
     });
 
     it('reloads retained days for the same job, then clears the inline total on expiry or list failure', async () => {

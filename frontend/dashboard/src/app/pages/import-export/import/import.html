@@ -4,6 +4,10 @@
     } @else if (!canImport()) {
     <app-page-state titleKey="imports.permission.title" messageKey="imports.permission.description" icon="pi pi-lock" />
     } @else {
+    <ng-template #providerFailure>
+        <p-message severity="error" styleClass="w-full">{{ "imports.errors.loadImporters" | transloco }}</p-message>
+        <p-button [label]="'common.actions.retry' | transloco" severity="secondary" icon="pi pi-refresh" size="small" [outlined]="true" data-testid="imports-retry-providers" (onClick)="retryImporters()" />
+    </ng-template>
     <div [class.transfer-grid]="!historyOnly()">
         @if (!historyOnly()) {
         <p-card styleClass="imports-card">
@@ -34,8 +38,10 @@
                 } @if (step() === 'driver') {
                 <section class="space-y-3" aria-labelledby="imports-provider-title">
                     <h3 id="imports-provider-title" class="m-0 text-base font-semibold">{{ "imports.providers.title" | transloco }}</h3>
-                    @if (isLoadingProviders()) {
-                    <div class="flex items-center gap-2 rounded-lg border border-surface bg-[var(--p-content-background)] p-4 text-sm text-[var(--p-text-muted-color)]">
+                    @if (providerState() === 'failed') {
+                    <ng-container [ngTemplateOutlet]="providerFailure" />
+                    } @else if (providerState() === 'loading') {
+                    <div role="status" class="flex items-center gap-2 rounded-lg border border-surface bg-[var(--p-content-background)] p-4 text-sm text-[var(--p-text-muted-color)]">
                         <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
                         <span>{{ "imports.providers.loading" | transloco }}</span>
                     </div>
@@ -555,7 +561,11 @@
                     <p-button [label]="'common.actions.refresh' | transloco" icon="pi pi-refresh" severity="secondary" size="small" [text]="true" (onClick)="refreshHistory()" />
                 </div>
 
-                @if (errorMessage() || ga4Notice()) {
+                @if (providerState() === 'failed') {
+                <ng-container [ngTemplateOutlet]="providerFailure" />
+                } @else if (providerState() === 'loading') {
+                <span role="status">{{ "imports.providers.loading" | transloco }}</span>
+                } @if (errorMessage() || ga4Notice()) {
                 <p-message severity="error">{{ errorMessage() || ("imports.ga4.retry" | transloco) }}</p-message>
                 } @if (historyFailed()) {
                 <p-message severity="error" styleClass="w-full">{{ "imports.errors.loadHistory" | transloco }}</p-message>

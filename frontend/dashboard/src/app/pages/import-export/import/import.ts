@@ -1,7 +1,7 @@
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { formatBytes } from '@pages/ai-agents/ai-agents-page.utils';
 import { localeForLanguage } from '@core/i18n/duration-format';
-import { DOCUMENT, DatePipe, DecimalPipe } from '@angular/common';
+import { DOCUMENT, DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -128,6 +128,7 @@ function defaultGa4From(): string {
         FormsModule,
         DatePipe,
         DecimalPipe,
+        NgTemplateOutlet,
         TranslocoPipe,
         ButtonModule,
         CardModule,
@@ -244,7 +245,7 @@ export class ImportPage {
     protected readonly currentJob = signal<ImportJob | null>(null);
     protected readonly history = signal<ImportJob[]>([]);
     protected readonly isBusy = signal(false);
-    protected readonly isLoadingProviders = signal(false);
+    protected readonly providerState = signal<'loading' | 'ready' | 'failed'>('loading');
     protected readonly uploadProgress = signal(0);
     protected readonly errorMessage = signal('');
 
@@ -261,6 +262,7 @@ export class ImportPage {
         const job = this.currentJob();
         return (job?.status === 'validated' || (this.isSeparateGa4History(job) && job?.status === 'completed')) && (this.loadingHistory() || this.historyFailed());
     });
+    private providerRequest?: Subscription;
     private historyRequest?: Subscription;
     private pollRequest?: Subscription;
     private dialogOrigin?: { scope: ImportScope; jobId: string; trigger: HTMLButtonElement };
@@ -346,16 +348,15 @@ export class ImportPage {
                 this.historyId.set('');
                 this.historyFailed.set(false);
                 this.loadingHistory.set(false);
-                this.isLoadingProviders.set(!!scope);
                 this.isBusy.set(false);
                 this.deletingId.set('');
                 this.pendingDelete.set(null);
                 if (!scope) return;
 
-                const providers = this.loadImporters(scope);
+                this.loadImporters(scope);
                 this.refreshHistory();
                 onCleanup(() => {
-                    providers.unsubscribe();
+                    this.providerRequest?.unsubscribe();
                     this.historyRequest?.unsubscribe();
                     this.pollRequest?.unsubscribe();
                     this.ga4OAuthRequest?.unsubscribe();
@@ -367,7 +368,7 @@ export class ImportPage {
     // Resolve Activity links against the current site's authorized history.
     // Do not accept a job ID from the URL as authority to start an import.
     private openRequestedJob(scope: ImportScope): void {
-        if (this.historyOnly() || !this.requestedJob || this.isLoadingProviders() || this.loadingHistory()) return;
+        if (this.historyOnly() || !this.requestedJob || this.providerState() !== 'ready' || this.loadingHistory() || this.historyFailed()) return;
         const job = this.history().find((item) => item.id === this.requestedJob);
         this.requestedJob = null;
         if (!job || job.status === 'uploading' || this.selectedProvider() || !this.providers().some((item) => item.key === job.provider)) return;
@@ -740,7 +741,10 @@ export class ImportPage {
         }
 
         this.currentJob.set(job);
-        if (job.status !== 'validated') this.ga4Notice.set(null);
+        if (job.status !== 'validated') {
+            this.ga4Notice.set(null);
+            this.errorMessage.set('');
+        }
         this.pollFailed.set(false);
         if (['queued', 'running', 'validating'].includes(job.status)) {
             if (!this.pollRequest || this.pollRequest.closed) this.pollImport(scope, job.id);
@@ -846,12 +850,18 @@ export class ImportPage {
         return acceptsImportFileExtension(this.selectedProviderDescriptor(), file.name);
     }
 
+    protected retryImporters(): void {
+        const scope = this.scope();
+        if (scope && this.providerState() === 'failed') this.loadImporters(scope);
+    }
+
     private loadImporters(scope: ImportScope) {
-        return this.imports.listImporters(scope.siteId).subscribe({
+        this.providerState.set('loading');
+        this.providerRequest = this.imports.listImporters(scope.siteId).subscribe({
             next: (providers) => {
                 if (!this.isCurrent(scope)) return;
                 this.providers.set(providers.filter((provider) => provider.key !== 'ga4' || (provider.capabilities?.includes('ga4_web_views') && provider.accepted_extensions.includes('.json'))));
-                this.isLoadingProviders.set(false);
+                this.providerState.set('ready');
                 this.openRequestedJob(scope);
                 if (!this.historyOnly() && !this.selectedProvider() && this.requestedProvider === 'ga4') {
                     const ga4Provider = this.providers().find((provider) => provider.key === 'ga4');
@@ -868,8 +878,7 @@ export class ImportPage {
             },
             error: () => {
                 if (!this.isCurrent(scope)) return;
-                this.isLoadingProviders.set(false);
-                this.errorMessage.set(this.transloco.translate('imports.errors.loadImporters'));
+                this.providerState.set('failed');
             }
         });
     }
