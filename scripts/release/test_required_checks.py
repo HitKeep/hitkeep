@@ -5,7 +5,9 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
+import tempfile
 import unittest
 
 from test_delivery import step_script
@@ -152,6 +154,34 @@ class RequiredChecksTests(unittest.TestCase):
             skipped['changes']['outputs']['go_lint'] = 'false'
             skipped['lint']['result'] = 'skipped'
             self.assertNotEqual(self.ci(skipped, event).returncode, 0, event)
+
+    @unittest.skipUnless(shutil.which('jq'), 'workflow execution requires jq')
+    def test_release_selector_counts_each_rename_once_and_checks_both_paths(self):
+        script = job_source('release-validation.yml', 'select').split('        run: |\n', 1)[1]
+        script = 'curl() { printf "%s" "$PAGE"; }\n' + script
+        for change, selected in (
+            (dict(status='renamed', previous_filename='go.mod', filename='old.txt'),
+             {'run_cross_cgo', 'run_helm', 'run_homebrew'}),
+            (dict(status='renamed', previous_filename='scripts/release/package-source.sh', filename='scripts/helm-smoke.sh'),
+             {'run_homebrew', 'run_helm'}),
+            (dict(status='modified', previous_filename='go.mod', filename='old.txt'), set()),
+            (dict(status='renamed', filename='old.txt'), None),
+        ):
+            with self.subTest(change=change), tempfile.TemporaryDirectory() as tmp:
+                output = Path(tmp) / 'output'
+                env = dict(PATH=os.environ['PATH'], GITHUB_OUTPUT=str(output), GITHUB_TOKEN='',
+                           GITHUB_API_URL='https://example.invalid', PR_NUMBER='1', CHANGED_FILES='1',
+                           GITHUB_REPOSITORY='HitKeep/hitkeep', HEAD_REPOSITORY='HitKeep/hitkeep',
+                           HEAD_REF='release-please--branches--main', PAGE=json.dumps([change]))
+                run = subprocess.run(['bash', '-euo', 'pipefail', '-c', script], env=env,
+                                     capture_output=True, text=True)
+                if selected is None:
+                    self.assertNotEqual(run.returncode, 0)
+                    continue
+                self.assertEqual(run.returncode, 0, run.stderr)
+                flags = dict(line.split('=', 1) for line in output.read_text().splitlines())
+                for key in ('run_cross_cgo', 'run_helm', 'run_homebrew'):
+                    self.assertEqual(flags[key], 'true' if key in selected else 'false')
 
     def test_release_selection_truth_table_and_actual_job_predicates_agree(self):
         for event, cross, helm, brew in itertools.product(

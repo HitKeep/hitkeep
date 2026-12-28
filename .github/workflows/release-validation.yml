@@ -58,6 +58,13 @@ jobs:
               echo "pull request file count exceeds event count" >&2
               exit 1
             fi
+            # Count a rename once for pagination, then check both paths as in classify-changes.py.
+            files="$(jq -c 'map(
+              if .status != "renamed" then {filename}
+              elif ([.filename, .previous_filename] | all(type == "string" and length > 0))
+                then {filename}, {filename: .previous_filename}
+              else error("incomplete pull request rename") end
+            )' <<<"$files")"
             if jq -e 'any(.[]; .filename as $p |
               $p == ".github/workflows/release-validation.yml" or
               $p == ".github/workflows/pipeline.yml" or
