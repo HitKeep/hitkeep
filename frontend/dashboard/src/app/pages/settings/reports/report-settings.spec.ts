@@ -617,7 +617,10 @@ describe('ReportSettings', () => {
     describe('reports managed outside the active team', () => {
         const other = { ...freeTeam, id: 'other-team', name: 'Other team' };
         const sites = ['first', 'second'].map((id) => ({ id, user_id: userID, domain: id + '.example.test', created_at: other.created_at }));
-        const directory = [{ ...freeTeam, sites: [] }, { ...other, sites }];
+        const directory = [
+            { ...freeTeam, sites: [] },
+            { ...other, sites }
+        ];
         const report = { ...reportFixture({ scope: 'team', tenant_id: other.id }), sites: [sites[0]!], updated_at: '2026-07-19T00:00:00.123456Z' };
 
         beforeEach(() => {

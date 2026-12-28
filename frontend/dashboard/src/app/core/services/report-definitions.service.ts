@@ -68,20 +68,18 @@ export class ReportDefinitionsService {
     }
 
     resendConfirmation(reportID: string, recipientID: string, expectedUpdatedAt: string) {
-        return this.http
-            .post<void>(`/api/reports/${encodeURIComponent(reportID)}/recipients/${encodeURIComponent(recipientID)}/confirmation`, { expected_updated_at: expectedUpdatedAt })
-            .pipe(
-                tap(() =>
-                    this.reports.update((reports) =>
-                        reports.map((report) => {
-                            if (report.id !== reportID || report.updated_at !== expectedUpdatedAt) return report;
-                            // The accepted response has no expiry. Discard the old one until the list reloads.
-                            const recipients = report.recipients.map((recipient) => (recipient.id === recipientID ? { ...recipient, invitation_state: 'sent' as const, confirmation_expires_at: undefined } : recipient));
-                            return { ...report, recipients };
-                        })
-                    )
+        return this.http.post<void>(`/api/reports/${encodeURIComponent(reportID)}/recipients/${encodeURIComponent(recipientID)}/confirmation`, { expected_updated_at: expectedUpdatedAt }).pipe(
+            tap(() =>
+                this.reports.update((reports) =>
+                    reports.map((report) => {
+                        if (report.id !== reportID || report.updated_at !== expectedUpdatedAt) return report;
+                        // The accepted response has no expiry. Discard the old one until the list reloads.
+                        const recipients = report.recipients.map((recipient) => (recipient.id === recipientID ? { ...recipient, invitation_state: 'sent' as const, confirmation_expires_at: undefined } : recipient));
+                        return { ...report, recipients };
+                    })
                 )
-            );
+            )
+        );
     }
 
     confirmation(token: string) {
