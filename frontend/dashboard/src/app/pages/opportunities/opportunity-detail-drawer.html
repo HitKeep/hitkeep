@@ -13,10 +13,12 @@
             <div class="opportunity-detail__meta">
                 <p-tag [value]="item.typeLabel" [severity]="item.severity" />
                 <span>{{ item.confidenceLabel }}</span>
-                <span>{{ item.statusLabel }}</span>
+                <span role="status">{{ item.statusLabel }}</span>
             </div>
             <h2 id="opportunity-detail-title" tabindex="-1">{{ item.title }}</h2>
-            @if (item.observation) {
+            @if (statusError()) {
+            <p-message severity="error" [text]="statusError()" />
+            } @if (item.observation) {
             <small class="text-muted-color">{{ item.observation }}</small>
             }
             <p>{{ item.summary }}</p>

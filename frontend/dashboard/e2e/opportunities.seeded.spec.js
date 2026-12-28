@@ -234,8 +234,15 @@ test("opportunities inbox supports localized read and manage workflow", async ({
     await expect(page.getByText("Top provider: Hetzner Online GmbH").first()).toBeVisible();
     await expect(page.getByText("Top ASN: AS24940 Hetzner Online GmbH").first()).toBeVisible();
 
-    await detail.getByRole("button", { name: /mark done/i }).press("Enter");
-    await expect(page.locator(".opportunity-detail").getByText("Done", { exact: true })).toBeVisible();
+    const markDone = detail.getByRole("button", { name: /mark done/i });
+    await page.route("**/api/sites/*/opportunities/" + generatedOpportunity.id, (route) => route.fulfill({ status: 503, json: {} }), { times: 1 });
+    await markDone.press("Enter");
+    await expect(detail.getByRole("alert")).toContainText("Could not update the opportunity.");
+    await expect(detail.getByRole("status")).toHaveText("Saved");
+
+    await markDone.press("Enter");
+    await expect(detail.getByRole("status")).toHaveText("Done");
+    await expect(detail.getByRole("alert")).toHaveCount(0);
 
     await expect(detail.getByRole("heading", { name: "Pageviews from google / cpc" })).toBeFocused();
 

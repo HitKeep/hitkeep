@@ -20,7 +20,7 @@
         <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
         <span>{{ "common.loadingSiteData" | transloco }}</span>
     </div>
-    } @else if (siteService.activeSite()) { @if (errorState() !== 'idle') {
+    } @else if (siteService.activeSite()) { @if (errorState() !== 'idle' && !detailStatusError()) {
     <p-message severity="error" [text]="('opportunities.errors.' + errorState()) | transloco">
         @if (errorState() === 'load') {
         <p-button [label]="'common.actions.retry' | transloco" icon="pi pi-refresh" size="small" severity="secondary" [outlined]="true" (onClick)="retryInbox()" />
@@ -92,6 +92,7 @@
     [dismissLabel]="'opportunities.actions.dismiss' | transloco"
     [readOnlyLabel]="'opportunities.detail.readOnly' | transloco"
     [pending]="selectedOpportunityView()?.id === pendingStatusId()"
+    [statusError]="detailStatusError() ? ('opportunities.errors.status' | transloco) : ''"
     (visibleChange)="isDetailOpen.set($event)"
     (markDoneClicked)="setStatus($event, 'done')"
     (saveClicked)="setStatus($event, 'saved')"

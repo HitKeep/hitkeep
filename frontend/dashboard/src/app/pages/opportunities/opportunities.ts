@@ -56,6 +56,8 @@ export class OpportunitiesPage {
     protected readonly errorState = signal<'idle' | 'load' | 'generate' | 'status'>('idle');
     protected readonly aiStatus = signal<SystemAIStatus | null>(null);
     protected readonly pendingStatusId = signal<string | null>(null);
+    private readonly failedStatusId = signal<string | null>(null);
+    protected readonly detailStatusError = computed(() => this.errorState() === 'status' && this.isDetailOpen() && this.failedStatusId() === this.selectedOpportunityId());
 
     protected readonly typeFilters = ['all', 'conversion', 'traffic', 'performance', 'ai', 'search', 'setup'] as const;
     protected readonly statusFilters = ['all', 'new', 'saved', 'done'] as const;
@@ -328,7 +330,10 @@ export class OpportunitiesPage {
                         this.selectedOpportunityId.set(this.visibleOpportunities()[0]?.id ?? null);
                     }
                 },
-                error: () => this.errorState.set('status')
+                error: () => {
+                    this.failedStatusId.set(opportunity.id);
+                    this.errorState.set('status');
+                }
             });
     }
 

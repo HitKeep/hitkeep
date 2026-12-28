@@ -20,6 +20,7 @@ export class OpportunityDetailDrawer {
     opportunity = input<OpportunityView | null>(null);
     canManage = input(false);
     pending = input(false);
+    statusError = input('');
     estimatedImpactLabel = input.required<string>();
     priorityScoreLabel = input.required<string>();
     priorityHintLabel = input.required<string>();
