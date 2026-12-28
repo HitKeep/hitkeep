@@ -34,7 +34,7 @@ var opportunityDigestPreviewItemOpenAPISchema = map[string]any{
 	"properties": map[string]any{
 		"id":                 map[string]any{"type": "string", "format": "uuid"},
 		"site_id":            map[string]any{"type": "string", "format": "uuid"},
-		"kind":               map[string]any{"type": "string", "enum": []string{"conversion", "traffic", "ai", "search", "setup"}},
+		"kind":               map[string]any{"type": "string", "enum": []string{"conversion", "traffic", "performance", "ai", "search", "setup"}},
 		"type_key":           map[string]any{"type": "string"},
 		"category":           map[string]any{"type": "string"},
 		"title_key":          map[string]any{"type": "string"},
@@ -1176,7 +1176,7 @@ func opportunityPublicSchema() map[string]any {
 		"properties": map[string]any{
 			"id":                 map[string]any{"type": "string", "format": "uuid"},
 			"site_id":            map[string]any{"type": "string", "format": "uuid"},
-			"kind":               map[string]any{"type": "string", "enum": []string{"conversion", "traffic", "ai", "search", "setup"}},
+			"kind":               map[string]any{"type": "string", "enum": []string{"conversion", "traffic", "performance", "ai", "search", "setup"}},
 			"type_key":           map[string]any{"type": "string"},
 			"title_key":          map[string]any{"type": "string"},
 			"summary_key":        map[string]any{"type": "string"},
