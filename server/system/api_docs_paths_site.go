@@ -4,6 +4,10 @@ import "hitkeep/database"
 
 var trafficAlertRuleSchema = map[string]any{"type": "object", "properties": map[string]any{"enabled": map[string]any{"type": "boolean"}, "notify_email": map[string]any{"type": "boolean"}, "notify_webhook": map[string]any{"type": "boolean"}, "spike_enabled": map[string]any{"type": "boolean"}, "drop_enabled": map[string]any{"type": "boolean"}, "outage_enabled": map[string]any{"type": "boolean"}}}
 
+func trafficAlertSettingsResponse() map[string]any {
+	return jsonSchemaResp("Alert settings", map[string]any{"type": "object", "properties": map[string]any{"allowed": map[string]any{"type": "boolean"}, "rule": trafficAlertRuleSchema}})
+}
+
 func entryJourneyOperation(shared bool) map[string]any {
 	params := eventRangeParams(paramRef("#/components/parameters/siteID"))
 	params = append(params, paramRef("#/components/parameters/filter"), paramRef("#/components/parameters/goalIDQuery"), paramRef("#/components/parameters/funnelIDQuery"), map[string]any{"name": "cohort_goal_id", "in": "query", "schema": map[string]any{"type": "string", "format": "uuid"}}, map[string]any{"name": "limit", "in": "query", "schema": map[string]any{"type": "integer", "default": 20, "maximum": 100}})
@@ -407,8 +411,18 @@ func openAPIV1AdminSitePaths() map[string]any {
 		"/api/sites/{id}/entry-journeys":               map[string]any{"get": entryJourneyOperation(false)},
 		"/api/share/{token}/sites/{id}/entry-journeys": map[string]any{"get": entryJourneyOperation(true)},
 		"/api/sites/{id}/early-warning":                map[string]any{"get": op([]string{"Sites"}, "Get traffic warning", "Compares completed hours with comparable weeks. A measured page delta compares the selected window with the same window one week earlier.", secAnyAuth(), []any{paramRef("#/components/parameters/siteID")}, nil, map[string]any{"200": jsonSchemaResp("Traffic warning", map[string]any{"type": "object", "properties": map[string]any{"status": map[string]any{"type": "string"}, "observed": map[string]any{"type": "integer"}, "expected": map[string]any{"type": "number"}, "window_start": map[string]any{"type": "string"}, "window_end": map[string]any{"type": "string"}, "driver": map[string]any{"type": "string"}, "driver_delta": map[string]any{"type": "integer"}}})})},
-		"/api/sites/{id}/traffic-alerts": map[string]any{"get": op([]string{"Sites"}, "Get traffic alert settings", "Requires site.manage_data.", secCookie(), []any{paramRef("#/components/parameters/siteID")}, nil, map[string]any{"200": jsonSchemaResp("Alert settings", map[string]any{"type": "object", "properties": map[string]any{"allowed": map[string]any{"type": "boolean"}, "rule": trafficAlertRuleSchema}})}),
-			"put": op([]string{"Sites"}, "Update traffic alert settings", "Opt into hourly checks. Requires site.manage_data and traffic alert entitlement.", secCookie(), []any{paramRef("#/components/parameters/siteID")}, jsonBody(trafficAlertRuleSchema), map[string]any{"200": jsonSchemaResp("Alert settings", map[string]any{"type": "object", "properties": map[string]any{"allowed": map[string]any{"type": "boolean"}, "rule": trafficAlertRuleSchema}})})},
+		"/api/sites/{id}/traffic-alerts": map[string]any{
+			"get": op([]string{"Sites"}, "Get traffic alert settings", "Requires site.manage_data.", secCookie(), []any{paramRef("#/components/parameters/siteID")}, nil, map[string]any{"200": trafficAlertSettingsResponse()}),
+			"put": op([]string{"Sites"}, "Update traffic alert settings", "Opt into hourly checks. Requires site.manage_data and traffic alert entitlement.", secCookie(), []any{paramRef("#/components/parameters/siteID")}, jsonBody(trafficAlertRuleSchema), map[string]any{"200": trafficAlertSettingsResponse()}),
+			"patch": op([]string{"Sites"}, "Change selected traffic alert settings", "Send one or more boolean switches. Omitted switches keep their current values or the site defaults on first use. PUT replaces the whole rule. Requires site.manage_data and traffic alert entitlement.", secCookie(), []any{paramRef("#/components/parameters/siteID")},
+				jsonBody(map[string]any{"type": "object", "minProperties": 1, "additionalProperties": false, "properties": trafficAlertRuleSchema["properties"]}),
+				map[string]any{
+					"200": trafficAlertSettingsResponse(),
+					"400": desc("Expected one or more known boolean switches"),
+					"401": desc("Authentication required"),
+					"403": desc("Site permission or traffic alert entitlement required"),
+				}),
+		},
 		"/api/sites/{id}/visible-time": map[string]any{
 			"get": op([]string{"Sites"}, "Get visible time by page", "Returns up to ten paths ranked by tracked pageviews in the selected range and filters. The average uses views with a visible-time sample, including zero values. Requires site.view.", secAnyAuth(), []any{
 				paramRef("#/components/parameters/siteID"), paramRef("#/components/parameters/from"), paramRef("#/components/parameters/to"),

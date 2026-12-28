@@ -87,6 +87,38 @@ func TestOpenAPISpecV1ExposesOnlyCurrentReportsContract(t *testing.T) {
 	}
 }
 
+func TestOpenAPISpecV1DocumentsTrafficAlertPatch(t *testing.T) {
+	paths := requireMap(t, openAPISpecV1("http://localhost:8080"), "paths")
+	alerts := requireMap(t, paths, "/api/sites/{id}/traffic-alerts")
+	patch := requireMap(t, alerts, "patch")
+	put := requireMap(t, alerts, "put")
+	if !reflect.DeepEqual(patch["security"], put["security"]) {
+		t.Fatal("PATCH and PUT security differ")
+	}
+	body := requireMap(t, patch, "requestBody")
+	content := requireMap(t, body, "content")
+	schema := requireMap(t, requireMap(t, content, "application/json"), "schema")
+	if body["required"] != true || schema["minProperties"] != 1 || schema["additionalProperties"] != false {
+		t.Fatalf("expected a nonempty partial rule: %+v", schema)
+	}
+	properties := requireMap(t, schema, "properties")
+	if len(properties) != 6 {
+		t.Fatalf("expected six switches: %+v", properties)
+	}
+	for _, key := range []string{"enabled", "notify_email", "notify_webhook", "spike_enabled", "drop_enabled", "outage_enabled"} {
+		if requireMap(t, properties, key)["type"] != "boolean" {
+			t.Fatalf("%s is not a boolean", key)
+		}
+	}
+	responses := requireMap(t, patch, "responses")
+	if !reflect.DeepEqual(responses["200"], requireMap(t, put, "responses")["200"]) {
+		t.Fatal("PATCH and PUT return different settings")
+	}
+	for _, code := range []string{"400", "401", "403"} {
+		requireMap(t, responses, code)
+	}
+}
+
 func TestOpenAPISpecV1DocumentsReadinessRecoveryResponse(t *testing.T) {
 	spec := openAPISpecV1("http://localhost:8080")
 	paths := requireMap(t, spec, "paths")

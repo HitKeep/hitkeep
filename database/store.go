@@ -62,6 +62,7 @@ type Store struct {
 	segmentMu                       sync.Mutex
 	siteQuotaMu                     sync.Mutex
 	siteRetentionMu                 [64]sync.Mutex
+	siteAlertMu                     [64]sync.Mutex
 	primaryAuthMu                   sync.Mutex
 	lifecycleMu                     sync.Mutex
 	dataForSEOCitationMu            sync.Mutex
