@@ -890,7 +890,7 @@
         },
         "warnings": {
             "title": "Avisos",
-            "plausibleSchema": "Este CSV foi ignorado porque o cabeçalho não foi reconhecido durante a validação."
+            "plausibleSchema": "Este CSV foi ignorado porque o cabeçalho não era suportado quando validaste a exportação."
         },
         "history": {
             "title": "Histórico de importação",

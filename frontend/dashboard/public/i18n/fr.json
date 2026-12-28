@@ -890,7 +890,7 @@
         },
         "warnings": {
             "title": "Avertissements",
-            "plausibleSchema": "Ce fichier CSV a été ignoré car son en-tête n’a pas été reconnu lors de la validation."
+            "plausibleSchema": "Ce fichier CSV a été ignoré car son en-tête n’était pas pris en charge lors de la validation de l’export."
         },
         "history": {
             "title": "Historique des imports",

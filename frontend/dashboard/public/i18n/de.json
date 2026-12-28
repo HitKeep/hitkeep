@@ -890,7 +890,7 @@
         },
         "warnings": {
             "title": "Warnungen",
-            "plausibleSchema": "Diese CSV-Datei wurde übersprungen, weil ihre Kopfzeile bei der Validierung nicht erkannt wurde."
+            "plausibleSchema": "Diese CSV-Datei wurde übersprungen, weil ihre Kopfzeile bei der Prüfung des Exports nicht unterstützt wurde."
         },
         "history": {
             "title": "Importverlauf",

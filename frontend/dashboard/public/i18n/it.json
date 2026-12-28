@@ -890,7 +890,7 @@
         },
         "warnings": {
             "title": "Avvisi",
-            "plausibleSchema": "Il file CSV è stato ignorato perché durante la convalida non è stata riconosciuta l’intestazione."
+            "plausibleSchema": "Il file CSV è stato ignorato perché la sua intestazione non era supportata al momento della convalida dell’esportazione."
         },
         "history": {
             "title": "Cronologia importazioni",

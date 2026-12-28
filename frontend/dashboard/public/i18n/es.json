@@ -890,7 +890,7 @@
         },
         "warnings": {
             "title": "Advertencias",
-            "plausibleSchema": "Se omitió este CSV porque no se reconoció la cabecera durante la validación."
+            "plausibleSchema": "Se omitió este CSV porque su cabecera no era compatible cuando validaste la exportación."
         },
         "history": {
             "title": "Historial de importaciones",

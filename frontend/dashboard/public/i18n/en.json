@@ -890,7 +890,7 @@
         },
         "warnings": {
             "title": "Warnings",
-            "plausibleSchema": "This CSV was skipped because its header was not recognized during validation."
+            "plausibleSchema": "This CSV was skipped because its header was not supported when you validated the export."
         },
         "history": {
             "title": "Import history",

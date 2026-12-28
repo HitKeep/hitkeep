@@ -890,7 +890,7 @@
         },
         "warnings": {
             "title": "Waarschuwingen",
-            "plausibleSchema": "Dit CSV-bestand is overgeslagen omdat de kopregel bij de validatie niet werd herkend."
+            "plausibleSchema": "Dit CSV-bestand is overgeslagen omdat de kopregel bij de controle van de export niet werd ondersteund."
         },
         "history": {
             "title": "Importgeschiedenis",
