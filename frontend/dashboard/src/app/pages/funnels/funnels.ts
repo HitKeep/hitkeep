@@ -21,7 +21,7 @@ import { ProgressBarModule } from '@openng/optimus-ui/progressbar';
 import { SelectModule } from '@openng/optimus-ui/select';
 import { TagModule } from '@openng/optimus-ui/tag';
 import { TooltipModule } from '@openng/optimus-ui/tooltip';
-import { catchError, finalize, forkJoin, of, Subscription, throwError, throwIfEmpty } from 'rxjs';
+import { catchError, finalize, forkJoin, map, of, Subscription, throwError, throwIfEmpty } from 'rxjs';
 import { SITE_CAPABILITIES } from '@core/access/capabilities';
 import { formatCompactComparisonPeriod, isIntradayPeriod, previousPeriod, type ComparisonPeriod } from '@core/analytics/comparison-period';
 import { HITKEEP_CHART_PALETTE } from '@core/charts/hitkeep-chart-options';
@@ -55,6 +55,7 @@ import { AnalyticsService } from '@services/analytics.service';
 import { NavigationNoticeService } from '@services/navigation-notice.service';
 import { REALTIME_FUNNEL_KINDS } from '@services/realtime.service';
 import { RealtimeRefreshCoordinator } from '@services/realtime-refresh-coordinator.service';
+import { reportWindowBounds } from '@components/range-toolbar/range-options';
 import { injectReportRange } from '@services/report-range-preferences.service';
 import { ShareService } from '@services/share.service';
 import { EmbedService } from '@services/embed.service';
@@ -152,16 +153,18 @@ export class Funnels {
     protected readonly stepReport = rxResource({
         params: () => {
             const funnel = this.selectedFunnel();
-            const dates = this.reportRange.currentDateRange();
-            return funnel && dates && !this.routeFilters.invalid().length ? { siteId: funnel.site_id, funnelId: funnel.id, ...dates, breakdown: this.breakdown(), filters: this.routeFilters.rules() } : undefined;
+            const window = this.reportRange.window();
+            return funnel && window && !this.routeFilters.invalid().length ? { siteId: funnel.site_id, funnelId: funnel.id, window, breakdown: this.breakdown(), filters: this.routeFilters.rules() } : undefined;
         },
-        stream: ({ params: { siteId, funnelId, from, to, breakdown, filters } }) => this.analytics.getFunnelStats(siteId, funnelId, from, to, filters.length ? { breakdown, filters } : breakdown ? { breakdown } : undefined)
+        stream: ({ params: { siteId, funnelId, window, breakdown, filters } }) => {
+            const range = reportWindowBounds(window);
+            return this.analytics.getFunnelStats(siteId, funnelId, range.from, range.to, filters.length ? { breakdown, filters } : breakdown ? { breakdown } : undefined).pipe(map((stats) => ({ stats, range })));
+        }
     });
-    protected readonly funnelStats = computed(() => (this.stepReport.hasValue() ? this.stepReport.value() : null));
+    protected readonly funnelStats = computed(() => (this.stepReport.hasValue() ? this.stepReport.value().stats : null));
     protected exportSteps(format: ReportFileFormat): void {
-        const stats = this.funnelStats();
-        const range = this.reportRange.currentDateRange();
-        if (!stats || !range || this.stepReport.isLoading()) return;
+        if (!this.stepReport.hasValue() || this.stepReport.isLoading()) return;
+        const { stats, range } = this.stepReport.value();
         downloadReport('funnel-steps', format, [
             ['funnel', 'from', 'to', 'step', 'name', 'visitors', 'previous_visitors', 'dropoff', 'conversion_percent', 'median_seconds_from_previous', 'median_dwell_seconds'],
             ...stats.steps.map((step, index) => {
