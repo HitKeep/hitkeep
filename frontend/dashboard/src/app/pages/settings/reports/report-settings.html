@@ -331,7 +331,7 @@
                     @for (email of draft().external_recipient_emails; track email) {
                     <p-chip
                         class="external-recipient-chip"
-                        [label]="email"
+                        [label]="recipientOptionLabel(email)"
                         icon="pi pi-envelope"
                         [removable]="true"
                         [pt]="{ removeIcon: { 'aria-label': ('settings.reports.recipients.removeEmail' | transloco: { email }) } }"
