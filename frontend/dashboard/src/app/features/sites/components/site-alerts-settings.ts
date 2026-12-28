@@ -71,7 +71,7 @@ interface Settings {
                 }
                 @if (settings.error() && !settings.isLoading()) {
                     <p-message severity="error" styleClass="w-full">{{ 'applicationError.client.title' | transloco }}</p-message>
-                    <p-button [label]="'common.actions.retry' | transloco" severity="secondary" icon="pi pi-refresh" size="small" [outlined]="true" (onClick)="failed.set(false); settings.reload()" />
+                    <p-button [label]="'common.actions.retry' | transloco" severity="secondary" icon="pi pi-refresh" size="small" [outlined]="true" (onClick)="settings.reload()" />
                 } @else if (failed()) {
                     <p-message severity="error" styleClass="w-full">{{ 'dashboard.onboarding.intents.failed' | transloco }}</p-message>
                 }
@@ -87,13 +87,20 @@ export class SiteAlertsSettings {
     private readonly http = inject(HttpClient);
     private readonly destroyRef = inject(DestroyRef);
     protected readonly saving = signal(false);
-    protected readonly failed = linkedSignal({ source: this.siteId, computation: () => false });
+    private readonly unconfirmed = linkedSignal({ source: this.siteId, computation: (): { field: keyof Rule; value: boolean } | null => null });
     protected readonly settings = rxResource({ params: this.siteId, stream: ({ params }) => this.http.get<Settings>(`/api/sites/${params}/traffic-alerts`) });
+
+    protected readonly failed = computed(() => {
+        const change = this.unconfirmed();
+        if (!change || this.settings.isLoading() || !this.settings.hasValue()) return false;
+        const { allowed, rule } = this.settings.value();
+        return !allowed || rule[change.field] !== change.value;
+    });
 
     protected toggle(field: keyof Rule, rule: Rule): void {
         const id = this.siteId();
         if (!id || this.saving()) return;
-        this.failed.set(false);
+        this.unconfirmed.set(null);
         this.saving.set(true);
         const url = `/api/sites/${id}/traffic-alerts`;
         const value = !rule[field];
@@ -111,7 +118,7 @@ export class SiteAlertsSettings {
                 },
                 error: () => {
                     if (id !== this.siteId()) return;
-                    this.failed.set(true);
+                    this.unconfirmed.set({ field, value });
                     this.settings.reload();
                 }
             });

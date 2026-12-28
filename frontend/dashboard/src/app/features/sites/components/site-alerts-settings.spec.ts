@@ -80,6 +80,17 @@ describe('SiteAlertsSettings', () => {
         expect(fixture.nativeElement.querySelector('p-message')).not.toBeNull();
     });
 
+    it('clears the save warning when a read confirms the switch after a lost response', async () => {
+        toggle('notify_email').click();
+        http.expectOne({ method: 'PATCH', url }).flush(null, { status: 503, statusText: 'Unavailable' });
+        fixture.detectChanges();
+        http.expectOne({ method: 'GET', url }).flush({ ...data, rule: { ...rule, notify_email: false, drop_enabled: false } });
+        await fixture.whenStable();
+        expect(toggle('notify_email').checked).toBe(false);
+        expect(toggle('drop_enabled').checked).toBe(false);
+        expect(fixture.nativeElement.querySelector('p-message')).toBeNull();
+    });
+
     it('retries a failed site read without reporting or repeating a save', async () => {
         site.set({ id: 'B' });
         fixture.detectChanges();
