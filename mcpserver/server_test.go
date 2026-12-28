@@ -1021,6 +1021,24 @@ func TestMCPOpportunitiesReturnsSafeFinalData(t *testing.T) {
 	raw := marshalMCPStructuredContent(t, res)
 	requireNoMCPOpportunitySecrets(t, raw)
 	requireMCPOpportunityOutput(t, raw, site.ID)
+
+	// The dashboard must receive the same retained evidence and both
+	// windows. A newer workflow timestamp cannot stand in for a measurement.
+	scope := analyticstools.Scope{SiteID: site.ID, Resolve: func(_ context.Context, id uuid.UUID) (analyticstools.Site, error) {
+		return analyticstools.Site{ID: id, Control: store, Analytics: store}, nil
+	}}
+	result, err := analyticstools.GoAI(scope, opportunities.ReadTool)[0].Execute(ctx, json.RawMessage(`{"status":"new","limit":10}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var envelope struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(result), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	requireNoMCPOpportunitySecrets(t, result)
+	requireMCPOpportunityOutput(t, string(envelope.Data), site.ID)
 }
 
 func TestMCPOpportunitiesReturnsEmptyArrayWhenNoRowsExist(t *testing.T) {
@@ -1187,9 +1205,19 @@ func seedMCPOpportunity(t *testing.T, ctx context.Context, store *database.Store
 	if err != nil {
 		t.Fatalf("AppendAIRun: %v", err)
 	}
-	_, err = store.UpsertOpportunities(ctx, []database.OpportunityInput{mcpOpportunityInput(teamID, site.ID, runID)})
+	seed := mcpOpportunityInput(teamID, site.ID, runID)
+	seed.ID = uuid.New()
+	_, err = store.UpsertOpportunities(ctx, []database.OpportunityInput{seed})
 	if err != nil {
 		t.Fatalf("UpsertOpportunities: %v", err)
+	}
+	end := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
+	seed.Observation = &api.OpportunityObservation{
+		State: api.OpportunityIncomplete, From: end.AddDate(0, 0, -7), To: end,
+		LastObserved: &api.OpportunityWindow{From: end.AddDate(0, 0, -14), To: end.AddDate(0, 0, -7)},
+	}
+	if _, err := store.UpsertOpportunities(ctx, []database.OpportunityInput{seed}); err != nil {
+		t.Fatalf("record incomplete check: %v", err)
 	}
 }
 
@@ -1267,6 +1295,13 @@ func requireMCPOpportunityOutput(t *testing.T, raw string, siteID uuid.UUID) {
 		t.Fatalf("expected one opportunity, got %+v", output.Opportunities)
 	}
 	opp := output.Opportunities[0]
+	if o := opp.Observation; o == nil || o.State != api.OpportunityIncomplete || o.From.Format(time.DateOnly) != "2026-05-25" ||
+		o.LastObserved == nil || o.LastObserved.From.Format(time.DateOnly) != "2026-05-18" || !o.LastObserved.To.Equal(o.From) {
+		t.Fatal("missing dates for retained opportunity evidence")
+	}
+	if len(opp.Evidence) != 1 || opp.Evidence[0].ID != "checkout_starts" || opp.Evidence[0].Value != "80" {
+		t.Fatalf("missing retained measurement: %+v", opp.Evidence)
+	}
 	if opp.TitleKey != "opportunities.catalog.checkout_conversion.title" {
 		t.Fatalf("expected localized title key, got %+v", opp)
 	}

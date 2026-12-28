@@ -4670,7 +4670,7 @@
             "checkoutCompletionDetail": "{{count}} / {{total}} · Sessions with a later purchase",
             "orderLinkageDetail": "{{count}} / {{total}} · Orders with an earlier start",
             "unavailable": "Insufficient data",
-            "checkoutScope": "Both steps must match the same session, period and filters. Each session counts once for completion. Missing links alone cannot establish abandonment."
+            "checkoutScope": "The ratio counts recorded orders and starts across sessions. Completion and linkage require a later purchase in the same session. Each session counts once for completion. All three measures use the selected dates and filters. Missing links alone cannot establish abandonment."
         },
         "chart": {
             "title": "Revenue over time",
@@ -4722,6 +4722,19 @@
         "noSiteDescription": "Select a site to view ecommerce analytics."
     },
     "opportunities": {
+        "observation": {
+            "search": {
+                "observed": "Requested dates {{period}}.",
+                "no_signal": "No signal in the imported data for {{period}}. Showing earlier results.",
+                "incomplete": "Could not check {{period}}. Showing earlier results.",
+                "earlier": "Earlier request for {{period}}.",
+                "coverage": "Search Console uses Pacific time. Some days may be missing."
+            },
+            "observed": "Measured {{period}} UTC",
+            "no_signal": "No signal for {{period}} UTC. Showing earlier data.",
+            "incomplete": "Incomplete data for {{period}} UTC. Showing earlier data.",
+            "previous": "{{count}} pageviews during {{period}} UTC"
+        },
         "filters": {
             "ariaLabel": "Opportunity filters",
             "typeTitle": "Opportunity type",
@@ -4778,8 +4791,7 @@
         },
         "inbox": {
             "ariaLabel": "Opportunity inbox",
-            "title": "Opportunity inbox",
-            "cloudBadge": "Cloud-ready AI copy"
+            "title": "Opportunity inbox"
         },
         "impact": {
             "monthlyRevenue": "activity",
@@ -4789,7 +4801,7 @@
             "blindSpots": "blind spots",
             "ai_touched_pages": "AI-touched pages",
             "pageviews_to_route": "pageviews to route",
-            "estimated_search_clicks": "estimated search clicks",
+            "estimated_search_clicks": "click gap at 5% CTR",
             "conversion_signal_coverage": "traffic needing a conversion signal",
             "tracked_conversion_events": "tracked conversion events",
             "conversion_events_to_measure": "conversion events to measure",
@@ -4798,7 +4810,7 @@
             "checkout_starts": "Checkout starts"
         },
         "routes": {
-            "checkout": "Checkout: {{path}}",
+            "checkout": "Site-wide checkout",
             "path": "{{path}}",
             "source": "{{source}}",
             "search_console": "Search Console",
@@ -4828,6 +4840,7 @@
             "top_asn": "Overall top ASN",
             "search_impressions": "Search impressions",
             "search_ctr": "Search CTR",
+            "search_scenario_ctr": "Assumed CTR",
             "search_position": "Average position",
             "event_names": "Tracked event names",
             "tracked_events": "Tracked events",
@@ -4874,9 +4887,9 @@
             },
             "search_visibility": {
                 "title": "Review pages already visible in search",
-                "summary": "Search shows {{impressions}} impressions at {{ctr}} CTR; estimated missed clicks: {{estimated_clicks}}.",
-                "action": "Improve the snippet, title, and on-page answer for the queries already earning impressions.",
-                "digest": "Search visibility shows about {{estimated_clicks}} missed clicks."
+                "summary": "{{impressions}} impressions at {{ctr}} CTR. The gap to a hypothetical 5% CTR is {{estimated_clicks}} clicks.",
+                "action": "Check query intent and position before changing a title or snippet.",
+                "digest": "The gap to a hypothetical 5% CTR is {{estimated_clicks}} clicks."
             },
             "conversion_signal": {
                 "title": "Review tracked events as conversion signals",
@@ -4910,9 +4923,9 @@
             "notConfigured": "AI not configured",
             "providerUnknown": "provider unknown",
             "modelUnknown": "model unknown",
-            "disabledHint": "Saved opportunities remain available. New AI-written explanations are skipped until an instance owner enables AI.",
-            "notConfiguredHint": "Saved opportunities remain available. Configure an AI provider to refresh summaries with model-written context.",
-            "budgetExhaustedHint": "AI refreshes are paused because the configured request or token budget is exhausted for this window."
+            "disabledHint": "Saved opportunities remain available. HitKeep can refresh them from site data without AI.",
+            "notConfiguredHint": "HitKeep can refresh opportunities from site data without an AI provider.",
+            "budgetExhaustedHint": "The AI request or token limit has been reached for this period. HitKeep can still refresh opportunities from site data."
         },
         "detail": {
             "estimatedImpact": "Estimated impact",

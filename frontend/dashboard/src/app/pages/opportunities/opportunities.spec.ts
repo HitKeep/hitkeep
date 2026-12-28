@@ -9,6 +9,7 @@ import { OpportunitiesPage } from './opportunities';
 import { SiteService } from '@features/sites/services/site.service';
 import { PermissionService, UserPermissions } from '@services/permission.service';
 import { ShareService } from '@services/share.service';
+import en from '../../../../public/i18n/en.json';
 
 describe('OpportunitiesPage', () => {
     let fixture: ComponentFixture<OpportunitiesPage>;
@@ -25,6 +26,7 @@ describe('OpportunitiesPage', () => {
                     langs: {
                         en: {
                             nav: { opportunities: 'Opportunities' },
+                            searchConsole: { sections: { topQueries: 'Top queries' } },
                             common: {
                                 loadingSiteData: 'Loading site data...',
                                 noSiteSelected: 'No site selected',
@@ -50,6 +52,13 @@ describe('OpportunitiesPage', () => {
                                 }
                             },
                             opportunities: {
+                                observation: {
+                                    search: en.opportunities.observation.search,
+                                    observed: 'Measured {{period}} UTC',
+                                    no_signal: 'No signal for {{period}} UTC. Showing earlier data.',
+                                    incomplete: 'Incomplete data for {{period}} UTC. Showing earlier data.',
+                                    previous: '{{count}} previous pageviews during {{period}} UTC'
+                                },
                                 filters: {
                                     ariaLabel: 'Opportunity filters',
                                     typeTitle: 'Type',
@@ -88,8 +97,7 @@ describe('OpportunitiesPage', () => {
                                 inbox: {
                                     ariaLabel: 'Opportunity inbox',
                                     title: 'Opportunity inbox',
-                                    subtitle: '{{count}} ranked suggestions',
-                                    cloudBadge: 'Cloud-ready AI copy'
+                                    subtitle: '{{count}} ranked suggestions'
                                 },
                                 impact: {
                                     qualifiedVisits: 'qualified visits',
@@ -104,7 +112,7 @@ describe('OpportunitiesPage', () => {
                                     web_vitals_samples: 'Web Vitals samples'
                                 },
                                 routes: {
-                                    checkout: 'Checkout: {{path}}',
+                                    checkout: 'Site-wide checkout',
                                     path: '{{path}}',
                                     source: '{{source}}',
                                     web_vitals: 'Web Vitals: {{metric}} on {{path}}',
@@ -188,12 +196,12 @@ describe('OpportunitiesPage', () => {
                                 },
                                 aiStatus: {
                                     disabled: 'AI disabled',
-                                    disabledHint: 'Saved opportunities remain available.',
+                                    disabledHint: 'Saved opportunities remain available. HitKeep can refresh them from site data without AI.',
                                     selfHosted: 'Self-hosted AI: {{provider}} {{model}}',
                                     cloudManaged: 'Cloud-managed AI',
                                     notConfigured: 'AI not configured',
-                                    notConfiguredHint: 'Configure an AI provider.',
-                                    budgetExhaustedHint: 'AI refreshes are paused.',
+                                    notConfiguredHint: 'HitKeep can refresh opportunities from site data without an AI provider.',
+                                    budgetExhaustedHint: 'The AI request or token limit has been reached for this period. HitKeep can still refresh opportunities from site data.',
                                     providerUnknown: 'provider unknown',
                                     modelUnknown: 'model unknown'
                                 },
@@ -324,7 +332,7 @@ describe('OpportunitiesPage', () => {
                                     web_vitals_samples: 'Web-Vitals-Samples'
                                 },
                                 routes: {
-                                    checkout: 'Checkout: {{path}}',
+                                    checkout: 'Checkout auf der gesamten Website',
                                     path: '{{path}}',
                                     source: '{{source}}',
                                     web_vitals: 'Web Vitals: {{metric}} auf {{path}}',
@@ -388,12 +396,12 @@ describe('OpportunitiesPage', () => {
                                 },
                                 aiStatus: {
                                     disabled: 'KI deaktiviert',
-                                    disabledHint: 'Gespeicherte Chancen bleiben sichtbar.',
+                                    disabledHint: 'Gespeicherte Chancen bleiben sichtbar. HitKeep kann sie auch ohne KI anhand der Website-Daten aktualisieren.',
                                     selfHosted: 'Selbst gehostete KI: {{provider}} {{model}}',
                                     cloudManaged: 'Cloud-verwaltete KI',
                                     notConfigured: 'KI nicht konfiguriert',
-                                    notConfiguredHint: 'Konfiguriere einen KI-Anbieter.',
-                                    budgetExhaustedHint: 'KI-Aktualisierungen pausieren.',
+                                    notConfiguredHint: 'HitKeep kann Chancen auch ohne KI-Anbieter anhand der Website-Daten aktualisieren.',
+                                    budgetExhaustedHint: 'Das Limit für KI-Anfragen oder Tokens ist für diesen Zeitraum erreicht. HitKeep kann Chancen weiterhin anhand der Website-Daten aktualisieren.',
                                     providerUnknown: 'Anbieter unbekannt',
                                     modelUnknown: 'Modell unbekannt'
                                 },
@@ -468,6 +476,49 @@ describe('OpportunitiesPage', () => {
         expect(fixture.nativeElement.textContent).not.toContain('API should not render me');
         expect(fixture.nativeElement.textContent).not.toContain('$8,500');
         expect(fixture.nativeElement.textContent).not.toContain('Upside');
+    });
+
+    it('links search scenarios to queries only for authenticated site viewers', () => {
+        renderDashboard({ opportunities: [buildOpportunity({ kind: 'search' })] });
+        const link = () => fixture.nativeElement.querySelector('.opportunity-card a');
+        expect(fixture.nativeElement.querySelector('.opportunity-card small').textContent).toBe(en.opportunities.observation.search.coverage);
+        expect(link().getAttribute('href')).toBe('/search-console?tab=explore');
+        expect(link().textContent).toContain('Top queries');
+        shareService.setToken('share-token');
+        fixture.detectChanges();
+        flushList([buildOpportunity({ kind: 'search' })], 'share-token');
+        fixture.detectChanges();
+        expect(link()).toBeNull();
+    });
+
+    it('shows requested Search Console days without claiming complete coverage or shifting the report date', () => {
+        const observation = { state: 'observed', from: '2026-05-01T17:15:00-07:00', to: '2026-05-02T01:00:00Z' };
+        renderDashboard({ opportunities: [buildOpportunity({ kind: 'search', observation })] });
+
+        const card = fixture.nativeElement.querySelector('.opportunity-card');
+        expect(card.querySelector('small').textContent).toBe('Requested dates May 2, 2026. Search Console uses Pacific time. Some days may be missing.');
+        expect(card.querySelector('a').getAttribute('href')).toBe('/search-console?tab=performance&from=2026-05-02&to=2026-05-02');
+    });
+
+    it('identifies earlier search requests only when known and avoids repeating the same calendar dates', () => {
+        const check = { from: '2026-05-02T00:00:00Z', to: '2026-05-02T23:59:59Z' };
+        const earlier = { from: '2026-05-01T00:00:00Z', to: '2026-05-01T23:59:59Z' };
+        const sameDay = { ...check, from: '2026-05-02T01:00:00Z' };
+        renderDashboard({
+            opportunities: [
+                buildOpportunity({ id: 'prior', kind: 'search', observation: { ...check, state: 'no_signal', last_observed: earlier } }),
+                buildOpportunity({ id: 'retry', kind: 'search', observation: { ...check, state: 'incomplete', last_observed: sameDay } }),
+                buildOpportunity({ id: 'unknown', kind: 'search', observation: { ...check, state: 'incomplete' } })
+            ]
+        });
+
+        const [prior, retry, unknown] = fixture.nativeElement.querySelectorAll('.opportunity-card');
+        expect(prior.textContent).toContain('No signal in the imported data for May 2, 2026. Showing earlier results. Earlier request for May 1, 2026.');
+        expect(prior.querySelector('a').getAttribute('href')).toBe('/search-console?tab=performance&from=2026-05-01&to=2026-05-01');
+        for (const card of [retry, unknown]) {
+            expect(card.querySelector('small').textContent).toBe(`Could not check May 2, 2026. Showing earlier results. ${en.opportunities.observation.search.coverage}`);
+        }
+        expect(unknown.querySelector('a').getAttribute('href')).toBe('/search-console?tab=explore');
     });
 
     it('uses dark-mode content surfaces for the inbox cards and filter rail', () => {
@@ -636,7 +687,114 @@ describe('OpportunitiesPage', () => {
         expect(fixture.nativeElement.textContent).not.toContain('Review checkout drop-off');
     });
 
-    it('regenerates opportunities for the selected range', () => {
+    it('clears cards and cancels pending reads when the site or share changes', () => {
+        renderDashboard();
+        const site = TestBed.inject(SiteService).activeSite;
+        const current = site();
+        if (!current) throw new Error('Missing test site');
+
+        site.set({ ...current, id: 'site-2' });
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).not.toContain('Review checkout drop-off');
+        const second = httpMock.expectOne('/api/sites/site-2/opportunities');
+
+        site.set(current);
+        fixture.detectChanges();
+        const privateList = httpMock.expectOne('/api/sites/site-1/opportunities');
+        shareService.setToken('shared');
+        fixture.detectChanges();
+        flushList([], 'shared');
+        fixture.detectChanges();
+        expect(second.cancelled).toBe(true);
+        expect(privateList.cancelled).toBe(true);
+        expect(fixture.nativeElement.textContent).toContain('No opportunities match this view');
+    });
+
+    it('keeps a shared inbox read-only with cached owner permissions', () => {
+        renderDashboard({ shareToken: 'shared' });
+        httpMock.expectNone('/api/admin/system/ai');
+        expect(fixture.nativeElement.textContent).toContain('Review checkout drop-off');
+        const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
+        expect(buttons.some((button) => ['Refresh opportunities', 'Save'].includes(button.textContent?.trim() ?? ''))).toBe(false);
+    });
+
+    it('detaches a pending refresh and save on leaving the site', () => {
+        renderDashboard({ opportunities: [buildOpportunity()] });
+        const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
+        buttons.find((button) => button.textContent?.trim() === 'Save')?.click();
+        buttons.find((button) => button.textContent?.includes('Refresh opportunities'))?.click();
+        const save = httpMock.expectOne('/api/sites/site-1/opportunities/op-default');
+        const refresh = httpMock.expectOne((request) => request.method === 'POST' && request.url === '/api/sites/site-1/opportunities/generate');
+
+        TestBed.inject(SiteService).activeSite.set(null);
+        fixture.detectChanges();
+        expect(save.cancelled).toBe(true);
+        expect(refresh.cancelled).toBe(true);
+        expect(fixture.nativeElement.textContent).not.toContain('Review checkout drop-off');
+    });
+
+    it('keeps a quiet refresh ahead of an earlier inbox read', () => {
+        renderDashboard();
+        const site = TestBed.inject(SiteService).activeSite;
+        const current = site();
+        site.set(null);
+        fixture.detectChanges();
+        site.set(current);
+        fixture.detectChanges();
+        const earlier = httpMock.expectOne('/api/sites/site-1/opportunities');
+        const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
+        buttons.find((button) => button.textContent?.includes('Refresh opportunities'))?.click();
+        httpMock.expectOne((request) => request.method === 'POST' && request.url === '/api/sites/site-1/opportunities/generate').flush({ opportunities: [], ai_status: 'no_opportunities' });
+        flushList([buildOpportunity({ impact_value: '740' })]);
+        fixture.detectChanges();
+        expect(earlier.cancelled).toBe(true);
+        expect(fixture.nativeElement.textContent).toContain('740');
+    });
+
+    it.each(['list first', 'save first'])('reconciles status and measurements when requests overlap on one site (%s)', (order) => {
+        renderDashboard({ opportunities: [buildOpportunity()] });
+        const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
+        buttons.find((button) => button.textContent?.trim() === 'Save')!.click();
+        const save = httpMock.expectOne('/api/sites/site-1/opportunities/op-default');
+        buttons.find((button) => button.textContent?.includes('Refresh opportunities'))!.click();
+        httpMock.expectOne((request) => request.method === 'POST' && request.url === '/api/sites/site-1/opportunities/generate').flush({ opportunities: [], ai_status: 'no_opportunities' });
+        const list = httpMock.expectOne('/api/sites/site-1/opportunities');
+        const measured = buildOpportunity({ impact_value: '740', status: 'saved' });
+        if (order === 'list first') list.flush({ opportunities: [measured] });
+
+        save.flush(buildOpportunity({ status: 'saved' }));
+        if (order === 'save first') expect(list.cancelled).toBe(true);
+        fixture.detectChanges();
+        if (order === 'list first') expect(fixture.nativeElement.textContent).toContain('740');
+
+        flushList([measured]);
+        fixture.detectChanges();
+        expect(fixture.nativeElement.textContent).toContain('740');
+        const actions = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
+        expect(actions.some((button) => button.textContent?.trim() === 'Save')).toBe(false);
+    });
+
+    it('keeps an open drawer on its finding and closes it when that finding disappears', () => {
+        const first = buildOpportunity({ id: 'first' });
+        const second = buildOpportunity({ id: 'second' });
+        renderDashboard({ opportunities: [first, second] });
+        const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
+        buttons.filter((button) => button.textContent?.trim() === 'Inspect')[1].click();
+        fixture.detectChanges();
+        const refresh = (items: unknown[]) => {
+            buttons.find((button) => button.textContent?.includes('Refresh opportunities'))!.click();
+            httpMock.expectOne((request) => request.method === 'POST' && request.url === '/api/sites/site-1/opportunities/generate').flush({ opportunities: [], ai_status: 'no_opportunities' });
+            flushList(items);
+            fixture.detectChanges();
+        };
+
+        refresh([first, second]);
+        expect(fixture.componentInstance['selectedOpportunityView']()?.id).toBe('second');
+        refresh([first]);
+        expect(fixture.componentInstance['isDetailOpen']()).toBe(false);
+    });
+
+    it('reloads saved observations even when there are no new alerts', () => {
         renderDashboard();
 
         const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
@@ -645,26 +803,43 @@ describe('OpportunitiesPage', () => {
         const req = httpMock.expectOne((request) => request.method === 'POST' && request.url === '/api/sites/site-1/opportunities/generate');
         expect(req.request.params.has('from')).toBe(true);
         expect(req.request.params.has('to')).toBe(true);
-        req.flush({
-            opportunities: [
-                buildOpportunity({
-                    id: 'op-3',
-                    kind: 'traffic',
-                    type_key: 'opportunities.types.traffic_quality',
-                    title_key: 'opportunities.catalog.traffic_quality.title',
-                    summary_key: 'opportunities.catalog.traffic_quality.summary',
-                    action_key: 'opportunities.catalog.traffic_quality.action',
-                    digest_key: 'opportunities.catalog.traffic_quality.digest',
-                    copy_params: { source: 'Google', source_hits: '1,200', total_pageviews: '4,000', share_pct: 30 },
-                    impact_value: '1,200'
-                })
-            ],
-            ai_status: 'success'
-        });
+        req.flush({ opportunities: [], ai_status: 'no_opportunities' });
+        flushList([
+            buildOpportunity({
+                id: 'op-3',
+                kind: 'traffic',
+                status: 'saved',
+                observation: {
+                    state: 'observed',
+                    from: '2026-05-02T00:00:00Z',
+                    to: '2026-05-02T23:59:59Z',
+                    previous: { from: '2026-05-01T00:00:00Z', to: '2026-05-01T23:59:59Z', impact_value: 709 }
+                },
+                type_key: 'opportunities.types.traffic_quality',
+                title_key: 'opportunities.catalog.traffic_quality.title',
+                summary_key: 'opportunities.catalog.traffic_quality.summary',
+                action_key: 'opportunities.catalog.traffic_quality.action',
+                digest_key: 'opportunities.catalog.traffic_quality.digest',
+                copy_params: { source: 'Google', source_hits: '1,200', total_pageviews: '4,000', share_pct: 30 },
+                impact_value: '1,200'
+            })
+        ]);
         fixture.detectChanges();
 
         expect(fixture.nativeElement.textContent).toContain('Pageviews from Google');
         expect(fixture.nativeElement.textContent).toContain('1,200');
+        expect(fixture.nativeElement.textContent).toContain('709 previous pageviews');
+        expect(fixture.nativeElement.textContent).toContain('May 2');
+    });
+
+    it('distinguishes incomplete sources from an absent signal and retains measurement dates', () => {
+        const last = { from: '2026-05-01T00:00:00Z', to: '2026-05-01T23:59:59Z' };
+        renderDashboard({
+            opportunities: ['no_signal', 'incomplete'].map((state) => buildOpportunity({ id: state, observation: { state, from: '2026-05-02T00:00:00Z', to: '2026-05-02T23:59:59Z', last_observed: last } }))
+        });
+        expect(fixture.nativeElement.textContent).toContain('No signal for May 2');
+        expect(fixture.nativeElement.textContent).toContain('Incomplete data for May 2');
+        expect(fixture.nativeElement.textContent).toContain('Measured May 1');
     });
 
     it('keeps the inbox stable when generation returns nullable opportunities', () => {
@@ -678,6 +853,7 @@ describe('OpportunitiesPage', () => {
             opportunities: null,
             ai_status: 'success'
         });
+        flushList([]);
         expect(() => fixture.detectChanges()).not.toThrow();
         expect(fixture.nativeElement.textContent).toContain('No opportunities match this view');
     });
@@ -701,6 +877,7 @@ describe('OpportunitiesPage', () => {
             ],
             ai_status: 'success'
         });
+        flushList([buildOpportunity({ copy_params: null, route_params: null, evidence: null, cited_evidence_ids: null })]);
         expect(() => fixture.detectChanges()).not.toThrow();
         expect(fixture.nativeElement.textContent).toContain('Review checkout drop-off');
     });
@@ -737,7 +914,7 @@ describe('OpportunitiesPage', () => {
         expect(disclosure.open).toBe(false);
         disclosure.querySelector('summary')!.click();
         expect(disclosure.open).toBe(true);
-        expect(disclosure.textContent).toContain('Saved opportunities remain available.');
+        expect(disclosure.textContent).toContain('HitKeep can refresh them from site data without AI.');
         expect(fixture.nativeElement.textContent).not.toContain('sk-');
     });
 
@@ -940,7 +1117,7 @@ describe('OpportunitiesPage', () => {
 
         fixture = TestBed.createComponent(OpportunitiesPage);
         fixture.detectChanges();
-        if (permissions.isInstanceAdmin()) {
+        if (permissions.isInstanceAdmin() && !shareService.isShareMode()) {
             flushAIStatus(options.aiStatus);
         }
         flushList(options.opportunities, options.shareToken);

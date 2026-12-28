@@ -44,6 +44,7 @@ type SavedOpportunity struct {
 	DetectorVersion  string                        `json:"detector_version"`
 	Evidence         []api.OpportunityEvidence     `json:"evidence"`
 	CitedEvidenceIDs []string                      `json:"cited_evidence_ids"`
+	Observation      *api.OpportunityObservation   `json:"observation,omitempty"`
 	GeneratedAt      string                        `json:"generated_at"`
 	CreatedAt        string                        `json:"created_at"`
 	UpdatedAt        string                        `json:"updated_at"`
@@ -52,7 +53,7 @@ type SavedOpportunity struct {
 // ReadTool reads saved, ranked Opportunities. It is never offered to the
 // Opportunities run itself: saved recommendations are not evidence.
 var ReadTool = analyticstools.Define(ToolGetOpportunities, "Get HitKeep Opportunities",
-	"Read saved Opportunities recommendations for one site, ranked by impact and urgency, as localization keys, params, and cited evidence. Never returns raw prompts or provider payloads.",
+	"Read saved Opportunities for one site, ranked by impact and urgency. Check observation dates before using cited evidence. For no_signal or incomplete, evidence is from an earlier measurement. No raw prompts or provider payloads.",
 	func(ctx context.Context, call analyticstools.Call, in readInput) (ReadOutput, error) {
 		status, ok := statusFilters[strings.ToLower(strings.TrimSpace(in.Status))]
 		if !ok {
@@ -113,6 +114,7 @@ func toReadOpportunity(o api.Opportunity) SavedOpportunity {
 		DetectorVersion:  o.DetectorVersion,
 		Evidence:         citedEvidence(o.Evidence, o.CitedEvidenceIDs),
 		CitedEvidenceIDs: o.CitedEvidenceIDs,
+		Observation:      o.Observation,
 		GeneratedAt:      format(o.GeneratedAt),
 		CreatedAt:        format(o.CreatedAt),
 		UpdatedAt:        format(o.UpdatedAt),

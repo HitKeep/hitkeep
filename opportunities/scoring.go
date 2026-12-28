@@ -8,7 +8,7 @@ import (
 
 const minCheckoutScoringSample = 30
 const minSearchVisibilityImpressions = 1000
-const searchVisibilityTargetCTR = 0.05
+const searchScenarioCTR = 0.05
 const minTrafficSourceHits = 50
 const minTrafficSourceShare = 0.10
 const minWebVitalsSamples = 30
@@ -25,13 +25,6 @@ type opportunityScoreBreakdown struct {
 	EvidenceFit   int
 	Freshness     int
 	Total         int
-}
-
-type checkoutScoringInput struct {
-	CheckoutStarts         int
-	Orders                 int
-	CheckoutConversionRate float64
-	AverageOrderValue      float64
 }
 
 type searchVisibilityScoringInput struct {
@@ -142,17 +135,18 @@ func scoreAIVisibilityOpportunity(input aiVisibilityScoringInput) opportunitySco
 	}
 }
 
-func scoreCheckoutOpportunity(input checkoutScoringInput) (opportunityScoreBreakdown, bool) {
-	if input.CheckoutStarts < minCheckoutScoringSample {
+func scoreCheckoutOpportunity(input *api.EcommerceSummary) (opportunityScoreBreakdown, bool) {
+	// The event ratio can compare entirely unrelated sessions. Require
+	// observed orders and complete order linkage before suggesting a review.
+	if input == nil || input.CheckoutSessions < minCheckoutScoringSample || input.CheckoutCompletionRate == nil || *input.CheckoutCompletionRate >= 55 ||
+		input.Orders <= 0 || input.LinkedOrders != input.Orders || input.OrderLinkageRate == nil || *input.OrderLinkageRate != 100 {
 		return opportunityScoreBreakdown{}, false
 	}
-	leakedOrders := math.Max(0, float64(input.CheckoutStarts-input.Orders))
-	if leakedOrders < 1 {
-		return opportunityScoreBreakdown{}, false
-	}
-	sample := clampScore((input.CheckoutStarts * 100) / 120)
-	impact := clampScore(int(math.Min(leakedOrders*math.Max(input.AverageOrderValue, 80)/100, 100)))
-	urgency := clampScore(int(math.Max(0, 55-input.CheckoutConversionRate) * 2))
+	sample := clampScore((input.CheckoutSessions * 100) / 120)
+	// Rank by observed sessions without a later order in this window.
+	// We cannot infer lost revenue or why a purchase was not observed.
+	impact := clampScore(input.CheckoutSessions - input.CompletedCheckoutSessions)
+	urgency := clampScore(int((55 - *input.CheckoutCompletionRate) * 2))
 	total := clampScore((sample * 25 / 100) + (impact * 35 / 100) + (urgency * 40 / 100))
 	return opportunityScoreBreakdown{
 		Sample:        sample,
@@ -168,25 +162,27 @@ func scoreCheckoutOpportunity(input checkoutScoringInput) (opportunityScoreBreak
 }
 
 func scoreSearchVisibilityOpportunity(input searchVisibilityScoringInput) (opportunityScoreBreakdown, int, bool) {
-	if input.Impressions < minSearchVisibilityImpressions || input.CTR < 0 || input.CTR >= searchVisibilityTargetCTR {
+	if input.Impressions < minSearchVisibilityImpressions || input.CTR < 0 || input.CTR >= searchScenarioCTR {
 		return opportunityScoreBreakdown{}, 0, false
 	}
-	estimatedClicks := int(math.Round(math.Max(0, searchVisibilityTargetCTR-input.CTR) * float64(input.Impressions)))
+	estimatedClicks := int(math.Round((searchScenarioCTR - input.CTR) * float64(input.Impressions)))
 	if estimatedClicks < 10 {
 		return opportunityScoreBreakdown{}, 0, false
 	}
 	sample := clampScore(input.Impressions / 50)
-	impact := clampScore(estimatedClicks / 2)
-	urgency := clampScore(int(math.Round((searchVisibilityTargetCTR - input.CTR) * 2000)))
-	total := clampScore((sample * 25 / 100) + (impact * 35 / 100) + (urgency * 30 / 100) + 8)
+	// Halve the weight of hypothetical signals. Volume cannot establish query intent or achievable CTR.
+	const evidenceFit = 50
+	impact := clampScore(estimatedClicks/2) * evidenceFit / 100
+	urgency := clampScore(int(math.Round((searchScenarioCTR-input.CTR)*2000))) * evidenceFit / 100
+	total := clampScore((sample * 25 / 100) + (impact * 35 / 100) + (urgency * 30 / 100))
 	return opportunityScoreBreakdown{
 		Sample:        sample,
 		Impact:        impact,
-		Confidence:    confidence(sample >= 80),
+		Confidence:    "medium",
 		Urgency:       urgency,
 		Effort:        62,
 		Actionability: 82,
-		EvidenceFit:   96,
+		EvidenceFit:   evidenceFit,
 		Freshness:     70,
 		Total:         total,
 	}, estimatedClicks, true

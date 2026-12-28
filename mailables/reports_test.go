@@ -397,6 +397,54 @@ func TestReportUnsubscribeIsDeliverySpecific(t *testing.T) {
 	}
 }
 
+func TestOpportunityDigestUsesRequestedSearchDays(t *testing.T) {
+	// Search Console uses the UTC dates of the bounds as Pacific day labels.
+	start := time.Date(2026, 5, 1, 17, 15, 0, 0, time.FixedZone("PDT", -7*60*60))
+	item := opportunitysvc.DigestItem{
+		Kind:        "search",
+		TitleKey:    "opportunities.catalog.search_visibility.title",
+		Observation: &api.OpportunityObservation{State: api.OpportunityObserved, From: start, To: start.Add(45 * time.Minute)},
+	}
+	digest := NewOpportunityDigest("en", "example.test", "September", "Weekly", "", "", opportunitysvc.DigestPreview{Items: []opportunitysvc.DigestItem{item}})
+	rendered, err := mailer.Render(digest, mailer.RenderOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{rendered.Text, rendered.HTML} {
+		if !strings.Contains(body, "Requested dates (Pacific time, gaps possible)") || !strings.Contains(body, "May 2, 2026") {
+			t.Fatal("missing requested Pacific date or coverage caveat")
+		}
+		if strings.Contains(body, "Measurement period (UTC)") || strings.Contains(body, "00:15") || strings.Contains(body, "May 1, 2026") {
+			t.Fatal("claimed an exact UTC interval or shifted the requested calendar day")
+		}
+	}
+}
+
+func TestOpportunityDigestDatesEachObservation(t *testing.T) {
+	start := time.Date(2026, 5, 2, 0, 0, 0, 0, time.UTC)
+	item := opportunitysvc.DigestItem{
+		TitleKey:       "opportunities.catalog.traffic_quality.title",
+		CopyParams:     map[string]any{"source": "example.test"},
+		ImpactLabelKey: "opportunities.impact.pageviews_to_route", ImpactValue: "985",
+		Observation: &api.OpportunityObservation{
+			State: api.OpportunityObserved, From: start, To: start.Add(24*time.Hour - time.Second),
+			Previous: &api.OpportunityComparison{From: start.Add(-24 * time.Hour), To: start.Add(-time.Second), ImpactValue: 709},
+		},
+	}
+	digest := NewOpportunityDigest("en", "example.test", "September", "Weekly", "", "", opportunitysvc.DigestPreview{Items: []opportunitysvc.DigestItem{item}})
+	rendered, err := mailer.Render(digest, mailer.RenderOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{rendered.Text, rendered.HTML} {
+		for _, want := range []string{"Measurement period (UTC)", "May 2, 2026", "985", "Previous pageviews", "May 1, 2026", "709"} {
+			if !strings.Contains(body, want) {
+				t.Fatalf("opportunity digest lost %q", want)
+			}
+		}
+	}
+}
+
 func TestOpportunityDigestUsesValidatedLabelsAndLiteralData(t *testing.T) {
 	item := opportunitysvc.DigestItem{
 		TitleKey:       "opportunities.catalog.traffic_quality.title",

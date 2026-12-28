@@ -1,8 +1,7 @@
 import { ReportExport } from '@components/export-split-button/report-export';
 import { downloadReport, type ReportFileFormat } from '@core/export/report-file';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { finalize } from 'rxjs';
+import { finalize, Subject, switchMap, takeUntil } from 'rxjs';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { MessageModule } from '@openng/optimus-ui/message';
@@ -13,9 +12,11 @@ import { PageFrame } from '@components/page-frame/page-frame';
 import { ReportRangeToolbar } from '@components/report-range-toolbar/report-range-toolbar';
 import { INSTANCE_CAPABILITIES, SITE_CAPABILITIES } from '@core/access/capabilities';
 import { injectActiveLang } from '@core/i18n/active-lang';
+import { localeForLanguage } from '@core/i18n/duration-format';
 import { AdminSystemService, SystemAIStatus } from '@services/admin-system.service';
-import { Opportunity, OpportunityStatus, OpportunitiesService } from '@services/opportunities.service';
+import { Opportunity, OpportunityStatus, OpportunitiesService, OpportunityWindow } from '@services/opportunities.service';
 import { AccessService } from '@services/access.service';
+import { ShareService } from '@services/share.service';
 import { RealtimeRefreshCoordinator } from '@services/realtime-refresh-coordinator.service';
 import { REALTIME_OPPORTUNITY_KINDS } from '@services/realtime.service';
 import { injectReportRange } from '@services/report-range-preferences.service';
@@ -36,6 +37,7 @@ export class OpportunitiesPage {
     private readonly opportunitiesService = inject(OpportunitiesService);
     private readonly adminSystemService = inject(AdminSystemService);
     private readonly access = inject(AccessService);
+    private readonly share = inject(ShareService);
     private readonly transloco = inject(TranslocoService);
     private readonly destroyRef = inject(DestroyRef);
     private readonly realtimeRefresh = inject(RealtimeRefreshCoordinator);
@@ -56,8 +58,12 @@ export class OpportunitiesPage {
     protected readonly statusFilters = ['all', 'new', 'saved', 'done'] as const;
     protected readonly opportunities = signal<Opportunity[]>([]);
     private readonly realtimeRefreshKey = signal(0);
+    private readonly siteId = computed(() => this.siteService.activeSite()?.id);
+    private readonly inbox = computed(() => ({ siteId: this.siteId(), token: this.share.token() }));
+    private readonly leaveInbox = new Subject<void>();
+    private readonly nextList = new Subject<void>();
 
-    protected readonly canManageActiveSite = computed(() => this.access.canActiveSite(SITE_CAPABILITIES.manageData));
+    protected readonly canManageActiveSite = computed(() => !this.share.isShareMode() && this.access.canActiveSite(SITE_CAPABILITIES.manageData));
 
     protected readonly aiStatusLabel = computed(() => {
         this.activeLanguage();
@@ -174,14 +180,18 @@ export class OpportunitiesPage {
     });
 
     constructor() {
+        effect((onCleanup) => {
+            this.inbox();
+            this.opportunities.set([]);
+            this.selectedOpportunityId.set(null);
+            this.isDetailOpen.set(false);
+            this.errorState.set('idle');
+            onCleanup(() => this.leaveInbox.next());
+        });
         effect(() => {
-            const site = this.siteService.activeSite();
+            const { siteId } = this.inbox();
             this.realtimeRefreshKey();
-            if (!site) {
-                this.opportunities.set([]);
-                return;
-            }
-            this.loadOpportunities(site.id);
+            if (siteId) this.loadOpportunities(siteId);
         });
         this.realtimeRefresh.registerSignalUntilDestroyed(this.destroyRef, {
             siteId: () => this.siteService.activeSite()?.id ?? null,
@@ -191,12 +201,16 @@ export class OpportunitiesPage {
             debounceMs: 1000
         });
 
-        effect(() => {
-            if (!this.access.hasInstance(INSTANCE_CAPABILITIES.viewSystem)) {
+        effect((onCleanup) => {
+            if (this.share.isShareMode() || !this.access.hasInstance(INSTANCE_CAPABILITIES.viewSystem)) {
                 this.aiStatus.set(null);
                 return;
             }
-            this.loadAIStatus();
+            const request = this.adminSystemService.getAI().subscribe({
+                next: (status) => this.aiStatus.set(status),
+                error: () => this.aiStatus.set(null)
+            });
+            onCleanup(() => request.unsubscribe());
         });
     }
 
@@ -206,8 +220,8 @@ export class OpportunitiesPage {
         const rows = this.visibleOpportunityViews().filter((row) => row.source.site_id === site.id);
         if (!rows.length) return;
         downloadReport('opportunities', format, [
-            ['generated_at', 'type', 'status', 'title', 'summary', 'action', 'confidence', 'impact', 'score'],
-            ...rows.map((row) => [row.source.generated_at, row.typeLabel, row.statusLabel, row.title, row.summary, row.action, row.confidenceLabel, row.impactValue, row.score])
+            ['generated_at', 'type', 'status', 'title', 'summary', 'action', 'confidence', 'impact', 'score', 'observation'],
+            ...rows.map((row) => [row.source.generated_at, row.typeLabel, row.statusLabel, row.title, row.summary, row.action, row.confidenceLabel, row.impactValue, row.score, row.observation])
         ]);
     }
 
@@ -234,13 +248,15 @@ export class OpportunitiesPage {
         this.opportunitiesService
             .generate(site.id, range.from, range.to)
             .pipe(
-                takeUntilDestroyed(this.destroyRef),
+                // The POST returns new alerts only. A quiet refresh can still change saved measurements.
+                switchMap(() => this.readInbox(site.id)),
+                takeUntil(this.leaveInbox),
                 finalize(() => this.isGenerating.set(false))
             )
             .subscribe({
                 next: (response) => {
-                    this.opportunities.set(response.opportunities);
-                    this.selectedOpportunityId.set(response.opportunities[0]?.id ?? null);
+                    if (this.siteService.activeSite()?.id !== site.id) return;
+                    this.replaceInbox(response.opportunities);
                 },
                 error: () => this.errorState.set('generate')
             });
@@ -249,19 +265,27 @@ export class OpportunitiesPage {
     protected setStatus(opportunity: OpportunityView, status: OpportunityStatus, event?: Event) {
         event?.stopPropagation();
         const site = this.siteService.activeSite();
-        if (!site || this.pendingStatusId() || !this.canManageActiveSite() || opportunity.status === status) return;
+        if (!site || opportunity.source.site_id !== site.id || this.pendingStatusId() || !this.canManageActiveSite() || opportunity.status === status) return;
 
         this.pendingStatusId.set(opportunity.id);
         this.errorState.set('idle');
         this.opportunitiesService
             .updateStatus(site.id, opportunity.id, status)
             .pipe(
-                takeUntilDestroyed(this.destroyRef),
+                takeUntil(this.leaveInbox),
                 finalize(() => this.pendingStatusId.set(null))
             )
             .subscribe({
                 next: (updated) => {
-                    this.opportunities.update((items) => items.map((item) => (item.id === updated.id ? updated : item)));
+                    // A concurrent list can predate this save, or already contain fresher measurements.
+                    const overlap = this.isLoading() || !this.opportunities().includes(opportunity.source);
+                    this.opportunities.update((items) =>
+                        items.map((item) => {
+                            if (item.id !== updated.id) return item;
+                            return overlap ? { ...item, status: updated.status } : updated;
+                        })
+                    );
+                    if (overlap) this.loadOpportunities(site.id);
                     if (updated.status === 'dismissed' && this.selectedOpportunityId() === updated.id) {
                         this.isDetailOpen.set(false);
                         this.selectedOpportunityId.set(this.visibleOpportunities()[0]?.id ?? null);
@@ -329,7 +353,42 @@ export class OpportunitiesPage {
         return this.transloco.translate(`opportunities.filters.types.${opportunity.kind}`);
     }
 
+    private searchQueryParams(opportunity: Opportunity): Record<string, string> | null {
+        if (opportunity.kind !== 'search' || this.share.isShareMode() || this.siteService.activeSite()?.id !== opportunity.site_id || !this.access.canSite(opportunity.site_id, SITE_CAPABILITIES.view)) return null;
+        const observation = opportunity.observation;
+        const range = observation?.state === 'observed' ? observation : observation?.last_observed;
+        const day = (value: string) => new Date(value).toISOString().slice(0, 10);
+        return range ? { tab: 'performance', from: day(range.from), to: day(range.to) } : { tab: 'explore' };
+    }
+
+    private searchObservationFor(observation: Opportunity['observation']): string {
+        const coverage = this.transloco.translate('opportunities.observation.search.coverage');
+        if (!observation) return coverage;
+        // The report uses the UTC date of each bound as a Pacific calendar date, without shifting the instant to Pacific time.
+        const dates = new Intl.DateTimeFormat(localeForLanguage(this.activeLanguage()), { dateStyle: 'medium', timeZone: 'UTC' });
+        const period = (range: OpportunityWindow) => dates.formatRange(new Date(range.from), new Date(range.to));
+        const requested = period(observation);
+        const labels = [this.transloco.translate(`opportunities.observation.search.${observation.state}`, { period: requested })];
+        const earlier = observation.last_observed && period(observation.last_observed);
+        if (earlier && earlier !== requested) labels.push(this.transloco.translate('opportunities.observation.search.earlier', { period: earlier }));
+        return [...labels, coverage].join(' ');
+    }
+
+    private observationFor({ kind, observation }: Opportunity): string {
+        if (kind === 'search') return this.searchObservationFor(observation);
+        if (!observation) return '';
+        const locale = localeForLanguage(this.activeLanguage());
+        const dates = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+        const period = (range: OpportunityWindow) => dates.formatRange(new Date(range.from), new Date(range.to));
+        const labels = [this.transloco.translate(`opportunities.observation.${observation.state}`, { period: period(observation) })];
+        const { previous, last_observed: last } = observation;
+        if (last) labels.push(this.transloco.translate('opportunities.observation.observed', { period: period(last) }));
+        if (previous) labels.push(this.transloco.translate('opportunities.observation.previous', { period: period(previous), count: new Intl.NumberFormat(locale).format(previous.impact_value) }));
+        return labels.join(' · ');
+    }
+
     private toOpportunityView(opportunity: Opportunity): OpportunityView {
+        const queryParams = this.searchQueryParams(opportunity);
         return {
             source: opportunity,
             id: opportunity.id,
@@ -343,7 +402,9 @@ export class OpportunitiesPage {
             statusLabel: this.statusLabel(this.statusFor(opportunity)),
             impactValue: opportunity.impact_value,
             impactLabel: this.impactLabelFor(opportunity),
-            routeLabel: this.routeLabelFor(opportunity),
+            routeLabel: queryParams ? this.transloco.translate('searchConsole.sections.topQueries') : this.routeLabelFor(opportunity),
+            queryParams,
+            observation: this.observationFor(opportunity),
             severity: this.severityFor(opportunity),
             score: opportunity.score,
             evidence: opportunity.evidence.map((evidence): OpportunityEvidenceView => ({
@@ -355,31 +416,34 @@ export class OpportunitiesPage {
         };
     }
 
-    private loadOpportunities(siteId: string) {
-        this.isLoading.set(true);
-        this.errorState.set('idle');
-        this.opportunitiesService
-            .list(siteId)
-            .pipe(
-                takeUntilDestroyed(this.destroyRef),
-                finalize(() => this.isLoading.set(false))
-            )
-            .subscribe({
-                next: (response) => {
-                    this.opportunities.set(response.opportunities);
-                    this.selectedOpportunityId.set(response.opportunities[0]?.id ?? null);
-                },
-                error: () => this.errorState.set('load')
-            });
+    private replaceInbox(items: Opportunity[]): void {
+        this.opportunities.set(items);
+        const visible = this.visibleOpportunities();
+        if (this.isDetailOpen() && visible.some((item) => item.id === this.selectedOpportunityId())) return;
+
+        this.isDetailOpen.set(false);
+        this.selectedOpportunityId.set(visible[0]?.id ?? null);
     }
 
-    private loadAIStatus() {
-        this.adminSystemService
-            .getAI()
-            .pipe(takeUntilDestroyed(this.destroyRef))
+    private readInbox(siteId: string) {
+        // A quiet refresh and a realtime notification can both reload the same site.
+        this.nextList.next();
+        this.isLoading.set(true);
+        return this.opportunitiesService.list(siteId).pipe(
+            takeUntil(this.nextList),
+            finalize(() => this.isLoading.set(false))
+        );
+    }
+
+    private loadOpportunities(siteId: string) {
+        this.errorState.set('idle');
+        this.readInbox(siteId)
+            .pipe(takeUntil(this.leaveInbox))
             .subscribe({
-                next: (status) => this.aiStatus.set(status),
-                error: () => this.aiStatus.set(null)
+                next: (response) => {
+                    this.replaceInbox(response.opportunities);
+                },
+                error: () => this.errorState.set('load')
             });
     }
 

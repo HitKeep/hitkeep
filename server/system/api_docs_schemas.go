@@ -52,6 +52,7 @@ var opportunityDigestPreviewItemOpenAPISchema = map[string]any{
 		"route_icon":         map[string]any{"type": "string"},
 		"evidence":           map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/OpportunityEvidence"}},
 		"cited_evidence_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+		"observation":        map[string]any{"$ref": "#/components/schemas/OpportunityObservation"},
 	},
 	"required": []string{"id", "site_id", "kind", "type_key", "category", "title_key", "action_key", "digest_key", "copy_params", "impact_value", "impact_label_key", "confidence", "score", "score_breakdown", "status", "route_label_key", "route_icon", "evidence", "cited_evidence_ids"},
 }
@@ -315,7 +316,35 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 		},
 		"OpportunityEvidence":       opportunityEvidenceOpenAPISchema,
 		"OpportunityScoreBreakdown": opportunityScoreBreakdownOpenAPISchema,
-		"Opportunity":               opportunityPublicSchema(),
+		"OpportunityObservation": map[string]any{
+			"type":        "object",
+			"description": "The last checked range. If no signal was found or the source was incomplete, the card retains its last measured evidence.",
+			"properties": map[string]any{
+				"state": map[string]any{"type": "string", "enum": []string{"observed", "no_signal", "incomplete"}},
+				"from":  map[string]any{"type": "string", "format": "date-time"},
+				"to":    map[string]any{"type": "string", "format": "date-time"},
+				"last_observed": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"from": map[string]any{"type": "string", "format": "date-time"},
+						"to":   map[string]any{"type": "string", "format": "date-time"},
+					},
+					"required": []string{"from", "to"},
+				},
+				"previous": map[string]any{
+					"type":        "object",
+					"description": "Prior pageviews from the same source in an adjacent, equal-length complete period.",
+					"properties": map[string]any{
+						"from":         map[string]any{"type": "string", "format": "date-time"},
+						"to":           map[string]any{"type": "string", "format": "date-time"},
+						"impact_value": map[string]any{"type": "integer", "minimum": 0},
+					},
+					"required": []string{"from", "to", "impact_value"},
+				},
+			},
+			"required": []string{"state", "from", "to"},
+		},
+		"Opportunity": opportunityPublicSchema(),
 		"OpportunityListResponse": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -335,7 +364,7 @@ func openAPIV1AnalyticsSchemas() map[string]any {
 			"type": "object",
 			"properties": map[string]any{
 				"opportunities": map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/Opportunity"}},
-				"ai_status":     map[string]any{"type": "string"},
+				"ai_status":     map[string]any{"type": "string", "description": "Proposal status. deterministic means the built-in detector already cited all supplied evidence and no provider was called."},
 			},
 			"required": []string{"opportunities", "ai_status"},
 		},
@@ -1166,6 +1195,7 @@ func opportunityPublicSchema() map[string]any {
 			"detector_version":   map[string]any{"type": "string"},
 			"evidence":           map[string]any{"type": "array", "items": map[string]any{"$ref": "#/components/schemas/OpportunityEvidence"}},
 			"cited_evidence_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+			"observation":        map[string]any{"$ref": "#/components/schemas/OpportunityObservation"},
 			"generated_at":       map[string]any{"type": "string", "format": "date-time"},
 			"created_at":         map[string]any{"type": "string", "format": "date-time"},
 			"updated_at":         map[string]any{"type": "string", "format": "date-time"},

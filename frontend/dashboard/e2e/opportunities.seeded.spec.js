@@ -208,6 +208,8 @@ test("opportunities inbox supports localized read and manage workflow", async ({
     const inbox = page.getByLabel("Opportunity inbox");
     await expect(inbox.getByRole("button", { name: "Review checkout tracking" })).toBeVisible();
     await expect(inbox.getByText("The order-to-start ratio is 42%")).toBeVisible();
+    await expect(inbox.getByText("Site-wide checkout", { exact: true })).toBeVisible();
+    await expect(inbox).not.toContainText("/checkout");
     await expect(page.getByText("API should not render me")).toHaveCount(0);
     await expect(page.getByText("Self-hosted AI: openai gpt-test")).toBeVisible();
 
@@ -238,6 +240,7 @@ test("opportunities inbox renders the same keyed recommendation in German", asyn
 
     await expect(page.getByLabel("Opportunity-Inbox").getByRole("button", { name: "Checkout-Erfassung prüfen" })).toBeVisible();
     await expect(page.getByLabel("Opportunity-Inbox").getByText("Das Verhältnis von Bestellungen zu Starts liegt bei 42%")).toBeVisible();
+    await expect(page.getByLabel("Opportunity-Inbox").getByText("Checkout auf der gesamten Website", { exact: true })).toBeVisible();
     await expect(page.getByText("API should not render me")).toHaveCount(0);
 });
 

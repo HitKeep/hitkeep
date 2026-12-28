@@ -1496,6 +1496,41 @@ type OpportunityScoreBreakdown struct {
 	Total         int `json:"total"`
 }
 
+type OpportunityWindow struct {
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
+}
+
+type OpportunityComparison struct {
+	From        time.Time `json:"from"`
+	To          time.Time `json:"to"`
+	ImpactValue int64     `json:"impact_value"`
+}
+
+type OpportunityObservation struct {
+	State        string                 `json:"state"`
+	From         time.Time              `json:"from"`
+	To           time.Time              `json:"to"`
+	LastObserved *OpportunityWindow     `json:"last_observed,omitempty"`
+	Previous     *OpportunityComparison `json:"previous,omitempty"`
+}
+
+const (
+	OpportunityObserved   = "observed"
+	OpportunityNoSignal   = "no_signal"
+	OpportunityIncomplete = "incomplete"
+)
+
+// Traffic ranges include both endpoints. Adjacent windows must be one timestamp tick apart.
+func (o OpportunityObservation) Follows(from, to time.Time) bool {
+	if from.IsZero() || !to.After(from) || to.Sub(from) != o.To.Sub(o.From) {
+		return false
+	}
+	gap := o.From.Sub(to)
+	adjacent := gap == time.Nanosecond || gap == time.Microsecond || gap == time.Millisecond || gap == time.Second
+	return adjacent && o.From.Equal(o.From.Truncate(gap)) && from.Equal(from.Truncate(gap))
+}
+
 type Opportunity struct {
 	ID               uuid.UUID                 `json:"id"`
 	TeamID           uuid.UUID                 `json:"-"`
@@ -1519,6 +1554,7 @@ type Opportunity struct {
 	DetectorVersion  string                    `json:"detector_version"`
 	Evidence         []OpportunityEvidence     `json:"evidence"`
 	CitedEvidenceIDs []string                  `json:"cited_evidence_ids"`
+	Observation      *OpportunityObservation   `json:"observation,omitempty"`
 	AIRunID          *uuid.UUID                `json:"-"`
 	GeneratedAt      time.Time                 `json:"generated_at"`
 	CreatedAt        time.Time                 `json:"created_at"`
@@ -1547,6 +1583,7 @@ type SharedOpportunity struct {
 	DetectorVersion  string                    `json:"detector_version"`
 	Evidence         []OpportunityEvidence     `json:"evidence"`
 	CitedEvidenceIDs []string                  `json:"cited_evidence_ids"`
+	Observation      *OpportunityObservation   `json:"observation,omitempty"`
 	GeneratedAt      time.Time                 `json:"generated_at"`
 	CreatedAt        time.Time                 `json:"created_at"`
 	UpdatedAt        time.Time                 `json:"updated_at"`
@@ -1598,6 +1635,7 @@ type OpportunityDigestPreviewItem struct {
 	RouteIcon        string                    `json:"route_icon"`
 	Evidence         []OpportunityEvidence     `json:"evidence"`
 	CitedEvidenceIDs []string                  `json:"cited_evidence_ids"`
+	Observation      *OpportunityObservation   `json:"observation,omitempty"`
 }
 
 type GoalStats struct {

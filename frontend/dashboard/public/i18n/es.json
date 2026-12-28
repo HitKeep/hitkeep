@@ -4670,7 +4670,7 @@
             "checkoutCompletionDetail": "{{count}} / {{total}} · Sesiones con una compra posterior",
             "orderLinkageDetail": "{{count}} / {{total}} · Pedidos con un inicio anterior",
             "unavailable": "Sin datos de referencia",
-            "checkoutScope": "Ambos pasos deben coincidir en sesión, periodo y filtros. Cada sesión se cuenta una vez al medir la finalización. La falta de vínculos por sí sola no demuestra que se abandonara la compra."
+            "checkoutScope": "La proporción incluye pedidos e inicios de distintas sesiones. La finalización y la vinculación requieren una compra posterior en la misma sesión. Cada sesión cuenta una vez para la finalización. Las fechas y los filtros se aplican a las tres métricas. La falta de vínculos no demuestra abandono."
         },
         "chart": {
             "title": "Ingresos en el tiempo",
@@ -4722,6 +4722,19 @@
         "noSiteDescription": "Selecciona un sitio para ver la analítica de comercio electrónico."
     },
     "opportunities": {
+        "observation": {
+            "search": {
+                "observed": "Fechas solicitadas {{period}}.",
+                "no_signal": "Sin señal en los datos importados para {{period}}. Se muestran resultados anteriores.",
+                "incomplete": "No se pudo comprobar el periodo {{period}}. Se muestran resultados anteriores.",
+                "earlier": "Consulta anterior para {{period}}.",
+                "coverage": "Search Console usa la hora del Pacífico. Pueden faltar algunos días."
+            },
+            "observed": "Medición del periodo {{period}} UTC",
+            "no_signal": "Sin señal en {{period}} UTC. Se muestran datos anteriores.",
+            "incomplete": "Datos incompletos en {{period}} UTC. Se muestran datos anteriores.",
+            "previous": "{{count}} páginas vistas en {{period}} UTC"
+        },
         "filters": {
             "ariaLabel": "Filtros de oportunidades",
             "typeTitle": "Tipo de oportunidad",
@@ -4778,8 +4791,7 @@
         },
         "inbox": {
             "ariaLabel": "Bandeja de oportunidades",
-            "title": "Bandeja de oportunidades",
-            "cloudBadge": "Texto IA listo para Cloud"
+            "title": "Bandeja de oportunidades"
         },
         "impact": {
             "monthlyRevenue": "actividad",
@@ -4789,7 +4801,7 @@
             "blindSpots": "puntos ciegos",
             "ai_touched_pages": "páginas tocadas por IA",
             "pageviews_to_route": "páginas vistas para dirigir",
-            "estimated_search_clicks": "clics de búsqueda estimados",
+            "estimated_search_clicks": "diferencia de clics con un CTR del 5 %",
             "conversion_signal_coverage": "tráfico sin señal de conversión",
             "tracked_conversion_events": "eventos de conversión medidos",
             "conversion_events_to_measure": "eventos de conversión para medir",
@@ -4798,7 +4810,7 @@
             "checkout_starts": "Inicios de checkout"
         },
         "routes": {
-            "checkout": "Checkout: {{path}}",
+            "checkout": "Checkout de todo el sitio",
             "path": "{{path}}",
             "source": "{{source}}",
             "search_console": "Search Console",
@@ -4828,6 +4840,7 @@
             "top_asn": "ASN principal en general",
             "search_impressions": "Impresiones de búsqueda",
             "search_ctr": "CTR de búsqueda",
+            "search_scenario_ctr": "CTR supuesto",
             "search_position": "Posición media",
             "event_names": "Nombres de eventos medidos",
             "tracked_events": "Eventos medidos",
@@ -4874,9 +4887,9 @@
             },
             "search_visibility": {
                 "title": "Revisa páginas ya visibles en búsqueda",
-                "summary": "La búsqueda muestra {{impressions}} impresiones con {{ctr}} de CTR; clics perdidos estimados: {{estimated_clicks}}.",
-                "action": "Mejora el snippet, el título y la respuesta en página para las consultas que ya generan impresiones.",
-                "digest": "La visibilidad en búsqueda muestra unos {{estimated_clicks}} clics perdidos."
+                "summary": "{{impressions}} impresiones con un CTR del {{ctr}}. La diferencia frente a un CTR hipotético del 5 % es de {{estimated_clicks}} clics.",
+                "action": "Revisa la intención de búsqueda y la posición antes de cambiar el título o el fragmento.",
+                "digest": "La diferencia frente a un CTR hipotético del 5 % es de {{estimated_clicks}} clics."
             },
             "conversion_signal": {
                 "title": "Revisa eventos rastreados como señales de conversión",
@@ -4910,9 +4923,9 @@
             "notConfigured": "IA no configurada",
             "providerUnknown": "proveedor desconocido",
             "modelUnknown": "modelo desconocido",
-            "disabledHint": "Las oportunidades guardadas siguen disponibles. Las nuevas explicaciones escritas por IA se omiten hasta que el propietario de la instancia active la IA.",
-            "notConfiguredHint": "Las oportunidades guardadas siguen disponibles. Configura un proveedor de IA para actualizar los resúmenes con contexto del modelo.",
-            "budgetExhaustedHint": "Las actualizaciones de IA están pausadas porque se agotó el presupuesto de solicitudes o tokens configurado para esta ventana."
+            "disabledHint": "Las oportunidades guardadas siguen disponibles. HitKeep puede actualizarlas con los datos del sitio sin usar IA.",
+            "notConfiguredHint": "HitKeep puede actualizar las oportunidades con los datos del sitio sin un proveedor de IA.",
+            "budgetExhaustedHint": "Se ha alcanzado el límite de solicitudes o tokens de IA para este periodo. HitKeep puede seguir actualizando las oportunidades con los datos del sitio."
         },
         "detail": {
             "estimatedImpact": "Impacto estimado",

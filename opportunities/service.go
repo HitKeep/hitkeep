@@ -3,6 +3,7 @@ package opportunities
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -55,9 +56,6 @@ func (s Service) Generate(ctx context.Context, input GenerateInput) ([]api.Oppor
 			return nil, nil, "access_denied", err
 		}
 	}
-	if err := s.Shared.CheckOpportunityGeneration(ctx); err != nil {
-		return nil, nil, "unavailable", err
-	}
 	input = normalizeGenerateWindow(input)
 	catalog := s.detectorCatalog()
 
@@ -65,24 +63,44 @@ func (s Service) Generate(ctx context.Context, input GenerateInput) ([]api.Oppor
 	if err != nil {
 		return nil, nil, "detector_failed", err
 	}
-	candidates, err := detectOpportunityCandidates(catalog, input, signals)
+	candidates, ranDetector, err := detectOpportunityCandidates(catalog, input, signals)
 	if err != nil {
 		return nil, nil, "detector_failed", err
 	}
-	candidates, err = s.suppressDuplicateCandidates(ctx, input.Site.ID, catalog, candidates)
+	existing, err := s.Shared.ListOpportunities(ctx, input.Site.ID)
 	if err != nil {
-		return nil, nil, "unavailable", err
+		return nil, nil, "unavailable", fmt.Errorf("load opportunities for refresh: %w", err)
 	}
-	candidates = rankOpportunityInputs(candidates)
-	runID, aiStatus := s.decorateCandidatesWithAI(ctx, input, catalog, candidates)
-	stored, err := s.saveGeneratedOpportunities(ctx, candidates, input.Audit, aiStatus)
+	alerts, refreshes := planOpportunityRefresh(input, catalog, signals, candidates, existing)
+	alerts = rankOpportunityInputs(alerts)
+	runID, aiStatus := s.decorateCandidatesWithAI(ctx, input, catalog, alerts)
+	if len(signals.failed) > 0 && input.Audit != nil {
+		input.Audit.Outcome = "degraded"
+		input.Audit.Details = appendAuditDetail(input.Audit.Details, "signals=incomplete")
+	}
+	// Keep incomplete observations visible. Without one, a failed read must
+	// be distinguishable from a detector that ran and found nothing.
+	unavailable := !ranDetector && len(refreshes) == 0 && slices.ContainsFunc(catalog.RequiredSignals(), func(signal OpportunitySignal) bool {
+		return signals.failed[signal]
+	})
+	if unavailable {
+		aiStatus = "detector_failed"
+	}
+	stored, err := s.saveGeneratedOpportunities(ctx, append(alerts, refreshes...), input.Audit, aiStatus)
 	if err != nil {
 		return nil, runID, aiStatus, err
 	}
+	if unavailable {
+		return nil, nil, aiStatus, fmt.Errorf("required opportunity signals unavailable")
+	}
+	stored = slices.DeleteFunc(stored, func(item api.Opportunity) bool {
+		return slices.ContainsFunc(refreshes, func(refresh database.OpportunityInput) bool { return refresh.ID == item.ID })
+	})
 	return RankOpportunities(stored), runID, aiStatus, nil
 }
 
 type opportunitySignals struct {
+	failed        map[OpportunitySignal]bool
 	Stats         *api.SiteStats
 	Ecommerce     *api.EcommerceSummary
 	AIVisibility  *api.AIFetchOverview
@@ -103,83 +121,50 @@ func normalizeGenerateWindow(input GenerateInput) GenerateInput {
 }
 
 func loadOpportunitySignals(ctx context.Context, shared *database.Store, input GenerateInput, required []OpportunitySignal) (opportunitySignals, error) {
-	signals := opportunitySignals{}
+	signals := opportunitySignals{failed: make(map[OpportunitySignal]bool)}
 	for _, signal := range required {
+		var err error
 		switch signal {
 		case OpportunitySignalSiteStats:
-			if signals.Stats != nil {
-				continue
-			}
-			stats, err := input.Store.GetSiteStats(ctx, api.AnalyticsParams{SiteID: input.Site.ID, Start: input.From, End: input.To})
-			if err != nil {
-				return opportunitySignals{}, fmt.Errorf("load site stats: %w", err)
-			}
-			signals.Stats = stats
+			signals.Stats, err = input.Store.GetSiteStats(ctx, api.AnalyticsParams{SiteID: input.Site.ID, Start: input.From, End: input.To})
 		case OpportunitySignalEcommerce:
-			if signals.Ecommerce != nil {
-				continue
-			}
-			ecommerce, err := input.Store.GetEcommerceSummary(ctx, api.EcommerceParams{SiteID: input.Site.ID, Start: input.From, End: input.To})
-			if err != nil {
-				return opportunitySignals{}, fmt.Errorf("load ecommerce summary: %w", err)
-			}
-			signals.Ecommerce = ecommerce
+			signals.Ecommerce, err = input.Store.GetEcommerceSummary(ctx, api.EcommerceParams{SiteID: input.Site.ID, Start: input.From, End: input.To})
 		case OpportunitySignalAIVisibility:
-			if signals.AIVisibility != nil {
-				continue
-			}
-			aiVisibility, err := input.Store.GetAIFetchOverview(ctx, api.AIFetchQueryParams{SiteID: input.Site.ID, Start: input.From, End: input.To})
-			if err != nil {
-				return opportunitySignals{}, fmt.Errorf("load ai visibility: %w", err)
-			}
-			signals.AIVisibility = aiVisibility
+			signals.AIVisibility, err = input.Store.GetAIFetchOverview(ctx, api.AIFetchQueryParams{SiteID: input.Site.ID, Start: input.From, End: input.To})
 		case OpportunitySignalSearchConsole:
-			if signals.SearchConsole != nil {
-				continue
-			}
-			searchConsole, err := loadSearchConsoleSignal(ctx, shared, input)
-			if err != nil {
-				return opportunitySignals{}, err
-			}
-			signals.SearchConsole = searchConsole
+			signals.SearchConsole, err = loadSearchConsoleSignal(ctx, shared, input)
 		case OpportunitySignalEvents:
-			if signals.EventNames != nil {
-				continue
-			}
-			eventNames, err := input.Store.GetEventNames(ctx, api.EventNamesParams{SiteID: input.Site.ID, Start: input.From, End: input.To})
-			if err != nil {
-				return opportunitySignals{}, fmt.Errorf("load event names: %w", err)
-			}
-			signals.EventNames = eventNames
+			signals.EventNames, err = input.Store.GetEventNames(ctx, api.EventNamesParams{SiteID: input.Site.ID, Start: input.From, End: input.To})
 		case OpportunitySignalSetupEvidence:
-			if signals.SetupEvidence != nil {
-				continue
-			}
-			snapshot, err := buildSetupEvidenceSnapshot(ctx, setupEvidenceSnapshotInput{
+			signals.SetupEvidence, err = buildSetupEvidenceSnapshot(ctx, setupEvidenceSnapshotInput{
 				SharedStore:    shared,
 				AnalyticsStore: input.Store,
 				SiteID:         input.Site.ID,
 				From:           input.From,
 				To:             input.To,
 			})
-			if err != nil {
-				return opportunitySignals{}, fmt.Errorf("load setup evidence: %w", err)
-			}
-			signals.SetupEvidence = snapshot
 		case OpportunitySignalWebVitals:
-			if signals.WebVitals != nil {
-				continue
-			}
-			snapshot, err := buildWebVitalsEvidenceSnapshot(ctx, input.Store, input.Site.ID, input.From, input.To)
-			if err != nil {
-				return opportunitySignals{}, fmt.Errorf("load web vitals evidence: %w", err)
-			}
-			signals.WebVitals = snapshot
+			signals.WebVitals, err = buildWebVitalsEvidenceSnapshot(ctx, input.Store, input.Site.ID, input.From, input.To)
 		default:
 			return opportunitySignals{}, fmt.Errorf("unknown opportunity signal %q", signal)
 		}
+		if err != nil {
+			if ctx.Err() != nil {
+				return opportunitySignals{}, ctx.Err()
+			}
+			signals.failed[signal] = true
+		}
 	}
 	return signals, nil
+}
+
+func (s opportunitySignals) incomplete(contract DetectorContract) bool {
+	for _, signal := range contract.RequiredSignals {
+		if s.failed[signal] || (signal == OpportunitySignalSearchConsole && s.SearchConsole == nil) {
+			return true
+		}
+	}
+	return false
 }
 
 func loadSearchConsoleSignal(ctx context.Context, shared *database.Store, input GenerateInput) (*api.SearchConsoleOverview, error) {
@@ -203,8 +188,14 @@ func loadSearchConsoleSignal(ctx context.Context, shared *database.Store, input 
 	return &overview, nil
 }
 
-func detectOpportunityCandidates(catalog DetectorCatalog, input GenerateInput, signals opportunitySignals) ([]database.OpportunityInput, error) {
-	return catalog.Detect(DetectorInput{
+func detectOpportunityCandidates(catalog DetectorCatalog, input GenerateInput, signals opportunitySignals) ([]database.OpportunityInput, bool, error) {
+	var ready DetectorCatalog
+	for _, detector := range catalog.detectors {
+		if !signals.incomplete(detector.Contract()) {
+			ready.detectors = append(ready.detectors, detector)
+		}
+	}
+	candidates, err := ready.Detect(DetectorInput{
 		TeamID:        input.TeamID,
 		SiteID:        input.Site.ID,
 		Stats:         signals.Stats,
@@ -216,6 +207,7 @@ func detectOpportunityCandidates(catalog DetectorCatalog, input GenerateInput, s
 		WebVitals:     signals.WebVitals,
 		GeneratedAt:   time.Now().UTC(),
 	})
+	return candidates, len(ready.detectors) > 0, err
 }
 
 func (s Service) decorateCandidatesWithAI(ctx context.Context, input GenerateInput, catalog DetectorCatalog, candidates []database.OpportunityInput) (*uuid.UUID, string) {
@@ -234,8 +226,12 @@ func (s Service) decorateCandidatesWithAI(ctx context.Context, input GenerateInp
 	aiStatus = "success"
 	var runID *uuid.UUID
 	bridge := NewToolBridge(newOpportunityToolBridgeConfig(s.Shared, input))
-	for i := range candidates {
-		result, err := s.generateCandidateProposal(ctx, input, catalog, bridge, candidates[i])
+	for i, candidate := range candidates {
+		// Built-in copy and actions are fixed. Only uncited facts can add information.
+		if catalog.builtIn && input.ActorType != "ai_smoke_gate" && len(citedEvidence(candidate.Evidence, candidate.CitedEvidenceIDs)) == len(candidate.Evidence) {
+			continue
+		}
+		result, err := s.generateCandidateProposal(ctx, input, catalog, bridge, candidate)
 		if err != nil {
 			aiStatus = hitai.ClassifyError(err)
 			continue
@@ -244,7 +240,10 @@ func (s Service) decorateCandidatesWithAI(ctx context.Context, input GenerateInp
 			id := result.RunID
 			runID = &id
 		}
-		applyProposal(&candidates[i], result.Proposal, result.RunID)
+		applyProposal(&candidates[i], result.Proposal, result.RunID, catalog.builtIn)
+	}
+	if runID == nil && aiStatus == "success" {
+		return nil, "deterministic"
 	}
 	return runID, aiStatus
 }
@@ -319,7 +318,7 @@ func annotateOpportunityAudit(audit *database.AuditEntryParams, aiStatus string)
 		aiStatus = "unknown"
 	}
 	audit.Details = appendAuditDetail(audit.Details, "ai_status="+aiStatus)
-	if aiStatus != "success" && aiStatus != "disabled" && aiStatus != "not_configured" && aiStatus != "no_opportunities" {
+	if aiStatus != "success" && aiStatus != "deterministic" && aiStatus != "disabled" && aiStatus != "not_configured" && aiStatus != "no_opportunities" {
 		audit.Outcome = "degraded"
 	}
 }
@@ -390,45 +389,6 @@ func aiEvidenceFromOpportunity(opportunity database.OpportunityInput) []hitai.Ev
 	return evidence
 }
 
-func (s Service) suppressDuplicateCandidates(ctx context.Context, siteID uuid.UUID, catalog DetectorCatalog, candidates []database.OpportunityInput) ([]database.OpportunityInput, error) {
-	if len(candidates) == 0 {
-		return candidates, nil
-	}
-	filtered := make([]database.OpportunityInput, 0, len(candidates))
-	for _, candidate := range candidates {
-		duplicate, err := s.isDuplicateCandidate(ctx, siteID, catalog, candidate)
-		if err != nil {
-			return nil, err
-		}
-		if duplicate {
-			continue
-		}
-		filtered = append(filtered, candidate)
-	}
-	return filtered, nil
-}
-
-func (s Service) isDuplicateCandidate(ctx context.Context, siteID uuid.UUID, catalog DetectorCatalog, candidate database.OpportunityInput) (bool, error) {
-	if candidate.ID == uuid.Nil {
-		return false, nil
-	}
-	definition, ok := opportunityDefinitionFor(catalog, candidate)
-	if !ok || len(definition.IdentityEvidenceIDs) == 0 {
-		return false, nil
-	}
-	existing, err := s.Shared.GetOpportunity(ctx, siteID, candidate.ID)
-	if err != nil {
-		return false, fmt.Errorf("load existing opportunity for dedupe: %w", err)
-	}
-	if existing == nil || existing.TypeKey != candidate.TypeKey {
-		return false, nil
-	}
-	if !sameOpportunityRoute(existing.RouteParams, candidate.RouteParams) {
-		return false, nil
-	}
-	return sameOpportunityEvidenceIdentity(existing.Evidence, candidate.Evidence, definition.IdentityEvidenceIDs), nil
-}
-
 func sameOpportunityRoute(existing, candidate map[string]any) bool {
 	existingJSON, existingErr := safeJSON(normalizeOpportunityRouteParams(existing))
 	candidateJSON, candidateErr := safeJSON(normalizeOpportunityRouteParams(candidate))
@@ -473,12 +433,18 @@ func opportunityEvidenceValues(evidence []api.OpportunityEvidence) map[string]st
 	return values
 }
 
-func applyProposal(opportunity *database.OpportunityInput, proposal hitai.OpportunityCandidateProposal, runID uuid.UUID) {
+func applyProposal(opportunity *database.OpportunityInput, proposal hitai.OpportunityCandidateProposal, runID uuid.UUID, retainCitations bool) {
 	opportunity.TitleKey = proposal.TitleKey
 	opportunity.SummaryKey = proposal.SummaryKey
 	opportunity.ActionKey = proposal.ActionKey
 	opportunity.DigestKey = proposal.DigestKey
-	opportunity.CitedEvidenceIDs = append([]string(nil), proposal.CitedEvidenceIDs...)
+	cited := slices.Clone(proposal.CitedEvidenceIDs)
+	for _, id := range opportunity.CitedEvidenceIDs {
+		if (retainCitations || id == "search_scenario_ctr") && !slices.Contains(cited, id) {
+			cited = append(cited, id)
+		}
+	}
+	opportunity.CitedEvidenceIDs = cited
 	opportunity.AIRunID = runID
 }
 

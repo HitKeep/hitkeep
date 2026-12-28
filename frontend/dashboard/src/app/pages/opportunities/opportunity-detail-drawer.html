@@ -8,6 +8,9 @@
                 <span>{{ item.statusLabel }}</span>
             </div>
             <h2>{{ item.title }}</h2>
+            @if (item.observation) {
+            <small class="text-muted-color">{{ item.observation }}</small>
+            }
             <p>{{ item.summary }}</p>
         </header>
 

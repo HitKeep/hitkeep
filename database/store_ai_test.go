@@ -58,6 +58,30 @@ func TestOpportunitySchemaRemovesMoneyContract(t *testing.T) {
 	assertNoOpportunityColumn(t, store, "monthly_upside")
 }
 
+func TestOpportunityObservationValidation(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 5, 2, 0, 0, 0, 0, time.UTC)
+	end := start.Add(24*time.Hour - time.Second)
+	prior := &api.OpportunityComparison{From: start.Add(-24 * time.Hour), To: start.Add(-time.Second), ImpactValue: 709}
+	for _, o := range []api.OpportunityObservation{
+		{State: "raw_response", From: start, To: end},
+		{State: api.OpportunityObserved, From: end, To: start},
+		{State: api.OpportunityObserved, From: start, To: end, LastObserved: &api.OpportunityWindow{From: start, To: end}},
+		{State: api.OpportunityNoSignal, From: start, To: end, Previous: prior},
+		{State: api.OpportunityIncomplete, From: start, To: end, LastObserved: &api.OpportunityWindow{}},
+		{State: api.OpportunityObserved, From: start, To: end, Previous: &api.OpportunityComparison{From: start, To: end, ImpactValue: 709}},
+		{State: api.OpportunityObserved, From: start, To: end, Previous: &api.OpportunityComparison{From: prior.From, To: prior.To, ImpactValue: -1}},
+	} {
+		if err := validateOpportunityObservation(&o, "traffic", end); err == nil {
+			t.Fatalf("accepted invalid observation: %#v", o)
+		}
+	}
+	o := &api.OpportunityObservation{State: api.OpportunityObserved, From: start, To: end, Previous: prior}
+	if validateOpportunityObservation(o, "search", end) == nil || validateOpportunityObservation(o, "traffic", start) == nil {
+		t.Fatal("only complete traffic observations support comparisons")
+	}
+}
+
 func assertNoOpportunityColumn(t *testing.T, store *Store, column string) {
 	t.Helper()
 	rows, err := store.DB().QueryContext(context.Background(), "PRAGMA table_info('opportunities')")

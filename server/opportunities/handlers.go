@@ -24,6 +24,10 @@ type handler struct {
 const maxGenerateRangeDays = 366
 
 func Register(mux *http.ServeMux, ctx *shared.Context) {
+	register(mux, ctx, opportunitysvc.Service{Shared: ctx.Store, AI: ctx.AI})
+}
+
+func register(mux *http.ServeMux, ctx *shared.Context, svc opportunitysvc.Service) {
 	h := &handler{ctx: ctx}
 	mux.HandleFunc("GET /api/sites/{id}/opportunities", ctx.Handler(shared.HandlerConfig{
 		OAuthScope:  "analytics:read",
@@ -39,7 +43,7 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 		OAuthScope:  "opportunities:write",
 		SitePerm:    authcore.PermSiteManageData,
 		RateLimiter: ctx.ApiLimiter,
-	}, h.handleGenerate()))
+	}, h.handleGenerate(svc)))
 	mux.HandleFunc("PATCH /api/sites/{id}/opportunities/{opportunityID}", ctx.Handler(shared.HandlerConfig{
 		OAuthScope:  "opportunities:write",
 		SitePerm:    authcore.PermSiteManageData,
@@ -95,7 +99,7 @@ func (h *handler) handleDigestPreview() http.HandlerFunc {
 	}
 }
 
-func (h *handler) handleGenerate() http.HandlerFunc {
+func (h *handler) handleGenerate(svc opportunitysvc.Service) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		siteID, ok := shared.PathUUID(w, r, "id", "Invalid "+"id")
 		if !ok {
@@ -148,7 +152,6 @@ func (h *handler) handleGenerate() http.HandlerFunc {
 			return
 		}
 		permission := opportunityPermissionFromRequest(r)
-		svc := opportunitysvc.Service{Shared: h.ctx.Store, AI: h.ctx.AI}
 		opps, runID, aiStatus, err := svc.Generate(r.Context(), opportunitysvc.GenerateInput{
 			TeamID:                teamID,
 			Site:                  *site,
@@ -168,7 +171,9 @@ func (h *handler) handleGenerate() http.HandlerFunc {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
-		h.publishOpportunityChange(siteID, len(opps))
+		if len(opps) > 0 {
+			h.publishOpportunityChange(siteID, len(opps))
+		}
 		shared.WriteJSON(r.Context(), w, http.StatusOK, api.OpportunityGenerateResponse{Opportunities: opps, AIRunID: runID, AIStatus: aiStatus})
 	}
 }
@@ -283,6 +288,7 @@ func apiOpportunityDigestPreview(preview opportunitysvc.DigestPreview) api.Oppor
 			RouteIcon:        item.RouteIcon,
 			Evidence:         item.Evidence,
 			CitedEvidenceIDs: item.CitedEvidenceIDs,
+			Observation:      item.Observation,
 		})
 	}
 	return api.OpportunityDigestPreviewResponse{

@@ -774,13 +774,10 @@ func TestGenerateSuppressesSavedOpportunityWithSameIdentityEvidence(t *testing.T
 		Catalog: NewDetectorCatalog(detector),
 	}
 
-	first, firstRunID, firstStatus, err := service.Generate(context.Background(), GenerateInput{
-		TeamID:    teamID,
-		Site:      site,
-		Store:     shared,
-		ActorID:   actorID,
-		ActorType: "user",
-	})
+	ctx := t.Context()
+	start := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
+	input := GenerateInput{TeamID: teamID, Site: site, Store: shared, ActorID: actorID, ActorType: "user", From: start, To: start.Add(24*time.Hour - time.Millisecond)}
+	first, firstRunID, firstStatus, err := service.Generate(ctx, input)
 	if err != nil {
 		t.Fatalf("first Generate: %v", err)
 	}
@@ -788,13 +785,10 @@ func TestGenerateSuppressesSavedOpportunityWithSameIdentityEvidence(t *testing.T
 		t.Fatalf("expected first generation to persist with AI, status=%q run=%v len=%d aiCalls=%d", firstStatus, firstRunID, len(first), ai.calls)
 	}
 
-	second, secondRunID, secondStatus, err := service.Generate(context.Background(), GenerateInput{
-		TeamID:    teamID,
-		Site:      site,
-		Store:     shared,
-		ActorID:   actorID,
-		ActorType: "user",
-	})
+	_, err = shared.UpdateOpportunityStatus(ctx, site.ID, opportunityID, "saved")
+	requireNoError(t, err, "save opportunity")
+	input.From, input.To = input.From.Add(24*time.Hour), input.To.Add(24*time.Hour)
+	second, secondRunID, secondStatus, err := service.Generate(ctx, input)
 	if err != nil {
 		t.Fatalf("second Generate: %v", err)
 	}
@@ -803,6 +797,21 @@ func TestGenerateSuppressesSavedOpportunityWithSameIdentityEvidence(t *testing.T
 	}
 	if ai.calls != 1 {
 		t.Fatalf("expected duplicate suppression before AI call, got %d calls", ai.calls)
+	}
+	saved, err := shared.GetOpportunity(ctx, site.ID, opportunityID)
+	requireNoError(t, err, "read refreshed opportunity")
+	if saved == nil || saved.Status != "saved" || saved.ImpactValue != "985" || saved.AIRunID == nil || *saved.AIRunID != *firstRunID ||
+		opportunityEvidenceValues(saved.Evidence)["pageviews"] != "985" || fmt.Sprint(saved.CopyParams["pageviews"]) != "985" {
+		t.Fatalf("refresh lost measurements or user state: %#v", saved)
+	}
+	o := saved.Observation
+	if o == nil || o.State != api.OpportunityObserved || !o.From.Equal(input.From) || o.Previous == nil || o.Previous.ImpactValue != 709 || !o.Previous.From.Equal(start) {
+		t.Fatalf("expected adjacent 709 and 985 measurements, got %#v", o)
+	}
+	preview, err := SelectDigestPreviewForSite(ctx, shared, DigestPreviewForSiteInput{SiteID: site.ID, Frequency: api.ReportFrequencyWeekly})
+	requireNoError(t, err, "read refreshed digest")
+	if len(preview.Items) != 1 || preview.Items[0].ImpactValue != "985" || preview.Items[0].Observation == nil || preview.Items[0].Observation.Previous == nil {
+		t.Fatalf("digest did not pick up refreshed measurement: %#v", preview)
 	}
 }
 
@@ -846,59 +855,6 @@ func TestGenerateReturnsRankedActionableOpportunities(t *testing.T) {
 	wantIDs := []uuid.UUID{high.ID, low.ID, done.ID}
 	if !sameUUIDs(gotIDs, wantIDs) {
 		t.Fatalf("expected ranked opportunities %v, got %v", wantIDs, gotIDs)
-	}
-}
-
-func TestOpportunityRollbackKeepsMeasuredEvidenceAndSkipsRetainedBriefs(t *testing.T) {
-	ctx := t.Context()
-	shared, site, teamID, actorID := setupOpportunityServiceTestStore(t)
-	id := uuid.New()
-	detector := &sequenceDetector{
-		contract: identityDetectorContract("semantic"),
-		outputs: []database.OpportunityInput{
-			identityOpportunity(teamID, site.ID, id, "first.example", 709),
-			identityOpportunity(teamID, site.ID, id, "second.example", 985),
-		},
-	}
-	service := Service{Shared: shared, Catalog: NewDetectorCatalog(detector)}
-	input := GenerateInput{TeamID: teamID, Site: site, Store: shared, ActorID: actorID, ActorType: "user"}
-	if _, _, _, err := service.Generate(ctx, input); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := shared.DB().ExecContext(ctx, `ALTER TABLE opportunities ADD COLUMN observation_json JSON`); err != nil {
-		t.Fatal(err)
-	}
-	for _, tc := range []struct {
-		observation any
-		visible     bool
-	}{
-		{nil, true},
-		{`{"state":"no_signal"}`, false},
-		{`{"state":"incomplete"}`, false},
-		{`{"state":"unknown"}`, false},
-		{`{"state":"observed","from":"2026-12-01T00:00:00Z","to":"2026-12-02T00:00:00Z"}`, true},
-	} {
-		if _, err := shared.DB().ExecContext(ctx, `UPDATE opportunities SET observation_json = ? WHERE id = ?`, tc.observation, id); err != nil {
-			t.Fatal(err)
-		}
-		items, err := shared.ListOpportunities(ctx, site.ID)
-		if err != nil || (len(items) == 1) != tc.visible {
-			t.Fatalf("list for %v: %d items, %v", tc.observation, len(items), err)
-		}
-		preview, err := SelectDigestPreviewForSite(ctx, shared, DigestPreviewForSiteInput{SiteID: site.ID, Frequency: api.ReportFrequencyWeekly})
-		if err != nil || preview.ShouldSend != tc.visible {
-			t.Fatalf("brief for %v: send=%t, %v", tc.observation, preview.ShouldSend, err)
-		}
-	}
-	if _, err := shared.UpdateOpportunityStatus(ctx, site.ID, id, "saved"); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, status, err := service.Generate(ctx, input); err == nil || status != "unavailable" || detector.calls != 1 {
-		t.Fatalf("rollback refresh reached detection: status=%q calls=%d err=%v", status, detector.calls, err)
-	}
-	item, err := shared.GetOpportunity(ctx, site.ID, id)
-	if err != nil || item == nil || item.Status != "saved" || item.ImpactValue != "709" {
-		t.Fatalf("rollback changed the saved measurement: %#v, %v", item, err)
 	}
 }
 

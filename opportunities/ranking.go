@@ -15,6 +15,7 @@ import (
 type opportunityRank struct {
 	id            uuid.UUID
 	status        string
+	retained      bool
 	score         int
 	impact        int
 	urgency       int
@@ -98,6 +99,7 @@ func rankOpportunity(opportunity api.Opportunity) opportunityRank {
 	return opportunityRank{
 		id:            opportunity.ID,
 		status:        opportunity.Status,
+		retained:      opportunity.Observation != nil && opportunity.Observation.State != api.OpportunityObserved,
 		score:         opportunity.Score,
 		impact:        opportunity.ScoreBreakdown.Impact,
 		urgency:       opportunity.ScoreBreakdown.Urgency,
@@ -112,6 +114,7 @@ func rankOpportunityInput(opportunity database.OpportunityInput) opportunityRank
 	return opportunityRank{
 		id:            opportunity.ID,
 		status:        opportunity.Status,
+		retained:      opportunity.Observation != nil && opportunity.Observation.State != api.OpportunityObserved,
 		score:         opportunity.Score,
 		impact:        opportunity.ScoreBreakdown.Impact,
 		urgency:       opportunity.ScoreBreakdown.Urgency,
@@ -127,6 +130,12 @@ func compareOpportunityRanks(left, right opportunityRank) int {
 			return -1
 		}
 		return 1
+	}
+	if left.retained != right.retained {
+		if left.retained {
+			return 1
+		}
+		return -1
 	}
 	if left.score != right.score {
 		return cmp.Compare(right.score, left.score)

@@ -4670,7 +4670,7 @@
             "checkoutCompletionDetail": "{{count}} / {{total}} · Sessies met een latere aankoop",
             "orderLinkageDetail": "{{count}} / {{total}} · Bestellingen met een eerdere start",
             "unavailable": "Geen basis voor de berekening",
-            "checkoutScope": "Beide stappen moeten binnen dezelfde sessie, periode en filters vallen. Elke sessie telt één keer mee voor de voltooiing. Een ontbrekende koppeling bewijst geen uitval."
+            "checkoutScope": "De verhouding telt bestellingen en gestarte checkouts uit verschillende sessies. Voor afronding en koppeling moet de aankoop later in dezelfde sessie plaatsvinden. Elke sessie telt één keer mee voor de afronding. Periode en filters gelden voor alle drie de cijfers. Een ontbrekende koppeling bewijst geen uitval."
         },
         "chart": {
             "title": "Omzet in de loop van de tijd",
@@ -4722,6 +4722,19 @@
         "noSiteDescription": "Selecteer een site om e-commerceanalyses te bekijken."
     },
     "opportunities": {
+        "observation": {
+            "search": {
+                "observed": "Opgevraagde periode {{period}}.",
+                "no_signal": "Geen signaal in de geïmporteerde gegevens voor {{period}}. Je ziet eerdere resultaten.",
+                "incomplete": "De controle voor {{period}} is niet gelukt. Je ziet eerdere resultaten.",
+                "earlier": "Eerdere aanvraag voor {{period}}.",
+                "coverage": "Search Console gebruikt Pacific-tijd. Sommige dagen kunnen ontbreken."
+            },
+            "observed": "Gemeten in de periode {{period}} UTC",
+            "no_signal": "Geen signaal in de periode {{period}} UTC. Je ziet eerdere gegevens.",
+            "incomplete": "Onvolledige gegevens voor {{period}} UTC. Je ziet eerdere gegevens.",
+            "previous": "{{count}} paginaweergaven in de periode {{period}} UTC"
+        },
         "filters": {
             "ariaLabel": "Kansenfilters",
             "typeTitle": "Type kans",
@@ -4778,8 +4791,7 @@
         },
         "inbox": {
             "ariaLabel": "Kanseninbox",
-            "title": "Kanseninbox",
-            "cloudBadge": "Cloudklare AI-copy"
+            "title": "Kanseninbox"
         },
         "impact": {
             "monthlyRevenue": "activiteit",
@@ -4789,7 +4801,7 @@
             "blindSpots": "blinde vlekken",
             "ai_touched_pages": "door AI geraakte pagina's",
             "pageviews_to_route": "pageviews om door te sturen",
-            "estimated_search_clicks": "geschatte zoekklikken",
+            "estimated_search_clicks": "verschil in klikken bij 5% CTR",
             "conversion_signal_coverage": "verkeer zonder conversiesignaal",
             "tracked_conversion_events": "gemeten conversie-events",
             "conversion_events_to_measure": "conversie-events om te meten",
@@ -4798,7 +4810,7 @@
             "checkout_starts": "Checkout-starts"
         },
         "routes": {
-            "checkout": "Checkout: {{path}}",
+            "checkout": "Checkout op de hele site",
             "path": "{{path}}",
             "source": "{{source}}",
             "search_console": "Search Console",
@@ -4828,6 +4840,7 @@
             "top_asn": "Belangrijkste ASN totaal",
             "search_impressions": "Zoekimpressies",
             "search_ctr": "Zoek-CTR",
+            "search_scenario_ctr": "Veronderstelde CTR",
             "search_position": "Gemiddelde positie",
             "event_names": "Gemeten eventnamen",
             "tracked_events": "Gemeten events",
@@ -4874,9 +4887,9 @@
             },
             "search_visibility": {
                 "title": "Bekijk pagina’s die al zichtbaar zijn in zoekresultaten",
-                "summary": "Search toont {{impressions}} vertoningen bij {{ctr}} CTR; geschatte gemiste klikken: {{estimated_clicks}}.",
-                "action": "Verbeter snippet, titel en antwoord op de pagina voor zoekopdrachten die al impressies opleveren.",
-                "digest": "Search toont ongeveer {{estimated_clicks}} gemiste klikken."
+                "summary": "{{impressions}} vertoningen met een CTR van {{ctr}}. Het verschil met een hypothetische CTR van 5% is {{estimated_clicks}} klikken.",
+                "action": "Controleer de zoekintentie en positie voordat je de titel of het fragment wijzigt.",
+                "digest": "Het verschil met een hypothetische CTR van 5% is {{estimated_clicks}} klikken."
             },
             "conversion_signal": {
                 "title": "Bekijk getrackte events als conversiesignalen",
@@ -4910,9 +4923,9 @@
             "notConfigured": "AI niet geconfigureerd",
             "providerUnknown": "provider onbekend",
             "modelUnknown": "model onbekend",
-            "disabledHint": "Opgeslagen kansen blijven beschikbaar. Nieuwe door AI geschreven toelichtingen worden overgeslagen totdat een instance-owner AI inschakelt.",
-            "notConfiguredHint": "Opgeslagen kansen blijven beschikbaar. Configureer een AI-provider om samenvattingen met modelcontext te vernieuwen.",
-            "budgetExhaustedHint": "AI-verversingen zijn gepauzeerd omdat het ingestelde aanvraag- of tokenbudget voor dit venster is opgebruikt."
+            "disabledHint": "Opgeslagen kansen blijven beschikbaar. HitKeep kan ze ook zonder AI bijwerken met gegevens van de site.",
+            "notConfiguredHint": "HitKeep kan kansen ook zonder AI-provider bijwerken met gegevens van de site.",
+            "budgetExhaustedHint": "De limiet voor AI-verzoeken of tokens is voor deze periode bereikt. HitKeep kan kansen nog steeds bijwerken met gegevens van de site."
         },
         "detail": {
             "estimatedImpact": "Geschatte impact",

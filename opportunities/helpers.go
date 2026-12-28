@@ -38,8 +38,19 @@ func topMetricName(items []api.MetricStat, fallback string) string {
 	return fallback
 }
 
-func formatRatePercent(value float64) string {
-	return fmt.Sprintf("%.1f%%", value*100)
+// Keep the usual precision unless rounding would hide a nonzero rate or
+// make a qualifying gap look like equality with the search scenario.
+func formatSearchCTR(value float64) string {
+	if value > 0 && value < 0.0005 {
+		return "<0.1%"
+	}
+	for digits := 1; digits <= 4; digits++ {
+		rate := fmt.Sprintf("%.*f%%", digits, value*100)
+		if value >= searchScenarioCTR || rate != fmt.Sprintf("%.*f%%", digits, searchScenarioCTR*100) {
+			return rate
+		}
+	}
+	return fmt.Sprintf("<%.0f%%", searchScenarioCTR*100)
 }
 
 func clampScore(score int) int {

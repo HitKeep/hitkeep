@@ -397,6 +397,7 @@ func sharedOpportunities(opportunities []api.Opportunity) []api.SharedOpportunit
 			DetectorVersion:  opportunity.DetectorVersion,
 			Evidence:         opportunity.Evidence,
 			CitedEvidenceIDs: opportunity.CitedEvidenceIDs,
+			Observation:      opportunity.Observation,
 			GeneratedAt:      opportunity.GeneratedAt,
 			CreatedAt:        opportunity.CreatedAt,
 			UpdatedAt:        opportunity.UpdatedAt,

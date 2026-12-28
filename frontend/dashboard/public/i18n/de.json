@@ -4670,7 +4670,7 @@
             "checkoutCompletionDetail": "{{count}} / {{total}} · Sitzungen mit späterem Kauf",
             "orderLinkageDetail": "{{count}} / {{total}} · Bestellungen mit vorherigem Start",
             "unavailable": "Zu wenige Daten",
-            "checkoutScope": "Beide Schritte müssen zur selben Sitzung, zum selben Zeitraum und zu denselben Filtern passen. Jede Sitzung zählt für den Abschluss nur einmal. Fehlende Zuordnungen belegen keinen Abbruch."
+            "checkoutScope": "Das Verhältnis zählt Bestellungen und Starts sitzungsübergreifend. Für Abschluss und Zuordnung muss der Kauf in derselben Sitzung auf den Start folgen. Jede Sitzung zählt für den Abschluss nur einmal. Zeitraum und Filter gelten für alle drei Kennzahlen. Fehlende Zuordnungen belegen keinen Abbruch."
         },
         "chart": {
             "title": "Umsatz im Zeitverlauf",
@@ -4722,6 +4722,19 @@
         "noSiteDescription": "Wähle eine Website aus, um die E-Commerce-Analyse anzuzeigen."
     },
     "opportunities": {
+        "observation": {
+            "search": {
+                "observed": "Angefragter Zeitraum {{period}}.",
+                "no_signal": "Kein Signal in den importierten Daten für {{period}}. Frühere Ergebnisse werden angezeigt.",
+                "incomplete": "Die Prüfung für {{period}} war nicht möglich. Frühere Ergebnisse werden angezeigt.",
+                "earlier": "Frühere Abfrage für {{period}}.",
+                "coverage": "Die Search Console verwendet die Pazifikzeit. Einzelne Tage können fehlen."
+            },
+            "observed": "Gemessen im Zeitraum {{period}} UTC",
+            "no_signal": "Kein Signal für {{period}} UTC. Die angezeigten Daten sind älter.",
+            "incomplete": "Unvollständige Daten für {{period}} UTC. Die angezeigten Daten sind älter.",
+            "previous": "{{count}} Seitenaufrufe im Zeitraum {{period}} UTC"
+        },
         "filters": {
             "ariaLabel": "Opportunity-Filter",
             "typeTitle": "Opportunity-Typ",
@@ -4778,8 +4791,7 @@
         },
         "inbox": {
             "ariaLabel": "Opportunity-Inbox",
-            "title": "Opportunity-Inbox",
-            "cloudBadge": "AI-Copy für Cloud bereit"
+            "title": "Opportunity-Inbox"
         },
         "impact": {
             "monthlyRevenue": "Aktivität",
@@ -4789,7 +4801,7 @@
             "blindSpots": "Blindspots",
             "ai_touched_pages": "KI-berührte Seiten",
             "pageviews_to_route": "Seitenaufrufe aus dieser Quelle",
-            "estimated_search_clicks": "geschätzte Suchklicks",
+            "estimated_search_clicks": "Klickdifferenz bei 5 % CTR",
             "conversion_signal_coverage": "Traffic ohne Conversion-Signal",
             "tracked_conversion_events": "erfasste Conversion-Ereignisse",
             "conversion_events_to_measure": "Conversion-Ereignisse zum Messen",
@@ -4798,7 +4810,7 @@
             "checkout_starts": "Checkout-Starts"
         },
         "routes": {
-            "checkout": "Checkout: {{path}}",
+            "checkout": "Checkout auf der gesamten Website",
             "path": "{{path}}",
             "source": "{{source}}",
             "search_console": "Search Console",
@@ -4828,6 +4840,7 @@
             "top_asn": "Wichtigste ASN insgesamt",
             "search_impressions": "Suchimpressionen",
             "search_ctr": "Such-CTR",
+            "search_scenario_ctr": "Angenommene CTR",
             "search_position": "Durchschnittsposition",
             "event_names": "Erfasste Event-Namen",
             "tracked_events": "Erfasste Ereignisse",
@@ -4874,9 +4887,9 @@
             },
             "search_visibility": {
                 "title": "Bereits sichtbare Suchseiten prüfen",
-                "summary": "Die Suche zeigt {{impressions}} Impressionen bei {{ctr}} CTR; geschätzte verpasste Klicks: {{estimated_clicks}}.",
-                "action": "Verbessere Snippet, Titel und die Antwort auf der Seite für Suchanfragen, die schon Impressionen liefern.",
-                "digest": "Die Suche zeigt etwa {{estimated_clicks}} verpasste Klicks."
+                "summary": "{{impressions}} Impressionen bei {{ctr}} CTR. Der Abstand zu einer angenommenen CTR von 5 % beträgt {{estimated_clicks}} Klicks.",
+                "action": "Prüfe Suchabsicht und Position, bevor du Titel oder Snippet änderst.",
+                "digest": "Der Abstand zu einer angenommenen CTR von 5 % beträgt {{estimated_clicks}} Klicks."
             },
             "conversion_signal": {
                 "title": "Erfasste Ereignisse als Conversion-Signale prüfen",
@@ -4910,9 +4923,9 @@
             "notConfigured": "KI nicht konfiguriert",
             "providerUnknown": "Anbieter unbekannt",
             "modelUnknown": "Modell unbekannt",
-            "disabledHint": "Gespeicherte Chancen bleiben sichtbar. Neue KI-Erklärungen werden übersprungen, bis ein Instanz-Owner KI aktiviert.",
-            "notConfiguredHint": "Gespeicherte Chancen bleiben sichtbar. Konfiguriere einen KI-Anbieter, um Zusammenfassungen mit Modellkontext zu aktualisieren.",
-            "budgetExhaustedHint": "KI-Aktualisierungen pausieren, weil das konfigurierte Anfrage- oder Token-Budget für dieses Fenster erschöpft ist."
+            "disabledHint": "Gespeicherte Chancen bleiben sichtbar. HitKeep kann sie auch ohne KI anhand der Website-Daten aktualisieren.",
+            "notConfiguredHint": "HitKeep kann Chancen auch ohne KI-Anbieter anhand der Website-Daten aktualisieren.",
+            "budgetExhaustedHint": "Das Limit für KI-Anfragen oder Tokens ist für diesen Zeitraum erreicht. HitKeep kann Chancen weiterhin anhand der Website-Daten aktualisieren."
         },
         "detail": {
             "estimatedImpact": "Geschätzter Impact",
