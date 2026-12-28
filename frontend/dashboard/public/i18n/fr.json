@@ -1364,8 +1364,9 @@
             "pagesPerSession": "Pages / session"
         },
         "empty": {
-            "noTrafficTitle": "Aucun trafic enregistré pour le moment",
-            "noTrafficDescription": "Installez le snippet de suivi sur votre site pour commencer à collecter des données analytiques.",
+            "noTrafficTitle": "Aucune page vue",
+            "noTrafficDescription": "Essayez une autre période ou vérifiez le suivi de ce site.",
+            "filteredDescription": "Essayez une autre période ou effacez les filtres.",
             "teamTitle": "Aucun site dans {{team}} pour le moment",
             "teamDescription": "Créez le premier site dans {{team}} pour commencer à collecter des données analytiques pour cette équipe.",
             "getTrackingCode": "Obtenir le code de suivi",

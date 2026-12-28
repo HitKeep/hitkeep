@@ -544,6 +544,68 @@ describe('Dashboard', () => {
         expect(fixture.nativeElement.textContent).toContain('dashboard.empty.teamTitle');
     });
 
+    it('offers tracking on an empty second site only after its own report loads and while access lasts', async () => {
+        const sites = TestBed.inject(SiteService);
+        const permissions = TestBed.inject(PermissionService);
+        const pending = new Subject<SiteStats>();
+        const link = () => fixture.nativeElement.querySelector('app-traffic-chart a');
+        initialOnboarding.flush({ dismissed: false, complete: true, steps: [] });
+        permissions.applyPermissions({ instance_role: 'user', permissions: { 'site-1': 'viewer', 'site-2': 'viewer' } });
+        startTrackingSite();
+        const first = sites.activeSite()!;
+        const second = { ...first, id: 'site-2', domain: 'second.example' };
+        sites.sites.set([first, second]);
+        await fixture.whenStable();
+        expect(link()?.getAttribute('href')).toBe('/sites/site-1/settings/tracking');
+        expect(link()?.textContent).toContain('dashboard.onboarding.actions.verify_tracking');
+
+        vi.mocked(TestBed.inject(StatsService).fetchStats).mockReturnValueOnce(pending);
+        sites.selectSite(second);
+        expect(component['emptyTraffic']()).toBeNull();
+        fixture.detectChanges();
+        expect(link()).toBeNull();
+        pending.next(emptyStats());
+        pending.complete();
+        await fixture.whenStable();
+        expect(link()?.getAttribute('href')).toBe('/sites/site-2/settings/tracking');
+
+        TestBed.inject(OnboardingService).onboarding.set({ dismissed: false, complete: false, steps: [{ key: 'verify_tracking', complete: false }] });
+        fixture.detectChanges();
+        expect(link()).toBeNull();
+        expect(onboardingSection()?.querySelector('[data-testid="onboarding-primary-action"]')).toBeTruthy();
+        TestBed.inject(OnboardingService).onboarding.set({ dismissed: true, complete: false, steps: [] });
+        permissions.applyPermissions({ instance_role: 'user', permissions: {} });
+        fixture.detectChanges();
+        expect(link()).toBeNull();
+    });
+
+    it('clears filters from an empty chart while keeping focus, the active site and the chosen dates', async () => {
+        const router = TestBed.inject(Router);
+        const sites = TestBed.inject(SiteService);
+        const report = { site: 'site-1', from: '2026-03-29', to: '2026-03-30', region: 'eu' };
+        initialOnboarding.flush({ dismissed: true, complete: false, steps: [] });
+        TestBed.inject(PermissionService).applyPermissions({ instance_role: 'user', permissions: { 'site-1': 'viewer' } });
+        vi.mocked(TestBed.inject(StatsService).fetchStats).mockReturnValue(of(emptySiteStats({ goals: [{ goal_id: 'goal-1', name: 'Signup', conversions: 0, conversion_rate: 0 }] })));
+        await router.navigate([], { queryParams: { ...report, goal: 'goal-1', filter: 'path:/offers' } });
+        startTrackingSite();
+        sites.sites.set([sites.activeSite()!]);
+        await fixture.whenStable();
+
+        const chart = fixture.nativeElement.querySelector('app-traffic-chart') as HTMLElement;
+        expect(chart.querySelector('a')).toBeNull();
+        expect(chart.textContent).toContain('dashboard.empty.filteredDescription');
+        const clear = chart.querySelector<HTMLButtonElement>('[role="group"] button')!;
+        expect(clear.textContent).toContain('table.clearFilters');
+        clear.focus();
+        clear.click();
+        await fixture.whenStable();
+        expect(router.parseUrl(router.url).queryParams).toEqual(report);
+        expect(sites.activeSite()?.id).toBe(report.site);
+        expect(document.activeElement).toBe(fixture.nativeElement.querySelector('.hk-chart-heading h3[tabindex="-1"]'));
+        expect(chart.querySelector('a')?.getAttribute('href')).toBe('/sites/site-1/settings/tracking');
+        expect(chart.textContent).toContain('dashboard.empty.noTrafficDescription');
+    });
+
     it('expands the checklist and opens tracking while connecting an assistant is still the current step', () => {
         const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
         startTrackingSite();

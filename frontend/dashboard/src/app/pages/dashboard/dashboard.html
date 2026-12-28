@@ -122,12 +122,15 @@
     <div class="mb-4">
         <p-card styleClass="hk-card">
             <div class="hk-chart-heading">
-                <h3>{{ 'dashboard.chartTitleOverview' | transloco }}</h3>
+                <h3 #trafficHeading tabindex="-1">{{ 'dashboard.chartTitleOverview' | transloco }}</h3>
                 @if (hasFilters()) {
                 <span class="hk-chart-filtered">{{ 'dashboard.filteredBadge' | transloco }}</span>
                 }
             </div>
+            @let recovery = emptyTraffic();
             <app-traffic-chart
+                [emptyTitle]="recovery ? ('dashboard.empty.noTrafficTitle' | transloco) : ''"
+                [emptyDescription]="recovery ? ((recovery.filtered ? 'dashboard.empty.filteredDescription' : 'dashboard.empty.noTrafficDescription') | transloco) : ''"
                 [zoomEnabled]="!liveMonitor()"
                 (rangeZoom)="reportRange.zoom($event)"
                 [data]="stats()?.chart_data || []"
@@ -137,7 +140,15 @@
                 [isShortRange]="isShortRange()"
                 [currentPeriod]="seriesRange()"
                 [previousPeriod]="comparisonRange()"
-            />
+            >
+                @if (recovery) { @if (recovery.filtered) {
+                <button type="button" pButton class="min-h-11 max-w-full whitespace-normal" size="small" severity="secondary" [outlined]="true" (click)="trafficHeading.focus(); clearFilter()">{{ 'table.clearFilters' | transloco }}</button>
+                } @else {
+                <a pButton class="min-h-11 max-w-full whitespace-normal" size="small" severity="secondary" [outlined]="true" [routerLink]="['/sites', recovery.siteId, 'settings', 'tracking']">
+                    {{ 'dashboard.onboarding.actions.verify_tracking' | transloco }}
+                </a>
+                } }
+            </app-traffic-chart>
         </p-card>
     </div>
     }

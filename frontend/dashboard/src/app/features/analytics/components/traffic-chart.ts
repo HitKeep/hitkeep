@@ -27,12 +27,18 @@ import { SeriesChart, SeriesChartPoint, SeriesDefinition } from './series-chart'
             [previousPeriod]="previousPeriod()"
             [design]="design() ?? (isShortRange() ? 'bar' : 'area')"
             [showDesignSelector]="showDesignSelector()"
+            [emptyTitle]="emptyTitle()"
+            [emptyDescription]="emptyDescription()"
             ariaLabelKey="dashboard.trafficChartAria"
-        />
+        >
+            <ng-container chart-empty-actions><ng-content /></ng-container>
+        </app-series-chart>
     `
 })
 export class TrafficChart {
     data = input.required<ChartDataPoint[]>();
+    readonly emptyTitle = input('');
+    readonly emptyDescription = input('');
     explicitComparison = input(false);
     comparisonData = input<ChartDataPoint[]>([]);
     isLoading = input<boolean>(false);

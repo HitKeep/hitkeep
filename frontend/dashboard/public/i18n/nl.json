@@ -1364,8 +1364,9 @@
             "pagesPerSession": "Pagina's / sessie"
         },
         "empty": {
-            "noTrafficTitle": "Er is nog geen verkeer geregistreerd",
-            "noTrafficDescription": "Installeer het trackingfragment op je website om analytics-gegevens te verzamelen.",
+            "noTrafficTitle": "Geen paginaweergaven",
+            "noTrafficDescription": "Kies een andere periode of controleer de tracking voor deze site.",
+            "filteredDescription": "Kies een andere periode of wis de filters.",
             "teamTitle": "Nog geen sites in {{team}}",
             "teamDescription": "Creëer de eerste site in {{team}} die begint met het verzamelen van analytics-gegevens voor dit team.",
             "getTrackingCode": "Ontvang trackingcode",
