@@ -14,106 +14,92 @@ import (
 	"hitkeep/reporting"
 )
 
-const upgradedReportFixture = `CREATE TABLE removed_report_opt_outs (
-    report_id UUID NOT NULL,
-    tenant_id UUID NOT NULL,
-    address_digest VARCHAR NOT NULL,
-    opted_out_at TIMESTAMPTZ NOT NULL,
-    confirmation_sent_at TIMESTAMPTZ,
-    PRIMARY KEY (report_id, address_digest)
-);`
-
-func TestReportRollbackReopensUpgradedStoreWithoutInitializingSchedules(t *testing.T) {
+func TestReportUpgradePreservesDeclinesAcrossReopenAndTenantPurge(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	path := filepath.Join(t.TempDir(), "control.db")
-	old := newSharedTestFixtureStoreAt(t, path)
-	defer old.Close()
-	if err := old.Exec(ctx, upgradedReportFixture); err != nil {
+	path := filepath.Join(t.TempDir(), "reports.db")
+	old := NewStore(path, WithThreads(1), WithCheckpointInterval(0))
+	if err := old.Connect(); err != nil {
 		t.Fatal(err)
 	}
-	if err := old.Exec(ctx, "INSERT INTO migrations (migration, applied_at) VALUES ('2026_12_27_000000_preserve_report_opt_outs.sql', now())"); err != nil {
+	defer old.Close()
+	if err := applyMigrationsThrough(t, old, "2026_12_17_030000_scope_search_console_sync_state.sql"); err != nil {
+		t.Fatal(err)
+	}
+	owner, err := old.CreateUser(ctx, "upgrade-owner@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	member, err := old.CreateUser(ctx, "upgrade-member@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	team, err := old.CreateTenant(ctx, owner, "Report upgrade", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := old.AddTeamMember(ctx, team.ID, member, TenantRoleMember, owner); err != nil {
+		t.Fatal(err)
+	}
+	report := uuid.New()
+	declined := time.Date(2026, 12, 18, 13, 0, 0, 0, time.UTC)
+	if err := old.Exec(ctx, `
+		INSERT INTO report_definitions (id, tenant_id, name, scope, preset, frequency, timezone, local_time, status, created_at, updated_at)
+		VALUES (?, ?, 'Upgrade', 'team', 'site_summary', 'daily', 'UTC', '08:00', 'active', ?, ?)
+	`, report, team.ID, declined, declined); err != nil {
 		t.Fatal(err)
 	}
 	if err := old.Exec(ctx, `
-		INSERT INTO report_definitions (id, tenant_id, name, scope, preset, frequency, timezone, local_time, status, created_at, updated_at)
-		SELECT uuidv7(), id, 'Due later', 'team', 'site_summary', 'daily', 'UTC', '08:00', 'active', now(), now() FROM tenants LIMIT 1
-	`); err != nil {
+		INSERT INTO report_recipients (report_id, tenant_id, user_id, opted_out_at, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)
+	`, report, team.ID, member, declined, declined, declined); err != nil {
 		t.Fatal(err)
 	}
 	if err := old.Close(); err != nil {
 		t.Fatal(err)
 	}
-	store, err := OpenMigratedStore(ctx, path, WithThreads(1), WithCheckpointInterval(0))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	var uninitialized bool
-	if err := store.DB().QueryRowContext(ctx, "SELECT next_run_at IS NULL FROM report_definitions").Scan(&uninitialized); err != nil || !uninitialized {
-		t.Fatalf("older startup initialized newer schedules: %v", err)
-	}
-	if _, err := store.GetDefaultTenantID(ctx); err != nil {
-		t.Fatal(err)
-	}
-}
 
-func TestReportRollbackRetainsDeclinesDuringAccountChanges(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	store := setupTenantStore(t)
-	if err := store.Exec(ctx, upgradedReportFixture); err != nil {
-		t.Fatal(err)
-	}
-	owner, err := store.CreateUser(ctx, "rollback-owner@example.test", "hash")
-	if err != nil {
-		t.Fatal(err)
-	}
-	team, err := store.CreateTenant(ctx, owner, "Rollback team", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	report := uuid.New()
-	if err := store.Exec(ctx, `
-		INSERT INTO report_definitions (id, tenant_id, name, scope, preset, frequency, timezone, local_time, status, created_at, updated_at)
-		VALUES (?, ?, 'Rollback', 'team', 'site_summary', 'daily', 'UTC', '08:00', 'active', now(), now())
-	`, report, team.ID); err != nil {
-		t.Fatal(err)
-	}
-	for _, change := range []string{"leave", "delete", "rename"} {
-		address := change + "@example.test"
-		member, err := store.CreateUser(ctx, address, "hash")
+	reopen := func() *Store {
+		t.Helper()
+		store, err := OpenMigratedStore(ctx, path, WithThreads(1), WithCheckpointInterval(0))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := store.AddTeamMember(ctx, team.ID, member, TenantRoleMember, owner); err != nil {
-			t.Fatal(err)
-		}
-		if err := store.Exec(ctx, `
-			INSERT INTO report_recipients (report_id, tenant_id, user_id, opted_out_at, created_at, updated_at)
-			VALUES (?, ?, ?, now(), now(), now())
-		`, report, team.ID, member); err != nil {
-			t.Fatal(err)
-		}
-		switch change {
-		case "leave":
-			err = store.RemoveTeamMember(ctx, team.ID, member)
-		case "delete":
-			err = store.DeleteUser(ctx, member)
-		case "rename":
-			err = store.UpdateUserProfile(ctx, member, "new@example.test", "", "")
-		}
-		if err != nil {
-			t.Fatalf("%s: %v", change, err)
-		}
+		t.Cleanup(func() { _ = store.Close() })
+		return store
+	}
+	store := reopen()
+	current, err := store.GetReportDefinition(ctx, report)
+	if err != nil || current.NextRunAt == nil || len(current.Recipients) != 1 || current.Recipients[0].OptedOutAt == nil || !current.Recipients[0].OptedOutAt.Equal(declined) {
+		t.Fatalf("upgrade changed the decline or failed to initialize the schedule: %v", err)
+	}
+	if err := store.RemoveTeamMember(ctx, team.ID, member); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store = reopen()
+	assertCount := func(want int) {
+		t.Helper()
 		var count int
 		if err := store.DB().QueryRowContext(ctx, `
 			SELECT count(*) FROM removed_report_opt_outs
-			WHERE report_id = ? AND tenant_id = ? AND address_digest = sha256(report_id::VARCHAR || ':' || ?)
-		`, report, team.ID, address).Scan(&count); err != nil || count != 1 {
-			t.Fatalf("%s lost the prior opt-out: count=%d err=%v", change, count, err)
+			WHERE report_id = ? AND tenant_id = ? AND opted_out_at = ?
+			  AND address_digest = sha256(report_id::VARCHAR || ':upgrade-member@example.test')
+		`, report, team.ID, declined).Scan(&count); err != nil || count != want {
+			t.Fatalf("retained declines = %d, want %d: %v", count, want, err)
 		}
 	}
+	assertCount(1)
+	if err := store.ArchiveTenant(ctx, team.ID, owner); err != nil {
+		t.Fatal(err)
+	}
+	assertCount(1)
+	if deleted, err := store.DeleteArchivedTenantMetadata(ctx, team.ID); err != nil || deleted == nil {
+		t.Fatalf("purge archived team: %v", err)
+	}
+	assertCount(0)
 }
 
 func TestReportDefinitionMigrationPreservesLegacyUTC0800Subscriptions(t *testing.T) {
@@ -610,12 +596,46 @@ func TestExternalReportRecipientConsentLifecycleAndScopeVersion(t *testing.T) {
 	if _, err := store.PrepareReportRecipientConfirmation(ctx, report.ID, externalID, "de", now.Add(3*time.Hour+time.Minute), true); !errors.Is(err, ErrReportConfirmationCooldown) {
 		t.Fatalf("resend cooldown error = %v", err)
 	}
-	if err := store.DeclineReportRecipient(ctx, rotated.Token, now.Add(4*time.Hour)); err != nil {
+	if err := store.DeclineReportRecipient(ctx, rotated.Token, now.Add(3*time.Hour+time.Minute)); err != nil {
 		t.Fatalf("decline: %v", err)
 	}
 	report, err = store.GetReportDefinition(ctx, report.ID)
 	if err != nil || externalRecipientStatus(report) != api.ReportRecipientStatusOptedOut {
 		t.Fatalf("declined recipient = %+v err=%v", report, err)
+	}
+	// Removing a declined address must preserve the opt-out without
+	// turning a later re-add into a new invitation or resetting its cooldown.
+	empty := []string{}
+	report, err = store.UpdateReportDefinition(ctx, managerID, report.ID, api.UpdateReportRequest{ExternalRecipientEmails: &empty}, "test-secret")
+	if err != nil || len(report.Recipients) != 1 {
+		t.Fatalf("remove declined address: %v", err)
+	}
+	restore := []string{"  CLIENT@EXAMPLE.TEST "}
+	report, err = store.UpdateReportDefinition(ctx, managerID, report.ID, api.UpdateReportRequest{ExternalRecipientEmails: &restore}, "rotated-secret")
+	if err != nil || externalRecipientStatus(report) != api.ReportRecipientStatusOptedOut {
+		t.Fatalf("re-added address lost its opt-out: %v", err)
+	}
+	for _, r := range report.Recipients {
+		if r.Kind == api.ReportRecipientKindExternal {
+			if r.ID == externalID || r.OptedOutAt == nil || !r.OptedOutAt.Equal(now.Add(3*time.Hour+time.Minute)) {
+				t.Fatal("re-added recipient must have a new identity and their original preference")
+			}
+			externalID = r.ID
+		}
+	}
+	if ids, err := store.ListUnsentExternalReportRecipients(ctx, report.ID); err != nil || len(ids) != 0 {
+		t.Fatalf("automatic invitation after removal: %v, %v", ids, err)
+	}
+	if _, err := store.PrepareReportRecipientConfirmation(ctx, report.ID, externalID, "de", now.Add(3*time.Hour+2*time.Minute), true); !errors.Is(err, ErrReportConfirmationCooldown) {
+		t.Fatalf("re-add reset the confirmation cooldown: %v", err)
+	}
+	daily := api.ReportSchedule{Frequency: api.ReportFrequencyDaily, Timezone: "UTC", LocalTime: localTime}
+	report, err = store.UpdateReportDefinition(ctx, managerID, report.ID, api.UpdateReportRequest{Schedule: &daily}, "test-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.PrepareReportRecipientConfirmation(ctx, report.ID, externalID, "de", now.Add(3*time.Hour+3*time.Minute), true); !errors.Is(err, ErrReportConfirmationCooldown) {
+		t.Fatalf("changing frequency reset the opted-out recipient's cooldown: %v", err)
 	}
 	fresh, err := store.PrepareReportRecipientConfirmation(ctx, report.ID, externalID, "de", now.Add(4*time.Hour+16*time.Minute), true)
 	if err != nil {
@@ -628,10 +648,9 @@ func TestExternalReportRecipientConsentLifecycleAndScopeVersion(t *testing.T) {
 	if err != nil || externalRecipientStatus(report) != api.ReportRecipientStatusConfirmed {
 		t.Fatalf("fresh confirmation did not restore delivery: %+v err=%v", report, err)
 	}
-	daily := api.ReportSchedule{Frequency: api.ReportFrequencyDaily, Timezone: "UTC", LocalTime: localTime}
-	report, err = store.UpdateReportDefinition(ctx, managerID, report.ID, api.UpdateReportRequest{Schedule: &daily}, "test-secret")
+	report, err = store.UpdateReportDefinition(ctx, managerID, report.ID, api.UpdateReportRequest{Schedule: &material}, "test-secret")
 	if err != nil {
-		t.Fatalf("second material update: %v", err)
+		t.Fatalf("weekly schedule after reconfirmation: %v", err)
 	}
 	expiring, err := store.PrepareReportRecipientConfirmation(ctx, report.ID, externalID, "de", now.Add(5*time.Hour), false)
 	if err != nil {
@@ -895,6 +914,75 @@ func externalRecipientStatus(report *api.ReportDefinition) api.ReportRecipientSt
 	return ""
 }
 
+func TestRetryReportRunQueuesOnlyEligibleFailures(t *testing.T) {
+	t.Parallel()
+	store := setupTenantStore(t)
+	ctx := t.Context()
+	owner, err := store.CreateUser(ctx, "retry-owner@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	member, err := store.CreateUser(ctx, "retry-member@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	teamID, err := store.GetDefaultTenantID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, err := store.CreateSite(ctx, owner, "retry.example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AddSiteMember(ctx, site.ID, member, auth.SiteViewer, owner); err != nil {
+		t.Fatal(err)
+	}
+	report, err := store.CreateReportDefinition(ctx, owner, api.CreateReportRequest{
+		Name: "Retry", Scope: api.ReportScopeTeam, TenantID: &teamID, Preset: api.ReportPresetSiteSummary,
+		SiteMode: api.ReportSiteModeSelected, SiteIDs: []uuid.UUID{site.ID}, RecipientUserIDs: []uuid.UUID{owner, member},
+		Schedule: api.ReportSchedule{Frequency: api.ReportFrequencyDaily, Timezone: "UTC", LocalTime: "08:00"},
+		Status:   api.ReportStatusActive,
+	}, "test-secret")
+	if err != nil || report.NextRunAt == nil || len(report.Recipients) != 2 {
+		t.Fatalf("create report: %+v, err=%v", report, err)
+	}
+	now := *report.NextRunAt
+	ids, err := store.ClaimDueReportRuns(ctx, now)
+	if err != nil || len(ids) != 1 {
+		t.Fatalf("claim runs: %v, err=%v", ids, err)
+	}
+	if err := store.Exec(ctx, "UPDATE report_deliveries SET status = 'failed', attempt_count = 4, next_attempt_at = NULL, safe_error_code = 'smtp_send_failed' WHERE run_id = ?", ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.FinalizeReportRun(ctx, ids[0], now); err != nil {
+		t.Fatal(err)
+	}
+	blocked := report.Recipients[0].ID
+	if err := store.OptOutReportRecipient(ctx, report.ID, blocked, reportingTokenForTest(report.ID, blocked).hash, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RetryReportRun(ctx, ids[0], now); err != nil {
+		t.Fatalf("mixed retry: %v", err)
+	}
+	// Only the opted-out recipient still has a failed delivery.
+	if err := store.RetryReportRun(ctx, ids[0], now.Add(time.Minute)); !errors.Is(err, ErrReportNoRetryableDeliveries) {
+		t.Fatalf("empty retry: %v", err)
+	}
+	runs, err := store.ListReportRuns(ctx, report.ID, 1)
+	if err != nil || len(runs) != 1 || runs[0].Status != "running" || len(runs[0].Deliveries) != 2 {
+		t.Fatalf("run history: %+v, err=%v", runs, err)
+	}
+	for _, delivery := range runs[0].Deliveries {
+		if delivery.RecipientID == blocked {
+			if delivery.Status != "failed" || delivery.AttemptCount != 4 || delivery.NextAttemptAt != nil || delivery.SafeErrorCode != "smtp_send_failed" {
+				t.Fatalf("ineligible failure changed: %+v", delivery)
+			}
+		} else if delivery.Status != "queued" || delivery.AttemptCount != 0 || delivery.NextAttemptAt == nil || !delivery.NextAttemptAt.Equal(now) || delivery.SafeErrorCode != "" {
+			t.Fatalf("eligible failure was not queued once: %+v", delivery)
+		}
+	}
+}
+
 func TestNamedReportOptOutCanOnlyBeClearedForSameRecipient(t *testing.T) {
 	t.Parallel()
 	store := setupTenantStore(t)
@@ -1004,7 +1092,7 @@ func TestClaimDueReportRunsCatchesUpLatestOccurrenceOnceAndRetriesStably(t *test
 	if err != nil || !claimed {
 		t.Fatalf("claim delivery = %v, %v", claimed, err)
 	}
-	first, err := store.GetPendingReportDelivery(ctx, deliveryID)
+	first, err := store.GetPendingReportDelivery(ctx, deliveryID, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1026,7 +1114,7 @@ func TestClaimDueReportRunsCatchesUpLatestOccurrenceOnceAndRetriesStably(t *test
 	if err != nil || !claimed {
 		t.Fatalf("claim retry = %v, %v", claimed, err)
 	}
-	second, err := store.GetPendingReportDelivery(ctx, deliveryID)
+	second, err := store.GetPendingReportDelivery(ctx, deliveryID, retryAt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1044,7 +1132,7 @@ func TestClaimDueReportRunsCatchesUpLatestOccurrenceOnceAndRetriesStably(t *test
 	if err != nil || !claimed {
 		t.Fatalf("claim third attempt = %v, %v", claimed, err)
 	}
-	third, err := store.GetPendingReportDelivery(ctx, deliveryID)
+	third, err := store.GetPendingReportDelivery(ctx, deliveryID, thirdAt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1062,7 +1150,7 @@ func TestClaimDueReportRunsCatchesUpLatestOccurrenceOnceAndRetriesStably(t *test
 	if err != nil || !claimed {
 		t.Fatalf("claim final attempt = %v, %v", claimed, err)
 	}
-	fourth, err := store.GetPendingReportDelivery(ctx, deliveryID)
+	fourth, err := store.GetPendingReportDelivery(ctx, deliveryID, fourthAt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1177,12 +1265,24 @@ func TestTeamReportRemainsManageableAfterCreatorDeletion(t *testing.T) {
 	report, err := store.CreateReportDefinition(ctx, creatorID, api.CreateReportRequest{
 		Name: "Surviving team summary", Scope: api.ReportScopeTeam, TenantID: &tenantID,
 		Preset: api.ReportPresetSiteSummary, SiteMode: api.ReportSiteModeSelected,
-		SiteIDs: []uuid.UUID{site.ID}, RecipientUserIDs: []uuid.UUID{successorID},
+		SiteIDs: []uuid.UUID{site.ID}, RecipientUserIDs: []uuid.UUID{successorID, creatorID},
 		Schedule: api.ReportSchedule{Frequency: api.ReportFrequencyDaily, Timezone: "UTC", LocalTime: "08:00"},
 		Status:   api.ReportStatusDraft,
 	}, "test-secret")
 	if err != nil {
 		t.Fatalf("create team report: %v", err)
+	}
+	for _, recipient := range report.Recipients {
+		if recipient.UserID != nil && *recipient.UserID == creatorID {
+			token := reportingTokenForTest(report.ID, recipient.ID)
+			if err := store.OptOutReportRecipient(ctx, report.ID, recipient.ID, token.hash, time.Now().UTC()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	const changedEmail = "new-report-creator@example.test"
+	if err := store.UpdateUserProfile(ctx, creatorID, changedEmail, "", ""); err != nil {
+		t.Fatalf("change report creator email: %v", err)
 	}
 	if err := store.DeleteUser(ctx, creatorID); err != nil {
 		t.Fatalf("delete report creator: %v", err)
@@ -1201,6 +1301,19 @@ func TestTeamReportRemainsManageableAfterCreatorDeletion(t *testing.T) {
 	}
 	if len(after.Recipients) != 1 || after.Recipients[0].UserID == nil || *after.Recipients[0].UserID != successorID {
 		t.Fatalf("surviving recipients = %+v", after.Recipients)
+	}
+	addresses := []string{"report-creator@example.test", changedEmail}
+	after, err = store.UpdateReportDefinition(ctx, successorID, report.ID, api.UpdateReportRequest{ExternalRecipientEmails: &addresses}, "test-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after.Recipients) != 3 {
+		t.Fatalf("expected successor and both external addresses, got %d recipients", len(after.Recipients))
+	}
+	for _, recipient := range after.Recipients {
+		if recipient.Kind == api.ReportRecipientKindExternal && recipient.Status != api.ReportRecipientStatusOptedOut {
+			t.Fatalf("profile change or deletion reset consent on the surviving report: %s", recipient.Status)
+		}
 	}
 }
 

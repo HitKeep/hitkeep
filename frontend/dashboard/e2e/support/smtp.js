@@ -114,9 +114,9 @@ async function startSmtpCapture(port = DEFAULT_SMTP_PORT) {
 
 function inviteLinkFromMessage(message) {
     const decoded = decodeQuotedPrintable(message);
-    const match = decoded.match(/https?:\/\/[^\s<>"']+\/(?:login\?returnUrl=[^\s<>"']+|accept-invite\?token=[^\s<>"']+)/);
+    const match = decoded.match(/https?:\/\/[^\s<>"']+\/(?:login\?returnUrl=[^\s<>"']+|(?:accept-invite|report-confirmation)\?token=[^\s<>"']+)/);
     if (!match) {
-        throw new Error(`Captured email did not contain an invite link:\n${decoded}`);
+        throw new Error("Captured email did not contain an invite link.");
     }
     return match[0].replace(/&amp;/g, "&");
 }

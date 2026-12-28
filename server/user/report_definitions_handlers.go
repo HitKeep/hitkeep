@@ -33,12 +33,8 @@ func writeReportError(ctx context.Context, w http.ResponseWriter, status int, co
 	shared.WriteJSON(ctx, w, status, map[string]string{"code": code, "message": message})
 }
 
-func (h *handler) reportChangesPaused(w http.ResponseWriter, r *http.Request) bool {
-	if !h.ctx.Store.ReportChangesPaused(r.Context()) {
-		return false
-	}
-	writeReportError(r.Context(), w, http.StatusServiceUnavailable, "report_changes_paused", "Report changes and delivery are temporarily paused")
-	return true
+func writeReportChanged(w http.ResponseWriter, r *http.Request) {
+	writeReportError(r.Context(), w, http.StatusConflict, "report_changed", "The report or recipient preferences changed. Reload the report and try again.")
 }
 
 func (h *handler) handleReportGetAction() http.HandlerFunc {
@@ -88,21 +84,12 @@ func (h *handler) handleListReports() http.HandlerFunc {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
-		for index := range reports {
-			manageable, manageErr := h.ctx.Store.CanManageReport(r.Context(), reports[index].ID, userID)
-			if manageErr == nil && !manageable {
-				reports[index].Recipients = currentReportRecipient(reports[index].Recipients, userID)
-			}
-		}
 		shared.WriteJSON(r.Context(), w, http.StatusOK, reports)
 	}
 }
 
 func (h *handler) handleCreateReport() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if h.reportChangesPaused(w, r) {
-			return
-		}
 		userID := shared.GetUserIDFromContext(r)
 		var req api.CreateReportRequest
 		if err := decodeReportJSON(w, r, &req); err != nil {
@@ -110,7 +97,7 @@ func (h *handler) handleCreateReport() http.HandlerFunc {
 			return
 		}
 		var err error
-		req, err = h.canonicalizeReportRecipients(r, req)
+		req, err = h.canonicalizeReportRecipients(r, req, nil)
 		if err != nil {
 			writeReportAuthorizationError(r.Context(), w, err)
 			return
@@ -119,7 +106,7 @@ func (h *handler) handleCreateReport() http.HandlerFunc {
 			writeReportError(r.Context(), w, http.StatusConflict, "mail_unavailable", "Mail delivery is unavailable; save this report as a draft")
 			return
 		}
-		if err := h.authorizeReportRequest(r, userID, req); err != nil {
+		if _, err := h.authorizeReportRequest(r, userID, req, nil); err != nil {
 			writeReportAuthorizationError(r.Context(), w, err)
 			return
 		}
@@ -157,7 +144,7 @@ func (h *handler) handleGetReport() http.HandlerFunc {
 			return
 		}
 		manageable, manageErr := h.ctx.Store.CanManageReport(r.Context(), reportID, userID)
-		if manageErr == nil && !manageable {
+		if manageErr != nil || !manageable {
 			report.Recipients = currentReportRecipient(report.Recipients, userID)
 		}
 		shared.WriteJSON(r.Context(), w, http.StatusOK, report)
@@ -166,9 +153,6 @@ func (h *handler) handleGetReport() http.HandlerFunc {
 
 func (h *handler) handleUpdateReport() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if h.reportChangesPaused(w, r) {
-			return
-		}
 		reportID, ok := reportIDFromPath(w, r)
 		if !ok {
 			return
@@ -189,36 +173,40 @@ func (h *handler) handleUpdateReport() http.HandlerFunc {
 			http.Error(w, "Not found", http.StatusNotFound)
 			return
 		}
-		if patch.Status != nil && *patch.Status == api.ReportStatusActive && h.ctx.Mailer == nil {
+		var report *api.ReportDefinition
+		var externalRecipientsAllowed bool
+		switch {
+		case patch.ExpectedUpdatedAt != nil && !patch.ExpectedUpdatedAt.Equal(current.UpdatedAt):
+			err = database.ErrReportChanged
+		case patch.Status != nil && *patch.Status == api.ReportStatusActive && h.ctx.Mailer == nil:
 			writeReportError(r.Context(), w, http.StatusConflict, "mail_unavailable", "Mail delivery is unavailable; keep this report as a draft")
 			return
-		}
-		merged := mergeReportPatch(current, patch)
-		merged, err = h.canonicalizeReportRecipients(r, merged)
-		if err != nil {
-			writeReportAuthorizationError(r.Context(), w, err)
-			return
-		}
-		externalRecipientsAllowed := true
-		authorizationRequest := merged
-		if len(merged.ExternalRecipientEmails) > 0 && merged.TenantID != nil && !h.ctx.Limits().AllowsExternalReportRecipients(r.Context(), userID, *merged.TenantID) {
-			externalRecipientsAllowed = false
-			if !reportUpdatePreservesExistingExternalScope(current, merged) {
-				writeReportAuthorizationError(r.Context(), w, errReportPlanUpgradeRequired)
+		case patch.Status != nil && *patch.Status == api.ReportStatusPaused && patch == (api.UpdateReportRequest{Status: patch.Status}):
+			report, err = h.ctx.Store.PauseReportDefinition(r.Context(), userID, reportID)
+		default:
+			merged := database.MergeReportPatch(current, patch)
+			merged, err = h.canonicalizeReportRecipients(r, merged, current)
+			if err != nil {
+				writeReportAuthorizationError(r.Context(), w, err)
 				return
 			}
-			// Existing external recipients may be retained while the manager
-			// pauses, renames, reschedules, or removes recipients after a
-			// downgrade. They are already normalized and are not deliverable.
-			authorizationRequest.ExternalRecipientEmails = nil
+			externalRecipientsAllowed, err = h.authorizeReportRequest(r, userID, merged, current)
+			if err != nil {
+				writeReportAuthorizationError(r.Context(), w, err)
+				return
+			}
+			patch.RecipientUserIDs = &merged.RecipientUserIDs
+			patch.ExternalRecipientEmails = &merged.ExternalRecipientEmails
+			report, err = h.ctx.Store.UpdateReportDefinitionIfCurrent(r.Context(), userID, current, patch, h.ctx.Config.JWTSecret)
 		}
-		if err := h.authorizeReportRequest(r, userID, authorizationRequest); err != nil {
-			writeReportAuthorizationError(r.Context(), w, err)
+		if errors.Is(err, database.ErrReportNotFound) {
+			http.Error(w, "Not found", http.StatusNotFound)
 			return
 		}
-		patch.RecipientUserIDs = &merged.RecipientUserIDs
-		patch.ExternalRecipientEmails = &merged.ExternalRecipientEmails
-		report, err := h.ctx.Store.UpdateReportDefinition(r.Context(), userID, reportID, patch, h.ctx.Config.JWTSecret)
+		if errors.Is(err, database.ErrReportChanged) {
+			writeReportChanged(w, r)
+			return
+		}
 		if err != nil {
 			writeReportError(r.Context(), w, http.StatusBadRequest, "invalid_report", err.Error())
 			return
@@ -238,9 +226,6 @@ func (h *handler) handleUpdateReport() http.HandlerFunc {
 
 func (h *handler) handleDeleteReport() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if h.reportChangesPaused(w, r) {
-			return
-		}
 		reportID, ok := reportIDFromPath(w, r)
 		if !ok {
 			return
@@ -279,14 +264,32 @@ func (h *handler) handlePreviewReport() http.HandlerFunc {
 			writeReportError(r.Context(), w, http.StatusBadRequest, "invalid_audience", "Invalid preview audience")
 			return
 		}
+		var current *api.ReportDefinition
 		var err error
-		req.Definition, err = h.canonicalizeReportRecipients(r, req.Definition)
+		if req.ReportID != nil {
+			if manageable, err := h.ctx.Store.CanManageReport(r.Context(), *req.ReportID, userID); err != nil || !manageable {
+				http.Error(w, "Not found", http.StatusNotFound)
+				return
+			}
+			current, err = h.ctx.Store.GetReportDefinition(r.Context(), *req.ReportID)
+			if err != nil {
+				http.Error(w, "Not found", http.StatusNotFound)
+				return
+			}
+		}
+		req.Definition, err = h.canonicalizeReportRecipients(r, req.Definition, current)
 		if err != nil {
 			writeReportAuthorizationError(r.Context(), w, err)
 			return
 		}
-		if err := h.authorizeReportRequest(r, userID, req.Definition); err != nil {
+		externalRecipientsAllowed, err := h.authorizeReportRequest(r, userID, req.Definition, current)
+		if err != nil {
 			writeReportAuthorizationError(r.Context(), w, err)
+			return
+		}
+		// All-accessible mode would resolve the manager's personal portfolio.
+		if req.Definition.Scope == api.ReportScopeTeam && req.Definition.SiteMode == api.ReportSiteModeAllAccessible {
+			writeReportError(r.Context(), w, http.StatusBadRequest, "invalid_report", "Team reports require explicit sites")
 			return
 		}
 		next, err := reporting.NextOccurrence(req.Definition.Schedule, time.Now().UTC())
@@ -338,11 +341,15 @@ func (h *handler) handlePreviewReport() http.HandlerFunc {
 			// The concrete personal portfolio is resolved again at send time.
 			siteCount = 0
 		}
+		confirmed, pending, err := h.ctx.Store.ReportPreviewRecipientCounts(r.Context(), userID, current, req.Definition, externalRecipientsAllowed)
+		if err != nil {
+			writeReportError(r.Context(), w, http.StatusInternalServerError, "recipient_check_failed", "Could not check report recipients")
+			return
+		}
 		preview := api.ReportPreview{
 			Subject: subject, Preset: req.Definition.Preset, Schedule: req.Definition.Schedule,
-			SiteCount: siteCount, RecipientCount: len(req.Definition.RecipientUserIDs),
-			PendingRecipientCount: len(req.Definition.ExternalRecipientEmails),
-			PeriodStart:           start, PeriodEnd: end, Suppressed: !shouldSend,
+			SiteCount: siteCount, RecipientCount: confirmed, PendingRecipientCount: pending,
+			PeriodStart: start, PeriodEnd: end, Suppressed: !shouldSend,
 			ScheduledFor: next, Audience: req.Audience,
 			// Browsers cannot resolve cid: images, so previews inline them.
 			Preheader: rendered.Preheader, HTML: rendered.PreviewHTML(), Text: rendered.Text,
@@ -350,38 +357,12 @@ func (h *handler) handlePreviewReport() http.HandlerFunc {
 		if h.ctx.Config != nil {
 			preview.FromName, preview.FromAddress = h.ctx.Config.MailFromName, h.ctx.Config.MailFromAddress
 		}
-		if req.ReportID != nil {
-			if manageable, manageErr := h.ctx.Store.CanManageReport(r.Context(), *req.ReportID, userID); manageErr == nil && manageable {
-				if current, currentErr := h.ctx.Store.GetReportDefinition(r.Context(), *req.ReportID); currentErr == nil {
-					preview.PendingRecipientCount = 0
-					preview.RecipientCount = len(req.Definition.RecipientUserIDs)
-					for _, email := range req.Definition.ExternalRecipientEmails {
-						deliverable := false
-						for _, recipient := range current.Recipients {
-							if recipient.Kind == api.ReportRecipientKindExternal && strings.EqualFold(recipient.Email, email) &&
-								recipient.Status == api.ReportRecipientStatusConfirmed && recipient.OptedOutAt == nil {
-								deliverable = true
-								break
-							}
-						}
-						if deliverable {
-							preview.RecipientCount++
-						} else {
-							preview.PendingRecipientCount++
-						}
-					}
-				}
-			}
-		}
 		shared.WriteJSON(r.Context(), w, http.StatusOK, preview)
 	}
 }
 
 func (h *handler) handleTestSendReport() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if h.reportChangesPaused(w, r) {
-			return
-		}
 		if h.ctx.Mailer == nil {
 			writeReportError(r.Context(), w, http.StatusConflict, "mail_unavailable", "Mail delivery is unavailable")
 			return
@@ -396,14 +377,17 @@ func (h *handler) handleTestSendReport() http.HandlerFunc {
 			http.Error(w, "Not found", http.StatusNotFound)
 			return
 		}
-		report, err := h.ctx.Store.GetReportDefinition(r.Context(), reportID)
+		report, err := h.ctx.Store.GetReportForDelivery(r.Context(), reportID)
 		if err != nil {
 			http.Error(w, "Not found", http.StatusNotFound)
 			return
 		}
-		user, err := h.ctx.Store.GetUserByID(r.Context(), userID)
-		if err != nil || user == nil {
-			http.Error(w, "Internal server error", http.StatusInternalServerError)
+		canReadSites := func() bool {
+			allowed, err := h.ctx.Store.RecipientCanAccessReportSites(r.Context(), report, userID)
+			return err == nil && allowed
+		}
+		if len(report.Sites) > 0 && !canReadSites() {
+			http.Error(w, "Not found", http.StatusNotFound)
 			return
 		}
 		next, err := reporting.NextOccurrence(report.Schedule, time.Now().UTC())
@@ -426,6 +410,15 @@ func (h *handler) handleTestSendReport() http.HandlerFunc {
 		}
 		if !shouldSend || email == nil {
 			writeReportError(r.Context(), w, http.StatusUnprocessableEntity, "empty_report_suppressed", "This report has no content to send")
+			return
+		}
+		user, err := h.ctx.Store.GetUserByID(r.Context(), userID)
+		if err != nil || user == nil {
+			http.Error(w, "Internal server error", http.StatusInternalServerError)
+			return
+		}
+		if allowed, err := h.ctx.Store.CanManageReport(r.Context(), reportID, userID); err != nil || !allowed || !canReadSites() {
+			http.Error(w, "Not found", http.StatusNotFound)
 			return
 		}
 		messageID := fmt.Sprintf("<report-test.%s@hitkeep>", uuid.New())
@@ -472,7 +465,7 @@ func (h *handler) handleListReportRuns() http.HandlerFunc {
 			return
 		}
 		manageable, manageErr := h.ctx.Store.CanManageReport(r.Context(), reportID, userID)
-		if manageErr == nil && !manageable {
+		if manageErr != nil || !manageable {
 			for index := range runs {
 				runs[index].Deliveries = currentReportDeliveries(runs[index].Deliveries, userID)
 			}
@@ -483,9 +476,6 @@ func (h *handler) handleListReportRuns() http.HandlerFunc {
 
 func (h *handler) handleRetryReportRun() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if h.reportChangesPaused(w, r) {
-			return
-		}
 		runID, ok := shared.PathUUID(w, r, "run_id", "Invalid run ID")
 		if !ok {
 			return
@@ -506,6 +496,10 @@ func (h *handler) handleRetryReportRun() http.HandlerFunc {
 			return
 		}
 		if err := h.ctx.Store.RetryReportRun(r.Context(), runID, time.Now().UTC()); err != nil {
+			if errors.Is(err, database.ErrReportNoRetryableDeliveries) {
+				writeReportError(r.Context(), w, http.StatusConflict, "no_retryable_deliveries", "No failed deliveries in this run can be retried")
+				return
+			}
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
@@ -533,7 +527,7 @@ func (h *handler) handleUnsubscribeReport() http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = io.WriteString(w, "<!doctype html><html><body><main><h1>Report unsubscribed</h1><p>You will no longer receive this report. You can resubscribe from HitKeep Reporting.</p></main></body></html>")
+		_, _ = io.WriteString(w, "<!doctype html><html><body><main><h1>Report unsubscribed</h1><p>You will no longer receive this report.</p><p>If the report appears in HitKeep Reporting, you can resubscribe there. If you received an email invitation, ask the report manager for a new invitation and confirm it.</p></main></body></html>")
 	}
 }
 
@@ -566,9 +560,6 @@ func (h *handler) handleConfirmReportRecipient() http.HandlerFunc {
 		case "decline":
 			err = h.ctx.Store.DeclineReportRecipient(r.Context(), token, time.Now().UTC())
 		case "confirm":
-			if h.reportChangesPaused(w, r) {
-				return
-			}
 			err = h.ctx.Store.ConfirmReportRecipient(r.Context(), token, time.Now().UTC())
 		default:
 			writeReportError(r.Context(), w, http.StatusBadRequest, "invalid_request", "Invalid confirmation action")
@@ -595,9 +586,6 @@ func (h *handler) handleConfirmReportRecipient() http.HandlerFunc {
 
 func (h *handler) handleResendReportRecipientConfirmation() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if h.reportChangesPaused(w, r) {
-			return
-		}
 		if h.ctx.Mailer == nil {
 			writeReportError(r.Context(), w, http.StatusConflict, "mail_unavailable", "Mail delivery is unavailable")
 			return
@@ -626,11 +614,20 @@ func (h *handler) handleResendReportRecipientConfirmation() http.HandlerFunc {
 			writeReportError(r.Context(), w, http.StatusForbidden, "plan_upgrade_required", "External report recipients require the Pro plan or higher")
 			return
 		}
-		prepared, err := h.ctx.Store.PrepareReportRecipientConfirmation(
-			r.Context(), reportID, recipientID, h.reportRecipientLocale(r, actorID), time.Now().UTC(), true,
+		var request struct {
+			ExpectedUpdatedAt *time.Time `json:"expected_updated_at"`
+		}
+		if err := json.UnmarshalReadOptionalStrict(http.MaxBytesReader(w, r.Body, 1<<20), &request); err != nil && !errors.Is(err, io.EOF) {
+			writeReportError(r.Context(), w, http.StatusBadRequest, "invalid_request", "Invalid confirmation request")
+			return
+		}
+		prepared, err := h.ctx.Store.PrepareReportRecipientConfirmationIfCurrent(
+			r.Context(), report, recipientID, h.reportRecipientLocale(r, actorID), time.Now().UTC(), true, request.ExpectedUpdatedAt,
 		)
 		if err != nil {
 			switch {
+			case errors.Is(err, database.ErrReportChanged):
+				writeReportChanged(w, r)
 			case errors.Is(err, database.ErrReportConfirmationCooldown):
 				writeReportError(r.Context(), w, http.StatusTooManyRequests, "confirmation_recently_sent", "A confirmation email was sent recently")
 			case errors.Is(err, database.ErrReportConfirmationInvalid):
@@ -641,6 +638,10 @@ func (h *handler) handleResendReportRecipientConfirmation() http.HandlerFunc {
 			return
 		}
 		if err := h.sendPreparedReportConfirmation(r, prepared); err != nil {
+			if errors.Is(err, database.ErrReportChanged) {
+				writeReportChanged(w, r)
+				return
+			}
 			details := mailer.DescribeError(err)
 			shared.LoggerFromContext(r.Context()).Warn("Mail server did not accept report confirmation", "recipient_id", prepared.RecipientID, "error_code", "smtp_send_failed", "error_stage", details.Stage, "error_kind", details.Kind, "error_message", details.Message, "smtp_code", details.SMTPCode)
 			writeReportError(r.Context(), w, http.StatusBadGateway, "smtp_send_failed", "Mail server did not accept the confirmation email")
@@ -669,7 +670,7 @@ func (h *handler) sendUnsentReportConfirmations(r *http.Request, reportID uuid.U
 			shared.LoggerFromContext(r.Context()).Warn("Failed to prepare report confirmation", "report_id", reportID, "recipient_id", recipientID, "error_code", "confirmation_prepare_failed")
 			continue
 		}
-		if err := h.sendPreparedReportConfirmation(r, prepared); err != nil {
+		if err := h.sendPreparedReportConfirmation(r, prepared); err != nil && !errors.Is(err, database.ErrReportChanged) {
 			details := mailer.DescribeError(err)
 			shared.LoggerFromContext(r.Context()).Warn("Mail server did not accept report confirmation", "recipient_id", prepared.RecipientID, "error_code", "smtp_send_failed", "error_stage", details.Stage, "error_kind", details.Kind, "error_message", details.Message, "smtp_code", details.SMTPCode)
 		}
@@ -682,18 +683,22 @@ func (h *handler) sendPreparedReportConfirmation(r *http.Request, prepared *data
 	}
 	link := appurl.Path(h.ctx.Config.PublicURL, "/report-confirmation") + "?token=" + url.QueryEscape(prepared.Token)
 	email := mailables.NewReportRecipientConfirmation(link, prepared.Locale, prepared.Metadata)
-	if err := h.ctx.Mailer.Send(prepared.Email, email); err != nil {
-		_ = h.ctx.Store.RecordReportConfirmationSendResult(r.Context(), prepared.RecipientID, "smtp_send_failed", time.Now().UTC())
+	// The link may have been revoked while the invitation was prepared.
+	if _, err := h.ctx.Store.GetReportConfirmationAuditTarget(r.Context(), prepared.Token); err != nil {
+		if errors.Is(err, database.ErrReportConfirmationInvalid) {
+			return database.ErrReportChanged
+		}
 		return err
 	}
-	return h.ctx.Store.RecordReportConfirmationSendResult(r.Context(), prepared.RecipientID, "", time.Now().UTC())
+	if err := h.ctx.Mailer.Send(prepared.Email, email); err != nil {
+		_ = h.ctx.Store.RecordReportConfirmationSendResult(r.Context(), prepared, "smtp_send_failed", time.Now().UTC())
+		return err
+	}
+	return h.ctx.Store.RecordReportConfirmationSendResult(r.Context(), prepared, "", time.Now().UTC())
 }
 
 func (h *handler) handleResubscribeReport() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if h.reportChangesPaused(w, r) {
-			return
-		}
 		reportID, ok := reportIDFromPath(w, r)
 		if !ok {
 			return
@@ -739,57 +744,9 @@ func reportIDFromPath(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) 
 	return shared.PathUUID(w, r, "report_id", "Invalid report ID")
 }
 
-func mergeReportPatch(current *api.ReportDefinition, patch api.UpdateReportRequest) api.CreateReportRequest {
-	req := api.CreateReportRequest{
-		Name: current.Name, Scope: current.Scope, TenantID: current.TenantID,
-		Preset: current.Preset, SiteMode: current.SiteMode, Schedule: current.Schedule, Status: current.Status,
-	}
-	for _, site := range current.Sites {
-		req.SiteIDs = append(req.SiteIDs, site.ID)
-	}
-	for _, recipient := range current.Recipients {
-		if recipient.UserID != nil && recipient.OptedOutAt == nil {
-			req.RecipientUserIDs = append(req.RecipientUserIDs, *recipient.UserID)
-		}
-		if recipient.Kind == api.ReportRecipientKindExternal {
-			req.ExternalRecipientEmails = append(req.ExternalRecipientEmails, recipient.Email)
-		}
-	}
-	if patch.Name != nil {
-		req.Name = *patch.Name
-	}
-	if patch.Preset != nil {
-		req.Preset = *patch.Preset
-	}
-	if patch.SiteMode != nil {
-		req.SiteMode = *patch.SiteMode
-	}
-	if patch.SiteIDs != nil {
-		req.SiteIDs = *patch.SiteIDs
-	}
-	if patch.RecipientUserIDs != nil {
-		req.RecipientUserIDs = *patch.RecipientUserIDs
-	}
-	if patch.ExternalRecipientEmails != nil {
-		req.ExternalRecipientEmails = *patch.ExternalRecipientEmails
-	}
-	if patch.Schedule != nil {
-		req.Schedule = *patch.Schedule
-	}
-	if patch.Status != nil {
-		req.Status = *patch.Status
-	}
-	return req
-}
-
 func reportUpdatePreservesExistingExternalScope(current *api.ReportDefinition, next api.CreateReportRequest) bool {
-	if current == nil || current.Preset != next.Preset || current.Schedule.Frequency != next.Schedule.Frequency || len(current.Sites) != len(next.SiteIDs) {
+	if current == nil || database.ReportConsentScopeChanged(current, next) {
 		return false
-	}
-	for _, site := range current.Sites {
-		if !slices.Contains(next.SiteIDs, site.ID) {
-			return false
-		}
 	}
 	currentEmails := make([]string, 0, len(current.Recipients))
 	for _, recipient := range current.Recipients {
@@ -809,7 +766,7 @@ var errReportForbidden = errors.New("report forbidden")
 var errReportInvalidRecipient = errors.New("invalid report recipient")
 var errReportPlanUpgradeRequired = errors.New("report plan upgrade required")
 
-func (h *handler) canonicalizeReportRecipients(r *http.Request, req api.CreateReportRequest) (api.CreateReportRequest, error) {
+func (h *handler) canonicalizeReportRecipients(r *http.Request, req api.CreateReportRequest, current *api.ReportDefinition) (api.CreateReportRequest, error) {
 	if req.Scope != api.ReportScopeTeam || req.TenantID == nil {
 		return req, nil
 	}
@@ -836,6 +793,24 @@ func (h *handler) canonicalizeReportRecipients(r *http.Request, req api.CreateRe
 		}
 	}
 	req.RecipientUserIDs = uniqueReportUserIDs(req.RecipientUserIDs)
+	// Keep a declined invitation on its original row until the recipient
+	// confirms again, whether the editor supplied their address or team ID.
+	if current != nil {
+		for _, recipient := range current.Recipients {
+			if recipient.Kind != api.ReportRecipientKindExternal || recipient.OptedOutAt == nil {
+				continue
+			}
+			email := strings.ToLower(strings.TrimSpace(recipient.Email))
+			memberID, ok := memberByEmail[email]
+			if !ok {
+				continue
+			}
+			if i := slices.Index(req.RecipientUserIDs, memberID); i >= 0 {
+				req.RecipientUserIDs = slices.Delete(req.RecipientUserIDs, i, i+1)
+				external = append(external, email)
+			}
+		}
+	}
 	req.ExternalRecipientEmails = external
 	return req, nil
 }
@@ -850,39 +825,44 @@ func uniqueReportUserIDs(values []uuid.UUID) []uuid.UUID {
 	return result
 }
 
-func (h *handler) authorizeReportRequest(r *http.Request, actorID uuid.UUID, req api.CreateReportRequest) error {
+// A manager may retain existing addresses after a downgrade. The return
+// value separately controls whether those recipients can receive mail.
+func (h *handler) authorizeReportRequest(r *http.Request, actorID uuid.UUID, req api.CreateReportRequest, current *api.ReportDefinition) (bool, error) {
+	if current != nil && (current.Scope != req.Scope || current.TenantID != nil && (req.TenantID == nil || *req.TenantID != *current.TenantID)) {
+		return false, errReportForbidden
+	}
 	if req.TenantID != nil && database.TeamSSOBlocked(r.Context(), *req.TenantID) ||
 		req.SiteMode == api.ReportSiteModeAllAccessible && database.DashboardNeedsSSO(r.Context()) {
-		return errReportForbidden
+		return false, errReportForbidden
 	}
 	if req.Scope == api.ReportScopePersonal {
 		if len(req.ExternalRecipientEmails) > 0 {
-			return errReportInvalidRecipient
+			return false, errReportInvalidRecipient
 		}
 		for _, siteID := range req.SiteIDs {
 			allowed, err := h.ctx.Store.CanAccessSiteForReports(r.Context(), actorID, siteID)
 			if err != nil || !allowed {
-				return errReportForbidden
+				return false, errReportForbidden
 			}
 		}
-		return nil
+		return false, nil
 	}
 	if req.Scope != api.ReportScopeTeam || req.TenantID == nil {
-		return errors.New("invalid report scope")
+		return false, errors.New("invalid report scope")
 	}
 	if len(req.ExternalRecipientEmails) > database.MaxExternalReportRecipients {
-		return errReportInvalidRecipient
+		return false, errReportInvalidRecipient
 	}
 	for _, raw := range req.ExternalRecipientEmails {
 		email := strings.ToLower(strings.TrimSpace(raw))
 		parsed, err := mail.ParseAddress(email)
 		if err != nil || !strings.EqualFold(parsed.Address, email) {
-			return errReportInvalidRecipient
+			return false, errReportInvalidRecipient
 		}
 	}
 	members, err := h.ctx.Store.ListTeamMembers(r.Context(), *req.TenantID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	memberIDs := make(map[uuid.UUID]api.TeamMember, len(members))
 	for _, member := range members {
@@ -890,33 +870,34 @@ func (h *handler) authorizeReportRequest(r *http.Request, actorID uuid.UUID, req
 	}
 	actor, found := memberIDs[actorID]
 	if !found || !canManageTeam(actor.Role) {
-		return errReportForbidden
+		return false, errReportForbidden
 	}
-	if len(req.ExternalRecipientEmails) > 0 && !h.ctx.Limits().AllowsExternalReportRecipients(r.Context(), actorID, *req.TenantID) {
-		return errReportPlanUpgradeRequired
+	externalAllowed := len(req.ExternalRecipientEmails) > 0 && h.ctx.Limits().AllowsExternalReportRecipients(r.Context(), actorID, *req.TenantID)
+	if len(req.ExternalRecipientEmails) > 0 && !externalAllowed && !reportUpdatePreservesExistingExternalScope(current, req) {
+		return false, errReportPlanUpgradeRequired
 	}
 	for _, siteID := range req.SiteIDs {
 		tenantID, err := h.ctx.Store.GetSiteTenantID(r.Context(), siteID)
 		if err != nil || tenantID != *req.TenantID {
-			return errReportForbidden
+			return false, errReportForbidden
 		}
 		allowed, err := h.ctx.Store.CanAccessSiteForReports(r.Context(), actorID, siteID)
 		if err != nil || !allowed {
-			return errReportForbidden
+			return false, errReportForbidden
 		}
 	}
 	for _, recipientID := range req.RecipientUserIDs {
 		if _, ok := memberIDs[recipientID]; !ok {
-			return errReportInvalidRecipient
+			return false, errReportInvalidRecipient
 		}
 		for _, siteID := range req.SiteIDs {
 			allowed, err := h.ctx.Store.CanAccessSiteForReports(r.Context(), recipientID, siteID)
 			if err != nil || !allowed {
-				return errReportInvalidRecipient
+				return false, errReportInvalidRecipient
 			}
 		}
 	}
-	return nil
+	return externalAllowed, nil
 }
 
 func writeReportAuthorizationError(ctx context.Context, w http.ResponseWriter, err error) {

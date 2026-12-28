@@ -80,14 +80,8 @@ func removeUserTenantScopedSiteAccessTx(ctx context.Context, tx *sql.Tx, tenantI
 	`, userID, tenantID); err != nil {
 		return fmt.Errorf("could not remove tenant-scoped report deliveries: %w", err)
 	}
-	upgraded, err := reportStorageUpgraded(ctx, tx)
-	if err != nil {
-		return err
-	}
-	if upgraded {
-		if _, err := tx.ExecContext(ctx, preserveRemovedReportOptOuts+` AND rr.tenant_id = ? AND rr.user_id = ?`, nil, tenantID, userID); err != nil {
-			return fmt.Errorf("could not retain report opt-outs: %w", err)
-		}
+	if _, err := tx.ExecContext(ctx, preserveRemovedReportOptOuts+` AND rr.tenant_id = ? AND rr.user_id = ?`, nil, tenantID, userID); err != nil {
+		return fmt.Errorf("could not retain report opt-outs: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `
 		DELETE FROM report_recipients

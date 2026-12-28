@@ -1,6 +1,6 @@
 const { test, expect } = require("playwright/test");
 const { login } = require("./support/auth");
-const { startSmtpCapture } = require("./support/smtp");
+const { inviteLinkFromMessage, startSmtpCapture } = require("./support/smtp");
 
 test("reporting creates a browser-timezone schedule and supports its delivery controls", async ({ page }) => {
     const smtp = await startSmtpCapture();
@@ -49,8 +49,9 @@ test("reporting creates a browser-timezone schedule and supports its delivery co
         await expect(statusIndicator).toHaveAttribute("aria-label", "Active");
 
         await runReportRowAction(page, row, "History");
-        await expect(page.getByRole("dialog", { name: "Delivery history" }).getByText("No scheduled runs yet.")).toBeVisible();
+        await expect(page.getByRole("dialog", { name: "Delivery history · " + name }).getByText("No scheduled runs yet.")).toBeVisible();
         await page.keyboard.press("Escape");
+        await expect(row.locator("app-table-row-actions button")).toBeFocused();
 
         const reportID = await row.getAttribute("data-row-key");
         await page.goto(`/settings/reports?report=${reportID}`);
@@ -93,7 +94,7 @@ test("reporting warns when SMTP is unavailable and allows draft-only creation", 
     await expect(save).toBeDisabled();
 });
 
-test("team reporting validates and tracks a pending external recipient", async ({ page }) => {
+test("team reporting preserves a declined invitation through removal and re-addition", async ({ page }) => {
     const smtp = await startSmtpCapture();
     try {
         const suffix = Date.now();
@@ -129,9 +130,43 @@ test("team reporting validates and tracks a pending external recipient", async (
         const externalRecipient = row.locator(".report-recipient", { hasText: externalEmail });
         await expect(externalRecipient.getByTestId("report-recipient-status-indicator")).toHaveAttribute("aria-label", "Pending confirmation");
 
+        const invitation = await smtp.waitForMessage((message) => message.includes(externalEmail));
+        // A stale list can still show a pending invitation after a recipient declines in another tab.
+        await runReportRowAction(page, row, "Duplicate");
+        await expect(editor).toBeVisible();
+        await expect(editor.locator(".external-recipient-chip")).toHaveCount(0);
+        await expect(editor.getByRole("button", { name: /Save$/ })).toBeDisabled();
+        await editor.getByRole("button", { name: "Cancel" }).click();
+        await expect(editor).toBeHidden();
+        expect(smtp.messages.filter((message) => message.includes(externalEmail))).toHaveLength(1);
+        const link = new URL(inviteLinkFromMessage(invitation));
+        expect(link.pathname).toBe("/report-confirmation");
+        await page.goto(link.pathname + link.search);
+        await page.getByRole("button", { name: "Decline", exact: true }).click();
+        await expect(page.getByText("Report delivery declined", { exact: true })).toBeVisible();
+
+        await page.goto("/settings/reports");
+        const state = externalRecipient.getByTestId("report-recipient-status-indicator");
+        await expect(state).toHaveAttribute("aria-label", "Opted out");
         await runReportRowAction(page, row, `Remove · ${externalEmail}`);
         await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
         await expect(row).not.toContainText(externalEmail);
+
+        await runReportRowAction(page, row, "Edit");
+        const edit = page.getByRole("dialog", { name: "Edit report" });
+        await edit.getByTestId("report-external-recipient").fill(externalEmail);
+        await edit.getByTestId("report-external-recipient").press("Enter");
+        await expect(edit.locator(".external-recipient-chip", { hasText: externalEmail })).toBeVisible();
+        await edit.getByRole("button", { name: /Save$/ }).click();
+        await expect(state).toHaveAttribute("aria-label", "Opted out");
+        expect(smtp.messages.filter((message) => message.includes(externalEmail))).toHaveLength(1);
+
+        await runReportRowAction(page, row, "Duplicate");
+        await expect(editor).toBeVisible();
+        await expect(editor.locator(".external-recipient-chip")).toHaveCount(0);
+        await expect(editor.locator(":focus")).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(editor).toBeHidden();
 
         await runReportRowAction(page, row, "Delete");
         await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();

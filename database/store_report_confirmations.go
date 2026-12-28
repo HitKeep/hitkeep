@@ -109,24 +109,68 @@ func (s *Store) PrepareReportRecipientConfirmation(
 	force bool,
 ) (*PreparedReportConfirmation, error) {
 	report, err := s.GetReportDefinition(ctx, reportID)
-	if err != nil || report.Scope != api.ReportScopeTeam || report.TenantID == nil {
+	if err != nil {
+		return nil, ErrReportConfirmationInvalid
+	}
+	return s.PrepareReportRecipientConfirmationIfCurrent(ctx, report, recipientID, locale, now, force, nil)
+}
+
+// PrepareReportRecipientConfirmationIfCurrent keeps the revision checked before
+// plan authorization through the token rotation, including a deliberate reinvite.
+func (s *Store) PrepareReportRecipientConfirmationIfCurrent(
+	ctx context.Context,
+	report *api.ReportDefinition,
+	recipientID uuid.UUID,
+	locale string,
+	now time.Time,
+	force bool,
+	expectedUpdatedAt *time.Time,
+) (*PreparedReportConfirmation, error) {
+	if report == nil || report.Scope != api.ReportScopeTeam || report.TenantID == nil {
 		return nil, ErrReportConfirmationInvalid
 	}
 
+	if expectedUpdatedAt != nil && !expectedUpdatedAt.Equal(report.UpdatedAt) {
+		return nil, ErrReportChanged
+	}
+
+	var pending bool
 	var email, storedLocale string
 	var recipientConsentVersion int
 	var sentAt, confirmedAt, optedOutAt sql.NullTime
-	err = s.db.QueryRowContext(ctx, `
-		SELECT external_email, COALESCE(external_locale, 'en'), consent_version,
-		       confirmation_sent_at, confirmed_at, opted_out_at
-		FROM report_recipients
-		WHERE id = ? AND report_id = ? AND external_email IS NOT NULL
-	`, recipientID, reportID).Scan(&email, &storedLocale, &recipientConsentVersion, &sentAt, &confirmedAt, &optedOutAt)
+	var recipientRevision, reportRevision time.Time
+	err := s.db.QueryRowContext(ctx, `
+		SELECT rr.external_email, COALESCE(rr.external_locale, 'en'), rr.consent_version,
+		       rr.confirmation_sent_at, rr.confirmed_at, rr.opted_out_at, rr.updated_at, rd.updated_at,
+		       rr.confirmation_token_hash IS NOT NULL
+		FROM report_recipients rr JOIN report_definitions rd ON rd.id = rr.report_id
+		WHERE rr.id = ? AND rr.report_id = ? AND rr.external_email IS NOT NULL
+	`, recipientID, report.ID).Scan(&email, &storedLocale, &recipientConsentVersion, &sentAt, &confirmedAt, &optedOutAt, &recipientRevision, &reportRevision, &pending)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrReportConfirmationInvalid
 	}
 	if err != nil {
 		return nil, err
+	}
+	if !reportRevision.Equal(report.UpdatedAt) {
+		return nil, ErrReportChanged
+	}
+	// The compatibility release revokes invitations without advancing the
+	// report revision. Invalidate that snapshot once on a guarded resend.
+	// A pending reinvitation can have a newer mail result, not a new opt-out.
+	if expectedUpdatedAt != nil && optedOutAt.Valid && !pending && recipientRevision.After(reportRevision) {
+		err := s.Exec(ctx, `
+			UPDATE report_definitions SET updated_at = ?
+			WHERE id = ? AND updated_at = ? AND EXISTS (
+				SELECT 1 FROM report_recipients
+				WHERE id = ? AND report_id = ? AND updated_at = ?
+				  AND opted_out_at IS NOT NULL AND confirmation_token_hash IS NULL
+			)
+		`, recipientRevision, report.ID, reportRevision, recipientID, report.ID, recipientRevision)
+		if err != nil && !IsDuckDBTransactionConflict(err) {
+			return nil, err
+		}
+		return nil, ErrReportChanged
 	}
 	if confirmedAt.Valid && !optedOutAt.Valid && recipientConsentVersion == report.ConsentVersion {
 		return nil, ErrReportConfirmationInvalid
@@ -155,14 +199,24 @@ func (s *Store) PrepareReportRecipientConfirmation(
 		SET external_locale = ?, consent_version = ?, confirmation_token_hash = ?,
 		    confirmation_expires_at = ?, confirmation_sent_at = ?,
 		    confirmation_error_code = NULL, confirmed_at = NULL, updated_at = ?
-		WHERE id = ? AND report_id = ? AND external_email IS NOT NULL
+		WHERE id = ? AND report_id = ? AND external_email = ? AND updated_at = ?
+		  AND (confirmation_sent_at IS NULL OR confirmation_sent_at <= ?)
+		  AND report_id IN (SELECT id FROM report_definitions WHERE updated_at = ? AND consent_version = ?)
 	`, locale, report.ConsentVersion, reporting.ConfirmationTokenHash(token), expiresAt,
-		now.UTC(), now.UTC(), recipientID, reportID)
+		now.UTC(), now.UTC(), recipientID, report.ID, email, recipientRevision,
+		now.UTC().Add(-ReportConfirmationCooldown), report.UpdatedAt, report.ConsentVersion)
+	if IsDuckDBTransactionConflict(err) {
+		return nil, ErrReportChanged
+	}
 	if err != nil {
 		return nil, err
 	}
-	if count, err := result.RowsAffected(); err != nil || count == 0 {
-		return nil, ErrReportConfirmationInvalid
+	count, err := result.RowsAffected()
+	if err != nil {
+		return nil, err
+	}
+	if count == 0 {
+		return nil, ErrReportChanged
 	}
 
 	team, err := s.GetTenant(ctx, *report.TenantID)
@@ -185,7 +239,7 @@ func (s *Store) PrepareReportRecipientConfirmation(
 	}, nil
 }
 
-func (s *Store) RecordReportConfirmationSendResult(ctx context.Context, recipientID uuid.UUID, safeErrorCode string, now time.Time) error {
+func (s *Store) RecordReportConfirmationSendResult(ctx context.Context, prepared *PreparedReportConfirmation, safeErrorCode string, now time.Time) error {
 	var value any
 	if strings.TrimSpace(safeErrorCode) != "" {
 		value = strings.TrimSpace(safeErrorCode)
@@ -193,8 +247,8 @@ func (s *Store) RecordReportConfirmationSendResult(ctx context.Context, recipien
 	return s.Exec(ctx, `
 		UPDATE report_recipients
 		SET confirmation_error_code = ?, updated_at = ?
-		WHERE id = ? AND external_email IS NOT NULL
-	`, value, now.UTC(), recipientID)
+		WHERE id = ? AND confirmation_token_hash = ? AND external_email IS NOT NULL
+	`, value, now.UTC(), prepared.RecipientID, reporting.ConfirmationTokenHash(prepared.Token))
 }
 
 func (s *Store) GetReportRecipientConfirmation(ctx context.Context, token string, now time.Time) (*api.ReportRecipientConfirmation, error) {
@@ -238,11 +292,34 @@ func (s *Store) GetReportRecipientConfirmation(ctx context.Context, token string
 	}, nil
 }
 
+// Commit the choice and the editor revision together. A stale draft must
+// not remove or reinvite someone whose decision the editor has not seen.
+func (s *Store) recordReportDecision(ctx context.Context, missing error, query string, args ...any) error {
+	return retryDuckDBConflict(ctx, func() error {
+		return s.Transact(ctx, func(tx *sql.Tx) error {
+			var reportID uuid.UUID
+			err := tx.QueryRowContext(ctx, query+" RETURNING report_id", args...).Scan(&reportID)
+			if errors.Is(err, sql.ErrNoRows) {
+				return missing
+			}
+			if err != nil {
+				return err
+			}
+			_, err = tx.ExecContext(ctx, `
+				UPDATE report_definitions
+				SET updated_at = greatest(updated_at + INTERVAL 1 MICROSECOND, ?)
+				WHERE id = ?
+			`, time.Now().UTC(), reportID)
+			return err
+		})
+	})
+}
+
 func (s *Store) ConfirmReportRecipient(ctx context.Context, token string, now time.Time) error {
 	if _, err := s.GetReportRecipientConfirmation(ctx, token, now); err != nil {
 		return err
 	}
-	result, err := s.db.ExecContext(ctx, `
+	return s.recordReportDecision(ctx, ErrReportConfirmationInvalid, `
 		UPDATE report_recipients
 		SET confirmed_at = ?, opted_out_at = NULL, confirmation_token_hash = NULL,
 		    confirmation_expires_at = NULL, confirmation_error_code = NULL, updated_at = ?
@@ -255,20 +332,13 @@ func (s *Store) ConfirmReportRecipient(ctx context.Context, token string, now ti
 		      WHERE rd.id = report_recipients.report_id
 		  )
 	`, now.UTC(), now.UTC(), reporting.ConfirmationTokenHash(token), now.UTC())
-	if err != nil {
-		return err
-	}
-	if count, err := result.RowsAffected(); err != nil || count == 0 {
-		return ErrReportConfirmationInvalid
-	}
-	return nil
 }
 
 func (s *Store) DeclineReportRecipient(ctx context.Context, token string, now time.Time) error {
 	if _, err := s.GetReportRecipientConfirmation(ctx, token, now); err != nil {
 		return err
 	}
-	result, err := s.db.ExecContext(ctx, `
+	return s.recordReportDecision(ctx, ErrReportConfirmationInvalid, `
 		UPDATE report_recipients
 		SET opted_out_at = ?, confirmed_at = NULL, confirmation_token_hash = NULL,
 		    confirmation_expires_at = NULL, confirmation_error_code = NULL, updated_at = ?
@@ -276,11 +346,4 @@ func (s *Store) DeclineReportRecipient(ctx context.Context, token string, now ti
 		  AND confirmation_expires_at > ?
 		  AND external_email IS NOT NULL
 	`, now.UTC(), now.UTC(), reporting.ConfirmationTokenHash(token), now.UTC())
-	if err != nil {
-		return err
-	}
-	if count, err := result.RowsAffected(); err != nil || count == 0 {
-		return ErrReportConfirmationInvalid
-	}
-	return nil
 }

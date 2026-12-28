@@ -27,7 +27,9 @@
         <app-table
             [value]="reportTableRows()"
             [columns]="reportColumns"
-            stateKey="reports"
+            [searchFields]="['preset', 'scope', 'sites', 'status', 'nextRun', 'lastOutcome']"
+            stateKey="scheduled-reports"
+            exportFilename="reports"
             ariaLabelKey="nav.emailReports"
             dataKey="report.id"
             [loading]="isLoading()"
@@ -84,7 +86,7 @@
             <ng-template appTableCell="schedule" let-row>
                 <div class="report-stacked-cell"><span>{{ cadenceLabel(row.report) }} · {{ row.report.schedule.local_time }}</span><span>{{ row.report.schedule.timezone }}</span></div>
             </ng-template>
-            <ng-template appTableCell="nextRun" let-row>{{ formatDate(row.report.next_run_at) }}</ng-template>
+            <ng-template appTableCell="nextRunAt" let-row>{{ row.nextRun }}</ng-template>
             <ng-template appTableCell="lastOutcome" let-row>
                 <i
                     [class]="lastOutcomeIconClass(row.report.last_outcome?.status)"
@@ -134,7 +136,7 @@
                         </div>
                         <div>
                             <dt>{{ "settings.reports.nextRun" | transloco }}</dt>
-                            <dd>{{ formatDate(row.report.next_run_at) }}</dd>
+                            <dd>{{ row.nextRun }}</dd>
                         </div>
                         <div>
                             <dt>{{ "settings.reports.lastOutcome" | transloco }}</dt>
@@ -188,7 +190,7 @@
             <div class="step-number">2</div>
             <div class="step-content">
                 <h3>{{ "settings.reports.editor.sitesStep" | transloco }}</h3>
-                @if (draft().preset === 'portfolio_digest') {
+                @if (draft().preset === 'portfolio_digest' && draft().scope === 'personal') {
                 <label for="report-site-mode">{{ "settings.reports.sites.label" | transloco }}</label>
                 <p-select
                     inputId="report-site-mode"
@@ -198,6 +200,14 @@
                     appendTo="body"
                 />
                 } @if (draft().site_mode === 'selected') {
+                @if (otherTeamName(); as name) {
+                <p data-testid="report-sites-team">{{ "settings.reports.scope.team" | transloco }} · {{ name }}</p>
+                } @if (siteDirectory.isLoading()) {
+                <div class="member-loading" aria-busy="true"><p-skeleton width="12rem" height="0.75rem" /></div>
+                } @else if (otherTeamID() && !sites().length) {
+                <p-message severity="error" variant="simple" size="small">{{ "nav.paletteDirectoryError" | transloco }}</p-message>
+                <p-button data-testid="report-sites-retry" type="button" severity="secondary" size="small" [label]="'common.actions.retry' | transloco" (onClick)="siteDirectory.reload()" />
+                } @else {
                 <label for="report-sites">{{ "settings.reports.sites.label" | transloco }}</label>
                 @if (draft().preset === 'portfolio_digest') {
                 <p-multiselect
@@ -237,7 +247,7 @@
                     <ng-template pTemplate="selectedItem" let-site><app-site-select-option [site]="site" [selected]="true" /></ng-template>
                     <ng-template pTemplate="item" let-site><app-site-select-option [site]="site" /></ng-template>
                 </p-select>
-                } }
+                } } }
             </div>
         </section>
 
@@ -250,6 +260,7 @@
                 <p-select
                     inputId="report-scope"
                     data-testid="report-scope"
+                    [disabled]="editingReportID() !== null"
                     [options]="[{ label: ('settings.reports.scope.personal' | transloco), value: 'personal' }, { label: ('settings.reports.scope.team' | transloco), value: 'team' }]"
                     [ngModel]="draft().scope"
                     (ngModelChange)="setScope($event)"
@@ -282,13 +293,16 @@
                 <p-message severity="info" data-testid="external-recipient-pro-nudge">
                     <span>
                         {{ "settings.reports.recipients.proNudge" | transloco }}
+                        @if (!otherTeamID()) {
                         <a routerLink="/admin/team/overview" class="font-semibold text-primary underline">{{ "settings.reports.recipients.upgradeToPro" | transloco }}</a>
+                        }
                     </span>
                 </p-message>
                 } @else {
                 <div class="external-recipient-input">
                     <input
                         id="report-external-recipient"
+                        aria-describedby="report-external-hint"
                         data-testid="report-external-recipient"
                         pInputText
                         type="email"
@@ -303,7 +317,7 @@
                     />
                     <p-button [label]="'settings.reports.recipients.add' | transloco" icon="pi pi-plus" [outlined]="true" (onClick)="addExternalRecipient()" />
                 </div>
-                <p class="field-hint">{{ "settings.reports.recipients.externalHint" | transloco }}</p>
+                <p id="report-external-hint" class="field-hint">{{ "settings.reports.recipients.externalHint" | transloco }}</p>
                 } @if (externalEmailError()) { <p-message severity="error" variant="simple" size="small">{{ externalEmailError() }}</p-message> } @if (draft().external_recipient_emails.length) {
                 <div class="external-recipient-chips">
                     @for (email of draft().external_recipient_emails; track email) {
@@ -396,8 +410,15 @@
             <div class="step-number">5</div>
             <div class="step-content">
                 <h3>{{ "settings.reports.editor.previewStep" | transloco }}</h3>
+                @if (externalEditBlocked()) {
+                <p-message severity="warn" role="status" data-testid="report-email-preview-restricted">{{ "settings.reports.emailPreview.restricted" | transloco }}</p-message>
+                } @else { @if (externalRecipientsLocked() && hasExternalRecipients()) {
+                <p class="field-hint" role="status">{{ "settings.reports.emailPreview.deliveryPaused" | transloco }}</p>
+                } @else if (externalScopeChanged()) {
+                <p class="field-hint" role="status">{{ "settings.reports.emailPreview.reconfirm" | transloco }}</p>
+                } @else {
                 <p class="field-hint">{{ "settings.reports.emailPreview.hint" | transloco }}</p>
-                @if (!formValid()) {
+                } @if (!formValid()) {
                 <p class="field-hint" data-testid="report-email-preview-incomplete">{{ "settings.reports.emailPreview.incomplete" | transloco }}</p>
                 }
                 <app-report-email-preview
@@ -409,6 +430,7 @@
                     (audienceChange)="previewAudience.set($event)"
                     (refresh)="previewReport()"
                 />
+                }
             </div>
         </section>
 
@@ -419,17 +441,20 @@
 </app-crud-dialog>
 
 <app-dialog-shell
-    [title]="'settings.reports.history.title' | transloco"
+    [title]="('settings.reports.history.title' | transloco) + ' · ' + (historyReport()?.name ?? '')"
     [visible]="historyVisible()"
     (visibleChange)="onHistoryVisibleChange($event)"
+    (closed)="restoreHistoryFocus()"
     [secondaryLabel]="'common.actions.close' | transloco"
     [showPrimary]="false"
-    [busy]="historyActionID() !== null"
     width="48rem"
 >
     @if (historyFeedback(); as feedback) {
-    <p-message [severity]="feedback.severity" styleClass="w-full mb-4" [attr.role]="feedback.severity === 'error' ? 'alert' : 'status'" data-testid="report-history-feedback"> {{ feedback.key | transloco }} </p-message>
+    <p-message [severity]="feedback.severity" styleClass="w-full mb-4" [attr.role]="feedback.severity === 'error' ? 'alert' : 'status'" data-testid="report-history-feedback">
+        <span class="sr-only">{{ historyReport()?.name }} · </span>{{ feedback.key | transloco }}
+    </p-message>
     } @if (historyLoading()) {
+    <span role="status" class="sr-only">{{ 'settings.reports.history.loading' | transloco: { name: historyReport()?.name } }}</span>
     <div class="history-skeleton" data-testid="report-history-loading" aria-busy="true">
         @for (item of [1, 2, 3]; track item) {
         <div><p-skeleton width="11rem" height="0.9rem" /><p-skeleton width="17rem" height="0.7rem" /></div>
@@ -445,18 +470,28 @@
         <div class="history-row">
             <div><strong>{{ formatDate(run.scheduled_for) }}</strong><span>{{ formatDate(run.period_start) }} – {{ formatDate(run.period_end) }}</span></div>
             <p-tag [value]="('settings.reports.runStatus.' + run.status) | transloco" [severity]="statusSeverity(run.status)" />
-            <span>{{ run.deliveries.length }} {{ "settings.reports.history.deliveries" | transloco }}</span>
-            @if (run.status === 'failed' || run.status === 'partial') {
-            <p-button [label]="'settings.reports.actions.retry' | transloco" icon="pi pi-refresh" [text]="true" size="small" [loading]="historyActionID() === run.id" [disabled]="!mailAvailable()" (onClick)="retry(run)" />
+            <span>{{ run.deliveries.length }} {{ (run.deliveries.length === 1 ? "settings.reports.history.delivery" : "settings.reports.history.deliveries") | transloco }}</span>
+            @if (canRetry(run)) {
+            <p-button
+                [label]="'settings.reports.actions.retry' | transloco"
+                [ariaLabel]="('settings.reports.actions.retry' | transloco) + ' · ' + formatDate(run.scheduled_for)"
+                icon="pi pi-refresh"
+                [text]="true"
+                size="small"
+                [loading]="historyActionID() === run.id"
+                [disabled]="!mailAvailable() || historyActionID() !== null"
+                (onClick)="retry(run)"
+            />
             } @if (run.deliveries.length) {
             <div class="history-deliveries">
                 @for (delivery of run.deliveries; track delivery.id) {
                 <div class="history-delivery">
                     <span>{{ deliveryRecipientLabel(delivery) }}</span>
                     <p-tag [value]="('settings.reports.runStatus.' + delivery.status) | transloco" [severity]="statusSeverity(delivery.status)" />
-                    <span>{{ delivery.attempt_count }} {{ "settings.reports.history.attempts" | transloco }}</span>
+                    <span>{{ delivery.attempt_count }} {{ (delivery.attempt_count === 1 ? "settings.reports.history.attempt" : "settings.reports.history.attempts") | transloco }}</span>
                     @if (delivery.smtp_accepted_at) { <span>{{ "settings.reports.history.acceptedAt" | transloco }} {{ formatDate(delivery.smtp_accepted_at) }}</span> } @else if (delivery.next_attempt_at) {
-                    <span>{{ "settings.reports.history.retryAt" | transloco }} {{ formatDate(delivery.next_attempt_at) }}</span> }
+                    <span>{{ "settings.reports.history.retryAt" | transloco }} {{ formatDate(delivery.next_attempt_at) }}</span> } @else if (delivery.status === 'skipped' && delivery.safe_error_code === 'report_period_changed') {
+                    <span>{{ "settings.reports.history.periodChanged" | transloco }}</span> }
                 </div>
                 }
             </div>

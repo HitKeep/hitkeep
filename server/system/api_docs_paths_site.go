@@ -74,6 +74,23 @@ func eventExportOperations() map[string]any {
 }
 
 func openAPIV1AdminSitePaths() map[string]any {
+	reportError := func(description string, codes ...string) map[string]any {
+		return jsonSchemaResp(description, map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"code":    map[string]any{"type": "string", "enum": codes},
+				"message": map[string]any{"type": "string"},
+			},
+			"required": []string{"code", "message"},
+		})
+	}
+	resendBody := jsonBody(map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"expected_updated_at": map[string]any{"type": "string", "format": "date-time", "description": "Pass the original report updated_at timestamp with its full precision. A different revision returns 409 report_changed without sending an invitation."},
+		},
+	})
+	resendBody["required"] = false
 	return map[string]any{
 		"/api/admin/system": map[string]any{
 			"get": op([]string{"Admin"}, "Get system overview", "Returns version, runtime mode, uptime, public URL, and operator feature switch status.", secCookie(), nil, nil,
@@ -794,15 +811,15 @@ func openAPIV1AdminSitePaths() map[string]any {
 				map[string]any{"201": jsonRefResp("Created report", "#/components/schemas/ReportDefinition"), "400": errResp("Invalid report"), "409": errResp("Mail unavailable")}),
 		},
 		"/api/reports/preview": map[string]any{
-			"post": op([]string{"Reports"}, "Preview report", "Validates a draft report and returns its resolved schedule, reporting period, sender, and the exact email the current user would receive, rendered in their language for the selected audience. Rendered content is never persisted.", secCookie(), nil,
+			"post": op([]string{"Reports"}, "Preview report", "Renders the selected audience's email and schedule without saving or sending it. Supply report_id for edits to a report you manage. After a plan downgrade, previews can retain existing external addresses for the same sites, preset and frequency. Recipient counts exclude addresses blocked by the plan and people who opted out of this report, including recipients added back after removal.", secCookie(), nil,
 				jsonBody(map[string]any{"type": "object", "properties": map[string]any{"definition": map[string]any{"$ref": "#/components/schemas/ReportDefinitionInput"}, "report_id": map[string]any{"type": "string", "format": "uuid"}, "audience": map[string]any{"type": "string", "enum": []string{"member", "external"}, "default": "member"}}, "required": []string{"definition"}}),
-				map[string]any{"200": jsonRefResp("Report preview", "#/components/schemas/ReportPreview"), "400": errResp("Invalid report")}),
+				map[string]any{"200": jsonRefResp("Report preview", "#/components/schemas/ReportPreview"), "400": errResp("Invalid report"), "403": errResp("Report scope or plan does not allow this change"), "404": desc("Report not found or management access required"), "422": reportError("Report content unavailable", "content_unavailable"), "500": reportError("Could not check report recipients", "recipient_check_failed")}),
 		},
 		"/api/reports/{report_id}": map[string]any{
 			"get": op([]string{"Reports"}, "Get report", "Returns one report visible to the authenticated user.", secCookie(), []any{paramRef("#/components/parameters/reportID")}, nil,
 				map[string]any{"200": jsonRefResp("Report", "#/components/schemas/ReportDefinition"), "404": errResp("Not found")}),
-			"patch": op([]string{"Reports"}, "Update report", "Updates an owned personal report or an authorized team report and recalculates its next UTC run.", secCookie(), []any{paramRef("#/components/parameters/reportID")},
-				jsonBody(map[string]any{"$ref": "#/components/schemas/ReportDefinitionUpdate"}), map[string]any{"200": jsonRefResp("Updated report", "#/components/schemas/ReportDefinition"), "400": errResp("Invalid report"), "409": errResp("Mail unavailable")}),
+			"patch": op([]string{"Reports"}, "Update report", "Updates an owned personal report or an authorized team report and recalculates its next UTC run. A status-only pause stops scheduled delivery without changing the recipients, even when a selected member has lost site access. For team reports, omitting a recipient list keeps its selection. Supplying a list replaces that selection. Removing and re-adding an address to the same report preserves its opt-out, even if the recipient joins the team.", secCookie(), []any{paramRef("#/components/parameters/reportID")},
+				jsonBody(map[string]any{"$ref": "#/components/schemas/ReportDefinitionUpdate"}), map[string]any{"200": jsonRefResp("Updated report", "#/components/schemas/ReportDefinition"), "400": errResp("Invalid report"), "409": reportError("Mail unavailable, report changed, or recipient preferences changed", "mail_unavailable", "report_changed")}),
 			"delete": op([]string{"Reports"}, "Delete report", "Deletes a manageable report and its delivery ledger.", secCookie(), []any{paramRef("#/components/parameters/reportID")}, nil,
 				map[string]any{"204": desc("Deleted"), "404": errResp("Not found")}),
 		},
@@ -819,8 +836,8 @@ func openAPIV1AdminSitePaths() map[string]any {
 				map[string]any{"204": desc("Resubscribed"), "404": errResp("Not found")}),
 		},
 		"/api/reports/{report_id}/recipients/{recipient_id}/confirmation": map[string]any{
-			"post": op([]string{"Reports"}, "Resend external recipient confirmation", "Rotates and resends an external recipient's confirmation token. Requires team owner or admin access and enforces a 15-minute cooldown.", secCookie(), []any{paramRef("#/components/parameters/reportID"), paramRef("#/components/parameters/reportRecipientID")}, nil,
-				map[string]any{"202": desc("Confirmation accepted by mail server"), "404": errResp("Not found"), "409": errResp("Mail unavailable"), "429": errResp("Confirmation sent recently"), "502": errResp("Mail server did not accept message")}),
+			"post": op([]string{"Reports"}, "Resend external recipient confirmation", "Rotates and resends an external recipient's confirmation token. Requires team owner or admin access and enforces a 15-minute cooldown.", secCookie(), []any{paramRef("#/components/parameters/reportID"), paramRef("#/components/parameters/reportRecipientID")}, resendBody,
+				map[string]any{"202": desc("Confirmation accepted by mail server"), "400": reportError("Invalid confirmation request", "invalid_request"), "404": errResp("Not found"), "409": reportError("Mail unavailable, report changed, or recipient preferences changed", "mail_unavailable", "report_changed"), "429": errResp("Confirmation sent recently"), "502": errResp("Mail server did not accept message")}),
 		},
 		"/api/report-recipient-confirmations/{opaque_token}": map[string]any{
 			"get": op([]string{"Reports"}, "Inspect report recipient confirmation", "Returns non-sensitive team, report, cadence, site-domain, and expiry metadata without changing consent.", nil, []any{paramRef("#/components/parameters/reportConfirmationToken")}, nil,
@@ -830,8 +847,12 @@ func openAPIV1AdminSitePaths() map[string]any {
 				map[string]any{"204": desc("Consent decision recorded"), "400": errResp("Invalid confirmation"), "410": errResp("Expired confirmation")}),
 		},
 		"/api/report-runs/{run_id}/retry": map[string]any{
-			"post": op([]string{"Reports"}, "Retry failed report run", "Queues failed deliveries from a manageable report run for retry with the stable message ID.", secCookie(), []any{paramRef("#/components/parameters/reportRunID")}, nil,
-				map[string]any{"202": desc("Retry queued"), "409": errResp("Mail unavailable"), "404": errResp("Not found")}),
+			"post": op([]string{"Reports"}, "Retry failed report run", "Queues eligible failed deliveries for an active report you manage. Each retry keeps the original message ID. HitKeep skips a delivery if the current schedule no longer matches the original reporting period.", secCookie(), []any{paramRef("#/components/parameters/reportRunID")}, nil,
+				map[string]any{
+					"202": desc("At least one failed delivery queued for retry"),
+					"404": errResp("Not found"),
+					"409": reportError("Mail unavailable or no failed deliveries eligible for retry", "mail_unavailable", "no_retryable_deliveries"),
+				}),
 		},
 		"/api/reports/unsubscribe/{opaque_token}": map[string]any{
 			"get": op([]string{"Reports"}, "Unsubscribe from report", "Visible unsubscribe target that opts the signed recipient out of one report.", nil, []any{paramRef("#/components/parameters/unsubscribeToken")}, nil,

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/duckdb/duckdb-go/v2"
 	"github.com/google/uuid"
 
 	"hitkeep/api"
@@ -17,90 +18,32 @@ import (
 )
 
 var (
-	ErrReportNotFound       = errors.New("report not found")
-	ErrReportAccessRequired = errors.New("report access required")
+	ErrReportNotFound              = errors.New("report not found")
+	ErrReportAccessRequired        = errors.New("report access required")
+	ErrReportChanged               = errors.New("report changed during update")
+	ErrReportNoRetryableDeliveries = errors.New("no failed report deliveries eligible for retry")
 )
 
 const MaxExternalReportRecipients = 25
-
-// On rollback the report worker and old editor cannot honor the newer opt-out
-// ledger. Even an empty ledger can acquire entries while this process runs.
-func reportStorageUpgraded(ctx context.Context, q tenantRowQueryer) (bool, error) {
-	var upgraded bool
-	err := q.QueryRowContext(ctx, `
-		SELECT EXISTS (SELECT 1 FROM migrations WHERE migration = '2026_12_27_000000_preserve_report_opt_outs.sql') OR EXISTS (
-			SELECT 1 FROM information_schema.tables
-			WHERE table_catalog = current_database() AND table_schema = current_schema()
-			  AND table_name = 'removed_report_opt_outs'
-		)
-	`).Scan(&upgraded)
-	return upgraded, err
-}
-
-// ReportChangesPaused fails closed for report writes and delivery only.
-// Unsubscription and declining a pending invitation remain available.
-func (s *Store) ReportChangesPaused(ctx context.Context) bool {
-	upgraded, err := reportStorageUpgraded(ctx, s.db)
-	return err != nil || upgraded
-}
-
-// Keep a report-specific digest and consent timestamps, without the address or its tokens.
-const preserveRemovedReportOptOuts = `
-	INSERT OR REPLACE INTO removed_report_opt_outs (report_id, tenant_id, address_digest, opted_out_at, confirmation_sent_at)
-	SELECT rr.report_id, rr.tenant_id, sha256(rr.report_id::VARCHAR || ':' || lower(trim(COALESCE(rr.external_email, ?, u.email)))),
-	       rr.opted_out_at, rr.confirmation_sent_at
-	FROM report_recipients rr LEFT JOIN users u ON rr.user_id = u.id
-	WHERE rr.tenant_id IS NOT NULL AND rr.opted_out_at IS NOT NULL`
-
-// Keep the old address suppressed and honor the new address's own choice.
-// Run after restoring the member ID, in the email change transaction.
-func moveReportRecipientEmail(ctx context.Context, tx *sql.Tx, userID uuid.UUID, previous, email string) error {
-	if _, err := tx.ExecContext(ctx, preserveRemovedReportOptOuts+` AND rr.user_id = ?`, previous, userID); err != nil {
-		return err
-	}
-	// An existing external invitation owns its consent, links and history.
-	if _, err := tx.ExecContext(ctx, `
-		DELETE FROM report_recipients
-		WHERE user_id = ? AND report_id IN (
-			SELECT report_id FROM report_recipients WHERE external_email = lower(?)
-		)
-	`, userID, email); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE report_recipients AS rr
-		SET opted_out_at = COALESCE(rr.opted_out_at, o.opted_out_at),
-		    confirmation_sent_at = o.confirmation_sent_at
-		FROM removed_report_opt_outs o
-		WHERE rr.user_id = ? AND rr.report_id = o.report_id
-		  AND o.address_digest = sha256(o.report_id::VARCHAR || ':' || lower(?))
-	`, userID, email); err != nil {
-		return err
-	}
-	_, err := tx.ExecContext(ctx, `
-		DELETE FROM removed_report_opt_outs
-		WHERE address_digest = sha256(report_id::VARCHAR || ':' || lower(?))
-		  AND report_id IN (SELECT report_id FROM report_recipients WHERE user_id = ?)
-	`, email, userID)
-	return err
-}
 
 type reportScanner interface {
 	Scan(dest ...any) error
 }
 
-func scanReportDefinition(scanner reportScanner) (*api.ReportDefinition, error) {
+func scanReportDefinition(scanner reportScanner, extra ...any) (*api.ReportDefinition, error) {
 	var report api.ReportDefinition
 	var tenantID, ownerUserID, createdBy sql.NullString
 	var scope, preset, siteMode, frequency, status string
 	var weeklyDay, monthlyDay sql.NullInt64
 	var nextRun sql.NullTime
-	if err := scanner.Scan(
+	fields := make([]any, 0, 18+len(extra))
+	fields = append(fields,
 		&report.ID, &tenantID, &ownerUserID, &createdBy, &report.Name,
 		&scope, &preset, &siteMode, &frequency, &report.Schedule.Timezone,
 		&report.Schedule.LocalTime, &weeklyDay, &monthlyDay, &status,
 		&report.ConsentVersion, &nextRun, &report.CreatedAt, &report.UpdatedAt,
-	); err != nil {
+	)
+	if err := scanner.Scan(append(fields, extra...)...); err != nil {
 		return nil, err
 	}
 	report.Scope = api.ReportScope(scope)
@@ -144,52 +87,49 @@ func scanReportDefinition(scanner reportScanner) (*api.ReportDefinition, error) 
 	return &report, nil
 }
 
-const reportDefinitionSelect = `
-	SELECT rd.id, CAST(rd.tenant_id AS VARCHAR), CAST(rd.owner_user_id AS VARCHAR),
+const reportDefinitionColumns = `rd.id, CAST(rd.tenant_id AS VARCHAR), CAST(rd.owner_user_id AS VARCHAR),
 	       CAST(rd.created_by AS VARCHAR), rd.name, rd.scope, rd.preset, rd.site_mode,
 	       rd.frequency, rd.timezone, rd.local_time, rd.weekly_day, rd.monthly_day,
-	       rd.status, rd.consent_version, rd.next_run_at, rd.created_at, rd.updated_at
-	FROM report_definitions rd
-`
+	       rd.status, rd.consent_version, rd.next_run_at, rd.created_at, rd.updated_at`
+
+const reportDefinitionSelect = "SELECT " + reportDefinitionColumns + " FROM report_definitions rd"
 
 func (s *Store) ListReportDefinitions(ctx context.Context, userID uuid.UUID) ([]api.ReportDefinition, error) {
-	rows, err := s.db.QueryContext(ctx, reportDefinitionSelect+`
-		WHERE rd.owner_user_id = ?
-		   OR (rd.tenant_id IS NOT NULL AND (
-		       EXISTS (
-		           SELECT 1 FROM tenant_members tm
-		           WHERE tm.tenant_id = rd.tenant_id AND tm.user_id = ?
-		             AND lower(tm.role) IN ('owner', 'admin')
-		       )
-		       OR EXISTS (
-		           SELECT 1 FROM report_recipients rr
-		           WHERE rr.report_id = rd.id AND rr.user_id = ?
-		       )
-		   ))
-		ORDER BY rd.created_at DESC
-	`, userID, userID, userID)
+	query := `
+		SELECT ` + reportDefinitionColumns + `,
+		       coalesce(rd.owner_user_id = $1, false) OR lower(coalesce(tm.role, '')) IN ('owner', 'admin') AS can_manage
+		FROM report_definitions rd
+		LEFT JOIN tenant_members tm ON tm.tenant_id = rd.tenant_id AND tm.user_id = $1
+		LEFT JOIN report_recipients subscriber ON subscriber.report_id = rd.id AND subscriber.user_id = $1
+		WHERE (can_manage OR (rd.tenant_id IS NOT NULL AND subscriber.id IS NOT NULL))`
+	args := []any{userID}
+	if blocked := dashboardBlockedTeams(ctx); len(blocked) > 0 {
+		query = "WITH blocked AS (SELECT unnest($2::UUID[]) AS id) " + query + " AND " + dashboardReportScope
+		args = append(args, blocked)
+	}
+	reports := make([]api.ReportDefinition, 0)
+	var managed []duckdb.UUID
+	err := s.QueryList(ctx, query+" ORDER BY rd.created_at DESC", func(rows *sql.Rows) error {
+		var canManage bool
+		report, err := scanReportDefinition(rows, &canManage)
+		if err != nil {
+			return fmt.Errorf("scan report: %w", err)
+		}
+		if canManage {
+			managed = append(managed, duckdb.UUID(report.ID))
+		}
+		reports = append(reports, *report)
+		return nil
+	}, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list reports: %w", err)
 	}
-	defer rows.Close()
-
-	reports := make([]api.ReportDefinition, 0)
-	for rows.Next() {
-		report, err := scanReportDefinition(rows)
-		if err != nil {
-			return nil, fmt.Errorf("scan report: %w", err)
-		}
-		if allowed, err := s.dashboardReportAllowed(ctx, report.ID); err != nil {
-			return nil, err
-		} else if !allowed {
-			continue
-		}
-		if err := s.loadReportRelations(ctx, report); err != nil {
+	if len(reports) != 0 {
+		if err := s.loadReportRelations(ctx, reports, userID, managed); err != nil {
 			return nil, err
 		}
-		reports = append(reports, *report)
 	}
-	return reports, rows.Err()
+	return reports, nil
 }
 
 func (s *Store) GetReportDefinition(ctx context.Context, reportID uuid.UUID) (*api.ReportDefinition, error) {
@@ -200,140 +140,154 @@ func (s *Store) GetReportDefinition(ctx context.Context, reportID uuid.UUID) (*a
 	if err != nil {
 		return nil, fmt.Errorf("get report: %w", err)
 	}
-	if err := s.loadReportRelations(ctx, report); err != nil {
+	reports := []api.ReportDefinition{*report}
+	if err := s.loadReportRelations(ctx, reports, uuid.Nil, []duckdb.UUID{duckdb.UUID(reportID)}); err != nil {
 		return nil, err
 	}
-	return report, nil
+	return &reports[0], nil
 }
 
-func (s *Store) loadReportRelations(ctx context.Context, report *api.ReportDefinition) error {
-	report.Sites = make([]api.ReportSite, 0)
-	if err := func() error {
-		siteRows, err := s.db.QueryContext(ctx, `
-			SELECT s.id, s.domain
-			FROM report_definition_sites rds
-			JOIN sites s ON s.id = rds.site_id
-			WHERE rds.report_id = ?
-			ORDER BY s.domain
-		`, report.ID)
-		if err != nil {
-			return fmt.Errorf("list report sites: %w", err)
+// Load only the definitions already authorized by the caller. A subscriber
+// can see their own address, managers can see all addresses for their reports.
+func (s *Store) loadReportRelations(ctx context.Context, reports []api.ReportDefinition, viewer uuid.UUID, managed []duckdb.UUID) error {
+	index := make(map[uuid.UUID]*api.ReportDefinition, len(reports))
+	ids := make([]duckdb.UUID, len(reports))
+	for i := range reports {
+		report := &reports[i]
+		report.Sites = []api.ReportSite{}
+		report.Recipients = []api.ReportRecipient{}
+		index[report.ID] = report
+		ids[i] = duckdb.UUID(report.ID)
+	}
+	predicate, arg := " IN (SELECT unnest(?::UUID[]))", any(ids)
+	outcomeOrder := " QUALIFY row_number() OVER (PARTITION BY report_id ORDER BY scheduled_for DESC) = 1"
+	if len(reports) == 1 {
+		// Keep point lookups cheap for the report editor and scheduler.
+		predicate, arg = " = ?", reports[0].ID
+		outcomeOrder = " ORDER BY scheduled_for DESC LIMIT 1"
+	}
+	if err := s.QueryList(ctx, `
+		SELECT rds.report_id, s.id, s.domain
+		FROM report_definition_sites rds
+		JOIN sites s ON s.id = rds.site_id
+		WHERE rds.report_id`+predicate+" ORDER BY s.domain", func(rows *sql.Rows) error {
+		var id uuid.UUID
+		var site api.ReportSite
+		if err := rows.Scan(&id, &site.ID, &site.Domain); err != nil {
+			return err
 		}
-		defer siteRows.Close()
-		for siteRows.Next() {
-			var site api.ReportSite
-			if err := siteRows.Scan(&site.ID, &site.Domain); err != nil {
-				return fmt.Errorf("scan report site: %w", err)
-			}
-			report.Sites = append(report.Sites, site)
-		}
-		return siteRows.Err()
-	}(); err != nil {
-		return err
+		index[id].Sites = append(index[id].Sites, site)
+		return nil
+	}, arg); err != nil {
+		return fmt.Errorf("list report sites: %w", err)
 	}
 
-	report.Recipients = make([]api.ReportRecipient, 0)
-	if err := func() error {
-		recipientRows, err := s.db.QueryContext(ctx, `
-			SELECT rr.id, CAST(rr.user_id AS VARCHAR),
-			       COALESCE(u.email, rr.external_email), rr.consent_version,
-			       rr.confirmation_expires_at, rr.confirmation_sent_at,
-			       COALESCE(rr.confirmation_error_code, ''), rr.confirmed_at, rr.opted_out_at
-			FROM report_recipients rr
-			LEFT JOIN users u ON u.id = rr.user_id
-			WHERE rr.report_id = ?
-			ORDER BY COALESCE(u.email, rr.external_email)
-		`, report.ID)
-		if err != nil {
-			return fmt.Errorf("list report recipients: %w", err)
+	recipientArgs := []any{arg}
+	recipientFilter := predicate
+	if len(managed) == 0 {
+		recipientFilter += " AND rr.user_id = ?"
+		recipientArgs = append(recipientArgs, viewer)
+	} else if len(managed) != len(reports) {
+		recipientFilter += " AND (rr.user_id = ? OR rr.report_id IN (SELECT unnest(?::UUID[])))"
+		recipientArgs = append(recipientArgs, viewer, managed)
+	}
+	if err := s.QueryList(ctx, `
+		SELECT rr.report_id, rr.id, CAST(rr.user_id AS VARCHAR),
+		       COALESCE(u.email, rr.external_email), rr.consent_version,
+		       rr.confirmation_expires_at, rr.confirmation_sent_at,
+		       COALESCE(rr.confirmation_error_code, ''), rr.confirmed_at, rr.opted_out_at
+		FROM report_recipients rr
+		LEFT JOIN users u ON u.id = rr.user_id
+		WHERE rr.report_id`+recipientFilter+" ORDER BY COALESCE(u.email, rr.external_email)", func(rows *sql.Rows) error {
+		var id uuid.UUID
+		var recipient api.ReportRecipient
+		var userID sql.NullString
+		var recipientConsentVersion int
+		var expiresAt, sentAt, confirmedAt, optedOut sql.NullTime
+		var confirmationError string
+		if err := rows.Scan(&id, &recipient.ID, &userID, &recipient.Email, &recipientConsentVersion,
+			&expiresAt, &sentAt, &confirmationError, &confirmedAt, &optedOut); err != nil {
+			return err
 		}
-		defer recipientRows.Close()
-		for recipientRows.Next() {
-			var recipient api.ReportRecipient
-			var userID sql.NullString
-			var recipientConsentVersion int
-			var expiresAt, sentAt, confirmedAt, optedOut sql.NullTime
-			var confirmationError string
-			if err := recipientRows.Scan(&recipient.ID, &userID, &recipient.Email, &recipientConsentVersion,
-				&expiresAt, &sentAt, &confirmationError, &confirmedAt, &optedOut); err != nil {
-				return fmt.Errorf("scan report recipient: %w", err)
+		report := index[id]
+		if userID.Valid {
+			value, err := uuid.Parse(userID.String)
+			if err != nil {
+				return fmt.Errorf("parse report recipient user: %w", err)
 			}
-			if userID.Valid {
-				value, err := uuid.Parse(userID.String)
-				if err != nil {
-					return fmt.Errorf("parse report recipient user: %w", err)
-				}
-				recipient.UserID = &value
-				recipient.Kind = api.ReportRecipientKindMember
-				recipient.Status = api.ReportRecipientStatusConfirmed
-			} else {
-				recipient.Kind = api.ReportRecipientKindExternal
-				recipient.Status = api.ReportRecipientStatusPending
-				recipient.InvitationState = "pending"
-				if sentAt.Valid {
-					recipient.InvitationState = "sent"
-				}
-				if confirmationError != "" {
-					recipient.InvitationState = "failed"
-				}
-				if expiresAt.Valid {
-					value := expiresAt.Time.UTC()
-					recipient.ConfirmationExpiresAt = &value
-				}
-				if confirmedAt.Valid {
-					value := confirmedAt.Time.UTC()
-					recipient.ConfirmedAt = &value
-					if recipientConsentVersion == report.ConsentVersion {
-						recipient.Status = api.ReportRecipientStatusConfirmed
-					}
+			recipient.UserID = &value
+			recipient.Kind = api.ReportRecipientKindMember
+			recipient.Status = api.ReportRecipientStatusConfirmed
+		} else {
+			recipient.Kind = api.ReportRecipientKindExternal
+			recipient.Status = api.ReportRecipientStatusPending
+			recipient.InvitationState = "pending"
+			if sentAt.Valid {
+				recipient.InvitationState = "sent"
+			}
+			if confirmationError != "" {
+				recipient.InvitationState = "failed"
+			}
+			if expiresAt.Valid {
+				value := expiresAt.Time.UTC()
+				recipient.ConfirmationExpiresAt = &value
+			}
+			if confirmedAt.Valid {
+				value := confirmedAt.Time.UTC()
+				recipient.ConfirmedAt = &value
+				if recipientConsentVersion == report.ConsentVersion {
+					recipient.Status = api.ReportRecipientStatusConfirmed
 				}
 			}
-			if optedOut.Valid {
-				value := optedOut.Time.UTC()
-				recipient.OptedOutAt = &value
-				recipient.Status = api.ReportRecipientStatusOptedOut
-			}
-			report.Recipients = append(report.Recipients, recipient)
 		}
-		return recipientRows.Err()
-	}(); err != nil {
-		return err
+		if optedOut.Valid {
+			value := optedOut.Time.UTC()
+			recipient.OptedOutAt = &value
+			recipient.Status = api.ReportRecipientStatusOptedOut
+		}
+		report.Recipients = append(report.Recipients, recipient)
+		return nil
+	}, recipientArgs...); err != nil {
+		return fmt.Errorf("list report recipients: %w", err)
 	}
 
-	var last api.ReportLastOutcome
-	var completed sql.NullTime
-	err := s.db.QueryRowContext(ctx, `
-		SELECT id, status, scheduled_for, completed_at
+	if err := s.QueryList(ctx, `
+		SELECT report_id, id, status, scheduled_for, completed_at
 		FROM report_runs
-		WHERE report_id = ?
-		ORDER BY scheduled_for DESC
-		LIMIT 1
-	`, report.ID).Scan(&last.RunID, &last.Status, &last.ScheduledAt, &completed)
-	if err == nil {
+		WHERE report_id`+predicate+outcomeOrder, func(rows *sql.Rows) error {
+		var id uuid.UUID
+		var last api.ReportLastOutcome
+		var completed sql.NullTime
+		if err := rows.Scan(&id, &last.RunID, &last.Status, &last.ScheduledAt, &completed); err != nil {
+			return err
+		}
 		if completed.Valid {
 			value := completed.Time.UTC()
 			last.CompletedAt = &value
 		}
-		report.LastOutcome = &last
-	} else if !errors.Is(err, sql.ErrNoRows) {
+		index[id].LastOutcome = &last
+		return nil
+	}, arg); err != nil {
 		return fmt.Errorf("get report outcome: %w", err)
 	}
 	return nil
 }
 
+const managedReport = `
+	SELECT rd.id
+	FROM report_definitions rd
+	LEFT JOIN tenant_members tm ON tm.tenant_id = rd.tenant_id AND tm.user_id = ?
+	WHERE rd.id = ?
+	  AND (rd.owner_user_id = ? OR lower(COALESCE(tm.role, '')) IN ('owner', 'admin'))
+`
+
 func (s *Store) CanManageReport(ctx context.Context, reportID, userID uuid.UUID) (bool, error) {
 	if allowed, err := s.dashboardReportAllowed(ctx, reportID); err != nil || !allowed {
 		return false, err
 	}
-	var count int
-	err := s.db.QueryRowContext(ctx, `
-		SELECT COUNT(*)
-		FROM report_definitions rd
-		LEFT JOIN tenant_members tm ON tm.tenant_id = rd.tenant_id AND tm.user_id = ?
-		WHERE rd.id = ?
-		  AND (rd.owner_user_id = ? OR lower(COALESCE(tm.role, '')) IN ('owner', 'admin'))
-	`, userID, reportID, userID).Scan(&count)
-	return count > 0, err
+	var allowed bool
+	err := s.db.QueryRowContext(ctx, "SELECT EXISTS ("+managedReport+")", userID, reportID, userID).Scan(&allowed)
+	return allowed, err
 }
 
 func (s *Store) CanViewReport(ctx context.Context, reportID, userID uuid.UUID) (bool, error) {
@@ -537,11 +491,8 @@ func nullableInt(value *int) any {
 	return *value
 }
 
-func (s *Store) UpdateReportDefinition(ctx context.Context, actorID, reportID uuid.UUID, patch api.UpdateReportRequest, tokenSecret string) (*api.ReportDefinition, error) {
-	current, err := s.GetReportDefinition(ctx, reportID)
-	if err != nil {
-		return nil, err
-	}
+// MergeReportPatch preserves omitted fields for both authorization and storage.
+func MergeReportPatch(current *api.ReportDefinition, patch api.UpdateReportRequest) api.CreateReportRequest {
 	req := api.CreateReportRequest{
 		Name: current.Name, Scope: current.Scope, TenantID: current.TenantID,
 		Preset: current.Preset, SiteMode: current.SiteMode, Schedule: current.Schedule,
@@ -550,8 +501,9 @@ func (s *Store) UpdateReportDefinition(ctx context.Context, actorID, reportID uu
 	for _, site := range current.Sites {
 		req.SiteIDs = append(req.SiteIDs, site.ID)
 	}
+	// Omitted fields keep the manager's selection, including unsubscribed members.
 	for _, recipient := range current.Recipients {
-		if recipient.UserID != nil && recipient.OptedOutAt == nil {
+		if recipient.UserID != nil {
 			req.RecipientUserIDs = append(req.RecipientUserIDs, *recipient.UserID)
 		}
 		if recipient.Kind == api.ReportRecipientKindExternal {
@@ -582,6 +534,173 @@ func (s *Store) UpdateReportDefinition(ctx context.Context, actorID, reportID uu
 	if patch.Status != nil {
 		req.Status = *patch.Status
 	}
+	return req
+}
+
+// Keep a report-specific digest and consent timestamps, without the address or its tokens.
+const preserveRemovedReportOptOuts = `
+	INSERT OR REPLACE INTO removed_report_opt_outs (report_id, tenant_id, address_digest, opted_out_at, confirmation_sent_at)
+	SELECT rr.report_id, rr.tenant_id, sha256(rr.report_id::VARCHAR || ':' || lower(trim(COALESCE(rr.external_email, ?, u.email)))),
+	       rr.opted_out_at, rr.confirmation_sent_at
+	FROM report_recipients rr LEFT JOIN users u ON rr.user_id = u.id
+	WHERE rr.tenant_id IS NOT NULL AND rr.opted_out_at IS NOT NULL`
+
+// Keep the old address suppressed and honor the new address's own choice.
+// Run after restoring the member ID, in the email change transaction.
+func moveReportRecipientEmail(ctx context.Context, tx *sql.Tx, userID uuid.UUID, previous, email string) error {
+	if _, err := tx.ExecContext(ctx, preserveRemovedReportOptOuts+` AND rr.user_id = ?`, previous, userID); err != nil {
+		return err
+	}
+	// An existing external invitation owns its consent, links and history.
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM report_recipients
+		WHERE user_id = ? AND report_id IN (
+			SELECT report_id FROM report_recipients WHERE external_email = lower(?)
+		)
+	`, userID, email); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE report_recipients AS rr
+		SET opted_out_at = COALESCE(rr.opted_out_at, o.opted_out_at),
+		    confirmation_sent_at = o.confirmation_sent_at
+		FROM removed_report_opt_outs o
+		WHERE rr.user_id = ? AND rr.report_id = o.report_id
+		  AND o.address_digest = sha256(o.report_id::VARCHAR || ':' || lower(?))
+	`, userID, email); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `
+		DELETE FROM removed_report_opt_outs
+		WHERE address_digest = sha256(report_id::VARCHAR || ':' || lower(?))
+		  AND report_id IN (SELECT report_id FROM report_recipients WHERE user_id = ?)
+	`, email, userID)
+	return err
+}
+
+// Match a removed address only within its original report. Session key
+// rotation must not turn an unsubscribe into permission to send.
+type removedReportOptOut struct {
+	digest string
+	at     sql.NullTime
+	sentAt sql.NullTime
+}
+
+func removedReportOptOuts(ctx context.Context, db sqlQueryContext, reportID uuid.UUID, req api.CreateReportRequest) (map[string]removedReportOptOut, error) {
+	if req.Scope != api.ReportScopeTeam {
+		return nil, nil
+	}
+	var members, addresses any
+	if len(req.RecipientUserIDs) > 0 {
+		members = duckDBUUIDs(req.RecipientUserIDs)
+	}
+	if len(req.ExternalRecipientEmails) > 0 {
+		addresses = req.ExternalRecipientEmails
+	}
+	rows, err := db.QueryContext(ctx, `
+		WITH candidates AS (
+			SELECT id::VARCHAR AS recipient, email FROM users WHERE id IN (SELECT unnest($2::UUID[]))
+			UNION ALL
+			SELECT email, email FROM unnest($3::VARCHAR[]) AS selected(email)
+		)
+		SELECT c.recipient, o.address_digest, o.opted_out_at, o.confirmation_sent_at
+		FROM candidates c JOIN removed_report_opt_outs o
+		  ON o.address_digest = sha256($1::UUID::VARCHAR || ':' || lower(trim(c.email)))
+		WHERE o.report_id = $1
+	`, reportID, members, addresses)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	matches := make(map[string]removedReportOptOut)
+	for rows.Next() {
+		var key string
+		var optOut removedReportOptOut
+		if err := rows.Scan(&key, &optOut.digest, &optOut.at, &optOut.sentAt); err != nil {
+			return nil, err
+		}
+		matches[key] = optOut
+	}
+	return matches, rows.Err()
+}
+
+func (s *Store) ReportPreviewRecipientCounts(ctx context.Context, actorID uuid.UUID, current *api.ReportDefinition, req api.CreateReportRequest, externalAllowed bool) (int, int, error) {
+	normalizeReportRequest(&req, actorID)
+	if !externalAllowed {
+		req.ExternalRecipientEmails = nil
+	}
+	if current == nil {
+		return len(req.RecipientUserIDs), len(req.ExternalRecipientEmails), nil
+	}
+	removed, err := removedReportOptOuts(ctx, s.db, current.ID, req)
+	if err != nil {
+		return 0, 0, err
+	}
+	listed := make(map[string]api.ReportRecipient, len(current.Recipients))
+	for _, recipient := range current.Recipients {
+		if recipient.UserID != nil {
+			listed[recipient.UserID.String()] = recipient
+		} else {
+			listed[strings.ToLower(recipient.Email)] = recipient
+		}
+	}
+	confirmed, pending := 0, 0
+	for _, userID := range req.RecipientUserIDs {
+		key := userID.String()
+		if listed[key].OptedOutAt == nil && !removed[key].at.Valid {
+			confirmed++
+		}
+	}
+	scopeChanged := ReportConsentScopeChanged(current, req)
+	for _, email := range req.ExternalRecipientEmails {
+		recipient := listed[email]
+		if recipient.OptedOutAt != nil || removed[email].at.Valid {
+			continue
+		}
+		if !scopeChanged && recipient.Status == api.ReportRecipientStatusConfirmed {
+			confirmed++
+		} else {
+			pending++
+		}
+	}
+	return confirmed, pending, nil
+}
+
+// PauseReportDefinition leaves recipient choices untouched, even if a member
+// has since lost access to a site and can no longer be selected in an edit.
+func (s *Store) PauseReportDefinition(ctx context.Context, actorID, reportID uuid.UUID) (*api.ReportDefinition, error) {
+	var paused uuid.UUID
+	err := s.db.QueryRowContext(ctx, `
+		UPDATE report_definitions SET status = 'paused', next_run_at = NULL, updated_at = ?
+		WHERE id IN (`+managedReport+`) RETURNING id
+	`, time.Now().UTC(), actorID, reportID, actorID).Scan(&paused)
+	if IsDuckDBTransactionConflict(err) {
+		return nil, ErrReportChanged
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrReportNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.GetReportDefinition(ctx, paused)
+}
+
+func (s *Store) UpdateReportDefinition(ctx context.Context, actorID, reportID uuid.UUID, patch api.UpdateReportRequest, tokenSecret string) (*api.ReportDefinition, error) {
+	current, err := s.GetReportDefinition(ctx, reportID)
+	if err != nil {
+		return nil, err
+	}
+	return s.UpdateReportDefinitionIfCurrent(ctx, actorID, current, patch, tokenSecret)
+}
+
+// UpdateReportDefinitionIfCurrent applies a patch only to the definition used for authorization.
+func (s *Store) UpdateReportDefinitionIfCurrent(ctx context.Context, actorID uuid.UUID, current *api.ReportDefinition, patch api.UpdateReportRequest, tokenSecret string) (*api.ReportDefinition, error) {
+	if current == nil {
+		return nil, ErrReportNotFound
+	}
+	reportID := current.ID
+	req := MergeReportPatch(current, patch)
 	normalizeReportRequest(&req, actorID)
 	if err := validateReportRequest(req); err != nil {
 		return nil, err
@@ -591,7 +710,7 @@ func (s *Store) UpdateReportDefinition(ctx context.Context, actorID, reportID uu
 	if consentVersion <= 0 {
 		consentVersion = 1
 	}
-	if reportConsentScopeChanged(current, req) {
+	if ReportConsentScopeChanged(current, req) {
 		consentVersion++
 	}
 	var nextRun *time.Time
@@ -611,16 +730,34 @@ func (s *Store) UpdateReportDefinition(ctx context.Context, actorID, reportID uu
 		siteTenants[siteID] = value
 	}
 
-	err = s.Transact(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `
+	// A recipient can decline after the handler matches their address to a member.
+	var selectedMembers any
+	if req.Scope == api.ReportScopeTeam && len(req.RecipientUserIDs) > 0 {
+		selectedMembers = duckDBUUIDs(req.RecipientUserIDs)
+	}
+	err := s.Transact(ctx, func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, `
 			UPDATE report_definitions
 			SET name = ?, preset = ?, site_mode = ?, frequency = ?, timezone = ?, local_time = ?,
 			    weekly_day = ?, monthly_day = ?, status = ?, consent_version = ?, next_run_at = ?, updated_at = ?
-			WHERE id = ?
+			WHERE id IN (`+managedReport+`) AND updated_at = ? AND NOT EXISTS (
+				SELECT 1 FROM report_recipients rr
+				JOIN users u ON lower(trim(u.email)) = rr.external_email
+				WHERE rr.report_id = ? AND rr.opted_out_at IS NOT NULL
+				  AND u.id IN (SELECT unnest(?::UUID[]))
+			)
 		`, req.Name, req.Preset, req.SiteMode, req.Schedule.Frequency, req.Schedule.Timezone,
 			req.Schedule.LocalTime, nullableInt(req.Schedule.WeeklyDay), nullableInt(req.Schedule.MonthlyDay),
-			req.Status, consentVersion, nextRun, now, reportID); err != nil {
+			req.Status, consentVersion, nextRun, now, actorID, reportID, actorID, current.UpdatedAt, reportID, selectedMembers)
+		if err != nil {
 			return err
+		}
+		changed, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if changed == 0 {
+			return ErrReportChanged
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM report_definition_sites WHERE report_id = ?", reportID); err != nil {
 			return err
@@ -634,9 +771,13 @@ func (s *Store) UpdateReportDefinition(ctx context.Context, actorID, reportID uu
 			}
 		}
 		for _, recipient := range current.Recipients {
-			removeMember := recipient.UserID != nil && recipient.OptedOutAt == nil && !slices.Contains(req.RecipientUserIDs, *recipient.UserID)
+			removeMember := recipient.UserID != nil && !slices.Contains(req.RecipientUserIDs, *recipient.UserID)
 			removeExternal := recipient.Kind == api.ReportRecipientKindExternal && !slices.Contains(req.ExternalRecipientEmails, strings.ToLower(recipient.Email))
 			if removeMember || removeExternal {
+				// Read consent inside this transaction, including a decline since the edit began.
+				if _, err := tx.ExecContext(ctx, preserveRemovedReportOptOuts+` AND rr.id = ?`, nil, recipient.ID); err != nil {
+					return err
+				}
 				if _, err := tx.ExecContext(ctx, "DELETE FROM report_recipients WHERE id = ?", recipient.ID); err != nil {
 					return err
 				}
@@ -646,48 +787,66 @@ func (s *Store) UpdateReportDefinition(ctx context.Context, actorID, reportID uu
 			if _, err := tx.ExecContext(ctx, `
 				UPDATE report_recipients
 				SET consent_version = ?, confirmation_token_hash = NULL,
-				    confirmation_expires_at = NULL, confirmation_sent_at = NULL,
+				    confirmation_expires_at = NULL,
+				    confirmation_sent_at = CASE WHEN opted_out_at IS NOT NULL THEN confirmation_sent_at END,
 				    confirmation_error_code = NULL, confirmed_at = NULL, updated_at = ?
 				WHERE report_id = ? AND external_email IS NOT NULL
 			`, consentVersion, now, reportID); err != nil {
 				return err
 			}
 		}
+		removed, err := removedReportOptOuts(ctx, tx, reportID, req)
+		if err != nil {
+			return err
+		}
 		for _, userID := range req.RecipientUserIDs {
 			recipientID := uuid.New()
 			tokenHash := reporting.UnsubscribeTokenHash(reporting.UnsubscribeToken(tokenSecret, reportID, recipientID))
 			if _, err := tx.ExecContext(ctx, `
 				INSERT INTO report_recipients (
-					id, report_id, tenant_id, user_id, unsubscribe_token_hash, created_at, updated_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?)
+					id, report_id, tenant_id, user_id, unsubscribe_token_hash, opted_out_at, confirmation_sent_at, created_at, updated_at
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT (report_id, user_id) DO UPDATE SET
+					opted_out_at = COALESCE(report_recipients.opted_out_at, excluded.opted_out_at),
+					confirmation_sent_at = COALESCE(report_recipients.confirmation_sent_at, excluded.confirmation_sent_at),
 					unsubscribe_token_hash = COALESCE(report_recipients.unsubscribe_token_hash, excluded.unsubscribe_token_hash),
 					updated_at = excluded.updated_at
-			`, recipientID, reportID, current.TenantID, userID, tokenHash, now, now); err != nil {
+			`, recipientID, reportID, current.TenantID, userID, tokenHash, removed[userID.String()].at, removed[userID.String()].sentAt, now, now); err != nil {
 				return err
 			}
 		}
 		for _, email := range req.ExternalRecipientEmails {
+			optOut := removed[email]
 			if _, err := tx.ExecContext(ctx, `
 				INSERT INTO report_recipients (
 					id, report_id, tenant_id, external_email, external_locale,
-					consent_version, created_at, updated_at
-				) VALUES (?, ?, ?, ?, 'en', ?, ?, ?)
+					consent_version, opted_out_at, confirmation_sent_at, created_at, updated_at
+				) VALUES (?, ?, ?, ?, 'en', ?, ?, ?, ?, ?)
 				ON CONFLICT (report_id, external_email) DO UPDATE SET updated_at = excluded.updated_at
-			`, uuid.New(), reportID, current.TenantID, email, consentVersion, now, now); err != nil {
+			`, uuid.New(), reportID, current.TenantID, email, consentVersion, optOut.at, optOut.sentAt, now, now); err != nil {
+				return err
+			}
+		}
+		// The new recipient now owns the opt-out and can personally reverse it.
+		for _, match := range removed {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM removed_report_opt_outs WHERE report_id = ? AND address_digest = ?", reportID, match.digest); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+	if IsDuckDBTransactionConflict(err) {
+		return nil, ErrReportChanged
+	}
 	if err != nil {
 		return nil, fmt.Errorf("update report: %w", err)
 	}
 	return s.GetReportDefinition(ctx, reportID)
 }
 
-func reportConsentScopeChanged(current *api.ReportDefinition, next api.CreateReportRequest) bool {
-	if current.Preset != next.Preset || current.Schedule.Frequency != next.Schedule.Frequency || len(current.Sites) != len(next.SiteIDs) {
+// ReportConsentScopeChanged identifies edits that require fresh external confirmation.
+func ReportConsentScopeChanged(current *api.ReportDefinition, next api.CreateReportRequest) bool {
+	if current.Preset != next.Preset || current.SiteMode != next.SiteMode || current.Schedule.Frequency != next.Schedule.Frequency || len(current.Sites) != len(next.SiteIDs) {
 		return true
 	}
 	for _, site := range current.Sites {
@@ -703,6 +862,7 @@ func (s *Store) DeleteReportDefinition(ctx context.Context, reportID uuid.UUID) 
 		for _, query := range []string{
 			"DELETE FROM report_deliveries WHERE report_id = ?",
 			"DELETE FROM report_runs WHERE report_id = ?",
+			"DELETE FROM removed_report_opt_outs WHERE report_id = ?",
 			"DELETE FROM report_recipients WHERE report_id = ?",
 			"DELETE FROM report_definition_sites WHERE report_id = ?",
 			"DELETE FROM report_definitions WHERE id = ?",
@@ -747,45 +907,51 @@ func (s *Store) ListReportRuns(ctx context.Context, reportID uuid.UUID, limit in
 			value := completed.Time.UTC()
 			run.CompletedAt = &value
 		}
-		run.Deliveries, err = s.listReportDeliveries(ctx, run.ID)
-		if err != nil {
-			return nil, err
-		}
+		run.Deliveries = []api.ReportDelivery{}
 		runs = append(runs, run)
 	}
-	return runs, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(runs) > 0 {
+		if err := s.loadReportDeliveries(ctx, reportID, runs); err != nil {
+			return nil, err
+		}
+	}
+	return runs, nil
 }
 
-func (s *Store) listReportDeliveries(ctx context.Context, runID uuid.UUID) ([]api.ReportDelivery, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT d.id, d.recipient_id, d.recipient_kind, CAST(rr.user_id AS VARCHAR),
+func (s *Store) loadReportDeliveries(ctx context.Context, reportID uuid.UUID, runs []api.ReportRun) error {
+	index := make(map[uuid.UUID]*api.ReportRun, len(runs))
+	ids := make([]duckdb.UUID, len(runs))
+	for i := range runs {
+		index[runs[i].ID] = &runs[i]
+		ids[i] = duckdb.UUID(runs[i].ID)
+	}
+	return s.QueryList(ctx, `
+		SELECT d.run_id, d.id, d.recipient_id, d.recipient_kind, CAST(rr.user_id AS VARCHAR),
 		       COALESCE(u.email, rr.external_email, ''), d.status, d.attempt_count,
 		       d.next_attempt_at, COALESCE(d.safe_error_code, ''), d.smtp_accepted_at
 		FROM report_deliveries d
-		LEFT JOIN report_recipients rr ON rr.id = d.recipient_id
+		LEFT JOIN report_recipients rr ON rr.id = d.recipient_id AND rr.report_id = d.report_id
 		LEFT JOIN users u ON u.id = rr.user_id
-		WHERE d.run_id = ?
+		WHERE d.report_id = ? AND d.run_id IN (SELECT unnest(?::UUID[]))
 		ORDER BY d.created_at
-	`, runID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	deliveries := make([]api.ReportDelivery, 0)
-	for rows.Next() {
+	`, func(rows *sql.Rows) error {
+		var id uuid.UUID
 		var delivery api.ReportDelivery
 		var kind string
 		var userID sql.NullString
 		var nextAttempt, accepted sql.NullTime
-		if err := rows.Scan(&delivery.ID, &delivery.RecipientID, &kind, &userID, &delivery.RecipientEmail, &delivery.Status,
+		if err := rows.Scan(&id, &delivery.ID, &delivery.RecipientID, &kind, &userID, &delivery.RecipientEmail, &delivery.Status,
 			&delivery.AttemptCount, &nextAttempt, &delivery.SafeErrorCode, &accepted); err != nil {
-			return nil, err
+			return err
 		}
 		delivery.RecipientKind = api.ReportRecipientKind(kind)
 		if userID.Valid {
 			value, err := uuid.Parse(userID.String)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			delivery.RecipientUserID = &value
 		}
@@ -797,17 +963,27 @@ func (s *Store) listReportDeliveries(ctx context.Context, runID uuid.UUID) ([]ap
 			value := accepted.Time.UTC()
 			delivery.SMTPAcceptedAt = &value
 		}
-		deliveries = append(deliveries, delivery)
-	}
-	return deliveries, rows.Err()
+		index[id].Deliveries = append(index[id].Deliveries, delivery)
+		return nil
+	}, reportID, ids)
 }
 
 func (s *Store) RetryReportRun(ctx context.Context, runID uuid.UUID, now time.Time) error {
-	return s.Exec(ctx, `
-		UPDATE report_deliveries
+	result, err := s.db.ExecContext(ctx, `
+		UPDATE report_deliveries d
 		SET status = 'queued', attempt_count = 0, next_attempt_at = ?, safe_error_code = NULL, updated_at = ?
-		WHERE run_id = ? AND status = 'failed'
-	`, now.UTC(), now.UTC(), runID)
+		WHERE run_id = ? AND status = 'failed' AND `+reportDeliveryHasConsent, now.UTC(), now.UTC(), runID)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return ErrReportNoRetryableDeliveries
+	}
+	return s.FinalizeReportRun(ctx, runID, now)
 }
 
 func (s *Store) GetReportIDForRun(ctx context.Context, runID uuid.UUID) (uuid.UUID, error) {
@@ -822,30 +998,19 @@ func (s *Store) GetReportIDForRun(ctx context.Context, runID uuid.UUID) (uuid.UU
 }
 
 func (s *Store) OptOutReportRecipient(ctx context.Context, reportID, recipientID uuid.UUID, tokenHash string, now time.Time) error {
-	result, err := s.db.ExecContext(ctx, `
+	return s.recordReportDecision(ctx, ErrReportNotFound, `
 		UPDATE report_recipients
 		SET opted_out_at = COALESCE(opted_out_at, ?), confirmation_token_hash = NULL,
 		    confirmation_expires_at = NULL, confirmation_error_code = NULL, updated_at = ?
 		WHERE id = ? AND report_id = ? AND unsubscribe_token_hash = ?
 	`, now.UTC(), now.UTC(), recipientID, reportID, tokenHash)
-	if err != nil {
-		return err
-	}
-	count, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if count == 0 {
-		return ErrReportNotFound
-	}
-	return nil
 }
 
 func (s *Store) ResubscribeReportRecipient(ctx context.Context, reportID, userID uuid.UUID, now time.Time) error {
-	return s.Exec(ctx, `
+	return s.recordReportDecision(ctx, nil, `
 		UPDATE report_recipients
 		SET opted_out_at = NULL, updated_at = ?
-		WHERE report_id = ? AND user_id = ?
+		WHERE report_id = ? AND user_id = ? AND opted_out_at IS NOT NULL
 	`, now.UTC(), reportID, userID)
 }
 
@@ -886,7 +1051,7 @@ func (s *Store) EnsureReportNextRuns(ctx context.Context, now time.Time) error {
 	}
 	rows.Close()
 	for _, value := range updates {
-		if err := s.Exec(ctx, `UPDATE report_definitions SET next_run_at = ?, updated_at = ? WHERE id = ? AND next_run_at IS NULL`, value.next, now.UTC(), value.id); err != nil {
+		if err := s.Exec(ctx, `UPDATE report_definitions SET next_run_at = ?, updated_at = ? WHERE id = ? AND status = 'active' AND next_run_at IS NULL`, value.next, now.UTC(), value.id); err != nil {
 			return err
 		}
 	}

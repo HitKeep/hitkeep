@@ -1992,6 +1992,9 @@
             "emptyFiltered": "Ningún informe coincide con tu búsqueda.",
             "previewSuppressed": "No se enviaría ningún correo porque este informe no tiene contenido válido para el periodo seleccionado.",
             "emailPreview": {
+                "restricted": "Para obtener una vista previa o guardar en Free, elimina todas las direcciones externas o conserva el tipo de informe, los sitios y la frecuencia y usa solo las direcciones ya guardadas en este informe.",
+                "deliveryPaused": "El envío externo está en pausa en Free. Puedes ver el correo en la vista previa. Las direcciones externas no se cuentan para el envío.",
+                "reconfirm": "Los destinatarios externos deben volver a confirmar si cambian el tipo de informe, los sitios o la frecuencia.",
                 "hint": "Este es el correo exacto que recibirán tus destinatarios, mostrado en tu idioma. Se actualiza mientras editas.",
                 "incomplete": "Completa los pasos anteriores para ver el correo.",
                 "from": "De",
@@ -2024,6 +2027,8 @@
                 "dataNote": "Usa los datos más recientes de este periodo. Cada destinatario recibe las cifras en el momento del envío, en su propio idioma."
             },
             "testAccepted": "El servidor de correo aceptó el mensaje de prueba.",
+            "reportChanged": "El informe o las preferencias de los destinatarios han cambiado. Recarga la página y revisa los destinatarios antes de volver a guardar.",
+            "retryUnavailable": "No hay entregas fallidas que se puedan reintentar en esta ejecución.",
             "retryQueued": "Reintento de entrega en cola.",
             "resubscribed": "Te has vuelto a suscribir a este informe.",
             "copyName": "Copia de {{name}}",
@@ -2086,8 +2091,8 @@
                 "placeholder": "Selecciona usuarios de HitKeep",
                 "externalLabel": "Destinatarios de correo externos",
                 "externalPlaceholder": "cliente@ejemplo.com",
-                "externalHint": "Los destinatarios externos deben confirmar antes de recibir informes. Máximo 25 por informe.",
-                "proNudge": "Los destinatarios externos de informes programados están disponibles en Pro y Business. En Free, elimina las direcciones externas existentes antes de guardar cambios.",
+                "externalHint": "Guardar un borrador también puede enviar correos de confirmación. Puedes añadir hasta 25 destinatarios externos, que deben confirmar antes de recibir informes.",
+                "proNudge": "El envío de informes a direcciones externas requiere Pro o Business. En Free puedes conservar o eliminar las direcciones guardadas.",
                 "proRequired": "Los destinatarios externos requieren el plan Pro o superior.",
                 "upgradeToPro": "Mejorar a Pro",
                 "add": "Añadir correo",
@@ -2169,12 +2174,17 @@
             "saveDraft": "Guardar borrador",
             "activate": "Guardar y activar",
             "history": {
+                "loading": "Cargando el historial de entregas de «{{name}}»…",
                 "title": "Historial de entregas",
                 "empty": "Aún no hay ejecuciones programadas.",
                 "deliveries": "entregas",
                 "attempts": "intentos",
                 "acceptedAt": "Aceptado",
-                "retryAt": "Próximo reintento"
+                "retryAt": "Próximo reintento",
+                "delivery": "entrega",
+                "attempt": "intento",
+                "unavailable": "Destinatario no disponible",
+                "periodChanged": "La programación ahora abarca otras fechas."
             },
             "errors": {
                 "loadTitle": "Los informes no están disponibles",

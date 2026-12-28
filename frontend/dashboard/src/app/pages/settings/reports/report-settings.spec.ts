@@ -1,10 +1,12 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Signal, WritableSignal, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
+import { ConfirmationService } from '@openng/optimus-ui/api';
 import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { ReportDefinition, ReportDefinitionInput, ReportScope, Team } from '@models/analytics.types';
+import { ReportDefinition, ReportDefinitionInput, ReportRun, ReportScope, Site, Team, TeamSites } from '@models/analytics.types';
 import { SiteService } from '@features/sites/services/site.service';
 import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
 import { ReportDefinitionsService } from '@services/report-definitions.service';
@@ -38,14 +40,32 @@ describe('ReportSettings', () => {
         externalRecipientsLocked: Signal<boolean>;
         openCreate(): void;
         openEdit(report: ReportDefinition): void;
+        duplicate(report: ReportDefinition): void;
+        removeExternalDraft(email: string): void;
+        formValid(): boolean;
+        sites: Signal<Site[]>;
+        setSelectedSite(id: string): void;
+        previewAudience: WritableSignal<'member' | 'external'>;
         setScope(scope: ReportScope): void;
         addExternalRecipient(): void;
         reportActions(report: ReportDefinition): { label?: string; items?: unknown }[];
         save(): void;
+        toggle(report: ReportDefinition): void;
+        confirmRemoveExternalRecipient(report: ReportDefinition, recipient: ReportDefinition['recipients'][number]): void;
+        resubscribe(report: ReportDefinition): void;
+        resendConfirmation(report: ReportDefinition, recipient: ReportDefinition['recipients'][number]): void;
+        listFeedback: Signal<{ key: string } | null>;
         refresh(): void;
         previewReport(): void;
         openHistory(report: ReportDefinition): void;
+        onHistoryVisibleChange(visible: boolean): void;
+        reloadHistory(): void;
+        retry(run: ReportRun): void;
+        runs: Signal<ReportRun[]>;
+        historyActionID: Signal<string | null>;
+        historyFeedback: Signal<{ key: string } | null>;
         previewLoading: Signal<boolean>;
+        memberOptions: Signal<{ label: string; value: string }[]>;
         membersError: Signal<boolean>;
         historyLoading: Signal<boolean>;
         initialLoadError: Signal<boolean>;
@@ -103,13 +123,31 @@ describe('ReportSettings', () => {
                             settings: {
                                 reports: {
                                     saved: 'Report saved.',
+                                    reportChanged: 'The report or recipient preferences changed. Reload the page and review the recipients before saving again.',
+                                    retryQueued: 'Delivery retry queued.',
+                                    retryUnavailable: 'No failed deliveries in this run can be retried.',
                                     emptyFiltered: 'No reports match your search.',
                                     notAvailable: 'Not available',
+                                    nextRun: 'Next run',
                                     siteCount: '{{count}} sites',
                                     sites: { label: 'Sites' },
                                     status: { draft: 'Draft', active: 'Active', paused: 'Paused' },
-                                    runStatus: { completed: 'Accepted by mail server' },
-                                    recipientStatus: { confirmed: 'Confirmed' },
+                                    runStatus: { failed: 'Failed', running: 'Sending', completed: 'Accepted by mail server' },
+                                    history: {
+                                        title: 'Delivery history',
+                                        loading: 'Loading delivery history for {{name}}…',
+                                        unavailable: 'Recipient unavailable',
+                                        periodChanged: 'The schedule now covers different dates.',
+                                        delivery: 'delivery',
+                                        attempt: 'attempt'
+                                    },
+                                    actions: { retry: 'Retry' },
+                                    emailPreview: {
+                                        restricted: 'Remove all external addresses or keep the saved report scope.',
+                                        deliveryPaused: 'External delivery is paused on Free.',
+                                        reconfirm: 'External recipients must confirm again.'
+                                    },
+                                    recipientStatus: { confirmed: 'Confirmed', opted_out: 'Opted out' },
                                     filteredEmpty: { title: 'No matching reports' },
                                     errors: {
                                         loadTitle: 'Reports are unavailable',
@@ -120,6 +158,7 @@ describe('ReportSettings', () => {
                                         history: 'Delivery history could not be loaded.'
                                     },
                                     recipients: {
+                                        externalHint: 'Saving a draft can send confirmation emails. Add up to 25 external recipients. Each must confirm before receiving reports.',
                                         proNudge: 'External recipients are available on Pro and Business.',
                                         proRequired: 'External report recipients require the Pro plan or higher.',
                                         removeEmail: 'Remove {{ email }}',
@@ -146,7 +185,7 @@ describe('ReportSettings', () => {
                     }
                 },
                 { provide: UserProfileService, useValue: { profile: signal({ id: userID }) } },
-                { provide: SiteService, useValue: { sites: signal([{ id: siteID, domain: 'example.test' }]) } }
+                { provide: SiteService, useValue: { sites: signal([{ id: siteID, domain: 'example.test' }]), fetchSitesByTeam: vi.fn(() => of([])) } }
             ]
         }).compileComponents();
 
@@ -237,12 +276,12 @@ describe('ReportSettings', () => {
         expect(desktopTable.querySelectorAll('thead th').length).toBe(7);
     });
 
-    it('shares search, sort, and paging between desktop rows and mobile cards', async () => {
-        reports.set([reportFixture(), reportFixture({ id: 'report-2', name: 'Weekly portfolio review' })]);
+    it.each(['portfolio', 'Paused', 'catalog.example.test'])('shares report search for %s between desktop rows and mobile cards', async (query) => {
+        reports.set([reportFixture(), { ...reportFixture({ id: 'report-2', name: 'Weekly portfolio review', status: 'paused' }), sites: [{ id: 'site-2', domain: 'catalog.example.test' }] }]);
         await fixture.whenStable();
 
         const search = fixture.nativeElement.querySelector('[data-testid="table-search"]') as HTMLInputElement;
-        search.value = 'portfolio';
+        search.value = query;
         search.dispatchEvent(new Event('input'));
         await new Promise((resolve) => setTimeout(resolve, 300));
         fixture.detectChanges();
@@ -252,6 +291,24 @@ describe('ReportSettings', () => {
         expect(fixture.nativeElement.querySelectorAll('tr.app-table__row').length).toBe(1);
         expect(fixture.nativeElement.textContent).toContain('Weekly portfolio review');
         expect(fixture.nativeElement.textContent).not.toContain('Morning growth report');
+    });
+
+    it('sorts next runs chronologically without restoring old text filters on the new date column', async () => {
+        localStorage.setItem('hitkeep.table.v1.reports', JSON.stringify({ first: 0, rows: 10, filters: { nextRun: [{ value: 'Jan', matchMode: 'contains', operator: 'and' }] } }));
+        reports.set([
+            { ...reportFixture({ name: 'Alpha' }), next_run_at: '2026-12-12T08:00:00Z' },
+            { ...reportFixture({ id: 'report-2', name: 'Zulu' }), next_run_at: '2026-01-23T08:00:00Z' }
+        ]);
+        await fixture.whenStable();
+
+        const table = fixture.nativeElement.querySelector('[data-testid="report-table"]') as HTMLElement;
+        const column = Array.from(table.querySelectorAll('thead th')).find((header) => header.textContent?.includes('Next run')) as HTMLElement;
+        column.click();
+        await fixture.whenStable();
+
+        expect(table.querySelectorAll('tr.app-table__row')).toHaveLength(2);
+        expect(table.querySelector('tr.app-table__row')?.textContent).toContain('Zulu');
+        expect(table.querySelector('[data-testid="report-mobile-row"]')?.textContent).toContain('Zulu');
     });
 
     it('wraps long report identity, domains, and recipient addresses into the mobile summary', async () => {
@@ -333,6 +390,61 @@ describe('ReportSettings', () => {
         expect(fixture.nativeElement.querySelector('[data-testid="report-list-feedback"]')).toBeNull();
     });
 
+    it('keeps the draft visible and explains a consent conflict', async () => {
+        const error = new HttpErrorResponse({ status: 409, error: { code: 'report_changed', message: 'Untrusted text' } });
+        serviceMock.update.mockReturnValueOnce(throwError(() => error));
+        const component = fixture.componentInstance as TestAccess;
+        const original = { ...reportFixture(), updated_at: '2026-07-19T00:00:00.123456Z' };
+        component.openEdit(original);
+        component.draft.update((draft) => ({ ...draft, name: 'My draft' }));
+        reports.set([{ ...original, status: 'paused', updated_at: '2026-07-19T00:00:00.123457Z' }]);
+        component.save();
+        await fixture.whenStable();
+
+        expect(serviceMock.update).toHaveBeenCalledExactlyOnceWith(original.id, expect.objectContaining({ name: 'My draft', expected_updated_at: original.updated_at }));
+        expect(component.draft().name).toBe('My draft');
+        const feedback = document.body.querySelector('[data-testid="report-dialog-feedback"]');
+        expect(feedback?.textContent).toContain('Reload the page and review the recipients');
+        expect(feedback?.textContent).not.toContain('Untrusted text');
+        expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+    });
+
+    it('uses the displayed revision for resend and refreshes after a personal resubscription', () => {
+        (TestBed.inject(DashboardBootstrapService).cloudHosted as WritableSignal<boolean>).set(false);
+        const component = fixture.componentInstance as TestAccess;
+        const report = { ...externalReport(), updated_at: '2026-07-19T00:00:00.123456Z' };
+        const conflict = new HttpErrorResponse({ status: 409, error: { code: 'report_changed' } });
+        serviceMock.resendConfirmation.mockReturnValueOnce(throwError(() => conflict));
+        component.resendConfirmation(report, report.recipients[2]!);
+        expect(serviceMock.resendConfirmation).toHaveBeenCalledExactlyOnceWith(report.id, 'recipient-3', report.updated_at);
+        expect(component.listFeedback()?.key).toBe('settings.reports.reportChanged');
+
+        serviceMock.load.mockClear();
+        component.resubscribe(report);
+        expect(serviceMock.load).toHaveBeenCalledTimes(1);
+    });
+
+    it('guards resume and recipient removal with the cached revision but allows a status-only pause', () => {
+        const component = fixture.componentInstance as TestAccess;
+        const report = externalReport();
+        component.toggle(report);
+        expect(serviceMock.update).toHaveBeenCalledWith(report.id, { status: 'paused' });
+
+        const conflict = new HttpErrorResponse({ status: 409, error: { code: 'report_changed' } });
+        serviceMock.update.mockReturnValueOnce(throwError(() => conflict));
+        component.toggle({ ...report, status: 'paused' });
+        expect(serviceMock.update).toHaveBeenLastCalledWith(report.id, { status: 'active', expected_updated_at: report.updated_at });
+        expect(component.listFeedback()?.key).toBe('settings.reports.reportChanged');
+
+        const confirm = vi.spyOn(fixture.debugElement.injector.get(ConfirmationService), 'confirm').mockReturnThis();
+        serviceMock.update.mockReturnValueOnce(throwError(() => conflict));
+        component.confirmRemoveExternalRecipient(report, report.recipients[1]!);
+        confirm.mock.calls[0]![0].accept?.();
+        expect(serviceMock.update).toHaveBeenLastCalledWith(report.id, { external_recipient_emails: ['second@example.test'], expected_updated_at: report.updated_at });
+        expect(component.listFeedback()?.key).toBe('settings.reports.reportChanged');
+        expect(serviceMock.update).toHaveBeenCalledTimes(3);
+    });
+
     it('shows save success inline with the report list', async () => {
         reports.set([reportFixture()]);
         const component = fixture.componentInstance as TestAccess;
@@ -343,6 +455,276 @@ describe('ReportSettings', () => {
         const feedback = fixture.nativeElement.querySelector('[data-testid="report-list-feedback"]') as HTMLElement | null;
         expect(feedback?.textContent).toContain('Report saved.');
         expect(document.body.querySelector('[data-testid="report-dialog-feedback"]')).toBeNull();
+    });
+
+    it('allows saved addresses to stay on a downgraded report when renaming, rescheduling or pausing', async () => {
+        const component = fixture.componentInstance as TestAccess;
+        const report = externalReport();
+        serviceMock.preview.mockReturnValue(of());
+        component.openEdit(report);
+        component.setScope('personal');
+        expect(component.draft().scope).toBe('team');
+        component.draft.update((draft) => ({
+            ...draft,
+            name: 'Updated',
+            site_ids: [...draft.site_ids].reverse(),
+            schedule: { ...draft.schedule, timezone: 'UTC', local_time: '10:15', weekly_day: 3 },
+            status: 'paused'
+        }));
+        component.removeExternalDraft('second@example.test');
+        component.externalEmailInput.set('new@example.test');
+        component.addExternalRecipient();
+        expect(component.draft().external_recipient_emails).toEqual(['client@example.test']);
+        expect(component.formValid()).toBe(true);
+        await fixture.whenStable();
+        expect(document.body.textContent).toContain('External delivery is paused on Free.');
+        component.previewReport();
+        component.previewAudience.set('external');
+        component.previewReport();
+        expect(serviceMock.preview).toHaveBeenCalledWith(expect.objectContaining({ name: 'Updated' }), report.id, 'member');
+        expect(serviceMock.preview).toHaveBeenCalledWith(expect.objectContaining({ external_recipient_emails: ['client@example.test'] }), report.id, 'external');
+        component.save();
+        expect(serviceMock.update).toHaveBeenCalledWith(
+            report.id,
+            expect.objectContaining({
+                name: 'Updated',
+                status: 'paused',
+                schedule: { frequency: 'weekly', timezone: 'UTC', local_time: '10:15', weekly_day: 3 },
+                external_recipient_emails: ['client@example.test']
+            })
+        );
+    });
+
+    describe('reports managed outside the active team', () => {
+        const other = { ...freeTeam, id: 'other-team', name: 'Other team' };
+        const sites = ['first', 'second'].map((id) => ({ id, user_id: userID, domain: id + '.example.test', created_at: other.created_at }));
+        const directory = [{ ...freeTeam, sites: [] }, { ...other, sites }];
+        const report = { ...reportFixture({ scope: 'team', tenant_id: other.id }), sites: [sites[0]!], updated_at: '2026-07-19T00:00:00.123456Z' };
+
+        beforeEach(() => {
+            TestBed.inject(TeamService).teams.set([freeTeam, other]);
+            serviceMock.preview.mockReturnValue(of());
+        });
+
+        it('uses the report team for site changes, preview and save without switching the dashboard', async () => {
+            const component = fixture.componentInstance as TestAccess;
+            const service = TestBed.inject(SiteService);
+            vi.mocked(service.fetchSitesByTeam).mockReturnValue(of(directory));
+            component.openEdit(report);
+            await fixture.whenStable();
+            expect(component.sites()).toEqual(sites);
+            expect(document.querySelector('[data-testid="external-recipient-pro-nudge"] a')).toBeNull();
+            expect(document.querySelector('[data-testid="report-sites-team"]')?.textContent).toContain(other.name);
+            component.setSelectedSite(sites[1]!.id);
+            component.previewReport();
+            component.save();
+            expect(serviceMock.preview).toHaveBeenCalledWith(expect.objectContaining({ tenant_id: other.id, site_ids: ['second'] }), report.id, 'member');
+            expect(serviceMock.update).toHaveBeenCalledExactlyOnceWith(report.id, expect.objectContaining({ expected_updated_at: report.updated_at, site_ids: ['second'] }));
+            expect(TestBed.inject(TeamService).activeTeamId()).toBe(teamID);
+            expect(service.sites().map((site) => site.id)).toEqual([siteID]);
+        });
+
+        it('retains the portfolio selection on lookup failure and retries only the lookup', async () => {
+            const component = fixture.componentInstance as TestAccess;
+            const lookup = vi.mocked(TestBed.inject(SiteService).fetchSitesByTeam);
+            lookup.mockReturnValueOnce(throwError(() => new Error('offline'))).mockReturnValueOnce(of(directory));
+            component.openEdit({ ...report, preset: 'portfolio_digest' });
+            await fixture.whenStable();
+            expect(component.sites()).toEqual([]);
+            component.previewReport();
+            component.save();
+            expect(serviceMock.preview).not.toHaveBeenCalled();
+            expect(serviceMock.update).not.toHaveBeenCalled();
+            document.querySelector<HTMLButtonElement>('[data-testid="report-sites-retry"] button')?.click();
+            await fixture.whenStable();
+            expect(lookup).toHaveBeenCalledTimes(2);
+            expect(component.sites()).toEqual(sites);
+            expect(component.draft().site_ids).toEqual(['first']);
+            expect(component.formValid()).toBe(true);
+            expect(serviceMock.update).not.toHaveBeenCalled();
+        });
+
+        it('drops a slow lookup and never carries another team’s sites into an active-team draft', async () => {
+            const component = fixture.componentInstance as TestAccess;
+            const lookup = vi.mocked(TestBed.inject(SiteService).fetchSitesByTeam);
+            const pending = new Subject<TeamSites[]>();
+            lookup.mockReturnValueOnce(pending).mockReturnValueOnce(of(directory));
+            component.openEdit(report);
+            fixture.detectChanges();
+            await vi.waitFor(() => expect(pending.observed).toBe(true));
+            expect(component.formValid()).toBe(false);
+            component.openEdit(reportFixture({ scope: 'team', tenant_id: teamID }));
+            await fixture.whenStable();
+            expect(pending.observed).toBe(false);
+            pending.next(directory);
+            expect(component.sites().map((site) => site.id)).toEqual([siteID]);
+            expect(lookup).toHaveBeenCalledTimes(1);
+            component.duplicate(report);
+            await fixture.whenStable();
+            expect(component.sites()).toEqual(sites);
+            expect(component.draft().recipient_user_ids).toEqual([]);
+            component.setScope('personal');
+            component.setScope('team');
+            expect(component.draft().site_ids).toEqual([]);
+            expect(component.formValid()).toBe(false);
+        });
+    });
+
+    it('keeps the recipient picker on the selected team during a slow request', () => {
+        const component = fixture.componentInstance as TestAccess;
+        const first = new Subject<{ user_id: string; email: string }[]>();
+        listTeamMembers.mockReturnValueOnce(first).mockReturnValueOnce(of([{ user_id: 'next', email: 'next@example.test' }]));
+        component.openEdit(reportFixture({ scope: 'team', tenant_id: teamID }));
+        expect(first.observed).toBe(true);
+        component.openEdit(reportFixture({ id: 'next', scope: 'team', tenant_id: 'next-team' }));
+        first.next([{ user_id: userID, email: 'previous@example.test' }]);
+        expect(component.memberOptions()).toEqual([{ label: 'next@example.test', value: 'next' }]);
+        expect(first.observed).toBe(false);
+    });
+
+    it('retains declined recipients when editing and omits them from a new team report', () => {
+        const component = fixture.componentInstance as TestAccess;
+        const report = reportFixture({ scope: 'team', tenant_id: teamID });
+        const declined = { status: 'opted_out' as const, opted_out_at: '2026-07-18T04:00:00Z' };
+        report.recipients = [{ ...report.recipients[0]!, ...declined }];
+        listTeamMembers.mockReturnValueOnce(of([{ user_id: userID, email: 'owner@example.test' }]));
+        component.openEdit(report);
+        expect(component.memberOptions()[0]?.label).toContain('Opted out');
+        expect(component.draft().recipient_user_ids).toEqual([userID]);
+        expect(component.formValid()).toBe(true);
+
+        report.recipients.push({ id: 'other', kind: 'external', email: 'other@example.test', ...declined });
+        component.duplicate(report);
+        expect(component.draft().recipient_user_ids).toEqual([]);
+        expect(component.draft().external_recipient_emails).toEqual([]);
+        expect(component.formValid()).toBe(false);
+    });
+
+    it('copies team settings without trusting recipient choices from a stale list', () => {
+        const component = fixture.componentInstance as TestAccess;
+        const report = externalReport();
+        component.duplicate(report);
+        expect(component.draft()).toMatchObject({
+            scope: 'team',
+            tenant_id: report.tenant_id,
+            site_ids: report.sites.map((site) => site.id),
+            schedule: report.schedule,
+            status: 'draft',
+            recipient_user_ids: [],
+            external_recipient_emails: []
+        });
+        expect(component.formValid()).toBe(false);
+
+        component.duplicate(reportFixture());
+        expect(component.draft().recipient_user_ids).toEqual([userID]);
+    });
+
+    it('blocks expanded scopes and added addresses after a downgrade', async () => {
+        const component = fixture.componentInstance as TestAccess;
+        const report = externalReport();
+        const preview = new Subject<never>();
+        serviceMock.preview.mockReturnValue(preview);
+        component.openEdit(report);
+        await fixture.whenStable();
+        const saved = component.draft();
+        component.previewReport();
+        for (const change of [
+            { site_ids: [siteID] },
+            { site_ids: [siteID, 'other'] },
+            { site_ids: [...saved.site_ids, 'extra'] },
+            { site_mode: 'all_accessible' as const },
+            { preset: 'site_summary' as const },
+            { schedule: { frequency: 'daily' as const, timezone: 'UTC', local_time: '08:00' } },
+            { external_recipient_emails: ['new@example.test'] }
+        ]) {
+            component.draft.set({ ...saved, ...change });
+            expect(component.formValid()).toBe(false);
+            component.previewReport();
+            component.save();
+        }
+        await fixture.whenStable();
+        expect(preview.observed).toBe(false);
+        expect(document.body.querySelector('[data-testid="report-email-preview-restricted"]')?.textContent).toContain('Remove all external addresses');
+        expect(serviceMock.preview).toHaveBeenCalledTimes(1);
+        expect(serviceMock.update).not.toHaveBeenCalled();
+        component.duplicate(report);
+        expect(component.formValid()).toBe(false);
+        component.save();
+        expect(serviceMock.create).not.toHaveBeenCalled();
+
+        component.openEdit(report);
+        component.draft.update((draft) => ({ ...draft, site_ids: [siteID] }));
+        for (const email of saved.external_recipient_emails) component.removeExternalDraft(email);
+        component.save();
+        expect(serviceMock.update).toHaveBeenCalledWith(report.id, expect.objectContaining({ site_ids: [siteID], external_recipient_emails: [] }));
+    });
+
+    it.each(['paid', 'self-hosted'])('preserves external changes with reconfirmation for %s teams', async (plan) => {
+        if (plan === 'paid') {
+            const teams = TestBed.inject(TeamService).teams as WritableSignal<Team[]>;
+            teams.set([{ ...freeTeam, entitlements: { ...freeTeam.entitlements!, allow_external_report_recipients: true } }]);
+        } else {
+            (TestBed.inject(DashboardBootstrapService).cloudHosted as WritableSignal<boolean>).set(false);
+        }
+        serviceMock.preview.mockReturnValue(of());
+        const component = fixture.componentInstance as TestAccess;
+        const report = externalReport();
+        component.openEdit(report);
+        component.externalEmailInput.set('new@example.test');
+        component.addExternalRecipient();
+        component.draft.update((draft) => ({ ...draft, site_ids: [siteID] }));
+        await fixture.whenStable();
+        const address = document.querySelector('[data-testid="report-external-recipient"]');
+        const hint = document.getElementById(address?.getAttribute('aria-describedby') ?? '');
+        expect(hint?.textContent).toContain('Saving a draft can send confirmation emails.');
+        expect(document.body.textContent).toContain('External recipients must confirm again.');
+        expect(component.externalRecipientsLocked()).toBe(false);
+        component.previewReport();
+        expect(serviceMock.preview).toHaveBeenCalledWith(expect.objectContaining({ site_ids: [siteID] }), report.id, 'member');
+        component.save();
+        expect(serviceMock.update).toHaveBeenCalledWith(report.id, expect.objectContaining({ external_recipient_emails: ['client@example.test', 'second@example.test', 'new@example.test'] }));
+    });
+
+    it('keeps site selection explicit when editing a team portfolio and saves the previewed sites', async () => {
+        const component = fixture.componentInstance as TestAccess;
+        const report = reportFixture({ scope: 'team', tenant_id: teamID, preset: 'portfolio_digest' });
+        serviceMock.preview.mockReturnValue(of());
+        component.openEdit(report);
+        await fixture.whenStable();
+
+        expect(document.body.querySelector('label[for="report-site-mode"]')).toBeNull();
+        expect(document.body.querySelector('[data-testid="report-sites"]')).not.toBeNull();
+        const name = document.querySelector<HTMLInputElement>('[data-testid="report-name"]')!;
+        name.value = 'Team digest';
+        name.dispatchEvent(new Event('input', { bubbles: true }));
+        await fixture.whenStable();
+
+        component.previewReport();
+        const selection = { name: 'Team digest', site_mode: 'selected', site_ids: [siteID] };
+        expect(serviceMock.preview).toHaveBeenCalledWith(expect.objectContaining(selection), report.id, 'member');
+        const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('.dialog-shell-footer button'));
+        buttons.find((button) => button.textContent?.includes('Save'))?.click();
+        expect(serviceMock.update).toHaveBeenCalledExactlyOnceWith(report.id, expect.objectContaining({ ...selection, expected_updated_at: report.updated_at }));
+    });
+
+    it('blocks a stale all-sites choice for teams but preserves personal portfolios', async () => {
+        const component = fixture.componentInstance as TestAccess;
+        serviceMock.preview.mockReturnValue(of());
+        component.openEdit(reportFixture({ scope: 'team', tenant_id: teamID, preset: 'portfolio_digest' }));
+        component.draft.update((draft) => ({ ...draft, site_mode: 'all_accessible' }));
+        component.previewReport();
+        component.save();
+        expect(serviceMock.preview).not.toHaveBeenCalled();
+        expect(serviceMock.update).not.toHaveBeenCalled();
+
+        const personal = { ...reportFixture({ preset: 'portfolio_digest', site_mode: 'all_accessible' }), sites: [] };
+        component.openEdit(personal);
+        await fixture.whenStable();
+        expect(document.body.querySelector('label[for="report-site-mode"]')).not.toBeNull();
+        component.previewReport();
+        component.save();
+        expect(serviceMock.preview).toHaveBeenCalledWith(expect.objectContaining({ site_mode: 'all_accessible' }), personal.id, 'member');
+        expect(serviceMock.update).toHaveBeenCalledExactlyOnceWith(personal.id, expect.objectContaining({ site_mode: 'all_accessible', site_ids: [] }));
     });
 
     it('omits immutable scope fields from report updates', () => {
@@ -400,6 +782,25 @@ describe('ReportSettings', () => {
         expect(document.body.querySelector('[data-testid="report-dialog-feedback"]')?.textContent).toContain('The preview could not be generated.');
     });
 
+    it('keeps the revision conflict visible through late and subsequent previews', async () => {
+        const component = fixture.componentInstance as TestAccess;
+        const late = new Subject<never>();
+        serviceMock.preview.mockReturnValue(of()).mockReturnValueOnce(late);
+        serviceMock.update.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 409, error: { code: 'report_changed' } })));
+        component.openEdit(reportFixture());
+        component.previewReport();
+        component.save();
+        late.error(new Error('Preview unavailable'));
+        await fixture.whenStable();
+
+        const feedback = () => document.body.querySelector('[data-testid="report-dialog-feedback"]')?.textContent;
+        expect(feedback()).toContain('Reload the page and review the recipients');
+        component.previewReport();
+        await fixture.whenStable();
+        expect(feedback()).toContain('Reload the page and review the recipients');
+        expect(serviceMock.update).toHaveBeenCalledTimes(1);
+    });
+
     it('re-renders the email preview shortly after the draft settles', () => {
         vi.useFakeTimers();
         try {
@@ -446,6 +847,224 @@ describe('ReportSettings', () => {
         }
     });
 
+    it('cancels a closed history request and ignores late results and errors after switching reports', async () => {
+        const component = fixture.componentInstance as TestAccess;
+        const a = reportFixture({ id: 'A', name: 'First' });
+        const b = reportFixture({ id: 'B', name: 'Second' });
+        const delayed = new Subject<ReportRun[]>();
+        const lateError = new Subject<ReportRun[]>();
+        const current = runFixture('B');
+        serviceMock.runs
+            .mockReturnValueOnce(delayed)
+            .mockReturnValueOnce(of([current]))
+            .mockReturnValueOnce(lateError)
+            .mockReturnValueOnce(of([current]));
+        component.openHistory(a);
+        await fixture.whenStable();
+        expect(document.body.querySelector('.p-dialog [role="status"]')?.textContent).toContain('Loading delivery history for First');
+        component.onHistoryVisibleChange(false);
+        expect(delayed.observed).toBe(false);
+        expect(component.historyLoading()).toBe(false);
+        component.openHistory(b);
+        delayed.next([runFixture('A')]);
+        expect(component.runs()).toEqual([current]);
+        component.openHistory(a);
+        component.openHistory(b);
+        lateError.error(new Error('A failed'));
+        expect(serviceMock.runs.mock.calls).toEqual([['A'], ['B'], ['A'], ['B']]);
+        expect(component.historyFeedback()).toBeNull();
+        expect(component.runs()).toEqual([current]);
+        component.onHistoryVisibleChange(false);
+        expect(component.runs()).toEqual([]);
+    });
+
+    it('never restores a removed delivery address from an older report list', async () => {
+        const component = fixture.componentInstance as TestAccess;
+        const cached = reportFixture({ scope: 'team', tenant_id: teamID });
+        cached.recipients.push({ id: 'removed', kind: 'external', email: 'removed@example.test', status: 'confirmed' });
+        const run = runFixture(cached.id);
+        run.deliveries = [
+            { id: 'previous', recipient_id: 'removed', recipient_kind: 'external', status: 'failed', attempt_count: 4 },
+            { id: 'current', recipient_id: 'recipient-1', recipient_kind: 'member', recipient_email: 'current@example.test', status: 'accepted', attempt_count: 1 }
+        ];
+        serviceMock.runs.mockReturnValueOnce(of([run]));
+        component.openHistory(cached);
+        await fixture.whenStable();
+
+        const row = document.body.querySelector('.history-row');
+        expect(row?.textContent).toContain('Recipient unavailable');
+        expect(row?.textContent).toContain('current@example.test');
+        expect(row?.textContent).not.toContain('removed@example.test');
+    });
+
+    it('keeps paused report history readable without offering a retry or exposing internal IDs', async () => {
+        const component = fixture.componentInstance as TestAccess;
+        const run = runFixture('paused');
+        run.deliveries = [
+            {
+                id: 'delivery',
+                recipient_id: 'former-recipient-id',
+                recipient_kind: 'member',
+                status: 'skipped',
+                attempt_count: 1,
+                safe_error_code: 'report_period_changed'
+            }
+        ];
+        serviceMock.runs.mockReturnValueOnce(of([run]));
+        component.openHistory(reportFixture({ id: run.report_id, status: 'paused' }));
+        await fixture.whenStable();
+        const row = document.body.querySelector('.history-row');
+        expect(row?.textContent).toContain('Recipient unavailable');
+        expect(row?.textContent).not.toContain('former-recipient-id');
+        expect(row?.textContent).toContain('The schedule now covers different dates.');
+        expect(row?.textContent).toContain('1 delivery');
+        expect(row?.textContent).toContain('1 attempt');
+        expect(row?.querySelector('button')).toBeNull();
+        component.retry(run);
+        expect(serviceMock.retry).not.toHaveBeenCalled();
+    });
+
+    it('identifies each retry button by its displayed run date', async () => {
+        const component = fixture.componentInstance as TestAccess;
+        const first = runFixture('A');
+        const second = { ...first, id: 'older', scheduled_for: '2026-07-19T08:00:00Z' };
+        serviceMock.runs.mockReturnValueOnce(of([first, second]));
+        component.openHistory(reportFixture({ id: 'A', status: 'active' }));
+        await fixture.whenStable();
+
+        const rows = Array.from(document.body.querySelectorAll('.history-row'));
+        expect(rows).toHaveLength(2);
+        for (const row of rows) {
+            expect(row.querySelector('button')?.getAttribute('aria-label')).toBe('Retry · ' + row.querySelector('strong')?.textContent);
+        }
+    });
+
+    it('refreshes the selected history after a retry and replaces the failed row', async () => {
+        const component = fixture.componentInstance as TestAccess;
+        const failed = runFixture('A');
+        const refresh = new Subject<ReportRun[]>();
+        serviceMock.runs.mockReturnValueOnce(of([failed])).mockReturnValueOnce(refresh);
+        component.openHistory(reportFixture({ id: 'A', status: 'active' }));
+        await fixture.whenStable();
+        document.body.querySelector<HTMLButtonElement>('.history-row button')!.click();
+        await fixture.whenStable();
+
+        expect(serviceMock.runs.mock.calls).toEqual([['A'], ['A']]);
+        expect(document.body.querySelector('[data-testid="report-history-loading"]')).not.toBeNull();
+        expect(document.body.querySelector('.history-row button')).toBeNull();
+        refresh.next([{ ...failed, status: 'running' }, runFixture('B')]);
+        refresh.complete();
+        await fixture.whenStable();
+
+        expect(document.body.querySelector('[data-testid="report-history-feedback"]')?.textContent).toContain('Delivery retry queued.');
+        expect(document.body.querySelectorAll('.history-row')).toHaveLength(1);
+        expect(document.body.querySelector('.history-row')?.textContent).toContain('Sending');
+        expect(document.body.querySelector('.history-row button')).toBeNull();
+        component.retry(failed);
+        expect(serviceMock.retry).toHaveBeenCalledExactlyOnceWith(failed.id);
+    });
+
+    it('offers a history refresh instead of repeating the retry when the follow-up read fails', async () => {
+        const component = fixture.componentInstance as TestAccess;
+        const run = runFixture('A');
+        serviceMock.runs
+            .mockReturnValueOnce(of([run]))
+            .mockReturnValueOnce(throwError(() => new Error('history failed')))
+            .mockReturnValueOnce(of([{ ...run, status: 'completed' }]));
+        component.openHistory(reportFixture({ id: 'A', status: 'active' }));
+        component.retry(run);
+        await fixture.whenStable();
+        expect(document.body.querySelector('[data-testid="report-history-feedback"]')?.textContent).toContain('Delivery history could not be loaded.');
+        expect(document.body.querySelector('.history-row button')).toBeNull();
+        document.body.querySelector<HTMLButtonElement>('.history-error-action button')!.click();
+        await fixture.whenStable();
+        expect(document.body.querySelector('.history-row')?.textContent).toContain('Accepted by mail server');
+        expect(serviceMock.retry).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['success', 'error'])('ignores a late %s from the history refresh after switching reports', async (result) => {
+        const component = fixture.componentInstance as TestAccess;
+        const failed = runFixture('A');
+        const refresh = new Subject<ReportRun[]>();
+        serviceMock.runs
+            .mockReturnValueOnce(of([failed]))
+            .mockReturnValueOnce(refresh)
+            .mockReturnValueOnce(of([{ ...runFixture('B'), status: 'completed' }]));
+        component.openHistory(reportFixture({ id: 'A', status: 'active' }));
+        component.retry(failed);
+        expect(refresh.observed).toBe(true);
+        component.openHistory(reportFixture({ id: 'B', status: 'active' }));
+        expect(refresh.observed).toBe(false);
+        if (result === 'success') refresh.next([failed]);
+        else refresh.error(new Error('Old history failed'));
+        await fixture.whenStable();
+
+        expect(component.historyActionID()).toBeNull();
+        expect(document.body.querySelector('[data-testid="report-history-feedback"]')).toBeNull();
+        expect(document.body.querySelector('.history-row')?.textContent).toContain('Accepted by mail server');
+        expect(document.body.querySelector('.history-row button')).toBeNull();
+    });
+
+    it.each(['success', 'error'])('only retries listed failures for the selected report and isolates a late retry %s', async (result) => {
+        const component = fixture.componentInstance as TestAccess;
+        const a = runFixture('A');
+        const b = runFixture('B');
+        const pending = new Subject<void>();
+        serviceMock.runs.mockReturnValueOnce(of([a])).mockReturnValueOnce(of([a, b]));
+        serviceMock.retry.mockReturnValueOnce(pending);
+        component.openHistory(reportFixture({ id: 'A', status: 'active' }));
+        await fixture.whenStable();
+        expect(document.body.querySelector('.history-row button')?.textContent).toContain('Retry');
+        component.retry(a);
+        component.retry(a);
+        component.onHistoryVisibleChange(false);
+        component.openHistory(reportFixture({ id: 'B', status: 'active' }));
+        expect(component.historyActionID()).toBeNull();
+        expect(component.runs()).toEqual([b]);
+        component.retry(a);
+        component.retry(b);
+        if (result === 'success') pending.next();
+        else pending.error(new Error('A failed'));
+        await fixture.whenStable();
+        expect(serviceMock.runs.mock.calls).toEqual([['A'], ['B'], ['B']]);
+        expect(document.body.querySelector('[data-testid="report-history-feedback"]')?.textContent).toContain('Delivery retry queued.');
+        expect(serviceMock.retry.mock.calls).toEqual([['run-A'], ['run-B']]);
+        expect(component.historyFeedback()?.key).toBe('settings.reports.retryQueued');
+    });
+
+    it('explains an empty retry in the selected history without rendering server text', async () => {
+        const component = fixture.componentInstance as TestAccess;
+        const run = runFixture('A');
+        serviceMock.runs.mockReturnValueOnce(of([run]));
+        const conflict = (code: string) => throwError(() => new HttpErrorResponse({ status: 409, error: { code, message: 'Untrusted text' } }));
+        serviceMock.retry.mockReturnValueOnce(conflict('no_retryable_deliveries')).mockReturnValueOnce(conflict('mail_unavailable'));
+        component.openHistory(reportFixture({ id: 'A', status: 'active' }));
+        component.retry(run);
+        await fixture.whenStable();
+        const feedback = document.body.querySelector('[data-testid="report-history-feedback"][role="alert"]');
+        expect(feedback?.textContent).toContain('No failed deliveries in this run can be retried.');
+        expect(feedback?.textContent).not.toContain('Untrusted text');
+        expect(component.historyActionID()).toBeNull();
+        component.retry(run);
+        expect(component.historyFeedback()?.key).toBe('settings.reports.errors.action');
+    });
+
+    it('allows a viewer to refresh a failed history load but never retry delivery', async () => {
+        const component = fixture.componentInstance as TestAccess;
+        const report = { ...reportFixture({ status: 'active' }), owner_user_id: 'another-user' };
+        const run = runFixture(report.id);
+        serviceMock.runs.mockReturnValueOnce(throwError(() => new Error('unavailable'))).mockReturnValueOnce(of([run]));
+        component.openHistory(report);
+        await fixture.whenStable();
+        expect(document.body.querySelector('[data-testid="report-history-feedback"][role="alert"]')?.textContent).toContain(report.name);
+        component.reloadHistory();
+        await fixture.whenStable();
+        expect(document.body.querySelector('.history-row')).not.toBeNull();
+        expect(document.body.querySelector('.history-row button')).toBeNull();
+        component.retry(run);
+        expect(serviceMock.retry).not.toHaveBeenCalled();
+    });
+
     it('surfaces team-member and history loading failures locally', async () => {
         listTeamMembers.mockReturnValueOnce(throwError(() => new Error('members failed'))).mockReturnValueOnce(throwError(() => new Error('members failed')));
         serviceMock.runs.mockReturnValueOnce(throwError(() => new Error('history failed')));
@@ -461,10 +1080,33 @@ describe('ReportSettings', () => {
         expect(document.body.querySelector('[data-testid="report-history-feedback"]')?.textContent).toContain('Delivery history could not be loaded.');
     });
 
+    function externalReport(): ReportDefinition {
+        const report = reportFixture({ scope: 'team', tenant_id: teamID, preset: 'portfolio_digest', status: 'active' });
+        return {
+            ...report,
+            schedule: { frequency: 'weekly', weekly_day: 1, timezone: 'Europe/Berlin', local_time: '08:00' },
+            sites: [...report.sites, { id: 'site-2', domain: 'docs.example.test' }],
+            recipients: [...report.recipients, { id: 'recipient-2', kind: 'external', email: 'client@example.test', status: 'confirmed' }, { id: 'recipient-3', kind: 'external', email: 'second@example.test', status: 'pending_confirmation' }]
+        };
+    }
+
+    function runFixture(reportID: string): ReportRun {
+        return {
+            id: 'run-' + reportID,
+            report_id: reportID,
+            scheduled_for: '2026-07-20T08:00:00Z',
+            period_start: '2026-07-19T00:00:00Z',
+            period_end: '2026-07-19T23:59:59Z',
+            status: 'failed',
+            deliveries: []
+        };
+    }
+
     function reportFixture(overrides: Partial<ReportDefinitionInput> & { id?: string } = {}): ReportDefinition {
         return {
             id: overrides.id ?? 'report-1',
             owner_user_id: userID,
+            tenant_id: overrides.tenant_id,
             name: overrides.name ?? 'Morning growth report',
             scope: overrides.scope ?? 'personal',
             preset: overrides.preset ?? 'site_summary',

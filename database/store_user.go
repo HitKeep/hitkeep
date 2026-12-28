@@ -387,14 +387,7 @@ func (s *Store) UpdateUserProfile(ctx context.Context, userID uuid.UUID, email s
 		if err := moveUserForeignKeys(ctx, tx, shadowUserID, userID); err != nil {
 			return err
 		}
-		upgraded, err := reportStorageUpgraded(ctx, tx)
-		if err != nil {
-			return err
-		}
-		if upgraded {
-			return moveReportRecipientEmail(ctx, tx, userID, currentEmail, email)
-		}
-		return nil
+		return moveReportRecipientEmail(ctx, tx, userID, currentEmail, email)
 	}); err != nil {
 		// Best-effort rollback to keep references on original user if update sequence fails.
 		if restoreErr := runStoreTx(ctx, s.db, func(tx *sql.Tx) error {
@@ -553,16 +546,8 @@ func cleanupUserRows(ctx context.Context, tx *sql.Tx, userID uuid.UUID) error {
 	if err := execIfTableExists("report_runs", "DELETE FROM report_runs WHERE report_id IN (SELECT id FROM report_definitions WHERE owner_user_id = ?)", userID); err != nil {
 		return fmt.Errorf("could not delete user report runs: %w", err)
 	}
-	if _, ok := tables["report_recipients"]; ok {
-		upgraded, err := reportStorageUpgraded(ctx, tx)
-		if err != nil {
-			return err
-		}
-		if upgraded {
-			if _, err := tx.ExecContext(ctx, preserveRemovedReportOptOuts+` AND rr.user_id = ?`, nil, userID); err != nil {
-				return fmt.Errorf("could not retain report opt-outs: %w", err)
-			}
-		}
+	if err := execIfTableExists("removed_report_opt_outs", preserveRemovedReportOptOuts+` AND rr.user_id = ?`, nil, userID); err != nil {
+		return fmt.Errorf("could not retain team report opt-outs: %w", err)
 	}
 	if err := execIfTableExists("report_recipients", "DELETE FROM report_recipients WHERE user_id = ? OR report_id IN (SELECT id FROM report_definitions WHERE owner_user_id = ?)", userID, userID); err != nil {
 		return fmt.Errorf("could not delete user report recipients: %w", err)

@@ -26,6 +26,7 @@ type PendingReportDelivery struct {
 	PeriodStart     time.Time
 	PeriodEnd       time.Time
 	AttemptCount    int
+	claimedAt       time.Time
 	MessageID       string
 	Report          *api.ReportDefinition
 }
@@ -206,16 +207,42 @@ func activeRecipientCount(recipients []api.ReportRecipient) int {
 	return count
 }
 
+// A delivery outlives its recipient. Resolve consent from the current report,
+// including the version the external recipient actually confirmed.
+const eligibleReportRecipients = `
+	SELECT rr.id, rr.report_id, rr.user_id, rr.external_locale, rr.confirmed_at, rd.consent_version, rd.timezone,
+	       COALESCE(u.email, rr.external_email) AS email,
+	       CASE WHEN rr.user_id IS NULL THEN 'external' ELSE 'member' END AS kind
+	FROM report_recipients rr
+	JOIN report_definitions rd ON rd.id = rr.report_id
+	LEFT JOIN users u ON u.id = rr.user_id
+	WHERE rd.status = 'active' AND rr.opted_out_at IS NULL
+	  AND (u.id IS NOT NULL OR (
+	      rr.external_email IS NOT NULL AND rr.confirmed_at IS NOT NULL
+	      AND rr.consent_version = rd.consent_version
+	  ))
+`
+
+// Confirming a new scope authorizes future runs only. An old failed
+// delivery must never reuse consent granted after that run was queued.
+const reportDeliveryRecipient = `rr.id = d.recipient_id AND rr.report_id = d.report_id
+	AND rr.kind = d.recipient_kind AND (rr.user_id IS NOT NULL OR rr.confirmed_at <= d.created_at)`
+
+const reportDeliveryHasConsent = `EXISTS (
+	SELECT 1 FROM (` + eligibleReportRecipients + `) rr WHERE ` + reportDeliveryRecipient + `
+)`
+
 func (s *Store) ListDueReportDeliveries(ctx context.Context, now time.Time, limit int) ([]uuid.UUID, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id
-		FROM report_deliveries
+		FROM report_deliveries d
 		WHERE status IN ('queued', 'failed')
 		  AND attempt_count < 4
 		  AND COALESCE(next_attempt_at, created_at) <= ?
+		  AND `+reportDeliveryHasConsent+`
 		ORDER BY COALESCE(next_attempt_at, created_at), created_at
 		LIMIT ?
 	`, now.UTC(), limit)
@@ -236,12 +263,13 @@ func (s *Store) ListDueReportDeliveries(ctx context.Context, now time.Time, limi
 
 func (s *Store) ClaimReportDelivery(ctx context.Context, deliveryID uuid.UUID, now time.Time) (bool, error) {
 	result, err := s.db.ExecContext(ctx, `
-		UPDATE report_deliveries
+		UPDATE report_deliveries d
 		SET status = 'sending', attempt_count = attempt_count + 1, updated_at = ?
 		WHERE id = ?
 		  AND status IN ('queued', 'failed')
 		  AND attempt_count < 4
 		  AND COALESCE(next_attempt_at, created_at) <= ?
+		  AND `+reportDeliveryHasConsent+`
 	`, now.UTC(), deliveryID, now.UTC())
 	if err != nil {
 		return false, err
@@ -252,29 +280,65 @@ func (s *Store) ClaimReportDelivery(ctx context.Context, deliveryID uuid.UUID, n
 
 func (s *Store) RecoverStaleReportDeliveries(ctx context.Context, now time.Time) error {
 	staleBefore := now.UTC().Add(-10 * time.Minute)
-	return s.Exec(ctx, `
+	if err := s.Exec(ctx, `
 		UPDATE report_deliveries
-		SET status = 'failed', next_attempt_at = ?, safe_error_code = 'worker_interrupted', updated_at = ?
+		SET status = 'failed', next_attempt_at = CASE WHEN attempt_count < 4 THEN ? END,
+		    safe_error_code = 'worker_interrupted', updated_at = ?
 		WHERE status = 'sending' AND updated_at <= ?
-	`, now.UTC(), now.UTC(), staleBefore)
+	`, now.UTC(), now.UTC(), staleBefore); err != nil {
+		return err
+	}
+	if err := s.Exec(ctx, `
+		UPDATE report_deliveries d
+		SET status = 'skipped', next_attempt_at = NULL, safe_error_code = 'recipient_unavailable', updated_at = ?
+		WHERE status IN ('queued', 'failed') AND attempt_count < 4
+		  AND NOT `+reportDeliveryHasConsent, now.UTC()); err != nil {
+		return err
+	}
+
+	// A removed recipient or interrupted last attempt leaves no future claim
+	// to finish the run. Also repair runs interrupted after recording an outcome.
+	var runs []uuid.UUID
+	if err := s.QueryList(ctx, `
+		SELECT r.id FROM report_runs r
+		WHERE r.status IN ('queued', 'running') AND NOT EXISTS (
+			SELECT 1 FROM report_deliveries d WHERE d.run_id = r.id AND `+reportDeliveryPending+`
+		)
+	`, func(rows *sql.Rows) error {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		runs = append(runs, id)
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, id := range runs {
+		if err := s.FinalizeReportRun(ctx, id, now); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-func (s *Store) GetPendingReportDelivery(ctx context.Context, deliveryID uuid.UUID) (*PendingReportDelivery, error) {
-	var delivery PendingReportDelivery
+// A manual retry can reset the attempt number. Use the timestamp written
+// by ClaimReportDelivery to fence both reads and outcomes of a stale worker.
+func (s *Store) GetPendingReportDelivery(ctx context.Context, deliveryID uuid.UUID, claimedAt time.Time) (*PendingReportDelivery, error) {
+	delivery := PendingReportDelivery{claimedAt: claimedAt.UTC()}
 	var kind string
 	var userID sql.NullString
 	err := s.db.QueryRowContext(ctx, `
 		SELECT d.id, d.run_id, d.report_id, rr.id, d.recipient_kind,
-		       CAST(rr.user_id AS VARCHAR), COALESCE(u.email, rr.external_email),
+		       CAST(rr.user_id AS VARCHAR), rr.email,
 		       COALESCE(up.default_locale, rr.external_locale, 'en'), r.scheduled_for, r.period_start,
 		       r.period_end, d.attempt_count, d.message_id
 		FROM report_deliveries d
-		JOIN report_runs r ON r.id = d.run_id
-		JOIN report_recipients rr ON rr.id = d.recipient_id AND rr.report_id = d.report_id
-		LEFT JOIN users u ON u.id = rr.user_id
+		JOIN report_runs r ON r.id = d.run_id AND r.report_id = d.report_id
+		JOIN (`+eligibleReportRecipients+`) rr ON `+reportDeliveryRecipient+`
 		LEFT JOIN user_preferences up ON up.user_id = rr.user_id
-		WHERE d.id = ?
-	`, deliveryID).Scan(&delivery.DeliveryID, &delivery.RunID, &delivery.ReportID, &delivery.RecipientID,
+		WHERE d.id = ? AND d.status = 'sending' AND d.updated_at = ?
+	`, deliveryID, delivery.claimedAt).Scan(&delivery.DeliveryID, &delivery.RunID, &delivery.ReportID, &delivery.RecipientID,
 		&kind, &userID, &delivery.RecipientEmail, &delivery.RecipientLocale,
 		&delivery.ScheduledFor, &delivery.PeriodStart, &delivery.PeriodEnd,
 		&delivery.AttemptCount, &delivery.MessageID)
@@ -292,56 +356,107 @@ func (s *Store) GetPendingReportDelivery(ctx context.Context, deliveryID uuid.UU
 		}
 		delivery.RecipientUserID = &value
 	}
-	delivery.Report, err = s.GetReportDefinition(ctx, delivery.ReportID)
+	delivery.Report, err = s.GetReportForDelivery(ctx, delivery.ReportID)
 	return &delivery, err
 }
 
-func (s *Store) MarkReportDeliveryAccepted(ctx context.Context, deliveryID uuid.UUID, now time.Time) error {
+// GetReportForDelivery fixes the sites for one send. Rechecking a newly
+// resolved portfolio could miss a site already included in the message.
+func (s *Store) GetReportForDelivery(ctx context.Context, reportID uuid.UUID) (*api.ReportDefinition, error) {
+	report, err := s.GetReportDefinition(ctx, reportID)
+	if err != nil || report.SiteMode != api.ReportSiteModeAllAccessible {
+		return report, err
+	}
+	if report.Scope != api.ReportScopePersonal || report.OwnerUserID == nil {
+		return nil, ErrReportNotFound
+	}
+	report.Sites, err = s.ResolveReportSites(ctx, report, *report.OwnerUserID)
+	if err != nil {
+		return nil, err
+	}
+	report.SiteMode = api.ReportSiteModeSelected
+	return report, nil
+}
+
+// Content generation can take time. Check the exact address, scope and claim
+// again at the point of handoff to the mailer.
+func (s *Store) CanSendReportDelivery(ctx context.Context, delivery *PendingReportDelivery) (bool, error) {
+	var allowed bool
+	var err error
+	switch {
+	case delivery.RecipientKind == api.ReportRecipientKindMember && delivery.RecipientUserID != nil:
+		allowed, err = s.RecipientCanAccessReportSites(ctx, delivery.Report, *delivery.RecipientUserID)
+	case delivery.RecipientKind == api.ReportRecipientKindExternal:
+		allowed, err = s.ExternalRecipientCanAccessReportSites(ctx, delivery.Report)
+	}
+	if err != nil || !allowed {
+		return false, err
+	}
+	err = s.db.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM report_deliveries d
+			JOIN (`+eligibleReportRecipients+`) rr ON `+reportDeliveryRecipient+`
+			WHERE d.id = ? AND d.status = 'sending' AND d.attempt_count = ? AND d.updated_at = ?
+			  AND rr.id = ? AND rr.email = ? AND rr.consent_version = ? AND rr.timezone = ?
+		)
+	`, delivery.DeliveryID, delivery.AttemptCount, delivery.claimedAt, delivery.RecipientID, delivery.RecipientEmail, delivery.Report.ConsentVersion, delivery.Report.Schedule.Timezone).Scan(&allowed)
+	return allowed, err
+}
+
+func (s *Store) MarkReportDeliveryAccepted(ctx context.Context, deliveryID uuid.UUID, claimedAt time.Time) error {
 	return s.Exec(ctx, `
 		UPDATE report_deliveries
 		SET status = 'accepted', next_attempt_at = NULL, safe_error_code = NULL,
 		    smtp_accepted_at = ?, updated_at = ?
-		WHERE id = ?
-	`, now.UTC(), now.UTC(), deliveryID)
+		WHERE id = ? AND status = 'sending' AND updated_at = ?
+	`, claimedAt.UTC(), claimedAt.UTC(), deliveryID, claimedAt.UTC())
 }
 
-func (s *Store) MarkReportDeliverySkipped(ctx context.Context, deliveryID uuid.UUID, code string, now time.Time) error {
-	return s.Exec(ctx, `
+func (s *Store) MarkReportDeliverySkipped(ctx context.Context, deliveryID uuid.UUID, code string, claimedAt time.Time) error {
+	var runID uuid.UUID
+	if err := s.db.QueryRowContext(ctx, `
 		UPDATE report_deliveries
 		SET status = 'skipped', next_attempt_at = NULL, safe_error_code = ?, updated_at = ?
-		WHERE id = ?
-	`, code, now.UTC(), deliveryID)
+		WHERE id = ? AND status = 'sending' AND updated_at = ?
+		RETURNING run_id
+	`, code, claimedAt.UTC(), deliveryID, claimedAt.UTC()).Scan(&runID); err != nil {
+		return err
+	}
+	return s.FinalizeReportRun(ctx, runID, claimedAt)
 }
 
-func (s *Store) MarkReportDeliveryFailed(ctx context.Context, deliveryID uuid.UUID, attempt int, code string, now time.Time) error {
+func (s *Store) MarkReportDeliveryFailed(ctx context.Context, deliveryID uuid.UUID, attempt int, code string, claimedAt time.Time) error {
 	delays := []time.Duration{5 * time.Minute, 30 * time.Minute, 2 * time.Hour}
 	status := "failed"
 	var nextAttempt any
 	if attempt >= 1 && attempt <= len(delays) {
-		nextAttempt = now.Add(delays[attempt-1]).UTC()
+		nextAttempt = claimedAt.Add(delays[attempt-1]).UTC()
 	}
 	return s.Exec(ctx, `
 		UPDATE report_deliveries
 		SET status = ?, next_attempt_at = ?, safe_error_code = ?, updated_at = ?
-		WHERE id = ?
-	`, status, nextAttempt, code, now.UTC(), deliveryID)
+		WHERE id = ? AND status = 'sending' AND attempt_count = ? AND updated_at = ?
+	`, status, nextAttempt, code, claimedAt.UTC(), deliveryID, attempt, claimedAt.UTC())
 }
 
+const reportDeliveryPending = `(
+	d.status IN ('queued', 'sending') OR
+	(d.status = 'failed' AND d.attempt_count < 4 AND d.next_attempt_at IS NOT NULL)
+)`
+
 func (s *Store) FinalizeReportRun(ctx context.Context, runID uuid.UUID, now time.Time) error {
-	var queued, sending, accepted, failed, skipped int
+	var pending, accepted, failed int
 	if err := s.db.QueryRowContext(ctx, `
 		SELECT
-			count(*) FILTER (WHERE status = 'queued'),
-			count(*) FILTER (WHERE status = 'sending'),
+			count(*) FILTER (WHERE `+reportDeliveryPending+`),
 			count(*) FILTER (WHERE status = 'accepted'),
-			count(*) FILTER (WHERE status = 'failed'),
-			count(*) FILTER (WHERE status = 'skipped')
-		FROM report_deliveries WHERE run_id = ?
-	`, runID).Scan(&queued, &sending, &accepted, &failed, &skipped); err != nil {
+			count(*) FILTER (WHERE status = 'failed')
+		FROM report_deliveries d WHERE run_id = ?
+	`, runID).Scan(&pending, &accepted, &failed); err != nil {
 		return err
 	}
-	if queued > 0 || sending > 0 || (failed > 0 && s.reportRunHasRetryableDelivery(ctx, runID)) {
-		return s.Exec(ctx, `UPDATE report_runs SET status = 'running', started_at = COALESCE(started_at, ?), updated_at = ? WHERE id = ?`, now.UTC(), now.UTC(), runID)
+	if pending > 0 {
+		return s.Exec(ctx, `UPDATE report_runs SET status = 'running', started_at = COALESCE(started_at, ?), completed_at = NULL, safe_error_code = NULL, updated_at = ? WHERE id = ?`, now.UTC(), now.UTC(), runID)
 	}
 	status := "completed"
 	var code any
@@ -352,7 +467,7 @@ func (s *Store) FinalizeReportRun(ctx context.Context, runID uuid.UUID, now time
 	case failed > 0:
 		status = "failed"
 		code = "delivery_failed"
-	case accepted == 0 && skipped > 0:
+	case accepted == 0:
 		status = "skipped"
 		code = "no_eligible_recipients"
 	}
@@ -362,17 +477,6 @@ func (s *Store) FinalizeReportRun(ctx context.Context, runID uuid.UUID, now time
 		    completed_at = ?, updated_at = ?
 		WHERE id = ?
 	`, status, code, now.UTC(), now.UTC(), now.UTC(), runID)
-}
-
-func (s *Store) reportRunHasRetryableDelivery(ctx context.Context, runID uuid.UUID) bool {
-	var count int
-	if err := s.db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM report_deliveries
-		WHERE run_id = ? AND status = 'failed' AND attempt_count < 4 AND next_attempt_at IS NOT NULL
-	`, runID).Scan(&count); err != nil {
-		return false
-	}
-	return count > 0
 }
 
 func (s *Store) ResolveReportSites(ctx context.Context, report *api.ReportDefinition, userID uuid.UUID) ([]api.ReportSite, error) {
@@ -399,6 +503,12 @@ func (s *Store) RecipientCanAccessReportSites(ctx context.Context, report *api.R
 		return false, nil
 	}
 	for _, site := range sites {
+		if report.Scope == api.ReportScopeTeam {
+			tenantID, err := s.GetSiteTenantID(ctx, site.ID)
+			if err != nil || report.TenantID == nil || tenantID != *report.TenantID {
+				return false, err
+			}
+		}
 		allowed, err := s.CanAccessSiteForReports(ctx, userID, site.ID)
 		if err != nil {
 			return false, err

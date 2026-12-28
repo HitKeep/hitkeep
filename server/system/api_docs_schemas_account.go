@@ -1139,7 +1139,7 @@ func openAPIV1AccountSchemas() map[string]any {
 				"scope":                     map[string]any{"type": "string", "enum": []string{"personal", "team"}},
 				"tenant_id":                 map[string]any{"type": "string", "format": "uuid"},
 				"preset":                    map[string]any{"type": "string", "enum": []string{"site_summary", "portfolio_digest", "opportunity_brief"}},
-				"site_mode":                 map[string]any{"type": "string", "enum": []string{"selected", "all_accessible"}},
+				"site_mode":                 map[string]any{"type": "string", "enum": []string{"selected", "all_accessible"}, "description": "Team reports require selected mode and explicit site IDs. Only personal reports support all_accessible."},
 				"site_ids":                  map[string]any{"type": "array", "items": map[string]any{"type": "string", "format": "uuid"}},
 				"recipient_user_ids":        map[string]any{"type": "array", "items": map[string]any{"type": "string", "format": "uuid"}},
 				"external_recipient_emails": map[string]any{"type": "array", "maxItems": 25, "uniqueItems": true, "items": map[string]any{"type": "string", "format": "email"}},
@@ -1151,9 +1151,10 @@ func openAPIV1AccountSchemas() map[string]any {
 		"ReportDefinitionUpdate": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
+				"expected_updated_at":       map[string]any{"type": "string", "format": "date-time", "description": "Pass the original updated_at timestamp with its full precision. A different revision returns 409 report_changed without saving."},
 				"name":                      map[string]any{"type": "string", "maxLength": 120},
 				"preset":                    map[string]any{"type": "string", "enum": []string{"site_summary", "portfolio_digest", "opportunity_brief"}},
-				"site_mode":                 map[string]any{"type": "string", "enum": []string{"selected", "all_accessible"}},
+				"site_mode":                 map[string]any{"type": "string", "enum": []string{"selected", "all_accessible"}, "description": "Team reports require selected mode and explicit site IDs. Only personal reports support all_accessible."},
 				"site_ids":                  map[string]any{"type": "array", "items": map[string]any{"type": "string", "format": "uuid"}},
 				"recipient_user_ids":        map[string]any{"type": "array", "items": map[string]any{"type": "string", "format": "uuid"}},
 				"external_recipient_emails": map[string]any{"type": "array", "maxItems": 25, "uniqueItems": true, "items": map[string]any{"type": "string", "format": "email"}},

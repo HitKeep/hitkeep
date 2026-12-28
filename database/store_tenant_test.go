@@ -833,11 +833,18 @@ func TestRemoveTeamMemberRemovesTenantScopedSiteAccessAndReportRecipients(t *tes
 		SiteIDs: []uuid.UUID{site.ID}, RecipientUserIDs: []uuid.UUID{ownerID, memberID},
 		Schedule: api.ReportSchedule{Frequency: api.ReportFrequencyWeekly, Timezone: "UTC", LocalTime: "08:00", WeeklyDay: &monday},
 		Status:   api.ReportStatusActive,
-	}, "test-token-secret")
+	}, "test-secret")
 	if err != nil {
 		t.Fatalf("create team report: %v", err)
 	}
 
+	for _, r := range report.Recipients {
+		if r.UserID != nil && *r.UserID == memberID {
+			if err := store.OptOutReportRecipient(ctx, report.ID, r.ID, reportingTokenForTest(report.ID, r.ID).hash, time.Now().UTC()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	if err := store.RemoveTeamMember(ctx, team.ID, memberID); err != nil {
 		t.Fatalf("remove team member: %v", err)
 	}
@@ -863,6 +870,29 @@ func TestRemoveTeamMemberRemovesTenantScopedSiteAccessAndReportRecipients(t *tes
 	if recipientCount != 0 {
 		t.Fatalf("expected tenant-scoped report recipient to be removed, got %d", recipientCount)
 	}
+	// Leaving the team also removes the row. Inviting the same person back
+	// as an external recipient must not restart a report they declined.
+	addresses := []string{"remove-team-member@tenant.test"}
+	after, err := store.UpdateReportDefinition(ctx, ownerID, report.ID, api.UpdateReportRequest{ExternalRecipientEmails: &addresses}, "test-secret")
+	if err != nil || externalRecipientStatus(after) != api.ReportRecipientStatusOptedOut {
+		t.Fatalf("former member did not keep the opt-out: %v", err)
+	}
+	empty := []string{}
+	if _, err := store.UpdateReportDefinition(ctx, ownerID, report.ID, api.UpdateReportRequest{ExternalRecipientEmails: &empty}, "test-secret"); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	check := func(want int) {
+		t.Helper()
+		if err := store.DB().QueryRowContext(ctx, "SELECT count(*) FROM removed_report_opt_outs WHERE report_id = ?", report.ID).Scan(&count); err != nil || count != want {
+			t.Fatalf("detached opt-outs = %d, want %d: %v", count, want, err)
+		}
+	}
+	check(1)
+	if err := store.DeleteReportDefinition(ctx, report.ID); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
 }
 
 func TestAppendAndListTeamAuditEntries(t *testing.T) {

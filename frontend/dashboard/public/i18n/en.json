@@ -1992,6 +1992,9 @@
             "emptyFiltered": "No reports match your search.",
             "previewSuppressed": "No email would be sent because this report has no eligible content for the selected period.",
             "emailPreview": {
+                "restricted": "To preview or save on Free, remove all external addresses or keep the saved report type, sites and frequency and use only addresses already on this report.",
+                "deliveryPaused": "External delivery is paused on Free. You can preview the email, but external addresses don’t count toward delivery.",
+                "reconfirm": "External recipients must confirm again after a change to the report type, sites or frequency.",
                 "hint": "This is the exact email your recipients get, rendered for your language. It updates as you edit.",
                 "incomplete": "Complete the steps above to see the email.",
                 "from": "From",
@@ -2024,6 +2027,8 @@
                 "dataNote": "Uses the latest data for this period. Each recipient gets the numbers at send time, in their own language."
             },
             "testAccepted": "Test message accepted by the mail server.",
+            "reportChanged": "The report or recipient preferences changed. Reload the page and review the recipients before saving again.",
+            "retryUnavailable": "No failed deliveries in this run can be retried.",
             "retryQueued": "Delivery retry queued.",
             "resubscribed": "You are subscribed to this report again.",
             "copyName": "{{name}} copy",
@@ -2086,8 +2091,8 @@
                 "placeholder": "Select HitKeep users",
                 "externalLabel": "External email recipients",
                 "externalPlaceholder": "client@example.com",
-                "externalHint": "External recipients must confirm before receiving reports. Up to 25 per report.",
-                "proNudge": "External scheduled-report recipients are available on Pro and Business. On Free, remove existing external addresses before saving changes.",
+                "externalHint": "Saving a draft can send confirmation emails. Add up to 25 external recipients. Each must confirm before receiving reports.",
+                "proNudge": "Sending reports to external addresses requires Pro or Business. On Free, you can keep or remove saved addresses.",
                 "proRequired": "External report recipients require the Pro plan or higher.",
                 "upgradeToPro": "Upgrade to Pro",
                 "add": "Add email",
@@ -2169,12 +2174,17 @@
             "saveDraft": "Save draft",
             "activate": "Save & activate",
             "history": {
+                "loading": "Loading delivery history for {{name}}…",
                 "title": "Delivery history",
                 "empty": "No scheduled runs yet.",
                 "deliveries": "deliveries",
                 "attempts": "attempts",
                 "acceptedAt": "Accepted",
-                "retryAt": "Next retry"
+                "retryAt": "Next retry",
+                "delivery": "delivery",
+                "attempt": "attempt",
+                "unavailable": "Recipient unavailable",
+                "periodChanged": "The schedule now covers different dates."
             },
             "errors": {
                 "loadTitle": "Reports are unavailable",

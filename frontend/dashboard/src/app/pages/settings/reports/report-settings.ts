@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { finalize } from 'rxjs';
+import { EMPTY, Subscription, catchError, finalize, switchMap, tap } from 'rxjs';
 import { ConfirmationService } from '@openng/optimus-ui/api';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { ChipModule } from '@openng/optimus-ui/chip';
@@ -24,6 +26,7 @@ import { TableRowActionItem, TableRowActions } from '@components/table-row-actio
 import { SiteSelectOption } from '@features/sites/components/site-select-option';
 import { SiteService } from '@features/sites/services/site.service';
 import { injectActiveLang } from '@core/i18n/active-lang';
+import { localeForLanguage } from '@core/i18n/duration-format';
 import { ReportDefinition, ReportDefinitionInput, ReportDelivery, ReportFrequency, ReportPreset, ReportPreview, ReportRecipient, ReportRecipientKind, ReportRun, ReportScope, ReportStatus, TeamMember } from '@models/analytics.types';
 import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
 import { ReportDefinitionsService } from '@services/report-definitions.service';
@@ -46,6 +49,7 @@ interface ReportTableRow {
     schedule: string;
     status: string;
     nextRun: string;
+    nextRunAt: number | null;
     lastOutcome: string;
 }
 
@@ -89,25 +93,38 @@ export class ReportSettings {
     private readonly siteService = inject(SiteService);
     private readonly transloco = inject(TranslocoService);
     private readonly activeLanguage = injectActiveLang();
+    private readonly dates = computed(() => new Intl.DateTimeFormat(localeForLanguage(this.activeLanguage()), { dateStyle: 'medium', timeStyle: 'short' }));
     private readonly route = inject(ActivatedRoute);
     private readonly elementRef = inject<ElementRef<HTMLElement>>(ElementRef);
     private readonly confirmationService = inject(ConfirmationService);
 
     protected readonly reports = this.service.reports;
     protected readonly isLoading = this.service.isLoading;
-    protected readonly sites = this.siteService.sites;
     protected readonly mailAvailable = computed(() => this.bootstrap.status()?.mail_delivery?.available === true);
     protected readonly currentUserID = computed(() => this.profileService.profile()?.id ?? '');
     protected readonly canCreateTeamReport = computed(() => ['owner', 'admin'].includes(this.teamService.activeTeam()?.role ?? ''));
     protected readonly externalRecipientsLocked = computed(() => this.externalRecipientsLockedForTeam(this.draft().scope === 'team' ? this.draft().tenant_id : undefined));
     protected readonly members = signal<TeamMember[]>([]);
-    protected readonly memberOptions = computed(() => this.members().map((member) => ({ label: member.email, value: member.user_id })));
+    protected readonly memberOptions = computed(() => {
+        this.activeLanguage();
+        const unsubscribed = new Set(
+            this.editingReport()
+                ?.recipients.filter((recipient) => recipient.opted_out_at)
+                .map((recipient) => recipient.user_id)
+        );
+        return this.members().map((member) => ({
+            label: unsubscribed.has(member.user_id) ? member.email + ' (' + this.transloco.translate('settings.reports.recipientStatus.opted_out') + ')' : member.email,
+            value: member.user_id
+        }));
+    });
     protected readonly editorVisible = signal(false);
     protected readonly historyVisible = signal(false);
-    protected readonly editingReportID = signal<string | null>(null);
+    private readonly editingReport = signal<ReportDefinition | null>(null);
+    protected readonly editingReportID = computed(() => this.editingReport()?.id ?? null);
     protected readonly preview = signal<ReportPreview | null>(null);
     protected readonly runs = signal<ReportRun[]>([]);
     protected readonly historyReport = signal<ReportDefinition | null>(null);
+    private historyRequest?: Subscription;
     protected readonly saveState = signal<'idle' | 'saving'>('idle');
     protected readonly reportActionID = signal<string | null>(null);
     protected readonly historyActionID = signal<string | null>(null);
@@ -115,9 +132,25 @@ export class ReportSettings {
     protected readonly previewLoading = signal(false);
     protected readonly previewAudience = signal<ReportRecipientKind>('member');
     protected readonly hasExternalRecipients = computed(() => this.draft().external_recipient_emails.length > 0);
+    protected readonly externalScopeChanged = computed(() => {
+        const saved = this.editingReport();
+        if (!saved || !this.hasExternalRecipients()) return false;
+        const draft = this.draft();
+        return (
+            saved.preset !== draft.preset || saved.schedule.frequency !== draft.schedule.frequency || saved.site_mode !== draft.site_mode || saved.sites.length !== draft.site_ids.length || saved.sites.some((site) => !draft.site_ids.includes(site.id))
+        );
+    });
+    protected readonly externalEditBlocked = computed(() => {
+        if (!this.externalRecipientsLocked() || !this.hasExternalRecipients()) return false;
+        const saved = this.editingReport();
+        if (!saved || this.externalScopeChanged()) return true;
+        const addresses = new Set(saved.recipients.filter((recipient) => recipient.kind === 'external').map((recipient) => recipient.email.trim().toLowerCase()));
+        return this.draft().external_recipient_emails.some((email) => !addresses.has(email.trim().toLowerCase()));
+    });
     protected readonly effectivePreviewAudience = computed<ReportRecipientKind>(() => (this.hasExternalRecipients() ? this.previewAudience() : 'member'));
     /** Identifies the draft and audience a preview was rendered for. */
-    private readonly previewKey = computed(() => JSON.stringify([this.draft(), this.effectivePreviewAudience()]));
+    private readonly previewKey = computed(() => JSON.stringify([this.editingReportID(), this.draft(), this.effectivePreviewAudience(), this.externalRecipientsLocked()]));
+    private previewRequest?: Subscription;
     private readonly renderedPreviewKey = signal('');
     protected readonly previewStale = computed(() => this.preview() !== null && this.renderedPreviewKey() !== this.previewKey());
     protected readonly membersLoading = signal(false);
@@ -127,6 +160,22 @@ export class ReportSettings {
     protected readonly dialogFeedback = signal<ReportFeedback | null>(null);
     protected readonly historyFeedback = signal<ReportFeedback | null>(null);
     protected readonly draft = signal<ReportDefinitionInput>(this.emptyDraft());
+    // The report list spans memberships. The global site picker only holds the active team's sites.
+    protected readonly otherTeamID = computed(() => {
+        const draft = this.draft();
+        return draft.scope === 'team' && draft.tenant_id !== this.teamService.activeTeamId() ? draft.tenant_id : undefined;
+    });
+    protected readonly otherTeamName = computed(() => this.teamService.teams().find((team) => team.id === this.otherTeamID())?.name);
+    protected readonly siteDirectory = rxResource({
+        params: () => (this.editorVisible() ? this.otherTeamID() : undefined),
+        stream: () => this.siteService.fetchSitesByTeam()
+    });
+    protected readonly sites = computed(() => {
+        const id = this.otherTeamID();
+        if (!id) return this.siteService.sites();
+        if (this.siteDirectory.isLoading() || !this.siteDirectory.hasValue()) return [];
+        return this.siteDirectory.value().find((team) => team.id === id)?.sites ?? [];
+    });
     protected readonly externalEmailInput = signal('');
     protected readonly externalEmailError = signal('');
     protected readonly focusedReportID = signal<string | null>(null);
@@ -134,17 +183,22 @@ export class ReportSettings {
     // Keep the email preview live: re-render shortly after the draft settles.
     private readonly autoPreview = effect((onCleanup) => {
         if (!this.editorVisible() || !this.formValid()) return;
-        this.previewKey();
-        const timer = setTimeout(() => this.previewReport(), 600);
-        onCleanup(() => clearTimeout(timer));
+        const key = this.previewKey();
+        const timer = setTimeout(() => {
+            if (this.renderedPreviewKey() !== key) this.previewReport();
+        }, 600);
+        onCleanup(() => {
+            clearTimeout(timer);
+            this.previewRequest?.unsubscribe();
+        });
     });
-    private memberRequestID = 0;
+    private memberRequest?: Subscription;
     protected readonly reportColumns: AppTableColumn<ReportTableRow>[] = [
         { field: 'name', headerKey: 'common.columns.name', frozen: true },
         { field: 'scope', headerKey: 'settings.reports.scopeSites', type: 'enum', groupable: true },
         { field: 'recipients', headerKey: 'settings.reports.recipients.label' },
         { field: 'schedule', headerKey: 'settings.reports.schedule.label' },
-        { field: 'nextRun', headerKey: 'settings.reports.nextRun' },
+        { field: 'nextRunAt', headerKey: 'settings.reports.nextRun', type: 'date', exportValue: (row) => row.nextRun },
         { field: 'lastOutcome', headerKey: 'settings.reports.lastOutcome', type: 'enum' }
     ];
     protected readonly reportRowActions = (row: ReportTableRow) => this.reportActions(row.report);
@@ -163,6 +217,7 @@ export class ReportSettings {
             schedule: `${this.cadenceLabel(report)} ${report.schedule.local_time} ${report.schedule.timezone}`,
             status: this.transloco.translate(`settings.reports.status.${report.status}`),
             nextRun: this.formatDate(report.next_run_at),
+            nextRunAt: report.next_run_at ? Date.parse(report.next_run_at) : null,
             lastOutcome: report.last_outcome ? this.transloco.translate(`settings.reports.runStatus.${report.last_outcome.status}`) : this.transloco.translate('settings.reports.notAvailable')
         }));
     });
@@ -186,6 +241,10 @@ export class ReportSettings {
     protected readonly monthDayOptions = Array.from({ length: 28 }, (_, index) => ({ label: String(index + 1), value: index + 1 }));
 
     constructor() {
+        inject(DestroyRef).onDestroy(() => {
+            this.historyRequest?.unsubscribe();
+            this.memberRequest?.unsubscribe();
+        });
         this.loadReports(true);
     }
 
@@ -195,15 +254,15 @@ export class ReportSettings {
     }
 
     protected openCreate(): void {
-        this.editingReportID.set(null);
+        this.editingReport.set(null);
         this.draft.set(this.emptyDraft());
         this.resetEditorState();
-        this.loadMembers(this.teamService.activeTeamId());
+        this.loadMembers();
         this.editorVisible.set(true);
     }
 
     protected openEdit(report: ReportDefinition): void {
-        this.editingReportID.set(report.id);
+        this.editingReport.set(report);
         this.draft.set({
             name: report.name,
             scope: report.scope,
@@ -211,19 +270,20 @@ export class ReportSettings {
             preset: report.preset,
             site_mode: report.site_mode,
             site_ids: report.sites.map((site) => site.id),
-            recipient_user_ids: report.recipients.filter((recipient) => recipient.kind === 'member' && !recipient.opted_out_at && !!recipient.user_id).map((recipient) => recipient.user_id!),
+            recipient_user_ids: report.recipients.filter((recipient) => recipient.kind === 'member' && !!recipient.user_id).map((recipient) => recipient.user_id!),
             external_recipient_emails: report.recipients.filter((recipient) => recipient.kind === 'external').map((recipient) => recipient.email),
             schedule: { ...report.schedule },
             status: report.status
         });
         this.resetEditorState();
-        if (report.tenant_id) this.loadMembers(report.tenant_id);
+        this.loadMembers(report.tenant_id);
         this.editorVisible.set(true);
     }
 
     protected duplicate(report: ReportDefinition): void {
-        this.openEdit(report);
-        this.editingReportID.set(null);
+        // The cached list may predate an unsubscribe. A new team report needs an explicit audience.
+        this.openEdit(report.scope === 'team' ? { ...report, recipients: [] } : report);
+        this.editingReport.set(null);
         this.draft.update((draft) => ({ ...draft, name: this.transloco.translate('settings.reports.copyName', { name: report.name }), status: 'draft' }));
     }
 
@@ -240,7 +300,23 @@ export class ReportSettings {
 
     protected onHistoryVisibleChange(visible: boolean): void {
         this.historyVisible.set(visible);
-        if (!visible) this.historyFeedback.set(null);
+        if (visible) return;
+        this.historyRequest?.unsubscribe();
+        this.historyFeedback.set(null);
+        this.runs.set([]);
+    }
+
+    protected restoreHistoryFocus(): void {
+        const report = this.historyReport();
+        if (this.historyVisible() || !report) return;
+        this.historyReport.set(null);
+        // Desktop and mobile rows coexist. Only the visible action button takes focus.
+        for (const row of this.elementRef.nativeElement.querySelectorAll<HTMLElement>('[data-row-key], [data-report-id]')) {
+            if ((row.dataset['rowKey'] ?? row.dataset['reportId']) !== report.id) continue;
+            const button = row.querySelector<HTMLButtonElement>('app-table-row-actions button');
+            button?.focus();
+            if (button?.matches(':focus')) return;
+        }
     }
 
     protected setField<K extends keyof ReportDefinitionInput>(key: K, value: ReportDefinitionInput[K]): void {
@@ -252,6 +328,7 @@ export class ReportSettings {
     }
 
     protected setScope(scope: ReportScope): void {
+        if (this.editingReport()) return;
         const userID = this.currentUserID();
         const teamID = this.teamService.activeTeamId();
         this.draft.update((draft) => ({
@@ -259,10 +336,11 @@ export class ReportSettings {
             scope,
             tenant_id: scope === 'team' ? teamID : undefined,
             site_mode: scope === 'team' ? 'selected' : draft.site_mode,
+            site_ids: this.otherTeamID() ? [] : draft.site_ids,
             recipient_user_ids: userID ? [userID] : [],
             external_recipient_emails: []
         }));
-        if (scope === 'team') this.loadMembers(teamID);
+        this.loadMembers(this.draft().tenant_id);
     }
 
     protected setPreset(preset: ReportPreset): void {
@@ -303,24 +381,21 @@ export class ReportSettings {
 
     protected previewReport(): void {
         if (!this.formValid() || this.previewLoading()) return;
-        this.dialogFeedback.set(null);
+        if (this.dialogFeedback()?.key === 'settings.reports.errors.preview') this.dialogFeedback.set(null);
         this.previewLoading.set(true);
         const requestKey = this.previewKey();
-        this.service
+        this.previewRequest = this.service
             .preview({ ...this.draft(), status: 'draft' }, this.editingReportID() ?? undefined, this.effectivePreviewAudience())
-            .pipe(
-                finalize(() => {
-                    this.previewLoading.set(false);
-                    // The draft changed while this render was in flight; catch up.
-                    if (this.editorVisible() && this.previewKey() !== requestKey && this.formValid()) this.previewReport();
-                })
-            )
+            .pipe(finalize(() => this.previewLoading.set(false)))
             .subscribe({
                 next: (preview) => {
+                    if (!this.editorVisible() || this.previewKey() !== requestKey) return;
                     this.preview.set(preview);
                     this.renderedPreviewKey.set(requestKey);
                 },
-                error: () => this.dialogFeedback.set({ key: 'settings.reports.errors.preview', severity: 'error' })
+                error: () => {
+                    if (this.editorVisible() && this.previewKey() === requestKey && !this.dialogFeedback()) this.dialogFeedback.set({ key: 'settings.reports.errors.preview', severity: 'error' });
+                }
             });
     }
 
@@ -330,8 +405,10 @@ export class ReportSettings {
         if (!this.formValid() || (status === 'active' && !this.mailAvailable())) return;
         this.saveState.set('saving');
         this.dialogFeedback.set(null);
-        const request = this.editingReportID()
-            ? this.service.update(this.editingReportID()!, {
+        const original = this.editingReport();
+        const request = original
+            ? this.service.update(original.id, {
+                  expected_updated_at: original.updated_at,
                   name: draft.name,
                   preset: draft.preset,
                   site_mode: draft.site_mode,
@@ -347,7 +424,7 @@ export class ReportSettings {
                 this.editorVisible.set(false);
                 this.listFeedback.set({ key: 'settings.reports.saved', severity: 'success' });
             },
-            error: () => this.dialogFeedback.set({ key: 'settings.reports.errors.save', severity: 'error' })
+            error: (error: unknown) => this.dialogFeedback.set(this.updateError(error, 'settings.reports.errors.save'))
         });
     }
 
@@ -356,11 +433,11 @@ export class ReportSettings {
         if (status === 'active' && !this.mailAvailable()) return;
         this.beginReportAction(report.id);
         this.service
-            .update(report.id, { status })
+            .update(report.id, status === 'paused' ? { status } : { status, expected_updated_at: report.updated_at })
             .pipe(finalize(() => this.reportActionID.set(null)))
             .subscribe({
                 next: () => this.listFeedback.set({ key: 'settings.reports.saved', severity: 'success' }),
-                error: () => this.listFeedback.set({ key: 'settings.reports.errors.action', severity: 'error' })
+                error: (error: unknown) => this.listFeedback.set(this.updateError(error, 'settings.reports.errors.action'))
             });
     }
 
@@ -387,46 +464,68 @@ export class ReportSettings {
     }
 
     protected openHistory(report: ReportDefinition): void {
+        this.historyRequest?.unsubscribe();
         this.historyReport.set(report);
-        this.runs.set([]);
-        this.historyFeedback.set(null);
         this.historyVisible.set(true);
         this.reloadHistory();
     }
 
     protected reloadHistory(): void {
         const report = this.historyReport();
-        if (!report || this.historyLoading()) return;
+        if (!report || !this.historyVisible() || this.historyLoading() || this.historyActionID()) return;
         this.historyFeedback.set(null);
+        this.historyRequest = this.loadHistory(report.id).subscribe();
+    }
+
+    private loadHistory(reportID: string) {
+        this.runs.set([]);
         this.historyLoading.set(true);
-        this.service
-            .runs(report.id)
-            .pipe(finalize(() => this.historyLoading.set(false)))
-            .subscribe({
-                next: (runs) => this.runs.set(runs),
-                error: () => this.historyFeedback.set({ key: 'settings.reports.errors.history', severity: 'error' })
-            });
+        return this.service.runs(reportID).pipe(
+            tap((runs) => this.runs.set(runs.filter((run) => run.report_id === reportID))),
+            catchError(() => {
+                this.historyFeedback.set({ key: 'settings.reports.errors.history', severity: 'error' });
+                return EMPTY;
+            }),
+            finalize(() => this.historyLoading.set(false))
+        );
+    }
+
+    protected canRetry(run: ReportRun): boolean {
+        const report = this.historyReport();
+        return this.historyVisible() && report?.status === 'active' && run.report_id === report.id && (run.status === 'failed' || run.status === 'partial') && this.canManage(report);
     }
 
     protected retry(run: ReportRun): void {
+        if (!this.canRetry(run) || !this.mailAvailable() || this.historyActionID() || !this.runs().includes(run)) return;
         this.historyFeedback.set(null);
         this.historyActionID.set(run.id);
-        this.service
+        this.historyRequest = this.service
             .retry(run.id)
-            .pipe(finalize(() => this.historyActionID.set(null)))
+            .pipe(
+                switchMap(() => {
+                    this.historyFeedback.set({ key: 'settings.reports.retryQueued', severity: 'success' });
+                    return this.loadHistory(run.report_id);
+                }),
+                finalize(() => this.historyActionID.set(null))
+            )
             .subscribe({
-                next: () => this.historyFeedback.set({ key: 'settings.reports.retryQueued', severity: 'success' }),
-                error: () => this.historyFeedback.set({ key: 'settings.reports.errors.action', severity: 'error' })
+                error: (error: unknown) => {
+                    const empty = error instanceof HttpErrorResponse && error.status === 409 && error.error?.code === 'no_retryable_deliveries';
+                    this.historyFeedback.set({ key: empty ? 'settings.reports.retryUnavailable' : 'settings.reports.errors.action', severity: 'error' });
+                }
             });
     }
 
     protected resubscribe(report: ReportDefinition): void {
         this.beginReportAction(report.id);
         this.service
-            .resubscribe(report.id)
+            .resubscribe(report.id, this.currentUserID())
             .pipe(finalize(() => this.reportActionID.set(null)))
             .subscribe({
-                next: () => this.listFeedback.set({ key: 'settings.reports.resubscribed', severity: 'success' }),
+                next: () => {
+                    this.loadReports(false);
+                    this.listFeedback.set({ key: 'settings.reports.resubscribed', severity: 'success' });
+                },
                 error: () => this.listFeedback.set({ key: 'settings.reports.errors.action', severity: 'error' })
             });
     }
@@ -476,11 +575,11 @@ export class ReportSettings {
         }
         this.beginReportAction(report.id);
         this.service
-            .resendConfirmation(report.id, recipient.id)
+            .resendConfirmation(report.id, recipient.id, report.updated_at)
             .pipe(finalize(() => this.reportActionID.set(null)))
             .subscribe({
                 next: () => this.listFeedback.set({ key: 'settings.reports.recipients.resent', severity: 'success' }),
-                error: () => this.listFeedback.set({ key: 'settings.reports.recipients.resendFailed', severity: 'error' })
+                error: (error: unknown) => this.listFeedback.set(this.updateError(error, 'settings.reports.recipients.resendFailed'))
             });
     }
 
@@ -505,10 +604,13 @@ export class ReportSettings {
 
     protected formValid(): boolean {
         const draft = this.draft();
-        const sitesValid = draft.site_mode === 'all_accessible' || draft.site_ids.length > 0;
-        const externalRecipientsValid = !this.externalRecipientsLocked() || draft.external_recipient_emails.length === 0;
+        const saved = this.editingReport();
+        if (saved && (!this.canManage(saved) || saved.scope !== draft.scope || saved.tenant_id !== draft.tenant_id)) return false;
+        if (this.otherTeamID() && draft.site_ids.some((id) => !this.sites().some((site) => site.id === id))) return false;
+        const sitesValid = draft.site_mode === 'all_accessible' ? draft.scope === 'personal' : draft.site_ids.length > 0;
+        const externalRecipientsValid = !this.hasExternalRecipients() || (draft.scope === 'team' && !this.externalEditBlocked());
         const recipientsValid =
-            externalRecipientsValid && draft.recipient_user_ids.length + draft.external_recipient_emails.length > 0 && draft.external_recipient_emails.length <= 25 && draft.external_recipient_emails.every((email) => this.validEmail(email));
+            externalRecipientsValid && draft.recipient_user_ids.length + draft.external_recipient_emails.length > 0 && draft.external_recipient_emails.length <= 25 && draft.external_recipient_emails.every((email) => this.validEmail(email.trim()));
         return !!draft.name.trim() && sitesValid && recipientsValid && !!draft.schedule.timezone && /^([01]\d|2[0-3]):(00|15|30|45)$/.test(draft.schedule.local_time);
     }
 
@@ -551,7 +653,7 @@ export class ReportSettings {
 
     protected formatDate(value?: string): string {
         if (!value) return this.transloco.translate('settings.reports.notAvailable');
-        return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+        return this.dates().format(new Date(value));
     }
 
     protected siteLabel(report: ReportDefinition): string {
@@ -579,7 +681,7 @@ export class ReportSettings {
     }
 
     protected deliveryRecipientLabel(delivery: ReportDelivery): string {
-        return delivery.recipient_email || this.historyReport()?.recipients.find((recipient) => recipient.id === delivery.recipient_id)?.email || delivery.recipient_id;
+        return delivery.recipient_email || this.transloco.translate('settings.reports.history.unavailable');
     }
 
     protected recipientState(recipient: ReportRecipient): string {
@@ -681,6 +783,11 @@ export class ReportSettings {
         });
     }
 
+    private updateError(error: unknown, fallback: string): ReportFeedback {
+        const changed = error instanceof HttpErrorResponse && error.status === 409 && error.error?.code === 'report_changed';
+        return { key: changed ? 'settings.reports.reportChanged' : fallback, severity: 'error' };
+    }
+
     private beginReportAction(reportID: string): void {
         this.listFeedback.set(null);
         this.reportActionID.set(reportID);
@@ -701,15 +808,16 @@ export class ReportSettings {
         const emails = report.recipients.filter((candidate) => candidate.kind === 'external' && candidate.id !== recipient.id).map((candidate) => candidate.email);
         this.beginReportAction(report.id);
         this.service
-            .update(report.id, { external_recipient_emails: emails })
+            .update(report.id, { external_recipient_emails: emails, expected_updated_at: report.updated_at })
             .pipe(finalize(() => this.reportActionID.set(null)))
             .subscribe({
                 next: () => this.listFeedback.set({ key: 'settings.reports.recipients.removed', severity: 'success' }),
-                error: () => this.listFeedback.set({ key: 'settings.reports.errors.action', severity: 'error' })
+                error: (error: unknown) => this.listFeedback.set(this.updateError(error, 'settings.reports.errors.action'))
             });
     }
 
     private resetEditorState(): void {
+        this.previewRequest?.unsubscribe();
         this.preview.set(null);
         this.renderedPreviewKey.set('');
         this.previewAudience.set('member');
@@ -741,27 +849,18 @@ export class ReportSettings {
         };
     }
 
-    private loadMembers(teamID: string): void {
-        if (!teamID || this.membersLoading()) return;
-        const requestID = ++this.memberRequestID;
-        this.membersLoading.set(true);
+    private loadMembers(teamID?: string): void {
+        this.memberRequest?.unsubscribe();
+        this.members.set([]);
         this.membersError.set(false);
-        this.teamService
+        if (!teamID) return;
+        this.membersLoading.set(true);
+        this.memberRequest = this.teamService
             .listTeamMembers(teamID)
-            .pipe(
-                finalize(() => {
-                    if (requestID === this.memberRequestID) this.membersLoading.set(false);
-                })
-            )
+            .pipe(finalize(() => this.membersLoading.set(false)))
             .subscribe({
-                next: (members) => {
-                    if (requestID === this.memberRequestID) this.members.set(members);
-                },
-                error: () => {
-                    if (requestID !== this.memberRequestID) return;
-                    this.members.set([]);
-                    this.membersError.set(true);
-                }
+                next: (members) => this.members.set(members),
+                error: () => this.membersError.set(true)
             });
     }
 

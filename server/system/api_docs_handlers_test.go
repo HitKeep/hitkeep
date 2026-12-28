@@ -64,6 +64,26 @@ func TestOpenAPISpecV1ExposesOnlyCurrentReportsContract(t *testing.T) {
 	if _, ok := properties["source"]; ok {
 		t.Fatal("migration-only report source remains in the public contract")
 	}
+
+	resend := requireMap(t, requireMap(t, paths, "/api/reports/{report_id}/recipients/{recipient_id}/confirmation"), "post")
+	body := requireMap(t, resend, "requestBody")
+	content := requireMap(t, requireMap(t, body, "content"), "application/json")
+	guard := requireMap(t, requireMap(t, requireMap(t, content, "schema"), "properties"), "expected_updated_at")
+	if body["required"] != false || guard["format"] != "date-time" {
+		t.Fatal("resends must support both an empty body and the original report revision")
+	}
+
+	update := requireMap(t, schemas, "ReportDefinitionUpdate")
+	revision := requireMap(t, requireMap(t, update, "properties"), "expected_updated_at")
+	if revision["type"] != "string" || revision["format"] != "date-time" {
+		t.Fatal("report updates must accept the original updated_at timestamp")
+	}
+	if required, ok := update["required"]; ok && slices.Contains(asStringSlice(t, required), "expected_updated_at") {
+		t.Fatal("existing clients must be able to omit expected_updated_at")
+	}
+	if _, ok := requireMap(t, requireMap(t, schemas, "ReportDefinitionInput"), "properties")["expected_updated_at"]; ok {
+		t.Fatal("report creation cannot have a prior revision")
+	}
 }
 
 func TestOpenAPISpecV1DocumentsReadinessRecoveryResponse(t *testing.T) {

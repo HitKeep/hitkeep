@@ -20,6 +20,8 @@ import (
 	"hitkeep/reporting"
 )
 
+var errReportPeriodChanged = errors.New("report schedule no longer covers the queued period")
+
 // ReportContentRequest contains the recipient- and occurrence-specific inputs
 // needed to build the same report content for scheduled delivery, preview, and
 // test sends.
@@ -70,9 +72,6 @@ func (w *ReportWorker) RunAt(ctx context.Context, now time.Time) {
 		return
 	}
 	shared := w.tenantMgr.Shared()
-	if shared.ReportChangesPaused(ctx) {
-		return
-	}
 	if err := shared.RecoverStaleReportDeliveries(ctx, now); err != nil {
 		hklog.LoggerFromContext(ctx).Error("ReportWorker: failed to recover interrupted deliveries", "error_code", "delivery_recovery_failed")
 		return
@@ -100,27 +99,25 @@ func (w *ReportWorker) RunAt(ctx context.Context, now time.Time) {
 
 func (w *ReportWorker) processNamedDelivery(ctx context.Context, deliveryID uuid.UUID, now time.Time) {
 	shared := w.tenantMgr.Shared()
-	delivery, err := shared.GetPendingReportDelivery(ctx, deliveryID)
+	delivery, err := shared.GetPendingReportDelivery(ctx, deliveryID, now)
 	if err != nil {
 		_ = shared.MarkReportDeliverySkipped(ctx, deliveryID, "delivery_state_unavailable", now)
 		return
 	}
-	canAccess := false
-	if delivery.RecipientKind == api.ReportRecipientKindMember && delivery.RecipientUserID != nil {
-		canAccess, err = shared.RecipientCanAccessReportSites(ctx, delivery.Report, *delivery.RecipientUserID)
-	} else if delivery.RecipientKind == api.ReportRecipientKindExternal {
-		if !w.allowsExternalReportRecipient(ctx, delivery.Report) {
+	canSend := func(code string) bool {
+		if delivery.RecipientKind == api.ReportRecipientKindExternal && !w.allowsExternalReportRecipient(ctx, delivery.Report) {
 			_ = shared.MarkReportDeliverySkipped(ctx, deliveryID, "plan_upgrade_required", now)
-			_ = shared.FinalizeReportRun(ctx, delivery.RunID, now)
 			hklog.LoggerFromContext(ctx).Debug("ReportWorker: skipped external recipient without plan entitlement", "report_id", delivery.ReportID, "delivery_id", deliveryID, "recipient_id", delivery.RecipientID)
-			return
+			return false
 		}
-		canAccess, err = shared.ExternalRecipientCanAccessReportSites(ctx, delivery.Report)
+		if allowed, err := shared.CanSendReportDelivery(ctx, delivery); err != nil || !allowed {
+			_ = shared.MarkReportDeliverySkipped(ctx, deliveryID, code, now)
+			hklog.LoggerFromContext(ctx).Debug("ReportWorker: skipped ineligible recipient", "report_id", delivery.ReportID, "delivery_id", deliveryID, "recipient_id", delivery.RecipientID)
+			return false
+		}
+		return true
 	}
-	if err != nil || !canAccess {
-		_ = shared.MarkReportDeliverySkipped(ctx, deliveryID, "site_access_lost", now)
-		_ = shared.FinalizeReportRun(ctx, delivery.RunID, now)
-		hklog.LoggerFromContext(ctx).Debug("ReportWorker: skipped ineligible recipient", "report_id", delivery.ReportID, "delivery_id", deliveryID, "recipient_id", delivery.RecipientID)
+	if !canSend("site_access_lost") {
 		return
 	}
 
@@ -133,15 +130,17 @@ func (w *ReportWorker) processNamedDelivery(ctx context.Context, deliveryID uuid
 		SelfContained: delivery.RecipientKind == api.ReportRecipientKindExternal,
 		ScheduledFor:  delivery.ScheduledFor, PeriodStart: delivery.PeriodStart, PeriodEnd: delivery.PeriodEnd,
 	})
+	if errors.Is(err, errReportPeriodChanged) {
+		_ = shared.MarkReportDeliverySkipped(ctx, deliveryID, "report_period_changed", now)
+		return
+	}
 	if err != nil {
 		_ = shared.MarkReportDeliverySkipped(ctx, deliveryID, "content_unavailable", now)
-		_ = shared.FinalizeReportRun(ctx, delivery.RunID, now)
 		hklog.LoggerFromContext(ctx).Warn("ReportWorker: report content unavailable", "report_id", delivery.ReportID, "delivery_id", deliveryID, "error_code", "content_unavailable")
 		return
 	}
 	if !shouldSend {
 		_ = shared.MarkReportDeliverySkipped(ctx, deliveryID, "empty_report_suppressed", now)
-		_ = shared.FinalizeReportRun(ctx, delivery.RunID, now)
 		hklog.LoggerFromContext(ctx).Debug("ReportWorker: suppressed empty report", "report_id", delivery.ReportID, "delivery_id", deliveryID)
 		return
 	}
@@ -150,7 +149,6 @@ func (w *ReportWorker) processNamedDelivery(ctx context.Context, deliveryID uuid
 	tokenHash := reporting.UnsubscribeTokenHash(token)
 	if err := shared.SetReportRecipientTokenHash(ctx, delivery.RecipientID, tokenHash); err != nil {
 		_ = shared.MarkReportDeliverySkipped(ctx, deliveryID, "unsubscribe_unavailable", now)
-		_ = shared.FinalizeReportRun(ctx, delivery.RunID, now)
 		return
 	}
 	unsubscribeURL := appurl.Path(w.pubURL, "/api/reports/unsubscribe/"+url.PathEscape(token))
@@ -162,6 +160,9 @@ func (w *ReportWorker) processNamedDelivery(ctx context.Context, deliveryID uuid
 			"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
 			"Auto-Submitted":        "auto-generated",
 		},
+	}
+	if !canSend("recipient_unavailable") {
+		return
 	}
 	if err := w.mailer.SendWithOptions(delivery.RecipientEmail, email, options); err != nil {
 		code := "smtp_send_failed"
@@ -217,6 +218,14 @@ func (b *ReportContentBuilder) Build(ctx context.Context, request ReportContentR
 	}
 	locale := request.RecipientLocale
 	schedule := report.Schedule
+	start, end, priorStart, priorEnd, err := reporting.PeriodBounds(schedule, request.ScheduledFor)
+	if err != nil {
+		return nil, false, err
+	}
+	// A retry must never present an earlier week's totals as a single day.
+	if !start.Equal(request.PeriodStart) || !end.Equal(request.PeriodEnd) {
+		return nil, false, errReportPeriodChanged
+	}
 	frequency := string(schedule.Frequency)
 	freqLabel := mailables.LocalizedReportFrequencyLabel(locale, frequency)
 	periodLabel := localizedScheduledPeriodLabel(locale, schedule, request.PeriodStart, request.PeriodEnd)
@@ -227,13 +236,6 @@ func (b *ReportContentBuilder) Build(ctx context.Context, request ReportContentR
 
 	switch report.Preset {
 	case api.ReportPresetSiteSummary, api.ReportPresetPortfolioDigest:
-		start, end, priorStart, priorEnd, err := reporting.PeriodBounds(schedule, request.ScheduledFor)
-		if err != nil {
-			return nil, false, err
-		}
-		// Use the actual delivery window for totals and links. Do not compare
-		// it to a different schedule if the definition changed after a claim.
-		compare := start.Equal(request.PeriodStart) && end.Equal(request.PeriodEnd)
 		portfolio := report.Preset == api.ReportPresetPortfolioDigest
 		entries := make([]mailables.DigestSiteEntry, 0, len(sites))
 		available := 0
@@ -244,7 +246,7 @@ func (b *ReportContentBuilder) Build(ctx context.Context, request ReportContentR
 				current, err = reportStats(ctx, store, site.ID, request.RecipientUserID, request.PeriodStart, request.PeriodEnd,
 					database.ReportStatsSections{Rankings: !portfolio, Goals: true})
 			}
-			if err == nil && compare {
+			if err == nil {
 				previous, err = reportStats(ctx, store, site.ID, request.RecipientUserID, priorStart, priorEnd,
 					database.ReportStatsSections{Goals: portfolio})
 			}
@@ -266,10 +268,7 @@ func (b *ReportContentBuilder) Build(ctx context.Context, request ReportContentR
 					return nil, false, err
 				}
 				period := mailables.ReportPeriod{Start: request.PeriodStart.In(loc), End: request.PeriodEnd.In(loc)}
-				previous.Unavailable = !compare
-				if compare {
-					period.PreviousLabel = reportPeriodLabel(locale, schedule.Frequency, priorStart.In(loc), priorEnd.In(loc))
-				}
+				period.PreviousLabel = reportPeriodLabel(locale, schedule.Frequency, priorStart.In(loc), priorEnd.In(loc))
 				if !request.SelfContained && current.Pageviews > 0 && schedule.Frequency == api.ReportFrequencyWeekly {
 					// The chart is optional. Missing or incomplete data falls back to period totals.
 					period.Days, err = store.GetDailyPageviewsForPeriod(ctx, site.ID, period.Start, period.End)
@@ -285,7 +284,7 @@ func (b *ReportContentBuilder) Build(ctx context.Context, request ReportContentR
 			}
 			available++
 			entries = append(entries, mailables.DigestSiteEntry{
-				Domain: site.Domain, DashURL: dashURL, PreviousUnavailable: !compare,
+				Domain: site.Domain, DashURL: dashURL,
 				Pageviews: current.Pageviews, PrevPageviews: previous.Pageviews,
 				Sessions: current.Sessions, PrevSessions: previous.Sessions,
 				Goals: goalCompletions(current.Goals), PrevGoals: goalCompletions(previous.Goals),
