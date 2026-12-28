@@ -1,13 +1,13 @@
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { formatBytes } from '@pages/ai-agents/ai-agents-page.utils';
 import { localeForLanguage } from '@core/i18n/duration-format';
-import { DOCUMENT, DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { TranslocoDatePipe } from '@jsverse/transloco-locale';
+import { TranslocoDatePipe, TranslocoDecimalPipe } from '@jsverse/transloco-locale';
 import { Subscription, exhaustMap, firstValueFrom, takeWhile, timer } from 'rxjs';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { CardModule } from '@openng/optimus-ui/card';
@@ -127,10 +127,10 @@ function defaultGa4From(): string {
     imports: [
         RouterLink,
         FormsModule,
-        DecimalPipe,
         NgTemplateOutlet,
         TranslocoPipe,
         TranslocoDatePipe,
+        TranslocoDecimalPipe,
         ButtonModule,
         CardModule,
         FileUploadModule,

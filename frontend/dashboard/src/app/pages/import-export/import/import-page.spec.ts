@@ -614,10 +614,10 @@ describe('Import manager', () => {
         expect(button.getAttribute('aria-label')).toBe(label);
     });
 
-    it('keeps the reviewed Plausible source days when switching languages', async () => {
+    it('localizes reviewed Plausible counts and preserves source days when switching languages', async () => {
         const provider = 'plausible';
-        const datasets = [visitors, { ...visitors, key: 'pages', name: 'Pages' }];
-        const manifest = { provider, datasets, files: ['visitors.csv', 'pages.csv'], rows_accepted: 2, warnings: [], date_start: '2026-04-01T00:00:00Z', date_end: '2026-04-02T00:00:00Z' };
+        const datasets = [visitors, { ...visitors, key: 'pages', name: 'Pages', rows_accepted: 12344, pageviews: 12344 }];
+        const manifest = { provider, datasets, files: ['visitors.csv', 'pages.csv'], rows_accepted: 12345, warnings: [], date_start: '2026-04-01T00:00:00Z', date_end: '2026-04-02T00:00:00Z' };
         fixture.componentInstance['requestedJob'] = job.id;
         TestBed.tick();
         http.expectOne(base + '/importers').flush([{ key: provider, name: 'Plausible', accepted_extensions: ['.csv'], capabilities: [] }]);
@@ -626,6 +626,7 @@ describe('Import manager', () => {
         for (const language of DASHBOARD_LANGUAGE_CODES) {
             transloco.setActiveLang(language);
             await fixture.whenStable();
+            expect(page.querySelector('.imports-metric strong')?.textContent?.trim()).toBe(new Intl.NumberFormat(DASHBOARD_LOCALE_MAPPING[language]).format(manifest.rows_accepted));
             const dates = new Intl.DateTimeFormat(DASHBOARD_LOCALE_MAPPING[language], { dateStyle: 'medium', timeZone: 'UTC' });
             expect(page.textContent).toContain(dates.format(Date.UTC(2026, 3, 1)) + ' - ' + dates.format(Date.UTC(2026, 3, 2)));
         }
