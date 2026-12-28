@@ -532,6 +532,36 @@ describe('Import manager', () => {
         }
     };
 
+    const visitors = { key: 'visitors', name: 'Visitors', rows_accepted: 1, pageviews: 42 };
+    const events = { key: 'custom_events', name: 'Custom events', rows_accepted: 2, events: 4 };
+    const properties = { key: 'custom_props', name: 'Custom properties', rows_accepted: 1, events: 1 };
+
+    it.each([
+        { provider: 'plausible', datasets: [visitors, { ...visitors, key: 'pages', name: 'Pages' }, events, properties], totals: ['5', '', ''] },
+        { provider: 'plausible', datasets: [visitors, events], totals: ['3', '42', '4'] },
+        { provider: 'plausible', datasets: [properties], totals: ['1', '', ''] },
+        {
+            provider: 'ga4',
+            datasets: [
+                { name: 'traffic', rows_accepted: 1, pageviews: 42 },
+                { name: 'page', rows_accepted: 2, pageviews: 42 }
+            ],
+            totals: ['3', '']
+        },
+        { provider: 'simpleanalytics', datasets: [{ key: 'datapoints', name: 'Datapoints', rows_accepted: 42, pageviews: 42 }], totals: ['42', '42'] }
+    ])('totals accepted rows without adding overlapping $provider metrics for $totals', async ({ provider, datasets, totals }) => {
+        fixture.componentInstance['requestedJob'] = job.id;
+        TestBed.tick();
+        http.expectOne(base + '/importers').flush([provider === 'ga4' ? ga4 : { key: provider, name: provider, accepted_extensions: ['.csv'], capabilities: [] }]);
+        const manifest = { provider, datasets, rows_accepted: Number(totals[0]), rows_skipped: 0, files: [], warnings: [], overlap: { policy: 'skip_native_day' } };
+        http.expectOne(base + '/imports').flush({ imports: [{ ...job, provider, status: provider === 'ga4' ? 'completed' : 'validated', manifest }] });
+        await fixture.whenStable();
+
+        const table = page.querySelector('[data-testid="import-datasets-table"]')!;
+        expect(table.querySelectorAll('tr[data-row-key]')).toHaveLength(datasets.length);
+        expect(Array.from(table.querySelectorAll('.app-table__total td'), (cell) => cell.textContent?.trim())).toEqual([en.table.total, ...totals]);
+    });
+
     async function sendChunk() {
         const text = JSON.stringify(snapshot);
         const pending = fixture.componentInstance['uploadAndValidate']({ files: [file(text)] });
