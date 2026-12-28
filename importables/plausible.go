@@ -92,8 +92,8 @@ func (p *PlausibleProvider) Import(ctx context.Context, sources SourceSet, sink 
 }
 
 func (p *PlausibleProvider) scan(ctx context.Context, sources SourceSet, builder *plausibleManifestBuilder, sink Sink) error {
-	// Keep new previews on the old schema until the fallback reader is deployed.
-	builder.sixColumnPages = sources.plausibleSixColumnPages != nil && *sources.plausibleSixColumnPages
+	// A saved preview takes precedence over the default for new uploads.
+	builder.sixColumnPages = sources.plausibleSixColumnPages == nil || *sources.plausibleSixColumnPages
 	if len(sources.Files) == 0 {
 		return errors.New("at least one Plausible ZIP or CSV file is required")
 	}
