@@ -117,3 +117,35 @@ func TestEmbeddedPublishDrainsThroughTCPConsumer(t *testing.T) {
 		t.Fatal("closed broker reported ready or accepted a publish")
 	}
 }
+
+func TestNSQDrainWaitsForWriterHandoff(t *testing.T) {
+	for _, name := range []string{"hits", "events", "web_vitals"} {
+		ch := nsqd.ChannelStats{ChannelName: "db-writer", ClientCount: 1, MessageCount: 2}
+		stats := nsqd.Stats{Topics: []nsqd.TopicStats{{TopicName: name, MessageCount: 3, Channels: []nsqd.ChannelStats{ch}}}}
+		var state nsqDrainState
+		check := func(want int64, done bool) {
+			t.Helper()
+			if pending, drained := state.sample(stats); pending != want || drained != done {
+				t.Fatalf("%s pending=%d drained=%t, want %d %t", name, pending, drained, want, done)
+			}
+		}
+		// No visible depth during a slow transfer. Stopping here sets RDY=0.
+		check(0, false)
+		check(0, false)
+		writer := &stats.Topics[0].Channels[0]
+		writer.MessageCount++
+		writer.InFlightCount = 1
+		check(1, false)
+		writer.InFlightCount = 0
+		check(0, false)
+		check(0, true)
+
+		// A recreated channel can retain a permanent counter difference.
+		state = nsqDrainState{}
+		writer.MessageCount = 0
+		for range 5 {
+			check(0, false)
+		}
+		check(0, true)
+	}
+}
