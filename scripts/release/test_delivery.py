@@ -197,6 +197,16 @@ else:
         self.assertIn('persist-credentials: false', checkout)
         self.assertNotIn('continue-on-error', job)
 
+    def test_archive_checkout_bounds_wait_and_keeps_tag_history(self):
+        pipeline = WORKFLOW.with_name('pipeline.yml').read_text()
+        job = pipeline.split('\n  build-release-archives:\n', 1)[1].split('\n  upload-release-binaries:\n', 1)[0]
+        checkout = job.split('      - uses: actions/checkout@', 1)[1].split('\n      - ', 1)[0]
+        self.assertRegex(checkout, r'(?m)^        timeout-minutes: [1-6]$', 'bound the archive checkout')
+        self.assertIn('fetch-depth: ${{ inputs.release_prerelease && !inputs.stable_candidate && !inputs.release_source_tag && 1 || 0 }}', checkout)
+        self.assertIn('ref: ${{ inputs.release_source_tag || inputs.checkout_ref || github.sha }}', checkout)
+        self.assertIn('persist-credentials: false', checkout)
+        self.assertNotIn('continue-on-error', job)
+
     def test_receiver_checkouts_leave_time_for_verification_before_dispatch(self):
         source = WORKFLOW.read_text()
         for target in DESTINATIONS:
