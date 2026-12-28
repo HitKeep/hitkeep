@@ -2027,7 +2027,7 @@
                 "dataNote": "Verwendet die aktuellen Daten dieses Zeitraums. Jeder Empfänger erhält die Zahlen zum Versandzeitpunkt in seiner eigenen Sprache."
             },
             "testAccepted": "Die Testnachricht wurde vom Mailserver angenommen.",
-            "reportChanged": "Der Bericht oder die Empfängereinstellungen haben sich geändert. Lade die Seite neu und prüfe die Empfänger, bevor du erneut speicherst.",
+            "reportChanged": "Der Bericht oder die Empfängereinstellungen haben sich geändert. Lade die Seite neu und prüfe die Empfänger, bevor du es erneut versuchst.",
             "retryUnavailable": "Für diesen Berichtslauf ist kein erneuter Versand möglich.",
             "retryQueued": "Erneuter Versand wurde eingeplant.",
             "resubscribed": "Du erhältst diesen Bericht wieder.",
@@ -2099,7 +2099,7 @@
                 "invalidEmail": "Gib eine gültige E-Mail-Adresse ein.",
                 "limit": "Ein Bericht kann höchstens 25 externe Empfänger haben.",
                 "removeEmail": "{{email}} entfernen",
-                "resend": "Erneut senden",
+                "resend": "Einladung erneut senden",
                 "resent": "Bestätigungs-E-Mail erneut gesendet.",
                 "resendFailed": "Die Bestätigungs-E-Mail konnte noch nicht erneut gesendet werden.",
                 "removeConfirm": "{{email}} aus diesem Bericht entfernen?",

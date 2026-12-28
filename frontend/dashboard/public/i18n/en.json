@@ -2027,7 +2027,7 @@
                 "dataNote": "Uses the latest data for this period. Each recipient gets the numbers at send time, in their own language."
             },
             "testAccepted": "Test message accepted by the mail server.",
-            "reportChanged": "The report or recipient preferences changed. Reload the page and review the recipients before saving again.",
+            "reportChanged": "The report or recipient preferences changed. Reload the page and review the recipients before trying again.",
             "retryUnavailable": "No failed deliveries in this run can be retried.",
             "retryQueued": "Delivery retry queued.",
             "resubscribed": "You are subscribed to this report again.",
@@ -2099,7 +2099,7 @@
                 "invalidEmail": "Enter a valid email address.",
                 "limit": "A report can have at most 25 external recipients.",
                 "removeEmail": "Remove {{email}}",
-                "resend": "Resend",
+                "resend": "Resend invitation",
                 "resent": "Confirmation email resent.",
                 "resendFailed": "The confirmation email could not be resent yet.",
                 "removeConfirm": "Remove {{email}} from this report?",

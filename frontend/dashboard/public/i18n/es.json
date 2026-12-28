@@ -2027,7 +2027,7 @@
                 "dataNote": "Usa los datos más recientes de este periodo. Cada destinatario recibe las cifras en el momento del envío, en su propio idioma."
             },
             "testAccepted": "El servidor de correo aceptó el mensaje de prueba.",
-            "reportChanged": "El informe o las preferencias de los destinatarios han cambiado. Recarga la página y revisa los destinatarios antes de volver a guardar.",
+            "reportChanged": "El informe o las preferencias de los destinatarios han cambiado. Recarga la página y revisa los destinatarios antes de volver a intentarlo.",
             "retryUnavailable": "No hay entregas fallidas que se puedan reintentar en esta ejecución.",
             "retryQueued": "Reintento de entrega en cola.",
             "resubscribed": "Te has vuelto a suscribir a este informe.",
@@ -2099,7 +2099,7 @@
                 "invalidEmail": "Introduce un correo electrónico válido.",
                 "limit": "Un informe puede tener como máximo 25 destinatarios externos.",
                 "removeEmail": "Eliminar {{email}}",
-                "resend": "Reenviar",
+                "resend": "Reenviar invitación",
                 "resent": "Correo de confirmación reenviado.",
                 "resendFailed": "Todavía no se pudo reenviar el correo de confirmación.",
                 "removeConfirm": "¿Eliminar {{email}} de este informe?",

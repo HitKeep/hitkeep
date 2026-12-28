@@ -2027,7 +2027,7 @@
                 "dataNote": "Usa i dati più recenti di questo periodo. Ogni destinatario riceve i numeri al momento dell’invio, nella propria lingua."
             },
             "testAccepted": "Il server di posta ha accettato il messaggio di prova.",
-            "reportChanged": "Il report o le preferenze dei destinatari sono cambiati. Ricarica la pagina e verifica i destinatari prima di salvare di nuovo.",
+            "reportChanged": "Il report o le preferenze dei destinatari sono cambiati. Ricarica la pagina e verifica i destinatari prima di riprovare.",
             "retryUnavailable": "Per questa esecuzione non ci sono invii non riusciti da riprovare.",
             "retryQueued": "Nuovo tentativo accodato.",
             "resubscribed": "Sei nuovamente iscritto a questo report.",
@@ -2099,7 +2099,7 @@
                 "invalidEmail": "Inserisci un indirizzo email valido.",
                 "limit": "Un report può avere al massimo 25 destinatari esterni.",
                 "removeEmail": "Rimuovi {{email}}",
-                "resend": "Invia di nuovo",
+                "resend": "Invia di nuovo l’invito",
                 "resent": "Email di conferma inviata di nuovo.",
                 "resendFailed": "L’email di conferma non può ancora essere inviata di nuovo.",
                 "removeConfirm": "Rimuovere {{email}} da questo report?",

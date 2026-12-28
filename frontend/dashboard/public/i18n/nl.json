@@ -2027,7 +2027,7 @@
                 "dataNote": "Gebruikt de nieuwste gegevens van deze periode. Elke ontvanger krijgt de cijfers op het verzendmoment, in de eigen taal."
             },
             "testAccepted": "Het testbericht is door de mailserver geaccepteerd.",
-            "reportChanged": "Het rapport of de voorkeuren van de ontvangers zijn gewijzigd. Laad de pagina opnieuw en controleer de ontvangers voordat je opnieuw opslaat.",
+            "reportChanged": "Het rapport of de voorkeuren van de ontvangers zijn gewijzigd. Laad de pagina opnieuw en controleer de ontvangers voordat je het opnieuw probeert.",
             "retryUnavailable": "Er zijn geen mislukte bezorgingen die je voor deze uitvoering opnieuw kunt proberen.",
             "retryQueued": "Nieuwe bezorgpoging ingepland.",
             "resubscribed": "Je bent opnieuw geabonneerd op dit rapport.",
@@ -2099,7 +2099,7 @@
                 "invalidEmail": "Voer een geldig e-mailadres in.",
                 "limit": "Een rapport kan maximaal 25 externe ontvangers hebben.",
                 "removeEmail": "{{email}} verwijderen",
-                "resend": "Opnieuw verzenden",
+                "resend": "Uitnodiging opnieuw verzenden",
                 "resent": "Bevestigingsmail opnieuw verzonden.",
                 "resendFailed": "De bevestigingsmail kan nog niet opnieuw worden verzonden.",
                 "removeConfirm": "{{email}} uit dit rapport verwijderen?",

@@ -2027,7 +2027,7 @@
                 "dataNote": "Usa os dados mais recentes deste período. Cada destinatário recebe os números no momento do envio, no próprio idioma."
             },
             "testAccepted": "O servidor de e-mail aceitou a mensagem de teste.",
-            "reportChanged": "O relatório ou as preferências dos destinatários mudaram. Recarrega a página e verifica os destinatários antes de voltares a guardar.",
+            "reportChanged": "O relatório ou as preferências dos destinatários mudaram. Recarrega a página e verifica os destinatários antes de tentares de novo.",
             "retryUnavailable": "Não há entregas falhadas que possam ser repetidas nesta execução.",
             "retryQueued": "Nova tentativa de entrega agendada.",
             "resubscribed": "Você voltou a assinar este relatório.",
@@ -2099,7 +2099,7 @@
                 "invalidEmail": "Insira um endereço de email válido.",
                 "limit": "Um relatório pode ter no máximo 25 destinatários externos.",
                 "removeEmail": "Remover {{email}}",
-                "resend": "Reenviar",
+                "resend": "Reenviar convite",
                 "resent": "Email de confirmação reenviado.",
                 "resendFailed": "O email de confirmação ainda não pode ser reenviado.",
                 "removeConfirm": "Remover {{email}} deste relatório?",

@@ -2099,7 +2099,7 @@
                 "invalidEmail": "Saisissez une adresse e-mail valide.",
                 "limit": "Un rapport peut avoir au maximum 25 destinataires externes.",
                 "removeEmail": "Supprimer {{email}}",
-                "resend": "Renvoyer",
+                "resend": "Renvoyer l’invitation",
                 "resent": "E-mail de confirmation renvoyé.",
                 "resendFailed": "L’e-mail de confirmation ne peut pas encore être renvoyé.",
                 "removeConfirm": "Retirer {{email}} de ce rapport ?",

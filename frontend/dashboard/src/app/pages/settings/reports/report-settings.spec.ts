@@ -17,6 +17,7 @@ import { ReportSettings } from './report-settings';
 describe('ReportSettings', () => {
     let fixture: ComponentFixture<ReportSettings>;
     let reports: WritableSignal<ReportDefinition[]>;
+    let mailStatus: WritableSignal<{ mail_delivery: { available: boolean } }>;
     let serviceMock: {
         reports: WritableSignal<ReportDefinition[]>;
         isLoading: WritableSignal<boolean>;
@@ -48,7 +49,7 @@ describe('ReportSettings', () => {
         previewAudience: WritableSignal<'member' | 'external'>;
         setScope(scope: ReportScope): void;
         addExternalRecipient(): void;
-        reportActions(report: ReportDefinition): { label?: string; items?: unknown }[];
+        reportActions(report: ReportDefinition): { label?: string; items?: unknown; disabled?: boolean; icon?: string }[];
         save(): void;
         toggle(report: ReportDefinition): void;
         confirmRemoveExternalRecipient(report: ReportDefinition, recipient: ReportDefinition['recipients'][number]): void;
@@ -93,6 +94,7 @@ describe('ReportSettings', () => {
 
     beforeEach(async () => {
         reports = signal([]);
+        mailStatus = signal({ mail_delivery: { available: true } });
         listTeamMembers = vi.fn(() => of([]));
         serviceMock = {
             reports,
@@ -123,7 +125,7 @@ describe('ReportSettings', () => {
                             settings: {
                                 reports: {
                                     saved: 'Report saved.',
-                                    reportChanged: 'The report or recipient preferences changed. Reload the page and review the recipients before saving again.',
+                                    reportChanged: 'The report or recipient preferences changed. Reload the page and review the recipients before trying again.',
                                     retryQueued: 'Delivery retry queued.',
                                     retryUnavailable: 'No failed deliveries in this run can be retried.',
                                     emptyFiltered: 'No reports match your search.',
@@ -161,6 +163,7 @@ describe('ReportSettings', () => {
                                         externalHint: 'Saving a draft can send confirmation emails. Add up to 25 external recipients. Each must confirm before receiving reports.',
                                         proNudge: 'External recipients are available on Pro and Business.',
                                         proRequired: 'External report recipients require the Pro plan or higher.',
+                                        resend: 'Resend invitation',
                                         removeEmail: 'Remove {{ email }}',
                                         upgradeToPro: 'Upgrade to Pro'
                                     }
@@ -174,7 +177,7 @@ describe('ReportSettings', () => {
             providers: [
                 provideRouter([]),
                 { provide: ReportDefinitionsService, useValue: serviceMock },
-                { provide: DashboardBootstrapService, useValue: { cloudHosted: signal(true), status: signal({ mail_delivery: { available: true } }) } },
+                { provide: DashboardBootstrapService, useValue: { cloudHosted: signal(true), status: mailStatus } },
                 {
                     provide: TeamService,
                     useValue: {
@@ -407,6 +410,57 @@ describe('ReportSettings', () => {
         expect(feedback?.textContent).toContain('Reload the page and review the recipients');
         expect(feedback?.textContent).not.toContain('Untrusted text');
         expect(document.body.querySelector('[role="dialog"]')).not.toBeNull();
+    });
+
+    it('identifies opted-out recipients in the menu and only resends when mail is available', () => {
+        (TestBed.inject(DashboardBootstrapService).cloudHosted as WritableSignal<boolean>).set(false);
+        const component = fixture.componentInstance as TestAccess;
+        const report = externalReport();
+        const recipient = report.recipients[2]!;
+        recipient.status = 'opted_out';
+        recipient.opted_out_at = '2026-07-19T00:00:00Z';
+        const resend = () => component.reportActions(report).find((action) => action.icon === 'pi pi-refresh' && action.label?.includes(recipient.email));
+        expect(resend()?.label).toBe('Resend invitation · second@example.test (Opted out)');
+        mailStatus.set({ mail_delivery: { available: false } });
+        expect(resend()?.disabled).toBe(true);
+        component.resendConfirmation(report, recipient);
+        expect(serviceMock.resendConfirmation).not.toHaveBeenCalled();
+
+        mailStatus.set({ mail_delivery: { available: true } });
+        expect(resend()?.disabled).toBe(false);
+        serviceMock.load.mockClear();
+        component.resendConfirmation(report, recipient);
+        expect(serviceMock.resendConfirmation).toHaveBeenCalledExactlyOnceWith(report.id, recipient.id, report.updated_at);
+        expect(serviceMock.load).toHaveBeenCalledTimes(1);
+        expect(component.listFeedback()?.key).toBe('settings.reports.recipients.resent');
+    });
+
+    it('refreshes a failed invitation without resending or losing an opt-out', () => {
+        (TestBed.inject(DashboardBootstrapService).cloudHosted as WritableSignal<boolean>).set(false);
+        const component = fixture.componentInstance as TestAccess;
+        const report = externalReport();
+        const recipient = report.recipients[2]!;
+        recipient.status = 'opted_out';
+        recipient.opted_out_at = '2026-07-19T00:00:00Z';
+        reports.set([report]);
+        serviceMock.load.mockClear();
+        const failed = new HttpErrorResponse({ status: 502, error: { code: 'smtp_send_failed' } });
+        serviceMock.resendConfirmation.mockReturnValueOnce(throwError(() => failed));
+        component.resendConfirmation(report, recipient);
+
+        expect(serviceMock.resendConfirmation).toHaveBeenCalledTimes(1);
+        expect(serviceMock.load).toHaveBeenCalledTimes(1);
+        expect(component.listFeedback()?.key).toBe('settings.reports.recipients.resendFailed');
+        expect(recipient.status).toBe('opted_out');
+
+        serviceMock.isLoading.set(true);
+        const earlier = reports();
+        serviceMock.resendConfirmation.mockReturnValueOnce(throwError(() => failed));
+        component.resendConfirmation(report, recipient);
+        expect(reports()).not.toBe(earlier);
+        expect(reports()).toEqual(earlier);
+        expect(serviceMock.load).toHaveBeenCalledTimes(1);
+        expect(serviceMock.resendConfirmation).toHaveBeenCalledTimes(2);
     });
 
     it('uses the displayed revision for resend and refreshes after a personal resubscription', () => {

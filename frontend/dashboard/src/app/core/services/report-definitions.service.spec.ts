@@ -150,12 +150,31 @@ describe('ReportDefinitionsService', () => {
         expect(service.reports()[0]?.recipients[0]?.opted_out_at).toBeUndefined();
         expect(service.reports()[0]?.recipients[0]?.status).toBe('confirmed');
         expect(service.reports()[0]?.recipients[1]).toEqual(other);
+    });
 
+    it('drops a superseded expiry after resend without opting the recipient back in', () => {
+        const recipient = { id: 'external', kind: 'external' as const, email: 'guest@example.test', status: 'pending_confirmation' as const, confirmation_expires_at: '2020-01-01T00:00:00Z' };
         const revision = '2026-07-18T04:00:00.123456Z';
-        service.resendConfirmation(report.id, 'recipient-1', revision).subscribe();
-        const resend = httpMock.expectOne('/api/reports/report-1/recipients/recipient-1/confirmation');
+        const original = { ...report, scope: 'team' as const, updated_at: revision, recipients: [recipient] };
+        const url = '/api/reports/report-1/recipients/external/confirmation';
+        service.reports.set([original]);
+        service.resendConfirmation(report.id, recipient.id, revision).subscribe();
+        const resend = httpMock.expectOne(url);
         expect(resend.request.body).toEqual({ expected_updated_at: revision });
         resend.flush(null);
         expect(service.reports()[0]?.recipients[0]?.invitation_state).toBe('sent');
+        expect(service.reports()[0]?.recipients[0]?.confirmation_expires_at).toBeUndefined();
+
+        const declined = { ...recipient, status: 'opted_out' as const, opted_out_at: '2026-07-18T04:01:00Z' };
+        service.reports.set([{ ...original, recipients: [declined] }]);
+        service.resendConfirmation(report.id, recipient.id, revision).subscribe();
+        httpMock.expectOne(url).flush(null);
+        expect(service.reports()[0]?.recipients[0]).toMatchObject({ status: 'opted_out', opted_out_at: declined.opted_out_at });
+
+        service.resendConfirmation(report.id, recipient.id, revision).subscribe();
+        const latest = { ...original, updated_at: '2026-07-18T04:00:00.123457Z', recipients: [{ ...recipient, invitation_state: 'failed' as const }] };
+        service.reports.set([latest]);
+        httpMock.expectOne(url).flush(null);
+        expect(service.reports()).toEqual([latest]);
     });
 });

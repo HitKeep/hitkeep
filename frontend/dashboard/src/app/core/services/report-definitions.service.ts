@@ -73,7 +73,12 @@ export class ReportDefinitionsService {
             .pipe(
                 tap(() =>
                     this.reports.update((reports) =>
-                        reports.map((report) => (report.id === reportID ? { ...report, recipients: report.recipients.map((recipient) => (recipient.id === recipientID ? { ...recipient, invitation_state: 'sent' as const } : recipient)) } : report))
+                        reports.map((report) => {
+                            if (report.id !== reportID || report.updated_at !== expectedUpdatedAt) return report;
+                            // The accepted response has no expiry. Discard the old one until the list reloads.
+                            const recipients = report.recipients.map((recipient) => (recipient.id === recipientID ? { ...recipient, invitation_state: 'sent' as const, confirmation_expires_at: undefined } : recipient));
+                            return { ...report, recipients };
+                        })
                     )
                 )
             );

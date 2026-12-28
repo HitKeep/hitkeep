@@ -569,6 +569,7 @@ export class ReportSettings {
     }
 
     protected resendConfirmation(report: ReportDefinition, recipient: ReportRecipient): void {
+        if (!this.mailAvailable()) return;
         if (this.externalRecipientsLockedForTeam(report.tenant_id)) {
             this.listFeedback.set({ key: 'settings.reports.recipients.proRequired', severity: 'error' });
             return;
@@ -578,8 +579,18 @@ export class ReportSettings {
             .resendConfirmation(report.id, recipient.id, report.updated_at)
             .pipe(finalize(() => this.reportActionID.set(null)))
             .subscribe({
-                next: () => this.listFeedback.set({ key: 'settings.reports.recipients.resent', severity: 'success' }),
-                error: (error: unknown) => this.listFeedback.set(this.updateError(error, 'settings.reports.recipients.resendFailed'))
+                next: () => {
+                    this.loadReports(false);
+                    this.listFeedback.set({ key: 'settings.reports.recipients.resent', severity: 'success' });
+                },
+                error: (error: unknown) => {
+                    if (error instanceof HttpErrorResponse && error.status === 502 && error.error?.code === 'smtp_send_failed') {
+                        // The server can record a failed invitation. Invalidate an older list read or refresh now.
+                        if (this.isLoading()) this.reports.update((reports) => [...reports]);
+                        else this.loadReports(false);
+                    }
+                    this.listFeedback.set(this.updateError(error, 'settings.reports.recipients.resendFailed'));
+                }
             });
     }
 
@@ -739,10 +750,11 @@ export class ReportSettings {
             actions.push({ separator: true });
             for (const recipient of externalRecipients) {
                 if (this.recipientState(recipient) !== 'confirmed') {
+                    const address = recipient.status === 'opted_out' ? `${recipient.email} (${this.transloco.translate('settings.reports.recipientStatus.opted_out')})` : recipient.email;
                     actions.push({
-                        label: `${this.transloco.translate('settings.reports.recipients.resend')} · ${recipient.email}`,
+                        label: `${this.transloco.translate('settings.reports.recipients.resend')} · ${address}`,
                         icon: 'pi pi-refresh',
-                        disabled: this.externalRecipientsLockedForTeam(report.tenant_id),
+                        disabled: !this.mailAvailable() || this.externalRecipientsLockedForTeam(report.tenant_id),
                         command: () => this.resendConfirmation(report, recipient)
                     });
                 }
