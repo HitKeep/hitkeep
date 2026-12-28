@@ -42,7 +42,7 @@ extraEnv:
 - `env.HITKEEP_TRUSTED_PROXIES` accepts comma-separated ingress proxy CIDRs. No pod CIDR is trusted by default. Restrict access to those proxies, have them set `X-Forwarded-For` and strip or overwrite `X-Forwarded-Host` and `X-Forwarded-Proto`. HitKeep skips trusted hops from right to left.
 - `extraEnv`: use this for secret-backed values such as `HITKEEP_JWT_SECRET`
 - `persistence.*`: PVC settings for `/var/lib/hitkeep/data`
-- Probes: liveness uses `/healthz`; readiness uses `/readyz` and returns `503` with a stable reason while a shared or open tenant database is recovering or needs operator attention
+- The startup and liveness probes use `/healthz`. The writer finishes startup migrations before serving HTTP. Readiness uses `/readyz` and returns `503` if the process is a follower or a shared or open tenant database is unavailable.
 
 By default, the chart stores the shared DuckDB database, tenant DuckDB databases, retention archives, QR Code graphic assets, and optional spam-list cache below the persistent mount:
 
@@ -56,15 +56,18 @@ Override those keys in `env` only when you also change the matching storage layo
 
 The recovery directory contains permission-restricted database/WAL bundles and resumable markers. It is intentionally persistent and is not pruned by `HITKEEP_BACKUP_RETENTION`; apply a separate access-control and retention policy.
 
-### Scaling & clustering
+### Single writer and recovery
 
-Set `replicaCount` to 2+ to enable clustering. The chart uses a StatefulSet with stable pod names and configures gossip discovery via a headless service.
+Keep `replicaCount: 1`. The chart can render multiple replicas. At startup, only the leader opens DuckDB and starts the queue and workers. An elected follower cannot take over those services automatically. It fails readiness and can block an ordered rollout. With persistence enabled, the chart requests a separate claim per ordinal. Gossip does not replicate the data.
 
-```
-replicaCount: 3
-```
+Use `replicaCount: 0` only for a planned stop. Before reducing replicas, pause writes and automation, let the queue drain, verify claim retention and check the backing volume's reclaim policy. Stop if `whenScaled: Delete` could remove a claim or the only copy is on `emptyDir`. Verify a backup in isolation first.
 
-When clustered, the chart sets `HITKEEP_BIND_ADDR` to the pod IP and joins via the headless service.
+For an existing multi-replica release, follow the [Kubernetes recovery guide](https://hitkeep.com/guides/installation/kubernetes/) before upgrading.
+
+1. Preserve every claim. Compare control and tenant data with known counts in isolated copies. Stop if copies diverge or ownership is unclear. Leadership and ordinal zero alone cannot establish which copy to use.
+2. Stop the old StatefulSet and confirm every old writer has exited. Preserve the namespace, StatefulSet name and mount paths. Verify the claim UID and backing volume for `data-<statefulset-name>-0`. If the verified copy belongs to another ordinal, prepare a separate protected volume for recovery.
+3. Remove legacy join settings. Upgrade with zero replicas, check the mapping, then start one. Avoid automatic or manual rollback to a multi-replica revision. Scaling the workload leaves the saved Helm revision unchanged.
+4. Verify `/readyz`, one ready Service endpoint, a single set of workers, a known historical count and a new test pageview in the report. Retain the originals until verification succeeds.
 
 ### Ingress (standard cluster setup)
 
