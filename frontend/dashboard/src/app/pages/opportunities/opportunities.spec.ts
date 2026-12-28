@@ -830,7 +830,15 @@ describe('OpportunitiesPage', () => {
         expect(actions.some((button) => button.textContent?.trim() === 'Save')).toBe(false);
     });
 
-    it('keeps an open drawer on its finding and closes it when that finding disappears', () => {
+    it('keeps an open drawer on its finding and closes it when that finding disappears', ({ onTestFinished }) => {
+        const existingMasks = new Set(document.querySelectorAll('.p-drawer-mask'));
+        onTestFinished(() => {
+            // Fixture teardown can interrupt the drawer's exit animation before its body mask is removed.
+            document.querySelectorAll('.p-drawer-mask').forEach((mask) => {
+                if (!existingMasks.has(mask)) mask.remove();
+            });
+        });
+
         const first = buildOpportunity({ id: 'first' });
         const second = buildOpportunity({ id: 'second' });
         renderDashboard({ opportunities: [first, second] });
