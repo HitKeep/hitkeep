@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.23.0 (2026-12-28)
+
+## What's Changed
+* fix: validate Google import scope, preview exclusions and recover invitations by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/557
+* fix: keep tracking, imports and ecommerce reports accurate across site changes by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/559
+* ci: reconcile publication attempts and skip redundant snapshots by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/560
+* feat: report backup health and guard recovery and recipient decisions by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/561
+* fix: align analytics periods, goal totals, report invitations and dashboard controls by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/562
+* feat: show Ask AI sources, correct imported session counts and protect recovery state by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/563
+
+
+**Full Changelog**: https://github.com/HitKeep/hitkeep/compare/v2.22.2...v2.23.0
+
 ## 2.22.2 (2026-12-27)
 
 ## What's Changed
