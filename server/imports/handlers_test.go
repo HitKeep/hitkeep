@@ -700,6 +700,112 @@ func TestValidateRejectsDuplicateCompletedSourceHash(t *testing.T) {
 	}
 }
 
+func TestPlausibleRunPreservesReviewedFiles(t *testing.T) {
+	for _, review := range []string{"legacy", "expanded", "inconsistent"} {
+		for _, status := range []string{database.ImportStatusValidated, database.ImportStatusQueued, database.ImportStatusRunning} {
+			t.Run(review+"/"+status, func(t *testing.T) {
+				testPlausibleResume(t, review, status)
+			})
+		}
+	}
+}
+
+func testPlausibleResume(t *testing.T, review, status string) {
+	t.Helper()
+	ctx := t.Context()
+	h, store, site := setupImportHandlerTest(t)
+	defer store.Close()
+	files := []testUploadFile{
+		{filename: "visitors.csv", body: "date,visitors,pageviews,bounces,visits,visit_duration\n2026-04-01,2,8,1,3,42\n"},
+		{filename: "pages.csv", body: "date,hostname,page,visits,visitors,pageviews\n2026-04-02,example.org,/pricing,3,2,8\n"},
+		{filename: "notes.csv", body: "date,notes\n2026-04-01,test\n"},
+	}
+	upload := createImportUpload(t, h, site, files)
+	for _, file := range files {
+		uploadFileByName(t, h, site, upload, file.filename, file.body)
+	}
+	id := upload.ImportID
+	source, err := h.sourceSet(ctx, site.ID, id, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
+	preview := &api.ImportManifest{
+		Provider:     importables.ProviderPlausible,
+		SourceHash:   source.SourceHash,
+		DateStart:    &day,
+		DateEnd:      &day,
+		RowsScanned:  1,
+		RowsAccepted: 1,
+		Files:        []string{"visitors.csv"},
+		IgnoredFiles: []string{"notes.csv", "pages.csv"},
+	}
+	wantTraffic, wantPages := 1, 0
+	switch review {
+	case "expanded":
+		preview.Files = []string{"pages.csv", "visitors.csv"}
+		preview.IgnoredFiles = []string{"notes.csv"}
+		preview.DateEnd = new(day.AddDate(0, 0, 1))
+		preview.RowsScanned, preview.RowsAccepted = 2, 2
+		wantPages = 1
+	case "inconsistent":
+		// Neither reader would omit Pages from both lists.
+		preview.IgnoredFiles = []string{"notes.csv"}
+		if status != database.ImportStatusRunning {
+			wantTraffic = 0
+		}
+	}
+	if err := store.MarkImportValidating(ctx, site.ID, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.MarkImportValidated(ctx, site.ID, id, source.SourceHash, preview); err != nil {
+		t.Fatal(err)
+	}
+	if status != database.ImportStatusValidated {
+		if err := store.MarkImportQueued(ctx, site.ID, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if status == database.ImportStatusRunning {
+		if err := store.MarkImportRunning(ctx, site.ID, id); err != nil {
+			t.Fatal(err)
+		}
+		sink, err := database.NewImportedDataSink(ctx, store, site.ID, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := sink.PutTraffic(ctx, importables.TrafficRow{Date: day, Visits: 3, Visitors: 2, Pageviews: 8, SourceFile: "visitors.csv"}); err != nil {
+			sink.Abort()
+			t.Fatal(err)
+		}
+		if err := sink.Flush(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.runImportContext(ctx, site.ID, id)
+	job, err := store.GetSiteImport(ctx, site.ID, id)
+	if err != nil || job == nil {
+		t.Fatalf("missing job: %v", err)
+	}
+	if review == "inconsistent" {
+		if job.Status != database.ImportStatusFailed || !strings.Contains(job.Error, "preview") ||
+			strings.Contains(job.Error, "may remain") != (status == database.ImportStatusRunning) {
+			t.Fatalf("expected safe preview failure, got %+v", job)
+		}
+	} else if job.Status != database.ImportStatusCompleted || job.Manifest == nil ||
+		job.Manifest.DateEnd == nil || !job.Manifest.DateEnd.Equal(*preview.DateEnd) {
+		t.Fatalf("changed review coverage: %+v", job)
+	}
+	var traffic, pages int
+	err = store.DB().QueryRowContext(ctx, `
+		SELECT (SELECT count(*) FROM imported_traffic_daily WHERE import_id = ?),
+		       (SELECT count(*) FROM imported_dimension_daily WHERE import_id = ?)
+	`, id, id).Scan(&traffic, &pages)
+	if err != nil || traffic != wantTraffic || pages != wantPages {
+		t.Fatalf("traffic=%d, pages=%d: %v", traffic, pages, err)
+	}
+}
+
 func TestRunImportSkipsOverlappingAggregateRows(t *testing.T) {
 	h, store, site := setupImportHandlerTest(t)
 	defer store.Close()
