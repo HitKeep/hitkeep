@@ -21,9 +21,12 @@
         <span>{{ "common.loadingSiteData" | transloco }}</span>
     </div>
     } @else if (siteService.activeSite()) { @if (errorState() !== 'idle') {
-    <p-message severity="error" [text]="('opportunities.errors.' + errorState()) | transloco" />
-    }
-
+    <p-message severity="error" [text]="('opportunities.errors.' + errorState()) | transloco">
+        @if (errorState() === 'load') {
+        <p-button [label]="'common.actions.retry' | transloco" icon="pi pi-refresh" size="small" severity="secondary" [outlined]="true" (onClick)="retryInbox()" />
+        }
+    </p-message>
+    } @if (errorState() !== 'load' || opportunities().length) {
     <div class="opportunities-shell">
         <app-opportunity-filter-rail
             [ariaLabel]="'opportunities.filters.ariaLabel' | transloco"
@@ -65,12 +68,12 @@
                 />
                 }
             </div>
-            } @else {
-            <app-page-state icon="pi pi-inbox" titleKey="opportunities.empty.title" messageKey="opportunities.empty.body" />
+            } @else if (errorState() === 'idle' && !isGenerating()) {
+            <app-page-state icon="pi pi-inbox" titleKey="opportunities.empty.title" [messageKey]="typeCounts().get('all') ? 'opportunities.empty.body' : ''" />
             }
         </main>
     </div>
-    } @else {
+    } } @else {
     <app-page-state icon="pi pi-sparkles" titleKey="common.noSiteSelected" messageKey="opportunities.noSiteDescription" />
     }
 </app-page-frame>

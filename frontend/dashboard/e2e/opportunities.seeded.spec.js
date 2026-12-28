@@ -22,7 +22,6 @@ async function selectSeededSite(page, domain = PRIMARY_SEEDED_SITE_DOMAIN) {
 const baseOpportunity = {
     id: "e2e-op-1",
     team_id: "team-1",
-    site_id: "site-1",
     kind: "conversion",
     type_key: "opportunities.types.checkout_conversion",
     title_key: "opportunities.catalog.checkout_conversion.title",
@@ -218,7 +217,7 @@ test("opportunities inbox supports localized read and manage workflow", async ({
 
     const generatedCard = page.locator(".opportunity-card").filter({ hasText: "Pageviews from google / cpc" }).first();
     await generatedCard.getByRole("button", { name: /save/i }).click();
-    await expect(page.getByText("Saved").first()).toBeVisible();
+    await expect(generatedCard.getByText("Saved", { exact: true })).toBeVisible();
 
     await generatedCard.getByRole("button", { name: /inspect/i }).click();
     await expect(page.getByText("See where visitors from google / cpc land.")).toBeVisible();
@@ -227,7 +226,7 @@ test("opportunities inbox supports localized read and manage workflow", async ({
     await expect(page.getByText("Top ASN: AS24940 Hetzner Online GmbH").first()).toBeVisible();
 
     await page.getByRole("button", { name: /mark done/i }).click();
-    await expect(page.getByText("Done").first()).toBeVisible();
+    await expect(page.locator(".opportunity-detail").getByText("Done", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: /dismiss/i }).click();
     await expect(page.getByText("No opportunities match this view")).toBeVisible();
@@ -287,7 +286,7 @@ test("opportunities inbox renders AI visibility geo and network evidence", async
 });
 
 async function stubOpportunitiesApis(page, { initial = baseOpportunity, generated = generatedOpportunity } = {}) {
-    let currentOpportunity = { ...initial };
+    const bySite = new Map();
 
     await page.route("**/api/admin/system/ai", async (route) => {
         await route.fulfill({
@@ -313,18 +312,22 @@ async function stubOpportunitiesApis(page, { initial = baseOpportunity, generate
     await page.route("**/api/sites/*/opportunities**", async (route) => {
         const request = route.request();
         const url = new URL(request.url());
+        const [, siteId] = url.pathname.match(/\/api\/sites\/([^/]+)\/opportunities/);
+        let currentOpportunity = bySite.get(siteId) ?? { ...initial, site_id: siteId };
         if (request.method() === "GET") {
             await route.fulfill({ contentType: "application/json", body: JSON.stringify({ opportunities: [currentOpportunity] }) });
             return;
         }
         if (request.method() === "POST" && url.pathname.endsWith("/opportunities/generate")) {
-            currentOpportunity = { ...generated, status: "new" };
+            currentOpportunity = { ...generated, site_id: siteId, status: "new" };
+            bySite.set(siteId, currentOpportunity);
             await route.fulfill({ contentType: "application/json", body: JSON.stringify({ opportunities: [currentOpportunity], ai_status: "success" }) });
             return;
         }
         if (request.method() === "PATCH") {
             const body = request.postDataJSON();
             currentOpportunity = { ...currentOpportunity, status: body.status };
+            bySite.set(siteId, currentOpportunity);
             await route.fulfill({ contentType: "application/json", body: JSON.stringify(currentOpportunity) });
             return;
         }

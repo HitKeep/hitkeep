@@ -2,7 +2,10 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import type { Site } from '@models/analytics.types';
+import { NavigationNoticeService } from '@services/navigation-notice.service';
 import { TranslocoService, TranslocoTestingModule } from '@jsverse/transloco';
 import { provideTranslocoLocale } from '@jsverse/transloco-locale';
 import { OpportunitiesPage } from './opportunities';
@@ -31,7 +34,7 @@ describe('OpportunitiesPage', () => {
                                 loadingSiteData: 'Loading site data...',
                                 noSiteSelected: 'No site selected',
                                 selectDateRange: 'Select date range',
-                                actions: { apply: 'Apply', cancel: 'Cancel' },
+                                actions: { apply: 'Apply', cancel: 'Cancel', retry: 'Retry' },
                                 timeRanges: {
                                     today: 'Today',
                                     todayShort: 'Today',
@@ -429,7 +432,10 @@ describe('OpportunitiesPage', () => {
                 })
             ],
             providers: [
-                provideRouter([]),
+                provideRouter([
+                    { path: 'opportunities', component: OpportunitiesPage },
+                    { path: 'overview', children: [] }
+                ]),
                 provideHttpClient(),
                 provideHttpClientTesting(),
                 provideTranslocoLocale({
@@ -441,9 +447,15 @@ describe('OpportunitiesPage', () => {
                 }),
                 {
                     provide: SiteService,
-                    useValue: {
-                        activeSite: signal({ id: 'site-1', domain: 'example.com' }),
-                        isLoading: signal(false)
+                    useFactory: () => {
+                        const first = { id: 'site-1', domain: 'example.com', user_id: 'user', created_at: '2026-01-01T00:00:00Z' };
+                        const activeSite = signal<Site | null>(first);
+                        return {
+                            activeSite,
+                            sites: signal([first, { ...first, id: 'site-2', domain: 'two.example' }]),
+                            selectSite: (site: Site) => activeSite.set(site),
+                            isLoading: signal(false)
+                        };
                     }
                 }
             ]
@@ -687,6 +699,50 @@ describe('OpportunitiesPage', () => {
         expect(fixture.nativeElement.textContent).not.toContain('Review checkout drop-off');
     });
 
+    it('opens a brief on its own site and keeps the linked period when switching sites', async () => {
+        const router = TestBed.inject(Router);
+        const sites = TestBed.inject(SiteService);
+        const report = { report: 'true', from: '2026-12-02', to: '2026-12-08' };
+        permissions.applyPermissions({ instance_role: 'user', permissions: { 'site-1': 'owner', 'site-2': 'owner' } });
+        await router.navigate([], { queryParams: { ...report, site: 'site-2' } });
+        fixture = TestBed.createComponent(OpportunitiesPage);
+        fixture.detectChanges();
+        httpMock.expectNone('/api/sites/site-1/opportunities');
+        httpMock.expectOne('/api/sites/site-2/opportunities').flush({ opportunities: [] });
+        fixture.componentInstance['refreshOpportunities']();
+        const refresh = httpMock.expectOne((request) => request.method === 'POST' && request.url === '/api/sites/site-2/opportunities/generate');
+        expect(refresh.request.params.get('from')).toBe(new Date('2026-12-02T00:00:00').toISOString());
+        expect(refresh.request.params.get('to')).toBe(new Date('2026-12-08T23:59:59.999').toISOString());
+
+        sites.selectSite(sites.sites()[0]!);
+        fixture.detectChanges();
+        expect(refresh.cancelled).toBe(true);
+        flushList([]);
+        await fixture.whenStable();
+        expect(router.parseUrl(router.url).queryParams).toEqual({ ...report, site: 'site-1' });
+
+        await router.navigate([], { queryParams: { ...report, site: 'site-2' } });
+        fixture.detectChanges();
+        httpMock.expectOne('/api/sites/site-2/opportunities').flush({ opportunities: [] });
+        expect(sites.activeSite()?.id).toBe('site-2');
+    });
+
+    it('does not open the previous inbox for a brief outside the active directory', async () => {
+        const router = TestBed.inject(Router);
+        const harness = await RouterTestingHarness.create();
+        await harness.navigateByUrl('/opportunities?site=missing&report=true');
+        await harness.fixture.whenStable();
+        expect(router.url).toBe('/overview');
+        expect(TestBed.inject(NavigationNoticeService).key()).toBe('sites.settings.notices.siteUnavailable');
+        httpMock.expectNone('/api/sites/site-1/opportunities');
+    });
+
+    it('leaves a shared inbox on its own site despite a private site parameter', async () => {
+        await TestBed.inject(Router).navigate([], { queryParams: { site: 'site-2', report: 'true' } });
+        renderDashboard({ shareToken: 'shared', opportunities: [] });
+        expect(TestBed.inject(SiteService).activeSite()?.id).toBe('site-1');
+    });
+
     it('clears cards and cancels pending reads when the site or share changes', () => {
         renderDashboard();
         const site = TestBed.inject(SiteService).activeSite;
@@ -792,6 +848,71 @@ describe('OpportunitiesPage', () => {
         expect(fixture.componentInstance['selectedOpportunityView']()?.id).toBe('second');
         refresh([first]);
         expect(fixture.componentInstance['isDetailOpen']()).toBe(false);
+    });
+
+    it('retries an unavailable shared inbox without showing empty results or generating opportunities', () => {
+        renderDashboard({ shareToken: 'first' });
+        shareService.setToken('second');
+        fixture.detectChanges();
+        const url = '/api/share/second/sites/site-1/opportunities';
+        httpMock.expectOne(url).flush(null, { status: 503, statusText: 'Unavailable' });
+        fixture.detectChanges();
+
+        const root = fixture.nativeElement as HTMLElement;
+        expect(root.textContent).toContain('Could not load opportunities.');
+        expect(root.textContent).not.toContain('No opportunities match this view');
+        expect(root.querySelector('.opportunities-inbox__header')).toBeNull();
+        expect(root.textContent).not.toContain('Refresh opportunities');
+        root.querySelector<HTMLButtonElement>('p-message button')!.click();
+        flushList([], 'second');
+        fixture.detectChanges();
+        expect(root.textContent).toContain('No opportunities match this view');
+        expect(root.textContent).not.toContain('Could not load opportunities.');
+        expect(root.textContent).not.toContain('Try a different type or status filter.');
+    });
+
+    it('retries only the list read when generation succeeded and retains cached cards until it recovers', () => {
+        renderDashboard();
+        const root = fixture.nativeElement as HTMLElement;
+        Array.from(root.querySelectorAll('button'))
+            .find((button) => button.textContent?.includes('Refresh opportunities'))!
+            .click();
+        httpMock.expectOne((request) => request.method === 'POST' && request.url === '/api/sites/site-1/opportunities/generate').flush({ opportunities: [], ai_status: 'no_opportunities' });
+        httpMock.expectOne('/api/sites/site-1/opportunities').flush(null, { status: 503, statusText: 'Unavailable' });
+        fixture.detectChanges();
+
+        expect(root.textContent).toContain('Could not load opportunities.');
+        expect(root.textContent).not.toContain('Could not refresh opportunities.');
+        expect(root.textContent).toContain('Review checkout drop-off');
+        expect(root.querySelector('app-report-export')).toBeNull();
+        root.querySelector<HTMLButtonElement>('p-message button')!.click();
+        flushList([buildOpportunity({ impact_value: '740' })]);
+        fixture.detectChanges();
+        expect(root.textContent).toContain('740');
+        expect(root.querySelector('app-report-export')).not.toBeNull();
+    });
+
+    it('clears an earlier failed read when the ongoing refresh returns the updated inbox', () => {
+        renderDashboard();
+        const site = TestBed.inject(SiteService).activeSite;
+        const current = site();
+        site.set(null);
+        fixture.detectChanges();
+        site.set(current);
+        fixture.detectChanges();
+        const earlier = httpMock.expectOne('/api/sites/site-1/opportunities');
+        const root = fixture.nativeElement as HTMLElement;
+        Array.from(root.querySelectorAll('button'))
+            .find((button) => button.textContent?.includes('Refresh opportunities'))!
+            .click();
+        earlier.flush(null, { status: 503, statusText: 'Unavailable' });
+        httpMock.expectOne((request) => request.method === 'POST' && request.url === '/api/sites/site-1/opportunities/generate').flush({ opportunities: [], ai_status: 'no_opportunities' });
+        flushList([buildOpportunity({ impact_value: '740' })]);
+        fixture.detectChanges();
+
+        expect(root.textContent).toContain('740');
+        expect(root.textContent).not.toContain('Could not load opportunities.');
+        expect(root.querySelector('app-report-export')).not.toBeNull();
     });
 
     it('reloads saved observations even when there are no new alerts', () => {

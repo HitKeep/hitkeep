@@ -171,9 +171,8 @@ func (h *handler) handleGenerate(svc opportunitysvc.Service) http.HandlerFunc {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
-		if len(opps) > 0 {
-			h.publishOpportunityChange(siteID, len(opps))
-		}
+		// The response counts new alerts. A quiet run can still update saved measurements.
+		h.publishOpportunityChange(siteID, len(opps))
 		shared.WriteJSON(r.Context(), w, http.StatusOK, api.OpportunityGenerateResponse{Opportunities: opps, AIRunID: runID, AIStatus: aiStatus})
 	}
 }

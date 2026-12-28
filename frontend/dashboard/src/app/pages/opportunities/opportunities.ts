@@ -1,7 +1,9 @@
 import { ReportExport } from '@components/export-split-button/report-export';
 import { downloadReport, type ReportFileFormat } from '@core/export/report-file';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
-import { finalize, Subject, switchMap, takeUntil } from 'rxjs';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, linkedSignal, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
+import { catchError, EMPTY, finalize, map, Subject, switchMap, takeUntil } from 'rxjs';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { ButtonModule } from '@openng/optimus-ui/button';
 import { MessageModule } from '@openng/optimus-ui/message';
@@ -19,6 +21,7 @@ import { AccessService } from '@services/access.service';
 import { ShareService } from '@services/share.service';
 import { RealtimeRefreshCoordinator } from '@services/realtime-refresh-coordinator.service';
 import { REALTIME_OPPORTUNITY_KINDS } from '@services/realtime.service';
+import { NavigationNoticeService } from '@services/navigation-notice.service';
 import { injectReportRange } from '@services/report-range-preferences.service';
 import { OpportunityCard } from './opportunity-card';
 import { OpportunityDetailDrawer } from './opportunity-detail-drawer';
@@ -180,6 +183,35 @@ export class OpportunitiesPage {
     });
 
     constructor() {
+        const route = inject(ActivatedRoute);
+        const router = inject(Router);
+        const notice = inject(NavigationNoticeService);
+        const linkedSite = toSignal(route.queryParamMap.pipe(map((params) => params.get('site'))));
+        const pendingSite = linkedSignal(linkedSite);
+        const ready = computed(() => this.share.isShareMode() || !pendingSite());
+
+        // Consume the brief's site once, before opening the inbox. A later manual switch owns the link.
+        effect(() => {
+            if (this.share.isShareMode()) return;
+            const requested = pendingSite();
+            if (requested) {
+                const sites = this.siteService.sites();
+                if (!sites.length) return;
+                const target = sites.find((site) => site.id === requested);
+                if (!target) {
+                    notice.show('sites.settings.notices.siteUnavailable', { preserveNextNavigation: true });
+                    void router.navigate(['/overview'], { replaceUrl: true });
+                    return;
+                }
+                pendingSite.set(null);
+                if (this.siteId() !== requested) this.siteService.selectSite(target);
+                return;
+            }
+            const site = this.siteId();
+            if (site && linkedSite() && site !== linkedSite()) {
+                void router.navigate([], { relativeTo: route, queryParams: { site }, queryParamsHandling: 'merge', replaceUrl: true });
+            }
+        });
         effect((onCleanup) => {
             this.inbox();
             this.opportunities.set([]);
@@ -191,7 +223,7 @@ export class OpportunitiesPage {
         effect(() => {
             const { siteId } = this.inbox();
             this.realtimeRefreshKey();
-            if (siteId) this.loadOpportunities(siteId);
+            if (siteId && ready()) this.loadOpportunities(siteId);
         });
         this.realtimeRefresh.registerSignalUntilDestroyed(this.destroyRef, {
             siteId: () => this.siteService.activeSite()?.id ?? null,
@@ -236,6 +268,11 @@ export class OpportunitiesPage {
     protected openOpportunity(opportunity: OpportunityView) {
         this.selectedOpportunityId.set(opportunity.id);
         this.isDetailOpen.set(true);
+    }
+
+    protected retryInbox(): void {
+        const siteId = this.siteId();
+        if (siteId && !this.isLoading()) this.loadOpportunities(siteId);
     }
 
     protected refreshOpportunities() {
@@ -428,23 +465,23 @@ export class OpportunitiesPage {
     private readInbox(siteId: string) {
         // A quiet refresh and a realtime notification can both reload the same site.
         this.nextList.next();
+        this.errorState.set('idle');
         this.isLoading.set(true);
         return this.opportunitiesService.list(siteId).pipe(
             takeUntil(this.nextList),
+            catchError(() => {
+                // A failed read after generation must not invite another generation.
+                this.errorState.set('load');
+                return EMPTY;
+            }),
             finalize(() => this.isLoading.set(false))
         );
     }
 
     private loadOpportunities(siteId: string) {
-        this.errorState.set('idle');
         this.readInbox(siteId)
             .pipe(takeUntil(this.leaveInbox))
-            .subscribe({
-                next: (response) => {
-                    this.replaceInbox(response.opportunities);
-                },
-                error: () => this.errorState.set('load')
-            });
+            .subscribe((response) => this.replaceInbox(response.opportunities));
     }
 
     private getCurrentDateRange() {

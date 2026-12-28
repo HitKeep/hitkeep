@@ -16,6 +16,7 @@ import (
 	"hitkeep/database"
 	json "hitkeep/jsonapi"
 	opportunitysvc "hitkeep/opportunities"
+	"hitkeep/realtime"
 	"hitkeep/server/shared"
 	"hitkeep/testutil/testdb"
 )
@@ -260,6 +261,55 @@ func TestHandleDigestPreviewDefaultsToWeeklyNoSendState(t *testing.T) {
 	}
 	if len(items) != 0 {
 		t.Fatalf("expected no preview items, got %#v", items)
+	}
+}
+
+func TestHandleGenerateNotifiesReadersOfQuietRefresh(t *testing.T) {
+	store, ctx, siteID, _ := setupOpportunityHandlerTestEnv(t)
+	seedSetupSuggestionEvidence(t, store, siteID)
+	site, err := store.GetSiteByID(t.Context(), siteID)
+	if err != nil || site == nil {
+		t.Fatalf("load site: %v", err)
+	}
+	ctx.Realtime = realtime.NewBroker()
+	defer ctx.Realtime.Close()
+	h := &handler{ctx: ctx}
+	generate := h.handleGenerate(opportunitysvc.Service{Shared: store})
+	run := func(to time.Time) []api.Opportunity {
+		t.Helper()
+		req := httptest.NewRequestWithContext(context.WithValue(t.Context(), shared.UserIDKey, site.UserID), http.MethodPost, "/api/sites/"+siteID.String()+"/opportunities/generate?to="+to.Format(time.RFC3339), nil)
+		req.SetPathValue("id", siteID.String())
+		rec := httptest.NewRecorder()
+		generate.ServeHTTP(rec, req)
+		var body api.OpportunityGenerateResponse
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &body) != nil {
+			t.Fatalf("generate returned %d: %s", rec.Code, rec.Body.String())
+		}
+		return body.Opportunities
+	}
+
+	end := time.Now().UTC().Truncate(time.Second)
+	first := run(end.Add(-time.Second))
+	if len(first) == 0 {
+		t.Fatal("expected a saved finding")
+	}
+	sub, _, _ := ctx.Realtime.Subscribe(siteID, "")
+	defer sub.Close()
+	if got := run(end); len(got) != 0 {
+		t.Fatal("same evidence should not create a new alert")
+	}
+	saved, err := store.GetOpportunity(t.Context(), siteID, first[0].ID)
+	if err != nil || saved == nil || saved.Observation == nil || !saved.Observation.To.Equal(end) {
+		t.Fatalf("expected the retained observation to advance: %v", err)
+	}
+	select {
+	case event := <-sub.Events():
+		count, ok := event.Counts[realtime.KindOpportunities]
+		if event.SiteID != siteID || len(event.Kinds) != 1 || event.Kinds[0] != realtime.KindOpportunities || !ok || count != 0 {
+			t.Fatalf("unexpected quiet refresh: %+v", event)
+		}
+	default:
+		t.Fatal("other readers were not notified of the refreshed measurement")
 	}
 }
 
