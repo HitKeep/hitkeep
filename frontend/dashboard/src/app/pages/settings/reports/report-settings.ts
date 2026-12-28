@@ -208,7 +208,7 @@ export class ReportSettings {
     private memberRequest?: Subscription;
     protected readonly reportColumns: AppTableColumn<ReportTableRow>[] = [
         { field: 'name', headerKey: 'common.columns.name', frozen: true },
-        { field: 'scope', headerKey: 'settings.reports.scopeSites', type: 'enum', groupable: true },
+        { field: 'scope', headerKey: 'settings.reports.scopeSites', type: 'enum', groupable: true, exportValue: (row) => [row.scope, row.sites].filter(Boolean).join(' · ') },
         { field: 'recipients', headerKey: 'settings.reports.recipients.label' },
         { field: 'schedule', headerKey: 'settings.reports.schedule.label' },
         { field: 'nextRunAt', headerKey: 'settings.reports.nextRun', type: 'date', exportValue: (row) => row.nextRun },
