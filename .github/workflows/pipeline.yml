@@ -307,8 +307,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
+          # Untagged snapshots read only HEAD's timestamp. Keep full history for tag verification.
+          fetch-depth: ${{ inputs.release_prerelease && !inputs.stable_candidate && !inputs.release_source_tag && 1 || 0 }}
           ref: ${{ inputs.release_source_tag || inputs.checkout_ref || github.sha }}
+        timeout-minutes: 6
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
