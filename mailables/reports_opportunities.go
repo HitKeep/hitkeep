@@ -4,6 +4,10 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
+
+	"golang.org/x/text/language"
+	"golang.org/x/text/message"
 
 	"hitkeep/api"
 	"hitkeep/mailer"
@@ -59,6 +63,28 @@ func NewOpportunityDigestWithSubjectLabel(locale, siteDomain, periodLabel, freqL
 		if label := opportunityLabel(locale, "opportunities.impact.", item.ImpactLabelKey); label != "" && item.ImpactValue != "" {
 			row.Facts = append(row.Facts, noticeFact{Label: label, Value: item.ImpactValue})
 		}
+		if o := item.Observation; o != nil && o.State == api.OpportunityObserved {
+			if item.Kind == "search" {
+				// Search Console returns Pacific calendar days for the requested UTC dates.
+				from, to := o.From.UTC(), o.To.UTC()
+				dates := FormatSingleDayLabel(locale, from)
+				if from.Format(time.DateOnly) != to.Format(time.DateOnly) {
+					dates = FormatPeriodLabelForLocale(locale, from, to)
+				}
+				row.Facts = append(row.Facts, noticeFact{Label: mailer.Translate(locale, "opportunities.digest.search_dates"), Value: dates})
+			} else {
+				row.Facts = append(row.Facts, noticeFact{
+					Label: mailer.Translate(locale, "opportunities.digest.measurement_period"),
+					Value: opportunityPeriod(locale, o.From, o.To),
+				})
+			}
+			if prior := o.Previous; prior != nil {
+				row.Facts = append(row.Facts, noticeFact{
+					Label: mailer.Translate(locale, "opportunities.digest.previous_pageviews"),
+					Value: message.NewPrinter(language.Make(locale)).Sprintf("%d", prior.ImpactValue) + " · " + opportunityPeriod(locale, prior.From, prior.To),
+				})
+			}
+		}
 		if item.Confidence == "high" || item.Confidence == "medium" {
 			row.Facts = append(row.Facts, noticeFact{
 				Label: mailer.Translate(locale, "opportunities.digest.confidence"),
@@ -75,6 +101,14 @@ func NewOpportunityDigestWithSubjectLabel(locale, siteDomain, periodLabel, freqL
 	}
 	m.Content = items
 	return m
+}
+
+func opportunityPeriod(locale string, from, to time.Time) string {
+	from, to = from.UTC(), to.UTC()
+	if from.Format(time.DateOnly) == to.Format(time.DateOnly) {
+		return FormatSingleDayLabel(locale, from) + " " + from.Format("15:04") + "–" + to.Format("15:04")
+	}
+	return FormatSingleDayLabel(locale, from) + " " + from.Format("15:04") + " – " + FormatSingleDayLabel(locale, to) + " " + to.Format("15:04")
 }
 
 func opportunityLabel(locale, prefix, key string) string {

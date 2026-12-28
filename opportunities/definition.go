@@ -91,12 +91,11 @@ var checkoutOpportunityDefinition = OpportunityDefinition{
 		ImpactLabel: "opportunities.impact.checkout_starts",
 		RouteLabel:  "opportunities.routes.checkout",
 	},
-	AllowedParams:       []string{"checkout_starts", "orders", "conversion_rate", "path", "top_city", "top_provider", "top_asn"},
-	ActionTypes:         []string{"optimize_checkout"},
-	IdentityEvidenceIDs: []string{"conversion_rate"},
-	RequiredSignals:     []OpportunitySignal{OpportunitySignalEcommerce},
-	RouteIcon:           "pi pi-shopping-cart",
-	Detect:              detectCheckoutOpportunity,
+	AllowedParams:   []string{"checkout_starts", "orders", "conversion_rate", "path", "top_city", "top_provider", "top_asn"},
+	ActionTypes:     []string{"optimize_checkout"},
+	RequiredSignals: []OpportunitySignal{OpportunitySignalEcommerce},
+	RouteIcon:       "pi pi-shopping-cart",
+	Detect:          detectCheckoutOpportunity,
 }
 
 var aiVisibilityOpportunityDefinition = OpportunityDefinition{
@@ -189,12 +188,11 @@ var searchVisibilityOpportunityDefinition = OpportunityDefinition{
 		ImpactLabel: "opportunities.impact.estimated_search_clicks",
 		RouteLabel:  "opportunities.routes.search_console",
 	},
-	AllowedParams:       []string{"impressions", "clicks", "ctr", "average_position", "estimated_clicks"},
-	ActionTypes:         []string{"improve_content"},
-	IdentityEvidenceIDs: []string{"search_ctr", "search_position"},
-	RequiredSignals:     []OpportunitySignal{OpportunitySignalSearchConsole},
-	RouteIcon:           "pi pi-search",
-	Detect:              detectSearchVisibilityOpportunity,
+	AllowedParams:   []string{"impressions", "clicks", "ctr", "average_position", "estimated_clicks"},
+	ActionTypes:     []string{"improve_content"},
+	RequiredSignals: []OpportunitySignal{OpportunitySignalSearchConsole},
+	RouteIcon:       "pi pi-search",
+	Detect:          detectSearchVisibilityOpportunity,
 }
 
 var conversionSignalOpportunityDefinition = OpportunityDefinition{

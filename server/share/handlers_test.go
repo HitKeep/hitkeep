@@ -179,6 +179,9 @@ func TestShareOpportunitiesListIsScopedToShareTokenSite(t *testing.T) {
 		if _, ok := opportunities[0]["team_id"]; ok {
 			t.Fatalf("share response leaked team_id: %#v", opportunities[0])
 		}
+		if o, ok := opportunities[0]["observation"].(map[string]any); !ok || o["state"] != api.OpportunityObserved || o["from"] == nil || o["to"] == nil {
+			t.Fatalf("missing shared observation dates: %#v", opportunities[0]["observation"])
+		}
 		scoreBreakdown, ok := opportunities[0]["score_breakdown"].(map[string]any)
 		if !ok || scoreBreakdown["total"] != float64(84) {
 			t.Fatalf("expected shared score breakdown, got %#v", opportunities[0]["score_breakdown"])
@@ -240,6 +243,7 @@ func TestShareOpportunitiesListReturnsEmptyArrayWhenNoRowsExist(t *testing.T) {
 func seedShareOpportunities(t *testing.T, ctx context.Context, store *database.Store, teamID, siteID, activeID uuid.UUID) {
 	t.Helper()
 	active := shareOpportunityInput(teamID, siteID, activeID, "new", 84, "42%")
+	active.Observation = &api.OpportunityObservation{State: api.OpportunityObserved, From: active.GeneratedAt.Add(-time.Hour), To: active.GeneratedAt}
 	active.ScoreBreakdown = api.OpportunityScoreBreakdown{Sample: 82, Impact: 70, Urgency: 55, EvidenceFit: 99, Total: 84}
 	active.AIRunID = uuid.New()
 	dismissed := shareOpportunityInput(teamID, siteID, uuid.New(), "dismissed", 40, "12%")

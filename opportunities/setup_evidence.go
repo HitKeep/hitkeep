@@ -70,12 +70,17 @@ type SetupTopPageEvidence struct {
 }
 
 type SetupEcommerceEvidence struct {
-	Revenue                float64 `json:"revenue"`
-	Orders                 int     `json:"orders"`
-	AverageOrderValue      float64 `json:"average_order_value"`
-	CheckoutStarts         int     `json:"checkout_starts"`
-	CheckoutConversionRate float64 `json:"checkout_conversion_rate"`
-	Currency               string  `json:"currency,omitempty"`
+	Revenue                   float64  `json:"revenue"`
+	Orders                    int      `json:"orders"`
+	AverageOrderValue         float64  `json:"average_order_value"`
+	CheckoutStarts            int      `json:"checkout_starts"`
+	CheckoutConversionRate    float64  `json:"checkout_conversion_rate"`
+	CheckoutSessions          int      `json:"checkout_sessions"`
+	CompletedCheckoutSessions int      `json:"completed_checkout_sessions"`
+	LinkedOrders              int      `json:"linked_orders"`
+	CheckoutCompletionRate    *float64 `json:"checkout_completion_rate"`
+	OrderLinkageRate          *float64 `json:"order_linkage_rate"`
+	Currency                  string   `json:"currency,omitempty"`
 }
 
 type SetupStateEvidence struct {
@@ -243,12 +248,17 @@ func setupEcommerceEvidence(ecommerce *api.EcommerceSummary) SetupEcommerceEvide
 		return SetupEcommerceEvidence{}
 	}
 	return SetupEcommerceEvidence{
-		Revenue:                ecommerce.Revenue,
-		Orders:                 ecommerce.Orders,
-		AverageOrderValue:      ecommerce.AverageOrderValue,
-		CheckoutStarts:         ecommerce.CheckoutStarts,
-		CheckoutConversionRate: ecommerce.CheckoutConversionRate,
-		Currency:               truncateSetupEvidenceString(ecommerce.Currency),
+		Revenue:                   ecommerce.Revenue,
+		Orders:                    ecommerce.Orders,
+		AverageOrderValue:         ecommerce.AverageOrderValue,
+		CheckoutStarts:            ecommerce.CheckoutStarts,
+		CheckoutConversionRate:    ecommerce.CheckoutConversionRate,
+		CheckoutSessions:          ecommerce.CheckoutSessions,
+		CompletedCheckoutSessions: ecommerce.CompletedCheckoutSessions,
+		LinkedOrders:              ecommerce.LinkedOrders,
+		CheckoutCompletionRate:    ecommerce.CheckoutCompletionRate,
+		OrderLinkageRate:          ecommerce.OrderLinkageRate,
+		Currency:                  truncateSetupEvidenceString(ecommerce.Currency),
 	}
 }
 

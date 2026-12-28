@@ -32,6 +32,8 @@ export interface OpportunityView {
     impactValue: string;
     impactLabel: string;
     routeLabel: string;
+    queryParams: Record<string, string> | null;
+    observation: string;
     severity: TagSeverity;
     score: number;
     evidence: OpportunityEvidenceView[];

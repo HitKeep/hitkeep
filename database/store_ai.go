@@ -42,21 +42,9 @@ type OpportunityInput struct {
 	DetectorVersion  string
 	Evidence         []api.OpportunityEvidence
 	CitedEvidenceIDs []string
+	Observation      *api.OpportunityObservation
 	AIRunID          uuid.UUID
 	GeneratedAt      time.Time
-}
-
-// CheckOpportunityGeneration prevents a rollback from replacing measured evidence
-// while retaining the newer binary's observation window on the same row.
-func (s *Store) CheckOpportunityGeneration(ctx context.Context) error {
-	var measured bool
-	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pragma_table_info('opportunities') WHERE name = 'observation_json')`).Scan(&measured); err != nil {
-		return fmt.Errorf("check opportunity schema: %w", err)
-	}
-	if measured {
-		return errors.New("opportunity generation requires a version that supports observations")
-	}
-	return nil
 }
 
 func (s *Store) UpsertOpportunities(ctx context.Context, inputs []OpportunityInput) ([]api.Opportunity, error) {
@@ -138,6 +126,27 @@ func (s *Store) upsertOpportunityExec(ctx context.Context, exec sqlQueryExecCont
 	if err := validateOpportunityInput(input); err != nil {
 		return uuid.Nil, err
 	}
+	var observation any
+	if input.Observation != nil {
+		raw, err := json.Marshal(input.Observation)
+		if err != nil {
+			return uuid.Nil, fmt.Errorf("encode opportunity observation: %w", err)
+		}
+		observation = string(raw)
+		if input.Observation.State != api.OpportunityObserved {
+			// Apply the check only to the measurement it retained. A concurrent status edit is fine.
+			result, err := exec.ExecContext(ctx, `UPDATE opportunities SET observation_json = ?, updated_at = ?
+				WHERE id = ? AND team_id = ? AND site_id = ? AND type_key = ? AND generated_at = ?`,
+				observation, time.Now().UTC(), input.ID, input.TeamID, input.SiteID, input.TypeKey, input.GeneratedAt)
+			if err != nil {
+				return uuid.Nil, fmt.Errorf("record opportunity check: %w", err)
+			}
+			if rows, err := result.RowsAffected(); err != nil || rows != 1 {
+				return uuid.Nil, fmt.Errorf("opportunity check did not match its saved scope")
+			}
+			return input.ID, nil
+		}
+	}
 	id := input.ID
 	if id == uuid.Nil {
 		var err error
@@ -161,9 +170,11 @@ func (s *Store) upsertOpportunityExec(ctx context.Context, exec sqlQueryExecCont
 	if err != nil {
 		return uuid.Nil, err
 	}
-	status, err = opportunityStatusForUpsert(ctx, exec, id, input.SiteID, status, encoded)
-	if err != nil {
-		return uuid.Nil, err
+	if input.Observation == nil {
+		status, err = opportunityStatusForUpsert(ctx, exec, id, input.SiteID, status, encoded)
+		if err != nil {
+			return uuid.Nil, err
+		}
 	}
 
 	_, err = exec.ExecContext(ctx, `
@@ -171,8 +182,8 @@ func (s *Store) upsertOpportunityExec(ctx context.Context, exec sqlQueryExecCont
 			id, team_id, site_id, kind, type_key, title_key, summary_key, action_key, digest_key,
 			copy_params_json, impact_value, impact_label_key, confidence, score,
 			score_breakdown_json, status, route_label_key, route_params_json, route_icon, detector_version,
-			evidence_json, cited_evidence_ids_json, ai_run_id, generated_at, created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			evidence_json, cited_evidence_ids_json, observation_json, ai_run_id, generated_at, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			kind = excluded.kind,
 			type_key = excluded.type_key,
@@ -186,20 +197,21 @@ func (s *Store) upsertOpportunityExec(ctx context.Context, exec sqlQueryExecCont
 			confidence = excluded.confidence,
 			score = excluded.score,
 			score_breakdown_json = excluded.score_breakdown_json,
-			status = excluded.status,
+			status = CASE WHEN excluded.observation_json IS NULL THEN excluded.status ELSE opportunities.status END,
 			route_label_key = excluded.route_label_key,
 			route_params_json = excluded.route_params_json,
 			route_icon = excluded.route_icon,
 			detector_version = excluded.detector_version,
 			evidence_json = excluded.evidence_json,
 			cited_evidence_ids_json = excluded.cited_evidence_ids_json,
+			observation_json = excluded.observation_json,
 			ai_run_id = excluded.ai_run_id,
 			generated_at = excluded.generated_at,
 			updated_at = ?
 	`, id, input.TeamID, input.SiteID, input.Kind, input.TypeKey, input.TitleKey, input.SummaryKey, input.ActionKey, input.DigestKey,
 		encoded.CopyParams, input.ImpactValue, input.ImpactLabelKey, input.Confidence, input.Score,
 		encoded.ScoreBreakdown, status, input.RouteLabelKey, encoded.RouteParams, input.RouteIcon, input.DetectorVersion,
-		encoded.Evidence, encoded.CitedEvidenceIDs, nullableUUID(input.AIRunID), generatedAt, now, now, now)
+		encoded.Evidence, encoded.CitedEvidenceIDs, observation, nullableUUID(input.AIRunID), generatedAt, now, now, now)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("upsert opportunity: %w", err)
 	}
@@ -330,6 +342,17 @@ func ensureOpportunityIDScope(ctx context.Context, db sqlQueryExecContext, id, t
 }
 
 func validateOpportunityInput(input OpportunityInput) error {
+	if o := input.Observation; o != nil {
+		if err := validateOpportunityObservation(o, input.Kind, input.GeneratedAt); err != nil {
+			return err
+		}
+		if o.State != api.OpportunityObserved {
+			if input.ID == uuid.Nil || input.SiteID == uuid.Nil || input.TeamID == uuid.Nil || !isOpportunityTranslationKey(input.TypeKey) {
+				return fmt.Errorf("invalid opportunity check scope")
+			}
+			return nil
+		}
+	}
 	if strings.TrimSpace(input.Kind) == "revenue" {
 		return fmt.Errorf("invalid opportunity kind: revenue opportunities are no longer supported")
 	}
@@ -346,6 +369,29 @@ func validateOpportunityInput(input OpportunityInput) error {
 		return err
 	}
 	return validateOpportunityCitations(input.Evidence, input.CitedEvidenceIDs)
+}
+
+func validateOpportunityObservation(o *api.OpportunityObservation, kind string, generatedAt time.Time) error {
+	if o.From.IsZero() || !o.To.After(o.From) {
+		return fmt.Errorf("invalid opportunity observation range")
+	}
+	switch o.State {
+	case api.OpportunityObserved:
+		if o.LastObserved != nil {
+			return fmt.Errorf("unexpected last observed range")
+		}
+		if p := o.Previous; p != nil && (kind != "traffic" || p.ImpactValue < 0 || o.To.After(generatedAt) || !o.Follows(p.From, p.To)) {
+			return fmt.Errorf("invalid previous opportunity measurement")
+		}
+	case api.OpportunityNoSignal, api.OpportunityIncomplete:
+		last := o.LastObserved
+		if o.Previous != nil || (last != nil && (last.From.IsZero() || !last.To.After(last.From))) {
+			return fmt.Errorf("invalid last observed opportunity range")
+		}
+	default:
+		return fmt.Errorf("invalid opportunity observation state")
+	}
+	return nil
 }
 
 func validateOpportunityTranslationKeys(input OpportunityInput) error {
@@ -449,14 +495,9 @@ func (s *Store) ListOpportunities(ctx context.Context, siteID uuid.UUID) ([]api.
 		SELECT id, team_id, site_id, kind, type_key, title_key, summary_key, action_key, digest_key,
 			copy_params_json, impact_value, impact_label_key, confidence, score,
 			score_breakdown_json, status, route_label_key, route_params_json, route_icon, detector_version, evidence_json,
-			cited_evidence_ids_json, CAST(ai_run_id AS VARCHAR), generated_at, created_at, updated_at
-		FROM (
-			-- Older inboxes and briefs cannot label retained or incomplete evidence.
-			SELECT * FROM opportunities WHERE site_id = ?
-			UNION ALL BY NAME
-			SELECT NULL::JSON AS observation_json WHERE false
-		) AS inbox
-		WHERE observation_json IS NULL OR json_extract_string(observation_json, 'state') = 'observed'
+			cited_evidence_ids_json, observation_json, CAST(ai_run_id AS VARCHAR), generated_at, created_at, updated_at
+		FROM opportunities
+		WHERE site_id = ?
 		ORDER BY score DESC, updated_at DESC
 	`, siteID)
 	if err != nil {
@@ -483,7 +524,7 @@ func (s *Store) GetOpportunity(ctx context.Context, siteID, opportunityID uuid.U
 		SELECT id, team_id, site_id, kind, type_key, title_key, summary_key, action_key, digest_key,
 			copy_params_json, impact_value, impact_label_key, confidence, score,
 			score_breakdown_json, status, route_label_key, route_params_json, route_icon, detector_version, evidence_json,
-			cited_evidence_ids_json, CAST(ai_run_id AS VARCHAR), generated_at, created_at, updated_at
+			cited_evidence_ids_json, observation_json, CAST(ai_run_id AS VARCHAR), generated_at, created_at, updated_at
 		FROM opportunities
 		WHERE site_id = ? AND id = ?
 	`, siteID, opportunityID)
@@ -550,6 +591,7 @@ type opportunityScanRaw struct {
 	RouteParams      any
 	ScoreBreakdown   any
 	CitedEvidenceIDs any
+	Observation      any
 	AIRunID          sql.NullString
 }
 
@@ -591,6 +633,7 @@ func scanOpportunityRow(row opportunityScanner, opportunity *api.Opportunity, ra
 		&opportunity.DetectorVersion,
 		&raw.Evidence,
 		&raw.CitedEvidenceIDs,
+		&raw.Observation,
 		&raw.AIRunID,
 		&opportunity.GeneratedAt,
 		&opportunity.CreatedAt,
@@ -609,6 +652,7 @@ func decodeOpportunityRaw(opportunity *api.Opportunity, raw opportunityScanRaw) 
 		{label: "route params", raw: raw.RouteParams, dest: &opportunity.RouteParams},
 		{label: "score breakdown", raw: raw.ScoreBreakdown, dest: &opportunity.ScoreBreakdown},
 		{label: "cited evidence ids", raw: raw.CitedEvidenceIDs, dest: &opportunity.CitedEvidenceIDs},
+		{label: "observation", raw: raw.Observation, dest: &opportunity.Observation},
 	}
 	for _, field := range fields {
 		if err := decodeOpportunityJSONField(field.raw, field.dest, field.label); err != nil {
@@ -630,6 +674,11 @@ func decodeOpportunityJSONField(raw any, dest any, label string) error {
 }
 
 func normalizeOpportunity(opportunity *api.Opportunity) {
+	// Older search scenarios used a gain prefix and volume-based confidence.
+	if opportunity.TypeKey == "opportunities.types.search_visibility" && strings.HasPrefix(opportunity.ImpactValue, "+") {
+		opportunity.ImpactValue = strings.TrimPrefix(opportunity.ImpactValue, "+")
+		opportunity.Confidence = "medium"
+	}
 	if opportunity.Evidence == nil {
 		opportunity.Evidence = []api.OpportunityEvidence{}
 	}

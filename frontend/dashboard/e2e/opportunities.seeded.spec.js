@@ -22,7 +22,6 @@ async function selectSeededSite(page, domain = PRIMARY_SEEDED_SITE_DOMAIN) {
 const baseOpportunity = {
     id: "e2e-op-1",
     team_id: "team-1",
-    site_id: "site-1",
     kind: "conversion",
     type_key: "opportunities.types.checkout_conversion",
     title_key: "opportunities.catalog.checkout_conversion.title",
@@ -208,6 +207,8 @@ test("opportunities inbox supports localized read and manage workflow", async ({
     const inbox = page.getByLabel("Opportunity inbox");
     await expect(inbox.getByRole("button", { name: "Review checkout tracking" })).toBeVisible();
     await expect(inbox.getByText("The order-to-start ratio is 42%")).toBeVisible();
+    await expect(inbox.getByText("Site-wide checkout", { exact: true })).toBeVisible();
+    await expect(inbox).not.toContainText("/checkout");
     await expect(page.getByText("API should not render me")).toHaveCount(0);
     await expect(page.getByText("Self-hosted AI: openai gpt-test")).toBeVisible();
 
@@ -216,19 +217,39 @@ test("opportunities inbox supports localized read and manage workflow", async ({
 
     const generatedCard = page.locator(".opportunity-card").filter({ hasText: "Pageviews from google / cpc" }).first();
     await generatedCard.getByRole("button", { name: /save/i }).click();
-    await expect(page.getByText("Saved").first()).toBeVisible();
+    await expect(generatedCard.getByText("Saved", { exact: true })).toBeVisible();
 
-    await generatedCard.getByRole("button", { name: /inspect/i }).click();
+    const inspect = generatedCard.getByRole("button", { name: /inspect/i });
+    await inspect.press("Enter");
+    const detail = page.getByRole("dialog", { name: "Pageviews from google / cpc" });
+    await expect(detail).toHaveAttribute("aria-modal", "true");
+    await expect(detail.getByRole("heading", { name: "Pageviews from google / cpc" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(detail).toBeHidden();
+    await expect(inspect).toBeFocused();
+
+    await inspect.click();
     await expect(page.getByText("See where visitors from google / cpc land.")).toBeVisible();
     await expect(page.getByText("Top city: Berlin").first()).toBeVisible();
     await expect(page.getByText("Top provider: Hetzner Online GmbH").first()).toBeVisible();
     await expect(page.getByText("Top ASN: AS24940 Hetzner Online GmbH").first()).toBeVisible();
 
-    await page.getByRole("button", { name: /mark done/i }).click();
-    await expect(page.getByText("Done").first()).toBeVisible();
+    const markDone = detail.getByRole("button", { name: /mark done/i });
+    await page.route("**/api/sites/*/opportunities/" + generatedOpportunity.id, (route) => route.fulfill({ status: 503, json: {} }), { times: 1 });
+    await markDone.press("Enter");
+    await expect(detail.getByRole("alert")).toContainText("Could not update the opportunity.");
+    await expect(detail.getByRole("status")).toHaveText("Saved");
 
-    await page.getByRole("button", { name: /dismiss/i }).click();
+    await markDone.press("Enter");
+    await expect(detail.getByRole("status")).toHaveText("Done");
+    await expect(detail.getByRole("alert")).toHaveCount(0);
+
+    await expect(detail.getByRole("heading", { name: "Pageviews from google / cpc" })).toBeFocused();
+
+    await detail.getByRole("button", { name: /dismiss/i }).press("Enter");
     await expect(page.getByText("No opportunities match this view")).toBeVisible();
+    await expect(detail).toBeHidden();
+    await expect(inbox.getByRole("heading", { name: /Opportunity inbox/ })).toBeFocused();
 });
 
 test("opportunities inbox renders the same keyed recommendation in German", async ({ page }) => {
@@ -238,6 +259,7 @@ test("opportunities inbox renders the same keyed recommendation in German", asyn
 
     await expect(page.getByLabel("Opportunity-Inbox").getByRole("button", { name: "Checkout-Erfassung prüfen" })).toBeVisible();
     await expect(page.getByLabel("Opportunity-Inbox").getByText("Das Verhältnis von Bestellungen zu Starts liegt bei 42%")).toBeVisible();
+    await expect(page.getByLabel("Opportunity-Inbox").getByText("Checkout auf der gesamten Website", { exact: true })).toBeVisible();
     await expect(page.getByText("API should not render me")).toHaveCount(0);
 });
 
@@ -284,7 +306,7 @@ test("opportunities inbox renders AI visibility geo and network evidence", async
 });
 
 async function stubOpportunitiesApis(page, { initial = baseOpportunity, generated = generatedOpportunity } = {}) {
-    let currentOpportunity = { ...initial };
+    const bySite = new Map();
 
     await page.route("**/api/admin/system/ai", async (route) => {
         await route.fulfill({
@@ -310,18 +332,22 @@ async function stubOpportunitiesApis(page, { initial = baseOpportunity, generate
     await page.route("**/api/sites/*/opportunities**", async (route) => {
         const request = route.request();
         const url = new URL(request.url());
+        const [, siteId] = url.pathname.match(/\/api\/sites\/([^/]+)\/opportunities/);
+        let currentOpportunity = bySite.get(siteId) ?? { ...initial, site_id: siteId };
         if (request.method() === "GET") {
             await route.fulfill({ contentType: "application/json", body: JSON.stringify({ opportunities: [currentOpportunity] }) });
             return;
         }
         if (request.method() === "POST" && url.pathname.endsWith("/opportunities/generate")) {
-            currentOpportunity = { ...generated, status: "new" };
+            currentOpportunity = { ...generated, site_id: siteId, status: "new" };
+            bySite.set(siteId, currentOpportunity);
             await route.fulfill({ contentType: "application/json", body: JSON.stringify({ opportunities: [currentOpportunity], ai_status: "success" }) });
             return;
         }
         if (request.method() === "PATCH") {
             const body = request.postDataJSON();
             currentOpportunity = { ...currentOpportunity, status: body.status };
+            bySite.set(siteId, currentOpportunity);
             await route.fulfill({ contentType: "application/json", body: JSON.stringify(currentOpportunity) });
             return;
         }

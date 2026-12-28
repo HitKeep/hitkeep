@@ -65,6 +65,7 @@ type DigestItem struct {
 	RouteIcon        string                        `json:"route_icon"`
 	Evidence         []api.OpportunityEvidence     `json:"evidence"`
 	CitedEvidenceIDs []string                      `json:"cited_evidence_ids"`
+	Observation      *api.OpportunityObservation   `json:"observation,omitempty"`
 }
 
 func SelectDigestPreview(input DigestSelectionInput) DigestPreview {
@@ -122,6 +123,9 @@ func digestFrequencySupported(freq api.ReportFrequency) bool {
 func digestActionableOpportunities(opportunities []api.Opportunity, minimumScore int) []api.Opportunity {
 	out := make([]api.Opportunity, 0, len(opportunities))
 	for _, opportunity := range opportunities {
+		if opportunity.Observation != nil && opportunity.Observation.State != "observed" {
+			continue
+		}
 		if opportunityStatusActionable(opportunity.Status) && opportunity.Score >= minimumScore {
 			out = append(out, opportunity)
 		}
@@ -187,6 +191,7 @@ func digestItemFromOpportunity(opportunity api.Opportunity) DigestItem {
 		RouteIcon:        opportunity.RouteIcon,
 		Evidence:         append([]api.OpportunityEvidence(nil), opportunity.Evidence...),
 		CitedEvidenceIDs: append([]string(nil), opportunity.CitedEvidenceIDs...),
+		Observation:      opportunity.Observation,
 	}
 }
 

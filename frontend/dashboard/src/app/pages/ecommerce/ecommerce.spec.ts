@@ -494,6 +494,30 @@ describe('EcommercePage', () => {
         expect(cards[3]?.suffix).toBe('%');
     });
 
+    it('keeps the event ratio when no orders link to checkout sessions', () => {
+        analyticsServiceMock.getEcommerceSummary.mockReturnValue(
+            of({
+                revenue: 900,
+                orders: 10,
+                average_order_value: 90,
+                currency: 'USD',
+                checkout_starts: 40,
+                checkout_conversion_rate: 25,
+                checkout_sessions: 40,
+                completed_checkout_sessions: 0,
+                checkout_completion_rate: 0,
+                linked_orders: 0,
+                order_linkage_rate: 0
+            })
+        );
+        realtimeRefresh?.();
+        fixture.detectChanges();
+
+        const cards = fixture.componentInstance['kpiCards']().slice(3);
+        expect(cards.map((card) => card.value)).toEqual([25, 0, 0]);
+        expect(cards.map((card) => card.description?.split(' · ')[0])).toEqual(['10 / 40', '0 / 40', '0 / 10']);
+    });
+
     it('commits custom-loader realtime results in the background and advances the KPI update key', () => {
         analyticsServiceMock.getEcommerceSummary.mockReturnValue(
             of({

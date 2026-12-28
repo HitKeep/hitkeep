@@ -32,7 +32,7 @@ func TestDefaultDetectorCatalogSuppressesTrackingSetupOpportunityWithoutEvidence
 	}
 }
 
-func TestDefaultDetectorCatalogGeneratesCheckoutOpportunityFromDropoff(t *testing.T) {
+func TestDefaultDetectorCatalogGeneratesCheckoutOpportunityFromOrderedSessions(t *testing.T) {
 	siteID := uuid.New()
 	teamID := uuid.New()
 	generatedAt := time.Date(2026, 5, 9, 12, 0, 0, 0, time.UTC)
@@ -42,14 +42,19 @@ func TestDefaultDetectorCatalogGeneratesCheckoutOpportunityFromDropoff(t *testin
 		SiteID:      siteID,
 		GeneratedAt: generatedAt,
 		Ecommerce: &api.EcommerceSummary{
-			CheckoutStarts:         120,
-			Orders:                 28,
-			AverageOrderValue:      95,
-			CheckoutConversionRate: 23.3,
-			Currency:               "EUR",
-			TopCities:              []api.MetricStat{{Name: "Berlin", Value: 64}},
-			TopProviders:           []api.MetricStat{{Name: "Hetzner Online GmbH", Value: 58}},
-			TopASNs:                []api.MetricStat{{Name: "AS24940 Hetzner Online GmbH", Value: 55}},
+			CheckoutStarts:            120,
+			Orders:                    28,
+			AverageOrderValue:         95,
+			CheckoutConversionRate:    23.3,
+			CheckoutSessions:          120,
+			CompletedCheckoutSessions: 28,
+			CheckoutCompletionRate:    new(23.3),
+			LinkedOrders:              28,
+			OrderLinkageRate:          new(100.0),
+			Currency:                  "EUR",
+			TopCities:                 []api.MetricStat{{Name: "Berlin", Value: 64}},
+			TopProviders:              []api.MetricStat{{Name: "Hetzner Online GmbH", Value: 58}},
+			TopASNs:                   []api.MetricStat{{Name: "AS24940 Hetzner Online GmbH", Value: 55}},
 		},
 	}
 	assertCatalogFixture(t, input, "conversion", "opportunities.types.checkout_conversion", "conversion_rate", "conversion_rate", DetectorCategoryConversion)
@@ -64,6 +69,11 @@ func TestDefaultDetectorCatalogGeneratesCheckoutOpportunityFromDropoff(t *testin
 	}
 	if checkout.ScoreBreakdown.Total != checkout.Score || checkout.ScoreBreakdown.EvidenceFit == 0 {
 		t.Fatalf("expected persisted checkout score breakdown, got %#v", checkout.ScoreBreakdown)
+	}
+	for _, id := range []string{"checkout_completion_rate", "order_linkage_rate", "conversion_rate"} {
+		if !hasEvidenceID(checkout.Evidence, id) || !slices.Contains(checkout.CitedEvidenceIDs, id) {
+			t.Fatalf("missing checkout evidence %s", id)
+		}
 	}
 	for _, evidenceID := range []string{"top_city", "top_provider", "top_asn"} {
 		if !hasEvidenceID(checkout.Evidence, evidenceID) {
@@ -560,11 +570,39 @@ func TestDefaultDetectorCatalogGeneratesSearchVisibilityOpportunityFromSearchCon
 	if search == nil {
 		t.Fatalf("expected search visibility opportunity, got %#v", opportunities)
 	}
-	if search.ImpactValue != "+156" {
-		t.Fatalf("expected deterministic click impact, got value=%q", search.ImpactValue)
+	assertOpportunityEvidenceCited(t, *search, "search_impressions", "search_ctr", "search_position", "search_scenario_ctr")
+	if search.ImpactValue != "156" || search.CopyParams["estimated_clicks"] != 156 || opportunityEvidenceValues(search.Evidence)["search_scenario_ctr"] != "5%" {
+		t.Fatalf("expected a labelled scenario, got %#v", search)
 	}
-	if search.ScoreBreakdown.Total != 78 || search.ScoreBreakdown.EvidenceFit != 96 {
+	if search.ScoreBreakdown.Total != 45 || search.ScoreBreakdown.EvidenceFit != 50 {
 		t.Fatalf("expected search visibility score breakdown, got %#v", search.ScoreBreakdown)
+	}
+	applyProposal(search, hitai.OpportunityCandidateProposal{CitedEvidenceIDs: []string{"search_ctr"}}, uuid.New(), true)
+	assertOpportunityEvidenceCited(t, *search, "search_impressions", "search_ctr", "search_position", "search_scenario_ctr")
+}
+
+func TestSearchVisibilityKeepsMeasuredCTRDistinctFromScenario(t *testing.T) {
+	for _, tc := range []struct {
+		impressions, clicks int
+		want                string
+	}{
+		{100000, 4990, "4.99%"},
+		{10000000, 499990, "4.9999%"},
+		{100000, 5000, ""},
+	} {
+		input := DetectorInput{TeamID: uuid.New(), SiteID: uuid.New(), SearchConsole: &api.SearchConsoleOverview{
+			Impressions: tc.impressions, Clicks: tc.clicks, CTR: float64(tc.clicks) / float64(tc.impressions), AveragePosition: 8,
+		}}
+		item, ok := detectSearchVisibilityOpportunity(input, searchVisibilityOpportunityDefinition)
+		if tc.want == "" {
+			if ok {
+				t.Fatal("suggested a gap at exactly the scenario rate")
+			}
+			continue
+		}
+		if !ok || item.ImpactValue != "10" || item.CopyParams["ctr"] != tc.want || opportunityEvidenceValues(item.Evidence)["search_ctr"] != tc.want {
+			t.Errorf("expected a ten-click scenario at measured CTR %s, got %+v", tc.want, item)
+		}
 	}
 }
 
@@ -1127,7 +1165,7 @@ func TestDefaultOpportunityDefinitionsReturnsDefensiveCopies(t *testing.T) {
 	}
 
 	definitions[0].AllowedParams[0] = "mutated"
-	definitions[0].IdentityEvidenceIDs[0] = "mutated"
+	definitions[1].IdentityEvidenceIDs[0] = "mutated"
 	definitions[0].RequiredSignals[0] = "mutated"
 	definitions[1].OptionalSignals[0] = "mutated"
 
@@ -1135,7 +1173,7 @@ func TestDefaultOpportunityDefinitionsReturnsDefensiveCopies(t *testing.T) {
 	if fresh[0].AllowedParams[0] == "mutated" {
 		t.Fatalf("default opportunity definitions leaked mutable allowed params")
 	}
-	if fresh[0].IdentityEvidenceIDs[0] == "mutated" {
+	if fresh[1].IdentityEvidenceIDs[0] == "mutated" {
 		t.Fatalf("default opportunity definitions leaked mutable identity evidence IDs")
 	}
 	if fresh[0].RequiredSignals[0] == "mutated" {

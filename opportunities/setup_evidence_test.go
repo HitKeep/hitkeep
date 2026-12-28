@@ -277,7 +277,8 @@ func requireSetupTopPages(t *testing.T, topPages []SetupTopPageEvidence) {
 
 func requireSetupEcommerce(t *testing.T, ecommerce SetupEcommerceEvidence) {
 	t.Helper()
-	if ecommerce.CheckoutStarts != 1 || ecommerce.Orders != 1 || ecommerce.Currency != "EUR" {
+	if ecommerce.CheckoutStarts != 1 || ecommerce.Orders != 1 || ecommerce.Currency != "EUR" || ecommerce.CompletedCheckoutSessions != 1 || ecommerce.LinkedOrders != 1 ||
+		ecommerce.CheckoutCompletionRate == nil || *ecommerce.CheckoutCompletionRate != 100 || ecommerce.OrderLinkageRate == nil || *ecommerce.OrderLinkageRate != 100 {
 		t.Fatalf("expected ecommerce aggregate evidence, got %+v", ecommerce)
 	}
 }

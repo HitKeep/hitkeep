@@ -16,6 +16,17 @@ export interface OpportunityEvidence {
     detail_params?: Record<string, unknown>;
 }
 
+export interface OpportunityWindow {
+    from: string;
+    to: string;
+}
+
+export interface OpportunityObservation extends OpportunityWindow {
+    state: 'observed' | 'no_signal' | 'incomplete';
+    last_observed?: OpportunityWindow;
+    previous?: OpportunityWindow & { impact_value: number };
+}
+
 export interface OpportunityScoreBreakdown {
     sample: number;
     impact: number;
@@ -49,6 +60,7 @@ export interface Opportunity {
     detector_version: string;
     evidence: OpportunityEvidence[];
     cited_evidence_ids: string[];
+    observation?: OpportunityObservation;
     generated_at: string;
     created_at: string;
     updated_at: string;
@@ -84,6 +96,7 @@ export interface OpportunityDigestPreviewItem {
     route_icon: string;
     evidence: OpportunityEvidence[];
     cited_evidence_ids: string[];
+    observation?: OpportunityObservation;
 }
 
 export interface OpportunityDigestPreviewResponse {

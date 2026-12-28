@@ -80,10 +80,13 @@ type definitionBackedDetector interface {
 
 type DetectorCatalog struct {
 	detectors []Detector
+	builtIn   bool
 }
 
 func NewDefaultDetectorCatalog() DetectorCatalog {
-	return NewDetectorCatalogFromDefinitions(DefaultOpportunityDefinitions()...)
+	catalog := NewDetectorCatalogFromDefinitions(DefaultOpportunityDefinitions()...)
+	catalog.builtIn = true
+	return catalog
 }
 
 func NewDetectorCatalog(detectors ...Detector) DetectorCatalog {

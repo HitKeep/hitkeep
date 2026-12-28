@@ -5,7 +5,7 @@ import { Subject } from 'rxjs';
 import { vi } from 'vitest';
 
 import { RealtimeRefreshCoordinator } from '@services/realtime-refresh-coordinator.service';
-import { RealtimeEvent, RealtimeService } from '@services/realtime.service';
+import { REALTIME_OPPORTUNITY_KINDS, RealtimeEvent, RealtimeService } from '@services/realtime.service';
 
 describe('RealtimeRefreshCoordinator', () => {
     let events: Subject<RealtimeEvent>;
@@ -66,6 +66,25 @@ describe('RealtimeRefreshCoordinator', () => {
         expect(refresh).not.toHaveBeenCalled();
         vi.advanceTimersByTime(400);
         expect(refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it('refreshes saved opportunities without rereading or delaying them for incoming traffic', () => {
+        const refresh = vi.fn();
+        TestBed.inject(RealtimeRefreshCoordinator).register({ siteId: activeSiteId, kinds: REALTIME_OPPORTUNITY_KINDS, refresh, debounceMs: 1000 });
+
+        events.next(changeEvent({ kinds: ['hits', 'events', 'ecommerce', 'web_vitals', 'ai_fetch'] }));
+        vi.advanceTimersByTime(1500);
+        expect(refresh).not.toHaveBeenCalled();
+
+        events.next(changeEvent({ kinds: ['opportunities'], counts: { opportunities: 0 } }));
+        vi.advanceTimersByTime(500);
+        events.next(changeEvent({ kinds: ['hits'] }));
+        vi.advanceTimersByTime(500);
+        expect(refresh).toHaveBeenCalledTimes(1);
+
+        events.next(changeEvent({ type: 'analytics.resync', kinds: [] }));
+        vi.advanceTimersByTime(1000);
+        expect(refresh).toHaveBeenCalledTimes(2);
     });
 
     it('ignores unrelated sites and kinds', () => {

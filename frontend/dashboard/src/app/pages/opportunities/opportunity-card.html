@@ -16,10 +16,17 @@
         </div>
     </div>
 
+    @if (item.observation) {
+    <small class="text-muted-color">{{ item.observation }}</small>
+    }
     <p class="opportunity-card__summary">{{ item.summary }}</p>
 
     <div class="opportunity-card__footer">
+        @if (item.queryParams) {
+        <a class="underline" routerLink="/search-console" [queryParams]="item.queryParams">{{ item.routeLabel }}</a>
+        } @else {
         <span class="opportunity-card__route">{{ item.routeLabel }}</span>
+        }
         <div class="opportunity-card__actions">
             @if (canManage() && item.status === 'new') {
             <p-button size="small" severity="secondary" [outlined]="true" [label]="saveLabel()" icon="pi pi-bookmark" [loading]="pending()" [disabled]="pending()" (onClick)="saveClicked.emit(item)" />

@@ -15,15 +15,18 @@
         }
     </app-report-range-toolbar>
 
-    @if (siteService.isLoading()) {
+    @if (siteService.isLoading() || (isLoading() && !opportunities().length)) {
     <div class="opportunities-loading">
         <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
         <span>{{ "common.loadingSiteData" | transloco }}</span>
     </div>
-    } @else if (siteService.activeSite()) { @if (errorState() !== 'idle') {
-    <p-message severity="error" [text]="('opportunities.errors.' + errorState()) | transloco" />
-    }
-
+    } @else if (siteService.activeSite()) { @if (errorState() !== 'idle' && !detailStatusError()) {
+    <p-message severity="error" [text]="('opportunities.errors.' + errorState()) | transloco">
+        @if (errorState() === 'load') {
+        <p-button [label]="'common.actions.retry' | transloco" icon="pi pi-refresh" size="small" severity="secondary" [outlined]="true" (onClick)="retryInbox()" />
+        }
+    </p-message>
+    } @if (errorState() !== 'load' || opportunities().length) {
     <div class="opportunities-shell">
         <app-opportunity-filter-rail
             [ariaLabel]="'opportunities.filters.ariaLabel' | transloco"
@@ -37,7 +40,7 @@
 
         <main class="opportunities-inbox" [attr.aria-label]="'opportunities.inbox.ariaLabel' | transloco">
             <div class="opportunities-inbox__header">
-                <h2>{{ "opportunities.inbox.title" | transloco }} <span class="text-sm font-normal text-muted-color">{{ visibleOpportunityViews().length }}</span></h2>
+                <h2 id="opportunities-inbox-title" tabindex="-1">{{ "opportunities.inbox.title" | transloco }} <span class="text-sm font-normal text-muted-color">{{ visibleOpportunityViews().length }}</span></h2>
                 @if (visibleOpportunityViews().length && !isLoading() && !isGenerating() && errorState() === 'idle') {
                 <app-report-export [compact]="true" [label]="'common.reportExport.filtered' | transloco" (local)="exportOpportunities($event)" />
                 } @if (aiStatus(); as status) { @if (!status.enabled) {
@@ -65,12 +68,12 @@
                 />
                 }
             </div>
-            } @else {
-            <app-page-state icon="pi pi-inbox" titleKey="opportunities.empty.title" messageKey="opportunities.empty.body" />
+            } @else if (errorState() === 'idle' && !isGenerating()) {
+            <app-page-state icon="pi pi-inbox" titleKey="opportunities.empty.title" [messageKey]="typeCounts().get('all') ? 'opportunities.empty.body' : ''" />
             }
         </main>
     </div>
-    } @else {
+    } } @else {
     <app-page-state icon="pi pi-sparkles" titleKey="common.noSiteSelected" messageKey="opportunities.noSiteDescription" />
     }
 </app-page-frame>
@@ -89,6 +92,7 @@
     [dismissLabel]="'opportunities.actions.dismiss' | transloco"
     [readOnlyLabel]="'opportunities.detail.readOnly' | transloco"
     [pending]="selectedOpportunityView()?.id === pendingStatusId()"
+    [statusError]="detailStatusError() ? ('opportunities.errors.status' | transloco) : ''"
     (visibleChange)="isDetailOpen.set($event)"
     (markDoneClicked)="setStatus($event, 'done')"
     (saveClicked)="setStatus($event, 'saved')"

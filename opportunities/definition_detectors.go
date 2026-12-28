@@ -13,15 +13,7 @@ import (
 )
 
 func detectCheckoutOpportunity(input DetectorInput, definition OpportunityDefinition) (*database.OpportunityInput, bool) {
-	if input.Ecommerce == nil || input.Ecommerce.CheckoutStarts <= 0 || input.Ecommerce.CheckoutConversionRate >= 55 {
-		return nil, false
-	}
-	score, ok := scoreCheckoutOpportunity(checkoutScoringInput{
-		CheckoutStarts:         input.Ecommerce.CheckoutStarts,
-		Orders:                 input.Ecommerce.Orders,
-		CheckoutConversionRate: input.Ecommerce.CheckoutConversionRate,
-		AverageOrderValue:      input.Ecommerce.AverageOrderValue,
-	})
+	score, ok := scoreCheckoutOpportunity(input.Ecommerce)
 	if !ok {
 		return nil, false
 	}
@@ -128,11 +120,13 @@ func checkoutOpportunity(definition OpportunityDefinition, input DetectorInput, 
 		"conversion_rate": fmt.Sprintf("%.1f%%", ecommerce.CheckoutConversionRate),
 	}
 	evidence := []api.OpportunityEvidence{
+		{ID: "checkout_completion_rate", LabelKey: "opportunities.evidence.checkout_completion_rate", Value: fmt.Sprintf("%.1f%% (%d/%d)", *ecommerce.CheckoutCompletionRate, ecommerce.CompletedCheckoutSessions, ecommerce.CheckoutSessions)},
+		{ID: "order_linkage_rate", LabelKey: "opportunities.evidence.order_linkage_rate", Value: fmt.Sprintf("%.1f%% (%d/%d)", *ecommerce.OrderLinkageRate, ecommerce.LinkedOrders, ecommerce.Orders)},
 		{ID: "checkout_starts", LabelKey: "opportunities.evidence.checkout_starts", Value: fmt.Sprintf("%d", ecommerce.CheckoutStarts)},
 		{ID: "orders", LabelKey: "opportunities.evidence.orders", Value: fmt.Sprintf("%d", ecommerce.Orders)},
 		{ID: "conversion_rate", LabelKey: "opportunities.evidence.checkout_conversion_rate", Value: fmt.Sprintf("%.1f%%", ecommerce.CheckoutConversionRate)},
 	}
-	citedEvidenceIDs := []string{"checkout_starts", "orders", "conversion_rate"}
+	citedEvidenceIDs := []string{"checkout_completion_rate", "order_linkage_rate", "checkout_starts", "orders", "conversion_rate"}
 	appendGeoEvidence := func(id, labelKey, value string) {
 		value = strings.TrimSpace(value)
 		if value == "" || value == "(Unknown)" {
@@ -421,7 +415,7 @@ func webVitalsOpportunity(definition OpportunityDefinition, input DetectorInput,
 		{ID: "web_vital_top_page", LabelKey: "opportunities.evidence.web_vital_top_page", Value: candidate.Path},
 		{ID: "web_vital_top_page_p75", LabelKey: "opportunities.evidence.web_vital_top_page_p75", Value: pageP75},
 	}
-	citedEvidenceIDs := []string{"web_vital_metric", "web_vital_p75", "web_vital_rating", "web_vital_samples", "web_vital_top_page", "web_vital_top_page_p75"}
+	citedEvidenceIDs := []string{"web_vital_metric", "web_vital_p75", "web_vital_rating", "web_vital_samples", "web_vital_poor_samples", "web_vital_top_page", "web_vital_top_page_p75"}
 	appendGeoEvidence := func(id, labelKey, value string) {
 		value = strings.TrimSpace(value)
 		if value == "" || value == "(Unknown)" {
@@ -561,7 +555,7 @@ func searchVisibilityOpportunity(
 	estimatedClicks int,
 	generatedAt time.Time,
 ) database.OpportunityInput {
-	ctr := formatRatePercent(overview.CTR)
+	ctr := formatSearchCTR(overview.CTR)
 	position := fmt.Sprintf("%.1f", overview.AveragePosition)
 	return definition.BuildOpportunity(withGeneratedAt(input, generatedAt), OpportunityRecipe{
 		CopyParams: map[string]any{
@@ -571,7 +565,7 @@ func searchVisibilityOpportunity(
 			"average_position": position,
 			"estimated_clicks": estimatedClicks,
 		},
-		ImpactValue:    fmt.Sprintf("+%d", estimatedClicks),
+		ImpactValue:    strconv.Itoa(estimatedClicks),
 		Confidence:     score.Confidence,
 		Score:          score.Total,
 		ScoreBreakdown: opportunityScoreAPI(score),
@@ -580,8 +574,9 @@ func searchVisibilityOpportunity(
 			{ID: "search_impressions", LabelKey: "opportunities.evidence.search_impressions", Value: fmt.Sprintf("%d", overview.Impressions)},
 			{ID: "search_ctr", LabelKey: "opportunities.evidence.search_ctr", Value: ctr},
 			{ID: "search_position", LabelKey: "opportunities.evidence.search_position", Value: position},
+			{ID: "search_scenario_ctr", LabelKey: "opportunities.evidence.search_scenario_ctr", Value: fmt.Sprintf("%.0f%%", searchScenarioCTR*100)},
 		},
-		CitedEvidenceIDs: []string{"search_impressions", "search_ctr", "search_position"},
+		CitedEvidenceIDs: []string{"search_impressions", "search_ctr", "search_position", "search_scenario_ctr"},
 	})
 }
 

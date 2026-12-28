@@ -1115,7 +1115,7 @@ func TestExportUserDataJSONIncludesWebVitals(t *testing.T) {
 }
 
 func TestExportSiteDataJSONIncludesSafeOpportunitiesAndAIRunMetadata(t *testing.T) {
-	ctx, store, service, _, siteID := setupTakeoutFixture(t)
+	ctx, store, service, userID, siteID := setupTakeoutFixture(t)
 	t.Cleanup(func() { _ = store.Close() })
 
 	teamID, err := store.GetSiteTenantID(ctx, siteID)
@@ -1142,7 +1142,9 @@ func TestExportSiteDataJSONIncludesSafeOpportunitiesAndAIRunMetadata(t *testing.
 	if err != nil {
 		t.Fatalf("append ai run: %v", err)
 	}
-	_, err = store.UpsertOpportunities(ctx, []database.OpportunityInput{{
+	from := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	to := from.Add(24 * time.Hour)
+	saved, err := store.UpsertOpportunities(ctx, []database.OpportunityInput{{
 		TeamID:           teamID,
 		SiteID:           siteID,
 		Kind:             "conversion",
@@ -1162,6 +1164,7 @@ func TestExportSiteDataJSONIncludesSafeOpportunitiesAndAIRunMetadata(t *testing.
 		DetectorVersion:  "opportunities-detectors-v1",
 		Evidence:         []api.OpportunityEvidence{{ID: "checkout_starts", LabelKey: "opportunities.evidence.checkout_starts", Value: "120"}},
 		CitedEvidenceIDs: []string{"checkout_starts"},
+		Observation:      &api.OpportunityObservation{State: api.OpportunityObserved, From: from, To: to},
 		AIRunID:          runID,
 	}})
 	if err != nil {
@@ -1185,12 +1188,20 @@ func TestExportSiteDataJSONIncludesSafeOpportunitiesAndAIRunMetadata(t *testing.
 		t.Fatalf("expected opportunity cited evidence ids in takeout, got %#v", opportunity)
 	}
 
+	observed, _ := opportunity["observation_json"].(map[string]any)
+	if observed["state"] != api.OpportunityObserved || observed["from"] != from.Format(time.RFC3339) || observed["to"] != to.Format(time.RFC3339) {
+		t.Fatalf("site takeout lost the measurement window: %v", observed)
+	}
+
 	aiRun := findTakeoutRow(t, rows, "ai_run")
 	if takeoutString(aiRun["feature"]) != "opportunities" || takeoutString(aiRun["output_hash"]) != "output-hash" {
 		t.Fatalf("expected safe ai run metadata in takeout, got %#v", aiRun)
 	}
 	if _, ok := aiRun["output_json"]; ok {
 		t.Fatalf("did not expect raw ai run output_json in takeout: %#v", aiRun)
+	}
+	if aiRun["observation_json"] != nil {
+		t.Fatal("opportunity measurement leaked into an AI run row")
 	}
 	encodedRows, err := json.Marshal(rows)
 	if err != nil {
@@ -1200,6 +1211,29 @@ func TestExportSiteDataJSONIncludesSafeOpportunitiesAndAIRunMetadata(t *testing.
 		if strings.Contains(string(encodedRows), forbidden) {
 			t.Fatalf("takeout leaked forbidden AI payload marker %q: %s", forbidden, string(encodedRows))
 		}
+	}
+
+	// A later check can retain earlier evidence without changing workflow status.
+	until := to.Add(24 * time.Hour)
+	_, err = store.UpsertOpportunities(ctx, []database.OpportunityInput{{
+		ID: saved[0].ID, SiteID: siteID, TeamID: teamID, TypeKey: saved[0].TypeKey, GeneratedAt: saved[0].GeneratedAt,
+		Observation: &api.OpportunityObservation{
+			State: api.OpportunityNoSignal, From: to, To: until,
+			LastObserved: &api.OpportunityWindow{From: from, To: to},
+		},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	accountFile, err := service.ExportUserData(ctx, userID, "json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := findTakeoutRow(t, readJSONTakeoutRows(t, accountFile), "opportunity")
+	check, _ := row["observation_json"].(map[string]any)
+	last, _ := check["last_observed"].(map[string]any)
+	if row["status"] != "new" || check["state"] != api.OpportunityNoSignal || check["to"] != until.Format(time.RFC3339) || last["from"] != from.Format(time.RFC3339) {
+		t.Fatalf("account takeout lost the check or earlier evidence: %v", check)
 	}
 }
 

@@ -178,6 +178,10 @@ func TestMCPPublishedSurfaceAudit(t *testing.T) {
 		}
 	}
 	eventTool := findTool(tools.Tools, analyticstools.ToolEventBreakdown)
+	saved, err := json.Marshal(findTool(tools.Tools, "hitkeep_get_opportunities").OutputSchema)
+	if err != nil || !strings.Contains(string(saved), "observation") || !strings.Contains(string(saved), "last_observed") || strings.Contains(string(saved), "ai_run_id") {
+		t.Fatalf("opportunity schema must date evidence without exposing internal run IDs: %v", err)
+	}
 	breakdownOutput, err := json.Marshal(findTool(tools.Tools, analyticstools.ToolBreakdown).OutputSchema)
 	if err != nil || !strings.Contains(string(breakdownOutput), "unknown_counterparts") || !strings.Contains(string(breakdownOutput), "share_denominator") {
 		t.Fatalf("missing breakdown coverage in MCP schema: %s, %v", breakdownOutput, err)

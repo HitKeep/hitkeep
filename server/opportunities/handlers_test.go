@@ -15,6 +15,8 @@ import (
 	authcore "hitkeep/auth"
 	"hitkeep/database"
 	json "hitkeep/jsonapi"
+	opportunitysvc "hitkeep/opportunities"
+	"hitkeep/realtime"
 	"hitkeep/server/shared"
 	"hitkeep/testutil/testdb"
 )
@@ -217,6 +219,7 @@ func TestHandleDigestPreviewReturnsSafeLocalizationContract(t *testing.T) {
 		t.Fatalf("expected high-scoring saved opportunity first, got %#v", first["id"])
 	}
 	requireFieldsPresent(t, first, "digest item", "title_key", "action_key", "digest_key", "copy_params", "impact_label_key", "score_breakdown", "evidence", "cited_evidence_ids")
+	requireFieldsPresent(t, requireJSONObject(t, first["observation"]), "digest observation", "state", "from", "to")
 	requireFieldsAbsent(t, first, "digest preview", "title", "summary", "digest", "action", "team_id", "ai_run_id", "raw_prompt", "raw_provider_response")
 	requireSafeDigestEvidence(t, first)
 }
@@ -261,6 +264,55 @@ func TestHandleDigestPreviewDefaultsToWeeklyNoSendState(t *testing.T) {
 	}
 }
 
+func TestHandleGenerateNotifiesReadersOfQuietRefresh(t *testing.T) {
+	store, ctx, siteID, _ := setupOpportunityHandlerTestEnv(t)
+	seedSetupSuggestionEvidence(t, store, siteID)
+	site, err := store.GetSiteByID(t.Context(), siteID)
+	if err != nil || site == nil {
+		t.Fatalf("load site: %v", err)
+	}
+	ctx.Realtime = realtime.NewBroker()
+	defer ctx.Realtime.Close()
+	h := &handler{ctx: ctx}
+	generate := h.handleGenerate(opportunitysvc.Service{Shared: store})
+	run := func(to time.Time) []api.Opportunity {
+		t.Helper()
+		req := httptest.NewRequestWithContext(context.WithValue(t.Context(), shared.UserIDKey, site.UserID), http.MethodPost, "/api/sites/"+siteID.String()+"/opportunities/generate?to="+to.Format(time.RFC3339), nil)
+		req.SetPathValue("id", siteID.String())
+		rec := httptest.NewRecorder()
+		generate.ServeHTTP(rec, req)
+		var body api.OpportunityGenerateResponse
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &body) != nil {
+			t.Fatalf("generate returned %d: %s", rec.Code, rec.Body.String())
+		}
+		return body.Opportunities
+	}
+
+	end := time.Now().UTC().Truncate(time.Second)
+	first := run(end.Add(-time.Second))
+	if len(first) == 0 {
+		t.Fatal("expected a saved finding")
+	}
+	sub, _, _ := ctx.Realtime.Subscribe(siteID, "")
+	defer sub.Close()
+	if got := run(end); len(got) != 0 {
+		t.Fatal("same evidence should not create a new alert")
+	}
+	saved, err := store.GetOpportunity(t.Context(), siteID, first[0].ID)
+	if err != nil || saved == nil || saved.Observation == nil || !saved.Observation.To.Equal(end) {
+		t.Fatalf("expected the retained observation to advance: %v", err)
+	}
+	select {
+	case event := <-sub.Events():
+		count, ok := event.Counts[realtime.KindOpportunities]
+		if event.SiteID != siteID || len(event.Kinds) != 1 || event.Kinds[0] != realtime.KindOpportunities || !ok || count != 0 {
+			t.Fatalf("unexpected quiet refresh: %+v", event)
+		}
+	default:
+		t.Fatal("other readers were not notified of the refreshed measurement")
+	}
+}
+
 func TestHandleGenerateRejectsInvalidRanges(t *testing.T) {
 	_, ctx, siteID, _ := setupOpportunityHandlerTestEnv(t)
 	h := &handler{ctx: ctx}
@@ -280,7 +332,7 @@ func TestHandleGenerateRejectsInvalidRanges(t *testing.T) {
 			req.SetPathValue("id", siteID.String())
 			rec := httptest.NewRecorder()
 
-			h.handleGenerate().ServeHTTP(rec, req)
+			h.handleGenerate(opportunitysvc.Service{Shared: ctx.Store}).ServeHTTP(rec, req)
 
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("expected 400, got %d: %s", rec.Code, rec.Body.String())
@@ -290,6 +342,7 @@ func TestHandleGenerateRejectsInvalidRanges(t *testing.T) {
 }
 
 func listRankingOpportunity(teamID, siteID, id uuid.UUID, status string, score int, breakdown api.OpportunityScoreBreakdown) database.OpportunityInput {
+	now := time.Now().UTC()
 	return database.OpportunityInput{
 		ID:               id,
 		TeamID:           teamID,
@@ -313,7 +366,8 @@ func listRankingOpportunity(teamID, siteID, id uuid.UUID, status string, score i
 		DetectorVersion:  "opportunities-v1",
 		Evidence:         []api.OpportunityEvidence{{ID: "checkout-rate", LabelKey: "opportunities.evidence.checkout_conversion_rate", Value: "42%"}},
 		CitedEvidenceIDs: []string{"checkout-rate"},
-		GeneratedAt:      time.Now().UTC(),
+		Observation:      &api.OpportunityObservation{State: api.OpportunityObserved, From: now.Add(-time.Hour), To: now},
+		GeneratedAt:      now,
 	}
 }
 
@@ -455,6 +509,12 @@ func TestOpportunityRoutesEnforceSitePermissions(t *testing.T) {
 }
 
 func TestGenerateAttributesAPIClientActor(t *testing.T) {
+	t.Run("built-in", func(t *testing.T) { testGenerateAPIClient(t, false) })
+	t.Run("custom catalog", func(t *testing.T) { testGenerateAPIClient(t, true) })
+}
+
+func testGenerateAPIClient(t *testing.T, custom bool) {
+	t.Helper()
 	store, ctx, siteID, teamID := setupOpportunityHandlerTestEnv(t)
 	seedSetupSuggestionEvidence(t, store, siteID)
 	client, token, err := store.CreateTeamAPIClient(context.Background(), teamID, "team opportunities", "", map[uuid.UUID]authcore.SiteRole{
@@ -470,7 +530,12 @@ func TestGenerateAttributesAPIClientActor(t *testing.T) {
 	ai := &recordingOpportunityAI{}
 	ctx.AI = ai
 	mux := http.NewServeMux()
-	Register(mux, ctx)
+	if custom {
+		catalog := opportunitysvc.NewDetectorCatalogFromDefinitions(opportunitysvc.DefaultOpportunityDefinitions()...)
+		register(mux, ctx, opportunitysvc.Service{Shared: store, AI: ai, Catalog: catalog})
+	} else {
+		Register(mux, ctx)
+	}
 
 	req := httptest.NewRequest(http.MethodPost, "/api/sites/"+siteID.String()+"/opportunities/generate", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -480,11 +545,19 @@ func TestGenerateAttributesAPIClientActor(t *testing.T) {
 		t.Fatalf("expected generate 200, got %d: %s", rec.Code, rec.Body.String())
 	}
 
-	if ai.last.ActorType != "api_client" || ai.last.ActorID != client.ID {
-		t.Fatalf("expected AI actor api_client/%s, got %s/%s", client.ID, ai.last.ActorType, ai.last.ActorID)
+	var body api.OpportunityGenerateResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || len(body.Opportunities) == 0 {
+		t.Fatalf("expected a saved opportunity: %v", err)
 	}
-	if ai.toolErr != nil {
-		t.Fatalf("expected API client AI tool bridge to authorize with carried permissions: %v", ai.toolErr)
+	if custom {
+		if ai.last.ActorType != "api_client" || ai.last.ActorID != client.ID || body.AIStatus != "success" {
+			t.Fatal("custom proposal did not run as the authenticated client")
+		}
+		if len(ai.last.Tools) == 0 || ai.toolErr != nil {
+			t.Fatalf("expected API client AI tool bridge to authorize with carried permissions: %v", ai.toolErr)
+		}
+	} else if ai.calls != 0 || body.AIStatus != "deterministic" {
+		t.Fatalf("built-in detector made %d calls with status %q", ai.calls, body.AIStatus)
 	}
 
 	entries, total, err := store.ListTeamAuditEntries(context.Background(), teamID, "opportunities.generated", 5, 0)
@@ -496,6 +569,9 @@ func TestGenerateAttributesAPIClientActor(t *testing.T) {
 	}
 	if entries[0].ActorRoleSnapshot != "api_client" {
 		t.Fatalf("expected api_client audit actor role, got %#v", entries[0])
+	}
+	if entries[0].Outcome != "success" || !strings.Contains(entries[0].Details, "ai_status="+body.AIStatus) {
+		t.Fatal("audit did not record the actual proposal status")
 	}
 	if !strings.Contains(entries[0].Details, "actor_type=api_client") || !strings.Contains(entries[0].Details, "api_client_id="+client.ID.String()) {
 		t.Fatalf("expected api client audit details, got %q", entries[0].Details)
@@ -533,11 +609,13 @@ func seedSetupSuggestionEvidence(t *testing.T, store *database.Store, siteID uui
 }
 
 type recordingOpportunityAI struct {
+	calls   int
 	last    hitai.OpportunityRequest
 	toolErr error
 }
 
 func (a *recordingOpportunityAI) GenerateOpportunityProposal(_ context.Context, req hitai.OpportunityRequest) (hitai.OpportunityProposalResult, error) {
+	a.calls++
 	a.last = req
 	if len(req.Tools) > 0 {
 		_, a.toolErr = req.Tools[0].Execute(context.Background(), nil)

@@ -12,6 +12,7 @@ import (
 
 	"hitkeep/config"
 	"hitkeep/exportfmt"
+	"hitkeep/opportunities"
 	"hitkeep/server/shared"
 )
 
@@ -726,6 +727,18 @@ func TestOpenAPISpecV1IncludesOpportunityPaths(t *testing.T) {
 	}
 	sharedOpportunitySchema := requireMap(t, schemas, "SharedOpportunity")
 	sharedOpportunityProperties := requireMap(t, sharedOpportunitySchema, "properties")
+	for _, properties := range []map[string]any{opportunityProperties, sharedOpportunityProperties, digestPreviewItemProperties} {
+		kinds := asStringSlice(t, requireMap(t, properties, "kind")["enum"])
+		for _, definition := range opportunities.DefaultOpportunityDefinitions() {
+			if !slices.Contains(kinds, definition.Kind) {
+				t.Fatalf("opportunity kind enum %v excludes detector %q", kinds, definition.Key)
+			}
+		}
+		if requireMap(t, properties, "observation")["$ref"] != "#/components/schemas/OpportunityObservation" {
+			t.Fatalf("expected the same observation contract for list, share and digest")
+		}
+	}
+	requireMap(t, schemas, "OpportunityObservation")
 	for _, forbidden := range []string{"team_id", "ai_run_id"} {
 		if _, ok := sharedOpportunityProperties[forbidden]; ok {
 			t.Fatalf("SharedOpportunity schema leaked internal field %q", forbidden)

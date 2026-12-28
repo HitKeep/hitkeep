@@ -17,6 +17,21 @@ func TestRankOpportunitiesReturnsEmptySliceForNilInput(t *testing.T) {
 	}
 }
 
+func TestRankOpportunitiesKeepsCurrentEvidenceAheadOfRetainedScores(t *testing.T) {
+	for _, state := range []string{api.OpportunityNoSignal, api.OpportunityIncomplete} {
+		t.Run(state, func(t *testing.T) {
+			ranked := RankOpportunities([]api.Opportunity{
+				{Status: "saved", Score: 99, Observation: &api.OpportunityObservation{State: state}},
+				{Status: "done", Score: 98, Observation: &api.OpportunityObservation{State: api.OpportunityObserved}},
+				{Status: "new", Score: 65, Observation: &api.OpportunityObservation{State: api.OpportunityObserved}},
+			})
+			if len(ranked) != 3 || ranked[0].Score != 65 || ranked[1].Score != 99 || ranked[2].Status != "done" {
+				t.Fatalf("expected current finding first, then retained, then closed: %+v", ranked)
+			}
+		})
+	}
+}
+
 func TestRankOpportunityInputsReturnsEmptySliceForNilInput(t *testing.T) {
 	ranked := rankOpportunityInputs(nil)
 	if ranked == nil {
