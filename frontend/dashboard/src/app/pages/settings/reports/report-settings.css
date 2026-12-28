@@ -139,6 +139,7 @@
 
 .step-content {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.75rem;
     min-width: 0;
 }
@@ -217,16 +218,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.4rem;
-}
-
-:host ::ng-deep .external-recipient-chip .p-chip {
-    max-width: 100%;
-    height: auto;
-}
-
-:host ::ng-deep .external-recipient-chip .p-chip-label {
-    min-width: 0;
-    overflow-wrap: anywhere;
 }
 
 .history-list {
@@ -393,13 +384,6 @@
 
     .external-recipient-input {
         grid-template-columns: 1fr;
-    }
-
-    :host ::ng-deep .external-recipient-chip .p-chip-remove-icon {
-        display: grid;
-        place-items: center;
-        min-width: 2.75rem;
-        min-height: 2.75rem;
     }
 
     .editor-step {
