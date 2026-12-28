@@ -3,6 +3,7 @@ package mailables
 import (
 	"fmt"
 	"html"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -472,9 +473,15 @@ func TestLargePortfolioKeepsEveryAuthorizedSiteAndControl(t *testing.T) {
 	for _, size := range []int{50, 150} {
 		sites := make([]DigestSiteEntry, size)
 		for i := range sites {
+			query := url.Values{
+				"site":   {fmt.Sprintf("00000000-0000-0000-0000-%012d", i)},
+				"from":   {"2026-09-01T00:00:00Z"},
+				"to":     {"2026-09-30T23:59:59.999Z"},
+				"report": {"true"},
+			}
 			sites[i] = DigestSiteEntry{
 				Domain:    fmt.Sprintf("analytics-property-%03d.example.org", i),
-				DashURL:   fmt.Sprintf("https://app.example/dashboard?from=2026-09-01&report=true&site=00000000-0000-0000-0000-%012d&to=2026-09-30", i),
+				DashURL:   "https://app.example/dashboard?" + query.Encode(),
 				Pageviews: 54000, PrevPageviews: 53000, Sessions: 36000, PrevSessions: 34000, Goals: 100, PrevGoals: 95,
 			}
 		}
