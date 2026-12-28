@@ -15,3 +15,91 @@
          if (this.columnResizeMode === 'expand' && this.tableViewChild) {
              state.tableWidth = DomHandler.getOuterWidth(this.tableViewChild.nativeElement);
          }
+--- a/fesm2022/openng-optimus-ui-datepicker.mjs
++++ b/fesm2022/openng-optimus-ui-datepicker.mjs
+@@ -1012,6 +1012,12 @@
+         }
+     }
+     onAfterViewChecked() {
++        // Inline calendars have no overlay entry hook to restore the day tab stop.
++        if (this.inline && this.contentViewChild && this.currentView === 'date' && this.inlineMonths !== this.months) {
++            this.inlineMonths = this.months;
++            this.preventFocus = !this.navigationState;
++            this.updateFocus();
++        }
+         this.bindDirectiveInstance.setAttrs(this.ptms(['host', 'root']));
+     }
+     templates;
+@@ -1828,6 +1834,14 @@
+         const cellContent = event.currentTarget;
+         const cell = cellContent.parentElement;
+         const currentDate = this.formatDateMetaToDate(dateMeta);
++        // When a week crosses a month boundary, keep the weekday in the new grid.
++        if (!this.selectOtherMonths && (event.which === 38 || event.which === 40)) {
++            const target = new Date(currentDate);
++            target.setDate(target.getDate() + (event.which === 38 ? -7 : 7));
++            if (target.getMonth() !== currentDate.getMonth()) {
++                this._focusKey = `span[data-date='${this.formatDateKey(target)}']:not(.p-disabled):not(.p-ink)`;
++            }
++        }
+         switch (event.which) {
+             //down arrow
+             case 40: {
+@@ -1879,6 +1893,9 @@
+             case 37: {
+                 cellContent.tabIndex = '-1';
+                 let prevCell = cell.previousElementSibling;
++                if (!prevCell || hasClass(prevCell, 'p-datepicker-weeknumber')) {
++                    prevCell = cell.parentElement.previousElementSibling?.lastElementChild;
++                }
+                 if (prevCell) {
+                     let focusCell = prevCell.children[0];
+                     if (hasClass(focusCell, 'p-disabled') || hasClass(focusCell.parentElement, 'p-datepicker-weeknumber')) {
+@@ -1898,7 +1915,7 @@
+             //right arrow
+             case 39: {
+                 cellContent.tabIndex = '-1';
+-                let nextCell = cell.nextElementSibling;
++                const nextCell = cell.nextElementSibling ?? cell.parentElement.nextElementSibling?.children[this.showWeek ? 1 : 0];
+                 if (nextCell) {
+                     let focusCell = nextCell.children[0];
+                     if (hasClass(focusCell, 'p-disabled')) {
+@@ -1937,21 +1954,16 @@
+                 }
+                 break;
+             }
+-            // page up
+-            case 33: {
+-                cellContent.tabIndex = '-1';
+-                const dateToFocus = new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, currentDate.getDate());
+-                const focusKey = this.formatDateKey(dateToFocus);
+-                this.navigateToMonth(true, groupIndex, `span[data-date='${focusKey}']:not(.p-disabled):not(.p-ink)`);
+-                event.preventDefault();
+-                break;
+-            }
+-            // page down
++            // Page Up and Page Down clamp the 29th, 30th or 31st to the last day of a shorter month.
++            case 33:
+             case 34: {
+                 cellContent.tabIndex = '-1';
+-                const dateToFocus = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, currentDate.getDate());
+-                const focusKey = this.formatDateKey(dateToFocus);
+-                this.navigateToMonth(false, groupIndex, `span[data-date='${focusKey}']:not(.p-disabled):not(.p-ink)`);
++                const backward = event.which === 33;
++                const year = currentDate.getFullYear();
++                const month = currentDate.getMonth() + (backward ? -1 : 1);
++                const day = Math.min(currentDate.getDate(), this.getDaysCountInMonth(month, year));
++                const focusKey = this.formatDateKey(new Date(year, month, day));
++                this.navigateToMonth(backward, groupIndex, `span[data-date='${focusKey}']:not(.p-disabled):not(.p-ink)`);
+                 event.preventDefault();
+                 break;
+             }
+@@ -2246,7 +2258,7 @@
+             }
+         }
+         else {
+-            cell = findSingle(contentEl, 'span.p-highlight');
++            cell = findSingle(contentEl, 'span.p-highlight, span.p-datepicker-day-selected:not(.p-disabled)');
+             if (!cell) {
+                 let todayCell = findSingle(contentEl, 'td.p-datepicker-today span:not(.p-disabled):not(.p-ink)');
+                 if (todayCell)

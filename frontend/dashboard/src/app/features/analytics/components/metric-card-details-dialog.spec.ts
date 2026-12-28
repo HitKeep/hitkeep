@@ -8,17 +8,31 @@ import { MetricCardDetailsDialog } from './metric-card-details-dialog';
 describe('MetricCardDetailsDialog', () => {
     beforeEach(() => {
         localStorage.clear();
-    });
-
-    it('uses the shared dialog shell and table, keeps rows visible while searching, and returns to page one', async () => {
         TestBed.configureTestingModule({
             imports: [MetricCardDetailsDialog, TranslocoTestingModule.forRoot({ langs: { en: {} }, translocoConfig: { availableLangs: ['en'], defaultLang: 'en' } })],
             providers: [provideHttpClient(), provideHttpClientTesting(), provideTranslocoLocale({ defaultLocale: 'en-US', langToLocaleMapping: { en: 'en-US' } })]
         });
+    });
+
+    it('exports the same share of all pageviews or sessions that the table displays', () => {
+        const fixture = TestBed.createComponent(MetricCardDetailsDialog);
+        fixture.componentRef.setInput('request', { siteId: 's', from: 'from', to: 'to' });
+        const share = () => fixture.componentInstance['columns']().find((column) => column.field === 'share');
+        const row = { name: '/home', pageviews: 5, visitors: 3 };
+
+        fixture.componentRef.setInput('card', { id: 'pages', dimension: 'page', title: 'Pages', breakdownTotal: 40, data: [] });
+        expect(share()?.exportValue?.(row)).toBe('12.5');
+        fixture.componentRef.setInput('card', { id: 'landing', dimension: 'landing', title: 'Landing pages', breakdownTotal: 8, data: [] });
+        expect(share()?.exportValue?.(row)).toBe('37.5');
+        fixture.componentRef.setInput('card', { id: 'pages', dimension: 'page', title: 'Pages', breakdownTotal: 0, data: [] });
+        expect(share()).toBeUndefined();
+    });
+
+    it('uses the shared dialog shell and table, keeps rows visible while searching, and returns to page one', async () => {
         const fixture = TestBed.createComponent(MetricCardDetailsDialog);
         const removeDevice = vi.fn();
         fixture.componentRef.setInput('request', { siteId: 's', from: 'from', to: 'to', filters: [{ type: 'device', value: 'Mobile' }], goalIds: ['g'] });
-        fixture.componentRef.setInput('card', { id: 'landing', dimension: 'landing', title: 'Landing pages', activeValue: '/home', data: [] });
+        fixture.componentRef.setInput('card', { id: 'landing', dimension: 'landing', title: 'Landing pages', activeValue: '/home', linkMode: 'path', siteDomain: 'example.test', data: [] });
         fixture.componentRef.setInput('filterChips', [{ key: 'device:Mobile', label: 'Device: Mobile', remove: removeDevice }]);
         const http = TestBed.inject(HttpTestingController);
         const selected = vi.fn();
@@ -41,6 +55,13 @@ describe('MetricCardDetailsDialog', () => {
         fixture.detectChanges();
         const second = next();
         expect(second.request.params.get('offset')).toBe('50');
+        const row = () => document.querySelector<HTMLTableRowElement>('.p-dialog tbody tr.app-table__row')!;
+        expect(row().textContent).toContain('/home');
+        expect(row().hasAttribute('tabindex')).toBe(false);
+        expect(row().querySelector('a[href]')).toBeNull();
+        row().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        row().click();
+        expect(selected).not.toHaveBeenCalled();
         second.flush({ items: [{ name: '/last', visitors: 1, pageviews: 1 }], total: 51 });
         await fixture.whenStable();
         fixture.detectChanges();
@@ -72,7 +93,10 @@ describe('MetricCardDetailsDialog', () => {
         document.querySelector<HTMLButtonElement>('.p-dialog .app-table__chips button[aria-label="common.removeFilterAria"]')!.click();
         expect(removeDevice).toHaveBeenCalledOnce();
 
-        document.querySelector<HTMLTableRowElement>('.p-dialog tbody tr.app-table__row')!.click();
+        expect(row().tabIndex).toBe(0);
+        expect(row().querySelector('a')?.getAttribute('href')).toBe('https://example.test/home');
+        row().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        expect(selected).toHaveBeenCalledOnce();
         expect(selected).toHaveBeenCalledWith({ name: '/home', value: 3 });
         http.verify();
     });

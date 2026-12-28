@@ -58,12 +58,16 @@ func TestRecoverBackupRefusesPendingRecoveryBeforeActivation(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		custom bool
+		prior  bool
+		shared bool
 		local  bool
 		broken bool
 		swap   bool
 	}{
 		{name: "control data override"},
 		{name: "tenant configured root", custom: true},
+		{name: "tenant prior data root", prior: true},
+		{name: "control prior data root", prior: true, shared: true},
 		{name: "tenant local guard", local: true},
 		{name: "unreadable root", broken: true},
 		{name: "unfinished control swap", swap: true},
@@ -82,6 +86,13 @@ func TestRecoverBackupRefusesPendingRecoveryBeforeActivation(t *testing.T) {
 			}
 			dir, target := filepath.Join(data, "recovery"), control
 			switch {
+			case tc.prior:
+				if tc.shared {
+					dir = filepath.Join(root, "configured-data", "recovery")
+				} else {
+					target = tenant
+				}
+				t.Setenv("HITKEEP_DB_RECOVERY_PATH", filepath.Join(root, "custom"))
 			case tc.custom:
 				dir, target = filepath.Join(root, "custom"), tenant
 				t.Setenv("HITKEEP_DB_RECOVERY_PATH", dir)
@@ -120,6 +131,8 @@ func TestRecoverBackupRefusesPendingRecoveryBeforeActivation(t *testing.T) {
 func TestRecoverBundleChecksExplicitTargetAndAllowsSeparateRestore(t *testing.T) {
 	t.Setenv("HITKEEP_DB_RECOVERY_PATH", "")
 	root := t.TempDir()
+	data := filepath.Join(root, "data")
+	t.Setenv("HITKEEP_DATA_PATH", data)
 	recovery := filepath.Join(root, "configured-recovery")
 	conf := filepath.Join(root, "server.yaml")
 	writeRestoreTestFile(t, conf, "db-recovery-path: '"+recovery+"'\n")
@@ -165,6 +178,15 @@ func TestRecoverBundleChecksExplicitTargetAndAllowsSeparateRestore(t *testing.T)
 	}
 	assertRestoreTestFile(t, original, "live")
 	assertRestoreTestFile(t, original+".wal", "live WAL")
+	prior := filepath.Join(data, "tenants", "prior", "hitkeep.db")
+	priorGuard := filepath.Join(data, "recovery", restoreTestDatabaseID(t, prior)+".recovery.json.migration")
+	writeRestoreTestFile(t, priorGuard, "prior guard")
+	writeRestoreTestFile(t, prior, "prior database")
+	if err := restore(prior); recoveryExitCode(err) != 1 || !strings.Contains(stderr.String(), "recovery state") {
+		t.Errorf("expected blocked prior target: err=%v stdout=%s stderr=%s", err, stdout.String(), stderr.String())
+	}
+	assertRestoreTestFile(t, prior, "prior database")
+	assertRestoreTestFile(t, priorGuard, "prior guard")
 	if err := restore(clean); err != nil || !strings.Contains(stdout.String(), "restored successfully") {
 		t.Fatalf("isolated restore: err=%v stderr=%s", err, stderr.String())
 	}

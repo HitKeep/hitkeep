@@ -12,6 +12,8 @@ candidate_chart_version="${HITKEEP_CANDIDATE_CHART_VERSION:?HITKEEP_CANDIDATE_CH
 fixture_manifest="tests/fixtures/release-fixtures.json"
 rollback_helper_image="busybox@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5"
 namespace="hitkeep-helm-smoke-$$-${RANDOM}"
+namespace_uid=""
+claim_identity=""
 release="hitkeep"
 pvc="data-${release}-0"
 temp_dir="$(mktemp -d "${TMPDIR:-/tmp}/hitkeep-helm-smoke.XXXXXX")"
@@ -26,15 +28,36 @@ fixture() {
   "$fixture_bin" "$@"
 }
 
+create_namespace() {
+  local uid
+  uid="$(kubectl create namespace "$namespace" -o jsonpath='{.metadata.uid}')" || return 1
+  [[ -n "$uid" ]] || return 1
+  namespace_uid="$uid"
+}
+
+check_claim() {
+  local observed
+  observed="$(kubectl -n "$namespace" get pvc "$pvc" -o jsonpath='{.metadata.uid}/{.spec.volumeName}')" || return 1
+  if [[ ! "$observed" =~ ^[^/]+/[^/]+$ || ( -n "$claim_identity" && "$observed" != "$claim_identity" ) ]]; then
+    printf 'Expected the same bound claim and volume for %s\n' "$pvc" >&2
+    return 1
+  fi
+  claim_identity="$observed"
+}
+
 cleanup() {
   if [[ -n "$port_forward_pid" ]]; then
     kill "$port_forward_pid" 2>/dev/null || true
     wait "$port_forward_pid" 2>/dev/null || true
   fi
-  helm uninstall "$release" --namespace "$namespace" --wait >/dev/null 2>&1 || true
-  kubectl delete namespace "$namespace" --wait=false >/dev/null 2>&1 || true
+  local current_uid
+  if [[ -n "$namespace_uid" ]] && current_uid="$(kubectl get namespace "$namespace" -o jsonpath='{.metadata.uid}')" && [[ "$current_uid" == "$namespace_uid" ]]; then
+    helm uninstall "$release" --namespace "$namespace" --wait >/dev/null 2>&1 || true
+    kubectl delete namespace "$namespace" --wait=false >/dev/null 2>&1 || true
+  fi
   rm -rf "$temp_dir"
 }
+
 trap cleanup EXIT
 
 if [[ "$image" != *@sha256:* || "$previous_image" != *@sha256:* ]]; then
@@ -102,7 +125,6 @@ deploy() {
   for replicas in 0 1; do
     if helm upgrade --install "$release" "$chart" \
       --namespace "$namespace" \
-      --create-namespace \
       --wait \
       --timeout 5m \
       "${image_args[@]}" \
@@ -127,6 +149,7 @@ await_healthy() {
   for _ in {1..60}; do
     port="$(sed -nE 's/.*127\.0\.0\.1:([0-9]+).*/\1/p' "$port_forward_log" | head -n1)"
     if [[ -n "${port:-}" ]] && curl -fsS "http://127.0.0.1:${port}/readyz" >/dev/null; then
+      check_claim
       service_url="http://127.0.0.1:${port}"
       return
     fi
@@ -171,6 +194,7 @@ spec:
         claimName: ${pvc}
 YAML
   kubectl -n "$namespace" wait --for=condition=Ready pod/"$pod" --timeout=2m
+  check_claim
 }
 
 verify_stopped_storage() {
@@ -193,7 +217,11 @@ archive_pvc() {
 restore_pvc() {
   local archive="$1" storage_class
   storage_class="$(kubectl -n "$namespace" get pvc "$pvc" -o jsonpath='{.spec.storageClassName}')"
+  check_claim
+  local previous="$claim_identity"
   kubectl -n "$namespace" delete pvc "$pvc" --wait=true
+  # The rollback fixture intentionally creates a new claim under the same name.
+  claim_identity=""
   cat <<YAML | kubectl -n "$namespace" apply -f - >/dev/null
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -208,6 +236,10 @@ spec:
   storageClassName: ${storage_class}
 YAML
   mount_pvc archive-restore
+  if [[ "${claim_identity%%/*}" == "${previous%%/*}" ]]; then
+    printf 'Expected a replacement claim before restoring the snapshot\n' >&2
+    return 1
+  fi
   kubectl -n "$namespace" exec -i archive-restore -- tar -C /data -xpf - <"$archive"
   kubectl -n "$namespace" delete pod archive-restore --wait=true >/dev/null
 }
@@ -232,6 +264,7 @@ restart_stateful_pod() {
   await_healthy
 }
 
+create_namespace
 deploy "$previous_image" "$previous_chart"
 await_healthy
 fixture --seed --manifest "$fixture_manifest" --previous-image "$previous_image" --platform "$platform" --url "$service_url"

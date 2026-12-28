@@ -5,14 +5,19 @@
             <div class="ai-markdown" [innerHTML]="renderedMarkdown()"></div>
             @if (loading()) { <span class="ai-caret" aria-hidden="true"></span> }
         </div>
-        @if (answer(); as result) { @if (result.charts.length) {
+        @if (answer(); as result) { @if (!renderedMarkdown().trim() && !result.charts.length && !result.actions.length) {
+        <p role="status">{{ 'askAi.errors.request' | transloco }}</p>
+        } @if (result.charts.length) {
         <section class="ai-visuals" [attr.aria-label]="'askAi.charts' | transloco">
-            @for (chart of result.charts; track chart) {
+            @for (chart of result.charts; track chart) { @let source = chartSource(chart.source_id); @let sourceId = source ? 'ask-ai-chart-source-' + result.run_id + '-' + $index : null;
             <div class="ai-chart" role="group" [attr.aria-label]="chart.title">
                 <h4>{{ chart.title }}</h4>
+                @if (source) {
+                <p class="ai-chart-source" [attr.id]="sourceId">{{ source }}</p>
+                }
                 <ng-template #dataTable>
                     @let columns = tableColumns().get(chart);
-                    <div class="ai-table" role="region" tabindex="0" [attr.aria-label]="chart.title">
+                    <div class="ai-table" role="region" tabindex="0" [attr.aria-label]="chart.title" [attr.aria-describedby]="sourceId">
                         <table [attr.aria-label]="chart.title">
                             <thead>
                                 <tr>
@@ -25,9 +30,9 @@
                                 @for (row of chart.rows; track $index) {
                                 <tr>
                                     @for (column of columns; track column.key) { @if (column.key === chart.x_key && !isTable(chart)) {
-                                    <th scope="row">{{ formatCell(row[column.key]) }}</th>
+                                    <th scope="row">{{ formatCell(row[column.key], column.key) }}</th>
                                     } @else {
-                                    <td>{{ formatCell(row[column.key]) }}</td>
+                                    <td>{{ formatCell(row[column.key], column.key) }}</td>
                                     } }
                                 </tr>
                                 }
@@ -39,12 +44,12 @@
                 <ng-container [ngTemplateOutlet]="dataTable" />
                 } @else if (chartOptionCache().get(chart); as plot) {
                 <app-chart-legend #legend [series]="plot.series" [hidden]="plot.hidden()" (hiddenChange)="plot.hidden.set($event)" />
-                <div class="ai-canvas" role="img" [attr.aria-label]="chart.title">
+                <div class="ai-canvas" role="img" [attr.aria-label]="chart.title" [attr.aria-describedby]="sourceId">
                     <div
                         echarts
                         aria-hidden="true"
                         class="ai-echarts"
-                        [options]="plot.options"
+                        [options]="legend.instance() ? plot.options : plot.initialOptions"
                         (chartInit)="legend.instance.set($event)"
                         (chartLegendSelectChanged)="legend.syncSelection($event.selected)"
                         [initOpts]="chartInitOptions"
@@ -59,11 +64,18 @@
             }
         </section>
         } @if (result.citations.length) {
-        <div class="ai-evidence" [attr.aria-label]="'askAi.citations' | transloco">
+        <div class="ai-evidence" role="group" [attr.aria-label]="'askAi.citations' | transloco">
             <i class="pi pi-link" aria-hidden="true"></i>
             <span class="ai-evidence-label">{{ 'askAi.citations' | transloco }}</span>
-            @for (citation of result.citations; track citation.tool_call_id + citation.label) {
-            <span class="ai-citation" [title]="citation.tool_call_id">{{ citationLabel(citation) }}</span>
+            @for (citation of result.citations; track citation.tool_call_id) {
+            <span class="ai-citation">{{ readLabels().get(citation.tool_call_id) }}</span>
+            }
+        </div>
+        } @if (result.failed_reads?.length) {
+        <div class="ai-read-failures" role="status">
+            <strong>{{ 'askAi.progress.readFailed' | transloco }}</strong>
+            @for (read of result.failed_reads; track read.tool_call_id) {
+            <span>{{ readLabels().get(read.tool_call_id) }}</span>
             }
         </div>
         } @if (result.actions.length) {

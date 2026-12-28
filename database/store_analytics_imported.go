@@ -298,7 +298,12 @@ func (s *Store) mergeImportedChartData(ctx context.Context, params api.Analytics
 
 func (s *Store) mergeImportedTopLists(ctx context.Context, params api.AnalyticsParams, stats *api.SiteStats) error {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT dimension, name, SUM(pageviews) AS val
+		-- Plausible records entrances and exits. GA4 records landing sessions as visits.
+		SELECT dimension, name, SUM(CASE dimension
+			WHEN 'entry_page' THEN COALESCE(NULLIF(entrances, 0), visits)
+			WHEN 'exit_page' THEN exits
+			ELSE pageviews
+		END) AS val
 		FROM imported_dimension_daily
 		WHERE site_id = ? AND date >= CAST(? AS DATE) AND date <= CAST(? AS DATE)
 			AND (dimension <> 'source' OR hk_external_referrer(name, site_id) IS NOT NULL)
@@ -307,6 +312,7 @@ func (s *Store) mergeImportedTopLists(ctx context.Context, params api.AnalyticsP
 				'city', 'provider', 'asn', 'language', 'utm_campaign', 'utm_content', 'utm_medium', 'utm_source', 'utm_term'
 			)
 		GROUP BY dimension, name
+		HAVING dimension NOT IN ('entry_page', 'exit_page') OR val > 0
 		ORDER BY dimension, val DESC, name ASC
 	`, params.SiteID, params.Start, params.End)
 	if err != nil {

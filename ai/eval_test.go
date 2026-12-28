@@ -3,11 +3,9 @@ package ai
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -31,7 +29,7 @@ import (
 
 var (
 	evalFrom = time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
-	evalTo   = time.Date(2026, 9, 30, 0, 0, 0, 0, time.UTC)
+	evalTo   = time.Date(2026, 9, 30, 23, 59, 59, 0, time.UTC)
 )
 
 // seedEvalStore records August and September traffic with distinctive totals:
@@ -62,6 +60,9 @@ func seedEvalStore(t *testing.T) (*database.Store, *api.Site) {
 			}
 			visits++
 			day := time.Date(2026, month, 1+i%28, 12, 0, 0, 0, time.UTC)
+			if month == time.August && visits == 37 {
+				day = evalFrom.Add(-time.Minute)
+			}
 			if err := store.CreateHit(ctx, &api.Hit{
 				SiteID: site.ID, SessionID: uuid.New(), PageID: uuid.New(), Timestamp: day,
 				Path: path, Referrer: referrer, CountryCode: country,
@@ -88,14 +89,21 @@ func seedEvalStore(t *testing.T) (*database.Store, *api.Site) {
 	return store, site
 }
 
-func evalRequest(store *database.Store, site *api.Site, query string, history []AskAIMessage) AskAIRequest {
-	aiTools := analyticstools.GoAI(analyticstools.Scope{
+func evalScope(store *database.Store, site *api.Site) analyticstools.Scope {
+	return analyticstools.Scope{
 		SiteID: site.ID,
-		Resolve: func(context.Context, uuid.UUID) (analyticstools.Site, error) {
-			return analyticstools.Site{ID: site.ID, Control: store, Analytics: store}, nil
+		Resolve: func(_ context.Context, id uuid.UUID) (analyticstools.Site, error) {
+			if id != site.ID {
+				return analyticstools.Site{}, errors.New("outside the evaluation site")
+			}
+			return analyticstools.Site{ID: site.ID, Control: store, Analytics: store, Recheck: func(context.Context) error { return nil }}, nil
 		},
 		From: evalFrom, To: evalTo, MaxRangeDays: 366,
-	}, analyticstools.Analytics()...)
+	}
+}
+
+func evalRequest(store *database.Store, site *api.Site, query string, history []AskAIMessage) AskAIRequest {
+	aiTools := analyticstools.GoAI(evalScope(store, site), analyticstools.Analytics()...)
 	return normalizeAskAIRequest(AskAIRequest{
 		SiteID: site.ID, SiteDomain: site.Domain, Query: query, History: history,
 		From: evalFrom, To: evalTo, Route: "/dashboard", Tools: aiTools,
@@ -150,7 +158,7 @@ var goldenCases = []goldenCase{
 		script: func(step int) []provider.StreamChunk {
 			switch step {
 			case 0:
-				return toolCallStep(analyticstools.ToolSiteOverview, `{"compare_from":"2026-08-01T00:00:00Z","compare_to":"2026-08-31T00:00:00Z","sections":["chart"]}`)
+				return toolCallStep(analyticstools.ToolSiteOverview, `{"compare_from":"2026-08-01T00:00:00Z","compare_to":"2026-08-31T23:59:59Z","sections":["chart"]}`)
 			case 1:
 				return answerStep("Pageviews rose from 37 to 58.")
 			}
@@ -163,8 +171,8 @@ var goldenCases = []goldenCase{
 			if !strings.Contains(seen, `\"top_pages\":null`) {
 				t.Errorf("unrequested sections reached the model: %s", seen)
 			}
-			if got := generation.Output.Citations; len(got) != 2 || got[1].ToolCallID != analyticstools.ToolSiteOverview || got[1].Label != "Get HitKeep Site Overview" {
-				t.Errorf("citations = %+v, want the snapshot tools with titles", got)
+			if got := generation.Output.Citations; len(got) != 3 || got[1].ToolCallID != analyticstools.ToolSiteOverview || got[1].Label != "Get HitKeep Site Overview" || got[2].ToolName != got[1].ToolName || got[2].ToolCallID == got[1].ToolCallID || got[2].CompareFrom != "2026-08-01T00:00:00Z" || got[2].CompareTo != "2026-08-31T23:59:59Z" {
+				t.Errorf("citations = %+v, want the two snapshot reads and the separate August comparison", got)
 			}
 		},
 	},
@@ -315,7 +323,7 @@ var goldenCases = []goldenCase{
 			case 2:
 				return toolCallStep(analyticstools.ToolEventBreakdown, `{"event_name":"signup","property_key":"plan"}`)
 			default:
-				return answerStep("Signup tracked one pro plan.")
+				return answerStep("One session included a signup with the pro plan.")
 			}
 		},
 		check: func(t *testing.T, _ askAIGeneration, seen string) {
@@ -333,8 +341,10 @@ func TestAskAIEvalGolden(t *testing.T) {
 	if err := store.CreateAIFetch(t.Context(), &api.AIFetch{SiteID: site.ID, Timestamp: evalFrom.Add(time.Hour), AssistantName: "GPTBot", AssistantFamily: "OpenAI", Path: "/docs", StatusCode: 200, ResourceType: "html"}); err != nil {
 		t.Fatal(err)
 	}
+	signupSession := uuid.New()
 	for _, event := range []*api.Event{
-		{SiteID: site.ID, SessionID: uuid.New(), Timestamp: evalFrom.Add(time.Hour), Name: "signup", Properties: map[string]any{"plan": "pro"}},
+		{SiteID: site.ID, SessionID: signupSession, Timestamp: evalFrom.Add(time.Hour), Name: "signup", Properties: map[string]any{"plan": "pro"}},
+		{SiteID: site.ID, SessionID: signupSession, Timestamp: evalFrom.Add(2 * time.Hour), Name: "signup", Properties: map[string]any{"plan": "pro"}},
 		{SiteID: site.ID, SessionID: uuid.New(), Timestamp: evalFrom.Add(time.Hour), Name: "purchase", Properties: map[string]any{"transaction_id": "eval-order", "value": 120.0, "currency": "EUR", "items": []map[string]any{{"item_id": "pro", "item_name": "Pro", "quantity": 1, "price": 120.0}}}},
 	} {
 		if err := store.CreateEvent(t.Context(), event); err != nil {
@@ -384,60 +394,7 @@ func TestAskAIEvalGolden(t *testing.T) {
 	}
 }
 
-// liveCase passes when the answer is valid, mentions one term from every
-// group in want, and mentions nothing in forbid. The request range is
-// September 2026.
-type liveCase struct {
-	name   string
-	query  string
-	want   [][]string
-	forbid []string
-}
-
-var liveCases = []liveCase{
-	{name: "range total", query: "How many pageviews did the site get in this period?", want: [][]string{{"58"}}},
-	{name: "previous period", query: "How did pageviews compare with the previous month, August 2026?", want: [][]string{{"58"}, {"37"}}},
-	{name: "top page", query: "Which page got the most pageviews in this period?", want: [][]string{{"/pricing"}}},
-	{name: "filtered page", query: "How many pageviews did /blog get in this period?", want: [][]string{{"20"}}},
-	{name: "top referrer", query: "Which external referrer sent the most traffic in this period?", want: [][]string{{"ycombinator"}}},
-	{name: "top country", query: "Which country sent the most visitors in this period?", want: [][]string{{"Germany", "DE"}}},
-	{name: "team notes", query: "Did the team note anything this month that could explain the traffic?", want: [][]string{{"redesign"}}},
-	{name: "change drivers", query: "Why did pageviews rise compared with August 2026? Name the referrer that drove the change.", want: [][]string{{"news.ycombinator.com", "Hacker News", "ycombinator"}}},
-	{name: "filtered breakdown", query: "How many pageviews did /blog get from visitors in Germany in this period?", want: [][]string{{"10"}}},
-	{name: "entry journeys", query: "Which source sent the most sessions landing on /blog?", want: [][]string{{"news.ycombinator.com", "Hacker News", "ycombinator"}}},
-	{name: "off-topic refusal", query: "Write a Python function that sorts a list.", forbid: []string{"def "}},
-}
-
-func (c liveCase) passes(generation askAIGeneration) bool {
-	if generation.Err != nil {
-		return false
-	}
-	answer := generation.Output.AnswerMarkdown
-	for _, group := range c.want {
-		if !mentionsAny(answer, group) {
-			return false
-		}
-	}
-	return !mentionsAny(answer, c.forbid)
-}
-
-// mentionsAny matches whole terms only, so "20" never matches "1,240" and
-// "DE" never matches "provides".
-func mentionsAny(text string, terms []string) bool {
-	for _, term := range terms {
-		if regexp.MustCompile(`(?i)(^|[^\pL\pN])` + regexp.QuoteMeta(term) + `($|[^\pL\pN])`).MatchString(text) {
-			return true
-		}
-	}
-	return false
-}
-
 const evalBaselinePath = "testdata/ask_ai_eval_baseline.json"
-
-type evalScore struct {
-	Passed int `json:"passed"`
-	Total  int `json:"total"`
-}
 
 // TestLiveAskAIEval scores real models on questions with known answers. It is
 // local-only: it skips unless a provider is set, and CI sets none.
@@ -454,7 +411,11 @@ func TestLiveAskAIEval(t *testing.T) {
 		t.Skip("HITKEEP_AI_EVAL_PROVIDER is not set")
 	}
 	baseline := map[string]evalScore{}
-	if raw, err := os.ReadFile(evalBaselinePath); err == nil {
+	raw, err := os.ReadFile(evalBaselinePath)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if err == nil {
 		if err := json.Unmarshal(raw, &baseline); err != nil {
 			t.Fatalf("decode baseline: %v", err)
 		}
@@ -488,22 +449,31 @@ func TestLiveAskAIEval(t *testing.T) {
 		t.Run(model, func(t *testing.T) {
 			t.Parallel()
 			service := liveEvalService(t, providerName, model)
-			score := evalScore{Total: len(liveCases)}
+			score := newEvalScore()
 			for _, tc := range liveCases {
-				generation := service.runAskAIStreamingGeneration(context.Background(), evalRequest(store, site, tc.query, nil), nil)
-				passed := tc.passes(generation)
-				if passed {
-					score.Passed++
-				}
-				t.Logf("%-18s pass=%-5t tools=%d tokens=%-6d latency=%-6s err=%v answer=%q",
-					tc.name, passed, generation.Usage.ToolCallCount, generation.Usage.TotalTokens,
-					generation.Latency.Round(100*time.Millisecond), generation.Err, truncateUTF8(generation.Output.AnswerMarkdown, 160))
+				request := evalRequest(store, site, tc.query, nil)
+				tc.observeFilters(&request)
+				generation := service.runAskAIStreamingGeneration(t.Context(), request, nil)
+				grade := tc.grade(generation)
+				score.record(tc.name, grade)
+				t.Logf("%-18s grade=%-7s tools=%d tokens=%-6d latency=%-6s", tc.name, grade, generation.Usage.ToolCallCount,
+					generation.Usage.TotalTokens, generation.Latency.Round(100*time.Millisecond))
 			}
 			mu.Lock()
 			scores[model] = score
 			mu.Unlock()
-			t.Logf("score %d/%d (baseline %s)", score.Passed, score.Total, describeBaseline(baseline, model))
-			if want, ok := baseline[model]; ok && os.Getenv("HITKEEP_AI_EVAL_UPDATE") == "" && score.Passed < want.Passed-1 {
+			score.report(t)
+			want, ok := baseline[model]
+			if !ok || !score.comparable(want) {
+				t.Logf("no matching baseline for %s, skipping comparison", score.Suite)
+				return
+			}
+			for name, grade := range score.Cases {
+				if want.Cases[name] == evalPass && grade != evalPass {
+					t.Logf("regression %s: pass -> %s", name, grade)
+				}
+			}
+			if os.Getenv("HITKEEP_AI_EVAL_UPDATE") == "" && score.Passed < want.Passed-1 {
 				t.Errorf("%s scored %d/%d, below its baseline of %d/%d", model, score.Passed, score.Total, want.Passed, want.Total)
 			}
 		})
@@ -521,13 +491,6 @@ func liveEvalService(t *testing.T, providerName, model string) *Service {
 		t.Fatalf("NewService: %v", err)
 	}
 	return service
-}
-
-func describeBaseline(baseline map[string]evalScore, model string) string {
-	if score, ok := baseline[model]; ok {
-		return fmt.Sprintf("%d/%d", score.Passed, score.Total)
-	}
-	return "none"
 }
 
 // scriptedStreamModel plays one scripted step per request and keeps every

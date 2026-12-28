@@ -355,7 +355,9 @@
             "generating": "Analyse du site en cours...",
             "readingAnalytics": "Lecture des données d’analyse...",
             "composing": "Rédaction de la réponse...",
-            "complete": "Prêt."
+            "complete": "Prêt.",
+            "readDone": "Lecture terminée",
+            "readFailed": "Impossible de lire ces données"
         },
         "tools": {
             "searchPerformance": "Performances de recherche",
@@ -429,6 +431,7 @@
         },
         "errors": {
             "request": "Ask AI ne peut pas répondre pour le moment.",
+            "queryTooLong": "Raccourcissez la question ({{used}} / {{limit}} octets).",
             "notConfigured": "Ask AI n’est pas configuré.",
             "budget": "Budget IA épuisé.",
             "action": "Impossible d’ouvrir l’action.",

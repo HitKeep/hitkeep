@@ -125,6 +125,8 @@ export class RangeToolbar {
     rangeChange = output<RangeSelectEvent>();
     refresh = output<void>();
 
+    private customRangeTrigger?: HTMLElement;
+    protected readonly calendarSpace = signal<number | null>(null);
     private readonly rangeModel = signal({
         customStart: new FormControl<Date | null>(null),
         customEnd: new FormControl<Date | null>(null)
@@ -263,11 +265,29 @@ export class RangeToolbar {
         this.closeCustomRange(popover);
     }
 
-    private closeCustomRange(popover: Popover): void {
-        // The calendar anchors to its button. The preset dropdown anchors to the whole range group.
+    protected focusCustomRange(popover: Popover, title: HTMLElement): void {
+        // Optimus clears the anchor before onHide. The preset dropdown anchors to the whole range group.
         const target: HTMLElement | undefined = popover.target;
+        this.customRangeTrigger = target?.querySelector<HTMLElement>('[role="combobox"]') ?? target;
+        title.focus();
+    }
+
+    protected measureCalendarSpace(event: Event): void {
+        if (!(event.target instanceof HTMLInputElement)) return;
+        // Optimus places the panel above or below the field. It overlaps the field if neither side fits.
+        const { top, bottom } = event.target.getBoundingClientRect();
+        this.calendarSpace.set(Math.max(top, window.innerHeight - bottom));
+    }
+
+    protected onCustomRangeHide(editor: HTMLElement): void {
+        // A scroll or zoom can dismiss the editor while focus is still inside.
+        if (editor.contains(editor.ownerDocument.activeElement)) this.customRangeTrigger?.focus({ preventScroll: true });
+        this.customRangeTrigger = undefined;
+    }
+
+    private closeCustomRange(popover: Popover): void {
         popover.hide();
-        (target?.querySelector<HTMLElement>('[role="combobox"]') ?? target)?.focus();
+        this.customRangeTrigger?.focus();
     }
 
     protected isPresetActive(value: string) {

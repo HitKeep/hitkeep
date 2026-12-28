@@ -2014,6 +2014,7 @@ type AskAIResponse struct {
 	RunID          string          `json:"run_id"`
 	AnswerMarkdown string          `json:"answer_markdown"`
 	Citations      []AskAICitation `json:"citations"`
+	FailedReads    []AskAICitation `json:"failed_reads,omitempty"`
 	Charts         []AskAIChart    `json:"charts"`
 	Actions        []AskAIAction   `json:"actions"`
 }
@@ -2062,16 +2063,22 @@ type AskAIHistoryEntry struct {
 }
 
 type AskAICitation struct {
-	Label      string `json:"label"`
-	ToolCallID string `json:"tool_call_id"`
+	Label       string `json:"label"`
+	ToolCallID  string `json:"tool_call_id"`
+	ToolName    string `json:"tool_name,omitempty"`
+	From        string `json:"from,omitempty"`
+	To          string `json:"to,omitempty"`
+	CompareFrom string `json:"compare_from,omitempty"`
+	CompareTo   string `json:"compare_to,omitempty"`
 }
 
 type AskAIChart struct {
-	Type   string             `json:"type"`
-	Title  string             `json:"title"`
-	XKey   string             `json:"x_key,omitempty"`
-	Series []AskAIChartSeries `json:"series,omitempty"`
-	Rows   []map[string]any   `json:"rows"`
+	SourceID string             `json:"source_id,omitempty"`
+	Type     string             `json:"type"`
+	Title    string             `json:"title"`
+	XKey     string             `json:"x_key,omitempty"`
+	Series   []AskAIChartSeries `json:"series,omitempty"`
+	Rows     []map[string]any   `json:"rows"`
 }
 
 type AskAIChartSeries struct {

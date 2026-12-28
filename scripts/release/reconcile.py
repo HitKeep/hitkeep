@@ -1,5 +1,6 @@
 """Read local release evidence without executing receiver or publisher actions."""
 import argparse
+from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
@@ -58,6 +59,41 @@ def receiver_attempt(name, dispatch, folder):
     return dict(dispatch, run_attempt=str(attempt))
 
 
+def attempt_jobs(root, run_id, attempt, revision):
+    page = json.loads((root / 'jobs.json').read_text())
+    jobs = {job['name']: job for job in page['jobs']}
+    if (len(jobs) != len(page['jobs']) or len(jobs) != page['total_count']
+            or any(job['run_id'] != run_id or job['run_attempt'] != attempt or job['head_sha'] != revision
+                   for job in jobs.values())):
+        raise ValueError('wrong or incomplete job inventory')
+    return jobs
+
+
+def publisher_jobs(folder, receipt, prior):
+    # The summary's needs can include jobs retained from an earlier attempt.
+    run_id, attempt = receipt['run_id'], receipt['attempt']
+    if prior and (attempt <= prior['attempt'] or receipt['revision'] != prior['revision']):
+        raise ValueError('inconsistent publisher rerun')
+    try:
+        jobs = attempt_jobs(folder / f'publisher-{run_id}-{attempt}', run_id, attempt, receipt['revision'])
+        summary = jobs['summary']
+    except (FileNotFoundError, KeyError) as exc:
+        raise ValueError('need complete publisher job inventories for reruns') from exc
+    if summary['conclusion'] != 'success':
+        raise ValueError('incomplete publisher summary')
+    stamp = datetime.strptime(summary['started_at'], '%Y-%m-%dT%H:%M:%SZ')
+    for name in CHANNELS:
+        result = receipt['results'][name]
+        if name in jobs:
+            if jobs[name]['conclusion'] != result:
+                raise ValueError('publisher job result mismatch')
+        elif result != 'skipped' and (not prior or prior['attempt'] != attempt - 1
+                                      or prior['results'][name] != result
+                                      or prior['receivers'].get(name) != receipt['receivers'].get(name)):
+            raise ValueError('missing evidence for inherited publisher job')
+    return stamp, jobs
+
+
 def read_receiver(name, dispatch, folder, docs, tap, manifest):
     repo, workflow, run_id, attempt = receiver_identity(name, dispatch)
     root = folder / f'{name}-{run_id}-{attempt}'
@@ -72,12 +108,7 @@ def read_receiver(name, dispatch, folder, docs, tap, manifest):
         return 'pending', 'await completion'
     if run['conclusion'] != 'success':
         return 'failed', 'inspect receiver'
-    page = json.loads((root / 'jobs.json').read_text())
-    jobs = {job['name']: job for job in page['jobs']}
-    if (len(jobs) != len(page['jobs']) or len(jobs) != page['total_count']
-            or any(job['run_id'] != run_id or job['run_attempt'] != attempt or job['head_sha'] != run['head_sha']
-                   for job in jobs.values())):
-        raise ValueError('wrong or incomplete job inventory')
+    jobs = attempt_jobs(root, run_id, attempt, run['head_sha'])
 
     def passed(job, allow_skip=False):
         status = jobs[job]['conclusion']
@@ -216,13 +247,24 @@ def reconcile(raw, receipts, evidence, docs=None, tap=None):
     print(f"Producer {PUBLIC}/actions/runs/{manifest['producer_run_id']}/attempts/{manifest['producer_run_attempt']} "
           f"revision {manifest['producer_workflow_sha']}")
     effective = {}
-    previous = (0, 0)
+    receipts = list(receipts)
+    if not receipts:
+        raise ValueError('missing publication receipts')
+    rerun = any(receipt['attempt'] > 1 for receipt in receipts)
+    publishers = {}
+    previous = None
     for receipt in receipts:
         validate_receipt(receipt, manifest, sha256)
         key = receipt['run_id'], receipt['attempt']
-        if key <= previous:
+        # A rerun of an older run can follow a newer manual publication.
+        if rerun:
+            stamp, jobs = publisher_jobs(evidence, receipt, publishers.get(key[0]))
+            publishers[key[0]] = receipt
+        else:
+            stamp, jobs = key, CHANNELS
+        if previous is not None and stamp <= previous:
             raise ValueError('supply distinct publication attempts oldest first')
-        previous = key
+        previous = stamp
         url = f'{PUBLIC}/actions/runs/{key[0]}/attempts/{key[1]}'
         print(f"Publisher {url} revision {receipt['revision']}")
         for name in CHANNELS:
@@ -231,6 +273,9 @@ def reconcile(raw, receipts, evidence, docs=None, tap=None):
             if result == 'skipped':
                 print(f'  {name}: skipped')
                 effective.setdefault(name, ('skipped', 'review prerequisites', url))
+                continue
+            if name not in jobs:
+                print(f'  {name}: inherited')
                 continue
             if result != 'success':
                 state, detail = 'failed', 'inspect publisher'
@@ -272,7 +317,7 @@ def main():
         complete = reconcile(args.candidate.read_bytes(), [json.loads(p.read_text()) for p in args.receipts],
                              args.evidence, args.docs, args.tap)
     except (OSError, KeyError, ValueError, TypeError, AttributeError):
-        parser.error('check candidate identity, required fields and publication attempts in chronological order')
+        parser.error('check candidate identity, required fields, publication order and rerun job inventories')
     return 0 if complete else 1
 
 

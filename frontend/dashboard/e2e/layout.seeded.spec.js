@@ -1,5 +1,5 @@
 const { test, expect } = require("playwright/test");
-const { login, E2E_SHARE_TOKEN } = require("./support/auth");
+const { login, overrideBootstrap, E2E_SHARE_TOKEN } = require("./support/auth");
 const { enableAskAIForBootstrap } = require("./support/ask-ai");
 
 test("system status keeps the refresh controls in view on a narrow phone", async ({ page }) => {
@@ -16,17 +16,6 @@ async function screenshot(page, info, name) {
     await expect(page.locator("main p-skeleton")).toHaveCount(0);
     await page.screenshot({ path, animations: "disabled" });
     await info.attach(name, { path, contentType: "image/png" });
-}
-
-async function overrideBootstrap(page, update) {
-    await page.route("**/api/user/bootstrap", async (route) => {
-        const response = await route.fetch();
-        const data = await response.json();
-        update(data);
-        const headers = response.headers();
-        delete headers["content-length"];
-        await route.fulfill({ status: response.status(), headers, body: JSON.stringify(data) });
-    });
 }
 
 const siteControl = (page) => page.locator('app-site-selector [role="combobox"]');

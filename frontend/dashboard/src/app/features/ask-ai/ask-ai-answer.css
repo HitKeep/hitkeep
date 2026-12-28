@@ -137,6 +137,25 @@
     border-bottom: 0;
 }
 
+.ai-chart-source,
+.ai-read-failures {
+    color: var(--ai-muted);
+    font-size: 0.8rem;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.ai-chart-source {
+    margin: 0 0 0.55rem;
+}
+
+.ai-read-failures {
+    border-inline-start: 2px solid var(--p-orange-500);
+    display: grid;
+    gap: 0.2rem;
+    padding-inline-start: 0.65rem;
+}
+
 .ai-evidence {
     align-items: center;
     color: var(--ai-muted);
@@ -157,9 +176,10 @@
 
 .ai-citation {
     background: var(--ai-subtle);
-    border-radius: 999px;
+    border-radius: 0.4rem;
     color: var(--p-text-color);
-    padding: 0.16rem 0.55rem;
+    overflow-wrap: anywhere;
+    padding: 0.24rem 0.5rem;
 }
 
 .ai-actions {
@@ -169,11 +189,16 @@
 }
 
 .ai-caret {
-    animation: ai-caret-blink 1s step-end infinite;
     background: currentColor;
     display: inline-block;
     height: 1em;
     width: 0.1rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .ai-caret {
+        animation: ai-caret-blink 1s step-end infinite;
+    }
 }
 
 @keyframes ai-caret-blink {

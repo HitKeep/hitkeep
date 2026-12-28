@@ -12,7 +12,7 @@ import (
 func helmTwoPhaseArgs(chart string, imageArgs []string) []string {
 	prefix := []string{
 		"upgrade", "--install", "hitkeep", chart,
-		"--namespace", "smoke", "--create-namespace", "--wait", "--timeout", "5m",
+		"--namespace", "smoke", "--wait", "--timeout", "5m",
 	}
 	prefix = append(prefix, imageArgs...)
 	suffix := []string{
@@ -27,6 +27,55 @@ func helmTwoPhaseArgs(chart string, imageArgs []string) []string {
 		want = append(want, suffix...)
 	}
 	return want
+}
+
+func TestHelmSmokeProtectsNamespaceAndClaimIdentity(t *testing.T) {
+	raw, err := os.ReadFile("../scripts/helm-smoke.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := string(raw)
+	command := strings.Join([]string{
+		"set -eu",
+		"namespace=smoke release=hitkeep pvc=data-hitkeep-0 namespace_uid= claim_identity= port_forward_pid=",
+		"temp_dir=$1",
+		shellFunction(t, script, "create_namespace"),
+		shellFunction(t, script, "check_claim"),
+		shellFunction(t, script, "cleanup"),
+		`kubectl() {
+  case "$*" in
+    "create namespace "* ) echo namespace-a; return "$create_status" ;;
+    "get namespace "* ) echo "$live" ;;
+    *"get pvc "* ) echo "$claim" ;;
+    "delete namespace "* ) echo deleted >> "$1.log" ;;
+    *) exit 20 ;;
+  esac
+}`,
+		`helm() { echo removed >> delete.log; }`,
+		`create_status=1 live=namespace-a
+if create_namespace; then exit 21; fi
+cleanup
+test ! -e delete.log
+create_status=0
+create_namespace
+live=namespace-b
+cleanup
+test ! -e delete.log
+claim=uid-a/volume-a
+check_claim
+check_claim
+for claim in uid-a/volume-b uid-b/volume-a uid-a/ /volume-a; do
+  if check_claim; then exit 22; fi
+done
+live=namespace-a
+cleanup
+test "$(cat delete.log)" = "$(printf 'removed\ndeleted')"`,
+	}, "\n")
+	cmd := exec.Command("bash", "-c", command, "smoke", t.TempDir())
+	cmd.Dir = t.TempDir()
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("smoke ownership checks failed: %v\n%s", err, output)
+	}
 }
 
 func TestHelmSmokeDeployPassesCandidateChartDigestFlags(t *testing.T) {

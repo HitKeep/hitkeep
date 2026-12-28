@@ -355,7 +355,9 @@
             "generating": "Revisando analíticas del sitio...",
             "readingAnalytics": "Leyendo analíticas...",
             "composing": "Redactando la respuesta...",
-            "complete": "Listo."
+            "complete": "Listo.",
+            "readDone": "Lectura completada",
+            "readFailed": "No se pudieron leer estos datos"
         },
         "tools": {
             "searchPerformance": "Rendimiento de búsqueda",
@@ -429,6 +431,7 @@
         },
         "errors": {
             "request": "Ask AI no puede responder ahora.",
+            "queryTooLong": "Acorta la pregunta ({{used}} / {{limit}} bytes).",
             "notConfigured": "Ask AI no está configurado.",
             "budget": "Presupuesto de IA agotado.",
             "action": "No se pudo abrir la acción.",

@@ -121,16 +121,108 @@
     padding-inline: 0;
 }
 
-:host ::ng-deep .range-toolbar__compare-calendar .p-datepicker-panel {
+/* The inline calendar grows after Optimus has positioned the popover. */
+::ng-deep .p-popover.range-toolbar__compare-popover:has(.range-toolbar__compare-calendar) {
+    position: fixed !important;
+    inset-block: 0 !important;
+    block-size: fit-content;
+    margin-block: auto;
+}
+
+::ng-deep .range-toolbar__compare-popover:has(.range-toolbar__compare-calendar)::before,
+::ng-deep .range-toolbar__compare-popover:has(.range-toolbar__compare-calendar)::after {
+    display: none;
+}
+
+::ng-deep .range-toolbar__compare-calendar .p-datepicker-panel {
     width: 100%;
     border: 0;
     box-shadow: none;
     padding: 0.5rem;
 }
 
-:host ::ng-deep .range-toolbar__compare-calendar .p-datepicker-calendar-container,
-:host ::ng-deep .range-toolbar__compare-calendar .p-datepicker-calendar {
+::ng-deep .range-toolbar__compare-calendar .p-datepicker-calendar-container,
+::ng-deep .range-toolbar__compare-calendar .p-datepicker-calendar {
     width: 100%;
+}
+
+/* A scrolling ancestor would dismiss the calendar. Keep its focus ring clear of the viewport edge. */
+::ng-deep .range-toolbar__date-panel {
+    max-block-size: calc(var(--range-calendar-height, 50dvh) - 0.5rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+@media (min-width: 48rem) and (max-height: 60rem) {
+    ::ng-deep .range-toolbar__date-panel:has(> .p-datepicker-time-picker) {
+        display: flex;
+        gap: 0.75rem;
+    }
+
+    ::ng-deep .range-toolbar__date-panel:has(> .p-datepicker-time-picker) > .p-datepicker-calendar-container {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    ::ng-deep .range-toolbar__date-panel > .p-datepicker-calendar-container + .p-datepicker-time-picker {
+        border-block-start: 0;
+        border-inline-start: 1px solid var(--p-datepicker-time-picker-border-color);
+        padding: 0;
+        padding-inline-start: 0.75rem;
+    }
+}
+
+@media (max-width: 22rem) {
+    ::ng-deep .range-toolbar__compare-calendar .p-datepicker-panel {
+        padding-inline: 0.25rem;
+    }
+
+    ::ng-deep .range-toolbar__compare-calendar,
+    ::ng-deep .range-toolbar__date-panel {
+        --p-datepicker-date-padding: 0.125rem;
+    }
+}
+
+@media (max-height: 26rem) {
+    ::ng-deep .p-popover.range-toolbar__compare-popover {
+        margin-block: 0;
+    }
+
+    ::ng-deep .range-toolbar__compare-popover::before,
+    ::ng-deep .range-toolbar__compare-popover::after {
+        display: none;
+    }
+}
+
+@media (max-height: 22rem) {
+    ::ng-deep .p-popover.range-toolbar__date-popover {
+        margin-block: 0;
+    }
+
+    ::ng-deep .range-toolbar__date-popover::before,
+    ::ng-deep .range-toolbar__date-popover::after {
+        display: none;
+    }
+
+    .range-toolbar__date-editor,
+    .range-toolbar__date-fields {
+        gap: 0.5rem;
+    }
+
+    .range-toolbar__date-editor h3 {
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+    }
+
+    .range-toolbar__date-fields > div {
+        display: grid;
+        grid-template-columns: 3rem minmax(0, 1fr);
+        align-items: center;
+    }
+
+    .range-toolbar__date-actions {
+        padding-block-start: 0.5rem;
+    }
 }
 
 @media (max-width: 640px) {

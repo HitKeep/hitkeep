@@ -31,6 +31,11 @@ describe('AskAISession', () => {
         events.next({ type: 'progress', status: 'tool_call_start', tool_name: 'hitkeep_get_breakdown', tool_call_id: 'call-1' } as AskAIStreamEvent);
         expect(session.partialAnswer()).toBe('');
         expect(session.toolProgress()[0]?.labelKey).toBe('askAi.tools.breakdown');
+        const report = { type: 'progress', tool_name: 'hitkeep_get_breakdown' } as const;
+        events.next({ ...report, status: 'tool_call_start', tool_call_id: 'call-2' });
+        events.next({ ...report, status: 'tool_call_failed', tool_call_id: 'call-2' });
+        events.next({ ...report, status: 'tool_call_finish', tool_call_id: 'call-1' });
+        expect(session.toolProgress().map((item) => item.state)).toEqual(['done', 'failed']);
 
         events.next({ type: 'delta', delta_markdown: '/pricing led.' } as AskAIStreamEvent);
         expect(session.partialAnswer()).toBe('/pricing led.');

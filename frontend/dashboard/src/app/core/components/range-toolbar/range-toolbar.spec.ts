@@ -11,6 +11,7 @@ import { DatePicker } from '@openng/optimus-ui/datepicker';
 import { Popover } from '@openng/optimus-ui/popover';
 import { Select } from '@openng/optimus-ui/select';
 import { firstValueFrom } from 'rxjs';
+import { userEvent } from 'vitest/browser';
 
 import { formatCompactComparisonPeriod } from '@core/analytics/comparison-period';
 import { DEFAULT_RANGE_OPTIONS, RangeOption, RangeToolbar } from './range-toolbar';
@@ -536,6 +537,45 @@ describe('RangeToolbar', () => {
         expect(change).not.toHaveBeenCalled();
     });
 
+    it.each(['inside', 'outside'])('preserves keyboard position when scrolling dismisses the range editor with focus %s', async (focus) => {
+        const host = fixture.nativeElement as HTMLElement;
+        host.style.overflow = 'auto';
+        const trigger = host.querySelector<HTMLButtonElement>('button.range-toolbar__custom-button')!;
+        const outside = host.querySelector<HTMLElement>('[role="combobox"]')!;
+        const popover = fixture.debugElement.query(By.directive(Popover)).componentInstance as Popover;
+        const shown = firstValueFrom(popover.onShow);
+        trigger.focus();
+        trigger.click();
+        fixture.detectChanges();
+        await shown;
+        if (focus === 'outside') outside.focus();
+
+        const hidden = firstValueFrom(popover.onHide);
+        host.dispatchEvent(new Event('scroll'));
+        fixture.detectChanges();
+        await hidden;
+        await fixture.whenStable();
+        expect(document.activeElement).toBe(focus === 'inside' ? trigger : outside);
+    });
+
+    it.each(['start', 'end'])('reserves the larger side of the %s field for its calendar', async (field) => {
+        const popover = fixture.debugElement.query(By.directive(Popover)).componentInstance as Popover;
+        const shown = firstValueFrom(popover.onShow);
+        fixture.nativeElement.querySelector('button.range-toolbar__custom-button').click();
+        fixture.detectChanges();
+        await shown;
+
+        const input = document.getElementById('range-custom-' + field)!;
+        const top = field === 'start' ? 16 : window.innerHeight - 96;
+        vi.spyOn(input, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, top, 180, 40));
+        input.focus();
+        fixture.detectChanges();
+
+        const fields = input.closest<HTMLElement>('.range-toolbar__date-fields')!;
+        const expected = field === 'start' ? window.innerHeight - 56 : top;
+        expect(fields.style.getPropertyValue('--range-calendar-height')).toBe(expected + 'px');
+    });
+
     it('leaves the custom editor open when Escape dismisses its calendar', async () => {
         const popover = fixture.debugElement.query(By.directive(Popover)).componentInstance as Popover;
         const shown = firstValueFrom(popover.onShow);
@@ -662,6 +702,66 @@ describe('RangeToolbar', () => {
         await expect.poll(() => document.activeElement?.id).toBe('compare-mode-same_weekday');
         document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         expect(document.activeElement).toBe(trigger);
+    });
+
+    it('keeps comparison actions outside the scrolling calendar and restores focus on Apply', async () => {
+        const dates = [new Date(2026, 5, 13), new Date(2026, 5, 15)];
+        const change = vi.fn();
+        component.comparisonChange.subscribe(change);
+        fixture.componentRef.setInput('showComparison', true);
+        fixture.componentRef.setInput('comparison', { mode: 'custom', customCompareDates: dates });
+        fixture.detectChanges();
+        const trigger = fixture.nativeElement.querySelector('button.range-toolbar__compare-button');
+        trigger.click();
+        fixture.detectChanges();
+        await expect.poll(() => document.activeElement?.id).toBe('compare-mode-custom');
+
+        const calendar = document.querySelector('.range-toolbar__compare-calendar')!;
+        const scroll = calendar.closest('.overflow-y-auto');
+        const buttons = calendar.closest('.range-toolbar__popover')!.querySelectorAll('button');
+        const apply = buttons[buttons.length - 1];
+        await expect.poll(() => calendar.querySelector<HTMLElement>('.p-datepicker-day-selected')?.tabIndex).toBe(0);
+        expect(calendar.querySelectorAll('.p-datepicker-day[tabindex="0"]')).toHaveLength(1);
+        const last = calendar.querySelector<HTMLElement>('td:last-child .p-datepicker-day[tabindex="0"]')!;
+        const first = last.closest('tr')!.nextElementSibling!.querySelector<HTMLElement>('td:first-child .p-datepicker-day')!;
+        last.focus();
+        expect(document.activeElement).toBe(last);
+        await userEvent.keyboard('{ArrowRight}');
+        expect(document.activeElement).toBe(first);
+        await userEvent.keyboard('{ArrowLeft}');
+        expect(document.activeElement).toBe(last);
+        expect(scroll).not.toBeNull();
+        expect(scroll!.contains(apply)).toBe(false);
+        apply.click();
+        expect(change).toHaveBeenCalledExactlyOnceWith({ mode: 'custom', customCompareDates: dates });
+        expect(document.activeElement).toBe(trigger);
+    });
+
+    it.each([
+        { lang: 'en', start: new Date(2026, 0, 31), key: '{PageDown}', february: '2026-1-28', march: '2026-2-7' },
+        { lang: 'de', start: new Date(2028, 2, 31), key: '{PageUp}', february: '2028-1-29', march: '2028-2-7' }
+    ])('keeps the focused day across shorter months and week boundaries in $lang', async ({ lang, start, key, february, march }) => {
+        transloco.setActiveLang(lang);
+        fixture.componentRef.setInput('showComparison', true);
+        fixture.componentRef.setInput('comparison', { mode: 'custom', customCompareDates: [start, start] });
+        fixture.detectChanges();
+        fixture.nativeElement.querySelector('button.range-toolbar__compare-button').click();
+        fixture.detectChanges();
+        await expect.poll(() => document.activeElement?.id).toBe('compare-mode-custom');
+
+        const calendar = document.querySelector('.range-toolbar__compare-calendar')!;
+        const activeDay = () => calendar.querySelector<HTMLElement>('.p-datepicker-day[tabindex="0"]');
+        await expect.poll(() => activeDay()?.tabIndex).toBe(0);
+        activeDay()!.focus();
+        const checkDay = async (press: string, date: string) => {
+            await userEvent.keyboard(press);
+            await expect.poll(() => document.activeElement?.getAttribute('data-date')).toBe(date);
+            expect(activeDay()).toBe(document.activeElement);
+            expect(calendar.querySelectorAll('.p-datepicker-day[tabindex="0"]')).toHaveLength(1);
+        };
+        await checkDay(key, february);
+        await checkDay('{ArrowDown}', march);
+        await checkDay('{ArrowUp}', february);
     });
 
     it.each(['cancel', 'zoom'])('applies the exact dates shown after restoring a custom range (%s)', (action) => {

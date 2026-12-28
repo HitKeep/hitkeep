@@ -188,7 +188,7 @@ export class AskAISession {
             const response = event.response;
             this.progressMessageKey.set('askAi.loading');
             this.partialAnswer.set('');
-            this.finishRunningToolProgress('done');
+            this.toolProgress.update((rows) => rows.map((item) => (item.state === 'running' ? { ...item, state: response.citations.some((citation) => citation.tool_call_id === item.key) ? 'done' : 'failed' } : item)));
             this.response.set(response);
             this.completedTurns.update((turns) => [...turns, { id: response.run_id, user: query, response }].slice(-4));
             this.history.update((history) => [...history, { role: 'user' as const, content: query }, { role: 'assistant' as const, content: response.answer_markdown }].slice(-8));
@@ -196,7 +196,7 @@ export class AskAISession {
     }
 
     private applyToolProgress(event: AskAIStreamEvent): void {
-        if (event.status !== 'tool_call_start' && event.status !== 'tool_call_finish') return;
+        if (event.status !== 'tool_call_start' && event.status !== 'tool_call_finish' && event.status !== 'tool_call_failed') return;
         const toolName = event.tool_name?.trim();
         if (!toolName) return;
         if (event.status === 'tool_call_start') {
@@ -209,19 +209,17 @@ export class AskAISession {
             });
             return;
         }
+        const state = event.status === 'tool_call_failed' ? 'failed' : 'done';
         this.toolProgress.update((progress) => {
             const index = this.findToolProgressIndex(progress, event);
-            if (index === -1) return [...progress, { key: event.tool_call_id?.trim() || `${toolName}:${++this.toolProgressSequence}`, toolName, labelKey: this.toolLabelKey(toolName), state: 'done' }];
-            return progress.map((item, itemIndex) => (itemIndex === index ? { ...item, state: 'done' } : item));
+            if (index === -1) return [...progress, { key: event.tool_call_id?.trim() || `${toolName}:${++this.toolProgressSequence}`, toolName, labelKey: this.toolLabelKey(toolName), state }];
+            return progress.map((item, itemIndex) => (itemIndex === index ? { ...item, state } : item));
         });
     }
 
     private findToolProgressIndex(progress: ToolCallProgress[], event: AskAIStreamEvent): number {
         const toolCallID = event.tool_call_id?.trim();
-        if (toolCallID) {
-            const byID = progress.findIndex((item) => item.key === toolCallID);
-            if (byID !== -1) return byID;
-        }
+        if (toolCallID) return progress.findIndex((item) => item.key === toolCallID);
         const toolName = event.tool_name?.trim();
         if (!toolName) return -1;
         for (let index = progress.length - 1; index >= 0; index--) {

@@ -65,6 +65,7 @@ describe('AskAIControl charts', () => {
                                 answer: 'Answer',
                                 citations: 'Sources',
                                 tools: { siteOverview: 'Site overview' },
+                                progress: { readFailed: 'Read failed' },
                                 actions: 'Actions',
                                 conversation: 'Conversation',
                                 triggerAria: 'Ask AI about this site',
@@ -75,6 +76,7 @@ describe('AskAIControl charts', () => {
                                 promptPlaceholder: 'Ask about this site',
                                 askAction: 'Ask',
                                 loading: 'Working on it...',
+                                errors: { queryTooLong: 'Shorten this question ({{used}} / {{limit}} bytes).' },
                                 mcp: { title: 'Use your own AI agent', description: 'Connect with MCP.', action: 'MCP guide' },
                                 budget: {
                                     trigger: 'Ask AI paused',
@@ -209,6 +211,44 @@ describe('AskAIControl charts', () => {
         expect(navigate).toHaveBeenCalledWith('/admin/team/overview');
     });
 
+    it('keeps a long follow-up scrollable after the composer reaches its height limit', async () => {
+        await fixture.whenStable();
+        const prompt = document.querySelector<HTMLTextAreaElement>('textarea[name="ask-ai-panel-query"]')!;
+        prompt.value = 'Line\n'.repeat(32);
+        prompt.dispatchEvent(new Event('input', { bubbles: true }));
+        fixture.detectChanges();
+
+        expect(prompt.scrollHeight).toBeGreaterThan(prompt.clientHeight);
+        expect(getComputedStyle(prompt).overflowY).toBe('auto');
+    });
+
+    it('keeps an oversized question editable and submits the corrected UTF-8 boundary only once', async () => {
+        const stream = vi.spyOn(TestBed.inject(AskAIService), 'askStream');
+        await fixture.whenStable();
+        const prompt = document.querySelector<HTMLTextAreaElement>('textarea[name="ask-ai-panel-query"]')!;
+        const exact = 'é'.repeat(1000);
+        const type = (value: string) => {
+            prompt.value = value;
+            prompt.dispatchEvent(new Event('input', { bubbles: true }));
+            fixture.detectChanges();
+        };
+
+        type(exact + '!');
+        prompt.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        fixture.detectChanges();
+        expect(stream).not.toHaveBeenCalled();
+        expect(prompt.value).toBe(exact + '!');
+        expect(prompt.getAttribute('aria-invalid')).toBe('true');
+        expect(document.getElementById(prompt.getAttribute('aria-describedby')!)?.textContent).toContain('Shorten this question');
+        expect(document.querySelector<HTMLButtonElement>('.ai-send')?.disabled).toBe(true);
+
+        type(' ' + exact + ' ');
+        expect(prompt.hasAttribute('aria-invalid')).toBe(false);
+        expect(document.querySelector('#ask-ai-question-limit')).toBeNull();
+        component.submit();
+        expect(stream).toHaveBeenCalledExactlyOnceWith('site-1', expect.objectContaining({ query: exact }));
+    });
+
     it('keeps Cloud Free upgrade information visible to team members without offering a guarded action', async () => {
         await fixture.whenStable();
         setCloudTeam('free', 'member');
@@ -303,6 +343,38 @@ describe('AskAIControl charts', () => {
         takeout.download.complete();
 
         expect(component.runningActionKey()).toBe('');
+    });
+
+    it('lets keyboard users focus the conversation scroller without adding a stop to the empty drawer', async () => {
+        await fixture.whenStable();
+        const scroller = document.querySelector<HTMLElement>('.ask-ai-drawer .ai-scroll')!;
+        expect(scroller.getAttribute('role')).toBe('region');
+        expect(scroller.getAttribute('aria-label')).toBe('Conversation');
+        expect(scroller.tabIndex).toBe(0);
+        scroller.focus();
+        expect(document.activeElement).toBe(scroller);
+
+        component.response.set(null);
+        fixture.detectChanges();
+        expect(scroller.querySelector('.ai-empty')).toBeTruthy();
+        expect(scroller.hasAttribute('tabindex')).toBe(false);
+        expect(scroller.hasAttribute('aria-label')).toBe(false);
+        expect(scroller.hasAttribute('role')).toBe(false);
+    });
+
+    it('keeps a failed read separate from the dated source for the chart', async () => {
+        await fixture.whenStable();
+        const answer = responseWithCharts();
+        const read = { tool_name: 'hitkeep_get_site_overview', label: 'Overview', tool_call_id: 'read-1', from: '2026-03-01', to: '2026-03-31' };
+        component.response.set({ ...answer, charts: answer.charts.map((chart) => ({ ...chart, source_id: 'read-1' })), citations: [read], failed_reads: [{ ...read, tool_call_id: 'read-2', from: '2026-02-01', to: '2026-02-28' }] });
+        fixture.detectChanges();
+        const root = document.body;
+        expect(root.querySelectorAll('.ai-citation').length).toBe(1);
+        expect(root.querySelector('.ai-citation')?.textContent).toContain('Mar');
+        expect(root.querySelector('.ai-chart-source')?.textContent).toContain('Mar');
+        const warning = root.querySelector('.ai-read-failures[role="status"]');
+        expect(warning?.textContent).toContain('Read failed');
+        expect(warning?.textContent).toContain('Feb');
     });
 
     it('uses validated source chips without mangling unknown markers or tool identifiers', async () => {

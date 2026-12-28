@@ -72,6 +72,14 @@ python3 scripts/release/reconcile.py \
   evidence/original/publication.json evidence/npm-retry/publication.json
 ```
 
+If any **publisher** attempt is a rerun, export the complete
+`actions/runs/<run>/attempts/<attempt>/jobs` response for every supplied
+publication receipt to `evidence/publisher-<run>-<attempt>/jobs.json`.
+Include prior attempts when a retry reused their results. Order the receipts by
+the start of each summary job. An older run can be retried after a newer manual
+publication. Sorting by run ID can hide that retry. A job carried over from a
+previous attempt leaves the last actual result for that destination in place.
+
 For a receiver rerun, keep its original dispatch receipt intact. Save a complete
 sibling directory with the same destination and run ID and the new attempt
 number. The highest supplied attempt for that run must pass on its own, with

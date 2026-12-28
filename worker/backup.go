@@ -127,6 +127,20 @@ func (w *BackupWorker) Run(ctx context.Context) (err error) {
 		if err := os.MkdirAll(root, 0o750); err != nil {
 			return fmt.Errorf("backup shared database: %w", &backupStageError{"create_directory", err})
 		}
+		// Pruning and default restores order controls by their directory names.
+		// After a clock change, do not publish a backup behind the latest one.
+		controls, readErr := os.ReadDir(filepath.Join(root, "shared"))
+		if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+			return &backupStageError{"read_backup_times", readErr}
+		}
+		for _, entry := range slices.Backward(controls) {
+			if entry.Name() < timestamp {
+				break
+			}
+			if _, parseErr := time.Parse(BackupTimestampLayout, entry.Name()); parseErr == nil && entry.IsDir() {
+				return &backupStageError{"backup_time_not_newer", errors.New("check local clock and backup timestamps")}
+			}
+		}
 		root, err = os.MkdirTemp(root, ".backup-")
 		if err != nil {
 			return &backupStageError{"create_directory", err}

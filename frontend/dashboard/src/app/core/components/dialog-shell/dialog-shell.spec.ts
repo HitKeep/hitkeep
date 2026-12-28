@@ -36,6 +36,21 @@ describe('DialogShell', () => {
         await expect.poll(() => document.activeElement).toBe(buttons[0]);
     });
 
+    it('shows actions when translated labels arrive after the dialog initializes', async () => {
+        fixture.destroy();
+        document.querySelectorAll('.p-dialog-mask, .p-dialog').forEach((element) => element.remove());
+        fixture = TestBed.createComponent(DialogShell);
+        fixture.detectChanges();
+        fixture.componentRef.setInput('secondaryLabel', 'Cancel');
+        fixture.componentRef.setInput('primaryLabel', 'Download');
+        fixture.componentRef.setInput('visible', true);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const buttons = Array.from(document.querySelectorAll('.dialog-shell-footer button'));
+        expect(buttons.map((button) => button.textContent?.trim())).toEqual(['Cancel', 'Download']);
+    });
+
     it('emits secondary, primary, and visible-change events from the shell', async () => {
         const primary = vi.fn();
         const secondary = vi.fn();

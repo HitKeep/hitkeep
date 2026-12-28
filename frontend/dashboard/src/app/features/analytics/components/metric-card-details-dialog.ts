@@ -46,7 +46,8 @@ type BreakdownRow = DimensionPage['items'][number];
                 [totalRecords]="total()"
                 [loading]="page.isLoading()"
                 [defaultSort]="defaultSort()"
-                [selectable]="true"
+                [attr.aria-busy]="page.isLoading()"
+                [selectable]="!page.isLoading()"
                 [rowSelected]="isRowActive"
                 [externalChips]="filterChips()"
                 [externalScopeChips]="scopeChips()"
@@ -74,7 +75,7 @@ type BreakdownRow = DimensionPage['items'][number];
                                 <i [class]="iconClass + ' shrink-0 text-sm text-muted-color'" aria-hidden="true"></i>
                             }
                             <span class="truncate font-medium text-[var(--p-text-color)]" [title]="displayLabel(row.name)">{{ displayLabel(row.name) }}</span>
-                            @if (externalHref(row.name); as href) {
+                            @if (!page.isLoading() && externalHref(row.name); as href) {
                                 <a
                                     class="shrink-0 text-muted-color transition-colors hover:text-[var(--p-primary-color)]"
                                     [href]="href"
@@ -149,7 +150,7 @@ export class MetricCardDetailsDialog {
     protected readonly columns = computed<AppTableColumn<BreakdownRow>[]>(() => {
         const cols: AppTableColumn<BreakdownRow>[] = [{ field: 'name', headerKey: 'common.columns.name', filterable: false, frozen: true }];
         if (this.shareTotal() > 0) {
-            cols.push({ field: 'share', headerKey: 'dashboard.journeys.rate', type: 'number', align: 'end', filterable: false });
+            cols.push({ field: 'share', headerKey: 'dashboard.journeys.rate', type: 'number', align: 'end', filterable: false, exportValue: (row) => String(this.sharePercent(row)) });
         }
         if (!this.sessionPages()) {
             cols.push({ field: 'pageviews', headerKey: 'dashboard.kpis.pageviews', type: 'number', align: 'end', filterable: false });

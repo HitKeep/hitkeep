@@ -31,6 +31,31 @@ import (
 	"hitkeep/testutil/testdb"
 )
 
+func TestAskAIHistoryPreservesUTF8AtByteLimit(t *testing.T) {
+	prefix := strings.Repeat("a", 1199)
+	exact := strings.Repeat("é", 600)
+	payload, err := json.Marshal(api.AskAIRequest{
+		Query: "Follow up",
+		History: []api.AskAIMessage{
+			{Role: "user", Content: exact},
+			{Role: "assistant", Content: prefix + "€ more"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := decodeAskAIRequest(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(payload)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(req.History) != 2 || req.History[0].Content != exact || req.History[1].Content != prefix {
+		t.Fatal("history must retain complete characters within the existing byte limit")
+	}
+	if _, err := json.Marshal(toAIAskHistory(req.History)); err != nil {
+		t.Fatalf("follow-up history cannot be encoded: %v", err)
+	}
+}
+
 func TestAskAIChannelScope(t *testing.T) {
 	filters, err := askAIFilters([]api.AskAIFilter{{Type: "channel", Value: "organic_search"}})
 	if err != nil || len(filters) != 1 || filters[0] != (api.Filter{Type: "channel", Value: "organic_search"}) {

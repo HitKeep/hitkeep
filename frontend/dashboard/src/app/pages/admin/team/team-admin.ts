@@ -5,6 +5,7 @@ import { TranslocoService } from '@jsverse/transloco';
 import { filter, map } from 'rxjs';
 import { TabsModule } from '@openng/optimus-ui/tabs';
 import { TEAM_CAPABILITIES } from '@core/access/capabilities';
+import { injectActiveLang } from '@core/i18n/active-lang';
 import { AccessService } from '@services/access.service';
 import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
 import { TeamService } from '@services/team.service';
@@ -34,7 +35,7 @@ export class TeamAdminPage {
     private readonly bootstrap = inject(DashboardBootstrapService);
     private readonly route = inject(ActivatedRoute);
     private readonly router = inject(Router);
-    private readonly activeLanguage = toSignal(this.transloco.langChanges$, { initialValue: this.transloco.getActiveLang() });
+    private readonly activeLanguage = injectActiveLang();
 
     protected readonly activeTeam = this.teamService.activeTeam;
     protected readonly activeTab = toSignal(

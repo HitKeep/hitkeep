@@ -168,6 +168,15 @@ func TestMCPPublishedSurfaceAudit(t *testing.T) {
 		}
 	}
 
+	visible, err := json.Marshal(findTool(tools.Tools, analyticstools.ToolVisibleTime).OutputSchema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"site_id", "from", "to", "median_visible_ms", "measured_views", "tracked_views"} {
+		if !strings.Contains(string(visible), `"`+field+`"`) {
+			t.Errorf("visible time schema missing %s", field)
+		}
+	}
 	eventTool := findTool(tools.Tools, analyticstools.ToolEventBreakdown)
 	breakdownOutput, err := json.Marshal(findTool(tools.Tools, analyticstools.ToolBreakdown).OutputSchema)
 	if err != nil || !strings.Contains(string(breakdownOutput), "unknown_counterparts") || !strings.Contains(string(breakdownOutput), "share_denominator") {

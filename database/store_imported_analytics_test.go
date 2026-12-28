@@ -453,6 +453,68 @@ func TestSiteOverviewAndDashboardIncludeOnlyCompleteUTCImportDates(t *testing.T)
 	}
 }
 
+func TestImportedEntryAndExitPagesCountSessions(t *testing.T) {
+	t.Parallel()
+	store, userID := setupEventBreakdownStore(t)
+	ctx := t.Context()
+	site, err := store.CreateSite(ctx, userID, "imported-endpoints.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
+	second := first.AddDate(0, 0, 1)
+	if err := store.CreateHit(ctx, &api.Hit{SiteID: site.ID, SessionID: uuid.New(), PageID: uuid.New(), Timestamp: first.AddDate(0, 0, 2), Path: "/many"}); err != nil {
+		t.Fatal(err)
+	}
+	sink, err := NewImportedDataSink(ctx, store, site.ID, uuid.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sink.Abort()
+	for _, row := range []importables.TrafficRow{
+		{Date: first, Visits: 9, Pageviews: 25, SourceFile: "traffic.csv"},
+		{Date: second, Visits: 1, Pageviews: 2, SourceFile: "ga4"},
+	} {
+		if err := sink.PutTraffic(ctx, row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, row := range []importables.DimensionRow{
+		{Date: first, Dimension: "entry_page", Name: "/deep", Entrances: 2, Pageviews: 18, SourceFile: "entry_pages.csv"},
+		{Date: first, Dimension: "entry_page", Name: "/many", Entrances: 7, Pageviews: 7, SourceFile: "entry_pages.csv"},
+		{Date: first, Dimension: "exit_page", Name: "/deep", Exits: 2, Pageviews: 18, SourceFile: "exit_pages.csv"},
+		{Date: first, Dimension: "exit_page", Name: "/many", Exits: 7, Pageviews: 7, SourceFile: "exit_pages.csv"},
+		{Date: first, Dimension: "page", Name: "/deep", Visits: 2, Pageviews: 18, SourceFile: "pages.csv"},
+		{Date: second, Dimension: "entry_page", Name: "/deep", Visits: 1, Pageviews: 2, SourceFile: "ga4"},
+		{Date: second, Dimension: "entry_page", Name: "/unproven", Pageviews: 1, SourceFile: "legacy.csv"},
+	} {
+		if err := sink.PutDimension(ctx, row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := sink.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	params := api.AnalyticsParams{SiteID: site.ID, Start: first, End: first.AddDate(0, 0, 7).Add(-time.Millisecond)}
+	stats := getComparisonDashboardStats(t, ctx, store, params)
+	if !slices.Equal(stats.TopLandingPages, []api.MetricStat{{Name: "/many", Value: 8}, {Name: "/deep", Value: 3}}) ||
+		!slices.Equal(stats.TopExitPages, []api.MetricStat{{Name: "/many", Value: 8}, {Name: "/deep", Value: 2}}) {
+		t.Fatalf("landing = %+v, exit = %+v", stats.TopLandingPages, stats.TopExitPages)
+	}
+	if stats.TotalPageviews != 28 || stats.UniqueSessions != 11 || !containsMetric(stats.TopPages, "/deep", 18) {
+		t.Fatalf("views = %d, sessions = %d, pages = %+v", stats.TotalPageviews, stats.UniqueSessions, stats.TopPages)
+	}
+
+	// A partial first day excludes Plausible but keeps the next full GA4 day.
+	params.Start = first.Add(time.Hour)
+	stats = getComparisonDashboardStats(t, ctx, store, params)
+	if !slices.Equal(stats.TopLandingPages, []api.MetricStat{{Name: "/deep", Value: 1}, {Name: "/many", Value: 1}}) ||
+		!slices.Equal(stats.TopExitPages, []api.MetricStat{{Name: "/many", Value: 1}}) {
+		t.Fatalf("partial day: landing = %+v, exit = %+v", stats.TopLandingPages, stats.TopExitPages)
+	}
+}
+
 func TestImportedSiteStatsIncludeGeoNetworkDimensions(t *testing.T) {
 	t.Parallel()
 	store, userID := setupEventBreakdownStore(t)

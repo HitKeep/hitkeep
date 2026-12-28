@@ -6,12 +6,15 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/google/uuid"
 
+	hitai "hitkeep/ai"
 	"hitkeep/api"
 	"hitkeep/entitlements"
 )
@@ -144,17 +147,21 @@ func TestAskAICloudDailyQuotaSerializesConcurrentTeamRequests(t *testing.T) {
 	cookie := askAISessionCookie(t, userID)
 	block := make(chan struct{})
 	ai.block = block
-	ai.called = make(chan struct{})
+	called := make(chan struct{})
+	ai.called = called
 	firstReq := newAskAIHTTPTestRequest(t, http.MethodPost, "/api/sites/"+siteID.String()+"/ask-ai", cookie, "")
 	firstRec := httptest.NewRecorder()
 	var wg sync.WaitGroup
-	wg.Go(func() { mux.ServeHTTP(firstRec, firstReq) })
+	firstDone := make(chan struct{})
+	wg.Go(func() {
+		defer close(firstDone)
+		mux.ServeHTTP(firstRec, firstReq)
+	})
+	// The fake clears its notification field when it starts generating.
 	select {
-	case <-ai.called:
-	case <-time.After(5 * time.Second):
-		close(block)
-		wg.Wait()
-		t.Fatal("first provider call did not start")
+	case <-called:
+	case <-firstDone:
+		t.Fatalf("request returned HTTP %d before calling the provider", firstRec.Code)
 	}
 	secondReq := newAskAIHTTPTestRequest(t, http.MethodPost, "/api/sites/"+siteID.String()+"/ask-ai", cookie, "")
 	secondRec := httptest.NewRecorder()
@@ -170,9 +177,48 @@ func TestAskAICloudDailyQuotaSerializesConcurrentTeamRequests(t *testing.T) {
 	}
 	close(block)
 	wg.Wait()
+	if ai.calls != 1 {
+		t.Fatalf("provider called %d times for one daily answer", ai.calls)
+	}
 	if firstRec.Code != http.StatusOK || secondRec.Code != http.StatusTooManyRequests {
 		t.Fatalf("parallel results: first=%d second=%d", firstRec.Code, secondRec.Code)
 	}
+}
+
+func TestTeamQuotaWaiterCancelsWithoutReleasingTheActiveRequest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var h handler
+		team := uuid.New()
+		release, err := h.lockTeamQuota(t.Context(), team)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		result := make(chan error, 1)
+		go func() {
+			unlock, err := h.lockTeamQuota(ctx, team)
+			if unlock != nil {
+				unlock()
+			}
+			result <- err
+		}()
+		synctest.Wait()
+		if len(result) != 0 {
+			t.Fatal("second request entered while its team was busy")
+		}
+		cancel()
+		if err := <-result; !errors.Is(err, context.Canceled) {
+			t.Fatalf("waiting request returned %v", err)
+		}
+		if slot := h.quotaSlots[team]; slot == nil || slot.refs != 1 || len(slot.ch) != 1 {
+			t.Fatal("cancelling the waiter disturbed the active request")
+		}
+		release()
+		if len(h.quotaSlots) != 0 {
+			t.Fatal("quota slot leaked after the last request")
+		}
+	})
 }
 
 func TestAskAICloudDailyQuotaIgnoresCancellationBeforeCompletion(t *testing.T) {
@@ -225,5 +271,41 @@ func TestAskAISelfHostedExcludesCloudDailyQuota(t *testing.T) {
 	}
 	if ai.calls != 2 {
 		t.Fatalf("provider calls: got %d, want 2", ai.calls)
+	}
+}
+
+func TestAskAICloudDailyQuotaIgnoresInvalidOutput(t *testing.T) {
+	for _, route := range []string{"/ask-ai", "/ask-ai/events"} {
+		t.Run(route, func(t *testing.T) {
+			cfg := askAITestConfig()
+			cfg.CloudHosted = true
+			mux, store, siteID, userID, ai := setupAskAIHandlerTestEnv(t, cfg, quotaTestProvider("free"))
+			cookie := askAISessionCookie(t, userID)
+			ai.err = hitai.ErrInvalidOutput
+			ai.runIDOnError = uuid.New()
+			req := newAskAIHTTPTestRequest(t, http.MethodPost, "/api/sites/"+siteID.String()+route, cookie, "")
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			if route == "/ask-ai" {
+				if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "invalid response") {
+					t.Fatalf("direct failure: %d %s", rec.Code, rec.Body.String())
+				}
+			} else {
+				body := rec.Body.String()
+				if rec.Code != http.StatusOK || !strings.Contains(body, "event: error") || strings.Contains(body, "event: final") ||
+					!strings.Contains(body, `"status":"invalid_output"`) || !strings.Contains(body, `"message_key":"askAi.errors.request"`) {
+					t.Fatalf("stream failure: %d %s", rec.Code, body)
+				}
+			}
+			audit := requireInstanceAuditEntry(t, store, askAIAuditActionResponded)
+			if audit.Outcome != "failure" || !strings.Contains(audit.Details, "status=invalid_output") {
+				t.Fatalf("expected invalid response audit: %+v", audit)
+			}
+			assertAskAIAuditMetadataRunID(t, requireInstanceAuditMetadataJSON(t, store, askAIAuditActionResponded), ai.runIDOnError)
+			ai.err = nil
+			if got := requestAskAI(t, mux, siteID, cookie, "").Code; got != http.StatusOK {
+				t.Fatalf("invalid answer used the daily allowance: %d", got)
+			}
+		})
 	}
 }

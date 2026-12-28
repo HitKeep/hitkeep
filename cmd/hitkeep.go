@@ -290,7 +290,7 @@ func startLeaderServices(ctx context.Context, conf *config.Config, logger *slog.
 		if err := store.Close(); err != nil {
 			return nil, nil, nil, nil, fmt.Errorf("close database before default tenant split: %w", err)
 		}
-		if err := database.RunDefaultTenantSplit(ctx, conf.DBPath, conf.DataPath,
+		if err := database.RunDefaultTenantSplitWithRecoveryRoot(ctx, conf.DBPath, conf.DataPath, conf.DBRecoveryPath,
 			database.WithLogger(logger),
 			database.WithMemoryLimit(conf.DuckDBMemoryLimit),
 			database.WithThreads(conf.DuckDBThreads),
