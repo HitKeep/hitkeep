@@ -5,7 +5,8 @@ import { Router, provideRouter } from '@angular/router';
 import { TranslocoTestingModule } from '@jsverse/transloco';
 import { ConfirmationService } from '@openng/optimus-ui/api';
 import { Subject, of, throwError } from 'rxjs';
-import { vi } from 'vitest';
+import { onTestFinished, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { ReportDefinition, ReportDefinitionInput, ReportRun, ReportScope, Site, Team, TeamSites } from '@models/analytics.types';
 import { SiteService } from '@features/sites/services/site.service';
 import { DashboardBootstrapService } from '@services/dashboard-bootstrap.service';
@@ -231,6 +232,9 @@ describe('ReportSettings', () => {
     });
 
     it.each(['data-row-key', 'data-report-id'])('centers the visible %s for a linked team report without editing it as a member', async (attribute) => {
+        const { innerWidth, innerHeight } = window;
+        onTestFinished(() => page.viewport(innerWidth, innerHeight));
+        await page.viewport(attribute === 'data-row-key' ? 1280 : 390, 800);
         fixture.destroy();
         await TestBed.inject(Router).navigateByUrl('/?report=report-2');
         TestBed.inject(TeamService).teams.set([{ ...freeTeam, role: 'member' }]);
@@ -243,8 +247,8 @@ describe('ReportSettings', () => {
         // A cached list can show both rows while the server confirms the recipient's access.
         const host = fixture.nativeElement as HTMLElement;
         const target = host.querySelector<HTMLElement>(`[${attribute}="report-2"]`)!;
-        const scroll = vi.fn();
-        Object.assign(target, { getClientRects: () => [target.getBoundingClientRect()], scrollIntoView: scroll });
+        expect(target.getClientRects().length).toBeGreaterThan(0);
+        const scroll = vi.spyOn(target, 'scrollIntoView');
         loaded.next(reports());
         loaded.complete();
         await fixture.whenStable();
@@ -272,7 +276,7 @@ describe('ReportSettings', () => {
         expect(host.querySelector('article[data-report-id="target"]')).toBeNull();
         const linked = host.querySelector('.linked-report') as HTMLElement;
         expect(linked.textContent).toContain('Zulu');
-        expect(linked.querySelector('app-table-row-actions button')).not.toBeNull();
+        expect(document.activeElement).toBe(linked.querySelector('app-table-row-actions button'));
         expect(host.querySelectorAll('tr.app-table__row')).toHaveLength(count);
         expect(document.querySelector('.p-dialog')).toBeNull();
 
