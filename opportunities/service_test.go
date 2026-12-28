@@ -849,6 +849,59 @@ func TestGenerateReturnsRankedActionableOpportunities(t *testing.T) {
 	}
 }
 
+func TestOpportunityRollbackKeepsMeasuredEvidenceAndSkipsRetainedBriefs(t *testing.T) {
+	ctx := t.Context()
+	shared, site, teamID, actorID := setupOpportunityServiceTestStore(t)
+	id := uuid.New()
+	detector := &sequenceDetector{
+		contract: identityDetectorContract("semantic"),
+		outputs: []database.OpportunityInput{
+			identityOpportunity(teamID, site.ID, id, "first.example", 709),
+			identityOpportunity(teamID, site.ID, id, "second.example", 985),
+		},
+	}
+	service := Service{Shared: shared, Catalog: NewDetectorCatalog(detector)}
+	input := GenerateInput{TeamID: teamID, Site: site, Store: shared, ActorID: actorID, ActorType: "user"}
+	if _, _, _, err := service.Generate(ctx, input); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := shared.DB().ExecContext(ctx, `ALTER TABLE opportunities ADD COLUMN observation_json JSON`); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		observation any
+		visible     bool
+	}{
+		{nil, true},
+		{`{"state":"no_signal"}`, false},
+		{`{"state":"incomplete"}`, false},
+		{`{"state":"unknown"}`, false},
+		{`{"state":"observed","from":"2026-12-01T00:00:00Z","to":"2026-12-02T00:00:00Z"}`, true},
+	} {
+		if _, err := shared.DB().ExecContext(ctx, `UPDATE opportunities SET observation_json = ? WHERE id = ?`, tc.observation, id); err != nil {
+			t.Fatal(err)
+		}
+		items, err := shared.ListOpportunities(ctx, site.ID)
+		if err != nil || (len(items) == 1) != tc.visible {
+			t.Fatalf("list for %v: %d items, %v", tc.observation, len(items), err)
+		}
+		preview, err := SelectDigestPreviewForSite(ctx, shared, DigestPreviewForSiteInput{SiteID: site.ID, Frequency: api.ReportFrequencyWeekly})
+		if err != nil || preview.ShouldSend != tc.visible {
+			t.Fatalf("brief for %v: send=%t, %v", tc.observation, preview.ShouldSend, err)
+		}
+	}
+	if _, err := shared.UpdateOpportunityStatus(ctx, site.ID, id, "saved"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, status, err := service.Generate(ctx, input); err == nil || status != "unavailable" || detector.calls != 1 {
+		t.Fatalf("rollback refresh reached detection: status=%q calls=%d err=%v", status, detector.calls, err)
+	}
+	item, err := shared.GetOpportunity(ctx, site.ID, id)
+	if err != nil || item == nil || item.Status != "saved" || item.ImpactValue != "709" {
+		t.Fatalf("rollback changed the saved measurement: %#v, %v", item, err)
+	}
+}
+
 func TestGenerateRegeneratesSavedOpportunityWhenIdentityEvidenceChanges(t *testing.T) {
 	shared, site, teamID, actorID := setupOpportunityServiceTestStore(t)
 	opportunityID := uuid.New()

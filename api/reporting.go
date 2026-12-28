@@ -117,12 +117,13 @@ type CreateReportRequest struct {
 }
 
 type UpdateReportRequest struct {
+	ExpectedUpdatedAt       *time.Time      `json:"expected_updated_at,omitempty"`
 	Name                    *string         `json:"name,omitempty"`
 	Preset                  *ReportPreset   `json:"preset,omitempty"`
 	SiteMode                *ReportSiteMode `json:"site_mode,omitempty"`
-	SiteIDs                 *[]uuid.UUID    `json:"site_ids,omitempty"`
-	RecipientUserIDs        *[]uuid.UUID    `json:"recipient_user_ids,omitempty"`
-	ExternalRecipientEmails *[]string       `json:"external_recipient_emails,omitempty"`
+	SiteIDs                 *[]uuid.UUID    `json:"site_ids,omitzero"`
+	RecipientUserIDs        *[]uuid.UUID    `json:"recipient_user_ids,omitzero"`
+	ExternalRecipientEmails *[]string       `json:"external_recipient_emails,omitzero"`
 	Schedule                *ReportSchedule `json:"schedule,omitempty"`
 	Status                  *ReportStatus   `json:"status,omitempty"`
 }

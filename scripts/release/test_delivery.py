@@ -189,6 +189,14 @@ else:
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual((tracker / 'verified-tracker.tgz').read_bytes(), b'verified payload')
 
+    def test_npm_checkout_is_bounded_before_trusted_publishing(self):
+        job = WORKFLOW.read_text().split('\n  npm:\n', 1)[1].split('\n  images:\n', 1)[0]
+        checkout = job.split('      - uses: actions/checkout@', 1)[1].split('\n      - ', 1)[0]
+        self.assertRegex(checkout, r'(?m)^        timeout-minutes: [1-6]$', 'bound the npm checkout')
+        self.assertIn('ref: ${{ github.sha }}', checkout)
+        self.assertIn('persist-credentials: false', checkout)
+        self.assertNotIn('continue-on-error', job)
+
     def test_receiver_checkouts_leave_time_for_verification_before_dispatch(self):
         source = WORKFLOW.read_text()
         for target in DESTINATIONS:

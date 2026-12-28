@@ -54,7 +54,21 @@ func parseRecoveryFileFlags(fs *flag.FlagSet, args []string) error {
 		fmt.Fprintln(fs.Output(), err)
 		return err
 	}
-	return nil
+	// A quoted empty shell variable must never select the configured
+	// database, latest snapshot, or default tenant. Omitted flags still can.
+	var invalid error
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "db", "data-path", "archive-path", "tenant", "snapshot":
+			if invalid == nil && strings.TrimSpace(f.Value.String()) == "" {
+				invalid = fmt.Errorf("-%s cannot be blank. Omit the flag to use its default", f.Name)
+			}
+		}
+	})
+	if invalid != nil {
+		fmt.Fprintln(fs.Output(), invalid)
+	}
+	return invalid
 }
 
 // confirm reads the operator's answer and reports whether it was "yes".

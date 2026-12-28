@@ -46,6 +46,19 @@ type OpportunityInput struct {
 	GeneratedAt      time.Time
 }
 
+// CheckOpportunityGeneration prevents a rollback from replacing measured evidence
+// while retaining the newer binary's observation window on the same row.
+func (s *Store) CheckOpportunityGeneration(ctx context.Context) error {
+	var measured bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pragma_table_info('opportunities') WHERE name = 'observation_json')`).Scan(&measured); err != nil {
+		return fmt.Errorf("check opportunity schema: %w", err)
+	}
+	if measured {
+		return errors.New("opportunity generation requires a version that supports observations")
+	}
+	return nil
+}
+
 func (s *Store) UpsertOpportunities(ctx context.Context, inputs []OpportunityInput) ([]api.Opportunity, error) {
 	return s.upsertOpportunities(ctx, inputs, nil)
 }
@@ -437,8 +450,13 @@ func (s *Store) ListOpportunities(ctx context.Context, siteID uuid.UUID) ([]api.
 			copy_params_json, impact_value, impact_label_key, confidence, score,
 			score_breakdown_json, status, route_label_key, route_params_json, route_icon, detector_version, evidence_json,
 			cited_evidence_ids_json, CAST(ai_run_id AS VARCHAR), generated_at, created_at, updated_at
-		FROM opportunities
-		WHERE site_id = ?
+		FROM (
+			-- Older inboxes and briefs cannot label retained or incomplete evidence.
+			SELECT * FROM opportunities WHERE site_id = ?
+			UNION ALL BY NAME
+			SELECT NULL::JSON AS observation_json WHERE false
+		) AS inbox
+		WHERE observation_json IS NULL OR json_extract_string(observation_json, 'state') = 'observed'
 		ORDER BY score DESC, updated_at DESC
 	`, siteID)
 	if err != nil {

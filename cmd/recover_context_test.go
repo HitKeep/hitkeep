@@ -377,3 +377,26 @@ func TestRecoveryRejectsUnparsedTargetArgumentsBeforeConfiguration(t *testing.T)
 		})
 	}
 }
+
+func TestRecoveryRejectsBlankOverridesBeforeConfiguration(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing.yaml")
+	for _, args := range [][]string{
+		{"restore-backup", "-from", "backup", "-yes", "-db", ""},
+		{"restore-backup", "-from", "backup", "--data-path="},
+		{"restore-backup", "-from", "backup", "-snapshot", ""},
+		{"restore-database-bundle", "-from", "bundle", "--db", "  "},
+		{"rebuild-default-tenant", "-data-path", "staging", "-data-path="},
+		{"import-archives", "-archive-path", ""},
+		{"import-archives", "-yes", "--tenant="},
+	} {
+		var stdout, stderr bytes.Buffer
+		root := NewRootCommand(slog.New(slog.DiscardHandler))
+		root.SetIn(strings.NewReader(""))
+		root.SetOut(&stdout)
+		root.SetErr(&stderr)
+		err := ExecuteRoot(t.Context(), root, append([]string{"--config", missing, "recover"}, args...))
+		if recoveryExitCode(err) != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "cannot be blank") {
+			t.Errorf("expected a usage error before loading configuration for %q, got %v, %s", args, err, stderr.String())
+		}
+	}
+}

@@ -429,24 +429,53 @@ func stopWithinDeadline(ctx context.Context, logger *slog.Logger, stop func()) {
 	}
 }
 
-// Wait for two idle samples so a message moving from a topic to a channel
-// cannot make us stop its consumer early. Keep the broker available for webhooks.
+type nsqDrainState struct {
+	idle         bool
+	handoffWaits int
+}
+
+func (s *nsqDrainState) sample(stats nsqd.Stats) (pending int64, drained bool) {
+	handoff := false
+	for _, topic := range stats.Topics {
+		pending += topic.Depth
+		for _, ch := range topic.Channels {
+			pending += ch.Depth + int64(ch.InFlightCount+ch.DeferredCount)
+			// The topic pump can hold the last accepted message between
+			// dequeue and delivery to the persistent writer channel.
+			if ch.ChannelName == "db-writer" && ch.ClientCount > 0 && topic.MessageCount > ch.MessageCount {
+				switch topic.TopicName {
+				case "hits", "events", "web_vitals":
+					handoff = true
+				}
+			}
+		}
+	}
+	if pending > 0 {
+		*s = nsqDrainState{}
+		return pending, false
+	}
+	// Counts are lifetime totals. After channel recreation a mismatch can
+	// persist. Allow at most four extra polls per idle stretch, then keep
+	// the usual two idle samples under the original deadline.
+	if handoff && s.handoffWaits < 4 {
+		s.handoffWaits++
+		s.idle = false
+		return 0, false
+	}
+	drained = s.idle
+	s.idle = true
+	return 0, drained
+}
+
 func drainNSQ(ctx context.Context, broker *nsqd.NSQD, logger *slog.Logger) {
 	ticker := time.NewTicker(25 * time.Millisecond)
 	defer ticker.Stop()
-	idle := false
+	var state nsqDrainState
 	for {
-		var pending int64
-		for _, topic := range broker.GetStats("", "", false).Topics {
-			pending += topic.Depth
-			for _, ch := range topic.Channels {
-				pending += ch.Depth + int64(ch.InFlightCount+ch.DeferredCount)
-			}
-		}
-		if pending == 0 && idle {
+		pending, drained := state.sample(broker.GetStats("", "", false))
+		if drained {
 			return
 		}
-		idle = pending == 0
 		select {
 		case <-ctx.Done():
 			logger.Warn("NSQ drain deadline reached", "pending", pending)

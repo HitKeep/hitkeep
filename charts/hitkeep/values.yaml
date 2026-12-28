@@ -1,4 +1,4 @@
-# Default to 1 (single node). Set to 2+ for clustering.
+# Keep one writer. Before stopping or reducing replicas, verify backups and PVC retention.
 replicaCount: 1
 
 nameOverride: ""

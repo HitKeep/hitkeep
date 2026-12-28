@@ -115,26 +115,43 @@ func sendTrafficAlert(ctx context.Context, m *database.TenantStoreManager, mail 
 		return nil
 	}
 	var id uuid.UUID
-	// A moving window is still the same spike until it resolves. Failed deliveries
-	// remain eligible after the usual cooldown.
+	events := map[string]string{"spike": webhooks.EventTrafficSpike, "drop": webhooks.EventTrafficDrop, "outage": webhooks.EventTrackingOutage}
+	// On rollback this worker cannot retry just the missing channel.
+	// Project null outcomes on the original schema without upgrading it.
 	err = control.DB().QueryRowContext(ctx, `
+		WITH history AS (
+			SELECT * FROM site_alert_incidents WHERE site_id=$1 AND kind=$2
+			UNION ALL BY NAME
+			SELECT NULL::VARCHAR AS email_status, NULL::VARCHAR AS webhook_status WHERE false
+		)
 		INSERT INTO site_alert_incidents(site_id,kind,window_start,observed,expected,status,created_at)
-		SELECT ?,?,?,?,?,'pending',?
+		SELECT $1,$2,$3,$4,$5,'pending',$6
 		WHERE NOT EXISTS (
-			SELECT 1 FROM site_alert_incidents
-			WHERE site_id=? AND kind=? AND (created_at>? OR
-				(kind='spike' AND resolved_at IS NULL AND notified_at IS NOT NULL))
+			SELECT 1 FROM history WHERE created_at>$7 OR
+				(kind='spike' AND resolved_at IS NULL AND notified_at IS NOT NULL)
+		) AND NOT EXISTS (
+			SELECT 1 FROM (
+				SELECT * FROM history WHERE resolved_at IS NULL ORDER BY created_at DESC LIMIT 1
+			) previous
+			WHERE notified_at IS NULL AND (
+				email_status IN ('accepted','pending') OR webhook_status IN ('queued','pending')
+				OR (webhook_status IS NULL AND EXISTS (
+					SELECT 1 FROM migrations WHERE migration='2026_12_26_000000_add_traffic_alert_outcomes.sql'
+				) AND EXISTS (
+					SELECT 1 FROM webhook_deliveries d
+					WHERE d.event_id=previous.id AND d.site_id=$1 AND d.event_type=$8
+				))
+			)
 		)
 		ON CONFLICT DO NOTHING RETURNING id`,
 		s.site, warning.Status, warning.Start, warning.Observed, int64(math.Round(warning.Expected)), now,
-		s.site, warning.Status, now.Add(-6*time.Hour)).Scan(&id)
+		now.Add(-6*time.Hour), events[warning.Status]).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	events := map[string]string{"spike": webhooks.EventTrafficSpike, "drop": webhooks.EventTrafficDrop, "outage": webhooks.EventTrackingOutage}
 	var deliveryErr error
 	if rule.Webhook {
 		_, deliveryErr = emitter.Emit(ctx, webhooks.Event{ID: id, SiteID: &s.site, Type: events[warning.Status], Data: webhooks.TrafficData{

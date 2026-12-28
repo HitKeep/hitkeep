@@ -243,6 +243,41 @@ describe('Dashboard', () => {
         ]);
     });
 
+    it('keeps a linked report on the chosen site across switches and history navigation', async () => {
+        const router = TestBed.inject(Router);
+        const sites = TestBed.inject(SiteService);
+        const first = { id: 'site-1', user_id: 'user-1', domain: 'one.example', created_at: '2026-01-01T00:00:00Z' };
+        const second = { ...first, id: 'site-2', domain: 'two.example' };
+        const report = { report: 'true', from: '2026-03-29', to: '2026-03-30', filter: ['country:DE', 'path:/offers'] };
+        const params = () => router.parseUrl(router.url).queryParams;
+        vi.spyOn(TestBed.inject(HitService), 'loadHits').mockImplementation(() => undefined);
+        vi.mocked(TestBed.inject(StatsService).fetchStats).mockReturnValue(of(emptySiteStats({ goals: [{ goal_id: 'goal-1', name: 'Signup', conversions: 4, conversion_rate: 20 }] })));
+
+        await router.navigate([], { queryParams: { ...report, site: first.id } });
+        sites.applySites([second, first]);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(sites.activeSite()?.id).toBe(first.id);
+
+        sites.selectSite(second);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(params()).toEqual({ ...report, site: second.id });
+        expect(component['reportRequest']()?.siteId).toBe(second.id);
+
+        await router.navigate([], { queryParams: { ...report, site: first.id, goal: 'goal-1' } });
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(sites.activeSite()?.id).toBe(first.id);
+        expect(component['trafficGoalIds']()).toEqual(['goal-1']);
+
+        sites.selectSite(second);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(params()).toEqual({ ...report, site: second.id });
+        expect(component['trafficGoalIds']()).toEqual([]);
+    });
+
     it.each(['share', 'embed'])('keeps the conversion links in the read-only %s dashboard', async (mode) => {
         fixture.destroy();
         const router = TestBed.inject(Router);
@@ -257,9 +292,12 @@ describe('Dashboard', () => {
             funnels: [{ id: 'funnel-1', site_id: 'site-1', name: 'Checkout', steps: [], created_at: '2026-01-01T00:00:00Z' }]
         });
         vi.mocked(TestBed.inject(StatsService).fetchStats).mockReturnValue(of(stats));
-        TestBed.inject(SiteService).activeSite.set({ id: 'site-1', user_id: 'user-1', domain: 'example.com', created_at: '2026-01-01T00:00:00Z' });
+        const sites = TestBed.inject(SiteService);
+        sites.applySites([{ id: 'site-1', user_id: 'user-1', domain: 'example.com', created_at: '2026-01-01T00:00:00Z' }]);
+        const select = vi.spyOn(sites, 'selectSite');
         const harness = await RouterTestingHarness.create();
-        const page = await harness.navigateByUrl(`${prefix}/dashboard?range=7d&filter=path:%2Foffers&launch=example&unused=drop`, Dashboard);
+        const page = await harness.navigateByUrl(`${prefix}/dashboard?site=site-1&range=7d&filter=path:%2Foffers&launch=example&unused=drop`, Dashboard);
+        expect(select).not.toHaveBeenCalled();
         const zoom = { from: '2026-10-25T00:30:00.123Z', to: '2026-10-25T01:30:00.123Z' };
         page['reportRange'].zoom(zoom);
         await harness.fixture.whenStable();

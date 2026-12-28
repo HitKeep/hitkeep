@@ -116,6 +116,7 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
+        timeout-minutes: 6
       - uses: $/.github/actions/setup-node-npm
       - name: Publish verified tracker with npm OIDC
         env:

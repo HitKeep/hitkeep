@@ -55,6 +55,9 @@ func (s Service) Generate(ctx context.Context, input GenerateInput) ([]api.Oppor
 			return nil, nil, "access_denied", err
 		}
 	}
+	if err := s.Shared.CheckOpportunityGeneration(ctx); err != nil {
+		return nil, nil, "unavailable", err
+	}
 	input = normalizeGenerateWindow(input)
 	catalog := s.detectorCatalog()
 
