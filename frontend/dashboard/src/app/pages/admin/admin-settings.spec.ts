@@ -66,7 +66,9 @@ interface AdminSettingsTestAccess {
     duckdbMemoryTotalBytes(): number;
     loadSystemDatabase(): void;
     loadSystemIngest(): void;
-    loadSystemBackups(): void;
+    loadSystemBackups(refreshReport?: boolean): void;
+    loadSystemReport(): void;
+    systemReport(): string;
     backupBadge(): { key: string; status: string } | null;
     recentHits(): number | null;
     statusSeverity(status: string): string;
@@ -498,6 +500,37 @@ describe('AdminSettings', () => {
         component.loadSystemBackups();
         httpMock.expectOne('/api/admin/system/backups').flush(null, { status: 503, statusText: 'Unavailable' });
         expect(component.backupBadge()).toBeNull();
+    });
+
+    it('invalidates the copied report as soon as an operator refreshes backups', () => {
+        component.loadSystemReport();
+        httpMock.expectOne('/api/admin/system/report').flush('Previous success');
+        component.loadSystemBackups();
+        httpMock.expectOne('/api/admin/system/backups').flush({ enabled: true, freshness: 'current' });
+        httpMock.expectNone('/api/admin/system/report');
+
+        component.loadSystemBackups(true);
+        expect(component.systemReport()).toBe('');
+        httpMock.expectNone('/api/admin/system/report');
+        httpMock.expectOne('/api/admin/system/backups').flush({ enabled: true, freshness: 'current', last_error: 'export failed' });
+        expect(component.backupBadge()?.status).toBe('failed');
+        httpMock.expectOne('/api/admin/system/report').flush('Latest backup attempt: failed');
+        expect(component.systemReport()).toBe('Latest backup attempt: failed');
+    });
+
+    it('cannot copy an older report after an interrupted or failed backup refresh', () => {
+        component.loadSystemReport();
+        const previous = httpMock.expectOne('/api/admin/system/report');
+        component.loadSystemBackups(true);
+        expect(previous.cancelled).toBe(true);
+        httpMock.expectOne('/api/admin/system/backups').flush(null, { status: 503, statusText: 'Unavailable' });
+        expect(component.systemReport()).toBe('');
+        httpMock.expectNone('/api/admin/system/report');
+
+        component.loadSystemBackups(true);
+        httpMock.expectOne('/api/admin/system/backups').flush({ enabled: true, freshness: 'current' });
+        httpMock.expectOne('/api/admin/system/report').flush(null, { status: 503, statusText: 'Unavailable' });
+        expect(component.systemReport()).toBe('');
     });
 
     it('keeps tiny memory categories proportional and groups the smallest allocations', () => {

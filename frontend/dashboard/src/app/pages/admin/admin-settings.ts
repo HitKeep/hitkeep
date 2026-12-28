@@ -58,7 +58,7 @@ import {
     SystemMailStatus
 } from '@services/admin-system.service';
 import { formatBytes } from '@pages/ai-agents/ai-agents-page.utils';
-import { finalize } from 'rxjs';
+import { finalize, type Subscription } from 'rxjs';
 
 type AdminStatusTab = 'runtime' | 'operations' | 'activation' | 'audit';
 type AdminSettingsTab = 'users' | 'sites' | 'teams';
@@ -200,6 +200,7 @@ export class AdminSettings implements OnInit {
     protected systemMail = signal<SystemMailStatus | null>(null);
     protected systemActivation = signal<SystemActivationResponse | null>(null);
     protected systemReport = signal<string>('');
+    private reportRequest?: Subscription;
 
     protected isLoadingSystem = signal(false);
     protected isLoadingHealth = signal(false);
@@ -750,13 +751,24 @@ export class AdminSettings implements OnInit {
             });
     }
 
-    protected loadSystemBackups() {
+    protected loadSystemBackups(refreshReport = false) {
+        if (refreshReport) {
+            if (this.isLoadingBackups()) return;
+            this.reportRequest?.unsubscribe();
+            this.systemReport.set('');
+        }
         this.isLoadingBackups.set(true);
         this.system
             .getBackups()
-            .pipe(finalize(() => this.isLoadingBackups.set(false)))
+            .pipe(
+                takeUntilDestroyed(this.destroyRef),
+                finalize(() => this.isLoadingBackups.set(false))
+            )
             .subscribe({
-                next: (b) => this.systemBackups.set(b),
+                next: (b) => {
+                    this.systemBackups.set(b);
+                    if (refreshReport) this.loadSystemReport();
+                },
                 error: () => this.systemBackups.set(null)
             });
     }
@@ -941,10 +953,13 @@ export class AdminSettings implements OnInit {
     }
 
     protected loadSystemReport() {
-        this.system.getReport().subscribe({
-            next: (report) => this.systemReport.set(report),
-            error: () => this.systemReport.set('')
-        });
+        this.reportRequest = this.system
+            .getReport()
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+                next: (report) => this.systemReport.set(report),
+                error: () => this.systemReport.set('')
+            });
     }
 
     protected refreshRuntime() {
