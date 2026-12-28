@@ -412,6 +412,23 @@ describe('SiteTrackingSettings', () => {
         expect(internals.serverIngestSnippet()).toContain('$(date -u +%Y-%m-%dT%H:%M:%SZ)');
     });
 
+    it('copies the WordPress instance URL separately from the selected browser tracker host', async () => {
+        const clipboard = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(true);
+        selectCustomDomain();
+        internals.selectInstallMethod('wordpress');
+        await fixture.whenStable();
+
+        const instance = window.location.origin + '/hitkeep';
+        const url = testId('tracking-wordpress-url')!;
+        expect(url.textContent).toBe(instance);
+        url.parentElement!.querySelector('button')!.click();
+        expect(clipboard).toHaveBeenCalledExactlyOnceWith(instance);
+
+        internals.selectInstallMethod('npm');
+        await fixture.whenStable();
+        expect(testId('tracking-npm-init')?.textContent).toContain('https://analytics.example.com');
+    });
+
     it('renders the selected install method and shows advanced options for the browser tracker', () => {
         const method = testId('tracking-install-method')!;
         const group = method.matches('[role="group"]') ? method : method.querySelector('[role="group"]');

@@ -2574,7 +2574,7 @@
                     "registryAction": "Ver no npm"
                 },
                 "wordpress": {
-                    "description": "Instale o plugin HitKeep Analytics no diretório de plugins do WordPress e cole esta URL da instância em Configurações → HitKeep. Sem editar o tema e sem gerenciador de tags.",
+                    "description": "Instale o HitKeep Analytics no WordPress. Em Configurações → HitKeep, escolha sua região na nuvem ou cole esta URL se usar hospedagem própria. Após a conexão, você pode escolher um domínio de rastreamento personalizado.",
                     "urlLabel": "URL da instância do HitKeep",
                     "urlHint": "Não acrescente /hk.js: o plugin adiciona isso automaticamente.",
                     "directoryAction": "Obter o plugin",
