@@ -1419,7 +1419,10 @@
             "completions": "Completions",
             "next": "Next page",
             "rate": "Rate",
-            "exit": "Session ended",
+            "sessionShare": "Session share",
+            "exit": "None recorded",
+            "goalFilter": "Only sessions that reached the goal selected on the dashboard are included.",
+            "funnelFilter": "Only sessions that reached step 1 of the funnel selected on the dashboard are included.",
             "medianTime": "Median duration"
         },
         "alerts": {

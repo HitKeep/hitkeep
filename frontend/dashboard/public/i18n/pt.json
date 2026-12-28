@@ -1419,7 +1419,10 @@
             "completions": "Conclusões",
             "next": "Próxima página",
             "rate": "Taxa",
-            "exit": "Fim da sessão",
+            "sessionShare": "% das sessões",
+            "exit": "Nenhuma registrada",
+            "goalFilter": "Só entram no cálculo as sessões que atingiram a meta selecionada no painel.",
+            "funnelFilter": "Só entram no cálculo as sessões que chegaram à etapa 1 do funil selecionado no painel.",
             "medianTime": "Duração mediana"
         },
         "alerts": {

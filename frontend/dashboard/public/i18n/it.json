@@ -1419,7 +1419,10 @@
             "completions": "Completamenti",
             "next": "Pagina successiva",
             "rate": "Tasso",
-            "exit": "Fine sessione",
+            "sessionShare": "Quota di sessioni",
+            "exit": "Nessuna registrata",
+            "goalFilter": "Sono incluse solo le sessioni che hanno raggiunto l’obiettivo scelto nella dashboard.",
+            "funnelFilter": "Sono incluse solo le sessioni che hanno raggiunto il primo passaggio del funnel scelto nella dashboard.",
             "medianTime": "Durata mediana"
         },
         "alerts": {

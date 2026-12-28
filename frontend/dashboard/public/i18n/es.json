@@ -1419,7 +1419,10 @@
             "completions": "Conversiones",
             "next": "Página siguiente",
             "rate": "Tasa",
-            "exit": "Fin de la sesión",
+            "sessionShare": "% de sesiones",
+            "exit": "Ninguna registrada",
+            "goalFilter": "Solo se incluyen las sesiones que alcanzaron el objetivo seleccionado en el panel.",
+            "funnelFilter": "Solo se incluyen las sesiones que llegaron al paso 1 del embudo seleccionado en el panel.",
             "medianTime": "Duración mediana"
         },
         "alerts": {

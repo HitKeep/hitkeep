@@ -1419,7 +1419,10 @@
             "completions": "Conversions",
             "next": "Page suivante",
             "rate": "Taux",
-            "exit": "Fin de session",
+            "sessionShare": "Part des sessions",
+            "exit": "Aucune enregistrée",
+            "goalFilter": "Seules les sessions qui ont atteint l’objectif choisi dans le tableau de bord sont incluses.",
+            "funnelFilter": "Seules les sessions qui ont atteint la première étape de l’entonnoir choisi dans le tableau de bord sont incluses.",
             "medianTime": "Durée médiane"
         },
         "alerts": {

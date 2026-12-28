@@ -91,7 +91,7 @@ export class EntryJourneysCard {
                   },
             {
                 field: 'conversion_rate',
-                headerKey: 'dashboard.journeys.rate',
+                headerKey: hasGoal ? 'common.kpis.conversionRate' : 'dashboard.journeys.sessionShare',
                 type: 'number',
                 align: 'end',
                 filterable: false,

@@ -1419,7 +1419,10 @@
             "completions": "Voltooide doelen",
             "next": "Volgende pagina",
             "rate": "Percentage",
-            "exit": "Einde sessie",
+            "sessionShare": "Aandeel sessies",
+            "exit": "Geen vastgelegd",
+            "goalFilter": "Alleen sessies die het op het dashboard gekozen doel bereikten, tellen mee.",
+            "funnelFilter": "Alleen sessies die stap 1 van de op het dashboard gekozen funnel bereikten, tellen mee.",
             "medianTime": "Mediane duur"
         },
         "alerts": {

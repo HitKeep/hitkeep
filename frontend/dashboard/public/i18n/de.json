@@ -1419,7 +1419,10 @@
             "completions": "Abschlüsse",
             "next": "Nächste Seite",
             "rate": "Anteil",
-            "exit": "Sitzung beendet",
+            "sessionShare": "Sitzungsanteil",
+            "exit": "Keine erfasst",
+            "goalFilter": "Es zählen nur Sitzungen, die das im Dashboard ausgewählte Ziel erreicht haben.",
+            "funnelFilter": "Es zählen nur Sitzungen, die Schritt 1 des im Dashboard ausgewählten Funnels erreicht haben.",
             "medianTime": "Mediane Dauer"
         },
         "alerts": {
