@@ -97,7 +97,7 @@ interface InspectedPeriod {
             (pointerup)="pointerFocusing = false"
             (pointercancel)="pointerFocusing = false"
             (focus)="!pointerFocusing && inspectionIndex.set(0)"
-            (keydown)="inspectable && onInspectionKey($event)"
+            (keydown)="inspectable ? onInspectionKey($event) : null"
             (blur)="closeInspection()"
         >
             @if (showSkeleton()) {

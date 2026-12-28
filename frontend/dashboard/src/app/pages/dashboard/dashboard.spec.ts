@@ -597,12 +597,16 @@ describe('Dashboard', () => {
         const clear = chart.querySelector<HTMLButtonElement>('[role="group"] button')!;
         expect(clear.textContent).toContain('table.clearFilters');
         clear.focus();
+        for (const key of ['Enter', ' ', 'Tab']) {
+            expect(clear.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))).toBe(true);
+        }
         clear.click();
         await fixture.whenStable();
         expect(router.parseUrl(router.url).queryParams).toEqual(report);
         expect(sites.activeSite()?.id).toBe(report.site);
         expect(document.activeElement).toBe(fixture.nativeElement.querySelector('.hk-chart-heading h3[tabindex="-1"]'));
         expect(chart.querySelector('a')?.getAttribute('href')).toBe('/sites/site-1/settings/tracking');
+        expect(chart.querySelector('a')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))).toBe(true);
         expect(chart.textContent).toContain('dashboard.empty.noTrafficDescription');
     });
 
