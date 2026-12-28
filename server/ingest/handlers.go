@@ -281,6 +281,7 @@ func (h *handler) handleServerPageviewIngestLeader() http.HandlerFunc {
 			w.WriteHeader(http.StatusAccepted)
 			return
 		}
+		hit.Referrer = h.storedReferrer(ingestCtx.site, hit.Referrer)
 		if err := h.publishJSON("hits", queue.NewHitMessage(&hit)); err != nil {
 			shared.InternalError(w, r, "publish_hit", err)
 			return
@@ -533,6 +534,40 @@ func (h *handler) resolveServerIngestContext(w http.ResponseWriter, r *http.Requ
 		userAgent:   userAgent,
 		rawQuery:    rawQuery,
 	}, true
+}
+
+// storedReferrer runs after the original validation and spam checks. Keep the
+// allowed pageview and its source host, but omit excluded same-site paths.
+func (h *handler) storedReferrer(site *api.Site, referrer *string) *string {
+	if referrer == nil || h.ctx.IPFilter == nil {
+		return referrer
+	}
+	// The normal sanitizer also accepts bare hosts. Let the in-memory filter
+	// parse the URL only when this site has applicable path rules.
+	source := *referrer
+	bare := !strings.HasPrefix(source, "/") && !strings.HasPrefix(source, "https://") && !strings.HasPrefix(source, "http://")
+	if bare {
+		source = "//" + source
+	}
+	if !h.ctx.IPFilter.EvaluateTraffic(site.ID, blocking.TrafficExclusionContext{Path: source}).Blocked {
+		return referrer
+	}
+	u, err := url.Parse(source)
+	if err != nil {
+		return referrer
+	}
+	if u.Host == "" {
+		return nil // An origin-relative path has no host to retain.
+	}
+	if normalizeOriginHostname(u.Hostname()) != site.Domain {
+		return referrer
+	}
+	if bare {
+		return &u.Host
+	}
+	u.Path, u.RawPath = "", ""
+	origin := u.String()
+	return &origin
 }
 
 // Wait for broker acceptance before returning HTTP 202.
@@ -828,6 +863,7 @@ func (h *handler) handleIngestLeader(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
+	hit.Referrer = h.storedReferrer(site, hit.Referrer)
 	if err := h.publishJSON("hits", queue.NewHitMessage(&hit)); err != nil {
 		shared.InternalError(w, r, "publish_hit", err)
 		return

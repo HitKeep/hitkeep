@@ -479,6 +479,90 @@ func TestHandleIngestLeaderDropsCountryExclusionBeforePublish(t *testing.T) {
 	}
 }
 
+func TestPageviewPathExclusionsMinimizeOnlyInternalReferrers(t *testing.T) {
+	producer := &capturingProducer{}
+	store, ctx, owner, site, token := setupServerIngestTestEnv(t, auth.SiteOwner, func(ctx *shared.Context) {
+		ctx.Producer = producer
+	})
+	if _, err := store.CreateSiteTrafficExclusion(t.Context(), site, database.TrafficExclusionValues{Type: "path", Path: "/admin"}, owner); err != nil {
+		t.Fatal(err)
+	}
+	ctx.IPFilter = blocking.NewIPFilter(store, testServerIngestLogger())
+	if err := ctx.IPFilter.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	Register(mux, ctx)
+	for _, tc := range []struct {
+		name, referrer, want string
+		server               bool
+		status               int
+	}{
+		{"same host", "https://example.com/admin?sort=asc#list", "https://example.com", false, 200},
+		{"alias", "https://www.example.com/admin//users/../", "https://www.example.com", false, 404},
+		{"scheme relative", "//www.example.com:8080/admin/post", "//www.example.com:8080", false, 200},
+		{"bare host", "example.com:8080/admin/post", "example.com:8080", false, 200},
+		{"relative", "/admin/post", "", false, 200},
+		{"sibling", "https://example.com/administrator?q=1", "https://example.com/administrator", false, 200},
+		{"case sensitive", "https://example.com/Admin/start", "https://example.com/Admin/start", false, 200},
+		{"external", "https://example.com.other.test/admin/post", "https://example.com.other.test/admin/post", false, 200},
+		{"different site", "https://news.example.com/admin", "https://news.example.com/admin", false, 200},
+		{"missing", "", "", false, 200},
+		{"invalid", "https://example.com/%zz", "", false, 200},
+		{"server", "http://example.com/admin/one?q=2", "http://example.com", true, 200},
+		{"server error", "https://WWW.Example.com:8443/admin/one", "https://www.example.com:8443", true, 404},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var req *http.Request
+			if tc.server {
+				body, err := json.Marshal(map[string]any{
+					"url": "https://www.example.com/public", "status_code": tc.status, "referrer": tc.referrer,
+					"timestamp": time.Now().UTC().Format(time.RFC3339), "visitor_ip": "192.0.2.42", "user_agent": "ExampleBrowser",
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				req = httptest.NewRequest(http.MethodPost, "/api/ingest/server/pageview", bytes.NewReader(body))
+				req.Header.Set("X-API-Key", token)
+			} else {
+				payload := map[string]any{"path": "/public", "sc": tc.status, "page_id": uuid.New(), "u_src": "newsletter"}
+				if tc.referrer != "" {
+					payload["referrer"] = tc.referrer
+				}
+				req = newIngestRequest(t, "https://www.example.com", "192.0.2.42:1200", payload)
+			}
+			before := producer.messageCount("hits")
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, req)
+			hits := producer.messagesForTopic("hits")
+			if w.Code != http.StatusAccepted || len(hits) != before+1 {
+				t.Fatalf("allowed destination status %d, published %d hits", w.Code, len(hits)-before)
+			}
+			var hit api.Hit
+			if err := json.Unmarshal(hits[before], &hit); err != nil {
+				t.Fatal(err)
+			}
+			if hit.Path != "/public" || hit.SiteID != site || hit.StatusCode == nil || *hit.StatusCode != tc.status ||
+				stringValue(hit.Referrer) != tc.want || (hit.Referrer == nil) != (tc.want == "") {
+				t.Fatalf("unexpected queued page or referrer: %q %q", hit.Path, stringValue(hit.Referrer))
+			}
+			if !tc.server && stringValue(hit.UTMSource) != "newsletter" {
+				t.Fatal("lost campaign attribution")
+			}
+			if tc.server && tc.status == 404 {
+				if err := store.CreateHit(t.Context(), &hit); err != nil {
+					t.Fatal(err)
+				}
+				params := api.AnalyticsParams{SiteID: site, Start: hit.Timestamp.Add(-time.Minute), End: hit.Timestamp.Add(time.Minute)}
+				report, err := store.GetBrokenLinks(t.Context(), params, api.BrokenLinkFilters{Path: "/public", SourceKind: "internal"}, 10, 0)
+				if err != nil || len(report.Items) != 1 || len(report.Items[0].Sources) != 1 || report.Items[0].Sources[0].Page != "www.example.com:8443" {
+					t.Fatalf("expected an internal host without a source page: %+v, %v", report, err)
+				}
+			}
+		})
+	}
+}
+
 func TestBrowserIngestContextExclusionsDropPageviewsEventsAndWebVitals(t *testing.T) {
 	producer := &capturingProducer{}
 	h, cleanup := setupIngestHandler(t, func(ctx *shared.Context) {
