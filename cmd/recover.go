@@ -367,7 +367,7 @@ func (r recoveryCommand) recoverRestoreDatabaseBundle(args []string) error {
 		}
 	}
 
-	if err := restoreDatabaseRecoveryBundle(*from, *dbPath, manifest, conf.DBRecoveryPath); err != nil {
+	if err := restoreDatabaseRecoveryBundle(*from, *dbPath, manifest, conf.DBRecoveryPath, filepath.Join(conf.DataPath, "recovery")); err != nil {
 		fmt.Fprintf(r.errOut, "Error restoring database recovery bundle: %v\n", err)
 		return recoveryExit(1)
 	}
@@ -657,11 +657,13 @@ func (r recoveryCommand) recoverRestoreBackup(args []string) error {
 		})
 	}
 
-	// A data directory override can move the default recovery directory
-	// while the control file still belongs to the original installation.
+	// The control and tenant files can come from different data roots.
+	// Either can still have a repair from before a custom path was set.
 	recoveryRoots := []string{conf.DBRecoveryPath}
-	if *dataPath != conf.DataPath && conf.DBRecoveryPath == filepath.Join(conf.DataPath, "recovery") {
-		recoveryRoots = append(recoveryRoots, filepath.Join(*dataPath, "recovery"))
+	for _, data := range []string{conf.DataPath, *dataPath} {
+		if dir := filepath.Join(data, "recovery"); !slices.Contains(recoveryRoots, dir) {
+			recoveryRoots = append(recoveryRoots, dir)
+		}
 	}
 	if err := r.restoreSnapshot(*dbPath, *dataPath, *from, snapshotName, s3Conf, recoveryRoots...); err != nil {
 		fmt.Fprintf(r.errOut, "Error %v\n", err)
