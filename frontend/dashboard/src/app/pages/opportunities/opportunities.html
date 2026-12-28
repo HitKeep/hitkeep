@@ -40,7 +40,7 @@
 
         <main class="opportunities-inbox" [attr.aria-label]="'opportunities.inbox.ariaLabel' | transloco">
             <div class="opportunities-inbox__header">
-                <h2>{{ "opportunities.inbox.title" | transloco }} <span class="text-sm font-normal text-muted-color">{{ visibleOpportunityViews().length }}</span></h2>
+                <h2 id="opportunities-inbox-title" tabindex="-1">{{ "opportunities.inbox.title" | transloco }} <span class="text-sm font-normal text-muted-color">{{ visibleOpportunityViews().length }}</span></h2>
                 @if (visibleOpportunityViews().length && !isLoading() && !isGenerating() && errorState() === 'idle') {
                 <app-report-export [compact]="true" [label]="'common.reportExport.filtered' | transloco" (local)="exportOpportunities($event)" />
                 } @if (aiStatus(); as status) { @if (!status.enabled) {

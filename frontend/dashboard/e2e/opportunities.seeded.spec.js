@@ -234,11 +234,15 @@ test("opportunities inbox supports localized read and manage workflow", async ({
     await expect(page.getByText("Top provider: Hetzner Online GmbH").first()).toBeVisible();
     await expect(page.getByText("Top ASN: AS24940 Hetzner Online GmbH").first()).toBeVisible();
 
-    await page.getByRole("button", { name: /mark done/i }).click();
+    await detail.getByRole("button", { name: /mark done/i }).press("Enter");
     await expect(page.locator(".opportunity-detail").getByText("Done", { exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: /dismiss/i }).click();
+    await expect(detail.getByRole("heading", { name: "Pageviews from google / cpc" })).toBeFocused();
+
+    await detail.getByRole("button", { name: /dismiss/i }).press("Enter");
     await expect(page.getByText("No opportunities match this view")).toBeVisible();
+    await expect(detail).toBeHidden();
+    await expect(inbox.getByRole("heading", { name: /Opportunity inbox/ })).toBeFocused();
 });
 
 test("opportunities inbox renders the same keyed recommendation in German", async ({ page }) => {
