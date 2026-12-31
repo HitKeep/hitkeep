@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, linkedSignal, signal } from '@angular/core';
-import { rxResource, takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -9,7 +9,7 @@ import { MessageModule } from '@openng/optimus-ui/message';
 import { SkeletonModule } from '@openng/optimus-ui/skeleton';
 import { TagModule } from '@openng/optimus-ui/tag';
 import { ToggleSwitchModule } from '@openng/optimus-ui/toggleswitch';
-import { filter, finalize, takeUntil } from 'rxjs';
+import { finalize } from 'rxjs';
 import { SettingsCard } from '@features/settings/components/settings-card';
 import { SiteService } from '@features/sites/services/site.service';
 
@@ -83,10 +83,10 @@ export class SiteAlertsSettings {
     protected readonly fields = fields;
     private readonly site = inject(SiteService).activeSite;
     private readonly siteId = computed(() => this.site()?.id);
-    private readonly siteChanges = toObservable(this.siteId);
     private readonly http = inject(HttpClient);
     private readonly destroyRef = inject(DestroyRef);
-    protected readonly saving = signal(false);
+    private readonly pendingSites = signal<string[]>([]);
+    protected readonly saving = computed(() => this.pendingSites().includes(this.siteId() ?? ''));
     private readonly unconfirmed = linkedSignal({ source: this.siteId, computation: (): { field: keyof Rule; value: boolean } | null => null });
     protected readonly settings = rxResource({ params: this.siteId, stream: ({ params }) => this.http.get<Settings>(`/api/sites/${params}/traffic-alerts`) });
 
@@ -99,18 +99,17 @@ export class SiteAlertsSettings {
 
     protected toggle(field: keyof Rule, rule: Rule): void {
         const id = this.siteId();
-        if (!id || this.saving()) return;
+        if (!id || this.saving() || this.settings.isLoading()) return;
         this.unconfirmed.set(null);
-        this.saving.set(true);
+        this.pendingSites.update((sites) => [...sites, id]);
         const url = `/api/sites/${id}/traffic-alerts`;
         const value = !rule[field];
         this.settings.update((current) => (current ? { ...current, rule: { ...rule, [field]: value } } : current));
         this.http
             .patch<Settings>(url, { [field]: value })
             .pipe(
-                takeUntil(this.siteChanges.pipe(filter((siteId) => siteId !== id))),
                 takeUntilDestroyed(this.destroyRef),
-                finalize(() => this.saving.set(false))
+                finalize(() => this.pendingSites.update((sites) => sites.filter((siteId) => siteId !== id)))
             )
             .subscribe({
                 next: (data) => {

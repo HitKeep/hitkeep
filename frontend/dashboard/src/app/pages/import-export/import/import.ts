@@ -305,8 +305,12 @@ export class ImportPage {
     protected readonly manifest = computed(() => this.currentJob()?.manifest ?? null);
     protected readonly importEstimate = computed(() => {
         const manifest = this.manifest();
-        const count = Math.max(0, (manifest?.rows_accepted ?? 0) - (manifest?.overlap?.estimated_skipped_rows ?? 0));
         const locale = localeForLanguage(this.activeLanguage());
+        // One Plausible event can add both dimension and property rows to the skipped count.
+        if (manifest?.provider === 'plausible' && manifest.event_property_coverage?.attributed_rows > 0 && manifest.overlap?.estimated_skipped_events > 0) {
+            return this.transloco.translate('imports.actions.startImport');
+        }
+        const count = Math.max(0, (manifest?.rows_accepted ?? 0) - (manifest?.overlap?.estimated_skipped_rows ?? 0));
         const key = new Intl.PluralRules(locale).select(count) === 'one' ? 'importExport.import.estimateOne' : 'importExport.import.estimate';
         return this.transloco.translate(key, { count: new Intl.NumberFormat(locale).format(count) });
     });

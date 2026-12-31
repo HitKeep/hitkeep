@@ -111,15 +111,48 @@ describe('SiteAlertsSettings', () => {
         expect(page.querySelector('p-message')).toBeNull();
     });
 
-    it('cancels stale responses and keeps the next site editable', async () => {
+    it('retries only the read when both the save and its confirmation failed', async () => {
+        toggle('notify_email').click();
+        http.expectOne({ method: 'PATCH', url }).flush(null, { status: 503, statusText: 'Unavailable' });
+        fixture.detectChanges();
+        http.expectOne({ method: 'GET', url }).flush(null, { status: 503, statusText: 'Unavailable' });
+        await fixture.whenStable();
+        const page: HTMLElement = fixture.nativeElement;
+        page.querySelector('button')!.click();
+        fixture.detectChanges();
+        http.expectNone({ method: 'PATCH', url });
+        http.expectOne({ method: 'GET', url }).flush(data);
+        await fixture.whenStable();
+        expect(toggle('notify_email').checked).toBe(true);
+        expect(page.querySelector('p-message')?.textContent?.trim()).toBe('Could not save.');
+    });
+
+    it('finishes an opt-out without changing the next site or unlocking its pending save', async () => {
         toggle('notify_email').click();
         const pending = http.expectOne({ method: 'PATCH', url });
+        const next = '/api/sites/B/traffic-alerts';
         site.set({ id: 'B' });
         fixture.detectChanges();
-        http.expectOne({ method: 'GET', url: '/api/sites/B/traffic-alerts' }).flush(data);
+        http.expectOne({ method: 'GET', url: next }).flush(data);
         await fixture.whenStable();
-        expect(pending.cancelled).toBe(true);
+        expect(pending.cancelled).toBe(false);
         expect(toggle('notify_email').disabled).toBe(false);
+        toggle('drop_enabled').click();
+        const second = http.expectOne({ method: 'PATCH', url: next });
+        const saved = { ...data, rule: { ...rule, notify_email: false } };
+        pending.flush(saved);
+        await fixture.whenStable();
+        expect(toggle('notify_email').checked).toBe(true);
+        expect(toggle('notify_email').disabled).toBe(true);
+        second.flush({ ...data, rule: { ...rule, drop_enabled: false } });
+        await fixture.whenStable();
+        expect(toggle('drop_enabled').checked).toBe(false);
+        expect(toggle('notify_email').disabled).toBe(false);
+        site.set({ id: 'A' });
+        fixture.detectChanges();
+        http.expectOne({ method: 'GET', url }).flush(saved);
+        await fixture.whenStable();
+        expect(toggle('notify_email').checked).toBe(false);
         expect(fixture.nativeElement.querySelector('p-message')).toBeNull();
     });
 

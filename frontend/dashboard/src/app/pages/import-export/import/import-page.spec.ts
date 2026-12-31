@@ -614,6 +614,33 @@ describe('Import manager', () => {
         expect(button.getAttribute('aria-label')).toBe(label);
     });
 
+    it('keeps Start import enabled when one overlapping Plausible event accounts for three skipped rows', async () => {
+        const provider = 'plausible';
+        const manifest = {
+            provider,
+            rows_accepted: 3,
+            datasets: [
+                { key: 'pages', name: 'Pages', rows_accepted: 2, pageviews: 8 },
+                { ...events, rows_accepted: 1, events: 1 }
+            ],
+            event_property_coverage: { attributed_rows: 1, attributed_property_keys: ['path'] },
+            overlap: { native_event_keys: 1, estimated_skipped_events: 1, estimated_skipped_rows: 3 }
+        };
+        fixture.componentInstance['requestedJob'] = job.id;
+        TestBed.tick();
+        http.expectOne(base + '/importers').flush([{ key: provider, name: 'Plausible', accepted_extensions: ['.csv'], capabilities: [] }]);
+        http.expectOne(base + '/imports').flush({ imports: [{ ...job, provider, rows_scanned: 3, manifest }] });
+        for (const language of ['en', 'de'] as const) {
+            TestBed.inject(TranslocoService).setActiveLang(language);
+            await fixture.whenStable();
+            const button = page.querySelector<HTMLButtonElement>('p-button[icon="pi pi-play"] button')!;
+            const label = langs[language].imports.actions.startImport;
+            expect(button.textContent?.trim()).toBe(label);
+            expect(button.getAttribute('aria-label')).toBe(label);
+            expect(button.disabled).toBe(false);
+        }
+    });
+
     it('localizes reviewed Plausible counts and preserves source days when switching languages', async () => {
         const provider = 'plausible';
         const datasets = [visitors, { ...visitors, key: 'pages', name: 'Pages', rows_accepted: 12344, pageviews: 12344 }];
