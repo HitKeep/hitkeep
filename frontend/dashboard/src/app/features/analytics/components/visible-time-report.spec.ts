@@ -29,7 +29,7 @@ describe('VisibleTimeReport', () => {
                     langs: {
                         en: {
                             dashboard: { visibleTime: { missing: 'No sample', empty: 'No matching pageviews', unavailable: 'Report unavailable', forbidden: 'Access denied' } },
-                            common: { loadingSiteData: 'Loading', retry: 'Try again' }
+                            common: { loadingSiteData: 'Loading', actions: { retry: 'Try again' } }
                         }
                     },
                     translocoConfig: { availableLangs: ['en'], defaultLang: 'en' },
@@ -120,6 +120,7 @@ describe('VisibleTimeReport', () => {
         latest.flush('', { status: 500, statusText: 'Server error' });
         await fixture.whenStable();
         expect(fixture.nativeElement.textContent).toContain('Report unavailable');
+        expect(fixture.nativeElement.querySelector('button').textContent).toContain('Try again');
         fixture.nativeElement.querySelector('button').click();
         fixture.detectChanges();
         const retry = http.expectOne((req) => req.url === '/api/sites/site-2/visible-time');

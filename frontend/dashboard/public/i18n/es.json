@@ -187,7 +187,7 @@
         "googleSearchConsoleAria": "Abrir Search Console",
         "webVitals": "Web Vitals",
         "webVitalsAria": "Abrir analítica de Web Vitals",
-        "qrCodes": "QR codes",
+        "qrCodes": "Códigos QR",
         "brokenLinks": "Enlaces rotos"
     },
     "overview": {
@@ -1748,6 +1748,7 @@
             "title": "Construye tu enlace",
             "siteSelectLabel": "Rellenar desde un sitio",
             "siteSelectPlaceholder": "Seleccionar un sitio…",
+            "siteSelectHint": "Al seleccionar un sitio, la URL de destino se sustituye por la de su página de inicio.",
             "websiteUrlLabel": "URL del sitio web",
             "websiteUrlHint": "La URL completa que deseas rastrear, incluyendo https://.",
             "sourceLabel": "Fuente de campaña",

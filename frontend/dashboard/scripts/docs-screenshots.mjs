@@ -1048,7 +1048,27 @@ async function captureOAuthScreenshots(page, record, attempt) {
 }
 
 async function captureQRScreenshots(page, record, attempt) {
-    await attempt("qr-campaigns-list", () => captureRoute(page, record, "qr-campaigns-list", "/utm/qr-codes"));
+    // Supply example URLs before rendering so the QR artwork and the displayed links agree.
+    const site = await selectSiteByDomain(page);
+    const path = `/api/sites/${site.id}/qr-codes`;
+    const codes = await screenshotData(page, path);
+    for (const code of codes) {
+        code.redirect_url = `https://analytics.example.com/q/${code.utm_content}`;
+        // The seed's one-pixel test asset would render as a solid red square.
+        if (code.utm_content === "booth-poster") code.has_asset = false;
+    }
+    const pattern = `**${path}`;
+    const handler = (route) => (route.request().method() === "GET" ? route.fulfill({ json: codes }) : route.continue());
+    await page.route(pattern, handler);
+    try {
+        await attempt("qr-campaigns-list", async () => {
+            await nav(page, "/utm/qr-codes");
+            await page.getByText("https://analytics.example.com/q/booth-poster", { exact: true }).waitFor({ state: "visible" });
+            record("qr-campaigns-list", await shoot(page, "qr-campaigns-list"));
+        });
+    } finally {
+        await page.unroute(pattern, handler);
+    }
     await attempt("qr-campaigns-analytics", async () => {
         await page.getByRole("link", { name: "Conference booth poster", exact: true }).click();
         await page.getByRole("heading", { name: "QR opens", exact: true }).waitFor({ state: "visible" });
@@ -1068,6 +1088,11 @@ async function captureQRScreenshots(page, record, attempt) {
             .filter({ hasText: /^Edit$/ })
             .click();
         await page.waitForTimeout(FORM_SETTLE);
+        const preview = page.locator(".qr-codes-editor-preview");
+        await preview.locator("code").first().waitFor({ state: "visible" });
+        if ((await preview.locator("code").first().innerText()) !== "https://analytics.example.com/q/booth-poster" || (await page.getByText("utmBuilder.form.siteSelectHint").count())) {
+            throw new Error("QR editor is missing its demo redirect or localized site hint");
+        }
         record("qr-campaigns-editor", await shoot(page, "qr-campaigns-editor"));
         await page.keyboard.press("Escape");
     });
