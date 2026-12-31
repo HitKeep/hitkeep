@@ -1748,6 +1748,7 @@
             "title": "Build your link",
             "siteSelectLabel": "Pre-fill from site",
             "siteSelectPlaceholder": "Select a site…",
+            "siteSelectHint": "Selecting a site replaces the destination URL with its homepage.",
             "websiteUrlLabel": "Website URL",
             "websiteUrlHint": "The full URL you want to track, including https://.",
             "sourceLabel": "Campaign source",

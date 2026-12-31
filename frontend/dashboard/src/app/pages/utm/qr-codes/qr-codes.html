@@ -395,7 +395,7 @@
                     @if (link.url) {
                     <input pInputText readonly [value]="link.url" class="w-full qr-codes-share-url-input" [attr.aria-label]="'qrCodes.share.url' | transloco" />
                     } @else {
-                    <span class="text-sm text-[var(--p-text-muted-color)]">{{ "qrCodes.share.urlUnavailable" | transloco }}</span>
+                    <span class="whitespace-normal text-sm text-[var(--p-text-muted-color)]">{{ "qrCodes.share.urlUnavailable" | transloco }}</span>
                     }
                 </ng-template>
             </app-table>
