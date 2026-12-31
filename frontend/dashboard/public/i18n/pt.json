@@ -1749,6 +1749,7 @@
             "title": "Construa seu link",
             "siteSelectLabel": "Preencher a partir do site",
             "siteSelectPlaceholder": "Selecione um site…",
+            "siteSelectHint": "Ao selecionar um site, o URL de destino é substituído pelo da página inicial.",
             "websiteUrlLabel": "URL do site",
             "websiteUrlHint": "O URL completo que você deseja rastrear, incluindo https://.",
             "sourceLabel": "Origem da campanha",

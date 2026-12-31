@@ -187,7 +187,7 @@
         "googleSearchConsoleAria": "Search Console openen",
         "webVitals": "Web Vitals",
         "webVitalsAria": "Web Vitals-analyse openen",
-        "qrCodes": "QR codes",
+        "qrCodes": "QR-codes",
         "brokenLinks": "Kapotte links"
     },
     "overview": {
@@ -1031,9 +1031,9 @@
             "retry": "Opnieuw proberen",
             "save": "Opslaan",
             "more": "Meer acties",
-            "edit": "Edit",
+            "edit": "Bewerken",
             "delete": "Verwijderen",
-            "archive": "Archive",
+            "archive": "Archiveren",
             "remove": "Verwijderen",
             "otherFormats": "Andere formaten",
             "exportTsv": "TSV exporteren"
@@ -1749,6 +1749,7 @@
             "title": "Bouw je link",
             "siteSelectLabel": "Vooraf invullen vanaf de locatie",
             "siteSelectPlaceholder": "Selecteer een site…",
+            "siteSelectHint": "Als je een site kiest, vervangt de URL van de homepage de huidige bestemmings-URL.",
             "websiteUrlLabel": "WebsiteURL",
             "websiteUrlHint": "De volledigeURLdie je wilt volgen, inclusiefURL",
             "sourceLabel": "Campagnebron",

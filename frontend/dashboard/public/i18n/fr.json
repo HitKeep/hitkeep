@@ -187,7 +187,7 @@
         "googleSearchConsoleAria": "Ouvrir Search Console",
         "webVitals": "Web Vitals",
         "webVitalsAria": "Ouvrir les analyses Web Vitals",
-        "qrCodes": "QR codes",
+        "qrCodes": "Codes QR",
         "brokenLinks": "Liens brisés"
     },
     "overview": {
@@ -1031,9 +1031,9 @@
             "retry": "Réessayer",
             "save": "Enregistrer",
             "more": "Plus d'actions",
-            "edit": "Edit",
+            "edit": "Modifier",
             "delete": "Supprimer",
-            "archive": "Archive",
+            "archive": "Archiver",
             "remove": "Supprimer",
             "otherFormats": "Autres formats",
             "exportTsv": "Exporter en TSV"
@@ -1749,6 +1749,7 @@
             "title": "Créer votre lien",
             "siteSelectLabel": "Pré-remplir depuis un site",
             "siteSelectPlaceholder": "Sélectionner un site…",
+            "siteSelectHint": "Sélectionner un site remplace l’URL de destination par celle de sa page d’accueil.",
             "websiteUrlLabel": "URL du site web",
             "websiteUrlHint": "L'URL complète à suivre, avec https://.",
             "sourceLabel": "Source de campagne",

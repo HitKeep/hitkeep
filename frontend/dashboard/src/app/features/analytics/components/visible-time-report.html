@@ -9,7 +9,7 @@
         <p role="alert">{{ 'dashboard.visibleTime.forbidden' | transloco }}</p>
         } @else if (report.error()) {
         <p role="alert">{{ 'dashboard.visibleTime.unavailable' | transloco }}</p>
-        <p-button [label]="'common.retry' | transloco" [outlined]="true" size="small" (onClick)="report.reload()" />
+        <p-button [label]="'common.actions.retry' | transloco" [outlined]="true" size="small" (onClick)="report.reload()" />
         } @else if (report.hasValue()) { @let pages = report.value(); @if (pages.length) {
         <table class="w-full tabular-nums">
             <thead>
