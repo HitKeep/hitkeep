@@ -462,8 +462,7 @@ export class SeriesChart {
         const range = this.keyboardRange();
         if (!range) return '';
         this.activeLanguage();
-        const utc = !this.isShortRange() && Date.parse(this.data()[0].time) % 86_400_000 === 0;
-        return formatCompactComparisonPeriod(range, this.localeService.getLocale(), utc ? 'UTC' : undefined);
+        return formatCompactComparisonPeriod(range, this.localeService.getLocale(), bucketTimeZone(this.data()));
     });
     private readonly subject = inject(ReportSubjectService);
     protected readonly reportRange = inject(ReportRangePreferencesService);
@@ -488,7 +487,7 @@ export class SeriesChart {
             if (!chart || chart.isDisposed() || !this.canZoom()) return;
             const data = this.data();
             const period = this.currentPeriod()!;
-            const utcBuckets = !this.isShortRange() && Date.parse(data[0].time) % 86_400_000 === 0;
+            const timeZone = bucketTimeZone(data);
             this.subject.subject();
             this.chartFrameOptions();
             const brush = chartZoomBrush(this.prefs.isDarkMode());
@@ -523,7 +522,7 @@ export class SeriesChart {
                         ? {
                               center: (area.range[0] + area.range[1]) / 2,
                               width: dom.clientWidth,
-                              label: formatCompactComparisonPeriod(range, this.localeService.getLocale(), utcBuckets ? 'UTC' : undefined)
+                              label: formatCompactComparisonPeriod(range, this.localeService.getLocale(), timeZone)
                           }
                         : null
                 );
@@ -867,7 +866,7 @@ export class SeriesChart {
      */
     private bucketLabelFormatter(points: SeriesChartPoint[]): Intl.DateTimeFormat {
         const options: Intl.DateTimeFormatOptions = this.isShortRange() ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric' };
-        if (points[0]?.time.length === 10) options.timeZone = 'UTC';
+        options.timeZone = bucketTimeZone(points);
         return new Intl.DateTimeFormat(this.localeService.getLocale(), options);
     }
 }
@@ -876,6 +875,11 @@ function pointValue(value: number | string | null | undefined): number | null {
     if (value == null || (typeof value === 'string' && !value.trim())) return null;
     const numeric = Number(value);
     return Number.isFinite(numeric) ? numeric : null;
+}
+
+// Calendar dates stay fixed. Timestamped buckets use the viewer's time zone, even at UTC midnight.
+function bucketTimeZone(points: readonly SeriesChartPoint[]): 'UTC' | undefined {
+    return points[0]?.time.length === 10 ? 'UTC' : undefined;
 }
 
 // UTC month buckets are consecutive calendar months and can differ in elapsed days.

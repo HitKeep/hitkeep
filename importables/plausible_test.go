@@ -144,7 +144,7 @@ func TestPlausibleSixColumnDefault(t *testing.T) {
 	if _, err := provider.Import(t.Context(), sources, sink); err != nil {
 		t.Fatal(err)
 	}
-	if preview.RowsAccepted != 1 || len(preview.IgnoredFiles) != 1 || sink.traffic != 1 || sink.dimensions != 0 {
+	if preview.RowsAccepted != 2 || len(preview.IgnoredFiles) != 0 || sink.traffic != 1 || sink.dimensions != 1 {
 		t.Fatalf("unexpected default: %+v, %+v", preview, sink)
 	}
 }

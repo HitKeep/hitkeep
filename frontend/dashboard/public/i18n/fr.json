@@ -651,6 +651,7 @@
             "guidance": "Vérifiez les dates, la couverture et les chevauchements avant l’import.",
             "stay": "Gardez cette page ouverte jusqu’à la fin de l’envoi.",
             "estimate": "Importer environ {{count}} lignes",
+            "estimateOne": "Importer environ {{count}} ligne",
             "remove": "Supprimer cet import ?",
             "removeWarning": "Cet import sera supprimé définitivement. Les autres imports et le trafic natif seront conservés."
         },

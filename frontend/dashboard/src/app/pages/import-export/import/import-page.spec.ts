@@ -594,6 +594,71 @@ describe('Import manager', () => {
         http.expectNone((request) => request.method === 'DELETE');
     });
 
+    it.each([
+        { provider: 'plausible', accepted: 1, skipped: 0, lang: 'en', label: 'Import about 1 row' },
+        { provider: 'simpleanalytics', accepted: 2, skipped: 1, lang: 'es', label: 'Importar aprox. 1 fila' },
+        { provider: 'plausible', accepted: 1, skipped: 1, lang: 'en', label: 'Import about 0 rows' },
+        { provider: 'simpleanalytics', accepted: 1, skipped: 1, lang: 'fr', label: 'Importer environ 0 ligne' },
+        { provider: 'plausible', accepted: 12346, skipped: 1, lang: 'de', label: 'Etwa 12.345 Zeilen importieren' }
+    ])('labels the $provider start action in $lang as "$label"', async ({ provider, accepted, skipped, lang, label }) => {
+        const manifest = { provider, rows_accepted: accepted, overlap: { estimated_skipped_rows: skipped } };
+        fixture.componentInstance['requestedJob'] = job.id;
+        TestBed.tick();
+        http.expectOne(base + '/importers').flush([{ key: provider, name: provider, accepted_extensions: ['.csv'], capabilities: [] }]);
+        http.expectOne(base + '/imports').flush({ imports: [{ ...job, provider, manifest }] });
+        await fixture.whenStable();
+        TestBed.inject(TranslocoService).setActiveLang(lang);
+        await fixture.whenStable();
+        const button = page.querySelector('p-button[icon="pi pi-play"] button')!;
+        expect(button.textContent?.trim()).toBe(label);
+        expect(button.getAttribute('aria-label')).toBe(label);
+    });
+
+    it('keeps Start import enabled when one overlapping Plausible event accounts for three skipped rows', async () => {
+        const provider = 'plausible';
+        const manifest = {
+            provider,
+            rows_accepted: 3,
+            datasets: [
+                { key: 'pages', name: 'Pages', rows_accepted: 2, pageviews: 8 },
+                { ...events, rows_accepted: 1, events: 1 }
+            ],
+            event_property_coverage: { attributed_rows: 1, attributed_property_keys: ['path'] },
+            overlap: { native_event_keys: 1, estimated_skipped_events: 1, estimated_skipped_rows: 3 }
+        };
+        fixture.componentInstance['requestedJob'] = job.id;
+        TestBed.tick();
+        http.expectOne(base + '/importers').flush([{ key: provider, name: 'Plausible', accepted_extensions: ['.csv'], capabilities: [] }]);
+        http.expectOne(base + '/imports').flush({ imports: [{ ...job, provider, rows_scanned: 3, manifest }] });
+        for (const language of ['en', 'de'] as const) {
+            TestBed.inject(TranslocoService).setActiveLang(language);
+            await fixture.whenStable();
+            const button = page.querySelector<HTMLButtonElement>('p-button[icon="pi pi-play"] button')!;
+            const label = langs[language].imports.actions.startImport;
+            expect(button.textContent?.trim()).toBe(label);
+            expect(button.getAttribute('aria-label')).toBe(label);
+            expect(button.disabled).toBe(false);
+        }
+    });
+
+    it('localizes reviewed Plausible counts and preserves source days when switching languages', async () => {
+        const provider = 'plausible';
+        const datasets = [visitors, { ...visitors, key: 'pages', name: 'Pages', rows_accepted: 12344, pageviews: 12344 }];
+        const manifest = { provider, datasets, files: ['visitors.csv', 'pages.csv'], rows_accepted: 12345, warnings: [], date_start: '2026-04-01T00:00:00Z', date_end: '2026-04-02T00:00:00Z' };
+        fixture.componentInstance['requestedJob'] = job.id;
+        TestBed.tick();
+        http.expectOne(base + '/importers').flush([{ key: provider, name: 'Plausible', accepted_extensions: ['.csv'], capabilities: [] }]);
+        http.expectOne(base + '/imports').flush({ imports: [{ ...job, provider, manifest }] });
+        const transloco = TestBed.inject(TranslocoService);
+        for (const language of DASHBOARD_LANGUAGE_CODES) {
+            transloco.setActiveLang(language);
+            await fixture.whenStable();
+            expect(page.querySelector('.imports-metric strong')?.textContent?.trim()).toBe(new Intl.NumberFormat(DASHBOARD_LOCALE_MAPPING[language]).format(manifest.rows_accepted));
+            const dates = new Intl.DateTimeFormat(DASHBOARD_LOCALE_MAPPING[language], { dateStyle: 'medium', timeZone: 'UTC' });
+            expect(page.textContent).toContain(dates.format(Date.UTC(2026, 3, 1)) + ' - ' + dates.format(Date.UTC(2026, 3, 2)));
+        }
+    });
+
     async function sendChunk() {
         const text = JSON.stringify(snapshot);
         const pending = fixture.componentInstance['uploadAndValidate']({ files: [file(text)] });
@@ -633,6 +698,57 @@ describe('Import manager', () => {
         TestBed.tick();
         return http.expectOne(base + '/imports');
     }
+
+    it('keeps an Activity link when history fails before importers load', async () => {
+        fixture.componentInstance['requestedJob'] = job.id;
+        TestBed.tick();
+        http.expectOne(base + '/imports').flush(null, { status: 503, statusText: 'Unavailable' });
+        http.expectOne(base + '/importers').flush([ga4]);
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.errors.loadHistory);
+        refreshHistory().flush({ imports: [job] });
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.actions.startImport);
+        http.expectNone(() => true);
+    });
+
+    const retryImporters = () => page.querySelector<HTMLButtonElement>('[data-testid="imports-retry-providers"] button');
+
+    it('retries only the failed importer lookup and restores the authorized Activity review', async () => {
+        fixture.componentInstance['requestedJob'] = job.id;
+        TestBed.tick();
+        http.expectOne(base + '/importers').flush(null, { status: 503, statusText: 'Unavailable' });
+        http.expectOne(base + '/imports').flush({ imports: [job] });
+        TestBed.inject(TranslocoService).setActiveLang('de');
+        await fixture.whenStable();
+        expect(page.textContent).toContain(de.imports.errors.loadImporters);
+        expect(page.textContent).not.toContain(de.imports.providers.empty);
+        expect(retryImporters()?.textContent).toContain(de.common.actions.retry);
+        retryImporters()!.click();
+        http.expectOne({ method: 'GET', url: base + '/importers' }).flush([ga4]);
+        await fixture.whenStable();
+        expect(page.textContent).toContain(de.imports.actions.startImport);
+        expect(retryImporters()).toBeNull();
+        http.expectNone(() => true);
+    });
+
+    it('cancels a provider retry on site change and distinguishes a successful empty result', async () => {
+        TestBed.tick();
+        http.expectOne(base + '/imports').flush({ imports: [] });
+        http.expectOne(base + '/importers').flush(null, { status: 503, statusText: 'Unavailable' });
+        await fixture.whenStable();
+        retryImporters()!.click();
+        const pending = http.expectOne(base + '/importers');
+        sites.activeSite.set({ ...site, id: 'b' });
+        TestBed.tick();
+        expect(pending.cancelled).toBe(true);
+        http.expectOne('/api/sites/b/importers').flush([]);
+        http.expectOne('/api/sites/b/imports').flush({ imports: [] });
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.providers.empty);
+        expect(page.textContent).not.toContain(en.imports.errors.loadImporters);
+        expect(retryImporters()).toBeNull();
+    });
 
     it('reconciles an expired validation on Refresh and offers a new upload', async () => {
         await reviewGa4();
@@ -690,6 +806,25 @@ describe('Import manager', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it('clears a lost start error when history confirms the file import completed', async () => {
+        fixture.componentInstance['requestedJob'] = job.id;
+        TestBed.tick();
+        const reviewed = { ...job, provider: 'plausible', manifest: { provider: 'plausible', rows_accepted: 1, datasets: [visitors], files: [], warnings: [] } };
+        http.expectOne(base + '/importers').flush([{ key: 'plausible', name: 'Plausible', accepted_extensions: ['.csv'], capabilities: [] }]);
+        http.expectOne(base + '/imports').flush({ imports: [reviewed] });
+        const pending = fixture.componentInstance['startImport']();
+        http.expectOne(base + '/imports/batch/start').flush(null, { status: 503, statusText: 'Unavailable' });
+        await pending;
+        http.expectOne(base + '/imports').flush({ imports: [reviewed] });
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.errors.generic);
+        refreshHistory().flush({ imports: [{ ...reviewed, status: 'completed', rows_imported: 1 }] });
+        await fixture.whenStable();
+        expect(page.textContent).toContain(en.imports.completed);
+        expect(page.textContent).not.toContain(en.imports.errors.generic);
+        http.expectNone(() => true);
     });
 
     it('reloads retained days for the same job, then clears the inline total on expiry or list failure', async () => {

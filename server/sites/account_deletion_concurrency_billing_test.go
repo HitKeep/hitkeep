@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -99,7 +100,17 @@ func TestAccountDeletionSerializesHTTPSiteDeleteAndResumesAfterRestart(t *testin
 	conf := &config.Config{PublicURL: "https://http.example.test", JWTSecret: "synthetic-http-test-secret", DataPath: root, CloudHosted: true}
 	c := &shared.Context{Store: s, TenantStores: manager, Config: conf, AuthState: shared.NewAuthStateStore()}
 	mux := http.NewServeMux()
-	Register(mux, c)
+	// Signal after the same session and permission checks as Register. Starting
+	// the request alone does not mean the coowner's role has been resolved.
+	authorized := make(chan struct{})
+	deleteSite := (&handler{ctx: c}).handleDeleteSite()
+	mux.HandleFunc("DELETE /api/sites/{id}", c.Handler(shared.HandlerConfig{
+		SitePerm:    auth.PermSiteDelete,
+		RateLimiter: c.ApiLimiter,
+	}, func(w http.ResponseWriter, r *http.Request) {
+		close(authorized)
+		deleteSite(w, r)
+	}))
 	entered, release := make(chan struct{}), make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
 	defer unblock()
@@ -136,20 +147,26 @@ func TestAccountDeletionSerializesHTTPSiteDeleteAndResumesAfterRestart(t *testin
 	}()
 	var bypassed *httptest.ResponseRecorder
 	select {
+	case <-authorized:
+		select {
+		case bypassed = <-deleted:
+		case <-time.After(100 * time.Millisecond):
+		}
 	case bypassed = <-deleted:
-	case <-time.After(100 * time.Millisecond):
+	case <-time.After(10 * time.Second):
+		t.Fatal("coowner delete did not reach the handler")
 	}
 	current, readErr := s.GetSiteByID(ctx, site.ID)
 	unblock()
 	removalErr := <-removed
 	if bypassed != nil {
-		t.Fatalf("HTTP deletion bypassed final lifecycle boundary: %d %s; removal=%v", bypassed.Code, bypassed.Body.String(), removalErr)
+		t.Fatalf("HTTP deletion returned before provider release: %d %s; removal=%v", bypassed.Code, bypassed.Body.String(), removalErr)
 	}
 	if readErr != nil || current == nil {
 		t.Fatalf("site deleted during provider verification: %+v err=%v", current, readErr)
 	}
-	if removalErr == nil {
-		t.Fatal("expected injected parent FK failure")
+	if removalErr == nil || !strings.HasPrefix(removalErr.Error(), "remove account parent after committed cleanup:") {
+		t.Fatalf("expected injected parent FK failure after committed cleanup, got %v", removalErr)
 	}
 	select {
 	case w := <-deleted:

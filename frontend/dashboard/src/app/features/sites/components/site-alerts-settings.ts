@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, linkedSignal, signal } from '@angular/core';
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -56,7 +56,7 @@ interface Settings {
                                         styleClass="shrink-0"
                                         [ngModel]="data.rule[field]"
                                         [ngModelOptions]="{ standalone: true }"
-                                        [disabled]="saving()"
+                                        [disabled]="saving() || settings.isLoading()"
                                         (ngModelChange)="toggle(field, data.rule)"
                                     />
                                 </div>
@@ -69,7 +69,10 @@ interface Settings {
                         </a>
                     }
                 }
-                @if (settings.error() || failed()) {
+                @if (settings.error() && !settings.isLoading()) {
+                    <p-message severity="error" styleClass="w-full">{{ 'applicationError.client.title' | transloco }}</p-message>
+                    <p-button [label]="'common.actions.retry' | transloco" severity="secondary" icon="pi pi-refresh" size="small" [outlined]="true" (onClick)="settings.reload()" />
+                } @else if (failed()) {
                     <p-message severity="error" styleClass="w-full">{{ 'dashboard.onboarding.intents.failed' | transloco }}</p-message>
                 }
             </div>
@@ -79,29 +82,42 @@ interface Settings {
 export class SiteAlertsSettings {
     protected readonly fields = fields;
     private readonly site = inject(SiteService).activeSite;
+    private readonly siteId = computed(() => this.site()?.id);
     private readonly http = inject(HttpClient);
     private readonly destroyRef = inject(DestroyRef);
-    protected readonly saving = signal(false);
-    protected readonly failed = signal(false);
-    protected readonly settings = rxResource({ params: () => this.site()?.id, stream: ({ params }) => this.http.get<Settings>(`/api/sites/${params}/traffic-alerts`) });
+    private readonly pendingSites = signal<string[]>([]);
+    protected readonly saving = computed(() => this.pendingSites().includes(this.siteId() ?? ''));
+    private readonly unconfirmed = linkedSignal({ source: this.siteId, computation: (): { field: keyof Rule; value: boolean } | null => null });
+    protected readonly settings = rxResource({ params: this.siteId, stream: ({ params }) => this.http.get<Settings>(`/api/sites/${params}/traffic-alerts`) });
+
+    protected readonly failed = computed(() => {
+        const change = this.unconfirmed();
+        if (!change || this.settings.isLoading() || !this.settings.hasValue()) return false;
+        const { allowed, rule } = this.settings.value();
+        return !allowed || rule[change.field] !== change.value;
+    });
 
     protected toggle(field: keyof Rule, rule: Rule): void {
-        const id = this.site()?.id;
-        if (!id || this.saving()) return;
-        this.failed.set(false);
-        this.saving.set(true);
+        const id = this.siteId();
+        if (!id || this.saving() || this.settings.isLoading()) return;
+        this.unconfirmed.set(null);
+        this.pendingSites.update((sites) => [...sites, id]);
+        const url = `/api/sites/${id}/traffic-alerts`;
+        const value = !rule[field];
+        this.settings.update((current) => (current ? { ...current, rule: { ...rule, [field]: value } } : current));
         this.http
-            .put<Settings>(`/api/sites/${id}/traffic-alerts`, { ...rule, [field]: !rule[field] })
+            .patch<Settings>(url, { [field]: value })
             .pipe(
                 takeUntilDestroyed(this.destroyRef),
-                finalize(() => this.saving.set(false))
+                finalize(() => this.pendingSites.update((sites) => sites.filter((siteId) => siteId !== id)))
             )
             .subscribe({
                 next: (data) => {
-                    if (id === this.site()?.id) this.settings.set(data);
+                    if (id === this.siteId()) this.settings.set(data);
                 },
                 error: () => {
-                    this.failed.set(true);
+                    if (id !== this.siteId()) return;
+                    this.unconfirmed.set({ field, value });
                     this.settings.reload();
                 }
             });

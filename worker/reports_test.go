@@ -3,8 +3,10 @@ package worker
 import (
 	"context"
 	"errors"
+	"html"
 	"log/slog"
 	"maps"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -141,10 +143,15 @@ func TestReportContentBuilderBuildsTheScheduledSiteSummaryContent(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"site=" + site.ID.String(), "from=2026-03-29", "to=2026-03-29", "report=true"} {
-		if !strings.Contains(rendered.Text, want) || !strings.Contains(rendered.HTML, want) {
-			t.Fatalf("dashboard URL missing %q", want)
-		}
+	// March 29 in Berlin is a 23-hour day. A reader elsewhere must see the same interval.
+	want := "https://hitkeep.example/dashboard?" + url.Values{
+		"site":   {site.ID.String()},
+		"from":   {"2026-03-28T23:00:00Z"},
+		"to":     {"2026-03-29T21:59:59.999Z"},
+		"report": {"true"},
+	}.Encode()
+	if !strings.Contains(rendered.Text, want) || !strings.Contains(html.UnescapeString(rendered.HTML), want) {
+		t.Fatalf("missing scheduled dashboard link %q", want)
 	}
 }
 

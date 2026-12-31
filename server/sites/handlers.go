@@ -39,7 +39,7 @@ func Register(mux *http.ServeMux, ctx *shared.Context) {
 	requireExclusionAccess := ctx.RequireSiteOrInstancePermission(authcore.PermSiteManageData, authcore.PermInstanceManageSiteExclusions)
 
 	mux.HandleFunc("GET /api/sites/{id}/early-warning", ctx.Handler(shared.HandlerConfig{OAuthScope: "analytics:read", SitePerm: authcore.PermSiteView, RateLimiter: ctx.ApiLimiter}, h.earlyWarning))
-	for _, method := range []string{"GET", "PUT"} {
+	for _, method := range []string{"GET", "PUT", "PATCH"} {
 		mux.HandleFunc(method+" /api/sites/{id}/traffic-alerts", ctx.Handler(shared.HandlerConfig{SitePerm: authcore.PermSiteManageData, RateLimiter: ctx.ApiLimiter}, h.trafficAlerts))
 	}
 	mux.HandleFunc("GET /api/sites", ctx.Handler(shared.HandlerConfig{

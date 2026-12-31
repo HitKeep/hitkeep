@@ -260,7 +260,7 @@ func (b *ReportContentBuilder) Build(ctx context.Context, request ReportContentR
 
 			var dashURL string
 			if !request.SelfContained {
-				dashURL = b.reportDashboardURL(site.ID, schedule, request.PeriodStart, request.PeriodEnd)
+				dashURL = b.reportPageURL("/dashboard", site.ID, request.PeriodStart, request.PeriodEnd)
 			}
 			if !portfolio {
 				loc, err := time.LoadLocation(schedule.Timezone)
@@ -312,7 +312,7 @@ func (b *ReportContentBuilder) Build(ctx context.Context, request ReportContentR
 		if !preview.ShouldSend {
 			return nil, false, nil
 		}
-		opportunitiesURL := b.reportPageURL("/opportunities", site.ID, report.Schedule, request.PeriodStart, request.PeriodEnd)
+		opportunitiesURL := b.reportPageURL("/opportunities", site.ID, request.PeriodStart, request.PeriodEnd)
 		if request.SelfContained {
 			opportunitiesURL = ""
 		}
@@ -355,19 +355,12 @@ func localizedScheduledPeriodLabel(locale string, schedule api.ReportSchedule, s
 	return reportPeriodLabel(locale, schedule.Frequency, start, end)
 }
 
-func (b *ReportContentBuilder) reportDashboardURL(siteID uuid.UUID, schedule api.ReportSchedule, start, end time.Time) string {
-	return b.reportPageURL("/dashboard", siteID, schedule, start, end)
-}
-
-func (b *ReportContentBuilder) reportPageURL(path string, siteID uuid.UUID, schedule api.ReportSchedule, start, end time.Time) string {
-	loc, err := time.LoadLocation(schedule.Timezone)
-	if err != nil {
-		loc = time.UTC
-	}
+func (b *ReportContentBuilder) reportPageURL(path string, siteID uuid.UUID, start, end time.Time) string {
 	query := url.Values{}
 	query.Set("site", siteID.String())
-	query.Set("from", start.In(loc).Format(time.DateOnly))
-	query.Set("to", end.Add(-time.Nanosecond).In(loc).Format(time.DateOnly))
+	// Date-only links shift the period to the reader's timezone. The dashboard uses inclusive millisecond bounds.
+	query.Set("from", start.UTC().Format(time.RFC3339Nano))
+	query.Set("to", inclusivePeriodEnd(start, end).UTC().Truncate(time.Millisecond).Format(time.RFC3339Nano))
 	query.Set("report", strconv.FormatBool(true))
 	return appurl.Path(b.pubURL, path) + "?" + query.Encode()
 }

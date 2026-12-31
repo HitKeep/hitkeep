@@ -67,6 +67,47 @@ func (s *Store) GetTrafficAlertRule(ctx context.Context, id uuid.UUID) (TrafficA
 	}
 	return r, err
 }
+
+var ErrInvalidTrafficAlertPatch = errors.New("invalid traffic alert settings")
+
 func (s *Store) SetTrafficAlertRule(ctx context.Context, id uuid.UUID, r TrafficAlertRule) error {
-	return s.Exec(ctx, `INSERT INTO site_alert_rules(site_id,enabled,notify_email,notify_webhook,spike_enabled,drop_enabled,outage_enabled,updated_at) VALUES (?,?,?,?,?,?,?,now()) ON CONFLICT(site_id) DO UPDATE SET enabled=excluded.enabled,notify_email=excluded.notify_email,notify_webhook=excluded.notify_webhook,spike_enabled=excluded.spike_enabled,drop_enabled=excluded.drop_enabled,outage_enabled=excluded.outage_enabled,updated_at=excluded.updated_at`, id, r.Enabled, r.Email, r.Webhook, r.Spike, r.Drop, r.Outage)
+	return s.PatchTrafficAlertRule(ctx, id, map[string]*bool{
+		"enabled": &r.Enabled, "notify_email": &r.Email, "notify_webhook": &r.Webhook,
+		"spike_enabled": &r.Spike, "drop_enabled": &r.Drop, "outage_enabled": &r.Outage,
+	})
+}
+
+// PatchTrafficAlertRule updates only the supplied switches. An omitted switch
+// keeps its current value, or the site's default on first use.
+func (s *Store) PatchTrafficAlertRule(ctx context.Context, id uuid.UUID, changes map[string]*bool) error {
+	if len(changes) == 0 {
+		return ErrInvalidTrafficAlertPatch
+	}
+	for key, value := range changes {
+		if value == nil {
+			return ErrInvalidTrafficAlertPatch
+		}
+		switch key {
+		case "enabled", "notify_email", "notify_webhook", "spike_enabled", "drop_enabled", "outage_enabled":
+		default:
+			return ErrInvalidTrafficAlertPatch
+		}
+	}
+
+	// Serialize first inserts as well as edits through the shared control store.
+	mu := &s.siteAlertMu[int(id[15])%len(s.siteAlertMu)]
+	mu.Lock()
+	defer mu.Unlock()
+	return s.Exec(ctx, `
+		INSERT INTO site_alert_rules(site_id, enabled, notify_email, notify_webhook, spike_enabled, drop_enabled, outage_enabled)
+		VALUES ($1, coalesce($2, false), coalesce($3, true), coalesce($4, false), coalesce($5, true), coalesce($6, true), coalesce($7, true))
+		ON CONFLICT(site_id) DO UPDATE SET
+		    enabled = coalesce($2, site_alert_rules.enabled),
+		    notify_email = coalesce($3, site_alert_rules.notify_email),
+		    notify_webhook = coalesce($4, site_alert_rules.notify_webhook),
+		    spike_enabled = coalesce($5, site_alert_rules.spike_enabled),
+		    drop_enabled = coalesce($6, site_alert_rules.drop_enabled),
+		    outage_enabled = coalesce($7, site_alert_rules.outage_enabled),
+		    updated_at = excluded.updated_at
+	`, id, changes["enabled"], changes["notify_email"], changes["notify_webhook"], changes["spike_enabled"], changes["drop_enabled"], changes["outage_enabled"])
 }

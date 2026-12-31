@@ -1312,6 +1312,50 @@ func TestHandleResetSiteStatsValidatesRequest(t *testing.T) {
 	}
 }
 
+func TestDeleteSiteRouteChecksMemberRole(t *testing.T) {
+	ctx := t.Context()
+	h, store, owner := setupTestEnv(t)
+	h.ctx.Config.PublicURL = "https://delete.example.test"
+	h.ctx.Config.JWTSecret = "delete-site-test-secret"
+	h.ctx.Config.DataPath = t.TempDir()
+	site, err := store.CreateSite(ctx, owner, "delete.example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	member, err := store.CreateUser(ctx, "member@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := auth.GenerateToken(h.ctx.Config.JWTSecret, h.ctx.Config.PublicURL, member)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	Register(mux, h.ctx)
+	for _, tc := range []struct {
+		role auth.SiteRole
+		want int
+	}{
+		{auth.SiteAdmin, http.StatusForbidden},
+		{auth.SiteOwner, http.StatusOK},
+	} {
+		if err := store.AddSiteMember(ctx, site.ID, member, tc.role, owner); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodDelete, "/api/sites/"+site.ID.String(), nil)
+		req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+		if w.Code != tc.want {
+			t.Fatalf("site %s delete: got %d, want %d: %s", tc.role, w.Code, tc.want, w.Body)
+		}
+	}
+	if current, err := store.GetSiteByID(ctx, site.ID); err != nil || current != nil {
+		t.Fatalf("coowner deletion not applied: %+v err=%v", current, err)
+	}
+}
+
 func TestResetSiteStatsRequiresSiteDeletePermission(t *testing.T) {
 	ctx := context.Background()
 	h, store, ownerID := setupTestEnv(t)

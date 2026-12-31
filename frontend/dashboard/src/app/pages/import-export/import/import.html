@@ -4,6 +4,10 @@
     } @else if (!canImport()) {
     <app-page-state titleKey="imports.permission.title" messageKey="imports.permission.description" icon="pi pi-lock" />
     } @else {
+    <ng-template #providerFailure>
+        <p-message severity="error" styleClass="w-full">{{ "imports.errors.loadImporters" | transloco }}</p-message>
+        <p-button [label]="'common.actions.retry' | transloco" severity="secondary" icon="pi pi-refresh" size="small" [outlined]="true" data-testid="imports-retry-providers" (onClick)="retryImporters()" />
+    </ng-template>
     <div [class.transfer-grid]="!historyOnly()">
         @if (!historyOnly()) {
         <p-card styleClass="imports-card">
@@ -34,8 +38,10 @@
                 } @if (step() === 'driver') {
                 <section class="space-y-3" aria-labelledby="imports-provider-title">
                     <h3 id="imports-provider-title" class="m-0 text-base font-semibold">{{ "imports.providers.title" | transloco }}</h3>
-                    @if (isLoadingProviders()) {
-                    <div class="flex items-center gap-2 rounded-lg border border-surface bg-[var(--p-content-background)] p-4 text-sm text-[var(--p-text-muted-color)]">
+                    @if (providerState() === 'failed') {
+                    <ng-container [ngTemplateOutlet]="providerFailure" />
+                    } @else if (providerState() === 'loading') {
+                    <div role="status" class="flex items-center gap-2 rounded-lg border border-surface bg-[var(--p-content-background)] p-4 text-sm text-[var(--p-text-muted-color)]">
                         <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
                         <span>{{ "imports.providers.loading" | transloco }}</span>
                     </div>
@@ -317,7 +323,7 @@
                             <div class="imports-fileupload__header">
                                 <div class="imports-fileupload__summary">
                                     @if (!isGa4()) {
-                                    <strong>{{ files.length | number }}</strong>
+                                    <strong>{{ files.length | translocoDecimal }}</strong>
                                     <span>{{ "imports.files.count" | transloco }}</span>
                                     }
                                     <small>{{ formatBytes(selectedFileBytes()) }}</small>
@@ -381,19 +387,22 @@
                     <div class="imports-manifest-grid grid grid-cols-1 gap-3 md:grid-cols-4">
                         <div class="imports-metric rounded-lg border border-surface bg-[var(--p-tile-background)] p-3">
                             <span>{{ "imports.metrics.rowsAccepted" | transloco }}</span>
-                            <strong>{{ manifest.rows_accepted | number }}</strong>
+                            <strong>{{ manifest.rows_accepted | translocoDecimal }}</strong>
                         </div>
                         <div class="imports-metric rounded-lg border border-surface bg-[var(--p-tile-background)] p-3">
                             <span>{{ "imports.metrics.rowsSkipped" | transloco }}</span>
-                            <strong>{{ manifest.rows_skipped | number }}</strong>
+                            <strong>{{ manifest.rows_skipped | translocoDecimal }}</strong>
                         </div>
                         <div class="imports-metric rounded-lg border border-surface bg-[var(--p-tile-background)] p-3">
                             <span>{{ "imports.metrics.files" | transloco }}</span>
-                            <strong>{{ listLength(manifest.files) | number }}</strong>
+                            <strong>{{ listLength(manifest.files) | translocoDecimal }}</strong>
                         </div>
                         <div class="imports-metric rounded-lg border border-surface bg-[var(--p-tile-background)] p-3">
                             <span>{{ "imports.metrics.range" | transloco }}</span>
-                            <strong> @if (manifest.date_start && manifest.date_end) { {{ manifest.date_start | date: "mediumDate" }} - {{ manifest.date_end | date: "mediumDate" }} } @else { {{ "common.unknown" | transloco }} } </strong>
+                            <strong>
+                                @if (manifest.date_start && manifest.date_end) { {{ manifest.date_start | translocoDate: { dateStyle: 'medium', timeZone: 'UTC' } }} - {{ manifest.date_end | translocoDate: { dateStyle: 'medium', timeZone: 'UTC' } }} }
+                                @else { {{ "common.unknown" | transloco }} }
+                            </strong>
                         </div>
                     </div>
 
@@ -419,9 +428,9 @@
                         <div class="imports-event-panel rounded-lg border border-surface bg-[var(--p-tile-background)] p-4">
                             <h4>{{ "imports.events.title" | transloco }}</h4>
                             <div class="imports-event-stats">
-                                <span>{{ "imports.events.total" | transloco }} <strong>{{ manifest.event_coverage.events | number }}</strong></span>
-                                <span>{{ "imports.events.names" | transloco }} <strong>{{ listLength(manifest.event_coverage.event_names) | number }}</strong></span>
-                                <span>{{ "imports.events.properties" | transloco }} <strong>{{ listLength(manifest.event_property_coverage.attributed_property_keys) | number }}</strong></span>
+                                <span>{{ "imports.events.total" | transloco }} <strong>{{ manifest.event_coverage.events | translocoDecimal }}</strong></span>
+                                <span>{{ "imports.events.names" | transloco }} <strong>{{ listLength(manifest.event_coverage.event_names) | translocoDecimal }}</strong></span>
+                                <span>{{ "imports.events.properties" | transloco }} <strong>{{ listLength(manifest.event_property_coverage.attributed_property_keys) | translocoDecimal }}</strong></span>
                             </div>
                             @if (eventNamesPreview().length > 0) {
                             <div class="imports-chip-row">
@@ -435,9 +444,9 @@
                         <div class="imports-event-panel rounded-lg border border-surface bg-[var(--p-tile-background)] p-4">
                             <h4>{{ "imports.properties.title" | transloco }}</h4>
                             <div class="imports-event-stats">
-                                <span>{{ "imports.properties.attributed" | transloco }} <strong>{{ manifest.event_property_coverage.attributed_rows | number }}</strong></span>
-                                <span>{{ "imports.properties.unattributed" | transloco }} <strong>{{ manifest.event_property_coverage.unattributed_rows | number }}</strong></span>
-                                <span>{{ "imports.properties.unattributedEvents" | transloco }} <strong>{{ manifest.event_property_coverage.unattributed_events | number }}</strong></span>
+                                <span>{{ "imports.properties.attributed" | transloco }} <strong>{{ manifest.event_property_coverage.attributed_rows | translocoDecimal }}</strong></span>
+                                <span>{{ "imports.properties.unattributed" | transloco }} <strong>{{ manifest.event_property_coverage.unattributed_rows | translocoDecimal }}</strong></span>
+                                <span>{{ "imports.properties.unattributedEvents" | transloco }} <strong>{{ manifest.event_property_coverage.unattributed_events | translocoDecimal }}</strong></span>
                             </div>
                             @if (eventPropertyKeysPreview().length > 0) {
                             <div class="imports-chip-row">
@@ -453,8 +462,8 @@
                         <div class="imports-event-panel rounded-lg border border-surface bg-[var(--p-tile-background)] p-4">
                             <h4>{{ "imports.dimensions.title" | transloco }}</h4>
                             <div class="imports-event-stats">
-                                <span>{{ "imports.dimensions.available" | transloco }} <strong>{{ listLength(manifest.event_dimension_coverage.available) | number }}</strong></span>
-                                <span>{{ "imports.dimensions.unavailable" | transloco }} <strong>{{ listLength(manifest.event_dimension_coverage.unavailable) | number }}</strong></span>
+                                <span>{{ "imports.dimensions.available" | transloco }} <strong>{{ listLength(manifest.event_dimension_coverage.available) | translocoDecimal }}</strong></span>
+                                <span>{{ "imports.dimensions.unavailable" | transloco }} <strong>{{ listLength(manifest.event_dimension_coverage.unavailable) | translocoDecimal }}</strong></span>
                             </div>
                             <div class="imports-chip-row">
                                 @for (dimension of availableEventDimensionsPreview(); track dimension) {
@@ -488,7 +497,7 @@
                     </p-message>
                     } } @if (job.status === 'validated') {
                     <div class="flex justify-end border-t border-surface pt-5">
-                        @let startLabel = job.provider === 'ga4' ? ('imports.actions.startImport' | transloco) : ('importExport.import.estimate' | transloco: { count: additions() | number });
+                        @let startLabel = job.provider === 'ga4' ? ('imports.actions.startImport' | transloco) : importEstimate();
                         <p-button [label]="startLabel" [ariaLabel]="startLabel" icon="pi pi-play" [loading]="isBusy()" [disabled]="deletingId() === job.id" (onClick)="startImport()" />
                     </div>
                     } @else if (pollFailed()) {
@@ -500,7 +509,9 @@
                         <span class="text-sm text-[var(--p-text-muted-color)]">{{ "imports.running" | transloco }}</span>
                     </div>
                     } @else if (job.status === 'completed') {
-                    <p-message severity="success" styleClass="w-full">{{ "imports.completed" | transloco }} {{ (isSeparateGa4History(job) ? "imports.ga4.days" : "imports.datasets.rows") | transloco }} · {{ job.rows_imported | number }}</p-message>
+                    <p-message severity="success" styleClass="w-full"
+                        >{{ "imports.completed" | transloco }} {{ (isSeparateGa4History(job) ? "imports.ga4.days" : "imports.datasets.rows") | transloco }} · {{ job.rows_imported | translocoDecimal }}</p-message
+                    >
                     @if (!isSeparateGa4History(job)) { <a routerLink="/dashboard" class="font-medium text-primary underline">{{ "nav.dashboard" | transloco }}</a> } } @else if (job.status === 'failed' || job.status === 'validation_failed') { @let
                     failure = failureKey(job);
                     <p-message severity="error" styleClass="w-full">{{ failure ? (failure | transloco) : job.error || ("imports.errors.generic" | transloco) }}</p-message>
@@ -555,7 +566,11 @@
                     <p-button [label]="'common.actions.refresh' | transloco" icon="pi pi-refresh" severity="secondary" size="small" [text]="true" (onClick)="refreshHistory()" />
                 </div>
 
-                @if (errorMessage() || ga4Notice()) {
+                @if (providerState() === 'failed') {
+                <ng-container [ngTemplateOutlet]="providerFailure" />
+                } @else if (providerState() === 'loading') {
+                <span role="status">{{ "imports.providers.loading" | transloco }}</span>
+                } @if (errorMessage() || ga4Notice()) {
                 <p-message severity="error">{{ errorMessage() || ("imports.ga4.retry" | transloco) }}</p-message>
                 } @if (historyFailed()) {
                 <p-message severity="error" styleClass="w-full">{{ "imports.errors.loadHistory" | transloco }}</p-message>
@@ -593,7 +608,7 @@
                     </ng-template>
                     <ng-template appTableCell="status" let-job><p-tag [value]="('imports.status.' + job.status) | transloco" [severity]="statusSeverity(job.status)" /></ng-template>
                     <ng-template appTableCell="rows_imported" let-job>
-                        @if (isSeparateGa4History(job)) { {{ "imports.ga4.days" | transloco }} · {{ job.rows_imported | number }} } @else { {{ (job.status === 'completed' ? job.rows_imported : job.rows_scanned) | number }} }
+                        @if (isSeparateGa4History(job)) { {{ "imports.ga4.days" | transloco }} · {{ job.rows_imported | translocoDecimal }} } @else { {{ (job.status === 'completed' ? job.rows_imported : job.rows_scanned) | translocoDecimal }} }
                     </ng-template>
                     <ng-template appTableSlot="actions" let-job>
                         <p-button

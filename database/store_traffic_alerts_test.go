@@ -28,3 +28,55 @@ func TestTrafficWarningReportsMeasuredPageDelta(t *testing.T) {
 		t.Fatalf("warning=%+v, err=%v", w, err)
 	}
 }
+
+func TestConcurrentTrafficAlertPatches(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, owner, site := setupAppenderStore(t)
+	other, err := store.CreateSite(ctx, owner, "another-alert-site.example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want TrafficAlertRule) {
+		t.Helper()
+		got, err := store.GetTrafficAlertRule(ctx, site.ID)
+		if err != nil || got != want {
+			t.Fatalf("got %+v, want %+v, err=%v", got, want, err)
+		}
+	}
+	on, off := true, false
+	// Race the initial insert and then concurrent edits of an existing rule.
+	for i := range 2 {
+		if i != 0 {
+			if err := store.SetTrafficAlertRule(ctx, site.ID, TrafficAlertRule{Email: true, Drop: true, Outage: true}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		start := make(chan struct{})
+		results := make(chan error, 2)
+		for _, changes := range []map[string]*bool{
+			{"enabled": &on, "notify_email": &off},
+			{"drop_enabled": &off, "notify_webhook": &on},
+		} {
+			go func() {
+				<-start
+				results <- store.PatchTrafficAlertRule(ctx, site.ID, changes)
+			}()
+		}
+		close(start)
+		for range 2 {
+			if err := <-results; err != nil {
+				t.Error(err)
+			}
+		}
+		check(TrafficAlertRule{Enabled: true, Webhook: true, Spike: i == 0, Outage: true})
+	}
+	if err := store.PatchTrafficAlertRule(ctx, site.ID, map[string]*bool{"notify_email": &on}); err != nil {
+		t.Fatal(err)
+	}
+	check(TrafficAlertRule{Enabled: true, Email: true, Webhook: true, Outage: true})
+	want := TrafficAlertRule{Email: true, Spike: true, Drop: true, Outage: true}
+	if got, err := store.GetTrafficAlertRule(ctx, other.ID); err != nil || got != want {
+		t.Fatalf("unrelated site %v, err=%v", got, err)
+	}
+}

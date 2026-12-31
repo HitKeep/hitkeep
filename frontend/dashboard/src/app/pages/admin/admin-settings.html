@@ -696,7 +696,7 @@
                             [title]="'admin.system.backups.title' | transloco"
                             [loading]="isLoadingBackups()"
                             [refreshLabel]="'admin.system.console.refreshCard' | transloco"
-                            (refreshClicked)="loadSystemBackups()"
+                            (refreshClicked)="loadSystemBackups(true)"
                         >
                             @if (backupBadge(); as badge) {
                             <p-tag system-status-card-status class="min-w-0 max-w-full wrap-anywhere" [value]="badge.key | transloco" [severity]="statusSeverity(badge.status)" />

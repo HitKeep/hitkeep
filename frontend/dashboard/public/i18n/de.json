@@ -651,6 +651,7 @@
             "guidance": "Prüfe Zeitraum, Umfang und Überschneidungen vor dem Import.",
             "stay": "Lass diese Seite bis zum Ende des Uploads geöffnet.",
             "estimate": "Etwa {{count}} Zeilen importieren",
+            "estimateOne": "Etwa {{count}} Zeile importieren",
             "remove": "Diesen Import löschen?",
             "removeWarning": "Dieser Import wird endgültig gelöscht. Andere Importe und direkt erfasster Traffic bleiben erhalten."
         },
