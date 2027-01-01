@@ -5,11 +5,11 @@
 [![zero dependencies](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](https://www.npmjs.com/package/@hitkeep/tracker?activeTab=dependencies)
 [![types included](https://img.shields.io/badge/types-included-blue.svg)](https://www.npmjs.com/package/@hitkeep/tracker)
 
-Typed, cookieless web analytics tracking for **React, Vue, Angular, Astro**, and any other bundler-based frontend — a privacy-friendly Google Analytics alternative that stores no cookies and needs no consent banner for basic measurement.
+Typed, cookieless web analytics tracking for **React, Vue, Angular, Astro** and any other bundler-based frontend.
 
 This is the official browser SDK for [HitKeep](https://hitkeep.com), a self-hostable, GDPR-friendly analytics platform that runs as a single Go binary. The package bundles the same tracker that ships as HitKeep's `hk.js` snippet — compiled from the same source — as a fully typed ES module.
 
-- **Cookieless by default** — no cookies, no cross-site identifiers, no consent banner for basic analytics
+- **Cookieless by default** — [check browser storage and consent requirements](https://hitkeep.com/use-cases/privacy-first-web-analytics/#meaning) for your setup
 - **Framework-native** — no `<script>` tag, no `window.hk` casts, full TypeScript types
 - **Automatic tracking** — pageviews, SPA route changes, outbound links, file downloads, form submits
 - **Typed e-commerce events** — `view_item`, `add_to_cart`, `begin_checkout`, `purchase`
@@ -32,6 +32,8 @@ track('signup_clicked', { plan: 'pro' });
 ```
 
 `host` is the origin (or path prefix) your HitKeep instance serves the tracker from — the same URL the `hk.js` snippet would load from, including [custom tracking domains](https://hitkeep.com/guides/tracking/custom-tracking-domains/). Pageviews are captured automatically, including history-based SPA navigations, so no router wiring is required.
+
+[Verify one pageview in Live](https://hitkeep.com/videos/verify-pageview/) (52 seconds). Open your own site and match its path and time in HitKeep. Check `signup_clicked` separately as an event.
 
 ## Framework examples
 
