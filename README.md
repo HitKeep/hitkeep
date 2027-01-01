@@ -31,6 +31,8 @@
 
 ![HitKeep dashboard showing pageviews, visitors and session metrics over 28 days](./.github/assets/dashboard-overview.png)
 
+[Find visits by source and landing page](https://hitkeep.com/videos/website-traffic/) in an 18-second demo with sample data.
+
 ## What you can measure
 
 | Question | Where to look |
