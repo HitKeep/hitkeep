@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-16T08:57:41.716363432Z",
+  "generated_at": "2027-01-02T00:49:28.415376781Z",
   "sources": {
     "ai_robots_txt": "https://raw.githubusercontent.com/ai-robots-txt/ai.robots.txt/main/robots.json",
     "crawler_user_agents": "https://raw.githubusercontent.com/monperrus/crawler-user-agents/master/crawler-user-agents.json",
@@ -534,6 +534,17 @@
       ]
     },
     {
+      "token": "claritybot",
+      "name": "ClarityBot",
+      "family": "Clarity",
+      "category": "ai_search_indexer",
+      "respects_robots_txt": "unclear",
+      "url": "https://clarity.surf",
+      "sources": [
+        "ai_robots_txt"
+      ]
+    },
+    {
       "token": "claude-agent",
       "name": "Claude-Agent",
       "family": "Claude-Agent",
@@ -927,7 +938,8 @@
       "respects_robots_txt": "unclear",
       "url": "https://exa.ai",
       "sources": [
-        "ai_robots_txt"
+        "ai_robots_txt",
+        "device_detector_bots"
       ]
     },
     {
@@ -936,8 +948,10 @@
       "family": "ExaUser",
       "category": "ai_assistant",
       "respects_robots_txt": "unclear",
+      "url": "https://exa.ai/docs/admin/crawlers",
       "sources": [
-        "ai_robots_txt"
+        "ai_robots_txt",
+        "device_detector_bots"
       ]
     },
     {
@@ -1339,7 +1353,8 @@
       "respects_robots_txt": "no",
       "url": "https://agent.meta.ai",
       "sources": [
-        "ai_robots_txt"
+        "ai_robots_txt",
+        "device_detector_bots"
       ]
     },
     {
@@ -1761,15 +1776,27 @@
       ]
     },
     {
+      "token": "linkup-user",
+      "name": "Linkup-User",
+      "family": "Linkup-User",
+      "category": "other_ai",
+      "respects_robots_txt": "unclear",
+      "url": "https://www.linkup.so/bot",
+      "sources": [
+        "crawler_user_agents"
+      ]
+    },
+    {
       "token": "linkupbot",
       "name": "LinkupBot",
       "family": "LinkupBot",
       "category": "ai_search_indexer",
       "respects_robots_txt": "unclear",
-      "url": "https://linkup.so/bot",
+      "url": "https://www.linkup.so/bot",
       "sources": [
         "ai_robots_txt",
-        "crawler_user_agents"
+        "crawler_user_agents",
+        "device_detector_bots"
       ]
     },
     {
@@ -1850,6 +1877,7 @@
       "url": "https://docs.mistral.ai/robots",
       "sources": [
         "ai_robots_txt",
+        "crawler_user_agents",
         "device_detector_bots"
       ]
     },
@@ -1861,7 +1889,9 @@
       "respects_robots_txt": "yes",
       "url": "https://mistral.ai",
       "sources": [
-        "ai_robots_txt"
+        "ai_robots_txt",
+        "crawler_user_agents",
+        "device_detector_bots"
       ]
     },
     {
@@ -2324,7 +2354,8 @@
       "respects_robots_txt": "unclear",
       "url": "https://reflection.ai/",
       "sources": [
-        "ai_robots_txt"
+        "ai_robots_txt",
+        "device_detector_bots"
       ]
     },
     {
@@ -2336,6 +2367,17 @@
       "url": "https://replicate.com/",
       "sources": [
         "device_detector_bots"
+      ]
+    },
+    {
+      "token": "riverbot",
+      "name": "RiverBot",
+      "family": "River",
+      "category": "ai_training_crawler",
+      "respects_robots_txt": "yes",
+      "url": "https://river.ai/",
+      "sources": [
+        "ai_robots_txt"
       ]
     },
     {
@@ -2370,6 +2412,17 @@
       "url": "https://www.sbintuitions.co.jp/bot/",
       "sources": [
         "crawler_user_agents"
+      ]
+    },
+    {
+      "token": "scout",
+      "name": "Scout",
+      "family": "Project Scout",
+      "category": "ai_search_indexer",
+      "respects_robots_txt": "unclear",
+      "url": "https://scout.killjoyai.com/",
+      "sources": [
+        "ai_robots_txt"
       ]
     },
     {
@@ -2455,8 +2508,10 @@
       "family": "Shap-User",
       "category": "ai_assistant",
       "respects_robots_txt": "unclear",
+      "url": "https://parallel.ai/parallel-web-systems-bots",
       "sources": [
-        "ai_robots_txt"
+        "ai_robots_txt",
+        "device_detector_bots"
       ]
     },
     {
@@ -2725,8 +2780,8 @@
     },
     {
       "token": "webzio-extended",
-      "name": "webzio-extended",
-      "family": "webzio-extended",
+      "name": "Webzio-Extended",
+      "family": "Webzio-Extended",
       "category": "ai_training_crawler",
       "respects_robots_txt": "unclear",
       "url": "https://docs.webz.io/reference/how-it-works-video",
