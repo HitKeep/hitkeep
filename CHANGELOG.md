@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.25.0 (2027-01-02)
+
+## What's Changed
+* fix(dashboard): localize QR controls and keep share instructions readable by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/573
+* feat: change traffic alerts independently and review more Plausible exports by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/572
+* docs: connect traffic reports and tracker setup to verification videos by @PascaleBeier in https://github.com/HitKeep/hitkeep/pull/575
+* chore(security): refresh default spam filter data by @hitkeep-automation[bot] in https://github.com/HitKeep/hitkeep/pull/576
+
+
+**Full Changelog**: https://github.com/HitKeep/hitkeep/compare/v2.24.0...v2.25.0
+
 ## 2.24.0 (2026-12-28)
 
 ## What's Changed
